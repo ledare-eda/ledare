@@ -16,7 +16,11 @@
 //!   where two rows' gate straps, or two rows' contacts that the rule
 //!   doesn't except, too near across for a via each reach one ([`reach`]),
 //!   the reaching one's escape to a turn and a piece along the track to the
-//!   other's via, with no access, as a script's `reach`; of
+//!   other's via, with no access, as a script's `reach`; of each foot of a
+//!   row of capacitor units, which a wire of a track in its channel takes,
+//!   its pin, a stub on its metal to a via onto the wire's layer beyond the
+//!   row's bound, the run's stop there, and an order of the two that holds
+//!   the via there ([`feet`]); of
 //!   each terminal of a passive row of a neighbouring frame, and each pin of
 //!   a row of cells, its pin, on the run where the wire is on its metal,
 //!   else under a via up from it, never down; of a cell's rail pin on the
@@ -30,8 +34,10 @@
 //!   two of those that stand next to each other: a column where the text
 //!   writes it, and the contacts between the columns as the rows place
 //!   them. A column in brackets with contacts or gate straps lands on the
-//!   run between the vias of the first and the last of them (`Via.on`), as
-//!   `Design.land` lands one, and a column `over` them rises from the
+//!   run between the vias of the first and the last of them that stand
+//!   where the text puts the column against the joins outside its brackets
+//!   (`Via.on`; [`brackets`]), as `Design.land` lands one, and a column
+//!   `over` them rises from the
 //!   middle one, or lands between the middle two, as a collector's spine;
 //! - of a column ([`joins`]), its segments between the vias and junctions
 //!   where things join it, top to bottom, and on to the edges in its `to`:
@@ -86,7 +92,7 @@
 //! | A join, in a wire's or a strap's name | a column by its label, or its via's; a rail by its label; `contacts(of, net)` by its `of`; `gate(of, net)` by its `of` and `gate`; `of` by its band's label, and a half after it | `pair`, `pair.left.gate` |
 //! | A strap | `strap.`, its net, and its first and last joins, `-` between them, or its one join | `strap.vss.tap3-vss`, `strap.top1.chain` |
 //! | Where a column joins a line: a via, a junction or a landing | the via's label, or the column, `@`, and the track, rail or strap there | `tail_col@t_tail`, `vss@strap.vss.tap3-vss` |
-//! | What a join makes of one contact, gate strap or terminal | the wire or strap, `/`, the rows' name of the contact: its access so, its via and its escape after it | `t_tail.tail/pair.tail.sd.4`, `.via`, `.escape` |
+//! | What a join makes of one contact, gate strap or terminal | the wire or strap, `/`, the rows' name of the contact: its access so, its via and its escape after it, a foot's stub | `t_tail.tail/pair.tail.sd.4`, `.via`, `.escape`, `.stub` |
 //! | A reaching join's turn and piece, of two rows' gate straps or contacts that share one via at one of them ([`reach`]) | the wire, `/`, the rows' name of the reaching strap or contact, `.turn` and `.piece` | `t.g/upper.g.gate.0.turn`, `.piece` |
 //! | The order of a wire's next stop beyond a reaching join's turn | its two items, `/` between them, left to right | `c@t/t.g/upper.g.gate.0.turn` |
 //! | A rail's strap to a contact | the rail, `/`, the contact: its pin on the rail so, its strap with `.strap` after it | `ground/tail.vss.sd.1.strap` |
@@ -129,8 +135,12 @@ use stick_frontend::{Diagnostic, Facts, Span};
 use crate::contacts::{self, Placed};
 use crate::lines::Lines;
 
+#[path = "brackets.rs"]
+mod brackets;
 #[path = "facing.rs"]
 mod facing;
+#[path = "feet.rs"]
+mod feet;
 #[path = "joins.rs"]
 mod joins;
 #[path = "orders.rs"]
@@ -260,6 +270,7 @@ pub fn expand_freeing(
         columns_made: BTreeMap::new(),
         wires_made: BTreeMap::new(),
         straps_made: Vec::new(),
+        feet: Vec::new(),
         orders: Vec::new(),
         on_metal: Vec::new(),
         points: BTreeMap::new(),
@@ -296,6 +307,8 @@ pub fn expand_freeing(
         return Err(expander.diagnostics);
     }
     expander.orders();
+    expander.feet_orders();
+    expander.hold_feet();
     expander.distances();
     expander.correspond();
     expander.check_pinned(rows);
@@ -404,6 +417,11 @@ struct Taken<'a> {
     transistor: bool,
     /// Whether it is a source or drain contact, of a `contacts` join.
     sd: bool,
+    /// Of a row of capacitor units' foot, which a wire takes from a track
+    /// in its channel, the side that the row's legs leave from: the run
+    /// leaves it by a stub on its metal to a via beyond the row's bound
+    /// ([`Expander::foot`]); `None` for anything else.
+    foot: Option<Side>,
     /// The band, for the contacts of two rows that face each other.
     band: Id,
     /// The join's item and its place in the item, in its run.
@@ -488,6 +506,9 @@ pub(crate) struct Expander<'a> {
     /// What each strap between things side by side made, which the
     /// tracks' orders name, in the order of the text.
     straps_made: Vec<StrapMade>,
+    /// Each foot's via that a wire made, beyond its row's bound, which an
+    /// order of its own holds there ([`Expander::foot`]).
+    feet: Vec<feet::Made>,
     /// The provenance of the orders, in the graph's order. The rows'
     /// objects' is made once the graph is ([`Expander::row_objects`]).
     orders: Vec<Origin>,
@@ -662,6 +683,7 @@ impl Expander<'_> {
                         | Def::Rail(_)
                         | Def::Resistors(_)
                         | Def::Capacitors(_)
+                        | Def::CapacitorUnits(_)
                         | Def::Diodes(_)
                         | Def::Cells(_)
                 ) && !self.lines.body.contains_key(id)
@@ -698,7 +720,7 @@ impl Expander<'_> {
                     let gate = contacts
                         .get(&object.name)
                         .is_some_and(|c| c.kind.as_known() == Some(Kind::GATE));
-                    let (_, what) = kinds(def, gate);
+                    let (_, what) = kinds(def, net, gate);
                     format!(
                         "the support of one of {name}'s {what} of {net:?}, as the rows place it"
                     )
@@ -731,10 +753,14 @@ fn origin(name: &str, range: Span, what: String) -> Origin {
 /// a pin spans its cell edge to edge, as rails (decisions/routing.md, "A
 /// row of cells places the schematic's instances ..."), both of them, as a
 /// diagram names a pin by its net whatever its kind (stick_format.md,
-/// "Rows of cells"). `resolve` refuses `gate` on a passive row or a row of
-/// cells.
-pub(crate) fn kinds(band: &Def, gate: bool) -> (&'static [Kind], &'static str) {
+/// "Rows of cells"). A row of capacitor units' terminals of `net` are its
+/// pads, or its feet where its units' terminals b are on `net`, which
+/// `resolve` holds apart. `resolve` refuses `gate` on a passive row or a
+/// row of cells.
+pub(crate) fn kinds(band: &Def, net: &str, gate: bool) -> (&'static [Kind], &'static str) {
     match (band, gate) {
+        (Def::CapacitorUnits(u), _) if !gate && u.feet_of(net) => (&[Kind::TERMINAL], "feet"),
+        (Def::CapacitorUnits(_), _) => (&[Kind::TERMINAL], "pads"),
         (Def::Resistors(_) | Def::Capacitors(_) | Def::Diodes(_), _) => {
             (&[Kind::TERMINAL], "terminals")
         }
@@ -960,7 +986,11 @@ impl<'a> Expander<'a> {
         let variant = self.variant;
         let def = &variant.thing(of.band).def;
         let transistor = matches!(def, Def::Row(_));
-        let (kinds, what) = kinds(def, gate);
+        let foot = match def {
+            Def::CapacitorUnits(units) if !gate && units.feet_of(net) => Some(units.legs),
+            _ => None,
+        };
+        let (kinds, what) = kinds(def, net, gate);
         let set = self.set_words(of, what, net);
         let side = match track {
             Some(track) if transistor => {
@@ -1016,6 +1046,7 @@ impl<'a> Expander<'a> {
                 side,
                 transistor,
                 sd: transistor && !gate,
+                foot,
                 band: of.band,
                 item,
                 part,
@@ -1065,7 +1096,7 @@ impl<'a> Expander<'a> {
     /// them, or why it takes none, with no diagnostic but that of a row
     /// that isn't placed.
     fn set_contacts(&mut self, set: &ContactSet) -> Result<Vec<&'a Contact>, Untaken> {
-        let (kinds, what) = kinds(&self.variant.thing(set.of.band).def, false);
+        let (kinds, what) = kinds(&self.variant.thing(set.of.band).def, &set.net, false);
         let words = self.set_words(&set.of, what, &set.net);
         let row = self.row(set.of.band, set.range).ok_or(Untaken::Unplaced)?;
         let members = self.placed.select(row, kinds, &set.net, set.of.half);
@@ -1256,3 +1287,7 @@ mod tests;
 #[cfg(test)]
 #[path = "reach_tests.rs"]
 mod reach_tests;
+
+#[cfg(test)]
+#[path = "brackets_tests.rs"]
+mod brackets_tests;

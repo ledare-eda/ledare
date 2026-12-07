@@ -547,10 +547,11 @@ impl Expander<'_> {
     /// The nodes that `s` pairs, each pair once, in the order of its
     /// points, two sets' contacts by where they stand: mirrored about
     /// `centre`, a written `about`'s x four times over, or else its frame's
-    /// axis, under `mirror_x` and `half_turn`. A row of cells' pin of such a
-    /// set that has no image there is listed under `name`, the statement's
-    /// correspondence's (`Expanded.unpaired`), as the front end, which
-    /// pairs the sets, can't see it ([`Paired`]).
+    /// axis, under `mirror_x` and `half_turn`. A row of cells' pin, or a
+    /// row of capacitor units' terminal, of such a set that has no image
+    /// there is listed under `name`, the statement's correspondence's
+    /// (`Expanded.unpaired`), as the front end, which pairs the sets, can't
+    /// see it ([`Paired`]).
     fn pairs(&mut self, s: &Symmetry, centre: Option<i64>, name: &str) -> Paired {
         let mut pairs: Vec<(String, String)> = Vec::new();
         let mut seen: BTreeSet<(String, String)> = BTreeSet::new();
@@ -585,7 +586,7 @@ impl Expander<'_> {
                     let cells = |set: &Set| {
                         matches!(
                             self.variant.thing(self.lines.band(set.of.band)).def,
-                            Def::Cells(_)
+                            Def::Cells(_) | Def::CapacitorUnits(_)
                         )
                     };
                     let mut any = false;
@@ -1029,7 +1030,7 @@ impl Expander<'_> {
     fn contacts_of(&self, set: &Set) -> Vec<&Contact> {
         let variant = self.variant;
         let band = self.lines.band(set.of.band);
-        let (kinds, _) = super::kinds(&variant.thing(band).def, set.gate);
+        let (kinds, _) = super::kinds(&variant.thing(band).def, &set.net, set.gate);
         let name = variant.thing(band).label.clone().unwrap_or_default();
         match self.placed.row(&name) {
             Some(row) => self.placed.select(row, kinds, &set.net, set.of.half),
@@ -1345,7 +1346,8 @@ impl Expander<'_> {
             .collect();
         // Each row's count of each device, as the procedural host's guard
         // counts it (layout/procedural/centroids.rs): a row of transistors'
-        // places; a row of a capacitor its units; and a row of cells that
+        // places; a row of capacitor units' its occupied places; a row of a
+        // capacitor its units; and a row of cells that
         // places a subcell, its part's subtree's, a MOSFET's fingers and a
         // capacitor's units, as a diagram draws each device whole in one
         // drawing and the guard reads each member's share of its own count.
@@ -1357,6 +1359,18 @@ impl Expander<'_> {
                     Some(Def::Row(r)) => {
                         for device in r.pattern.devices() {
                             *counts.entry(device.clone()).or_insert(0) += 1;
+                        }
+                    }
+                    // A row of capacitor units' occupied places, each one
+                    // unit, whatever its turn, as the host's guard counts
+                    // them, not each capacitor's whole multiplier.
+                    Some(Def::CapacitorUnits(u)) => {
+                        for place in u
+                            .pattern
+                            .devices()
+                            .filter(|p| p.as_str() != rows::declarations::EMPTY_PLACE)
+                        {
+                            *counts.entry(place.clone()).or_insert(0) += 1;
                         }
                     }
                     Some(Def::Capacitors(c)) => {

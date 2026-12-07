@@ -2003,6 +2003,72 @@ turned_wrong_row.stk:14:73: `resistors`' `turned` turns R2, which it doesn't nam
                 first := resistors("R1", body1 := rail("vss"), turned = {"R2": 90}),
                                                                         ^^^^^^^^^^
 
+== units_feet_refused.stk
+passes on: 
+units_feet_refused.stk:19:17: `over_col` joins nothing: no wire, rail or strap lists it, and such a column is drawn only from one edge to the other, with both in `to`, as its net's pin, so nothing of it is drawn (in gf180mcuD, sky130A)
+                over_col := column("outb", over = contact_set(right(cc), "outb"), to = "top"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+units_feet_refused.stk:19:51: a column's `over` takes `cc`'s feet of "outb", which a wire of a track in the channel on the row's legs' side alone takes: a foot leaves by a stub on the plates' metal to a via beyond the row's bound, which the channel's track holds, where a strap stands at its terminals' height, within the bound, and a via on a foot within the plate's space of its own plate (in gf180mcuD, sky130A)
+                over_col := column("outb", over = contact_set(right(cc), "outb"), to = "top"),
+                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+units_feet_refused.stk:19:51: no wire or strap lists `over_col` in brackets with the contacts that its `over` names, so nothing places it on them (in gf180mcuD, sky130A)
+                over_col := column("outb", over = contact_set(right(cc), "outb"), to = "top"),
+                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+units_feet_refused.stk:26:44: `wrong_side` takes `cc`'s feet of "outa", but stands on the row's other side: a row of capacitor units' feet are taken by a wire of a track in `rows` in the channel on the row's legs' side, its legs leaving down, so below it with only tracks between, where each foot's stub reaches a via beyond the row's bound (in gf180mcuD, sky130A)
+                    wire("outa", outa_col, contacts(cc, "outa"), layer = above_plate),
+                                           ^^^^^^^^^^^^^^^^^^^^
+units_feet_refused.stk:31:32: `feet` names `cc`, a passive row of its own frame: straps join a passive row's terminals, and a wire lists them only from a neighbouring frame (in gf180mcuD, sky130A)
+                    wire("xb", contacts(right(cc), "xb"), xb_col, layer = above_plate),
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^
+units_feet_refused.stk:33:40: a rail takes `cc`'s feet of "outa", which a wire of a track in the channel on the row's legs' side alone takes: a foot leaves by a stub on the plates' metal to a via beyond the row's bound, which the channel's track holds, where a strap stands at its terminals' height, within the bound, and a via on a foot within the plate's space of its own plate (in gf180mcuD, sky130A)
+                ground := rail("outa", contacts(left(cc), "outa")),
+                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^
+units_feet_refused.stk:36:31: a strap takes `cc`'s feet of "outb", which a wire of a track in the channel on the row's legs' side alone takes: a foot leaves by a stub on the plates' metal to a via beyond the row's bound, which the channel's track holds, where a strap stands at its terminals' height, within the bound, and a via on a foot within the plate's space of its own plate (in gf180mcuD, sky130A)
+                strap("outb", contacts(right(cc), "outb"), outb_col, layer = above_plate),
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== units_images_refused.stk
+passes on: 
+units_images_refused.stk:22:17: this `mirror_y` makes `upper` and `lower` each other's images, whose legs both leave down, where a turn top to bottom sends one row's legs to the other side: write the one's `legs` the other way (in gf180mcuD, sky130A)
+                mirror_y(),
+                ^^^^^^^^^^
+units_images_refused.stk:36:17: this `mirror_y` makes `middle` its own image, whose legs, which leave it on one side, would leave it on both (in gf180mcuD, sky130A)
+                mirror_y(),
+                ^^^^^^^^^^
+
+== units_passes.stk
+passes on: gf180mcuD, sky130A
+
+== units_patterns_refused.stk
+passes on: 
+units_patterns_refused.stk:18:43: a row of capacitor units' pattern "CCa | CCb CCb": it has 1 place left of the axis and 2 right of it; a mirrored row has as many places on each side, each the mirror image of the one at the mirrored place (in gf180mcuD, sky130A)
+                halves := capacitor_units("CCa | CCb CCb", legs = "down"),
+                                          ^^^^^^^^^^^^^^^
+units_patterns_refused.stk:19:45: a row of capacitor units' pattern "CCa - | CCb CCb": CCb stands opposite an empty place, "-"; in a mirrored row of units an empty place mirrors an empty place (in gf180mcuD, sky130A)
+                opposite := capacitor_units("CCa - | CCb CCb", legs = "down"),
+                                            ^^^^^^^^^^^^^^^^^
+units_patterns_refused.stk:20:41: "R1" in a row of capacitor units' pattern "R1" is a resistor, where the row's units are capacitors' (in gf180mcuD, sky130A)
+                kind := capacitor_units("R1", legs = "up"),
+                                        ^^^^
+units_patterns_refused.stk:21:42: a row of capacitor units' pattern "CCa | CCb | CCa": it has 2 axes; a row has at most one "|" (in gf180mcuD, sky130A)
+                twice := capacitor_units("CCa | CCb | CCa", legs = "down"),
+                                         ^^^^^^^^^^^^^^^^^
+units_patterns_refused.stk:22:25: "outa" is the net of pads and of feet in this row of capacitor units: a row's terminals of a net are its units' pads over their top plates, a, or their legs' feet, b, not both, as the two are joined apart, the pads by straps and the feet by a wire in the channel on the legs' side, and may stand at one x; draw the units that join it otherwise in a row of their own (in gf180mcuD, sky130A)
+                both := capacitor_units("CCa CS", legs = "down"),
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+units_patterns_refused.stk:23:79: `capacitor_units`' `turned` turns CCa a quarter, but not CCb, its mirror image; turn both of a pair alike (in gf180mcuD, sky130A)
+                turns := capacitor_units("CCa | CCb", legs = "down", turned = {"CCa": 90}),
+                                                                              ^^^^^^^^^^^
+
+== units_subcells_refused.stk
+passes on: 
+units_subcells_refused.stk:17:21: a diagram with subcells draws no row of capacitor units yet: its cuts count each passive device whole and read no row of units' axis, so draw the units in a diagram without subcells, or in a script, whose subcells may each draw some of a capacitor's units (in gf180mcuD, sky130A)
+                    cc := capacitor_units("CCa CCa | CCb CCb", legs = "down"),
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+units_subcells_refused.stk:33:17: a diagram with subcells draws no row of capacitor units yet: its cuts count each passive device whole and read no row of units' axis, so draw the units in a diagram without subcells, or in a script, whose subcells may each draw some of a capacitor's units (in gf180mcuD, sky130A)
+                spare := capacitor_units("CS", legs = "down"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == unordered.stk
 passes on: gf180mcuD, sky130A
 

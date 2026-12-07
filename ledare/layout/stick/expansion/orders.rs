@@ -66,6 +66,10 @@
 //!   track stands between them on the layer: the clearance that a pair
 //!   needs, as a `spacing` asks it, can exceed what the orders through a
 //!   track between them keep, which only the lowering judges.
+//! - **A row of capacitor units' foot's via**, which a wire of a track in
+//!   its channel lands its foot's stub on, against the row's bound, next to
+//!   it, beside the track's order against the row (feet.rs,
+//!   [`Expander::feet_orders`]).
 //!
 //! These keep the two things' own runs apart (`own`), as the orders that
 //! the lowering completes do: a run is straight, its pieces of one place
@@ -76,6 +80,8 @@
 //! against its rail instead, as a picture's `_obstacle_for` orders it. Each
 //! is labelled by the statement that would state it, `left_of(a, b)` or
 //! `above(a, b)` of the things' labels.
+//! A foot's via's order alone holds its items with their pads, as the
+//! plate's space keeps the via's pad from its own plate.
 //!
 //! A wire's or a strap's columns against the contacts and gate vias written
 //! before and after them need no order here: the run's pieces, each of
@@ -298,7 +304,7 @@ impl<'a> Expander<'a> {
     /// name the same items on the same layers, the one that holds their
     /// pads too (not `own`) keeps, with its label and its provenance.
     #[allow(clippy::too_many_arguments)]
-    fn order(
+    pub(super) fn order(
         &mut self,
         direction: Direction,
         label: &str,
@@ -886,6 +892,10 @@ impl<'a> Expander<'a> {
     /// band ([`Expander::end_items`]) left of the band's bound or right of
     /// it. A column that the band's rail is taken on to beyond its end
     /// takes no order, as the rail's own metal joins it there.
+    /// Of its run's piece alone (`own`), so it holds no via's pad of the
+    /// column's across from the band's bound, which a row of capacitor
+    /// units' feet's wire's via on the plates' metal takes an order for
+    /// up and down instead (feet.rs, [`Expander::feet_orders`]).
     fn end_order(&mut self, column: Id, band: Id, against: Against) {
         if against == Against::Within {
             self.within(column, band);

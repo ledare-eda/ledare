@@ -1,0 +1,51 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    `two_bit`'s rows drawn as `diagram_two_bit` draws them on sky130A, but with b1's column on m5,
+    joined to the upper channel's track of b1, on m4, by a via of two cuts one over the other: a via
+    beyond the row's end whose stack doesn't take the plates' metal, m3, which the expansion holds
+    by no order against the row's bound, so that the pinned channel keeps room for it. Of SKY130's
+    layers alone, as GF180MCU's m5, its plates' metal's neighbour, is its top metal.
+"""
+
+pinned = p().channel != None
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                top_col := column("top", to = ["bottom", "top"], pin = True),
+                left_end(upper, lower, tie),
+                right_end(upper, lower, tie),
+                b1_col := column("b1", layer = "m5", to = ["bottom", "top"], pin = True),
+                bd_col := column("bd", to = ["bottom", "top"], pin = True),
+                b0_col := column("b0", to = ["bottom", "top"], pin = True),
+                vss_col := column("vss", to = ["bottom", "top"], pin = True),
+            ],
+            rows = [
+                upper := capacitor_units("C1 CD", legs = "down"),
+                upper_b1 := track(
+                    wire("b1", contacts(upper, "b1"), via(b1_col, cuts = "two_y"), layer = "m4"),
+                ),
+                upper_bd := track(wire("bd", contacts(upper, "bd"), bd_col, layer = "m4")),
+                lower := capacitor_units("C0 C1", legs = "down"),
+                lower_b0 := track(wire("b0", contacts(lower, "b0"), b0_col, layer = "m4")),
+                lower_b1 := track(wire("b1", contacts(lower, "b1"), b1_col, layer = "m4")),
+                tie := rail("vss", vss_col),
+            ],
+            straps = [
+                strap("top", top_col, contacts(upper, "top"), layer = "m4"),
+                strap("top", top_col, contacts(lower, "top"), layer = "m4"),
+            ],
+        ),
+    ],
+    statements = [
+        exact_gap(upper, lower, p().channel, when = pinned),
+        exclude_fill(
+            upper,
+            lower,
+            why = "the units' own exclusions, merged over the rows and the channel between them",
+        ),
+    ],
+)

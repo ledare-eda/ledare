@@ -310,6 +310,14 @@ impl Walker<'_, '_> {
                         self.turned(&row.turned);
                     }
                 }
+                RowsEntry::CapacitorUnits(row) => {
+                    let row = &row.thing;
+                    if self.exists(&row.entry) {
+                        self.formula(&row.pattern);
+                        self.formula(&row.legs);
+                        self.turned(&row.turned);
+                    }
+                }
                 RowsEntry::Rail(rail) => self.rail(&rail.thing),
                 RowsEntry::Track(track) => self.track(&track.thing),
             }
@@ -533,6 +541,7 @@ fn walk_whens(layout: &Layout, visit: &mut impl FnMut(&When)) {
                     entry(&row.thing.body.thing.entry);
                 }
                 RowsEntry::Capacitors(row) => entry(&row.thing.entry),
+                RowsEntry::CapacitorUnits(row) => entry(&row.thing.entry),
                 RowsEntry::Cells(row) => {
                     entry(&row.thing.entry);
                     for t in row.thing.above.iter().chain(&row.thing.below) {

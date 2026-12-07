@@ -11,7 +11,10 @@
 //! written there, as the rows place them; an `end()` and the edges of its
 //! `to` at its ends. A column in brackets with sets stands among them,
 //! which no segment of the run says: it lands on the run between the
-//! first and the last of their vias (`Via.on`), as `Design.land` lands one.
+//! first and the last of their vias that stand right of every stop written
+//! before the brackets and left of every one written after them (`Via.on`;
+//! brackets.rs), as `Design.land` lands one, and where none does, the later
+//! of two joins that the rows place against the text is refused.
 //! A column whose `over` names one of those sets, or a part of one, stands
 //! on the middle contact of what it names, whose via rises to the column's
 //! layer, or between its middle two, landed on between their vias, as a
@@ -71,6 +74,7 @@ use stick_frontend::variant::{
 
 use expansion_rust_proto::ledare::stick::ApartJoins;
 
+use super::brackets::{self, Stand, Written};
 use super::facing::{self, Facing};
 use super::reach;
 use super::stations::node_junction;
@@ -840,6 +844,36 @@ impl<'a> Expander<'a> {
                     );
                     continue;
                 }
+                // A row of capacitor units' foot: a stub on its metal to a
+                // via beyond the row's bound, which an order holds there,
+                // never a via at the foot ([`Expander::foot`]).
+                if let Some(legs) = t.foot {
+                    let via = match self.foot(run, t, &base, legs, group_of(t)) {
+                        None => {
+                            refused.insert(t.range.start);
+                            stop_of[k] = None;
+                            continue;
+                        }
+                        // An aligned foot of another row's via, which is no
+                        // stop of its own, as a shared contact's isn't.
+                        Some(super::feet::FootVia::Shared(via)) => {
+                            vias[k] = Some(via);
+                            stop_of[k] = None;
+                            continue;
+                        }
+                        Some(super::feet::FootVia::New(via)) => via,
+                    };
+                    stop_of[k] = Some(Stop {
+                        node: via,
+                        key: contact.clone(),
+                        x,
+                        range: t.range,
+                        rail: None,
+                        lands: None,
+                        pin: false,
+                    });
+                    continue;
+                }
                 if top == bottom && rise.is_none() {
                     stop_of[k] = Some(Stop {
                         node: contact.clone(),
@@ -959,13 +993,62 @@ impl<'a> Expander<'a> {
                 self.made_point(point, landed, t.key);
             }
         }
+        // A column in brackets against the stops of its group written before
+        // and after its brackets, each with a node (brackets.rs). Each
+        // written occurrence counts, with the stop that it takes: what the
+        // run takes, then each second occurrence of a contact on the frame's
+        // axis (`twice`), whose stop is the first's. And each stop stands at
+        // the contact whose stop its node is: a via that a facing join
+        // shares, or that a join reaches, stands at the join that keeps it.
+        let occurrences: Vec<(&Taken, usize)> = (taken.iter().enumerate())
+            .map(|(k, t)| (t, k))
+            .chain(twice.iter().map(|(t, u)| (t, *u)))
+            .collect();
+        let joins: Vec<&Taken> = occurrences.iter().map(|&(t, _)| t).collect();
+        let keeper: BTreeMap<String, usize> = (0..taken.len())
+            .filter_map(|k| stop_of[k].as_ref().map(|s| (s.node.clone(), k)))
+            .collect();
+        let place = |k: usize| -> i64 {
+            let kept = node_of(k)
+                .and_then(|n| keeper.get(&n).copied())
+                .unwrap_or(k);
+            middle(taken[kept].contact)
+        };
+        let written = |n: usize| {
+            let (_, k) = occurrences[n];
+            Written {
+                index: n,
+                stop: k,
+                x: place(k),
+            }
+        };
+        let outside = |i: usize| -> (Vec<Written>, Vec<Written>) {
+            let group = (occurrences.iter())
+                .find(|(t, _)| t.item == i)
+                .and_then(|&(t, _)| group_of(t));
+            let side = |before: bool| -> Vec<Written> {
+                (0..occurrences.len())
+                    .filter(|&n| {
+                        let (t, k) = occurrences[n];
+                        t.item != i
+                            && (t.item < i) == before
+                            && group_of(t) == group
+                            && node_of(k).is_some()
+                    })
+                    .map(written)
+                    .collect()
+            };
+            (side(true), side(false))
+        };
         // The stops in the order written: the contacts between two columns
-        // as placed, the rest where the text puts them.
+        // as placed, the rest where the text puts them; and the columns'
+        // stops' nodes, each with its column in the diagram's words.
         enum Slot {
             Group(Vec<Stop>),
             Fixed(Stop),
         }
         let mut slots: Vec<Slot> = Vec::new();
+        let mut named: BTreeMap<String, String> = BTreeMap::new();
         let count = run.items.len();
         let mut landings: Vec<(Id, usize, usize)> = Vec::new();
         for (i, (bracket, parts)) in run.items.iter().enumerate() {
@@ -987,21 +1070,55 @@ impl<'a> Expander<'a> {
                             Spine::Gap(v, l, r) if v == via => Some((*l, *r)),
                             _ => None,
                         });
+                        // The occurrences in the brackets, but those that a
+                        // join refused, which have no node.
+                        let members: Vec<usize> = (0..occurrences.len())
+                            .filter(|&n| {
+                                let (t, k) = occurrences[n];
+                                t.item == i && node_of(k).is_some()
+                            })
+                            .collect();
+                        let (before, after) = outside(i);
+                        // A column over a set stands on what its `over` names,
+                        // or between its middle two, each of which stands
+                        // where the text puts the column.
+                        let over: Vec<usize> = spines
+                            .iter()
+                            .filter_map(|s| match s {
+                                Spine::Contact(v, k) if v == via => Some(vec![*k]),
+                                Spine::Gap(v, l, r) if v == via => Some(vec![*l, *r]),
+                                _ => None,
+                            })
+                            .flatten()
+                            .collect();
+                        let misplaced = over.iter().find_map(|&k| {
+                            // Its occurrence in the brackets.
+                            let n = (members.iter().copied())
+                                .find(|&n| occurrences[n].1 == k)
+                                .unwrap_or(k);
+                            brackets::stand(&[written(n)], &before, &after)
+                                .filter(|s| !matches!(s, Stand::Among(..)))
+                        });
+                        if let Some(stand) = misplaced {
+                            self.refuse_bracket(run, &joins, *via, &members, &stand);
+                            continue;
+                        }
                         if spined.contains(via) && gap.is_none() {
                             continue;
                         }
-                        let members: Vec<usize> =
-                            (0..taken.len()).filter(|&k| taken[k].item == i).collect();
                         let (first, last) = match gap {
                             Some(pair) => pair,
                             None => {
-                                let (Some(&first), Some(&last)) = (
-                                    members.iter().min_by_key(|&&k| middle(taken[k].contact)),
-                                    members.iter().max_by_key(|&&k| middle(taken[k].contact)),
-                                ) else {
-                                    continue;
-                                };
-                                (first, last)
+                                let own: Vec<Written> =
+                                    members.iter().map(|&n| written(n)).collect();
+                                match brackets::stand(&own, &before, &after) {
+                                    Some(Stand::Among(first, last)) => (first, last),
+                                    Some(stand) => {
+                                        self.refuse_bracket(run, &joins, *via, &members, &stand);
+                                        continue;
+                                    }
+                                    None => continue,
+                                }
                             }
                         };
                         let on_pins = [first, last]
@@ -1044,6 +1161,7 @@ impl<'a> Expander<'a> {
                     Part::Column(via) => {
                         let (column, column_label, _) = self.column_of(*via);
                         let node = self.station_node(column, run.line)?;
+                        named.insert(node.clone(), self.variant.name(column));
                         slots.push(Slot::Fixed(Stop {
                             node,
                             key: column_label,
@@ -1123,17 +1241,26 @@ impl<'a> Expander<'a> {
         // of them right of the one before.
         let mut stops: Vec<Stop> = Vec::new();
         let mut before: Option<(i64, String)> = None;
+        // The columns written since the last group, in the diagram's words.
+        let mut between: Vec<String> = Vec::new();
         for slot in slots {
             match slot {
-                Slot::Fixed(stop) => stops.push(stop),
+                Slot::Fixed(stop) => {
+                    between.extend(named.get(&stop.node).cloned());
+                    stops.push(stop);
+                }
                 Slot::Group(mut group) => {
                     group.sort_by_key(|s| s.x);
                     if let (Some((x, set)), Some(first)) = (&before, group.first())
                         && first.x.is_some_and(|f| f <= *x)
                     {
+                        let parting = match between.as_slice() {
+                            [] => "a column".to_string(),
+                            names => names.join(" and "),
+                        };
                         let message = format!(
-                            "the rows place {} left of {set}, which {words} writes before it \
-                             with a column between",
+                            "the rows place {} at or left of {set}, which {words} writes \
+                             before it with {parting} between",
                             taken
                                 .iter()
                                 .find(|t| t.range == first.range)
@@ -1142,6 +1269,7 @@ impl<'a> Expander<'a> {
                         self.fail(first.range, message);
                         return None;
                     }
+                    between.clear();
                     if let Some(last) = group.last() {
                         let set = taken
                             .iter()
@@ -1788,13 +1916,14 @@ impl<'a> Expander<'a> {
         let halves = match def {
             Def::Row(row) => row.pattern.right.is_some(),
             Def::Resistors(row) => row.pattern.right.is_some(),
+            Def::CapacitorUnits(row) => row.pattern.right.is_some(),
             Def::Cells(row) => row.pattern.right.is_some(),
             _ => false,
         };
         if t.of.half.is_some() || !halves {
             return vec![(t.of.band, t.of)];
         }
-        let (kinds, _) = super::kinds(def, t.gate);
+        let (kinds, _) = super::kinds(def, &t.net, t.gate);
         let name = variant.thing(t.of.band).label.clone().unwrap_or_default();
         let Some(row) = self.placed.row(&name) else {
             return Vec::new();

@@ -29,6 +29,19 @@ and of the reports cited. Built so far across these pull requests:
   ledare/tests/frame_fill_test pass on both PDKs. The Miller OTA's and
   `beside`'s fill changed; every layout of one frame fills as before, to the
   byte. Built without the `c1, tie, c2` fixture with equal gaps (step 2 below).
+- **#274 (step 3):** Stick's `capacitor_units`: the word in the front end, the
+  expansion, the formatter and `stick_edit`; its feet taken by a wire of a track
+  in the channel on the legs' side, each by a stub to a via beyond the row's
+  bound that an order of its own holds, as is every other via on that wire whose
+  stack reaches the plates' metal; two rows' facing feet sharing one via where
+  nothing written parts them; every wire's column in brackets held against the
+  joins written outside its brackets, which a diagram drew on the wrong side
+  before; the feet's rule moved to the graph
+  (ledare/layout/routing/unit_feet.rs), which holds a script and a diagram
+  alike; rows of units as row images and in the centroid guard;
+  procedural_comparisons_test holding diagrams of `pair_single` and `two_bit` to
+  their scripts; and fixtures of diagrams of rows of units through DRC, LVS and
+  symmetry on both PDKs.
 
 A block's fill follows its symmetry where the symmetry is stated: a frame of a
 layout of frames side by side gets fill mirrored about its own axes, left to

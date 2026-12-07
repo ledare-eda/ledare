@@ -295,6 +295,20 @@ _FIXTURE_COMPARISONS = [
     "gates_facing_mirrored",
 ]
 
+# The cases of rows of capacitor units (proposals/frame_fill.md, step 3):
+# each diagram of //ledare/tests/capacitor_units_test held to the script that
+# draws the same rows there, on that script's fixture's circuit, nets'
+# images and parameters, on each PDK: the rows, what the graphs join, the
+# correspondences of the units' terminals and the clearance that each
+# foot's order holds, the generated names apart. By the diagram's name, its
+# script and its fixture.
+_UNITS = "//ledare/tests/capacitor_units_test"
+
+_UNITS_COMPARISONS = {
+    "diagram_pair_single": ("pair_units", "pair_single"),
+    "diagram_two_bit": ("units", "two_bit"),
+}
+
 rust_test(
     name = "procedural_comparisons_test",
     size = "small",
@@ -334,6 +348,22 @@ rust_test(
     ] + [
         "$(rlocationpath procedural_comparisons/fixtures/%s.stk.star):$(rlocationpath //ledare/layout/stick/expansion:fixtures/%s.stk)" % (case, case)
         for case in _FIXTURE_COMPARISONS
+    ] + [
+        "--units=%s.stk:ledare.tests.capacitor_units_test.UnitsParameters:" % diagram +
+        "$(rlocationpath %s:%s_parameters_descriptors_for_comparisons):%s:$(rlocationpath %s):" % (
+            _UNITS,
+            fixture,
+            pdk,
+            PDK_TARGETS[pdk].descriptor_binpb,
+        ) +
+        "$(rlocationpath %s:%s_%s_schematic_circuit_for_comparisons):" % (_UNITS, fixture, pdk) +
+        "$(rlocationpath %s:%s_%s_net_images_for_comparisons):" % (_UNITS, fixture, pdk) +
+        "$(rlocationpath %s:%s_%s_parameters_for_comparisons)" % (_UNITS, fixture, pdk)
+        for diagram, (_, fixture) in _UNITS_COMPARISONS.items()
+        for pdk in PDKS
+    ] + [
+        "$(rlocationpath %s:%s.stk.star):$(rlocationpath %s:%s.stk)" % (_UNITS, script, _UNITS, diagram)
+        for diagram, (script, _) in _UNITS_COMPARISONS.items()
     ],
     data = [
         "//ledare/layout/procedural:circuits/dac.binpb",
@@ -357,6 +387,21 @@ rust_test(
     ] + [
         "//ledare/layout/stick/expansion:fixtures/%s.stk" % case
         for case in _FIXTURE_COMPARISONS
+    ] + [
+        "%s:%s" % (_UNITS, file)
+        for diagram, (script, _) in _UNITS_COMPARISONS.items()
+        for file in (
+            diagram + ".stk",
+            script + ".stk.star",
+        )
+    ] + [
+        "%s:%s_parameters_descriptors_for_comparisons" % (_UNITS, fixture)
+        for _, fixture in _UNITS_COMPARISONS.values()
+    ] + [
+        "%s:%s_%s_%s_for_comparisons" % (_UNITS, fixture, pdk, output)
+        for _, fixture in _UNITS_COMPARISONS.values()
+        for pdk in PDKS
+        for output in ("schematic_circuit", "net_images", "parameters")
     ],
     edition = RUST_EDITION,
     use_libtest_harness = False,
@@ -367,12 +412,67 @@ rust_test(
         "//ledare/layout:statements_rust_proto",
         "//ledare/layout/procedural:procedural_layout",
         "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing:unit_feet_rust",
         "//ledare/layout/rows:placed_rust_proto",
         "//ledare/layout/rows:placement_rust_proto",
         "//ledare/layout/rows:rows_inputs_rust",
         "//ledare/layout/rows:rows_rust",
         "//ledare/layout/statements:statements_rust",
         "//ledare/layout/stick/expansion:expansion_rust_proto",
+        "//ledare/layout/stick/expansion:stick_expansion",
+        "//ledare/layout/stick/frontend:stick_frontend",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# A table of two rows of capacitor units whose feet of C1 one wire takes
+# across their channel, the feet written in either order and placed aligned
+# or staggered either way, the column between them, in brackets with either
+# or both, or absent, and four feet of a pair's net in halves, each diagram
+# written by the test and expanded on sky130A on the circuit, nets' images
+# and parameters of `diagram_facing_feet` (`two_bit`) and of `pair_centroid`
+# (`pair`): each is unwritten, shares a via, takes a via each with the
+# column where the text puts it, or is refused at the later join, naming
+# the column (units_feet_cases_test.rs).
+_UNITS_FEET_BLOCKS = {
+    "pair": "pair_centroid",
+    "two_bit": "diagram_facing_feet",
+}
+
+rust_test(
+    name = "units_feet_cases_test",
+    size = "small",
+    srcs = ["units_feet_cases_test.rs"],
+    args = [
+        "--block=%s:ledare.tests.capacitor_units_test.UnitsParameters:" % template +
+        "$(rlocationpath %s:%s_parameters_descriptors_for_comparisons):" % (_UNITS, fixture) +
+        "sky130A:$(rlocationpath %s):" % PDK_TARGETS["sky130A"].descriptor_binpb +
+        "$(rlocationpath %s:%s_sky130A_schematic_circuit_for_comparisons):" % (_UNITS, fixture) +
+        "$(rlocationpath %s:%s_sky130A_net_images_for_comparisons):" % (_UNITS, fixture) +
+        "$(rlocationpath %s:%s_sky130A_parameters_for_comparisons)" % (_UNITS, fixture)
+        for template, fixture in _UNITS_FEET_BLOCKS.items()
+    ],
+    data = [PDK_TARGETS["sky130A"].descriptor_binpb] + [
+        "%s:%s_parameters_descriptors_for_comparisons" % (_UNITS, fixture)
+        for fixture in _UNITS_FEET_BLOCKS.values()
+    ] + [
+        "%s:%s_sky130A_%s_for_comparisons" % (_UNITS, fixture, output)
+        for fixture in _UNITS_FEET_BLOCKS.values()
+        for output in ("schematic_circuit", "net_images", "parameters")
+    ],
+    edition = RUST_EDITION,
+    use_libtest_harness = False,
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit:net_images_rust_proto",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/rows:placed_rust_proto",
+        "//ledare/layout/rows:placement_rust_proto",
+        "//ledare/layout/rows:rows_inputs_rust",
+        "//ledare/layout/rows:rows_rust",
         "//ledare/layout/stick/expansion:stick_expansion",
         "//ledare/layout/stick/frontend:stick_frontend",
         "//ledare/pdk:pdk_rust_proto",

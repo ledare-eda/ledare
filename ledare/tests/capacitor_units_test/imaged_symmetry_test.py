@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Checks that PR #72's row-image capacitor unit fixtures (`pair_imaged_single`,
-`pair_imaged`, `pair_half_turn`) declare `parasitic_symmetry()` and produce
+`pair_imaged`, `pair_half_turn`), and a pair of rows of units paired by a
+stick diagram's `mirror_y` (`diagram_pair_imaged`), declare
+`parasitic_symmetry()` and produce
 genuine passing symmetry reports on both PDKs, with the exact expected
 comparison counts (3, 6, 6), `bn`/`bp` coupling to `top` and `vss`, `C1`/`C2`
 terminal resistances, and no mismatches.
@@ -26,6 +28,7 @@ _EXPECTED_COUNTS = {
     "pair_imaged_single": 3,
     "pair_imaged": 6,
     "pair_half_turn": 6,
+    "diagram_pair_imaged": 3,
 }
 
 

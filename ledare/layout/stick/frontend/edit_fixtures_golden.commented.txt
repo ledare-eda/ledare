@@ -383,6 +383,20 @@ subcell_mirror.stk:47:29: the order writes the wire on "vss" of `t1` after the w
                 t1 := track(wire("vss", a, b)),
                             ^^^^^^^^^^^^^^^^^
 
+== units_channel.stk: move t_outb --above=t_outa
+edits:
+- 19                 t_outa := track(wire("outa", outa_col, contacts(cc, "outa"), layer = above_plate)),
++ 20                 t_outa := track(wire("outa", outa_col, contacts(cc, "outa"), layer = above_plate)),
+
+== units_channel.stk: merge t_outa t_outb --order=upper,lower
+edits:
+- 19                 t_outa := track(wire("outa", outa_col, contacts(cc, "outa"), layer = above_plate)),
+- 20                 t_outb := track(wire("outb", contacts(cc, "outb"), outb_col, layer = above_plate)),
++ 19                 t_outa := track(
++ 20                     wire("outa", outa_col, contacts(cc, "outa"), layer = above_plate),
++ 21                     wire("outb", contacts(cc, "outb"), outb_col, layer = above_plate),
++ 22                 ),
+
 == unordered.stk: merge t1 t2 --order=lower,upper
 edits:
 - 17                 t1 := track(wire("outn", contacts(pair, "outn"), d)),

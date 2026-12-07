@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(cc, other, twice),
+                right_end(cc, other, twice),
+            ],
+            rows = [
+                cc := capacitor_units("CCa | CCb"),
+                other := capacitor_units("C1", legs = "down", contacts = "left"),
+                twice := capacitor_units("C1 | C2", legs = "up", turned = ["C1", "C1"]),
+            ],
+        ),
+    ],
+)

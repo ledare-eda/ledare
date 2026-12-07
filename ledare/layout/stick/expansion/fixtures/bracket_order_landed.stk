@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    `placed_order`'s rows, `a` in brackets with `pair`'s three contacts of tail and `tail`'s contact
+    written after them, which the rows place under `pair`'s middle one: `a` lands on `pair`'s
+    leftmost contact alone, the one left of `tail`'s.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, tail, ground),
+                a := column("tail"),
+                right_end(pair, tail, ground),
+            ],
+            rows = [
+                pair := row("M1 M2", sd = "down"),
+                t_tail := track(wire("tail", [contacts(pair, "tail"), a], contacts(tail, "tail"))),
+                tail := row("M0", sd = "up"),
+                ground := rail("vss"),
+            ],
+        ),
+    ],
+)

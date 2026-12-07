@@ -992,8 +992,8 @@ substrate so beside its capacitor).
 ### Rows of capacitor units
 
 A row of capacitor units, `capacitor_units(name, pattern, legs = ...)` in a
-procedural layout (or
-`CapacitorUnits(places, name, legs, turned=..., right=...)` from
+procedural layout, `units := capacitor_units(pattern, legs = ...)` in a stick
+diagram (or `CapacitorUnits(places, name, legs, turned=..., right=...)` from
 `ledare.layout.rows.native` in Python rows tests), stands among the rows as a
 row of a capacitor does. At each place of its pattern it draws one unit of the
 schematic's capacitor named there, as `passives.capacitor_unit` draws one, a top
@@ -1001,8 +1001,10 @@ plate on a bottom plate of its own, with the PDK's markers and its own fill
 exclusion, and nothing at a `-`, for an array whose units are dealt over a grid,
 as a common centroid's are, or for a symmetric pair about a vertical axis (`|`).
 A script writes it
-([procedural_layouts.md](procedural_layouts.md#rows-of-capacitor-units)); a
-diagram has no word for it yet:
+([procedural_layouts.md](procedural_layouts.md#rows-of-capacitor-units)), and so
+does a diagram without subcells
+([stick_format.md, Passive rows](stick_format.md#passive-rows)), whose wire of a
+track in the row's channel takes its feet. A script's rows:
 
 ```python
 placed = place_rows([
@@ -1096,7 +1098,9 @@ foot = placed.pins["lower.C1.b.0"]  # the leg's foot
   forms combine when they agree on every unit's image.
 - A script leaves each foot by a stub to a via that an order holds beyond the
   row's bound; the host refuses a via on a foot, and a stub that no such order
-  holds.
+  holds. A diagram's expansion writes the stub, the via and the order of each
+  foot that a wire of a track in the row's channel takes, and is held to the
+  same rule.
 
 ### Rows of cells
 

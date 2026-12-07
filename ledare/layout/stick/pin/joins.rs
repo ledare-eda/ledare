@@ -199,7 +199,7 @@ pub fn slots(layout: &mut Layout) -> Vec<Slot<'_>> {
                     rail(&mut resistors.thing.body.thing, &mut found);
                 }
                 RowsEntry::Diodes(diodes) => rail(&mut diodes.thing.body.thing, &mut found),
-                RowsEntry::Capacitors(_) => {}
+                RowsEntry::Capacitors(_) | RowsEntry::CapacitorUnits(_) => {}
                 RowsEntry::Rail(found_rail) => rail(&mut found_rail.thing, &mut found),
                 RowsEntry::Track(track) => self::track(&mut track.thing, &mut found),
             }

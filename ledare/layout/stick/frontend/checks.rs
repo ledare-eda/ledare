@@ -1732,6 +1732,7 @@ impl<'a> Checker<'a> {
             Def::Row(row) => (&row.pattern, row.dummies),
             Def::Resistors(r) => (&r.pattern, 0),
             Def::Capacitors(c) => (&c.pattern, 0),
+            Def::CapacitorUnits(u) => (&u.pattern, 0),
             Def::Diodes(d) => (&d.pattern, 0),
             Def::Cells(_) if gate => {
                 self.fail(
@@ -1864,6 +1865,7 @@ impl<'a> Checker<'a> {
                     Def::Row(_)
                     | Def::Resistors(_)
                     | Def::Capacitors(_)
+                    | Def::CapacitorUnits(_)
                     | Def::Diodes(_)
                     | Def::Cells(_) => {
                         return Some(id);
@@ -1890,6 +1892,98 @@ impl<'a> Checker<'a> {
         found
     }
 
+    /// Whether `net`'s terminals of `band` are a row of capacitor units'
+    /// feet, the ends of its units' legs, its terminals b.
+    fn feet(&self, band: Id, net: &str) -> bool {
+        matches!(&self.v.thing(band).def, Def::CapacitorUnits(u) if u.feet_of(net))
+    }
+
+    /// Checks that a wire on `track` may take `net`'s feet of `band`, a row
+    /// of capacitor units: a wire of a track in the channel on the row's
+    /// legs' side, the nearest band beyond the track towards the row being
+    /// the row, with only tracks between (stick_format.md, "Passive rows").
+    /// It is the one wire of a passive row's own frame that takes the row's
+    /// terminals: each foot leaves by a stub on the plates' metal to a via
+    /// beyond the row's bound, on the track's side, which an order holds
+    /// there, as a script's stub is held; so a track on the other side, a
+    /// row's own, or one of another frame, which stands at the terminals'
+    /// height or beyond the row's other side, is refused.
+    fn feet_track(&mut self, track: Id, band: Id, net: &str, range: Span) {
+        let Def::CapacitorUnits(units) = &self.v.thing(band).def else {
+            return;
+        };
+        let down = units.legs == Side::Down;
+        let in_rows = matches!(&self.v.thing(track).def, Def::Track(t) if t.row.is_none());
+        let here = self.ix.height(track);
+        let there = self.ix.height(band);
+        let found = match (in_rows, here, there) {
+            (true, Some((f, at)), Some((g, _))) if f == g => {
+                let lines = &self.ix.lines[f];
+                // The nearest band towards the row: above the track where
+                // the legs leave down, below it where they leave up.
+                let mut i = at as isize;
+                loop {
+                    i += if down { -1 } else { 1 };
+                    let Some(&id) = usize::try_from(i).ok().and_then(|k| lines.get(k)) else {
+                        break None;
+                    };
+                    if matches!(self.v.thing(id).def, Def::Track(_)) {
+                        continue;
+                    }
+                    break Some(id);
+                }
+            }
+            _ => None,
+        };
+        if found == Some(band) {
+            return;
+        }
+        let (side, beyond) = if down {
+            ("down", "below it")
+        } else {
+            ("up", "above it")
+        };
+        self.fail(
+            range,
+            format!(
+                "{} takes {}'s feet of {net:?}, but stands {}: a row of capacitor units' feet are \
+                 taken by a wire of a track in `rows` in the channel on the row's legs' side, \
+                 its legs leaving {side}, so {beyond} with only tracks between, where each foot's \
+                 stub reaches a via beyond the row's bound",
+                self.name(track),
+                self.name(band),
+                match (in_rows, here, there) {
+                    (_, Some((f, _)), Some((g, _))) if f != g => "in another frame",
+                    (false, ..) => "over a row as a row's own track",
+                    (true, Some((_, at)), Some((_, row))) if (at < row) == down => {
+                        "on the row's other side"
+                    }
+                    _ => "beyond another band, not in the row's channel",
+                }
+            ),
+        );
+    }
+
+    /// Refuses `what`, which takes `net`'s feet of `band`, a row of
+    /// capacitor units, by other than a wire of a track in its channel: a
+    /// strap stands at its terminals' height, within the row's bound, a
+    /// rail joins on m1, and a column `over` them rises from a via on one,
+    /// each where the plates' space keeps metal off (stick_format.md,
+    /// "Passive rows").
+    fn feet_elsewhere(&mut self, band: Id, net: &str, what: &str, range: Span) {
+        self.fail(
+            range,
+            format!(
+                "{what} takes {}'s feet of {net:?}, which a wire of a track in the channel on the \
+                 row's legs' side alone takes: a foot leaves by a stub on the plates' metal to a \
+                 via beyond the row's bound, which the channel's track holds, where a strap \
+                 stands at its terminals' height, within the bound, and a via on a foot within \
+                 the plate's space of its own plate",
+                self.name(band)
+            ),
+        );
+    }
+
     /// Checks that a wire or a rail on `line` may name `band`'s contacts or
     /// gate straps: a row that `nameable` gives, or a passive row of a
     /// neighbouring frame, for a wire. A row of cells is named as a row of
@@ -1913,7 +2007,7 @@ impl<'a> Checker<'a> {
         let there = self.ix.height(band).map(|(f, _)| f);
         let passive = matches!(
             self.v.thing(band).def,
-            Def::Resistors(_) | Def::Capacitors(_) | Def::Diodes(_)
+            Def::Resistors(_) | Def::Capacitors(_) | Def::CapacitorUnits(_) | Def::Diodes(_)
         );
         // A passive row has no tracks of its own: straps join its terminals
         // in its frame, and a wire lists them only from a neighbouring frame
@@ -2157,7 +2251,11 @@ impl<'a> Checker<'a> {
                         }
                         self.join_net(&wire.net, net, *range);
                         self.set(*of, net, gate, *range);
-                        self.names_row(wire.track, of.band, true, *range);
+                        if self.feet(of.band, net) {
+                            self.feet_track(wire.track, of.band, net, *range);
+                        } else {
+                            self.names_row(wire.track, of.band, true, *range);
+                        }
                         places.push((self.band_place(of.band, false), *range));
                         runs.last_mut().expect("a run").push((*of, gate, *range));
                     }
@@ -2235,7 +2333,11 @@ impl<'a> Checker<'a> {
                     }
                     self.join_net(&rail.net, &c.net, c.range);
                     self.set(c.of, &c.net, false, c.range);
-                    self.names_row(id, c.of.band, false, c.range);
+                    if self.feet(c.of.band, &c.net) {
+                        self.feet_elsewhere(c.of.band, &c.net, "a rail", c.range);
+                    } else {
+                        self.names_row(id, c.of.band, false, c.range);
+                    }
                 }
                 RailJoin::Gate(g) => {
                     if seen_column {
@@ -2270,6 +2372,9 @@ impl<'a> Checker<'a> {
     fn column(&mut self, id: Id, column: &Column) {
         if let Some(over) = &column.over {
             self.contact_set(over);
+            if self.feet(over.of.band, &over.net) {
+                self.feet_elsewhere(over.of.band, &over.net, "a column's `over`", over.range);
+            }
             if over.net != column.net {
                 self.fail(
                     over.range,
@@ -2525,6 +2630,9 @@ impl<'a> Checker<'a> {
                 StrapJoin::Contacts(c) => {
                     self.join_net(&strap.net, &c.net, c.range);
                     self.set(c.of, &c.net, false, c.range);
+                    if self.feet(c.of.band, &c.net) {
+                        self.feet_elsewhere(c.of.band, &c.net, "a strap", c.range);
+                    }
                 }
                 StrapJoin::Gate(g) => {
                     self.join_net(&strap.net, &g.net, g.range);
@@ -3145,7 +3253,7 @@ impl<'a> Checker<'a> {
         let is_passive = |row: Id| {
             matches!(
                 self.v.thing(row).def,
-                Def::Resistors(_) | Def::Capacitors(_)
+                Def::Resistors(_) | Def::Capacitors(_) | Def::CapacitorUnits(_)
             )
         };
         let mut fills: Vec<(&str, Span, &[Id], usize)> = Vec::new();
@@ -3526,7 +3634,10 @@ impl<'a> Checker<'a> {
                 Def::Rail(rail) => {
                     allowed.insert(rail.net.clone());
                 }
-                Def::Resistors(_) | Def::Capacitors(_) | Def::Diodes(_) => {
+                Def::Resistors(_)
+                | Def::Capacitors(_)
+                | Def::CapacitorUnits(_)
+                | Def::Diodes(_) => {
                     self.fail(
                         range,
                         format!(

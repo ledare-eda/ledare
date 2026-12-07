@@ -103,6 +103,11 @@ pub fn resolve(
     }
     let (mut variant, found) = checked(&document.layout, switches.block(), values, facts, &exports);
     diagnostics.extend(found);
+    if !document.subcells.is_empty() {
+        for v in std::iter::once(&variant).chain(subcells.iter().map(|s| &s.variant)) {
+            diagnostics.extend(units_in_subcells(v));
+        }
+    }
     diagnostics.extend(parts::unrowed_same_metal(&variant, &subcells, facts));
     if diagnostics.is_empty() {
         diagnostics.extend(parts::check_tree(document, &variant, &subcells, facts));
@@ -117,6 +122,27 @@ pub fn resolve(
         return Ok(variant);
     }
     Err(sorted(diagnostics))
+}
+
+/// Each row of capacitor units of `variant`, a layout of a diagram with
+/// subcells, refused at its place: the cuts' builder counts each passive
+/// device whole and reads no row of units' axis, so a subcell's share of a
+/// capacitor's units needs those first (stick_format.md, "Subcells").
+fn units_in_subcells(variant: &Variant) -> Vec<Diagnostic> {
+    variant
+        .things
+        .iter()
+        .filter(|thing| matches!(thing.def, Def::CapacitorUnits(_)))
+        .map(|thing| {
+            Diagnostic::new(
+                thing.range,
+                "a diagram with subcells draws no row of capacitor units yet: its cuts count \
+                 each passive device whole and read no row of units' axis, so draw the units in \
+                 a diagram without subcells, or in a script, whose subcells may each draw some \
+                 of a capacitor's units",
+            )
+        })
+        .collect()
 }
 
 /// Of `parts`, those of the subcells `names`, sorted by name.
@@ -496,6 +522,7 @@ fn checked(
             }
         }
         diagnostics.extend(checks::check(&variant, facts));
+        diagnostics.extend(symmetry::unit_images(&variant));
     }
     if diagnostics.is_empty() {
         variant.bound = checks::bound(&variant, facts);
@@ -739,6 +766,16 @@ impl<'a> Builder<'a> {
                     doc::RowsEntry::Capacitors(row) => {
                         let exists = self.exists(&row.thing.entry);
                         self.slot(Kind::Capacitors, &row.label, row.range, exists, Some(index));
+                    }
+                    doc::RowsEntry::CapacitorUnits(row) => {
+                        let exists = self.exists(&row.thing.entry);
+                        self.slot(
+                            Kind::CapacitorUnits,
+                            &row.label,
+                            row.range,
+                            exists,
+                            Some(index),
+                        );
                     }
                     doc::RowsEntry::Diodes(row) => {
                         let exists = self.exists(&row.thing.entry);
@@ -1291,6 +1328,122 @@ impl<'a> Builder<'a> {
         }
     }
 
+    /// A row of capacitor units' pattern, checked against the schematic:
+    /// each place a capacitor of the schematic or `-`, an empty place, with
+    /// `|` at most once for an axis, as `capacitor_units` reads it (the
+    /// rows' crate's `unit_places`): halves of as many places, an empty
+    /// place mirroring an empty place, no marks. Where the rows' crate
+    /// refuses it, the places left and right of its first `|`, for the
+    /// checks that read it after. Its places keep their `-`, which names no
+    /// device.
+    fn unit_pattern(&mut self, formula: &doc::Formula<types::Pattern>) -> Pattern {
+        let range = formula.node.range;
+        let text = self.value(formula).unwrap_or_default();
+        let row = "a row of capacitor units'";
+        let words = rows::text::split(&text);
+        for &word in &words {
+            if word == "|" || word == declarations::EMPTY_PLACE {
+                continue;
+            }
+            match self.facts.devices.get(word) {
+                None => self.fail(
+                    range,
+                    format!("{word:?} in {row} pattern {text:?} is no device of the schematic"),
+                ),
+                Some(device) if device.kind != DeviceKind::Capacitor => self.fail(
+                    range,
+                    format!(
+                        "{word:?} in {row} pattern {text:?} is {}, where the row's units are \
+                         capacitors'",
+                        device.kind.what()
+                    ),
+                ),
+                Some(_) => {}
+            }
+        }
+        let (left, right) = declarations::unit_places(&text).unwrap_or_else(|wrong| {
+            self.fail(range, format!("{row} pattern {text:?}: {wrong}"));
+            let mut sides = words
+                .split(|&word| word == "|")
+                .map(|side| side.iter().map(|word| word.to_string()).collect::<Vec<_>>());
+            (sides.next().unwrap_or_default(), sides.next())
+        });
+        Pattern { text, left, right }
+    }
+
+    /// A row of capacitor units: its pattern ([`Builder::unit_pattern`]),
+    /// the side that its legs leave from, its capacitors' turns, each angle
+    /// checked at its place and the row's turns whole at its `turned`, in
+    /// the rows' crate's words (`check_capacitor_units`), and the nets of
+    /// its pads and of its feet, which a row holds apart: a net is joined at
+    /// the pads over the top plates or at the feet of the legs, not both,
+    /// as the two are routed differently and may stand at one x
+    /// (stick_format.md, "Passive rows").
+    fn capacitor_units(&mut self, r: &doc::CapacitorUnits) -> CapacitorUnits {
+        let pattern = self.unit_pattern(&r.pattern);
+        let legs = match self.value(&r.legs).as_deref() {
+            Some("up") => Side::Up,
+            _ => Side::Down,
+        };
+        let turned: Turned = self
+            .turns(&r.turned, "capacitor_units")
+            .into_iter()
+            .map(|(name, angle, _)| (name, angle))
+            .collect();
+        if let Some(written) = &r.turned
+            && declarations::unit_sides(&pattern.left, pattern.right.as_deref()).is_ok()
+        {
+            let row = declarations::CapacitorUnits {
+                places: pattern.left.clone(),
+                right: pattern.right.clone(),
+                name: Value::None,
+                legs: Value::from(match legs {
+                    Side::Up => "up",
+                    Side::Down => "down",
+                }),
+                turned: turned.clone(),
+                source: None,
+            };
+            if let Err(wrong) = declarations::check_capacitor_units(&row) {
+                self.fail(
+                    written.range(),
+                    format!("`capacitor_units`' `turned` {wrong}"),
+                );
+            }
+        }
+        let mut pads: BTreeSet<String> = BTreeSet::new();
+        let mut feet: BTreeSet<String> = BTreeSet::new();
+        for device in pattern.devices() {
+            let Some(d) = self.facts.devices.get(device.as_str()) else {
+                continue;
+            };
+            if d.kind != DeviceKind::Capacitor {
+                continue;
+            }
+            pads.extend(d.net("a").map(String::from));
+            feet.extend(d.net("b").map(String::from));
+        }
+        for net in pads.intersection(&feet) {
+            self.fail(
+                r.range,
+                format!(
+                    "{net:?} is the net of pads and of feet in this row of capacitor units: a \
+                     row's terminals of a net are its units' pads over their top plates, a, or \
+                     their legs' feet, b, not both, as the two are joined apart, the pads by \
+                     straps and the feet by a wire in the channel on the legs' side, and may \
+                     stand at one x; draw the units that join it otherwise in a row of their own"
+                ),
+            );
+        }
+        CapacitorUnits {
+            pattern,
+            legs,
+            turned,
+            pads: pads.into_iter().collect(),
+            feet: feet.into_iter().collect(),
+        }
+    }
+
     fn turns(&mut self, turned: &Option<doc::Turned>, word: &str) -> Vec<(String, i64, Span)> {
         let mut found: Vec<(String, i64, Span)> = Vec::new();
         match turned {
@@ -1689,6 +1842,15 @@ impl<'a> Builder<'a> {
                     );
                     rows.push(id);
                 }
+                doc::RowsEntry::CapacitorUnits(row) => {
+                    if !self.exists(&row.thing.entry) {
+                        continue;
+                    }
+                    let id = self.defined(row.range);
+                    let units = self.capacitor_units(&row.thing);
+                    self.define(id, Def::CapacitorUnits(units));
+                    rows.push(id);
+                }
                 doc::RowsEntry::Cells(row) => {
                     if !self.exists(&row.thing.entry) {
                         continue;
@@ -1790,6 +1952,7 @@ impl<'a> Builder<'a> {
                 Some(Def::Row(Row { pattern, .. }))
                 | Some(Def::Resistors(Resistors { pattern, .. }))
                 | Some(Def::Capacitors(Capacitors { pattern, .. }))
+                | Some(Def::CapacitorUnits(CapacitorUnits { pattern, .. }))
                 | Some(Def::Diodes(Diodes { pattern, .. })) => nets.extend(devices(pattern)),
                 Some(Def::Cells(cells)) => {
                     nets.extend(devices(&cells.pattern));

@@ -686,6 +686,7 @@ fn ranges(document: &Document) -> Vec<Span> {
                     rail(&mut found, &d.thing.body);
                 }
                 RowsEntry::Capacitors(c) => found.push(c.range),
+                RowsEntry::CapacitorUnits(u) => found.push(u.range),
                 RowsEntry::Cells(c) => {
                     found.push(c.range);
                     for t in c.thing.above.iter().chain(&c.thing.below) {
@@ -985,6 +986,9 @@ pub(crate) fn definitions_in(layout: &Layout) -> Vec<(String, Kind, Span)> {
                     rail(&mut found, &d.thing.body);
                 }
                 RowsEntry::Capacitors(c) => add(&mut found, &c.label, Kind::Capacitors, c.range),
+                RowsEntry::CapacitorUnits(u) => {
+                    add(&mut found, &u.label, Kind::CapacitorUnits, u.range)
+                }
                 RowsEntry::Cells(c) => {
                     add(&mut found, &c.label, Kind::Cells, c.range);
                     for t in c.thing.above.iter().chain(&c.thing.below) {
@@ -1150,6 +1154,7 @@ fn describe(document: &Document, list: List) -> String {
         Some(RowsEntry::Row(r)) => format!("`{}`", label(&r.label)),
         Some(RowsEntry::Resistors(r)) => format!("`{}`", label(&r.label)),
         Some(RowsEntry::Capacitors(c)) => format!("`{}`", label(&c.label)),
+        Some(RowsEntry::CapacitorUnits(u)) => format!("`{}`", label(&u.label)),
         Some(RowsEntry::Diodes(d)) => format!("`{}`", label(&d.label)),
         Some(RowsEntry::Cells(c)) => format!("`{}`", label(&c.label)),
         Some(RowsEntry::Rail(r)) => format!("`{}`", label(&r.label)),
@@ -1214,6 +1219,7 @@ fn lines(frame: &Frame) -> Vec<(String, Span)> {
             }
             RowsEntry::Resistors(r) => lines.push(line(r)),
             RowsEntry::Capacitors(c) => lines.push(line(c)),
+            RowsEntry::CapacitorUnits(u) => lines.push(line(u)),
             RowsEntry::Diodes(d) => lines.push(line(d)),
             RowsEntry::Cells(c) => {
                 lines.extend(c.thing.above.iter().map(line));

@@ -280,9 +280,10 @@ layout(
   of `vss` in a subcell crosses its cut so, as `vss` is a port of the block, and
   so does a net that the subcell's devices alone join where the block's own
   layout draws a tap rail of it. Moving a cut changes neither the netlist nor a
-  device's name. No diagram draws rows of capacitor units, so a diagram's
-  subcell owns each device whole; a script's subcell may draw some units of a
-  capacitor, which its part counts
+  device's name. A diagram with subcells draws no rows of capacitor units, which
+  each variant refuses at the row, as its cuts count each passive device whole
+  and read no row of units' axis, so a diagram's subcell owns each device whole;
+  a script's subcell may draw some units of a capacitor, which its part counts
   ([procedural_layouts.md, Subcells](procedural_layouts.md#subcells)).
 - **In each variant** ([Each variant checks](#each-variant-checks)), each
   subcell of the call tree there, those that the block's layout calls and those
@@ -480,6 +481,7 @@ Composite:
 | `Row` | `row(...)` | always |
 | `Resistors` | `resistors(...)` | always |
 | `Capacitors` | `capacitors(...)` | always |
+| `CapacitorUnits` | `capacitor_units(...)` | always |
 | `Diodes` | `diodes(...)` | always |
 | `Cells` | `cells(...)` | always |
 | `Rail` | `rail(...)` | always |
@@ -492,8 +494,8 @@ Composite:
 
 Unions of kinds that the signatures use:
 
-- `Band` = `Row` | `Resistors` | `Capacitors` | `Diodes` | `Cells` | `Rail`:
-  what `left_end`, `right_end`, `clear` and the gaps name.
+- `Band` = `Row` | `Resistors` | `Capacitors` | `CapacitorUnits` | `Diodes` |
+  `Cells` | `Rail`: what `left_end`, `right_end`, `clear` and the gaps name.
 - `Line` = `Band` | `Track`: what `within` names.
 - `Orderable` = `Column` | `Track` | `Wire` | `Via`: what `left_of` and `above`
   name.
@@ -502,9 +504,11 @@ Unions of kinds that the signatures use:
 
 ### References made by reference words
 
-- `Half` = `left(Ref<Row | Cells>)` | `right(Ref<Row | Cells>)`.
+- `Half` = `left(Ref<Row | Cells | CapacitorUnits>)` |
+  `right(Ref<Row | Cells | CapacitorUnits>)`.
 - `Of` = `Ref<Row>` | `Half`: whose contacts or gate straps a join takes.
-- `ContactsOf` = `Of` | `Ref<Resistors | Capacitors | Diodes | Cells>`.
+- `ContactsOf` = `Of` |
+  `Ref<Resistors | Capacitors | CapacitorUnits | Diodes | Cells>`.
 - `ContactSet` = `contact_set(ContactsOf, Net)` |
   `inner(ContactSet, F<Int> = 1)` | `outer(ContactSet, F<Int> = 1)`: a net's
   contacts that exist, or a part of them (see [Halves](#halves)), which `over`,
@@ -690,7 +694,7 @@ A switch is a formula of type `Bool`. `when` names switches and nothing else.
 | -- | -- | -- | -- | -- | -- |
 | `n = formula` | a formula | at the top of the file or of a subcell | below its binding in its scope, and a top-level one in every subcell | once | at least once |
 | `def n():` | a subcell | at the top of the file | in the block's `layout(...)` | once | exactly once |
-| `n := row(...)`, `resistors`, `capacitors`, `diodes`, `cells`, `rail`, `track`, `column` | a thing | at its definition | in its scope | always | any number of times |
+| `n := row(...)`, `resistors`, `capacitors`, `capacitor_units`, `diodes`, `cells`, `rail`, `track`, `column` | a thing | at its definition | in its scope | always | any number of times |
 | `n := wire(...)`, `via`, `frame` | a thing | at its definition | in its scope | only where a statement names it | at least once |
 | `n := contacts(...)`, `gate`, `inner`, `outer`, as a wire's or a strap's join | a join | at its definition | in its scope | only where a statement names it | at least once |
 
@@ -752,8 +756,9 @@ so it stands there once.
   [Formatting](#formatting)). It must be written on `least_spaces`,
   `no_end_pads`, `allow_unrelated_conductors`, `require` and `exclude_fill`.
 - These take `when` and `why`: `frame`, `column`, `left_end`, `right_end`,
-  `row`, `resistors`, `capacitors`, `diodes`, `rail`, `track`, `wire`, `strap`,
-  and every statement. Joins and the layout take neither.
+  `row`, `resistors`, `capacitors`, `capacitor_units`, `diodes`, `rail`,
+  `track`, `wire`, `strap`, and every statement. Joins and the layout take
+  neither.
 - A frame that doesn't exist takes every entry of its lists with it, which don't
   exist either, whatever their own `when`, so their formulas aren't evaluated
   there. The frames that exist stand left to right in the order of `frames`, and
@@ -809,7 +814,7 @@ layout(
 frame(
     *,
     columns: [Column | LeftEnd | RightEnd],
-    rows: [Row | Resistors | Capacitors | Diodes | Cells | Rail | Track],
+    rows: [Row | Resistors | Capacitors | CapacitorUnits | Diodes | Cells | Rail | Track],
     straps: [Strap] = [],
     symmetry: [Symmetry] = [],
 ) -> Frame
@@ -893,13 +898,14 @@ of tracks, and against the bands beyond the row (see
 #### Halves
 
 ```
-left(row: Ref<Row | Cells>) -> Half
-right(row: Ref<Row | Cells>) -> Half
+left(row: Ref<Row | Cells | CapacitorUnits>) -> Half
+right(row: Ref<Row | Cells | CapacitorUnits>) -> Half
 ```
 
-The part of a row, or of a row of cells, left or right of the `|` of its
-pattern. A half stands where a row's name stands in `contacts`, `gate` and
-`contact_set`, and nowhere else. A row whose pattern has no `|` has no halves.
+The part of a row, of a row of cells or of a row of capacitor units, left or
+right of the `|` of its pattern. A half stands where a row's name stands in
+`contacts`, `gate` and `contact_set`, and nowhere else. A row whose pattern has
+no `|` has no halves.
 
 | Written | Says |
 | -- | -- |
@@ -1005,13 +1011,15 @@ rail and a strap take a set whole and take no part.
 ```
 resistors(pattern: F<Pattern>, body: Rail, *, turned: F<List[Device]>? | {Device: F<Int>} = []) -> Resistors
 capacitors(pattern: F<Pattern>, *, contacts: F<HEdge>, turned: F<List[Device]>? | {Device: F<Int>} = []) -> Capacitors
+capacitor_units(pattern: F<Pattern>, *, legs: F<Side>, turned: F<List[Device]>? | {Device: F<Int>} = []) -> CapacitorUnits
 diodes(pattern: F<Pattern>, body: Rail) -> Diodes
 ```
 
 A row of resistors holds the pattern's devices side by side, and a row of
 capacitors one capacitor, as today's rows do. A row of capacitors has no axis: a
 symmetric pair of capacitors is two rows that a `mirror_y`, or a `half_turn`
-about the frame's axis, makes each other's images (see [Symmetry](#symmetry)).
+about the frame's axis, makes each other's images (see [Symmetry](#symmetry)),
+or a row of capacitor units with a `|`, left and right of its axis (below).
 `turned` turns the row's units, each counterclockwise: a literal dict gives each
 unit's turn, 90, 180 or 270 degrees, `turned = {"R1": 180}`, its keys string
 literals, each once, and its values formulas; a list, a formula, turns each unit
@@ -1082,11 +1090,105 @@ turn: the row takes no `turned`. `diodes("D1", body := rail("vss", pin = True))`
 is Ledare's case `ledare/layout/stick/cases/diodes_alone.stk`, an N+ diode from
 vss to g whose cathode a column over it takes to the cell's top.
 
+A row of capacitor units holds one unit of a capacitor of the schematic at each
+place of its pattern, or none at a `-`, as a procedural layout's
+`capacitor_units` draws them
+([layout.md, Rows of capacitor units](layout.md#rows-of-capacitor-units)): a top
+plate on a bottom plate of its own, with a leg of the bottom plate's metal on
+the row's `legs` side, every place at one pitch. Its pattern is the script's,
+unchanged: a capacitor's name or `-` at each place, and at most one `|`, its
+halves of as many places, `-` mirroring `-`. A capacitor may stand at many
+places, and in several rows of units of one frame, its units together as many as
+its multiplier, which the rows' placement checks. `legs`, `"down"` or `"up"`,
+must be written, as a row's `sd` must: it is the side of the channel where the
+feet's track stands, which the diagram writes. `turned` turns a capacitor's
+units, each about its own centre, its leg on the row's side whatever the turn,
+and each variant refuses at the `turned` a mirrored pair's units turned a
+quarter unalike.
+
+`contacts(units, net)` names every terminal of the net in a row of units, left
+to right: the pads over the top plates, the units' terminals a, or the legs'
+feet, their terminals b. A net is the pads' or the feet's in a row, never both,
+which each variant refuses at the row, as the two are joined apart and may stand
+at one x. `left`, `right`, `inner` and `outer` name the row's halves and their
+parts as a row of transistors', a part being a wire's join alone, and
+`exclude_fill` takes the row.
+
+The pads are joined by straps on the metal above the plates, as any passive
+row's terminals are. The feet are joined by a wire of a track in `rows` in the
+channel on the row's `legs` side, with only tracks between it and the row: the
+one wire of a passive row's own frame that takes the row's terminals. The wire
+stands on the metal above the plates, or on another whose via's stack takes the
+plates' metal, and each foot leaves by a stub on the plates' metal to a via onto
+the wire's layer beyond the row's bound, which an order of its own holds there
+(see [What the order binds](#what-the-order-binds)). One wire may take one net's
+feet of the rows on both sides of a channel, each row's legs leaving into it.
+Two feet that face each other across it, their windows overlapping across, share
+one via where nothing written stands between them: both in the same brackets
+that hold a column, or neither in such brackets and no column written between
+them. Brackets of feet alone, with no column, read as the feet written without
+them. Each keeps its stub and its order, as they stand too near across for a via
+each and too far off for a piece between two. A column parts them where it is
+written between them, or in brackets with one foot and not the other, as it
+lands among its brackets' feet: the two take a via each, and the expansion
+refuses the later one's join, naming the column, where the rows place it at or
+left of the earlier, as facing feet stand. Write the column in brackets with
+both feet to land it on their shared via. A column in brackets with feet stands
+where [Where the joins stand](#where-the-joins-stand) puts it, as any column in
+brackets does. Each variant refuses, at its place, a wire that takes feet from a
+track elsewhere, on the row's other side, beyond another band or in another
+frame, and a strap, a rail or a column's `over` that takes feet: a strap stands
+at its terminals' height, within the row's bound, where the plates' space keeps
+metal off, and a via on a foot stands within its own plate's space. This is a
+compensation pair's frame, its columns beyond the row's ends, so that their
+lower metal crosses no plate:
+
+```python
+above_plate = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
+
+compensation := frame(
+    columns = [
+        xa_col := column("xa", to = "top"),
+        outa_col := column("outa", to = "top"),
+        left_end(cc, ground),
+        right_end(cc, ground),
+        outb_col := column("outb", to = "top"),
+        xb_col := column("xb", to = "top"),
+    ],
+    rows = [
+        cc := capacitor_units("CCa | CCb", legs = "down"),
+        feet := track(
+            wire("outa", outa_col, contacts(cc, "outa"), layer = above_plate),
+            wire("outb", contacts(cc, "outb"), outb_col, layer = above_plate),
+        ),
+        ground := rail("vss"),
+    ],
+    straps = [
+        strap("xa", xa_col, contacts(cc, "xa"), layer = above_plate),
+        strap("xb", contacts(cc, "xb"), xb_col, layer = above_plate),
+    ],
+    symmetry = [
+        mirror_x(nets = schematic(), columns = {xa_col: xb_col, outa_col: outb_col}),
+    ],
+),
+```
+
+A `mirror_y`, or a `half_turn` without `about`, that makes two rows of units
+each other's images pairs them as it pairs two rows of a capacitor (see
+[Symmetry](#symmetry)): their legs leave on opposite sides, which each variant
+refuses otherwise, as it refuses a row of units that a statement makes its own
+image, or the image of a row of another kind. A `half_turn` with `about` pairs
+points alone. The statements read a row of units' pads and feet as its contacts,
+a foot at the via at its stub's end, and list a unit's terminal that has no
+image with their unpaired points. A diagram with subcells draws no row of
+capacitor units yet (see [Subcells](#subcells)).
+
 A passive row has no tracks of its own. Its terminals are joined by straps, each
 at its terminals' height and on the strap's layer: to each other, to a column
 beside the row or within it (the order of the strap's joins says between which
 terminals), or to a terminal of the row above or below; no wire of the row's own
-frame names them. The diagram does not say whether a terminal is at the top, the
+frame names them, but the wire of a row of capacitor units' channel that takes
+its feet (above). The diagram does not say whether a terminal is at the top, the
 bottom or an end of its unit; `turned` decides that, and a strap lands on it
 where the placed row has it, at its left or its right end where a unit lies
 across. A wire of a neighbouring frame may list a passive row's terminal; its
@@ -1326,13 +1428,13 @@ from the cells' own shapes on its layer; on a pin of the row, on the pin's own
 layer, the pin holds it, as above.
 
 Two statements of the layout's `statements` speak of rows of cells alone, and
-`exclude_fill` takes rows of cells, of resistors and of a capacitor (see
-[Other statements](#other-statements)):
+`exclude_fill` takes rows of cells, of resistors, of a capacitor and of
+capacitor units (see [Other statements](#other-statements)):
 
 ```
 meet(a: ContactSet, b: ContactSet) -> Statement
 pass_through(*rows: Ref<Cells>) -> Statement
-exclude_fill(*rows: Ref<Cells | Resistors | Capacitors>, why: Text) -> Statement
+exclude_fill(*rows: Ref<Cells | Resistors | Capacitors | CapacitorUnits>, why: Text) -> Statement
 ```
 
 - **`meet(a, b)`** joins two sets of pins by touching, where no wire joins them:
@@ -1521,6 +1623,7 @@ join to its rightmost. The joins:
 | a column of the wire's net | The column is joined to the wire where they cross. |
 | `contacts(row, net)` | Every source/drain contact of `net` in `row`. Each is strapped on metal 1 straight up or down to the wire. |
 | `contacts(cells, net)` | Every pin of `net` of the cells of a row of cells, landed on by a via up from each, a rail pin on the wire's own layer continued (see [Rows of cells](#rows-of-cells)). |
+| `contacts(units, net)` | Of a row of capacitor units whose channel on its `legs` side the wire's track stands in, every foot of `net`, each left by a stub on the plates' metal to a via onto the wire's layer beyond the row's bound, which an order holds there (see [Passive rows](#passive-rows)). |
 | `via(column, cuts = )` | The same join with a column of the wire's net, written so where it says something of its own via or where a statement names it (`tail_via := via(tail_left)`, which `left_of`, `above`, `most_gap` and `no_end_pads`' `at` name). Without either it is written as the column's bare name, and reads as it. |
 | `gate(row, net)` | One via on each gate strap of `net` in `row`. A gate strap is the poly that joins a row's gates on `net` to one gate contact: neighbouring gates on one net share one strap. |
 | `inner(contacts(left(row), net), n)`, `outer(gate(...), n)` | The part's contacts or gate straps alone, beside its complement (see [Joins on parts](#joins-on-parts)). |
@@ -1769,6 +1872,18 @@ against its contacts and gate vias:
 
 There is one level of brackets, and a wire may have several.
 
+The rows place the contacts and gate vias, so a wire's text can ask for an order
+that they don't give. A column in brackets lands only on or between those of the
+contacts and gate vias in its brackets that the rows place right of everything
+written before the brackets and left of everything written after them. Where the
+rows place none there, or place a contact or gate via written after a column at
+or left of one written before it, the diagram is refused at the later of the two
+joins, naming the column. A via that two rows' facing contacts or gate straps
+share is one place, so a column in brackets with one of them can't stand on it
+where the other is written outside the brackets. A contact on the frame's axis
+is in both halves (see [Halves](#halves)), so it stands where each half's join
+is written.
+
 | Written | Says |
 | -- | -- |
 | `wire("tail", [contacts(tail, "tail"), a, b])` | `a` and `b` land within the row's `tail` contacts: on the first, on the last, or anywhere between; `a` left of `b`. |
@@ -2009,7 +2124,22 @@ Top to bottom, the lowering keeps the written order between
   (see [Rows of cells](#rows-of-cells)), though it keeps its order against the
   straps on that row's line;
 - a track and a strap between things side by side on a band's line, which stands
-  at the band's height (see [Straps](#straps)), as the track and the band.
+  at the band's height (see [Straps](#straps)), as the track and the band;
+- a row of capacitor units and the via at each of its feet's stubs, which a wire
+  of a track in its channel takes (see [Passive rows](#passive-rows)): the via
+  below the row's bound where its legs leave down and above it where they leave
+  up, the two next to each other in an order of their own, on every layer with
+  the via's pads. The track's order against the row, by its first piece without
+  its pads, holds nothing of where a via's pad stands, which the plates' space
+  must keep from its own plate, so each foot's via has this order beside it, as
+  a script states one of each piece that ends at a foot's via; it holds a via on
+  a track farther out in the channel too. So has, against each row whose feet
+  the wire takes, every other via on that wire whose stack takes the plates'
+  metal, on that metal alone: a column's where it joins the wire, as an `m3`
+  column's does on SKY130, and the other row's foot's where the wire takes two
+  rows' feet staggered. A via whose stack doesn't reach the plates' metal, as an
+  `m5` column's on SKY130, takes none, so that a pinned channel keeps room for
+  one of two cuts one over the other.
 
 Two tracks never stand the other way round, nor side by side: runs that are to
 share a place in the order are one track, and two tracks that a better layout
@@ -2546,7 +2676,7 @@ pins_at(pins: F<Pins>) -> Statement
 require(test: F<Bool>, *, why: Text) -> Statement
 meet(a: ContactSet, b: ContactSet) -> Statement
 pass_through(*rows: Ref<Cells>) -> Statement
-exclude_fill(*rows: Ref<Cells | Resistors | Capacitors>, why: Text) -> Statement
+exclude_fill(*rows: Ref<Cells | Resistors | Capacitors | CapacitorUnits>, why: Text) -> Statement
 ```
 
 | Statement | Means |

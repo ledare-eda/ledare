@@ -85,6 +85,7 @@ const WORDS: &[&str] = &[
     "row",
     "resistors",
     "capacitors",
+    "capacitor_units",
     "diodes",
     "cells",
     "rail",
@@ -1696,6 +1697,7 @@ impl<'t> Reader<'t> {
                 "row",
                 "resistors",
                 "capacitors",
+                "capacitor_units",
                 "diodes",
                 "cells",
                 "rail",
@@ -1726,6 +1728,14 @@ impl<'t> Reader<'t> {
                 RowsEntry::Capacitors(Labelled {
                     label,
                     thing: self.capacitors(call)?,
+                    range,
+                })
+            }
+            "capacitor_units" => {
+                let label = self.always(label, Kind::CapacitorUnits, range);
+                RowsEntry::CapacitorUnits(Labelled {
+                    label,
+                    thing: self.capacitor_units(call)?,
                     range,
                 })
             }
@@ -1998,6 +2008,30 @@ impl<'t> Reader<'t> {
         Some(Capacitors {
             pattern: pattern?,
             contacts: contacts?,
+            turned,
+            entry,
+            range: args.range,
+        })
+    }
+
+    /// `capacitor_units(pattern, *, legs, turned = ...)`: its pattern, the
+    /// side that its units' legs leave from, which is written, as a row's
+    /// `sd` is, and the capacitors that it turns.
+    fn capacitor_units(&mut self, call: &ExprCall) -> Option<CapacitorUnits> {
+        const SIG: Sig = sig(
+            &["pattern"],
+            None,
+            &[("legs", true), ("turned", false)],
+            true,
+        );
+        let args = self.bind(call, "capacitor_units", &SIG)?;
+        let pattern = self.formula(args.positional[0], "`capacitor_units`' `pattern`");
+        let legs = self.formula(args.required("legs"), "`capacitor_units`' `legs`");
+        let turned = self.turned(&args);
+        let entry = self.entry(&args);
+        Some(CapacitorUnits {
+            pattern: pattern?,
+            legs: legs?,
             turned,
             entry,
             range: args.range,
@@ -3086,7 +3120,8 @@ impl<'t> Reader<'t> {
                 if args.rest.is_empty() {
                     return self.fail(
                         args.range,
-                        "this `exclude_fill` names no row of cells, resistors or capacitors",
+                        "this `exclude_fill` names no row of cells, resistors, capacitors or \
+                         capacitor units",
                     );
                 }
                 let mut rows = Vec::new();

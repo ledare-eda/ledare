@@ -212,6 +212,8 @@ pub enum RowsEntry {
     Resistors(Labelled<Resistors>),
     /// A row of capacitors.
     Capacitors(Labelled<Capacitors>),
+    /// A row of capacitor units.
+    CapacitorUnits(Labelled<CapacitorUnits>),
     /// A row of a diode.
     Diodes(Labelled<Diodes>),
     /// A row of cells.
@@ -293,6 +295,24 @@ pub struct Capacitors {
     /// as drawn before it is turned.
     pub contacts: Formula<types::HEdge>,
     /// Its capacitor's turn.
+    pub turned: Option<Turned>,
+    /// Its `why` and `when`.
+    pub entry: Entry,
+    /// The call.
+    pub range: Span,
+}
+
+/// `capacitor_units(...)`: a row of capacitor units, one unit of a
+/// capacitor of the schematic at each place of its pattern, or none at a
+/// `-`, with at most one `|` for an axis, each unit's leg leaving on the
+/// row's `legs` side, towards the channel where its feet's track stands.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CapacitorUnits {
+    /// The row's pattern.
+    pub pattern: Formula<types::Pattern>,
+    /// The side that its units' legs leave from, `"down"` or `"up"`.
+    pub legs: Formula<types::Side>,
+    /// The capacitors whose units it turns.
     pub turned: Option<Turned>,
     /// Its `why` and `when`.
     pub entry: Entry,
@@ -956,6 +976,8 @@ pub mod kinds {
         Resistors,
         /// `capacitors(...)`.
         Capacitors,
+        /// `capacitor_units(...)`.
+        CapacitorUnits,
         /// `diodes(...)`.
         Diodes,
         /// `cells(...)`.
@@ -984,6 +1006,7 @@ pub mod kinds {
                 Kind::Row => "row",
                 Kind::Resistors => "resistors",
                 Kind::Capacitors => "capacitors",
+                Kind::CapacitorUnits => "capacitor_units",
                 Kind::Diodes => "diodes",
                 Kind::Cells => "cells",
                 Kind::Rail => "rail",
@@ -1049,16 +1072,17 @@ pub mod kinds {
         Cells, "Cells", [Cells]);
     ref_kind!(
         /// What `exclude_fill` names.
-        Excluded, "Cells | Resistors | Capacitors", [Cells, Resistors, Capacitors]);
+        Excluded, "Cells | Resistors | Capacitors | CapacitorUnits",
+        [Cells, Resistors, Capacitors, CapacitorUnits]);
     ref_kind!(
         /// A column.
         Column, "Column", [Column]);
     ref_kind!(
         /// What `left_end`, `right_end`, `clear` and the gaps name.
-        Band, "Band", [Row, Resistors, Capacitors, Diodes, Cells, Rail]);
+        Band, "Band", [Row, Resistors, Capacitors, CapacitorUnits, Diodes, Cells, Rail]);
     ref_kind!(
         /// What `within` names.
-        Line, "Line", [Row, Resistors, Capacitors, Diodes, Cells, Rail, Track]);
+        Line, "Line", [Row, Resistors, Capacitors, CapacitorUnits, Diodes, Cells, Rail, Track]);
     ref_kind!(
         /// What `left_of` and `above` name.
         Orderable, "Orderable", [Column, Track, Wire, Via]);
@@ -1067,14 +1091,14 @@ pub mod kinds {
         Released, "Via | Join", [Via, Join]);
     ref_kind!(
         /// What the gaps name.
-        GapEnd, "GapEnd", [Row, Resistors, Capacitors, Diodes, Cells, Rail, Frame]);
+        GapEnd, "GapEnd", [Row, Resistors, Capacitors, CapacitorUnits, Diodes, Cells, Rail, Frame]);
     ref_kind!(
         /// Whose contacts `contacts` and `contact_set` name.
-        Contacted, "Row | Resistors | Capacitors | Diodes | Cells",
-        [Row, Resistors, Capacitors, Diodes, Cells]);
+        Contacted, "Row | Resistors | Capacitors | CapacitorUnits | Diodes | Cells",
+        [Row, Resistors, Capacitors, CapacitorUnits, Diodes, Cells]);
     ref_kind!(
         /// What `left` and `right` take the halves of.
-        Halved, "Row | Cells", [Row, Cells]);
+        Halved, "Row | Cells | CapacitorUnits", [Row, Cells, CapacitorUnits]);
     ref_kind!(
         /// A strap's join by name.
         ColumnOrRail, "Column | Rail", [Column, Rail]);

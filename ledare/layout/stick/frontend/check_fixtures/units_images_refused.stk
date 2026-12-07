@@ -1,0 +1,40 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Rows of capacitor units that a `mirror_y` can't make images: two whose legs both leave down, and
+    one that it makes its own image.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, tie, lower),
+                right_end(upper, tie, lower),
+            ],
+            rows = [
+                upper := capacitor_units("CCa CCb", legs = "down"),
+                tie := rail("vss"),
+                lower := capacitor_units("CCb CCa", legs = "down"),
+            ],
+            symmetry = [
+                mirror_y(),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(top, middle, bottom),
+                right_end(top, middle, bottom),
+            ],
+            rows = [
+                top := rail("vss"),
+                middle := capacitor_units("CS", legs = "up"),
+                bottom := rail("vss"),
+            ],
+            symmetry = [
+                mirror_y(),
+            ],
+        ),
+    ],
+)

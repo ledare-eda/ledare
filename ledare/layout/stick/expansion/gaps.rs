@@ -42,6 +42,7 @@ pub(crate) fn bands(variant: &Variant, frame: Id) -> Vec<Id> {
                     | Def::Rail(_)
                     | Def::Resistors(_)
                     | Def::Capacitors(_)
+                    | Def::CapacitorUnits(_)
                     | Def::Diodes(_)
                     | Def::Cells(_)
             )
