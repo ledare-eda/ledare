@@ -340,8 +340,9 @@ Python that calls this code outside the ordinary checks' actions:
   extraction through extracted.py, and the scripts take a checked netlist's
   stress from its report (`with_recorded_stress`).
 
-[Open](#open), 1, is what becomes of the first three groups. The last keeps
-extracted.py and that helper until those scripts move.
+[The user's decisions](#the-users-decisions), 5, decides what becomes of the
+first three groups. The last keeps extracted.py and that helper until those
+scripts move.
 
 ## Steps
 
@@ -399,12 +400,12 @@ extracted.py and that helper until those scripts move.
    which runs dut.py's `main`; the miller OTA's program writes no cases.
 
 3. **The callers, the tests and the deletion.** The three checks' programs, the
-   benches' scripts and the tests that call this code move as [Open](#open), 1,
-   decides; `chosen_records` is written anew or its files kept; dut.py,
-   places.py and block.py's builders go, with their tests; the gradients' module
-   goes with its last reader, and the test that held it to the data;
-   cpython_shaped_helpers.md's list of what waits on the cell model's port loses
-   this group.
+   benches' scripts and the tests that call this code move as
+   [The user's decisions](#the-users-decisions), 5, decides; `chosen_records` is
+   written anew or its files kept; dut.py, places.py and block.py's builders go,
+   with their tests; the gradients' module goes with its last reader, and the
+   test that held it to the data; cpython_shaped_helpers.md's list of what waits
+   on the cell model's port loses this group.
 
 4. **The copies folded.** Step 1's crates were written to rerun no existing
    action, so where reuse would have meant editing a crate that another program

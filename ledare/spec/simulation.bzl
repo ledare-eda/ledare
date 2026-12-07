@@ -92,15 +92,15 @@ def declared_sets(*results):
 
 RunnerPoolInfo = provider(
     doc = """What a spec check of data's pool gives its reports, beside its
-SimulationsInfo: what the block's Python wrote of it and each call's
-extraction.""",
+SimulationsInfo: its block under test and each call's extraction.""",
     fields = {
         "advances": """Each later round's advances of a search's last stage,
 a dict of each type's File of binary `Requests` by its name, in the rounds'
 order, from round 1, whose results name their plots in the pool's results
 (`framework_tests/private`'s requests' test reads them).""",
-        "block_under_test": """The File of what the block's Python wrote of
-it, a binary `BlockUnderTest` (ledare/spec/dut).""",
+        "block_under_test": """The File of the block under test, a binary
+`BlockUnderTest` (ledare/spec/dut), written by
+`//ledare/spec/dut:block_under_test` (or a custom `dut` program).""",
         "defers_layout": """Whether the pool left the tests that need the
 block's drawn layout to the check after layout, which its reports leave too
 (the runner's `--defer-layout`, `defers_layout`).""",
@@ -1897,7 +1897,8 @@ _spec_round = rule(
 # reads from the block's LedareBlockInfo, and after layout, of a block with a
 # layout, from the cells that its layout action drew, which it reads from
 # the layout's LedareLayoutInfo: planned by the runner, on the block under test
-# that `dut` writes, each type's calls answered by its program, in a round
+# that `//ledare/spec/dut:block_under_test` (or a custom `dut` program) writes,
+# each type's calls answered by its program, in a round
 # of each stage (`_runner_round`). The pool's own target is its last
 # round, after its rounds of each stage, which `spec_pool` declares.
 spec_simulations = rule(

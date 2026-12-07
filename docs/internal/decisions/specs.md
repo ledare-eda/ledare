@@ -6073,22 +6073,26 @@ netlist's stress didn't give).
 **The runner writes each shard's report of a spec check as the Python check
 wrote it, in an action of its own after the extractions (`spec_runner report`),
 the check's cases dealt round-robin among its shards by their sorted names, the
-block's Determinism and Places cases among them: the records that `dut` wrote;
-the supply's cap, its kind and sources, and the tests that state a supply above
-it; the mismatches of Ledare's choosing, by its plan's sessions; what its
-sessions simulated and read back of a finger's stress, each distinct session
-once; each test's measurements at each condition, the tests in their names'
-order, each named `test_<name>`, and so in the chosen mismatches' tests, where
-the plan's ids name the spec's tests without the prefix; and the summaries and
-text of the crate `reports`.** So a sharded check's report, its shards' merged
-in their indices' order by the merge that the reading has (`reading.merge`), was
-the Python check's, the errors', the summaries' and which of the worst cases
-that tie is kept among them, which no global order of the measurements would
-keep (`//ledare/spec/runner:runner_test`). Each expectation is evaluated
-natively (`evaluation.rs`): its value, then its limit, each an expression typed
-in the units of its names' values and evaluated by the quantity crate, a
-measure's figures read from its call's extraction by its id, and a statistic of
-a population from its samples' or cases' figures in their order: `sigma` and
+block's Places case among them (the Determinism case was dropped for ordinary
+checks at the switch to `//ledare/spec/dut:block_under_test`, and stays only on
+custom Python `dut` checks until step 3 of
+`docs/proposals/block_under_test_in_rust.md`): the records that the
+block-under-test action wrote; the supply's cap, its kind and sources, and the
+tests that state a supply above it; the mismatches of Ledare's choosing, by its
+plan's sessions; what its sessions simulated and read back of a finger's stress,
+each distinct session once; each test's measurements at each condition, the
+tests in their names' order, each named `test_<name>`, and so in the chosen
+mismatches' tests, where the plan's ids name the spec's tests without the
+prefix; and the summaries and text of the crate `reports`.** So a sharded
+check's report, its shards' merged in their indices' order by the merge that the
+reading has (`reading.merge`), was the Python check's, the errors', the
+summaries' and which of the worst cases that tie is kept among them, which no
+global order of the measurements would keep
+(`//ledare/spec/runner:runner_test`). Each expectation is evaluated natively
+(`evaluation.rs`): its value, then its limit, each an expression typed in the
+units of its names' values and evaluated by the quantity crate, a measure's
+figures read from its call's extraction by its id, and a statistic of a
+population from its samples' or cases' figures in their order: `sigma` and
 `mean` as the crate's estimates, with the estimate's arithmetic ("An expression
 of a Monte Carlo statistic is the estimate's arithmetic, ..."), and a
 sensitivity to a gradient as the worst over the direction, a quantity; then
