@@ -470,9 +470,10 @@ placed = place_rows([
   all of these hold: the net is no port of the block's module; the module has
   exactly two terminals on it, the source or the drain of a transistor each (a
   gate, a bulk, a passive's end, a diode or a block's pin on it is a third thing
-  to join); each of the two is of one gate in the whole layout, its fingers
-  times its multiplier 1; the two share the region at one width, with no mark or
-  `~`; no dummy shares it and it doesn't stand at a mirrored row's axis; in a
+  to join, and so is a tap row of the net placed with the row, a ring's among
+  them); each of the two is of one gate in the whole layout, its fingers times
+  its multiplier 1; the two share the region at one width, with no mark or `~`;
+  no dummy shares it and it doesn't stand at a mirrored row's axis; in a
   mirrored row, its image qualifies too; and it is no wider than the PDK's
   widest source or drain without a contact, where the PDK publishes one
   (sky130A's licon.12, 5.7 um). A chain of three is judged region by region. A
@@ -483,9 +484,14 @@ placed = place_rows([
   its contacts; two stacks side by side, `vss A x B y B x A vss`, are the
   schematic's to state, a transistor a finger and each stack's node a net of its
   own, `x0` and `x1`. A matched group's members are compared by where their
-  contacts stand: contact them alike, each member's source, and each member's
-  drain, all with a contact or all without, or the matching test's same contact
-  positions fails the group.
+  contacts stand, each member's source, and each member's drain, all with a
+  contact or all without, so the rows keep a matched group contacted alike:
+  where the regions that they would draw without a contact leave some members'
+  sources, or drains, with a contact and others' without, every such region that
+  touches a member keeps its contact, until no group is unalike. A matched pair
+  in series with each other keeps its node's contact; two stacks matched member
+  by member draw both nodes without one. A `.` on one member's region keeps its
+  partners' too.
 - Where a matched group asks for the same current direction (from
   `moderate_match` up, or `CurrentDirection()`), and its members' fractions of
   fingers with their source on the left differ as the rows share diffusion, the
@@ -2842,20 +2848,22 @@ a `LayoutError` with its traceback.
   `` <file>:<line>: row("MN", sd="down", name="nmos"): no `tap("vss")` row reaches these NMOS transistors' bulk without crossing a well; ... ``,
   for rows whose only `tap("vss")` is left out, then the rows as `place_rows`
   took them. A string that isn't a row fails at once, after its line.
-- Raised by a diagram's expansion or a script's `contacts`, where a join names
-  the net of a region that the rows draw without a contact (see [Rows](#rows)),
-  which has no contact to join:
-  `` `nmos`'s contacts of "x" are none: x is drawn without a contact, between MNA and MNB in the row `nmos`, as nothing but those two transistors joins it, so the wire finds no contact of it to join: drop the wire, or write "." between MNA and MNB in the row's string to keep its contact ``,
-  of a mirrored row's region naming its image too. A subcell's own wire on such
-  a node, which a parent's wire reaching it across the cut makes the subcell
-  export, is refused so in the subcell's steps, which name the parent's wire as
-  well
-  (`` ...; x crosses the cut of the subcell `stack` as the block's own layout's wire of x on the track `t_x` joins it there, ... ``).
-  Where the subcell doesn't export the net, the parent's join is refused as any
-  join on a net that a subcell doesn't pin. Where such a region stands a row's
-  gates off another row's, two straps of a gate on one wire, too near for a via
-  each and not aligned for one, share one via that the other reaches where the
-  reach's rule takes them (see
+- Raised by a diagram's expansion or a script's `contacts`, where a join, or a
+  statement that orders against contacts, names the net of a region that the
+  rows draw without a contact (see [Rows](#rows)), which has no contact:
+  `` `nmos`'s contacts of "x" are none: x is drawn without a contact, between MNA and MNB in the row `nmos`, as nothing but those two transistors joins it, so the wire finds no contact of it: drop the wire, or write "." between MNA and MNB in the row's string to keep its contact ``,
+  naming what asks for the contact, the wire, the strap, the rail, the column or
+  the statement, and of a mirrored row's region naming its image too. A
+  subcell's own wire on such a node, which metal outside the subcell's cut
+  reaching it makes the subcell export, is refused so in the subcell's steps,
+  which say that the join of that metal at the cut finds no contact either
+  (`` ...; and x is a port of the subcell `stack`, as metal of it outside the subcell's cut makes it, ... ``),
+  without naming that metal, so that an edit of the parent's leaves the
+  subcell's drawing as it was. Where the subcell doesn't export the net, the
+  parent's join is refused as any join on a net that a subcell doesn't pin.
+  Where such a region stands a row's gates off another row's, two straps of a
+  gate on one wire, too near for a via each and not aligned for one, share one
+  via that the other reaches where the reach's rule takes them (see
   [stick_format.md](stick_format.md#wires-and-joins)); the expansion's refusal
   of a pair that the reach doesn't join also names each region without a contact
   in their rows, which stands the gates nearer, and offers `.` there, which

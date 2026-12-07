@@ -23,17 +23,19 @@ and a probe of the node resolves, and no block's GDS changed
 (decisions/signoff.md, "A net without metal is labelled on its diffusion, ...").
 Step 4 is split in two ([Steps](#steps)). Step 4a is built: the rows decide
 which regions they draw without a contact by the rule of
-[Which regions](#which-regions), `.` keeps a region's contact, a join on such a
-region's net is refused where it is resolved, in a diagram, in a script and
-across a subcell's cut, and the refusal of two rows' gate straps that no reach
-joins offers `.`; every fixture of Ledare's whose rows held a region that the
-rule takes writes `.` there and draws as before, and no block of this repository
-holds one (decisions/rows.md, "A row draws a shared region without a contact
-where its net is a series node that nothing else joins, ..." and "A join on the
-net of a region drawn without a contact is refused where it is resolved, ...").
-Step 4b, the blocks redrawn, is not built. The figures before step 1 are of main
-`3b05805b4`, the commit that merged #228
-([What was measured](#what-was-measured)).
+[Which regions](#which-regions), a tap row on the net and a matched group that
+would stand contacted unalike among what keeps a contact, `.` keeps a region's
+contact, a join on such a region's net is refused where it is resolved, in a
+diagram, in a script and across a subcell's cut, naming what asks for the
+contact, and the refusal of two rows' gate straps that no reach joins offers
+`.`; every fixture of Ledare's whose rows held a region that the rule takes
+writes `.` there and draws as before, and no block of this repository holds one,
+in the configurations that the `block_layout` targets build (decisions/rows.md,
+"A row draws a shared region without a contact where its net is a series node
+that nothing else joins, ..." and "A join on the net of a region drawn without a
+contact is refused where it is resolved, ..."). Step 4b, the blocks redrawn, is
+not built. The figures before step 1 are of main `3b05805b4`, the commit that
+merged #228 ([What was measured](#what-was-measured)).
 
 Two transistors in series share the region of diffusion between their gates.
 Where nothing else is on that node, a NAND's inner node or the node between a
@@ -199,7 +201,9 @@ diffusion between two gates is drawn without a contact where all of these hold:
 1. Its net is not a port of the block's module.
 2. The module has exactly two terminals on the net, and each is the source or
    the drain of a MOSFET. A gate, a bulk, a passive's end, a diode or an
-   instance's pin on the net is a third thing to join, and needs metal.
+   instance's pin on the net is a third thing to join, and needs metal; so is a
+   tap row of the net placed with the row, a ring's among them, which the module
+   holds nowhere where the net is no device's bulk, as an outer ring's.
 3. The two MOSFETs are of one gate each in the whole layout, their fingers times
    their multiplier 1, so the net stands in one region: planning deals a
    device's fingers and multipliers among its places, and a device of more gates
@@ -219,6 +223,19 @@ diffusion between two gates is drawn without a contact where all of these hold:
    region is no wider than that along its gate: sky130A's licon.12, 5.7 um
    ([Sign-off](#sign-off)). gf180mcuD publishes none. The rows read the figure
    from the descriptor ([How it is drawn](#how-it-is-drawn)).
+8. No matched group of the module stands contacted unalike. Where the regions
+   that rules 1 to 7 take, over the rows placed together, would leave some
+   members' sources with a contact and others' without, or some members' drains,
+   every such region that touches a member keeps its contact, a mirrored row's
+   region with its image. Keeping one can leave another group unalike, as a
+   region touches members of two, so the rule repeats until nothing changes; it
+   only keeps contacts, so it ends. Nothing is refused, and a `.` on one
+   member's region keeps its partners' too. Step 2's matched series pair, whose
+   node joins its two members, keeps that node's contact, the only layout that
+   can pass, as each member's outer end keeps its own; stacks matched member by
+   member, as a stacked mirror's two branches are, draw each branch's inner node
+   without a contact, alike
+   ([Matched devices and mirrored rows](#matched-devices-and-mirrored-rows)).
 
 Three or more transistors in series are a chain of such regions, and each is
 judged on its own.
@@ -389,8 +406,10 @@ row's gate straps.
 A join that names the net of such a region finds no contact of it among the
 placed rows, and is refused where it is resolved: a diagram's at its wire, in
 the expansion; a script's at its `contacts()` call. The refusal names the
-region, its two transistors and the two ways out: drop the wire, or write `.`
-between the two to keep the contact. One decision of the rows serves both, and a
+region, its two transistors and the two ways out: drop the join, or write `.`
+between the two to keep the contact. It names what asks for the contact as the
+expansion knows it, the wire, the strap, the rail, the column, or a statement
+that orders against the contact. One decision of the rows serves both, and a
 diagram's front end needn't repeat it.
 
 A parent's wire that reaches a subcell's inner node makes the node a port of the
@@ -409,9 +428,13 @@ two ways:
   has a contact, and a designer who answers them by exporting the net meets the
   second case.
 - **The subcell exports the net and joins it to its contacts.** The subcell's
-  expansion finds no contact of it and refuses the join with the region's words.
-  Step 4 carries the place of the parent's metal that made the port with the
-  part's port, so that this refusal also names the parent's wire.
+  expansion finds no contact of it and refuses the join with the region's words,
+  and says that the net is a port of the subcell, made by metal outside its cut,
+  whose join at the cut finds no contact either. It names none of that metal:
+  the part is an input of every step of the subcell's, so a parent's thing named
+  in it would draw the subcell again on an edit of the parent's alone, and
+  nothing on the parent's side runs after the subcell's chain fails (routing.md,
+  "A part names nothing of the drawings outside its cut, ...").
 
 This breaks every diagram that gives such a node a stub today. The stubs are
 what the proposal removes, and the refusal names each one.
@@ -533,12 +556,13 @@ side with no cut as zero cuts and compares the cuts' places by role among a
 group's members (`ledare/signoff/matching/matching_measures.rs`,
 `contact_places` and `same_contact_positions`), so a group of which some
 members' sources, or some members' drains, have a contact and others' don't
-fails it as it stands. Step 4a's tests show it: step 2's matched series pair,
-whose node joins its two members, fails its same contact positions in the
-check's usual words, and two stacks matched member by member, contacted alike,
-pass. A `.` on the region keeps the contact. The rows don't hold a group alike;
-whether they should is open ([Open](#open)). The existing checks of where the
-cuts stand stay.
+would fail it. The rows keep a matched group contacted alike (rule 8 of
+[Which regions](#which-regions)): step 2's matched series pair, whose node joins
+its two members, keeps that node's contact, draws as before the rule and passes,
+and two stacks matched member by member draw both inner nodes without a contact,
+alike, and pass, which step 4a's tests show. After rule 8 no `.` can leave a
+group unalike either, as the rule runs after the marks. The existing checks of
+where the cuts stand stay.
 
 Equal contacting removes one systematic difference between members. It doesn't
 make their stress equal by itself: the gates stand nearer, each device's
@@ -621,21 +645,27 @@ no longer applied, which step 4 lists with each block's change.
 
    - **4a, the rule, the mark and the refusals, no block's drawing changed**
      (built). The rows decide by the rule above, of the block's module that the
-     placement's request carries, a subcell's rows too (rows/uncontacted.rs),
-     which replaced step 2's naming of the regions by Ledare's tests; `.` is
-     read in a row's string, in a diagram and in a script, and recorded with the
-     row's plan (`TransistorRow.marks`); a join on such a node is refused where
-     it is resolved, in a diagram and in a script, and a subcell's join that a
-     parent's wire across its cut made a port of its part names that wire, which
-     the part carries (`Part.places`); the expansion's refusal of two rows' gate
-     straps that no reach joins names the regions without a contact in their
-     rows and offers `.` on each; the matching test fails a group contacted
-     unalike, as it stood, and passes one contacted alike without contacts,
-     which its tests show. Every fixture whose rows held a region that the rule
-     takes writes `.` there: #228's untaken pads' four diagrams and its script,
-     and the sign-off hazards' speed-critical fanout; no block of this
-     repository holds one. The rule, the mark and the refusals are recorded in
-     rows.md, the part's places in routing.md.
+     placement's request carries, a subcell's rows too, and the tap rows placed
+     with the row (rows/uncontacted.rs), which replaced step 2's naming of the
+     regions by Ledare's tests, and keep every matched group contacted alike
+     (rule 8); `.` is read in a row's string, in a diagram and in a script, and
+     recorded with the row's plan (`TransistorRow.marks`); a join on such a
+     node, or a statement that orders against its contact, is refused where it
+     is resolved, in a diagram and in a script, naming what asks for the
+     contact, and a subcell's join on a port of its part says that the join at
+     the cut of the metal outside it finds no contact either, naming nothing of
+     the parent's, so that a parent's edit leaves the subcell's inputs as they
+     were; the expansion's refusal of two rows' gate straps that no reach joins
+     names the regions without a contact in their rows and offers `.` on each;
+     the matched series pair keeps its node's contact and passes the matching
+     test, as two stacks matched member by member, contacted alike without
+     contacts, do, which its tests show. Every fixture whose rows held a region
+     that the rule takes writes `.` there: #228's untaken pads' four diagrams
+     and its script, and the sign-off hazards' speed-critical fanout; no block
+     of this repository holds one, in the configurations that the `block_layout`
+     targets build, each declared variant on each PDK, as parameters outside
+     them can change fingers, widths or rows. The rule, the mark and the
+     refusals are recorded in rows.md, the part's cut in routing.md.
    - **4b, the blocks redrawn.** Every block whose rows hold a region that
      qualifies is redrawn without its `.` and its stubs, its golden with it, and
      its stale sign-off declines with it, each listed with its change.
@@ -713,7 +743,10 @@ On 2026-12-06:
      diffusion is reported with less capacitance on its inner node and less
      area.
 
-   The mark keeps a contact for a designer who wants one.
+   The mark keeps a contact for a designer who wants one. The rows enforce it
+   (2026-12-07): a matched group that the rule would draw contacted unalike
+   keeps the contacts that touch its members (rule 8 of
+   [Which regions](#which-regions)).
 
 4. **No schematic construct for stacks side by side yet.** A script's loop
    writes them ([Folded devices](#folded-devices)); a drawn schematic draws
@@ -731,13 +764,14 @@ On 2026-12-06:
 - **The mark's spelling.** This proposal writes `.` throughout, as it reads as a
   contact and stands apart from the names as `~`, `/` and `|` do; another
   spelling would change nothing else.
-- **A matched group that the rule draws contacted unalike.** Today the matching
-  check fails it with its usual words, and `.` keeps the contact. Whether the
-  rows should keep such a group's contacts (a rule like rule 6), or the failure
-  should name the region and offer `.`, is undecided (2026-12-07).
 
 ## Rejected
 
+- **The matching check failing a matched group drawn contacted unalike, and
+  offering `.`.** A plain schematic would draw a layout that fails sign-off by
+  Ledare's own choice; rule 8 keeps such a group's contacts instead.
+- **Failing it with matching's usual words.** The same, with the remedy
+  unstated.
 - **Keeping the contacted length**, the first answer to step 1: no gate moves,
   so no head and no shared gate is in question. It keeps the pad's gain, the
   NAND 6.070 um tall, but gives up the row's length and half the junction, and
