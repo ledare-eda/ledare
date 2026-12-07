@@ -3700,52 +3700,97 @@ boundary's coordinate across its side (graph_rows.rs's `across`), so that a
 boundary at the left or right edge, held about the centre in height as any node
 is, gives it (frame_fill_test's edge_axis.stk.star); each of its own pairs of
 rows of a capacitor, of capacitor units or of resistors, the midpoint of their
-netted shapes (`Rows.owners`), as the placement holds such a pair mirror images
-as drawn; and each rail that it makes its own image, its window's centre. Each
-height is held twice over, as `FillStrip.twice_axis_y` is. The sources must give
-one height exactly, and every such statement of a frame the same one: each
-source's coordinates stand on the grid, so a difference is at least half a grid
-step, which would mirror the fill about a line off the wiring's; the drawing
-refuses the frame at the statement's place, naming each source and its height, a
-statement with no source, saying what to draw, and two statements about two
-heights, naming both (the user's decision 6). Where the statement pairs nodes,
-the lowering holds its correspondence's reflection, the tie's own pins among its
-pairs, and the gaps that it keeps images equal, so sources that would disagree,
-rows of two heights about a tie, are refused there first, as contradictory
-geometry (ledare/tests/frame_fill_test's sources_disagree.stk); and every whole
-frame's `mirror_y` of one frame has the same lines and so the same rails and
-images, its correspondences held about one centre. The drawing's refusals of
-disagreeing sources and of two heights are kept for what the lowering lets
-through, a frame whose statement pairs no node and whose gaps nothing holds
-equal, which a `c1, tie, c2` frame would be if its terminals were joined from
-beyond it alone, which no fixture could route on both PDKs; draw/strips_tests.rs
-holds them. A frame with no source is refused as drawn (frame_fill_test's
-no_source.stk). A layout of one frame writes none and keeps
-`Cell.top_to_bottom`, to the byte; nor does a subcell's own drawing, whose cell
-its block flattens. The PDK's `Fill.mirrored` and the module's mirror images
-still gate the fill (toolbox/fill/fill.rs), as the record says what a layout
-states, not what a PDK fills. *Rejected:* strips of the envelopes alone (end
-columns and tracks past the rows would lose their mirror); each seam at its
-gap's middle alone (a mirrored frame's strip is lopsided where its other edge
-stands farther out, and the part beyond its band is filled unmirrored: the
-Miller OTA's `core` on gf180mcuD, its box edge 12315 nm left of its axis and its
-gap's middle 11770 nm right, moved C(inn,vss) and C(inp,vss) from 0.45 to 0.66
-of their limit apart); seams iterated to a fixed point, or solved over every gap
-at once (one pass that looks a gap ahead meets every need that the gaps allow
-but that of a free seam before two frames mirrored in a row, which no layout
-has); the middle of a frame's rows as its axis height where nothing establishes
-one (usually right, but unchecked, and a wrong axis fails the symmetry test with
-no hint why); a tolerance of a grid step between sources (a capacitor pair 2.5
-nm off its tie would mirror its fill about neither); every frame of a module
-with pairs mirrored about its own axis (a frame with no pair and no statement,
-as a bias frame, would only lose squares); a frame's left-right mirror from the
-module's pairs alone, as a layout of one frame's (a pair in another frame would
-mirror every frame); the expansion reading the axis heights (it knows neither
-where the lowering places the rows again nor where a free centre lands); the
-strips cut from the box that `finish` reads, after it draws (the axes and the
-envelopes are the placed rows' and the lowering's, which the drawing holds
-before it, and only the box's edges move, so the files' writing stands the same
-strips again in the finished box).
+netted shapes (`Rows.owners`), as the
+placement holds such a pair mirror images as drawn; each rail that it makes its
+own image, its window's centre; and each row of cells that it names as relying
+on its subcell's own axis (a `mirror_y`'s `axis`, a script frame's `axis`;
+`AxisHeight.cells`), the height that the subcell's cell records, moved by its
+placement in the drawing ("A subcell whose layout is its own image top to bottom
+records the height about which, ..."). Each height is held twice over, as
+`FillStrip.twice_axis_y` is. The sources must give one height exactly, and every
+such statement of a frame the same one: each source's coordinates stand on the
+grid, so a difference is at least half a grid step, which would mirror the fill
+about a line off the wiring's; the drawing refuses the frame at the statement's
+place, naming each source and its height, a statement with no source, saying
+what to draw, and two statements about two heights, naming both (the user's
+decision 6). Where the statement pairs nodes, the lowering holds its
+correspondence's reflection, the tie's own pins among its pairs, and the gaps
+that it keeps images equal, so sources that would disagree, rows of two heights
+about a tie, are refused there first, as contradictory geometry
+(ledare/tests/frame_fill_test's sources_disagree.stk); and every whole frame's
+`mirror_y` of one frame has the same lines and so the same rails and images, its
+correspondences held about one centre. The drawing's refusals of disagreeing
+sources and of two heights are kept for what the lowering lets through, a frame
+whose statement pairs no node and whose gaps nothing holds equal, which a
+`c1, tie, c2` frame would be if its terminals were joined from beyond it alone,
+which no fixture could route on both PDKs; draw/strips_tests.rs holds them. A
+frame with no source is refused as drawn (frame_fill_test's no_source.stk). A
+layout of one frame writes none and keeps `Cell.top_to_bottom`, to the byte; nor
+does a subcell's own drawing, whose cell its block flattens. The PDK's
+`Fill.mirrored` and the module's mirror images still gate the fill
+(toolbox/fill/fill.rs), as the record says what a layout states, not what a PDK
+fills. *Rejected:* strips of the envelopes alone (end columns and tracks past
+the rows would lose their mirror); each seam at its gap's middle alone (a
+mirrored frame's strip is lopsided where its other edge stands farther out, and
+the part beyond its band is filled unmirrored: the Miller OTA's `core` on
+gf180mcuD, its box edge 12315 nm left of its axis and its gap's middle 11770 nm
+right, moved C(inn,vss) and C(inp,vss) from 0.45 to 0.66 of their limit apart);
+seams iterated to a fixed point, or solved over every gap at once (one pass that
+looks a gap ahead meets every need that the gaps allow but that of a free seam
+before two frames mirrored in a row, which no layout has); the middle of a
+frame's rows as its axis height where nothing establishes one (usually right,
+but unchecked, and a wrong axis fails the symmetry test with no hint why); a
+tolerance of a grid step between sources (a capacitor pair 2.5 nm off its tie
+would mirror its fill about neither); every frame of a module with pairs
+mirrored about its own axis (a frame with no pair and no statement, as a bias
+frame, would only lose squares); a frame's left-right mirror from the module's
+pairs alone, as a layout of one frame's (a pair in another frame would mirror
+every frame); the expansion reading the axis heights (it knows neither where the
+lowering places the rows again nor where a free centre lands); the strips cut
+from the box that `finish` reads, after it draws (the axes and the envelopes are
+the placed rows' and the lowering's, which the drawing holds before it, and only
+the box's edges move, so the files' writing stands the same strips again in the
+finished box).
+
+**A subcell whose layout is its own image top to bottom records the height
+about which, which a frame of its placer may rely on as a fourth source of its
+axis height, naming the row of cells that places it; the height is established
+in the subcell and moved by its placement, never guessed.** A subcell's layout
+of one frame whose `mirror_y` without `within` gives one height by the sources
+that a frame among several reads (its correspondence's centre, its rows of a
+capacitor's images, a rail on its axis, a subcell that it relies on in turn), or
+a script of one frame whose `top_to_bottom(axis = ...)` names one, has the
+expansion or the host write the statement and its sources
+(`Expanded.top_to_bottom_axes`, of a layout of one frame alone, which the
+expansion's text leaves out, as nothing of a block's own drawing reads them),
+and its own drawing writes the height, twice over, in its own coordinates
+(`Geometry.twice_axis_y`), or, where they give none or several, the words of
+the refusal that a frame among several would get (`axis_unsettled`), as
+nothing refuses the subcell's own fill, mirrored about its box's middle row
+(draw/strips.rs's `own_axis`). A block's cell records neither. A parent frame's
+statement that relies on it says so, naming the row of cells (a diagram's
+`mirror_y(..., axis = row)`, a script's `frame(..., axis = row)`), in keeping
+with the user's decision 6, and the drawing reads the subcell's cell where its
+row places it (draw_rows/row_cells.rs's `OwnAxis`): the height moved by the
+placement, turned 180 or mirrored about x the other way up, a source beside the
+frame's others, which must agree with them, as they agree with each other.
+Refused, at the statement: a quarter turn, which lays the subcell's axis across,
+where no height can stand on it (by the front end and the script's host where
+they see the turn, and by the drawing where it places the cell); a subcell whose
+cell records no height, quoting why; a row that places no subcell alone; and, by
+the front end, `axis` on a statement with `within`, which asks nothing of the
+fill, in a block's own layout of one frame, whose fill reads no source, on a row
+of another frame, and on a row that the statement's lines don't make their own
+image, the middle band of an odd number, as the subcell's axis then stands off
+the frame's (frontend/checks.rs's `axis_cells`). *Rejected,* of the four options
+drawn for the user (the user's decision 14): the parent pairing the subcell's
+pins (a subcell's pins say nothing of its insides, which its fill covers); cutting
+the subcell in two about a rail (a cut the circuit doesn't ask for, to carry a
+height); and leaving the strip unmirrored (the case that the proposal fixes).
+Also rejected: the parent taking a subcell's recorded height unasked, as it takes
+a rail on its axis (which subcell holds the frame's axis is the author's to
+say, as a script names its rail); the subcell's box's middle, as its own fill's
+mirror stands (a guess, which an asymmetric box moves off its wiring).
 
 ## GDS and rendering
 

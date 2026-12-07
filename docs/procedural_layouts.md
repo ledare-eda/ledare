@@ -300,10 +300,25 @@ right = frame(
 place_rows([left, right], gaps = [least_gap("left", "right", 500)], align = "bottom")
 ```
 
-The rows' placement places a row of cells in one frame of rows alone, never in
-frames side by side, as it places a diagram's, so frames hold no row of cells
-and no meet, which `place_rows` refuses in the placement's words
-(`cells_frames.stk.star`).
+A frame among several may hold rows of cells, and so subcells, as a diagram's
+does: the rows' placement places them as one frame's rows, about its own axis,
+their cells' shapes keeping the frames apart, and a frame of rows of cells aligns
+at a tap row that it holds or at its top or bottom
+([layout.md, Frames side by side](layout.md#frames-side-by-side)). A `meet`
+joins two rows of one frame's list, and the host refuses one whose rows stand in
+two frames (`cells_frames.stk.star`), as the placement does.
+
+A frame's `axis` names what establishes its axis height: a rail of the frame, a
+`mirror_y` correspondence, or a row of cells of the frame that places a subcell
+alone whose own layout is its own image top to bottom, whose cell records the
+height, which the placement moves into the frame; one that turns its subcell a
+quarter, which lays the subcell's axis across, or places none or other cells
+beside it, is refused at the call. A script of one frame's `top_to_bottom()`
+takes `axis` alike, a rail, a `mirror_y` correspondence or a row of cells, held
+to the rows once the script has run: a subcell's script so states the height
+about which it is its own image, which its cell records for a frame of its
+placer that relies on it (see
+[layout.md, Fill](layout.md#fill)).
 
 ## Rows of cells
 

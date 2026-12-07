@@ -3341,7 +3341,24 @@ its own shapes, as their diffusion's bands overlap across frames, and a `clear`
 keeps rows of one frame clear. `frame_cases.py`'s three cases, three frames
 each, aligned at their tops and at their bottoms, and PAIRS pass DRC and LVS on
 both PDKs, at the gaps that the lowering derives and at the pinned ones that
-proposals/done/composition.md's step 5 stated. *Rejected:* another name than
+proposals/done/composition.md's step 5 stated. A frame may hold rows of cells,
+and so subcells, placed as one frame's rows are, about its own axis
+(proposals/frame_fill.md, step 7): the frames' facing reads a row of cells'
+cells' shapes, every one at every depth on the layout's nets, as the row's own
+stacking and `beside_cells` read them (`stacking::Cells`), each owned by its row
+of cells, so that it moves with the row, under the rules that it keeps between
+any two frames' shapes, `spacing.clearance`'s, which place blocks side by side,
+with no rule of their own (the user's decision 13: "so we don't have duplicate
+implementation"); the placement keeps them beside the rows' own shapes
+(`Placement.cell_shapes`), none of which the drawing step draws, as it places the
+cells, and the lowering's request adds them to their frame's shapes
+(draw/lowering_request.rs). A frame of rows of cells aligns at a tap row that it
+holds, a substrate tie spanning its cells, or at its top or bottom, a row of
+cells having no rail of its own. A meet joins two rows of one frame, placed with
+that frame's rows; one whose rows stand in two frames is refused, as are cells
+abutting across frames, which nothing states: each frame stands as far from the
+ones before it as the rules between their shapes ask, and an instance is placed
+once across the frames. *Rejected:* another name than
 proposals/done/composition.md's `frame` for the declaration, which its section 1
 left open: `stack`, `column` and `group` were the rows engine's or are a
 picture's already, and `frame` clashed with no name that `layout.py` exported,
@@ -3356,7 +3373,15 @@ implant, not the rail) or rows without a rail (nothing to join), or the names in
 any order (each names one frame's row, left to right, as the gaps do); a rail
 drawn taller to meet another's middle (`rail_widths`, a number for one PDK's
 implant); frames apart by their envelopes' clearance alone (they would stand
-apart by their widest rows' wells wherever any of their rows face).
+apart by their widest rows' wells wherever any of their rows face); refusing a
+frame that holds a row of cells, as before step 7 of proposals/frame_fill.md
+(a large layout of frames side by side couldn't be cut into subcells, each
+frame lowered apart with its own fill); a row of cells' cells' boxes in place of
+their shapes (a cell's empty margin would hold the frames apart); a spacing
+rule of the frames' own for cells' shapes, or the seams' table between cells
+(two implementations of what `spacing.clearance` holds between any two frames'
+shapes); a row of cells' shapes merged per layer before they are measured to
+cost (the user's decision 13).
 
 **A gap between native rows is pinned, or at least a value, which the lowering
 widens to the room that the routing needs, holding it equal to its images under
@@ -7864,9 +7889,13 @@ frame's `rows` with no track or band between, their own tracks aside, as two
 pins touch only where their rows abut; `b` is a half where its row has an axis,
 never the whole row, as the rows' placement moves a mirrored row's half with its
 image; and a set meets one other, as the placement moves a row's cells to one
-place. A meet stands in a layout of one frame, and the front end refuses one in
-a layout of several, as the rows' placement doesn't place rows of cells in
-frames side by side and refuses every meet there. The rows' gap is written,
+place. A meet joins two rows of one frame, of a layout of one frame or of
+several, and the front end, a script's host and the rows' placement refuse one
+whose rows stand in two frames: frames side by side stand as far apart as the
+rules between their shapes ask, their rows of cells' cells' among them ("Frames
+of rows stand side by side, ..."), so that no cell abuts another frame's. The
+rows' placement places each frame's meets with its rows. The rows' gap is
+written,
 `exact_gap(a_row, b_row, 0)`, as a diagram writes everything out, and the front
 end refuses a meet without it, saying what to write: the rows' placement places
 a meet only where that gap is pinned at 0, and refuses one whose gap isn't
@@ -13065,8 +13094,10 @@ two keywords and lets the two contradict each other).
 
 **A frame among several states its own fill mirrored top to bottom,
 `frame(..., top_to_bottom = True, axis = ...)`, naming what establishes its axis
-height, a rail of the frame or a `mirror_y` correspondence, or else taking its
-`images`; `top_to_bottom()` stays of a layout of one frame.** A script's
+height, a rail of the frame, a `mirror_y` correspondence or a row of cells whose
+subcell is its own image top to bottom, or else taking its `images`;
+`top_to_bottom()` stays of a layout of one frame, and takes `axis` alike, so that
+a subcell's script states the height that its cell records.** A script's
 correspondence belongs to no frame (graph.proto's `Correspondence` has none),
 and its wiring may cross a seam, so the host can't tell which statement speaks
 of which frame, as Stick's expansion tells a diagram's; the frame names its
@@ -13074,7 +13105,15 @@ source, as a script names its pins (proposals/frame_fill.md, "A frame's axis
 height"). `axis` names a row of the frame that is a rail, a tap row, checked at
 the call, or a correspondence, which the routing makes after `place_rows` and
 the checks after the run hold to a `mirror_y` that the script made
-(procedural/frames.rs, `axis_in` and `check`). Without `axis` the frame's
+(procedural/frames.rs, `axis_in` and `check`), or a row of cells of the frame
+that places one subcell alone, not turned a quarter, which lays the subcell's
+axis across, checked at the call too (`axis_row`), whose cell records its
+height (layout_library.md, "A subcell whose layout is its own image top to
+bottom records the height about which, ..."). A script of one frame's
+`top_to_bottom(axis = ...)` names the same three, held to the rows once the
+script has run, which the host writes as `Expanded.top_to_bottom_axes`; without
+`axis` it states no height, and so its subcell's cell records none, which a
+frame that relies on it is refused for. Without `axis` the frame's
 `images` give the height, each pair's midpoint, which the drawing holds to
 agree. The host writes it as Stick's expansion writes a diagram's
 (`Expanded.frame_fills`), and the drawing reads the sources where the rows
