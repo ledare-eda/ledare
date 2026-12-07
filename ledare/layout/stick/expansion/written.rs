@@ -27,6 +27,7 @@ use statements_rust_proto::ledare::{Statement, TwoCuts, statement, two_cuts};
 use stick_frontend::Span;
 use stick_frontend::variant::{
     Coverage, Cuts, Def, Gate, Half, Id, Item, Join, RailJoin, Released, StatementKind, StrapJoin,
+    Variant,
 };
 use units_rust_proto::ledare::{Length, length};
 
@@ -458,42 +459,7 @@ impl Expander<'_> {
     /// one head is written on every join that lands on it, alike
     /// (stick_format.md, "Stating a choice").
     fn head_cuts(&mut self) -> Vec<(Span, Cuts, String, Vec<String>)> {
-        let variant = self.variant;
-        let mut gates: Vec<&Gate> = Vec::new();
-        for thing in &variant.things {
-            match &thing.def {
-                Def::Wire(wire) => {
-                    gates.extend(
-                        wire.joins
-                            .iter()
-                            .flat_map(Item::joins)
-                            .filter_map(|j| match j {
-                                Join::Gate(g) => Some(g),
-                                _ => None,
-                            }),
-                    );
-                }
-                Def::Rail(rail) => {
-                    gates.extend(rail.joins.iter().filter_map(|j| match j {
-                        RailJoin::Gate(g) => Some(g),
-                        _ => None,
-                    }));
-                }
-                _ => {}
-            }
-        }
-        for strap in all_straps(variant) {
-            gates.extend(
-                strap
-                    .joins
-                    .iter()
-                    .flat_map(Item::joins)
-                    .filter_map(|j| match j {
-                        StrapJoin::Gate(g) => Some(g),
-                        _ => None,
-                    }),
-            );
-        }
+        let mut gates = gate_joins(self.variant);
         gates.sort_by_key(|g| (g.range.start, g.range.end));
         // Each head, by its pin, the joins that land on it, by their
         // places, and whether each states its cuts.
@@ -539,3 +505,44 @@ impl Expander<'_> {
 
 /// The vias that a join made, by the join's place, which its `cuts` names.
 pub(super) type JoinVias = BTreeMap<Span, Vec<String>>;
+
+/// Every gate join of `variant`, a wire's, a rail's and a strap's, in the
+/// order of its things.
+pub(super) fn gate_joins(variant: &Variant) -> Vec<&Gate> {
+    let mut gates: Vec<&Gate> = Vec::new();
+    for thing in &variant.things {
+        match &thing.def {
+            Def::Wire(wire) => {
+                gates.extend(
+                    wire.joins
+                        .iter()
+                        .flat_map(Item::joins)
+                        .filter_map(|j| match j {
+                            Join::Gate(g) => Some(g),
+                            _ => None,
+                        }),
+                );
+            }
+            Def::Rail(rail) => {
+                gates.extend(rail.joins.iter().filter_map(|j| match j {
+                    RailJoin::Gate(g) => Some(g),
+                    _ => None,
+                }));
+            }
+            _ => {}
+        }
+    }
+    for strap in all_straps(variant) {
+        gates.extend(
+            strap
+                .joins
+                .iter()
+                .flat_map(Item::joins)
+                .filter_map(|j| match j {
+                    StrapJoin::Gate(g) => Some(g),
+                    _ => None,
+                }),
+        );
+    }
+    gates
+}

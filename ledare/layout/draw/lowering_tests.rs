@@ -653,11 +653,11 @@ mod heads {
         }
     }
 
-    fn via(name: &str, at: &str) -> Node {
+    fn via(name: &str, at: Option<&str>) -> Node {
         Node {
             kind: Some(node::Kind::Via(Box::new(Via {
                 name: name.to_string(),
-                at: Some(at.to_string()),
+                at: at.map(str::to_string),
                 ..Default::default()
             }))),
             ..Default::default()
@@ -673,15 +673,15 @@ mod heads {
     }
 
     /// Two rows' heads, the upper's and the lower's, each with a pin and a
-    /// via that stands at it, the vias paired by a correspondence `c`, about
-    /// `about`.
-    fn graph(about: Option<Pair>) -> Graph {
+    /// via that stands at it; a correspondence `c` under `transform` that
+    /// pairs the two vias, about the two pins, and records `heads`.
+    fn graph(transform: correspondence::Transform, heads: Vec<Pair>) -> Graph {
         Graph {
             nodes: vec![
                 pin("upper.bias.gate.0"),
                 pin("lower.bias.gate.2"),
-                via("t.bias/upper.bias.gate.0.via", "upper.bias.gate.0"),
-                via("t.bias/lower.bias.gate.2.via", "lower.bias.gate.2"),
+                via("t.bias/upper.bias.gate.0.via", Some("upper.bias.gate.0")),
+                via("t.bias/lower.bias.gate.2.via", Some("lower.bias.gate.2")),
             ],
             correspondences: vec![Correspondence {
                 name: "c".to_string(),
@@ -689,7 +689,9 @@ mod heads {
                     "t.bias/upper.bias.gate.0.via",
                     "t.bias/lower.bias.gate.2.via",
                 )],
-                about: about.map_or(MessageField::none(), MessageField::some),
+                about: MessageField::some(pair("upper.bias.gate.0", "lower.bias.gate.2")),
+                transform: transform.into(),
+                heads,
                 ..Default::default()
             }],
             ..Default::default()
@@ -711,12 +713,16 @@ mod heads {
     }
 
     #[test]
-    fn a_pair_of_vias_at_heads_kept_unalike_is_refused_with_each_side_s_source() {
+    fn a_recorded_pair_of_heads_kept_unalike_is_refused_with_each_side_s_source() {
+        let recorded = vec![pair("upper.bias.gate.0", "lower.bias.gate.2")];
         assert_eq!(
-            heads_unalike(&graph(None), &choices(false, true)).as_deref(),
+            heads_unalike(
+                &graph(correspondence::Transform::HALF_TURN, recorded),
+                &choices(false, true)
+            )
+            .as_deref(),
             Some(
-                "the correspondence `c` pairs `t.bias/upper.bias.gate.0.via` and \
-                 `t.bias/lower.bias.gate.2.via`, and so the heads `lower.bias.gate.2` and \
+                "the correspondence `c` pairs the heads `lower.bias.gate.2` and \
                  `upper.bias.gate.0`: `lower.bias.gate.2` keeps one cut, as \
                  single_cuts(\"bias\", at=...) names it, and `upper.bias.gate.0` two, as no \
                  statement of single cuts names it or states its net whole; mirror images keep \
@@ -726,104 +732,64 @@ mod heads {
     }
 
     #[test]
-    fn heads_kept_alike_and_nodes_at_no_head_pass() {
-        assert_eq!(heads_unalike(&graph(None), &choices(true, true)), None);
-        assert_eq!(heads_unalike(&graph(None), &choices(false, false)), None);
-        // Neither via stands at a head that the rows drew.
-        assert_eq!(heads_unalike(&graph(None), &BTreeMap::new()), None);
+    fn recorded_heads_kept_alike_and_heads_the_rows_did_not_draw_pass() {
+        let recorded = || vec![pair("upper.bias.gate.0", "lower.bias.gate.2")];
+        let turn = correspondence::Transform::HALF_TURN;
+        assert_eq!(
+            heads_unalike(&graph(turn, recorded()), &choices(true, true)),
+            None
+        );
+        assert_eq!(
+            heads_unalike(&graph(turn, recorded()), &choices(false, false)),
+            None
+        );
+        // Neither head is one that the rows drew.
+        assert_eq!(
+            heads_unalike(&graph(turn, recorded()), &BTreeMap::new()),
+            None
+        );
     }
 
-    /// Two vias on one track between two rows, v0 and v2, each met by an
-    /// escape from the upper row's head above it and one from the lower's
-    /// below it, as a diagram's track joins two rows' gates, and stand at
-    /// none: paired under `transform`.
-    fn track(transform: correspondence::Transform) -> Graph {
-        let escape = |head: &str, via: &str, direction: segment::Direction| Segment {
+    #[test]
+    fn nodes_at_heads_their_centre_and_escapes_pair_no_heads_unrecorded() {
+        // The vias stand at the two heads and the centre's pins are the
+        // heads, but nothing recorded them as paired: no pair is inferred
+        // from them.
+        let turn = correspondence::Transform::HALF_TURN;
+        assert_eq!(
+            heads_unalike(&graph(turn, Vec::new()), &choices(true, false)),
+            None
+        );
+        // A via on a track between two rows, met by an escape from the head
+        // above it and one from the head below, paired with itself by a half
+        // turn whose centre is free across: the two heads stand anywhere,
+        // and are no images of each other unless a statement paired them.
+        let escape = |head: &str, direction: segment::Direction| Segment {
             name: format!("{head}.escape"),
             start: head.to_string(),
-            end: via.to_string(),
+            end: "shared.via".to_string(),
             direction: direction.into(),
             ..Default::default()
         };
-        let lone = |name: &str| Node {
-            kind: Some(node::Kind::Via(Box::new(Via {
-                name: name.to_string(),
-                ..Default::default()
-            }))),
-            ..Default::default()
-        };
-        Graph {
+        let shared = Graph {
             nodes: vec![
                 pin("upper.bias.gate.0"),
-                pin("upper.bias.gate.2"),
-                pin("lower.bias.gate.0"),
                 pin("lower.bias.gate.2"),
-                lone("v0"),
-                lone("v2"),
+                via("shared.via", None),
             ],
             segments: vec![
-                escape("upper.bias.gate.0", "v0", segment::Direction::DOWN),
-                escape("lower.bias.gate.0", "v0", segment::Direction::UP),
-                escape("upper.bias.gate.2", "v2", segment::Direction::DOWN),
-                escape("lower.bias.gate.2", "v2", segment::Direction::UP),
+                escape("upper.bias.gate.0", segment::Direction::DOWN),
+                escape("lower.bias.gate.2", segment::Direction::UP),
             ],
             correspondences: vec![Correspondence {
-                name: "c".to_string(),
-                pairs: vec![pair("v0", "v2")],
-                transform: transform.into(),
+                name: "turn".to_string(),
+                pairs: vec![pair("shared.via", "shared.via")],
+                transform: turn.into(),
+                free: vec![correspondence::Axis::Y.into()],
                 ..Default::default()
             }],
             ..Default::default()
-        }
-    }
-
-    #[test]
-    fn paired_vias_pair_the_heads_that_their_escapes_meet_as_the_transform_turns_them() {
-        // The upper row's two heads keep one cut, the lower's two.
-        let say = |one: bool| {
-            if one {
-                "it is named".to_string()
-            } else {
-                "it is not".to_string()
-            }
         };
-        let choices: BTreeMap<String, (bool, String)> = [
-            ("upper.bias.gate.0", true),
-            ("upper.bias.gate.2", true),
-            ("lower.bias.gate.0", false),
-            ("lower.bias.gate.2", false),
-        ]
-        .into_iter()
-        .map(|(h, one)| (h.to_string(), (one, say(one))))
-        .collect();
-        // Across a vertical axis, each via's head above it pairs with its
-        // image's above it, the upper row's with the upper's: alike.
-        assert_eq!(
-            heads_unalike(&track(correspondence::Transform::MIRROR_X), &choices),
-            None
-        );
-        // A half turn pairs the head above one via with the head below the
-        // other, the upper row's with the lower's.
-        assert_eq!(
-            heads_unalike(&track(correspondence::Transform::HALF_TURN), &choices).as_deref(),
-            Some(
-                "the correspondence `c` pairs `v0` and `v2`, and so the heads \
-                 `upper.bias.gate.0` and `lower.bias.gate.2`: `upper.bias.gate.0` keeps one \
-                 cut, as it is named, and `lower.bias.gate.2` two, as it is not; mirror images \
-                 keep their cuts alike, so state both heads, or neither"
-            )
-        );
-        // So does a mirror across a horizontal axis.
-        assert!(heads_unalike(&track(correspondence::Transform::MIRROR_Y), &choices).is_some());
-    }
-
-    #[test]
-    fn the_centre_s_pins_are_held_alike_too() {
-        let mut g = graph(Some(pair("upper.bias.gate.0", "lower.bias.gate.2")));
-        g.correspondences[0].pairs.clear();
-        assert!(
-            heads_unalike(&g, &choices(true, false))
-                .is_some_and(|words| words.contains("pairs `upper.bias.gate.0` and"))
-        );
+        assert_eq!(heads_unalike(&shared, &choices(true, false)), None);
     }
 }

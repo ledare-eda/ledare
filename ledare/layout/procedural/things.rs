@@ -347,6 +347,10 @@ pub(crate) struct Image {
     /// Each thing of what it copies, in the order in which they hold their
     /// parts, with its image: a terminal's the one that it is attached to.
     pub pairs: Vec<(Arc<Thing>, Arc<Thing>)>,
+    /// The heads that it pairs, by their pins, where a statement names a
+    /// head (correspondences.rs, `recorded_heads`; graph.proto's
+    /// `Correspondence.heads`).
+    pub heads: Vec<(String, String)>,
 }
 
 /// What a thing is.
@@ -748,6 +752,15 @@ impl Routing {
                                 Axis::X => correspondence::Axis::X,
                                 Axis::Y => correspondence::Axis::Y,
                             })
+                        })
+                        .collect(),
+                    heads: image
+                        .heads
+                        .iter()
+                        .map(|(first, second)| Pair {
+                            first: first.clone(),
+                            second: second.clone(),
+                            ..Default::default()
                         })
                         .collect(),
                     ..Default::default()

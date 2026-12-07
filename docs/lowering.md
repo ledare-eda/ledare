@@ -1032,20 +1032,33 @@ sees a head, as the drawing step leaves the heads out of the `at` that it gives
 the lowering; and the cell records each cut of the head under the pin's name,
 which the check accepts by the statement, `clkb: contact`.
 
-A head and its mirror image keep their cuts alike. The drawing step refuses any
-correspondence of the routing that pairs two heads of which the statements keep
-one at one cut and not the other, naming the two heads and the statement, or its
-absence, behind each. It pairs two heads where a pair's nodes stand at them, a
-pin or a via at one, and where an escape meets each node from a head, the one's
-direction the other's image under the correspondence's transform: under a
-`half_turn`, the head above a via on a track pairs with the head below the via's
-image. That is every pairing that reaches the lowering, whatever made it: a
-diagram's symmetry statements, its parts and crossings among them, and a
-script's `correspondence` and `image`. The rows hold a mirrored row's own axis:
-they refuse a head of a mirrored row named without its image across it. A
-script's host refuses the same pairs earlier, at the call of a `correspondence`
-or an `image` that pairs two heads unalike, and a stick diagram's front end at
-the join, where the text pairs them.
+A head and its mirror image keep their cuts alike. Each correspondence of the
+routing records the heads that it pairs, by their pins, as what wrote it paired
+them: a diagram's symmetry statement the gate straps of two sets that it pairs,
+each with the image set's at its mirror place as the rows place them, its parts
+and its crossings among them; a script's `correspondence` and `image` the
+terminals that they pair, or the vias that stand at those. Nothing else pairs
+two heads: not the centre, `about`, which only places the axis, and not where
+two heads stand, nor the escapes that meet a paired via from above and below. A
+correspondence records its heads only where a statement of single cuts names a
+head (`at`). The drawing step refuses any correspondence whose recorded heads
+the statements keep one at one cut and the other at two, naming the two heads
+and the statement, or its absence, behind each. The rows hold a mirrored row's
+own axis: they refuse a head of a mirrored row named without its image across
+it. A script's host refuses the same pairs earlier, at the call of a
+`correspondence` or an `image` that pairs two heads unalike, and a stick
+diagram's front end at the join, where the text pairs them.
+
+A subcell's head named by its path (`upper/pair.xn.gate.1`) is compared within
+the subcell's own drawing alone: no check holds it alike to a head of another
+subcell, however the layout that places the two pairs them. So a subcell's run
+refuses such a name where the subcell exports the head itself as its pin,
+`export(net, terminal)` of a terminal at the head, which a correspondence of the
+layout that places it could pair with another subcell's pin: state its net
+whole, which every drawing holds alike, or name no head that a subcell exports.
+A head that a subcell reaches and doesn't export is named by its path and draws,
+as its subcell's pins pair no head. A subcell's vias named by their paths are
+held alike to no other subcell's either, as before.
 
 Refused besides: by a script's host, after the run, once the rows are placed,
 any via whose name is a head's pin, whatever its `cuts` and wherever the script

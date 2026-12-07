@@ -203,6 +203,15 @@ message Correspondence {
   Transform transform = 4;
   // The axes on which the centre is wherever the pairs put it.
   repeated Axis free = 5;
+  // The rows' gate heads that it pairs, each by its gate terminal's pin
+  // (`pair.inp.gate.1`), as what wrote it paired them: a diagram's
+  // statement the gate straps of two sets that it pairs, at mirror places
+  // as placed, and a script's `correspondence` or `image` the terminals
+  // that it pairs, or the vias that stand at them; never `about`, the
+  // centre. Written only where a statement of single cuts names a head
+  // (`at`), as the drawing step compares each pair's cuts alone
+  // (draw/lowering.rs, `heads_paired`); the lowering reads none of it.
+  repeated Pair heads = 6;
 }
 
 // Two names, a node and its counterpart, or two pins.

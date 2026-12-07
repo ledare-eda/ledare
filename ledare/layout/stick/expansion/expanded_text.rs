@@ -182,6 +182,9 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
             for pair in &c.pairs {
                 let _ = writeln!(out, "    {} ~ {}", pair.first, pair.second);
             }
+            for pair in &c.heads {
+                let _ = writeln!(out, "    head {} ~ {}", pair.first, pair.second);
+            }
         }
     }
     if !graph.spacings.is_empty() {

@@ -12,6 +12,7 @@
 //! `Expanded.unpaired`, as the expansion lists a row of cells' pin that a
 //! statement compares and finds no image of as placed.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use buffa::{EnumValue, MessageField};
@@ -280,20 +281,88 @@ fn unpaired_of(
     Ok(found)
 }
 
-/// Of `pairs`, and the centre `about`, two nodes at heads of the placed
-/// rows, terminals by their gate terminals' pins or vias that stand at
-/// such terminals (`at`), of which the layout's statements of single cuts
-/// keep one at one cut and not the other: the head that a statement names
-/// (`at`), or a head on a net that one states whole. Mirror images keep
-/// their cuts alike, as the rows draw a mirrored row's halves alike and the
-/// lowering takes paired vias alike, so the words of the first such pair,
-/// for a correspondence or an image; None where every pair agrees. The
-/// drawing's check of every pairing that reaches it (lowering.rs,
-/// `heads_paired`) holds this too; this one fails at the call.
+/// The head of the placed rows that `thing` stands at, by its gate
+/// terminal's pin, of `heads`: a terminal at the head, or a via that stands
+/// at one, through the vias that stand at each other.
+fn head_of<'h>(thing: &Thing, heads: &BTreeMap<&'h str, &'h str>) -> Option<&'h str> {
+    let mut thing = thing;
+    while let Kind::Via(via) = &thing.kind {
+        thing = via.at.as_deref()?;
+    }
+    let Kind::Terminal(terminal) = &thing.kind else {
+        return None;
+    };
+    heads
+        .get_key_value(terminal.source.as_str())
+        .map(|(head, _)| *head)
+}
+
+/// Of `pairs`, each pair whose two things stand at heads of the placed rows
+/// ([`head_of`]), with the two heads: the heads that a correspondence or an
+/// image pairs, as the script paired them. Its centre, `about`, pairs
+/// nothing.
+fn paired_heads<'p>(
+    recorder: &Recorder,
+    pairs: &'p [(Arc<Thing>, Arc<Thing>)],
+) -> Vec<(&'p Arc<Thing>, &'p Arc<Thing>, String, String)> {
+    let Some(placed) = recorder.placed.as_ref() else {
+        return Vec::new();
+    };
+    let heads = placed.heads();
+    pairs
+        .iter()
+        .filter_map(|(a, b)| {
+            let (first, second) = (head_of(a, &heads)?, head_of(b, &heads)?);
+            Some((a, b, first.to_string(), second.to_string()))
+        })
+        .collect()
+}
+
+/// The heads that `pairs` pair ([`paired_heads`]), each pair once, which
+/// the correspondence or the image records for the drawing step
+/// (graph.proto's `Correspondence.heads`), where a statement of single cuts
+/// names a head of the placed rows (`at`); none where none does, so that a
+/// script that names none writes the graph that it wrote before.
+pub(crate) fn recorded_heads(
+    recorder: &Recorder,
+    pairs: &[(Arc<Thing>, Arc<Thing>)],
+) -> Vec<(String, String)> {
+    let Some(placed) = recorder.placed.as_ref() else {
+        return Vec::new();
+    };
+    let heads = placed.heads();
+    let named = recorder.statements.iter().any(|statement| {
+        matches!(statement, Stated::SingleCuts(cuts)
+            if cuts.at.iter().any(|entry| heads.contains_key(entry.as_str())))
+    });
+    if !named {
+        return Vec::new();
+    }
+    let mut found: Vec<(String, String)> = Vec::new();
+    for (_, _, first, second) in paired_heads(recorder, pairs) {
+        let seen = found
+            .iter()
+            .any(|(a, b)| (*a == first && *b == second) || (*a == second && *b == first));
+        if !seen {
+            found.push((first, second));
+        }
+    }
+    found
+}
+
+/// Of `pairs`, two things at heads of the placed rows ([`paired_heads`]),
+/// of which the layout's statements of single cuts keep one at one cut and
+/// not the other: the head that a statement names (`at`), or a head on a
+/// net that one states whole. Mirror images keep their cuts alike, as the
+/// rows draw a mirrored row's halves alike and the lowering takes paired
+/// vias alike, so the words of the first such pair, for a correspondence or
+/// an image; None where every pair agrees. Its centre, `about`, pairs
+/// nothing. The drawing step's check of the heads that each correspondence
+/// records (lowering.rs, `heads_paired`) holds this too; this one fails at
+/// the call.
 pub(crate) fn heads_unalike(
     recorder: &Recorder,
     pairs: &[(Arc<Thing>, Arc<Thing>)],
-    about: Option<&(Arc<Thing>, Arc<Thing>)>,
 ) -> Option<String> {
     let placed = recorder.placed.as_ref()?;
     let heads = placed.heads();
@@ -308,24 +377,12 @@ pub(crate) fn heads_unalike(
             }
         }
     }
-    // The head that `thing` stands at, through the vias that stand at each
-    // other, with whether it keeps one cut.
-    let head = |thing: &Thing| -> Option<(String, bool)> {
-        let mut thing = thing;
-        while let Kind::Via(via) = &thing.kind {
-            thing = via.at.as_deref()?;
-        }
-        let Kind::Terminal(terminal) = &thing.kind else {
-            return None;
-        };
-        let net = heads.get(terminal.source.as_str())?;
-        let single = named.contains(&terminal.source.as_str()) || whole.contains(net);
-        Some((terminal.source.clone(), single))
+    // Whether the head `head` keeps one cut.
+    let single = |head: &str| {
+        named.contains(&head) || heads.get(head).is_some_and(|net| whole.contains(net))
     };
-    for (a, b) in pairs.iter().chain(about) {
-        let (Some((first, one)), Some((second, other))) = (head(a), head(b)) else {
-            continue;
-        };
+    for (a, b, first, second) in paired_heads(recorder, pairs) {
+        let (one, other) = (single(&first), single(&second));
         if one == other {
             continue;
         }
@@ -428,9 +485,10 @@ pub(crate) fn correspondence_words(builder: &mut GlobalsBuilder) {
         if let Some((one, other)) = &about {
             check_images(&call, transform, &free, (one, other), &pairs)?;
         }
-        if let Some(words) = heads_unalike(recorder, &pairs, about.as_ref()) {
+        if let Some(words) = heads_unalike(recorder, &pairs) {
             return Err(call.fail(words));
         }
+        let heads = recorded_heads(recorder, &pairs);
         let routing = &mut recorder.routing;
         routing.names.insert(name.clone(), call.place.clone());
         if let Some((one, other)) = &about {
@@ -465,6 +523,14 @@ pub(crate) fn correspondence_words(builder: &mut GlobalsBuilder) {
                             Axis::X => correspondence::Axis::X,
                             Axis::Y => correspondence::Axis::Y,
                         })
+                    })
+                    .collect(),
+                heads: heads
+                    .into_iter()
+                    .map(|(first, second)| Pair {
+                        first,
+                        second,
+                        ..Default::default()
                     })
                     .collect(),
                 ..Default::default()

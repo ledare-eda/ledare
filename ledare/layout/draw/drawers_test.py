@@ -1258,6 +1258,93 @@ class ScriptDrawerTest(unittest.TestCase):
             str(raised.exception),
         )
 
+    def test_a_correspondence_pairs_no_heads_that_it_doesnt_pair(self) -> None:
+        """The facing rows' gap pinned apart and a half turn about the two
+        heads, free across, that pairs the shared via with itself alone: the
+        heads stand where the rows put them, no images of each other, and
+        the correspondence pairs neither, so the upper head named alone
+        draws, one cut on it and two on the lower one. The escapes that meet
+        the via from above and below, and the centre's terminals, pair no
+        heads (draw/lowering.rs, `heads_paired`)."""
+        layout = _edited_script(
+            "facing",
+            scripts.facing,
+            (
+                '        rail("ground", "vss"),\n    ])',
+                '        rail("ground", "vss"),\n    ], gaps = [exact_gap("upper", "lower", 2400)])',
+            ),
+            (
+                '        "axis",\n'
+                "        [(shared.landing, shared.landing), (lift, lift)],\n"
+                '        kind = "mirror_x",\n'
+                "        about = (upper, upper),\n",
+                '        "turn",\n'
+                "        [(shared.landing, shared.landing)],\n"
+                '        kind = "half_turn",\n'
+                "        about = (upper, lower),\n"
+                '        free = ["y"],\n',
+            ),
+        )
+        named = Stated(
+            single_cuts=[
+                SingleCuts(
+                    nets=["bias"], at=["upper.bias.gate.0"], why="the upper alone"
+                )
+            ]
+        )
+        drawn = layout.drawn(named, _gf180())
+        (turn,) = drawn.expanded.graph.correspondences
+        self.assertEqual(list(turn.heads), [])
+        self.assertEqual(
+            sorted({n.via for n in drawn.cell.named_cuts if n.head}),
+            ["upper.bias.gate.0"],
+        )
+
+    def test_a_subcells_head_that_it_exports_is_named_by_its_path_nowhere(self) -> None:
+        """A subcell that exports its gate head as its pin, g's, which the
+        layout that places it may pair with another subcell's: the
+        parameters name the head by its path, which the subcell's run
+        refuses at the export, as nothing would hold the other subcell's
+        head alike. A head that it reaches and doesn't export, h's, is named
+        by its path, and draws."""
+        exported = _edited_script(
+            "cut_exported_m1",
+            scripts.cut_untaken,
+            (
+                '    for net in ("g", "h"):\n',
+                '    [g] = gate("m", "g")\n    export("g", g)\n    for net in ("h",):\n',
+            ),
+        )
+        named_g = Stated(
+            single_cuts=[SingleCuts(nets=["g"], at=["half/m.g.gate.0"], why="narrow")]
+        )
+        with self.assertRaises(script_layout.ScriptError) as raised:
+            exported.drawn(named_g, _gf180())
+        self.assertIn(
+            "`export` makes the head `m.g.gate.0` the subcell's pin of `g`, and the "
+            "parameters' `single_cuts` name the head by its path, `half/m.g.gate.0`",
+            str(raised.exception),
+        )
+        named_h = Stated(
+            single_cuts=[SingleCuts(nets=["h"], at=["half/m.h.gate.1"], why="narrow")]
+        )
+        reached = _script_on_both("cut_exported_m1", scripts.cut_untaken)
+
+        def contacts(drawn: diagram_drawer.DrawnLayout) -> int:
+            return sum(
+                1
+                for s in drawn.cell.shapes
+                if s.scope == "half" and s.layer == "contact" and s.net == "h"
+            )
+
+        self.assertEqual(
+            (
+                contacts(reached.drawn(named_h, _gf180())),
+                contacts(reached.drawn(Stated(), _gf180())),
+            ),
+            (1, 2),
+        )
+
     def test_a_refusal_of_the_hosts_is_reported_at_its_place(self) -> None:
         with self.assertRaises(script_layout.ScriptError) as raised:
             _script("refused").draw(Stated(), _gf180())
@@ -1989,9 +2076,7 @@ class FixturesDrawnTest(unittest.TestCase):
                 self.subTest(pdk=name),
                 self.assertRaisesRegex(
                     LayoutError,
-                    r"the correspondence `half_turn\(.*\)` pairs "
-                    r"`t_g\.bias/upper\.bias\.gate\.0\.via` and "
-                    r"`t_g\.bias/upper\.bias\.gate\.2\.via`, and so the heads "
+                    r"the correspondence `half_turn\(.*\)` pairs the heads "
                     r"`upper\.bias\.gate\.0` and `lower\.bias\.gate\.2`: "
                     r"`upper\.bias\.gate\.0` keeps one cut, as .* names it, and "
                     r"`lower\.bias\.gate\.2` two, as no statement of single cuts names it "

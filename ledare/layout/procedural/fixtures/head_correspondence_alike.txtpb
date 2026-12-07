@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/layout/procedural/procedural_layout_test.proto
+# proto-message: ledare.procedural_layout_test.LayoutTestParameters
+# The parameters of head_correspondence_alike.stk.star: both input heads,
+# by their pins, keep one cut.
+single_cuts {
+  nets: [ "inp", "inn" ]
+  at: [ "pair.inp.gate.1", "pair.inn.gate.0" ]
+  why: "the input heads"
+}
