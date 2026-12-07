@@ -1004,6 +1004,13 @@ its ties by:
 | `rail_bound` | a tap row's name |  | its rail, `native.<row>.rail`, for orders and withins |
 | `support` | a pin's name or a terminal |  | its support, `native.<pin>`, for orders and withins |
 
+- **A net is one of the schematic's:** `contacts`, `gate`, `contact_set`,
+  `export` and `matched_nets` refuse any other at the call, in the words in
+  which the rows and the drawing refuse one, `<module> has no net '<net>'`, as
+  Stick's front end refuses a diagram's, before what they say of a net that the
+  schematic has: a row's contacts of it that are none, an export of it that is
+  no port, a net that is its own image.
+
 - **A thing is a handle:** a word takes the handles that others give, so a
   misspelt variable fails as a name that nothing binds, and a composite's parts
   are its attributes, `reach.landing`, `track.taps[0]`. A handle compares and
@@ -1277,7 +1284,10 @@ at its call by the statements' check (`statements::stating`): `spacing`,
 parameters' `ledare.EdgePin`s) and `cut_choices`; and the values of choices that
 the lowering leaves open, `order(first, second, relation, layers = [])` and
 `side(via, other, relation, layer =, shape = None)`, whose things are a node, a
-segment or a rows' object, as an order's. A via's room for two cuts is
+segment or a rows' object, as an order's. A statement's nets, a `shield`'s net
+and its `by` among them, are the schematic's: the check refuses any other,
+`<module> has no net '<net>'`, each such net of the statement in turn, before
+whether a shield is a supply or a ground. A via's room for two cuts is
 `cuts = "two_x"` or `"two_y"` on the words that make vias.
 `no_end_pads(nets = [...], layers = [...], why = ...)` and
 `no_end_pads(at = [...], layers = [...], why = ...)` are Stick's: the vias of

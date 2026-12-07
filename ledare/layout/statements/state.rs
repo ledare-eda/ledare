@@ -656,7 +656,13 @@ fn problem(
                     let held_by = (shields.entry(shield.net.clone()))
                         .or_insert_with(|| shield.by.clone())
                         .clone();
-                    if !power.contains(shield.by.as_str()) {
+                    // The shielded net and its shield are the schematic's,
+                    // as Stick's front end holds a diagram's `shield`;
+                    // whether one has a column the drawing finds.
+                    let named = [shield.net.as_str(), shield.by.as_str()];
+                    if let Some(unknown) = nets_problem(layout.module, name, named) {
+                        wrong = format!("{}: {unknown}", given.text(i)?);
+                    } else if !power.contains(shield.by.as_str()) {
                         wrong = format!(
                             "{}: {} is not a supply or ground port, which a shield is",
                             given.text(i)?,

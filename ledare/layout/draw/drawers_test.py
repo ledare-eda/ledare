@@ -970,6 +970,61 @@ class TapNetScriptTest(unittest.TestCase):
                 self.assertEqual(taps, {"s"})
 
 
+class ShieldNetScriptTest(unittest.TestCase):
+    """A script's shield and the net that it shields are the schematic's
+    (decisions/routing.md, "A net that the schematic hasn't is refused in
+    one wording, ..."), on both PDKs: a shield of a net that the schematic
+    doesn't name, or by one, is refused at its call, in the words of every
+    step that finds such a net, as Stick's front end refuses a diagram's;
+    a shield of d, a net of the schematic's that no column of m3 or above
+    carries, passes the call and is refused by the drawing, which finds no
+    column of it, as before."""
+
+    # The script's last line, after which each case writes its shield.
+    _LAST = '    export("s", rail_pin)\n'
+
+    def _shielded(self, shield: str) -> script_drawer.ScriptLayout:
+        return _edited_script(
+            "uncontacted", scripts.untaken, (self._LAST, f"{self._LAST}    {shield}\n")
+        )
+
+    def test_a_shield_of_or_by_no_net_of_the_schematic_is_refused_at_its_call(
+        self,
+    ) -> None:
+        for shield, net in (
+            ('shield("review_missing_net", by = "s")', "review_missing_net"),
+            ('shield("d", by = "sx")', "sx"),
+        ):
+            for name in ("gf180mcuD", "sky130A"):
+                with self.subTest(shield=shield, pdk=name):
+                    with self.assertRaises(script_layout.ScriptError) as raised:
+                        self._shielded(shield).drawn(Stated(), pdk_testing.load(name))
+                    written = re.escape(shield.replace(" = ", "="))
+                    self.assertRegex(
+                        str(raised.exception),
+                        rf"uncontacted\.stk\.star:29:5: untaken_[0-9a-f]+: {written}: "
+                        rf"untaken_[0-9a-f]+ has no net '{net}'",
+                    )
+                    self.assertNotIn("has no column", str(raised.exception))
+                    self.assertNotIn("supply or ground", str(raised.exception))
+
+    def test_a_shield_of_a_net_without_a_column_is_refused_by_the_drawing(
+        self,
+    ) -> None:
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
+                    self._shielded('shield("d", by = "s")').drawn(
+                        Stated(), pdk_testing.load(name)
+                    )
+                self.assertIn(
+                    'shield("d", by="s"): d has no column, a vertical strip of its '
+                    "metal on m3 or ",
+                    str(raised.exception),
+                )
+                self.assertNotIn("has no net", str(raised.exception))
+
+
 class UntakenScriptTest(unittest.TestCase):
     """A script's contacts that no routing takes: their pads drawn at the
     least area of m1 within their regions, whose placement, the drawing's

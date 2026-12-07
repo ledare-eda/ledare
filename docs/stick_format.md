@@ -3712,7 +3712,12 @@ diagram in every declared variant of its block, from the files that the block's
 targets write for each (its parameters, its circuit and its nets' images in
 binary, and the PDK's descriptor), and prints each diagnostic at its place with
 the variants that it holds in, then the points that the symmetry statements give
-no image.
+no image. A diagnostic is one where its place and its words are the same in
+several variants. A net that the schematic hasn't is refused in words that name
+the schematic's module, `<module> has no net '<net>'`, and a module's name ends
+in a hash of its content: variants whose schematics are the same share one such
+diagnostic, and variants whose schematics differ, as in their devices' sizes,
+get one each.
 
 ## Formatting
 

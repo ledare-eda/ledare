@@ -6,7 +6,11 @@
 //! (proposals/done/procedural_layouts.md, "What a script reads"), in its words:
 //! from validated flat symmetry, `circuit::symmetry`'s `pairs` and
 //! `mirror`, and a direct parasitic scope over the pair,
-//! `circuit::electrical::covers`. Matched groups alone establish no pair.
+//! `circuit::electrical::covers`. Matched groups alone establish no pair. A
+//! net that the schematic hasn't is refused first, in the words of every
+//! step that finds such a net (`statements::net_problem`;
+//! decisions/routing.md, "A net that the schematic hasn't is refused in one
+//! wording, ..."), where `MatchedNets` finds it no distinct counterpart.
 
 use std::collections::BTreeSet;
 
@@ -28,10 +32,11 @@ pub(crate) struct Matched {
 }
 
 /// The pair of `net` in `module`, the top of `package`, or why there is
-/// none, in `MatchedNets`' words: a circuit with instances, a mirrored
-/// intent, no declared symmetry or one that isn't a symmetry of the
-/// circuit, a net without a distinct image, and no parasitic symmetry over
-/// the pair. A symmetry that the package can't give, of a part or a module
+/// none: a net that the module hasn't, "blk has no net 'zz'"
+/// (`statements::net_problem`); then, in `MatchedNets`' words, a circuit
+/// with instances, a mirrored intent, no declared symmetry or one that
+/// isn't a symmetry of the circuit, a net of the module's without a
+/// distinct image, and no parasitic symmetry over the pair. A symmetry that the package can't give, of a part or a module
 /// that it lacks, on which the Python raised no error of its own, fails
 /// in the symmetry's words.
 pub(crate) fn matched_nets(
@@ -39,6 +44,9 @@ pub(crate) fn matched_nets(
     module: &Module,
     net: &str,
 ) -> Result<Matched, String> {
+    if let Some(wrong) = statements::net_problem(module, &module.name, net) {
+        return Err(wrong);
+    }
     let (instances, intents) = match &module.body {
         Some(module::Body::Netlist(netlist)) => (&netlist.instances[..], &netlist.intents[..]),
         _ => (&[][..], &[][..]),

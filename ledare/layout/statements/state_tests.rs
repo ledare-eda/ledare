@@ -457,6 +457,31 @@ fn a_shield_is_a_supply_or_ground_and_shields_a_net_once() {
 }
 
 #[test]
+fn a_shield_and_the_net_that_it_shields_are_the_schematics() {
+    // Each of the two that the module hasn't, in the words of every step
+    // that finds such a net, before whether the shield is a supply or a
+    // ground; one of its nets that is no supply nor ground keeps those
+    // words (a_shield_is_a_supply_or_ground_and_shields_a_net_once).
+    let (package, tech) = (block(intents()), sky130());
+    let placed = rows();
+    let at = layout(&package, &tech, Some(&placed));
+    for (statement, words) in [
+        (shield("zz", "vss"), "blk has no net 'zz'"),
+        (shield("o1", "vsx"), "blk has no net 'vsx'"),
+        (
+            shield("zz", "vsx"),
+            "blk has no net 'zz'; blk has no net 'vsx'",
+        ),
+    ] {
+        assert_eq!(
+            problem(&at, &[], std::slice::from_ref(&statement)),
+            format!("blk: {statement}: {words}")
+        );
+    }
+    assert_eq!(problem(&at, &[], &[shield("o1", "vss")]), "");
+}
+
+#[test]
 fn rows_kept_clear_are_next_to_each_other_and_hold_transistors() {
     let (package, tech) = (block(intents()), sky130());
     let placed = rows();
