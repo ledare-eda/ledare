@@ -51,9 +51,9 @@ const ALIGN: &str = "\"top\", \"bottom\", or a tuple of rows' names, one of each
                      right, whose rails the frames stand level at";
 
 /// What `images` holds.
-const IMAGES: &str = "a list of pairs of rows of a capacitor or of capacitor units, each a tuple \
-                      `(\"upper\", \"lower\")` for `mirror_y`, or `(\"upper\", \"lower\", kind)` \
-                      with `kind` `\"mirror_y\"` or `\"half_turn\"`";
+const IMAGES: &str = "a list of pairs of rows of a capacitor, of capacitor units or of resistors, \
+                      each a tuple `(\"upper\", \"lower\")` for `mirror_y`, or \
+                      `(\"upper\", \"lower\", kind)` with `kind` `\"mirror_y\"` or `\"half_turn\"`";
 
 /// One frame as `place_rows` places it: its name, "" of the rows' one
 /// frame; its rows and the gaps between them, by their indices among the
@@ -188,15 +188,27 @@ fn images_in(
         };
         let is_capacitor =
             |row: &Native| matches!(row, Native::Capacitors(_) | Native::CapacitorUnits(_));
+        let is_resistor = |row: &Native| matches!(row, Native::Resistors(_));
         for (name, pos) in [(a_name, a_pos), (b_name, b_pos)] {
             let row = &recorder.rows[row_indices[pos]].row;
-            if !is_capacitor(row) {
+            if !is_capacitor(row) && !is_resistor(row) {
                 return Err(call.fail(format!(
-                    "`images` names `{name}`, a {}, not a row of a capacitor or of capacitor \
-                     units: only rows of a capacitor or of capacitor units are paired by `images`",
+                    "`images` names `{name}`, a {}, not a row of a capacitor, of capacitor units \
+                     or of resistors: only rows of a capacitor, of capacitor units or of \
+                     resistors are paired by `images`",
                     row_kind(row)
                 )));
             }
+        }
+        let row_a = &recorder.rows[row_indices[a_pos]].row;
+        let row_b = &recorder.rows[row_indices[b_pos]].row;
+        if is_resistor(row_a) != is_resistor(row_b) {
+            return Err(call.fail(format!(
+                "`images` pairs `{a_name}` (a {}) with `{b_name}` (a {}): `images` pairs two rows \
+                 of a capacitor or of capacitor units, or two rows of resistors",
+                row_kind(row_a),
+                row_kind(row_b)
+            )));
         }
         let (upper, lower) = if a_pos <= b_pos {
             (a_pos, b_pos)
@@ -205,13 +217,49 @@ fn images_in(
         };
         let upper_name = &recorder.rows[row_indices[upper]].name;
         let lower_name = &recorder.rows[row_indices[lower]].name;
+        if let (Native::Resistors(ra), Native::Resistors(rb)) = (
+            &recorder.rows[row_indices[upper]].row,
+            &recorder.rows[row_indices[lower]].row,
+        ) {
+            if upper == lower {
+                return Err(call.fail(format!(
+                    "`images` pairs `{upper_name}` with itself, but a row of resistors' tap \
+                     stands on one side ({}), so it can't be its own top-to-bottom image",
+                    ra.tap.str().unwrap_or("down")
+                )));
+            }
+            if ra.right.is_some() || rb.right.is_some() {
+                let bad = if ra.right.is_some() {
+                    upper_name
+                } else {
+                    lower_name
+                };
+                return Err(call.fail(format!(
+                    "`images` pairs `{bad}`, a row of resistors with an axis (`|`), top to bottom: \
+                     a row of resistors with an axis mirrors its resistors left to right, and \
+                     each resistor is drawn once"
+                )));
+            }
+            if ra.tap == rb.tap {
+                return Err(call.fail(format!(
+                    "`images` pairs `{upper_name}` and `{lower_name}`, whose taps both stand {}: \
+                     write one's `tap` the other way",
+                    ra.tap.str().unwrap_or("down")
+                )));
+            }
+        }
         if subcell && upper != lower {
+            let (kind, extra) = if is_resistor(row_a) {
+                ("resistor", "or use an axis (`|`) in a row of resistors")
+            } else {
+                ("capacitor", "or use an axis (`|`) in a row of capacitor units")
+            };
             return Err(call.fail(format!(
                 "`images` makes `{upper_name}` and `{lower_name}` each other's images in a \
-                 subcell, which can't picture a pair of capacitor rows top to bottom yet: a \
+                 subcell, which can't picture a pair of {kind} rows top to bottom yet: a \
                  subcell's cut carries one axis, across at its x = 0, which its parent credits \
                  with every pair that it owns, not each pair's top to bottom; draw the two rows \
-                 in the block's own layout, or use an axis (`|`) in a row of capacitor units"
+                 in the block's own layout, {extra}"
             )));
         }
         if found.iter().any(|img| img.a == upper && img.b == lower) {
@@ -298,7 +346,7 @@ fn axis_in(
                 "`top_to_bottom = True` is given with neither `axis` nor `images`, so nothing \
                  establishes the height about which the frame's fill is mirrored: name a rail of \
                  the frame on its axis, or a `mirror_y` correspondence, as `axis`, or pair its \
-                 rows of a capacitor as `images`, whose midpoints give it",
+                 rows of a capacitor or of resistors as `images`, whose midpoints give it",
             ));
         }
         return Ok(Some(FrameAxis::Images));

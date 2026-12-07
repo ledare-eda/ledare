@@ -74,34 +74,50 @@ fn the_rows_words_refuse_their_arguments_in_their_words() {
             "`ring` is an int: the name of the guard ring's top rail, a str, or None",
         ),
         (
-            "resistors(\"divider\", \"R0\", turned = \"R0\")",
+            "resistors(\"divider\", \"R0\")",
+            "`resistors` takes `tap = `, which is left out: write `tap = \"down\"` (tap below) or \
+             `tap = \"up\"` (tap above)",
+        ),
+        (
+            "resistors(\"divider\", \"R0\", tap = 1)",
+            "`tap` is an int: the side of the resistors where their substrate tap stands, \
+             \"down\" or \"up\"",
+        ),
+        (
+            "resistors(\"divider\", \"R0\", tap = \"left\")",
+            "resistors('R0', name='divider', tap='left'): tap is 'left'; its substrate tap stands \
+             \"down\" (below the resistors) or \"up\" (above them)",
+        ),
+        (
+            "resistors(\"divider\", \"R0\", tap = \"down\", turned = \"R0\")",
             "`turned` is a str: a list of the units turned a half, each a str, or a dict of \
              each unit, a str, to its counterclockwise turn, 90, 180 or 270",
         ),
         (
-            "resistors(\"divider\", \"R0\", turned = {\"R0\": None})",
+            "resistors(\"divider\", \"R0\", tap = \"down\", turned = {\"R0\": None})",
             "`turned[\"R0\"]` is None: R0's counterclockwise turn, an int, 90, 180 or 270",
         ),
         (
-            "resistors(\"divider\", \"R0\", turned = {1: 180})",
+            "resistors(\"divider\", \"R0\", tap = \"down\", turned = {1: 180})",
             "`turned` holds the key 1, an int: each key is a unit, a str",
         ),
         (
-            "resistors(\"divider\", \"R0 R1\", turned = [\"R1\", \"R0\", \"R1\"])",
+            "resistors(\"divider\", \"R0 R1\", tap = \"down\", turned = [\"R1\", \"R0\", \"R1\"])",
             "`resistors`' `turned` turns R1 twice; name each unit once",
         ),
         (
-            "resistors(\"divider\", \"R0\", turned = {\"R0\": 45})",
+            "resistors(\"divider\", \"R0\", tap = \"down\", turned = {\"R0\": 45})",
             "`resistors`' `turned` turns R0 45 degrees; a turn is counterclockwise, 90, 180 or 270",
         ),
         (
-            "resistors(\"divider\", \"R0\", turned = {\"R1\": 90})",
-            "resistors('R0', name='divider', turned={'R1': 90}): turns R1, which it doesn't name",
+            "resistors(\"divider\", \"R0\", tap = \"down\", turned = {\"R1\": 90})",
+            "resistors('R0', name='divider', tap='down', turned={'R1': 90}): turns R1, which it \
+             doesn't name",
         ),
         (
-            "resistors(\"divider\", \"R0 | R1\", turned = {\"R0\": 90})",
-            "resistors('R0 | R1', name='divider', turned={'R0': 90}): turns R0 a quarter, but not \
-             R1, its mirror image; turn both of a pair alike",
+            "resistors(\"divider\", \"R0 | R1\", tap = \"down\", turned = {\"R0\": 90})",
+            "resistors('R0 | R1', name='divider', tap='down', turned={'R0': 90}): turns R0 a \
+             quarter, but not R1, its mirror image; turn both of a pair alike",
         ),
         (
             "capacitors(\"cap\", \"C0\", contacts = 1)",

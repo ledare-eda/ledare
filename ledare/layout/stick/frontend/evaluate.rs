@@ -279,6 +279,7 @@ impl Walker<'_, '_> {
                     if self.exists(&row.entry) {
                         self.formula(&row.pattern);
                         self.rail(&row.body.thing);
+                        self.formula(&row.tap);
                         self.turned(&row.turned);
                     }
                 }

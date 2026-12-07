@@ -502,6 +502,7 @@ fn checked(
         }
         diagnostics.extend(checks::check(&variant, facts));
         diagnostics.extend(symmetry::unit_images(&variant));
+        diagnostics.extend(symmetry::resistor_images(&variant));
     }
     if diagnostics.is_empty() {
         variant.bound = checks::bound(&variant, facts);
@@ -1723,6 +1724,10 @@ impl<'a> Builder<'a> {
                     let id = self.defined(row.range);
                     let r = &row.thing;
                     let pattern = self.pattern(&r.pattern, DeviceKind::Resistor);
+                    let tap = match self.value(&r.tap).as_deref() {
+                        Some("up") => Side::Up,
+                        _ => Side::Down,
+                    };
                     // A row of resistors turns its units a half, which
                     // stands one upside down, its `flipped`, or a quarter,
                     // which lays one across, each angle checked at its place
@@ -1739,19 +1744,29 @@ impl<'a> Builder<'a> {
                     self.body_options(&r.body.thing, "a row of resistors'");
                     self.body_net(&pattern, &r.body.thing.net, DeviceKind::Resistor);
                     let body = self.rail(&r.body, Some(index));
-                    rows.push(id);
                     if let Some(body) = body {
                         self.define(
                             id,
                             Def::Resistors(Resistors {
                                 pattern,
                                 body,
+                                tap,
                                 turned,
                             }),
                         );
                         self.bodies.insert(body, "a row of resistors'");
-                        rows.push(body);
+                        match tap {
+                            Side::Up => {
+                                rows.push(body);
+                                rows.push(id);
+                            }
+                            Side::Down => {
+                                rows.push(id);
+                                rows.push(body);
+                            }
+                        }
                     } else {
+                        rows.push(id);
                         let range = r.body.range;
                         self.fail(
                             range,

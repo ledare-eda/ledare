@@ -503,9 +503,10 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
     }
 
     /// A row of resistors named `name`, of the units of `pattern`, left to
-    /// right, `|` its axis where it is mirrored, those of `turned` turned
-    /// counterclockwise, as Stick's `turned` says: a half, 180, stands a
-    /// unit upside down, and a quarter, 90 or 270, lays it across.
+    /// right, `|` its axis where it is mirrored, its substrate tap on `tap`
+    /// ("down" below the resistors, or "up" above them), those of `turned`
+    /// turned counterclockwise, as Stick's `turned` says: a half, 180,
+    /// stands a unit upside down, and a quarter, 90 or 270, lays it across.
     fn resistors<'v>(
         #[starlark(require = pos)] name: Value<'v>,
         #[starlark(require = pos)] pattern: Value<'v>,
@@ -515,13 +516,25 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
         let call = layout_call(eval, "resistors")?;
         row_before_placement(&call, "resistors")?;
         let keywords = Keywords::new(kwargs);
-        known_keywords(&call, "resistors", &keywords, &["turned"])?;
+        known_keywords(&call, "resistors", &keywords, &["tap", "turned"])?;
         let name = new_row_name(&call, name)?;
         let text = str_of(
             &call,
             "pattern",
             pattern,
             "a row's resistors, a str, as \"R1 R2 | R2 R1\"",
+        )?;
+        let tap_value = keywords.given("tap").ok_or_else(|| {
+            call.fail(
+                "`resistors` takes `tap = `, which is left out: write `tap = \"down\"` (tap \
+                 below) or `tap = \"up\"` (tap above)",
+            )
+        })?;
+        let tap_text = str_of(
+            &call,
+            "tap",
+            tap_value,
+            "the side of the resistors where their substrate tap stands, \"down\" or \"up\"",
         )?;
         let turned = match keywords.given("turned") {
             None => Vec::new(),
@@ -532,7 +545,7 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
         let turns = declared::resistors_turns(&turned)
             .map_err(|wrong| call.fail(format!("`resistors`' `turned` {wrong}")))?;
         let named = Given::Str(name.clone());
-        let tap = Given::from("down");
+        let tap = Given::Str(tap_text.to_string());
         let (left, right) = declared::resistors(text, None, &tap)
             .map_err(|wrong| refused(&call, &declared::resistors_call(text, &named, &tap), wrong))?;
         let found = Resistors {

@@ -359,7 +359,10 @@ impl Expansion<'_> {
         self.own_tap(row.body, "a row of resistors'");
         let name = Value::Str(self.label(id));
         let text = &row.pattern.text;
-        let tap = Value::from("down");
+        let tap = Value::from(match row.tap {
+            Side::Up => "up",
+            Side::Down => "down",
+        });
         let (left, right) = rows_declarations::resistors(text, None, &tap).unwrap_or_else(|wrong| {
             self.refused(id, &rows_declarations::resistors_call(text, &name, &tap), wrong);
             (row.pattern.left.clone(), row.pattern.right.clone())
@@ -578,22 +581,23 @@ impl Expansion<'_> {
             .collect()
     }
 
-    /// The rows of a capacitor or of capacitor units of frame `frame`, of
-    /// `rows`, that its symmetry statements make each other's images top to
-    /// bottom (`DeclaredFrame.images`): of each `mirror_y`, and of each
-    /// `half_turn` without a written `about`, across, the pairs of its lines
-    /// (`Judged.lines`) that are both rows of a capacitor or both rows of
-    /// units, by their places among `rows`, each two once. The front end
-    /// holds two rows of units that a statement pairs to legs that leave
-    /// them on opposite sides, and refuses one paired with itself or with a
-    /// row of another kind (frontend/symmetry.rs, `unit_images`).
+    /// The rows of a capacitor, of capacitor units or of resistors of frame
+    /// `frame`, of `rows`, that its symmetry statements make each other's
+    /// images top to bottom (`DeclaredFrame.images`): of each `mirror_y`,
+    /// and of each `half_turn` without a written `about`, across, the pairs
+    /// of its lines (`Judged.lines`) that are both rows of a capacitor, both
+    /// rows of units, or both rows of resistors, by their places among
+    /// `rows`, each two once. The front end holds two rows of units or of
+    /// resistors that a statement pairs to opposite `legs`/`tap` sides, and
+    /// refuses one paired with itself or with a row of another kind
+    /// (frontend/symmetry.rs, `unit_images`, `resistor_images`).
     fn images(&self, frame: Id, rows: &Rows) -> Vec<RowImage> {
         let variant = self.variant;
         let at = |band: Id| {
             rows.bands.iter().position(|&b| b == band).filter(|&k| {
                 matches!(
                     rows.rows[k],
-                    Native::Capacitors(_) | Native::CapacitorUnits(_)
+                    Native::Capacitors(_) | Native::CapacitorUnits(_) | Native::Resistors(_)
                 )
             })
         };

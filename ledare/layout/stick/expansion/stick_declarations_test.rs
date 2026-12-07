@@ -140,7 +140,7 @@ const PASSIVES: &str = "def network():
                 ],
                 rows = [
                     cc := capacitors(\"C1\", contacts = \"left\", turned = {\"C1\": 90}),
-                    chain := resistors(\"R1\", body := rail(\"vss\"), turned = {\"R1\": 270}),
+                    chain := resistors(\"R1\", body := rail(\"vss\"), tap = \"down\", turned = {\"R1\": 270}),
                 ],
                 straps = [
                     strap(

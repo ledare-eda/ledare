@@ -351,8 +351,10 @@ pub struct Row {
 pub struct Resistors {
     /// Its pattern.
     pub pattern: Pattern,
-    /// The rail of its own tap, below it.
+    /// The rail of its own tap, above or below it as `tap` says.
     pub body: Id,
+    /// Which side of the resistors their own tap stands on.
+    pub tap: Side,
     /// The units that it turns, each in the order written: a half turn,
     /// 180, stands a unit upside down, and a quarter turn, 90 or 270, lays
     /// it across.

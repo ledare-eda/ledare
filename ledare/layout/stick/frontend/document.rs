@@ -252,6 +252,8 @@ pub struct Resistors {
     pub pattern: Formula<types::Pattern>,
     /// The rail of its own tap, the units' body.
     pub body: Box<Labelled<Rail>>,
+    /// Which side of the resistors their own tap stands on ("down" or "up").
+    pub tap: Formula<types::Side>,
     /// The units that it turns.
     pub turned: Option<Turned>,
     /// Its `why` and `when`.

@@ -10,9 +10,9 @@
 //! lines of two frames, which stand side by side, nothing here orders them:
 //! the diagram states it ([`crate::expand`]'s `column_order`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use stick_frontend::variant::{ColumnsEntry, Def, Id, Variant};
+use stick_frontend::variant::{ColumnsEntry, Def, Id, Side, Variant};
 
 /// A place left to right: a frame's index among the frames, then an index
 /// in its `columns`.
@@ -30,6 +30,8 @@ pub struct Lines {
     pub ends: BTreeMap<Id, (X, X)>,
     /// Of a row of resistors' or of a diode's body, the row.
     pub body: BTreeMap<Id, Id>,
+    /// The passive-row body rails that stand above their row (`tap = "up"`).
+    pub body_up: BTreeSet<Id>,
 }
 
 impl Lines {
@@ -40,6 +42,7 @@ impl Lines {
             column: BTreeMap::new(),
             ends: BTreeMap::new(),
             body: BTreeMap::new(),
+            body_up: BTreeSet::new(),
         };
         for (f, &frame) in variant.frames.iter().enumerate() {
             let frame = variant.frame(frame);
@@ -58,6 +61,9 @@ impl Lines {
                     }
                     Def::Resistors(row) => {
                         lines.body.insert(row.body, id);
+                        if row.tap == Side::Up {
+                            lines.body_up.insert(row.body);
+                        }
                         list.push(id);
                     }
                     Def::Diodes(row) => {
@@ -102,11 +108,19 @@ impl Lines {
     }
 
     /// Where `line` stands top to bottom: its frame, its place among the
-    /// frame's lines, and 1 for a passive row's body, which stands below
-    /// its row, else 0; `None` for no line.
+    /// frame's lines, and 0 for an upper passive-row body (`tap = "up"`),
+    /// 1 for a non-body line, and 2 for a lower passive-row body
+    /// (`tap = "down"` or a diode's body); `None` for no line.
     pub fn height(&self, line: Id) -> Option<(usize, usize, usize)> {
         let (f, at) = self.at.get(&line).copied()?;
-        Some((f, at, usize::from(self.body.contains_key(&line))))
+        let sub = if self.body_up.contains(&line) {
+            0
+        } else if self.body.contains_key(&line) {
+            2
+        } else {
+            1
+        };
+        Some((f, at, sub))
     }
 
     /// The band that stands at `line`: a body's row, else the line itself.

@@ -4106,3 +4106,303 @@ fn a_net_inside_a_capacitor_drawn_in_part_crosses_each_tiles_cut_and_not_its_pla
     );
     assert_eq!(part("t0").ports, strings(&["mid", "top"]));
 }
+
+                chain := resistors(\"R1 R2\", body := rail(\"vss\"), tap = \"down\"),
+            "chain := resistors(\"R1 R2\", body := rail(\"vss\"), tap = \"down\"),",
+            "r1 := resistors(\"R1\", body1 := rail(\"vss\"), tap = \"down\"),\n                r2 := resistors(\"R2\", body2 := rail(\"vss\"), tap = \"down\"),",
+
+/// The pair's facts with two resistors R1 (vdd..outn) and R2 (vdd..outp) on
+/// body `vss`, plus a MIM capacitor C1 on outn..vss.
+fn resistor_image_facts() -> Facts {
+    let mut facts = capped_facts();
+    let res = |b: &str| Device {
+        kind: DeviceKind::Resistor,
+        terminals: [("a", "vdd"), ("b", b), ("body", "vss")]
+            .map(|(t, n)| (t.to_string(), n.to_string()))
+            .into(),
+    };
+    facts.devices.insert("R1".to_string(), res("outn"));
+    facts.devices.insert("R2".to_string(), res("outp"));
+    facts.devices.insert("R3".to_string(), res("outn"));
+    facts.devices.insert("R4".to_string(), res("outp"));
+    facts
+}
+
+#[test]
+fn resistors_require_tap_and_order_body_by_tap_side() {
+    let facts = resistor_image_facts();
+    let schema = schema();
+
+    // Missing `tap` is refused at read time with what to write.
+    let missing = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(r1, b1),
+                right_end(r1, b1),
+            ],
+            rows = [
+                r1 := resistors(\"R1\", b1 := rail(\"vss\")),
+            ],
+        ),
+    ],
+)
+";
+    let errs = read(missing, &schema).unwrap_err();
+    assert!(
+        errs.iter().any(|d| d.message
+            == "`resistors` takes `tap = `, which is left out: write `tap = \"down\"` (tap below) \
+                or `tap = \"up\"` (tap above)"),
+        "{errs:?}"
+    );
+
+    // Invalid `tap` value is refused as a Side formula.
+    let invalid = missing.replace(
+        "resistors(\"R1\", b1 := rail(\"vss\"))",
+        "resistors(\"R1\", b1 := rail(\"vss\"), tap = \"left\")",
+    );
+    let errs = resolved_with(&invalid, &facts).unwrap_err();
+    assert!(
+        errs.iter().any(|m| m.contains("up") && m.contains("down")),
+        "{errs:?}"
+    );
+
+    // Valid mirror_y pair: tap="down" puts b1 below r1; tap="up" puts b2
+    // above r2, so frame.rows is [r1, b1, mid, b2, r2], print/format
+    // round-trip cleanly, and `within = [r1, r2]` carries outer body rails.
+    let valid = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(r1, b1, mid, r2, b2),
+                right_end(r1, b1, mid, r2, b2),
+            ],
+            rows = [
+                r1 := resistors(\"R1\", b1 := rail(\"vss\"), tap = \"down\"),
+                mid := rail(\"vss\"),
+                r2 := resistors(\"R2\", b2 := rail(\"vss\"), tap = \"up\", turned = [\"R2\"]),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic()),
+            ],
+        ),
+    ],
+)
+";
+    let doc = read(valid, &schema).unwrap();
+    assert_eq!(print(&doc), valid);
+    assert_eq!(format(valid).unwrap(), valid);
+    let variant = resolved_with(valid, &facts).unwrap();
+    let frame = variant.frame(variant.frames[0]);
+    let names: Vec<Option<&str>> = frame
+        .rows
+        .iter()
+        .map(|&id| variant.thing(id).label.as_deref())
+        .collect();
+    assert_eq!(
+        names,
+        [Some("r1"), Some("b1"), Some("mid"), Some("b2"), Some("r2")]
+    );
+    let [statement] = &frame.symmetry[..] else {
+        panic!("one statement");
+    };
+    let line_pairs: Vec<(Option<&str>, Option<&str>)> = statement
+        .judged
+        .lines
+        .iter()
+        .map(|&(a, b)| {
+            (
+                variant.thing(a).label.as_deref(),
+                variant.thing(b).label.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        line_pairs,
+        [
+            (Some("r1"), Some("r2")),
+            (Some("b1"), Some("b2")),
+            (Some("mid"), Some("mid")),
+        ]
+    );
+
+    // Outward taps with `within = [r1, r2]` carry both outer body rails.
+    let outward_within = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(r1, b1, mid, r2, b2),
+                right_end(r1, b1, mid, r2, b2),
+            ],
+            rows = [
+                r1 := resistors(\"R1\", b1 := rail(\"vss\"), tap = \"up\"),
+                mid := rail(\"vss\"),
+                r2 := resistors(\"R2\", b2 := rail(\"vss\"), tap = \"down\", turned = [\"R2\"]),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic(), within = [r1, r2]),
+            ],
+        ),
+    ],
+)
+";
+    let variant = resolved_with(outward_within, &facts).unwrap();
+    let frame = variant.frame(variant.frames[0]);
+    let names: Vec<Option<&str>> = frame
+        .rows
+        .iter()
+        .map(|&id| variant.thing(id).label.as_deref())
+        .collect();
+    assert_eq!(
+        names,
+        [Some("b1"), Some("r1"), Some("mid"), Some("r2"), Some("b2")]
+    );
+    let line_pairs: Vec<(Option<&str>, Option<&str>)> = frame.symmetry[0]
+        .judged
+        .lines
+        .iter()
+        .map(|&(a, b)| {
+            (
+                variant.thing(a).label.as_deref(),
+                variant.thing(b).label.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        line_pairs,
+        [
+            (Some("b1"), Some("b2")),
+            (Some("r1"), Some("r2")),
+            (Some("mid"), Some("mid")),
+        ]
+    );
+}
+
+#[test]
+fn resistor_images_refuses_invalid_top_to_bottom_pairings() {
+    let facts = resistor_image_facts();
+
+    // 1. Two resistor rows both setting `tap = "down"` shift their `body`
+    //    rails so `r1` pairs with `b2`: specific hint tells the author to
+    //    write `tap = "up"` on one.
+    let same_tap = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(r1, b1, mid, r2, b2),
+                right_end(r1, b1, mid, r2, b2),
+            ],
+            rows = [
+                r1 := resistors(\"R1\", b1 := rail(\"vss\"), tap = \"down\"),
+                mid := rail(\"vss\"),
+                r2 := resistors(\"R2\", b2 := rail(\"vss\"), tap = \"down\"),
+            ],
+            symmetry = [mirror_y(nets = schematic())],
+        ),
+    ],
+)
+";
+    let errs = resolved_with(same_tap, &facts).unwrap_err();
+    assert!(
+        errs.iter().any(|m| m.contains("both set `tap = \"down\"`")
+            && m.contains("write `tap = \"up\"` on one of them")),
+        "{errs:?}"
+    );
+
+    // 2. Single resistor row alone in a mirror_y frame pairs with its own body.
+    let alone = "layout(
+    frames = [
+        frame(
+            columns = [left_end(r1, b1), right_end(r1, b1)],
+            rows = [r1 := resistors(\"R1\", b1 := rail(\"vss\"), tap = \"down\")],
+            symmetry = [mirror_y(nets = schematic())],
+        ),
+    ],
+)
+";
+    let errs = resolved_with(alone, &facts).unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|m| m.contains("its own `body` rail") && m.contains("top-to-bottom image")),
+        "{errs:?}"
+    );
+
+    // 3. A `|` resistor row paired top to bottom with another resistor row.
+    let axed = "layout(
+    frames = [
+        frame(
+            columns = [left_end(r1, b1, r2, b2), right_end(r1, b1, r2, b2)],
+            rows = [
+                r1 := resistors(\"R1 | R2\", b1 := rail(\"vss\"), tap = \"down\"),
+                r2 := resistors(\"R3 R4\", b2 := rail(\"vss\"), tap = \"up\"),
+            ],
+            symmetry = [mirror_y(nets = schematic())],
+        ),
+    ],
+)
+";
+    let errs = resolved_with(axed, &facts).unwrap_err();
+    assert!(
+        errs.iter().any(|m| m.contains("has an axis (`|`)")),
+        "{errs:?}"
+    );
+
+    // 4. A resistor row paired with a capacitor row.
+    let mixed = "layout(
+    frames = [
+        frame(
+            columns = [left_end(r1, b1, c1), right_end(r1, b1, c1)],
+            rows = [
+                r1 := resistors(\"R1\", b1 := rail(\"vss\"), tap = \"down\"),
+                c1 := capacitors(\"C1\", contacts = \"left\"),
+            ],
+            symmetry = [mirror_y(nets = schematic())],
+        ),
+    ],
+)
+";
+    let errs = resolved_with(mixed, &facts).unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|m| m.contains("a row of resistors and a row of another kind")),
+        "{errs:?}"
+    );
+
+    // 5. Two resistor rows paired top to bottom inside a subcell are refused
+    //    until step 9 lifts subcell top-to-bottom passive pairs.
+    let subcell = "def half():
+    return layout(
+        frames = [
+            frame(
+                columns = [left_end(r1, b1, row_m, r2, b2), right_end(r1, b1, row_m, r2, b2)],
+                rows = [
+                    r1 := resistors(\"R1\", b1 := rail(\"vss\"), tap = \"down\"),
+                    row_m := row(
+                        \"M1 | M2\",
+                        below = [t := track(wire(\"tail\", contacts(row_m, \"tail\")))],
+                        sd = \"up\",
+                    ),
+                    r2 := resistors(\"R2\", b2 := rail(\"vss\"), tap = \"up\", turned = [\"R2\"]),
+                ],
+                symmetry = [mirror_y(nets = schematic())],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [left_end(s), right_end(s)],
+            rows = [s := cells(half())],
+        ),
+    ],
+)
+";
+    let errs = resolved_with(subcell, &facts).unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|m| m.contains("makes the rows of resistors `r1` and `r2` each other's images in a subcell")),
+        "{errs:?}"
+    );
+}

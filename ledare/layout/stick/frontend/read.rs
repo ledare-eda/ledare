@@ -1410,10 +1410,15 @@ impl<'t> Reader<'t> {
         }
         for (name, required) in sig.keywords {
             if *required && !args.keywords.contains_key(name) {
-                self.error(
-                    range,
-                    format!("`{word}` takes `{name} = `, which is left out"),
-                );
+                let message = match (word, *name) {
+                    ("resistors", "tap") => {
+                        "`resistors` takes `tap = `, which is left out: write `tap = \"down\"` \
+                         (tap below) or `tap = \"up\"` (tap above)"
+                            .to_string()
+                    }
+                    _ => format!("`{word}` takes `{name} = `, which is left out"),
+                };
+                self.error(range, message);
                 ok = false;
             }
         }
@@ -1830,15 +1835,22 @@ impl<'t> Reader<'t> {
     }
 
     fn resistors(&mut self, call: &ExprCall) -> Option<Resistors> {
-        const SIG: Sig = sig(&["pattern", "body"], None, &[("turned", false)], true);
+        const SIG: Sig = sig(
+            &["pattern", "body"],
+            None,
+            &[("tap", true), ("turned", false)],
+            true,
+        );
         let args = self.bind(call, "resistors", &SIG)?;
         let pattern = self.formula(args.positional[0], "`resistors`' `pattern`");
         let body = self.body(args.positional[1], "resistors");
+        let tap = self.formula(args.required("tap"), "`resistors`' `tap`");
         let turned = self.turned(&args);
         let entry = self.entry(&args);
         Some(Resistors {
             pattern: pattern?,
             body: Box::new(body?),
+            tap: tap?,
             turned,
             entry,
             range: args.range,

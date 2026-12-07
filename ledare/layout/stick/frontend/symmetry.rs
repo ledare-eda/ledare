@@ -1219,15 +1219,19 @@ fn line_images(ix: &Index, frame: usize, s: &Symmetry) -> BTreeMap<Line, Option<
             } else {
                 (last, first, b, a)
             };
-            // A row's own tracks go with it, a row of cells' too.
+            // A row's own tracks go with it, a row of cells' too, and an
+            // outer body rail of a row of resistors or of a diode.
             let above = match &v.thing(first).def {
                 Def::Row(row) => row.above.len(),
                 Def::Cells(c) => c.above.len(),
+                Def::Resistors(r) if r.tap == Side::Up => 1,
                 _ => 0,
             };
             let below = match &v.thing(last).def {
                 Def::Row(row) => row.below.len(),
                 Def::Cells(c) => c.below.len(),
+                Def::Resistors(r) if r.tap == Side::Down => 1,
+                Def::Diodes(_) => 1,
                 _ => 0,
             };
             (a.saturating_sub(above), (b + below).min(lines.len() - 1))
@@ -2187,7 +2191,11 @@ fn own_tracks(v: &Variant, band: Id) -> Option<(&[Id], &[Id])> {
 /// itself is its capacitor's own image, which a part holds alike, and the
 /// front end refuses a row of units so.
 pub(crate) fn subcell_capacitor_pairs(variant: &Variant) -> Vec<Diagnostic> {
-    let capacitor = |id: Id| matches!(variant.thing(id).def, Def::Capacitors(_));
+    let passive_pair = |a: Id, b: Id| match (&variant.thing(a).def, &variant.thing(b).def) {
+        (Def::Capacitors(_), Def::Capacitors(_)) => Some("rows of a capacitor"),
+        (Def::Resistors(_), Def::Resistors(_)) => Some("rows of resistors"),
+        _ => None,
+    };
     let units = |id: Id| matches!(variant.thing(id).def, Def::CapacitorUnits(_));
     let label = |id: Id| {
         variant
@@ -2208,15 +2216,17 @@ pub(crate) fn subcell_capacitor_pairs(variant: &Variant) -> Vec<Diagnostic> {
                 continue;
             }
             for &(a, b) in &s.judged.lines {
-                if a != b && capacitor(a) && capacitor(b) {
+                if a != b
+                    && let Some(kind) = passive_pair(a, b)
+                {
                     found.push(Diagnostic::new(
                         s.range,
                         format!(
-                            "this `{}` makes the rows of a capacitor `{}` and `{}` each other's \
-                             images in a subcell, which can't picture a pair of them yet: a \
-                             subcell's cut carries one axis, across at its x = 0, which its \
-                             parent credits with every pair that it owns, not each pair's top \
-                             to bottom; draw the two rows in the block's own layout",
+                            "this `{}` makes the {kind} `{}` and `{}` each other's images in a \
+                             subcell, which can't picture a pair of them yet: a subcell's cut \
+                             carries one axis, across at its x = 0, which its parent credits with \
+                             every pair that it owns, not each pair's top to bottom; draw the two \
+                             rows in the block's own layout",
                             s.kind.word(),
                             label(a),
                             label(b)
@@ -2295,6 +2305,135 @@ pub(crate) fn unit_images(variant: &Variant) -> Vec<Diagnostic> {
                         variant.name(a),
                         variant.name(b)
                     ),
+                };
+                found.push(Diagnostic::new(
+                    s.range,
+                    format!("this `{}` makes {why}", s.kind.word()),
+                ));
+            }
+        }
+    }
+    found
+}
+
+/// What a `mirror_y`, or a `half_turn` without `about`, of `variant`'s frames
+/// can't make of a row of resistors: an image that the rows' placement can't
+/// take as one row of resistors pictured top to bottom from another
+/// (`DeclaredFrame.images`): a row of resistors its own image (or paired with
+/// its own `body` rail), whose tap stands on one side; two whose taps stand
+/// on the same side, where a turn top to bottom sends one row's tap to the
+/// other side; a row of resistors with an axis (`|`) paired top to bottom
+/// with another row of resistors; and a row of resistors paired with a band
+/// of another kind (giving a specific hint when both resistor rows set the
+/// same `tap` side and shift their `body` rails out of alignment so one row
+/// pairs with the other's `body` rail). Each refused at the statement, once
+/// for each pair (stick_format.md, "Passive rows").
+pub(crate) fn resistor_images(variant: &Variant) -> Vec<Diagnostic> {
+    let resistors = |id: Id| match &variant.thing(id).def {
+        Def::Resistors(r) => Some(r),
+        _ => None,
+    };
+    let side = |s: Side| match s {
+        Side::Up => "up",
+        Side::Down => "down",
+    };
+    let opposite = |s: Side| match s {
+        Side::Up => Side::Down,
+        Side::Down => Side::Up,
+    };
+    let mut found = Vec::new();
+    for &frame in &variant.frames {
+        let mut body_owner: BTreeMap<Id, (Id, Side)> = BTreeMap::new();
+        for &id in &variant.frame(frame).rows {
+            if let Def::Resistors(r) = &variant.thing(id).def {
+                body_owner.insert(r.body, (id, r.tap));
+            }
+        }
+        for s in &variant.frame(frame).symmetry {
+            let pictures = match s.kind {
+                SymmetryKind::MirrorY => true,
+                SymmetryKind::HalfTurn => s.about.is_none(),
+                SymmetryKind::MirrorX => false,
+            };
+            if !pictures {
+                continue;
+            }
+            let mut reported_shifted: BTreeSet<(Id, Id)> = BTreeSet::new();
+            for &(a, b) in &s.judged.lines {
+                let why = match (resistors(a), resistors(b)) {
+                    (None, None) => continue,
+                    (Some(x), Some(_)) if a == b => format!(
+                        "{} its own image, whose tap stands on one side ({}), so it can't be its \
+                         own top-to-bottom image",
+                        variant.name(a),
+                        side(x.tap)
+                    ),
+                    (Some(x), Some(y)) if x.tap == y.tap => format!(
+                        "{} and {} each other's images, whose taps both stand {}, where a turn \
+                         top to bottom sends one row's tap to the other side: write the one's \
+                         `tap` the other way",
+                        variant.name(a),
+                        variant.name(b),
+                        side(x.tap)
+                    ),
+                    (Some(x), Some(y)) if x.pattern.right.is_some() || y.pattern.right.is_some() => {
+                        let axed = if x.pattern.right.is_some() { a } else { b };
+                        format!(
+                            "{} and {} each other's images, where {} has an axis (`|`): a row of \
+                             resistors with an axis mirrors its resistors left to right, and each \
+                             resistor is drawn once",
+                            variant.name(a),
+                            variant.name(b),
+                            variant.name(axed)
+                        )
+                    }
+                    (Some(_), Some(_)) => continue,
+                    (Some(x), None) | (None, Some(x)) => {
+                        let (res_id, other_id) = if resistors(a).is_some() {
+                            (a, b)
+                        } else {
+                            (b, a)
+                        };
+                        match body_owner.get(&other_id) {
+                            Some(&(owner_id, _)) if owner_id == res_id => format!(
+                                "{} and its own `body` rail, {}, each other's images: a row of \
+                                 resistors' tap stands on one side ({}), so it can't be its own \
+                                 top-to-bottom image",
+                                variant.name(res_id),
+                                variant.name(other_id),
+                                side(x.tap)
+                            ),
+                            Some(&(owner_id, owner_tap)) if owner_tap == x.tap => {
+                                let key = if res_id < owner_id {
+                                    (res_id, owner_id)
+                                } else {
+                                    (owner_id, res_id)
+                                };
+                                if !reported_shifted.insert(key) {
+                                    continue;
+                                }
+                                format!(
+                                    "{} and {} (the `body` rail of {}) each other's images, \
+                                     because {} and {} both set `tap = {:?}`, shifting their \
+                                     `body` rails out of alignment: write `tap = {:?}` on one of \
+                                     them",
+                                    variant.name(res_id),
+                                    variant.name(other_id),
+                                    variant.name(owner_id),
+                                    variant.name(res_id),
+                                    variant.name(owner_id),
+                                    side(x.tap),
+                                    side(opposite(x.tap))
+                                )
+                            }
+                            _ => format!(
+                                "{} and {} each other's images, a row of resistors and a row of \
+                                 another kind, which aren't drawn alike",
+                                variant.name(a),
+                                variant.name(b)
+                            ),
+                        }
+                    }
                 };
                 found.push(Diagnostic::new(
                     s.range,

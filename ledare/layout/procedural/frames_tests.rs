@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-use circuit_rust_proto::ledare::{Intent, SymmetryPair, intent, module};
+use circuit_rust_proto::ledare::{Device, Intent, PdkResistor, SymmetryPair, device, intent, module};
 use placement_rust_proto::ledare::rows::{RowImage, stated_gap, value};
 
 use crate::testing::{ROWS, error, inputs, program, units_inputs};
@@ -332,7 +332,7 @@ fn a_frame_top_to_bottom_refuses_what_establishes_no_height() {
             "`top_to_bottom = True` is given with neither `axis` nor `images`, so nothing \
              establishes the height about which the frame's fill is mirrored: name a rail of the \
              frame on its axis, or a `mirror_y` correspondence, as `axis`, or pair its rows of a \
-             capacitor as `images`, whose midpoints give it"
+             capacitor or of resistors as `images`, whose midpoints give it"
                 .to_string(),
         ),
         (
@@ -523,7 +523,8 @@ fn images_refuses_bad_arguments_kinds_and_duplicates() {
         ),
         (
             "place_rows([u, l], images = 1)",
-            "`images` is an int: a list of pairs of rows of a capacitor or of capacitor units",
+            "`images` is an int: a list of pairs of rows of a capacitor, of capacitor units or of \
+             resistors",
         ),
         (
             "place_rows([u, l], images = [\"upper\"])",
@@ -547,7 +548,8 @@ fn images_refuses_bad_arguments_kinds_and_duplicates() {
         ),
         (
             "place_rows([u, t, l], images = [(\"upper\", \"tie\")])",
-            "`images` names `tie`, a row of taps, not a row of a capacitor or of capacitor units",
+            "`images` names `tie`, a row of taps, not a row of a capacitor, of capacitor units or \
+             of resistors",
         ),
         (
             "place_rows([u, l], images = [(\"upper\", \"lower\"), (\"lower\", \"upper\")])",
@@ -578,5 +580,151 @@ fn images_refuses_bad_arguments_kinds_and_duplicates() {
     ] {
         let got = refuse(extra);
         assert!(got.contains(expected), "{extra}: got {got:?}");
+    }
+}
+
+/// The fixtures' inputs with two symmetric resistors RA (vdd..outn) and RB
+/// (vdd..outp) added, declared a symmetric pair.
+fn symmetric_resistor_inputs(text: &str) -> crate::Inputs {
+    let mut package = crate::testing::package();
+    let fixture = package
+        .modules
+        .iter_mut()
+        .find(|m| m.name == "fixture")
+        .expect("fixture module");
+    if let Some(module::Body::Netlist(netlist)) = &mut fixture.body {
+        let template = netlist
+            .devices
+            .iter()
+            .find_map(|d| match &d.kind {
+                Some(device::Kind::PdkResistor(r)) if d.name == "R0" => Some(r.as_ref().clone()),
+                _ => None,
+            })
+            .expect("R0");
+        for (name, b) in [("RA", "outn"), ("RB", "outp")] {
+            netlist.devices.push(Device {
+                name: name.into(),
+                kind: Some(device::Kind::PdkResistor(Box::new(PdkResistor {
+                    a: "vdd".into(),
+                    b: b.into(),
+                    ..template.clone()
+                }))),
+                ..Default::default()
+            });
+        }
+        netlist.intents.push(Intent {
+            kind: Some(intent::Kind::Symmetry(Box::new(SymmetryPair {
+                a: "RA".into(),
+                b: "RB".into(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+    }
+    crate::Inputs::new(
+        crate::testing::NAME,
+        text.to_string(),
+        crate::testing::parameters(),
+        package,
+        crate::testing::pdk(),
+    )
+    .expect("inputs")
+}
+
+#[test]
+fn images_pairs_resistor_rows_and_refuses_bad_resistor_pairs() {
+    // Single-frame mirror_y and half_turn resistor pairs, and multi-frame
+    // `top_to_bottom = True` taking resistor `images` for `AxisHeight.images`.
+    let mirror = program(
+        "place_rows([\n\
+             resistors(\"upper\", \"RA\", tap = \"down\"),\n\
+             resistors(\"lower\", \"RB\", tap = \"up\", turned = [\"RB\"]),\n\
+         ], images = [(\"lower\", \"upper\")])\n",
+    );
+    let outputs = run(&symmetric_resistor_inputs(&mirror)).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(
+        outputs.declarations.frames[0].images,
+        vec![RowImage {
+            a: 0,
+            b: 1,
+            across: false,
+            ..Default::default()
+        }]
+    );
+
+    let half = program(
+        "place_rows([\n\
+             resistors(\"upper\", \"RA\", tap = \"down\", turned = {\"RA\": 90}),\n\
+             resistors(\"lower\", \"RB\", tap = \"up\", turned = {\"RB\": 270}),\n\
+         ], images = [(\"upper\", \"lower\", \"half_turn\")])\n",
+    );
+    let outputs = run(&symmetric_resistor_inputs(&half)).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(
+        outputs.declarations.frames[0].images,
+        vec![RowImage {
+            a: 0,
+            b: 1,
+            across: true,
+            ..Default::default()
+        }]
+    );
+
+    let framed = program(
+        "mos = frame(\"mos\", [row(\"pair\", \"M1 M2\", sd = \"up\"), rail(\"ground\", \"vss\")])\n\
+         res = frame(\"res\", [\n\
+             resistors(\"upper\", \"RA\", tap = \"down\"),\n\
+             resistors(\"lower\", \"RB\", tap = \"up\", turned = [\"RB\"]),\n\
+         ], images = [(\"upper\", \"lower\")], top_to_bottom = True)\n\
+         place_rows([mos, res], align = \"bottom\")\n",
+    );
+    let outputs = run(&symmetric_resistor_inputs(&framed)).unwrap_or_else(|e| panic!("{e:?}"));
+    let [_, res_fill] = &outputs.expanded.frame_fills[..] else {
+        panic!("{:?}", outputs.expanded.frame_fills);
+    };
+    assert_eq!(res_fill.frame, "res");
+    let images: Vec<(&str, &str)> = res_fill.top_to_bottom[0]
+        .images
+        .iter()
+        .map(|p| (p.upper.as_str(), p.lower.as_str()))
+        .collect();
+    assert_eq!(images, [("upper", "lower")]);
+
+    // Refusals: self-image, same tap side, `|` paired top to bottom,
+    // resistor paired with capacitor.
+    for (body, expected) in [
+        (
+            "place_rows([resistors(\"r\", \"RA\", tap = \"down\")], images = [(\"r\", \"r\")])\n",
+            "`images` pairs `r` with itself, but a row of resistors' tap stands on one side",
+        ),
+        (
+            "place_rows([\n\
+                 resistors(\"u\", \"RA\", tap = \"down\"),\n\
+                 resistors(\"l\", \"RB\", tap = \"down\", turned = [\"RB\"]),\n\
+             ], images = [(\"u\", \"l\")])\n",
+            "`images` pairs `u` and `l`, whose taps both stand down: write one's `tap` the other \
+             way",
+        ),
+        (
+            "place_rows([\n\
+                 resistors(\"u\", \"RA | RB\", tap = \"down\"),\n\
+                 resistors(\"l\", \"R0 R1\", tap = \"up\"),\n\
+             ], images = [(\"u\", \"l\")])\n",
+            "`images` pairs `u`, a row of resistors with an axis (`|`), top to bottom",
+        ),
+        (
+            "place_rows([\n\
+                 resistors(\"u\", \"RA\", tap = \"down\"),\n\
+                 capacitors(\"c\", \"C0\", contacts = \"left\"),\n\
+             ], images = [(\"u\", \"c\")])\n",
+            "`images` pairs `u` (a row of resistors) with `c` (a row of a capacitor)",
+        ),
+    ] {
+        let text = program(body);
+        let errors = run(&symmetric_resistor_inputs(&text)).expect_err(body);
+        assert!(
+            errors[0].message.contains(expected),
+            "{body}: got {:?}",
+            errors[0].message
+        );
     }
 }
