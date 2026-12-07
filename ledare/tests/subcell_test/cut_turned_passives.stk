@@ -28,7 +28,7 @@ def upper():
                 ],
                 rows = [
                     cap := capacitors("C1", contacts = "left"),
-                    load := resistors("R1", body := rail("vss"), turned = {"R1": 180}),
+                    load := resistors("R1", body := rail("vss"), tap = "down", turned = {"R1": 180}),
                 ],
                 straps = [
                     strap("out1", contacts(cap, "out1"), out_pin, layer = top),

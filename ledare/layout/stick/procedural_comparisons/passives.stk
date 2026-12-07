@@ -14,7 +14,7 @@ layout(
                 pair := row("M1 M2", sd = "up"),
                 tail := row("M0", sd = "up"),
                 ground := rail("vss"),
-                divider := resistors("R0 R1", body := rail("vss"), turned = ["R0"]),
+                divider := resistors("R0 R1", body := rail("vss"), tap = "down", turned = ["R0"]),
                 cap := capacitors("C0", contacts = "left"),
             ],
         ),

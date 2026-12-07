@@ -192,7 +192,7 @@ class TurnedPassivesTest(unittest.TestCase):
                     cell = _draw_direct(
                         block,
                         self.pdk,
-                        [f'resistors("r", "R1"{turned})'],
+                        [f'resistors("r", "R1", tap = "down"{turned})'],
                         [("a", "r"), ("b", "r")],
                         rail_row="r",
                     )
@@ -235,7 +235,7 @@ class TurnedPassivesTest(unittest.TestCase):
             self.pdk,
             [
                 f'capacitors("c", "C1", contacts = "right"{turned})',
-                'resistors("r", "R1")',
+                'resistors("r", "R1", tap = "down")',
             ],
             [("a", "c"), ("b", "c"), ("c", "r"), ("d", "r")],
             rail_row="r",
@@ -317,7 +317,9 @@ class TurnedPassivesTest(unittest.TestCase):
         an m3 column for b on the right, and R1's terminals exported directly,
         drawn and finished through `script_layout` + `draw`."""
         top_name, bot_name = names
-        listed = "".join(f"        {row},\n" for row in (*rows, 'resistors("r", "R1")'))
+        listed = "".join(
+            f"        {row},\n" for row in (*rows, 'resistors("r", "R1", tap = "down")')
+        )
         if not as_units:
             body = (
                 'top = "m5" if pdk() == "gf180mcuD" else "m4"\n'
@@ -551,7 +553,7 @@ def layout():
                 cell = _draw_direct(
                     block,
                     self.pdk,
-                    [f'resistors("row", "{names}", turned = {{{turns}}})'],
+                    [f'resistors("row", "{names}", tap = "down", turned = {{{turns}}})'],
                     [(p, "row") for p in ports],
                     rail_row="row",
                 )

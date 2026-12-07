@@ -37,7 +37,7 @@ layout(
             ],
             rows = [
                 t_vss := track(wire("vss", body_col, vss_top := via(vss_col))),
-                r := resistors("R", body := rail("vss", body_col)),
+                r := resistors("R", body := rail("vss", body_col), tap = "down"),
             ],
             straps = [
                 strap("a", contacts(r, "a"), a_col),

@@ -13,7 +13,7 @@ layout(
             ],
             rows = [
                 cc := capacitors("C1", contacts = "right"),
-                chain := resistors("R1", body := rail("vss")),
+                chain := resistors("R1", body := rail("vss"), tap = "down"),
             ],
             straps = [
                 strap("outp", contacts(cc, "outp"), contacts(chain, "outp"), layer = "m5"),

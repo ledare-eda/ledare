@@ -4,4 +4,4 @@
 """A row of resistors that turns a unit that it doesn't name."""
 
 def layout():
-    resistors("divider", "R0 R1", turned = ["R5"])
+    resistors("divider", "R0 R1", tap = "down", turned = ["R5"])

@@ -11,8 +11,8 @@ layout(
                 right_end(first, body1, second, body2),
             ],
             rows = [
-                first := resistors("R1", body1 := rail("vss"), turned = {"R2": 90}),
-                second := resistors("R2", body2 := rail("vss")),
+                first := resistors("R1", body1 := rail("vss"), tap = "down", turned = {"R2": 90}),
+                second := resistors("R2", body2 := rail("vss"), tap = "down"),
             ],
         ),
     ],

@@ -148,9 +148,9 @@ _WIDE_PINNED_REFUSAL = (
     "                     ^^^^^^^^^^^^^^^^^^^^\n"
     "frames_top.stk:53:17: row.rz: the bound of `rz`, as the rows place it\n"
     '                rz := resistors("RZ", body := rail("vss", pin = True), '
-    'turned = ["RZ"]),\n'
+    'tap = "down", turned = ["RZ"]),\n'
     "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
-    "^^^^^^^^^^^^^^^^\n"
+    "^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
     "frames_top.stk:38:17: row.source: the bound of `source`, as the rows "
     "place it\n"
     '                source := row("MP2", sd = "up"),\n'
@@ -196,9 +196,9 @@ _WIDE_NEARER_REFUSAL = (
     "                     ^^^^^^^^^^^^^^^^^^^^\n"
     "frames_top.stk:53:17: row.rz: the bound of `rz`, as the rows place it\n"
     '                rz := resistors("RZ", body := rail("vss", pin = True), '
-    'turned = ["RZ"]),\n'
+    'tap = "down", turned = ["RZ"]),\n'
     "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
-    "^^^^^^^^^^^^^^^^\n"
+    "^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
     "More room between the frames would let them all hold, at the least "
     "frames second to compensation 1850 nm (placed 1845): "
     "frames' gaps=[2260, 1850] nm, left to right, and the "

@@ -21,6 +21,6 @@ def layout():
         row("loads", "M3 M4", sd = "down"),
         row("pair", "M1 M2", sd = "up"),
         cells("tails", tail),
-        resistors("divider", "R0 R1 R2"),
+        resistors("divider", "R0 R1 R2", tap = "down"),
         capacitors("cap", "C0", contacts = "left"),
     ])

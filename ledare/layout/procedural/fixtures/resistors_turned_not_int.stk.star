@@ -4,4 +4,4 @@
 """A row of resistors whose turn is no int."""
 
 def layout():
-    resistors("divider", "R0 R1", turned = {"R0": "half"})
+    resistors("divider", "R0 R1", tap = "down", turned = {"R0": "half"})

@@ -12,7 +12,7 @@ layout(
                 c := column("vss", to = ["top", "bottom"], pin = True),
             ],
             rows = [
-                chain := resistors("R1", body := rail("vss")),
+                chain := resistors("R1", body := rail("vss"), tap = "down"),
             ],
             straps = [
                 strap("vss", body, a, b, layer = "m2", pin = [a, c]),

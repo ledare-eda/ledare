@@ -14,7 +14,7 @@ layout(
             ],
             rows = [
                 cc := capacitors("CC", contacts = "left"),
-                rz := resistors("RZ", body := rail("vss", pin = True), turned = ["RZ"]),
+                rz := resistors("RZ", body := rail("vss", pin = True), tap = "down", turned = ["RZ"]),
             ],
             straps = [
                 strap("out", out_pin, contacts(cc, "out"), layer = top),

@@ -15,7 +15,7 @@ def layout():
             row("pair", "M1 | M2", sd = "up", butted = False),
             row("tail", "M0", sd = "up"),
             rail("ground", "vss", contact_rows = 2),
-            resistors("divider", "R0 R1", turned = ["R0"]),
+            resistors("divider", "R0 R1", tap = "down", turned = ["R0"]),
         ],
         gaps = [
             least_gap("loads", "pair", 300),

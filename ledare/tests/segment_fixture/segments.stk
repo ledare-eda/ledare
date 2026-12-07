@@ -15,11 +15,11 @@ layout(
             ],
             rows = [
                 t_over := track(wire("link", lift, land, layer = "m3")),
-                upper := resistors("R1", upper_body := rail("vss", vss_col)),
+                upper := resistors("R1", upper_body := rail("vss", vss_col), tap = "down"),
                 t_lift := track(wire("link", step, lift, layer = "m1")),
                 t_jog := track(wire("link", drop, step, layer = "m1")),
                 t_pin := track(wire("link", drop, layer = "m1", to = "right", pin = True)),
-                lower := resistors("R2 R0", lower_body := rail("vss", vss_col)),
+                lower := resistors("R2 R0", lower_body := rail("vss", vss_col), tap = "down"),
             ],
             straps = [
                 strap("link", contacts(lower, "link"), drop),

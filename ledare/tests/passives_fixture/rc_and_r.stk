@@ -33,7 +33,7 @@ layout(
                         ),
                     ],
                 ),
-                r := resistors("R", body := rail("vss", vss_col)),
+                r := resistors("R", body := rail("vss", vss_col), tap = "down"),
             ],
             straps = [
                 strap("c", contacts(r, "c"), c_pin),

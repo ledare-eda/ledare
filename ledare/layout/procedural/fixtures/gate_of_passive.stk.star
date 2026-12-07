@@ -10,6 +10,6 @@ def layout():
         row("pair", "M1 M2", sd = "up"),
         row("tail", "M0", sd = "up"),
         rail("ground", "vss"),
-        resistors("divider", "R0 R1"),
+        resistors("divider", "R0 R1", tap = "down"),
     ])
     gate("divider", "bias")

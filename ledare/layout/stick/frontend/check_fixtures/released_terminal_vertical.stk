@@ -9,8 +9,8 @@ layout(
                 right_end(upper, upper_body, lower, lower_body),
             ],
             rows = [
-                upper := resistors("R1", upper_body := rail("vss")),
-                lower := resistors("R2", lower_body := rail("vss")),
+                upper := resistors("R1", upper_body := rail("vss"), tap = "down"),
+                lower := resistors("R2", lower_body := rail("vss"), tap = "up"),
             ],
             straps = [
                 strap(

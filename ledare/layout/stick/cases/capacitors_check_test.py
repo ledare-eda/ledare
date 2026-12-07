@@ -357,7 +357,7 @@ layout(
             ],
             rows = [
                 cc := capacitors("CC", contacts = "left"),
-                rb := resistors("RB", body := rail("vss")),
+                rb := resistors("RB", body := rail("vss"), tap = "down"),
                 input := row("MN", sd = "down"),
                 ground := rail("vss"),
             ],
