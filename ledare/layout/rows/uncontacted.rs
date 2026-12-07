@@ -218,14 +218,15 @@ pub fn regions(plan: &MosRow) -> Vec<Region> {
     found
 }
 
-/// What a join of `net`, `join` in its layout's words, says where the rows
-/// draw `net`'s shared region without a contact, so that it finds no
-/// contact of it to join, as `rows`, the placed rows, carry it
-/// (placed.proto's `Row.uncontacted`): the region in the row named `row`
-/// that the join names, or else in any row, its two transistors, and the
-/// two ways out, `join` dropped or a `.` between the two, which keeps the
-/// region's contact, and its image's at the mirrored place. None where no
-/// row draws `net` so.
+/// What a layout's ask for a contact of `net` says where the rows draw
+/// `net`'s shared region without a contact, so that it finds none, as
+/// `rows`, the placed rows, carry it (placed.proto's `Row.uncontacted`):
+/// `join` names what asks, in its layout's words, a diagram's `the wire`,
+/// `the strap` or `the statement ...`, a script's `this join`. The region
+/// in the row named `row` that it names, or else in any row, its two
+/// transistors, and the two ways out, `join` dropped or a `.` between the
+/// two, which keeps the region's contact, and its image's at the mirrored
+/// place. None where no row draws `net` so.
 pub fn refusal(rows: &[view::Row], row: &str, net: &str, join: &str) -> Option<String> {
     let drawn = |r: &&view::Row| r.uncontacted.iter().any(|u| u.net == net);
     let found = rows
@@ -247,9 +248,9 @@ pub fn refusal(rows: &[view::Row], row: &str, net: &str, join: &str) -> Option<S
         .unwrap_or_default();
     Some(format!(
         "{net} is drawn without a contact, between {left} and {right} in the row `{row}`, as \
-         nothing but those two transistors joins it, so {join} finds no contact of it to join: \
-         drop {join}, or write \".\" between {left} and {right} in the row's string to keep \
-         its contact{image}",
+         nothing but those two transistors joins it, so {join} finds no contact of it: drop \
+         {join}, or write \".\" between {left} and {right} in the row's string to keep its \
+         contact{image}",
         left = region.left,
         right = region.right,
         row = found.name,

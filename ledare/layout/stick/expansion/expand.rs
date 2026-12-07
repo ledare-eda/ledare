@@ -973,7 +973,9 @@ impl<'a> Expander<'a> {
     /// `track` is a wire's, a transistor's contacts and gate straps escape
     /// to it, on the side of their row that it stands on; a passive row's
     /// terminals and a cell's pins escape to nothing, the run landing on
-    /// each where it stands.
+    /// each where it stands. `by` names what asks for them, `the wire`,
+    /// `the strap` or `the rail`, as a refusal of a region drawn without a
+    /// contact names it.
     #[allow(clippy::too_many_arguments)]
     fn take(
         &mut self,
@@ -983,8 +985,8 @@ impl<'a> Expander<'a> {
         gate: bool,
         parts: &[Part],
         range: Span,
-        item: usize,
-        part: usize,
+        (item, part): (usize, usize),
+        by: &str,
     ) -> Vec<Taken<'a>> {
         let variant = self.variant;
         let def = &variant.thing(of.band).def;
@@ -1023,7 +1025,7 @@ impl<'a> Expander<'a> {
         let mut contacts = self.placed.select(row, kinds, net, of.half);
         if contacts.is_empty() {
             let refused = (!gate)
-                .then(|| self.uncontacted(&row.name, net, &set))
+                .then(|| self.uncontacted(&row.name, net, &set, by))
                 .flatten()
                 .unwrap_or_else(|| format!("{set} are none as the rows are placed"));
             self.fail(range, refused);
@@ -1073,8 +1075,8 @@ impl<'a> Expander<'a> {
     /// place where the rows place none, and at a part's where it takes more
     /// than it is given, as only the placed rows know how many a half holds
     /// (stick_format.md, "Halves").
-    fn contact_set(&mut self, set: &ContactSet) -> Option<Vec<&'a Contact>> {
-        match self.set_contacts(set) {
+    fn contact_set(&mut self, set: &ContactSet, by: &str) -> Option<Vec<&'a Contact>> {
+        match self.set_contacts(set, by) {
             Ok(taken) => Some(taken),
             Err(Untaken::Unplaced) => None,
             Err(Untaken::None(words)) => {
@@ -1104,15 +1106,15 @@ impl<'a> Expander<'a> {
     }
 
     /// The contacts that `set` names, as [`Expander::contact_set`] takes
-    /// them, or why it takes none, with no diagnostic but that of a row
-    /// that isn't placed.
-    fn set_contacts(&mut self, set: &ContactSet) -> Result<Vec<&'a Contact>, Untaken> {
+    /// them for `by`, or why it takes none, with no diagnostic but that of
+    /// a row that isn't placed.
+    fn set_contacts(&mut self, set: &ContactSet, by: &str) -> Result<Vec<&'a Contact>, Untaken> {
         let (kinds, what) = kinds(&self.variant.thing(set.of.band).def, &set.net, false);
         let words = self.set_words(&set.of, what, &set.net);
         let row = self.row(set.of.band, set.range).ok_or(Untaken::Unplaced)?;
         let members = self.placed.select(row, kinds, &set.net, set.of.half);
         if members.is_empty() {
-            return Err(match self.uncontacted(&row.name, &set.net, &words) {
+            return Err(match self.uncontacted(&row.name, &set.net, &words, by) {
                 Some(refusal) => Untaken::Uncontacted(refusal),
                 None => Untaken::None(words),
             });
@@ -1125,20 +1127,27 @@ impl<'a> Expander<'a> {
     }
 
     /// Why a join of `net` on the row named `row`, `set` in the diagram's
-    /// words, takes no contact where the rows draw `net`'s region without a
+    /// words, which `by` asks for, `the wire`, `the strap` or `the statement
+    /// ...`, takes no contact where the rows draw `net`'s region without a
     /// contact (`Placed::uncontacted`): the region, its two transistors and
-    /// the ways out, and, in a subcell whose port `net` is as a drawing
-    /// outside its cut carries metal of it, that metal too, which the
-    /// subcell's wire dropped would leave joined to nothing. None where no
-    /// row draws `net` so.
-    fn uncontacted(&self, row: &str, net: &str, set: &str) -> Option<String> {
-        let refusal = self.placed.uncontacted(row, net, "the wire")?;
+    /// the ways out, and, in a subcell whose part's port `net` is, the join
+    /// outside its cut that made it one, which finds no contact of it
+    /// either. Such a port is made by metal outside the cut alone, as a
+    /// port of the block, a device's terminal or an instance's pin outside
+    /// it is a third thing on the net, which the rows' rule takes no region
+    /// of; and the part names nothing of that metal, so that a parent's
+    /// edit leaves the subcell's steps' inputs as they were (routing.md, "A
+    /// part names nothing of the drawings outside its cut, ..."). None where
+    /// no row draws `net` so.
+    fn uncontacted(&self, row: &str, net: &str, set: &str, by: &str) -> Option<String> {
+        let refusal = self.placed.uncontacted(row, net, by)?;
         let across = (self.variant.part.as_ref())
-            .and_then(|part| part.place(net).map(|place| (part, place)))
-            .map(|(part, place)| {
+            .filter(|part| part.ports.iter().any(|port| port == net))
+            .map(|part| {
                 format!(
-                    "; {net} crosses the cut of the subcell `{}` as {place} joins it there, \
-                     which finds no contact of it either: drop that too, or keep the contact",
+                    "; and {net} is a port of the subcell `{}`, as metal of it outside the \
+                     subcell's cut makes it, so the join of that metal at the cut finds no \
+                     contact of it either: drop that join too, or keep the contact",
                     part.name
                 )
             })

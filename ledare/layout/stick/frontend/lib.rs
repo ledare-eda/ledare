@@ -97,7 +97,7 @@ pub use edit::{
 pub use evaluate::{Switches, evaluate, switches};
 pub use facts::{Device, DeviceKind, Facts, MatchGroup, PdkLayers, PlacedGroup, Port, Role};
 pub use formulas::{Diagnostic, EdgePin, Evaluated, Pdk, Schema, Source, Value, Values};
-pub use parts::{Part, PortPlace, beyond, levels};
+pub use parts::{Part, beyond, levels};
 pub use print::{WIDTH, derived, print};
 pub use read::{read, read_derived};
 pub use report::{Report, VariantFacts, check_derived, check_variants};

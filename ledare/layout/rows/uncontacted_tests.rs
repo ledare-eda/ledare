@@ -512,8 +512,8 @@ fn a_join_on_the_net_of_a_region_without_a_contact_is_refused_with_the_way_out()
     ];
     let expected = "x is drawn without a contact, between MNA and MNB in the row `nmos`, as \
                     nothing but those two transistors joins it, so the wire finds no contact of \
-                    it to join: drop the wire, or write \".\" between MNA and MNB in the row's \
-                    string to keep its contact";
+                    it: drop the wire, or write \".\" between MNA and MNB in the row's string to \
+                    keep its contact";
     assert_eq!(
         refusal(&rows, "nmos", "x", "the wire").as_deref(),
         Some(expected)
@@ -536,9 +536,9 @@ fn a_join_on_the_net_of_a_region_without_a_contact_is_refused_with_the_way_out()
         refusal(&mirrored, "nmos", "xr", "this join").as_deref(),
         Some(
             "xr is drawn without a contact, between MIR and MCR in the row `nmos`, as nothing \
-             but those two transistors joins it, so this join finds no contact of it to join: \
-             drop this join, or write \".\" between MIR and MCR in the row's string to keep its \
-             contact, and its image, xl, at the mirrored place, between MCL and MIL"
+             but those two transistors joins it, so this join finds no contact of it: drop this \
+             join, or write \".\" between MIR and MCR in the row's string to keep its contact, \
+             and its image, xl, at the mirrored place, between MCL and MIL"
         )
     );
 }

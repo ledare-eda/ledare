@@ -56,22 +56,6 @@ message Part {
   // drawing that draws units of a member. A pair that it draws whole it is
   // credited with by owning both members, as before.
   repeated string pictured = 10;
-  // Of a diagram's subcell, each of its ports that crosses its cut as the
-  // metal of a drawing outside it does, but the block's ports, by port,
-  // sorted, that metal in words by its name, `the block's own layout's wire
-  // of x on the track `t_x``, never by a line of the file, which an edit
-  // elsewhere would change: what its own steps name where they refuse a
-  // join on the port's net, as a region drawn without a contact has no
-  // contact to join (docs/internal/decisions/routing.md, "A subcell's part
-  // is a cut of its block's circuit, ..."). None of a script's subcell.
-  repeated PortPlace places = 11;
-}
-
-// The metal outside a subcell's cut that makes a net a port of its part
-// (`Part.places`).
-message PortPlace {
-  string port = 1;
-  string place = 2;
 }
 
 // A count of a capacitor's units (`Part.units`, `PlaceRequest.units`).

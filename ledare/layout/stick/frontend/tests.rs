@@ -2589,13 +2589,14 @@ layout(
             subcells: Vec::new(),
             ports: strings(&["outn", "tail", "vss"]),
             axis: false,
-            places: Vec::new(),
         }
     );
     // Its message reads back as itself.
     use buffa::Message;
-    let carried = Part { ..found.clone() };
-    assert_eq!(Part::decode(&found.message().encode_to_vec()), Ok(carried));
+    assert_eq!(
+        Part::decode(&found.message().encode_to_vec()),
+        Ok(found.clone())
+    );
     // A tap rail of outp in the block's own layout carries outp on the other
     // side: outp crosses the cut, and `half` pins it, for the block to join.
     let outp_pin = "                            u := track(wire(\"outp\", contacts(row_m, \"outp\"), to = \"right\", pin = True)),\n";
@@ -2779,7 +2780,6 @@ fn a_subcell_inside_a_subcell_is_owned_by_its_placer_and_pinned_at_every_level()
                     subcells: strings(&["half"]),
                     ports: strings(&["vss"]),
                     axis: true,
-                    places: Vec::new(),
                 }
             ),
             (
@@ -2792,12 +2792,6 @@ fn a_subcell_inside_a_subcell_is_owned_by_its_placer_and_pinned_at_every_level()
                     subcells: Vec::new(),
                     ports: strings(&["tail", "vss"]),
                     axis: true,
-                    // tail crosses its cut as `whole`'s metal joins it, as
-                    // the steps of `half` name it.
-                    places: vec![crate::parts::PortPlace {
-                        port: "tail".into(),
-                        words: "the subcell `whole`'s column `tail_col`".into(),
-                    }],
                 }
             ),
         ]

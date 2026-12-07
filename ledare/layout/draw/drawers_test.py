@@ -660,9 +660,9 @@ class UncontactedScriptTest(unittest.TestCase):
                 self.assertIn(
                     'the contacts of `m1` on "d" are none: d is drawn without a contact, '
                     "between M1 and M2 in the row `m1`, as nothing but those two "
-                    "transistors joins it, so this join finds no contact of it to join: "
-                    'drop this join, or write "." between M1 and M2 in the row\'s string '
-                    "to keep its contact",
+                    "transistors joins it, so this join finds no contact of it: drop "
+                    'this join, or write "." between M1 and M2 in the row\'s string to '
+                    "keep its contact",
                     str(raised.exception),
                 )
                 kept = _script_on_both("untaken", scripts.untaken).drawn(Stated(), pdk)

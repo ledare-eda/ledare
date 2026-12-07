@@ -272,6 +272,13 @@ impl<'a> Expander<'a> {
         let wire_layer = run.layer.clone();
         let top = self.metal(&wire_layer);
         let mut taken: Vec<Taken<'a>> = Vec::new();
+        // What asks for its joins' contacts, as a refusal of a region drawn
+        // without a contact names it.
+        let by = if run.wire.is_some() {
+            "the wire"
+        } else {
+            "the strap"
+        };
         // Where each set is first written in the run, which its parts'
         // contacts make one point of.
         let mut keys: BTreeMap<(Of, &str, bool), Span> = BTreeMap::new();
@@ -286,7 +293,7 @@ impl<'a> Expander<'a> {
                 } = part
                 {
                     let key = *keys.entry((*of, net.as_str(), *gate)).or_insert(*range);
-                    let found = self.take(run.track, of, net, *gate, parts, *range, i, j);
+                    let found = self.take(run.track, of, net, *gate, parts, *range, (i, j), by);
                     taken.extend(found.into_iter().map(|t| Taken { key, ..t }));
                 }
             }
@@ -379,7 +386,7 @@ impl<'a> Expander<'a> {
                 // Of a part, its contacts alone, which the spine stands over.
                 let chosen = match over {
                     Some(over) if !over.parts.is_empty() => {
-                        let Some(chosen) = self.contact_set(over) else {
+                        let Some(chosen) = self.contact_set(over, "the column") else {
                             continue;
                         };
                         Some(chosen)
@@ -1956,12 +1963,6 @@ impl<'a> Expander<'a> {
             .collect()
     }
 
-    /// The node and the key of `stop`, the run's stop at place `at`, on
-    /// the side `edge` of it: where it is a cell's rail pin that the run
-    /// continues, the pin at that end of the rail, its source the rail's
-    /// contact, made once (`ends`), named after the run, the contact and
-    /// the end, as a rail's metal taken on beyond its ends starts at a pin
-    /// at that end (`super::joins`); else its own node and key.
     /// Of two rows' gate straps, `lower`'s and `upper`'s, that one wire
     /// takes, what each of their rows' regions drawn without a contact says,
     /// which stand the row's gates nearer than its contacts would, each with
@@ -1984,6 +1985,12 @@ impl<'a> Expander<'a> {
         found
     }
 
+    /// The node and the key of `stop`, the run's stop at place `at`, on
+    /// the side `edge` of it: where it is a cell's rail pin that the run
+    /// continues, the pin at that end of the rail, its source the rail's
+    /// contact, made once (`ends`), named after the run, the contact and
+    /// the end, as a rail's metal taken on beyond its ends starts at a pin
+    /// at that end (`super::joins`); else its own node and key.
     fn continued_end(
         &mut self,
         run: &Run,

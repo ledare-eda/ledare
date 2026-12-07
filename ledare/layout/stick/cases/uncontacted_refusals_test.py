@@ -8,7 +8,9 @@ another row shares"; fixture_goldens.py's `UNCONTACTED`, uncontacted.py):
 
 - a wire on the series pair's node, refused at its join with the region,
   its two transistors and the two ways out, and drawn where a `.` keeps the
-  region's contact;
+  region's contact; a strap on it, and a statement that orders a column
+  against its contact, refused so, each naming itself, and the order drawn
+  where a `.` keeps the contact;
 - a mirrored row's `.` at both mirrored places, which keeps both regions'
   contacts, and a right half without the left's marks' images, refused as
   today; a `.` where a `~` would be refused, whose neighbours' ends can't
@@ -21,10 +23,13 @@ another row shares"; fixture_goldens.py's `UNCONTACTED`, uncontacted.py):
   and reaching_tests.rs's);
 - a wire of the block's own layout on a subcell's node: refused by the front
   end, in today's words, where the subcell doesn't export the net; and,
-  where it does, by the subcell's own expansion at its join, which names the
-  block's wire too, as the part carries it; the subcell's row draws the node
-  without a contact as the block's module counts its terminals, the part's
-  port, which the cut derives, counting for nothing.
+  where it does, by the subcell's own expansion at its join, which says that
+  the join at the cut of the metal outside it finds no contact either,
+  naming nothing of the block's, a column and the wire that joins the cut
+  among it, as nothing of the subcell's inputs names the parent's things; the
+  subcell's row draws the node without a contact as the block's module
+  counts its terminals, the part's port, which the cut derives, counting for
+  nothing, and draws it with its contact where a `.` keeps it.
 
 Usage: uncontacted_refusals_test.py <pdk>
     --diagram=<rlocation> ... --descriptors=<rlocation>
@@ -91,8 +96,8 @@ class UncontactedRefusalsTest(unittest.TestCase):
         self.assertIn(
             '`nmos`\'s contacts of "x" are none: x is drawn without a contact, between MNA '
             "and MNB in the row `nmos`, as nothing but those two transistors joins it, so "
-            'the wire finds no contact of it to join: drop the wire, or write "." between '
-            "MNA and MNB in the row's string to keep its contact",
+            'the wire finds no contact of it: drop the wire, or write "." between MNA and '
+            "MNB in the row's string to keep its contact",
             str(refused.exception),
         )
         # With `.` between them, the region keeps its contact, which the
@@ -105,6 +110,41 @@ class UncontactedRefusalsTest(unittest.TestCase):
         (row,) = drawn.cell.transistor_rows
         self.assertEqual(tuple(row.marks), (".",))
         self.assertEqual(tuple(row.uncontacted), ())
+
+    def test_a_strap_or_an_order_on_the_node_is_refused_naming_itself(self) -> None:
+        # What asks for x's contact names itself in the refusal, as the
+        # expansion knows it: a strap on x, and a statement that orders a
+        # column against x's contact.
+        series = _case("series").case
+        strap = (
+            "            rows = [\n",
+            '            straps = [strap("x", contacts(nmos, "x"))],\n            rows = [\n',
+        )
+        order = (
+            "    frames = [\n",
+            '    statements = [left_of(a_pin, contact_set(nmos, "x"))],\n    frames = [\n',
+        )
+        statement = 'the statement left_of(a_pin, contact_set(nmos, "x"))'
+        for name, edit, by in (
+            ("series_strap.stk", strap, "the strap"),
+            ("series_order.stk", order, statement),
+        ):
+            with self.subTest(by=by):
+                with self.assertRaises(diagram.DiagramError) as refused:
+                    _edited(series, name, edit).drawn(PDK)
+                self.assertIn(
+                    '`nmos`\'s contacts of "x" are none: x is drawn without a contact, '
+                    "between MNA and MNB in the row `nmos`, as nothing but those two "
+                    f"transistors joins it, so {by} finds no contact of it: drop {by}, or "
+                    'write "." between MNA and MNB in the row\'s string to keep its contact',
+                    str(refused.exception),
+                )
+                self.assertNotIn("the wire", str(refused.exception))
+        # With `.`, the order stands against x's contact, and draws.
+        marked = _edited(
+            series, "series_order_marked.stk", order, ('"MNA MNB"', '"MNA . MNB"')
+        )
+        self.assertTrue(_contacted(marked.drawn(PDK).cell, "x"))
 
     def test_a_mirrored_row_s_marks(self) -> None:
         mirrored = _case("mirrored")
@@ -154,6 +194,25 @@ class UncontactedRefusalsTest(unittest.TestCase):
             "nand", "uncontacted_nand.stk", uncontacted.nand, CaseParameters()
         )
         drawn = nand.drawn(PDK)
+        names = {o.name: o.what for o in drawn.expanded.provenance}
+        for gate, index in (("a", 0), ("b", 1)):
+            with self.subTest(gate=gate):
+                nmos = f"t_ab.{gate}/nmos.{gate}.gate.{index}"
+                pmos = f"t_ab.{gate}/pmos.{gate}.gate.{index}"
+                if PDK == "gf180mcuD":
+                    # One via over the NMOS row's strap, which the PMOS
+                    # row's escape reaches from its turn by a piece along
+                    # the track; no via of its own.
+                    self.assertIn("reaches along the track", names[f"{nmos}.via"])
+                    self.assertIn(f"{pmos}.turn", names)
+                    self.assertIn(f"{pmos}.piece", names)
+                    self.assertNotIn(f"{pmos}.via", names)
+                else:
+                    # One via that both straps share, aligned.
+                    self.assertIn("that faces it", names[f"{pmos}.via"])
+                    self.assertNotIn(f"{nmos}.via", names)
+                    self.assertNotIn(f"{pmos}.turn", names)
+                    self.assertNotIn(f"{pmos}.piece", names)
         recorded = [tuple(r.uncontacted) for r in drawn.cell.transistor_rows]
         self.assertEqual(recorded, [(), (0,)])
         self.assertFalse(_contacted(drawn.cell, "x"))
@@ -196,11 +255,15 @@ class UncontactedRefusalsTest(unittest.TestCase):
             unexported.drawn(PDK)
         self.assertIn('"x"', str(refused.exception))
         # The subcell exports x and joins it to its contacts: its own
-        # expansion refuses its join, naming the block's wire too.
-        exported = _edited(
-            cut,
-            "cut_exported.stk",
-            wire,
+        # expansion refuses its join, and says that the join of the metal
+        # outside its cut finds no contact either. It names none of that
+        # metal: a part that named the parent's things would change the
+        # subcell's inputs with a parent's edit, which would draw the
+        # subcell again. Of the block's wire on `t_x` alone, and of a block
+        # whose metal of x is a column, `parent_x`, and the wire on
+        # `t_parent` that joins it to the subcell's pin (the review's
+        # fixture), where naming the first such thing named the column.
+        exports = (
             (
                 '                    y_col := column("y", width = pin_width, to = "top", pin = "top"),\n',
                 '                    y_col := column("y", width = pin_width, to = "top", pin = "top"),\n'
@@ -212,18 +275,50 @@ class UncontactedRefusalsTest(unittest.TestCase):
                 '                    t_x := track(wire("x", contacts(nmos, "x"), x_col)),\n',
             ),
         )
-        with self.assertRaises(diagram.DiagramError) as refused:
-            exported.drawn(PDK)
-        self.assertIn(
-            '`nmos`\'s contacts of "x" are none: x is drawn without a contact, between MNA '
-            "and MNB in the row `nmos`, as nothing but those two transistors joins it, so "
-            'the wire finds no contact of it to join: drop the wire, or write "." between '
-            "MNA and MNB in the row's string to keep its contact; x crosses the cut of the "
-            "subcell `stack` as the block's own layout's wire of x on the track `t_x` joins "
-            "it there, which finds no contact of it either: drop that too, or keep the "
-            "contact",
-            str(refused.exception),
+        column = (
+            "                left_end(pair),\n",
+            '                parent_x := column("x", to = "top", layer = "m3"),\n'
+            "                left_end(pair),\n",
         )
+        joined = (
+            "                pair := cells(stack()),\n",
+            "                pair := cells(\n"
+            "                    stack(),\n"
+            "                    above = [\n"
+            '                        t_parent := track(wire("x", parent_x, contacts(pair, "x"), layer = "m4")),\n'
+            "                    ],\n"
+            "                ),\n",
+        )
+        for name, edits, block in (
+            ("cut_exported.stk", (wire, *exports), ("block's",)),
+            (
+                "cut_joined.stk",
+                (column, joined, *exports),
+                ("block's", "parent_x", "t_parent"),
+            ),
+        ):
+            with self.subTest(name=name):
+                exported = _edited(cut, name, *edits)
+                with self.assertRaises(diagram.DiagramError) as refused:
+                    exported.drawn(PDK)
+                self.assertIn(
+                    '`nmos`\'s contacts of "x" are none: x is drawn without a contact, '
+                    "between MNA and MNB in the row `nmos`, as nothing but those two "
+                    "transistors joins it, so the wire finds no contact of it: drop the "
+                    'wire, or write "." between MNA and MNB in the row\'s string to keep its '
+                    "contact; and x is a port of the subcell `stack`, as metal of it outside "
+                    "the subcell's cut makes it, so the join of that metal at the cut finds "
+                    "no contact of it either: drop that join too, or keep the contact",
+                    str(refused.exception),
+                )
+                for thing in block:
+                    self.assertNotIn(thing, str(refused.exception))
+                # With `.`, the subcell keeps x's contact, which both joins
+                # take.
+                marked = _edited(
+                    cut, "marked_" + name, *edits, ('"MNA MNB"', '"MNA . MNB"')
+                )
+                self.assertTrue(_contacted(marked.drawn(PDK).cell, "x"))
 
 
 if __name__ == "__main__":
