@@ -9,6 +9,9 @@ Status: proposed on 2026-12-07. An end state, its worked examples and its open
 questions, without steps: nothing is built, and the order of the work is not
 decided here. The words `range`, `most`, `least`, `figures`, `points` and `at`
 are placeholders ([Open questions](#open-questions)).
+[Down to the waveform](#down-to-the-waveform) considers two other problems that
+meet this one, exploring a circuit's simulations and the size of the cache,
+which it leaves room for and doesn't design.
 
 A downstream converter's comparator asked for it: its contract bounds the
 kickback at every input, which its spec holds, and the kickback's
@@ -333,6 +336,115 @@ are gaps, a slope's fit among them, and they are alike in one way: each needs
 more than a reduction, an algorithm along a condition's axis or a dependency
 between conditions. Neither is proposed here.
 
+## Down to the waveform
+
+Two other problems of Ledare's meet this one. Neither is designed here; this
+section says what each asks of this design, so that it leaves room for both.
+
+**Exploring a circuit.** Looking at a waveform today means reading a pool's
+intermediate outputs, which are laid out for the runner and not for a reader: a
+plot is an Arrow file named by its session's request's digest, and which measure
+and condition it is of is in the pool's binary requests. The other way is a
+Python script on `data_run`, as the blocks' bench tests are
+([decisions/specs.md](../internal/decisions/specs.md#the-runner), "A block's
+test or script that measures beyond its spec ..."). Nothing takes "this
+instance, at these conditions, these nets" and gives something to query.
+
+**The cache's size.** A plot is one float64 column a vector, uncompressed, and
+every plot of every session is an output of its solver's action, so the cache
+keeps it. On the machine that this was written on the disk cache held 257 GB on
+2026-12-07, at its limit of 250 GB and seven days. How much of that is plots
+wasn't measured. The direction is that a solver's action reduces what it writes
+to what its measurement asks, so that the waveform is no output at all, which
+today would remove the only way to explore.
+
+### One table at three levels
+
+The model reaches one level further down without another idea. An analysis's
+sweep, its time, frequency or DC source, is an axis as a condition's are, and a
+measurement type is the reduction along it:
+
+| Level | A row is | Reduced from the level above by | Today |
+| -- | -- | -- | -- |
+| Waveforms | a point of one call's analysis's sweep | nothing | Arrow files, a plot each |
+| Results | a call: a measure at a condition, of one sample | its measurement type, along the sweep | each type's result message, in a pool's `extracted.binpb` |
+| Measurements | a group of conditions, today one | the spec's reductions | the report |
+
+A type's reduction needs an algorithm, a crossing or a settling, so it is a
+program, where the spec's are a closed list. What neither states is a query's.
+
+### What this design takes from it
+
+1. **A row has one identity at every level:** its test and measure, the value of
+   each axis of its condition, the nominal ones written, its sample, and whether
+   its call returned. The three levels' tables join by it. A report's condition
+   and a pool's request each hold it today in a form of their own.
+2. **Every planned call is a row with its status, at every level**, as a
+   reduction's group is held to its plan above. A table of the calls that
+   returned alone gives the 1.334 µA.
+3. **A spec reads results and never a waveform**, which holds today and stays:
+   it is what lets a check's waveforms stop being outputs. What else reads a
+   pool's plots today, each of which needs its answer before they go: a search's
+   advances, each call's extraction, a spec view's show calls and its saved
+   curves, the bench view, and sign-off's readings of an activity's period.
+4. **A raw waveform is a result as another is:** a library type that returns its
+   analysis's vectors, each a collection over the sweep. Exploring then needs no
+   machinery of its own: its tables are results, some of whose collections are
+   long. A spec could read one with the reductions across a collection,
+   `range(wave.voltages["out"])`, and ordinarily doesn't: what a spec holds is a
+   type's named figure. Whether a spec may is open.
+
+### Exploring
+
+A file in the bench's and the spec's language that states what a test states
+without its expectations, conditions and measures of a bench, and a tool that
+makes tables of it: the calls with their identity and status, each measure's
+results, and the waveforms of the measures that return them. They are Arrow, and
+are queried in SQL by an engine that reads it, which is where SQL belongs
+([Not proposed](#not-proposed)). A question that a spec's words can't ask is
+asked there, and a figure that is worth holding is then written in a spec, or as
+a type.
+
+Where it runs decides what is cached:
+
+- **As Bazel targets of a scratch package**, as a sweep's are
+  ([sweeps.md](../sweeps.md)): planned, solved and budgeted as a check's, a
+  request that a check simulated a cache hit. Its plots are then in the cache,
+  which is the second problem.
+- **The same, its raw plots marked so that the cache doesn't keep them**
+  (Bazel's `no-cache` tag; documented, not tried). They stay in the worktree's
+  output base until it is cleaned. A request for raw vectors saves more than a
+  check's does, so it shares no session with a check either way, and what isn't
+  cached is only a repeat of the same exploration.
+- **Outside Bazel**, a tool that simulates in process as `data_run` does: no
+  cache, no scheduling across cores, one call at a time.
+
+Recommended for whoever designs it: the second.
+
+### Reduced solver outputs
+
+A solver's action depends on its request, its models and its solve program
+alone, "not on bench, spec, measurement type or waveform analysis code", and
+path mapping keys it by its request, so that one session serves every pool,
+block and branch
+([simulations.md](../simulations.md#bazel-ownership-and-caching)). A reduction
+inside it has two forms:
+
+- **The reduction as data in the request**, of a closed list that the kernel
+  runs: a value at a time, a crossing, an extreme or an integral over a window,
+  samples at stated times, a window at a resolution for a curve that a view
+  draws. The action stays keyed by its request.
+- **The type's program run in the action**, which keys every session on its
+  type's code.
+
+The first is this proposal's choice a level down: a closed list for what is
+cached and judged, a program or a query for the rest. Either way a change of
+what a type reads of a waveform simulates again, where today it extracts again
+alone. So a type is developed by exploring, on raw waveforms, and its reductions
+are then fixed. A search's advance reads its stage's results, so a reduced
+output holds what the advance reads; and a view's curves, which are trimmed to 2
+MB a check today, are a reduction too.
+
 ## Open questions
 
 1. **Whether a reduction states the axes that it keeps**, `per = [...]` beside
@@ -368,6 +480,12 @@ between conditions. Neither is proposed here.
    `spread` what `sigma` measures.
 7. **A type that sees across a condition's axis**, and a stimulus that depends
    on another condition's result: the survey's gaps, for when a block needs one.
+8. **Whether a spec may read a waveform's collection**, or only an exploration
+   may ([Down to the waveform](#down-to-the-waveform)). A spec that reduces a
+   waveform in place is a measurement written in the spec, which a type is for.
+9. **Where an exploration runs and what of it is cached**, and whether a
+   solver's reductions are data or a type's program: the two designs that this
+   proposal leaves room for.
 
 ## Not proposed
 
@@ -383,10 +501,11 @@ between conditions. Neither is proposed here.
   the language it has no units or kinds, drops unmatched rows and passes an
   empty result, gives a number where `sigma` gives an estimate with its bound,
   and promises no order of a sum's steps, which a report's bytes depend on.
-- **A table of a check's results to query**, as the first step. It is worth
-  having for exploring results, which the spec's fixed vocabulary doesn't serve.
-  It needs each planned call's row with its status and units, not the calls that
-  returned alone: a range of the rows that returned is the 1.334 µA above.
+- **A table of a check's results to query**, as this proposal's first step or as
+  part of it. It is how a circuit is explored
+  ([Down to the waveform](#down-to-the-waveform)), which the spec's fixed
+  vocabulary doesn't serve, and it needs each planned call's row with its status
+  and units, not the calls that returned alone.
 - **The reduction in the type**, a result's own `kickback_range`: reductions are
   the spec's ([decisions/specs.md](../internal/decisions/specs.md#expectations),
   "A test holds several values to one limit by stating it of every one of them
