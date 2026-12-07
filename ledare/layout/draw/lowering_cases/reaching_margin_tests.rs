@@ -10,12 +10,15 @@
 //! step is the same diagram's graph with the reaching join moved past the
 //! hand-off in a copy of the rows (`reaching::expanded_before`), lowered
 //! on the rows as placed. The grid points on each side of each hand-off,
-//! of gate straps and of contacts; gf180mcuD's unmarked straps 520 nm
-//! apart, which failed with two vias and draw with one; the five things
-//! that taking such a pair would change, each drawn before and after; and
-//! the symmetry statements whose images don't reach the same way, a wire
-//! that exports a pin and a mark and a statement that ask for both straps,
-//! which leave a pair of the margin a via each. The expansion's own tests hold
+//! of gate straps and of contacts; the pairs that failed with two vias and
+//! draw with one; the five things that taking such a pair changes, each
+//! drawn; every pin form of the wire and of its column, drawn on one stack,
+//! the pins where the lowering puts the track (the user's decision of
+//! 2026-12-07); the margin swept, every pair that the second pass takes
+//! drawn on one stack, every 10 nm by hand and sampled in the suite; and
+//! the symmetry statements whose images don't reach the same way and a mark
+//! and a statement that ask for both straps, which leave a pair of the
+//! margin a via each. The expansion's own tests hold
 //! the rest on moved straps (stick/expansion's margin_tests.rs).
 
 use cell_rust_proto::ledare::Shape;
@@ -394,23 +397,24 @@ fn refused_on_m1(label: &str, said: &str, gap: &str) {
 }
 
 #[test]
-fn a_pinned_wire_keeps_two_vias_that_fail_where_one_would_draw() {
-    // The residue of the rule for a wire that exports a pin: gf180mcuD's
-    // unmarked straps 520 nm apart on the latch's wire with `pin = True`
-    // keep a via each, which the lowering refuses, as before the step,
-    // where the same wire without its pin draws on one via
-    // (`unmarked_straps_520_nm_apart_draw_on_one_via_where_two_failed`).
+fn a_pinned_wire_at_520_nm_draws_on_one_via_where_two_failed() {
+    // gf180mcuD's unmarked straps 520 nm apart on the latch's wire with `pin =
+    // True`, which two vias failed on, the lowering refusing them on m1: the
+    // second pass takes them, the pin or no, and one stack draws.
     let label = "gf180mcuD 520 nm, the latch's wire pinned";
     let case = Case {
         wire: "wire(\"g\", c, gate(upper, \"g\"), gate(lower, \"g\"), pin = True)".to_string(),
         ..Case::latch("gf180mcuD", 520, true, &[])
     };
-    let (placed, upper, lower) = case.placed(label);
-    let found = expanded(label, &placed);
-    let said = a_via_each(label, placed, found, "t.g", &upper, &lower)
+    let (placed, upper, lower) = case.placed(&format!("{label} before"));
+    let before = reaching::expanded_before(&placed, &lower.0, -1000).unwrap();
+    let said = a_via_each(label, placed, before, "t.g", &upper, &lower)
         .err()
-        .unwrap_or_else(|| panic!("{label}: two vias drawn"));
+        .unwrap_or_else(|| panic!("{label}: two vias drawn, where they failed before"));
     refused_on_m1(label, &said, "0.222");
+    let (placed, upper, lower) = case.placed(label);
+    one_stack(label, placed, &upper, &lower, true, false)
+        .unwrap_or_else(|why| panic!("{label}: {why}"));
 }
 
 #[test]
@@ -440,25 +444,36 @@ fn a_mark_and_a_statement_that_ask_for_both_straps_keep_a_via_each() {
 }
 
 #[test]
-fn straps_that_failed_with_two_vias_past_the_figures_draw_on_one() {
-    // The pairs that failed with two vias past what two vias need, on what
-    // no figure of the vias gives: on gf180mcuD one strap marked from 610 to
-    // 640 nm, the marked one nearer the column, so that its matched pad
-    // faces the other row's strap; on sky130A one marked at 400 and 410 nm,
-    // either. Before the step, a via each, which the lowering refuses, one
-    // strap's via facing the other row's strap metal on m1 under m1's space,
-    // with no fill between; after it, one stack.
-    let cases: [(&str, &[&str], i64, bool, &str); 8] = [
+fn straps_that_failed_with_two_vias_past_the_figures_draw_on_one_on_gf180mcud() {
+    shortfalls(&[
         ("gf180mcuD", &["MG1"], 610, false, "0.19"),
         ("gf180mcuD", &["MG1"], 640, false, "0.22"),
         ("gf180mcuD", &["MG0"], 610, true, "0.19"),
         ("gf180mcuD", &["MG0"], 640, true, "0.22"),
+    ]);
+}
+
+#[test]
+fn straps_that_failed_with_two_vias_past_the_figures_draw_on_one_on_sky130a() {
+    shortfalls(&[
         ("sky130A", &["MG1"], 400, true, "0.125"),
         ("sky130A", &["MG1"], 410, false, "0.135"),
         ("sky130A", &["MG0"], 400, false, "0.125"),
         ("sky130A", &["MG0"], 410, true, "0.135"),
-    ];
-    for (pdk, critical, offset, upper_right, gap) in cases {
+    ]);
+}
+
+/// The pairs that failed with two vias past what two vias need, on what no
+/// figure of the vias gives, of `cases`, each its PDK, the devices marked,
+/// the offset, whether the upper strap is on the right and the m1 gap of the
+/// refusal: on gf180mcuD one strap marked from 610 to 640 nm, the marked one
+/// nearer the column, so that its matched pad faces the other row's strap;
+/// on sky130A one marked at 400 and 410 nm, either. Before the step, a via
+/// each, which the lowering refuses, one strap's via facing the other row's
+/// strap metal on m1 under m1's space, with no fill between; after it, one
+/// stack.
+fn shortfalls(cases: &[(&str, &[&str], i64, bool, &str)]) {
+    for &(pdk, critical, offset, upper_right, gap) in cases {
         let label = format!("{pdk} {offset} nm, marked {critical:?}, upper right {upper_right}");
         let case = Case::latch(pdk, offset, upper_right, critical);
         let (placed, upper, lower) = case.placed(&format!("{label} before"));
@@ -550,54 +565,113 @@ fn a_wire_of_the_two_joins_alone_keeps_a_via_each_with_its_pin_in_the_margin() {
     }
 }
 
-#[test]
-fn a_wire_that_exports_a_pin_keeps_a_via_each_and_its_pin_on_gf180mcud() {
-    pinned_wires("gf180mcuD", 600);
+/// That `placed`, a pair of the second pass of the wire on `t` of "g",
+/// expands to one turn and draws on one stack, held to the joint's checks,
+/// its wire's run on m2 checked to its columns where `column`, the matched
+/// enclosure where `marked`: the join that the turn names reaches the
+/// other's via. Or why not, as a panic's words where a check panics.
+fn one_stack(
+    label: &str,
+    placed: PlacedFixture,
+    upper: &(String, Shape),
+    lower: &(String, Shape),
+    column: bool,
+    marked: bool,
+) -> Result<LoweredFixture, String> {
+    let found = reaching::expanded(&placed).map_err(|said| format!("refused: {said}"))?;
+    let turns = turns(&found);
+    let [turn] = &turns[..] else {
+        return Err(format!("turns {turns:?}, records {}", found.apart.len()));
+    };
+    let (keeping, reaching) = if turn.contains(&format!("/{}.turn", upper.0)) {
+        (lower, upper)
+    } else {
+        (upper, lower)
+    };
+    let joint = joint("t.g", &keeping.0, &reaching.0);
+    let lowered = reaching::lowered(placed, found)
+        .map_err(|e| format!("refused: {}", e.refusal.failure.said()))?;
+    let checked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let stacks = assert_joint(
+            label,
+            &lowered,
+            &joint,
+            &keeping.1,
+            &reaching.1,
+            column,
+            marked,
+        );
+        assert_eq!(stacks.keys().collect::<Vec<_>>(), [&joint.via], "{label}");
+    }));
+    match checked {
+        Ok(()) => Ok(lowered),
+        Err(why) => Err(why
+            .downcast_ref::<String>()
+            .cloned()
+            .unwrap_or_else(|| "a check failed".to_string())),
+    }
 }
 
-#[test]
-fn a_wire_that_exports_a_pin_keeps_a_via_each_and_its_pin_on_sky130a() {
-    pinned_wires("sky130A", 450);
-}
-
-/// A pair in the margin on `pdk`, `offset` apart, of a wire that exports a
-/// pin, by each form.
-fn pinned_wires(pdk: &str, offset: i64) {
-    // The second and third findings: a pin at an edge, the piece from the
-    // edge to the first stop; `pin = True`, the whole run; and `pin = [a,
-    // b]`, the run between two columns, each of which a parent lands on as
-    // drawn. The expansion holds a run's stops across and the lowering
-    // chooses its height, which one stack for two moved: at 450 nm on
-    // sky130A the edge's pin from y 2100 to 2465 nm, and `pin = True` with
-    // the lower strap right of the upper one down by 430 nm on gf180mcuD at
-    // 600 nm and by 250 nm on sky130A at 450 nm, each clear of the
-    // rectangle that it was. So a pair of the second pass on a wire that
-    // exports a pin keeps a via each: by each form, each strap on the right,
-    // on both PDKs, the graph is as before the step, two stacks are drawn,
-    // and the exported rectangle is the same in all four coordinates.
-    let columns = format!(
-        "{}                d := column(\"g\", to = \"top\"),\n",
-        column("g")
-    );
-    let forms = [
+/// The forms of the latch's wire and its column that the margin's tests
+/// draw, each its words, the column, the wire and whether the wire's run
+/// has a column to check: with no pin; the wire's `pin = True`; the wire's
+/// pin at the left edge; the wire's `pin = [c, d]`, `d` beyond the rows'
+/// right end, as the strap on the right stands next to it; the column's
+/// `pin = True` to the top edge; and its pin at the bottom edge.
+fn forms() -> Vec<(&'static str, String, &'static str, bool)> {
+    let bare = "                c := column(\"g\", to = \"top\"),\n".to_string();
+    vec![
+        ("no pin", bare.clone(), LATCH, true),
         (
-            "the left edge",
+            "the wire's pin = True",
+            bare.clone(),
+            "wire(\"g\", c, gate(upper, \"g\"), gate(lower, \"g\"), pin = True)",
+            true,
+        ),
+        (
+            "the wire's pin at the left edge",
             String::new(),
             "wire(\"g\", gate(upper, \"g\"), gate(lower, \"g\"), to = [\"left\"], pin = \"left\")",
+            false,
         ),
         (
-            "pin = True",
-            column("g"),
-            "wire(\"g\", c, gate(upper, \"g\"), gate(lower, \"g\"), pin = True)",
-        ),
-        (
-            "pin = [c, d]",
-            columns,
+            "the wire's pin = [c, d]",
+            format!(
+                "{bare}                right_end(upper, lower, ground),\n                d := \
+                 column(\"g\", to = \"top\"),\n"
+            ),
             "wire(\"g\", c, gate(upper, \"g\"), gate(lower, \"g\"), d, pin = [c, d])",
+            true,
         ),
-    ];
+        ("the column's pin = True", column("g"), LATCH, true),
+        (
+            "the column's pin at the bottom edge",
+            "                c := column(\"g\", to = \"bottom\", pin = \"bottom\"),\n".to_string(),
+            LATCH,
+            true,
+        ),
+    ]
+}
+
+#[test]
+fn every_pin_form_draws_on_one_stack_in_the_margin_on_gf180mcud() {
+    pin_forms("gf180mcuD", 600);
+}
+
+#[test]
+fn every_pin_form_draws_on_one_stack_in_the_margin_on_sky130a() {
+    pin_forms("sky130A", 450);
+}
+
+/// The second and third findings, as the user decided on 2026-12-07: a
+/// pair in the margin, on `pdk` `offset` apart, is taken whatever its wire
+/// or its columns export, and draws on one stack; the pins stand where the
+/// lowering puts the track, which may differ from where two vias put it.
+/// Each form, either strap on the right, unmarked, held to the joint's
+/// checks.
+fn pin_forms(pdk: &str, offset: i64) {
     {
-        for (form, columns, wire) in &forms {
+        for (form, columns, wire, column) in forms() {
             for upper_right in [true, false] {
                 let label = format!("{pdk} {offset} nm, {form}, upper right {upper_right}");
                 let case = Case {
@@ -605,29 +679,148 @@ fn pinned_wires(pdk: &str, offset: i64) {
                     wire: wire.to_string(),
                     ..Case::latch(pdk, offset, upper_right, &[])
                 };
-                let (placed, upper, lower) = case.placed(&format!("{label} before"));
-                // The strap on the left, which moves away from the other.
-                let (moved, away) = if upper_right {
-                    (&lower.0, -1000)
-                } else {
-                    (&upper.0, -1000)
-                };
-                let before = reaching::expanded_before(&placed, moved, away).unwrap();
-                let drawn = a_via_each(&label, placed, before.clone(), "t.g", &upper, &lower)
-                    .unwrap_or_else(|said| panic!("{label}: refused before: {said}"));
-                let was = pins(&drawn, "g", "m2");
                 let (placed, upper, lower) = case.placed(&label);
-                let found = expanded(&label, &placed);
-                assert_eq!(found.graph, before.graph, "{label}: the graph before");
-                let lowered = a_via_each(&label, placed, found, "t.g", &upper, &lower)
-                    .unwrap_or_else(|said| panic!("{label}: refused: {said}"));
-                let pin = pins(&lowered, "g", "m2");
-                assert_eq!(pin.len(), 1, "{label}: one pin of g on m2, {pin:?}");
-                assert_eq!(pin, was, "{label}: the pin before and after");
-                eprintln!("{label}: the pin {pin:?}, before {was:?}");
+                one_stack(&label, placed, &upper, &lower, column, false)
+                    .unwrap_or_else(|why| panic!("{label}: {why}"));
             }
         }
     }
+}
+
+/// The markings of the margin's sweep on `pdk`, each the devices marked and
+/// the figure and the hand-off that it gives under a wire on m2: neither,
+/// the upper strap's alone, the lower one's alone and both.
+fn markings(pdk: &str) -> Vec<(&'static [&'static str], i64, i64)> {
+    if pdk == "gf180mcuD" {
+        vec![
+            (&[], 520, 750),
+            (&["MG1"], 610, 840),
+            (&["MG0"], 610, 840),
+            (&["MG0", "MG1"], 730, 960),
+        ]
+    } else {
+        vec![
+            (&[], 400, 540),
+            (&["MG1"], 400, 540),
+            (&["MG0"], 400, 540),
+            (&["MG0", "MG1"], 400, 540),
+        ]
+    }
+}
+
+/// The pairs that the second pass takes on `pdk`, from what two vias need
+/// to the last grid point under the hand-off, at the offsets that `at`
+/// gives of the figure and the hand-off, by each marking, either strap on
+/// the right, of each form that `pick` picks by its index among `forms()`
+/// and the placement's, counted from 0: each draws on one stack and passes
+/// the joint's checks.
+/// Where one doesn't, whether two vias drew the same placement before the
+/// step, by the graph that the expansion made then; a panic that lists every
+/// such case, and the count of the cases drawn.
+fn margin(
+    pdk: &str,
+    at: impl Fn(i64, i64) -> Vec<i64>,
+    pick: impl Fn(usize, usize) -> bool,
+) -> usize {
+    let mut drawn = 0;
+    let mut failed: Vec<String> = Vec::new();
+    let mut k = 0;
+    for (critical, figure, hand_off) in markings(pdk) {
+        for offset in at(figure, hand_off) {
+            for upper_right in [true, false] {
+                k += 1;
+                for (f, (form, columns, wire, column)) in forms().into_iter().enumerate() {
+                    if !pick(f, k - 1) {
+                        continue;
+                    }
+                    let label = format!(
+                        "{pdk} {offset} nm, marked {critical:?}, upper right {upper_right}, {form}"
+                    );
+                    let case = Case {
+                        columns,
+                        wire: wire.to_string(),
+                        ..Case::latch(pdk, offset, upper_right, critical)
+                    };
+                    let (placed, upper, lower) = case.placed(&label);
+                    let marked = !critical.is_empty();
+                    match one_stack(&label, placed, &upper, &lower, column, marked) {
+                        Ok(_) => drawn += 1,
+                        Err(why) => {
+                            let (placed, upper, lower) = case.placed(&format!("{label} before"));
+                            let (moved, away) = if upper_right {
+                                (&lower.0, -1000)
+                            } else {
+                                (&upper.0, -1000)
+                            };
+                            let before = reaching::expanded_before(&placed, moved, away)
+                                .map_err(|said| format!("refused: {said}"))
+                                .and_then(|before| {
+                                    reaching::lowered(placed, before)
+                                        .map(|_| ())
+                                        .map_err(|e| e.refusal.failure.said().to_string())
+                                });
+                            let first = |text: &str| text.lines().next().unwrap_or("").to_string();
+                            failed.push(format!(
+                                "{label}: one stack: {}; two vias before the step: {}",
+                                first(&why),
+                                match before {
+                                    Ok(()) => "drawn".to_string(),
+                                    Err(said) => format!("failed, {}", first(&said)),
+                                }
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    eprintln!("{pdk}: {drawn} cases of the margin drawn on one stack");
+    assert!(drawn + failed.len() > 0, "{pdk}: no case");
+    assert!(
+        failed.is_empty(),
+        "{} of {} cases failed:\n{}",
+        failed.len(),
+        drawn + failed.len(),
+        failed.join("\n")
+    );
+    drawn
+}
+
+/// Every 10 nm from `figure` to the last grid point under `hand_off`.
+fn every_10_nm(figure: i64, hand_off: i64) -> Vec<i64> {
+    (figure..hand_off).step_by(10).collect()
+}
+
+#[test]
+#[ignore = "the sweep of the margin, every 10 nm, run by hand (BUILD.bazel)"]
+fn the_margin_draws_on_one_stack_every_10_nm_gf180mcud() {
+    margin("gf180mcuD", every_10_nm, |_, _| true);
+}
+
+#[test]
+#[ignore = "the sweep of the margin, every 10 nm, run by hand (BUILD.bazel)"]
+fn the_margin_draws_on_one_stack_every_10_nm_sky130a() {
+    margin("sky130A", every_10_nm, |_, _| true);
+}
+
+/// The sampled sweep's offsets: what two vias need and the margin's last
+/// grid point.
+fn sampled(figure: i64, hand_off: i64) -> Vec<i64> {
+    vec![figure, hand_off - 5]
+}
+
+#[test]
+fn the_margin_draws_on_one_stack_sampled_gf180mcud() {
+    // The sweep's sample: each marking at what two vias need and at the
+    // margin's last grid point, either strap on the right, each case of one
+    // form in turn: 4 markings, 2 offsets and 2 orientations, 16 placements,
+    // each form two or three times.
+    margin("gf180mcuD", sampled, |f, k| f == k % 6);
+}
+
+#[test]
+fn the_margin_draws_on_one_stack_sampled_sky130a() {
+    margin("sky130A", sampled, |f, k| f == k % 6);
 }
 
 #[test]

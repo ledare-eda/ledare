@@ -1725,10 +1725,9 @@ What two vias need are least figures, and two vias a little past them can still
 fail on what no figure of the vias gives, where one via's pad faces the other
 row's strap metal across a gap that nothing fills: on gf180mcuD, two unmarked
 straps 520 nm apart did, and one marked strap's from 610 to 640 nm. So the
-downstream latch's `wire("op", op_c, gate(n_p, "op"), gate(p_p, "op"))`, which
-exports no pin of its own, draws wherever the PDK and the devices' sizes place
-its two straps short of the hand-off. From the hand-off on, the two take a via
-each, as before.
+downstream latch's `wire("op", op_c, gate(n_p, "op"), gate(p_p, "op"))` draws
+wherever the PDK and the devices' sizes place its two straps short of the
+hand-off. From the hand-off on, the two take a via each, as before.
 
 The rule finds its pairs in two passes. The first takes candidates too near for
 a via each. The second takes, among the joins that the first leaves sharing no
@@ -1781,36 +1780,35 @@ and else the first pass refuses them and the second gives them a via each:
   to it keep their rule without the reach: refused of the first pass, a via each
   of the second.
 
-Which of the two keeps the via follows from the wire's stops in their order
-along the track, a column's and an edge's among them, with aligned joins sharing
-theirs: the one that is the wire's first or last stop keeps it, so that the
-wire's run spans what it lists from its first join to its last. Where neither
-is, the upper one keeps it, as an aligned via is the upper one's. So in the
-latch's wire the strap farther from `op_c` keeps the via, and with a column on
-each side of the two, the upper one. A pin at an edge, `pin = "left"`, is the
-piece from the edge to the first stop left once the two share a via: the kept
-via where the pair stands next to the edge. The two joins are one point of the
-symmetry statements, the via that they share, and a statement that names either
-join's via names it.
+Of a pair of the first pass, which of the two keeps the via follows from the
+wire's stops in their order along the track, a column's and an edge's among
+them, with aligned joins sharing theirs: the one that is the wire's first or
+last stop keeps it, so that the wire's run spans what it lists from its first
+join to its last. Where neither is, the upper one keeps it, as an aligned via is
+the upper one's. So in the latch's wire the strap farther from `op_c` keeps the
+via, and with a column on each side of the two, the upper one. A pin at an edge,
+`pin = "left"`, is the piece from the edge to the first stop left once the two
+share a via: the kept via where the pair stands next to the edge. The two joins
+are one point of the symmetry statements, the via that they share, and a
+statement that names either join's via names it.
 
-Of a pair of the second pass, the expansion keeps the reaching join's stop on
-the wire's run, a junction on the wire's metal at the place where its via would
-stand, which its turn holds across, so that the run's pieces hold the stops
-beyond it across as with a via each. The run's height is the lowering's, as any
-wire's, and one stack for two can move it. So the second pass takes no pair of a
-wire that exports a pin, `pin = True`, an edge's or two columns', on which a
-parent lands as drawn: such a pair takes a via each. The shared via is drawn as
-the keeping join's own would be, so that join is the one whose via the two would
-draw otherwise: the join whose contact is a matched device's metal where the
-other's isn't, on a PDK whose matched figure widens the via on the escapes'
-metal or the wire's, as gf180mcuD's does and sky130A's doesn't; the join whose
-own `cuts` the other's don't state; and the join that a `no_end_pads`' `at`
-names by its label, where no statement or another names the other. Where these
-ask for both joins, the pair takes a via each. Where none asks, the stops
-decide, as above. A pair that takes a via each so, or on a wire that exports a
-pin, is judged by what the lowering draws, as past the hand-off: on gf180mcuD
-one marked strap and a statement that names the other fail from 610 to 640 nm,
-and so do two unmarked straps 520 nm apart on a wire with `pin = True`.
+A pair of the second pass draws on one via, as one of the first does. The
+expansion keeps the reaching join's stop on the wire's run, a junction on the
+wire's metal at the place where its via would stand, which its turn holds
+across, so that the run's pieces hold the stops beyond it across as with a via
+each. The run's height is the lowering's, as any wire's: the wire's and its
+columns' exported shapes, its pins and theirs, stand where the lowering puts the
+track, which may differ from where it puts it with two vias. The shared via is
+drawn as the keeping join's own would be, so that join is the one whose via the
+two would draw otherwise: the join whose contact is a matched device's metal
+where the other's isn't, on a PDK whose matched figure widens the via on the
+escapes' metal or the wire's, as gf180mcuD's does and sky130A's doesn't; the
+join whose own `cuts` the other's don't state; and the join that a
+`no_end_pads`' `at` names by its label, where no statement or another names the
+other. Where these ask for both joins, the pair takes a via each, which what the
+lowering draws judges, as past the hand-off: on gf180mcuD one marked strap and a
+statement that names the other fail from 610 to 640 nm. Where none asks, the
+stops decide, as above.
 
 The expansion refuses, at both joins, every other pair of the first pass's
 candidates, with how far apart their vias can stand and what two vias need; a

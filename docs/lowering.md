@@ -219,8 +219,8 @@ escape across the piece it refuses before the lowering does, but of a pair past
 what two vias need, which it keeps on a via each. Of such a pair that it joins,
 the reaching join's stop on the run is a junction on the wire's metal, which a
 distance of 0 holds at the turn's place across, so that the run holds its stops
-across as with a via each; the lowering chooses the run's height, as any wire's.
-It joins no such pair on a wire that exports a pin.
+across as with a via each; the lowering chooses the run's height, as any wire's,
+and the wire's and its columns' pins stand where it puts the track.
 
 A bundle is an ordered set of native contacts. A native access chooses a
 vertical escape side and landing layer. A collector gathers a bundle onto a

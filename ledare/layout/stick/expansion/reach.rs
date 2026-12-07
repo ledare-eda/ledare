@@ -32,12 +32,8 @@
 //! keeps two stops at least once the two are one; no column stands in
 //! brackets with either; and their `cuts` agree, of every written join that
 //! takes either's terminal: none states one, or all that do state the same.
-//! The second takes no pair of a wire that exports a pin, `pin = True`, an
-//! edge or two columns: it holds the run's stops across, and the lowering
-//! chooses the run's height, which one stack for two can move, where a
-//! parent lands on the pin as drawn. Any other pair keeps today's rule: of
-//! the first pass the refusal, of the second a via each. Of a pair of the
-//! first pass, the join that is the
+//! Any other pair keeps today's rule: of the first pass the refusal, of the
+//! second a via each. Of a pair of the first pass, the join that is the
 //! wire's first or last stop keeps its via, as the stops stand before the
 //! reaching pairs share theirs, so that the wire's run spans what its text
 //! lists; where neither is, the upper one keeps it, as an aligned via is
@@ -59,7 +55,10 @@
 //! via each, holding the stops beyond across as they would: an order of the
 //! turn's would keep the next stop the turn's shapes' space beyond it,
 //! which the piece to the reaching join's via doesn't. The run's height is
-//! the lowering's to choose, as any wire's.
+//! the lowering's to choose, as any wire's, and with it where the wire's and
+//! its columns' exported shapes stand, which one stack may put elsewhere
+//! than two would (decisions/routing.md, the user's decision of
+//! 2026-12-07).
 //!
 //! Two things are judged once every run is made. A symmetry statement maps
 //! the two joins of a pair to the two of another pair that reaches, the
@@ -196,8 +195,7 @@ impl Expander<'_> {
     /// joins `taken` takes and `twice` takes again on the axis, its stops
     /// standing as `seats` say before the reaching pairs share their vias,
     /// on the metal `top` (the module's documentation); in the second pass,
-    /// where `margin`, none of a wire that exports a pin, and the join that
-    /// keeps the via as [`Self::kept`] says.
+    /// where `margin`, the join that keeps the via as [`Self::kept`] says.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn reaching_pairs(
         &self,
@@ -244,14 +242,6 @@ impl Expander<'_> {
             *bracket && parts.iter().any(|p| matches!(p, Part::Column(_)))
         };
         let seat = |k: usize| seats.iter().position(|s| s.contact == Some(k));
-        // A wire that exports a pin keeps a via each in the second pass: the
-        // expansion holds the run's stops across, and the lowering chooses
-        // its height, which one stack for two can move, and a parent lands
-        // on the pin as drawn.
-        let pinned = run.wire.is_some_and(|w| self.variant.wire(w).pin.is_some());
-        if margin && pinned {
-            return Vec::new();
-        }
         let mut found = Vec::new();
         for c in candidates {
             let (lower, upper) = (&taken[c.lower], &taken[c.upper]);

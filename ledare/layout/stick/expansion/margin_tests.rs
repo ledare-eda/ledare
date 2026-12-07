@@ -9,10 +9,10 @@
 //! marked, 840 nm with one and 960 nm with both: the grid points on each
 //! side of it; the two passes; the run's stops that the pass holds across as
 //! with a via each; the join that keeps the via, whose own via the shared
-//! one is drawn as; the pairs that keep a via each, a wire of the two joins
-//! alone, a wire that exports a pin, joins that ask for both, and a pair
-//! that another net's escape crosses, each beside what the expansion makes
-//! past the hand-off. The lowering
+//! one is drawn as; a pair of a wire or a column that exports a pin, taken
+//! as any other; and the pairs that keep a via each, a wire of the two joins
+//! alone, joins that ask for both, and a pair that another net's escape
+//! crosses, each beside what the expansion makes past the hand-off. The lowering
 //! cases draw them on real rows (draw/lowering_cases'
 //! reaching_margin_tests.rs).
 
@@ -250,17 +250,17 @@ fn a_wire_of_the_two_joins_alone_keeps_a_via_each_in_the_margin() {
 }
 
 #[test]
-fn a_wire_that_exports_a_pin_keeps_a_via_each_in_the_margin() {
-    // The second and third findings: a pin at an edge is the piece from the
-    // edge to the first stop, `pin = True` the whole run and `pin = [a, b]`
-    // the run between two columns, which a parent lands on as drawn. The
-    // expansion holds the run's stops across, and the lowering chooses its
-    // height, which one stack for two can move. So a pair of the second pass
-    // on a wire that exports a pin, any of them, keeps a via each, the graph
-    // as past the hand-off, by either orientation of the two straps. In the
-    // band the first pass takes it, where nothing drew with two vias.
+fn a_pair_in_the_margin_is_taken_whatever_its_wire_or_its_columns_export() {
+    // The second and third findings, as the user decided on 2026-12-07: a
+    // pin at an edge, `pin = True`, `pin = [a, b]`, and a column's pin, to
+    // the top or to the bottom edge, leave the pair taken by the same
+    // conditions as any other. The expansion holds the run's stops across;
+    // the lowering chooses the run's height, and the pins stand where it
+    // puts them. Each form, either strap on the right: one turn, nothing
+    // recorded, as in the band.
     let columns = format!("{COLUMN}                d := column(\"bias\", to = \"top\"),\n");
-    for (columns, wire) in [
+    let bottom = "                c := column(\"bias\", to = \"bottom\", pin = \"bottom\"),\n";
+    let forms: [(&str, &str); 6] = [
         (
             "",
             "wire(\"bias\", gate(upper, \"bias\"), gate(lower, \"bias\"), to = [\"left\"], pin = \
@@ -279,22 +279,21 @@ fn a_wire_that_exports_a_pin_keeps_a_via_each_in_the_margin() {
             columns.as_str(),
             "wire(\"bias\", c, gate(upper, \"bias\"), gate(lower, \"bias\"), d, pin = [c, d])",
         ),
-    ] {
+        (COLUMN, LATCH),
+        (bottom, LATCH),
+    ];
+    for (columns, wire) in forms {
         let text = layout(columns, &track(wire));
         for (upper, lower) in [(0, 600), (600, 0)] {
-            let at = |away: i64| {
-                expanded_marked(&text, &[(UPPER, upper), (LOWER, lower + away)], &[])
-                    .unwrap_or_else(|e| panic!("{wire} {upper} {lower}: {e:?}"))
-            };
-            let found = at(0);
-            assert_a_via_each(&found, "t_bias.bias", UPPER, LOWER, true);
-            let away = if lower > upper { 2000 } else { -2000 };
-            let before = at(away);
-            assert_eq!(found.graph, before.graph, "{wire} {upper} {lower}");
-            // In the band, 300 nm apart, the first pass takes the pair.
-            let band =
-                expanded_marked(&text, &[(UPPER, upper / 2), (LOWER, lower / 2)], &[]).unwrap();
-            assert_eq!(turns(graph(&band)).len(), 1, "{wire} {upper} {lower}");
+            let found = expanded_marked(&text, &[(UPPER, upper), (LOWER, lower)], &[])
+                .unwrap_or_else(|e| panic!("{columns}{wire} {upper} {lower}: {e:?}"));
+            closed(&found);
+            assert_eq!(
+                turns(graph(&found)).len(),
+                1,
+                "{columns}{wire} {upper} {lower}"
+            );
+            assert!(found.apart.is_empty(), "{:?}", found.apart);
         }
     }
 }
