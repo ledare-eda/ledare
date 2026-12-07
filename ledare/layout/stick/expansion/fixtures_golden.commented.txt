@@ -15347,6 +15347,90 @@ refused: unfaced.stk:17:31: pair.tail.sd.6 of `pair`'s contacts of "tail" faces 
                 strap("tail", contacts(pair, "tail"), contacts(tail, "tail")),
                               ^^^^^^^^^^^^^^^^^^^^^^
 
+== units_facing.stk
+nodes:
+  boundary p_col.top on m3 side TOP
+  boundary n_col.bottom on m3 side BOTTOM
+  boundary vss_col.bottom on m3 side BOTTOM
+  pin upper.C1.b.0 source upper.C1.b.0 native_area off
+  via feet.vss/upper.C1.b.0.via m4 to m5
+  pin lower.C2.b.0 source lower.C2.b.0 native_area off
+  via vss_col@feet m3 to m5
+  pin upper.C1.a.0 source upper.C1.a.0 native_area off
+  via p_col@strap.outp.p_col-upper m3 to m5
+  pin lower.C2.a.0 source lower.C2.a.0 native_area off
+  via n_col@strap.outn.lower-n_col m3 to m5
+segments:
+  p_col/upper-top on m3: p_col@strap.outp.p_col-upper up to p_col.top
+  n_col/bottom-lower on m3: n_col.bottom up to n_col@strap.outn.lower-n_col
+  vss_col/bottom-feet on m3: vss_col.bottom up to vss_col@feet
+  feet.vss/upper.C1.b.0.stub on m4: upper.C1.b.0 down to feet.vss/upper.C1.b.0.via
+  feet.vss/lower.C2.b.0.stub on m4: lower.C2.b.0 up to feet.vss/upper.C1.b.0.via
+  feet.vss/upper.C1.b.0-vss_col on m5: feet.vss/upper.C1.b.0.via right to vss_col@feet
+  strap.outp.p_col-upper/p_col-upper.C1.a.0 on m5: p_col@strap.outp.p_col-upper right to upper.C1.a.0
+  strap.outn.lower-n_col/lower.C2.a.0-n_col on m5: lower.C2.a.0 right to n_col@strap.outn.lower-n_col
+accesses:
+exports:
+  outp at p_col/upper-top
+  outn at n_col/bottom-lower
+  vss at vss_col/bottom-feet
+orders:
+  left_of(n_col, vss_col)/n_col/bottom-lower/vss_col/bottom-feet: n_col/bottom-lower left of vss_col/bottom-feet on m3, own, labelled left_of(n_col, vss_col)
+  left_of(p_col, upper)/p_col/upper-top/row.upper: p_col/upper-top left of row.upper, own, labelled left_of(p_col, upper)
+  left_of(lower, n_col)/row.lower/n_col/bottom-lower: row.lower left of n_col/bottom-lower, own, labelled left_of(lower, n_col)
+  left_of(lower, vss_col)/row.lower/vss_col/bottom-feet: row.lower left of vss_col/bottom-feet, own, labelled left_of(lower, vss_col)
+  above(upper, feet)/strap.outp.p_col-upper/p_col-upper.C1.a.0/feet.vss/upper.C1.b.0-vss_col: strap.outp.p_col-upper/p_col-upper.C1.a.0 above feet.vss/upper.C1.b.0-vss_col, own, labelled above(upper, feet)
+  above(upper, feet)/row.upper/feet.vss/upper.C1.b.0-vss_col: row.upper above feet.vss/upper.C1.b.0-vss_col, own, labelled above(upper, feet)
+  above(feet, lower)/feet.vss/upper.C1.b.0-vss_col/strap.outn.lower-n_col/lower.C2.a.0-n_col: feet.vss/upper.C1.b.0-vss_col above strap.outn.lower-n_col/lower.C2.a.0-n_col, own, labelled above(feet, lower)
+  above(feet, lower)/feet.vss/upper.C1.b.0-vss_col/row.lower: feet.vss/upper.C1.b.0-vss_col above row.lower, own, labelled above(feet, lower)
+  above(upper, feet)/row.upper/feet.vss/upper.C1.b.0.via: row.upper above feet.vss/upper.C1.b.0.via, labelled above(upper, feet)
+  above(feet, lower)/feet.vss/upper.C1.b.0.via/row.lower: feet.vss/upper.C1.b.0.via above row.lower, labelled above(feet, lower)
+  above(upper, feet)/row.upper/vss_col@feet: row.upper above vss_col@feet on m4, labelled above(upper, feet)
+  above(feet, lower)/vss_col@feet/row.lower: vss_col@feet above row.lower on m4, labelled above(feet, lower)
+provenance:
+  p_col.top: units_facing.stk:14:17: the end of `p_col` at the cell's top edge
+  n_col.bottom: units_facing.stk:17:17: the end of `n_col` at the cell's bottom edge
+  vss_col.bottom: units_facing.stk:18:17: the end of `vss_col` at the cell's bottom edge
+  upper.C1.b.0: units_facing.stk:23:33: one of `upper`'s feet of "vss"
+  feet.vss/upper.C1.b.0.via: units_facing.stk:23:33: the via of the wire of "vss" on `feet` beyond `upper`'s bound, at the end of the stub from one of `upper`'s feet of "vss"
+  lower.C2.b.0: units_facing.stk:23:57: one of `lower`'s feet of "vss"
+  vss_col@feet: units_facing.stk:23:81: the via where `vss_col` joins the wire of "vss" on `feet`
+  upper.C1.a.0: units_facing.stk:28:38: one of `upper`'s pads of "outp"
+  p_col@strap.outp.p_col-upper: units_facing.stk:28:31: the via where `p_col` joins the strap strap.outp.p_col-upper
+  lower.C2.a.0: units_facing.stk:29:31: one of `lower`'s pads of "outn"
+  n_col@strap.outn.lower-n_col: units_facing.stk:29:56: the via where `n_col` joins the strap strap.outn.lower-n_col
+  p_col/upper-top: units_facing.stk:14:17: a piece of `p_col`
+  n_col/bottom-lower: units_facing.stk:17:17: a piece of `n_col`
+  vss_col/bottom-feet: units_facing.stk:18:17: a piece of `vss_col`
+  feet.vss/upper.C1.b.0.stub: units_facing.stk:23:33: the stub on m4 from one of `upper`'s feet of "vss" to the via of the wire of "vss" on `feet` beyond the row's bound
+  feet.vss/lower.C2.b.0.stub: units_facing.stk:23:57: the stub on m4 from one of `lower`'s feet of "vss" to the via of the wire of "vss" on `feet` beyond the row's bound
+  feet.vss/upper.C1.b.0-vss_col: units_facing.stk:23:21: a piece of the wire of "vss" on `feet`
+  strap.outp.p_col-upper/p_col-upper.C1.a.0: units_facing.stk:28:17: a piece of the strap strap.outp.p_col-upper
+  strap.outn.lower-n_col/lower.C2.a.0-n_col: units_facing.stk:29:17: a piece of the strap strap.outn.lower-n_col
+  left_of(n_col, vss_col)/n_col/bottom-lower/vss_col/bottom-feet: units_facing.stk:18:17: the order of `n_col` left of `vss_col`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(p_col, upper)/p_col/upper-top/row.upper: units_facing.stk:14:17: the order of `p_col` left of the left end of `upper`, as `columns` writes them
+  left_of(lower, n_col)/row.lower/n_col/bottom-lower: units_facing.stk:17:17: the order of `n_col` right of the right end of `lower`, as `columns` writes them
+  left_of(lower, vss_col)/row.lower/vss_col/bottom-feet: units_facing.stk:18:17: the order of `vss_col` right of the right end of `lower`, as `columns` writes them
+  above(upper, feet)/strap.outp.p_col-upper/p_col-upper.C1.a.0/feet.vss/upper.C1.b.0-vss_col: units_facing.stk:22:17: the order of `feet` below the strap strap.outp.p_col-upper, which stands at the height of `upper`, the nearest band above it in `rows`
+  above(upper, feet)/row.upper/feet.vss/upper.C1.b.0-vss_col: units_facing.stk:22:17: the order of `feet` below `upper`, the nearest band above it in `rows`
+  above(feet, lower)/feet.vss/upper.C1.b.0-vss_col/strap.outn.lower-n_col/lower.C2.a.0-n_col: units_facing.stk:22:17: the order of `feet` above the strap strap.outn.lower-n_col, which stands at the height of `lower`, the nearest band below it in `rows`
+  above(feet, lower)/feet.vss/upper.C1.b.0-vss_col/row.lower: units_facing.stk:22:17: the order of `feet` above `lower`, the nearest band below it in `rows`
+  above(upper, feet)/row.upper/feet.vss/upper.C1.b.0.via: units_facing.stk:23:33: the order of the via of one of `upper`'s feet of "vss" below `upper`'s bound, next to it, which holds the via's pad the plate's space from its plate
+  above(feet, lower)/feet.vss/upper.C1.b.0.via/row.lower: units_facing.stk:23:57: the order of the via of one of `lower`'s feet of "vss" above `lower`'s bound, next to it, which holds the via's pad the plate's space from its plate
+  above(upper, feet)/row.upper/vss_col@feet: units_facing.stk:23:33: the order of the via vss_col@feet of the wire of "vss" on `feet`, which takes `upper`'s feet, below its bound, next to it, on m4, the plates' metal, which its stack takes: it holds the via's pad there the plate's space from the plate, as the track's order and a column's against the row's end hold pieces alone
+  above(feet, lower)/vss_col@feet/row.lower: units_facing.stk:23:57: the order of the via vss_col@feet of the wire of "vss" on `feet`, which takes `lower`'s feet, above its bound, next to it, on m4, the plates' metal, which its stack takes: it holds the via's pad there the plate's space from the plate, as the track's order and a column's against the row's end hold pieces alone
+  native.upper.C1.a.0: units_facing.stk:21:17: the support of one of `upper`'s pads of "outp", as the rows place it
+  native.upper.C1.b.0: units_facing.stk:21:17: the support of one of `upper`'s feet of "vss", as the rows place it
+  row.upper: units_facing.stk:21:17: the bound of `upper`, as the rows place it
+  native.lower.C2.a.0: units_facing.stk:25:17: the support of one of `lower`'s pads of "outn", as the rows place it
+  native.lower.C2.b.0: units_facing.stk:25:17: the support of one of `lower`'s feet of "vss", as the rows place it
+  row.lower: units_facing.stk:25:17: the bound of `lower`, as the rows place it
+
+== units_facing_column.stk
+refused: units_facing_column.stk:30:66: the rows place `lower`'s feet of "vss" left of `upper`'s feet of "vss", which the wire of "vss" on `feet` writes before it with a column between
+                    wire("vss", contacts(upper, "vss"), vss_col, contacts(lower, "vss"), layer = "m5"),
+                                                                 ^^^^^^^^^^^^^^^^^^^^^^
+
 == units_feet.stk
 nodes:
   boundary p_col.top on m3 side TOP
@@ -15626,6 +15710,184 @@ provenance:
   native.c2.C2.a.0: units_mirror_y.stk:25:17: the support of one of `c2`'s pads of "outn", as the rows place it
   native.c2.C2.b.0: units_mirror_y.stk:25:17: the support of one of `c2`'s feet of "vss", as the rows place it
   row.c2: units_mirror_y.stk:25:17: the bound of `c2`, as the rows place it
+
+== units_staggered.stk
+nodes:
+  boundary p_col.top on m3 side TOP
+  boundary n_col.bottom on m3 side BOTTOM
+  boundary vss_col.bottom on m3 side BOTTOM
+  pin upper.C1.b.0 source upper.C1.b.0 native_area off
+  via feet.vss/upper.C1.b.0.via m4 to m5
+  pin lower.C2.b.0 source lower.C2.b.0 native_area off
+  via feet.vss/lower.C2.b.0.via m4 to m5
+  via vss_col@feet m3 to m5
+  pin upper.C1.a.0 source upper.C1.a.0 native_area off
+  via p_col@strap.outp.p_col-upper m3 to m5
+  pin lower.C2.a.0 source lower.C2.a.0 native_area off
+  via n_col@strap.outn.lower-n_col m3 to m5
+segments:
+  p_col/upper-top on m3: p_col@strap.outp.p_col-upper up to p_col.top
+  n_col/bottom-lower on m3: n_col.bottom up to n_col@strap.outn.lower-n_col
+  vss_col/bottom-feet on m3: vss_col.bottom up to vss_col@feet
+  feet.vss/upper.C1.b.0.stub on m4: upper.C1.b.0 down to feet.vss/upper.C1.b.0.via
+  feet.vss/lower.C2.b.0.stub on m4: lower.C2.b.0 up to feet.vss/lower.C2.b.0.via
+  feet.vss/upper.C1.b.0-lower.C2.b.0 on m5: feet.vss/upper.C1.b.0.via right to feet.vss/lower.C2.b.0.via
+  feet.vss/lower.C2.b.0-vss_col on m5: feet.vss/lower.C2.b.0.via right to vss_col@feet
+  strap.outp.p_col-upper/p_col-upper.C1.a.0 on m5: p_col@strap.outp.p_col-upper right to upper.C1.a.0
+  strap.outn.lower-n_col/lower.C2.a.0-n_col on m5: lower.C2.a.0 right to n_col@strap.outn.lower-n_col
+accesses:
+exports:
+  outp at p_col/upper-top
+  outn at n_col/bottom-lower
+  vss at vss_col/bottom-feet
+orders:
+  left_of(n_col, vss_col)/n_col/bottom-lower/vss_col/bottom-feet: n_col/bottom-lower left of vss_col/bottom-feet on m3, own, labelled left_of(n_col, vss_col)
+  left_of(p_col, upper)/p_col/upper-top/row.upper: p_col/upper-top left of row.upper, own, labelled left_of(p_col, upper)
+  left_of(lower, n_col)/row.lower/n_col/bottom-lower: row.lower left of n_col/bottom-lower, own, labelled left_of(lower, n_col)
+  left_of(lower, vss_col)/row.lower/vss_col/bottom-feet: row.lower left of vss_col/bottom-feet, own, labelled left_of(lower, vss_col)
+  above(upper, feet)/strap.outp.p_col-upper/p_col-upper.C1.a.0/feet.vss/upper.C1.b.0-lower.C2.b.0: strap.outp.p_col-upper/p_col-upper.C1.a.0 above feet.vss/upper.C1.b.0-lower.C2.b.0, own, labelled above(upper, feet)
+  above(upper, feet)/row.upper/feet.vss/upper.C1.b.0-lower.C2.b.0: row.upper above feet.vss/upper.C1.b.0-lower.C2.b.0, own, labelled above(upper, feet)
+  above(feet, lower)/feet.vss/upper.C1.b.0-lower.C2.b.0/strap.outn.lower-n_col/lower.C2.a.0-n_col: feet.vss/upper.C1.b.0-lower.C2.b.0 above strap.outn.lower-n_col/lower.C2.a.0-n_col, own, labelled above(feet, lower)
+  above(feet, lower)/feet.vss/upper.C1.b.0-lower.C2.b.0/row.lower: feet.vss/upper.C1.b.0-lower.C2.b.0 above row.lower, own, labelled above(feet, lower)
+  above(upper, feet)/row.upper/feet.vss/upper.C1.b.0.via: row.upper above feet.vss/upper.C1.b.0.via, labelled above(upper, feet)
+  above(feet, lower)/feet.vss/lower.C2.b.0.via/row.lower: feet.vss/lower.C2.b.0.via above row.lower, labelled above(feet, lower)
+  above(upper, feet)/row.upper/feet.vss/lower.C2.b.0.via: row.upper above feet.vss/lower.C2.b.0.via on m4, labelled above(upper, feet)
+  above(upper, feet)/row.upper/vss_col@feet: row.upper above vss_col@feet on m4, labelled above(upper, feet)
+  above(feet, lower)/feet.vss/upper.C1.b.0.via/row.lower: feet.vss/upper.C1.b.0.via above row.lower on m4, labelled above(feet, lower)
+  above(feet, lower)/vss_col@feet/row.lower: vss_col@feet above row.lower on m4, labelled above(feet, lower)
+provenance:
+  p_col.top: units_staggered.stk:15:17: the end of `p_col` at the cell's top edge
+  n_col.bottom: units_staggered.stk:18:17: the end of `n_col` at the cell's bottom edge
+  vss_col.bottom: units_staggered.stk:19:17: the end of `vss_col` at the cell's bottom edge
+  upper.C1.b.0: units_staggered.stk:24:33: one of `upper`'s feet of "vss"
+  feet.vss/upper.C1.b.0.via: units_staggered.stk:24:33: the via of the wire of "vss" on `feet` beyond `upper`'s bound, at the end of the stub from one of `upper`'s feet of "vss"
+  lower.C2.b.0: units_staggered.stk:24:57: one of `lower`'s feet of "vss"
+  feet.vss/lower.C2.b.0.via: units_staggered.stk:24:57: the via of the wire of "vss" on `feet` beyond `lower`'s bound, at the end of the stub from one of `lower`'s feet of "vss"
+  vss_col@feet: units_staggered.stk:24:81: the via where `vss_col` joins the wire of "vss" on `feet`
+  upper.C1.a.0: units_staggered.stk:29:38: one of `upper`'s pads of "outp"
+  p_col@strap.outp.p_col-upper: units_staggered.stk:29:31: the via where `p_col` joins the strap strap.outp.p_col-upper
+  lower.C2.a.0: units_staggered.stk:30:31: one of `lower`'s pads of "outn"
+  n_col@strap.outn.lower-n_col: units_staggered.stk:30:56: the via where `n_col` joins the strap strap.outn.lower-n_col
+  p_col/upper-top: units_staggered.stk:15:17: a piece of `p_col`
+  n_col/bottom-lower: units_staggered.stk:18:17: a piece of `n_col`
+  vss_col/bottom-feet: units_staggered.stk:19:17: a piece of `vss_col`
+  feet.vss/upper.C1.b.0.stub: units_staggered.stk:24:33: the stub on m4 from one of `upper`'s feet of "vss" to the via of the wire of "vss" on `feet` beyond the row's bound
+  feet.vss/lower.C2.b.0.stub: units_staggered.stk:24:57: the stub on m4 from one of `lower`'s feet of "vss" to the via of the wire of "vss" on `feet` beyond the row's bound
+  feet.vss/upper.C1.b.0-lower.C2.b.0: units_staggered.stk:24:21: a piece of the wire of "vss" on `feet`
+  feet.vss/lower.C2.b.0-vss_col: units_staggered.stk:24:21: a piece of the wire of "vss" on `feet`
+  strap.outp.p_col-upper/p_col-upper.C1.a.0: units_staggered.stk:29:17: a piece of the strap strap.outp.p_col-upper
+  strap.outn.lower-n_col/lower.C2.a.0-n_col: units_staggered.stk:30:17: a piece of the strap strap.outn.lower-n_col
+  left_of(n_col, vss_col)/n_col/bottom-lower/vss_col/bottom-feet: units_staggered.stk:19:17: the order of `n_col` left of `vss_col`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(p_col, upper)/p_col/upper-top/row.upper: units_staggered.stk:15:17: the order of `p_col` left of the left end of `upper`, as `columns` writes them
+  left_of(lower, n_col)/row.lower/n_col/bottom-lower: units_staggered.stk:18:17: the order of `n_col` right of the right end of `lower`, as `columns` writes them
+  left_of(lower, vss_col)/row.lower/vss_col/bottom-feet: units_staggered.stk:19:17: the order of `vss_col` right of the right end of `lower`, as `columns` writes them
+  above(upper, feet)/strap.outp.p_col-upper/p_col-upper.C1.a.0/feet.vss/upper.C1.b.0-lower.C2.b.0: units_staggered.stk:23:17: the order of `feet` below the strap strap.outp.p_col-upper, which stands at the height of `upper`, the nearest band above it in `rows`
+  above(upper, feet)/row.upper/feet.vss/upper.C1.b.0-lower.C2.b.0: units_staggered.stk:23:17: the order of `feet` below `upper`, the nearest band above it in `rows`
+  above(feet, lower)/feet.vss/upper.C1.b.0-lower.C2.b.0/strap.outn.lower-n_col/lower.C2.a.0-n_col: units_staggered.stk:23:17: the order of `feet` above the strap strap.outn.lower-n_col, which stands at the height of `lower`, the nearest band below it in `rows`
+  above(feet, lower)/feet.vss/upper.C1.b.0-lower.C2.b.0/row.lower: units_staggered.stk:23:17: the order of `feet` above `lower`, the nearest band below it in `rows`
+  above(upper, feet)/row.upper/feet.vss/upper.C1.b.0.via: units_staggered.stk:24:33: the order of the via of one of `upper`'s feet of "vss" below `upper`'s bound, next to it, which holds the via's pad the plate's space from its plate
+  above(feet, lower)/feet.vss/lower.C2.b.0.via/row.lower: units_staggered.stk:24:57: the order of the via of one of `lower`'s feet of "vss" above `lower`'s bound, next to it, which holds the via's pad the plate's space from its plate
+  above(upper, feet)/row.upper/feet.vss/lower.C2.b.0.via: units_staggered.stk:24:33: the order of the via feet.vss/lower.C2.b.0.via of the wire of "vss" on `feet`, which takes `upper`'s feet, below its bound, next to it, on m4, the plates' metal, which its stack takes: it holds the via's pad there the plate's space from the plate, as the track's order and a column's against the row's end hold pieces alone
+  above(upper, feet)/row.upper/vss_col@feet: units_staggered.stk:24:33: the order of the via vss_col@feet of the wire of "vss" on `feet`, which takes `upper`'s feet, below its bound, next to it, on m4, the plates' metal, which its stack takes: it holds the via's pad there the plate's space from the plate, as the track's order and a column's against the row's end hold pieces alone
+  above(feet, lower)/feet.vss/upper.C1.b.0.via/row.lower: units_staggered.stk:24:57: the order of the via feet.vss/upper.C1.b.0.via of the wire of "vss" on `feet`, which takes `lower`'s feet, above its bound, next to it, on m4, the plates' metal, which its stack takes: it holds the via's pad there the plate's space from the plate, as the track's order and a column's against the row's end hold pieces alone
+  above(feet, lower)/vss_col@feet/row.lower: units_staggered.stk:24:57: the order of the via vss_col@feet of the wire of "vss" on `feet`, which takes `lower`'s feet, above its bound, next to it, on m4, the plates' metal, which its stack takes: it holds the via's pad there the plate's space from the plate, as the track's order and a column's against the row's end hold pieces alone
+  native.upper.C1.a.0: units_staggered.stk:22:17: the support of one of `upper`'s pads of "outp", as the rows place it
+  native.upper.C1.b.0: units_staggered.stk:22:17: the support of one of `upper`'s feet of "vss", as the rows place it
+  row.upper: units_staggered.stk:22:17: the bound of `upper`, as the rows place it
+  native.lower.C2.a.0: units_staggered.stk:26:17: the support of one of `lower`'s pads of "outn", as the rows place it
+  native.lower.C2.b.0: units_staggered.stk:26:17: the support of one of `lower`'s feet of "vss", as the rows place it
+  row.lower: units_staggered.stk:26:17: the bound of `lower`, as the rows place it
+
+== units_staggered_column.stk
+nodes:
+  boundary p_col.top on m3 side TOP
+  boundary vss_col.top on m3 side TOP
+  boundary vss_col.bottom on m3 side BOTTOM
+  boundary n_col.bottom on m3 side BOTTOM
+  pin upper.C1.b.0 source upper.C1.b.0 native_area off
+  via feet.vss/upper.C1.b.0.via m4 to m5
+  pin lower.C2.b.0 source lower.C2.b.0 native_area off
+  via feet.vss/lower.C2.b.0.via m4 to m5
+  via vss_col@feet m3 to m5
+  pin upper.C1.a.0 source upper.C1.a.0 native_area off
+  via p_col@strap.outp.p_col-upper m3 to m5
+  pin lower.C2.a.0 source lower.C2.a.0 native_area off
+  via n_col@strap.outn.lower-n_col m3 to m5
+segments:
+  p_col/upper-top on m3: p_col@strap.outp.p_col-upper up to p_col.top
+  vss_col/feet-top on m3: vss_col@feet up to vss_col.top
+  vss_col/bottom-feet on m3: vss_col.bottom up to vss_col@feet
+  n_col/bottom-lower on m3: n_col.bottom up to n_col@strap.outn.lower-n_col
+  feet.vss/upper.C1.b.0.stub on m4: upper.C1.b.0 down to feet.vss/upper.C1.b.0.via
+  feet.vss/lower.C2.b.0.stub on m4: lower.C2.b.0 up to feet.vss/lower.C2.b.0.via
+  feet.vss/upper.C1.b.0-vss_col on m5: feet.vss/upper.C1.b.0.via right to vss_col@feet
+  feet.vss/vss_col-lower.C2.b.0 on m5: vss_col@feet right to feet.vss/lower.C2.b.0.via
+  strap.outp.p_col-upper/p_col-upper.C1.a.0 on m5: p_col@strap.outp.p_col-upper right to upper.C1.a.0
+  strap.outn.lower-n_col/lower.C2.a.0-n_col on m5: lower.C2.a.0 right to n_col@strap.outn.lower-n_col
+accesses:
+exports:
+  outp at p_col/upper-top
+  vss at vss_col/feet-top, its whole straight run
+  outn at n_col/bottom-lower
+orders:
+  left_of(p_col, vss_col)/p_col/upper-top/vss_col/feet-top: p_col/upper-top left of vss_col/feet-top on m3, own, labelled left_of(p_col, vss_col)
+  left_of(vss_col, n_col)/vss_col/feet-top/n_col/bottom-lower: vss_col/feet-top left of n_col/bottom-lower on m3, own, labelled left_of(vss_col, n_col)
+  left_of(p_col, upper)/p_col/upper-top/row.upper: p_col/upper-top left of row.upper, own, labelled left_of(p_col, upper)
+  left_of(lower, n_col)/row.lower/n_col/bottom-lower: row.lower left of n_col/bottom-lower, own, labelled left_of(lower, n_col)
+  above(upper, feet)/strap.outp.p_col-upper/p_col-upper.C1.a.0/feet.vss/upper.C1.b.0-vss_col: strap.outp.p_col-upper/p_col-upper.C1.a.0 above feet.vss/upper.C1.b.0-vss_col, own, labelled above(upper, feet)
+  above(upper, feet)/row.upper/feet.vss/upper.C1.b.0-vss_col: row.upper above feet.vss/upper.C1.b.0-vss_col, own, labelled above(upper, feet)
+  above(feet, lower)/feet.vss/upper.C1.b.0-vss_col/strap.outn.lower-n_col/lower.C2.a.0-n_col: feet.vss/upper.C1.b.0-vss_col above strap.outn.lower-n_col/lower.C2.a.0-n_col, own, labelled above(feet, lower)
+  above(feet, lower)/feet.vss/upper.C1.b.0-vss_col/row.lower: feet.vss/upper.C1.b.0-vss_col above row.lower, own, labelled above(feet, lower)
+  above(upper, feet)/row.upper/feet.vss/upper.C1.b.0.via: row.upper above feet.vss/upper.C1.b.0.via, labelled above(upper, feet)
+  above(feet, lower)/feet.vss/lower.C2.b.0.via/row.lower: feet.vss/lower.C2.b.0.via above row.lower, labelled above(feet, lower)
+  above(upper, feet)/row.upper/feet.vss/lower.C2.b.0.via: row.upper above feet.vss/lower.C2.b.0.via on m4, labelled above(upper, feet)
+  above(upper, feet)/row.upper/vss_col@feet: row.upper above vss_col@feet on m4, labelled above(upper, feet)
+  above(feet, lower)/feet.vss/upper.C1.b.0.via/row.lower: feet.vss/upper.C1.b.0.via above row.lower on m4, labelled above(feet, lower)
+  above(feet, lower)/vss_col@feet/row.lower: vss_col@feet above row.lower on m4, labelled above(feet, lower)
+provenance:
+  p_col.top: units_staggered_column.stk:14:17: the end of `p_col` at the cell's top edge
+  vss_col.top: units_staggered_column.stk:16:17: the end of `vss_col` at the cell's top edge
+  vss_col.bottom: units_staggered_column.stk:16:17: the end of `vss_col` at the cell's bottom edge
+  n_col.bottom: units_staggered_column.stk:23:17: the end of `n_col` at the cell's bottom edge
+  upper.C1.b.0: units_staggered_column.stk:28:33: one of `upper`'s feet of "vss"
+  feet.vss/upper.C1.b.0.via: units_staggered_column.stk:28:33: the via of the wire of "vss" on `feet` beyond `upper`'s bound, at the end of the stub from one of `upper`'s feet of "vss"
+  lower.C2.b.0: units_staggered_column.stk:28:66: one of `lower`'s feet of "vss"
+  feet.vss/lower.C2.b.0.via: units_staggered_column.stk:28:66: the via of the wire of "vss" on `feet` beyond `lower`'s bound, at the end of the stub from one of `lower`'s feet of "vss"
+  vss_col@feet: units_staggered_column.stk:28:57: the via where `vss_col` joins the wire of "vss" on `feet`
+  upper.C1.a.0: units_staggered_column.stk:33:38: one of `upper`'s pads of "outp"
+  p_col@strap.outp.p_col-upper: units_staggered_column.stk:33:31: the via where `p_col` joins the strap strap.outp.p_col-upper
+  lower.C2.a.0: units_staggered_column.stk:34:31: one of `lower`'s pads of "outn"
+  n_col@strap.outn.lower-n_col: units_staggered_column.stk:34:56: the via where `n_col` joins the strap strap.outn.lower-n_col
+  p_col/upper-top: units_staggered_column.stk:14:17: a piece of `p_col`
+  vss_col/feet-top: units_staggered_column.stk:16:17: a piece of `vss_col`
+  vss_col/bottom-feet: units_staggered_column.stk:16:17: a piece of `vss_col`
+  n_col/bottom-lower: units_staggered_column.stk:23:17: a piece of `n_col`
+  feet.vss/upper.C1.b.0.stub: units_staggered_column.stk:28:33: the stub on m4 from one of `upper`'s feet of "vss" to the via of the wire of "vss" on `feet` beyond the row's bound
+  feet.vss/lower.C2.b.0.stub: units_staggered_column.stk:28:66: the stub on m4 from one of `lower`'s feet of "vss" to the via of the wire of "vss" on `feet` beyond the row's bound
+  feet.vss/upper.C1.b.0-vss_col: units_staggered_column.stk:28:21: a piece of the wire of "vss" on `feet`
+  feet.vss/vss_col-lower.C2.b.0: units_staggered_column.stk:28:21: a piece of the wire of "vss" on `feet`
+  strap.outp.p_col-upper/p_col-upper.C1.a.0: units_staggered_column.stk:33:17: a piece of the strap strap.outp.p_col-upper
+  strap.outn.lower-n_col/lower.C2.a.0-n_col: units_staggered_column.stk:34:17: a piece of the strap strap.outn.lower-n_col
+  left_of(p_col, vss_col)/p_col/upper-top/vss_col/feet-top: units_staggered_column.stk:16:17: the order of `p_col` left of `vss_col`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(vss_col, n_col)/vss_col/feet-top/n_col/bottom-lower: units_staggered_column.stk:23:17: the order of `vss_col` left of `n_col`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(p_col, upper)/p_col/upper-top/row.upper: units_staggered_column.stk:14:17: the order of `p_col` left of the left end of `upper`, as `columns` writes them
+  left_of(lower, n_col)/row.lower/n_col/bottom-lower: units_staggered_column.stk:23:17: the order of `n_col` right of the right end of `lower`, as `columns` writes them
+  above(upper, feet)/strap.outp.p_col-upper/p_col-upper.C1.a.0/feet.vss/upper.C1.b.0-vss_col: units_staggered_column.stk:27:17: the order of `feet` below the strap strap.outp.p_col-upper, which stands at the height of `upper`, the nearest band above it in `rows`
+  above(upper, feet)/row.upper/feet.vss/upper.C1.b.0-vss_col: units_staggered_column.stk:27:17: the order of `feet` below `upper`, the nearest band above it in `rows`
+  above(feet, lower)/feet.vss/upper.C1.b.0-vss_col/strap.outn.lower-n_col/lower.C2.a.0-n_col: units_staggered_column.stk:27:17: the order of `feet` above the strap strap.outn.lower-n_col, which stands at the height of `lower`, the nearest band below it in `rows`
+  above(feet, lower)/feet.vss/upper.C1.b.0-vss_col/row.lower: units_staggered_column.stk:27:17: the order of `feet` above `lower`, the nearest band below it in `rows`
+  above(upper, feet)/row.upper/feet.vss/upper.C1.b.0.via: units_staggered_column.stk:28:33: the order of the via of one of `upper`'s feet of "vss" below `upper`'s bound, next to it, which holds the via's pad the plate's space from its plate
+  above(feet, lower)/feet.vss/lower.C2.b.0.via/row.lower: units_staggered_column.stk:28:66: the order of the via of one of `lower`'s feet of "vss" above `lower`'s bound, next to it, which holds the via's pad the plate's space from its plate
+  above(upper, feet)/row.upper/feet.vss/lower.C2.b.0.via: units_staggered_column.stk:28:33: the order of the via feet.vss/lower.C2.b.0.via of the wire of "vss" on `feet`, which takes `upper`'s feet, below its bound, next to it, on m4, the plates' metal, which its stack takes: it holds the via's pad there the plate's space from the plate, as the track's order and a column's against the row's end hold pieces alone
+  above(upper, feet)/row.upper/vss_col@feet: units_staggered_column.stk:28:33: the order of the via vss_col@feet of the wire of "vss" on `feet`, which takes `upper`'s feet, below its bound, next to it, on m4, the plates' metal, which its stack takes: it holds the via's pad there the plate's space from the plate, as the track's order and a column's against the row's end hold pieces alone
+  above(feet, lower)/feet.vss/upper.C1.b.0.via/row.lower: units_staggered_column.stk:28:66: the order of the via feet.vss/upper.C1.b.0.via of the wire of "vss" on `feet`, which takes `lower`'s feet, above its bound, next to it, on m4, the plates' metal, which its stack takes: it holds the via's pad there the plate's space from the plate, as the track's order and a column's against the row's end hold pieces alone
+  above(feet, lower)/vss_col@feet/row.lower: units_staggered_column.stk:28:66: the order of the via vss_col@feet of the wire of "vss" on `feet`, which takes `lower`'s feet, above its bound, next to it, on m4, the plates' metal, which its stack takes: it holds the via's pad there the plate's space from the plate, as the track's order and a column's against the row's end hold pieces alone
+  native.upper.C1.a.0: units_staggered_column.stk:26:17: the support of one of `upper`'s pads of "outp", as the rows place it
+  native.upper.C1.b.0: units_staggered_column.stk:26:17: the support of one of `upper`'s feet of "vss", as the rows place it
+  row.upper: units_staggered_column.stk:26:17: the bound of `upper`, as the rows place it
+  native.lower.C2.a.0: units_staggered_column.stk:30:17: the support of one of `lower`'s pads of "outn", as the rows place it
+  native.lower.C2.b.0: units_staggered_column.stk:30:17: the support of one of `lower`'s feet of "vss", as the rows place it
+  row.lower: units_staggered_column.stk:30:17: the bound of `lower`, as the rows place it
 
 == unordered.stk
 nodes:

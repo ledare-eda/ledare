@@ -892,6 +892,10 @@ impl<'a> Expander<'a> {
     /// band ([`Expander::end_items`]) left of the band's bound or right of
     /// it. A column that the band's rail is taken on to beyond its end
     /// takes no order, as the rail's own metal joins it there.
+    /// Of its run's piece alone (`own`), so it holds no via's pad of the
+    /// column's across from the band's bound, which a row of capacitor
+    /// units' feet's wire's via on the plates' metal takes an order for
+    /// up and down instead (feet.rs, [`Expander::feet_orders`]).
     fn end_order(&mut self, column: Id, band: Id, against: Against) {
         if against == Against::Within {
             self.within(column, band);

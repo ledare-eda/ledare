@@ -1,0 +1,44 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    `units_staggered`'s two rows, with the column that the wire joins written between their
+    staggered feet, within the rows' ends and unordered against them: each foot takes a via of its
+    own, on its side of the column's join, as the order written says.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                p_col := column("outp", to = "top", pin = "top"),
+                left_end(upper, lower),
+                vss_col := column(
+                    "vss",
+                    unordered = [upper, lower],
+                    to = ["bottom", "top"],
+                    pin = True,
+                ),
+                right_end(upper, lower),
+                n_col := column("outn", to = "bottom", pin = "bottom"),
+            ],
+            rows = [
+                upper := capacitor_units("C1 -", legs = "down"),
+                feet := track(
+                    wire(
+                        "vss",
+                        contacts(upper, "vss"),
+                        vss_col,
+                        contacts(lower, "vss"),
+                        layer = "m5",
+                    ),
+                ),
+                lower := capacitor_units("- C2", legs = "up"),
+            ],
+            straps = [
+                strap("outp", p_col, contacts(upper, "outp"), layer = "m5"),
+                strap("outn", contacts(lower, "outn"), n_col, layer = "m5"),
+            ],
+        ),
+    ],
+)

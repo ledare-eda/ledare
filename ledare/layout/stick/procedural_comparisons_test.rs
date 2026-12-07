@@ -349,11 +349,14 @@ fn joined(graph: &Graph) -> (Vec<Vec<String>>, BTreeMap<String, String>) {
 /// at the units' terminals and at the feet's stubs' ends ([`unit_anchor`]),
 /// not of two pins, which the rows place, which a script's `image` pairs
 /// where it attaches them and a diagram's strap on the pads' own metal makes
-/// no node of; and the pairs that it makes of the columns' vias, a via at no pin nor at a foot's stub's end, each by its metal and
-/// what the graph's metal joins it to ([`joined`]). Not the columns' ends at
-/// the cell's edges, which a script's `image` pairs with the rest of what it
-/// copies and a diagram's statement doesn't, as they stand where their
-/// columns' vias put them.
+/// no node of; and the pairs that it makes of the columns' vias, a via at no
+/// pin nor at a foot's stub's end, each by its metals, what the graph's metal
+/// joins it to ([`joined`]) and what it is next to, on which side
+/// ([`neighbours`]), so that two drops of one net and one stack tell apart.
+/// A via that feet share stands for every foot whose stub ends at it. Not
+/// the columns' ends at the cell's edges, which a script's `image` pairs
+/// with the rest of what it copies and a diagram's statement doesn't, as
+/// they stand where their columns' vias put them.
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct Said {
     transform: i32,
@@ -370,16 +373,20 @@ fn said(graph: &Graph, rows: &Rows, unit: &dyn Fn(&str) -> bool) -> Vec<Said> {
     use graph_rust_proto::ledare::routing::node::Kind;
     let (_, of_node) = joined(graph);
     let set = |name: &str| of_node.get(name).cloned().unwrap_or_default();
-    // A column's via, by its metal and its set; `None` of any other node,
-    // a unit's terminal's among them.
+    // A column's via, by its metal, its set and what it is next to; `None`
+    // of any other node, a unit's terminal's among them.
     let column = |name: &str| -> Option<String> {
         if unit_anchor(graph, name, unit).is_some() {
             return None;
         }
         match node_of(graph, name).and_then(|n| n.kind.as_ref())? {
-            Kind::Via(v) if v.at.is_none() => {
-                Some(format!("via {}-{} in {}", v.bottom, v.top, set(name)))
-            }
+            Kind::Via(v) if v.at.is_none() => Some(format!(
+                "via {}-{} in {} next to [{}]",
+                v.bottom,
+                v.top,
+                set(name),
+                neighbours(graph, name, unit).join("; ")
+            )),
             _ => None,
         }
     };
@@ -472,16 +479,77 @@ fn unit_anchor(graph: &Graph, name: &str, unit: &dyn Fn(&str) -> bool) -> Option
     if let Some(source) = via.at.as_deref().and_then(pin_source) {
         return Some(source);
     }
+    // Every foot whose stub ends at the via, as two rows' facing feet
+    // share one.
     let foot = |name: &str| pin_source(name).filter(|source| is_foot(source));
-    graph.segments.iter().find_map(|s| {
-        if s.end == name {
-            foot(&s.start)
-        } else if s.start == name {
-            foot(&s.end)
-        } else {
-            None
+    let feet: BTreeSet<String> = (graph.segments.iter())
+        .filter_map(|s| {
+            if s.end == name {
+                foot(&s.start)
+            } else if s.start == name {
+                foot(&s.end)
+            } else {
+                None
+            }
+        })
+        .collect();
+    (!feet.is_empty()).then(|| feet.into_iter().collect::<Vec<_>>().join("+"))
+}
+
+/// What node `name` of `graph` is next to, each by the metal of the segment
+/// that joins them, the way that the segment leaves the node, and what the
+/// other node is in itself, sorted: a pin by its contact, a via by its
+/// metals and a foot's stub's end by its feet, a junction by its metal and
+/// a boundary by its metal and its edge; so two drops of one net and one
+/// stack in one set tell apart by the side that each meets its pieces on.
+fn neighbours(graph: &Graph, name: &str, unit: &dyn Fn(&str) -> bool) -> Vec<String> {
+    use graph_rust_proto::ledare::routing::node::Kind;
+    use graph_rust_proto::ledare::routing::segment::Direction;
+    let what = |other: &str| -> String {
+        match node_of(graph, other).and_then(|n| n.kind.as_ref()) {
+            Some(Kind::Pin(p)) => format!("pin {}", p.source),
+            Some(Kind::Via(v)) => match unit_anchor(graph, other, unit) {
+                Some(feet) => format!("via {}-{} of {feet}", v.bottom, v.top),
+                None => format!("via {}-{}", v.bottom, v.top),
+            },
+            Some(Kind::Junction(j)) => format!("junction {}", j.layer),
+            Some(Kind::Boundary(b)) => format!("edge {} {}", b.layer, b.side.to_i32()),
+            None => "nothing".to_string(),
         }
-    })
+    };
+    let away = |direction: Option<Direction>, from_start: bool| -> &'static str {
+        match (direction, from_start) {
+            (Some(Direction::RIGHT), true) | (Some(Direction::LEFT), false) => "right",
+            (Some(Direction::LEFT), true) | (Some(Direction::RIGHT), false) => "left",
+            (Some(Direction::UP), true) | (Some(Direction::DOWN), false) => "up",
+            (Some(Direction::DOWN), true) | (Some(Direction::UP), false) => "down",
+            _ => "unknown",
+        }
+    };
+    let mut found: Vec<String> = (graph.segments.iter())
+        .filter_map(|s| {
+            let direction = s.direction.as_known();
+            if s.start == name {
+                Some(format!(
+                    "{} {} {}",
+                    s.layer,
+                    away(direction, true),
+                    what(&s.end)
+                ))
+            } else if s.end == name {
+                Some(format!(
+                    "{} {} {}",
+                    s.layer,
+                    away(direction, false),
+                    what(&s.start)
+                ))
+            } else {
+                None
+            }
+        })
+        .collect();
+    found.sort();
+    found
 }
 
 /// Of each foot of `graph`'s, a pin whose source is a foot of one of

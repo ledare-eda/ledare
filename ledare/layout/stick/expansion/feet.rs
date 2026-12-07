@@ -43,15 +43,18 @@ use super::{Expander, Taken};
 use crate::contacts::{layer_of, window};
 
 /// A foot's via that a run made beyond its row's bound, or shares with an
-/// aligned foot of another row that the same wire takes: the via, the
-/// row's band, the run's track and its wire, the side that the row's legs
-/// leave from, the join's place, the foot's set in the diagram's words,
-/// and the foot's window across and its metal, the plates'.
+/// aligned foot of another row that the same wire takes between the same
+/// two columns: the via, the row's band, the run's track and its wire, the
+/// group of the run's stops between two columns that the foot stands in,
+/// the side that the row's legs leave from, the join's place, the foot's
+/// set in the diagram's words, and the foot's window across and its metal,
+/// the plates'.
 pub(crate) struct Made {
     via: String,
     band: Id,
     track: Id,
     wire: Option<Id>,
+    group: Option<usize>,
     legs: Side,
     range: Span,
     set: String,
@@ -80,13 +83,25 @@ impl Expander<'_> {
     /// on `legs`' side, by a stub on its own metal from the foot to a via
     /// up to the wire's layer, named after `base`, the join's name of the
     /// contact: a via of its own, a stop of the run, or, where a foot of
-    /// another row that the wire takes first stands over or under it, its
-    /// window across overlapping this one's on the same metal, that foot's
-    /// via, shared, as two feet facing each other across the channel stand
-    /// too near across for a via each and too far off for no piece between
-    /// two. `None` where it is refused, as where the wire isn't above the
-    /// plates' metal.
-    pub(super) fn foot(&mut self, run: &Run, t: &Taken, base: &str, legs: Side) -> Option<FootVia> {
+    /// another row that the wire takes first, in `group`, between the same
+    /// two columns of the run, stands over or under it, its window across
+    /// overlapping this one's on the same metal, that foot's via, shared, as
+    /// two feet facing each other across the channel stand too near across
+    /// for a via each and too far off for no piece between two. Two feet
+    /// that a column written between them parts take a via each, each a stop
+    /// of the run on its side of the column, as a shared via would stand on
+    /// one side of the column alone, against the order written; where they
+    /// face each other, the lowering finds no room for the column between
+    /// them and says so. `None` where it is refused, as where the wire isn't
+    /// above the plates' metal.
+    pub(super) fn foot(
+        &mut self,
+        run: &Run,
+        t: &Taken,
+        base: &str,
+        legs: Side,
+        group: Option<usize>,
+    ) -> Option<FootVia> {
         let layer = layer_of(t.contact).to_string();
         let Some(track) = run.track else {
             // The front end refuses a strap that takes feet.
@@ -124,6 +139,7 @@ impl Expander<'_> {
             .find(|f| {
                 f.wire.is_some()
                     && f.wire == run.wire
+                    && f.group == group
                     && f.band != t.band
                     && f.layer == layer
                     && f.window.0 < across.1
@@ -182,6 +198,7 @@ impl Expander<'_> {
             band: t.band,
             track,
             wire: run.wire,
+            group,
             legs,
             range: t.range,
             set: t.set.clone(),
@@ -200,16 +217,26 @@ impl Expander<'_> {
     /// with their pads, on every layer, labelled by the statement that would
     /// state the track's side of the row, `above(row, track)` or
     /// `above(track, row)`: a via that two rows' feet share, of each. And of
-    /// every other via on the metal of a wire that takes feet, a column's
-    /// where it joins the wire among them, whose stack takes the plates'
-    /// metal, which nothing else holds the plates' space from the row
-    /// across, the same order on the plates' metal alone, once for each row
-    /// whose feet the wire takes: the track's order against the row and the
-    /// column's against the row's end are of their pieces without their
-    /// pads, so such a via's pad on the plates' metal beside the row's end,
-    /// as an `m3` column's on SKY130, is held by neither, and one whose
-    /// stack doesn't reach the plates' metal keeps none, as an order of its
-    /// every layer can leave no room for a tall via in a pinned channel.
+    /// every other via on the metal of a wire that takes feet, of each row
+    /// whose feet the wire takes, a via of no foot of that row's, a column's
+    /// where it joins the wire and another row's foot's among them, whose
+    /// stack takes the plates' metal, which nothing else holds the plates'
+    /// space from the row across, the same order on the plates' metal alone:
+    /// the track's order against the row and the column's against the row's
+    /// end are of their pieces without their pads, so such a via's pad on
+    /// the plates' metal beside the row's end, as an `m3` column's on
+    /// SKY130, or under the row, as the other row's foot's that stands
+    /// staggered from this row's on a track that takes both rows' feet, is
+    /// held by neither; and one whose stack doesn't reach the plates' metal
+    /// keeps none, as an order of its every layer can leave no room for a
+    /// tall via in a pinned channel.
+    ///
+    /// Held across is conservative: no order that Stick writes holds a via
+    /// across from a row's bound with its pads, as a column's order against
+    /// a row's end is of its piece alone (`own`, orders.rs) and an authored
+    /// `left_of` names no band, so every via here whose stack reaches the
+    /// plates' metal takes the order, which a producer of such an order
+    /// across would spare ([`Expander::held_across`]).
     pub(super) fn feet_orders(&mut self) {
         let made = std::mem::take(&mut self.feet);
         for foot in &made {
@@ -222,8 +249,8 @@ impl Expander<'_> {
             );
             self.via_beyond(foot, &foot.via, &[], what);
         }
-        // Each wire's other vias, once for each row whose feet it takes.
-        let feet: BTreeSet<&str> = made.iter().map(|f| f.via.as_str()).collect();
+        // Each wire's other vias, once for each row whose feet it takes,
+        // but that row's own feet's, which their orders hold on every layer.
         let mut seen: Vec<(Id, Id)> = Vec::new();
         for foot in &made {
             let Some(wire) = foot.wire else { continue };
@@ -234,13 +261,17 @@ impl Expander<'_> {
             let Some(plate) = self.metal(&foot.layer) else {
                 continue;
             };
+            let own: BTreeSet<&str> = (made.iter())
+                .filter(|f| f.wire == Some(wire) && f.band == foot.band)
+                .map(|f| f.via.as_str())
+                .collect();
             let others: Vec<String> = self
                 .wires_made
                 .get(&wire)
                 .map(|run| {
                     run.metal
                         .iter()
-                        .filter(|n| self.vias.contains(*n) && !feet.contains(n.as_str()))
+                        .filter(|n| self.vias.contains(*n) && !own.contains(n.as_str()))
                         .cloned()
                         .collect()
                 })
@@ -285,8 +316,9 @@ impl Expander<'_> {
 
     /// Whether an order of the graph's holds `via`, or a segment that ends
     /// at it, next to `bound` left to right with their pads, on every layer
-    /// or on `layer`: the via's clearance from the row across, which a
-    /// statement may state.
+    /// or on `layer`: the via's clearance from the row across. No order that
+    /// Stick writes now is one, so this spares nothing yet, conservatively
+    /// ([`Expander::feet_orders`]).
     fn held_across(&self, bound: &str, via: &str, layer: &str) -> bool {
         let held: BTreeSet<&str> = std::iter::once(via)
             .chain(

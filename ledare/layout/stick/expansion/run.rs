@@ -844,7 +844,7 @@ impl<'a> Expander<'a> {
                 // via beyond the row's bound, which an order holds there,
                 // never a via at the foot ([`Expander::foot`]).
                 if let Some(legs) = t.foot {
-                    let via = match self.foot(run, t, &base, legs) {
+                    let via = match self.foot(run, t, &base, legs, group_of(t)) {
                         None => {
                             refused.insert(t.range.start);
                             stop_of[k] = None;
