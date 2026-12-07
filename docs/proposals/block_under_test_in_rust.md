@@ -207,11 +207,17 @@ what the layout's action and a parent's schematic read.
 | Symmetry, the canonical hash, validation | ledare/circuit/symmetry.rs, canonical.rs, validate.rs |
 | What a block takes of the estimates, the stress's cells and coefficients | ledare/pdk/estimates.rs |
 | The PDK's manifest and descriptor | ledare/pdk/manifest.rs |
-| The wiring's capacitance by pair of nets | ledare/signoff/symmetry/parasitics.rs, which reads sign-off's cards and is to be moved where both can read it |
+| The wiring's capacitance by pair of nets | ledare/signoff/symmetry/parasitics.rs, which reads sign-off's cards: the records crate sums it itself until step 4 |
+| The fingers of a cell tree as fingers.py gives them, and its dummies | ledare/signoff/cells/tree_fingers.rs |
+| A cells message read as a tree | ledare/layout/model/cell_tree.rs |
+| Python's numbers' words and integer division | ledare/python_format.rs |
+| The words of an estimate's basis | ledare/pdk/planned_estimates.rs, `basis_words` |
 | Parameters and requirements held to their descriptors | `//ledare/params:params_rust` |
 
-The review of #288 confirmed that each exists and does this. None was written
-against ([Not measured](#not-measured)).
+The review of #288 confirmed that each exists and does this. Step 1's crates
+(#294, #295) read each of them but the wiring's capacitance by pair, which the
+records crate computes again until step 4; what they couldn't reach they copied
+([Steps](#steps), 4).
 
 ### What it writes anew
 
@@ -278,6 +284,16 @@ held alike either: it is decided, not found.
   In Rust, places that can't be found fail the action, as they do today, with
   the words that the places case gives them as its message, and any other
   failure fails it with its own. The determinism case is dropped in step 2.
+- **A circuit nested past 300 levels.** places.py and names.py walked a
+  hierarchy to Python's recursion limit, about 494 levels from the program's
+  callers. The Rust program refuses one deeper than 300 levels, with Python's
+  RecursionError's words, as every Rust walk of a circuit in Ledare does: the
+  net-name walk that it reuses (ledare/circuit/net_names.rs, `LEVELS`), which
+  the extraction tool and sign-off read, and the drawing program
+  (ledare/layout/draw/row_cells.rs, `LEVELS`). Walking deeper in the block under
+  test alone would take a second copy of the net-name walk. No block or fixture
+  here nests near it; a check reaches it only where a test draws and extracts a
+  shallower circuit than its block's schematic, with the same flat netlist.
 - **Finding the places later.** Nothing was deferred in the action
   ([above](#where-the-code-stands)), so nothing changes.
 
@@ -357,36 +373,68 @@ extracted.py and that helper until those scripts move.
    cpython_shaped_helpers.md's list of what waits on the cell model's port loses
    this group.
 
-4. **The copies folded.** So that step 1 reran no existing action, its crates
-   copy code that the crates of other programs keep private, or compute again
-   what such a crate computes, each copy listed in its crate's doc. Each goes
-   into one place that every reader depends on, before this proposal closes, and
-   the merge request that folds it says what it reruns:
+4. **The copies folded.** Step 1's crates were written to rerun no existing
+   action, so where reuse would have meant editing a crate that another program
+   links, they copied its code or computed again what it computes, each copy
+   listed in its crate's doc. Before this proposal closes, each goes into one
+   implementation that the block under test and that code's other readers share,
+   keeping what each reader gives, its refusals, its limits and its orders; the
+   merge request that folds it says what it rebuilds and what reruns. The step
+   needs step 1's program, not steps 2 or 3, and may land before or after
+   either.
 
-   - **upb's map order and wire helpers**, `ledare/spec/dut/upb_maps.rs`, a copy
-     of `ledare/signoff/measure/upb_maps.rs`, whose crate (`prepared_rust`) the
-     block under test can't see: into a crate of their own that sign-off's
-     planners and the block under test both depend on, which rebuilds those
-     planners.
-   - **The net names of a flat netlist**, `ledare/spec/dut/net_names.rs`, a copy
-     of `flat_nets`, `net` and `capacitors` of `ledare/circuit/net_names.rs` and
-     of the pair capacitances of `ledare/signoff/symmetry/parasitics.rs`: the
-     records crate depends on `net_names_rust` as the places crate does, through
-     a visibility entry, which reruns nothing; and the pair capacitances, the
-     places crate's adapter of a typed card to `net_names::Card`
-     (`TypedDeviceCard`) and the records crate's `capacitors` of typed cards go
-     into `net_names`, which rebuilds the extraction tool and sign-off's
-     programs.
-   - **The cell's bounding box**, computed three times:
-     `ledare/spec/dut/cell_box.rs` of a cells `Library`,
-     `ledare/spec/dut/places/bbox.rs` of a `cell_tree::Tree`, and the cell
-     model's own (`ledare/layout/draw/finishing_cells.rs`'s `bounds`, which
-     skips an empty child, and the cell model's Python binding's): the program
-     that step 1 assembles reads one of the first two and deletes the other, and
-     that one then goes into the cell model's crate.
+   Step 1's program, which assembles the two crates, folds what it can without
+   touching another program's crate:
 
-   What the step 1 PR that assembles the program can fold without a rerun, it
-   folds there; this step folds the rest.
+   - **The extraction's points and passive sizes by card**: the places crate's
+     `points_of` and `sizes_of`, and the maps that the records crate's
+     `extracted` builds, each keeping the last entry of a name.
+   - **The cell's bounding box over a cell tree**: `places/bbox.rs`, and the
+     records crate's `cell_box.rs`, which also copies `geometry`'s `Rect` and
+     `Transform` and `cell_tree`'s reading of a library.
+   - **The net-name helpers of the records crate**, `net_names.rs`'s `flat_nets`
+     and `net`, which `net_names_rust` gives once the records crate may see it,
+     through a visibility entry like the places crate's.
+
+   A visibility entry changes no action of another program; the records crate's
+   own build and tests rerun.
+
+   This step folds the rest, into crates that other programs link:
+
+   - **upb's map order and wire helpers**: `ledare/spec/dut/upb_maps.rs`, a copy
+     of the public module `upb_maps` of sign-off's crate `signoff_prepared`
+     (target `prepared_rust`, whose visibility excludes the block under test);
+     the pool gate keeps its own copy of the order and of a writer
+     (ledare/spec/gate/lib.rs, `upb_order`). Into a crate of their own that
+     sign-off's planners and readings, the pool gate and the block under test
+     depend on, which rebuilds sign-off's planners and readings and the gate.
+   - **The wiring's capacitance by pair of nets**: the records crate's sum, and
+     its `capacitors` of typed cards, the typed-card counterpart of
+     `net_names::capacitors`; and sign-off's symmetry check's sum
+     (ledare/signoff/symmetry/parasitics.rs), in the order in which pairs are
+     first met. Into `net_names`, which rebuilds the extraction tool and
+     sign-off's programs.
+   - **A typed card read as `net_names::Card`**: the places crate's
+     `TypedDeviceCard`. Into `net_names` beside the trait, likewise.
+   - **The schematic's devices with their paths and cells**: the places crate's
+     `devices_with_paths` and `device_cell`, a second walk of the schematic
+     whose results `units` zips with `net_names::schematic_devices`'. Into
+     `net_names` as one walk, keeping its 300 levels, likewise.
+   - **The capacitor classes' schematic cells by extracted cell**: the places
+     crate's `extracted_cells`, which sign-off's symmetry check builds as
+     `report::extracted_cells`. Into one function of the PDK's classes that both
+     read, which rebuilds sign-off's symmetry check.
+   - **Whole nanometres in micrometres**: the places crate's `format_um`
+     (places.py's `_um`), which sign-off's symmetry check writes as
+     `allocation.rs`'s `um`. Into one helper beside `python_format`, which
+     rebuilds that check.
+   - **The cell's bounding box over a cell tree**, the one that step 1's program
+     keeps: into `cell_tree_rust`, as one walk that the block under test reads,
+     which rebuilds every reader of `cell_tree_rust`, the drawing among them,
+     though none of their code changes.
+
+   Twins of these that predate this proposal and that no crate of the block
+   under test copied are left for later ([Left for later](#left-for-later)).
 
 ## Acceptance
 
@@ -400,10 +448,15 @@ extracted.py and that helper until those scripts move.
   ([The user's decisions](#the-users-decisions), 4).
 - After step 3, no `py_binary` is a block under test's, and nothing outside
   tests imports `ledare.layout.places` or `ledare.spec.dut.dut`.
-- After step 4, the crates of `ledare/spec/dut` list no copies in their docs,
-  `ledare/spec/dut/upb_maps.rs`, `ledare/spec/dut/net_names.rs` and one of
-  `cell_box.rs` and `places/bbox.rs` are gone, and the block under test, the
-  extraction tool and sign-off's programs each read the one place of each.
+- After step 4, no crate of the block under test lists a copy in its doc;
+  `ledare/spec/dut/upb_maps.rs`, `ledare/spec/dut/net_names.rs`,
+  `ledare/spec/dut/cell_box.rs` and the places crate's `bbox.rs`,
+  `TypedDeviceCard`, `devices_with_paths`, `device_cell`, `extracted_cells` and
+  `format_um` are gone; and the block under test reads, with each of their other
+  readers named in step 4, one upb order and writer, one sum of the wiring's
+  capacitance by pair, one walk of a schematic's devices, one map of the
+  capacitor classes' extracted cells, one writer of nanometres in micrometres,
+  and `cell_tree_rust`'s bounding box.
 
 ## The user's decisions
 
@@ -461,8 +514,23 @@ On 2026-12-07:
   symmetry.py, validate.py, canonical.py, stress.py and extracted.py keep their
   other importers. After this proposal no spec check runs them; they remain for
   the tests and scripts that import them.
+
 - **`<name>_generated_module_test`.** It holds the generator that Python runs to
   the build's circuit. It stays while any Python runs a generator.
+
+- **The twins of step 4's helpers that predate it.** Other programs compute a
+  cell's bounding box over a cell tree too (the golden runner's
+  `block_golden.rs` `cell_box`; the drawing's `finishing_records.rs` `cell_box`,
+  `finishing_cells.rs` `bounds`, which skips an empty child, and
+  `row_cells.rs`'s; sign-off's rings'; the sweep's records' `record.rs`
+  `bounds`), whole nanometres in micrometres (sign-off's tables', matching
+  check's and U-shaped diffusion check's `um`), and the fingers that an estimate
+  of the stress shifts, of the compile program's lowered cards
+  (ledare/toolbox/ngspice/compile/writer/stress.rs, `fingers`), which reads a
+  card's first duplicate parameter where the typed-card count reads the last.
+  Each could read step 4's helper, keeping its own treatment of an empty cell,
+  of depth and of a duplicate; moving the drawing's reruns every layout, and the
+  compile program's every deck's compilation.
 
 ## Not measured
 
@@ -471,9 +539,10 @@ On 2026-12-07:
 - **A variant's two circuits.** Whether the circuit that the Python builds of a
   variant is the build's for every variant here; step 1's comparison is the
   measurement.
-- **The Rust crates' interfaces.** Each counterpart was found by its module's
-  documentation and its callers, and confirmed by the review; none was written
-  against. Step 1 finds what must be moved or made public.
+- **The Rust crates' interfaces.** Found by their modules' documentation and
+  callers, and confirmed by the review of #288; step 1's crates have since been
+  written against them, and copied what their crates' visibility kept from them
+  ([Steps](#steps), 4).
 - **Byte equality.** Argued above from the kinds of floats that the message
   holds, and for the parameters' bytes not argued at all; step 1's test is the
   measurement.
