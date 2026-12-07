@@ -92,18 +92,17 @@ class DeclarationError(RowsError):
     ) -> DeclarationError:
         """The error of native placement's rows, of `declarations` as
         placed, with the rows' own problems that its result names,
-        `problems`, of one frame's rows of transistors and taps, in the
-        rows' crate's words (`rows::messages::rendered`): each problem of
+        `problems`, of one or more frames' rows of transistors and taps, in
+        the rows' crate's words (`rows::messages::rendered`): each problem of
         a row after its source and its declaration, the paths numbered
         among all the frame's rows, a problem of them all named
         `place_rows(...)`, and, after a line "Rows:", each of the rows with
-        its path, passive rows included. Where `problems` name a frame,
-        the ``index``th of `place_frames`' frames, the rows are that
-        frame's, as `place_frames` takes them: every path is within it
+        its path, passive rows included. Where `problems` name one or more
+        frames of `place_frames`, every path is within its frame
         ("frames[1].rows[2]", and "frames[1]" for a problem of them all,
-        which is named `frame('core', ...)`), and the line before the rows
-        is "Rows of frame('core', ...):". Its problems are `problems` with
-        their paths so numbered."""
+        which is named `frame('core', ...)`), and each affected frame's rows
+        follow "Rows of frame('core', ...):". Its problems are `problems`
+        with their paths so numbered."""
         message, numbered = _placement.rendered(
             problems.SerializeToString(), declarations.SerializeToString()
         )

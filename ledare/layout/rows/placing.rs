@@ -430,7 +430,7 @@ fn failed(
     declarations: &Declarations,
 ) -> Failed {
     let unplaced = |words: &str| unplaced_by(form, block, subcell, words);
-    if !problems.problems.is_empty() {
+    if !problems.problems.is_empty() || !problems.frames.is_empty() {
         let rendered = rows::messages::rendered(problems, declarations);
         return unplaced(&format!("{name}: {rendered}"));
     }

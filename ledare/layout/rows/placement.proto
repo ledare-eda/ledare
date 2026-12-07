@@ -264,7 +264,9 @@ message Count {
 
 // Why the rows can't be placed: the rows' own problems of one frame's rows
 // of transistors and taps, as the rows' checks find them, which Python's
-// `DeclarationError` renders with the rows; or a failure of another kind.
+// `DeclarationError` renders with the rows; or, where more than one frame of
+// `place_frames` has problems, each frame's own in `frames`; or a failure of
+// another kind.
 message Problems {
   // Each with its path among the frame's rows of transistors and taps.
   repeated Problem problems = 1;
@@ -273,6 +275,16 @@ message Problems {
   string frame = 2;
   int32 index = 3;
   Failure failure = 4;
+  // Where more than one frame of `place_frames` has problems: each frame's
+  // own, in frame order. Empty for a single frame (whose problems stand in
+  // fields 1..3).
+  repeated FrameProblems frames = 5;
+}
+
+message FrameProblems {
+  repeated Problem problems = 1;
+  string frame = 2;
+  int32 index = 3;
 }
 
 message Problem {
