@@ -2104,32 +2104,20 @@ census covers the configurations that the `block_layout` targets build, each
 block's and fixture's declared variants on each PDK; parameters outside them can
 change fingers, widths or rows, and with them what the rule takes. Rules 2's
 taps and 8 only keep contacts, so they change none of it. The Python tests'
-modules (rows/testing.py's `module`) state no ports but their grounds, so a net
-of two sources or drains is a series node there, as `ports` makes it none.
+modules (rows/testing.py's `module`) state their grounds and the ports that a
+test gives (`ports`), and nothing else, so a net of two sources or drains that
+no test makes a port is a series node there.
 
-The tests: rows/uncontacted_tests.rs holds the rule case by case on each PDK's
-descriptor, its series nodes (a port, a gate, a bulk, a resistor's, a
-capacitor's and a diode's end, an instance's pin, a third source, two fingers, a
-multiplier of two, one MOSFET's own source and drain, a tap row on the net) and
-its joins (each mark, two widths, a dummy group, a chain, a mirrored row's
-images, each side's node gated in turn, and its axis, sky130A's widest, a
-descriptor without the figure), and rule 8 (a matched pair in series, two stacks
-matched member by member and a `.` on one, a member whose region doesn't qualify
-or that no row draws, two groups that share a region, a mirrored row's matched
-halves); rows/uncontacted_test.py places cases of each through the request on
-both PDKs, a region's length and its lack of any metal, each case that keeps its
-contact but rule 8's and a tap row's, those drawn without one, a tap row on the
-net in the pair's frame and in the frame beside it, and rule 8's matched pair
-and matched stacks with a `.` on one, and holds that a `.` draws the row's
-shapes and contacts as a descriptor without the figure does;
-stick/cases/uncontacted_check_test\_<pdk> draws the matched series pair as
-marked, byte for byte, passing its same contact positions, the series pair in an
-outer ring of x as marked, passing DRC and LVS, and the pair beside a frame
-whose outer ring of x a strap joins to x as marked. *Rejected:* reading the
-routing, as #228's growth does (the rows would be placed twice, and a wire added
-to probe a node would move gates); deciding in a diagram's front end (before the
-rows plan fingers, turnings, images and dummies, and a script would need the
-rule again); a row option, or the regions named by row as step 2's tests did (it
+The tests, each of which lists its cases where it begins:
+rows/uncontacted_tests.rs holds the rule case by case on each PDK's descriptor,
+every rule and every third thing on a net among them; rows/uncontacted_test.py
+places a part of them through the request on both PDKs, rules 1 to 8 each by at
+least one case; and stick/cases/uncontacted_check_test\_<pdk> draws the cases of
+the fixtures, with their DRC, LVS and sign-off. *Rejected:* reading the routing,
+as #228's growth does (the rows would be placed twice, and a wire added to probe
+a node would move gates); deciding in a diagram's front end (before the rows
+plan fingers, turnings, images and dummies, and a script would need the rule
+again); a row option, or the regions named by row as step 2's tests did (it
 states what the schematic says, and a default changes layouts that say nothing,
 which the user chose); counting a cut's derived ports (a parent's wire would
 change a subcell that is drawn before its parent, and its refusal says what to
@@ -2154,7 +2142,11 @@ diagram's expansion refuses a contact set of such a net at its place
 contact as the expansion knows it, the wire, the strap, the rail, the column or
 the statement that orders against it, "so the strap finds no contact of it: drop
 the strap, or write "." between MNA and MNB in the row's string to keep its
-contact", and a script's `contacts()` at its call, "drop this join, ..."; a join
+contact", and a script's `contacts()` at its call, "drop this join, ...", and a
+script's lookup of a pin of the placed rows by its name, `<row>.<net>.sd.<k>`,
+which a terminal's `source` or a support's `pin` names, where the row draws the
+net without a contact and so places no such pin (rows/uncontacted.rs's
+`missed_pin`; procedural/routing.rs's `pin_of`, holds.rs's `support`); a join
 that names the net on another row names the region where it is; a mirrored row's
 region names its image's place too (rows/uncontacted.rs's `refusal`). A parent's
 wire on a subcell's inner node fails one of two ways: where the subcell doesn't
@@ -2171,12 +2163,19 @@ steps, so a parent's thing named in it would draw the subcell again on a
 parent's edit, and the subcell's chain fails before any step of the parent's
 after its front end, which no step reports, so nothing on the parent's side can
 add it either (routing.md, "A part names nothing of the drawings outside its
-cut, ..."). Metal on such a node that no ask for a contact reaches, a pin of the
-net that joins nothing, as a subcell's that stands alone and that its parent
-joins across the cut, leaves the net in pieces, which the drawing's `finish`
-finds: its open of the net names the region, its two transistors and its row,
+cut, ..."). Metal on such a node that no ask for a contact reaches leaves the
+net in pieces; the earlier checks let one such path through, a subcell's pin of
+the net that stands alone, which the subcell exports as its part's port and its
+parent joins across the cut, as a pin of the block's own needs a port, which the
+rule never takes, and floating metal, or a wire whose piece meets no terminal
+and no export, are refused before. The subcell's `finish` finds the net in
+pieces: its open of the net, matched by the net that connectivity carries with
+it (connectivity.rs's `Problem.net`, never read back out of the words, which a
+net's own name may hold), names the region, its two transistors and its row,
 that no metal of the net can reach the region, as it has no contact, and the two
-ways out, a `.` between the two or the metal removed (finishing_checks.rs's
+ways out: a `.` between the two with the metal joined to the contact that it
+keeps, as a join of `contacts` on the row and the net does, as the `.` alone
+leaves the pin joined to nothing; or the metal removed (finishing_checks.rs's
 `connectivity`, rows/uncontacted.rs's `open`, of the placed rows that the
 drawing holds); every other open keeps its words. The refusals above stay the
 first, at the joins that ask; the open catches what no join asks for, whichever
@@ -2198,18 +2197,23 @@ gf180mcuD, one via and the other's turn and piece, where step 1 found them
 refused, and a parent's wire across a cut, both ways, and the review's parent of
 a column and the wire that joins the cut, the refusal naming neither; the
 review's subcell whose pin of x stands alone, its open at `finish` naming the
-region, the same marked keeping the generic words, and its control, the
-subcell's own wire joining the pin to x's kept contact, drawn;
-stick/expansion/stick_declarations_test.rs a parent's rename and added line,
-which leave every subcell's outputs byte for byte;
+region, of the node named x, x_b and x.b, the same marked keeping the generic
+words, and its control, the subcell's own wire joining the pin to x's kept
+contact, drawn; finish/connectivity_tests.rs an open of a net named "d is in
+other", whose net is carried whole, and draw/drawers_test.py the review's script
+of rings of that net beside the pair, whose open blames no other net's region,
+on sky130A; stick/expansion/stick_declarations_test.rs a parent's rename and
+added line, which leave every subcell's outputs byte for byte;
 stick/expansion/reach_tests.rs the words of a pair that the reach's rule doesn't
 take, and draw/lowering_cases/reaching_tests.rs those of one whose reach a half
-turn undoes; draw/drawers_test.py a script's `contacts()`;
-rows/uncontacted_tests.rs the words. *Rejected:* drawing the contact where a
-wire names the node (the rows would read the routing, "A row draws a shared
-region without a contact ...", above); refusing in a diagram's front end (before
-the rows decide, and a script would need its own); leaving it to `finish` (an
-open far from the wire, with no word of the region or the mark).
+turn undoes; draw/drawers_test.py a script's `contacts()`, and a terminal's
+`source` and a support's `pin` by a bare region's placed name, each refused and
+drawn with `.`, on both PDKs; rows/uncontacted_tests.rs the words. *Rejected:*
+drawing the contact where a wire names the node (the rows would read the
+routing, "A row draws a shared region without a contact ...", above); refusing
+in a diagram's front end (before the rows decide, and a script would need its
+own); leaving it to `finish` (an open far from the wire, with no word of the
+region or the mark).
 
 ## Tests
 

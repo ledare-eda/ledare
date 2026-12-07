@@ -10,10 +10,13 @@ contacted region, with no contact, strap or terminal on it; each case that
 keeps its contact, a port, a third terminal (a gate, a bulk, a resistor's
 end, an instance's pin), a device of two fingers and one of a multiplier of
 two, `/`, `~` at two widths, `.`, a mirrored row's axis, a region whose
-image doesn't qualify and an image whose region doesn't (rule 6) and one
-wider than sky130A's widest without a contact (rule 7); and those drawn without one, `~` at one width, a row's end
-dummies beside the region, a chain of three, and two stacks side by side
-written per finger. A `.` draws the row's shapes and contacts as a
+image doesn't qualify and an image whose region doesn't (rule 6), one
+wider than sky130A's widest without a contact (rule 7), a PMOS pair's node
+that an outer ring's tap rows take, in the pair's frame and in the frame
+beside it (rule 2), and a matched pair in series (rule 8); and those drawn
+without one, `~` at one width, a row's end dummies beside the region, a
+chain of three, two stacks side by side written per finger, and two stacks
+matched member by member, whose `.` on one keeps both contacts (rule 8). A `.` draws the row's shapes and contacts as a
 descriptor without the figure draws them, every region contacted, as the
 rows drew before the rule; the plan records the mark."""
 

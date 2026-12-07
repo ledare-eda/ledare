@@ -2862,8 +2862,11 @@ a `LayoutError` with its traceback.
   rows draw without a contact (see [Rows](#rows)), which has no contact:
   `` `nmos`'s contacts of "x" are none: x is drawn without a contact, between MNA and MNB in the row `nmos`, as nothing but those two transistors joins it, so the wire finds no contact of it: drop the wire, or write "." between MNA and MNB in the row's string to keep its contact ``,
   naming what asks for the contact, the wire, the strap, the rail, the column or
-  the statement, and of a mirrored row's region naming its image too. A
-  subcell's own wire on such a node, which metal outside the subcell's cut
+  the statement, and of a mirrored row's region naming its image too. A script's
+  terminal or support that names the region's contact by its placed name,
+  `<row>.<net>.sd.<k>`, which the rows place no pin of, is refused so too
+  (`` `source` is "m1.d.sd.2", which is no pin of the placed rows: d is drawn without a contact, ... ``).
+  A subcell's own wire on such a node, which metal outside the subcell's cut
   reaching it makes the subcell export, is refused so in the subcell's steps,
   which say that the join of that metal at the cut finds no contact either
   (`` ...; and x is a port of the subcell `stack`, as metal of it outside the subcell's cut makes it, ... ``),
@@ -2871,10 +2874,11 @@ a `LayoutError` with its traceback.
   nets cross the cut as they were, a rename or a line moved, leaves the
   subcell's drawing as it was; metal of the parent's on another net that reaches
   the cut changes the subcell's ports, which every step of the subcell's reads.
-  Metal on such a node that no join asks for a contact of, as a pin of the net
-  that joins nothing, is an open at `finish`, which names the region, its two
-  transistors and its row:
-  `` x is in 2 unconnected pieces, e.g. at ...: x is drawn without a contact, between MNA and MNB in the row `nmos`, as nothing but those two transistors joins it, so no metal of x can reach it: write "." between MNA and MNB in the row's string to keep its contact, or remove the metal of x ``.
+  A subcell's pin of such a node that stands alone, which the subcell exports
+  and its parent joins across the cut, and which nothing in the subcell joins to
+  a contact, is an open at the subcell's `finish`, which names the region, its
+  two transistors and its row:
+  `` x is in 2 unconnected pieces, e.g. at ...: x is drawn without a contact, between MNA and MNB in the row `nmos`, as nothing but those two transistors joins it, so no metal of x can reach it: write "." between MNA and MNB in the row's string to keep its contact, and join the metal of x to that contact, as a join of `contacts` on the row and x does; or remove the metal of x ``.
   Where the subcell doesn't export the net, the parent's join is refused as any
   join on a net that a subcell doesn't pin. Where such a region stands a row's
   gates off another row's, two straps of a gate on one wire, too near for a via

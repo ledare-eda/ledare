@@ -445,14 +445,23 @@ two ways:
   "A part names nothing of the drawings outside its cut, ...").
 
 A third way reaches the node with no join that asks for its contact: metal of
-the net that joins nothing, as a subcell's pin of it that stands alone and that
-its parent joins across the cut, or a pin of the block's own. Nothing refuses it
-before `finish`, which finds the net in pieces. Rather than find each such path,
+the net that joins nothing in the drawing. The paths that reach `finish` so are
+those that the earlier checks let through: a subcell's pin of the net that
+stands alone, which the subcell exports as its part's port and its parent joins
+across the cut, so that nothing in the subcell's own drawing joins it. A pin of
+the block's own on such a net is no such path: an export needs a port of the
+module, and the rule takes no port's net (rule 1); nor is metal that no join
+lists and no export names, which the front end refuses as floating, or a wire
+whose piece meets no terminal and no export, which the lowering refuses. The
+subcell's `finish` finds the net in pieces. Rather than find each such path,
 `finish` catches them all: where its open names a net that the drawing's rows
-draw without a contact, it names the region, its two transistors and its row,
-says that no metal of the net can reach the region, as it has no contact, and
-gives the two ways out, `.` between the two or the metal removed; every other
-open keeps its words. The refusals at the joins stay the first.
+draw without a contact, by the net that connectivity carries with the open, it
+names the region, its two transistors and its row, says that no metal of the net
+can reach the region, as it has no contact, and gives the two ways out: `.`
+between the two, which keeps the contact, with the metal joined to that contact,
+as a join of `contacts` on the row and the net does, as the `.` alone leaves the
+pin joined to nothing; or the metal removed. Every other open keeps its words.
+The refusals at the joins stay the first.
 
 This breaks every diagram that gives such a node a stub today. The stubs are
 what the proposal removes, and the refusal names each one.
@@ -470,9 +479,13 @@ one region, and rule 3 holds for each.
 
 ```python
 for k in range(2):
-    nmos("MNA%d" % k, "core", d = "x%d" % k, g = "a", s = "vss", b = "vss", size = p().n)
-    nmos("MNB%d" % k, "core", d = "y", g = "b", s = "x%d" % k, b = "vss", size = p().n)
+    x = "x" + "ab"[k]
+    nmos("MNA%d" % k, "core", d = x, g = "a", s = "vss", b = "vss", size = p().n)
+    nmos("MNB%d" % k, "core", d = "y", g = "b", s = x, b = "vss", size = p().n)
 ```
+
+Each stack's node is `xa` or `xb`, as a net named `x` and digits alone is
+refused, the name that Magic gives an extracted device.
 
 The schematic, the simulation before layout, LVS and the layout then agree on
 one circuit. The two circuits are alike only while the stacks are: with mismatch
