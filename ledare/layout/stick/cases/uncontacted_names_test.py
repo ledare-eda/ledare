@@ -327,7 +327,8 @@ class UncontactedNamesTest(unittest.TestCase):
 
     def test_the_middle_of_a_chain_has_both_its_nodes_named(self) -> None:
         # MNB, between MNA and MNC, has its source on x and its drain on z,
-        # neither a port: no connectivity names them, their labels do.
+        # neither a port, so only their labels name them; the gates beside
+        # each, a and b for x and b and c for z, would tell them apart.
         (case,) = [c for c in fixture_goldens.UNCONTACTED if c.case.name == "chain"]
         fixture = case.case
         library = case.drawn(PDK).cell.library(PDK)

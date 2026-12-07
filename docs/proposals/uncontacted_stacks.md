@@ -445,9 +445,11 @@ named the PMOS pair's node. Whatever names the node must also, as step 3's tests
 hold:
 
 - name it by where it is, not by what it connects: two identical stacks side by
-  side have the same named outer nets and gates, and the middle transistor of a
-  chain of three has no named source or drain, so connectivity alone can't tell
-  their inner nodes apart; the renaming by location from the labelled copy does;
+  side have the same named outer nets and gates, so connectivity alone can't
+  tell their inner nodes apart; the renaming by location from the labelled copy
+  does. The middle transistor of a chain of three has no port on its source or
+  drain, so only labels name them, though its neighbours' gates tell its two
+  inner nodes apart;
 - rename the extracted netlist that simulation reads, not only satisfy the
   check, so that a bench's probe of the node resolves after layout;
 - still refuse a node that the layout breaks, a region cut in two: one piece
@@ -719,10 +721,9 @@ On 2026-12-06:
   two stacks where the schematic has one node. netgen has no reduction for it,
   and the simulation before layout would be of another circuit than the one
   drawn.
-- **Naming the node by its two terminals.** Two identical stacks side by side,
-  or the middle of a chain of three, have no connectivity that tells their inner
-  nodes apart; and step 1 found a label on the diffusion's drawing layer read on
-  both PDKs.
+- **Naming the node by its two terminals.** Two identical stacks side by side
+  have no connectivity that tells their inner nodes apart; and step 1 found a
+  label on the diffusion's drawing layer read on both PDKs.
 - **A label on the diffusion's label datatype.** gf180mcuD's isn't read by
   Magic's cifin, and sky130A's left the NMOS pair's node unnamed in step 1.
 - **Poly's least space on gf180mcuD.** 20 nm more of length a node, against a

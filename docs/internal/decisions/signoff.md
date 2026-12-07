@@ -3432,31 +3432,32 @@ the cells of every layout target that builds showed, and every block's GDS is
 the same, byte for byte (2026-12-07). The extraction then names the node as it
 names every net, by where Magic puts it, from the copy with every label (above),
 not by what it connects: two identical stacks side by side, of the same outer
-nets and gates, and the middle transistor of a chain of three, whose source and
-drain are no ports, have nodes that no connectivity tells apart, and each gets
+nets and gates, have inner nodes that no connectivity tells apart, and each gets
 its own name, which the netlist that simulation reads has, so that a bench's
-probe of it resolves (`DUT.x`). A block placed in a parent has the node named
-with its instance in the parent's flat extraction (`XX1.x`, below), as the flat
-copy carries the child's labels whatever their layer (flat.rs's `inside`). A
-region that a layout cuts in two has the label on one piece, and the other keeps
-Magic's name, on which the names check finds a transistor's source or drain
-("... a net without a label, or one that is two pieces in the layout"), a naming
-problem that post-layout verification refuses; LVS finds the break too. The
-renaming doesn't refuse it: the unlabelled piece keeps its name in both copies,
-so no two nets take one name.
+probe of it resolves (`DUT.x`). The middle transistor of a chain of three has no
+port on its source or drain, so only their labels name them, though the gates
+beside each, a and b, and b and c, would tell them apart. A block placed in a
+parent has the node named with its instance in the parent's flat extraction
+(`XX1.x`, below), as the flat copy carries the child's labels whatever their
+layer (flat.rs's `inside`). A region that a layout cuts in two has the label on
+one piece, and the other keeps Magic's name, on which the names check finds a
+transistor's source or drain ("... a net without a label, or one that is two
+pieces in the layout"), a naming problem that post-layout verification refuses;
+LVS finds the break too. The renaming doesn't refuse it: the unlabelled piece
+keeps its name in both copies, so no two nets take one name.
 `//ledare/layout/stick/cases:uncontacted_names_test_<pdk>` holds each of these
 on step 2's cases, a PMOS pair and two stacks side by side, and a region tiled
 with a square of one grid step at its corner. *Rejected:* the label datatypes
 (gf180mcuD's COMP_Label 22/10, which Magic's cifin doesn't read, and sky130A's
 65/6, with which Magic left the NMOS pair's terminals on a node named after a
-corner); naming the node by its two terminals (no connectivity tells the stacks
-or the chain's middle apart); a label on each piece of a net's diffusion (Magic
-joins pieces of one name, which would hide a break from LVS, above); labelling a
-net's diffusion where it has metal too (a label more in every block's GDS, which
-names nothing that the metal's doesn't); the lowest-left rectangle's centre
-whatever its room, as on metal (the tiled region above lost its name on
-sky130A); a point found inside the union of a net's diffusion where no one
-rectangle has room (a search of its own for a tiling that no row draws).
+corner); naming the node by its two terminals (no connectivity tells two
+identical stacks' inner nodes apart); a label on each piece of a net's diffusion
+(Magic joins pieces of one name, which would hide a break from LVS, above);
+labelling a net's diffusion where it has metal too (a label more in every
+block's GDS, which names nothing that the metal's doesn't); the lowest-left
+rectangle's centre whatever its room, as on metal (the tiled region above lost
+its name on sky130A); a point found inside the union of a net's diffusion where
+no one rectangle has room (a search of its own for a tiling that no row draws).
 
 **Nets inside blocks are named as ngspice names them in the schematic.** In a
 flat extraction, net `mid` of instance X1 is `XX1.mid`: the netlister writes X1
