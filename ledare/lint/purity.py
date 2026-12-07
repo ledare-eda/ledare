@@ -469,6 +469,15 @@ def check_source(
                 f"{where}: block code may not use {node.id} ({FORBIDDEN_NAMES[node.id]})"
             )
         elif (
+            isinstance(node, ast.AugAssign)
+            and isinstance(node.target, ast.Name)
+            and node.target.id in FORBIDDEN_NAMES
+        ):
+            problems.append(
+                f"{where}: block code may not use {node.target.id} "
+                f"({FORBIDDEN_NAMES[node.target.id]})"
+            )
+        elif (
             isinstance(node, ast.Attribute)
             and isinstance(node.value, ast.Name)
             and node.attr

@@ -147,6 +147,14 @@ class PurityTest(unittest.TestCase):
             check_source("reader = input\n", "b.py"),
             ["b.py:1: block code may not use input (reading input)"],
         )
+        self.assertEqual(
+            check_source("class C:\n    open += trap\n", "b.py"),
+            ["b.py:2: block code may not use open (file I/O)"],
+        )
+        self.assertEqual(
+            check_source("class C:\n    open += trap\n", "b.py", measurement=True),
+            ["b.py:2: block code may not use open (file I/O)"],
+        )
 
     def test_from_parent_package(self) -> None:
         problems = check_source("from ledare.sim import kernel\n", "b.py")
