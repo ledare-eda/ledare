@@ -9290,8 +9290,10 @@ contacts exactly, and its diffusion with a net that no contact reaches, where it
 stands in the top (signoff/cells/sources.rs, `uncontacted_regions`), each shape
 of the region's net within that area, however the cell tiles it, as the hold
 reads the diffusion's area and not its rectangles, but only of the cell, a
-placed block's or the top's, and of the subcell's scope whose row records it:
-another cell's shape over it, as the top's over a placed block's region, of a
+placed block's or the top's, of the one placement of it, by its instances' path
+as the flat shapes give it, and of the subcell's scope, whose row records it:
+another cell's shape over it, as the top's over a placed block's region, or
+another placement's of the same cell, as one placement's over another's, of a
 net of the same name, which is another net, is read as any other. A row so drawn
 again that isn't the cell's is the check's error, naming the row, and a region
 drawn without a contact that no record lists is read as any other, a finding
@@ -9309,7 +9311,10 @@ the region's rectangles exactly (the hold passes a region that the cell tiles
 otherwise, two abutting rectangles of its net, which the skip then left in, a
 finding of 0.360 of 0.305 µm in the review's probe); matching a flattened
 rectangle and a net's name alone (a placed block's recorded region `X1/x` left
-out the top's own shape of `x` over it, in the second review's probe).
+out the top's own shape of `x` over it, in the second review's probe); matching
+the cell, its scope, the net and the area alone (two placements of one cell
+share them, and X1's recorded region left out X2's unrecorded shape of `x` over
+it, in the third review's probe).
 
 **The redundant cuts hold every connection to two cuts: a connection by one cut
 breaks the rule whether or not a second would fit, and on a net that the block

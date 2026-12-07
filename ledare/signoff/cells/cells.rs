@@ -947,8 +947,8 @@ impl Cells {
     /// Ledare's estimate, whose subject is how a contacted region is fed
     /// along its width, the regions that the rows record as drawn without
     /// a contact are left out before the shapes are read by net, each
-    /// shape of a region's net within its area among its own cell's shapes
-    /// of its scope, however the cell tiles it (`uncontacted_regions`), as no
+    /// shape of a region's net within its area among its own placement's
+    /// shapes of its scope, however the cell tiles it (`uncontacted_regions`), as no
     /// contact feeds them: a region drawn without a contact that no record
     /// lists, another cell's shape over a recorded region among them, is read
     /// as any other.
@@ -984,15 +984,17 @@ impl Cells {
         let mut found = Vec::new();
         let diff = reading.on("diff");
         let net_of = |k: usize| reading.shape(k).message(&self.tree).net.is_empty();
-        // A shape of a recorded region's own cell and scope, of its net,
-        // within its area, however the cell tiles the region, is of the
-        // region; a shape of another cell or scope never is, whatever its
-        // net's name.
+        // A shape of a recorded region's own placement of its cell and its
+        // scope, of its net, within its area, however the cell tiles the
+        // region, is of the region; a shape of another cell, of another
+        // placement of the same cell or of another scope never is, whatever
+        // its net's name.
         let recorded_region = |k: usize| {
             let shape = reading.shape(k);
             let message = shape.message(&self.tree);
             skipped.iter().any(|r| {
                 r.cell == shape.cell
+                    && *r.path == *shape.path
                     && r.scope == message.scope
                     && r.net == message.net
                     && r.area.contains(&shape.rect)

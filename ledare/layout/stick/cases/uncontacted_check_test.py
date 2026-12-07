@@ -365,6 +365,43 @@ class UncontactedCheckTest(unittest.TestCase):
                 # sky130A's published figure reads every region as before.
                 self.assertTrue(all(ratio <= 1 for ratio in coverage.values()))
 
+    def test_a_recorded_region_leaves_out_only_its_own_placements_shapes(
+        self,
+    ) -> None:
+        # The series case placed twice in a parent, X1 where it stands and X2
+        # 10 um to its left, its cell drawing a second shape of x 10 um to
+        # the right of its recorded region, unrecorded: X2's lands on X1's
+        # region. On gf180mcuD each placement's second shape is a finding of
+        # its own, X2's too, which X1's region, of the same cell, scope, net
+        # and area in the top, leaves in as another placement's.
+        (case, *_) = fixture_goldens.UNCONTACTED
+        drawn = case.drawn(PDK)
+        top = drawn.cell.library(PDK)
+        library, package, own = _placed(top, case.case.block(PDK).package)
+        offset = 10_000
+        (parent,) = [c for c in library.cells if c.name == library.top]
+        (child,) = [c for c in library.cells if c.name == top.top]
+        del parent.geometry.shapes[:]
+        parent.geometry.placements.add(name="X2", cell=top.top, x=-offset)
+        (module,) = [m for m in package.modules if m.name == package.top]
+        second = module.netlist.instances.add()
+        second.CopyFrom(module.netlist.instances[0])
+        second.name = "X2"
+        extra = child.geometry.shapes.add()
+        extra.CopyFrom(own)
+        extra.rect.x0 += offset
+        extra.rect.x1 += offset
+        report = _report(case.case, library, package)
+        self.assertEqual(list(report.errors), [])
+        coverage = {
+            f.item: f.ratio for f in report.findings if f.hazard == "contact_coverage"
+        }
+        if PDK == "gf180mcuD":
+            self.assertGreater(coverage["X1/x: diff"], 1)
+            self.assertGreater(coverage["X2/x: diff"], 1)
+        else:
+            self.assertTrue(all(ratio <= 1 for ratio in coverage.values()))
+
     def test_without_the_record_the_checks_read_the_regions_as_drawn(self) -> None:
         (case, *_) = fixture_goldens.UNCONTACTED
         drawn = case.drawn(PDK)
