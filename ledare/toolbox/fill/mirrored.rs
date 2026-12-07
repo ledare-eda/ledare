@@ -1080,10 +1080,27 @@ fn strip_refused(
     ))
 }
 
+/// Whether a group of a boundary's region whose box is `group` can reach
+/// the fill of a strip's run within `reach`: the group, or its image by one
+/// of `flips` about the strip's lines, `twice`, meets it, edges included. A
+/// group that neither does stands farther from every square of the run, and
+/// so do its images, than any distance that a generator keeps
+/// (`crate::MARGIN_NM`, by which `reach` is grown): the run is given none of
+/// its shapes, images or rings (`strip_part`), so how the fill would image it
+/// can't matter there.
+fn reaches(group: Rect, reach: BoxNm, twice: Twice, flips: &[(bool, bool)]) -> bool {
+    let near = |r: Rect| r.x0 <= reach.2 && reach.0 <= r.x1 && r.y0 <= reach.3 && reach.1 <= r.y1;
+    near(group) || (flips.iter()).any(|&(x, y)| near(twice.rect(group, x, y)))
+}
+
 /// The refusal of a boundary that a fill rule measures, of the cell's whole
 /// region before anything is cut to a strip, across a line that `banded`'s
 /// strip is mirrored about, where the fill can't be sure of it
-/// (`unsure_about`, by exact tests).
+/// (`unsure_about`, by exact tests): of a group that can reach the strip's
+/// fill (`reaches`), within the strip grown by `MARGIN_NM`, its parts'
+/// shares' reach; a well far from the strip, across the line's extension,
+/// is no refusal of it. The groups are of the whole region, so that a seam
+/// cuts none.
 fn unsure_in(
     spec: &Fill,
     cell: &str,
@@ -1098,6 +1115,16 @@ fn unsure_in(
     if right.is_none() && above.is_none() {
         return Ok(());
     }
+    let flips: Vec<(bool, bool)> = [(true, false), (false, true), (true, true)]
+        .into_iter()
+        .filter(|&(x, y)| (!x || right.is_some()) && (!y || above.is_some()))
+        .collect();
+    let (_, by0, _, by1) = banded.box_nm;
+    let reach = grown(
+        (banded.strip.x0, by0, banded.strip.x1, by1),
+        crate::MARGIN_NM,
+    );
+    let relevant = |group: Rect| reaches(group, reach, twice, &flips);
     for layer in &spec.layers {
         for boundary in &layer.boundaries {
             let key = (
@@ -1112,7 +1139,9 @@ fn unsure_in(
                 continue;
             }
             let region = Region::of(rectangles_of(&drawn, cell, key)?);
-            if let Some((points, doubt, line)) = unsure_about(&drawn, &region, right, above) {
+            if let Some((points, doubt, line)) =
+                unsure_about(&drawn, &region, right, above, Some(&relevant))
+            {
                 return Err(RunError::Refused(strip_refused(
                     cell,
                     banded.strip,
@@ -1122,6 +1151,39 @@ fn unsure_in(
                     line,
                 )));
             }
+        }
+    }
+    Ok(())
+}
+
+/// Refused where the strips of `cell`, whose drawn box is `box_nm`, don't
+/// start at the box's left edge and end at its right, and where one's axis
+/// height isn't inside the box's height: what of a strip the box alone tells,
+/// as `plans` refuses the rest (fill.rs's `strips_of`). A cell's strips are
+/// checked so whether or not its fill is mirrored (`Run::filled`).
+pub(crate) fn spanning(cell: &str, strips: &[Strip], box_nm: BoxNm) -> Result<(), FillError> {
+    let (bx0, by0, bx1, by1) = box_nm;
+    let (Some(first), Some(last)) = (strips.first(), strips.last()) else {
+        return Ok(());
+    };
+    if first.x0 != bx0 || last.x1 != bx1 {
+        return Err(failed(format!(
+            "{cell}'s strips span from {} to {} nm, where its drawn box spans from {bx0} to \
+             {bx1} nm: the first strip starts at the box's left edge and the last ends at its \
+             right edge",
+            first.x0, last.x1
+        )));
+    }
+    for strip in strips {
+        if let Some(twice) = strip.twice_axis_y
+            && (twice <= 2 * by0 || 2 * by1 <= twice)
+        {
+            return Err(failed(format!(
+                "{cell}'s strip of the frame {} is mirrored top to bottom about y = {} nm, which \
+                 isn't inside its drawn box's height, from {by0} to {by1} nm",
+                strip.frame,
+                halved(twice)
+            )));
         }
     }
     Ok(())
@@ -1137,52 +1199,27 @@ fn unsure_in(
 /// placed so far and their images beside it, then mirrored. A last run fills
 /// what no strip mirrors, the mirrored parts blocked, beside every mirrored
 /// square. Every square stands inside its strip, half the generator's space
-/// from a seam with another strip (`gap`), as from an axis; at the box's edge,
-/// its ring, as a layout of one frame's. The boundaries that the images hide
-/// are found from the cell's whole regions, before anything is cut to a
-/// strip, and blocked per part about its strip's lines; and a boundary across
-/// a strip's line that the fill can't be sure of is refused (`unsure_in`).
+/// from a seam with another strip (`gap`), as from an axis, the last run
+/// blocked at least a grid step on each side of a seam; at the box's edge, its ring,
+/// as a layout of one frame's. The boundaries that the images hide are found
+/// from the cell's whole regions, before anything is cut to a strip, and
+/// blocked per part about its strip's lines; and a boundary across a strip's
+/// line that the fill can't be sure of is refused where it, or its image, can
+/// reach the strip's fill (`unsure_in`, `reaches`).
 /// The images are chosen by exact tests of the integers (`Twice::past`), as
 /// no Python fill chose them before. Refused where the strips don't start at
 /// the box's left edge and end at its right, and where a strip's axis height
-/// isn't inside the box's height; the rest of what a strip may be, `plans`
-/// refuses (fill.rs's `strips_of`).
+/// isn't inside the box's height (`spanning`); the rest of what a strip may
+/// be, `plans` refuses (fill.rs's `strips_of`).
 fn strips_filled(
     run: &Run<'_>,
     library: &Library,
     workdir: &Path,
 ) -> Result<BTreeSet<Key>, RunError> {
-    let (bx0, by0, bx1, by1) = run.box_nm;
+    let (_, by0, _, by1) = run.box_nm;
     let cell = run.cell;
     let strips = &run.plan.strips;
-    let (Some(first), Some(last)) = (strips.first(), strips.last()) else {
-        return Err(failed(format!(
-            "{cell}'s fill is mirrored strip by strip, of no strip"
-        ))
-        .into());
-    };
-    if first.x0 != bx0 || last.x1 != bx1 {
-        return Err(failed(format!(
-            "{cell}'s strips span from {} to {} nm, where its drawn box spans from {bx0} to \
-             {bx1} nm: the first strip starts at the box's left edge and the last ends at its \
-             right edge",
-            first.x0, last.x1
-        ))
-        .into());
-    }
-    for strip in strips {
-        if let Some(twice) = strip.twice_axis_y
-            && (twice <= 2 * by0 || 2 * by1 <= twice)
-        {
-            return Err(failed(format!(
-                "{cell}'s strip of the frame {} is mirrored top to bottom about y = {} nm, which \
-                 isn't inside its drawn box's height, from {by0} to {by1} nm",
-                strip.frame,
-                halved(twice)
-            ))
-            .into());
-        }
-    }
+    spanning(cell, strips, run.box_nm)?;
     // Each fill layer's figures refused before any region is made of them,
     // as the generator's own run refuses them.
     for f in &run.spec.layers {
@@ -1201,8 +1238,8 @@ fn strips_filled(
     for (k, banded) in bandeds.iter().enumerate() {
         for (way, part) in banded.parts() {
             mirrored.push(part);
-            // A part where no layer has room, as of a strip narrower than a
-            // square, runs no generator.
+            // A part whose region is empty on every fill layer runs no
+            // generator; one narrower than a square runs it, and gets none.
             let mut room = false;
             for f in &run.spec.layers {
                 let (x0, y0, x1, y1) = banded.region(way, part, f)?;
@@ -1219,11 +1256,18 @@ fn strips_filled(
     // What no strip mirrors: the box less its ring, less each mirrored part
     // and half the generator's space on each side of each seam, beside every
     // mirrored square, the placers' metal in view unimaged, in the frame of
-    // the box.
+    // the box. A seam is blocked at least the PDK's grid on each side (1 nm
+    // of a descriptor that states no grid): a layer that keeps no space of
+    // the descriptor's, as sky130A's, whose style keeps its pass's space from
+    // every block, would leave a seam no block, and Magic, which reads the
+    // runner on its 5 nm grid, snaps a block narrower than a grid step away;
+    // so a square stood across a seam. No square overlaps a block, and every
+    // square across the seam would overlap this one.
     let seams: Vec<i64> = strips.windows(2).map(|pair| pair[0].x1).collect();
     let allowed = |f: &FillLayer| run.within(f, run.box_nm);
+    let least = run.pdk.grid_nm.max(1);
     let excluded = |f: &FillLayer| -> Result<Vec<BoxNm>, FillError> {
-        let gap = gap(f)?;
+        let gap = gap(f)?.max(least);
         let mut boxes = mirrored.clone();
         boxes.extend(
             (seams.iter()).map(|&x| (x.saturating_sub(gap), by0, x.saturating_add(gap), by1)),
@@ -1257,9 +1301,12 @@ fn strips_filled(
 /// boundaries' rings that they hide (`hidden_rings_across`), and the squares
 /// `placed` so far with their images that do, each that meets the part's
 /// share grown by `MARGIN_NM`, as what stands farther stands farther from
-/// every square than any distance that a generator keeps; the placers' metal
-/// in view, imaged as a layout of one frame's is (`view_of`); in the frame of
-/// the box and its images (`framed`).
+/// every square than any distance that a generator keeps (the bound that
+/// `MARGIN_NM` states, on which the pruning runs' frames rest too); the
+/// rings refused of the groups alone that reach so (`reaches`), and blocked
+/// within that reach; the placers' metal in view, imaged as a layout of one
+/// frame's is (`view_of`); in the frame of the box and its images
+/// (`framed`).
 #[allow(clippy::too_many_arguments)]
 fn strip_part(
     run: &Run<'_>,
@@ -1286,11 +1333,13 @@ fn strip_part(
     let right = |x1: i64| 2 * x1 > twice.x;
     let above = |y1: i64| 2 * y1 > twice.y;
     let flip = |r: Rect, x: bool, y: bool| twice.rect(r, x, y);
+    let relevant = |group: Rect| reaches(group, reach, twice, flips);
     let across = Across {
         flips,
         flip: &flip,
         right: way.across().then_some(&right as &dyn Fn(i64) -> bool),
         above: way.up().then_some(&above as &dyn Fn(i64) -> bool),
+        relevant: Some(&relevant),
     };
     let refused = |key: (u16, u16), points: &[(i64, i64)], doubt: Doubt, line: Line| {
         strip_refused(run.cell, banded.strip, key, points, doubt, line)
@@ -1365,6 +1414,7 @@ fn hidden_rings_checked(
         flip: &|r: Rect, x: bool, y: bool| r.flipped(middle, x, y),
         right: Some(&right as &dyn Fn(i64) -> bool),
         above: across_middle.then_some(&above as &dyn Fn(i64) -> bool),
+        relevant: None,
     };
     let refused = |(l, d): (u16, u16), points: &[(i64, i64)], doubt: Doubt, line: Line| {
         let (why, across, on_middle) = worded(doubt, line);
@@ -1391,12 +1441,16 @@ fn hidden_rings_checked(
 /// besides itself, each a flip left to right and one top to bottom; how a
 /// rectangle is flipped so (`flip`); and which parts reach past each line
 /// that the part is mirrored across, of a part's largest x (`right`) and of
-/// its largest y (`above`), none of a line that it isn't mirrored across.
+/// its largest y (`above`), none of a line that it isn't mirrored across; and
+/// of a strip's part, which groups of a boundary's whole region can reach its
+/// fill, by their boxes (`relevant`), none of a layout of one frame's, all of
+/// whose groups can.
 struct Across<'a> {
     flips: &'a [(bool, bool)],
     flip: &'a dyn Fn(Rect, bool, bool) -> Rect,
     right: Option<&'a dyn Fn(i64) -> bool>,
     above: Option<&'a dyn Fn(i64) -> bool>,
+    relevant: Option<&'a dyn Fn(Rect) -> bool>,
 }
 
 /// The words of a refusal of a boundary's shape that `unsure_about` finds:
@@ -1435,7 +1489,7 @@ fn hidden_rings_across(
             }
             let region = Region::of(rectangles_of(&drawn, cell, key)?);
             if let Some((points, doubt, line)) =
-                unsure_about(&drawn, &region, across.right, across.above)
+                unsure_about(&drawn, &region, across.right, across.above, across.relevant)
             {
                 return Err(RunError::Refused(refused(key, points, doubt, line)));
             }
@@ -1533,6 +1587,7 @@ fn unsure<'a>(
         region,
         Some(&right as &dyn Fn(i64) -> bool),
         across_middle.then_some(&above as &dyn Fn(i64) -> bool),
+        None,
     )?;
     let (why, across, on_middle) = worded(doubt, line);
     Some((points, why, across, on_middle))
@@ -1579,8 +1634,9 @@ fn worded(doubt: Doubt, line: Line) -> (&'static str, &'static str, bool) {
 /// row. The lines are those that `right` and `above` test where given, each of
 /// a rightmost edge's or a top's integer, whether it stands past the line, a
 /// test false up to some integer and true past it; the axis tested before the
-/// row, shape by shape. None where there is none, and then each polygon is
-/// imaged where its part is. A layout of one frame's lines are its axis, x =
+/// row, shape by shape; of the groups, whose boxes are of the whole region,
+/// those alone that `relevant` takes where it is given. None where there is
+/// none, and then each polygon is imaged where its part is. A layout of one frame's lines are its axis, x =
 /// 0, and its middle row, by the Python fill's tests of a polygon of gdstk's
 /// union (`hidden_rings_checked`); a strip's, its frame's axis and axis
 /// height, by exact tests of the integers (`strips_filled`).
@@ -1624,6 +1680,7 @@ fn unsure_about<'a>(
     region: &Region,
     right: Option<&dyn Fn(i64) -> bool>,
     above: Option<&dyn Fn(i64) -> bool>,
+    relevant: Option<&dyn Fn(Rect) -> bool>,
 ) -> Option<Doubted<'a>> {
     let groups = region.joined(true);
     let rows = region.rows();
@@ -1647,6 +1704,11 @@ fn unsure_about<'a>(
             continue;
         };
         let group = boxes[&groups[region.holding(&rows, first.x0, first.y0)]];
+        if let Some(relevant) = relevant
+            && !relevant(group)
+        {
+            continue;
+        }
         // Its box, where it is a rectangle.
         let rectangle = Region::of(cells.clone()).rects;
         let rectangle = (rectangle.len() == 1).then(|| rectangle[0]);

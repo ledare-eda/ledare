@@ -91,7 +91,18 @@ mod tests;
 pub const SUFFIX: &str = "_fill";
 
 /// How far beyond a block's box the generator's frame reaches, in nm: past
-/// the spaces that it keeps from what stands outside.
+/// the spaces that it keeps from what stands outside. It rests on a bound of
+/// the generators: none keeps its fill farther from anything than a few µm
+/// (from metal 3 µm at most, sky130A's; GF180MCU's scripts' scribe ring, 26
+/// µm inside the frame, is the widest of their figures), so what stands
+/// farther than this from every square can't change the fill
+/// (decisions/layout_library.md, "A placed block's fill gives way to the
+/// metal that its placers draw over it, ..."). Two things rely on that bound:
+/// a pruning run cuts its placers' metal to the frame (`Run::generated`), and
+/// a strip's run is given only what meets its share grown by this much, and
+/// refuses only the boundaries that do (mirrored.rs's `strip_part` and
+/// `reaches`). A generator with a wider keepout would break both, and needs
+/// this widened.
 const MARGIN_NM: i64 = 40_000;
 
 /// The dates that gdstk writes of every structure and of the library, its
@@ -127,9 +138,10 @@ pub struct Tools {
 pub struct Plan {
     pub mirrored: bool,
     pub across_middle: bool,
-    /// Of a layout of several frames whose fill is mirrored, its strips, left
-    /// to right; empty of a layout of one frame, and of a fill that isn't
-    /// mirrored.
+    /// Of a layout of several frames, its strips, left to right, whether or
+    /// not its fill is mirrored, so that the run checks them against the box
+    /// (mirrored.rs's `spanning`); its fill is mirrored strip by strip only
+    /// where `mirrored`. Empty of a layout of one frame.
     pub strips: Vec<Strip>,
 }
 
@@ -139,14 +151,15 @@ impl Plan {
     /// height.
     #[must_use]
     pub fn top_to_bottom(&self) -> bool {
-        self.across_middle || self.strips.iter().any(|s| s.twice_axis_y.is_some())
+        self.across_middle || !self.frames_top_to_bottom().is_empty()
     }
 
-    /// The frames whose strips the plan mirrors top to bottom, left to right.
+    /// The frames whose strips the plan mirrors top to bottom, left to right:
+    /// none where it mirrors nothing.
     #[must_use]
     pub fn frames_top_to_bottom(&self) -> Vec<String> {
         (self.strips.iter())
-            .filter(|s| s.twice_axis_y.is_some())
+            .filter(|s| self.mirrored && s.twice_axis_y.is_some())
             .map(|s| s.frame.clone())
             .collect()
     }
@@ -448,8 +461,8 @@ fn magic(config: &FillConfig) -> Option<&MagicFill> {
 /// (`mirrored`): the top cell's and those of the blocks that it places, at
 /// whatever depth, but cells drawn elsewhere, which are no block of
 /// Ledare's and are filled as part of the cell that places them. A cell's
-/// strips (`strips_of`) are read, and refused as `strips_of` refuses them, whether
-/// or not its fill is mirrored.
+/// strips (`strips_of`) are read, refused as `strips_of` refuses them, and kept
+/// in its plan, whether or not its fill is mirrored.
 pub fn plans(
     cells: &Cells,
     package: &Package,
@@ -496,7 +509,7 @@ pub fn plans(
             Plan {
                 mirrored: mirrors,
                 across_middle: mirrors && geometry(cell).top_to_bottom,
-                strips: if mirrors { strips } else { Vec::new() },
+                strips,
             },
         );
     }
@@ -1941,6 +1954,9 @@ impl Run<'_> {
     fn filled(&self, library: &Library, workdir: &Path) -> Result<BTreeSet<Key>, RunError> {
         let (x0, y0, x1, y1) = self.box_nm;
         if !self.plan.mirrored {
+            // A cell's strips are checked against its box whether or not they
+            // are filled apart.
+            mirrored::spanning(self.cell, &self.plan.strips, self.box_nm)?;
             let whole = |f: &FillLayer| self.within(f, (x0, y0, x1, y1));
             return self.generated(library, workdir, &whole, &[], self.over, None);
         }

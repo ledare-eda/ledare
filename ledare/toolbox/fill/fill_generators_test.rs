@@ -22,10 +22,12 @@
 //! (`Cell.strips`): each strip's mirrored parts are their own images about
 //! its lines, every square stands inside its strip, half the space from a
 //! seam, none in a strip narrower than a square, none nearer a boundary that
-//! crosses a seam than the fill keeps; the count compares two complete fills
-//! and names the frames; a cell that also asks for fill mirrored across its
-//! middle row is refused; and a placed block gives way in pairs under its
-//! placer's metal.
+//! crosses a seam than the fill keeps; strips that mirror nothing hold no
+//! square across a seam; a well that no strip's fill reaches is no refusal of
+//! it, and one across a seam beside a mirrored strip is; the count compares
+//! two complete fills and names the frames; a cell that also asks for fill
+//! mirrored across its middle row is refused; and a placed block gives way in
+//! pairs under its placer's metal.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -1929,4 +1931,107 @@ fn a_block_mirrored_strip_by_strip_gives_way_in_pairs_under_its_placers_metal() 
     let held = check_strips(&pdk, &kept, &parts_of_the_strips());
     let whole = check_strips(&pdk, &own, &parts_of_the_strips());
     assert!(held[1].len() < whole[1].len(), "the wire takes b's squares");
+}
+
+#[test]
+fn adjacent_strips_that_mirror_nothing_hold_no_square_across_a_seam() {
+    // The strips' fixtures' box cut into strips 6.65 um wide, none mirrored:
+    // the last run fills them all, and no square stands across a seam, as
+    // on sky130A, whose fill layers keep no space of the descriptor's, a
+    // square once stood across one.
+    let pdk = descriptor();
+    let (bx0, _, bx1, _) = nm_box(STRIPS_BOX);
+    let mut seams = Vec::new();
+    let mut strips = Vec::new();
+    let mut x0 = bx0;
+    while x0 < bx1 {
+        let x1 = (x0 + 6650).min(bx1);
+        strips.push(strip(&format!("f{}", strips.len()), x0, x1, None, None));
+        if x1 < bx1 {
+            seams.push(x1);
+        }
+        x0 = x1;
+    }
+    let plan = Plan {
+        mirrored: true,
+        ..Plan::default()
+    };
+    let (library, _) = fill_testing::filled_with_strips(
+        &[block(&pdk, "blk", STRIPS_BOX)],
+        "blk",
+        &plans(&[("blk", plan)]),
+        &BTreeMap::from([("blk".to_string(), strips)]),
+    )
+    .expect("filled");
+    let found = squares(&pdk, &polygons(holder(&library, "blk")));
+    assert!(!found.is_empty());
+    let across: Vec<&Key> = (found.iter())
+        .filter(|(_, _, (x0, _, x1, _))| seams.iter().any(|s| x0 < s && s < x1))
+        .collect();
+    assert!(across.is_empty(), "squares across a seam: {across:?}");
+}
+
+/// A stepped well, of each boundary's layer that a fill layer keeps from on
+/// either side, of the points in µm `points`.
+fn stepped(pdk: &Pdk, points: &[(f64, f64)]) -> Vec<fill_testing::Drawing> {
+    let mut on: BTreeSet<(u16, u16)> = BTreeSet::new();
+    for f in &pdk.verification.fill.layers {
+        for b in &f.boundaries {
+            on.insert((b.gds.layer as u16, b.gds.datatype as u16));
+        }
+    }
+    let points: Vec<(i64, i64)> = points.iter().map(|&(x, y)| (nm(x), nm(y))).collect();
+    on.into_iter().map(|on| (on, points.clone())).collect()
+}
+
+#[test]
+fn a_well_that_no_strips_fill_reaches_is_no_strips_refusal() {
+    // a's strip mirrored top to bottom about y = 20 um, b's not: a stepped
+    // well across that height 80 um right of a's strip, which neither a's
+    // fill nor its images reach, fills; one across the seam between a's and
+    // b's is refused, as the fill can't be sure how it images it.
+    let pdk = descriptor();
+    let strips = BTreeMap::from([(
+        "blk".to_string(),
+        vec![
+            strip("a", -60_000, 0, None, Some(40_000)),
+            strip("b", 0, 100_000, None, None),
+        ],
+    )]);
+    let plan = plans(&[(
+        "blk",
+        Plan {
+            mirrored: true,
+            ..Plan::default()
+        },
+    )]);
+    let with_well = |points: &[(f64, f64)]| {
+        let mut blk = block(&pdk, "blk", STRIPS_BOX);
+        blk.polygons.extend(stepped(&pdk, points));
+        fill_testing::filled_with_strips(&[blk], "blk", &plan, &strips)
+    };
+    let far = [
+        (80.0, 15.0),
+        (95.0, 15.0),
+        (95.0, 25.0),
+        (88.0, 25.0),
+        (88.0, 30.0),
+        (80.0, 30.0),
+    ];
+    with_well(&far).expect("a well that a's fill doesn't reach fills");
+    let near = [
+        (-5.0, 15.0),
+        (5.0, 15.0),
+        (5.0, 25.0),
+        (2.0, 25.0),
+        (2.0, 30.0),
+        (-5.0, 30.0),
+    ];
+    let refused = with_well(&near).expect_err("refused");
+    assert!(
+        refused
+            .contains("which isn't a rectangle, joined to shapes across the frame's axis height")
+            && refused.contains("the frame a's strip is mirrored top to bottom about y = 20000 nm"),
+        "{refused}"
+    );
 }

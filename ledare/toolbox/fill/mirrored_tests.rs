@@ -1015,8 +1015,9 @@ fn a_parts_region_keeps_the_ring_at_the_box_half_the_space_at_a_seam_and_from_it
     let region = banded.region(way, part, &f).unwrap();
     assert_eq!(region, (25, 100, 11_975, 4_974));
     assert_eq!((9_999 - region.3) - region.3, 51);
-    // A strip narrower than a square, 400 nm: 150 nm of room, which no square
-    // of the PDKs' fills.
+    // A strip narrower than a square, 400 nm: a region 150 nm wide, which
+    // isn't empty, so the generator runs there, and no square of the PDKs'
+    // fits it.
     let d = read_strip("d", 12_000, 12_400, Some(12_200), None);
     let banded = Banded::of(&d, STRIPS_BOX);
     let [(way, part)] = banded.parts()[..] else {
@@ -1089,6 +1090,7 @@ fn a_boundary_across_a_strips_line_is_sure_only_as_rectangles_that_reach_past_it
             &region,
             across.then_some(&right as &dyn Fn(i64) -> bool),
             up.then_some(&above as &dyn Fn(i64) -> bool),
+            None,
         )?;
         let k = drawn.iter().position(|d| std::ptr::eq(*d, points)).unwrap();
         Some((k, doubt, line))
@@ -1209,6 +1211,7 @@ fn a_strips_hidden_rings_are_those_about_its_own_axis_found_of_the_whole_region(
         flip: &flip,
         right: Some(&right as &dyn Fn(i64) -> bool),
         above: None,
+        relevant: None,
     };
     let refused = |_: (u16, u16), _: &[(i64, i64)], _: Doubt, _: Line| failed("refused");
     let hidden = |shapes: &[Polygon]| match hidden_rings_across(
@@ -1228,4 +1231,83 @@ fn a_strips_hidden_rings_are_those_about_its_own_axis_found_of_the_whole_region(
     // image meets: nothing blocked, the seam no edge of it.
     let crossing = vec![(21, 0, rect(95_000, 50_000, 105_000, 90_000).points())];
     assert!(hidden(&crossing).is_empty());
+}
+
+#[test]
+fn a_boundary_far_from_a_strips_fill_is_no_refusal_of_it() {
+    // A strip from 0 to 20 um mirrored top to bottom about y = 5 um, its
+    // reach 40 um past it: a group across the axis height's extension 80 um
+    // right of it doesn't reach it, nor does its image top to bottom, in its
+    // own columns; one 35 um right does. Of a strip mirrored left to right
+    // about x = 4 um, off its middle, a group 50 um left of it reaches it by
+    // its image alone.
+    let twice = Twice {
+        x: 20_000,
+        y: 10_000,
+    };
+    let reach = grown((0, 0, 20_000, 10_000), crate::MARGIN_NM);
+    let up = [(false, true)];
+    assert!(!reaches(
+        rect(100_000, 2_000, 110_000, 8_000),
+        reach,
+        twice,
+        &up
+    ));
+    assert!(reaches(
+        rect(55_000, 2_000, 60_000, 8_000),
+        reach,
+        twice,
+        &up
+    ));
+    let off = Twice {
+        x: 8_000,
+        y: 10_000,
+    };
+    let across = [(true, false)];
+    assert!(!reaches(
+        rect(-60_000, 2_000, -50_000, 8_000),
+        reach,
+        off,
+        &[]
+    ));
+    assert!(reaches(
+        rect(-60_000, 2_000, -50_000, 8_000),
+        reach,
+        off,
+        &across
+    ));
+    // So `unsure_about` passes over a group that it doesn't take.
+    let ell: Vec<(i64, i64)> = vec![
+        (100_000, 2_000),
+        (110_000, 2_000),
+        (110_000, 6_000),
+        (105_000, 6_000),
+        (105_000, 8_000),
+        (100_000, 8_000),
+    ];
+    let drawn: Vec<&[(i64, i64)]> = vec![ell.as_slice()];
+    let region = Region::of(rectangles_of(&drawn, "c", (21, 0)).unwrap());
+    let above = |y1: i64| 2 * y1 > twice.y;
+    let relevant = |group: Rect| reaches(group, reach, twice, &up);
+    assert_eq!(
+        unsure_about(
+            &drawn,
+            &region,
+            None,
+            Some(&above as &dyn Fn(i64) -> bool),
+            Some(&relevant)
+        ),
+        None
+    );
+    assert_eq!(
+        unsure_about(
+            &drawn,
+            &region,
+            None,
+            Some(&above as &dyn Fn(i64) -> bool),
+            None
+        )
+        .map(|(_, doubt, line)| (doubt, line)),
+        Some((Doubt::NotRectangle, Line::Row))
+    );
 }

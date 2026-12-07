@@ -2658,18 +2658,14 @@ fn a_plan_reads_a_cells_strips_and_refuses_them_beside_the_flag() {
             ..Plan::default()
         }
     );
-    // Where the fill isn't mirrored, the plan has no strips, but they are
-    // read all the same.
-    assert!(
-        plans(&listed(strips.clone(), false), &package(false), true).unwrap()["t"]
-            .strips
-            .is_empty()
-    );
-    assert!(
-        plans(&listed(strips.clone(), false), &package(true), false).unwrap()["t"]
-            .strips
-            .is_empty()
-    );
+    // Where the fill isn't mirrored, the plan keeps the strips, for the run
+    // to check against the box, and mirrors nothing by them.
+    for (pair, pdk) in [(false, true), (true, false)] {
+        let plan = plans(&listed(strips.clone(), false), &package(pair), pdk).unwrap()["t"].clone();
+        assert_eq!(plan.strips.len(), 2);
+        assert!(!plan.mirrored && !plan.top_to_bottom());
+        assert!(plan.frames_top_to_bottom().is_empty());
+    }
     let refused = |strips: Vec<cell_rust_proto::ledare::FillStrip>, top_to_bottom: bool| {
         let pairs = plans(&listed(strips.clone(), top_to_bottom), &package(true), true);
         let none = plans(&listed(strips, top_to_bottom), &package(false), true);
@@ -2783,6 +2779,18 @@ fn each_strip_is_filled_about_its_own_lines_and_the_rest_beside_its_squares() {
         (11_975, 0, 12_025, 10_000),
     ]);
     assert_eq!(blocks("0/rest"), rest);
+    // Of the diffusion fill, whose descriptor keeps no space, as sky130A's
+    // layers don't: each seam blocked all the same, a grid step on each
+    // side, 1 nm of this descriptor, which states no grid, so that no square
+    // can stand across it.
+    let mut rest = outside(frame_box, Some((-19_900, 100, 19_900, 9_900)));
+    rest.extend([
+        (-20_000, 0, 0, 10_000),
+        (0, 0, 12_000, 10_000),
+        (-1, 0, 1, 10_000),
+        (11_999, 0, 12_001, 10_000),
+    ]);
+    assert_eq!(given_on("strips", "0/rest", (22, 6)), rest);
     // Beside each run, every square placed so far: a's and its image beside
     // b's, which don't reach above b's axis height, so stand unimaged; all
     // four beside the rest's.
@@ -2938,4 +2946,42 @@ fn the_count_of_a_layout_of_several_frames_drops_its_strips_mirrors_top_to_botto
     )
     .expect("nothing counted");
     assert_eq!(none.mirrored, FillMirrored::default());
+}
+
+#[test]
+fn an_unmirrored_cells_strips_are_checked_against_its_box_and_filled_whole() {
+    // t's fill isn't mirrored: its strips still have to span its box, and
+    // where they do, its fill is the generator's own, one run, as before.
+    let drawn = library(vec![strips_block()]);
+    let mut short = three_strips();
+    short[2].x1 = 19_000;
+    let unmirrored = |strips: Vec<Strip>| Plan {
+        strips,
+        ..Plan::default()
+    };
+    let planned = BTreeMap::from([("t".to_string(), unmirrored(short))]);
+    assert_eq!(
+        filled_planned("unmirrored_short", &drawn, &[], &planned),
+        Err(Failure::Fill(FillError(
+            "t's strips span from -20000 to 19000 nm, where its drawn box spans from -20000 to \
+             20000 nm: the first strip starts at the box's left edge and the last ends at its \
+             right edge"
+                .to_string()
+        )))
+    );
+    let c = (34, 4, 15_000, 3000, 16_000, 4000);
+    let planned = BTreeMap::from([("t".to_string(), unmirrored(three_strips()))]);
+    let filled = filled_planned(
+        "unmirrored",
+        &drawn,
+        &[("work_0", generated(&[c]))],
+        &planned,
+    )
+    .expect("filled");
+    let library = gds::read(&filled.gds).unwrap();
+    let found: Vec<_> = (shapes_of(written(&library, "t_fill")).into_iter())
+        .filter(|s| (s.0, s.1) == (34, 4))
+        .collect();
+    assert_eq!(found, [c]);
+    assert!(runs_in("unmirrored", "0").is_empty());
 }
