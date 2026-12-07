@@ -8388,6 +8388,61 @@ lowering (whether a via's pad in its contact's window keeps it off the axis
 depends on the rules, which the front end doesn't have, as for contacts too near
 for a via each).
 
+**`mirror_y` takes `columns = {a: b}` to pair two distinct columns at one x;
+columns not written stay their own images.** In a top-to-bottom stage (`fd_ota`
+and downstream blocks), each half has its own columns on its own mirror-image
+nets above and below the horizontal axis (`op_c` on `op` above, `on_c` on `on`
+below, and edge pins `fp` and `fn`). Previously `mirror_y` accepted no
+`columns`, so a column paired with its partner only by accident when bracketed
+on a single contact (`[contacts(...), op_c]`, where the contact's via becomes
+the column's station), while a column beside or between contacts was listed
+unpaired and left free to drift across x in the lowering, breaking capacitance
+symmetry. With `mirror_y(columns = {a: b})` (right after `nets`, matching
+`mirror_x` and `half_turn`), `{a: b}` pairs two distinct columns of the
+statement's frame at one x, mirrored in y, inside the statement's existing
+`Transform::MIRROR_Y` correspondence (requiring no lowering change, while
+automatically sharing via `mirror_groups`, `contact_cuts`, `order_terms`, and
+joining step 2's existing `AxisHeight.correspondence` source for top-to-bottom
+fill). Columns not named in `columns` stay their own images
+(`s.column(c).unwrap_or(c)`): unlike `mirror_x` and `half_turn`, `mirror_y`
+preserves x, so a vertical trunk spanning the axis is naturally its own image. A
+self-pair `{c: c}` on `mirror_y` is refused at `resolve`, as unwritten columns
+are already their own images and `mirror_y` has no vertical axis to pin `c` to.
+A column paired in `mirror_y`'s `columns` neither falls back to `end_image` nor
+pairs with `end()`, while unlisted columns keep `end_image`'s fallback.
+`checks.rs` checks that every column in `symmetry.columns` belongs to the
+statement's frame, enables `over_parts` for `mirror_y`, and refuses any
+`mirror_y` column pair that the bound partial order (excluding two
+single-station columns landing only on one row of cells) or a `left_of`
+statement forces apart across x; `expansion/orders.rs`'s `ends_as_placed`
+refuses paired columns whose bound band ends leave no x between them on the
+placed rows; and `expansion/symmetry.rs` falls back to any taken native pin of
+the frame `(pin, pin)` when a track-only `mirror_y` (`free = [Y]`) has no `|`
+row to supply `Correspondence.about`. When a `mirror_y` leaves an unlisted
+column point unpaired despite a matching unpaired column of the partner net at
+the image line (matching layers, mirrored directions, `pin_end`, not forced
+apart), `Unpaired.hint` (printed by `stick_check`, and appended to `pairs_none`
+when all compared points are such columns) suggests `columns = {a: b}`.
+Procedural layouts (`.stk.star`) need nothing, as
+`image(..., kind = "mirror_y")` and `correspondence(..., kind = "mirror_y")`
+already emit the same `Transform::MIRROR_Y` correspondence
+(proposals/frame_fill.md, step 10). *Rejected:* keeping the status quo with one
+`most_gap(a, b, 0)` per pair (cost five to seven statements in downstream
+blocks, does not mirror y or join via mirror groups and open-order symmetries,
+and leaves every column point listed unpaired); documenting the bracket form
+(`[contacts(...), col]`) alone (works only on a single contact, fails beside or
+between contacts or on rails and straps, and still leaves the column point
+listed unpaired); requiring every column under `mirror_y` to be listed in
+`columns` like `mirror_x` (breaks every existing `mirror_y` diagram and forces
+spanning supply trunks to write `{vss: vss}`); accepting `{c: c}` on `mirror_y`
+as a no-op (redundant with the unwritten default and a trap for authors
+expecting `mirror_x(columns = {c: c})` to pin `c` to x = 0); keeping distinct
+`mirror_y(columns = {a: b})` pairs exempt from `unordered_alike` (lets the
+partner column's bound order silently defeat `unordered` on equal-width image
+bands) or refusing differing band sides in `resolve` (`resolve` knows no band
+widths and would reject valid unequal-width bands, which `ends_as_placed`
+accepts).
+
 **A wire's free end, `end()`, needs an image under a symmetry statement, which
 holds it; the rest of its length is the lowering's.** `end()` as a wire's first
 or last join ends the wire at nothing (stick_format.md, "Free ends"). It needs
@@ -10049,12 +10104,16 @@ cells' filled layers itself:
   other's images, or one that is its own, are unordered against each other's
   bands' images, which `resolve` refuses otherwise, as the correspondence would
   carry the bound one's order to its image: under `mirror_x` each band is its
-  own image, under a `half_turn` the bands pair off in reverse order, a row of
-  cells with its image row of cells, and a band beyond the statement's lines
-  isn't compared. A `mirror_y` asks nothing: its correspondence equates the
-  columns' points across x and leaves the bands' widths apart, so that one
-  column may stand within a wide band and beside its narrow image, ordered
-  against the one and unordered against the other.
+  own image, under a `half_turn` and `mirror_y` the bands pair off in reverse
+  order, a row of cells with its image row of cells, and a band beyond the
+  statement's lines isn't compared. Under `mirror_y`, two distinct columns
+  paired by `columns` follow the same rule for every image band that the partner
+  column reaches (guarding against demanding `unordered` on a band the partner
+  doesn't reach, where it carries no order); a single unlisted column that is
+  its own image still asks nothing, as its correspondence equates its points
+  across x and leaves the bands' widths apart, so that one column may stand
+  within a wide band and beside its narrow image, ordered against the one and
+  unordered against the other.
 - **A row of cells:** no check of the text's. A column unordered against a row
   of cells may stand over the cells, as a track does, on any of `m1` to `m5`,
   kept its space from the cells' own shapes there ("A row of cells' cells' own
