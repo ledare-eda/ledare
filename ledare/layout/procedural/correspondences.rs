@@ -18,7 +18,7 @@ use std::sync::Arc;
 use buffa::{EnumValue, MessageField};
 use cell_rust_proto::ledare::Rect;
 use expansion_rust_proto::ledare::stick::UnpairedPin;
-use graph_rust_proto::ledare::routing::{Correspondence, Pair, correspondence};
+use graph_rust_proto::ledare::routing::{Correspondence, HeadPairs, Pair, correspondence};
 use procedural_host::{Call, Keywords, described, known_keywords, str_of, strs};
 use starlark::environment::GlobalsBuilder;
 use starlark::eval::Evaluator;
@@ -320,7 +320,7 @@ fn paired_heads<'p>(
 
 /// The heads that `pairs` pair ([`paired_heads`]), each pair once, which
 /// the correspondence or the image records for the drawing step
-/// (graph.proto's `Correspondence.heads`), where a statement of single cuts
+/// (graph.proto's `HeadPairs`), where a statement of single cuts
 /// names a head of the placed rows (`at`); none where none does, so that a
 /// script that names none writes the graph that it wrote before.
 pub(crate) fn recorded_heads(
@@ -525,16 +525,22 @@ pub(crate) fn correspondence_words(builder: &mut GlobalsBuilder) {
                         })
                     })
                     .collect(),
-                heads: heads
-                    .into_iter()
-                    .map(|(first, second)| Pair {
-                        first,
-                        second,
-                        ..Default::default()
-                    })
-                    .collect(),
                 ..Default::default()
             });
+            if !heads.is_empty() {
+                routing.graph.head_pairs.push(HeadPairs {
+                    name: name.clone(),
+                    heads: heads
+                        .into_iter()
+                        .map(|(first, second)| Pair {
+                            first,
+                            second,
+                            ..Default::default()
+                        })
+                        .collect(),
+                    ..Default::default()
+                });
+            }
             let what = format!(
                 "the correspondence `{name}`, {} of {} pair{}",
                 transform.word(),

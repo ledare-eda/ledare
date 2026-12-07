@@ -637,7 +637,8 @@ mod heads {
 
     use buffa::MessageField;
     use graph_rust_proto::ledare::routing::{
-        Correspondence, Graph, Node, Pair, Pin, Segment, Via, correspondence, node, segment,
+        Correspondence, Graph, HeadPairs, Node, Pair, Pin, Segment, Via, correspondence, node,
+        segment,
     };
 
     use super::super::heads_unalike;
@@ -674,7 +675,8 @@ mod heads {
 
     /// Two rows' heads, the upper's and the lower's, each with a pin and a
     /// via that stands at it; a correspondence `c` under `transform` that
-    /// pairs the two vias, about the two pins, and records `heads`.
+    /// pairs the two vias, about the two pins; and `heads` recorded as the
+    /// heads that `c` pairs, none where empty.
     fn graph(transform: correspondence::Transform, heads: Vec<Pair>) -> Graph {
         Graph {
             nodes: vec![
@@ -691,11 +693,24 @@ mod heads {
                 )],
                 about: MessageField::some(pair("upper.bias.gate.0", "lower.bias.gate.2")),
                 transform: transform.into(),
-                heads,
                 ..Default::default()
             }],
+            head_pairs: recorded("c", heads),
             ..Default::default()
         }
+    }
+
+    /// `heads` recorded as the heads that the pairing `name` pairs, none
+    /// where empty.
+    fn recorded(name: &str, heads: Vec<Pair>) -> Vec<HeadPairs> {
+        if heads.is_empty() {
+            return Vec::new();
+        }
+        vec![HeadPairs {
+            name: name.to_string(),
+            heads,
+            ..Default::default()
+        }]
     }
 
     fn choices(upper: bool, lower: bool) -> BTreeMap<String, (bool, String)> {
@@ -722,8 +737,8 @@ mod heads {
             )
             .as_deref(),
             Some(
-                "the correspondence `c` pairs the heads `lower.bias.gate.2` and \
-                 `upper.bias.gate.0`: `lower.bias.gate.2` keeps one cut, as \
+                "`c` pairs the heads `lower.bias.gate.2` and `upper.bias.gate.0` as mirror \
+                 images: `lower.bias.gate.2` keeps one cut, as \
                  single_cuts(\"bias\", at=...) names it, and `upper.bias.gate.0` two, as no \
                  statement of single cuts names it or states its net whole; mirror images keep \
                  their cuts alike, so state both heads, or neither"
@@ -748,6 +763,25 @@ mod heads {
             heads_unalike(&graph(turn, recorded()), &BTreeMap::new()),
             None
         );
+    }
+
+    #[test]
+    fn heads_recorded_by_a_statement_that_pairs_no_node_are_compared_too() {
+        // A diagram's statement that pairs no node of the routing, which
+        // makes no correspondence, still records the heads that it pairs.
+        let g = Graph {
+            nodes: vec![pin("upper.bias.gate.0"), pin("lower.bias.gate.2")],
+            head_pairs: recorded(
+                "mirror_y()",
+                vec![pair("upper.bias.gate.0", "lower.bias.gate.2")],
+            ),
+            ..Default::default()
+        };
+        assert!(
+            heads_unalike(&g, &choices(true, false))
+                .is_some_and(|words| words.starts_with("`mirror_y()` pairs the heads"))
+        );
+        assert_eq!(heads_unalike(&g, &choices(true, true)), None);
     }
 
     #[test]

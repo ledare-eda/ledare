@@ -22,8 +22,8 @@ use buffa::{EnumValue, MessageField};
 use cell_rust_proto::ledare::Rect;
 use expansion_rust_proto::ledare::stick::{Caller, Origin};
 use graph_rust_proto::ledare::routing::{
-    self as graph, Correspondence, Graph, Junction, Landing, NativeAccess, Node, Pair, Pin,
-    Segment as SegmentMessage, Via as ViaMessage, correspondence, native_access, node, pin,
+    self as graph, Correspondence, Graph, HeadPairs, Junction, Landing, NativeAccess, Node, Pair,
+    Pin, Segment as SegmentMessage, Via as ViaMessage, correspondence, native_access, node, pin,
     segment,
 };
 use placed_rust_proto::ledare::rows::object::Role;
@@ -349,7 +349,7 @@ pub(crate) struct Image {
     pub pairs: Vec<(Arc<Thing>, Arc<Thing>)>,
     /// The heads that it pairs, by their pins, where a statement names a
     /// head (correspondences.rs, `recorded_heads`; graph.proto's
-    /// `Correspondence.heads`).
+    /// `HeadPairs`).
     pub heads: Vec<(String, String)>,
 }
 
@@ -754,17 +754,23 @@ impl Routing {
                             })
                         })
                         .collect(),
-                    heads: image
-                        .heads
-                        .iter()
-                        .map(|(first, second)| Pair {
-                            first: first.clone(),
-                            second: second.clone(),
-                            ..Default::default()
-                        })
-                        .collect(),
                     ..Default::default()
                 });
+                if !image.heads.is_empty() {
+                    self.graph.head_pairs.push(HeadPairs {
+                        name: origin.name.clone(),
+                        heads: image
+                            .heads
+                            .iter()
+                            .map(|(first, second)| Pair {
+                                first: first.clone(),
+                                second: second.clone(),
+                                ..Default::default()
+                            })
+                            .collect(),
+                        ..Default::default()
+                    });
+                }
                 self.correspondences.push(origin);
             }
             Kind::Reach(_) | Kind::Collector(_) | Kind::Bound { .. } => {}

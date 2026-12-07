@@ -1032,35 +1032,41 @@ sees a head, as the drawing step leaves the heads out of the `at` that it gives
 the lowering; and the cell records each cut of the head under the pin's name,
 which the check accepts by the statement, `clkb: contact`.
 
-A head and its mirror image keep their cuts alike. Each correspondence of the
-routing records the heads that it pairs, by their pins, as what wrote it paired
-them: a diagram's symmetry statement the gate straps of two sets that it pairs,
-each with the image set's at its mirror place as the rows place them, its parts
-and its crossings among them; a script's `correspondence` and `image` the
-terminals that they pair, or the vias that stand at those. Nothing else pairs
-two heads: not the centre, `about`, which only places the axis, and not where
-two heads stand, nor the escapes that meet a paired via from above and below. A
-correspondence records its heads only where a statement of single cuts names a
-head (`at`). The drawing step refuses any correspondence whose recorded heads
-the statements keep one at one cut and the other at two, naming the two heads
-and the statement, or its absence, behind each. The rows hold a mirrored row's
-own axis: they refuse a head of a mirrored row named without its image across
-it. A script's host refuses the same pairs earlier, at the call of a
-`correspondence` or an `image` that pairs two heads unalike, and a stick
-diagram's front end at the join, where the text pairs them.
+A head and its mirror image keep their cuts alike. The routing records the heads
+that each pairing pairs, by their pins, as what wrote it paired them: a
+diagram's symmetry statement the gate straps of two sets that it pairs, each
+with the image set's at its mirror place as the rows place them, its parts and
+its crossings among them, whatever joins take them, and whether or not the
+statement pairs any node of the routing, as one that pairs none makes no
+correspondence; a script's `correspondence` and `image` the terminals that they
+pair, or the vias that stand at those. Nothing else pairs two heads: not the
+centre, `about`, which only places the axis, and not where two heads stand, nor
+the escapes that meet a paired via from above and below. The routing records
+heads only where a statement of single cuts names a head (`at`). The drawing
+step refuses any pairing whose recorded heads the statements keep one at one cut
+and the other at two, naming the pairing, the two heads and the statement, or
+its absence, behind each. The rows hold a mirrored row's own axis: they refuse a
+head of a mirrored row named without its image across it. A script's host
+refuses the same pairs earlier, at the call of a `correspondence` or an `image`
+that pairs two heads unalike, and a stick diagram's front end at the join, where
+the text pairs them.
 
-A subcell's head named by its path (`upper/pair.xn.gate.1`) is compared within
-the subcell's own drawing alone: no check holds it alike to a head of another
-subcell, however the layout that places the two pairs them. So a subcell's run
-refuses such a name wherever the subcell exports any pin of the head's net, at
-the first `export` of the net: a terminal at the head, a segment, a part, a
-cell's pin passed through, whatever reaches the head, as a correspondence of the
-layout that places it could pair that pin with another subcell's, and the heads
-behind the two with it. State its net whole, which every drawing holds alike, or
-name no head on a net that its subcell exports. A head on a net that its subcell
-exports nothing of, which no pin of the subcell reaches, is named by its path
-and draws. A subcell's vias named by their paths are held alike to no other
-subcell's either, as before.
+These checks compare the cut choices within one drawing. Distinct subcells that
+the layout placing them pairs are compared for no cut choice: not a net stated
+whole (`single_cuts`), not a via's `cuts`, and not a head's, whether a diagram's
+subcell states `head_cuts` or a script's parameters name a subcell's head by its
+path (`upper/pair.xn.gate.1`). A statement of one net whole covers that net in
+every drawing that draws it, the block's own and each subcell's; a net of
+another subcell that the placing layout pairs with it, under another name, must
+be stated alike, as nothing compares the two. A check across subcells, from a
+record of each subcell's cut choices at each of its pins, is a follow-up for
+every kind of statement. A script's run refuses the one case that the parameters
+make in one statement: a subcell's head named by its path on a net that the
+subcell exports any pin of, at the first `export` of the net, a terminal at the
+head, a segment, a part, a cell's pin passed through, whatever reaches it, as
+the placing layout could pair that pin with another subcell's. A head on a net
+that its subcell exports nothing of, which no pin of the subcell reaches, is
+named by its path and draws.
 
 Refused besides: by a script's host, after the run, once the rows are placed,
 any via whose name is a head's pin, whatever its `cuts` and wherever the script

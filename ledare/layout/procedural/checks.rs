@@ -82,7 +82,11 @@ fn unheld_distance(recorder: &Recorder, item: &str, of: &str) -> Option<String> 
 /// compares the heads of its own rows. A head on a net that the subcell
 /// exports nothing of is no pin's, which no correspondence of the layout
 /// that places it reaches. Each refusal is at its export's own call, as
-/// recorded there (`Recorder::exports`), its callers with it.
+/// recorded there (`Recorder::exports`), its callers with it. Its advice
+/// tells one net that reaches several drawings, which a statement of the net
+/// whole covers in each, from two nets of distinct subcells that the placing
+/// layout pairs, which no check compares for any cut choice, so that a
+/// statement of one net whole must be matched by one of the other.
 pub(crate) fn exported_heads(recorder: &Recorder, path: &str) -> Vec<Diagnostic> {
     let Some(placed) = &recorder.placed else {
         return Vec::new();
@@ -116,9 +120,12 @@ pub(crate) fn exported_heads(recorder: &Recorder, path: &str) -> Vec<Diagnostic>
                 "`export` makes a pin of `{net}`, the net of the head `{head}`, which the \
                  parameters' `single_cuts` name by its path, `{path}/{head}`: a correspondence \
                  of the layout that places the subcell may pair a pin of the net with another \
-                 subcell's, whose head nothing holds alike, so a head on a net that its subcell \
-                 exports isn't named by its path; state its net whole, which every drawing \
-                 holds alike, or name the head in no entry"
+                 subcell's, and the cut choices of two distinct subcells that a layout pairs are \
+                 compared nowhere, a net stated whole, a via's `cuts` or a head, so a head on a \
+                 net that its subcell exports isn't named by its path. Name it in no entry, or \
+                 state `{net}` whole: that covers `{net}` in every drawing that draws it, but a \
+                 net of another subcell that the layout pairs with `{net}` must be stated alike, \
+                 as nothing compares the two"
             ),
         ));
     }

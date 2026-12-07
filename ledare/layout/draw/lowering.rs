@@ -911,22 +911,24 @@ fn head_choices(
     Ok(found)
 }
 
-/// Why a correspondence of `graph` can't hold: of the heads that it pairs,
-/// as what wrote it recorded them (graph.proto's `Correspondence.heads`),
-/// two of which `choices` keep one at one cut and the other at two, each
-/// with what says so ([`head_choices`]). A diagram's expansion records the
-/// gate straps of two sets that a statement pairs, at mirror places as
-/// placed, and a script's host the terminals that a `correspondence` or an
-/// `image` pairs, or the vias that stand at them; neither infers a pair
-/// from where two heads stand, and neither takes the centre, `about`, for
-/// one. A head that the rows didn't draw is passed over, as `finish` refuses
-/// a name of `at` that names nothing. None where every pair agrees.
+/// Why a pairing of heads of `graph` can't hold: of the heads that one pairs
+/// as mirror images, as what wrote the graph recorded them (graph.proto's
+/// `HeadPairs`), two of which `choices` keep one at one cut and the other at
+/// two, each with what says so ([`head_choices`]). A diagram's expansion
+/// records the gate straps of two sets that a statement pairs, at mirror
+/// places as placed, whatever joins take them and whether or not the
+/// statement pairs a node; a script's host the heads of the terminals that a
+/// `correspondence` or an `image` pairs, or of the vias that stand at them.
+/// Neither infers a pair from where two heads stand, and neither takes the
+/// centre, `about`, for one. A head that the rows didn't draw is passed
+/// over, as `finish` refuses a name of `at` that names nothing. None where
+/// every pair agrees.
 pub(crate) fn heads_unalike(
     graph: &graph_rust_proto::ledare::routing::Graph,
     choices: &BTreeMap<String, (bool, String)>,
 ) -> Option<String> {
-    for c in &graph.correspondences {
-        for pair in &c.heads {
+    for h in &graph.head_pairs {
+        for pair in &h.heads {
             let (Some(one), Some(two)) = (choices.get(&pair.first), choices.get(&pair.second))
             else {
                 continue;
@@ -940,20 +942,20 @@ pub(crate) fn heads_unalike(
                 ((&pair.second, &two.1), (&pair.first, &one.1))
             };
             return Some(format!(
-                "the correspondence `{}` pairs the heads `{kept}` and `{left}`: `{kept}` keeps \
-                 one cut, as {kept_by}, and `{left}` two, as {left_by}; mirror images keep their \
+                "`{}` pairs the heads `{kept}` and `{left}` as mirror images: `{kept}` keeps one \
+                 cut, as {kept_by}, and `{left}` two, as {left_by}; mirror images keep their \
                  cuts alike, so state both heads, or neither",
-                c.name
+                h.name
             ));
         }
     }
     None
 }
 
-/// Refuses a correspondence of `graph` that pairs two heads of the placed
-/// rows that the statements keep unalike ([`heads_unalike`]): the one check
-/// that every pairing of heads that the drawing holds reaches, by the pairs
-/// that what wrote the graph recorded.
+/// Refuses a pairing of `graph` of two heads of the placed rows that the
+/// statements keep unalike ([`heads_unalike`]): the one check that every
+/// pairing of heads that the drawing holds reaches, by the pairs that what
+/// wrote the graph recorded.
 fn heads_paired(
     drawing: &Drawing,
     graph: &graph_rust_proto::ledare::routing::Graph,

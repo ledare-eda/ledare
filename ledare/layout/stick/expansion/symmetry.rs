@@ -57,7 +57,7 @@ use buffa::{EnumValue, MessageField};
 use cell_rust_proto::ledare::Rect;
 use expansion_rust_proto::ledare::stick::{AxisHeight, FrameFill, PassedPin, RowPair, UnpairedPin};
 use graph_rust_proto::ledare::routing::{
-    Correspondence, Pair,
+    Correspondence, HeadPairs, Pair,
     correspondence::{Axis, Transform},
 };
 use placed_rust_proto::ledare::rows::{Contact, Rows, gap};
@@ -172,8 +172,7 @@ struct Paired {
     /// The rows' heads that it pairs, by their pins, each pair once: the
     /// gate straps of two sets of gate straps that it pairs, on a row's own
     /// line or on a track, each with the image set's at its mirror place as
-    /// placed, whatever joins take them (graph.proto's
-    /// `Correspondence.heads`).
+    /// placed, whatever joins take them (graph.proto's `HeadPairs`).
     heads: Vec<(String, String)>,
     /// Of each contact that it maps to one at its mirror place, which of a
     /// reach's joins each is, where either is one ([`reach::unlike`]).
@@ -480,6 +479,28 @@ impl Expander<'_> {
                 let (bad, images) = reach::unlike(&links);
                 unlike.extend(bad);
                 linked.extend(images);
+                // The heads that it pairs, where a join states a head's cuts,
+                // which the drawing step compares (draw/lowering.rs,
+                // `heads_paired`), written before anything below can pass the
+                // statement over: whether or not it pairs a node, so makes a
+                // correspondence, as one that asks only for mirrored fill
+                // pairs none; none where no join states a head's cuts, so
+                // that a diagram that states none writes the graph that it
+                // wrote before.
+                if states_heads && !heads.is_empty() {
+                    self.graph.head_pairs.push(HeadPairs {
+                        name: name.clone(),
+                        heads: heads
+                            .into_iter()
+                            .map(|(first, second)| Pair {
+                                first,
+                                second,
+                                ..Default::default()
+                            })
+                            .collect(),
+                        ..Default::default()
+                    });
+                }
                 // Refused once every pin that it lists is in, after the
                 // passed pins' ([`Self::refuse_idle`]).
                 if pairs.is_empty() {
@@ -527,16 +548,6 @@ impl Expander<'_> {
                     second,
                     ..Default::default()
                 };
-                // The heads that it pairs, where a join states a head's cuts,
-                // which the drawing step compares (draw/lowering.rs,
-                // `heads_paired`): none where no join does, so that a
-                // diagram that states none writes the graph that it wrote
-                // before.
-                let heads = if states_heads {
-                    heads.into_iter().map(pair).collect()
-                } else {
-                    Vec::new()
-                };
                 self.graph.correspondences.push(Correspondence {
                     name: name.clone(),
                     pairs: pairs.into_iter().map(pair).collect(),
@@ -547,7 +558,6 @@ impl Expander<'_> {
                     } else {
                         Vec::new()
                     },
-                    heads,
                     ..Default::default()
                 });
                 let what = if several {

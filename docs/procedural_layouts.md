@@ -969,17 +969,17 @@ and the block's own by its name alone:
 
 A script's names hold no `/`, nor do its calls' cuts' names, so an entry's path
 is all of it before its last `/`. A head's name is its pin's in its drawing,
-which holds no `/` either. A subcell's head is compared within the subcell's
-drawing alone, and with no head of another subcell, so a subcell's run refuses a
-head named by its path on a net that the subcell exports any pin of, in any
-form, at the first `export` of the net; a head on a net that it exports nothing
-of draws. A subcell's vias named by their paths are compared with no other
-subcell's either. Each run states its own entries by their names there, so two
-subcells may name their vias alike, and a via that its drawing doesn't draw is
-refused there, `nonesuch is no routing object of the layout`. An entry whose
-path names no subcell that the variant draws, as one whose parameters change its
-call tree may leave out, is refused before anything draws, as a stale entry,
-naming it and the paths of the subcells that the variant draws.
+which holds no `/` either. Distinct subcells that a layout pairs are compared
+for no cut choice, not a net stated whole, not a via's `cuts`, not a head
+([lowering.md](lowering.md#single-cuts)), so a subcell's run refuses a head
+named by its path on a net that the subcell exports any pin of, in any form, at
+the first `export` of the net; a head on a net that it exports nothing of draws.
+Each run states its own entries by their names there, so two subcells may name
+their vias alike, and a via that its drawing doesn't draw is refused there,
+`nonesuch is no routing object of the layout`. An entry whose path names no
+subcell that the variant draws, as one whose parameters change its call tree may
+leave out, is refused before anything draws, as a stale entry, naming it and the
+paths of the subcells that the variant draws.
 
 ## The routing
 
@@ -1326,16 +1326,17 @@ via whose name is a head's pin, whatever its `cuts`: one made before
 `correspondence` or an `image` that pairs two heads of which the parameters keep
 one at one cut and not the other, by terminals at them or vias that stand at
 those, is refused at its call; its `about`, the centre, pairs nothing. Where the
-parameters name a head, each correspondence and image records the heads that it
-pairs, which the drawing step compares again. A subcell's head named by its path
-is refused where the subcell exports any pin of the head's net, as nothing holds
-it alike to another subcell's head that the layout placing them may pair with it
-([lowering.md](lowering.md#single-cuts)). A row's own contact's cut, which the
-rows draw, needs no statement where the size of what it contacts holds one, as a
-diagram's doesn't
-([stick_format.md, Stating a choice](stick_format.md#stating-a-choice)). A
-routing via's single cut that no statement covers fails the sign-off whether or
-not the exceptions file lists it, and the failure names the via by its `at`
+parameters name a head, the routing records the heads that each correspondence
+and image pairs, which the drawing step compares again. A subcell's head named
+by its path is refused where the subcell exports any pin of the head's net, as
+distinct subcells that a layout pairs are compared for no cut choice
+([lowering.md](lowering.md#single-cuts)): a net stated whole is covered in every
+drawing that draws it, but a net of another subcell that the layout pairs with
+it must be stated alike. A row's own contact's cut, which the rows draw, needs
+no statement where the size of what it contacts holds one, as a diagram's
+doesn't ([stick_format.md, Stating a choice](stick_format.md#stating-a-choice)).
+A routing via's single cut that no statement covers fails the sign-off whether
+or not the exceptions file lists it, and the failure names the via by its `at`
 entry, a subcell's path, `/` and its name (`first/landing`). Where a single cut
 that no via drew needs its net whole, the failure asks for the net, with its
 mirror image, in an entry's `nets` with no `at`, which states it in every

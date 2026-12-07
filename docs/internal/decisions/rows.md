@@ -1085,9 +1085,12 @@ correspondences.rs, `heads_unalike`); and a head of another net than its
 statement's, as the lowering refuses such a via (`finish`).
 
 **Every pairing of heads is checked once, at the drawing step, on the heads that
-each correspondence records as paired by what wrote it (draw/lowering.rs,
-`heads_paired`; graph.proto's `Correspondence.heads`; the reviewer's requests of
-2026-12-07).** Each authoring path records the pairs that it makes: a diagram's
+the routing records as paired by what wrote it (draw/lowering.rs,
+`heads_paired`; graph.proto's `HeadPairs`; the reviewer's requests of
+2026-12-07).** Each authoring path records the pairs that it makes, in a list of
+the graph's own, apart from the correspondences, so that a statement that pairs
+no node of the routing, which makes no correspondence, as one that asks for
+mirrored fill alone, still records its heads (the fifth review): a diagram's
 expansion, of two sets of gate straps that a statement pairs, each gate strap
 with the image set's at its mirror place as placed, whatever their parts, on the
 rows' own lines as on tracks, from the sets that the statement pairs and not
@@ -1096,66 +1099,82 @@ are no images, still pair their gate straps (the fourth review); a script's
 host, of the terminals that a `correspondence` or an `image` pairs, or the vias
 that stand at those, the heads that they stand at. Two recorded heads whose
 statements keep one at one cut and the other at two are refused, the message
-naming the correspondence, both heads and the statement behind each, or that
-none names it or states its net whole. It is the guarantee: the correspondences
-are every pairing that the lowering holds, whatever made them, a diagram's
+naming the pairing, both heads and the statement behind each, or that none names
+it or states its net whole. It is the guarantee: the recorded pairings are every
+pairing of heads that the drawing holds, whatever made them, a diagram's
 `mirror_x`, `mirror_y` and `half_turn` with their `within` and `about`, its
 parts and crossings among them, and a script's `correspondence` and `image`; a
 mirrored row's own axis the rows hold (above), and a mirrored placement of a
-cell places one cell, drawn once by its own statements. A correspondence records
-its heads only where a statement names a head (`at`), so that a layout that
-names none writes the graph that it wrote before this check. The earlier
-refusals stay where their words are better, at the join or the call where the
-text pairs two heads, but none of them is the guarantee: two reviews found a
-pairing path that one skipped (a strap's gate join; a `half_turn` about two
-sets, whose parts the text can't pair; a script's `image`), and a check at each
-path would miss the next. *Rejected:* a check at each place that pairs joins
-(each new pairing path would need its own, as those found did); inferring pairs
-at the drawing step from the graph, the nodes that stand at heads and the
-escapes that meet a paired node from heads in mirrored directions (it paired
-heads that no statement paired: a via on a track paired with itself under a half
-turn whose centre is free across, its escapes meeting heads above and below that
-stand nowhere near each other's images, refused a layout that names one of them,
-as the third review showed); the centre, `about`, as a pair (it places the axis,
-and its two terminals are images of each other only where a pair says so, as an
-image of a junction about two gate terminals showed); comparing heads at mirror
-places on the placed rows, whatever pairs them (a statement `within` some rows
-pairs nothing outside them, which such a check would refuse or would need the
-statements' scopes to skip).
+cell places one cell, drawn once by its own statements; distinct subcells that a
+layout pairs are a gap of every cut choice's (below). The routing records heads
+only where a statement names a head (`at`), so that a layout that names none
+writes the graph that it wrote before this check. The earlier refusals stay
+where their words are better, at the join or the call where the text pairs two
+heads, but none of them is the guarantee: two reviews found a pairing path that
+one skipped (a strap's gate join; a `half_turn` about two sets, whose parts the
+text can't pair; a script's `image`), and a check at each path would miss the
+next. *Rejected:* the heads on each correspondence (a statement that pairs no
+node makes none, as the lowering refuses a correspondence of no pairs, so its
+heads were dropped, as the fifth review showed); a check at each place that
+pairs joins (each new pairing path would need its own, as those found did);
+inferring pairs at the drawing step from the graph, the nodes that stand at
+heads and the escapes that meet a paired node from heads in mirrored directions
+(it paired heads that no statement paired: a via on a track paired with itself
+under a half turn whose centre is free across, its escapes meeting heads above
+and below that stand nowhere near each other's images, refused a layout that
+names one of them, as the third review showed); the centre, `about`, as a pair
+(it places the axis, and its two terminals are images of each other only where a
+pair says so, as an image of a junction about two gate terminals showed);
+comparing heads at mirror places on the placed rows, whatever pairs them (a
+statement `within` some rows pairs nothing outside them, which such a check
+would refuse or would need the statements' scopes to skip).
 
-**A subcell's head named by its path is refused wherever the subcell exports any
-pin of the head's net (procedural/checks.rs, `exported_heads`; the reviewer's
-requests of 2026-12-07).** Each subcell's drawing states its own entries of `at`
-alone (plan.rs, `own_statements`), and the drawing step compares the heads of
-its own rows, so no check holds a subcell's named head alike to a head of
-another subcell. A correspondence of the layout that places two subcells pairs
-their pins, and with them whatever the pins reach: one subcell's head named and
-the other's not would draw one cut on one side and two on the other, and nothing
-would refuse it. Any pin of the head's net may reach the head, whatever its
-form: a terminal at it, a segment from it, a part, a cell's pin passed through,
-a via. So the subcell's run refuses the name at the first `export` of the net,
-at that call as it recorded itself (`Recorder::exports`, its callers with it),
-naming the head and its path. The rule goes by the net and not by the form of
-the export, as the second review found a segment from the head that a rule by
-forms missed, and a third form would be missed next. A head on a net that the
-subcell exports nothing of is reached by no pin of its, which no correspondence
-of the placing layout pairs, and is named by its path and drawn. A subcell's
-heads on an exported net can still keep one cut by stating their net whole,
-which every drawing holds alike, as before this rule. It is coarse: a head on an
-exported net is refused even where no layout pairs the subcell with another, as
-the subcell's run doesn't see the placing layout's correspondences. *Rejected:*
-refusing only where the subcell exports the head itself, a terminal at it (a
-segment from the head is a pin that reaches it too, as the reviewer's probe
-showed, one contact on g1 against two on g2); refusing by the forms of export
-one by one (each new form would need its own); a check across the placing
-layout's correspondence (it needs each subcell's cell to record which head each
-of its pins reaches, and the placing layout's drawing to read it, a record that
-every cell would carry for one case; it would let a head on an exported net keep
-its name where nothing pairs it, and is the alternative if that proves needed);
-refusing every head named by its path (it would take the name from heads on nets
-that no pin reaches); leaving it to the docs (this change introduces the names,
-so the hazard is its own). A subcell's vias named by their paths have the same
-gap, held alike to no other subcell's; that stays a separate follow-up.
+**Distinct subcells that a layout pairs are compared for no cut choice, a known
+gap and a follow-up; a script's run refuses a subcell's head named by its path
+on a net that the subcell exports any pin of (procedural/checks.rs,
+`exported_heads`; the reviewer's requests of 2026-12-07).** The checks of cut
+choices are each drawing's own: the drawing step compares the heads that its own
+pairings record, and the lowering the vias that its own correspondences pair. A
+layout that places two distinct subcells and pairs their pins compares none of
+their cut choices: not a net stated whole (`single_cuts`), not a via's `cuts`,
+not a head's, whether a diagram's subcell writes `head_cuts` or a script's
+parameters name a subcell's head by its path. So a subcell that states
+`single_cuts(["g1"])` while its partner doesn't state its paired net draws
+unequal cuts, as it did before this change; `head_cuts` and path-named heads add
+no new kind of gap, only new ways into the same one. Two cases stay apart. One
+net that reaches several drawings, the block's own and each subcell's, is
+covered in each by a statement of it whole, as the plan states nets whole in
+every drawing (plan.rs, `own_statements`), so they agree. Two distinct nets that
+the placing layout pairs, `g1` of one subcell and `g2` of another, are covered
+only by what is stated of each, and nothing compares the two. Closing it is a
+check across subcells, from a record of each subcell's cut choices at each of
+its pins that the placing layout reads where its pairings reach them, for every
+kind of statement; that is a separate follow-up.
+
+In this change a script's run refuses the one case that the parameters make in a
+single statement: a subcell's head named by its path, `<path>/<pin>`, on a net
+that the subcell exports any pin of, at the first `export` of the net, at that
+call as it recorded itself (`Recorder::exports`, its callers with it). Any pin
+of the net may reach the head, whatever its form, a terminal at it, a segment
+from it, a part, a cell's pin passed through, so the rule goes by the net and
+not by the form, as the second review found a segment from the head that a rule
+by forms missed. A head on a net that the subcell exports nothing of is reached
+by no pin, which no pairing of the placing layout reaches, and is named by its
+path and drawn. The refusal's advice says the same as above: a statement of the
+net whole covers it in every drawing that draws it, but a net of another subcell
+that the layout pairs with it must be stated alike, as nothing compares the two;
+it doesn't send the designer to a whole-net statement as if that held the pair
+alike. The rule is coarse: a head on an exported net is refused even where no
+layout pairs the subcell with another, as the subcell's run doesn't see the
+placing layout's pairings. *Rejected:* refusing only where the subcell exports
+the head itself, a terminal at it (a segment from the head reaches it too, one
+contact on g1 against two on g2 in the reviewer's probe); refusing by the forms
+of export one by one (each new form would need its own); closing the gap for
+heads alone, by a record of which head each subcell pin reaches (the gap is
+every statement's, so its check should be one, the follow-up above); refusing
+every head named by its path (it would take the name from heads on nets that no
+pin reaches); leaving the refusal to the docs (this change brings the path-named
+heads, so a way into the gap in one statement is its own).
 
 The name is the head's gate terminal's pin, as `place_rows` names a row's pins,
 `pair.inp.gate.1`: the row, the net, `gate`, and its place among the row's

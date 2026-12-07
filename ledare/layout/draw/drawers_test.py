@@ -437,15 +437,25 @@ class DiagramDrawerTest(unittest.TestCase):
         mirror places: the expansion records the two heads as paired from the
         rows' sets, whatever their joins, and the drawing step refuses them,
         the whole frame mirrored (fixtures/mirrored_head_routes.stk) or its
-        rows alone (fixtures/mirrored_head_routes_within.stk)."""
-        for name in ("mirrored_head_routes", "mirrored_head_routes_within"):
+        rows alone (fixtures/mirrored_head_routes_within.stk); and where the
+        drains' and sources' routes, unlike too, leave the whole frame's
+        `mirror_y` no node of the routing to pair, so that it makes no
+        correspondence, asking for mirrored fill alone
+        (fixtures/mirrored_head_pairs_only.stk): its heads are still
+        recorded and compared."""
+        for name in (
+            "mirrored_head_routes",
+            "mirrored_head_routes_within",
+            "mirrored_head_pairs_only",
+        ):
             with (
                 self.subTest(name),
                 self.assertRaisesRegex(
                     LayoutError,
-                    r"the correspondence `mirror_y\(.*\)` pairs the heads "
+                    r"`mirror_y\(.*\)` pairs the heads "
                     r"`(upper\.g\.gate\.0` and `lower\.g\.gate\.0|"
-                    r"lower\.g\.gate\.0` and `upper\.g\.gate\.0)`: `upper\.g\.gate\.0` keeps "
+                    r"lower\.g\.gate\.0` and `upper\.g\.gate\.0)` as mirror images: "
+                    r"`upper\.g\.gate\.0` keeps "
                     r"one cut, as .* names it, and `lower\.g\.gate\.0` two",
                 ),
             ):
@@ -1317,8 +1327,8 @@ class ScriptDrawerTest(unittest.TestCase):
             ]
         )
         drawn = layout.drawn(named, _gf180())
-        (turn,) = drawn.expanded.graph.correspondences
-        self.assertEqual(list(turn.heads), [])
+        self.assertEqual(len(drawn.expanded.graph.correspondences), 1)
+        self.assertEqual(list(drawn.expanded.graph.head_pairs), [])
         self.assertEqual(
             sorted({n.via for n in drawn.cell.named_cuts if n.head}),
             ["upper.bias.gate.0"],
@@ -1337,7 +1347,14 @@ class ScriptDrawerTest(unittest.TestCase):
             "`export` makes a pin of `{net}`, the net of the head `{head}`, which the "
             "parameters' `single_cuts` name by its path, `{path}/{head}`: a "
             "correspondence of the layout that places the subcell may pair a pin of the "
-            "net with another subcell's"
+            "net with another subcell's, and the cut choices of two distinct subcells "
+            "that a layout pairs are compared nowhere, a net stated whole, a via's `cuts` "
+            "or a head"
+        )
+        advice = (
+            "state `{net}` whole: that covers `{net}` in every drawing that draws it, but "
+            "a net of another subcell that the layout pairs with `{net}` must be stated "
+            "alike, as nothing compares the two"
         )
         exported = _edited_script(
             "cut_exported_m1",
@@ -1367,9 +1384,9 @@ class ScriptDrawerTest(unittest.TestCase):
                 )
                 with self.assertRaises(script_layout.ScriptError) as raised:
                     layout.drawn(named, _gf180())
-                self.assertIn(
-                    refusal.format(net=net, head=head, path=path), str(raised.exception)
-                )
+                said = " ".join(str(raised.exception).split())
+                self.assertIn(refusal.format(net=net, head=head, path=path), said)
+                self.assertIn(advice.format(net=net), said)
 
     def test_a_subcells_refusal_of_a_named_head_is_at_its_nets_own_export(
         self,
@@ -2155,8 +2172,8 @@ class FixturesDrawnTest(unittest.TestCase):
                 self.subTest(pdk=name),
                 self.assertRaisesRegex(
                     LayoutError,
-                    r"the correspondence `half_turn\(.*\)` pairs the heads "
-                    r"`upper\.bias\.gate\.0` and `lower\.bias\.gate\.2`: "
+                    r"`half_turn\(.*\)` pairs the heads "
+                    r"`upper\.bias\.gate\.0` and `lower\.bias\.gate\.2` as mirror images: "
                     r"`upper\.bias\.gate\.0` keeps one cut, as .* names it, and "
                     r"`lower\.bias\.gate\.2` two, as no statement of single cuts names it "
                     r"or states its net whole; mirror images keep their cuts alike",

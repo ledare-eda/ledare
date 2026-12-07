@@ -2861,19 +2861,24 @@ mirror image under a symmetry statement says the same, as a via's `cuts` does,
 and the rows refuse a head of a mirrored row whose image across the axis keeps
 two cuts. `resolve` compares a join with its image's where the text pairs them.
 The expansion records every two gate straps that a statement pairs, from the
-rows' sets that it pairs, whatever joins take them, and the drawing step refuses
-two that say otherwise: under a `half_turn` with `about`, which pairs the placed
-contacts at mirror places whatever their parts, and where two rows' gate wires
-leave unlike, so that the joins are no images, while the rows' gate straps still
-are. `None` leaves the rows' two, as any keyword's `None` does, so a formula
-states it for some variants, `head_cuts = "one" if p().narrow else None`.
-`head_cuts` is refused on any join but `gate`, with any value but `"one"`, and
-on a net that `single_cuts` names, whose heads hold one cut already. The
-expansion states each such head by its pin, as `place_rows` names it,
-`"pmos.clkb.gate.3"`, in the layout's `single_cuts` at the head's net, as a
-join's `cuts = "one"` states its via; the rows draw it with one cut, the cell
-records its cuts under that name, and the redundant cuts take them as the
-statement's, `clkb: contact`, which the exceptions file pins by exact count.
+rows' sets that it pairs, whatever joins take them and whether or not the
+statement pairs any node of the routing, and the drawing step refuses two that
+say otherwise: under a `half_turn` with `about`, which pairs the placed contacts
+at mirror places whatever their parts, and where two rows' gate wires leave
+unlike, so that the joins are no images, while the rows' gate straps still are.
+The checks compare one drawing's heads: two distinct subcells that the block's
+layout pairs are compared for no cut choice, not `head_cuts`, not a net's
+`single_cuts`, not a join's `cuts`, so a subcell's `head_cuts` and its partner's
+must be written alike ([lowering.md](lowering.md#single-cuts)). `None` leaves
+the rows' two, as any keyword's `None` does, so a formula states it for some
+variants, `head_cuts = "one" if p().narrow else None`. `head_cuts` is refused on
+any join but `gate`, with any value but `"one"`, and on a net that `single_cuts`
+names, whose heads hold one cut already. The expansion states each such head by
+its pin, as `place_rows` names it, `"pmos.clkb.gate.3"`, in the layout's
+`single_cuts` at the head's net, as a join's `cuts = "one"` states its via; the
+rows draw it with one cut, the cell records its cuts under that name, and the
+redundant cuts take them as the statement's, `clkb: contact`, which the
+exceptions file pins by exact count.
 
 `a` and `b` in `left_of` and `above` are labels: a column, a track, a wire or a
 `via` join (`tail_via := via(tail_left)` in the wire's list). The statements are

@@ -1583,7 +1583,9 @@ accesses:
 correspondences:
   inputs: mirror_x about pair.inp.gate.1, pair.inn.gate.0
     pair.inp.gate.1 ~ pair.inn.gate.0
-    head pair.inp.gate.1 ~ pair.inn.gate.0
+head pairs:
+  inputs:
+    pair.inp.gate.1 ~ pair.inn.gate.0
 provenance:
   pair.inp.gate.1: head_correspondence_alike.stk.star:18:13: one of the gate straps of `pair` on "inp"
   pair.inn.gate.0: head_correspondence_alike.stk.star:19:13: one of the gate straps of `pair` on "inn"
