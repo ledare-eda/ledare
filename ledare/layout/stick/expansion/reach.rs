@@ -32,8 +32,12 @@
 //! keeps two stops at least once the two are one; no column stands in
 //! brackets with either; and their `cuts` agree, of every written join that
 //! takes either's terminal: none states one, or all that do state the same.
-//! Any other pair keeps today's rule: of the first pass the refusal, of the
-//! second a via each. Of a pair of the first pass, the join that is the
+//! The second takes no pair of a wire that exports a pin, `pin = True`, an
+//! edge or two columns: it holds the run's stops across, and the lowering
+//! chooses the run's height, which one stack for two can move, where a
+//! parent lands on the pin as drawn. Any other pair keeps today's rule: of
+//! the first pass the refusal, of the second a via each. Of a pair of the
+//! first pass, the join that is the
 //! wire's first or last stop keeps its via, as the stops stand before the
 //! reaching pairs share theirs, so that the wire's run spans what its text
 //! lists; where neither is, the upper one keeps it, as an aligned via is
@@ -49,13 +53,13 @@
 //! access: the graph that a script's `reach` writes. Of the first pass, an
 //! order holds the wire's next stop beyond the reaching join beyond the
 //! turn, as the wire lists them, where that stop is no edge of the cell. Of
-//! the second, the run keeps its stops as it drew them with a via each, the
-//! reaching join's a junction on the wire's metal, `<wire>/<contact>.stop`,
-//! which a distance of 0 holds at the turn's place across, so that its
-//! pieces, and what they export, are the pieces that it drew, holding the
-//! stops beyond as they did: an order of the turn's would keep the next
-//! stop the turn's shapes' space beyond it, which the piece to the
-//! reaching join's via didn't.
+//! the second, the run keeps its stops, the reaching join's a junction on
+//! the wire's metal, `<wire>/<contact>.stop`, which a distance of 0 holds at
+//! the turn's place across, so that its pieces are those that it has with a
+//! via each, holding the stops beyond across as they would: an order of the
+//! turn's would keep the next stop the turn's shapes' space beyond it,
+//! which the piece to the reaching join's via doesn't. The run's height is
+//! the lowering's to choose, as any wire's.
 //!
 //! Two things are judged once every run is made. A symmetry statement maps
 //! the two joins of a pair to the two of another pair that reaches, the
@@ -192,7 +196,8 @@ impl Expander<'_> {
     /// joins `taken` takes and `twice` takes again on the axis, its stops
     /// standing as `seats` say before the reaching pairs share their vias,
     /// on the metal `top` (the module's documentation); in the second pass,
-    /// where `margin`, the join that keeps the via as [`Self::kept`] says.
+    /// where `margin`, none of a wire that exports a pin, and the join that
+    /// keeps the via as [`Self::kept`] says.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn reaching_pairs(
         &self,
@@ -239,6 +244,14 @@ impl Expander<'_> {
             *bracket && parts.iter().any(|p| matches!(p, Part::Column(_)))
         };
         let seat = |k: usize| seats.iter().position(|s| s.contact == Some(k));
+        // A wire that exports a pin keeps a via each in the second pass: the
+        // expansion holds the run's stops across, and the lowering chooses
+        // its height, which one stack for two can move, and a parent lands
+        // on the pin as drawn.
+        let pinned = run.wire.is_some_and(|w| self.variant.wire(w).pin.is_some());
+        if margin && pinned {
+            return Vec::new();
+        }
         let mut found = Vec::new();
         for c in candidates {
             let (lower, upper) = (&taken[c.lower], &taken[c.upper]);
@@ -321,10 +334,10 @@ impl Expander<'_> {
     /// Which join of a pair of the second pass keeps the via, of `run`, the
     /// pair whose lower join's terminal the written joins `lower` take and
     /// whose upper one's `upper` take, the first of each its own, each one's
-    /// own `cuts` by its place in `cuts`. The pair drew with a via each, and
-    /// the run keeps its stops as it drew them, the reaching join's a
-    /// junction at its place (run.rs), so the shared via is drawn as the
-    /// keeping join's own was, where it keeps:
+    /// own `cuts` by its place in `cuts`. Two vias can stand on the pair, and
+    /// the run keeps its stops across, the reaching join's a junction at its
+    /// place (run.rs), so the shared via is drawn as the keeping join's own
+    /// would be, where it keeps:
     ///
     /// - a matched device's, where that join's contact is a matched device's
     ///   metal and the other's isn't, and the descriptor gives a figure of

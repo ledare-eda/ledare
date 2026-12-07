@@ -1250,32 +1250,37 @@ rust_test(
 
 # The rule's second pass on real rows (reaching_margin_tests.rs;
 # proposals/shared_via_any_offset.md, step 5): two rows' gate straps or
-# contacts past what two vias need and under the hand-off, which drew with
-# a via each before the step, each drawn before and after. Three targets of
-# one test file, each its tests by libtest's filters, so that none runs near
-# its timeout on a loaded machine: the grid points on each side of each
-# hand-off in `reaching_margin_bounds_test`, the pairs that failed with two
-# vias in `reaching_margin_shortfalls_test`, and the rest, the five findings
-# and the symmetry statements, which a test that no filter names joins, in
-# `reaching_margin_test`. The eleven tests in one target took 104 s and 108 s
-# alone at a 1-minute load of 16 to 17 on 18 cores (2026-12-07), and 28.7 s at
-# 36 to 40; split, each alone at a load of 31 (2026-12-07):
-# `reaching_margin_bounds_test` 12.1 s, `reaching_margin_shortfalls_test` 8.5 s,
-# `reaching_margin_test` 11.1 s; in a run of the layout and framework suites
-# at 8 jobs at a load of 40 (2026-12-07), 19.9 s, 38.2 s and 14.1 s. Each
-# holds at most two fifths of the whole, about 45 s at the most of the
-# slowest run: medium, whose 300 s holds four times it, as small's 60 s
-# doesn't. See decisions/netlists_and_simulation.md, "A test's size is the
-# least whose timeout ...".
-_REACHING_MARGIN_BOUNDS = [
-    "gate_straps_reach_under_the_hand_off",
-    "contacts_reach_under_the_hand_off",
-]
-
-_REACHING_MARGIN_SHORTFALLS = [
-    "unmarked_straps_520_nm_apart",
-    "straps_that_failed_with_two_vias",
-]
+# contacts past what two vias need and under the hand-off, each drawn before
+# the step and after. Six targets of one test file, each its tests by
+# libtest's filters, so that none runs near its timeout on a loaded machine:
+# the grid points on each side of each hand-off, of gate straps in
+# `reaching_margin_bounds_test` and of drains in `reaching_margin_drains_test`;
+# the pairs that failed with two vias and those that still do in
+# `reaching_margin_shortfalls_test`; the wires that export a pin, by PDK, in
+# `reaching_margin_pins_test_<pdk>`; and the rest, which a test that no filter
+# names joins, in `reaching_margin_test`. Split in four, the targets took up
+# to 38.2 s in a run of the layout and framework suites at 8 jobs at a load
+# of 40 (2026-12-07), and the bounds 296.2 s in one at a load of 45 to 100
+# from other processes, in which ten medium and small targets of these
+# packages timed out. Split in six, two at a time at a load of 55
+# (2026-12-07): `reaching_margin_bounds_test` 12.5 s, `_drains_test` 9.6 s,
+# `_pins_test_gf180mcuD` 11.4 s, `_pins_test_sky130A` 12.7 s,
+# `_shortfalls_test` 19.9 s and `reaching_margin_test` 16.9 s, so about 40 s
+# at the most in a run at a load of 40: medium, whose 300 s holds four times
+# it, as small's 60 s doesn't. See decisions/netlists_and_simulation.md, "A
+# test's size is the least whose timeout ...".
+_REACHING_MARGIN_GROUPS = {
+    "reaching_margin_bounds_test": ["gate_straps_reach_under_the_hand_off"],
+    "reaching_margin_drains_test": ["contacts_reach_under_the_hand_off"],
+    "reaching_margin_pins_test_gf180mcuD": ["a_wire_that_exports_a_pin_keeps_a_via_each_and_its_pin_on_gf180mcud"],
+    "reaching_margin_pins_test_sky130A": ["a_wire_that_exports_a_pin_keeps_a_via_each_and_its_pin_on_sky130a"],
+    "reaching_margin_shortfalls_test": [
+        "unmarked_straps_520_nm_apart",
+        "straps_that_failed_with_two_vias",
+        "a_mark_and_a_statement",
+        "a_pinned_wire_keeps_two_vias",
+    ],
+}
 
 [
     rust_test(
@@ -1291,14 +1296,10 @@ _REACHING_MARGIN_SHORTFALLS = [
         env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
         deps = _JOINTS_DEPS + ["//ledare/layout/stick/expansion:expansion_rust_proto"],
     )
-    for name, filters in [
-        ("reaching_margin_bounds_test", _REACHING_MARGIN_BOUNDS),
-        ("reaching_margin_shortfalls_test", _REACHING_MARGIN_SHORTFALLS),
-        (
-            "reaching_margin_test",
-            ["--skip=" + f for f in _REACHING_MARGIN_BOUNDS + _REACHING_MARGIN_SHORTFALLS],
-        ),
-    ]
+    for name, filters in _REACHING_MARGIN_GROUPS.items() + [(
+        "reaching_margin_test",
+        ["--skip=" + f for group in _REACHING_MARGIN_GROUPS.values() for f in group],
+    )]
 ]
 
 # The drawn cell of six cases, three a PDK, run through the repository's DRC

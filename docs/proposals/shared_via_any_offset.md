@@ -12,15 +12,15 @@ step 2 builds. All steps are built. Steps 1 and 2 (#247, #254); step 3, a
 diagram's gate straps reach (#266); step 4, a diagram's contacts reach, but for
 those that the [decision](#decided) excepts, qualified by
 [Two rows' drains on a piece](#two-rows-drains-on-a-piece) (#270); and step 5,
-the hand-off a space past the figures, in a second pass that keeps the wire's
-run as it drew with a via each and the via of the join whose own via the shared
-one is drawn as, so that of the five things that its review found, only a wire
-of the two joins alone keeps a via each (the routing decision "Two rows'
-contacts, or two rows' gate straps, that face each other on one wire share one
-via, ..."). Steps 1 to 4 move no layout that draws today; step 5 may, and moved
-none of this repository's blocks. The figures are of main `11413a0ae`, from
-probes run by hand through the lowering's end-to-end fixtures
-([What was measured](#what-was-measured)).
+the hand-off a space past the figures, in a second pass that holds the run's
+stops across, keeps the via of the join whose own via the shared one is drawn
+as, and takes no pair of a wire that exports a pin, which keeps a via each, as a
+wire of the two joins alone does (#272;
+[Which join keeps the via](#which-join-keeps-the-via), [Steps](#steps), 5).
+Steps 1 to 4 move no layout that draws today; step 5 may move the height of a
+wire that exports no pin, and moved none of this repository's blocks. The
+figures are of main `11413a0ae`, from probes run by hand through the lowering's
+end-to-end fixtures ([What was measured](#what-was-measured)).
 
 A wire that takes a gate strap of the row above and one of the row below,
 `wire("a", a_pin, gate(pmos, "a"), gate(nmos, "a"))`, draws where the two straps
@@ -162,6 +162,17 @@ that is the wire's piece at an edge, `pin = "left"`, is the piece from that edge
 to the first stop that is left once the two joins share a via: the kept via
 where the pair stands next to the edge, and the stop nearer the edge where one
 does.
+
+As built, that is of the first pass, under what two vias need. The second pass,
+past it and under the hand-off (step 5), keeps the reaching join's stop on the
+run, a junction that its turn holds across, so the run doesn't depend on which
+join keeps the via, and keeps the via of the join whose own via the shared one
+is drawn as: the one whose contact is marked where the other's isn't, where the
+PDK's figure widens the via, the one whose own `cuts` the other's don't state,
+and the one that a `no_end_pads` names by its label where none names the other.
+Where these ask for both, the pair keeps a via each; where none asks, the three
+cases above decide. It takes no pair of a wire that exports a pin, whose height
+the lowering chooses, and that pair keeps a via each.
 
 ### Which pairs it takes
 
@@ -635,6 +646,20 @@ prototype the second first.
    still fails; and every golden that changes listed in the change and shown to
    be one that the rule means. If a case can't be kept, the margin is narrowed
    for it or the pair keeps a via each.
+
+   As built (#272): the first finding keeps a via each, by the rule above. The
+   run keeps the reaching join's stop, a junction that its turn holds across in
+   place of the first pass's order beyond the turn, which kept the next stop
+   0.31 um past it on gf180mcuD and failed a column that the rows' end pressed
+   against the pair. Its height is the lowering's, and moved with one stack: so
+   the second and third findings keep a via each, as a pair of a wire that
+   exports any pin does, where a pin at an edge moved 365 nm on sky130A and a
+   whole run's export 430 nm on gf180mcuD and 250 nm on sky130A in review; a
+   wire that exports no pin may move. The fourth and fifth are taken with the
+   marked join, or the named one, keeping its via, which is drawn as it was, and
+   a pair whose mark and statement ask for both keeps a via each. A pair that a
+   symmetry statement's images or a crossing escape undo keeps a via each,
+   refused nothing. No golden changed.
 
 ## Decided
 

@@ -810,7 +810,7 @@ impl<'a> Expander<'a> {
                     // A reaching join of the second pass keeps its stop on
                     // the run, a junction on the wire's metal that its
                     // turn's place holds across (below), so that the run's
-                    // pieces stand as they stood with its via there.
+                    // pieces stand across as they would with its via there.
                     if held.contains(&k) {
                         let node = format!("{base}.stop");
                         if !self.claim(&node, t.range) {

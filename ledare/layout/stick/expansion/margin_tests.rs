@@ -7,11 +7,12 @@
 //! stand on, joined on one via, on the small diagrams of reach_tests.rs, on
 //! gf180mcuD, whose hand-off under a wire on m2 is 750 nm with neither join
 //! marked, 840 nm with one and 960 nm with both: the grid points on each
-//! side of it; the two passes; the run that the pass keeps as it was with a
-//! via each; the join that keeps the via, whose own via the shared one is
-//! drawn as; the pairs that keep a via each, a wire of the two joins alone,
-//! joins that ask for both, and a pair that another net's escape crosses,
-//! each beside what the expansion makes past the hand-off. The lowering
+//! side of it; the two passes; the run's stops that the pass holds across as
+//! with a via each; the join that keeps the via, whose own via the shared
+//! one is drawn as; the pairs that keep a via each, a wire of the two joins
+//! alone, a wire that exports a pin, joins that ask for both, and a pair
+//! that another net's escape crosses, each beside what the expansion makes
+//! past the hand-off. The lowering
 //! cases draw them on real rows (draw/lowering_cases'
 //! reaching_margin_tests.rs).
 
@@ -248,65 +249,65 @@ fn a_wire_of_the_two_joins_alone_keeps_a_via_each_in_the_margin() {
     }
 }
 
-/// The segments of the wire of "bias" that `expanded`'s graph exports as
-/// pins.
-fn exports(expanded: &Expanded) -> Vec<String> {
-    graph(expanded)
-        .exports
-        .iter()
-        .map(|e| e.segment.clone())
-        .filter(|s| s.starts_with("t_bias.bias/"))
-        .collect()
+#[test]
+fn a_wire_that_exports_a_pin_keeps_a_via_each_in_the_margin() {
+    // The second and third findings: a pin at an edge is the piece from the
+    // edge to the first stop, `pin = True` the whole run and `pin = [a, b]`
+    // the run between two columns, which a parent lands on as drawn. The
+    // expansion holds the run's stops across, and the lowering chooses its
+    // height, which one stack for two can move. So a pair of the second pass
+    // on a wire that exports a pin, any of them, keeps a via each, the graph
+    // as past the hand-off, by either orientation of the two straps. In the
+    // band the first pass takes it, where nothing drew with two vias.
+    let columns = format!("{COLUMN}                d := column(\"bias\", to = \"top\"),\n");
+    for (columns, wire) in [
+        (
+            "",
+            "wire(\"bias\", gate(upper, \"bias\"), gate(lower, \"bias\"), to = [\"left\"], pin = \
+             \"left\")",
+        ),
+        (
+            "",
+            "wire(\"bias\", gate(upper, \"bias\"), gate(lower, \"bias\"), to = [\"right\"], pin = \
+             \"right\")",
+        ),
+        (
+            COLUMN,
+            "wire(\"bias\", c, gate(upper, \"bias\"), gate(lower, \"bias\"), pin = True)",
+        ),
+        (
+            columns.as_str(),
+            "wire(\"bias\", c, gate(upper, \"bias\"), gate(lower, \"bias\"), d, pin = [c, d])",
+        ),
+    ] {
+        let text = layout(columns, &track(wire));
+        for (upper, lower) in [(0, 600), (600, 0)] {
+            let at = |away: i64| {
+                expanded_marked(&text, &[(UPPER, upper), (LOWER, lower + away)], &[])
+                    .unwrap_or_else(|e| panic!("{wire} {upper} {lower}: {e:?}"))
+            };
+            let found = at(0);
+            assert_a_via_each(&found, "t_bias.bias", UPPER, LOWER, true);
+            let away = if lower > upper { 2000 } else { -2000 };
+            let before = at(away);
+            assert_eq!(found.graph, before.graph, "{wire} {upper} {lower}");
+            // In the band, 300 nm apart, the first pass takes the pair.
+            let band =
+                expanded_marked(&text, &[(UPPER, upper / 2), (LOWER, lower / 2)], &[]).unwrap();
+            assert_eq!(turns(graph(&band)).len(), 1, "{wire} {upper} {lower}");
+        }
+    }
 }
 
 #[test]
-fn a_pin_at_an_edge_is_the_same_piece_in_the_margin() {
-    // The second finding: the wire to the left edge, its pin the piece from
-    // the edge to its first stop. Where the reaching join is that stop, the
-    // first pass's pin runs on to the kept via (reach_tests.rs); the second
-    // keeps the run's stops as they were, the reaching join's a junction at
-    // its place, so the pin is the same piece, from the edge to that stop.
-    let pinned = "wire(\"bias\", gate(upper, \"bias\"), gate(lower, \"bias\"), to = [\"left\"], \
-                  pin = \"left\")";
-    let text = layout("", &track(pinned));
-    let found = expanded_marked(&text, &[(UPPER, 0), (LOWER, 600)], &[]).unwrap();
-    assert_reaches(&found, "t_bias.bias", LOWER, UPPER, false, true);
-    assert_eq!(exports(&found), ["t_bias.bias/left-upper.bias.gate.0"]);
-    let before = expanded_marked(&text, &[(UPPER, 0), (LOWER, 2000)], &[]).unwrap();
-    assert_a_via_each(&before, "t_bias.bias", UPPER, LOWER, true);
-    assert_eq!(exports(&before), exports(&found));
-    // The right edge, its mirror.
-    let text = layout("", &track(&pinned.replace("left", "right")));
-    let found = expanded_marked(&text, &[(UPPER, 600), (LOWER, 0)], &[]).unwrap();
-    assert_reaches(&found, "t_bias.bias", LOWER, UPPER, false, false);
-    assert_eq!(exports(&found), ["t_bias.bias/upper.bias.gate.0-right"]);
-    // A column after the pair: neither join is the wire's end, so the upper
-    // one keeps, next to the edge or not, and the pin is the same piece.
-    let columned = "wire(\"bias\", gate(upper, \"bias\"), gate(lower, \"bias\"), c, to = \
-                    [\"left\"], pin = \"left\")";
-    let text = layout(COLUMN, &track(columned));
-    let found = expanded_marked(&text, &[(UPPER, 0), (LOWER, 600)], &[]).unwrap();
-    assert_reaches(&found, "t_bias.bias", UPPER, LOWER, true, false);
-    assert_eq!(exports(&found), ["t_bias.bias/left-upper.bias.gate.0"]);
-    let found = expanded_marked(&text, &[(UPPER, 600), (LOWER, 0)], &[]).unwrap();
-    assert_reaches(&found, "t_bias.bias", UPPER, LOWER, true, true);
-    assert_eq!(exports(&found), ["t_bias.bias/left-lower.bias.gate.0"]);
-}
-
-#[test]
-fn a_pair_of_the_second_pass_keeps_its_wires_run_as_it_was() {
-    // The third finding: `pin = True` exports the wire's run, from its first
-    // stop to its last, the column and the strap that keeps its via. The
-    // second pass keeps the run as it was with a via each, the reaching
-    // strap's stop a junction on m2 in place of its via, which a distance
-    // of 0 holds at its turn's place across, so that the run's pieces, and
-    // what they export, are as before, and the pieces hold the column
-    // beyond the reaching strap, as they did, with no order of the turn's.
-    // The lowering cases compare the drawn rectangles.
-    let text = layout(
-        COLUMN,
-        &track("wire(\"bias\", c, gate(upper, \"bias\"), gate(lower, \"bias\"), pin = True)"),
-    );
+fn a_pair_of_the_second_pass_keeps_its_wires_stops_across() {
+    // The run keeps its stops: the reaching strap's a junction on m2 in place
+    // of its via, which a distance of 0 holds at its turn's place across, so
+    // that the run's pieces are those that it has with a via each, between
+    // the same nodes but that one, and hold the column beyond the reaching
+    // strap across as they would, with no order of the turn's. The lowering
+    // chooses the run's height, as any wire's.
+    let text = layout(COLUMN, &track(LATCH));
     let pieces = |found: &Expanded| -> Vec<(String, String, String)> {
         graph(found)
             .segments
@@ -345,10 +346,8 @@ fn a_pair_of_the_second_pass_keeps_its_wires_run_as_it_was() {
         "{:?}",
         graph(&found).orders
     );
-    assert_eq!(exports(&found), [format!("t_bias.bias/c-{UPPER}")]);
-    // As the expansion made it before, past the hand-off: the same pieces
-    // between the same nodes, but the upper strap's via in its junction's
-    // place, and the same export.
+    // Past the hand-off, a via each: the same pieces between the same nodes,
+    // but the upper strap's via in its junction's place.
     let before = expanded_marked(&text, &[(UPPER, 0), (LOWER, 2000)], &[]).unwrap();
     assert_a_via_each(&before, "t_bias.bias", UPPER, LOWER, true);
     let via = format!("t_bias.bias/{UPPER}.via");
@@ -360,7 +359,6 @@ fn a_pair_of_the_second_pass_keeps_its_wires_run_as_it_was() {
         })
         .collect();
     assert_eq!(renamed, pieces(&before));
-    assert_eq!(exports(&found), exports(&before));
 }
 
 /// The vias that `expanded`'s statements of no end pads name.

@@ -13,8 +13,9 @@
 //! of gate straps and of contacts; gf180mcuD's unmarked straps 520 nm
 //! apart, which failed with two vias and draw with one; the five things
 //! that taking such a pair would change, each drawn before and after; and
-//! the symmetry statements whose images don't reach the same way, which
-//! leave a pair of the margin a via each. The expansion's own tests hold
+//! the symmetry statements whose images don't reach the same way, a wire
+//! that exports a pin and a mark and a statement that ask for both straps,
+//! which leave a pair of the margin a via each. The expansion's own tests hold
 //! the rest on moved straps (stick/expansion's margin_tests.rs).
 
 use cell_rust_proto::ledare::Shape;
@@ -353,7 +354,7 @@ fn unmarked_straps_520_nm_apart_draw_on_one_via_where_two_failed() {
     let said = a_via_each(label, placed, before, "t.g", &upper, &lower)
         .err()
         .unwrap_or_else(|| panic!("{label}: two vias drawn, where they failed before"));
-    assert!(!said.is_empty(), "{label}");
+    refused_on_m1(label, &said, "0.222");
     let (placed, upper, lower) = case.placed(&format!("{label} after"));
     let joint = joint("t.g", &upper.0, &lower.0);
     let found = expanded(label, &placed);
@@ -370,10 +371,72 @@ fn unmarked_straps_520_nm_apart_draw_on_one_via_where_two_failed() {
     };
     let (placed, upper, lower) = case.placed(label);
     let found = expanded(label, &placed);
+    let said = a_via_each(label, placed, found, "t.g", &upper, &lower)
+        .err()
+        .unwrap_or_else(|| panic!("{label}: drawn, where it failed before"));
+    refused_on_m1(label, &said, "0.222");
+}
+
+/// That `said`, a lowering's refusal of two vias of "g", is of metal 1 of
+/// "g" facing metal 1 of "g" `gap` um apart, under m1's space: one strap's
+/// via and the other row's strap, which no figure of the vias gives.
+fn refused_on_m1(label: &str, said: &str, gap: &str) {
+    let space = if said.contains("m1's space of 0.23 um") {
+        "0.23"
+    } else {
+        "0.14"
+    };
     assert!(
-        a_via_each(label, placed, found, "t.g", &upper, &lower).is_err(),
-        "{label}: drawn, where it failed before"
+        said.contains("(m1, g)")
+            && said.contains(&format!("{gap} um apart, under m1's space of {space} um")),
+        "{label}: refused otherwise: {said}"
     );
+}
+
+#[test]
+fn a_pinned_wire_keeps_two_vias_that_fail_where_one_would_draw() {
+    // The residue of the rule for a wire that exports a pin: gf180mcuD's
+    // unmarked straps 520 nm apart on the latch's wire with `pin = True`
+    // keep a via each, which the lowering refuses, as before the step,
+    // where the same wire without its pin draws on one via
+    // (`unmarked_straps_520_nm_apart_draw_on_one_via_where_two_failed`).
+    let label = "gf180mcuD 520 nm, the latch's wire pinned";
+    let case = Case {
+        wire: "wire(\"g\", c, gate(upper, \"g\"), gate(lower, \"g\"), pin = True)".to_string(),
+        ..Case::latch("gf180mcuD", 520, true, &[])
+    };
+    let (placed, upper, lower) = case.placed(label);
+    let found = expanded(label, &placed);
+    let said = a_via_each(label, placed, found, "t.g", &upper, &lower)
+        .err()
+        .unwrap_or_else(|| panic!("{label}: two vias drawn"));
+    refused_on_m1(label, &said, "0.222");
+}
+
+#[test]
+fn a_mark_and_a_statement_that_ask_for_both_straps_keep_a_via_each() {
+    // The residue of the rule for the join that keeps the via: on gf180mcuD
+    // the lower strap marked, nearer the column, and a `no_end_pads` that
+    // names the upper one, the wire's last stop. The mark asks for the lower
+    // strap's via, the statement for the upper one's, so the pair keeps a via
+    // each, as before the step, and the lowering refuses it at 610 and 640
+    // nm, as before, the lower strap's matched pad facing the upper row's
+    // strap metal on m1 0.19 and 0.22 um apart, under m1's space of 0.23 um.
+    for (offset, gap) in [(610, "0.19"), (640, "0.22")] {
+        let label =
+            format!("gf180mcuD {offset} nm, the lower strap marked and the upper one named");
+        let case = Case {
+            wire: "wire(\"g\", c, u_g := gate(upper, \"g\"), gate(lower, \"g\"))".to_string(),
+            statements: "        no_end_pads(layers = [\"m1\"], at = [u_g], why = \"a test\"),\n",
+            ..Case::latch("gf180mcuD", offset, true, &["MG0"])
+        };
+        let (placed, upper, lower) = case.placed(&label);
+        let found = expanded(&label, &placed);
+        let said = a_via_each(&label, placed, found, "t.g", &upper, &lower)
+            .err()
+            .unwrap_or_else(|| panic!("{label}: two vias drawn"));
+        refused_on_m1(&label, &said, gap);
+    }
 }
 
 #[test]
@@ -382,19 +445,20 @@ fn straps_that_failed_with_two_vias_past_the_figures_draw_on_one() {
     // no figure of the vias gives: on gf180mcuD one strap marked from 610 to
     // 640 nm, the marked one nearer the column, so that its matched pad
     // faces the other row's strap; on sky130A one marked at 400 and 410 nm,
-    // either. Before the step, a via each, which the lowering refuses; after
-    // it, one stack.
-    let cases: [(&str, &[&str], i64, bool); 8] = [
-        ("gf180mcuD", &["MG1"], 610, false),
-        ("gf180mcuD", &["MG1"], 640, false),
-        ("gf180mcuD", &["MG0"], 610, true),
-        ("gf180mcuD", &["MG0"], 640, true),
-        ("sky130A", &["MG1"], 400, true),
-        ("sky130A", &["MG1"], 410, false),
-        ("sky130A", &["MG0"], 400, false),
-        ("sky130A", &["MG0"], 410, true),
+    // either. Before the step, a via each, which the lowering refuses, one
+    // strap's via facing the other row's strap metal on m1 under m1's space,
+    // with no fill between; after it, one stack.
+    let cases: [(&str, &[&str], i64, bool, &str); 8] = [
+        ("gf180mcuD", &["MG1"], 610, false, "0.19"),
+        ("gf180mcuD", &["MG1"], 640, false, "0.22"),
+        ("gf180mcuD", &["MG0"], 610, true, "0.19"),
+        ("gf180mcuD", &["MG0"], 640, true, "0.22"),
+        ("sky130A", &["MG1"], 400, true, "0.125"),
+        ("sky130A", &["MG1"], 410, false, "0.135"),
+        ("sky130A", &["MG0"], 400, false, "0.125"),
+        ("sky130A", &["MG0"], 410, true, "0.135"),
     ];
-    for (pdk, critical, offset, upper_right) in cases {
+    for (pdk, critical, offset, upper_right, gap) in cases {
         let label = format!("{pdk} {offset} nm, marked {critical:?}, upper right {upper_right}");
         let case = Case::latch(pdk, offset, upper_right, critical);
         let (placed, upper, lower) = case.placed(&format!("{label} before"));
@@ -402,10 +466,10 @@ fn straps_that_failed_with_two_vias_past_the_figures_draw_on_one() {
         let nearer = if upper_right { &lower.0 } else { &upper.0 };
         let before = reaching::expanded_before(&placed, nearer, -1000)
             .unwrap_or_else(|said| panic!("{label}: before: {said}"));
-        assert!(
-            a_via_each(&label, placed, before, "t.g", &upper, &lower).is_err(),
-            "{label}: two vias drawn, where they failed before"
-        );
+        let said = a_via_each(&label, placed, before, "t.g", &upper, &lower)
+            .err()
+            .unwrap_or_else(|| panic!("{label}: two vias drawn, where they failed before"));
+        refused_on_m1(&label, &said, gap);
         let (placed, upper, lower) = case.placed(&label);
         // On gf180mcuD the marked strap keeps its via; on sky130A, whose
         // figure widens neither via's metal, the wire's last stop, the right
@@ -487,124 +551,119 @@ fn a_wire_of_the_two_joins_alone_keeps_a_via_each_with_its_pin_in_the_margin() {
 }
 
 #[test]
-fn a_pin_at_an_edge_is_drawn_as_before_where_the_reaching_join_is_next_to_it() {
-    // The second finding: the wire to the left edge, its pin the piece from
-    // the edge to its first stop, the lower strap, left of the upper one,
-    // the wire's last stop, which keeps the via. The second pass keeps the
-    // run's stops as they were, the lower strap's a junction at its place,
-    // so the pin is the same piece, from the edge to that stop, on both
-    // PDKs. Its height is the lowering's, as every wire's is: sky130A's
-    // track stands 365 nm higher after than before, where the two escapes'
-    // lengths add up to the same at any height between the rows.
-    for pdk in PDKS {
-        let offset = if pdk == "gf180mcuD" { 600 } else { 450 };
-        let label = format!("{pdk} {offset} nm, the reaching strap next to the left edge");
-        let case = Case {
-            columns: String::new(),
-            wire: "wire(\"g\", gate(upper, \"g\"), gate(lower, \"g\"), to = [\"left\"], pin = \
-                   \"left\")"
-                .to_string(),
-            ..Case::latch(pdk, offset, true, &[])
-        };
-        let (placed, upper, lower) = case.placed(&format!("{label} before"));
-        let before = reaching::expanded_before(&placed, &lower.0, -1000).unwrap();
-        let drawn = a_via_each(&label, placed, before, "t.g", &upper, &lower)
-            .unwrap_or_else(|said| panic!("{label}: refused before: {said}"));
-        let [was] = pins(&drawn, "g", "m2")[..] else {
-            panic!("{label}: one pin of g on m2 before");
-        };
-        let (placed, upper, lower) = case.placed(&label);
-        let joint = joint("t.g", &upper.0, &lower.0);
-        let found = expanded(&label, &placed);
-        let lowered = reaches(
-            &label, placed, found, &joint, &upper.1, &lower.1, false, false,
-        );
-        let [pin] = pins(&lowered, "g", "m2")[..] else {
-            panic!("{label}: one pin of g on m2");
-        };
-        assert_eq!(
-            (pin.0, pin.2, pin.3 - pin.1),
-            (was.0, was.2, was.3 - was.1),
-            "{label}: the pin before, {was:?}, and after, {pin:?}, along the track and across"
-        );
+fn a_wire_that_exports_a_pin_keeps_a_via_each_and_its_pin_on_gf180mcud() {
+    pinned_wires("gf180mcuD", 600);
+}
+
+#[test]
+fn a_wire_that_exports_a_pin_keeps_a_via_each_and_its_pin_on_sky130a() {
+    pinned_wires("sky130A", 450);
+}
+
+/// A pair in the margin on `pdk`, `offset` apart, of a wire that exports a
+/// pin, by each form.
+fn pinned_wires(pdk: &str, offset: i64) {
+    // The second and third findings: a pin at an edge, the piece from the
+    // edge to the first stop; `pin = True`, the whole run; and `pin = [a,
+    // b]`, the run between two columns, each of which a parent lands on as
+    // drawn. The expansion holds a run's stops across and the lowering
+    // chooses its height, which one stack for two moved: at 450 nm on
+    // sky130A the edge's pin from y 2100 to 2465 nm, and `pin = True` with
+    // the lower strap right of the upper one down by 430 nm on gf180mcuD at
+    // 600 nm and by 250 nm on sky130A at 450 nm, each clear of the
+    // rectangle that it was. So a pair of the second pass on a wire that
+    // exports a pin keeps a via each: by each form, each strap on the right,
+    // on both PDKs, the graph is as before the step, two stacks are drawn,
+    // and the exported rectangle is the same in all four coordinates.
+    let columns = format!(
+        "{}                d := column(\"g\", to = \"top\"),\n",
+        column("g")
+    );
+    let forms = [
+        (
+            "the left edge",
+            String::new(),
+            "wire(\"g\", gate(upper, \"g\"), gate(lower, \"g\"), to = [\"left\"], pin = \"left\")",
+        ),
+        (
+            "pin = True",
+            column("g"),
+            "wire(\"g\", c, gate(upper, \"g\"), gate(lower, \"g\"), pin = True)",
+        ),
+        (
+            "pin = [c, d]",
+            columns,
+            "wire(\"g\", c, gate(upper, \"g\"), gate(lower, \"g\"), d, pin = [c, d])",
+        ),
+    ];
+    {
+        for (form, columns, wire) in &forms {
+            for upper_right in [true, false] {
+                let label = format!("{pdk} {offset} nm, {form}, upper right {upper_right}");
+                let case = Case {
+                    columns: columns.clone(),
+                    wire: wire.to_string(),
+                    ..Case::latch(pdk, offset, upper_right, &[])
+                };
+                let (placed, upper, lower) = case.placed(&format!("{label} before"));
+                // The strap on the left, which moves away from the other.
+                let (moved, away) = if upper_right {
+                    (&lower.0, -1000)
+                } else {
+                    (&upper.0, -1000)
+                };
+                let before = reaching::expanded_before(&placed, moved, away).unwrap();
+                let drawn = a_via_each(&label, placed, before.clone(), "t.g", &upper, &lower)
+                    .unwrap_or_else(|said| panic!("{label}: refused before: {said}"));
+                let was = pins(&drawn, "g", "m2");
+                let (placed, upper, lower) = case.placed(&label);
+                let found = expanded(&label, &placed);
+                assert_eq!(found.graph, before.graph, "{label}: the graph before");
+                let lowered = a_via_each(&label, placed, found, "t.g", &upper, &lower)
+                    .unwrap_or_else(|said| panic!("{label}: refused: {said}"));
+                let pin = pins(&lowered, "g", "m2");
+                assert_eq!(pin.len(), 1, "{label}: one pin of g on m2, {pin:?}");
+                assert_eq!(pin, was, "{label}: the pin before and after");
+                eprintln!("{label}: the pin {pin:?}, before {was:?}");
+            }
+        }
     }
 }
 
 #[test]
-fn a_keeping_join_next_to_its_wires_edge_pin_reaches_and_its_pin_is_as_before() {
-    // The second finding's other side: a column after the pair, so that
-    // neither is the wire's end and the upper strap keeps its via, and the
-    // upper strap left of the lower one, next to the edge. The pin runs from
-    // the edge to the kept via, which was the upper strap's own: the pair is
-    // taken, and its pin is drawn as before. The column stands between the
-    // lower strap and the rows' right end, 0.09 um at the most past the
-    // strap: the run's stop at the lower strap, a junction, holds it beyond
-    // as the strap's via did, where an order beyond its turn, as the first
-    // pass writes, would keep it 0.31 um beyond, which the rows' end
-    // doesn't leave, and the lowering refused it.
+fn a_column_against_the_rows_end_stands_beyond_the_reaching_strap() {
+    // The run keeps the reaching strap's stop, a junction that its turn
+    // holds across, in place of an order of the turn's: a column after the
+    // pair, the upper strap left of the lower one and the wire's first stop,
+    // which keeps the via. The column stands between the lower strap and the
+    // rows' right end, 0.09 um at the most past the strap on gf180mcuD: the
+    // run's stop at the lower strap holds it beyond as the strap's via did,
+    // where an order beyond the turn, as the first pass writes, would keep it
+    // 0.31 um beyond, which the rows' end doesn't leave, and the lowering
+    // refused it. It draws before and after, the column where it stood.
     for pdk in PDKS {
         let offset = if pdk == "gf180mcuD" { 600 } else { 450 };
-        let label = format!("{pdk} {offset} nm, the keeping strap next to the left edge");
+        let label = format!("{pdk} {offset} nm, a column after the pair");
         let case = Case {
-            wire: "wire(\"g\", gate(upper, \"g\"), gate(lower, \"g\"), c, to = [\"left\"], pin = \
-                   \"left\")"
-                .to_string(),
+            wire: "wire(\"g\", gate(upper, \"g\"), gate(lower, \"g\"), c)".to_string(),
             ..Case::latch(pdk, offset, false, &[])
         };
         let (placed, upper, lower) = case.placed(&format!("{label} before"));
         let before = reaching::expanded_before(&placed, &lower.0, 1000).unwrap();
         let drawn = a_via_each(&label, placed, before, "t.g", &upper, &lower)
             .unwrap_or_else(|said| panic!("{label}: refused before: {said}"));
-        let [was] = pins(&drawn, "g", "m2")[..] else {
-            panic!("{label}: one pin of g on m2 before");
-        };
+        let (was, _) = at(&drawn, "c@t");
         let (placed, upper, lower) = case.placed(&label);
         let joint = joint("t.g", &upper.0, &lower.0);
         let found = expanded(&label, &placed);
         let lowered = reaches(
             &label, placed, found, &joint, &upper.1, &lower.1, true, false,
         );
-        let [pin] = pins(&lowered, "g", "m2")[..] else {
-            panic!("{label}: one pin of g on m2");
-        };
-        assert_eq!(pin, was, "{label}: the pin before and after");
-    }
-}
-
-#[test]
-fn an_exported_run_holds_a_parents_via_where_it_did() {
-    // The third finding: the latch's wire with `pin = True`, the whole run
-    // exported, from the column to the upper strap, the wire's last stop,
-    // which keeps its via. The column is the lowering's to place, and the
-    // clearances about it would change with the lower strap's via gone; the
-    // run keeps its stop there, a junction, which holds the column beyond it
-    // as the via did. The exported rectangle before and after is the same,
-    // so that a parent's via that landed on the pin before lands at the same
-    // place on it after.
-    for pdk in PDKS {
-        let offset = if pdk == "gf180mcuD" { 600 } else { 450 };
-        let label = format!("{pdk} {offset} nm, the latch's wire pinned");
-        let case = Case {
-            wire: "wire(\"g\", c, gate(upper, \"g\"), gate(lower, \"g\"), pin = True)".to_string(),
-            ..Case::latch(pdk, offset, true, &[])
-        };
-        let (placed, upper, lower) = case.placed(&format!("{label} before"));
-        let before = reaching::expanded_before(&placed, &lower.0, -1000).unwrap();
-        let drawn = a_via_each(&label, placed, before, "t.g", &upper, &lower)
-            .unwrap_or_else(|said| panic!("{label}: refused before: {said}"));
-        let [was] = pins(&drawn, "g", "m2")[..] else {
-            panic!("{label}: one pin of g on m2 before");
-        };
-        let (placed, upper, lower) = case.placed(&label);
-        let joint = joint("t.g", &upper.0, &lower.0);
-        let found = expanded(&label, &placed);
-        let lowered = reaches(
-            &label, placed, found, &joint, &upper.1, &lower.1, true, false,
+        let (x, _) = at(&lowered, "c@t");
+        assert_eq!(
+            x, was,
+            "{label}: the column's place across before and after"
         );
-        let [pin] = pins(&lowered, "g", "m2")[..] else {
-            panic!("{label}: one pin of g on m2");
-        };
-        assert_eq!(pin, was, "{label}: the pin before and after");
     }
 }
 

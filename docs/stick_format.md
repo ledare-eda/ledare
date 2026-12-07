@@ -1725,15 +1725,20 @@ What two vias need are least figures, and two vias a little past them can still
 fail on what no figure of the vias gives, where one via's pad faces the other
 row's strap metal across a gap that nothing fills: on gf180mcuD, two unmarked
 straps 520 nm apart did, and one marked strap's from 610 to 640 nm. So the
-downstream latch's `wire("op", op_c, gate(n_p, "op"), gate(p_p, "op"))` draws
-wherever the PDK and the devices' sizes place its two straps short of the
-hand-off. From the hand-off on, the two take a via each, as before.
+downstream latch's `wire("op", op_c, gate(n_p, "op"), gate(p_p, "op"))`, which
+exports no pin of its own, draws wherever the PDK and the devices' sizes place
+its two straps short of the hand-off. From the hand-off on, the two take a via
+each, as before.
 
 The rule finds its pairs in two passes. The first takes candidates too near for
 a via each. The second takes, among the joins that the first leaves sharing no
 via, candidates past what two vias need and short of the hand-off, by the same
-conditions; in one pass with the hand-off a join could have a second candidate
-past what two vias need, and a pair that the first pass takes would be refused.
+conditions and those of the second pass below; in one pass with the hand-off a
+join could have a second candidate past what two vias need, and a pair that the
+first pass takes would be refused. Two vias can't stand on a pair of the first
+pass, so one that the conditions don't take is refused, below; two can stand on
+a pair of the second pass, and one that the conditions don't take takes a via
+each.
 
 The rule's candidates are two gate straps, or two contacts, of one group of the
 wire, between whose joins no column, free end or rail of the wire is written (a
@@ -1741,7 +1746,8 @@ column in brackets with them, or written beside both, leaves them in one group),
 of the row above escaping down and of the row below escaping up, on one layer,
 too near for a via each, or of the second pass for the hand-off, and not
 aligned, neither of which shares a via with an aligned join, nor of the second
-pass with a pair of the first. It takes two candidates where all of these hold:
+pass with a pair of the first. It takes two candidates where all of these hold,
+and else the first pass refuses them and the second gives them a via each:
 
 - Neither is an excepted contact. A contact is excepted where its net is one
   that the block states resistance-critical
@@ -1772,7 +1778,8 @@ pass with a pair of the first. It takes two candidates where all of these hold:
   of one pair that the rule takes, the one that keeps the via to the one that
   keeps it. Where a statement doesn't, as a `half_turn` about the pair's own
   middle maps one join to the other, it and every pair that the statements link
-  to it are refused.
+  to it keep their rule without the reach: refused of the first pass, a via each
+  of the second.
 
 Which of the two keeps the via follows from the wire's stops in their order
 along the track, a column's and an edge's among them, with aligned joins sharing
@@ -1786,18 +1793,24 @@ via where the pair stands next to the edge. The two joins are one point of the
 symmetry statements, the via that they share, and a statement that names either
 join's via names it.
 
-Two vias can stand on a pair of the second pass, and its wire keeps its run as
-it is with a via each: the reaching join's stop on the wire's metal stays where
-its via would stand, a junction that its turn holds across, so that the run, its
-pins and the stops beyond it stand as they would. The shared via is drawn as the
-keeping join's own would be, so that join is the one whose via the two would
+Of a pair of the second pass, the expansion keeps the reaching join's stop on
+the wire's run, a junction on the wire's metal at the place where its via would
+stand, which its turn holds across, so that the run's pieces hold the stops
+beyond it across as with a via each. The run's height is the lowering's, as any
+wire's, and one stack for two can move it. So the second pass takes no pair of a
+wire that exports a pin, `pin = True`, an edge's or two columns', on which a
+parent lands as drawn: such a pair takes a via each. The shared via is drawn as
+the keeping join's own would be, so that join is the one whose via the two would
 draw otherwise: the join whose contact is a matched device's metal where the
 other's isn't, on a PDK whose matched figure widens the via on the escapes'
 metal or the wire's, as gf180mcuD's does and sky130A's doesn't; the join whose
 own `cuts` the other's don't state; and the join that a `no_end_pads`' `at`
 names by its label, where no statement or another names the other. Where these
-ask for both joins, the pair takes a via each, as before; where none asks, the
-stops decide, as above.
+ask for both joins, the pair takes a via each. Where none asks, the stops
+decide, as above. A pair that takes a via each so, or on a wire that exports a
+pin, is judged by what the lowering draws, as past the hand-off: on gf180mcuD
+one marked strap and a statement that names the other fail from 610 to 640 nm,
+and so do two unmarked straps 520 nm apart on a wire with `pin = True`.
 
 The expansion refuses, at both joins, every other pair of the first pass's
 candidates, with how far apart their vias can stand and what two vias need; a
