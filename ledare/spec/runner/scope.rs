@@ -149,6 +149,57 @@ impl Messages {
         };
         list(&self.pool, message, root, path)
     }
+
+    /// The full protobuf message name of the block's parameters.
+    pub fn parameters_type(&self) -> &str {
+        self.parameters.message_descriptor().full_name()
+    }
+
+    /// The full protobuf message name of the block's requirements.
+    pub fn requirements_type(&self) -> &str {
+        self.requirements.message_descriptor().full_name()
+    }
+
+    /// The names of the block's source schematic's MOSFETs, if carried.
+    pub fn mosfet_names(&self) -> Option<Vec<String>> {
+        self.mosfets
+            .as_ref()
+            .map(|mosfets| mosfets.keys().cloned().collect())
+    }
+
+    /// The runtime unit string of a file-backed quantity (`p().*`, `r().*`,
+    /// `pdk().*`) or process gradient (`process().*`), if present on these
+    /// messages or `block`; `None` when unset or not a file/process quantity.
+    pub fn unit_of(&self, block: &BlockUnderTest, path: &[String]) -> Option<String> {
+        let [root, rest @ ..] = path else {
+            return None;
+        };
+        match root.as_str() {
+            PARAMETERS | REQUIREMENTS => self
+                .read(root, rest)
+                .ok()
+                .filter(|(_, number)| !*number)
+                .map(|(value, _)| value.unit),
+            PDK => self
+                .pdk(block)
+                .ok()
+                .and_then(|pdk| read(&self.pool, pdk, root, rest).ok())
+                .filter(|(_, number)| !*number)
+                .map(|(value, _)| value.unit),
+            PROCESS => match rest {
+                [field] if field == "threshold_gradient" => block
+                    .threshold_gradient
+                    .as_option()
+                    .and_then(|quantity| quantity.unit.clone()),
+                [field] if field == "current_factor_gradient" => block
+                    .current_factor_gradient
+                    .as_option()
+                    .and_then(|quantity| quantity.unit.clone()),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
 }
 
 /// The figure that `path` reads of `message`, which `root` names: a

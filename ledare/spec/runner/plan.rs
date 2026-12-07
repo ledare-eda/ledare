@@ -20,7 +20,10 @@ use buffa_descriptor::reflect::{DynamicMessage, ReflectMessageMut, Value as Fiel
 use buffa_descriptor::{DescriptorPool, FieldDescriptor};
 use quantity::evaluator::Value;
 use spec_format::model::{Bench, Expression, Fixture, Instance, Spec, Test, argument, measure};
-use spec_format::{At, Binds, FieldType, Formulas, MeasurementType, Values, field_type};
+use spec_format::{
+    At, Binds, FieldType, Formulas, MeasurementType, PlanCondition, PlanTest, Schema, Values,
+    check_plan_units, field_type,
+};
 
 use crate::BlockUnderTest;
 use crate::compile;
@@ -52,6 +55,8 @@ pub struct Check<'a> {
     /// The bench's file and the spec's, as an error names them.
     pub bench_file: &'a str,
     pub spec_file: &'a str,
+    /// The spec's source text, when available, for rendering caret diagnostics.
+    pub spec_text: Option<&'a str>,
     pub pool: Arc<DescriptorPool>,
     pub types: &'a [MeasurementType],
     pub block: &'a BlockUnderTest,
@@ -224,11 +229,16 @@ pub fn plan(check: &Check) -> Result<BTreeMap<String, PlannedType>, Vec<String>>
         .pdk
         .as_option()
         .ok_or_else(|| vec!["the block under test names no PDK".to_string()])?;
+    let mut resolved: Vec<(&Test, Vec<Condition>)> = Vec::with_capacity(tests.len());
     for test in tests {
         let expanded = spec_formulas
             .expanded(&test.conditions, &test.added, check.spec_file)
             .map_err(|why| vec![why])?;
         let conditions = resolve(&expanded, pdk).map_err(|why| vec![why])?;
+        resolved.push((test, conditions));
+    }
+    check_limits(check, &resolved)?;
+    for (test, conditions) in resolved {
         for (index, condition) in conditions.iter().enumerate() {
             for found in &test.measures {
                 planner.measure(test, index, condition, found);
@@ -241,6 +251,61 @@ pub fn plan(check: &Check) -> Result<BTreeMap<String, PlannedType>, Vec<String>>
         planner.errors.dedup();
         Err(planner.errors)
     }
+}
+
+/// Checks the planned tests' expectation limit units against the target's
+/// files (`p()`, `r()`, `pdk()`, `process()`) and each test's resolved
+/// conditions' sweeps, before any simulation is requested.
+fn check_limits(check: &Check, resolved: &[(&Test, Vec<Condition>)]) -> Result<(), Vec<String>> {
+    let mut schema = Schema::from_pool(
+        check.pool.clone(),
+        check.messages.parameters_type(),
+        check.messages.requirements_type(),
+        "ledare.Condition",
+        check.types,
+    )
+    .map_err(|why| vec![why])?;
+    if let Some(mosfets) = check.messages.mosfet_names() {
+        schema = schema.with_mosfets(mosfets);
+    }
+    let conditions: Vec<Vec<PlanCondition>> = resolved
+        .iter()
+        .map(|(_, conds)| {
+            conds
+                .iter()
+                .map(|c| PlanCondition {
+                    axes: c.values.clone(),
+                })
+                .collect()
+        })
+        .collect();
+    let plan_tests: Vec<PlanTest<'_>> = resolved
+        .iter()
+        .zip(&conditions)
+        .map(|((test, _), conds)| PlanTest {
+            name: &test.name,
+            conditions: conds,
+        })
+        .collect();
+    let diagnostics = check_plan_units(check.bench, check.spec, &schema, &plan_tests, &|path| {
+        check.messages.unit_of(check.block, path)
+    });
+    if diagnostics.is_empty() {
+        return Ok(());
+    }
+    Err(diagnostics
+        .iter()
+        .map(|diagnostic| match check.spec_text {
+            Some(text) => diagnostic.render(check.spec_file, text),
+            None => match diagnostic.at {
+                Some(at) => format!(
+                    "{}:{}:{}: {}",
+                    check.spec_file, at.line, at.column, diagnostic.message
+                ),
+                None => format!("{}: {}", check.spec_file, diagnostic.message),
+            },
+        })
+        .collect())
 }
 
 struct Planner<'c> {

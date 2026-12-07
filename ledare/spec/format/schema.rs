@@ -8,6 +8,7 @@
 //! under test.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use buffa::{ExtensionSet, UnknownFieldData, UnknownFields};
 use buffa_descriptor::generated::descriptor::feature_set::FieldPresence;
@@ -205,7 +206,7 @@ pub(crate) struct Typed {
 /// What a bench and a spec are checked against: the descriptors of the
 /// block's messages, of the condition and of every type, in one pool.
 pub struct Schema {
-    pub(crate) pool: DescriptorPool,
+    pub(crate) pool: Arc<DescriptorPool>,
     pub(crate) parameters: String,
     pub(crate) requirements: String,
     pub(crate) condition: String,
@@ -290,12 +291,59 @@ impl Schema {
             return Err("the block under test has no ports".to_string());
         }
         Ok(Schema {
-            pool,
+            pool: Arc::new(pool),
             parameters: parameters.to_string(),
             requirements: requirements.to_string(),
             condition: condition.to_string(),
             types: by_name,
             ports: ports.to_vec(),
+            port_kinds: BTreeMap::new(),
+            children: None,
+            mosfets: None,
+        })
+    }
+
+    /// A schema backed by an already-linked `pool` (holding the block's, the
+    /// condition's and every type's descriptors), for typing a spec's
+    /// expectations at plan time without re-linking descriptors or requiring
+    /// the block's ports.
+    pub fn from_pool(
+        pool: Arc<DescriptorPool>,
+        parameters: &str,
+        requirements: &str,
+        condition: &str,
+        types: &[MeasurementType],
+    ) -> Result<Schema, String> {
+        let mut by_name = BTreeMap::new();
+        for measurement in types {
+            let typed = Typed {
+                parameters: measurement.parameters.clone(),
+                result: measurement.result.clone(),
+            };
+            if by_name.insert(measurement.name.clone(), typed).is_some() {
+                return Err(format!(
+                    "two measurement types are named {}",
+                    measurement.name
+                ));
+            }
+        }
+        let mut named = vec![parameters, requirements, condition];
+        for typed in by_name.values() {
+            named.push(&typed.parameters);
+            named.push(&typed.result);
+        }
+        for name in named {
+            if pool.message_by_name(name).is_none() {
+                return Err(format!("the descriptors have no message {name}"));
+            }
+        }
+        Ok(Schema {
+            pool,
+            parameters: parameters.to_string(),
+            requirements: requirements.to_string(),
+            condition: condition.to_string(),
+            types: by_name,
+            ports: Vec::new(),
             port_kinds: BTreeMap::new(),
             children: None,
             mosfets: None,
@@ -674,7 +722,8 @@ pub fn named_elements<'p>(
 /// message itself, which a role of the same name may bind;
 /// whether it is a number's field, not a quantity's, as Python reads
 /// a float; whether it is an exact length (`ledare.Length`) or a PDK
-/// `*_nm` integer, typed here in `m` while the runner reads it in `nm`;
+/// `*_nm` integer, which the runner always reads in `nm` and which is typed
+/// in `nm` here;
 /// and the collection that it reads across, where it reads one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reading {
@@ -963,7 +1012,7 @@ fn walk_fields(
             }
             FieldType::Integer(_) if is_nanometres(of, first) => {
                 ends(&named, "a length", after)?;
-                return figure(Ok("m".to_string()), crossed, true);
+                return figure(Ok("nm".to_string()), crossed, true);
             }
             FieldType::Real | FieldType::Integer(_) => {
                 ends(&named, "a number", after)?;
@@ -1078,7 +1127,7 @@ fn walk_fields(
                     .expect("a list's elements' message is its pool's");
                 if element == LENGTH && cross == Across::Whole && index.is_none() {
                     return whole(&named, slice.is_some(), after, at)
-                        .and_then(|crossed| figure(Ok("m".to_string()), crossed, true));
+                        .and_then(|crossed| figure(Ok("nm".to_string()), crossed, true));
                 }
                 if let Some(index) = index {
                     named = format!("{named}[{index}]");
@@ -1101,7 +1150,7 @@ fn walk_fields(
                         "{named} is a length, which an expression reads whole, as a quantity of length"
                     ));
                 }
-                return figure(Ok("m".to_string()), crossed, true);
+                return figure(Ok("nm".to_string()), crossed, true);
             }
             FieldType::Message(name) => {
                 descriptor = pool
@@ -1156,7 +1205,7 @@ fn walk_fields(
                 let length = matches!(list, FieldType::IntegerList(_)) && is_nanometres(of, first);
                 let element = |crossed: Option<Crossed>| {
                     if length {
-                        figure(Ok("m".to_string()), crossed, true)
+                        figure(Ok("nm".to_string()), crossed, true)
                     } else {
                         Ok(Reading {
                             unit: "1".to_string(),
@@ -1228,7 +1277,7 @@ fn element_length(
         return Err(format!("{named} is {what}, as a quantity of length"));
     }
     Ok(Reading {
-        unit: "m".to_string(),
+        unit: "nm".to_string(),
         keyed: None,
         number: false,
         length: true,

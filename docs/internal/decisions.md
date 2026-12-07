@@ -339,8 +339,13 @@ declare an extension range (enforced at `--describe`, `extract`, and `show` in
 runner's shared extraction boundary in `figures.rs` for evaluation,
 `figure_requests`, and spec views; parameters, requirements, and PDK messages
 keep their extensions), so the spec checker types a measure's quantity figures
-in their exact units. Exact sizes that layout code reads stay `ledare.Length`
-and `ledare.Ratio`. [Details](decisions/specs.md#quantities-and-units);
+in their exact units alongside constants, numbers, `condition()`'s own figures,
+exact lengths (`nm`) and `layout()` figures (`m^2`, `m`, `F`), and
+`spec_runner::plan::plan` checks file-backed (`r()`, `p()`, `pdk()`),
+`process()`, swept-axis, table and keyed-dict limit units per planned condition
+before anything simulates. Exact sizes that layout code reads stay
+`ledare.Length` and `ledare.Ratio`.
+[Details](decisions/specs.md#quantities-and-units);
 [expectations](decisions/specs.md#expectations).
 
 **Specs record values, limits and margins at declared conditions.** Expectations

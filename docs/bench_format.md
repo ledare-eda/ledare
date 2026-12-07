@@ -870,18 +870,30 @@ spec(
 - A computed value is in the unit that its operators give, and a report records
   a measurement in its limit's unit: state a limit in the unit of its dimension
   that the report should record,
-  `to(budget / process().threshold_gradient, "m")` rather than `V/(V/m)`. A
-  measure's quantity figure is in the exact unit string stated by its result
-  field's `(ledare.dimension)`
-  ([measurement_types.md](measurement_types.md#a-type)), so the checker knows
-  its unit as well as the units of constants, numbers, `condition()`'s own
-  figures and `to(..., "<unit>")`: for a limit whose bounds read only those
-  (never a file's field such as `r()`, `p()` or `pdk()`, a swept axis, an exact
-  length or a statistic), the checker refuses mismatched units before anything
-  simulates — a range's bounds in two units (`between`), a tolerance not in its
-  target's differences' unit (`within`), or a relative tolerance about a level
-  or `degC` (`within_relative`). A requirement, parameter or PDK quantity read
-  alone keeps its file's unit.
+  `to(budget / process().threshold_gradient, "m")` rather than `V/(V/m)`. Limit
+  units are checked in two stages before anything simulates:
+  - **At check time**, from the spec and types alone: a measure's quantity
+    figure is in the exact unit stated by its result field's
+    `(ledare.dimension)` ([measurement_types.md](measurement_types.md#a-type)),
+    exact lengths (`ledare.Length` and PDK `*_nm` integers) are in `nm`,
+    `layout().area`, `layout().width` and `layout().coupling[...]` are in `m^2`,
+    `m` and `F`, and constants, numbers, `condition()`'s own figures, tables
+    whose cases are all fixed in one unit, and `to(..., "<unit>")` have fixed
+    units. For any limit whose bounds know their exact units from those alone,
+    the checker refuses a range's bounds in two units (`between`), a tolerance
+    not in its target's differences' unit (`within`, including a reference level
+    such as `dBV`), or a relative tolerance about a level or `degC`
+    (`within_relative`), naming the spec location and the units involved.
+  - **At plan time**, per target before any simulation is requested: every
+    planned test's file-backed quantities (`r()`, `p()`, `pdk()`), `process()`
+    gradients, swept axes (`condition()["..."]`), table cases, keyed dict
+    entries and gradient sensitivities resolve to the units the target's files
+    and sweeps state. The planner runs the same limit-unit checks per planned
+    condition and also refuses a label whose limit takes more than one unit
+    across its test's planned conditions, reporting the spec location, the
+    refused units, and in parentheses the name and unit from the file, sweep, or
+    table case when a refused unit came from one. A requirement, parameter or
+    PDK quantity read alone keeps its file's unit.
 
 ## Axes of the block's own
 

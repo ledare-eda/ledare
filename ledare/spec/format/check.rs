@@ -54,7 +54,9 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 
-use quantity::evaluator::{Binary, Checked, Node, Value, check as check_units, evaluate};
+use quantity::evaluator::{
+    Binary, Checked, Expr, Node, Unary, Value, check as check_units, evaluate,
+};
 use quantity_from_python::Location;
 
 use crate::diagnostic::{At, Diagnostic, File, listed};
@@ -546,6 +548,7 @@ fn checked_at(
         reads: Vec::new(),
         crossable: Cell::new(false),
         crossings: RefCell::new(Vec::new()),
+        plan: None,
     };
     checker.diagnostics.extend(structure::spec(spec));
     // The axes of the block's own that the spec sweeps, which the bench's
@@ -585,6 +588,7 @@ pub fn check_bench(bench: &Bench, schema: &Schema) -> Vec<Diagnostic> {
         reads: Vec::new(),
         crossable: Cell::new(false),
         crossings: RefCell::new(Vec::new()),
+        plan: None,
     };
     checker.formulas(File::Bench, &bench.formulas);
     checker.bench(bench);
@@ -594,6 +598,349 @@ pub fn check_bench(bench: &Bench, schema: &Schema) -> Vec<Diagnostic> {
         &crate::formulas::read_in_bench(bench),
     );
     checker.sorted()
+}
+
+/// A condition at which a test's expectations are planned: the values and
+/// units of the axes of the block's own that the condition sets.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlanCondition {
+    pub axes: Vec<(String, f64, String)>,
+}
+
+/// One test to check at plan time: its name in `spec.tests`, and its
+/// resolved conditions, in order.
+pub struct PlanTest<'a> {
+    pub name: &'a str,
+    pub conditions: &'a [PlanCondition],
+}
+
+/// Checks the limit units of the planned `tests` of `spec` (reading `bench`
+/// against `schema`) with every file-backed quantity (`p()`, `r()`, `pdk()`),
+/// `process()` gradient, and swept axis (`condition()["..."]`) resolved to
+/// the exact unit that the run gives it, per condition, using the checker's
+/// own expectation rules, and holds each expectation label to one recorded
+/// unit across its test's conditions (as `reports::summaries::unit_problems`
+/// holds a report after a run).
+pub fn check_plan_units(
+    bench: &Bench,
+    spec: &Spec,
+    schema: &Schema,
+    tests: &[PlanTest<'_>],
+    resolve_unit: &dyn Fn(&[String]) -> Option<String>,
+) -> Vec<Diagnostic> {
+    let facts = plan_bench_facts(bench, schema);
+    let table_axes = spec_table_axes(&spec.formulas);
+    let mut diagnostics = Vec::new();
+    for plan_test in tests {
+        let Some(test) = spec.tests.iter().find(|found| found.name == plan_test.name) else {
+            continue;
+        };
+        let needed = needed_formulas(test, &spec.formulas);
+        let unique = unique_conditions(plan_test.conditions, &table_axes);
+        let mut placed: Vec<(File, Option<At>)> = Vec::new();
+        // Recorded limit units per label across this test's conditions, in
+        // first-seen order.
+        let mut recorded: Vec<LabelLimits> = Vec::new();
+        for condition in unique {
+            let condition_axes: BTreeMap<String, (f64, String)> = condition
+                .axes
+                .iter()
+                .map(|(name, value, unit)| (name.clone(), (*value, unit.clone())))
+                .collect();
+            let mut checker = Checker {
+                schema,
+                diagnostics: Vec::new(),
+                formulas: BTreeMap::new(),
+                axes: BTreeMap::new(),
+                choice: Choice::default(),
+                tables: Vec::new(),
+                keyed: Vec::new(),
+                reads: Vec::new(),
+                crossable: Cell::new(false),
+                crossings: RefCell::new(Vec::new()),
+                plan: Some(PlanContext {
+                    resolve_unit,
+                    condition_axes,
+                    active_key: None,
+                }),
+            };
+            checker.formulas_selected(File::Spec, &spec.formulas, Some(&needed));
+            let mut measures = BTreeMap::new();
+            for measure in &test.measures {
+                let instance = facts.instances.get(&measure.instance.name);
+                let population = match &measure.population {
+                    Some(measure::Population::MonteCarlo(_)) => Some(Population::MonteCarlo),
+                    Some(measure::Population::Gradients(_)) => Some(Population::Gradients),
+                    None => None,
+                };
+                measures
+                    .entry(measure.name.clone())
+                    .or_insert(MeasureFacts {
+                        name: &measure.instance.name,
+                        instance,
+                        population,
+                    });
+            }
+            let scope = Scope::Test(&measures);
+            for expectation in &test.expectations {
+                let keys = expectation_keyed_keys(&checker, expectation);
+                if keys.is_empty() {
+                    if let Some(plan) = checker.plan.as_mut() {
+                        plan.active_key = None;
+                    }
+                    if let Some(limit) = checker.check_expectation(test, expectation, &scope, None)
+                    {
+                        record_unit(
+                            &mut recorded,
+                            expectation.label.clone(),
+                            at(&expectation.place),
+                            limit,
+                        );
+                    }
+                } else {
+                    for key in keys {
+                        if let Some(plan) = checker.plan.as_mut() {
+                            plan.active_key = Some(key.clone());
+                        }
+                        let expanded = expectation
+                            .each
+                            .then(|| expectation.label.replace("{}", &key));
+                        if let Some(limit) = checker.check_expectation(
+                            test,
+                            expectation,
+                            &scope,
+                            expanded.as_deref(),
+                        ) {
+                            let label = expanded.unwrap_or_else(|| expectation.label.clone());
+                            record_unit(&mut recorded, label, at(&expectation.place), limit);
+                        }
+                    }
+                    if let Some(plan) = checker.plan.as_mut() {
+                        plan.active_key = None;
+                    }
+                }
+            }
+            for diagnostic in checker.sorted() {
+                let place = (diagnostic.file, diagnostic.at);
+                if !placed.contains(&place) {
+                    placed.push(place);
+                    diagnostics.push(diagnostic);
+                }
+            }
+        }
+        for entry in recorded {
+            let mut units: Vec<&str> = Vec::new();
+            let mut sources: Vec<(String, String)> = Vec::new();
+            for seen in &entry.seen {
+                if !units.contains(&seen.unit.as_str()) {
+                    units.push(seen.unit.as_str());
+                }
+                for source in &seen.sources {
+                    if !sources.contains(source) {
+                        sources.push(source.clone());
+                    }
+                }
+            }
+            if let [first @ .., last] = units.as_slice()
+                && !first.is_empty()
+            {
+                fn named(unit: &str) -> &str {
+                    if unit.is_empty() { "no unit" } else { unit }
+                }
+                let earlier: Vec<&str> = first.iter().copied().map(named).collect();
+                let message = format!(
+                    "test_{}/{} is recorded in {} and in {}: a label's measurements are in one unit at every condition, its limit's",
+                    test.name,
+                    entry.label,
+                    earlier.join(", "),
+                    named(last)
+                );
+                diagnostics.push(Diagnostic::new(
+                    File::Spec,
+                    entry.place,
+                    with_sources(message, &sources),
+                ));
+            }
+        }
+    }
+    diagnostics.sort_by_key(|d| (d.file, d.at.map(|at| (at.start, at.end))));
+    diagnostics.dedup_by(|later, earlier| later.at.is_some() && later == earlier);
+    diagnostics
+}
+
+struct LabelLimits {
+    label: String,
+    place: Option<At>,
+    seen: Vec<RecordedLimit>,
+}
+
+fn record_unit(
+    recorded: &mut Vec<LabelLimits>,
+    label: String,
+    place: Option<At>,
+    limit: RecordedLimit,
+) {
+    if let Some(entry) = recorded.iter_mut().find(|entry| entry.label == label) {
+        entry.seen.push(limit);
+    } else {
+        recorded.push(LabelLimits {
+            label,
+            place,
+            seen: vec![limit],
+        });
+    }
+}
+
+/// Minimal `BenchFacts` for plan-time expectation typing: each instance's
+/// measurement type from `schema`, without re-checking fixtures or bindings.
+fn plan_bench_facts(bench: &Bench, schema: &Schema) -> BenchFacts {
+    let mut instances = BTreeMap::new();
+    for instance in &bench.measurements {
+        let measurement = schema.types.get(&instance.r#type.name).cloned();
+        instances
+            .entry(instance.name.clone())
+            .or_insert(InstanceFacts {
+                measurement,
+                bindings: BTreeMap::new(),
+                axes: Vec::new(),
+            });
+    }
+    BenchFacts {
+        fixtures: BTreeMap::new(),
+        instances,
+    }
+}
+
+/// The names of swept axes read as keys of `Table` formulas in `formulas`.
+fn spec_table_axes(formulas: &[Formula]) -> BTreeSet<String> {
+    let mut axes = BTreeSet::new();
+    for bound in formulas {
+        if let Some(formula::Value::Table(table)) = &bound.value
+            && let Ok(converted) = expression::tree(&table.key, false)
+            && let Node::Name(path) = &converted.tree.node
+            && path.len() == 2
+            && let Some(axis) = axis_of(path)
+        {
+            axes.insert(axis.to_string());
+        }
+    }
+    axes
+}
+
+/// Deduplicates `conditions` while preserving first-seen order by swept-axis
+/// unit and, for axes used as table keys, numeric value in `1`.
+fn unique_conditions<'c>(
+    conditions: &'c [PlanCondition],
+    table_axes: &BTreeSet<String>,
+) -> Vec<&'c PlanCondition> {
+    let mut seen: BTreeSet<Vec<(String, String, Option<u64>)>> = BTreeSet::new();
+    let mut unique = Vec::new();
+    for condition in conditions {
+        let key: Vec<(String, String, Option<u64>)> = condition
+            .axes
+            .iter()
+            .map(|(name, value, unit)| {
+                let table_value = if table_axes.contains(name) {
+                    quantity::convert(*value, unit, "1").ok().map(|n| {
+                        if n == 0.0 {
+                            0.0f64.to_bits()
+                        } else {
+                            n.to_bits()
+                        }
+                    })
+                } else {
+                    None
+                };
+                (name.clone(), unit.clone(), table_value)
+            })
+            .collect();
+        if seen.insert(key) {
+            unique.push(condition);
+        }
+    }
+    unique
+}
+
+/// Indices into `formulas` transitively read by `test`'s expectations.
+fn needed_formulas(test: &Test, formulas: &[Formula]) -> BTreeSet<usize> {
+    let by_name: BTreeMap<&str, usize> = formulas
+        .iter()
+        .enumerate()
+        .map(|(i, f)| (f.name.as_str(), i))
+        .collect();
+    let measures: BTreeSet<&str> = test.measures.iter().map(|m| m.name.as_str()).collect();
+    let mut needed = BTreeSet::new();
+    let mut stack = Vec::new();
+    for expectation in &test.expectations {
+        for expr in expectation_expressions(expectation) {
+            if let Ok(converted) = expression::tree(expr, true) {
+                for (path, _) in converted.names() {
+                    if let [root] = path
+                        && !measures.contains(root.as_str())
+                        && let Some(&index) = by_name.get(root.as_str())
+                        && needed.insert(index)
+                    {
+                        stack.push(index);
+                    }
+                }
+            }
+        }
+    }
+    while let Some(index) = stack.pop() {
+        let Some(value) = &formulas[index].value else {
+            continue;
+        };
+        let exprs: Vec<&Expression> = match value {
+            formula::Value::Expression(e) => vec![e],
+            formula::Value::Table(t) => {
+                let mut all = vec![&*t.key];
+                all.extend(t.cases.iter().map(|c| &*c.value));
+                all
+            }
+            formula::Value::Keyed(k) => k.entries.iter().map(|e| &*e.value).collect(),
+            formula::Value::Conditions(_) => Vec::new(),
+        };
+        for expr in exprs {
+            if let Ok(converted) = expression::tree(expr, false) {
+                for (path, _) in converted.names() {
+                    if let [root] = path
+                        && let Some(&dep) = by_name.get(root.as_str())
+                        && dep < index
+                        && needed.insert(dep)
+                    {
+                        stack.push(dep);
+                    }
+                }
+            }
+        }
+    }
+    needed
+}
+
+/// The union of entry keys across any `Kind::Keyed` spec formulas named by
+/// `expectation`'s expressions, in first-seen order; empty when it reads none.
+fn expectation_keyed_keys(checker: &Checker<'_, '_>, expectation: &Expectation) -> Vec<String> {
+    let Some(facts) = checker.formulas.get(&File::Spec) else {
+        return Vec::new();
+    };
+    let mut keys = Vec::new();
+    for expr in expectation_expressions(expectation) {
+        if let Ok(converted) = expression::tree(expr, true) {
+            for (path, _) in converted.names() {
+                if let [root] = path
+                    && let Some(index) = facts.formulas.index(root)
+                    && let Some(Kind::Keyed { entries, .. }) = facts.kinds.get(index)
+                {
+                    for entry in entries {
+                        if !keys.contains(&entry.key) {
+                            keys.push(entry.key.clone());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    keys
 }
 
 /// What the checker knows of a fixture: its own parameters' dimensions, its
@@ -776,6 +1123,15 @@ enum Scope<'f> {
     Formula(usize),
 }
 
+/// One entry of a `Kind::Keyed` dict by key, as typed by `Checker::keyed`.
+#[derive(Clone, Debug)]
+struct KeyedEntry {
+    key: String,
+    unit: String,
+    fixed: bool,
+    sources: Vec<(String, String)>,
+}
+
 /// What a formula is, to the uses that read it.
 #[derive(Clone, Debug)]
 enum Kind {
@@ -791,6 +1147,7 @@ enum Kind {
         constant: Option<Value>,
         axes: Vec<String>,
         fixed: bool,
+        sources: Vec<(String, String)>,
         /// The tables that it reads, itself or through formulas above it.
         tables: Vec<TableRead>,
     },
@@ -801,6 +1158,8 @@ enum Kind {
     /// across a collection reads at each of its keys, as a value's are.
     Keyed {
         unit: String,
+        fixed: bool,
+        entries: Vec<KeyedEntry>,
         process: Option<&'static str>,
         axes: Vec<String>,
         tables: Vec<TableRead>,
@@ -833,7 +1192,8 @@ const NUMBERS: &[&str] = &["condition().supply_scale"];
 /// would the constant written in place, the axes of the block's own that
 /// it reads, itself or through a formula, the formula, if any, and whether
 /// the runner gives its value in `unit` itself, as the condition's own
-/// figures and a measure's result's quantity figures (`fixed`).
+/// figures, exact lengths, layout figures, and a measure's result's figures
+/// (`fixed`).
 struct Named {
     unit: String,
     number: bool,
@@ -842,6 +1202,8 @@ struct Named {
     axes: Vec<String>,
     via: Option<String>,
     fixed: bool,
+    /// File or sweep provenance of `unit` at plan time (`(name, unit)`).
+    sources: Vec<(String, String)>,
     /// The tables that it reads, through the formula that it is.
     tables: Vec<TableRead>,
 }
@@ -858,6 +1220,7 @@ impl Named {
             axes: Vec::new(),
             via: None,
             fixed: false,
+            sources: Vec::new(),
             tables: Vec::new(),
         }
     }
@@ -870,15 +1233,12 @@ impl Named {
 /// `sigma`, the word that a spec's expectations alone read that it reads,
 /// `process()` or `pdk()`, itself or through a formula, the values of the
 /// formulas of constants that it reads, and whether its unit is the one that
-/// the run gives it: where it reads no name but constants, numbers, the
-/// condition's own figures and a measure's result's quantity figures, as the
-/// runner gives a name of a file's field in its file's unit and an exact
-/// length in `nm`, where they are typed here in their fields' dimensions
-/// (`fixed`).
+/// the run gives it (`fixed`).
 struct TypedExpression {
     checked: Checked<Location>,
     constant: bool,
     fixed: bool,
+    sources: Vec<(String, String)>,
     tree: quantity::evaluator::Expr<Location>,
     numbers: BTreeSet<Vec<String>>,
     estimates: BTreeMap<Vec<String>, Option<At>>,
@@ -904,9 +1264,26 @@ impl TypedExpression {
 struct Bound {
     unit: String,
     exact: bool,
+    sources: Vec<(String, String)>,
 }
 
-struct Checker<'s> {
+/// The unit in which an expectation records its measurement at one condition,
+/// with any file or sweep provenance that determined it.
+struct RecordedLimit {
+    unit: String,
+    sources: Vec<(String, String)>,
+}
+
+/// Runtime unit resolution for `check_plan_units`: file/process fields and
+/// the current condition's swept axes (and active `Keyed` dict key, when
+/// checking an expectation across a keyed dict).
+struct PlanContext<'p> {
+    resolve_unit: &'p dyn Fn(&[String]) -> Option<String>,
+    condition_axes: BTreeMap<String, (f64, String)>,
+    active_key: Option<String>,
+}
+
+struct Checker<'s, 'p> {
     schema: &'s Schema,
     diagnostics: Vec<Diagnostic>,
     /// Each file's formulas, as far as they are typed.
@@ -934,13 +1311,16 @@ struct Checker<'s> {
     /// whole path (`crossed_value`).
     crossable: Cell<bool>,
     crossings: RefCell<Vec<String>>,
+    /// Present during `check_plan_units` to resolve file, process and
+    /// per-condition swept-axis units.
+    plan: Option<PlanContext<'p>>,
 }
 
 fn at(place: &crate::model::Place) -> Option<At> {
     At::of(place)
 }
 
-impl Checker<'_> {
+impl Checker<'_, '_> {
     fn error(&mut self, file: File, at: Option<At>, message: impl Into<String>) {
         self.diagnostics.push(Diagnostic::new(file, at, message));
     }
@@ -1000,13 +1380,18 @@ impl Checker<'_> {
         let mut numbers = BTreeSet::new();
         let mut estimates = BTreeMap::new();
         let mut constants = BTreeMap::new();
+        let mut named_sources: BTreeMap<Vec<String>, Vec<(String, String)>> = BTreeMap::new();
+        let mut all_sources: Vec<(String, String)> = Vec::new();
         let mut resolved = true;
         let mut process = None;
         let mut formulas = BTreeSet::new();
         let names = expression::names(&converted.tree);
         // A constant reads no name but formulas of constants.
         let mut constant = converted.statistics.is_empty();
-        let mut fixed = constant;
+        // In static mode, statistics keep `fixed: false` (gradient
+        // sensitivities normalize their samples' unit at run time); in plan
+        // mode, each gradient sensitivity resolves to its exact runtime unit.
+        let mut fixed = converted.statistics.is_empty() || self.plan.is_some();
         for (path, location) in names {
             if self.formula_index(file, &path[0], scope).is_some() {
                 formulas.insert(path[0].clone());
@@ -1017,6 +1402,14 @@ impl Checker<'_> {
                     fixed &= named.fixed || named.number || named.constant.is_some();
                     if named.number {
                         numbers.insert(path.to_vec());
+                    }
+                    if !named.sources.is_empty() {
+                        for source in &named.sources {
+                            if !all_sources.contains(source) {
+                                all_sources.push(source.clone());
+                            }
+                        }
+                        named_sources.insert(path.to_vec(), named.sources);
                     }
                     process = process.or(named.process);
                     match named.constant {
@@ -1043,10 +1436,11 @@ impl Checker<'_> {
                 }
             }
             match self.statistic(file, expression, read, scope) {
-                Some(unit) => {
+                Some((unit, stat_fixed)) => {
                     if read.statistic.population == Population::MonteCarlo {
                         estimates.insert(vec![read.marker.clone()], read.at);
                     }
+                    fixed &= stat_fixed;
                     sigma |= read.statistic.name == "sigma";
                     units.insert(vec![read.marker.clone()], unit);
                 }
@@ -1075,23 +1469,35 @@ impl Checker<'_> {
             }
         }
         match check_units(&converted.tree, &units) {
-            Ok(checked) if resolved => Some(TypedExpression {
-                checked,
-                constant,
-                fixed,
-                tree: converted.tree,
-                numbers,
-                estimates,
-                sigma,
-                process,
-                constants,
-            }),
+            Ok(checked) if resolved => {
+                let sources = if self.plan.is_some() {
+                    unit_sources(&converted.tree, &checked, &named_sources)
+                } else {
+                    Vec::new()
+                };
+                Some(TypedExpression {
+                    checked,
+                    constant,
+                    fixed,
+                    sources,
+                    tree: converted.tree,
+                    numbers,
+                    estimates,
+                    sigma,
+                    process,
+                    constants,
+                })
+            }
             Ok(_) => None,
             Err(errors) => {
                 for error in errors {
                     // A name that didn't resolve has its own diagnostic.
                     if !error.message.starts_with("nothing is named") {
-                        self.error(file, expression::at(expression, &error.at), error.message);
+                        self.error(
+                            file,
+                            expression::at(expression, &error.at),
+                            with_sources(error.message, &all_sources),
+                        );
                     }
                 }
                 None
@@ -1428,6 +1834,7 @@ impl Checker<'_> {
         Some(Bound {
             unit: typed.checked.unit().to_string(),
             exact: typed.known(),
+            sources: typed.sources,
         })
     }
 
@@ -1586,19 +1993,52 @@ impl Checker<'_> {
             }
             Kind::Keyed {
                 unit,
+                fixed,
+                entries,
                 process,
                 axes,
                 tables,
-            } => Ok(Named {
-                unit: unit.clone(),
-                number: false,
-                process: *process,
-                constant: None,
-                axes: axes.clone(),
-                via: Some(root.to_string()),
-                fixed: false,
-                tables: tables.clone(),
-            }),
+            } => {
+                if let Some(plan) = &self.plan
+                    && let Some(active) = &plan.active_key
+                    && let Some(entry) = entries
+                        .iter()
+                        .find(|entry| entry.key == *active)
+                        .or_else(|| entries.first())
+                {
+                    let mut sources = entry.sources.clone();
+                    let mixed = entries.iter().any(|other| other.unit != entry.unit);
+                    if sources.is_empty() && mixed {
+                        sources.push((
+                            format!("{root}[{}]", crate::print::quote(&entry.key)),
+                            entry.unit.clone(),
+                        ));
+                    }
+                    Ok(Named {
+                        unit: entry.unit.clone(),
+                        number: false,
+                        process: *process,
+                        constant: None,
+                        axes: axes.clone(),
+                        via: Some(root.to_string()),
+                        fixed: entry.fixed,
+                        sources,
+                        tables: tables.clone(),
+                    })
+                } else {
+                    Ok(Named {
+                        unit: unit.clone(),
+                        number: false,
+                        process: *process,
+                        constant: None,
+                        axes: axes.clone(),
+                        via: Some(root.to_string()),
+                        fixed: *fixed,
+                        sources: Vec::new(),
+                        tables: tables.clone(),
+                    })
+                }
+            }
             Kind::Value { .. } if !rest.is_empty() => Err(Some(format!(
                 "{root} is a formula, which has no fields: read it whole, as {root}"
             ))),
@@ -1615,6 +2055,7 @@ impl Checker<'_> {
                 constant,
                 axes,
                 fixed,
+                sources,
                 tables,
             } => Ok(Named {
                 unit: unit.clone(),
@@ -1624,6 +2065,7 @@ impl Checker<'_> {
                 axes: axes.clone(),
                 via: Some(root.to_string()),
                 fixed: *fixed,
+                sources: sources.clone(),
                 tables: tables.clone(),
             }),
         })
@@ -1640,6 +2082,17 @@ impl Checker<'_> {
             return Err(Some(format!(
                 "{read} is a quantity, an axis's value, which has no fields"
             )));
+        }
+        if let Some(plan) = &self.plan
+            && let Some((_, unit)) = plan.condition_axes.get(name)
+            && quantity::check_unit(unit).is_ok()
+        {
+            return Ok(Named {
+                axes: vec![name.to_string()],
+                fixed: true,
+                sources: vec![(read, unit.clone())],
+                ..Named::figure(unit.clone(), false)
+            });
         }
         match self.axes.get(name) {
             Some(Swept::Typed(units)) => {
@@ -1719,10 +2172,28 @@ impl Checker<'_> {
         if let Some((name, unit, _)) = FRAMEWORK.iter().find(|(name, _, spec_only)| {
             *name == dotted && (test || !spec_only || (spec_formula && !name.starts_with(LAYOUT)))
         }) {
-            return Ok(Named {
-                process: name.starts_with(PROCESS).then_some(PROCESS),
-                ..Named::figure(unit.to_string(), NUMBERS.contains(&dotted.as_str()))
-            });
+            let number = NUMBERS.contains(&dotted.as_str());
+            let is_process = name.starts_with(PROCESS);
+            let mut named = Named {
+                process: is_process.then_some(PROCESS),
+                // Layout figures (`layout().area`, `layout().width`) and
+                // `condition().supply_scale` are always produced by Ledare
+                // in their stated units; `process()` gradients come from
+                // the target's `BlockUnderTest` (`ProcessGradients` data
+                // file) and resolve at plan time.
+                fixed: !is_process,
+                ..Named::figure(unit.to_string(), number)
+            };
+            if is_process
+                && let Some(plan) = &self.plan
+                && let Some(unit) = (plan.resolve_unit)(path)
+                && quantity::check_unit(&unit).is_ok()
+            {
+                named.sources.push((expression::shown(path), unit.clone()));
+                named.unit = unit;
+                named.fixed = true;
+            }
+            return Ok(named);
         }
         let pool = &self.schema.pool;
         let [root, rest @ ..] = path else {
@@ -1730,7 +2201,23 @@ impl Checker<'_> {
         };
         let read = |message: &str| {
             read_path(pool, message, root, rest, Across::Never)
-                .map(|reading| Named::figure(reading.unit, reading.number))
+                .map(|reading| {
+                    let mut named = Named {
+                        fixed: reading.length || reading.number,
+                        ..Named::figure(reading.unit, reading.number)
+                    };
+                    if !reading.length
+                        && !reading.number
+                        && let Some(plan) = &self.plan
+                        && let Some(unit) = (plan.resolve_unit)(path)
+                        && quantity::check_unit(&unit).is_ok()
+                    {
+                        named.sources.push((expression::shown(path), unit.clone()));
+                        named.unit = unit;
+                        named.fixed = true;
+                    }
+                    named
+                })
                 .map_err(Some)
         };
         match root.as_str() {
@@ -1925,7 +2412,10 @@ impl Checker<'_> {
                 q_name = crate::print::quote(name)
             )));
         }
-        Ok(Named::figure("1".to_string(), true))
+        Ok(Named {
+            fixed: true,
+            ..Named::figure("1".to_string(), true)
+        })
     }
 
     /// What `path` reads of the layout's coupling, `layout().coupling`, in a
@@ -1952,10 +2442,16 @@ impl Checker<'_> {
                 self.crossings
                     .borrow_mut()
                     .push(crate::expression::shown(path));
-                Ok(Named::figure("F".to_string(), false))
+                Ok(Named {
+                    fixed: true,
+                    ..Named::figure("F".to_string(), false)
+                })
             }
             [_, victim, aggressor] if net(victim).is_some() && net(aggressor).is_some() => {
-                Ok(Named::figure("F".to_string(), false))
+                Ok(Named {
+                    fixed: true,
+                    ..Named::figure("F".to_string(), false)
+                })
             }
             _ => Err(Some(READS.to_string())),
         }
@@ -2030,12 +2526,10 @@ impl Checker<'_> {
             .map_err(Some)?;
         // A measurement type returns each quantity field in the exact unit its
         // `(ledare.dimension)` states (enforced by `program.py`'s `_checked`
-        // and by the runner's extraction boundary in `figures.rs`), and a
-        // number in `1`. An exact length (`ledare.Length`) is typed here in
-        // `m` while the runner gives it in `nm` (`scope.rs`), so it stays
-        // unfixed.
+        // and by the runner's extraction boundary in `figures.rs`), an exact
+        // length (`ledare.Length`) in `nm` (`scope.rs`), and a number in `1`.
         Ok(Named {
-            fixed: !reading.length,
+            fixed: true,
             ..Named::figure(reading.unit, reading.number)
         })
     }
@@ -2091,7 +2585,7 @@ impl Checker<'_> {
         expression: &Expression,
         read: &Read,
         scope: &Scope,
-    ) -> Option<String> {
+    ) -> Option<(String, bool)> {
         let Scope::Test(measures) = scope else {
             self.error(file, read.at, "only a spec's expectations read a statistic");
             return None;
@@ -2193,14 +2687,23 @@ impl Checker<'_> {
         }
         let unit = checked.unit().to_string();
         match statistic.per {
-            None => Some(unit),
-            Some(per) => match quantity::quotient(&unit, per) {
-                Ok(unit) => Some(unit),
-                Err(error) => {
-                    self.error(file, read.at, error.to_string());
-                    None
+            None => Some((unit, false)),
+            Some(per) => {
+                if self.plan.is_some()
+                    && let Ok(norm) = quantity::normative(&unit)
+                    && let Ok(diff) = quantity::difference_unit(&norm)
+                    && let Ok(sens) = quantity::quotient(&diff, per)
+                {
+                    return Some((sens, true));
                 }
-            },
+                match quantity::quotient(&unit, per) {
+                    Ok(unit) => Some((unit, false)),
+                    Err(error) => {
+                        self.error(file, read.at, error.to_string());
+                        None
+                    }
+                }
+            }
         }
     }
 
@@ -2214,9 +2717,22 @@ impl Checker<'_> {
     /// tells (`estimates`); a product of conditions, each of its axes
     /// checked.
     fn formulas(&mut self, file: File, formulas: &[Formula]) {
+        self.formulas_selected(file, formulas, None);
+    }
+
+    /// As `formulas`, typing only the indices in `selected` when `Some`
+    /// (putting `Kind::Unknown` in unselected slots so indices stay aligned).
+    fn formulas_selected(
+        &mut self,
+        file: File,
+        formulas: &[Formula],
+        selected: Option<&BTreeSet<usize>>,
+    ) {
         let (found, faults) = Formulas::new(formulas);
-        for (at, message) in faults {
-            self.error(file, at, message);
+        if selected.is_none() {
+            for (at, message) in faults {
+                self.error(file, at, message);
+            }
         }
         self.formulas.insert(
             file,
@@ -2226,6 +2742,12 @@ impl Checker<'_> {
             },
         );
         for (index, bound) in formulas.iter().enumerate() {
+            if selected.is_some_and(|set| !set.contains(&index)) {
+                if let Some(facts) = self.formulas.get_mut(&file) {
+                    facts.kinds.push(Kind::Unknown);
+                }
+                continue;
+            }
             let kind = match &bound.value {
                 Some(formula::Value::Expression(expression)) => {
                     self.reads.clear();
@@ -2241,6 +2763,7 @@ impl Checker<'_> {
                             axes: axes.into_iter().collect(),
                             tables,
                             fixed: typed.known(),
+                            sources: typed.sources,
                             unit: typed.checked.unit().to_string(),
                             number: analysis(&typed.tree, &BTreeSet::new(), &typed.numbers)
                                 .is_ok_and(|found| found.operand == Operand::Number),
@@ -2287,9 +2810,9 @@ impl Checker<'_> {
     /// axes and the tables that they read, as a value's.
     fn keyed(&mut self, file: File, index: usize, name: &str, keyed: &Keyed) -> Kind {
         let scope = Scope::Formula(index);
-        // Each entry typed: its key and its unit; and whether its unit
-        // depends on another choice.
-        let mut found: Vec<(String, String)> = Vec::new();
+        // Each entry typed: its key, its unit, whether it is fixed and its
+        // provenance; and whether its unit depends on another choice.
+        let mut found: Vec<KeyedEntry> = Vec::new();
         let mut dependent: Vec<bool> = Vec::new();
         let mut process = None;
         let mut reads = Vec::new();
@@ -2319,10 +2842,12 @@ impl Checker<'_> {
             }
             process = process.or(checked.process);
             let unit = checked.checked.unit().to_string();
+            let entry_fixed = checked.known();
             // Against each entry before it, not the first alone; a fault of
             // its dimension before one of its kind, which says less.
             let mut faults: Vec<(bool, String)> = Vec::new();
-            for (key, other) in &found {
+            for earlier in &found {
+                let (key, other) = (&earlier.key, &earlier.unit);
                 match unlike(other, &unit) {
                     Some(Unlike::Dimension) => faults.push((
                         true,
@@ -2346,7 +2871,12 @@ impl Checker<'_> {
                 self.error(file, place, message);
                 typed = false;
             }
-            found.push((entry.name.clone(), unit));
+            found.push(KeyedEntry {
+                key: entry.name.clone(),
+                unit,
+                fixed: entry_fixed,
+                sources: checked.sources,
+            });
             dependent.push(read.iter().any(|read| {
                 read.keys.is_some()
                     || matches!(self.axes.get(&read.axis), Some(Swept::Typed(units)) if units.len() > 1)
@@ -2364,21 +2894,27 @@ impl Checker<'_> {
             .get(&(file, name.to_string()))
             .copied()
             .unwrap_or(0);
-        let Some((_, unit)) = found.get(chosen).cloned() else {
+        let Some(chosen_entry) = found.get(chosen) else {
             return Kind::Unknown;
         };
+        let unit = chosen_entry.unit.clone();
+        // Statically exact only when the chosen entry is fixed (and in static
+        // mode, `keyed_dimension` re-checks each distinct entry unit).
+        let fixed = chosen_entry.fixed;
         self.keyed.push(KeyedUnits {
             file,
             name: name.to_string(),
             at: at(&keyed.place),
             entries: found
-                .into_iter()
+                .iter()
                 .zip(dependent)
-                .map(|((key, unit), dependent)| (key, unit, dependent))
+                .map(|(entry, dependent)| (entry.key.clone(), entry.unit.clone(), dependent))
                 .collect(),
         });
         Kind::Keyed {
             unit,
+            fixed,
+            entries: found,
             process,
             axes: axes.into_iter().collect(),
             tables,
@@ -2436,9 +2972,17 @@ impl Checker<'_> {
                 None
             }
         };
-        // Each case typed: its key, its unit and whether it is a number; and
-        // whether its unit depends on another choice.
-        let mut found: Vec<(f64, String, bool)> = Vec::new();
+        // Each case typed: its key, its unit, whether it is a number, whether
+        // it is fixed and its provenance; and whether its unit depends on
+        // another choice.
+        struct TableCase {
+            key: f64,
+            unit: String,
+            number: bool,
+            fixed: bool,
+            sources: Vec<(String, String)>,
+        }
+        let mut found: Vec<TableCase> = Vec::new();
         let mut dependent: Vec<bool> = Vec::new();
         let mut reads = self.take_reads();
         let mut process = None;
@@ -2456,6 +3000,7 @@ impl Checker<'_> {
                 continue;
             };
             let unit = checked.checked.unit().to_string();
+            let case_fixed = checked.known();
             let number = analysis(&checked.tree, &BTreeSet::new(), &checked.numbers)
                 .is_ok_and(|found| found.operand == Operand::Number);
             process = process.or(checked.process);
@@ -2463,13 +3008,14 @@ impl Checker<'_> {
             // what the value is, then of its dimension, before one of its
             // kind, which says less.
             let mut faults: Vec<(bool, String)> = Vec::new();
-            for (key, other, other_number) in &found {
-                if *other_number != number {
+            for earlier in &found {
+                let (key, other, other_number) = (earlier.key, &earlier.unit, earlier.number);
+                if other_number != number {
                     faults.push((
                         true,
                         format!(
                             "{name}'s cases are all numbers or all quantities, as each use reads one: its case {key} is {} and its case {} {}",
-                            what(*other_number, other),
+                            what(other_number, other),
                             case.key,
                             what(number, &unit)
                         ),
@@ -2498,7 +3044,13 @@ impl Checker<'_> {
                 self.error(file, at(&case.value.place), message);
                 typed = false;
             }
-            found.push((case.key, unit, number));
+            found.push(TableCase {
+                key: case.key,
+                unit,
+                number,
+                fixed: case_fixed,
+                sources: checked.sources,
+            });
             let read = self.take_reads();
             dependent.push(read.iter().any(|read| {
                 read.keys.is_some()
@@ -2511,15 +3063,37 @@ impl Checker<'_> {
         let (Some(axis), true) = (axis, typed) else {
             return Kind::Unknown;
         };
-        let chosen = self
-            .choice
-            .cases
-            .get(&(file, name.to_string()))
-            .copied()
-            .unwrap_or(0);
-        let Some((_, unit, number)) = found.get(chosen).cloned() else {
+        let chosen = if let Some(plan) = &self.plan
+            && let Some((value, unit)) = plan.condition_axes.get(&axis)
+            && let Ok(key) = quantity::convert(*value, unit, "1")
+            && let Some(position) = found.iter().position(|case| case.key == key)
+        {
+            position
+        } else {
+            self.choice
+                .cases
+                .get(&(file, name.to_string()))
+                .copied()
+                .unwrap_or(0)
+        };
+        let Some(chosen_case) = found.get(chosen) else {
             return Kind::Unknown;
         };
+        let unit = chosen_case.unit.clone();
+        let number = chosen_case.number;
+        let all_same_unit = found.iter().all(|case| case.unit == unit);
+        let fixed = if self.plan.is_some() {
+            chosen_case.fixed
+        } else {
+            // Statically exact only when every case is fixed in the same unit;
+            // multi-unit tables depend on the condition's sweep and resolve per
+            // condition at plan time.
+            all_same_unit && found.iter().all(|case| case.fixed)
+        };
+        let mut sources = chosen_case.sources.clone();
+        if self.plan.is_some() && sources.is_empty() && !all_same_unit {
+            sources.push((format!("{name}'s case {}", chosen_case.key), unit.clone()));
+        }
         self.tables.push(TableUnits {
             file,
             name: name.to_string(),
@@ -2528,7 +3102,7 @@ impl Checker<'_> {
             cases: found
                 .iter()
                 .zip(&dependent)
-                .map(|((key, unit, _), dependent)| (*key, unit.clone(), *dependent))
+                .map(|(case, dependent)| (case.key, case.unit.clone(), *dependent))
                 .collect(),
         });
         axes.insert(axis.clone());
@@ -2543,7 +3117,8 @@ impl Checker<'_> {
             process,
             constant: None,
             axes: axes.into_iter().collect(),
-            fixed: false,
+            fixed,
+            sources,
             tables,
         }
     }
@@ -3860,178 +4435,8 @@ impl Checker<'_> {
         }
         let scope = Scope::Test(&measures);
         for expectation in &test.expectations {
-            let label = &expectation.label;
             self.reads.clear();
-            if matches!(expectation.limit, Some(expectation::Limit::IsTrue(_))) {
-                self.condition(file, expectation, &measures);
-                continue;
-            }
-            let valued = if expectation.each {
-                if label.matches("{}").count() != 1 {
-                    self.error(
-                        file,
-                        at(&expectation.place),
-                        format!(
-                            "{label}: each(...)'s expectations are each labelled by its key in the label's {{}}, once, as \"{{}}_voltage\""
-                        ),
-                    );
-                }
-                if expectation.entries.is_empty() {
-                    self.crossed_value(file, "each", &expectation.value, &scope)
-                } else {
-                    self.each_entries(file, label, &expectation.entries, &scope)
-                }
-            } else if expectation.every {
-                // One measurement, of the one nearest failing, whose key
-                // the measurement records apart (`ledare.Every`).
-                if label.contains("{}") {
-                    self.error(
-                        file,
-                        at(&expectation.place),
-                        format!(
-                            "{label}: every(...)'s expectation is one measurement, which records the key of the figure nearest failing beside its label: a label without {{}}, as \"current_budget\""
-                        ),
-                    );
-                }
-                self.crossed_value(file, "every", &expectation.value, &scope)
-            } else if expectation.sum {
-                // One measurement, of the figures' sum.
-                if label.contains("{}") {
-                    self.error(
-                        file,
-                        at(&expectation.place),
-                        format!(
-                            "{label}: sum(...)'s expectation is one measurement, of its figures' sum: a label without {{}}, as \"ibias_coupling\""
-                        ),
-                    );
-                }
-                self.crossed_value(file, "sum", &expectation.value, &scope)
-            } else {
-                self.value(file, &expectation.value, &scope)
-            };
-            if let Some(holds) = expectation.holds.as_option() {
-                self.holds(label, holds, valued.as_ref());
-            }
-            let value = valued.map(|(unit, _)| unit);
-            // A bound, of its value's dimension, which it gives where it
-            // checks so, and none where it doesn't.
-            let same = |checker: &mut Self, limit: &Expression, what: &str| {
-                let bound = checker.limit(file, limit, &scope)?;
-                if let Some(value) = &value
-                    && !quantity::same_dimension(value, &bound.unit).unwrap_or(false)
-                {
-                    let unit = &bound.unit;
-                    checker.error(
-                        file,
-                        at(&limit.place),
-                        format!(
-                            "{label}'s value is in {value} and its {what} in {unit}, two dimensions: hold a figure to a limit of its own dimension"
-                        ),
-                    );
-                    return None;
-                }
-                Some(bound)
-            };
-            match &expectation.limit {
-                // Checked above (`condition`).
-                Some(expectation::Limit::IsTrue(_)) => {}
-                Some(expectation::Limit::AtLeast(limit))
-                | Some(expectation::Limit::AtMost(limit)) => {
-                    same(self, limit, "limit");
-                }
-                Some(expectation::Limit::Between(range)) => {
-                    let low = same(self, &range.low, "lower bound");
-                    let high = same(self, &range.high, "upper bound");
-                    if let (Some(low), Some(high)) = (low, high)
-                        && low.exact
-                        && high.exact
-                        && low.unit != high.unit
-                    {
-                        self.error(
-                            file,
-                            at(&range.high.place),
-                            format!(
-                                "{label}: a range's bounds are in one unit, not in {} and {}",
-                                low.unit, high.unit
-                            ),
-                        );
-                    }
-                }
-                Some(expectation::Limit::Within(tolerance)) => {
-                    let target = same(self, &tolerance.target, "target");
-                    let mut by = self.limit(file, &tolerance.tolerance, &scope);
-                    if let (Some(value), Some(tolerance_bound)) = (&value, &by) {
-                        let differences =
-                            quantity::difference_unit(value).unwrap_or_else(|_| value.clone());
-                        let unit = &tolerance_bound.unit;
-                        if !quantity::same_dimension(&differences, unit).unwrap_or(false) {
-                            self.error(
-                                file,
-                                at(&tolerance.tolerance.place),
-                                format!(
-                                    "{label}'s tolerance is a difference of its value's, in {differences}, and this is in {unit}"
-                                ),
-                            );
-                            by = None;
-                        }
-                    }
-                    // The run holds the tolerance to its target's differences'
-                    // unit itself, `mV` about `V` refused too.
-                    if let (Some(target), Some(by)) = (target, by)
-                        && target.exact
-                        && by.exact
-                        && let Ok(differences) = quantity::difference_unit(&target.unit)
-                        && by.unit != differences
-                    {
-                        self.error(
-                            file,
-                            at(&tolerance.tolerance.place),
-                            format!(
-                                "{label}: a tolerance about a target in {} is in {differences}, the unit of its differences, not in {}",
-                                target.unit, by.unit
-                            ),
-                        );
-                    }
-                }
-                Some(expectation::Limit::WithinRelative(tolerance)) => {
-                    let target = same(self, &tolerance.target, "target");
-                    if let Some(by) = self.limit(file, &tolerance.tolerance, &scope)
-                        && quantity::of_dimension(&by.unit, "1").is_err()
-                    {
-                        let unit = &by.unit;
-                        self.error(
-                            file,
-                            at(&tolerance.tolerance.place),
-                            format!("{label}'s tolerance is a fraction of its target, a number, and this is in {unit}"),
-                        );
-                    }
-                    // About a level or degC, whose 0 is no zero of the
-                    // quantity, the run refuses it. A target that reads a name
-                    // is typed in its dimension's unit, never a level, and
-                    // every unit of degC's dimension is an absolute
-                    // temperature, so the refusal holds whatever its file's
-                    // unit.
-                    if let Some(target) = target
-                        && matches!(quantity::has_true_zero(&target.unit), Ok(false))
-                    {
-                        let unit = &target.unit;
-                        let differences =
-                            quantity::difference_unit(unit).unwrap_or_else(|_| unit.clone());
-                        self.error(
-                            file,
-                            at(&tolerance.target.place),
-                            format!(
-                                "{label}: a tolerance relative to a target in {unit} means nothing, as 0 {unit} is no zero of the quantity: state it in {differences}, within(target, tolerance)"
-                            ),
-                        );
-                    }
-                }
-                None => self.error(
-                    file,
-                    at(&expectation.place),
-                    format!("{label} has no limit"),
-                ),
-            }
+            self.check_expectation(test, expectation, &scope, None);
             if let Some(swept) = &swept {
                 for read in self.take_reads() {
                     self.table_keys(test, &read, &values, None);
@@ -4061,6 +4466,275 @@ impl Checker<'_> {
                         listed(&test.measures.iter().map(|m| m.name.as_str()).collect::<Vec<_>>())
                     ),
                 );
+            }
+        }
+    }
+
+    /// Checks one expectation's value and limit in `scope` (shared between
+    /// static `check` and plan-time `check_plan_units`). Returns the limit's
+    /// recorded unit (when exact) so `check_plan_units` can verify one unit
+    /// across a test's conditions.
+    fn check_expectation(
+        &mut self,
+        _test: &Test,
+        expectation: &Expectation,
+        scope: &Scope,
+        label_override: Option<&str>,
+    ) -> Option<RecordedLimit> {
+        let file = File::Spec;
+        let label = label_override.unwrap_or(&expectation.label);
+        if matches!(expectation.limit, Some(expectation::Limit::IsTrue(_))) {
+            if let Scope::Test(measures) = scope {
+                self.condition(file, expectation, measures);
+            }
+            return None;
+        }
+        let valued = if expectation.each {
+            if expectation.label.matches("{}").count() != 1 {
+                self.error(
+                    file,
+                    at(&expectation.place),
+                    format!(
+                        "{}: each(...)'s expectations are each labelled by its key in the label's {{}}, once, as \"{{}}_voltage\"",
+                        expectation.label
+                    ),
+                );
+            }
+            if expectation.entries.is_empty() {
+                self.crossed_value(file, "each", &expectation.value, scope)
+            } else {
+                self.each_entries(file, label, &expectation.entries, scope)
+            }
+        } else if expectation.every {
+            // One measurement, of the one nearest failing, whose key
+            // the measurement records apart (`ledare.Every`).
+            if expectation.label.contains("{}") {
+                self.error(
+                    file,
+                    at(&expectation.place),
+                    format!(
+                        "{label}: every(...)'s expectation is one measurement, which records the key of the figure nearest failing beside its label: a label without {{}}, as \"current_budget\""
+                    ),
+                );
+            }
+            self.crossed_value(file, "every", &expectation.value, scope)
+        } else if expectation.sum {
+            // One measurement, of the figures' sum.
+            if expectation.label.contains("{}") {
+                self.error(
+                    file,
+                    at(&expectation.place),
+                    format!(
+                        "{label}: sum(...)'s expectation is one measurement, of its figures' sum: a label without {{}}, as \"ibias_coupling\""
+                    ),
+                );
+            }
+            self.crossed_value(file, "sum", &expectation.value, scope)
+        } else {
+            self.value(file, &expectation.value, scope)
+        };
+        if let Some(holds) = expectation.holds.as_option() {
+            self.holds(label, holds, valued.as_ref());
+        }
+        let value = valued.map(|(unit, _)| unit);
+        // A bound, of its value's dimension, which it gives where it
+        // checks so, and none where it doesn't.
+        let same = |checker: &mut Self, limit: &Expression, what: &str| {
+            let bound = checker.limit(file, limit, scope)?;
+            if let Some(value) = &value
+                && !quantity::same_dimension(value, &bound.unit).unwrap_or(false)
+            {
+                let unit = &bound.unit;
+                checker.error(
+                    file,
+                    at(&limit.place),
+                    with_sources(
+                        format!(
+                            "{label}'s value is in {value} and its {what} in {unit}, two dimensions: hold a figure to a limit of its own dimension"
+                        ),
+                        &bound.sources,
+                    ),
+                );
+                return None;
+            }
+            Some(bound)
+        };
+        match &expectation.limit {
+            // Checked above (`condition`).
+            Some(expectation::Limit::IsTrue(_)) => None,
+            Some(expectation::Limit::AtLeast(limit)) | Some(expectation::Limit::AtMost(limit)) => {
+                let bound = same(self, limit, "limit")?;
+                bound.exact.then_some(RecordedLimit {
+                    unit: bound.unit,
+                    sources: bound.sources,
+                })
+            }
+            Some(expectation::Limit::Between(range)) => {
+                let low = same(self, &range.low, "lower bound");
+                let high = same(self, &range.high, "upper bound");
+                if let (Some(low), Some(high)) = (&low, &high)
+                    && low.exact
+                    && high.exact
+                    && low.unit != high.unit
+                {
+                    let sources = combine_sources(&low.sources, &high.sources);
+                    self.error(
+                        file,
+                        at(&range.high.place),
+                        with_sources(
+                            format!(
+                                "{label}: a range's bounds are in one unit, not in {} and {}",
+                                low.unit, high.unit
+                            ),
+                            &sources,
+                        ),
+                    );
+                }
+                let low = low?;
+                low.exact.then_some(RecordedLimit {
+                    unit: low.unit,
+                    sources: low.sources,
+                })
+            }
+            Some(expectation::Limit::Within(tolerance)) => {
+                let target = same(self, &tolerance.target, "target");
+                let by = self.limit(file, &tolerance.tolerance, scope);
+                // The run holds the tolerance to its target's differences'
+                // unit itself (`recording.rs`), `mV` about `V` or `mW` about
+                // `dBm` refused too. Where `target` is known, check against
+                // `target`'s differences (falling back to `value` only when
+                // `target` failed its own check).
+                if let (Some(target), Some(by)) = (&target, &by) {
+                    let differences = quantity::difference_unit(&target.unit)
+                        .unwrap_or_else(|_| target.unit.clone());
+                    let same_diff_dim =
+                        quantity::same_dimension(&differences, &by.unit).unwrap_or(false);
+                    let same_target_dim =
+                        quantity::same_dimension(&target.unit, &by.unit).unwrap_or(false);
+                    let has_reference_level = ["V", "W", "V/Hz^(1/2)", "W/Hz"]
+                        .iter()
+                        .any(|u| quantity::same_dimension(&target.unit, u).unwrap_or(false));
+                    let maybe_level_diff = !target.exact
+                        && has_reference_level
+                        && (by.unit == "dB"
+                            || (!by.exact
+                                && quantity::same_dimension("1", &by.unit).unwrap_or(false)));
+                    if target.exact
+                        && by.exact
+                        && by.unit != differences
+                        && (same_diff_dim
+                            || same_target_dim
+                            || (by.unit == "dB" && has_reference_level))
+                    {
+                        let sources = combine_sources(&target.sources, &by.sources);
+                        self.error(
+                            file,
+                            at(&tolerance.tolerance.place),
+                            with_sources(
+                                format!(
+                                    "{label}: a tolerance about a target in {} is in {differences}, the unit of its differences, not in {}",
+                                    target.unit, by.unit
+                                ),
+                                &sources,
+                            ),
+                        );
+                    } else if !same_diff_dim && !maybe_level_diff {
+                        let shown = value
+                            .as_deref()
+                            .map(|u| quantity::difference_unit(u).unwrap_or_else(|_| u.to_string()))
+                            .filter(|v_diff| {
+                                quantity::same_dimension(v_diff, &differences).unwrap_or(false)
+                            })
+                            .unwrap_or(differences);
+                        let sources = combine_sources(&target.sources, &by.sources);
+                        self.error(
+                            file,
+                            at(&tolerance.tolerance.place),
+                            with_sources(
+                                format!(
+                                    "{label}'s tolerance is a difference of its value's, in {shown}, and this is in {}",
+                                    by.unit
+                                ),
+                                &sources,
+                            ),
+                        );
+                    }
+                } else if let (Some(value), Some(by)) = (&value, &by) {
+                    let differences =
+                        quantity::difference_unit(value).unwrap_or_else(|_| value.clone());
+                    if !quantity::same_dimension(&differences, &by.unit).unwrap_or(false) {
+                        self.error(
+                            file,
+                            at(&tolerance.tolerance.place),
+                            with_sources(
+                                format!(
+                                    "{label}'s tolerance is a difference of its value's, in {differences}, and this is in {}",
+                                    by.unit
+                                ),
+                                &by.sources,
+                            ),
+                        );
+                    }
+                }
+                let target = target?;
+                target.exact.then_some(RecordedLimit {
+                    unit: target.unit,
+                    sources: target.sources,
+                })
+            }
+            Some(expectation::Limit::WithinRelative(tolerance)) => {
+                let target = same(self, &tolerance.target, "target");
+                if let Some(by) = self.limit(file, &tolerance.tolerance, scope)
+                    && quantity::of_dimension(&by.unit, "1").is_err()
+                {
+                    let unit = &by.unit;
+                    self.error(
+                        file,
+                        at(&tolerance.tolerance.place),
+                        with_sources(
+                            format!(
+                                "{label}'s tolerance is a fraction of its target, a number, and this is in {unit}"
+                            ),
+                            &by.sources,
+                        ),
+                    );
+                }
+                // About a level or degC, whose 0 is no zero of the
+                // quantity, the run refuses it. A target that reads a name
+                // is typed statically in its dimension's unit, never a level
+                // (resolved to its file's unit at plan time), and every unit
+                // of degC's dimension is an absolute temperature, so the
+                // refusal holds whatever its file's unit.
+                if let Some(target) = &target
+                    && matches!(quantity::has_true_zero(&target.unit), Ok(false))
+                {
+                    let unit = &target.unit;
+                    let differences =
+                        quantity::difference_unit(unit).unwrap_or_else(|_| unit.clone());
+                    self.error(
+                        file,
+                        at(&tolerance.target.place),
+                        with_sources(
+                            format!(
+                                "{label}: a tolerance relative to a target in {unit} means nothing, as 0 {unit} is no zero of the quantity: state it in {differences}, within(target, tolerance)"
+                            ),
+                            &target.sources,
+                        ),
+                    );
+                }
+                let target = target?;
+                target.exact.then_some(RecordedLimit {
+                    unit: target.unit,
+                    sources: target.sources,
+                })
+            }
+            None => {
+                self.error(
+                    file,
+                    at(&expectation.place),
+                    format!("{label} has no limit"),
+                );
+                None
             }
         }
     }
@@ -4410,4 +5084,111 @@ fn argument_at(argument: &crate::model::Argument) -> Option<At> {
         None => &argument.place,
     };
     at(place)
+}
+
+/// The file or sweep sources that determined `expr`'s checked unit, following
+/// `quantity::evaluator`'s unit-propagation rules.
+fn unit_sources(
+    expr: &Expr<Location>,
+    checked: &Checked<Location>,
+    named: &BTreeMap<Vec<String>, Vec<(String, String)>>,
+) -> Vec<(String, String)> {
+    match &expr.node {
+        Node::Number(_) | Node::Quantity { .. } | Node::Convert(_, _) => Vec::new(),
+        Node::Name(path) => named.get(path).cloned().unwrap_or_default(),
+        Node::Unary(Unary::Plus, operand) => unit_sources(operand, checked, named),
+        Node::Unary(Unary::Minus, operand) => unit_sources(operand, checked.operands()[0], named),
+        Node::Binary(Binary::Add | Binary::Subtract, left, _) => {
+            unit_sources(left, checked.operands()[0], named)
+        }
+        Node::Binary(Binary::Multiply, left, right) => {
+            let operands = checked.operands();
+            let (lc, rc) = (operands[0], operands[1]);
+            if lc.unit() == "1" || quantity::unspecified_ratio_level(rc.unit()) == Ok(true) {
+                unit_sources(right, rc, named)
+            } else if rc.unit() == "1" || quantity::unspecified_ratio_level(lc.unit()) == Ok(true) {
+                unit_sources(left, lc, named)
+            } else {
+                combine_sources(
+                    &unit_sources(left, lc, named),
+                    &unit_sources(right, rc, named),
+                )
+            }
+        }
+        Node::Binary(Binary::Divide, left, right) => {
+            let operands = checked.operands();
+            let (lc, rc) = (operands[0], operands[1]);
+            if rc.unit() == "1"
+                || (quantity::unspecified_ratio_level(lc.unit()) == Ok(true)
+                    && quantity::convert(1.0, rc.unit(), "1").is_ok())
+            {
+                unit_sources(left, lc, named)
+            } else {
+                combine_sources(
+                    &unit_sources(left, lc, named),
+                    &unit_sources(right, rc, named),
+                )
+            }
+        }
+        Node::Binary(Binary::Power, left, _) => {
+            let bc = checked.operands()[0];
+            if quantity::convert(1.0, bc.unit(), "1").is_ok() || checked.unit() == "1" {
+                Vec::new()
+            } else {
+                unit_sources(left, bc, named)
+            }
+        }
+        Node::Call(name, args) => match name.as_str() {
+            "log10" | "ln" | "exp" => Vec::new(),
+            "sqrt" => {
+                let ac = checked.operands()[0];
+                if quantity::convert(1.0, ac.unit(), "1").is_ok() {
+                    Vec::new()
+                } else {
+                    unit_sources(&args[0], ac, named)
+                }
+            }
+            "abs" | "min" | "max" => unit_sources(&args[0], checked.operands()[0], named),
+            _ => Vec::new(),
+        },
+    }
+}
+
+fn combine_sources(a: &[(String, String)], b: &[(String, String)]) -> Vec<(String, String)> {
+    let mut combined = a.to_vec();
+    for source in b {
+        if !combined.contains(source) {
+            combined.push(source.clone());
+        }
+    }
+    combined
+}
+
+/// Appends the provenance of units from files or sweeps (`sources`), where
+/// any contributed to the refused unit: e.g. ` (r().min_dc_gain is in dB)`
+/// or ` (condition()["iin"] is in uA and in mA)`. Returns `message`
+/// unchanged when `sources` is empty.
+fn with_sources(message: String, sources: &[(String, String)]) -> String {
+    if sources.is_empty() {
+        return message;
+    }
+    let mut grouped: Vec<(&str, Vec<&str>)> = Vec::new();
+    for (name, unit) in sources {
+        if let Some((_, units)) = grouped.iter_mut().find(|(n, _)| *n == name.as_str()) {
+            if !units.contains(&unit.as_str()) {
+                units.push(unit.as_str());
+            }
+        } else {
+            grouped.push((name.as_str(), vec![unit.as_str()]));
+        }
+    }
+    let phrases: Vec<String> = grouped
+        .into_iter()
+        .map(|(name, units)| match units.as_slice() {
+            [one] => format!("{name} is in {one}"),
+            [first @ .., last] => format!("{name} is in {} and in {last}", first.join(", ")),
+            [] => unreachable!("each group has at least one unit"),
+        })
+        .collect();
+    format!("{message} ({})", listed(&phrases))
 }

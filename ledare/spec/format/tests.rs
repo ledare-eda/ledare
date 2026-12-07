@@ -1820,6 +1820,153 @@ fn a_measures_figures_are_exact_in_their_fields_stated_units() {
 }
 
 #[test]
+fn exact_lengths_layout_figures_reference_level_tolerances_and_tables_check_statically() {
+    let level =
+        "within(levels.voltages[\"out\"], condition().vdd / 2, r().max_offset, label = \"level\")";
+    let area = "at_most(layout().area, r().max_area, label = \"area\")";
+    // Exact lengths (`ledare.Length` and PDK `*_nm`) are always given in `nm`.
+    assert_eq!(
+        spec_with(
+            level,
+            "between(p().unit_length, p().unit_length, q(\"1 um\"), label = \"l\")"
+        ),
+        ["spec:23:59: l: a range's bounds are in one unit, not in nm and um"]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(p().unit_length, pdk().grid_nm, q(\"1 um\"), label = \"l\")"
+        ),
+        [
+            "spec:23:56: l: a tolerance about a target in nm is in nm, the unit of its differences, not in um"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "between(p().unit_length, pdk().resistor_classes[\"poly_high\"].min_width_nm, q(\"1 um\"), label = \"l\")"
+        ),
+        ["spec:23:92: l: a range's bounds are in one unit, not in nm and um"]
+    );
+    for accepted in [
+        "between(p().unit_length, p().unit_length, q(\"1000 nm\"), label = \"l\")",
+        "within(p().unit_length, pdk().grid_nm, q(\"10 nm\"), label = \"l\")",
+    ] {
+        assert_eq!(
+            spec_with(level, accepted),
+            Vec::<String>::new(),
+            "{accepted}"
+        );
+    }
+    // `layout()` figures are always produced in m^2, m and F.
+    assert_eq!(
+        spec_with(
+            area,
+            "between(layout().area, layout().area, q(\"100 um^2\"), label = \"area\")"
+        ),
+        ["spec:41:70: area: a range's bounds are in one unit, not in m^2 and um^2"]
+    );
+    assert_eq!(
+        spec_with(
+            area,
+            "within(layout().width, layout().width, q(\"10 um\"), label = \"width\")"
+        ),
+        [
+            "spec:41:71: width: a tolerance about a target in m is in m, the unit of its differences, not in um"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            area,
+            "within(layout().coupling[\"ibias\"][\"outa\"], layout().coupling[\"ibias\"][\"outa\"], q(\"1 fF\"), label = \"c\")"
+        ),
+        [
+            "spec:41:111: c: a tolerance about a target in F is in F, the unit of its differences, not in fF"
+        ]
+    );
+    for accepted in [
+        "between(layout().area, layout().area, q(\"1e-10 m^2\"), label = \"area\")",
+        "within(layout().width, layout().width, q(\"1e-6 m\"), label = \"width\")",
+        "within(layout().coupling[\"ibias\"][\"outa\"], layout().coupling[\"ibias\"][\"outa\"], q(\"1e-15 F\"), label = \"c\")",
+    ] {
+        assert_eq!(
+            spec_with(area, accepted),
+            Vec::<String>::new(),
+            "{accepted}"
+        );
+    }
+    // `process()` gradients come from the target's `BlockUnderTest`
+    // (`ProcessGradients` data file), so they stay unfixed statically and
+    // resolve at plan time.
+    assert_eq!(
+        spec_with(
+            level,
+            "between(process().threshold_gradient, process().threshold_gradient, q(\"1 mV/mm\"), label = \"g\")"
+        ),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "between(process().current_factor_gradient, process().current_factor_gradient, q(\"1 1/m\"), label = \"g\")"
+        ),
+        Vec::<String>::new()
+    );
+    // A reference level (`dBV`) as a tolerance in `within` is refused whenever
+    // the target's unit is known: neither `V` nor `dBV` has `dBV` as its
+    // differences' unit.
+    assert_eq!(
+        spec_with(
+            level,
+            "within(q(\"1 V\"), q(\"2 V\"), q(\"1 dBV\"), label = \"v\")"
+        ),
+        [
+            "spec:23:44: v: a tolerance about a target in V is in V, the unit of its differences, not in dBV"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(q(\"1 dBV\"), q(\"2 dBV\"), q(\"1 dBV\"), label = \"v\")"
+        ),
+        [
+            "spec:23:48: v: a tolerance about a target in dBV is in dB, the unit of its differences, not in dBV"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(q(\"1 dBV\"), q(\"2 dBV\"), q(\"1 dB\"), label = \"v\")"
+        ),
+        Vec::<String>::new()
+    );
+    // A table whose cases are all fixed in one unit is exact statically; one
+    // with mixed case units stays unfixed statically and resolves per
+    // condition at plan time.
+    let uniform = format!(
+        "target = {{0: q(\"1 V\"), 1: q(\"2 V\")}}[condition()[\"mode\"]]\n{}",
+        SPEC.replace(
+            "passive_corners(),",
+            "passive_corners() * sweep(\"mode\", q(\"0 1\"), q(\"1 1\")),"
+        )
+        .replace(
+            level,
+            "within(levels.voltages[\"out\"], target, q(\"10 mV\"), label = \"level\")"
+        )
+    );
+    assert_eq!(
+        diagnostics(BENCH, &uniform),
+        [
+            "spec:24:56: level: a tolerance about a target in V is in V, the unit of its differences, not in mV"
+        ]
+    );
+    let uniform_ok = uniform.replace("q(\"10 mV\")", "q(\"0.01 V\")");
+    assert_eq!(diagnostics(BENCH, &uniform_ok), Vec::<String>::new());
+    let mixed = uniform.replace("0: q(\"1 V\")", "0: q(\"1000 mV\")");
+    assert_eq!(diagnostics(BENCH, &mixed), Vec::<String>::new());
+}
+
+#[test]
 fn a_spec_answers_its_hooks_either_way() {
     assert_eq!(
         spec_with("    no_activity = \"biased at DC\",\n", ""),
@@ -3191,7 +3338,7 @@ fn a_list_of_numbers_is_read_of_the_block_alone_and_in_nm_where_integers_say() {
     let lists = "ledare.format_test.PdkLists";
     assert_eq!(
         read(lists, crate::expression::PDK, &["widths_nm", "#0"]),
-        Ok(("m".to_string(), false))
+        Ok(("nm".to_string(), false))
     );
     assert_eq!(
         read(lists, crate::expression::PDK, &["offsets_nm", "#-1"]),
@@ -4563,7 +4710,7 @@ fn a_spec_reads_the_pdks_descriptor() {
                 at_least(pdk().resistor_classes["poly_high"].min_width_nm, q("1 V"), label = "width")"#,
         ),
         [
-            "spec:33:76: width's value is in m and its limit in V, two dimensions: hold a figure to a limit of its own dimension"
+            "spec:33:76: width's value is in nm and its limit in V, two dimensions: hold a figure to a limit of its own dimension"
         ]
     );
     // A formula of the spec reads it, which an expectation reads.
@@ -4672,7 +4819,7 @@ fn an_exact_length_reads_as_a_quantity_of_length() {
                 at_least(p().unit_length, q("1 V"), label = "length")"#
         ),
         [
-            "spec:33:43: length's value is in m and its limit in V, two dimensions: hold a figure to a limit of its own dimension"
+            "spec:33:43: length's value is in nm and its limit in V, two dimensions: hold a figure to a limit of its own dimension"
         ]
     );
     // Whole, not by its fields.

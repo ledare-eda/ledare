@@ -51,6 +51,11 @@ message TestRequirements {
   repeated ledare.Length lengths = 5;
   // Figures of no dimension, which a list of numbers takes whole in `1`.
   repeated ledare.Quantity ratios = 6 [(ledare.dimension) = "1"];
+  // Requirements used by plan-time limit unit checks.
+  ledare.Quantity min_dc_gain = 7 [(ledare.dimension) = "V/V"];
+  ledare.Quantity low = 8 [(ledare.dimension) = "V"];
+  ledare.Quantity high = 9 [(ledare.dimension) = "V"];
+  ledare.Quantity target = 10 [(ledare.dimension) = "V"];
 }
 
 message LoadGroup {

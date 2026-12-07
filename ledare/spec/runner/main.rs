@@ -325,6 +325,7 @@ fn plan_command(flags: &Flags) -> Result<(), Vec<String>> {
         spec: &loaded.spec,
         bench_file: &loaded.bench_file,
         spec_file: &loaded.spec_file,
+        spec_text: Some(&loaded.spec_text),
         pool: loaded.pool.clone(),
         types: &loaded.types,
         block: &loaded.block,
@@ -1033,6 +1034,173 @@ spec(
             "{selected_text}"
         );
         assert!(!selected_text.contains("errors {"), "{selected_text}");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn plan_command_checks_selected_tests_limit_units() {
+        let runfiles = runfiles::Runfiles::create().expect("runfiles");
+        let desc_path = runfiles
+            .rlocation(std::env::var("RUNNER_TEST_DESCRIPTORS").expect("descriptors env"))
+            .expect("descriptors file");
+        let descriptors_bytes = std::fs::read(desc_path).expect("read descriptors");
+        let fds = FileDescriptorSet::decode_from_slice(&descriptors_bytes).expect("decode fds");
+        let pool = Arc::new(DescriptorPool::new(fds).expect("pool"));
+
+        let dir =
+            std::env::temp_dir().join(format!("spec_runner_plan_units_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+
+        let bench_path = dir.join("test.bench");
+        let spec_path = dir.join("test.spec");
+        let desc_out = dir.join("descriptors.pb");
+        let type_out = dir.join("probe.pb");
+        let block_out = dir.join("block.pb");
+        let req_out = dir.join("requests.pb");
+        let inp_out = dir.join("inputs.pb");
+
+        std::fs::write(
+            &bench_path,
+            r#"
+follower = fixture(
+    ground = "vss",
+    elements = {
+        "DUT": dut(at = (16, 10)),
+        "VDD": vsource(condition().vdd, at = (6, 4)),
+    },
+    labels = [
+        label("out", at = "DUT.out"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "DUT.vss"),
+    ],
+)
+
+bench(
+    measurements = {
+        "gain": probe(follower, output = "out"),
+    },
+)
+"#,
+        )
+        .expect("bench");
+        std::fs::write(
+            &spec_path,
+            r#"
+spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "good": test(
+            measures = [gain := bench().gain],
+            expect = [at_least(gain.gain, r().min_dc_gain, label = "gain")],
+        ),
+        "bad": test(
+            measures = [gain := bench().gain],
+            expect = [within_relative(gain.gain, r().min_dc_gain, 0.1, label = "gain")],
+        ),
+    },
+)
+"#,
+        )
+        .expect("spec");
+        std::fs::write(&desc_out, &descriptors_bytes).expect("descriptors");
+        std::fs::write(&type_out, description_bytes(&descriptors_bytes)).expect("description");
+
+        let make_port = |name: &str, dir: port::Direction, role: port::Role| Port {
+            name: name.to_string(),
+            direction: EnumValue::from(dir),
+            role: EnumValue::from(role),
+            ..Default::default()
+        };
+        let dut_pkg = Package {
+            top: "amp".to_string(),
+            modules: vec![Module {
+                name: "amp".to_string(),
+                kind: EnumValue::from(module::Kind::MANUFACTURABLE),
+                ports: vec![
+                    make_port("out", port::Direction::OUTPUT, port::Role::SIGNAL),
+                    make_port("vdd", port::Direction::INOUT, port::Role::SUPPLY),
+                    make_port("vss", port::Direction::INOUT, port::Role::GROUND),
+                ],
+                body: Some(module::Body::Netlist(Box::default())),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let parameters = dyn_message(
+            &pool,
+            "ledare.runner_test.TestParameters",
+            vec![("bias_current", dyn_quantity(&pool, 10e-6, "A"))],
+        )
+        .encode_to_vec();
+        let requirements = dyn_message(
+            &pool,
+            "ledare.runner_test.TestRequirements",
+            vec![
+                ("load", dyn_quantity(&pool, 1e-12, "F")),
+                ("min_dc_gain", dyn_quantity(&pool, 60.0, "dB")),
+            ],
+        )
+        .encode_to_vec();
+        let block = BlockUnderTest {
+            pdk: MessageField::some(Pdk {
+                name: "test".to_string(),
+                device_classes: vec![DeviceClass {
+                    name: "core".to_string(),
+                    nominal_supply: MessageField::some(Quantity {
+                        value: Some(1.8),
+                        unit: Some("V".to_string()),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            dut: MessageField::some(compile::Fixture {
+                testbench: MessageField::some(dut_pkg),
+                ..Default::default()
+            }),
+            parameters,
+            requirements,
+            ..Default::default()
+        };
+        std::fs::write(&block_out, block.encode_to_vec()).expect("block");
+
+        let base_args = vec![
+            "plan".to_string(),
+            format!("--bench={}", bench_path.display()),
+            format!("--spec={}", spec_path.display()),
+            format!("--descriptors={}", desc_out.display()),
+            "--parameters-type=ledare.runner_test.TestParameters".to_string(),
+            "--requirements-type=ledare.runner_test.TestRequirements".to_string(),
+            format!("--block={}", block_out.display()),
+            "--stages=1".to_string(),
+            format!("--type=probe={}", type_out.display()),
+            format!("--requests=probe={}", req_out.display()),
+            format!("--inputs=probe={}", inp_out.display()),
+        ];
+
+        // Planning all tests refuses `bad` with a rendered diagnostic pointing at
+        // `r().min_dc_gain` in the spec and naming the requirement's file unit.
+        let errors = run(&base_args).expect_err("plan refuses bad test");
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(
+            errors[0].contains(
+                "test.spec:13:50: gain: a tolerance relative to a target in dB means nothing, as 0 dB is no zero of the quantity: state it in dB, within(target, tolerance) (r().min_dc_gain is in dB)"
+            ),
+            "{errors:?}"
+        );
+        assert!(errors[0].contains("^^^^^^^^^^^^^"), "{errors:?}");
+
+        // Selecting `--test=test_good` skips `bad` and succeeds.
+        let mut selected = base_args;
+        selected.push("--test=test_good".to_string());
+        run(&selected).expect("selected plan succeeds");
 
         let _ = std::fs::remove_dir_all(&dir);
     }

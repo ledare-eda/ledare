@@ -830,7 +830,7 @@ const TESTS: &str = r#"
         ),
         "slopes": test(
             measures = [gains := gradients(bench().gain)],
-            expect = [at_most(threshold_sensitivity(gains.gain), q("1 m"), label = "slope")],
+            expect = [at_most(threshold_sensitivity(gains.gain), q("1 (V/V)/(V/m)"), label = "slope")],
         ),
         "area": test(expect = [at_most(layout().area, q("1 m^2"), label = "area")]),
 "#;
@@ -918,6 +918,7 @@ fn planned_given(
         spec: &spec,
         bench_file: "test.bench",
         spec_file: "test.spec",
+        spec_text: None,
         pool,
         types,
         block: &block,
@@ -2689,7 +2690,7 @@ fn a_check_that_defers_the_layout_leaves_its_tests_to_the_check_after_layout() {
     assert_eq!(found.left_to_layout.len(), 1);
     // ... but `unsimulated` that leaves none still is.
     let slopes = spec_format::read_spec(&spec_text(
-        r#""slopes": test(measures = [gains := gradients(bench().gain)], expect = [at_most(threshold_sensitivity(gains.gain), q("1 m"), label = "slope")]),"#,
+        r#""slopes": test(measures = [gains := gradients(bench().gain)], expect = [at_most(threshold_sensitivity(gains.gain), q("1 (V/V)/(V/m)"), label = "slope")]),"#,
     ))
     .expect("a spec");
     assert_eq!(
@@ -2711,6 +2712,7 @@ fn a_check_that_defers_the_layout_plans_no_call_of_the_tests_that_need_it() {
         spec: &spec,
         bench_file: "test.bench",
         spec_file: "test.spec",
+        spec_text: None,
         pool,
         types: &types,
         block: &block,
@@ -3059,6 +3061,7 @@ fn plan_resolves_and_merges_probes_into_fixture_views_and_refuses_bad_probes() {
         spec: &spec,
         bench_file: "test.bench",
         spec_file: "test.spec",
+        spec_text: None,
         pool: pool_desc,
         types: &types,
         block: &block_with_internal,
@@ -3121,6 +3124,7 @@ fn plan_resolves_and_merges_probes_into_fixture_views_and_refuses_bad_probes() {
             spec: &spec,
             bench_file: "test.bench",
             spec_file: "test.spec",
+            spec_text: None,
             pool: pool_desc,
             types: &types,
             block: &block_with_internal,
@@ -3346,5 +3350,326 @@ fn a_fixtures_switch_and_controlled_sources_reach_the_deck() {
         text.lines()
             .any(|line| line.starts_with("BSW ") && line.contains("v(SW#control)")),
         "{text}"
+    );
+}
+
+#[test]
+fn plan_refuses_limit_unit_mismatches_from_files_sweeps_tables_and_process_gradients() {
+    let pool = pool();
+    let types = [probe(false)];
+    let unsimulated: [String; 0] = [];
+    let messages_with = |reqs: Vec<(&str, Field)>| -> Messages {
+        let mut fields = vec![("load", quantity(&pool, 1e-12, "F"))];
+        fields.extend(reqs);
+        let parameters = message(
+            &pool,
+            PARAMETERS,
+            vec![
+                ("bias_current", quantity(&pool, 20.0, "uA")),
+                ("fraction", Field::F64(0.25)),
+            ],
+        );
+        let requirements = message(&pool, REQUIREMENTS, fields);
+        Messages::decode(
+            pool.clone(),
+            PARAMETERS,
+            &parameters.encode_to_vec(),
+            REQUIREMENTS,
+            &requirements.encode_to_vec(),
+        )
+        .expect("the messages")
+    };
+    let plan_with = |spec_src: &str, msgs: &Messages, blk: &BlockUnderTest, defer: bool| {
+        let bench = read_bench(BENCH).expect("bench");
+        let spec = read_spec(spec_src).expect("spec");
+        plan(&Check {
+            bench: &bench,
+            spec: &spec,
+            bench_file: "test.bench",
+            spec_file: "test.spec",
+            spec_text: None,
+            pool: pool.clone(),
+            types: &types,
+            block: blk,
+            messages: msgs,
+            stages: 1,
+            unsimulated: &unsimulated,
+            defers_layout: defer,
+        })
+    };
+
+    // 1. Tolerance in mA about a swept target in uA.
+    let sweep_tol = spec_text(
+        r#"
+        "t": test(
+            conditions = sweep("iin", q("5 uA")),
+            expect = [within(p().bias_current, condition()["iin"], q("1 mA"), label = "i")],
+        ),
+        "#,
+    );
+    let msgs = messages_with(vec![]);
+    let blk = block();
+    assert_eq!(
+        plan_with(&sweep_tol, &msgs, &blk, false).unwrap_err(),
+        [
+            "test.spec:9:68: i: a tolerance about a target in uA is in uA, the unit of its differences, not in mA (condition()[\"iin\"] is in uA)"
+        ]
+    );
+    let sweep_tol_ok = sweep_tol.replace(r#"q("1 mA")"#, r#"q("1 uA")"#);
+    assert!(plan_with(&sweep_tol_ok, &msgs, &blk, false).is_ok());
+
+    // 2. Multi-unit sweep on one label across conditions (and sum-of-products).
+    let multi_sweep = spec_text(
+        r#"
+        "t": test(
+            conditions = sweep("iin", q("5 uA"), q("1 mA")),
+            expect = [at_least(p().bias_current, condition()["iin"], label = "i")],
+        ),
+        "#,
+    );
+    assert_eq!(
+        plan_with(&multi_sweep, &msgs, &blk, false).unwrap_err(),
+        [
+            "test.spec:9:78: test_t/i is recorded in uA and in mA: a label's measurements are in one unit at every condition, its limit's (condition()[\"iin\"] is in uA and in mA)"
+        ]
+    );
+    let multi_sweep_ok = multi_sweep.replace(r#"q("1 mA")"#, r#"q("1000 uA")"#);
+    assert!(plan_with(&multi_sweep_ok, &msgs, &blk, false).is_ok());
+
+    let sum_of_products = spec_text(
+        r#"
+        "t": test(
+            conditions = corners("tt") * sweep("iin", q("5 uA")) + corners("ss") * sweep("iin", q("1 mA")),
+            expect = [at_least(p().bias_current, condition()["iin"], label = "i")],
+        ),
+        "#,
+    );
+    assert_eq!(
+        plan_with(&sum_of_products, &msgs, &blk, false).unwrap_err(),
+        [
+            "test.spec:9:78: test_t/i is recorded in uA and in mA: a label's measurements are in one unit at every condition, its limit's (condition()[\"iin\"] is in uA and in mA)"
+        ]
+    );
+
+    // 3. `within_relative` about a requirement that the file states in dB.
+    let rel_db = spec_text(
+        r#"
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [within_relative(m.gain, r().min_dc_gain, 0.1, label = "g")],
+        ),
+        "#,
+    );
+    let msgs_db = messages_with(vec![("min_dc_gain", quantity(&pool, 60.0, "dB"))]);
+    assert_eq!(
+        plan_with(&rel_db, &msgs_db, &blk, false).unwrap_err(),
+        [
+            "test.spec:9:47: g: a tolerance relative to a target in dB means nothing, as 0 dB is no zero of the quantity: state it in dB, within(target, tolerance) (r().min_dc_gain is in dB)"
+        ]
+    );
+    let msgs_vv = messages_with(vec![("min_dc_gain", quantity(&pool, 1000.0, "V/V"))]);
+    assert!(plan_with(&rel_db, &msgs_vv, &blk, false).is_ok());
+
+    // 4. `between` whose bounds the file states in mV and V.
+    let between_mv_v = spec_text(
+        r#"
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [between(m.levels["out"], r().low, r().high, label = "v")],
+        ),
+        "#,
+    );
+    let msgs_mv_v = messages_with(vec![
+        ("low", quantity(&pool, 100.0, "mV")),
+        ("high", quantity(&pool, 1.5, "V")),
+    ]);
+    assert_eq!(
+        plan_with(&between_mv_v, &msgs_mv_v, &blk, false).unwrap_err(),
+        [
+            "test.spec:9:57: v: a range's bounds are in one unit, not in mV and V (r().low is in mV and r().high is in V)"
+        ]
+    );
+    let msgs_v_v = messages_with(vec![
+        ("low", quantity(&pool, 0.1, "V")),
+        ("high", quantity(&pool, 1.5, "V")),
+    ]);
+    assert!(plan_with(&between_mv_v, &msgs_v_v, &blk, false).is_ok());
+
+    // 5. `within` whose tolerance is in mV about a requirement the file states in V,
+    //    and a reference level (`dBV`) as a tolerance about a file-backed target.
+    let within_v_mv = spec_text(
+        r#"
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [within(m.levels["out"], r().target, q("10 mV"), label = "v")],
+        ),
+        "#,
+    );
+    let msgs_target_v = messages_with(vec![("target", quantity(&pool, 0.9, "V"))]);
+    assert_eq!(
+        plan_with(&within_v_mv, &msgs_target_v, &blk, false).unwrap_err(),
+        [
+            "test.spec:9:59: v: a tolerance about a target in V is in V, the unit of its differences, not in mV (r().target is in V)"
+        ]
+    );
+    let msgs_target_mv = messages_with(vec![("target", quantity(&pool, 900.0, "mV"))]);
+    assert!(plan_with(&within_v_mv, &msgs_target_mv, &blk, false).is_ok());
+
+    let within_dbv_tol = within_v_mv.replace(r#"q("10 mV")"#, r#"q("1 dBV")"#);
+    assert_eq!(
+        plan_with(&within_dbv_tol, &msgs_target_v, &blk, false).unwrap_err(),
+        [
+            "test.spec:9:59: v: a tolerance about a target in V is in V, the unit of its differences, not in dBV (r().target is in V)"
+        ]
+    );
+    let msgs_target_dbv = messages_with(vec![("target", quantity(&pool, 0.0, "dBV"))]);
+    assert_eq!(
+        plan_with(&within_dbv_tol, &msgs_target_dbv, &blk, false).unwrap_err(),
+        [
+            "test.spec:9:59: v: a tolerance about a target in dBV is in dB, the unit of its differences, not in dBV (r().target is in dBV)"
+        ]
+    );
+
+    // 6. Per-key limit with `each(...)` reading `r()`, and a keyed dict whose
+    //    keys have distinct units under `each(..., label = "v_{}")`.
+    let each_r = spec_text(
+        r#"
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [between(each(m.levels), each(m.levels), r().low, label = "v_{}")],
+        ),
+        "#,
+    );
+    assert_eq!(
+        plan_with(&each_r, &msgs_mv_v, &blk, false).unwrap_err(),
+        [
+            "test.spec:9:63: v_{}: a range's bounds are in one unit, not in V and mV (r().low is in mV)"
+        ]
+    );
+    assert!(plan_with(&each_r, &msgs_v_v, &blk, false).is_ok());
+
+    let keyed_each = r#"
+bounds = {"a": r().low, "b": r().high}
+spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [at_least(each(m.levels), each(m.levels - m.levels + bounds), label = "v_{}")],
+        ),
+    },
+)
+"#;
+    // Key "a" is in mV and key "b" in V: distinct expanded labels `v_a` and `v_b`
+    // each keep one unit across conditions, so this is accepted.
+    assert!(plan_with(keyed_each, &msgs_mv_v, &blk, false).is_ok());
+
+    let keyed_within_bad = r#"
+targets = {"a": r().low, "b": r().high}
+spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [within(each(m.levels), each(targets + m.levels - m.levels), q("10 mV"), label = "v_{}")],
+        ),
+    },
+)
+"#;
+    // Key "a" (`r().low` in mV) agrees with `10 mV`, while key "b" (`r().high` in V)
+    // is refused with the expanded label `v_b`.
+    assert_eq!(
+        plan_with(keyed_within_bad, &msgs_mv_v, &blk, false).unwrap_err(),
+        [
+            "test.spec:10:83: v_b: a tolerance about a target in V is in V, the unit of its differences, not in mV (r().high is in V)"
+        ]
+    );
+
+    // 7. Limit on an instance with `at = pvt(...)` is still checked at plan time.
+    let at_pvt = spec_text(
+        r#"
+        "t": test(
+            measures = [m := bench().nominal_gain],
+            expect = [within(m.levels["out"], r().target, q("10 mV"), label = "v")],
+        ),
+        "#,
+    );
+    assert_eq!(
+        plan_with(&at_pvt, &msgs_target_v, &blk, false).unwrap_err(),
+        [
+            "test.spec:9:59: v: a tolerance about a target in V is in V, the unit of its differences, not in mV (r().target is in V)"
+        ]
+    );
+    assert!(plan_with(&at_pvt, &msgs_target_mv, &blk, false).is_ok());
+
+    // 8. `process().threshold_gradient` resolves from `BlockUnderTest` at plan time.
+    let process_grad = spec_text(
+        r#"
+        "t": test(
+            expect = [within(process().threshold_gradient, process().threshold_gradient, q("1 V/m"), label = "g")],
+        ),
+        "#,
+    );
+    let mut blk_mv_mm = block();
+    blk_mv_mm.threshold_gradient = MessageField::some(q(1.0, "mV/mm"));
+    assert_eq!(
+        plan_with(&process_grad, &msgs, &blk_mv_mm, false).unwrap_err(),
+        [
+            "test.spec:8:90: g: a tolerance about a target in mV/mm is in mV/mm, the unit of its differences, not in V/m (process().threshold_gradient is in mV/mm)"
+        ]
+    );
+    let mut blk_v_m = block();
+    blk_v_m.threshold_gradient = MessageField::some(q(1.0, "V/m"));
+    assert!(plan_with(&process_grad, &msgs, &blk_v_m, false).is_ok());
+
+    // 9. Mixed-unit table resolved per condition at plan time.
+    let mixed_table = r#"
+target = {0: q("500 mV"), 1: q("1 V")}[condition()["mode"]]
+spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(
+            conditions = sweep("mode", q("0 1"), q("1 1")),
+            measures = [m := bench().gain],
+            expect = [at_least(m.levels["out"], target, label = "v")],
+        ),
+    },
+)
+"#;
+    assert_eq!(
+        plan_with(mixed_table, &msgs, &blk, false).unwrap_err(),
+        [
+            "test.spec:11:65: test_t/v is recorded in mV and in V: a label's measurements are in one unit at every condition, its limit's (target's case 0 is in mV and target's case 1 is in V)"
+        ]
+    );
+
+    // 10. Only planned tests are checked: an excluded test (via `--test`
+    //     filtering, `unsimulated`, or `defers_layout`) does not block planning.
+    let deferred = spec_text(
+        r#"
+        "ok": test(
+            measures = [m := bench().gain],
+            expect = [at_least(m.gain, q("1 V/V"), label = "g")],
+        ),
+        "deferred_bad": test(
+            expect = [between(layout().area, r().load * q("1 m^2/F"), q("1 um^2"), label = "a")],
+        ),
+        "#,
+    );
+    // With `defers_layout = true`, `deferred_bad` (which reads `layout().area`)
+    // is left to the post-layout check, so pre-layout planning succeeds.
+    assert!(plan_with(&deferred, &msgs, &blk, true).is_ok());
+    // With `defers_layout = false`, `deferred_bad` IS planned and refused.
+    assert_eq!(
+        plan_with(&deferred, &msgs, &blk, false).unwrap_err(),
+        [
+            "test.spec:12:71: a: a range's bounds are in one unit, not in F*(m^2/F) and um^2 (r().load is in F)"
+        ]
     );
 }
