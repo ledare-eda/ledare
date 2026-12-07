@@ -26,7 +26,7 @@ use list_rust_proto::ledare::{CheckBasis, CheckEntry};
 use listing::{Dict, Taken};
 use pdk_rust_proto::ledare::DeckRules;
 use python_format::{format_fixed, format_g, format_general, is_space, true_divide};
-use report_rust_proto::ledare::{SignoffFinding, SignoffReport};
+use report_rust_proto::ledare::{FindingVia, SignoffFinding, SignoffReport};
 use signoff_tool_rust_proto::ledare::SignoffToolConfig;
 
 #[cfg(test)]
@@ -444,6 +444,156 @@ pub fn describe_finding(f: &SignoffFinding) -> String {
     text
 }
 
+/// What a block does of a redundant cut's finding on `pdk`, single cuts
+/// that no statement covers, which a listing accepts none of, said of each
+/// drawing that drew them and of their net there, as a statement in that
+/// drawing states them (decisions/signoff.md, "The redundant cuts hold every
+/// connection to two cuts ..."):
+///
+/// - of those that the routing's vias drew (`SignoffFinding.vias`), on a net
+///   of a drawing where every one did, state each at its via, named as that
+///   drawing's choices name it, with `cuts = "one"` on the join that makes
+///   it in a stick diagram, or its name in a procedural layout's
+///   parameters' `single_cuts { at: ... }`;
+/// - of those that no via drew (`SignoffFinding.unnamed`), state that their
+///   net keeps single cuts in that drawing, which covers that net's vias
+///   too, so that a via of it beside them drops its own statement, as
+///   `single_cuts` refuses a net stated both whole and at its vias; or make
+///   room for a second cut.
+///
+/// A finding of neither, as a report written before they were, asks for
+/// its net's statement.
+pub fn unstated_advice(f: &SignoffFinding, pdk: &str) -> String {
+    const ROOM: &str = "or make room for a second cut";
+    if f.vias.is_empty() && f.unnamed.is_empty() {
+        return format!("state that its net keeps single cuts (`single_cuts`), {ROOM}");
+    }
+    /// A drawing's net, by its placed block, its subcell and its name: its
+    /// vias, and how many of its cuts no via drew.
+    struct Net<'f> {
+        at: (&'f str, &'f str, &'f str),
+        vias: Vec<&'f FindingVia>,
+        cuts: i32,
+    }
+    let mut nets: Vec<Net> = Vec::new();
+    for v in &f.vias {
+        let at = (v.block.as_str(), v.subcell.as_str(), v.net.as_str());
+        match nets.iter_mut().find(|n| n.at == at) {
+            Some(n) => n.vias.push(v),
+            None => nets.push(Net {
+                at,
+                vias: vec![v],
+                cuts: 0,
+            }),
+        }
+    }
+    for u in &f.unnamed {
+        let at = (u.block.as_str(), u.subcell.as_str(), u.net.as_str());
+        match nets.iter_mut().find(|n| n.at == at) {
+            Some(n) => n.cuts += u.cuts,
+            None => nets.push(Net {
+                at,
+                vias: Vec::new(),
+                cuts: u.cuts,
+            }),
+        }
+    }
+    let mut parts: Vec<String> = Vec::new();
+    // The vias of the nets that no other cut is on, which their joins state.
+    let alone: Vec<String> = nets
+        .iter()
+        .filter(|n| n.cuts == 0)
+        .flat_map(|n| n.vias.iter())
+        .map(|v| format!("`{}` of {}", v.name, drawing_of(&v.block, &v.subcell)))
+        .collect();
+    if !alone.is_empty() {
+        let (vias, drew, state) = if alone.len() == 1 {
+            ("via", "it", "it")
+        } else {
+            ("vias", "them", "each")
+        };
+        parts.push(format!(
+            "the routing's {vias} {} drew {drew}: state {state} with `cuts = \"one\"` on the join \
+             that makes it in that layout's stick diagram (`.stk`), whose block's \
+             `:<block>_{pdk}_choices` gives the join by the via's name, with its place and \
+             written so, or with the via's name in that block's parameters' \
+             `single_cuts {{ at: ... }}` of a procedural layout (`.stk.star`)",
+            and_joined(&alone)
+        ));
+    }
+    // The nets that a cut that no via drew is on, which their drawings state
+    // whole, their vias with them.
+    for Net {
+        at: (block, subcell, net),
+        vias,
+        cuts,
+    } in nets.iter().filter(|n| n.cuts > 0)
+    {
+        let some = if *cuts == 1 {
+            "1 single cut".to_string()
+        } else {
+            format!("{cuts} single cuts")
+        };
+        let drawing = drawing_of(block, subcell);
+        if vias.is_empty() {
+            parts.push(format!(
+                "its {some} on `{net}` of {drawing}, which no via of the routing drew: state \
+                 that `{net}` keeps single cuts in that drawing (`single_cuts`), {ROOM}"
+            ));
+        } else {
+            let named: Vec<String> = vias.iter().map(|v| format!("`{}`", v.name)).collect();
+            let (vias, others, these, own) = if vias.len() == 1 {
+                (
+                    "via",
+                    "another",
+                    "that via",
+                    "its own statement, `cuts = \"one\"` on its join or its name in `at`",
+                )
+            } else {
+                (
+                    "vias",
+                    "others",
+                    "those vias",
+                    "their own statements, `cuts = \"one\"` on their joins or their names in \
+                     `at`",
+                )
+            };
+            parts.push(format!(
+                "its {some} on `{net}` of {drawing}, which no via of the routing drew, where the \
+                 routing's {vias} {} drew {others}: state that `{net}` keeps single cuts in that \
+                 drawing (`single_cuts`), which covers {these} too, and drop {own}, as \
+                 `single_cuts` refuses a net stated both whole and at its vias; {ROOM}",
+                and_joined(&named),
+            ));
+        }
+    }
+    parts.join("; ")
+}
+
+/// A drawing in words: the top cell's own layout, a placed block's by its
+/// instances' path, and a subcell of either by its path.
+fn drawing_of(block: &str, subcell: &str) -> String {
+    let layout = if block.is_empty() {
+        "the top cell's layout".to_string()
+    } else {
+        format!("placed block {block}'s layout")
+    };
+    if subcell.is_empty() {
+        layout
+    } else {
+        format!("subcell `{subcell}` of {layout}")
+    }
+}
+
+/// `items` joined as a list says them: "a", "a and b", "a, b and c".
+fn and_joined(items: &[String]) -> String {
+    match items {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
 /// Whether a sign-off finding falls short (`falls_short`): over its
 /// figure, or, of a figure that the value must exceed, at it too, unless
 /// the value may be at it; or, of a check of a rule that states none, any.
@@ -657,20 +807,35 @@ pub fn textproto_string(text: &str) -> String {
 /// counted check (`COUNTED`), its exact count (`count_bound`); `<at_most>`
 /// where either is none; and of any other check, none. None where it
 /// declines nothing: a rule's items are listed as they are named, apart.
-/// The redundant cuts' findings, single cuts that the block doesn't state,
-/// have none: a block accepts a single cut only by stating that its net
-/// keeps it, whose stated count its own entry to paste pins
-/// (`signoff_problems`), and an unstated one has no count for a pin.
+/// Of the redundant cuts, the entry declines the single cuts that the block
+/// states or that the rows drew by their size (`SignoffReport.stated`),
+/// each item with its exact count, summed over its reasons, as the stated
+/// cuts' problem asks (`signoff_problems`); a finding, a single cut that no
+/// statement covers, gets none, as it has no count for a pin and a listing
+/// accepts none of it.
 pub fn guideline_decline_entry(
     report: &SignoffReport,
     known: &Known,
     entry: &CheckEntry,
 ) -> Option<String> {
     let check = entry.key.as_str();
-    if check == REDUNDANT_CUTS {
-        return None;
-    }
     let listed = known.get(check);
+    if check == REDUNDANT_CUTS {
+        let items: Vec<String> = stated_counts(report)
+            .items
+            .into_iter()
+            .map(|(_, counted)| counted)
+            .filter(|(item, _)| listed.is_none_or(|items| !items.contains(item)))
+            .filter(|(item, _)| Section::listed(entry, item) == Section::GuidelineDeclines)
+            .map(|(item, count)| {
+                format!(
+                    "item {{ name: {} at_most: {count} }}",
+                    textproto_string(&item)
+                )
+            })
+            .collect();
+        return pasted(check, &report.pdk, &items);
+    }
     let counted = COUNTED.iter().any(|(hazard, _)| *hazard == check);
     let items: Vec<String> = short_findings(report)
         .items
@@ -696,6 +861,12 @@ pub fn guideline_decline_entry(
             format!("item {{ name: {}{bound} }}", textproto_string(&f.item))
         })
         .collect();
+    pasted(check, &report.pdk, &items)
+}
+
+/// The entry to paste of `check` on `pdk` that declines `items`, each as
+/// the file writes one; None of none.
+fn pasted(check: &str, pdk: &str, items: &[String]) -> Option<String> {
     if items.is_empty() {
         return None;
     }
@@ -703,9 +874,22 @@ pub fn guideline_decline_entry(
         "{check}: decline what guideline_declines doesn't list in the target's exceptions file: \
          guideline_decline {{ check: {} pdk: {} target: \"<target>\" why: \"<why>\" {} }}",
         textproto_string(check),
-        textproto_string(&report.pdk),
+        textproto_string(pdk),
         items.join(" ")
     ))
+}
+
+/// The redundant cuts' stated single cuts of `report`, by item in the order
+/// of their first: each item and its count, summed over its reasons.
+fn stated_counts(report: &SignoffReport) -> Dict<(String, i64)> {
+    let mut stated: Dict<(String, i64)> = Dict::new();
+    for found in &report.stated {
+        let entry = stated.entry(&pair(REDUNDANT_CUTS, &found.item), || {
+            (found.item.clone(), 0)
+        });
+        entry.1 += i64::from(found.cuts);
+    }
+    stated
 }
 
 /// The kind of a problem that fails a sign-off check, given where the
@@ -730,6 +914,9 @@ pub enum ProblemKind {
     /// A stated single cut whose count its entry doesn't pin, its item and
     /// count `Problem::stated`.
     StatedPin,
+    /// A redundant cut's finding, a single cut that no statement covers,
+    /// which the target lists: a listing accepts no single cut.
+    UnstatedCuts,
     /// A matched-cuts statement that waives no cut.
     StaleStatement,
     /// A decline or an override of an estimate that the check didn't hold
@@ -812,12 +999,14 @@ pub fn typed_signoff_problems(
         ));
     }
     let short = short_findings(report);
-    let mut stated: Dict<(String, i64)> = Dict::new();
+    let stated = stated_counts(report);
+    // Each stated item's reasons, in the order of their first.
+    let mut reasons: Dict<Vec<&str>> = Dict::new();
     for found in &report.stated {
-        let entry = stated.entry(&pair(REDUNDANT_CUTS, &found.item), || {
-            (found.item.clone(), 0)
-        });
-        entry.1 += i64::from(found.cuts);
+        let whys = reasons.entry(&pair(REDUNDANT_CUTS, &found.item), Vec::new);
+        if !whys.contains(&found.why.as_str()) {
+            whys.push(&found.why);
+        }
     }
     for found in &report.stated_matched_cuts {
         if found.cuts != 0 {
@@ -847,21 +1036,39 @@ pub fn typed_signoff_problems(
         ));
     }
     let entry_of = |hazard: &str, item: &str| known.get(hazard).and_then(|items| items.get(item));
-    for (_, (item, count)) in &stated.items {
+    for (key, (item, count)) in &stated.items {
         let listing = section(REDUNDANT_CUTS, item);
         let stated = Some((item.clone(), *count));
+        let why = reasons
+            .get(key)
+            .map_or(String::new(), |whys| whys.join("; "));
+        // The reasons, after a colon, where any is given.
+        let because = if why.is_empty() {
+            String::new()
+        } else {
+            format!(": {why}")
+        };
         match entry_of(REDUNDANT_CUTS, item) {
+            // A guideline's: the judge's entry to paste declines it with
+            // its count (`guideline_decline_entry`), one entry of the check.
+            None if listing == Section::GuidelineDeclines => problems.push(Problem {
+                kind: ProblemKind::StatedCuts,
+                text: format!(
+                    "redundant_cuts: {item} has {count} stated single cuts, which \
+                     guideline_declines doesn't decline on {}{because}; decline them with that \
+                     count in the target's exceptions file, as the sign-off judge's \
+                     guideline_decline entry to paste does",
+                    report.pdk
+                ),
+                stated,
+            }),
             None => problems.push(Problem {
                 kind: ProblemKind::StatedCuts,
                 text: format!(
-                    "redundant_cuts: {item} has {count} stated single cuts; {} them with that \
-                     count in the target's exceptions file: {} {{ check: \
+                    "redundant_cuts: {item} has {count} stated single cuts{because}; list them \
+                     with that count in the target's exceptions file: {} {{ check: \
                      \"redundant_cuts\" pdk: \"{}\" target: \"<target>\" why: \"<why>\" item {{ \
                      name: \"{item}\" at_most: {count} }} }}",
-                    match listing {
-                        Section::KnownViolations => "list",
-                        Section::GuidelineDeclines => "decline",
-                    },
                     listing.statement(),
                     report.pdk
                 ),
@@ -871,7 +1078,7 @@ pub fn typed_signoff_problems(
                 kind: ProblemKind::StatedPin,
                 text: format!(
                     "redundant_cuts: {item} has {count} stated single cuts, not the {} that its \
-                     {} pins",
+                     {} pins{because}",
                     pinned(*at_most),
                     listing.statement()
                 ),
@@ -884,16 +1091,23 @@ pub fn typed_signoff_problems(
         let (hazard, item) = (f.hazard.as_str(), f.item.as_str());
         let counted = COUNTED.iter().find(|(h, _)| *h == hazard);
         let listing = section(hazard, item);
-        // A redundant cut's finding is a single cut that the block doesn't
-        // state, which has no count (its value and its ratio are 0), apart
-        // from the stated cuts that an entry pins (`stated`, above). The
-        // decision accepts a single cut only by its statement
-        // (decisions/signoff.md, "The redundant cuts hold every connection
-        // to two cuts ..."), but an entry that lists an unstated one passes
-        // the comparison below, as its ratio is within any bound: a known
-        // gap, which blocks and Ledare's fixtures rely on today, so that
-        // refusing it means stating their cuts first.
+        // A redundant cut's finding is a single cut that no statement
+        // covers, which has no count (its value and its ratio are 0), apart
+        // from the stated cuts that an entry pins (`stated`, above): the
+        // decision accepts a single cut only by its statement, or by the
+        // size that sets it, which the report states (decisions/signoff.md,
+        // "The redundant cuts hold every connection to two cuts ..."), so
+        // that an entry that lists one accepts nothing.
+        let unstated = hazard == REDUNDANT_CUTS;
         match entry_of(hazard, item) {
+            None if unstated => problems.push(Problem::new(
+                ProblemKind::Unlisted,
+                format!(
+                    "{hazard}: {}, which no statement covers; {}",
+                    describe_finding(f),
+                    unstated_advice(f, &report.pdk)
+                ),
+            )),
             None => problems.push(Problem::new(
                 ProblemKind::Unlisted,
                 format!(
@@ -901,6 +1115,17 @@ pub fn typed_signoff_problems(
                     describe_finding(f),
                     listing.name(),
                     report.pdk
+                ),
+            )),
+            Some(_) if unstated => problems.push(Problem::new(
+                ProblemKind::UnstatedCuts,
+                format!(
+                    "{hazard}: {}, which {} lists on {}, but no statement covers it, and a \
+                     listing accepts no single cut: {}, then pin its stated count",
+                    describe_finding(f),
+                    listing.name(),
+                    report.pdk,
+                    unstated_advice(f, &report.pdk)
                 ),
             )),
             Some((_, at_most)) if counted.is_some() => {

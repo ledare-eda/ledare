@@ -1715,33 +1715,36 @@ hundredths where that parses to the ratio, else the hundredth above, so that
 pasting it can't fail, and `<at_most>` where the ratio isn't a finite number
 above 1, which the validation refuses; of a counted check
 (`answers_reading::COUNTED`), the exact count; of any other, none. A rule's
-items get no entry, and the redundant cuts' findings get none either: a block
-accepts a single cut only by stating that its net keeps it, and the stated cuts'
-own problem already gives their entry with its count, while an unstated cut has
-no count for a pin ("The redundant cuts hold every connection to two cuts ...").
-Only the judge prints it: the sign-off table, which reads the list's entry for
-each item's statement, prints none. The user decided on 2026-12-06 the
-guidelines alone, the rounded-up figure, the placeholder and one entry per
-check. The sign-off table names the entry that accepts a sign-off check's listed
-item by the same part: its `Item.accepted_by` and its acceptance's statement are
-`guideline_decline` of an item that the list gives a guideline's basis, else
-`known_violation` (`accepts::accepts_as`, a sentence each statement and reason).
-The gate holds each item to its acceptance's statement, each such acceptance to
-naming its items and counting none, and takes a bound and its words of a
-sign-off check's finding's decline (`accepts::bounds`, `of_entries`), so that a
-guideline's item declined with an `at_most` passes and the view reads it
-"declined". G13's and a guideline deck's declines still count their findings and
-bound none, and the other families still name every entry of the file
-`known_violation`. *Why:* the failure is what a block copies into its file, and
-a whole entry with a bound that holds saves a round of the build per item; the
-table and the view say the part that the block's file lists the item in.
-*Rejected:* an entry of `known_violations` too (a rule's shortfall is read and
-fixed, not pasted); the ratio as the failure prints it, to the nearest hundredth
-(pasted below the ratio, it fails); a placeholder for every bound (each needs a
-look-up); an entry of each item (one `why` is written over the check's items);
-`known_violation` of every sign-off item (the view read a guideline's decline as
-a known violation); the check's basis for the table's statement (an item's own
-basis may differ).
+items get no entry, and the redundant cuts' findings get none either: a single
+cut that no statement covers has no count for a pin, and a listing accepts none
+of it. The redundant cuts' entry declines instead the stated single cuts that
+the file doesn't, a statement's or a size's (`SignoffReport.stated`), each item
+with its exact count, summed over its reasons, which the stated cuts' problem
+asks for and names the reasons of without an entry of its own, so that one entry
+covers the check (the user's decision of 2026-12-06; "The redundant cuts hold
+every connection to two cuts ..."). Only the judge prints it: the sign-off
+table, which reads the list's entry for each item's statement, prints none. The
+user decided on 2026-12-06 the guidelines alone, the rounded-up figure, the
+placeholder and one entry per check. The sign-off table names the entry that
+accepts a sign-off check's listed item by the same part: its `Item.accepted_by`
+and its acceptance's statement are `guideline_decline` of an item that the list
+gives a guideline's basis, else `known_violation` (`accepts::accepts_as`, a
+sentence each statement and reason). The gate holds each item to its
+acceptance's statement, each such acceptance to naming its items and counting
+none, and takes a bound and its words of a sign-off check's finding's decline
+(`accepts::bounds`, `of_entries`), so that a guideline's item declined with an
+`at_most` passes and the view reads it "declined". G13's and a guideline deck's
+declines still count their findings and bound none, and the other families still
+name every entry of the file `known_violation`. *Why:* the failure is what a
+block copies into its file, and a whole entry with a bound that holds saves a
+round of the build per item; the table and the view say the part that the
+block's file lists the item in. *Rejected:* an entry of `known_violations` too
+(a rule's shortfall is read and fixed, not pasted); the ratio as the failure
+prints it, to the nearest hundredth (pasted below the ratio, it fails); a
+placeholder for every bound (each needs a look-up); an entry of each item (one
+`why` is written over the check's items); `known_violation` of every sign-off
+item (the view read a guideline's decline as a known violation); the check's
+basis for the table's statement (an item's own basis may differ).
 
 **A block that lists what a foundry or its use rejects is unfinished: no other
 block and no chip can use it.** A listed shortfall of `postlayout` (an
@@ -9465,35 +9468,39 @@ doesn't have).
 
 **The redundant cuts hold every connection to two cuts: a connection by one cut
 breaks the rule whether or not a second would fit, and on a net that the block
-states keeps single cuts (`single_cuts`), or drawn by a via of the routing that
-its statement names (`at`), it is a shortfall that the block accepts only with a
+states keeps single cuts (`single_cuts`), drawn by a via of the routing that its
+statement names (`at`), or drawn by the rows where the size of what it contacts
+holds one, it is a shortfall that the block accepts only with a
 `guideline_decline` entry in its exceptions file for each net and layer, pinned
-to its exact count. The report lists it apart; the sign-off table rates Not
-followed, naming it with its reason, the statement's, or for a block on a stick
-diagram its entry's, and its vias (two cuts by default, with a stated opt-out,
-decided by the user, 2026-10-31, proposals/done/signoff.md's decision 19; Not
-followed since 2026-11-22, proposals/done/exceptions_file.md, decisions 4 and 5,
-replacing decision 9's Not OK for guidelines; the statement's name and form, the
-author's calls, pending the user's review; the vias by name agreed with the
-user, 2026-11-01, and their cuts recorded in the cell, the author's call,
-pending the user's review).** x.18, flagged RR, "Recommended rule at any IP
-level", reads: "Use redundant mcon, via, via2, via3 and via4"; "Locations where
-additional vias/contacts can be added to existing single vias/contacts will be
-identified by this rule"; "Single via under areaid.core and areaid.standarc are
-excluded from the single via check", markers that Ledare draws neither of.
-GF180MCU's contact and via pages advise the same without a rule, 7.12's note 2,
-"For better yield and reliability try to avoid single contacts on any layer",
-and 7.14's note 3, of vias. Neither states a figure; each PDK's answer names the
-cuts that it holds (pdks_and_tools.md, "A PDK's redundant cuts are the cuts that
-it names, ..."). The user held every connection to two by default, on both PDKs:
-"'trying to avoid single contacts' is likely to not actually happen if the
-framework happily lets you do a single via with no complaint anywhere. The
-framework can still allow single vias for space constrained blocks, if you use
-an opt-out and a suitable technique/routing annotation." So the lowering and the
-rows' gate heads draw two cuts by default (routing.md, "The lowering makes room
-for a second cut at every via ..."; rows.md, "A gate's head holds two cuts at
-least, ..."), and the statement is the opt-out, made in the open where space or
-a spec forbids the second cut (lowering.md, "Single cuts").
+to its exact count, which no listing without one of those stands in for. The
+report lists it apart; the sign-off table rates Not followed, naming it with its
+reason, the statement's, or for a block on a stick diagram its entry's, or the
+size's, and its vias (two cuts by default, with a stated opt-out, decided by the
+user, 2026-10-31, proposals/done/signoff.md's decision 19; Not followed since
+2026-11-22, proposals/done/exceptions_file.md, decisions 4 and 5, replacing
+decision 9's Not OK for guidelines; the statement's name and form, the author's
+calls, pending the user's review; the vias by name agreed with the user,
+2026-11-01, and their cuts recorded in the cell, the author's call, pending the
+user's review; the size's cuts accepted without a statement, a listing that no
+statement covers refused and the failures' words, decided by the user,
+2026-12-06).** x.18, flagged RR, "Recommended rule at any IP level", reads: "Use
+redundant mcon, via, via2, via3 and via4"; "Locations where additional
+vias/contacts can be added to existing single vias/contacts will be identified
+by this rule"; "Single via under areaid.core and areaid.standarc are excluded
+from the single via check", markers that Ledare draws neither of. GF180MCU's
+contact and via pages advise the same without a rule, 7.12's note 2, "For better
+yield and reliability try to avoid single contacts on any layer", and 7.14's
+note 3, of vias. Neither states a figure; each PDK's answer names the cuts that
+it holds (pdks_and_tools.md, "A PDK's redundant cuts are the cuts that it names,
+..."). The user held every connection to two by default, on both PDKs: "'trying
+to avoid single contacts' is likely to not actually happen if the framework
+happily lets you do a single via with no complaint anywhere. The framework can
+still allow single vias for space constrained blocks, if you use an opt-out and
+a suitable technique/routing annotation." So the lowering and the rows' gate
+heads draw two cuts by default (routing.md, "The lowering makes room for a
+second cut at every via ..."; rows.md, "A gate's head holds two cuts at least,
+..."), and the statement is the opt-out, made in the open where space or a spec
+forbids the second cut (lowering.md, "Single cuts").
 ledare/signoff/redundant_cuts/redundant_cuts.rs, in the sign-off checks' action,
 reads the cell flat:
 
@@ -9526,6 +9533,25 @@ reads the cell flat:
   accepts those alone, the report listing the vias (`StatedSingleCuts.at`) and
   the table naming each, "Accepts `f1: via2` (1, at `via.E.sink1+3`), ...: ...",
   where any other single cut on the statement's nets breaks the rule;
+- a single cut that the rows drew alone on its layer of a stack whose count the
+  size of what it contacts sets is accepted by that size, without a statement:
+  the rows record each such cut, with what holds it, in the cell that they draw
+  it in (`Geometry.sized_cuts`, and a subcell's in its scope,
+  `SubcellScope.sized_cuts`, which the flatten carries, as `named_cuts`), and
+  the check gives it a reason that names what holds it and how to make room,
+  "MD3's source holds one mcon at its width: widen it for a second", which the
+  report lists apart as a statement's and the exceptions file pins likewise; a
+  statement whose nets cover it gives its own reason instead, so that the
+  StrongARM's `vdd` on gf180mcuD reads as before;
+- every other single cut breaks the rule, whether or not the exceptions file
+  lists it: the judge fails a listed one (`ProblemKind::UnstatedCuts`), and says
+  of it and of an unlisted one how to state it, naming the routing's vias that
+  drew its cuts (`SignoffFinding.vias`), as the lowering records each cut that a
+  via drew alone on its layer in the cell (its `Drawn.single_vias`, apart from
+  the named vias' cuts that G13 reads, written to `Cell.named_cuts`), by the
+  name that the block's choices give it with its join's place and its text with
+  `cuts = "one"` (`:<block>_<pdk>_choices`), or by the name that a procedural
+  layout's `single_cuts { at: ... }` takes;
 - a statement's report gives each of its single cuts' rects, in nm in the top
   cell's frame (`StatedSingleCuts.singles`), and the table's item a box of each,
   so that the sign-off view shows where they are (the user's decision of
@@ -9534,7 +9560,23 @@ reads the cell flat:
 - an item is a net and the cut's layer, "vdd: mcon", as the contact coverage
   names its items, at its first such connection from the bottom left, with how
   many it has; a finding has no value, as the rule states no figure, and a
-  listed one is a trade-off, as both are recommendations.
+  listing accepts none of it: the judge fails a listed one, and the sign-off
+  table's item of it names no acceptance (`Item.accepted_by` empty, no
+  `at_most`), so that the sign-off view counts it among the failures, the
+  entry's exact pin being its item's stated cuts' alone. Each finding names the
+  routing's vias that drew its cuts, each with its drawing and its net as that
+  drawing names it (`FindingVia`), and how many cuts no via drew, by drawing and
+  net likewise (`SignoffFinding.unnamed`), so that the judge's words name the
+  statement that covers each: a via's `cuts = "one"`, and for cuts that no via
+  drew, the `single_cuts` of their own net in their own drawing, a placed
+  block's port under the block's name for it. That statement covers the net's
+  vias in that drawing too, so where a via drew a cut on such a net the words
+  ask to drop the via's own statement, `cuts` on its join or its name in `at`,
+  as `single_cuts` refuses a net stated both whole and at its vias. *Rejected:*
+  the net as the top cell names it (a parent's statement doesn't cover a placed
+  block's cuts, which the block's own layout states); the count alone, "state
+  that its net keeps single cuts" (it named neither the drawing nor the net, as
+  review found).
 
 A statement takes no maximum count: its single cuts are counted where the
 exceptions file's `guideline_decline` accepts them, whose `at_most` the sign-off
@@ -9544,25 +9586,58 @@ new single cut on a stated net is a change of the exceptions file that review
 reads, and the rendered table shows where the cuts are; a count in the statement
 would be one more figure per PDK and variant, as the statement is the layout's,
 which draws both. What the stricter reading cost each layout, with the nets that
-each block states, is in commit 725557e22. *Rejected:* "a second cut fits", each
-connection by one cut held where its shapes have room for two, as the check read
-from commit ff33bfa9e to commit 5e67809eb (a block's single vias drew no
-complaint wherever the routing left no room, which was 2,523 of the layouts'
-cuts, almost every routing via: the user's argument above); "fits" redefined,
-the pads grown into free space with nothing moved (it would still pass every via
-whose neighbours leave no free space, the same complaint unmade, where making
-room moves what the lowering may move); direct drawing doubled by default (its
-author draws it to control every shape, so the API makes two cuts one argument
-and the check holds the result, as the user decided); a maximum count in the
-statement (above); listing the single cuts in the exceptions file alone (the
-lowering and the rows would still make room on the listed nets, which the
-statement tells them not to). For the record of the named vias' cuts: an owner
-on every shape of the cell (a field of every shape for one check); a via's point
-and layers, the check finding its cuts there (another via's cut may stand within
-its pads); a marker layer or a label in the GDS (what DRC, LVS and the golden
-hashes read, for what the check can read from the cell's data); the check
-reading the routing (no check's action reads it, and the cell is what the
-sign-off judges).
+each block states, is in commit 725557e22.
+
+The user decided on 2026-12-06 that the rows' cuts whose count a size sets are
+accepted by that size, unstated, and that a listing that no statement covers
+fails. Those are a source's and a drain's contacts, as many as the width holds,
+and their strap stack's cuts up to "m1", as many as its pads hold (sky130A's
+mcon over a terminal 0.5 um wide, as the double tail's MD3 and MD4 hold); a tap
+row's contacts and its stack's, as many as its length holds; a butted tap's, as
+many as its finger's width holds; and a resistor's head's contacts and its
+stack's, as many as its width holds, which can be one: gf180mcuD's square
+contacts, one across a strip narrower than about 0.83 um, where sky130A's one
+licon slot, which x.18 doesn't hold, has several mcons over it. A finger too
+narrow for two contacts is a size that the block chose (rows.md, "A gate's head
+holds two cuts at least, ..."), so a statement of its single cut says nothing
+that the size doesn't, and asking for one only made blocks state whole nets and
+so drop the routing's second cuts with them. A gate's head isn't one: the rows
+make room for its two cuts, and a statement at one head is to come. Nothing that
+the routing or the lowering draws is one either. The rows record only the cuts
+that stand alone on their layer of their stack, so that a cell whose rows hold
+none records none, and the lowering records each cut that a via drew alone,
+which most cells hold: their records change, and nothing else, the GDS and the
+extraction of every block staying as they were. Before, the judge's comparison
+accepted a listed single cut that no statement covered, its ratio within any
+bound, so that a listing alone bypassed the statement that the user's rule asks
+for. *Rejected:* a statement that names a row's contact,
+`single_cuts(at = [contact refs])` in a diagram (a choice about one thing is
+written on that thing, stick_format.md's "Stating a choice", and it would put in
+the diagram a statement of records alone, which tells the drawing nothing);
+`cuts` on a `contacts` join covering the row's contact too (a source's or a
+drain's count of contacts isn't a layout choice); restating the double tail's
+`fn` and `fp` whole on sky130A (it drops their second cuts at 16 vias and reruns
+its post-layout simulations); recording every cut of the rows (every cell's
+records would change).
+
+*Rejected:* "a second cut fits", each connection by one cut held where its
+shapes have room for two, as the check read from commit ff33bfa9e to commit
+5e67809eb (a block's single vias drew no complaint wherever the routing left no
+room, which was 2,523 of the layouts' cuts, almost every routing via: the user's
+argument above); "fits" redefined, the pads grown into free space with nothing
+moved (it would still pass every via whose neighbours leave no free space, the
+same complaint unmade, where making room moves what the lowering may move);
+direct drawing doubled by default (its author draws it to control every shape,
+so the API makes two cuts one argument and the check holds the result, as the
+user decided); a maximum count in the statement (above); listing the single cuts
+in the exceptions file alone (the lowering and the rows would still make room on
+the listed nets, which the statement tells them not to). For the record of the
+named vias' cuts: an owner on every shape of the cell (a field of every shape
+for one check); a via's point and layers, the check finding its cuts there
+(another via's cut may stand within its pads); a marker layer or a label in the
+GDS (what DRC, LVS and the golden hashes read, for what the check can read from
+the cell's data); the check reading the routing (no check's action reads it, and
+the cell is what the sign-off judges).
 
 **The matched cuts hold each matched device's contacts, the cuts of the straps
 over them up to "m1", and its first vias, every cut on the "m1" of its net that

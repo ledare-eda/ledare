@@ -325,6 +325,18 @@ class NamedCut:
 
 
 @dataclass(frozen=True)
+class SizedCut:
+    """A cut that the rows drew alone where the size of what it contacts
+    sets how many fit, with what holds it, a device and its terminal or a
+    tap row (cell.proto's `SizedCut`): carried as the cell holds it, so that
+    a cell drawn in a process keeps it."""
+
+    device: str
+    terminal: str
+    cut: Shape
+
+
+@dataclass(frozen=True)
 class SubcellScope:
     """A subcell of the block's stick diagram that a cell's drawing placed
     and flattened, as the cell records it (cell.proto's `SubcellScope`):
@@ -355,6 +367,7 @@ class SubcellScope:
     named_cuts: tuple[NamedCut, ...] = ()
     allow_unrelated_conductors: tuple[AllowUnrelatedStatement, ...] = ()
     instances: tuple[str, ...] = ()
+    sized_cuts: tuple[SizedCut, ...] = ()
 
 
 class Cell(CellBase):
@@ -428,6 +441,7 @@ class Cell(CellBase):
         self.transistor_rows: list[TransistorRowRecord] = []
         self.end_pad_outcomes: list[EndPadOutcome] = []
         self.named_cuts: list[NamedCut] = []
+        self.sized_cuts: list[SizedCut] = []
         # For external cells: their GDS and the name of the cell in it.
         self.external: tuple[bytes, str] | None = None
         # Whether it is a subcell's cell, of its placer's stick diagram
@@ -567,6 +581,7 @@ class Cell(CellBase):
                     rect=named.cut.rect.proto(),
                 ),
             )
+        geometry.sized_cuts.extend(_sized_proto(s) for s in self.sized_cuts)
         geometry.subcells.extend(_scope_proto(scope) for scope in self.subcells)
         geometry.subcell = self.subcell
         return geometry.SerializeToString(deterministic=True)
@@ -663,6 +678,7 @@ class Cell(CellBase):
             )
             for named in geometry.named_cuts
         ]
+        self.sized_cuts = [_sized_record(s) for s in geometry.sized_cuts]
         self.subcells = [_scope_record(s) for s in geometry.subcells]
         self.subcell = geometry.subcell
 
@@ -850,6 +866,24 @@ def _named_record(named: cell_pb2.NamedCut) -> NamedCut:
     )
 
 
+def _sized_proto(sized: SizedCut) -> cell_pb2.SizedCut:
+    return cell_pb2.SizedCut(
+        device=sized.device,
+        terminal=sized.terminal,
+        cut=cell_pb2.Shape(
+            layer=sized.cut.layer, net=sized.cut.net, rect=sized.cut.rect.proto()
+        ),
+    )
+
+
+def _sized_record(sized: cell_pb2.SizedCut) -> SizedCut:
+    return SizedCut(
+        sized.device,
+        sized.terminal,
+        Shape(sized.cut.layer, Rect.of(sized.cut.rect), sized.cut.net),
+    )
+
+
 def _scope_proto(scope: SubcellScope) -> cell_pb2.SubcellScope:
     t = scope.transform
     proto = cell_pb2.SubcellScope(
@@ -872,6 +906,7 @@ def _scope_proto(scope: SubcellScope) -> cell_pb2.SubcellScope:
             for s in scope.allow_unrelated_conductors
         ],
         instances=scope.instances,
+        sized_cuts=[_sized_proto(s) for s in scope.sized_cuts],
     )
     for stated in scope.single_cuts:
         proto.single_cuts.add(nets=stated.nets, why=stated.why, at=stated.at)
@@ -900,6 +935,7 @@ def _scope_record(scope: cell_pb2.SubcellScope) -> SubcellScope:
             for s in scope.allow_unrelated_conductors
         ),
         tuple(scope.instances),
+        tuple(_sized_record(s) for s in scope.sized_cuts),
     )
 
 

@@ -13,7 +13,7 @@ use tech::{LeastRows, Tech};
 use crate::heads;
 use crate::primitives::{self, cut, cut_between, first_via};
 use crate::{
-    Error, Rect, Result, Shape, as_own, at, bounding, ceil, floor, grown, height_of,
+    Error, Rect, Result, Shape, Sized, alone, as_own, at, bounding, ceil, floor, grown, height_of,
     least as fewest, minus, most, negated, plus, put, times, width_of,
 };
 
@@ -79,6 +79,24 @@ impl Group {
     /// Python's `regions[-1]`.
     pub fn last(&self) -> Result<&str> {
         self.region(-1)
+    }
+
+    /// What holds region `index` from the left, as a size record names it
+    /// (`Sized`): the device and its terminal there, "source" or "drain",
+    /// as `region` reads the index; of a dummy group of no device, "" and
+    /// "dummy".
+    pub fn owner(&self, index: i64) -> Result<(String, &'static str)> {
+        let count = self.fingers + 1;
+        let index = if index < 0 { index + count } else { index };
+        if index < 0 || index >= count {
+            return Err(Error::Index("list index out of range".to_string()));
+        }
+        if self.device.is_empty() {
+            return Ok((String::new(), "dummy"));
+        }
+        let first = index % 2 == 0;
+        let source = first != self.flipped;
+        Ok((self.device.clone(), if source { "source" } else { "drain" }))
     }
 
     /// The group turned the other way, its drain at the left end if it
@@ -193,6 +211,10 @@ pub struct Row {
     pub dummies: Vec<Dummy>,
     pub end: i64,
     pub butts: Vec<Rect>,
+    /// The cuts that stand alone on their layer of a stack whose count its
+    /// device's size sets, its sources', drains', butted taps' and taps',
+    /// where they stand in the row (`Sized`).
+    pub sized: Vec<Sized>,
 }
 
 impl Row {
@@ -640,11 +662,15 @@ fn butt(tech: &Tech, d: &Dimensions) -> Result<Butt> {
 /// A tap on `net`, `width` tall, butted against a source region's diffusion
 /// at x = `edge`, to its left if `left`, with its contacts and straps, each
 /// joined to the source region's strap on its layer, which `region`, the
-/// region's shapes, holds (mos.py's `_butted_tap`). Returns the tap.
+/// region's shapes, holds (mos.py's `_butted_tap`), its cuts that stand
+/// alone on their layers recorded in `sized` as `device`'s butted tap's.
+/// Returns the tap.
 #[allow(clippy::too_many_arguments)]
 fn butted_tap(
     tech: &Tech,
     shapes: &mut Vec<Shape>,
+    sized: &mut Vec<Sized>,
+    device: &str,
     d: &Dimensions,
     butt: &Butt,
     edge: i64,
@@ -692,6 +718,8 @@ fn butted_tap(
     )?;
     let contacts = primitives::cuts(tech, "contact", &column, net, None)?;
     let (stack, _) = strap_stack(tech, &contacts, d, net, true, false, 1, None)?;
+    let held: Vec<Shape> = contacts.iter().chain(&stack).cloned().collect();
+    sized.extend(alone(tech, device, "butted tap", &held));
     shapes.extend(contacts.iter().cloned());
     shapes.extend(stack.iter().cloned());
     for layer in &d.straps {
@@ -1112,6 +1140,7 @@ fn drawn(
 
     let mut shapes: Vec<Shape> = Vec::new();
     let mut terminals: Vec<Terminal> = Vec::new();
+    let mut sized: Vec<Sized> = Vec::new();
     let mut fingers: Vec<(String, i64)> = Vec::new();
     let mut row_dummies: Vec<Dummy> = Vec::new();
     let endcap = tech.extension("poly", "diff")?;
@@ -1208,6 +1237,8 @@ fn drawn(
                 tech,
                 &mut shapes,
                 &mut terminals,
+                &mut sized,
+                group.owner(0)?,
                 dims(group.matched, Some(index)),
                 column,
                 group.width,
@@ -1219,6 +1250,8 @@ fn drawn(
                 let tap = butted_tap(
                     tech,
                     &mut shapes,
+                    &mut sized,
+                    &group.device,
                     &d,
                     &butt,
                     x,
@@ -1316,10 +1349,27 @@ fn drawn(
                         diff_start = plus(x, spacing)?;
                     }
                 }
+                // A region that two groups share is the one's whose width
+                // sets its column, the wider's (`height`), as widening the
+                // other alone adds no cut; of a dummy of no device and a
+                // device, the device's; of two as wide, the left's.
+                let owner = match following {
+                    Some(following)
+                        if shared_next
+                            && (group.device.is_empty()
+                                || (!following.device.is_empty()
+                                    && following.width > group.width)) =>
+                    {
+                        following.owner(0)?
+                    }
+                    _ => group.owner(finger + 1)?,
+                };
                 sd(
                     tech,
                     &mut shapes,
                     &mut terminals,
+                    &mut sized,
+                    owner,
                     dims(region_matched, Some(index)),
                     column,
                     height,
@@ -1349,6 +1399,8 @@ fn drawn(
                     tech,
                     &mut shapes,
                     &mut terminals,
+                    &mut sized,
+                    group.owner(finger + 1)?,
                     dims(group.matched, Some(index)),
                     column,
                     group.width,
@@ -1375,6 +1427,8 @@ fn drawn(
                     tech,
                     &mut shapes,
                     &mut terminals,
+                    &mut sized,
+                    group.owner(finger + 1)?,
                     dims(group.matched, Some(index)),
                     column,
                     group.width,
@@ -1392,6 +1446,8 @@ fn drawn(
                         let tap = butted_tap(
                             tech,
                             &mut shapes,
+                            &mut sized,
+                            &group.device,
                             &d,
                             &butt,
                             x,
@@ -1656,6 +1712,7 @@ fn drawn(
         dummies: row_dummies,
         end,
         butts,
+        sized,
     };
     Ok((row, sketch))
 }
@@ -2469,12 +2526,16 @@ fn strap_overhang(
 }
 
 /// A source or drain region's contacts and strap, centred on `column`, a
-/// matched transistor's if `matched`.
+/// matched transistor's if `matched`, its cuts that stand alone on their
+/// layers recorded in `sized` as `owner`'s, a device and its terminal
+/// (`Group::owner`).
 #[allow(clippy::too_many_arguments)]
 fn sd(
     tech: &Tech,
     shapes: &mut Vec<Shape>,
     terminals: &mut Vec<Terminal>,
+    sized: &mut Vec<Sized>,
+    owner: (String, &str),
     d: &Dimensions,
     column: i64,
     width: i64,
@@ -2484,6 +2545,8 @@ fn sd(
     let contacts = contact_column(tech, column, width, d, net)?;
     shapes.extend(contacts.iter().cloned());
     let (stack, pad) = strap_stack(tech, &contacts, d, net, true, matched, 1, None)?;
+    let held: Vec<Shape> = contacts.iter().chain(&stack).cloned().collect();
+    sized.extend(alone(tech, &owner.0, owner.1, &held));
     shapes.extend(stack);
     terminals.push(Terminal {
         net: net.to_string(),
@@ -2743,6 +2806,9 @@ pub fn tap_row(
     // so that columns can join it anywhere: as it grows across, the cuts
     // below it stay as many as the strip below holds.
     let (stack, mut rail) = strap_stack(tech, &contacts, &d, net, false, false, 1, Some((x0, x1)))?;
+    let held: Vec<Shape> = contacts.iter().chain(&stack).cloned().collect();
+    // Named by the row's caller (`crate::named`).
+    let sized = alone(tech, "", "tap", &held);
     let mut shapes = vec![Shape::new("tap", tap, net)];
     shapes.extend(contacts);
     shapes.extend(stack);
@@ -2794,6 +2860,7 @@ pub fn tap_row(
         dummies: Vec::new(),
         end: 0,
         butts: Vec::new(),
+        sized,
     })
 }
 

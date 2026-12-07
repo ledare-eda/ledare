@@ -44,7 +44,7 @@ use circuit_rust_proto::ledare::{Mosfet, Package};
 use fingers::Found;
 use geometry::{Empty, Rect};
 use pdk_rust_proto::ledare::{Pdk, tap_distance as tap_answer};
-use report_rust_proto::ledare::{SignoffFinding, StatedSingleCuts};
+use report_rust_proto::ledare::{FindingNet, FindingVia, SignoffFinding, StatedSingleCuts};
 use signoff_rust_proto::ledare::{ButtedTaps, ContactCoverage, RedundantCuts, TapContacts};
 use taps::{Distances, Drawing};
 use tech::{TapError, Tech};
@@ -1146,7 +1146,13 @@ impl Cells {
             rotation: 0,
             mirror: false,
         };
-        let mut drawings = vec![("", &geometry.single_cuts, &geometry.named_cuts, identity)];
+        let mut drawings = vec![(
+            "",
+            &geometry.single_cuts,
+            &geometry.named_cuts,
+            &geometry.sized_cuts,
+            identity,
+        )];
         for scope in &geometry.subcells {
             // The tree refused every turn of none of the four.
             let frame = geometry::Transform::checked(
@@ -1156,12 +1162,31 @@ impl Cells {
                 scope.mirror,
             )
             .unwrap_or(identity);
-            drawings.push((&scope.path, &scope.single_cuts, &scope.named_cuts, frame));
+            drawings.push((
+                &scope.path,
+                &scope.single_cuts,
+                &scope.named_cuts,
+                &scope.sized_cuts,
+                frame,
+            ));
         }
         let mut path: Option<String> = None;
         let mut path_of =
             |cells: &Cells| -> String { path.get_or_insert_with(|| cells.path_of(frames)).clone() };
-        for (scope, statements, cuts, frame) in drawings {
+        // Where each record's cut is in the top, moved by its drawing's frame
+        // and then by each placement from its own cell's up.
+        let placed = |frame: &geometry::Transform,
+                      cut: Option<&cell_rust_proto::ledare::Shape>|
+         -> Result<(String, Rect), Failure> {
+            let mut at = frame
+                .checked_rect(&cell_tree::rect(cut.and_then(|c| c.rect.as_option())))
+                .ok_or(Failure::Overflow)?;
+            for placed in frames.iter().rev().filter_map(|f| f.transform) {
+                at = placed.checked_rect(&at).ok_or(Failure::Overflow)?;
+            }
+            Ok((cut.map_or("", |c| c.layer.as_str()).to_string(), at))
+        };
+        for (scope, statements, cuts, sized, frame) in drawings {
             let mut whole: HashMap<String, String> = HashMap::new();
             for stated in statements.iter().filter(|s| s.at.is_empty()) {
                 for net in &stated.nets {
@@ -1187,25 +1212,47 @@ impl Cells {
                 }
             }
             for named in cuts {
-                let Some(reason) = why.get(named.via.as_str()) else {
-                    continue;
-                };
-                let cut = named.cut.as_option();
-                let mut at = frame
-                    .checked_rect(&cell_tree::rect(cut.and_then(|c| c.rect.as_option())))
-                    .ok_or(Failure::Overflow)?;
-                for placed in frames.iter().rev().filter_map(|f| f.transform) {
-                    at = placed.checked_rect(&at).ok_or(Failure::Overflow)?;
-                }
-                let layer = cut.map_or("", |c| c.layer.as_str());
+                let (layer, at) = placed(&frame, named.cut.as_option())?;
                 let shown = if scope.is_empty() {
                     named.via.clone()
                 } else {
                     format!("{scope}/{}", named.via)
                 };
+                let key = (path_of(self), scope.to_string(), layer, at);
+                let Some(reason) = why.get(named.via.as_str()) else {
+                    // A via that no statement names, which a finding names
+                    // by its own name, with its drawing apart: the placed
+                    // block's path and the subcell's.
+                    let via = redundant_cuts::Via {
+                        name: named.via.clone(),
+                        block: key.0.clone(),
+                        subcell: scope.to_string(),
+                        net: named
+                            .cut
+                            .as_option()
+                            .map_or(String::new(), |c| c.net.clone()),
+                    };
+                    said.vias.entry(key).or_insert(via);
+                    continue;
+                };
                 said.named
-                    .entry((path_of(self), scope.to_string(), layer.to_string(), at))
+                    .entry(key)
                     .or_insert((shown, (*reason).to_string()));
+            }
+            for record in sized {
+                let (layer, at) = placed(&frame, record.cut.as_option())?;
+                let path = path_of(self);
+                let device = if path.is_empty() || record.device.is_empty() {
+                    record.device.clone()
+                } else {
+                    format!("{path}:{}", record.device)
+                };
+                said.sized
+                    .entry((path, scope.to_string(), layer, at))
+                    .or_insert(redundant_cuts::Sized {
+                        device,
+                        terminal: record.terminal.clone(),
+                    });
             }
         }
         Ok(())
@@ -1279,6 +1326,32 @@ impl Cells {
                 source: hazard.source.clone(),
                 guideline: hazard.guideline,
                 context: f.context,
+                vias: f
+                    .vias
+                    .into_iter()
+                    .map(|v| FindingVia {
+                        name: v.name,
+                        block: v.block,
+                        subcell: v.subcell,
+                        net: v.net,
+                        ..Default::default()
+                    })
+                    .collect(),
+                unnamed: f
+                    .unnamed
+                    .into_iter()
+                    .map(|u| {
+                        Ok(FindingNet {
+                            net: u.net,
+                            block: u.block,
+                            subcell: u.subcell,
+                            cuts: i32::try_from(u.cuts).map_err(|_| {
+                                Failure::Unread(format!("Value out of range: {}", u.cuts))
+                            })?,
+                            ..Default::default()
+                        })
+                    })
+                    .collect::<Result<_, Failure>>()?,
                 ..Default::default()
             });
         }

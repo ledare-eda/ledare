@@ -78,11 +78,14 @@ message Geometry {
   // stated answer, which the sign-off table names; of a statement that
   // names its vias (`at`), the cuts of those vias alone (`named_cuts`).
   repeated SingleCuts single_cuts = 5;
-  // The cuts that the routing's vias that a statement of single cuts names
-  // drew (`SingleCuts.at`), each with its via's name, as the lowering
-  // knows the owner of each shape that it draws: the redundant cuts' check
-  // reads the cell, not the routing, so the cell says which of its cuts
-  // those vias drew.
+  // The cuts that the routing's vias drew, each with its via's name, as
+  // the lowering knows the owner of each shape that it draws: every cut of
+  // a via that a statement of single cuts or of no end pads names
+  // (`SingleCuts.at`, `RelaxationStatement.at`), and each cut that a via
+  // drew alone on its cut layer. The redundant cuts' check reads the cell,
+  // not the routing, so the cell says which of its cuts those vias drew:
+  // it accepts a named via's, and names the via of a single cut that no
+  // statement covers, which a statement at that via would state.
   repeated NamedCut named_cuts = 6;
   // G13's block-stated exceptions, scoped to nets and conductor layers.
   repeated RelaxationStatement least_widths = 7;
@@ -215,6 +218,16 @@ message Geometry {
   // cell that sets both. No layout writes it yet: the drawing program will
   // (proposals/frame_fill.md, step 2).
   repeated FillStrip strips = 27;
+  // The cuts that the rows drew alone on their layer of a stack whose count
+  // the size of what it contacts sets, each with what holds it: a
+  // source's, a drain's, a butted tap's or a tap row's contacts and their
+  // strap stack's cuts up to "m1", and a resistor's head's. The redundant
+  // cuts' check accepts a single cut of them by its size, with a reason
+  // that names what holds it, unless a statement of single cuts covers it
+  // (decisions/signoff.md, "The redundant cuts hold every connection to two
+  // cuts ..."). A gate's head is none of them: its count is the rows'
+  // choice.
+  repeated SizedCut sized_cuts = 28;
 }
 
 // A frame's strip of a layout of several frames (`Geometry.strips`): its
@@ -235,6 +248,24 @@ message FillStrip {
   int64 x1 = 3;
   optional int64 axis_x = 4;
   optional int64 twice_axis_y = 5;
+}
+
+// A cut that the rows drew where the size of what it contacts sets how
+// many fit, as one mcon over a source 0.5 um wide on sky130A
+// (`Geometry.sized_cuts`); a subcell's, which its placer flattened, are its
+// scope's (`SubcellScope.sized_cuts`).
+message SizedCut {
+  // What holds it, by name: a transistor ("MD3"), of a region that two
+  // share the one whose width sets its contacts, the wider, a resistor
+  // ("R1"), or a row of taps ("ground"); "" of a dummy finger's region of no
+  // device.
+  string device = 1;
+  // Which part of it: a transistor's "source" or "drain", or "dummy" of a
+  // dummy's region; its "butted tap"; a resistor's head "a" or "b"; a row
+  // of taps' "tap".
+  string terminal = 2;
+  // The cut, of its cut layer ("mcon"), as `Geometry.shapes` has it.
+  Shape cut = 3;
 }
 
 // The top plates that a subcell's finished drawing draws of capacitors that
@@ -270,10 +301,11 @@ message SameMetalGroup {
 // own drawing recorded and stated, in that frame: its transistor rows, tap
 // rows and guard rings, its statements of the rows' least figures and gaps
 // alike, and its statements of single cuts, end pads and least widths, the
-// cuts that the vias that they name drew, and its statements that allow
-// other nets' conductors over a matched group's gates. Each of its
-// statements covers what its own drawing drew alone: the cell's shapes of
-// its scope (`Shape.scope`).
+// cuts that its routing's vias drew (`Geometry.named_cuts`), the cuts that
+// its rows drew alone by their size (`Geometry.sized_cuts`), and its
+// statements that allow other nets' conductors over a matched group's
+// gates. Each of its statements covers what its own drawing drew alone:
+// the cell's shapes of its scope (`Shape.scope`).
 message SubcellScope {
   string path = 1;
   int64 x = 2;
@@ -295,6 +327,7 @@ message SubcellScope {
   // which the flatten places in the cell under those names, so that a
   // check tells what they draw as within its drawing.
   repeated string instances = 17;
+  repeated SizedCut sized_cuts = 18;
 }
 
 // A device whose drawing a cell turns a quarter (`Geometry.turned`): its
@@ -458,9 +491,10 @@ message RelaxationStatement {
   repeated string at = 4;
 }
 
-// A cut that a via named by a statement of single cuts drew
-// (`Geometry.named_cuts`); a subcell's, which its placer flattened, are its
-// scope's (`SubcellScope.named_cuts`), under their own names.
+// A cut that a via of the routing drew, which a statement names or which
+// stands alone on its layer of the via (`Geometry.named_cuts`); a
+// subcell's, which its placer flattened, are its scope's
+// (`SubcellScope.named_cuts`), under their own names.
 message NamedCut {
   // The via, by its routing object's name ("via.E.sink1+3").
   string via = 1;

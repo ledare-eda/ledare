@@ -1131,3 +1131,400 @@ fn a_failure_is_python_s_class_and_words() {
         ("OverflowError", python::PAST_64_BITS.to_string())
     );
 }
+
+/// A leaf of two single via1s, a's, which its rows drew by MD3's source's
+/// width, and b's, which a via of its routing drew and no statement names:
+/// a's is accepted by its size with a reason that names what holds it, and
+/// b's finding names its via; placed in a parent as X1, the device and the
+/// via are named by the instance's path.
+#[test]
+fn a_size_s_cut_is_accepted_and_a_via_s_named() {
+    let leaf = |name: &str| CellMessage {
+        name: name.to_string(),
+        body: Some(cell::Body::Geometry(Box::new(Geometry {
+            shapes: vec![
+                shape("m1", rect(0, 0, 1000, 1000), "a"),
+                shape("via1", rect(370, 370, 630, 630), "a"),
+                shape("m2", rect(0, 0, 1000, 1000), "a"),
+                shape("m1", rect(0, 5000, 1000, 6000), "b"),
+                shape("via1", rect(370, 5370, 630, 5630), "b"),
+                shape("m2", rect(0, 5000, 1000, 6000), "b"),
+            ],
+            sized_cuts: vec![cell_rust_proto::ledare::SizedCut {
+                device: "MD3".to_string(),
+                terminal: "source".to_string(),
+                cut: MessageField::some(shape("via1", rect(370, 370, 630, 630), "a")),
+                ..Default::default()
+            }],
+            named_cuts: vec![cell_rust_proto::ledare::NamedCut {
+                via: "t_b.b/m2.1.via".to_string(),
+                cut: MessageField::some(shape("via1", rect(370, 5370, 630, 5630), "b")),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let alone = Library {
+        top: "top".to_string(),
+        cells: vec![leaf("top")],
+        ..Default::default()
+    };
+    let read = Cells::read(
+        alone.encode_to_vec(),
+        package(vec![("top", vec![])]).encode_to_vec(),
+        &gf180().encode_to_vec(),
+    )
+    .expect("the cells read");
+    let (found, stated) = read.redundant_cuts(&redundant_hazard(&["via1"])).unwrap();
+    assert_eq!(
+        stated
+            .iter()
+            .map(|s| (s.item.as_str(), s.cuts, s.why.as_str()))
+            .collect::<Vec<_>>(),
+        [(
+            "a: via1",
+            1,
+            "MD3's source holds one via1 at its width: widen it for a second"
+        )]
+    );
+    let via = |block: &str| report_rust_proto::ledare::FindingVia {
+        name: "t_b.b/m2.1.via".to_string(),
+        block: block.to_string(),
+        net: "b".to_string(),
+        ..Default::default()
+    };
+    assert_eq!(
+        found
+            .iter()
+            .map(|f| (f.item.as_str(), f.vias.clone(), f.unnamed.len()))
+            .collect::<Vec<_>>(),
+        [("b: via1", vec![via("")], 0)]
+    );
+    let placed = Library {
+        top: "top".to_string(),
+        cells: vec![
+            CellMessage {
+                name: "top".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    placements: vec![cell_rust_proto::ledare::Placement {
+                        name: "X1".to_string(),
+                        cell: "leaf".to_string(),
+                        x: 2000,
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            leaf("leaf"),
+        ],
+        ..Default::default()
+    };
+    let read = Cells::read(
+        placed.encode_to_vec(),
+        package(vec![]).encode_to_vec(),
+        &gf180().encode_to_vec(),
+    )
+    .expect("the cells read");
+    let (found, stated) = read.redundant_cuts(&redundant_hazard(&["via1"])).unwrap();
+    assert_eq!(stated.len(), 1);
+    assert_eq!(
+        stated[0].why,
+        "X1:MD3's source holds one via1 at its width: widen it for a second"
+    );
+    assert_eq!(stated[0].singles[0].x0, 2370);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].vias, [via("X1")]);
+}
+
+/// End to end, from the rows' drawing through the cell's records to the
+/// check and the judge's words: a narrow MOSFET's row, 0.5 um wide, drawn
+/// by the rows (`devices::mos::mos_row`), its source's and drain's lone
+/// contacts recorded by size as the drawing step records them, with a
+/// routing via of g that drew one cut alone, another single via1 of g and
+/// one of d that no via of the routing drew; the cell placed twice in a
+/// parent, X1 mirrored and X2 turned a quarter, its ports d and g on the
+/// parent's own nets of other names. Each size's cut lands under the
+/// parent's net, once a placement, where its placement puts it, named by its
+/// instance; the via's finding names it by its own name, as the child's
+/// choices do, with its placed block apart; and each cut that no via drew
+/// asks for the statement of its own net in its own drawing: the child's d
+/// and g, not the parent's names of them, g's whole in place of its via's,
+/// as a via of the routing drew another, and the parent's clk for the
+/// parent's own via1.
+#[test]
+fn a_repeated_cell_s_size_cuts_and_vias_land_under_the_parent_s_nets() {
+    use report_rust_proto::ledare::{FindingNet, FindingVia};
+    let pdk = gf180();
+    let tech = Tech::new(pdk.clone()).expect("the rules");
+    let group = devices::mos::Group {
+        device: "MD3".to_string(),
+        d: "d".to_string(),
+        g: "g".to_string(),
+        s: "s".to_string(),
+        b: "s".to_string(),
+        cell: "nfet_03v3".to_string(),
+        device_class: "core".to_string(),
+        polarity: devices::mos::NMOS,
+        width: 500,
+        length: 280,
+        fingers: 1,
+        ..Default::default()
+    };
+    let options = devices::mos::RowOptions {
+        widths: vec![500],
+        ..Default::default()
+    };
+    let row = devices::mos::mos_row(&tech, tech::LeastRows::default(), &[group], &options)
+        .expect("the row");
+    let g = |r: &geometry::Rect| rect(r.x0, r.y0, r.x1, r.y1);
+    let mut shapes: Vec<ShapeMessage> = row
+        .shapes
+        .iter()
+        .map(|s| shape(&s.layer, g(&s.rect), &s.net))
+        .collect();
+    // g's routing via, one via1 between its pads, far from the row, and
+    // a single via1 of g and one of d that no via of the routing drew.
+    let via_cut = rect(5000, 5000, 5260, 5260);
+    for (x, y, net) in [(5000, 5000, "g"), (5000, 8000, "g"), (8000, 5000, "d")] {
+        let pad = rect(x - 100, y - 100, x + 360, y + 360);
+        shapes.push(shape("m1", pad, net));
+        shapes.push(shape("via1", rect(x, y, x + 260, y + 260), net));
+        shapes.push(shape("m2", pad, net));
+    }
+    let sized: Vec<cell_rust_proto::ledare::SizedCut> = row
+        .sized
+        .iter()
+        .map(|s| cell_rust_proto::ledare::SizedCut {
+            device: s.device.clone(),
+            terminal: s.terminal.clone(),
+            cut: MessageField::some(shape(&s.cut.layer, g(&s.cut.rect), &s.cut.net)),
+            ..Default::default()
+        })
+        .collect();
+    let contacts: Vec<(&str, geometry::Rect)> = row
+        .sized
+        .iter()
+        .filter(|s| s.cut.layer == "contact")
+        .map(|s| (s.terminal.as_str(), s.cut.rect))
+        .collect();
+    assert_eq!(
+        contacts.iter().map(|(t, _)| *t).collect::<Vec<_>>(),
+        ["source", "drain"],
+        "{:?}",
+        row.sized
+    );
+    let half = CellMessage {
+        name: "half".to_string(),
+        body: Some(cell::Body::Geometry(Box::new(Geometry {
+            shapes,
+            sized_cuts: sized,
+            named_cuts: vec![cell_rust_proto::ledare::NamedCut {
+                via: "t_g.g/m2.1.via".to_string(),
+                cut: MessageField::some(shape("via1", via_cut, "g")),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let x1 = geometry::Transform {
+        x: 20_000,
+        y: 0,
+        rotation: 0,
+        mirror: true,
+    };
+    let x2 = geometry::Transform {
+        x: -20_000,
+        y: 3000,
+        rotation: 90,
+        mirror: false,
+    };
+    let placed = |name: &str, t: &geometry::Transform| cell_rust_proto::ledare::Placement {
+        name: name.to_string(),
+        cell: "half".to_string(),
+        x: t.x,
+        y: t.y,
+        rotation: t.rotation,
+        mirror: t.mirror,
+        ..Default::default()
+    };
+    // The parent's own via1 of clk, which no record names.
+    let top = CellMessage {
+        name: "top".to_string(),
+        body: Some(cell::Body::Geometry(Box::new(Geometry {
+            shapes: vec![
+                shape("m1", rect(0, 40_000, 460, 40_460), "clk"),
+                shape("via1", rect(100, 40_100, 360, 40_360), "clk"),
+                shape("m2", rect(0, 40_000, 460, 40_460), "clk"),
+            ],
+            placements: vec![placed("X1", &x1), placed("X2", &x2)],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let connections = |d: &str| {
+        [("d", d), ("g", "clk"), ("s", "vss")]
+            .into_iter()
+            .map(|(port, net)| circuit_rust_proto::ledare::Connection {
+                port: port.to_string(),
+                net: net.to_string(),
+                ..Default::default()
+            })
+            .collect::<Vec<_>>()
+    };
+    let instance = |name: &str, d: &str| circuit_rust_proto::ledare::Instance {
+        name: name.to_string(),
+        module: "half".to_string(),
+        connections: connections(d),
+        ..Default::default()
+    };
+    let circuit = Package {
+        top: "top".to_string(),
+        modules: vec![
+            Module {
+                name: "top".to_string(),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    nets: ["out1", "out2", "clk", "vss"].map(String::from).to_vec(),
+                    instances: vec![instance("X1", "out1"), instance("X2", "out2")],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            Module {
+                name: "half".to_string(),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    nets: ["d", "g", "s"].map(String::from).to_vec(),
+                    devices: vec![mosfet("MD3", "core")],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let library = Library {
+        top: "top".to_string(),
+        cells: vec![half, top],
+        ..Default::default()
+    };
+    let read = Cells::read(
+        library.encode_to_vec(),
+        circuit.encode_to_vec(),
+        &pdk.encode_to_vec(),
+    )
+    .expect("the cells read");
+    let (found, stated) = read
+        .redundant_cuts(&redundant_hazard(&["contact", "via1"]))
+        .unwrap();
+    let box_of = |r: &RectMessage| rect(r.x0, r.y0, r.x1, r.y1);
+    let mut accepted: Vec<(String, i32, String, Vec<Rect>)> = stated
+        .iter()
+        .map(|s| {
+            (
+                s.item.clone(),
+                s.cuts,
+                s.why.clone(),
+                s.singles.iter().map(box_of).collect(),
+            )
+        })
+        .collect();
+    accepted.sort();
+    let at = |t: &geometry::Transform, terminal: &str| {
+        let (_, cut) = contacts
+            .iter()
+            .find(|(c, _)| *c == terminal)
+            .expect("a contact");
+        let r = t.checked_rect(cut).expect("placed");
+        rect(r.x0, r.y0, r.x1, r.y1)
+    };
+    let why = |path: &str, terminal: &str| {
+        format!("{path}:MD3's {terminal} holds one contact at its width: widen it for a second")
+    };
+    let mut expected = vec![
+        (
+            "out1: contact".to_string(),
+            1,
+            why("X1", "drain"),
+            vec![at(&x1, "drain")],
+        ),
+        (
+            "out2: contact".to_string(),
+            1,
+            why("X2", "drain"),
+            vec![at(&x2, "drain")],
+        ),
+        (
+            "vss: contact".to_string(),
+            1,
+            why("X1", "source"),
+            vec![at(&x1, "source")],
+        ),
+        (
+            "vss: contact".to_string(),
+            1,
+            why("X2", "source"),
+            vec![at(&x2, "source")],
+        ),
+    ];
+    expected.sort();
+    assert_eq!(accepted, expected);
+    // g's single via1s, two a placement: one by the routing's via, by the
+    // child's own name, one that no via drew; and the parent's own, which
+    // no record names. d's, which no via drew, one a placement.
+    let via = |block: &str| FindingVia {
+        name: "t_g.g/m2.1.via".to_string(),
+        block: block.to_string(),
+        net: "g".to_string(),
+        ..Default::default()
+    };
+    let unnamed = |block: &str, net: &str| FindingNet {
+        net: net.to_string(),
+        block: block.to_string(),
+        cuts: 1,
+        ..Default::default()
+    };
+    assert_eq!(
+        found.iter().map(|f| f.item.as_str()).collect::<Vec<_>>(),
+        ["clk: via1", "out1: via1", "out2: via1"],
+        "{found:?}"
+    );
+    assert_eq!(found[0].vias, [via("X1"), via("X2")]);
+    assert_eq!(
+        found[0].unnamed,
+        [unnamed("", "clk"), unnamed("X1", "g"), unnamed("X2", "g")]
+    );
+    let drew_another = |block: &str| {
+        format!(
+            "its 1 single cut on `g` of placed block {block}'s layout, which no via of the \
+             routing drew, where the routing's via `t_g.g/m2.1.via` drew another: state that \
+             `g` keeps single cuts in that drawing (`single_cuts`), which covers that via too, \
+             and drop its own statement, `cuts = \"one\"` on its join or its name in `at`, as \
+             `single_cuts` refuses a net stated both whole and at its vias; or make room for a \
+             second cut"
+        )
+    };
+    assert_eq!(
+        answers_reading::unstated_advice(&found[0], "gf180mcuD"),
+        format!(
+            "{}; {}; its 1 single cut on `clk` of the top cell's layout, which no via of the \
+             routing drew: state that `clk` keeps single cuts in that drawing (`single_cuts`), \
+             or make room for a second cut",
+            drew_another("X1"),
+            drew_another("X2"),
+        )
+    );
+    for (f, block) in found[1..].iter().zip(["X1", "X2"]) {
+        assert!(f.vias.is_empty());
+        assert_eq!(f.unnamed, [unnamed(block, "d")]);
+        assert_eq!(
+            answers_reading::unstated_advice(f, "gf180mcuD"),
+            format!(
+                "its 1 single cut on `d` of placed block {block}'s layout, which no via of the \
+                 routing drew: state that `d` keeps single cuts in that drawing \
+                 (`single_cuts`), or make room for a second cut"
+            )
+        );
+    }
+}

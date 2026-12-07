@@ -167,8 +167,9 @@ py_library(
 )
 
 # derived_gaps.py's comparison of the orders that two drawings took, on
-# records written by hand: every scope of a pair counts, in any order. Small:
-# it builds no layout and lowers nothing.
+# records written by hand: every scope of a pair counts, in any order; and
+# its cells' comparison, on cells written by hand. Small: it builds no
+# layout and lowers nothing.
 py_test(
     name = "derived_gaps_test",
     size = "small",
@@ -176,6 +177,7 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         ":derived_gaps",
+        "//ledare/layout:cell_py_pb2",
         "//ledare/layout:statements",
         "//ledare/layout/rows:placement_py_pb2",
     ],

@@ -176,6 +176,7 @@ impl Again {
             dummies: Vec::new(),
             end: 0,
             butts: Vec::new(),
+            sized: Vec::new(),
         })
     }
 }

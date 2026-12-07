@@ -351,6 +351,13 @@ impl Apply for Applying<'_> {
         added(&mut self.drawing.orders, orders);
         let named = self.drawn.named_cuts.iter().map(record).collect::<Vec<_>>();
         self.drawing.own.named_cuts.extend(named);
+        let singles = self
+            .drawn
+            .single_vias
+            .iter()
+            .map(record)
+            .collect::<Vec<_>>();
+        self.drawing.own.single_vias.extend(singles);
         Ok(())
     }
 

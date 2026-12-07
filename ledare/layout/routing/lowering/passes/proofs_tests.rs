@@ -1477,6 +1477,7 @@ fn drawn_single_cuts_are_checked_against_targets_and_statements() {
             cuts_kept: Vec::new(),
             vias_found: BTreeSet::new(),
             named_cuts: Vec::new(),
+            single_vias: Vec::new(),
             orders_found: Vec::new(),
             end_rooms: Vec::new(),
             discovery: Default::default(),

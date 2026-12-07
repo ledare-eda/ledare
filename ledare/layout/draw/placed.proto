@@ -80,6 +80,8 @@ message Placed {
   repeated string vias_found = 23;
   // The cuts that those vias drew (`_named_cuts`).
   repeated ledare.NamedCut named_cuts = 24;
+  // The cuts that their vias drew alone on their layers (`Own.single_vias`).
+  repeated ledare.NamedCut single_vias = 34;
   // The wires that they ended at the cell's edge, and those that may meet
   // a neighbour's (`_to_edges`, `_meeting`).
   repeated ledare.lowering.ToEdge to_edges = 25;

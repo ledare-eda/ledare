@@ -10,10 +10,11 @@ rename="reversed")` intercepting `lower` — and asserts that:
 - `lower_proxy` actually intercepted and reversed routing names,
 - the finished cells have identical fingerprints,
 - every draw-consumed field of `Drawn` (`vias_found`, `orders_found`,
-  `named_cuts`, `to_edges`, `kept`, `pins`, `meeting`, `shapes`/`end_rooms`
-  geometry, `choices.{orders, gaps, frame_gaps}`, canonicalized
-  `choices.sides`, `choices.rooms` memberships/ways/modes/stated/free-group
-  partition, and `cuts_kept`) matches the plain run, and
+  `named_cuts`, `single_vias`, `to_edges`, `kept`, `pins`, `meeting`,
+  `shapes`/`end_rooms` geometry, `choices.{orders, gaps, frame_gaps}`,
+  canonicalized `choices.sides`, `choices.rooms`
+  memberships/ways/modes/stated/free-group partition, and `cuts_kept`)
+  matches the plain run, and
 - every diagnostic trace / owner field (`points`, `decided_points`, `runs`,
   `access_bounds`, `orders`, `discovery`, `shapes[*].owner`,
   `end_rooms[*].owner`) is cleared.
@@ -163,6 +164,7 @@ class RenamingProxyEndToEndTest(unittest.TestCase):
         self.assertEqual(r.vias_found, p.vias_found)
         self.assertEqual(r.orders_found, p.orders_found)
         self.assertEqual(r.named_cuts, p.named_cuts)
+        self.assertEqual(r.single_vias, p.single_vias)
         self.assertEqual(r.to_edges, p.to_edges)
 
         # Choices match (`sides` canonicalized; `rooms` and `cuts_kept` hold

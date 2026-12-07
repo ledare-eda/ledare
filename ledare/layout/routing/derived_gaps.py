@@ -358,8 +358,7 @@ def compared(derived: Drawing, pinned: Drawing, pdk: str) -> Compared:
     ``derived``'s gaps stated, their cells but for what `chosen`'s statement
     of single cuts records in them (`_unstated`)."""
     _ = pdk
-    cells_a = _unstated(derived.library)
-    cells_b = _unstated(pinned.library)
+    cells_a, cells_b = unstated_alike(derived.library, pinned.library)
     same = cells_a.SerializeToString(deterministic=True) == cells_b.SerializeToString(
         deterministic=True
     )
@@ -401,15 +400,44 @@ def orders_within(taken: Sequence[Ordered], among: Sequence[Ordered]) -> bool:
     )
 
 
-def _unstated(library: cell_pb2.Library) -> cell_pb2.Library:
+def unstated_alike(
+    derived: cell_pb2.Library, pinned: cell_pb2.Library
+) -> tuple[cell_pb2.Library, cell_pb2.Library]:
+    """``derived`` and ``pinned``, the layout drawn again with `chosen`'s
+    statements, each without what those statements record in ``pinned``'s
+    cells (`_unstated`): the vias that they name, by cell and name, whose
+    cuts each cell records alike where each drew one alone, stated or not
+    (cell.proto's `named_cuts`)."""
+    vias = _chosen_vias(pinned)
+    return _unstated(derived, vias), _unstated(pinned, vias)
+
+
+def _chosen_vias(library: cell_pb2.Library) -> frozenset[tuple[str, str]]:
+    """The vias that `chosen`'s statement of single cuts names in
+    ``library``'s cells (`CHOSEN`), each by its cell and its name there, as
+    a via's name is its own drawing's."""
+    return frozenset(
+        (cell.name, v)
+        for cell in library.cells
+        for s in cell.geometry.single_cuts
+        if s.why == CHOSEN
+        for v in s.at
+    )
+
+
+def _unstated(
+    library: cell_pb2.Library, vias: frozenset[tuple[str, str]]
+) -> cell_pb2.Library:
     """``library`` without what `chosen`'s statement of single cuts records
     in its cells (`CHOSEN`): the statement, and the cuts that the vias that
-    it names drew."""
+    it names, ``vias``, by cell and name, drew, which a layout that doesn't
+    state them records too where each drew one alone; another cell's via of
+    a name that it names stays."""
     out = cell_pb2.Library()
     out.CopyFrom(library)
     for cell in out.cells:
         geometry = cell.geometry
-        named = {v for s in geometry.single_cuts if s.why == CHOSEN for v in s.at}
+        named = {v for c, v in vias if c == cell.name}
         kept = [s for s in geometry.single_cuts if s.why != CHOSEN]
         cuts = [c for c in geometry.named_cuts if c.via not in named]
         del geometry.single_cuts[:]

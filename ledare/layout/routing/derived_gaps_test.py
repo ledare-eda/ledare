@@ -5,15 +5,23 @@
 drawing at stated gaps took an order that the drawing at derived gaps
 didn't (`Compared.same_orders`), on orders written by hand: a lowering may
 report one pair and relation more than once, on different layers, and each
-of its scopes counts, whatever the order of the records; and its
+of its scopes counts, whatever the order of the records; its
 `pinned_declarations`, which pins the gaps in the rows' declarations, on
-declarations written by hand."""
+declarations written by hand; and its `unstated_alike`, which `compared`
+compares two drawings' cells by, on cells written by hand."""
 
 from __future__ import annotations
 
 import unittest
 
-from ledare.layout.routing.derived_gaps import Gaps, orders_within, pinned_declarations
+from ledare.layout import cell_pb2
+from ledare.layout.routing.derived_gaps import (
+    CHOSEN,
+    Gaps,
+    orders_within,
+    pinned_declarations,
+    unstated_alike,
+)
 from ledare.layout.rows.declarations_pb2 import Declarations, StatedGap
 from ledare.layout.statements import Ordered
 
@@ -111,6 +119,39 @@ class PinnedDeclarationsTest(unittest.TestCase):
             declared, Gaps(((400, 500),), None, True), least=True
         )
         self.assertEqual(_gaps(pinned), [["at_least=400", "at_least=500"], []])
+
+
+def _cut(via: str, x0: int) -> cell_pb2.NamedCut:
+    return cell_pb2.NamedCut(
+        via=via,
+        cut=cell_pb2.Shape(
+            layer="via1", net="a", rect=cell_pb2.Rect(x0=x0, y0=0, x1=x0 + 10, y1=10)
+        ),
+    )
+
+
+def _library(pinned: bool, child_x0: int) -> cell_pb2.Library:
+    """A parent whose via `v1` drew a cut alone, stated by `chosen` where
+    ``pinned``, beside a child whose own via of that name drew one at
+    ``child_x0``."""
+    top = cell_pb2.Cell(name="top")
+    top.geometry.named_cuts.append(_cut("v1", 0))
+    if pinned:
+        top.geometry.single_cuts.add(nets=["a"], why=CHOSEN, at=["v1"])
+    child = cell_pb2.Cell(name="child")
+    child.geometry.named_cuts.append(_cut("v1", child_x0))
+    return cell_pb2.Library(top="top", cells=[top, child])
+
+
+class UnstatedAlikeTest(unittest.TestCase):
+    def test_a_chosen_via_s_records_go_in_its_own_cell_alone(self) -> None:
+        derived, pinned = unstated_alike(_library(False, 100), _library(True, 100))
+        self.assertEqual(derived, pinned)
+        self.assertEqual(len(derived.cells[0].geometry.named_cuts), 0)
+        self.assertEqual(len(derived.cells[1].geometry.named_cuts), 1)
+        # A child's record that moved is a difference, whatever its name.
+        derived, pinned = unstated_alike(_library(False, 100), _library(True, 200))
+        self.assertNotEqual(derived, pinned)
 
 
 if __name__ == "__main__":

@@ -14,7 +14,7 @@ use buffa::{EnumValue, Message, MessageField};
 use cell_rust_proto::ledare::{
     AllowUnrelatedConductors, EndPadOutcome, G13Line, G13Outcome, GapAlike, GapsAlike, Geometry,
     GuardRing, NamedCut, PartialSameMetal, Placement, RelaxationStatement, RowGroup,
-    SameMetalGroup, Shape, SubcellScope, TapRow, TransistorRow, TurnedDevice,
+    SameMetalGroup, Shape, SizedCut, SubcellScope, TapRow, TransistorRow, TurnedDevice,
 };
 use cell_tree::Tree;
 use circuit_rust_proto::ledare::{Device, device, intent, port};
@@ -267,6 +267,15 @@ fn named_again(n: &cell_rust_proto::ledare::NamedCut) -> cell_rust_proto::ledare
     }
 }
 
+fn sized_again(n: &cell_rust_proto::ledare::SizedCut) -> cell_rust_proto::ledare::SizedCut {
+    cell_rust_proto::ledare::SizedCut {
+        device: n.device.clone(),
+        terminal: n.terminal.clone(),
+        cut: MessageField::some(shape_again(n.cut.as_option(), false)),
+        ..Default::default()
+    }
+}
+
 fn group_again(g: &RowGroup) -> RowGroup {
     RowGroup {
         device: g.device.clone(),
@@ -355,6 +364,7 @@ pub(crate) fn as_python_writes(sub: &Geometry) -> Result<Geometry, geometry::Unt
                 .map(allowed_again)
                 .collect(),
             instances: scope.instances.clone(),
+            sized_cuts: scope.sized_cuts.iter().map(sized_again).collect(),
             ..Default::default()
         });
     }
@@ -454,6 +464,7 @@ pub(crate) fn as_python_writes(sub: &Geometry) -> Result<Geometry, geometry::Unt
             })
             .collect(),
         named_cuts: sub.named_cuts.iter().map(named_again).collect(),
+        sized_cuts: sub.sized_cuts.iter().map(sized_again).collect(),
         subcells,
         ..Default::default()
     })
@@ -813,8 +824,12 @@ impl<'t> Finishing<'_, 't> {
                 Ok(())
             }
             "named_cuts" => {
+                // The cuts that the cell records by what drew them: the
+                // routing's vias' and the rows' that their sizes set.
                 let found = self.named_cuts()?;
                 self.drawing.cell.named_cuts = found;
+                let sized = self.sized_cuts()?;
+                self.drawing.cell.sized_cuts = sized;
                 Ok(())
             }
             "abutting" => {
@@ -1143,18 +1158,54 @@ impl<'t> Finishing<'_, 't> {
         Ok(found)
     }
 
-    /// The cuts that the routing's named vias drew, as the cell records
-    /// them: each via's name and its cut's layer, net and rectangle.
+    /// The cuts that the rows drew alone on their layer by their size, as
+    /// the rows finally stand (placement.proto's `Placed.sized_cuts`), each
+    /// with what holds it: its device and terminal, or its tap's row.
+    fn sized_cuts(&self) -> Result<Vec<SizedCut>, Stop> {
+        let Some(view) = RowsView::of(self)? else {
+            return Ok(Vec::new());
+        };
+        Ok(view
+            .placed
+            .sized_cuts
+            .iter()
+            .map(|s| {
+                let cut = s.cut.as_option().cloned().unwrap_or_default();
+                SizedCut {
+                    device: s.device.clone(),
+                    terminal: s.terminal.clone(),
+                    cut: MessageField::some(Shape {
+                        layer: cut.layer,
+                        net: cut.net,
+                        rect: rect_message(&cell_tree::rect(cut.rect.as_option())),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }
+            })
+            .collect())
+    }
+
+    /// The cuts that the routing's vias drew that the cell records, each
+    /// via's name and its cut's layer, net and rectangle: those of the vias
+    /// that statements name, then each that a via drew alone on its layer
+    /// (`Own.single_vias`), once.
     fn named_cuts(&self) -> Result<Vec<NamedCut>, Stop> {
         let mut found = Vec::with_capacity(self.drawing.own.named_cuts.len());
-        for object in &self.drawing.own.named_cuts {
+        for object in self
+            .drawing
+            .own
+            .named_cuts
+            .iter()
+            .chain(&self.drawing.own.single_vias)
+        {
             let Object::Lowered(bytes) = object else {
                 continue;
             };
             let named = build_decode::decode::<NamedCut>(bytes)
                 .map_err(|error| Failure::Unread(format!("a named cut: {error}")))?;
             let cut = named.cut.as_option().cloned().unwrap_or_default();
-            found.push(NamedCut {
+            let record = NamedCut {
                 via: named.via,
                 cut: MessageField::some(Shape {
                     layer: cut.layer,
@@ -1163,7 +1214,10 @@ impl<'t> Finishing<'_, 't> {
                     ..Default::default()
                 }),
                 ..Default::default()
-            });
+            };
+            if !found.contains(&record) {
+                found.push(record);
+            }
         }
         Ok(found)
     }
@@ -1593,6 +1647,7 @@ impl<'t> Finishing<'_, 't> {
             named_cuts: sub.named_cuts.clone(),
             allow_unrelated_conductors: sub.allow_unrelated_conductors.clone(),
             instances: children,
+            sized_cuts: sub.sized_cuts.clone(),
             ..Default::default()
         }];
         scopes.extend(scopes_moved(&sub.subcells, &t, &path).ok_or_else(|| self.overflow())?);

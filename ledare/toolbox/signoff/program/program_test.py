@@ -473,7 +473,10 @@ class ProgramTest(unittest.TestCase):
         report that holds a tap distance, matched cuts or routing over
         resistors finding when those got their devices, which alone moved
         in them (21 files, all but gf180mcuD's malformed and routing over
-        resistors' reports)."""
+        resistors' reports); and every report that holds a redundant cut's
+        finding when those got how many of their single cuts no routing via
+        drew (`unnamed`), and again when those got their drawing and their
+        net there, which alone moved in them (17 files)."""
         for pdk in PDKS:
             where = TESTDATA / pdk
             cases = sorted(

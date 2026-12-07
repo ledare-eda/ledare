@@ -31,6 +31,19 @@
 //!   cut that one of those vias drew, as the cell records them
 //!   (`Cell.named_cuts`), which the report lists with its via's name, and any
 //!   other single cut on its nets breaks the rule;
+//! - a single cut that the rows drew alone on its layer of a stack whose count
+//!   the size of what it contacts sets, a source's, a drain's, a butted tap's,
+//!   a tap row's or a resistor's head's, as the cell records them
+//!   (`Cell.sized_cuts`), is accepted by that size, with a reason that names
+//!   what holds it and how to make room for a second ("MD3's source holds one
+//!   mcon at its width: widen it for a second"), which its entry pins as a
+//!   statement's; a statement whose nets cover it gives its reason instead;
+//! - a finding names the routing's vias that drew its single cuts, as the cell
+//!   records each cut that a via drew alone (`Cell.named_cuts`), each by its
+//!   name in the drawing that drew it and that drawing apart, a placed
+//!   block's path and a subcell's (`Via`), by which a block states them, and
+//!   gives those that no via drew by their drawing and their net there
+//!   (`Unnamed`), which a statement of that net in that drawing states;
 //! - an item is the cut's net and its layer, "vdd: mcon", the net as the cell
 //!   names it, a placed block's port by its parent's net (`cell.Nets`), as the
 //!   contact coverage names its items, at the item's first such connection from
@@ -87,18 +100,90 @@ pub struct Layer {
 
 /// What the cells state of single cuts: by each drawing's cell's path and
 /// its scope, the nets that it states keep them at every connection, each
-/// with its reason; and the cuts that the vias that its statements name
-/// drew, each by its path, its scope, its layer and its rectangle where it
-/// is in the top cell, with the via's name and the reason.
+/// with its reason; the cuts that the vias that its statements name drew,
+/// each by its path, its scope, its layer and its rectangle where it is in
+/// the top cell, with the via's name and the reason; the cuts that its rows
+/// drew alone by their size, by the same key, each with what holds it, its
+/// device and its terminal (`Sized`); and the cuts that its routing's vias
+/// drew, by the same key, each with its via and its drawing (`Via`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Statements {
     pub stated: HashMap<(String, String), HashMap<String, String>>,
     pub named: HashMap<(String, String, String, Rect), (String, String)>,
+    pub sized: HashMap<(String, String, String, Rect), Sized>,
+    pub vias: HashMap<(String, String, String, Rect), Via>,
+}
+
+/// A routing via that drew a cut: its name in the drawing that drew it, as
+/// that drawing's choices name it, that drawing, the placed block's layout
+/// by its instances' path from the top cell, "" for the top's own, and the
+/// subcell of it by its path in its cell, "" for the layout's own drawing,
+/// and its cut's net as that drawing names it (report.proto's
+/// `FindingVia`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Via {
+    pub name: String,
+    pub block: String,
+    pub subcell: String,
+    pub net: String,
+}
+
+/// A finding's single cuts that no routing via drew, of one drawing and one
+/// net there, as `Via` names them, and how many (report.proto's
+/// `FindingNet`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Unnamed {
+    pub block: String,
+    pub subcell: String,
+    pub net: String,
+    pub cuts: usize,
+}
+
+/// What holds a cut that the rows drew by its size: its device, as its
+/// cell names it, "" of a dummy's region, "X1:MD3" of a placed block's, and
+/// its terminal (cell.proto's `SizedCut`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Sized {
+    pub device: String,
+    pub terminal: String,
+}
+
+impl Sized {
+    /// The reason that accepts a single `layer` cut of it, what holds it and
+    /// how to make room for a second: "MD3's source holds one mcon at its
+    /// width: widen it for a second".
+    pub fn reason(&self, layer: &str) -> String {
+        let (what, by, fix) = match self.terminal.as_str() {
+            "source" | "drain" => (
+                format!("{}'s {}", self.device, self.terminal),
+                "width",
+                "widen it",
+            ),
+            "dummy" => (
+                "a dummy's region".to_string(),
+                "width, its row's end group's",
+                "widen that",
+            ),
+            "butted tap" => (format!("{}'s butted tap", self.device), "width", "widen it"),
+            "tap" => (format!("tap row {}", self.device), "length", "lengthen it"),
+            head => (
+                format!("{}'s head {head}", self.device),
+                "width",
+                "widen it",
+            ),
+        };
+        format!("{what} holds one {layer} at its {by}: {fix} for a second")
+    }
 }
 
 /// A connection by one cut: the cut, its layer, its net as the top cell
-/// names it, the reason of the statement that its net keeps single cuts,
-/// or "", and the via that drew it, where the statement names it, else "".
+/// names it, the reason that accepts it, a statement's that its net keeps
+/// single cuts or one that names what holds it where its size sets its
+/// cuts, or "", and the via that drew it, where the statement names it,
+/// else "", and where nothing accepts it, the routing's via that drew it,
+/// where the cell records it (`drawn`); and the drawing that drew it, the
+/// cell's path and its scope, and its net as that drawing names it
+/// (`path`, `scope`, `local`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Single {
     pub cut: Rect,
@@ -106,16 +191,24 @@ pub struct Single {
     pub net: String,
     pub why: String,
     pub via: String,
+    pub drawn: Option<Via>,
+    pub path: String,
+    pub scope: String,
+    pub local: String,
 }
 
 /// A finding of the check: its item, where its first single cut's centre
-/// is, in um, and its words.
+/// is, in um, its words, the routing's vias that drew its single cuts,
+/// sorted, each once, and those that no via that the cell records drew, by
+/// their drawing and their net there, sorted.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Finding {
     pub item: String,
     pub x_um: f64,
     pub y_um: f64,
     pub context: String,
+    pub vias: Vec<Via>,
+    pub unnamed: Vec<Unnamed>,
 }
 
 /// The single cuts of an item on nets that their cells state keep them,
@@ -132,9 +225,11 @@ pub struct Stated {
 }
 
 /// Each connection by one cut of `layers`, in their order and their
-/// connections', with the reason of the statement that its net keeps single
-/// cuts, where its drawing states one, and the via, where the statement
-/// names it.
+/// connections', with the reason that accepts it: of the statement that
+/// names its via, with the via; of the statement that its net keeps single
+/// cuts, where its drawing states one; or the size's that sets its cuts,
+/// where the rows drew it so; and where none does, the routing's via that
+/// drew it, where the cell records it.
 pub fn singles(layers: &[Layer], statements: &Statements) -> Vec<Single> {
     let mut found = Vec::new();
     for layer in layers {
@@ -171,7 +266,7 @@ pub fn singles(layers: &[Layer], statements: &Statements) -> Vec<Single> {
                 layer.name.clone(),
                 cut.rect,
             );
-            let (via, why) = match statements.named.get(&key) {
+            let (via, mut why) = match statements.named.get(&key) {
                 Some((via, why)) => (via.clone(), why.clone()),
                 None => (
                     String::new(),
@@ -183,12 +278,26 @@ pub fn singles(layers: &[Layer], statements: &Statements) -> Vec<Single> {
                         .unwrap_or_default(),
                 ),
             };
+            if why.is_empty()
+                && let Some(sized) = statements.sized.get(&key)
+            {
+                why = sized.reason(&layer.name);
+            }
+            let drawn = if why.is_empty() {
+                statements.vias.get(&key).cloned()
+            } else {
+                None
+            };
             found.push(Single {
                 cut: cut.rect,
                 layer: layer.name.clone(),
                 net: cut.named.clone(),
                 why,
                 via,
+                drawn,
+                path: cut.path.clone(),
+                scope: cut.scope.clone(),
+                local: cut.net.clone(),
             });
         }
     }
@@ -197,9 +306,10 @@ pub fn singles(layers: &[Layer], statements: &Statements) -> Vec<Single> {
 
 /// The redundant cuts' findings of `layers`, of a finished cell whose
 /// cells state `statements`: an item for each net and cut layer with a
-/// connection by one cut, at its first from the bottom left, by item; and
-/// apart, the items whose single cuts are on nets that their cells state
-/// keep them, by item and the statement's reason, each with how many, the
+/// connection by one cut, at its first from the bottom left, by item, with
+/// the routing's vias that drew its cuts; and apart, the items whose single
+/// cuts their cells accept, on nets that they state keep them or by the
+/// size that sets them, by item and the reason, each with how many, the
 /// vias that drew them and the cuts.
 pub fn findings(layers: &[Layer], statements: &Statements) -> (Vec<Finding>, Vec<Stated>) {
     let by_name: HashMap<&str, &Layer> = layers.iter().map(|l| (l.name.as_str(), l)).collect();
@@ -231,11 +341,29 @@ pub fn findings(layers: &[Layer], statements: &Statements) -> (Vec<Finding>, Vec
                 first.layer
             )
         };
+        let vias: BTreeSet<&Via> = these.iter().filter_map(|s| s.drawn.as_ref()).collect();
+        let mut by_net: BTreeMap<(&str, &str, &str), usize> = BTreeMap::new();
+        for s in these.iter().filter(|s| s.drawn.is_none()) {
+            *by_net
+                .entry((s.path.as_str(), s.scope.as_str(), s.local.as_str()))
+                .or_default() += 1;
+        }
+        let unnamed = by_net
+            .into_iter()
+            .map(|((block, subcell, net), cuts)| Unnamed {
+                block: block.to_string(),
+                subcell: subcell.to_string(),
+                net: net.to_string(),
+                cuts,
+            })
+            .collect();
         result.push(Finding {
             item,
             x_um: python_format::true_divide(first.cut.cx(), 1000),
             y_um: python_format::true_divide(first.cut.cy(), 1000),
             context,
+            vias: vias.into_iter().cloned().collect(),
+            unnamed,
         });
     }
     let answers = stated

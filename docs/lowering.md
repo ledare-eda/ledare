@@ -912,7 +912,12 @@ single_cuts {
 The block also pins each resulting net and cut layer, with its exact finding
 count and a reason, in its exceptions file's `guideline_decline` under
 `redundant_cuts`. The parameter chooses the routing technique; the exceptions
-file accepts the guideline shortfall for sign-off review.
+file accepts the guideline shortfall for sign-off review. A listing alone
+accepts no single cut: one that no statement covers fails the sign-off whether
+or not the file lists it. The exception is a cut that the rows drew where the
+size of what it contacts holds one, a narrow source's contact or the mcon over
+it, which needs no statement and whose count the file pins as a statement's
+([layout.md, Checks](layout.md#checks)).
 
 A procedural layout's host states the parameters' `single_cuts` before the
 script runs. A stick diagram states its own `single_cuts` instead and refuses
@@ -969,16 +974,18 @@ access's `sink1.f1.sd.access.5.via`, and (in the earlier routing pictures)
 makes room at every other via of the nets as it does by default; the rows' heads
 on the nets hold two; and the check accepts exactly the single cuts that the
 named vias drew, which the lowering records in the cell (`Cell.named_cuts`), and
-holds any other on the nets. The sign-off table names each via with the reason,
-"Accepts `f1: via1` (1, at `sink1.f1.sd.access.5.via`), `f1: via2` (1, at
-`via.E.sink1+3`), ...: they stand between native pins that the rows fix".
-Several statements of vias may name one net, each with its own reason. Refused,
-each with its cause: a net stated whole and by its vias; a via named twice; by
-the lowering, a name of its routing that isn't a via, a via that isn't on the
-statement's nets, and a via whose mirror image, as the lowering takes them
-alike, isn't named too; by `finish`, a name that no lowering's routing has, and
-any name on a layout that lowers no routing, drawn directly; and a statement of
-vias made after a lowering.
+holds any other on the nets. The lowering records there too each cut that any
+via drew alone on its layer (`Drawn.single_vias`), so that the sign-off's
+failure of a single cut that no statement covers names the via to state. The
+sign-off table names each via with the reason, "Accepts `f1: via1` (1, at
+`sink1.f1.sd.access.5.via`), `f1: via2` (1, at `via.E.sink1+3`), ...: they stand
+between native pins that the rows fix". Several statements of vias may name one
+net, each with its own reason. Refused, each with its cause: a net stated whole
+and by its vias; a via named twice; by the lowering, a name of its routing that
+isn't a via, a via that isn't on the statement's nets, and a via whose mirror
+image, as the lowering takes them alike, isn't named too; by `finish`, a name
+that no lowering's routing has, and any name on a layout that lowers no routing,
+drawn directly; and a statement of vias made after a lowering.
 
 A name holds while the routing keeps it, and an edit of a picture can move it
 onto another element: one that inserts a column between a via and the column

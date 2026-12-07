@@ -1834,8 +1834,11 @@ or one whose image isn't named, which the lowering refuses; or onto another via
 of the statement's nets, which then keeps one cut in the named one's place,
 under a reason that isn't its own, even where it could take two, and nothing
 reports it. That is the cost of naming. The rows' contacts are no routing
-objects, so a net whose contacts keep one cut is stated whole. Which connections
-keep one cut is a fact of the layout that the sizes draw: inverter_x3 on sky130A
+objects, and since the user's decision of 2026-12-06 a contact that its size
+holds at one, or a cut of its straps up to "m1", needs no statement: the rows
+record it and the redundant cuts accept it by that size (signoff.md, "The
+redundant cuts hold every connection to two cuts ..."). Which connections keep
+one cut is a fact of the layout that the sizes draw: inverter_x3 on sky130A
 keeps its gates' contacts single for its area, where the inverter at its own
 sizes keeps none, and a statement by PDK alone in the layout's code had the
 inverter draw those single too, for inverter_x3's needs (commit 725557e22). In
@@ -2725,23 +2728,25 @@ keep single cuts, ..."), their vias one cut each where the room for two took the
 cell from 230.9 to 271.8 µm² on GF180MCU and from 171.7 to 179.2 µm² on SKY130.
 The diagram states them whole on gf180mcuD where it draws the dummies
 (`single_cuts(["fn", "fp"], when = gf180 and dummies)`); on sky130A the
-routing's vias take two cuts, and the exceptions list the terminals' single
-`mcon` (double_tail_exceptions.txtpb). The README's "Dummy switches" has the
-measurements. *Rejected:* the PMOS row reordered, `M9 M11 MD11 | MD11 M11 M10`,
-`clk` on one column on the axis (on SKY130 1.2647 pJ, but its worst decision
-500.8 ps, past the 500 ps limit, and the latch's pair at the row's ends falls
-short of the dummies rule; on GF180MCU it doesn't draw); `tail2: 1/4` on SKY130
-(1.2648 pJ, but `tail2`'s forward bias 0.123 V); no dummy switches on SKY130
-alone (the forward bias listed on one PDK, and the PDKs' layouts apart);
-`clkb`'s columns straight down from M11's (on GF180MCU a column would stand over
-latch_n's outer `outp` contact, which a picture can't draw), down over the input
-pair's gates (`clkb` covered 14 % of them on GF180MCU and 8.3 % on SKY130,
-against the precise pair's 1 %), or outside the clock's risers with the pair's
-metal stated (`same_metal`), which grew the cells to 318 and 237 µm²; stating
-`fn`'s and `fp`'s contacts alone (a statement can't name a row's contact); a
-Ledare change that lets it, which would keep their vias at two cuts, or a
-precharge wide enough for two contacts at the dummies' outer terminals (each the
-user's, outside this change).
+routing's vias take two cuts, and the redundant cuts accept the terminals'
+single `mcon` by their width, one each, which the exceptions pin
+(double_tail_exceptions.txtpb; by size since the user's decision of 2026-12-06,
+before which the exceptions listed them unstated). The README's "Dummy switches"
+has the measurements. *Rejected:* the PMOS row reordered,
+`M9 M11 MD11 | MD11 M11 M10`, `clk` on one column on the axis (on SKY130 1.2647
+pJ, but its worst decision 500.8 ps, past the 500 ps limit, and the latch's pair
+at the row's ends falls short of the dummies rule; on GF180MCU it doesn't draw);
+`tail2: 1/4` on SKY130 (1.2648 pJ, but `tail2`'s forward bias 0.123 V); no dummy
+switches on SKY130 alone (the forward bias listed on one PDK, and the PDKs'
+layouts apart); `clkb`'s columns straight down from M11's (on GF180MCU a column
+would stand over latch_n's outer `outp` contact, which a picture can't draw),
+down over the input pair's gates (`clkb` covered 14 % of them on GF180MCU and
+8.3 % on SKY130, against the precise pair's 1 %), or outside the clock's risers
+with the pair's metal stated (`same_metal`), which grew the cells to 318 and 237
+µm²; stating `fn`'s and `fp`'s contacts alone (a statement can't name a row's
+contact); a Ledare change that lets it, which would keep their vias at two cuts,
+or a precharge wide enough for two contacts at the dummies' outer terminals
+(each the user's, outside this change).
 
 ## OTA
 

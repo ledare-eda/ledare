@@ -445,6 +445,15 @@ pub fn drawn_message(drawn: &Drawn) -> lowering::Drawn {
                 ..Default::default()
             })
             .collect(),
+        single_vias: drawn
+            .single_vias
+            .iter()
+            .map(|c| NamedCutMessage {
+                via: c.via.clone(),
+                cut: MessageField::some(shape_message(&c.cut)),
+                ..Default::default()
+            })
+            .collect(),
         orders_found: drawn.orders_found.iter().map(ordered_message).collect(),
         discovery: MessageField::some(discovery_message(&drawn.discovery)),
         objective: MessageField::some(objective_message(&drawn.objective)),

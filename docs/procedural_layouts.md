@@ -1288,10 +1288,12 @@ script's block states them in its parameters' one top-level repeated
 `ledare.SingleCuts` field, with their reasons, and its exceptions file lists
 them in `guideline_decline` under `redundant_cuts`; the host states them, and
 the matched devices' least enclosures (`ledare.NoMatchedEnclosures`), before the
-script runs. Their `at` names vias of the routing, so a row's own contact's cut,
-which the rows draw, is stated by its net whole, every via of the net with it,
-as a diagram's is
-([stick_format.md, Stating a choice](stick_format.md#stating-a-choice)).
+script runs. Their `at` names vias of the routing; a row's own contact's cut,
+which the rows draw, needs no statement where the size of what it contacts holds
+one, as a diagram's doesn't
+([stick_format.md, Stating a choice](stick_format.md#stating-a-choice)). A
+routing via's single cut that no statement covers fails the sign-off whether or
+not the exceptions file lists it, and the failure names the via, for `at`.
 **`same_metal` and `allow_unrelated_conductors` name a matched group** as a
 diagram's do
 ([stick_format.md](stick_format.md#intents-and-where-each-statement-is-checked)):

@@ -31,7 +31,7 @@
 //! none of the lowering's failures is a bug's, a panic, after which the
 //! program writes no result.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use assembly::{Built, How};
 use exact::Ordered;
@@ -857,9 +857,18 @@ fn drew_checked(
     }
     let pads = via_choices::end_pad_vias(request, graph, nodes, &nets, tech)
         .map_err(|error| failed(chose(error), Pass::Draw))?;
+    let vias: HashSet<&str> = graph
+        .nodes
+        .iter()
+        .filter_map(|n| match &n.kind {
+            Some(Kind::Via(via)) => Some(via.name.as_str()),
+            _ => None,
+        })
+        .collect();
     Ok(via_choices::drew(
         tech,
         drawn,
+        &vias,
         stated,
         &via_choices::named_vias(request, graph),
         &pads,

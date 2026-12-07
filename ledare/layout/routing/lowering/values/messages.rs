@@ -1284,19 +1284,21 @@ fn drawn_of(message: &lowering::Drawn, field: &str) -> Result<Drawn, String> {
         message.vias_found.iter().cloned().map(Ok),
         |k| quoted(k),
     )?;
-    let named_cuts = message
-        .named_cuts
-        .iter()
-        .enumerate()
-        .map(|(i, c)| {
-            let at = format!("{field}.named_cuts[{i}]");
-            let cut = required(c.cut.as_option(), "cut", &at)?;
-            Ok(NamedCut {
-                via: c.via.clone(),
-                cut: shape_of(cut, &format!("{at}.cut"))?,
+    let named = |name: &str, cuts: &[cell_rust_proto::ledare::NamedCut]| {
+        cuts.iter()
+            .enumerate()
+            .map(|(i, c)| {
+                let at = format!("{field}.{name}[{i}]");
+                let cut = required(c.cut.as_option(), "cut", &at)?;
+                Ok(NamedCut {
+                    via: c.via.clone(),
+                    cut: shape_of(cut, &format!("{at}.cut"))?,
+                })
             })
-        })
-        .collect::<Result<Vec<NamedCut>, String>>()?;
+            .collect::<Result<Vec<NamedCut>, String>>()
+    };
+    let named_cuts = named("named_cuts", &message.named_cuts)?;
+    let single_vias = named("single_vias", &message.single_vias)?;
     let orders_found = ordered("orders_found", &message.orders_found)?;
     let discovery = discovery_of(discovery, &format!("{field}.discovery"))?;
     let work = work_of(work, &format!("{field}.work"))?;
@@ -1327,6 +1329,7 @@ fn drawn_of(message: &lowering::Drawn, field: &str) -> Result<Drawn, String> {
             .collect(),
         vias_found: vias_found.into_iter().collect(),
         named_cuts,
+        single_vias,
         orders_found,
         end_rooms,
         discovery,

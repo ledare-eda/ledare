@@ -6,7 +6,9 @@
 //! them until 16i-15i deleted both.
 
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
-use report_rust_proto::ledare::{SignoffError, StatedMatchedCuts, StatedSingleCuts};
+use report_rust_proto::ledare::{
+    FindingNet, FindingVia, SignoffError, StatedMatchedCuts, StatedSingleCuts,
+};
 
 use super::*;
 
@@ -406,12 +408,11 @@ fn a_pinned_count_s_entry_is_its_part_s() {
         ]
     );
     let declined = signoff_problems(&report, &listed, &sections).unwrap();
-    assert!(
-        declined[0].contains(
-            "; decline them with that count in the target's exceptions file: \
-             guideline_decline { check: \"redundant_cuts\""
-        ),
-        "{declined:?}"
+    assert_eq!(
+        declined[0],
+        "redundant_cuts: V1 has 2 stated single cuts, which guideline_declines doesn't decline \
+         on p; decline them with that count in the target's exceptions file, as the sign-off \
+         judge's guideline_decline entry to paste does"
     );
 }
 
@@ -627,15 +628,15 @@ fn the_entry_to_paste_declines_a_guideline_s_unlisted_findings() {
     );
 }
 
-/// A redundant cut that the block doesn't state is a shortfall that its
-/// part doesn't list, and no entry to paste declines it. Listed, it passes
-/// today, as its ratio, 0, is within any bound, also beside the item's
-/// stated cuts that the entry pins: the known gap that `signoff_problems`
-/// documents, which double_tail on sky130A and Ledare's known-failure and
-/// subcell fixtures rely on. Refusing it, as the decision of the redundant
-/// cuts reads, turns these assertions into failures.
+/// A redundant cut that no statement covers fails whether or not the target
+/// lists it, as a listing accepts no single cut, and says how to state it:
+/// of one that the routing's vias drew, each via by its name, with the
+/// block's choices that place its join; of any other, its net's single cuts.
+/// No entry to paste declines it, and beside the item's stated cuts, which
+/// its entry pins, it still fails (decisions/signoff.md, "The redundant
+/// cuts hold every connection to two cuts ...").
 #[test]
-fn a_listed_unstated_single_cut_passes_today() {
+fn an_unstated_single_cut_fails_listed_or_not() {
     let mut unstated = of("redundant_cuts", "vdd: via1", 0.0, 0.0, 0.0);
     unstated.context = "a connection by one via1, between met1 and met2".into();
     let mut report = report_of(vec![unstated]);
@@ -643,7 +644,8 @@ fn a_listed_unstated_single_cut_passes_today() {
         signoff_problems(&report, &Known::new(), &sections).unwrap(),
         [
             "redundant_cuts: vdd: via1: breaks the rule; a connection by one via1, between met1 \
-             and met2, which guideline_declines doesn't list on gf180mcuD"
+             and met2, which no statement covers; state that its net keeps single cuts \
+             (`single_cuts`), or make room for a second cut"
         ]
     );
     let entry = guideline_entry("redundant_cuts", false);
@@ -652,26 +654,183 @@ fn a_listed_unstated_single_cut_passes_today() {
         None
     );
     let listed = known(&[("redundant_cuts", &[("vdd: via1", "w", Some(1.0))])]);
+    let problems = typed_signoff_problems(&report, &listed, &sections).unwrap();
     assert_eq!(
-        signoff_problems(&report, &listed, &sections).unwrap(),
-        Vec::<String>::new()
+        problems,
+        [Problem::new(
+            ProblemKind::UnstatedCuts,
+            "redundant_cuts: vdd: via1: breaks the rule; a connection by one via1, between met1 \
+             and met2, which guideline_declines lists on gf180mcuD, but no statement covers it, \
+             and a listing accepts no single cut: state that its net keeps single cuts \
+             (`single_cuts`), or make room for a second cut, then pin its stated count"
+                .to_string()
+        )]
     );
+    let via = |name: &str, block: &str, subcell: &str| FindingVia {
+        name: name.into(),
+        block: block.into(),
+        subcell: subcell.into(),
+        net: "vdd".into(),
+        ..Default::default()
+    };
+    report.findings[0].vias = vec![via("t_v.vdd/m2.1.via", "", "")];
+    assert_eq!(
+        signoff_problems(&report, &Known::new(), &sections).unwrap(),
+        [
+            "redundant_cuts: vdd: via1: breaks the rule; a connection by one via1, between met1 \
+             and met2, which no statement covers; the routing's via `t_v.vdd/m2.1.via` of the top \
+             cell's layout drew it: state it with `cuts = \"one\"` on the join that makes it in \
+             that layout's stick diagram (`.stk`), whose block's `:<block>_gf180mcuD_choices` \
+             gives the join by the via's name, with its place and written so, or with the via's \
+             name in that block's parameters' `single_cuts { at: ... }` of a procedural layout \
+             (`.stk.star`)"
+        ]
+    );
+    // A placed block's via, a subcell's, each by its own name, its drawing
+    // said apart, and a cut that no via drew, which the statement of its own
+    // net in its own drawing covers: a placed block's port a, which the top
+    // cell names vdd.
+    report.findings[0].vias = vec![
+        via("t_v.vdd/m2.2.via", "X1", ""),
+        via("t_v.vdd/m2.1.via", "", "first"),
+    ];
+    let unnamed = |net: &str, block: &str, subcell: &str, cuts: i32| FindingNet {
+        net: net.into(),
+        block: block.into(),
+        subcell: subcell.into(),
+        cuts,
+        ..Default::default()
+    };
+    report.findings[0].unnamed = vec![unnamed("a", "X2", "", 1)];
+    let text = &signoff_problems(&report, &Known::new(), &sections).unwrap()[0];
+    let stated_at = "state each with `cuts = \"one\"` on the join that makes it in that layout's \
+                     stick diagram (`.stk`), whose block's `:<block>_gf180mcuD_choices` gives the \
+                     join by the via's name, with its place and written so, or with the via's \
+                     name in that block's parameters' `single_cuts { at: ... }` of a procedural \
+                     layout (`.stk.star`)";
+    assert!(
+        text.ends_with(&format!(
+            "which no statement covers; the routing's vias `t_v.vdd/m2.2.via` of placed block \
+             X1's layout and `t_v.vdd/m2.1.via` of subcell `first` of the top cell's layout drew \
+             them: {stated_at}; its 1 single cut on `a` of placed block X2's layout, which no \
+             via of the routing drew: state that `a` keeps single cuts in that drawing \
+             (`single_cuts`), or make room for a second cut"
+        )),
+        "{text}"
+    );
+    // Cuts that no via drew beside a via, on one net of one drawing: the
+    // net's statement covers the via too, which states nothing of its own,
+    // as `single_cuts` refuses a net stated both whole and at its vias; the
+    // via of the other drawing keeps its own statement.
+    report.findings[0].unnamed = vec![unnamed("vdd", "", "first", 2)];
+    let text = &signoff_problems(&report, &Known::new(), &sections).unwrap()[0];
+    assert!(
+        text.ends_with(
+            "which no statement covers; the routing's via `t_v.vdd/m2.2.via` of placed block \
+             X1's layout drew it: state it with `cuts = \"one\"` on the join that makes it in \
+             that layout's stick diagram (`.stk`), whose block's `:<block>_gf180mcuD_choices` \
+             gives the join by the via's name, with its place and written so, or with the via's \
+             name in that block's parameters' `single_cuts { at: ... }` of a procedural layout \
+             (`.stk.star`); its 2 single cuts on `vdd` of subcell `first` of the top cell's \
+             layout, which no via of the routing drew, where the routing's via \
+             `t_v.vdd/m2.1.via` drew another: state that `vdd` keeps single cuts in that drawing \
+             (`single_cuts`), which covers that via too, and drop its own statement, `cuts = \
+             \"one\"` on its join or its name in `at`, as `single_cuts` refuses a net stated both \
+             whole and at its vias; or make room for a second cut"
+        ),
+        "{text}"
+    );
+    // Two such vias, and none alone.
+    report.findings[0].vias = vec![
+        via("t_v.vdd/m2.1.via", "", "first"),
+        via("t_v.vdd/m2.3.via", "", "first"),
+    ];
+    let text = &signoff_problems(&report, &Known::new(), &sections).unwrap()[0];
+    assert!(
+        text.ends_with(
+            "which no statement covers; its 2 single cuts on `vdd` of subcell `first` of the top \
+             cell's layout, which no via of the routing drew, where the routing's vias \
+             `t_v.vdd/m2.1.via` and `t_v.vdd/m2.3.via` drew others: state that `vdd` keeps \
+             single cuts in that drawing (`single_cuts`), which covers those vias too, and drop \
+             their own statements, `cuts = \"one\"` on their joins or their names in `at`, as \
+             `single_cuts` refuses a net stated both whole and at its vias; or make room for a \
+             second cut"
+        ),
+        "{text}"
+    );
+    report.findings[0].vias = vec![via("t_v.vdd/m2.2.via", "X1", "")];
+    report.findings[0].unnamed.clear();
     // Beside the item's stated cut, which its entry pins.
     report.stated = vec![StatedSingleCuts {
         item: "vdd: via1".into(),
         cuts: 1,
         ..Default::default()
     }];
+    let kinds: Vec<ProblemKind> = typed_signoff_problems(&report, &listed, &sections)
+        .unwrap()
+        .into_iter()
+        .map(|p| p.kind)
+        .collect();
+    assert_eq!(kinds, [ProblemKind::UnstatedCuts]);
+}
+
+/// The redundant cuts' entry to paste declines each stated item that the
+/// target doesn't list, a statement's or a size's, with its exact count,
+/// summed over its reasons, and no finding; the stated cuts' problem names
+/// their reasons, what holds a size's cut among them, and leaves the entry
+/// to it.
+#[test]
+fn the_redundant_cuts_entry_declines_their_stated_counts() {
+    let mut report = report_of(vec![of("redundant_cuts", "vdd: via1", 0.0, 0.0, 0.0)]);
+    let sized = "MD3's source holds one mcon at its width: widen it for a second";
+    report.stated = vec![
+        StatedSingleCuts {
+            item: "fn: mcon".into(),
+            cuts: 1,
+            why: sized.into(),
+            ..Default::default()
+        },
+        StatedSingleCuts {
+            item: "fp: mcon".into(),
+            cuts: 1,
+            why: "MD4's source holds one mcon at its width: widen it for a second".into(),
+            ..Default::default()
+        },
+        StatedSingleCuts {
+            item: "fn: mcon".into(),
+            cuts: 2,
+            why: "a bias line".into(),
+            ..Default::default()
+        },
+    ];
+    let listed = known(&[("redundant_cuts", &[("fp: mcon", "w", Some(1.0))])]);
     assert_eq!(
-        signoff_problems(&report, &listed, &sections).unwrap(),
-        Vec::<String>::new()
+        guideline_decline_entry(&report, &listed, &guideline_entry("redundant_cuts", false))
+            .as_deref(),
+        Some(
+            "redundant_cuts: decline what guideline_declines doesn't list in the target's \
+             exceptions file: guideline_decline { check: \"redundant_cuts\" pdk: \"gf180mcuD\" \
+             target: \"<target>\" why: \"<why>\" item { name: \"fn: mcon\" at_most: 3 } }"
+        )
     );
+    let problems = typed_signoff_problems(&report, &listed, &sections).unwrap();
+    assert_eq!(problems[0].kind, ProblemKind::StatedCuts);
+    assert_eq!(
+        problems[0].text,
+        format!(
+            "redundant_cuts: fn: mcon has 3 stated single cuts, which guideline_declines doesn't \
+             decline on gf180mcuD: {sized}; a bias line; decline them with that count in the \
+             target's exceptions file, as the sign-off judge's guideline_decline entry to paste \
+             does"
+        )
+    );
+    assert_eq!(problems[0].stated, Some(("fn: mcon".to_string(), 3)));
 }
 
 /// Nothing to paste where nothing is declined: a rule's check, a guideline
 /// whose findings the target lists or that fall short of nothing, and the
 /// redundant cuts' unstated single cuts, which a block accepts only by
-/// stating them.
+/// stating them, or by the size that sets them.
 #[test]
 fn no_entry_to_paste_of_what_isn_t_declined() {
     let mut rule = guideline_entry("tap_distance", true);

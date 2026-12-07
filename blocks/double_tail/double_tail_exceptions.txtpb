@@ -380,9 +380,9 @@ guideline_decline {
   pdk: "sky130A"
   target: "double_tail"
   why: "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's "
-       "width, hold one mcon"
-  item { name: "fn: mcon" at_most: 2 }
-  item { name: "fp: mcon" at_most: 2 }
+       "width, hold one mcon each, which the redundant cuts accept by that size"
+  item { name: "fn: mcon" at_most: 1 }
+  item { name: "fp: mcon" at_most: 1 }
 }
 
 guideline_decline {

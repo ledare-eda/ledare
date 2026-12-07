@@ -2449,22 +2449,40 @@ on a net that the block states keeps single cuts (its parameters' `single_cuts`,
 [lowering.md, Single cuts](lowering.md#single-cuts)), or that a via of the
 routing that it names drew (`at`), is a shortfall that the block accepts
 instead, which the report lists apart and the sign-off table rates Not followed,
-naming what the block accepts, its vias, and why; any other fails the check:
+naming what the block accepts, its vias, and why. So is a single cut that the
+rows drew where the size of what it contacts holds one: a source's or a drain's
+contacts are as many as its width holds, so a finger too narrow for two keeps
+one, and its strap's cuts up to `m1` may too, as may a tap's or a resistor's
+head's, and the report gives what holds it as the reason, "MD3's source holds
+one mcon at its width: widen it for a second". The exceptions file's
+`guideline_decline` pins each item's count, the sign-off judge's entry to paste
+giving it. Any other single cut fails the check, whether or not the exceptions
+file lists it, and the failure says how to state it, naming the routing's via
+that drew it as the block's choices name it
+([Drawing a block from its stick diagram](#drawing-a-block-from-its-stick-diagram)):
 
 ```text
-  redundant_cuts: vss: mcon: breaks the rule, at (0.00, 0.09) um; a connection by one mcon, between li and m1
-    (SkyWater's periphery rules, x.18, a guideline)
+  redundant_cuts: g: via3: breaks the rule, at (-0.39, 3.62) um; a connection by one via3, between m3 and m4, which guideline_declines lists on gf180mcuD, but no statement covers it, and a listing accepts no single cut: the routing's via `t_g.g/x1.X1.g.via` of the top cell's layout drew it: state it with `cuts = "one"` on the join that makes it in that layout's stick diagram (`.stk`), whose block's `:<block>_gf180mcuD_choices` gives the join by the via's name, with its place and written so, or with the via's name in that block's parameters' `single_cuts { at: ... }` of a procedural layout (`.stk.star`), then pin its stated count
 ```
+
+The block's choices give that via at its join, with the join written to state
+it, `contacts(x1, "g", cuts = "one")`. A via of a placed block's layout or of a
+subcell's drawing is named so, as its own drawing's choices name it, with that
+layout or subcell said apart. A finding's cuts that no via drew ask for the
+`single_cuts` of their net as the drawing that drew them names it, a placed
+block's port `g` and not the parent's net on it. That covers the net's vias in
+that drawing too, which then state nothing of their own, neither `cuts` on their
+joins nor their names in `at`, as `single_cuts` refuses a net stated both whole
+and at its vias.
 
 The rows fill a tap's strips with as many cuts as fit and give a gate's head two
 contacts and two cuts up its straps, and the lowering makes room for a second
 cut at every via that would make a connection by one, so they leave none of
-their own but on stated nets, and where the lowering finds no room: there the
-check names the via, which the block states, or draws otherwise. A source's or a
-drain's contacts are as many as its width holds, so a finger too narrow for two
-keeps one, which the block states. Beside a matched device's cut, the lowering
-fills another only where the metal that the matched cuts ask for fits around it
-too.
+their own but on stated nets, where a size holds one, and where the lowering
+finds no room: there the check names the via, which the block states with
+`cuts = "one"` on its join, or draws otherwise. Beside a matched device's cut,
+the lowering fills another only where the metal that the matched cuts ask for
+fits around it too.
 
 The matched cuts hold each matched device's contacts, a transistor's on its
 sources, drains and gates and a resistor's on its heads, the cuts of the straps

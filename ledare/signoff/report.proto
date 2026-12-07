@@ -382,6 +382,50 @@ message SignoffFinding {
   // finding is of none, as a ring's side.
   repeated string devices = 18;
   repeated string nets = 19;
+  // Of a redundant cut's finding, the routing's vias that drew its single
+  // cuts, each by its name in the drawing that drew it, as the cell records
+  // them (cell.proto's `Geometry.named_cuts`), and that drawing apart,
+  // sorted, each once: what a statement at those vias names, so that the
+  // sign-off judge says where and how to state them. Empty of any other
+  // finding, and where no via of the routing drew them.
+  repeated FindingVia vias = 20;
+  // Of a redundant cut's finding, its single cuts that no routing via that
+  // the cell records drew, by the drawing that drew them and their net
+  // there, sorted, each with how many: what a statement of that net in that
+  // drawing states. Empty of any other finding.
+  repeated FindingNet unnamed = 21;
+}
+
+// A routing via that drew a redundant cut's finding's single cuts
+// (`SignoffFinding.vias`).
+message FindingVia {
+  // Its routing object's name in the drawing that drew it, as that
+  // drawing's choices name it ("t_g.g/x1.X1.g.via").
+  string name = 1;
+  // The placed block whose layout drew it, by the path of its instances
+  // from the top cell ("X1", "X1/X3"); "" for the top cell's own layout.
+  string block = 2;
+  // The subcell of that layout's stick diagram whose own drawing drew it,
+  // by its path in that layout's cell ("first", "first/inner"); "" for the
+  // layout's own drawing.
+  string subcell = 3;
+  // Its cut's net, as that drawing names it.
+  string net = 4;
+}
+
+// A redundant cut's finding's single cuts that no routing via drew, of one
+// drawing and one net there (`SignoffFinding.unnamed`).
+message FindingNet {
+  // The net, as the drawing names it: a placed block's own, not its
+  // parent's.
+  string net = 1;
+  // The drawing, as `FindingVia` names one: the placed block by its path,
+  // "" for the top cell's own layout, and the subcell by its path, "" for
+  // the layout's own drawing.
+  string block = 2;
+  string subcell = 3;
+  // How many of the finding's single cuts are its.
+  int32 cuts = 4;
 }
 
 // A hazard that the descriptor answers as unchecked.

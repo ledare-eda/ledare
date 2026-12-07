@@ -274,7 +274,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "9664a9000afc2f20fb1e39b175b49b12f2b2a6e9acec021d3a967b23d9e4f6c1"
+    sha256: "97f430e82d61316bfb4a78563d77fe1d4c852ed0a618d34c49292b7eadfcf2a9"
     stated: 1
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
@@ -302,7 +302,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "9664a9000afc2f20fb1e39b175b49b12f2b2a6e9acec021d3a967b23d9e4f6c1"
+    sha256: "97f430e82d61316bfb4a78563d77fe1d4c852ed0a618d34c49292b7eadfcf2a9"
     stated: 1
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
@@ -330,7 +330,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "1059c29604e24e6aa4731f324a8ba3ba2b00c314f44f4fb3c72f5694a41e203a"
+    sha256: "e54dae5dd4b1ae01a1f2e535b1889526fe80c12c8203d05ef8b358e0a4aa1958"
     stated: 1
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
@@ -358,7 +358,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "1059c29604e24e6aa4731f324a8ba3ba2b00c314f44f4fb3c72f5694a41e203a"
+    sha256: "e54dae5dd4b1ae01a1f2e535b1889526fe80c12c8203d05ef8b358e0a4aa1958"
     stated: 1
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
@@ -958,7 +958,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "9faefa8e1053b7f2585142948a9b53359a68f55ea381858b3044ad6c5cccf71d"
+    sha256: "a53ee941ef426f8119d0c34dd132856f15dfbdaa011c5a7cb94f8a2b2d986c8f"
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
     rows: "line2"
@@ -985,7 +985,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "9faefa8e1053b7f2585142948a9b53359a68f55ea381858b3044ad6c5cccf71d"
+    sha256: "a53ee941ef426f8119d0c34dd132856f15dfbdaa011c5a7cb94f8a2b2d986c8f"
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
     rows: "line2"
@@ -1012,7 +1012,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "49a179355f7e118f230af71d9db181792382da3b4785dd4f9424385691eefb90"
+    sha256: "56a0c98e486415640b07d620b0b6a5895d8c537c40e1d761e48e28d28f751c33"
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
     rows: "line2"
@@ -1039,7 +1039,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "49a179355f7e118f230af71d9db181792382da3b4785dd4f9424385691eefb90"
+    sha256: "56a0c98e486415640b07d620b0b6a5895d8c537c40e1d761e48e28d28f751c33"
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
     rows: "line2"
@@ -1322,7 +1322,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "9faefa8e1053b7f2585142948a9b53359a68f55ea381858b3044ad6c5cccf71d"
+    sha256: "a53ee941ef426f8119d0c34dd132856f15dfbdaa011c5a7cb94f8a2b2d986c8f"
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
     rows: "line2"
@@ -1349,7 +1349,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "9faefa8e1053b7f2585142948a9b53359a68f55ea381858b3044ad6c5cccf71d"
+    sha256: "a53ee941ef426f8119d0c34dd132856f15dfbdaa011c5a7cb94f8a2b2d986c8f"
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
     rows: "line2"
@@ -1376,7 +1376,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "49a179355f7e118f230af71d9db181792382da3b4785dd4f9424385691eefb90"
+    sha256: "56a0c98e486415640b07d620b0b6a5895d8c537c40e1d761e48e28d28f751c33"
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
     rows: "line2"
@@ -1403,7 +1403,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "49a179355f7e118f230af71d9db181792382da3b4785dd4f9424385691eefb90"
+    sha256: "56a0c98e486415640b07d620b0b6a5895d8c537c40e1d761e48e28d28f751c33"
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
     rows: "line2"
@@ -1462,7 +1462,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "9faefa8e1053b7f2585142948a9b53359a68f55ea381858b3044ad6c5cccf71d"
+    sha256: "a53ee941ef426f8119d0c34dd132856f15dfbdaa011c5a7cb94f8a2b2d986c8f"
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
     rows: "line2"
@@ -1489,7 +1489,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "9faefa8e1053b7f2585142948a9b53359a68f55ea381858b3044ad6c5cccf71d"
+    sha256: "a53ee941ef426f8119d0c34dd132856f15dfbdaa011c5a7cb94f8a2b2d986c8f"
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
     rows: "line2"
@@ -1516,7 +1516,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "49a179355f7e118f230af71d9db181792382da3b4785dd4f9424385691eefb90"
+    sha256: "56a0c98e486415640b07d620b0b6a5895d8c537c40e1d761e48e28d28f751c33"
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
     rows: "line2"
@@ -1543,7 +1543,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "49a179355f7e118f230af71d9db181792382da3b4785dd4f9424385691eefb90"
+    sha256: "56a0c98e486415640b07d620b0b6a5895d8c537c40e1d761e48e28d28f751c33"
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
     rows: "line2"
@@ -1986,7 +1986,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "ebfc75fc9e1529124b8cf496ff6d918a017b2b46ee00402dfaf4eb59338bad8c"
+    sha256: "ab9d7ab1c052a1f08460725d586089ad8fcf45b199578ee191f76f80c0547cc5"
     drawn { name: "MP" count: 1 }
     drawn { name: "MN" count: 1 }
     rows: "line2"
@@ -2013,7 +2013,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "ebfc75fc9e1529124b8cf496ff6d918a017b2b46ee00402dfaf4eb59338bad8c"
+    sha256: "ab9d7ab1c052a1f08460725d586089ad8fcf45b199578ee191f76f80c0547cc5"
     drawn { name: "MP" count: 1 }
     drawn { name: "MN" count: 1 }
     rows: "line2"
@@ -2040,7 +2040,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "dc57f2f0f2a5e3ce3ebb3ac9a369b73a85bb129f453edb46184dfb06a8b61ffb"
+    sha256: "60d5eed55cc59d69d5bd224319af13179f34620b76217c98ca130120375fc25f"
     drawn { name: "MP" count: 1 }
     drawn { name: "MN" count: 1 }
     rows: "line2"
@@ -2067,7 +2067,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "dc57f2f0f2a5e3ce3ebb3ac9a369b73a85bb129f453edb46184dfb06a8b61ffb"
+    sha256: "60d5eed55cc59d69d5bd224319af13179f34620b76217c98ca130120375fc25f"
     drawn { name: "MP" count: 1 }
     drawn { name: "MN" count: 1 }
     rows: "line2"
@@ -2222,7 +2222,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "9faefa8e1053b7f2585142948a9b53359a68f55ea381858b3044ad6c5cccf71d"
+    sha256: "a53ee941ef426f8119d0c34dd132856f15dfbdaa011c5a7cb94f8a2b2d986c8f"
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
     rows: "line2"
@@ -2249,7 +2249,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "9faefa8e1053b7f2585142948a9b53359a68f55ea381858b3044ad6c5cccf71d"
+    sha256: "a53ee941ef426f8119d0c34dd132856f15dfbdaa011c5a7cb94f8a2b2d986c8f"
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
     rows: "line2"
@@ -2276,7 +2276,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "49a179355f7e118f230af71d9db181792382da3b4785dd4f9424385691eefb90"
+    sha256: "56a0c98e486415640b07d620b0b6a5895d8c537c40e1d761e48e28d28f751c33"
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
     rows: "line2"
@@ -2303,7 +2303,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "49a179355f7e118f230af71d9db181792382da3b4785dd4f9424385691eefb90"
+    sha256: "56a0c98e486415640b07d620b0b6a5895d8c537c40e1d761e48e28d28f751c33"
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
     rows: "line2"
@@ -2362,7 +2362,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "e6014a6eb07f05165c32505941f420749c57d3d6bcd8eeb600a10e558f9761b9"
+    sha256: "598a49ff21238fe767d0e05a431e8b0ad22487795b682a295d8f9f51187d0223"
     drawn { name: "MP" count: 1 }
     drawn { name: "MN" count: 1 }
     rows: "line2"
@@ -2389,7 +2389,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "e6014a6eb07f05165c32505941f420749c57d3d6bcd8eeb600a10e558f9761b9"
+    sha256: "598a49ff21238fe767d0e05a431e8b0ad22487795b682a295d8f9f51187d0223"
     drawn { name: "MP" count: 1 }
     drawn { name: "MN" count: 1 }
     rows: "line2"
@@ -2416,7 +2416,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "692931a86e4c3a957aad4bb42abad195b3e6057d2571edd670d069c7e492cf9e"
+    sha256: "e85021596250f33a242b141e97937a00a3e9344ea49b0b8bf20615c34ead4291"
     drawn { name: "MP" count: 1 }
     drawn { name: "MN" count: 1 }
     rows: "line2"
@@ -2443,7 +2443,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "692931a86e4c3a957aad4bb42abad195b3e6057d2571edd670d069c7e492cf9e"
+    sha256: "e85021596250f33a242b141e97937a00a3e9344ea49b0b8bf20615c34ead4291"
     drawn { name: "MP" count: 1 }
     drawn { name: "MN" count: 1 }
     rows: "line2"
@@ -11027,7 +11027,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "af1de82fdd6effc29382943fd5af1541eceb4b2fb2f8ec8a0cbe23a2d1e91a0a"
+    sha256: "02b3125401258ffcae5abe44b554e2e337e1639a99788a2085a6bd575a42bbfd"
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
     rows: "line1"
@@ -11106,7 +11106,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "1c2fa1b372db828817b273c5f1fce7f5fd777757154492eaf4d5a7d0a2153185"
+    sha256: "428359637729f5a9a12042f97020e94d7d8c668ae0f4caa44d75079f5fcc501d"
     stated: 1
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
@@ -11152,7 +11152,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "510d2e203b3e052599dc7df2b0d97e0f47e7dd0c58e29d970870a0cb55286188"
+    sha256: "c4cc6ac1879d64a15c5013452e2b44736e83f5cf403dd6802946b812d8bfc3af"
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
     rows: "line1"
@@ -11223,7 +11223,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "1497992ee6a70de923a82df77ddb7e0574d263165c14aa2db9462486dd5c2895"
+    sha256: "dfaeca9b6658ac8425e26fed73ad943719baf1d6c05236961c6b308114c783a1"
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
     rows: "line1"
@@ -11250,7 +11250,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "af1de82fdd6effc29382943fd5af1541eceb4b2fb2f8ec8a0cbe23a2d1e91a0a"
+    sha256: "02b3125401258ffcae5abe44b554e2e337e1639a99788a2085a6bd575a42bbfd"
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
     rows: "line1"
@@ -11285,7 +11285,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "5cb37541b913466d3d586988185a50ac4f2dce1b721d5358724c2281621c0adb"
+    sha256: "4bc223b8ac6538487848f43401f64152c5bf00374a86875dedd684e5c261d7df"
     stated: 1
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
@@ -11313,7 +11313,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "ff58492ac1bba9de3deb98dc38a8574e7418fe9d26baf679371995d558a555ce"
+    sha256: "0af6ba07979fe6df3056891dce324ceb7095c8e962adce9d99159159e19cf513"
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
     rows: "line1"
@@ -11406,7 +11406,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "3599278780072e4578cac7fd196d20d3890cb8a783cf2c7d659eebb144261415"
+    sha256: "b3f5111e8174b1631ae35e4c97dedf5749f450075d58fb4980f871c22a0fc526"
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
     rows: "line1"
@@ -11469,7 +11469,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "9ef34fb963588f9d084969d1385ed70d708694937064a1a60fde11e72e5a6051"
+    sha256: "b6ebcc0f40445d2514faa276bfcbbd9126e33aa71e25f484b2153984fd43dd72"
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
     rows: "line1"
@@ -11496,7 +11496,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "07999599cf6b1d0d89db67af07dd9976b95be269f567717b33b716b52d010ea5"
+    sha256: "dd916135edb3c54341ddfccdaae337bb62add2cdf30b032e38f131c8f02685b0"
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
     rows: "line1"
@@ -11531,7 +11531,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "2d39d9693ef6739f3b6867f4f9558997ad9b5c84ce5e82c48f3772af4a57ae3f"
+    sha256: "9b11838b8017daf7ec8353380ea665ef41e5ca525be3b00d2548058ef053a294"
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
     rows: "line1"
@@ -11598,7 +11598,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "d6a4c35b6b5204f20f7585171d0d17f9a66e3a5d33dd8ca2b6e55721a568fad3"
+    sha256: "420985342c795f423ad5431056a5ae6a3f97fe8759e8ac61412e585da5481f6f"
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
     rows: "line1"
@@ -11625,7 +11625,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "b8a432a6e78765238e89df215de43a46f39d3c273400a03b902c136e53f9959c"
+    sha256: "1cb3e4450bf6638edf6ea2c8c04c644b0d53cb7e4a7a8b9718b9065c86107b87"
     stated: 1
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
@@ -11669,7 +11669,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "2d39d9693ef6739f3b6867f4f9558997ad9b5c84ce5e82c48f3772af4a57ae3f"
+    sha256: "9b11838b8017daf7ec8353380ea665ef41e5ca525be3b00d2548058ef053a294"
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
     rows: "line1"
@@ -11696,7 +11696,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "2d39d9693ef6739f3b6867f4f9558997ad9b5c84ce5e82c48f3772af4a57ae3f"
+    sha256: "9b11838b8017daf7ec8353380ea665ef41e5ca525be3b00d2548058ef053a294"
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
     rows: "line1"
@@ -11723,7 +11723,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "2d39d9693ef6739f3b6867f4f9558997ad9b5c84ce5e82c48f3772af4a57ae3f"
+    sha256: "9b11838b8017daf7ec8353380ea665ef41e5ca525be3b00d2548058ef053a294"
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
     rows: "line1"
@@ -11750,7 +11750,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "5e71676b6a54a6c28680d90bad9c100bbd0b872722f277034530a1c8721c1d9f"
+    sha256: "5e5531ea2680e9757fcfa7adc9efc26bb859310e4d61bb3c1d410109ffef1ec6"
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
     rows: "line1"
@@ -11795,7 +11795,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "2d39d9693ef6739f3b6867f4f9558997ad9b5c84ce5e82c48f3772af4a57ae3f"
+    sha256: "9b11838b8017daf7ec8353380ea665ef41e5ca525be3b00d2548058ef053a294"
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
     rows: "line1"
@@ -12187,7 +12187,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "9faefa8e1053b7f2585142948a9b53359a68f55ea381858b3044ad6c5cccf71d"
+    sha256: "a53ee941ef426f8119d0c34dd132856f15dfbdaa011c5a7cb94f8a2b2d986c8f"
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
     rows: "line2"
@@ -12214,7 +12214,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "9faefa8e1053b7f2585142948a9b53359a68f55ea381858b3044ad6c5cccf71d"
+    sha256: "a53ee941ef426f8119d0c34dd132856f15dfbdaa011c5a7cb94f8a2b2d986c8f"
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
     rows: "line2"
@@ -12241,7 +12241,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "49a179355f7e118f230af71d9db181792382da3b4785dd4f9424385691eefb90"
+    sha256: "56a0c98e486415640b07d620b0b6a5895d8c537c40e1d761e48e28d28f751c33"
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
     rows: "line2"
@@ -12268,7 +12268,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "49a179355f7e118f230af71d9db181792382da3b4785dd4f9424385691eefb90"
+    sha256: "56a0c98e486415640b07d620b0b6a5895d8c537c40e1d761e48e28d28f751c33"
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
     rows: "line2"
@@ -12393,7 +12393,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "9664a9000afc2f20fb1e39b175b49b12f2b2a6e9acec021d3a967b23d9e4f6c1"
+    sha256: "97f430e82d61316bfb4a78563d77fe1d4c852ed0a618d34c49292b7eadfcf2a9"
     stated: 1
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
@@ -12421,7 +12421,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "9664a9000afc2f20fb1e39b175b49b12f2b2a6e9acec021d3a967b23d9e4f6c1"
+    sha256: "97f430e82d61316bfb4a78563d77fe1d4c852ed0a618d34c49292b7eadfcf2a9"
     stated: 1
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
@@ -12449,7 +12449,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "1059c29604e24e6aa4731f324a8ba3ba2b00c314f44f4fb3c72f5694a41e203a"
+    sha256: "e54dae5dd4b1ae01a1f2e535b1889526fe80c12c8203d05ef8b358e0a4aa1958"
     stated: 1
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
@@ -12477,7 +12477,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "1059c29604e24e6aa4731f324a8ba3ba2b00c314f44f4fb3c72f5694a41e203a"
+    sha256: "e54dae5dd4b1ae01a1f2e535b1889526fe80c12c8203d05ef8b358e0a4aa1958"
     stated: 1
     drawn { name: "MN" count: 1 }
     drawn { name: "MP" count: 1 }
@@ -12511,7 +12511,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "Value out of range: 2147483648, max value is 2147483647 for argument #3 (\'right\') in Box.__init__"
   placed {
-    sha256: "48cf0ab7ae1a49021a59d27669b0de76d2877efdffdb9cb38b63ef7c762a2fee"
+    sha256: "bdf09fed2c132293952c541e087d8a3ea4c885771b6026598eda8055025fc46b"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -12612,7 +12612,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "c2eedf682faccb61dbdc9938576f79720b1cbeb235ae9a9c2f60ddefff9d5ec6"
+    sha256: "4b2b7f289c71938f4831a6f8db1d92ecc1ba00fb585fb2e23565fe5a273243dc"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -13218,7 +13218,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "5e968bb9fd6aaaf93e336fa821b90c578cb4543afc4e1463504817e486bd9ead"
+    sha256: "d593c82a4a3e41b46554681409ecec51f5eaffb6bf149c0bc2c608b809323e15"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -13253,7 +13253,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "-9223372036854775822: an edge past the 64 bits that a Rect holds"
   placed {
-    sha256: "4b8b059e4f6502913a98aee5f7264cd7148be6e5bae64920f4932ab9b87dfea1"
+    sha256: "cd1a988962fbdbd0199bdc718de268ccf7f13d3fb96858f726bedb54dbbe5989"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -13288,7 +13288,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "-9223372036854775822: an edge past the 64 bits that a Rect holds"
   placed {
-    sha256: "4b8b059e4f6502913a98aee5f7264cd7148be6e5bae64920f4932ab9b87dfea1"
+    sha256: "cd1a988962fbdbd0199bdc718de268ccf7f13d3fb96858f726bedb54dbbe5989"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -13323,7 +13323,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "-9223372036854775822: an edge past the 64 bits that a Rect holds"
   placed {
-    sha256: "4b8b059e4f6502913a98aee5f7264cd7148be6e5bae64920f4932ab9b87dfea1"
+    sha256: "cd1a988962fbdbd0199bdc718de268ccf7f13d3fb96858f726bedb54dbbe5989"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -13358,7 +13358,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "-9223372036854775822: an edge past the 64 bits that a Rect holds"
   placed {
-    sha256: "4b8b059e4f6502913a98aee5f7264cd7148be6e5bae64920f4932ab9b87dfea1"
+    sha256: "cd1a988962fbdbd0199bdc718de268ccf7f13d3fb96858f726bedb54dbbe5989"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -13393,7 +13393,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "-9223372036854775832: an edge past the 64 bits that a Rect holds"
   placed {
-    sha256: "4b8b059e4f6502913a98aee5f7264cd7148be6e5bae64920f4932ab9b87dfea1"
+    sha256: "cd1a988962fbdbd0199bdc718de268ccf7f13d3fb96858f726bedb54dbbe5989"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -13422,7 +13422,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "ccbbbcfc46227ba8831acec94cab79424cb3dd0bea58fdc5f7032dfce31418b6"
+    sha256: "86c3c73d760567a3c437764fc85e9edb55d9694bc395d691bb3e11792fb2d759"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -13478,7 +13478,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "6b52939f1fa53ff1ff0f6ba85b02e63ae8d929cb2dcdaa235d7787499db6e049"
+    sha256: "e0e9d23102838a0ae22b562dfa627888eab21dbfb4bc029f55455f09b38496b1"
     drawn { name: "M1" count: 1 }
     rows: "ground"
     rows: "m1"
@@ -13506,7 +13506,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "4b8b059e4f6502913a98aee5f7264cd7148be6e5bae64920f4932ab9b87dfea1"
+    sha256: "cd1a988962fbdbd0199bdc718de268ccf7f13d3fb96858f726bedb54dbbe5989"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -13535,7 +13535,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "4b8b059e4f6502913a98aee5f7264cd7148be6e5bae64920f4932ab9b87dfea1"
+    sha256: "cd1a988962fbdbd0199bdc718de268ccf7f13d3fb96858f726bedb54dbbe5989"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -13624,8 +13624,8 @@ cases {
   written {
     flag: "--cells"
     left: FILE
-    sha256: "328632e1960b762968e71dd5655dfa3a368e21f3fa30e3fb9dc064cbd883c94e"
-    size: 5122
+    sha256: "d1b0e2c967e4bbbdac49f0be250269812eb1bfb78c10edb666cd1bcc905e7329"
+    size: 5391
     cells {
       name: "drawn_4904cf8cd96f"
       shapes { name: "contact" count: 6 }
@@ -13645,8 +13645,8 @@ cases {
   written {
     flag: "--drawing"
     left: FILE
-    sha256: "5826c504f9d3bba50be57b4b464f0bedcdad7aa26cc42cd2bff9139f099fa539"
-    size: 5213
+    sha256: "99be596c483776ff92da55ac90ee51be041d7f7e354eede0d9a5a77397d7d133"
+    size: 5482
     text: "devices {\n  device: \"M1\"\n  count: 1\n}\nbbox { x0: -810 y0: -1115 x1: 1480 y1: 1825 }\ndescription: \'Native rows (top to bottom):\\ntap(\"s\", name=\"ground\"): active y = 1.305 to 1.665 um\\nrow(\"M1\", sd=\"up\", name=\"m1\"): active y = 0 to 0.56 um; furthest point (-0.58, 0) um, tap distance 1.395 um, limit 20 um, held by tap row ground\\ngaps (nm): (515,), stated as (auto)\'\n"
   }
   written {
@@ -13665,7 +13665,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "db63778bcdc060183f0ab2117f1a7e18312aa9f7f73d7d9fc01ceaf8c4887c2d"
+    sha256: "f5e1b817a213db00b2cf5c3eba8cc00e8038a14f9fc106e2a3200a442dc2f8b5"
     rows: "y"
     cell {
       shapes { name: "m3" count: 9 }
@@ -13706,7 +13706,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "db63778bcdc060183f0ab2117f1a7e18312aa9f7f73d7d9fc01ceaf8c4887c2d"
+    sha256: "f5e1b817a213db00b2cf5c3eba8cc00e8038a14f9fc106e2a3200a442dc2f8b5"
     rows: "y"
     cell {
       shapes { name: "m3" count: 9 }
@@ -13773,7 +13773,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "aa341e3a0401d9e0de3c363235b5b4bcdaa39552eee5ee862fa510f17064fd7e"
+    sha256: "36697121dcdd788428910aa3436476a55bc0483c27cf83969e57840060e29dd3"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -13896,8 +13896,8 @@ cases {
   written {
     flag: "--cells"
     left: FILE
-    sha256: "53e07840ea59d974de7b0d4508b833a3bf78ac85da3419e71e076d0bc6c3ded2"
-    size: 5122
+    sha256: "150ea0a1fb8c3fbec0cfdac7f7930791115e47f8ad3e3aab2957a83cb1f901e8"
+    size: 5391
     cells {
       name: "drawn_4904cf8cd96f"
       shapes { name: "contact" count: 6 }
@@ -13917,8 +13917,8 @@ cases {
   written {
     flag: "--drawing"
     left: FILE
-    sha256: "5826c504f9d3bba50be57b4b464f0bedcdad7aa26cc42cd2bff9139f099fa539"
-    size: 5213
+    sha256: "99be596c483776ff92da55ac90ee51be041d7f7e354eede0d9a5a77397d7d133"
+    size: 5482
     text: "devices {\n  device: \"M1\"\n  count: 1\n}\nbbox { x0: -810 y0: -1115 x1: 1480 y1: 1825 }\ndescription: \'Native rows (top to bottom):\\ntap(\"s\", name=\"ground\"): active y = 1.305 to 1.665 um\\nrow(\"M1\", sd=\"up\", name=\"m1\"): active y = 0 to 0.56 um; furthest point (-0.58, 0) um, tap distance 1.395 um, limit 20 um, held by tap row ground\\ngaps (nm): (515,), stated as (auto)\'\n"
   }
   written {
@@ -14011,8 +14011,8 @@ cases {
   written {
     flag: "--cells"
     left: FILE
-    sha256: "53e07840ea59d974de7b0d4508b833a3bf78ac85da3419e71e076d0bc6c3ded2"
-    size: 5122
+    sha256: "150ea0a1fb8c3fbec0cfdac7f7930791115e47f8ad3e3aab2957a83cb1f901e8"
+    size: 5391
     cells {
       name: "drawn_4904cf8cd96f"
       shapes { name: "contact" count: 6 }
@@ -14032,8 +14032,8 @@ cases {
   written {
     flag: "--drawing"
     left: FILE
-    sha256: "5826c504f9d3bba50be57b4b464f0bedcdad7aa26cc42cd2bff9139f099fa539"
-    size: 5213
+    sha256: "99be596c483776ff92da55ac90ee51be041d7f7e354eede0d9a5a77397d7d133"
+    size: 5482
     text: "devices {\n  device: \"M1\"\n  count: 1\n}\nbbox { x0: -810 y0: -1115 x1: 1480 y1: 1825 }\ndescription: \'Native rows (top to bottom):\\ntap(\"s\", name=\"ground\"): active y = 1.305 to 1.665 um\\nrow(\"M1\", sd=\"up\", name=\"m1\"): active y = 0 to 0.56 um; furthest point (-0.58, 0) um, tap distance 1.395 um, limit 20 um, held by tap row ground\\ngaps (nm): (515,), stated as (auto)\'\n"
   }
   written {
@@ -14535,7 +14535,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a separation is 2582544170319337225960, past the 64 bits of a length in nm"
   placed {
-    sha256: "d07d9a7dbe5c958d61061cc3bf959507763cc338888e4e9d0e1a7f55b13a25cb"
+    sha256: "8a2bd312b32fb6e0d00b75f26db6a19927d5240a0c69a2b98af404695f1b8c11"
     stated: 2
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -14631,7 +14631,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "819bc5a6296a128bb35743696195f5cc501716d346f6db2be6339e5c2e8c3590"
+    sha256: "f26c457f5ec87b4a40e6d37c7b4b231e9aa93b68527a42a859adcbf5957f4a21"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -14708,8 +14708,8 @@ cases {
   written {
     flag: "--cells"
     left: FILE
-    sha256: "f0e1bcd8f2194a330f71d9c3a170b055ac8f8f92b82191bd735a3cba6d3bc388"
-    size: 6039
+    sha256: "87e4a9d86db61fc2497babe2bed7c8adacefb6531966928fc03c5e82c0679229"
+    size: 6308
     cells {
       name: "drawn_4904cf8cd96f/held"
       shapes { name: "contact" count: 6 }
@@ -14729,8 +14729,8 @@ cases {
   written {
     flag: "--drawing"
     left: FILE
-    sha256: "d4aacc9a01bd5923830c4f1935e26afe493a67bb89f7a3a13e99d6a45987909a"
-    size: 5929
+    sha256: "01f4e1f300a54c20bb94eb1e056598a7f1f08a34df03d275028f807c99059fee"
+    size: 6198
     text: "devices {\n  device: \"M1\"\n  count: 1\n}\nbbox { x0: -1145 x1: 1145 y1: 2940 }\ndescription: \"Native rows (top to bottom):\\ninstances(\'single\', name=\'x\'): active y = 0 to 2.94 um\\nminimum gaps (nm): ()\"\n"
   }
   written { flag: "--drawn-circuit" left: NOTHING }
@@ -14756,7 +14756,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "0cc114941feaa864a5d1b5239e378853c307293acff38589f9b0f824a12e55a0"
+    sha256: "62e79526b09f0c164fd9a5e4f52bde6a4dda8857404667ff3ceb6954f8ac3bd7"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -14833,7 +14833,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "19d3a70612ad9c03475761efa522aca5c9999a4f2efdead78101daaa246a3b80"
+    sha256: "88618f544d7fd2b7cbc25836b4e1c2a767193e63e77fe3748d7cee650d7193e3"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -14910,7 +14910,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "efbbf8417dbcd06e540f105055757dabd9c9e990b3fd014ee507824dd75591c1"
+    sha256: "11e8975c9f0e1713e1226dcfd6374ab2223c5a858a0ac088c5da1eddaa84660d"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -14987,7 +14987,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "ea5f8d7404efd463cd3409d22798e8a3c7f9d090b66d1ba1e2adc115bd4136e7"
+    sha256: "377fe8c663e67b5d0350a552ab6718eadfbd557a660fc817c28e53b002a15716"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -15064,7 +15064,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "9e564d77446233c1b7eb3022d22e8a5db80a6ed56d87325e9f7c54d46bcab9d5"
+    sha256: "3c8d8f4f5e9937c0b8999554c0fa92a55f67915222b729392fcf982af538eee3"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -15162,7 +15162,7 @@ cases {
     whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram\'s own layout, apart from its subcells (step draw): nothing that reads the layout can be built until it can.\nValue out of range: 2147483648\n"
   }
   placed {
-    sha256: "e361ddfd29e902f10709c0fe6322d0d8000bfd55f8a3d906e4dfd01276cee433"
+    sha256: "6a1b962b226d7aa1be73a0c1c4e5f388ceb6d63983bd00fc603d24cc0c959b48"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -15249,7 +15249,7 @@ cases {
     whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram, transistor.stk (step draw): nothing that reads the layout can be built until it can.\ndrawn_4904cf8cd96f has no net \'zz\'\n"
   }
   placed {
-    sha256: "9a9ce1e3b217073ddfc4c7e75caf0c6b8ef0ceccfdd1cd35f9a373a281cd59cc"
+    sha256: "6b4204d407a53ced54d194c034637570cb974f0c5296eaf5d91600d00de9ebf6"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -15279,7 +15279,7 @@ cases {
     whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram, transistor.stk (step draw): nothing that reads the layout can be built until it can.\ngf180mcuD has no layer \'m9\'\n"
   }
   placed {
-    sha256: "9a9ce1e3b217073ddfc4c7e75caf0c6b8ef0ceccfdd1cd35f9a373a281cd59cc"
+    sha256: "6b4204d407a53ced54d194c034637570cb974f0c5296eaf5d91600d00de9ebf6"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -15309,7 +15309,7 @@ cases {
     whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram, transistor.stk (step draw): nothing that reads the layout can be built until it can.\ngf180mcuD has no layer \'m8\'\n"
   }
   placed {
-    sha256: "4b8b059e4f6502913a98aee5f7264cd7148be6e5bae64920f4932ab9b87dfea1"
+    sha256: "cd1a988962fbdbd0199bdc718de268ccf7f13d3fb96858f726bedb54dbbe5989"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -15344,7 +15344,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "9223372036854775821: an edge past the 64 bits that a Rect holds"
   placed {
-    sha256: "4b8b059e4f6502913a98aee5f7264cd7148be6e5bae64920f4932ab9b87dfea1"
+    sha256: "cd1a988962fbdbd0199bdc718de268ccf7f13d3fb96858f726bedb54dbbe5989"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -15406,7 +15406,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "2df0d3d029b7815c5091dfa0334564712db8b29fc2eaff1a32d1c1d56392b659"
+    sha256: "665f0e0b95c3d967d467e4de76299585a2ca047b195322ce3939194ea4368c1a"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -15462,7 +15462,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "fee56f07bc7a16ca65f13ff0dd901581a3d8ed31d9e0445f7f6b459c82de457c"
+    sha256: "b256d9e24045c056ef9207adc0dd8d851e89aa08eea84e3de6f24874f679d481"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -15516,7 +15516,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "3bf672d4befd3cb307d15b78e84a47725866ae95d1158566cf38fd411634590e"
+    sha256: "31a1b12190fc5d01381400a745ef533f9c8e41171d86d5da9eb6d990f86e55c7"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -15571,7 +15571,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "955e91277b941efb0e6b33d4873f6ed627ad681a6d5e47c5a52c520553205160"
+    sha256: "7b33b67216691cceb8f49a701fad3ec159ed3d505d06d31bf8354fe5cc3cd92c"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -15627,7 +15627,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "04ce5c35afe5d081acddaa56339fc4882a505084289403b7ad78fd9c697a86a2"
+    sha256: "7fd0a825388f5d30e0ed0a520e787aa65a8990f89ce8706e76ec3a10812b9793"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -15683,7 +15683,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "2df0d3d029b7815c5091dfa0334564712db8b29fc2eaff1a32d1c1d56392b659"
+    sha256: "665f0e0b95c3d967d467e4de76299585a2ca047b195322ce3939194ea4368c1a"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -15739,7 +15739,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "f57f129a6b738a7e0b580acd18894a61595380d1812eae6539b4bf4a970e28b9"
+    sha256: "6757fe08698ae0cdaef58af17482a2a4a1dfd24630c1da8ef8d162801a0ac707"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -15795,7 +15795,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "f57f129a6b738a7e0b580acd18894a61595380d1812eae6539b4bf4a970e28b9"
+    sha256: "6757fe08698ae0cdaef58af17482a2a4a1dfd24630c1da8ef8d162801a0ac707"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -15851,7 +15851,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "046aaec72e518b3dad733ec149d9211b5f5e09942f95a27e0e7993444c204f4a"
+    sha256: "84fdd7db55e991c379a27a03f1530e18a6c650bf73d8acd7321fa9131589ba14"
     drawn { name: "M1" count: 1 }
     rows: "ground"
     rows: "m1"
@@ -15905,7 +15905,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "4327b64f4b718012cb612154cd6505a67f337373ff1b1455afec820f5751bfb3"
+    sha256: "89cd5fd29cebf0e0ae7204f13b04d3e50c1e3f30d9c62ef0122f11f1cbea4bb5"
     drawn { name: "M1" count: 1 }
     rows: "ground"
     rows: "m1"
@@ -15942,7 +15942,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "70047d1d7e40fc734ecdf3396d84f4f54987a2b46a4f0a33bb97ccd8c43052d6"
+    sha256: "6bf203da3a1f8535850ebd2ce458fc7c04c876a13ded4b045e0399a4486ca8ae"
     drawn { name: "M1" count: 1 }
     rows: "y"
     cell {
@@ -15994,7 +15994,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "2adc690ff5fc6fd824422a622103cb1c0ea521f4ffdf0c15b5bd161ed28ad9b5"
+    sha256: "668b47d44a62a0b67a5933a45c890bab2673289ace42544b9112d69ce8969a04"
     drawn { name: "M1" count: 1 }
     rows: "y"
     cell {
@@ -16049,7 +16049,7 @@ cases {
     whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram\'s own layout, apart from its subcells (step draw): nothing that reads the layout can be built until it can.\nrotation must be a multiple of 90, not 1\n"
   }
   placed {
-    sha256: "cfe00da41e205b654b4695de7d27a012625e28299f99de365561e91b7c74ecf5"
+    sha256: "8a96042cc2510b884458f8f214537e109b878795fc0272b0fa34ab893f730370"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -16110,8 +16110,8 @@ cases {
   written {
     flag: "--cells"
     left: FILE
-    sha256: "328632e1960b762968e71dd5655dfa3a368e21f3fa30e3fb9dc064cbd883c94e"
-    size: 5122
+    sha256: "d1b0e2c967e4bbbdac49f0be250269812eb1bfb78c10edb666cd1bcc905e7329"
+    size: 5391
     cells {
       name: "drawn_4904cf8cd96f"
       shapes { name: "contact" count: 6 }
@@ -16131,8 +16131,8 @@ cases {
   written {
     flag: "--drawing"
     left: FILE
-    sha256: "5826c504f9d3bba50be57b4b464f0bedcdad7aa26cc42cd2bff9139f099fa539"
-    size: 5213
+    sha256: "99be596c483776ff92da55ac90ee51be041d7f7e354eede0d9a5a77397d7d133"
+    size: 5482
     text: "devices {\n  device: \"M1\"\n  count: 1\n}\nbbox { x0: -810 y0: -1115 x1: 1480 y1: 1825 }\ndescription: \'Native rows (top to bottom):\\ntap(\"s\", name=\"ground\"): active y = 1.305 to 1.665 um\\nrow(\"M1\", sd=\"up\", name=\"m1\"): active y = 0 to 0.56 um; furthest point (-0.58, 0) um, tap distance 1.395 um, limit 20 um, held by tap row ground\\ngaps (nm): (515,), stated as (auto)\'\n"
   }
   written {
@@ -16156,8 +16156,8 @@ cases {
   written {
     flag: "--drawn"
     left: FILE
-    sha256: "22de080fbb0152b1fa3593e7c30d83659c26c443dfcd05ff08781133500e983c"
-    size: 18894
+    sha256: "232cb76132a40248f11f6bf99fdc4989728332bf35e31686354313bf587eaaff"
+    size: 19066
   }
   written {
     flag: "--lowered-rows"
@@ -16171,7 +16171,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "8309c2704efaca9dff39caf5f6966db42961ccb080bddaa5db3445bc54a7c4d3"
+    sha256: "89fbe56367c57f8b82431b15969536d931069322411e6ac4d7f939a7cc989149"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -16210,8 +16210,8 @@ cases {
   written {
     flag: "--cells"
     left: FILE
-    sha256: "464b22daa9b8971445736396899eba97d1b8e5af0f478f05debd4c6a3753ca66"
-    size: 2415
+    sha256: "a04f4ccf4677e2e21ff1d51eba83462d813cdcea125820efc6af7cb351c46f10"
+    size: 2829
     cells {
       name: "drawn_a3a6ccc40c40"
       shapes { name: "contact" count: 5 }
@@ -16234,8 +16234,8 @@ cases {
   written {
     flag: "--drawing"
     left: FILE
-    sha256: "19cdce9c3447d46aa42d19866490e158360a2a039fadfa54d7cb70bbff3ae64c"
-    size: 2573
+    sha256: "a2ca2f234bc3497d7a80815f86996c02fee231b9ad7cf4bc941d2cc929c2ee53"
+    size: 2987
     text: "devices {\n  device: \"M1\"\n  count: 1\n}\nbbox { x0: -465 y0: -845 x1: 1020 y1: 1475 }\ndescription: \'Native rows (top to bottom):\\ntap(\"s\", name=\"ground\"): active y = 1.18 to 1.35 um\\nrow(\"M1\", sd=\"up\", name=\"m1\"): active y = 0 to 0.56 um; furthest point (-0.34, 0) um, tap distance 1.207 um, limit 6 um, held by tap row ground\\ngaps (nm): (415,), stated as (auto)\'\n"
   }
   written {
@@ -16259,8 +16259,8 @@ cases {
   written {
     flag: "--drawn"
     left: FILE
-    sha256: "c5bfc0ecc68038c931e0e5df54861c4e681b54b312e78d7e8b95317e51bc65ff"
-    size: 11192
+    sha256: "9ba0c835482297e6337880292ed8398f73cc5a5d0252402a2f53c3d406ea86d9"
+    size: 11363
   }
   written {
     flag: "--lowered-rows"
@@ -16284,8 +16284,8 @@ cases {
   written {
     flag: "--cells"
     left: FILE
-    sha256: "328632e1960b762968e71dd5655dfa3a368e21f3fa30e3fb9dc064cbd883c94e"
-    size: 5122
+    sha256: "d1b0e2c967e4bbbdac49f0be250269812eb1bfb78c10edb666cd1bcc905e7329"
+    size: 5391
     cells {
       name: "drawn_4904cf8cd96f"
       shapes { name: "contact" count: 6 }
@@ -16305,8 +16305,8 @@ cases {
   written {
     flag: "--drawing"
     left: FILE
-    sha256: "5826c504f9d3bba50be57b4b464f0bedcdad7aa26cc42cd2bff9139f099fa539"
-    size: 5213
+    sha256: "99be596c483776ff92da55ac90ee51be041d7f7e354eede0d9a5a77397d7d133"
+    size: 5482
     text: "devices {\n  device: \"M1\"\n  count: 1\n}\nbbox { x0: -810 y0: -1115 x1: 1480 y1: 1825 }\ndescription: \'Native rows (top to bottom):\\ntap(\"s\", name=\"ground\"): active y = 1.305 to 1.665 um\\nrow(\"M1\", sd=\"up\", name=\"m1\"): active y = 0 to 0.56 um; furthest point (-0.58, 0) um, tap distance 1.395 um, limit 20 um, held by tap row ground\\ngaps (nm): (515,), stated as (auto)\'\n"
   }
   written {
@@ -16330,8 +16330,8 @@ cases {
   written {
     flag: "--drawn"
     left: FILE
-    sha256: "7cc96e8a3e42a94d8fd83ecb4bb536a72beafaca287959f5a75fb651258481ca"
-    size: 18872
+    sha256: "ddad6f934819b1715bf7903510258ebc69547472972f0444cce42ff117769087"
+    size: 19044
   }
   written {
     flag: "--lowered-rows"
@@ -16355,8 +16355,8 @@ cases {
   written {
     flag: "--cells"
     left: FILE
-    sha256: "53e07840ea59d974de7b0d4508b833a3bf78ac85da3419e71e076d0bc6c3ded2"
-    size: 5122
+    sha256: "150ea0a1fb8c3fbec0cfdac7f7930791115e47f8ad3e3aab2957a83cb1f901e8"
+    size: 5391
     cells {
       name: "drawn_4904cf8cd96f"
       shapes { name: "contact" count: 6 }
@@ -16376,8 +16376,8 @@ cases {
   written {
     flag: "--drawing"
     left: FILE
-    sha256: "5826c504f9d3bba50be57b4b464f0bedcdad7aa26cc42cd2bff9139f099fa539"
-    size: 5213
+    sha256: "99be596c483776ff92da55ac90ee51be041d7f7e354eede0d9a5a77397d7d133"
+    size: 5482
     text: "devices {\n  device: \"M1\"\n  count: 1\n}\nbbox { x0: -810 y0: -1115 x1: 1480 y1: 1825 }\ndescription: \'Native rows (top to bottom):\\ntap(\"s\", name=\"ground\"): active y = 1.305 to 1.665 um\\nrow(\"M1\", sd=\"up\", name=\"m1\"): active y = 0 to 0.56 um; furthest point (-0.58, 0) um, tap distance 1.395 um, limit 20 um, held by tap row ground\\ngaps (nm): (515,), stated as (auto)\'\n"
   }
   written {
@@ -16401,8 +16401,8 @@ cases {
   written {
     flag: "--drawn"
     left: FILE
-    sha256: "794eb71241670d0705daac627b3307144fdc180f9b1ee10606a582c85eb8d857"
-    size: 18748
+    sha256: "a5b3845ed2a29fc5f672a50440a910f35cef8d433303095feee15c60899e09a2"
+    size: 18920
   }
   written {
     flag: "--lowered-rows"
@@ -16442,7 +16442,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "4b8b059e4f6502913a98aee5f7264cd7148be6e5bae64920f4932ab9b87dfea1"
+    sha256: "cd1a988962fbdbd0199bdc718de268ccf7f13d3fb96858f726bedb54dbbe5989"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -16495,7 +16495,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "ab4a51e4c31e85408e7daac2b08c84e0da0c2ad6224307edd286f0736e3abcd6"
+    sha256: "2bbdb8c5438ab96fc35dbb8183bdbabded7e49e5cf901341d11546f9569e9e4b"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -16551,7 +16551,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "373f8bbec4061d10303e874b51dd0bf1199bef6416ca9c2a0d1a03fce7a3abbd"
+    sha256: "f2ff133c75d85e4526f21e453d3378029c56c32c31f1b75d5a1f1a83fb0f78df"
     stated: 2
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -16608,7 +16608,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "cffadf4721354dab2e9a01654a915848d2357090046d3b721a6e7bf908208c3a"
+    sha256: "e6fb4a26861993d182a2ec8cc9ed31fdf829dba90c1714e5325c9d3179eab911"
     stated: 2
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -16664,7 +16664,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "7538b3615dd7300e64584a47b82c416f15656a06d166dd396d75cd1588533d0c"
+    sha256: "0e052566670866708ef3104323b7c5b54907efbb3fdab9f70e128ecbbcd7c4e3"
     stated: 2
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -16720,7 +16720,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "c9af76112541f62efd484aea4bf93d159a7a499811e0c741165ed42d22f1dbf9"
+    sha256: "0468ebc8ce0e9244dbe0d35d21643caef42e7bd3c0b921b2c0f0cdd69a04acf0"
     stated: 2
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -16776,7 +16776,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "fab7bbcd61e7222d4d72b3ca1adfe49792cca8e981233f3912bd7df169efdd3d"
+    sha256: "78e051fb05ab6f68a7dc178bfb320f69ea762a3c53ef3af4f4dff70be6add7a0"
     stated: 2
     drawn { name: "M1" count: 1 }
     rows: "ground"

@@ -443,13 +443,16 @@ mod tests {
                     }],
                     "{pdk} {label}"
                 );
+                // The stated vias' cuts, and every cut that a via drew alone
+                // on its layer, which vq does unstated too, where the
+                // lowering finds no room for its second.
                 let mut vias: Vec<&str> = geometry
                     .named_cuts
                     .iter()
                     .map(|cut| cut.via.as_str())
                     .collect();
                 vias.sort();
-                assert_eq!(vias, expected_at, "{pdk} {label}");
+                assert_eq!(vias, ["vp", "vq"], "{pdk} {label}");
             }
         }
     }

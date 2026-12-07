@@ -452,7 +452,7 @@ const RECORDED_SIGNOFF_FAILURES: &[(&str, Failing)] = &[
         "contact_coverage_gf180mcuD",
         &[
             ("contact_coverage", &[(Unlisted, 1)]),
-            ("redundant_cuts", &[(Unlisted, 1)]),
+            ("redundant_cuts", &[(StatedCuts, 1)]),
             ("well_bias", &[(Unlisted, 1)]),
         ],
     ),
@@ -460,7 +460,7 @@ const RECORDED_SIGNOFF_FAILURES: &[(&str, Failing)] = &[
         "contact_coverage_sky130A",
         &[
             ("contact_coverage", &[(Unlisted, 2)]),
-            ("redundant_cuts", &[(Unlisted, 1)]),
+            ("redundant_cuts", &[(StatedCuts, 1)]),
             ("well_bias", &[(Unlisted, 1)]),
         ],
     ),
@@ -468,7 +468,7 @@ const RECORDED_SIGNOFF_FAILURES: &[(&str, Failing)] = &[
         "device_sizes_gf180mcuD",
         &[
             ("device_sizes", &[(Unlisted, 1)]),
-            ("redundant_cuts", &[(Unlisted, 1)]),
+            ("redundant_cuts", &[(StatedCuts, 1)]),
             ("well_bias", &[(Unlisted, 1)]),
         ],
     ),
@@ -476,7 +476,7 @@ const RECORDED_SIGNOFF_FAILURES: &[(&str, Failing)] = &[
         "device_sizes_sky130A",
         &[
             ("device_sizes", &[(Unlisted, 1)]),
-            ("redundant_cuts", &[(Unlisted, 1)]),
+            ("redundant_cuts", &[(StatedCuts, 1)]),
             ("well_bias", &[(Unlisted, 1)]),
         ],
     ),
@@ -484,7 +484,7 @@ const RECORDED_SIGNOFF_FAILURES: &[(&str, Failing)] = &[
         "matched_cuts_gf180mcuD",
         &[
             ("matched_cuts", &[(Unlisted, 2)]),
-            ("redundant_cuts", &[(Unlisted, 3)]),
+            ("redundant_cuts", &[(StatedCuts, 3)]),
             ("well_bias", &[(Unlisted, 2)]),
         ],
     ),
@@ -492,7 +492,7 @@ const RECORDED_SIGNOFF_FAILURES: &[(&str, Failing)] = &[
         "matched_cuts_sky130A",
         &[
             ("matched_cuts", &[(Unlisted, 2)]),
-            ("redundant_cuts", &[(Unlisted, 3)]),
+            ("redundant_cuts", &[(StatedCuts, 3)]),
             ("well_bias", &[(Unlisted, 2)]),
         ],
     ),
@@ -516,14 +516,14 @@ const RECORDED_SIGNOFF_FAILURES: &[(&str, Failing)] = &[
     (
         "redundant_cuts_gf180mcuD",
         &[
-            ("redundant_cuts", &[(Unlisted, 2)]),
+            ("redundant_cuts", &[(StatedCuts, 1), (Unlisted, 1)]),
             ("well_bias", &[(Unlisted, 1)]),
         ],
     ),
     (
         "redundant_cuts_sky130A",
         &[
-            ("redundant_cuts", &[(Unlisted, 2)]),
+            ("redundant_cuts", &[(StatedCuts, 1), (Unlisted, 1)]),
             ("well_bias", &[(Unlisted, 1)]),
         ],
     ),
@@ -535,7 +535,7 @@ const RECORDED_SIGNOFF_FAILURES: &[(&str, Failing)] = &[
     (
         "speed_critical_fanout_gf180mcuD",
         &[
-            ("redundant_cuts", &[(Unlisted, 11)]),
+            ("redundant_cuts", &[(StatedCuts, 11)]),
             ("speed_critical_fanout", &[(Unlisted, 1)]),
             ("well_bias", &[(Unlisted, 11)]),
         ],
@@ -543,7 +543,7 @@ const RECORDED_SIGNOFF_FAILURES: &[(&str, Failing)] = &[
     (
         "speed_critical_fanout_sky130A",
         &[
-            ("redundant_cuts", &[(Unlisted, 11)]),
+            ("redundant_cuts", &[(StatedCuts, 11)]),
             ("speed_critical_fanout", &[(Unlisted, 1)]),
             ("well_bias", &[(Unlisted, 11)]),
         ],
@@ -566,7 +566,7 @@ const RECORDED_SIGNOFF_FAILURES: &[(&str, Failing)] = &[
     (
         "tap_distance_gf180mcuD",
         &[
-            ("redundant_cuts", &[(Unlisted, 1)]),
+            ("redundant_cuts", &[(StatedCuts, 1)]),
             ("tap_distance", &[(Unlisted, 1)]),
             ("well_bias", &[(Unlisted, 1)]),
         ],
@@ -574,7 +574,7 @@ const RECORDED_SIGNOFF_FAILURES: &[(&str, Failing)] = &[
     (
         "tap_distance_sky130A",
         &[
-            ("redundant_cuts", &[(Unlisted, 1)]),
+            ("redundant_cuts", &[(StatedCuts, 1)]),
             ("tap_distance", &[(Unlisted, 1)]),
             ("well_bias", &[(Unlisted, 1)]),
         ],
@@ -582,42 +582,42 @@ const RECORDED_SIGNOFF_FAILURES: &[(&str, Failing)] = &[
     (
         "well_bias_gf180mcuD",
         &[
-            ("redundant_cuts", &[(Unlisted, 5)]),
+            ("redundant_cuts", &[(StatedCuts, 3), (Unlisted, 2)]),
             ("well_bias", &[(Unlisted, 4)]),
         ],
     ),
     (
         "well_bias_sky130A",
         &[
-            ("redundant_cuts", &[(Unlisted, 5)]),
+            ("redundant_cuts", &[(StatedCuts, 3), (Unlisted, 2)]),
             ("well_bias", &[(Unlisted, 4)]),
         ],
     ),
     (
         "antenna_gf180mcuD",
         &[
-            ("redundant_cuts", &[(Unlisted, 3)]),
+            ("redundant_cuts", &[(StatedCuts, 1), (Unlisted, 2)]),
             ("well_bias", &[(Unlisted, 2)]),
         ],
     ),
     (
         "antenna_sky130A",
         &[
-            ("redundant_cuts", &[(Unlisted, 3)]),
+            ("redundant_cuts", &[(StatedCuts, 1), (Unlisted, 2)]),
             ("well_bias", &[(Unlisted, 2)]),
         ],
     ),
     (
         "matched_cuts_unmatched_gf180mcuD",
         &[
-            ("redundant_cuts", &[(Unlisted, 3)]),
+            ("redundant_cuts", &[(StatedCuts, 3)]),
             ("well_bias", &[(Unlisted, 2)]),
         ],
     ),
     (
         "matched_cuts_unmatched_sky130A",
         &[
-            ("redundant_cuts", &[(Unlisted, 3)]),
+            ("redundant_cuts", &[(StatedCuts, 3)]),
             ("well_bias", &[(Unlisted, 2)]),
         ],
     ),
@@ -638,51 +638,118 @@ const RECORDED_SIGNOFF_FAILURES: &[(&str, Failing)] = &[
     (
         "redundant_cuts_two_gf180mcuD",
         &[
-            ("redundant_cuts", &[(Unlisted, 1)]),
+            ("redundant_cuts", &[(StatedCuts, 1)]),
             ("well_bias", &[(Unlisted, 1)]),
         ],
     ),
     (
         "redundant_cuts_two_sky130A",
         &[
-            ("redundant_cuts", &[(Unlisted, 1)]),
+            ("redundant_cuts", &[(StatedCuts, 1)]),
             ("well_bias", &[(Unlisted, 1)]),
         ],
     ),
     (
         "repaired_in_cell_gf180mcuD",
         &[
-            ("redundant_cuts", &[(Unlisted, 3)]),
+            ("redundant_cuts", &[(StatedCuts, 1), (Unlisted, 2)]),
             ("well_bias", &[(Unlisted, 3)]),
         ],
     ),
     (
         "repaired_in_cell_sky130A",
         &[
-            ("redundant_cuts", &[(Unlisted, 3)]),
+            ("redundant_cuts", &[(StatedCuts, 1), (Unlisted, 2)]),
             ("well_bias", &[(Unlisted, 3)]),
         ],
     ),
     (
         "repaired_in_child_gf180mcuD",
         &[
-            ("redundant_cuts", &[(Unlisted, 3)]),
+            ("redundant_cuts", &[(StatedCuts, 1), (Unlisted, 2)]),
             ("well_bias", &[(Unlisted, 3)]),
         ],
     ),
     (
         "repaired_in_child_sky130A",
         &[
-            ("redundant_cuts", &[(Unlisted, 3)]),
+            ("redundant_cuts", &[(StatedCuts, 1), (Unlisted, 2)]),
             ("well_bias", &[(Unlisted, 3)]),
         ],
     ),
 ];
 
-/// The single cuts that the block states in each recorded report that
-/// states any, each item with its count, exactly as the redundant cuts'
-/// failure names them; none of every other recorded report.
+/// The single cuts that the block states, or that the rows' sizes set, in
+/// each recorded report that holds any, each item with its count, summed
+/// over its reasons, exactly as the redundant cuts' failure names them; none
+/// of every other recorded report.
 const RECORDED_STATED_CUTS: &[(&str, &[(&str, i64)])] = &[
+    ("contact_coverage_gf180mcuD", &[("b: contact", 2)]),
+    ("contact_coverage_sky130A", &[("b: mcon", 2)]),
+    ("device_sizes_gf180mcuD", &[("b: contact", 2)]),
+    ("device_sizes_sky130A", &[("b: mcon", 2)]),
+    (
+        "matched_cuts_gf180mcuD",
+        &[("b: contact", 1), ("d1: contact", 1), ("d2: contact", 1)],
+    ),
+    (
+        "matched_cuts_sky130A",
+        &[("b: mcon", 1), ("d1: mcon", 1), ("d2: mcon", 1)],
+    ),
+    ("redundant_cuts_gf180mcuD", &[("b: contact", 2)]),
+    ("redundant_cuts_sky130A", &[("b: mcon", 2)]),
+    (
+        "speed_critical_fanout_gf180mcuD",
+        &[
+            ("b: contact", 2),
+            ("n10: contact", 1),
+            ("n1: contact", 1),
+            ("n2: contact", 1),
+            ("n3: contact", 1),
+            ("n4: contact", 1),
+            ("n5: contact", 1),
+            ("n6: contact", 1),
+            ("n7: contact", 1),
+            ("n8: contact", 1),
+            ("n9: contact", 1),
+        ],
+    ),
+    (
+        "speed_critical_fanout_sky130A",
+        &[
+            ("b: mcon", 2),
+            ("n10: mcon", 1),
+            ("n1: mcon", 1),
+            ("n2: mcon", 1),
+            ("n3: mcon", 1),
+            ("n4: mcon", 1),
+            ("n5: mcon", 1),
+            ("n6: mcon", 1),
+            ("n7: mcon", 1),
+            ("n8: mcon", 1),
+            ("n9: mcon", 1),
+        ],
+    ),
+    ("tap_distance_gf180mcuD", &[("b: contact", 2)]),
+    ("tap_distance_sky130A", &[("b: mcon", 2)]),
+    (
+        "well_bias_gf180mcuD",
+        &[("vb: contact", 1), ("vdd: contact", 3), ("w: contact", 2)],
+    ),
+    (
+        "well_bias_sky130A",
+        &[("vb: mcon", 1), ("vdd: mcon", 2), ("w: mcon", 2)],
+    ),
+    ("antenna_gf180mcuD", &[("b: contact", 2)]),
+    ("antenna_sky130A", &[("b: mcon", 2)]),
+    (
+        "matched_cuts_unmatched_gf180mcuD",
+        &[("b: contact", 1), ("d1: contact", 1), ("d2: contact", 1)],
+    ),
+    (
+        "matched_cuts_unmatched_sky130A",
+        &[("b: mcon", 1), ("d1: mcon", 1), ("d2: mcon", 1)],
+    ),
     (
         "redundant_cuts_stated_gf180mcuD",
         &[("b: contact", 2), ("b: via1", 1)],
@@ -691,6 +758,12 @@ const RECORDED_STATED_CUTS: &[(&str, &[(&str, i64)])] = &[
         "redundant_cuts_stated_sky130A",
         &[("b: mcon", 2), ("b: via1", 1)],
     ),
+    ("redundant_cuts_two_gf180mcuD", &[("b: contact", 2)]),
+    ("redundant_cuts_two_sky130A", &[("b: mcon", 2)]),
+    ("repaired_in_cell_gf180mcuD", &[("b: contact", 2)]),
+    ("repaired_in_cell_sky130A", &[("b: mcon", 2)]),
+    ("repaired_in_child_gf180mcuD", &[("b: contact", 2)]),
+    ("repaired_in_child_sky130A", &[("b: mcon", 2)]),
 ];
 
 /// The errors of measuring that each recorded report that carries any
@@ -1131,6 +1204,23 @@ fn signoff_exceptions_estimates_and_circuit_only_verdicts() {
                     ..Default::default()
                 });
         }
+    }
+    // And pin the single cuts that its rows' sizes set, each item's count
+    // summed over its reasons, as a stated cut's decline does.
+    let mut stated: BTreeMap<String, i32> = BTreeMap::new();
+    for s in &report.stated {
+        *stated.entry(s.item.clone()).or_default() += s.cuts;
+    }
+    for (item, cuts) in stated {
+        by_hazard
+            .entry("redundant_cuts".into())
+            .or_default()
+            .push(ExtractedItem {
+                name: item,
+                why: "unfinished block".into(),
+                at_most: Some(f64::from(cuts)),
+                ..Default::default()
+            });
     }
     let mut listed_by_hazard: BTreeMap<String, String> = BTreeMap::new();
     for (hz, items) in by_hazard {

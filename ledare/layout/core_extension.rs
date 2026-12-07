@@ -5867,6 +5867,7 @@ mod _core {
             terminals,
             turnable: drawing.getattr(intern!(py, "turnable"))?.extract()?,
             clearance: drawing.getattr(intern!(py, "clearance"))?.extract()?,
+            sized: Vec::new(),
         };
         let found = devices::passives::with_matched_heads(&tech.get().tech, drawing, least)
             .map_err(|e| drawn(tech, None, None, e))?;

@@ -111,6 +111,7 @@ rust_test(
     env = {"GF180MCUD": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)"},
     deps = [
         "//ledare:parameters_rust_proto",
+        "//ledare/signoff:answers_reading_rust",
         "@rules_rust//rust/runfiles",
     ],
 )

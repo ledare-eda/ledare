@@ -63,15 +63,6 @@ reports {
       estimate: "estimated_contact_coverage"
     }
     findings {
-      hazard: "redundant_cuts"
-      item: "b: contact"
-      x_um: -0.4
-      y_um: 0.93
-      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
-      guideline: true
-      context: "2 connections by one contact, between diff or tap or poly and m1"
-    }
-    findings {
       hazard: "mos_capacitor_area"
       item: "MOS capacitors"
       value: 0.1008
@@ -97,6 +88,28 @@ reports {
     checked: "device_sizes"
     checked: "mos_capacitor_area"
     checked: "speed_critical_fanout"
+    stated {
+      item: "b: contact"
+      cuts: 1
+      why: "M1\'s drain holds one contact at its width: widen it for a second"
+      singles {
+        x0: 290
+        y0: 820
+        x1: 510
+        y1: 1040
+      }
+    }
+    stated {
+      item: "b: contact"
+      cuts: 1
+      why: "M1\'s source holds one contact at its width: widen it for a second"
+      singles {
+        x0: -510
+        y0: 820
+        x1: -290
+        y1: 1040
+      }
+    }
     estimated {
       hazard: "contact_coverage"
       estimate: "estimated_contact_coverage"
@@ -187,15 +200,6 @@ reports {
       context: "over the li\'s width"
     }
     findings {
-      hazard: "redundant_cuts"
-      item: "b: mcon"
-      x_um: -0.215
-      y_um: 0.65
-      source: "SkyWater\'s periphery rules, x.18"
-      guideline: true
-      context: "2 connections by one mcon, between li and m1"
-    }
-    findings {
       hazard: "mos_capacitor_area"
       item: "MOS capacitors"
       value: 0.063
@@ -218,6 +222,28 @@ reports {
     checked: "device_sizes"
     checked: "mos_capacitor_area"
     checked: "speed_critical_fanout"
+    stated {
+      item: "b: mcon"
+      cuts: 1
+      why: "M1\'s drain holds one mcon at its width: widen it for a second"
+      singles {
+        x0: 130
+        y0: 565
+        x1: 300
+        y1: 735
+      }
+    }
+    stated {
+      item: "b: mcon"
+      cuts: 1
+      why: "M1\'s source holds one mcon at its width: widen it for a second"
+      singles {
+        x0: -300
+        y0: 565
+        x1: -130
+        y1: 735
+      }
+    }
     estimated {
       hazard: "well_bias"
       estimate: "estimated_well_bias"
@@ -317,15 +343,6 @@ reports {
       estimate: "estimated_contact_coverage"
     }
     findings {
-      hazard: "redundant_cuts"
-      item: "b: contact"
-      x_um: -25.26
-      y_um: 0.93
-      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
-      guideline: true
-      context: "2 connections by one contact, between diff or tap or poly and m1"
-    }
-    findings {
       hazard: "device_sizes"
       item: "M1"
       source: "GF180MCU\'s models: the bins of the cells\' models"
@@ -358,6 +375,28 @@ reports {
     checked: "device_sizes"
     checked: "mos_capacitor_area"
     checked: "speed_critical_fanout"
+    stated {
+      item: "b: contact"
+      cuts: 1
+      why: "M1\'s drain holds one contact at its width: widen it for a second"
+      singles {
+        x0: 25155
+        y0: 820
+        x1: 25375
+        y1: 1040
+      }
+    }
+    stated {
+      item: "b: contact"
+      cuts: 1
+      why: "M1\'s source holds one contact at its width: widen it for a second"
+      singles {
+        x0: -25370
+        y0: 820
+        x1: -25150
+        y1: 1040
+      }
+    }
     estimated {
       hazard: "contact_coverage"
       estimate: "estimated_contact_coverage"
@@ -448,15 +487,6 @@ reports {
       context: "over the li\'s width"
     }
     findings {
-      hazard: "redundant_cuts"
-      item: "b: mcon"
-      x_um: -50.14
-      y_um: 0.65
-      source: "SkyWater\'s periphery rules, x.18"
-      guideline: true
-      context: "2 connections by one mcon, between li and m1"
-    }
-    findings {
       hazard: "device_sizes"
       item: "M1"
       source: "SkyWater\'s models: the bins of the cells\' models"
@@ -486,6 +516,28 @@ reports {
     checked: "device_sizes"
     checked: "mos_capacitor_area"
     checked: "speed_critical_fanout"
+    stated {
+      item: "b: mcon"
+      cuts: 1
+      why: "M1\'s drain holds one mcon at its width: widen it for a second"
+      singles {
+        x0: 50055
+        y0: 565
+        x1: 50225
+        y1: 735
+      }
+    }
+    stated {
+      item: "b: mcon"
+      cuts: 1
+      why: "M1\'s source holds one mcon at its width: widen it for a second"
+      singles {
+        x0: -50225
+        y0: 565
+        x1: -50055
+        y1: 735
+      }
+    }
     estimated {
       hazard: "well_bias"
       estimate: "estimated_well_bias"
@@ -620,33 +672,6 @@ reports {
       estimate: "estimated_contact_coverage"
     }
     findings {
-      hazard: "redundant_cuts"
-      item: "b: contact"
-      x_um: 0.0
-      y_um: 0.93
-      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
-      guideline: true
-      context: "a connection by one contact, between diff or tap or poly and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
-      item: "d1: contact"
-      x_um: -0.8
-      y_um: 0.93
-      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
-      guideline: true
-      context: "a connection by one contact, between diff or tap or poly and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
-      item: "d2: contact"
-      x_um: 0.8
-      y_um: 0.93
-      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
-      guideline: true
-      context: "a connection by one contact, between diff or tap or poly and m1"
-    }
-    findings {
       hazard: "matched_cuts"
       item: "M1: contact"
       x_um: -0.4
@@ -691,6 +716,39 @@ reports {
     checked: "device_sizes"
     checked: "mos_capacitor_area"
     checked: "speed_critical_fanout"
+    stated {
+      item: "b: contact"
+      cuts: 1
+      why: "M1\'s source holds one contact at its width: widen it for a second"
+      singles {
+        x0: -110
+        y0: 820
+        x1: 110
+        y1: 1040
+      }
+    }
+    stated {
+      item: "d1: contact"
+      cuts: 1
+      why: "M1\'s drain holds one contact at its width: widen it for a second"
+      singles {
+        x0: -910
+        y0: 820
+        x1: -690
+        y1: 1040
+      }
+    }
+    stated {
+      item: "d2: contact"
+      cuts: 1
+      why: "M2\'s drain holds one contact at its width: widen it for a second"
+      singles {
+        x0: 690
+        y0: 820
+        x1: 910
+        y1: 1040
+      }
+    }
     estimated {
       hazard: "contact_coverage"
       estimate: "estimated_contact_coverage"
@@ -874,33 +932,6 @@ reports {
       context: "over the li\'s width"
     }
     findings {
-      hazard: "redundant_cuts"
-      item: "b: mcon"
-      x_um: 0.0
-      y_um: 0.65
-      source: "SkyWater\'s periphery rules, x.18"
-      guideline: true
-      context: "a connection by one mcon, between li and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
-      item: "d1: mcon"
-      x_um: -0.485
-      y_um: 0.65
-      source: "SkyWater\'s periphery rules, x.18"
-      guideline: true
-      context: "a connection by one mcon, between li and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
-      item: "d2: mcon"
-      x_um: 0.485
-      y_um: 0.65
-      source: "SkyWater\'s periphery rules, x.18"
-      guideline: true
-      context: "a connection by one mcon, between li and m1"
-    }
-    findings {
       hazard: "matched_cuts"
       item: "M1: mcon"
       x_um: -0.485
@@ -940,6 +971,39 @@ reports {
     checked: "device_sizes"
     checked: "mos_capacitor_area"
     checked: "speed_critical_fanout"
+    stated {
+      item: "b: mcon"
+      cuts: 1
+      why: "M1\'s source holds one mcon at its width: widen it for a second"
+      singles {
+        x0: -85
+        y0: 565
+        x1: 85
+        y1: 735
+      }
+    }
+    stated {
+      item: "d1: mcon"
+      cuts: 1
+      why: "M1\'s drain holds one mcon at its width: widen it for a second"
+      singles {
+        x0: -570
+        y0: 565
+        x1: -400
+        y1: 735
+      }
+    }
+    stated {
+      item: "d2: mcon"
+      cuts: 1
+      why: "M2\'s drain holds one mcon at its width: widen it for a second"
+      singles {
+        x0: 400
+        y0: 565
+        x1: 570
+        y1: 735
+      }
+    }
     estimated {
       hazard: "well_bias"
       estimate: "estimated_well_bias"
@@ -1275,21 +1339,16 @@ reports {
     }
     findings {
       hazard: "redundant_cuts"
-      item: "b: contact"
-      x_um: -0.4
-      y_um: 0.93
-      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
-      guideline: true
-      context: "2 connections by one contact, between diff or tap or poly and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
       item: "b: via1"
       x_um: 2.33
       y_um: 0.18
       source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
       guideline: true
       context: "a connection by one via1, between m1 and m2"
+      unnamed {
+        net: "b"
+        cuts: 1
+      }
     }
     findings {
       hazard: "mos_capacitor_area"
@@ -1317,6 +1376,28 @@ reports {
     checked: "device_sizes"
     checked: "mos_capacitor_area"
     checked: "speed_critical_fanout"
+    stated {
+      item: "b: contact"
+      cuts: 1
+      why: "M1\'s drain holds one contact at its width: widen it for a second"
+      singles {
+        x0: 290
+        y0: 820
+        x1: 510
+        y1: 1040
+      }
+    }
+    stated {
+      item: "b: contact"
+      cuts: 1
+      why: "M1\'s source holds one contact at its width: widen it for a second"
+      singles {
+        x0: -510
+        y0: 820
+        x1: -290
+        y1: 1040
+      }
+    }
     estimated {
       hazard: "contact_coverage"
       estimate: "estimated_contact_coverage"
@@ -1408,21 +1489,16 @@ reports {
     }
     findings {
       hazard: "redundant_cuts"
-      item: "b: mcon"
-      x_um: -0.215
-      y_um: 0.65
-      source: "SkyWater\'s periphery rules, x.18"
-      guideline: true
-      context: "2 connections by one mcon, between li and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
       item: "b: via1"
       x_um: 1.46
       y_um: 0.085
       source: "SkyWater\'s periphery rules, x.18"
       guideline: true
       context: "a connection by one via1, between m1 and m2"
+      unnamed {
+        net: "b"
+        cuts: 1
+      }
     }
     findings {
       hazard: "mos_capacitor_area"
@@ -1447,6 +1523,28 @@ reports {
     checked: "device_sizes"
     checked: "mos_capacitor_area"
     checked: "speed_critical_fanout"
+    stated {
+      item: "b: mcon"
+      cuts: 1
+      why: "M1\'s drain holds one mcon at its width: widen it for a second"
+      singles {
+        x0: 130
+        y0: 565
+        x1: 300
+        y1: 735
+      }
+    }
+    stated {
+      item: "b: mcon"
+      cuts: 1
+      why: "M1\'s source holds one mcon at its width: widen it for a second"
+      singles {
+        x0: -300
+        y0: 565
+        x1: -130
+        y1: 735
+      }
+    }
     estimated {
       hazard: "well_bias"
       estimate: "estimated_well_bias"
@@ -1887,105 +1985,6 @@ reports {
       estimate: "estimated_contact_coverage"
     }
     findings {
-      hazard: "redundant_cuts"
-      item: "b: contact"
-      x_um: -4.4
-      y_um: 0.93
-      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
-      guideline: true
-      context: "2 connections by one contact, between diff or tap or poly and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
-      item: "n10: contact"
-      x_um: 3.6
-      y_um: 0.93
-      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
-      guideline: true
-      context: "a connection by one contact, between diff or tap or poly and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
-      item: "n1: contact"
-      x_um: -3.6
-      y_um: 0.93
-      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
-      guideline: true
-      context: "a connection by one contact, between diff or tap or poly and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
-      item: "n2: contact"
-      x_um: -2.8
-      y_um: 0.93
-      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
-      guideline: true
-      context: "a connection by one contact, between diff or tap or poly and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
-      item: "n3: contact"
-      x_um: -2.0
-      y_um: 0.93
-      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
-      guideline: true
-      context: "a connection by one contact, between diff or tap or poly and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
-      item: "n4: contact"
-      x_um: -1.2
-      y_um: 0.93
-      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
-      guideline: true
-      context: "a connection by one contact, between diff or tap or poly and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
-      item: "n5: contact"
-      x_um: -0.4
-      y_um: 0.93
-      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
-      guideline: true
-      context: "a connection by one contact, between diff or tap or poly and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
-      item: "n6: contact"
-      x_um: 0.4
-      y_um: 0.93
-      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
-      guideline: true
-      context: "a connection by one contact, between diff or tap or poly and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
-      item: "n7: contact"
-      x_um: 1.2
-      y_um: 0.93
-      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
-      guideline: true
-      context: "a connection by one contact, between diff or tap or poly and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
-      item: "n8: contact"
-      x_um: 2.0
-      y_um: 0.93
-      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
-      guideline: true
-      context: "a connection by one contact, between diff or tap or poly and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
-      item: "n9: contact"
-      x_um: 2.8
-      y_um: 0.93
-      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
-      guideline: true
-      context: "a connection by one contact, between diff or tap or poly and m1"
-    }
-    findings {
       hazard: "speed_critical_fanout"
       item: "g"
       value: 11.0
@@ -2021,6 +2020,138 @@ reports {
     checked: "device_sizes"
     checked: "mos_capacitor_area"
     checked: "speed_critical_fanout"
+    stated {
+      item: "b: contact"
+      cuts: 1
+      why: "M1\'s source holds one contact at its width: widen it for a second"
+      singles {
+        x0: -4510
+        y0: 820
+        x1: -4290
+        y1: 1040
+      }
+    }
+    stated {
+      item: "b: contact"
+      cuts: 1
+      why: "M11\'s drain holds one contact at its width: widen it for a second"
+      singles {
+        x0: 4290
+        y0: 820
+        x1: 4510
+        y1: 1040
+      }
+    }
+    stated {
+      item: "n10: contact"
+      cuts: 1
+      why: "M10\'s drain holds one contact at its width: widen it for a second"
+      singles {
+        x0: 3490
+        y0: 820
+        x1: 3710
+        y1: 1040
+      }
+    }
+    stated {
+      item: "n1: contact"
+      cuts: 1
+      why: "M1\'s drain holds one contact at its width: widen it for a second"
+      singles {
+        x0: -3710
+        y0: 820
+        x1: -3490
+        y1: 1040
+      }
+    }
+    stated {
+      item: "n2: contact"
+      cuts: 1
+      why: "M2\'s drain holds one contact at its width: widen it for a second"
+      singles {
+        x0: -2910
+        y0: 820
+        x1: -2690
+        y1: 1040
+      }
+    }
+    stated {
+      item: "n3: contact"
+      cuts: 1
+      why: "M3\'s drain holds one contact at its width: widen it for a second"
+      singles {
+        x0: -2110
+        y0: 820
+        x1: -1890
+        y1: 1040
+      }
+    }
+    stated {
+      item: "n4: contact"
+      cuts: 1
+      why: "M4\'s drain holds one contact at its width: widen it for a second"
+      singles {
+        x0: -1310
+        y0: 820
+        x1: -1090
+        y1: 1040
+      }
+    }
+    stated {
+      item: "n5: contact"
+      cuts: 1
+      why: "M5\'s drain holds one contact at its width: widen it for a second"
+      singles {
+        x0: -510
+        y0: 820
+        x1: -290
+        y1: 1040
+      }
+    }
+    stated {
+      item: "n6: contact"
+      cuts: 1
+      why: "M6\'s drain holds one contact at its width: widen it for a second"
+      singles {
+        x0: 290
+        y0: 820
+        x1: 510
+        y1: 1040
+      }
+    }
+    stated {
+      item: "n7: contact"
+      cuts: 1
+      why: "M7\'s drain holds one contact at its width: widen it for a second"
+      singles {
+        x0: 1090
+        y0: 820
+        x1: 1310
+        y1: 1040
+      }
+    }
+    stated {
+      item: "n8: contact"
+      cuts: 1
+      why: "M8\'s drain holds one contact at its width: widen it for a second"
+      singles {
+        x0: 1890
+        y0: 820
+        x1: 2110
+        y1: 1040
+      }
+    }
+    stated {
+      item: "n9: contact"
+      cuts: 1
+      why: "M9\'s drain holds one contact at its width: widen it for a second"
+      singles {
+        x0: 2690
+        y0: 820
+        x1: 2910
+        y1: 1040
+      }
+    }
     estimated {
       hazard: "contact_coverage"
       estimate: "estimated_contact_coverage"
@@ -2210,105 +2341,6 @@ reports {
       context: "over the li\'s width"
     }
     findings {
-      hazard: "redundant_cuts"
-      item: "b: mcon"
-      x_um: -2.365
-      y_um: 0.65
-      source: "SkyWater\'s periphery rules, x.18"
-      guideline: true
-      context: "2 connections by one mcon, between li and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
-      item: "n10: mcon"
-      x_um: 1.935
-      y_um: 0.65
-      source: "SkyWater\'s periphery rules, x.18"
-      guideline: true
-      context: "a connection by one mcon, between li and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
-      item: "n1: mcon"
-      x_um: -1.935
-      y_um: 0.65
-      source: "SkyWater\'s periphery rules, x.18"
-      guideline: true
-      context: "a connection by one mcon, between li and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
-      item: "n2: mcon"
-      x_um: -1.505
-      y_um: 0.65
-      source: "SkyWater\'s periphery rules, x.18"
-      guideline: true
-      context: "a connection by one mcon, between li and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
-      item: "n3: mcon"
-      x_um: -1.075
-      y_um: 0.65
-      source: "SkyWater\'s periphery rules, x.18"
-      guideline: true
-      context: "a connection by one mcon, between li and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
-      item: "n4: mcon"
-      x_um: -0.645
-      y_um: 0.65
-      source: "SkyWater\'s periphery rules, x.18"
-      guideline: true
-      context: "a connection by one mcon, between li and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
-      item: "n5: mcon"
-      x_um: -0.215
-      y_um: 0.65
-      source: "SkyWater\'s periphery rules, x.18"
-      guideline: true
-      context: "a connection by one mcon, between li and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
-      item: "n6: mcon"
-      x_um: 0.215
-      y_um: 0.65
-      source: "SkyWater\'s periphery rules, x.18"
-      guideline: true
-      context: "a connection by one mcon, between li and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
-      item: "n7: mcon"
-      x_um: 0.645
-      y_um: 0.65
-      source: "SkyWater\'s periphery rules, x.18"
-      guideline: true
-      context: "a connection by one mcon, between li and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
-      item: "n8: mcon"
-      x_um: 1.075
-      y_um: 0.65
-      source: "SkyWater\'s periphery rules, x.18"
-      guideline: true
-      context: "a connection by one mcon, between li and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
-      item: "n9: mcon"
-      x_um: 1.505
-      y_um: 0.65
-      source: "SkyWater\'s periphery rules, x.18"
-      guideline: true
-      context: "a connection by one mcon, between li and m1"
-    }
-    findings {
       hazard: "speed_critical_fanout"
       item: "g"
       value: 11.0
@@ -2342,6 +2374,138 @@ reports {
     checked: "device_sizes"
     checked: "mos_capacitor_area"
     checked: "speed_critical_fanout"
+    stated {
+      item: "b: mcon"
+      cuts: 1
+      why: "M1\'s source holds one mcon at its width: widen it for a second"
+      singles {
+        x0: -2450
+        y0: 565
+        x1: -2280
+        y1: 735
+      }
+    }
+    stated {
+      item: "b: mcon"
+      cuts: 1
+      why: "M11\'s drain holds one mcon at its width: widen it for a second"
+      singles {
+        x0: 2280
+        y0: 565
+        x1: 2450
+        y1: 735
+      }
+    }
+    stated {
+      item: "n10: mcon"
+      cuts: 1
+      why: "M10\'s drain holds one mcon at its width: widen it for a second"
+      singles {
+        x0: 1850
+        y0: 565
+        x1: 2020
+        y1: 735
+      }
+    }
+    stated {
+      item: "n1: mcon"
+      cuts: 1
+      why: "M1\'s drain holds one mcon at its width: widen it for a second"
+      singles {
+        x0: -2020
+        y0: 565
+        x1: -1850
+        y1: 735
+      }
+    }
+    stated {
+      item: "n2: mcon"
+      cuts: 1
+      why: "M2\'s drain holds one mcon at its width: widen it for a second"
+      singles {
+        x0: -1590
+        y0: 565
+        x1: -1420
+        y1: 735
+      }
+    }
+    stated {
+      item: "n3: mcon"
+      cuts: 1
+      why: "M3\'s drain holds one mcon at its width: widen it for a second"
+      singles {
+        x0: -1160
+        y0: 565
+        x1: -990
+        y1: 735
+      }
+    }
+    stated {
+      item: "n4: mcon"
+      cuts: 1
+      why: "M4\'s drain holds one mcon at its width: widen it for a second"
+      singles {
+        x0: -730
+        y0: 565
+        x1: -560
+        y1: 735
+      }
+    }
+    stated {
+      item: "n5: mcon"
+      cuts: 1
+      why: "M5\'s drain holds one mcon at its width: widen it for a second"
+      singles {
+        x0: -300
+        y0: 565
+        x1: -130
+        y1: 735
+      }
+    }
+    stated {
+      item: "n6: mcon"
+      cuts: 1
+      why: "M6\'s drain holds one mcon at its width: widen it for a second"
+      singles {
+        x0: 130
+        y0: 565
+        x1: 300
+        y1: 735
+      }
+    }
+    stated {
+      item: "n7: mcon"
+      cuts: 1
+      why: "M7\'s drain holds one mcon at its width: widen it for a second"
+      singles {
+        x0: 560
+        y0: 565
+        x1: 730
+        y1: 735
+      }
+    }
+    stated {
+      item: "n8: mcon"
+      cuts: 1
+      why: "M8\'s drain holds one mcon at its width: widen it for a second"
+      singles {
+        x0: 990
+        y0: 565
+        x1: 1160
+        y1: 735
+      }
+    }
+    stated {
+      item: "n9: mcon"
+      cuts: 1
+      why: "M9\'s drain holds one mcon at its width: widen it for a second"
+      singles {
+        x0: 1420
+        y0: 565
+        x1: 1590
+        y1: 735
+      }
+    }
     estimated {
       hazard: "well_bias"
       estimate: "estimated_well_bias"
@@ -2677,15 +2841,6 @@ reports {
       estimate: "estimated_contact_coverage"
     }
     findings {
-      hazard: "redundant_cuts"
-      item: "b: contact"
-      x_um: -0.4
-      y_um: 3.77
-      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
-      guideline: true
-      context: "2 connections by one contact, between diff or tap or poly and m1"
-    }
-    findings {
       hazard: "mos_capacitor_area"
       item: "MOS capacitors"
       value: 0.1008
@@ -2711,6 +2866,28 @@ reports {
     checked: "device_sizes"
     checked: "mos_capacitor_area"
     checked: "speed_critical_fanout"
+    stated {
+      item: "b: contact"
+      cuts: 1
+      why: "M1\'s drain holds one contact at its width: widen it for a second"
+      singles {
+        x0: 290
+        y0: 3660
+        x1: 510
+        y1: 3880
+      }
+    }
+    stated {
+      item: "b: contact"
+      cuts: 1
+      why: "M1\'s source holds one contact at its width: widen it for a second"
+      singles {
+        x0: -510
+        y0: 3660
+        x1: -290
+        y1: 3880
+      }
+    }
     estimated {
       hazard: "contact_coverage"
       estimate: "estimated_contact_coverage"
@@ -2801,15 +2978,6 @@ reports {
       context: "over the li\'s width"
     }
     findings {
-      hazard: "redundant_cuts"
-      item: "b: mcon"
-      x_um: -0.215
-      y_um: 3.585
-      source: "SkyWater\'s periphery rules, x.18"
-      guideline: true
-      context: "2 connections by one mcon, between li and m1"
-    }
-    findings {
       hazard: "mos_capacitor_area"
       item: "MOS capacitors"
       value: 0.063
@@ -2832,6 +3000,28 @@ reports {
     checked: "device_sizes"
     checked: "mos_capacitor_area"
     checked: "speed_critical_fanout"
+    stated {
+      item: "b: mcon"
+      cuts: 1
+      why: "M1\'s drain holds one mcon at its width: widen it for a second"
+      singles {
+        x0: 130
+        y0: 3500
+        x1: 300
+        y1: 3670
+      }
+    }
+    stated {
+      item: "b: mcon"
+      cuts: 1
+      why: "M1\'s source holds one mcon at its width: widen it for a second"
+      singles {
+        x0: -300
+        y0: 3500
+        x1: -130
+        y1: 3670
+      }
+    }
     estimated {
       hazard: "well_bias"
       estimate: "estimated_well_bias"
@@ -3006,6 +3196,10 @@ reports {
       source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
       guideline: true
       context: "a connection by one contact, between diff or tap or poly and m1"
+      unnamed {
+        net: "da"
+        cuts: 1
+      }
     }
     findings {
       hazard: "redundant_cuts"
@@ -3015,33 +3209,10 @@ reports {
       source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
       guideline: true
       context: "a connection by one contact, between diff or tap or poly and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
-      item: "vb: contact"
-      x_um: 4.63
-      y_um: 0.33
-      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
-      guideline: true
-      context: "a connection by one contact, between diff or tap or poly and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
-      item: "vdd: contact"
-      x_um: 2.12
-      y_um: 0.33
-      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
-      guideline: true
-      context: "3 connections by one contact, between diff or tap or poly and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
-      item: "w: contact"
-      x_um: -0.4
-      y_um: 3.58
-      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
-      guideline: true
-      context: "2 connections by one contact, between diff or tap or poly and m1"
+      unnamed {
+        net: "dc"
+        cuts: 1
+      }
     }
     findings {
       hazard: "mos_capacitor_area"
@@ -3070,6 +3241,72 @@ reports {
     checked: "device_sizes"
     checked: "mos_capacitor_area"
     checked: "speed_critical_fanout"
+    stated {
+      item: "vb: contact"
+      cuts: 1
+      why: "tap row p_plus holds one contact at its length: lengthen it for a second"
+      singles {
+        x0: 4520
+        y0: 220
+        x1: 4740
+        y1: 440
+      }
+    }
+    stated {
+      item: "vdd: contact"
+      cuts: 1
+      why: "M2\'s drain holds one contact at its width: widen it for a second"
+      singles {
+        x0: 290
+        y0: 820
+        x1: 510
+        y1: 1040
+      }
+    }
+    stated {
+      item: "vdd: contact"
+      cuts: 1
+      why: "M2\'s source holds one contact at its width: widen it for a second"
+      singles {
+        x0: -510
+        y0: 820
+        x1: -290
+        y1: 1040
+      }
+    }
+    stated {
+      item: "vdd: contact"
+      cuts: 1
+      why: "tap row n_plus holds one contact at its length: lengthen it for a second"
+      singles {
+        x0: 2010
+        y0: 220
+        x1: 2230
+        y1: 440
+      }
+    }
+    stated {
+      item: "w: contact"
+      cuts: 1
+      why: "M1\'s drain holds one contact at its width: widen it for a second"
+      singles {
+        x0: 290
+        y0: 3470
+        x1: 510
+        y1: 3690
+      }
+    }
+    stated {
+      item: "w: contact"
+      cuts: 1
+      why: "M1\'s source holds one contact at its width: widen it for a second"
+      singles {
+        x0: -510
+        y0: 3470
+        x1: -290
+        y1: 3690
+      }
+    }
     estimated {
       hazard: "contact_coverage"
       estimate: "estimated_contact_coverage"
@@ -3212,6 +3449,10 @@ reports {
       source: "SkyWater\'s periphery rules, x.18"
       guideline: true
       context: "a connection by one mcon, between li and m1"
+      unnamed {
+        net: "da"
+        cuts: 1
+      }
     }
     findings {
       hazard: "redundant_cuts"
@@ -3221,33 +3462,10 @@ reports {
       source: "SkyWater\'s periphery rules, x.18"
       guideline: true
       context: "a connection by one mcon, between li and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
-      item: "vb: mcon"
-      x_um: 4.115
-      y_um: 0.19
-      source: "SkyWater\'s periphery rules, x.18"
-      guideline: true
-      context: "a connection by one mcon, between li and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
-      item: "vdd: mcon"
-      x_um: -0.215
-      y_um: 0.65
-      source: "SkyWater\'s periphery rules, x.18"
-      guideline: true
-      context: "2 connections by one mcon, between li and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
-      item: "w: mcon"
-      x_um: -0.215
-      y_um: 3.03
-      source: "SkyWater\'s periphery rules, x.18"
-      guideline: true
-      context: "2 connections by one mcon, between li and m1"
+      unnamed {
+        net: "dc"
+        cuts: 1
+      }
     }
     findings {
       hazard: "mos_capacitor_area"
@@ -3273,6 +3491,61 @@ reports {
     checked: "device_sizes"
     checked: "mos_capacitor_area"
     checked: "speed_critical_fanout"
+    stated {
+      item: "vb: mcon"
+      cuts: 1
+      why: "tap row p_plus holds one mcon at its length: lengthen it for a second"
+      singles {
+        x0: 4030
+        y0: 105
+        x1: 4200
+        y1: 275
+      }
+    }
+    stated {
+      item: "vdd: mcon"
+      cuts: 1
+      why: "M2\'s drain holds one mcon at its width: widen it for a second"
+      singles {
+        x0: 130
+        y0: 565
+        x1: 300
+        y1: 735
+      }
+    }
+    stated {
+      item: "vdd: mcon"
+      cuts: 1
+      why: "M2\'s source holds one mcon at its width: widen it for a second"
+      singles {
+        x0: -300
+        y0: 565
+        x1: -130
+        y1: 735
+      }
+    }
+    stated {
+      item: "w: mcon"
+      cuts: 1
+      why: "M1\'s drain holds one mcon at its width: widen it for a second"
+      singles {
+        x0: 130
+        y0: 2945
+        x1: 300
+        y1: 3115
+      }
+    }
+    stated {
+      item: "w: mcon"
+      cuts: 1
+      why: "M1\'s source holds one mcon at its width: widen it for a second"
+      singles {
+        x0: -300
+        y0: 2945
+        x1: -130
+        y1: 3115
+      }
+    }
     estimated {
       hazard: "well_bias"
       estimate: "estimated_well_bias"
@@ -3382,21 +3655,21 @@ reports {
     }
     findings {
       hazard: "redundant_cuts"
-      item: "b: contact"
-      x_um: -0.4
-      y_um: 0.93
-      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
-      guideline: true
-      context: "2 connections by one contact, between diff or tap or poly and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
       item: "g: via1"
       x_um: 2.0
       y_um: 2.595
       source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
       guideline: true
       context: "2 connections by one via1, between m1 and m2"
+      unnamed {
+        net: "g"
+        cuts: 1
+      }
+      unnamed {
+        net: "g"
+        block: "X1"
+        cuts: 1
+      }
     }
     findings {
       hazard: "redundant_cuts"
@@ -3406,6 +3679,15 @@ reports {
       source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
       guideline: true
       context: "2 connections by one via2, between m2 and m3"
+      unnamed {
+        net: "g"
+        cuts: 1
+      }
+      unnamed {
+        net: "g"
+        block: "X1"
+        cuts: 1
+      }
     }
     findings {
       hazard: "mos_capacitor_area"
@@ -3434,6 +3716,28 @@ reports {
     checked: "device_sizes"
     checked: "mos_capacitor_area"
     checked: "speed_critical_fanout"
+    stated {
+      item: "b: contact"
+      cuts: 1
+      why: "M1\'s drain holds one contact at its width: widen it for a second"
+      singles {
+        x0: 290
+        y0: 820
+        x1: 510
+        y1: 1040
+      }
+    }
+    stated {
+      item: "b: contact"
+      cuts: 1
+      why: "M1\'s source holds one contact at its width: widen it for a second"
+      singles {
+        x0: -510
+        y0: 820
+        x1: -290
+        y1: 1040
+      }
+    }
     estimated {
       hazard: "contact_coverage"
       estimate: "estimated_contact_coverage"
@@ -3535,21 +3839,21 @@ reports {
     }
     findings {
       hazard: "redundant_cuts"
-      item: "b: mcon"
-      x_um: -0.215
-      y_um: 0.65
-      source: "SkyWater\'s periphery rules, x.18"
-      guideline: true
-      context: "2 connections by one mcon, between li and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
       item: "g: via1"
       x_um: 2.0
       y_um: 1.985
       source: "SkyWater\'s periphery rules, x.18"
       guideline: true
       context: "2 connections by one via1, between m1 and m2"
+      unnamed {
+        net: "g"
+        cuts: 1
+      }
+      unnamed {
+        net: "g"
+        block: "X1"
+        cuts: 1
+      }
     }
     findings {
       hazard: "redundant_cuts"
@@ -3559,6 +3863,15 @@ reports {
       source: "SkyWater\'s periphery rules, x.18"
       guideline: true
       context: "2 connections by one via2, between m2 and m3"
+      unnamed {
+        net: "g"
+        cuts: 1
+      }
+      unnamed {
+        net: "g"
+        block: "X1"
+        cuts: 1
+      }
     }
     findings {
       hazard: "mos_capacitor_area"
@@ -3584,6 +3897,28 @@ reports {
     checked: "device_sizes"
     checked: "mos_capacitor_area"
     checked: "speed_critical_fanout"
+    stated {
+      item: "b: mcon"
+      cuts: 1
+      why: "M1\'s drain holds one mcon at its width: widen it for a second"
+      singles {
+        x0: 130
+        y0: 565
+        x1: 300
+        y1: 735
+      }
+    }
+    stated {
+      item: "b: mcon"
+      cuts: 1
+      why: "M1\'s source holds one mcon at its width: widen it for a second"
+      singles {
+        x0: -300
+        y0: 565
+        x1: -130
+        y1: 735
+      }
+    }
     estimated {
       hazard: "well_bias"
       estimate: "estimated_well_bias"
@@ -3717,33 +4052,6 @@ reports {
       guideline: true
       estimate: "estimated_contact_coverage"
     }
-    findings {
-      hazard: "redundant_cuts"
-      item: "b: contact"
-      x_um: 0.0
-      y_um: 0.93
-      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
-      guideline: true
-      context: "a connection by one contact, between diff or tap or poly and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
-      item: "d1: contact"
-      x_um: -0.8
-      y_um: 0.93
-      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
-      guideline: true
-      context: "a connection by one contact, between diff or tap or poly and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
-      item: "d2: contact"
-      x_um: 0.8
-      y_um: 0.93
-      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
-      guideline: true
-      context: "a connection by one contact, between diff or tap or poly and m1"
-    }
     unchecked {
       hazard: "routing_over_resistors"
       reason: "GF180MCU asks it of matched resistors alone, in 10.6.2\'s MP.10 and 5.4 item 3, which the matching test holds by intent"
@@ -3757,6 +4065,39 @@ reports {
     checked: "device_sizes"
     checked: "mos_capacitor_area"
     checked: "speed_critical_fanout"
+    stated {
+      item: "b: contact"
+      cuts: 1
+      why: "M1\'s source holds one contact at its width: widen it for a second"
+      singles {
+        x0: -110
+        y0: 820
+        x1: 110
+        y1: 1040
+      }
+    }
+    stated {
+      item: "d1: contact"
+      cuts: 1
+      why: "M1\'s drain holds one contact at its width: widen it for a second"
+      singles {
+        x0: -910
+        y0: 820
+        x1: -690
+        y1: 1040
+      }
+    }
+    stated {
+      item: "d2: contact"
+      cuts: 1
+      why: "M2\'s drain holds one contact at its width: widen it for a second"
+      singles {
+        x0: 690
+        y0: 820
+        x1: 910
+        y1: 1040
+      }
+    }
     estimated {
       hazard: "contact_coverage"
       estimate: "estimated_contact_coverage"
@@ -3855,33 +4196,6 @@ reports {
       guideline: true
       context: "over the li\'s width"
     }
-    findings {
-      hazard: "redundant_cuts"
-      item: "b: mcon"
-      x_um: 0.0
-      y_um: 0.65
-      source: "SkyWater\'s periphery rules, x.18"
-      guideline: true
-      context: "a connection by one mcon, between li and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
-      item: "d1: mcon"
-      x_um: -0.485
-      y_um: 0.65
-      source: "SkyWater\'s periphery rules, x.18"
-      guideline: true
-      context: "a connection by one mcon, between li and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
-      item: "d2: mcon"
-      x_um: 0.485
-      y_um: 0.65
-      source: "SkyWater\'s periphery rules, x.18"
-      guideline: true
-      context: "a connection by one mcon, between li and m1"
-    }
     checked: "tap_distance"
     checked: "well_bias"
     checked: "tap_contacts"
@@ -3892,6 +4206,39 @@ reports {
     checked: "device_sizes"
     checked: "mos_capacitor_area"
     checked: "speed_critical_fanout"
+    stated {
+      item: "b: mcon"
+      cuts: 1
+      why: "M1\'s source holds one mcon at its width: widen it for a second"
+      singles {
+        x0: -85
+        y0: 565
+        x1: 85
+        y1: 735
+      }
+    }
+    stated {
+      item: "d1: mcon"
+      cuts: 1
+      why: "M1\'s drain holds one mcon at its width: widen it for a second"
+      singles {
+        x0: -570
+        y0: 565
+        x1: -400
+        y1: 735
+      }
+    }
+    stated {
+      item: "d2: mcon"
+      cuts: 1
+      why: "M2\'s drain holds one mcon at its width: widen it for a second"
+      singles {
+        x0: 400
+        y0: 565
+        x1: 570
+        y1: 735
+      }
+    }
     estimated {
       hazard: "well_bias"
       estimate: "estimated_well_bias"
@@ -4282,15 +4629,6 @@ reports {
       estimate: "estimated_contact_coverage"
     }
     findings {
-      hazard: "redundant_cuts"
-      item: "b: contact"
-      x_um: -0.4
-      y_um: 0.93
-      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
-      guideline: true
-      context: "2 connections by one contact, between diff or tap or poly and m1"
-    }
-    findings {
       hazard: "mos_capacitor_area"
       item: "MOS capacitors"
       value: 0.1008
@@ -4316,6 +4654,28 @@ reports {
     checked: "device_sizes"
     checked: "mos_capacitor_area"
     checked: "speed_critical_fanout"
+    stated {
+      item: "b: contact"
+      cuts: 1
+      why: "M1\'s drain holds one contact at its width: widen it for a second"
+      singles {
+        x0: 290
+        y0: 820
+        x1: 510
+        y1: 1040
+      }
+    }
+    stated {
+      item: "b: contact"
+      cuts: 1
+      why: "M1\'s source holds one contact at its width: widen it for a second"
+      singles {
+        x0: -510
+        y0: 820
+        x1: -290
+        y1: 1040
+      }
+    }
     estimated {
       hazard: "contact_coverage"
       estimate: "estimated_contact_coverage"
@@ -4406,15 +4766,6 @@ reports {
       context: "over the li\'s width"
     }
     findings {
-      hazard: "redundant_cuts"
-      item: "b: mcon"
-      x_um: -0.215
-      y_um: 0.65
-      source: "SkyWater\'s periphery rules, x.18"
-      guideline: true
-      context: "2 connections by one mcon, between li and m1"
-    }
-    findings {
       hazard: "mos_capacitor_area"
       item: "MOS capacitors"
       value: 0.063
@@ -4437,6 +4788,28 @@ reports {
     checked: "device_sizes"
     checked: "mos_capacitor_area"
     checked: "speed_critical_fanout"
+    stated {
+      item: "b: mcon"
+      cuts: 1
+      why: "M1\'s drain holds one mcon at its width: widen it for a second"
+      singles {
+        x0: 130
+        y0: 565
+        x1: 300
+        y1: 735
+      }
+    }
+    stated {
+      item: "b: mcon"
+      cuts: 1
+      why: "M1\'s source holds one mcon at its width: widen it for a second"
+      singles {
+        x0: -300
+        y0: 565
+        x1: -130
+        y1: 735
+      }
+    }
     estimated {
       hazard: "well_bias"
       estimate: "estimated_well_bias"
@@ -4568,21 +4941,21 @@ reports {
     }
     findings {
       hazard: "redundant_cuts"
-      item: "b: contact"
-      x_um: -0.4
-      y_um: 0.93
-      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
-      guideline: true
-      context: "2 connections by one contact, between diff or tap or poly and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
       item: "g: via1"
       x_um: 2.0
       y_um: 2.595
       source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
       guideline: true
       context: "2 connections by one via1, between m1 and m2"
+      unnamed {
+        net: "g"
+        cuts: 1
+      }
+      unnamed {
+        net: "g"
+        block: "X1"
+        cuts: 1
+      }
     }
     findings {
       hazard: "redundant_cuts"
@@ -4592,6 +4965,15 @@ reports {
       source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
       guideline: true
       context: "2 connections by one via2, between m2 and m3"
+      unnamed {
+        net: "g"
+        cuts: 1
+      }
+      unnamed {
+        net: "g"
+        block: "X1"
+        cuts: 1
+      }
     }
     findings {
       hazard: "mos_capacitor_area"
@@ -4620,6 +5002,28 @@ reports {
     checked: "device_sizes"
     checked: "mos_capacitor_area"
     checked: "speed_critical_fanout"
+    stated {
+      item: "b: contact"
+      cuts: 1
+      why: "M1\'s drain holds one contact at its width: widen it for a second"
+      singles {
+        x0: 290
+        y0: 820
+        x1: 510
+        y1: 1040
+      }
+    }
+    stated {
+      item: "b: contact"
+      cuts: 1
+      why: "M1\'s source holds one contact at its width: widen it for a second"
+      singles {
+        x0: -510
+        y0: 820
+        x1: -290
+        y1: 1040
+      }
+    }
     estimated {
       hazard: "contact_coverage"
       estimate: "estimated_contact_coverage"
@@ -4731,21 +5135,21 @@ reports {
     }
     findings {
       hazard: "redundant_cuts"
-      item: "b: mcon"
-      x_um: -0.215
-      y_um: 0.65
-      source: "SkyWater\'s periphery rules, x.18"
-      guideline: true
-      context: "2 connections by one mcon, between li and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
       item: "g: via1"
       x_um: 2.0
       y_um: 1.985
       source: "SkyWater\'s periphery rules, x.18"
       guideline: true
       context: "2 connections by one via1, between m1 and m2"
+      unnamed {
+        net: "g"
+        cuts: 1
+      }
+      unnamed {
+        net: "g"
+        block: "X1"
+        cuts: 1
+      }
     }
     findings {
       hazard: "redundant_cuts"
@@ -4755,6 +5159,15 @@ reports {
       source: "SkyWater\'s periphery rules, x.18"
       guideline: true
       context: "2 connections by one via2, between m2 and m3"
+      unnamed {
+        net: "g"
+        cuts: 1
+      }
+      unnamed {
+        net: "g"
+        block: "X1"
+        cuts: 1
+      }
     }
     findings {
       hazard: "mos_capacitor_area"
@@ -4780,6 +5193,28 @@ reports {
     checked: "device_sizes"
     checked: "mos_capacitor_area"
     checked: "speed_critical_fanout"
+    stated {
+      item: "b: mcon"
+      cuts: 1
+      why: "M1\'s drain holds one mcon at its width: widen it for a second"
+      singles {
+        x0: 130
+        y0: 565
+        x1: 300
+        y1: 735
+      }
+    }
+    stated {
+      item: "b: mcon"
+      cuts: 1
+      why: "M1\'s source holds one mcon at its width: widen it for a second"
+      singles {
+        x0: -300
+        y0: 565
+        x1: -130
+        y1: 735
+      }
+    }
     estimated {
       hazard: "well_bias"
       estimate: "estimated_well_bias"
@@ -4911,21 +5346,21 @@ reports {
     }
     findings {
       hazard: "redundant_cuts"
-      item: "b: contact"
-      x_um: -0.4
-      y_um: 0.93
-      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
-      guideline: true
-      context: "2 connections by one contact, between diff or tap or poly and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
       item: "g: via1"
       x_um: 2.0
       y_um: 2.595
       source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
       guideline: true
       context: "2 connections by one via1, between m1 and m2"
+      unnamed {
+        net: "g"
+        cuts: 1
+      }
+      unnamed {
+        net: "g"
+        block: "X1"
+        cuts: 1
+      }
     }
     findings {
       hazard: "redundant_cuts"
@@ -4935,6 +5370,15 @@ reports {
       source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
       guideline: true
       context: "2 connections by one via2, between m2 and m3"
+      unnamed {
+        net: "g"
+        cuts: 1
+      }
+      unnamed {
+        net: "g"
+        block: "X1"
+        cuts: 1
+      }
     }
     findings {
       hazard: "mos_capacitor_area"
@@ -4963,6 +5407,28 @@ reports {
     checked: "device_sizes"
     checked: "mos_capacitor_area"
     checked: "speed_critical_fanout"
+    stated {
+      item: "b: contact"
+      cuts: 1
+      why: "M1\'s drain holds one contact at its width: widen it for a second"
+      singles {
+        x0: 290
+        y0: 820
+        x1: 510
+        y1: 1040
+      }
+    }
+    stated {
+      item: "b: contact"
+      cuts: 1
+      why: "M1\'s source holds one contact at its width: widen it for a second"
+      singles {
+        x0: -510
+        y0: 820
+        x1: -290
+        y1: 1040
+      }
+    }
     estimated {
       hazard: "contact_coverage"
       estimate: "estimated_contact_coverage"
@@ -5074,21 +5540,21 @@ reports {
     }
     findings {
       hazard: "redundant_cuts"
-      item: "b: mcon"
-      x_um: -0.215
-      y_um: 0.65
-      source: "SkyWater\'s periphery rules, x.18"
-      guideline: true
-      context: "2 connections by one mcon, between li and m1"
-    }
-    findings {
-      hazard: "redundant_cuts"
       item: "g: via1"
       x_um: 2.0
       y_um: 1.985
       source: "SkyWater\'s periphery rules, x.18"
       guideline: true
       context: "2 connections by one via1, between m1 and m2"
+      unnamed {
+        net: "g"
+        cuts: 1
+      }
+      unnamed {
+        net: "g"
+        block: "X1"
+        cuts: 1
+      }
     }
     findings {
       hazard: "redundant_cuts"
@@ -5098,6 +5564,15 @@ reports {
       source: "SkyWater\'s periphery rules, x.18"
       guideline: true
       context: "2 connections by one via2, between m2 and m3"
+      unnamed {
+        net: "g"
+        cuts: 1
+      }
+      unnamed {
+        net: "g"
+        block: "X1"
+        cuts: 1
+      }
     }
     findings {
       hazard: "mos_capacitor_area"
@@ -5123,6 +5598,28 @@ reports {
     checked: "device_sizes"
     checked: "mos_capacitor_area"
     checked: "speed_critical_fanout"
+    stated {
+      item: "b: mcon"
+      cuts: 1
+      why: "M1\'s drain holds one mcon at its width: widen it for a second"
+      singles {
+        x0: 130
+        y0: 565
+        x1: 300
+        y1: 735
+      }
+    }
+    stated {
+      item: "b: mcon"
+      cuts: 1
+      why: "M1\'s source holds one mcon at its width: widen it for a second"
+      singles {
+        x0: -300
+        y0: 565
+        x1: -130
+        y1: 735
+      }
+    }
     estimated {
       hazard: "well_bias"
       estimate: "estimated_well_bias"

@@ -291,6 +291,9 @@ class _Records:
                 # The blocks that the subcell placed, its own subcells'
                 # among them, which the cell now places under their names.
                 tuple(sorted(child.name for child in sub.instances)),
+                # The cuts that its rows drew alone by their size, in its
+                # frame, as its routing's named cuts are.
+                tuple(sub.sized_cuts),
             ),
             *(
                 dataclasses.replace(
