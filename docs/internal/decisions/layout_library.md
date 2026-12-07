@@ -3629,9 +3629,10 @@ its part mirrored top to bottom alone holds, which never takes that image,
 refused it too), or of every group whose box reaches the part (a well in a U
 upside down, its arms 70 µm either side of a mirrored part and its cap 70 µm
 above it, refused the fill on both PDKs though none of its rectangles nor their
-images came near); axes off the grid accepted (their squares' images land off
-it); strips clipped to the box where they miss it (a box that the drawing and
-the fill read otherwise would fill silently wrong).
+images came near); axes accepted whose coordinate, given twice, isn't a multiple
+of the grid (their squares' images land off it, where an axis halfway between
+two grid points keeps them on it); strips clipped to the box where they miss it
+(a box that the drawing and the fill read otherwise would fill silently wrong).
 
 ## GDS and rendering
 

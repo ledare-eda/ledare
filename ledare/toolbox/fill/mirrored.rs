@@ -1085,13 +1085,15 @@ fn strip_refused(
 /// share grown by `crate::MARGIN_NM`: it, or its image by one of `flips`, the
 /// part's own, about the strip's lines, `twice`, meets it, edges included. A
 /// group none of whose rectangles does (`unsure_about` takes a group's box
-/// first, as a quick refusal of a group far from the part) stands farther
-/// from every square of the run, and so do the images that the run uses,
-/// than any distance that a generator keeps (the bound that `MARGIN_NM`
-/// states): the run is given none of their shapes' images or rings
-/// (`strip_part`), so how the fill would image the group can't matter there.
-/// An image by a flip that the part doesn't take, though it lands in the
-/// strip, is no image of the part's.
+/// first, as a quick refusal of a group far from the part) can't affect a
+/// square of the run: its rectangles, and the images that the run uses,
+/// stand farther from the part's share than a boundary's ring grows (4 µm at
+/// most) and any distance that a generator keeps (the bound that
+/// `MARGIN_NM` states) together, though a distant shape's box or a grown ring
+/// may still meet the run's input cutoff (`strip_part`). So whether the fill
+/// can be sure of that group's boundary doesn't matter to this part. An image
+/// by a flip that the part doesn't take, though it lands in the strip, is no
+/// image of the part's.
 fn reaches(rect: Rect, reach: BoxNm, twice: Twice, flips: &[(bool, bool)]) -> bool {
     let near = |r: Rect| r.x0 <= reach.2 && reach.0 <= r.x1 && r.y0 <= reach.3 && reach.1 <= r.y1;
     near(rect) || (flips.iter()).any(|&(x, y)| near(twice.rect(rect, x, y)))
@@ -1190,7 +1192,8 @@ pub(crate) fn spanning(
 /// The images are chosen by exact tests of the integers (`Twice::past`), as
 /// no Python fill chose them before. Refused where the strips don't start at
 /// the box's left edge and end at its right, and where a strip's axis height
-/// isn't inside the box's height or an axis is off the PDK's grid
+/// isn't inside the box's height or an axis, given twice, isn't a multiple of
+/// the PDK's grid, neither on it nor halfway between two of its points
 /// (`spanning`); the rest of what a strip may be, `plans` refuses (fill.rs's
 /// `strips_of`).
 fn strips_filled(
