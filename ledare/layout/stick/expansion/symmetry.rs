@@ -170,8 +170,9 @@ struct Paired {
     /// The nodes that it pairs, each pair once, in the order of its points.
     pairs: Vec<(String, String)>,
     /// The rows' heads that it pairs, by their pins, each pair once: the
-    /// gate straps of two sets of gate straps that it pairs, each with the
-    /// image set's at its mirror place as placed (graph.proto's
+    /// gate straps of two sets of gate straps that it pairs, on a row's own
+    /// line or on a track, each with the image set's at its mirror place as
+    /// placed, whatever joins take them (graph.proto's
     /// `Correspondence.heads`).
     heads: Vec<(String, String)>,
     /// Of each contact that it maps to one at its mirror place, which of a
@@ -595,9 +596,6 @@ impl Expander<'_> {
         for (a, b) in &s.judged.images {
             match (&a.place, &b.place) {
                 (Place::Set(set), Place::Set(other)) => {
-                    let (Some(x), Some(y)) = (self.points.get(a), self.points.get(b)) else {
-                        continue;
-                    };
                     let mirror = Mirror {
                         centre: if s.kind.swaps_x() {
                             centre.or_else(|| self.axis(set).map(|axis| 4 * axis))
@@ -605,6 +603,38 @@ impl Expander<'_> {
                             None
                         },
                         level: s.kind == SymmetryKind::MirrorX,
+                    };
+                    // Two sets of gate straps that it pairs, on a row's own
+                    // line or on a track: each gate strap with the image
+                    // set's at its mirror place as the rows place them, two
+                    // heads that it pairs, whatever joins take them or
+                    // their routing does.
+                    if set.gate && other.gate {
+                        let theirs = self.contacts_of(other);
+                        for p in self.contacts_of(set) {
+                            let image = theirs.iter().find(|q| {
+                                images(
+                                    &window(p),
+                                    contacts::layer_of(p),
+                                    &window(q),
+                                    contacts::layer_of(q),
+                                    mirror,
+                                )
+                            });
+                            if let Some(q) = image {
+                                let key = if p.name <= q.name {
+                                    (p.name.clone(), q.name.clone())
+                                } else {
+                                    (q.name.clone(), p.name.clone())
+                                };
+                                if heads_seen.insert(key) {
+                                    heads.push((p.name.clone(), q.name.clone()));
+                                }
+                            }
+                        }
+                    }
+                    let (Some(x), Some(y)) = (self.points.get(a), self.points.get(b)) else {
+                        continue;
                     };
                     let cells = |set: &Set| {
                         matches!(
@@ -639,24 +669,6 @@ impl Expander<'_> {
                                 && !b.keeps
                             {
                                 push(a.turn.clone(), b.turn.clone());
-                            }
-                        }
-                        // Two gate straps at each other's mirror places, of
-                        // two sets of gate straps that it pairs: two heads,
-                        // whatever their joins made.
-                        if let Some(q) = image
-                            && set.gate
-                            && other.gate
-                            && !p.contact.is_empty()
-                            && !q.contact.is_empty()
-                        {
-                            let key = if p.contact <= q.contact {
-                                (p.contact.clone(), q.contact.clone())
-                            } else {
-                                (q.contact.clone(), p.contact.clone())
-                            };
-                            if heads_seen.insert(key) {
-                                heads.push((p.contact.clone(), q.contact.clone()));
                             }
                         }
                         match (&p.node, image) {

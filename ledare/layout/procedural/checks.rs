@@ -71,67 +71,56 @@ fn unheld_distance(recorder: &Recorder, item: &str, of: &str) -> Option<String> 
     })
 }
 
-/// Of a subcell's run, whose path is `path`, each export of a terminal at a
-/// head of its placed rows that the parameters' single cuts name by its path
-/// (`at`, `<path>/<pin>`), refused at the export: the subcell's pin is then
-/// the head, which a correspondence of the layout that places it may pair
-/// with another subcell's pin, whose head nothing holds alike, as each
+/// Of a subcell's run, whose path is `path`, each head of its placed rows
+/// that the parameters' single cuts name by its path (`at`,
+/// `<path>/<pin>`) on a net that the subcell exports, refused at the first
+/// `export` of that net: any pin of the net, a terminal, a segment, a part,
+/// a cell's pin passed through, whatever reaches the head, is one that a
+/// correspondence of the layout that places the subcell may pair with
+/// another subcell's pin, whose head nothing holds alike, as each
 /// subcell's drawing states its own entries alone and the drawing step
-/// compares the heads of its own rows. A head that the subcell doesn't
-/// export is no pin of its, which no correspondence of the layout that
-/// places it pairs.
+/// compares the heads of its own rows. A head on a net that the subcell
+/// exports nothing of is no pin's, which no correspondence of the layout
+/// that places it reaches. Each refusal is at its export's own call, as
+/// recorded there (`Recorder::exports`), its callers with it.
 pub(crate) fn exported_heads(recorder: &Recorder, path: &str) -> Vec<Diagnostic> {
     let Some(placed) = &recorder.placed else {
         return Vec::new();
     };
     let heads = placed.heads();
-    let named: BTreeSet<&str> = (recorder.statements.iter())
-        .filter_map(|statement| match statement {
-            Stated::SingleCuts(cuts) => Some(cuts.at.iter().map(String::as_str)),
-            _ => None,
-        })
-        .flatten()
-        .filter(|entry| heads.contains_key(entry))
-        .collect();
-    if named.is_empty() {
-        return Vec::new();
-    }
-    // The places of the exports that the graph holds, in their order: every
-    // export but those that pass a cell's pin through, which the graph
-    // doesn't hold.
-    let passed: BTreeSet<usize> = recorder.passed_at.values().map(|p| p.call.start).collect();
-    let places: Vec<&Place> = (recorder.exports.iter())
-        .map(|(_, place)| place)
-        .filter(|place| !passed.contains(&place.call.start))
-        .collect();
-    let graph = &recorder.routing.graph;
-    let mut found = Vec::new();
-    for (k, export) in graph.exports.iter().enumerate() {
-        for name in std::iter::once(&export.segment).chain(&export.parts) {
-            let Some(thing) = recorder.routing.thing(name) else {
-                continue;
-            };
-            let Kind::Terminal(terminal) = &thing.kind else {
-                continue;
-            };
-            if !named.contains(terminal.source.as_str()) {
-                continue;
+    let mut named: Vec<(&str, &str)> = Vec::new();
+    for statement in &recorder.statements {
+        let Stated::SingleCuts(cuts) = statement else {
+            continue;
+        };
+        for entry in &cuts.at {
+            if let Some((head, net)) = heads.get_key_value(entry.as_str())
+                && !named.iter().any(|(h, _)| h == head)
+            {
+                named.push((head, net));
             }
-            let words = format!(
-                "`export` makes the head `{head}` the subcell's pin of `{net}`, and the \
-                 parameters' `single_cuts` name the head by its path, `{path}/{head}`: a \
-                 correspondence of the layout that places the subcell may pair that pin with \
-                 another subcell's, whose head nothing holds alike, so a head that a subcell \
-                 exports isn't named by its path; state its net whole, which every drawing holds \
-                 alike, or name the head in no entry",
-                head = terminal.source,
-                net = export.net,
-            );
-            found.push(match places.get(k) {
-                Some(place) => Diagnostic::at(place, words),
-                None => Diagnostic::nowhere(words),
-            });
         }
+    }
+    let mut found = Vec::new();
+    for (head, net) in named {
+        let Some((_, place)) = recorder
+            .exports
+            .iter()
+            .find(|(exported, _)| exported == net)
+        else {
+            continue;
+        };
+        found.push(Diagnostic::at(
+            place,
+            format!(
+                "`export` makes a pin of `{net}`, the net of the head `{head}`, which the \
+                 parameters' `single_cuts` name by its path, `{path}/{head}`: a correspondence \
+                 of the layout that places the subcell may pair a pin of the net with another \
+                 subcell's, whose head nothing holds alike, so a head on a net that its subcell \
+                 exports isn't named by its path; state its net whole, which every drawing \
+                 holds alike, or name the head in no entry"
+            ),
+        ));
     }
     found
 }

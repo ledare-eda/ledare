@@ -427,6 +427,30 @@ class DiagramDrawerTest(unittest.TestCase):
                 self.assertEqual(geometry.top_to_bottom, marked)
                 self.assertEqual(from_library(library).top_to_bottom, marked)
 
+    def test_mirrored_rows_heads_keep_their_cuts_alike_whatever_routes_them(
+        self,
+    ) -> None:
+        """`mirrored`'s rows with the upper gate join stating `head_cuts` and
+        the lower gate wire run from a column of its own on the left, so that
+        the two rows' gate wires leave unlike, and are no images, while the
+        rows' own gate straps, which `mirror_y` pairs, stand at each other's
+        mirror places: the expansion records the two heads as paired from the
+        rows' sets, whatever their joins, and the drawing step refuses them,
+        the whole frame mirrored (fixtures/mirrored_head_routes.stk) or its
+        rows alone (fixtures/mirrored_head_routes_within.stk)."""
+        for name in ("mirrored_head_routes", "mirrored_head_routes_within"):
+            with (
+                self.subTest(name),
+                self.assertRaisesRegex(
+                    LayoutError,
+                    r"the correspondence `mirror_y\(.*\)` pairs the heads "
+                    r"`(upper\.g\.gate\.0` and `lower\.g\.gate\.0|"
+                    r"lower\.g\.gate\.0` and `upper\.g\.gate\.0)`: `upper\.g\.gate\.0` keeps "
+                    r"one cut, as .* names it, and `lower\.g\.gate\.0` two",
+                ),
+            ):
+                _diagram(name, diagrams.mirrored).draw(Stated(), _gf180())
+
     def test_a_parent_is_refused_without_its_childrens_cells(self) -> None:
         pdk = _gf180()
         other = cell_pb2.Library(pdk=pdk.name, top="other")
@@ -1300,13 +1324,21 @@ class ScriptDrawerTest(unittest.TestCase):
             ["upper.bias.gate.0"],
         )
 
-    def test_a_subcells_head_that_it_exports_is_named_by_its_path_nowhere(self) -> None:
-        """A subcell that exports its gate head as its pin, g's, which the
-        layout that places it may pair with another subcell's: the
-        parameters name the head by its path, which the subcell's run
-        refuses at the export, as nothing would hold the other subcell's
-        head alike. A head that it reaches and doesn't export, h's, is named
-        by its path, and draws."""
+    def test_a_subcells_head_on_a_net_that_it_exports_is_named_by_its_path_nowhere(
+        self,
+    ) -> None:
+        """A head of a subcell's on a net that the subcell exports a pin of, in
+        whatever form, a terminal at the head, a column that it reaches or an
+        m1 segment from it, which the layout that places the subcell may pair
+        with another subcell's pin: the parameters name it by its path, which
+        the subcell's run refuses at the export of its net, as nothing would
+        hold the other subcell's head alike."""
+        refusal = (
+            "`export` makes a pin of `{net}`, the net of the head `{head}`, which the "
+            "parameters' `single_cuts` name by its path, `{path}/{head}`: a "
+            "correspondence of the layout that places the subcell may pair a pin of the "
+            "net with another subcell's"
+        )
         exported = _edited_script(
             "cut_exported_m1",
             scripts.cut_untaken,
@@ -1315,35 +1347,82 @@ class ScriptDrawerTest(unittest.TestCase):
                 '    [g] = gate("m", "g")\n    export("g", g)\n    for net in ("h",):\n',
             ),
         )
-        named_g = Stated(
-            single_cuts=[SingleCuts(nets=["g"], at=["half/m.g.gate.0"], why="narrow")]
+        reached = _script_on_both("cut_exported_m1", scripts.cut_untaken)
+        paired = _script_on_both("cut_paired_heads", scripts.two_gates)
+        cases = (
+            # Its terminal at the head exported.
+            (exported, "g", "half", "m.g.gate.0"),
+            # A column from the head's access exported.
+            (reached, "h", "half", "m.h.gate.1"),
+            # An m1 segment from the head exported, the two subcells' gate
+            # pins paired by the block's correspondence.
+            (paired, "g1", "half(M1,d1,g1,s)", "m.g1.gate.0"),
+        )
+        for layout, net, path, head in cases:
+            with self.subTest(head=f"{path}/{head}"):
+                named = Stated(
+                    single_cuts=[
+                        SingleCuts(nets=[net], at=[f"{path}/{head}"], why="narrow")
+                    ]
+                )
+                with self.assertRaises(script_layout.ScriptError) as raised:
+                    layout.drawn(named, _gf180())
+                self.assertIn(
+                    refusal.format(net=net, head=head, path=path), str(raised.exception)
+                )
+
+    def test_a_subcells_refusal_of_a_named_head_is_at_its_nets_own_export(
+        self,
+    ) -> None:
+        """A helper that exports both a nested cell's d2 pin and the subcell's
+        g1 head, one `export` called from two places: the refusal of the head
+        named by its path is at the helper's `export`, called for g1, as that
+        call recorded it, and at no other export."""
+        layout = script_drawer.ScriptLayout(
+            scripts.two_gates,
+            diagram.Diagram(
+                _Files.scripts["cut_head_helper"],
+                _Files.stated,
+                ("gf180mcuD",),
+                scripts.BLOCK,
+                script=True,
+            ),
+            _Files.host,
+            draw_program=_Files.programs.draw,
+            subcell_depth=2,
+        )
+        named = Stated(
+            single_cuts=[
+                SingleCuts(nets=["g1"], at=["outer/m.g1.gate.0"], why="narrow")
+            ]
         )
         with self.assertRaises(script_layout.ScriptError) as raised:
-            exported.drawn(named_g, _gf180())
+            layout.drawn(named, _gf180())
+        said = str(raised.exception)
         self.assertIn(
-            "`export` makes the head `m.g.gate.0` the subcell's pin of `g`, and the "
-            "parameters' `single_cuts` name the head by its path, `half/m.g.gate.0`",
-            str(raised.exception),
+            "`export` makes a pin of `g1`, the net of the head `m.g1.gate.0`", said
         )
-        named_h = Stated(
-            single_cuts=[SingleCuts(nets=["h"], at=["half/m.h.gate.1"], why="narrow")]
-        )
-        reached = _script_on_both("cut_exported_m1", scripts.cut_untaken)
+        self.assertIn('emit("g1", g)', said)
+        self.assertNotIn('export("d1", d)', said)
+
+    def test_a_subcells_head_on_a_net_of_its_own_is_named_by_its_path(self) -> None:
+        """A head of a subcell's on k, a net that it exports nothing of, which
+        no correspondence of the layout that places it reaches: named by its
+        path, it draws with one contact where it draws two unnamed."""
+        layout = _script("cut_internal_head", scripts.internal_gate)
 
         def contacts(drawn: diagram_drawer.DrawnLayout) -> int:
             return sum(
                 1
                 for s in drawn.cell.shapes
-                if s.scope == "half" and s.layer == "contact" and s.net == "h"
+                if s.scope == "pair" and s.layer == "contact" and s.net == "k"
             )
 
-        self.assertEqual(
-            (
-                contacts(reached.drawn(named_h, _gf180())),
-                contacts(reached.drawn(Stated(), _gf180())),
-            ),
-            (1, 2),
+        named = Stated(
+            single_cuts=[SingleCuts(nets=["k"], at=["pair/m.k.gate.1"], why="narrow")]
         )
+        plain = contacts(layout.drawn(Stated(), _gf180()))
+        self.assertEqual(contacts(layout.drawn(named, _gf180())), plain - 1)
 
     def test_a_refusal_of_the_hosts_is_reported_at_its_place(self) -> None:
         with self.assertRaises(script_layout.ScriptError) as raised:

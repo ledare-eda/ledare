@@ -5,6 +5,9 @@
 process, script_test's and draw/'s drawers_test's, which copy no block: a
 transistor below the tap of its source and body at parameters that state
 single cuts or their pins' places, two mirrored rows' facing gate straps,
+a diode-connected transistor on a net that no port takes beside one that
+none of its terminals shares (`internal_gate`),
+two transistors, each its own gate's and drain's (`two_gates`),
 two frames side by side, and a block that places the transistor's block,
 each typed by layout_test.proto's messages but the last."""
 
@@ -57,6 +60,30 @@ facing = schematic_script(
     ):
         nmos(name, "core", d = no_connect(), g = "bias", s = source, b = "vss", w = 2000, l = 500, fingers = 2)
     intents([symmetric("MA", "MB"), symmetric("MC", "MD")])
+    """,
+    parameters=Stated,
+    module=__name__,
+)
+
+
+two_gates = schematic_script(
+    "two_gates",
+    """
+    ports([out("d1"), out("d2"), inp("g1"), inp("g2"), ground("s")])
+    nmos("M1", "core", d = "d1", g = "g1", s = "s", b = "s", w = 1000, l = 500)
+    nmos("M2", "core", d = "d2", g = "g2", s = "s", b = "s", w = 1000, l = 500)
+    """,
+    parameters=Stated,
+    module=__name__,
+)
+
+
+internal_gate = schematic_script(
+    "internal_gate",
+    """
+    ports([out("y"), inp("g"), ground("vss")])
+    nmos("MA", "core", d = "k", g = "k", s = "vss", b = "vss", w = 1000, l = 500)
+    nmos("MB", "core", d = "y", g = "g", s = "vss", b = "vss", w = 1000, l = 500)
     """,
     parameters=Stated,
     module=__name__,

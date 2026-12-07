@@ -1052,13 +1052,15 @@ diagram's front end at the join, where the text pairs them.
 A subcell's head named by its path (`upper/pair.xn.gate.1`) is compared within
 the subcell's own drawing alone: no check holds it alike to a head of another
 subcell, however the layout that places the two pairs them. So a subcell's run
-refuses such a name where the subcell exports the head itself as its pin,
-`export(net, terminal)` of a terminal at the head, which a correspondence of the
-layout that places it could pair with another subcell's pin: state its net
-whole, which every drawing holds alike, or name no head that a subcell exports.
-A head that a subcell reaches and doesn't export is named by its path and draws,
-as its subcell's pins pair no head. A subcell's vias named by their paths are
-held alike to no other subcell's either, as before.
+refuses such a name wherever the subcell exports any pin of the head's net, at
+the first `export` of the net: a terminal at the head, a segment, a part, a
+cell's pin passed through, whatever reaches the head, as a correspondence of the
+layout that places it could pair that pin with another subcell's, and the heads
+behind the two with it. State its net whole, which every drawing holds alike, or
+name no head on a net that its subcell exports. A head on a net that its subcell
+exports nothing of, which no pin of the subcell reaches, is named by its path
+and draws. A subcell's vias named by their paths are held alike to no other
+subcell's either, as before.
 
 Refused besides: by a script's host, after the run, once the rows are placed,
 any via whose name is a head's pin, whatever its `cuts` and wherever the script
