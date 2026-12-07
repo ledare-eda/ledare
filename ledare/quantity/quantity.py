@@ -153,11 +153,14 @@ def check(message: Message, source: str) -> None:
 def check_result(message: Message, source: str) -> None:
     """Raises QuantityError, naming `source` and the fields, unless each
     quantity that `message`, a measurement type's result, holds, in its
-    nested messages, repeated fields, maps and the extensions that it sets
-    too, has both its value and its unit, and that unit is the exact unit
-    string that its field's `(ledare.dimension)` states, or any valid unit
-    where that is "any". A Quantity field that states no dimension, or a
-    level as one, is an error of its message's type."""
+    nested messages, repeated fields and maps, has both its value and its
+    unit, and that unit is the exact unit string that its field's
+    `(ledare.dimension)` states, or any valid unit where that is "any". A
+    Quantity field that states no dimension, or a level as one, is an error
+    of its message's type. A result has no extensions, which its type's
+    program refuses before calling this (program.py's
+    `_check_result_schema`); the walk that this shares with `check` would
+    hold the extensions that a message sets alike."""
     _raise(source, _problems(message, "", whole=False, exact=True))
 
 

@@ -169,20 +169,23 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
   level for such a field, since a dimension may not be a level; a spec that
   holds a figure as a level states its limit in the level, into which the
   expectation converts the value; a field of `"any"` takes any valid unit,
-  levels included, and cannot be typed by a spec). The type's program (at
-  `--describe`, on `extract` for the author's diagnostic right at extraction,
-  and on `show`), description loading (`spec_format`), and the spec runner's
-  extraction boundary (used by spec evaluation, verification `show`-request
-  generation, and spec views, so custom protocol executables and replayed
-  `--extracted` files are held to the same contract) refuse a result whose
-  schema declares an extension range, a result of another message type than the
-  type declares, or any quantity in another unit string — even one of the same
-  dimension — naming the type, the field's path or message, both units and what
-  to change. It leaves unset a figure that it can't find, as a unity-gain
-  frequency where the gain never falls to 1, and raises for results that it
-  can't read at all. It reads no condition: what it needs beside its results is
-  a parameter, or a role's value in the fixture. A `Result` reads the vectors of
-  the solver's plot that its result names, of the plot's file or of memory alike
+  levels included, and cannot be typed by a spec). The result's schema is
+  checked before anything simulates: the type's program at `--describe` and
+  Ledare's loading of the type's description refuse a result one of whose
+  messages declares an extension range, naming the type and the message and
+  saying to state the figure as a field. Each result is checked when it exists:
+  by the type's program on `extract` and again on `show`, and by the spec runner
+  wherever it reads an extracted result (a spec's evaluation, a replayed
+  `--extracted` file, the verification view and the requests for its figures),
+  so that a type whose program isn't built on Ledare's is held alike. Each
+  refuses a result of another message type than the type declares, naming both,
+  and a quantity in another unit string than its field states, even one of the
+  same dimension, naming the type, the field's path, both units and what to
+  change. It leaves unset a figure that it can't find, as a unity-gain frequency
+  where the gain never falls to 1, and raises for results that it can't read at
+  all. It reads no condition: what it needs beside its results is a parameter,
+  or a role's value in the fixture. A `Result` reads the vectors of the solver's
+  plot that its result names, of the plot's file or of memory alike
   ([The program](#the-program)), and reads a vector only when the type first
   asks for it. Its length, its `repr` and its ground's zeros are the points that
   the result states, which open no file. Two `Result`s are equal where their
@@ -742,12 +745,14 @@ A type and its tests written against an earlier Ledare need these changes:
   figure of a result field that states a dimension must be returned in the exact
   unit string stated by its field's `(ledare.dimension)` (a field of `"any"` is
   unchanged and accepts any valid unit, levels included). A downstream type
-  (whether built on `program.py` or a custom protocol executable) that declares
-  an extension range on its result or returns another unit than its field states
-  now fails with a message naming the type, the message or field's path, both
-  units and what to change (return it in the field's unit, or state the returned
-  unit on the field; for a level, return it in the field's linear unit and let
-  the spec state its limit in the level).
+  (whether built on `program.py` or a custom protocol executable) that returns
+  another unit than its field states now fails when it returns, with a message
+  naming the type, the field's path, both units and what to change (return it in
+  the field's unit, or state the returned unit on the field; for a level, return
+  it in the field's linear unit and let the spec state its limit in the level).
+  One whose result declares an extension range fails before anything simulates,
+  with a message naming the type and the message and saying to state the figure
+  as a field of the result's message.
 - **Vectors are named by Ledare's labels**, in simulated and synthetic plots
   alike, never by ngspice's names: a DC sweep is `sweep`, not `v(v-sweep)`; a
   source's current is `i(VDD)`, not `i(vvdd)`; a probe's voltage is
