@@ -46,6 +46,7 @@ from ledare.layout.routing.graph import (
     Distance,
     Export,
     Graph,
+    HeadPairs,
     Junction,
     NativeAccess,
     Node,
@@ -336,6 +337,10 @@ def message_of(graph: Graph) -> graph_pb2.Graph:
             )
             for d in graph.distances
         ],
+        head_pairs=[
+            graph_pb2.HeadPairs(name=h.name, heads=[_pair(p) for p in h.heads])
+            for h in graph.head_pairs
+        ],
     )
 
 
@@ -473,6 +478,10 @@ def graph_of_message(message: graph_pb2.Graph) -> Graph:
         same_metals,
         withins,
         distances,
+        tuple(
+            HeadPairs(h.name, tuple((p.first, p.second) for p in h.heads))
+            for h in message.head_pairs
+        ),
     )
 
 

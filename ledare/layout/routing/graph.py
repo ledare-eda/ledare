@@ -139,6 +139,17 @@ class Correspondence:
 
 
 @dataclass(frozen=True)
+class HeadPairs:
+    """The rows' gate heads that a pairing pairs as mirror images, which
+    the drawing holds to one cut choice (graph.proto, `HeadPairs`): the
+    pairing's name, its correspondence's or its diagram statement's, and
+    each pair of heads by their pins. The lowering reads none of it."""
+
+    name: str
+    heads: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
 class NativeAccess:
     """A straight escape whose landing stays in the native contact's clear lane."""
 
@@ -303,3 +314,4 @@ class Graph:
     same_metals: tuple[SameMetal, ...] = ()
     withins: tuple[Within, ...] = ()
     distances: tuple[Distance, ...] = ()
+    head_pairs: tuple[HeadPairs, ...] = ()

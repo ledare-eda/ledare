@@ -1141,15 +1141,18 @@ not a head's, whether a diagram's subcell writes `head_cuts` or a script's
 parameters name a subcell's head by its path. So a subcell that states
 `single_cuts(["g1"])` while its partner doesn't state its paired net draws
 unequal cuts, as it did before this change; `head_cuts` and path-named heads add
-no new kind of gap, only new ways into the same one. Two cases stay apart. One
-net that reaches several drawings, the block's own and each subcell's, is
-covered in each by a statement of it whole, as the plan states nets whole in
-every drawing (plan.rs, `own_statements`), so they agree. Two distinct nets that
-the placing layout pairs, `g1` of one subcell and `g2` of another, are covered
-only by what is stated of each, and nothing compares the two. Closing it is a
-check across subcells, from a record of each subcell's cut choices at each of
-its pins that the placing layout reads where its pairings reach them, for every
-kind of statement; that is a separate follow-up.
+no new kind of gap, only new ways into the same one. Two cases stay apart. In a
+procedural layout, one net that reaches several drawings of its script, the
+block's own and each subcell's, is covered in each by its parameters' statement
+of it whole, as the plan states nets whole in every drawing (plan.rs,
+`own_statements`), so they agree; a stick diagram's subcell is drawn from its
+own `layout(...)` (stick/frontend/print.rs), whose statements cover that drawing
+alone, so one net in two of its subcells agrees only where each states it. Two
+distinct nets that the placing layout pairs, `g1` of one subcell and `g2` of
+another, are covered only by what is stated of each, and nothing compares the
+two. Closing it is a check across subcells, from a record of each subcell's cut
+choices at each of its pins that the placing layout reads where its pairings
+reach them, for every kind of statement; that is a separate follow-up.
 
 In this change a script's run refuses the one case that the parameters make in a
 single statement: a subcell's head named by its path, `<path>/<pin>`, on a net

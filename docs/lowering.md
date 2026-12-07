@@ -1055,18 +1055,21 @@ These checks compare the cut choices within one drawing. Distinct subcells that
 the layout placing them pairs are compared for no cut choice: not a net stated
 whole (`single_cuts`), not a via's `cuts`, and not a head's, whether a diagram's
 subcell states `head_cuts` or a script's parameters name a subcell's head by its
-path (`upper/pair.xn.gate.1`). A statement of one net whole covers that net in
-every drawing that draws it, the block's own and each subcell's; a net of
-another subcell that the placing layout pairs with it, under another name, must
-be stated alike, as nothing compares the two. A check across subcells, from a
-record of each subcell's cut choices at each of its pins, is a follow-up for
-every kind of statement. A script's run refuses the one case that the parameters
-make in one statement: a subcell's head named by its path on a net that the
-subcell exports any pin of, at the first `export` of the net, a terminal at the
-head, a segment, a part, a cell's pin passed through, whatever reaches it, as
-the placing layout could pair that pin with another subcell's. A head on a net
-that its subcell exports nothing of, which no pin of the subcell reaches, is
-named by its path and draws.
+path (`upper/pair.xn.gate.1`). A procedural layout's parameters' statement of
+one net whole covers that net in every drawing of its script that draws it, the
+block's own and each subcell's. A stick diagram's subcell is drawn from its own
+`layout(...)`, so its statements cover its own drawing alone: a diagram that
+states `single_cuts(["bias"])` in one subcell leaves another subcell's `bias`
+unstated. Either way, a net that the placing layout pairs with it in another
+subcell must be stated alike, as nothing compares the two. A check across
+subcells, from a record of each subcell's cut choices at each of its pins, is a
+follow-up for every kind of statement. A script's run refuses the one case that
+the parameters make in one statement: a subcell's head named by its path on a
+net that the subcell exports any pin of, at the first `export` of the net, a
+terminal at the head, a segment, a part, a cell's pin passed through, whatever
+reaches it, as the placing layout could pair that pin with another subcell's. A
+head on a net that its subcell exports nothing of, which no pin of the subcell
+reaches, is named by its path and draws.
 
 Refused besides: by a script's host, after the run, once the rows are placed,
 any via whose name is a head's pin, whatever its `cuts` and wherever the script

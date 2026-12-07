@@ -37,6 +37,7 @@ from ledare.layout.routing.graph import (
     Distance,
     Export,
     Graph,
+    HeadPairs,
     Junction,
     NativeAccess,
     Pin,
@@ -120,6 +121,10 @@ def _every_kind() -> Graph:
             Distance("near", "v", "s2", 340),
             Distance("steps", "landing", "turn", 0, "most_gap(a, b, 0)"),
             Distance("level", "turn", "s1", 120, across_y=True),
+        ),
+        head_pairs=(
+            HeadPairs("mirror", (("pair.a.gate.0", "pair.b.gate.1"),)),
+            HeadPairs("fill_only", ()),
         ),
     )
 
