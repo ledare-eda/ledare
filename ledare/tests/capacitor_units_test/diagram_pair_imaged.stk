@@ -1,0 +1,51 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    A symmetric pair of MIM capacitors, C1 over a substrate tie over C2, each a row of one capacitor
+    unit, their legs leaving away from the tie, C1's up and C2's down, which a `mirror_y` makes each
+    other's images, as imaged_units.stk.star's `pair_imaged_single` pairs them by `images`: each
+    row's feet are taken by a wire of a track in its channel, beyond the row from the tie, out to
+    the right edge as its net's pin, bn's above and bp's below; the top plates' pads are strapped
+    left to a column of top between the rows, its pin, and the tie's rail runs on to the right edge
+    as vss's.
+"""
+
+above_plate = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                top_col := column("top", pin = True),
+                left_end(upper, tie, lower),
+                right_end(upper, tie, lower),
+            ],
+            rows = [
+                t_bn := track(
+                    wire("bn", contacts(upper, "bn"), to = "right", layer = above_plate, pin = True),
+                ),
+                upper := capacitor_units("C1", legs = "up"),
+                tie := rail("vss", to = "right", pin = True),
+                lower := capacitor_units("C2", legs = "down"),
+                t_bp := track(
+                    wire("bp", contacts(lower, "bp"), to = "right", layer = above_plate, pin = True),
+                ),
+            ],
+            straps = [
+                strap("top", top_col, contacts(upper, "top"), layer = above_plate),
+                strap("top", top_col, contacts(lower, "top"), layer = above_plate),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic()),
+            ],
+        ),
+    ],
+    statements = [
+        exclude_fill(
+            upper,
+            lower,
+            why = "the paired rows' units' fill exclusions, merged over both rows (DE.4)",
+        ),
+    ],
+)

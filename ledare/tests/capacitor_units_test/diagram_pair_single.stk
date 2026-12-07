@@ -1,0 +1,54 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    A symmetric pair of MIM capacitors, C1 | C2, drawn as one row of capacitor units over a
+    substrate tie, as pair_units.stk.star draws `pair_single`, from a diagram: its legs leave down
+    into a channel, whose one track takes bn's feet left to bn's column and bp's right to bp's,
+    each foot by a stub to a via beyond the row's bound, which the expansion holds there; the top
+    plates' pads are strapped across the row to a column of top on each side, and the tie's rail is
+    taken on to a column of vss on each side, every column a pin from edge to edge. A `mirror_x`
+    pairs the two sides. procedural_comparisons_test holds it to the script.
+"""
+
+above_plate = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                vss_left := column("vss", to = ["bottom", "top"], pin = True),
+                top_left := column("top", to = ["bottom", "top"], pin = True),
+                bn_col := column("bn", to = ["bottom", "top"], pin = True),
+                left_end(upper, tie),
+                right_end(upper, tie),
+                bp_col := column("bp", to = ["bottom", "top"], pin = True),
+                top_right := column("top", to = ["bottom", "top"], pin = True),
+                vss_right := column("vss", to = ["bottom", "top"], pin = True),
+            ],
+            rows = [
+                upper := capacitor_units("C1 | C2", legs = "down"),
+                feet := track(
+                    wire("bn", bn_col, contacts(upper, "bn"), layer = above_plate),
+                    wire("bp", contacts(upper, "bp"), bp_col, layer = above_plate),
+                ),
+                tie := rail("vss", vss_left, vss_right),
+            ],
+            straps = [
+                strap("top", top_left, contacts(upper, "top"), top_right, layer = above_plate),
+            ],
+            symmetry = [
+                mirror_x(
+                    nets = schematic(),
+                    columns = {vss_left: vss_right, top_left: top_right, bn_col: bp_col},
+                ),
+            ],
+        ),
+    ],
+    statements = [
+        exclude_fill(
+            upper,
+            why = "the mirrored row's units' fill exclusions, merged across the row (DE.4)",
+        ),
+    ],
+)

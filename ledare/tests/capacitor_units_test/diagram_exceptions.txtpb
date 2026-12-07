@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "diagram_pair_single"
+target: "diagram_pair_imaged"
+
+unchecked {
+  check: "electromigration"
+  why: "a fixture of capacitor unit pairs drawn from stick diagrams, which "
+       "simulates nothing: it has no spec, and so no DC state and no activity"
+}
