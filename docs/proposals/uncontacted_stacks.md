@@ -15,9 +15,14 @@ figures, a row drawing the regions that its plan names without a contact, its
 heads placed as one problem over the row, the cell's record of them and the
 contact coverage's skip, the regions named by Ledare's tests alone, so that no
 block's layout changed (decisions/rows.md, "A row draws the shared regions that
-its plan names without a contact, ..."). Steps 3 and 4 are not built. The
-figures before step 1 are of main `3b05805b4`, the commit that merged #228
-([What was measured](#what-was-measured)).
+its plan names without a contact, ..."). Step 3 is built: the GDS writer labels
+a net without metal on its diffusion, by which the extraction's renaming by
+location, unchanged, names the node, in a placed block too, so that step 2's
+cases, and two identical stacks side by side, extract with a clean names check
+and a probe of the node resolves, and no block's GDS changed
+(decisions/signoff.md, "A net without metal is labelled on its diffusion, ...").
+Step 4 is not built. The figures before step 1 are of main `3b05805b4`, the
+commit that merged #228 ([What was measured](#what-was-measured)).
 
 Two transistors in series share the region of diffusion between their gates.
 Where nothing else is on that node, a NAND's inner node or the node between a
@@ -139,14 +144,16 @@ proposal changes layouts only after that is built.
   rows' gate straps, that face each other on one wire share one via, ...");
   shared_via_any_offset.md's steps 2 (#254) and 3 replace that refusal by a
   reaching via for the pairs that its rule takes.
-- **Every internal net is labelled on metal.** The GDS writer labels each
-  internal net once, on one of its shapes on the lowest metal that it is on; a
-  port's net has its pins' labels (signoff.md, "Layouts label every net with its
-  schematic name"). The extraction renames the nets of a pins-only extraction by
-  location from a copy with every net labelled
-  (`ledare/toolbox/extraction/named.rs`), and the names check fails a net that
-  it can't name (signoff.md, "Extraction checks the labels against the
-  schematic"). A node without metal has no shape to label.
+- **Internal nets were labelled on metal only.** Before step 3, the GDS writer
+  labelled a net without a pin only where it had metal, once, on one of its
+  shapes on the lowest metal that it is on, and left a net without metal
+  unlabelled, as step 2's regions were; a port's net has its pins' labels
+  (signoff.md, "Layouts name their nets with their schematic names, ..."). The
+  extraction renames the nets of a pins-only extraction by location from a copy
+  with every net labelled (`ledare/toolbox/extraction/named.rs`), and the names
+  check fails a net that it can't name (signoff.md, "Extraction checks the
+  labels against the schematic"). A node without metal had no metal shape to
+  label, until step 3 labelled it on its diffusion.
 - **The extraction takes diffusion's resistance out.** It reads a copy of the
   PDK's Magic tech file that gives diffusion a negligible sheet resistance, the
   diffusion's resistance being the models', by the squares that Ledare estimates
@@ -422,13 +429,16 @@ shows and one of the joined circuit doesn't.
 
 ### The node's name after extraction
 
-A node without metal gets no label from the GDS writer, Magic names it after a
-corner of it (`a_n26_160#`), and the names check fails. The GDS writer labels
-such a net on its diffusion, on the diffusion's drawing layer, gf180mcuD's COMP
-22/0 and sky130A's diff 65/20. Step 1 found that Magic names the node by it
-under both of each PDK's setups, LVS's and the extraction's, with DRC and LVS
-unchanged, and that the names check passes, on the narrowest pairs, whose
-extraction the grammar took
+Before step 3, a node without metal got no label from the GDS writer, which
+labelled a net only on metal: Magic named it after a corner of it
+(`a_n26_160#`), and the names check failed. Step 3's GDS writer labels such a
+net on its diffusion, on the diffusion's drawing layer, gf180mcuD's COMP 22/0
+and sky130A's diff 65/20, at a grid point strictly inside a grid-shrunk
+rectangle of it and off the cell's poly (decisions/signoff.md, "A net without
+metal is labelled on its diffusion, ..."). Step 1 found that Magic names the
+node by it under both of each PDK's setups, LVS's and the extraction's, with DRC
+and LVS unchanged, and that the names check passes, on the narrowest pairs,
+whose extraction the grammar took
 ([LVS, parasitics and estimates](#lvs-parasitics-and-estimates)). The label
 datatypes don't serve: gf180mcuD's COMP_Label 22/10 isn't read by Magic's cifin,
 and with sky130A's 65/6 Magic made an unused node of the NMOS pair's net on
@@ -437,20 +447,25 @@ named the PMOS pair's node. Whatever names the node must also, as step 3's tests
 hold:
 
 - name it by where it is, not by what it connects: two identical stacks side by
-  side have the same named outer nets and gates, and the middle transistor of a
-  chain of three has no named source or drain, so connectivity alone can't tell
-  their inner nodes apart; the renaming by location from the labelled copy does;
+  side have the same named outer nets and gates, so connectivity alone can't
+  tell their inner nodes apart; the renaming by location from the labelled copy
+  does. The middle transistor of a chain of three has no port on its source or
+  drain, so only labels name them, though its neighbours' gates tell its two
+  inner nodes apart;
 - rename the extracted netlist that simulation reads, not only satisfy the
   check, so that a bench's probe of the node resolves after layout;
-- still refuse a node that the layout breaks, a region cut in two: the renaming
-  (`named_nets`) refuses two extracted nodes that take one name;
+- still refuse a node that the layout breaks, a region cut in two: one piece
+  takes the label and the other keeps Magic's name of a corner, on which the
+  names check finds a transistor, a net that the schematic hasn't (step 3 found
+  that the renaming, `named_nets`, doesn't refuse it, as no two nets then take
+  one name);
 - name it inside a placed block as well as in the block that draws it, as a
   parent's extraction flattens its children.
 
-Until the node has its name, the names check finds the two transistors'
-terminals on a net that the schematic doesn't have, the extraction records a
-naming error, and the block's post-layout verification refuses its extraction
-before any bench runs (`ledare/layout/extracted.py`).
+Before the node had its name, the names check found the two transistors'
+terminals on a net that the schematic doesn't have, the extraction recorded a
+naming error, and the block's post-layout verification refused its extraction
+before any bench ran (`ledare/layout/extracted.py`).
 
 ### LVS, parasitics and estimates
 
@@ -577,11 +592,12 @@ no longer applied, which step 4 lists with each block's change.
    chain of three, a mirrored pair and a matched pair, each at the least length
    and a longer one; and the heads' rule's cases one by one. Step 1's prototype
    (`step1/uncontacted-prototype`, not pushed) is a reading, not a base.
-3. **The node's name, in fixtures.** The GDS writer's label on the diffusion's
-   drawing layer; the names check's and the renaming's tests, a probe of the
-   node after layout, a region cut in two refused, and the same node inside a
-   placed block. Its fixtures at wider fingers extract since #259
+3. **The node's name, in fixtures** (built). The GDS writer's label on the
+   diffusion's drawing layer; the names check's and the renaming's tests, a
+   probe of the node after layout, a region cut in two refused, and the same
+   node inside a placed block. Its fixtures at wider fingers extract since #259
    ([above](#lvs-parasitics-and-estimates)).
+   `//ledare/layout/stick/cases:uncontacted_names_test_<pdk>` holds them.
 4. **The rule, the mark and the refusals,** after shared_via_any_offset.md's
    step 3 has merged. The rows decide by the rule above; `.` is read in a row's
    string; a join on such a node is refused where it is resolved, in a diagram
@@ -707,10 +723,9 @@ On 2026-12-06:
   two stacks where the schematic has one node. netgen has no reduction for it,
   and the simulation before layout would be of another circuit than the one
   drawn.
-- **Naming the node by its two terminals.** Two identical stacks side by side,
-  or the middle of a chain of three, have no connectivity that tells their inner
-  nodes apart; and step 1 found a label on the diffusion's drawing layer read on
-  both PDKs.
+- **Naming the node by its two terminals.** Two identical stacks side by side
+  have no connectivity that tells their inner nodes apart; and step 1 found a
+  label on the diffusion's drawing layer read on both PDKs.
 - **A label on the diffusion's label datatype.** gf180mcuD's isn't read by
   Magic's cifin, and sky130A's left the NMOS pair's node unnamed in step 1.
 - **Poly's least space on gf180mcuD.** 20 nm more of length a node, against a

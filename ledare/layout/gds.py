@@ -5,12 +5,20 @@
 
 Only the framework writes files; layout generators make `Cell`s.
 
-Besides the shapes and pins, every net of a cell without a pin is labelled
-with its name on one of its shapes on a metal, on the metal's drawing layer
-(which Magic reads as the net's name, not a pin) and with GDS property
+Besides the shapes and pins, each pin's net is named by its pin's label,
+and a net without a pin is labelled once with its name only where it has
+metal or diffusion: a net on metal at the centre, snapped down to the grid,
+of the lowest-left of its shapes on its lowest metal, on the metal's drawing
+layer (which Magic reads as the net's name, not a pin); a net without metal
+but on diffusion, a region that the rows draw without a contact, on the
+diffusion's drawing layer, at a grid point strictly inside a grid-shrunk
+rectangle of its diffusion and off the cell's poly, a ValueError where it
+has none (cell_gds.rs's `on_diffusion`; decisions/signoff.md, "A net
+without metal is labelled on its diffusion, ..."); each with GDS property
 `names.NET_LABEL_PROPERTY`, so that extracted netlists have the schematic's
-net names. (The pins' labels name their nets.) References carry their instance's name as property
-`names.INSTANCE_NAME_PROPERTY`, which Magic reads as the instance's name.
+net names. A net on neither, as one of poly or a well alone, has no label. References carry
+their instance's name as property `names.INSTANCE_NAME_PROPERTY`, which
+Magic reads as the instance's name.
 
 The file is written in Rust, by the crate `cell_gds`, of the cells'
 `Library` message, through ledare.layout._core, as gdstk wrote it, but the
@@ -56,7 +64,8 @@ def _gds(cells: cell_pb2.Library, tech: Tech, cut: bool) -> bytes:
 
 def library(top: Cell, tech: Tech) -> gdstk.Library:
     """`top` and the cells it places, as a gdstk library: a ValueError where
-    one is a subcell's (`Cell.subcell`). Its polygons are whole: the unions
+    one is a subcell's (`Cell.subcell`), or where a net without metal has no
+    place for its label on its diffusion. Its polygons are whole: the unions
     of relaxed strips, which `write` cuts into pieces at `cell_gds`'s limit,
     and the cells drawn elsewhere's, which `write` refuses past it."""
     with tempfile.TemporaryDirectory() as directory:
@@ -73,6 +82,7 @@ def write(top: Cell, tech: Tech, path: Path | str) -> None:
 def write_library(cells: cell_pb2.Library, tech: Tech, path: Path | str) -> None:
     """Writes the cells of `cells`, a cell's `library`, to a GDS file, as
     `write` writes the cell, its unions cut at `cell_gds`'s limit: a
-    ValueError where one is a subcell's, or a cell drawn elsewhere with a
-    polygon of more vertices than the limit."""
+    ValueError where one is a subcell's, a cell drawn elsewhere with a
+    polygon of more vertices than the limit, or a net without metal has no
+    place for its label on its diffusion."""
     Path(path).write_bytes(_gds(cells, tech, cut=True))

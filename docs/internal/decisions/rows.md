@@ -1965,7 +1965,9 @@ and the nets that keep single cuts (`least_rows`, `single_cuts`;
 signoff/cells/sources.rs), by which the rows drew it; a record without them,
 every cell before them, draws every region contacted, as it was drawn. Python's
 values of the plan and the record carry them too (native.py's `MosRow`,
-cell.py's `TransistorRowRecord`).
+cell.py's `TransistorRowRecord`). The region's net, which has no metal, is
+labelled on its diffusion in the GDS, by which the extraction names its node
+(signoff.md, "A net without metal is labelled on its diffusion, ...").
 
 The tests: devices/heads_tests.rs holds the problem case by case, on each PDK's
 descriptor (the pair, its tie-break, the chain's middle, the review's four gates

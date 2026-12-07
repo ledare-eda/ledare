@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                vdd_pin := column("vdd", to = "top", pin = True),
+                left_end(pmos, taps),
+                a_pin := column("a", to = "top", pin = True),
+                b_pin := column("b", to = "top", pin = True),
+                right_end(pmos, taps),
+                y_pin := column("y", to = "top", pin = True),
+            ],
+            rows = [
+                pmos := row(
+                    "MPA MPB",
+                    above = [
+                        t_ab := track(
+                            wire("a", a_pin, gate(pmos, "a")),
+                            wire("b", gate(pmos, "b"), b_pin),
+                        ),
+                    ],
+                    sd = "down",
+                ),
+                t_y := track(wire("y", contacts(pmos, "y"), y_pin)),
+                taps := rail("vdd", contacts(pmos, "vdd"), vdd_pin),
+            ],
+        ),
+    ],
+)

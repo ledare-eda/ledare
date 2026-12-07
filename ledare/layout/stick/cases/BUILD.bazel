@@ -455,8 +455,8 @@ py_test(
 # source's distance to its taps drawing each row again from the cell's
 # record, its findings and their least held, and the contact coverage
 # leaving the recorded regions out, however the cell tiles them, both
-# failing without the record. No extraction: a node without metal has no
-# label, which the names check fails, until step 3 names it. Medium: the
+# failing without the record. No extraction: uncontacted_names_test, below,
+# extracts each case, its node labelled on its diffusion. Medium: the
 # eight cases' draws, DRCs, LVSs and sign-off runs, each case's sign-off
 # run again of it drawn contacted, took 10.3 s on gf180mcuD and 8.5 s on
 # sky130A alone (2026-12-07), as untaken_check_test's, which is medium for
@@ -502,6 +502,66 @@ py_test(
             "//pdks/gf180mcuD:gf180mcuD_signoff",
             "//pdks/sky130A:sky130A_model_bins",
             "//pdks/sky130A:sky130A_signoff",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
+
+# The names of the regions drawn without a contact after extraction on each
+# PDK (step 3 of proposals/uncontacted_stacks.md): each of
+# uncontacted_check_test's cases, and the series pair 2 um wide, labelled on
+# its diffusion and extracted with a clean names check; the series pair of
+# PMOS, at the least contactable width and 2 um; two identical stacks
+# side by side, told apart by where they are; the chain's middle transistor;
+# a bench's probe of the series pair's node in the block of its extraction;
+# the series pair's region retiled three ways, its corner a square of one
+# grid step, that square off the grid, and a strip across a gate's channel
+# first, labelled off the poly inside a grid-shrunk rectangle; a region cut
+# in two, refused; and the series pair placed in a parent, its node named
+# there. Medium: its draws, nineteen extractions and nine LVS runs took
+# 14.3 s on gf180mcuD and 12.5 s on sky130A alone (2026-12-07), as
+# uncontacted_check_test's, which is medium for its runs beside the layout
+# tests; the two PDKs' tests share a size.
+[
+    py_test(
+        name = "uncontacted_names_test_" + pdk,
+        size = "medium",
+        srcs = ["uncontacted_names_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //third_party/magic)",
+            "$(rlocationpath //tools/netgen)",
+        ] + _STICK_ARGS,
+        data = [
+            "//third_party/magic",
+            "//tools/netgen",
+        ] + _STICK_DATA,
+        main = "uncontacted_names_test.py",
+        python_version = PYTHON_VERSION,
+        deps = [
+            ":cases_py_pb2",
+            ":fixture_goldens",
+            "//ledare/circuit:circuit_py_pb2",
+            "//ledare/circuit:extraction_py_pb2",
+            "//ledare/layout:cell_py_pb2",
+            "//ledare/layout:cells",
+            "//ledare/layout:dummies",
+            "//ledare/layout:extraction_check",
+            "//ledare/layout:gds",
+            "//ledare/layout:names",
+            "//ledare/layout:reference_netlist",
+            "//ledare/layout:verified",
+            "//ledare/pdk:testing",
+            "//ledare/schematic",
+            "//ledare/signoff/lvs:lvs_report_py_pb2",
+            "//ledare/spec/measurements/framework:decode",
+            PDK_TARGETS[pdk].physical_verification,
+            "//ledare/toolbox/lvs:lvs_check",
+            "@pypi//gdstk",
             "@rules_python//python/runfiles",
         ],
     )

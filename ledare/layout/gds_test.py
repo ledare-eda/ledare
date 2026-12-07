@@ -227,12 +227,11 @@ def _gdstk_library(top: Cell, tech: Tech) -> gdstk.Library:
                     texttype=layer.label.datatype,
                 )
             )
-        for net, shape in sorted(_gdstk_labelled(cell, tech).items()):
+        for net, (shape, x, y) in sorted(_gdstk_labelled(cell, tech).items()):
             gds = tech.layer(shape.layer).gds
-            r = shape.rect
             label = gdstk.Label(
                 net,
-                (_gdstk_um(tech.snap_down(r.cx)), _gdstk_um(tech.snap_down(r.cy))),
+                (_gdstk_um(x), _gdstk_um(y)),
                 layer=gds.layer,
                 texttype=gds.datatype,
             )
@@ -256,26 +255,64 @@ def _gdstk_library(top: Cell, tech: Tech) -> gdstk.Library:
     return result
 
 
-def _gdstk_labelled(cell: Cell, tech: Tech) -> dict[str, Shape]:
-    """The shape of each of `cell`'s nets that its label goes on: one on the
-    lowest metal the net has a shape on, the lowest-left of them. Nets with
-    pins have none: their pins' labels name them, and Magic joins pieces
-    with the same label, so a second label would hide a break between them
-    from LVS."""
+def _gdstk_labelled(cell: Cell, tech: Tech) -> dict[str, tuple[Shape, int, int]]:
+    """The shape of each of `cell`'s nets that its label goes on, and where:
+    of a net with metal, the lowest-left of its shapes on the lowest metal
+    it has one on, at its centre snapped down; of a net without metal, the
+    first of its diffusion's shapes, lowest-left first, that has a grid
+    point strictly inside it shrunk to the grid, at that rectangle's centre
+    snapped down, and neither inside nor on the cell's poly, a ValueError
+    where none has; as the crate labels them since step 3 of
+    proposals/uncontacted_stacks.md. Nets with pins have none: their pins'
+    labels name them, and Magic joins pieces with the same label, so a
+    second label would hide a break between them from LVS."""
     pins = {pin.net for pin in cell.pins}
     chosen: dict[str, Shape] = {}
+    diffusion: dict[str, list[Shape]] = {}
+    poly = [shape.rect for shape in cell.shapes if shape.layer == "poly"]
 
     def key(shape: Shape) -> tuple[int, int, int, int, int]:
         r = shape.rect
         return (tech.metals.index(shape.layer), r.y0, r.x0, r.y1, r.x1)
 
     for shape in cell.shapes:
-        if not shape.net or shape.net in pins or shape.layer not in tech.metals:
+        if not shape.net or shape.net in pins:
+            continue
+        if shape.layer == "diff":
+            diffusion.setdefault(shape.net, []).append(shape)
+        if shape.layer not in tech.metals:
             continue
         known = chosen.get(shape.net)
         if known is None or key(shape) < key(known):
             chosen[shape.net] = shape
-    return chosen
+    found = {
+        net: (shape, tech.snap_down(shape.rect.cx), tech.snap_down(shape.rect.cy))
+        for net, shape in chosen.items()
+    }
+
+    def place(shape: Shape) -> tuple[int, int] | None:
+        r = shape.rect
+        x0, y0 = tech.snap_up(r.x0), tech.snap_up(r.y0)
+        x1, y1 = tech.snap_down(r.x1), tech.snap_down(r.y1)
+        x, y = tech.snap_down((x0 + x1) // 2), tech.snap_down((y0 + y1) // 2)
+        if not (x0 < x < x1 and y0 < y < y1):
+            return None
+        if any(p.x0 <= x <= p.x1 and p.y0 <= y <= p.y1 for p in poly):
+            return None
+        return x, y
+
+    for net, shapes in diffusion.items():
+        if net in chosen:
+            continue
+        ordered = sorted(
+            shapes, key=lambda s: (s.rect.y0, s.rect.x0, s.rect.y1, s.rect.x1)
+        )
+        places = [(shape, at) for shape in ordered if (at := place(shape)) is not None]
+        if not places:
+            raise ValueError(f"{cell.name}: net {net} has no room for its label")
+        shape, (x, y) = places[0]
+        found[net] = (shape, x, y)
+    return found
 
 
 def _gdstk_bytes(top: Cell, tech: Tech) -> bytes:
@@ -396,6 +433,115 @@ class WriteTest(unittest.TestCase):
                 "top": [("y", 69, 20, 500, 1100)],
             },
         )
+
+    def test_a_net_without_metal_is_labelled_on_its_diffusion(self) -> None:
+        """A region of diffusion drawn without a contact, x, has no metal:
+        its label is on its diffusion, on the PDK's drawing layer of it
+        (gf180mcuD's COMP 22/0, sky130A's diff 65/20), at the lowest-left
+        shape's centre snapped down, inside the region, marked as a net's;
+        y, on diffusion and metal, is labelled on its metal as before; the
+        oracle's labels are the same."""
+        for pdk, by_hand in (("gf180mcuD", (22, 0)), ("sky130A", (65, 20))):
+            with self.subTest(pdk=pdk):
+                tech = Tech(pdk_testing.load(pdk))
+                diff = tech.layer("diff").gds
+                self.assertEqual((diff.layer, diff.datatype), by_hand)
+                cell = Cell("stack")
+                cell.add("diff", Rect(390, 0, 650, 360), "x")
+                cell.add("diff", Rect(280, 0, 390, 360), "x")
+                cell.add("diff", Rect(-1000, 0, -500, 360), "y")
+                cell.add("m1", Rect(800, 400, 1000, 600), "y")
+                cell.freeze()
+                labels = {
+                    label.text: (label.layer, label.texttype, *label.origin)
+                    for label in _cells(
+                        gdstk.read_gds(str(self._written(cell, tech)), unit=1e-9)
+                    )["stack"].labels
+                    if _is_net_label(label)
+                }
+                m1 = tech.layer("m1").gds
+                self.assertEqual(
+                    labels,
+                    {
+                        "x": (*by_hand, 335, 180),
+                        "y": (m1.layer, m1.datatype, 900, 500),
+                    },
+                )
+                # Inside the region, off its edges.
+                _, _, x, y = labels["x"]
+                self.assertTrue(280 < x < 390 and 0 < y < 360, (x, y))
+                oracle = {
+                    label.text: (label.layer, label.texttype, *label.origin)
+                    for label in _read(_gdstk_bytes(cell, tech))["stack"].labels
+                    if _is_net_label(label)
+                }
+                self.assertEqual(labels, oracle)
+
+    def test_a_tiled_region_is_labelled_strictly_inside_its_diffusion(
+        self,
+    ) -> None:
+        """A label at a grid point strictly inside the first rectangle of a
+        net's diffusion, lowest-left first, shrunk to the grid, and off the
+        cell's poly, as the oracle's: x tiled as three rectangles of one
+        union, the lowest-left a grid step square, whose centre snapped down
+        is the union's corner; the same with that square grown a nanometre
+        off the grid, where its centre is inside it as drawn but on its corner once
+        shrunk to the grid; and x retiled so that the first rectangle with
+        room spans the left gate's channel, its centre under the gate's
+        poly. And a net whose diffusion is strips a grid step wide, none of
+        which has room, has no file."""
+        tiled = (
+            Rect(-105, 780, -100, 785),
+            Rect(-100, 780, 105, 1200),
+            Rect(-105, 785, -100, 1200),
+        )
+        off_grid = (Rect(-106, 779, -100, 785), *tiled[1:])
+        channel = (
+            Rect(-105, 780, -100, 1200),
+            Rect(-105, 790, 105, 1200),
+            Rect(-100, 780, 105, 785),
+            Rect(-100, 785, 105, 790),
+            Rect(-225, 785, -95, 795),
+        )
+        cases = (("tiled", tiled, 990), ("off_grid", off_grid, 990))
+        for pdk in ("gf180mcuD", "sky130A"):
+            tech = Tech(pdk_testing.load(pdk))
+            diff = tech.layer("diff").gds
+            for name, rects, y in (*cases, ("channel", channel, 995)):
+                with self.subTest(pdk=pdk, case=name):
+                    cell = Cell(name)
+                    if name == "channel":
+                        cell.add("poly", Rect(-255, 500, -105, 1500), "a")
+                        cell.add("diff", Rect(-255, 780, -105, 1200), "")
+                    for rect in rects:
+                        cell.add("diff", rect, "x")
+                    cell.freeze()
+                    labels = [
+                        (label.text, label.layer, label.texttype, *label.origin)
+                        for label in _cells(
+                            gdstk.read_gds(str(self._written(cell, tech)), unit=1e-9)
+                        )[name].labels
+                    ]
+                    self.assertEqual(labels, [("x", diff.layer, diff.datatype, 0, y)])
+                    oracle = [
+                        (label.text, label.layer, label.texttype, *label.origin)
+                        for label in _read(_gdstk_bytes(cell, tech))[name].labels
+                    ]
+                    self.assertEqual(labels, oracle)
+            with self.subTest(pdk=pdk, case="strips"):
+                strips = Cell("strips")
+                strips.add("diff", Rect(0, 0, 5, 360), "x")
+                strips.add("diff", Rect(5, 0, 10, 360), "x")
+                strips.freeze()
+                with self.assertRaisesRegex(
+                    ValueError, "strips: net x has no metal, so its label goes on"
+                ):
+                    self._written(strips, tech)
+
+    def _written(self, cell: Cell, tech: Tech) -> Path:
+        path = Path(tempfile.mkdtemp()) / f"{cell.name}.gds"
+        gds.write(cell, tech, path)
+        return path
 
     def test_references_carry_instance_names(self) -> None:
         self.assertCountEqual(

@@ -22,8 +22,9 @@ every region contacted. A
 cell whose record of them is taken out fails both: its row drawn again isn't
 the cell's, and on gf180mcuD the region is a finding past the estimate.
 
-No extraction: a node without metal has no label, which the names check
-fails, until step 3 names it.
+No extraction here: each case's node, which has no metal, is labelled on its
+diffusion, and uncontacted_names_test.py extracts each with a clean names
+check (step 3).
 
 Usage: uncontacted_check_test.py <pdk> <magic rlocation> <netgen rlocation>
     --diagram=<rlocation> ... --descriptors=<rlocation>

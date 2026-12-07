@@ -15,7 +15,13 @@ least length or `p.length`:
   (uncontacted_chain.stk);
 - `mirrored`: two stacks mirrored about a shared tail, each a switch from
   the tail to its inner node, gated by inp or inn, and a cascode on casc
-  from it to its output (uncontacted_mirrored.stk)."""
+  from it to its output (uncontacted_mirrored.stk);
+- `stacks`: two of `series` side by side, of the same outer nets and gates,
+  through x0 and x1, whose names after extraction step 3's test holds
+  (uncontacted_stacks.stk, fixture_goldens.py's `UNCONTACTED_STACKS`);
+- `pmos_series`: `series` of PMOS in an n-well, from vdd, whose diffusion
+  Magic reads by rules of its own (uncontacted_pmos.stk, fixture_goldens.py's
+  `UNCONTACTED_PMOS`)."""
 
 from __future__ import annotations
 
@@ -38,6 +44,22 @@ def longer(p: CaseParameters, tech: Tech) -> CaseParameters:
     if not found.length:
         core = tech.pdk.device_class("core").descriptor
         found.length = 2 * max(core.nmos.min_length_nm, core.pmos.min_length_nm)
+    return found
+
+
+def pmos_tuned(p: CaseParameters, tech: Tech) -> CaseParameters:
+    """`p` with the narrowest PMOS finger that holds a contact, a contact
+    and the diffusion's enclosure of it at both ends, or the core PMOS's
+    least finger width where that is wider, where it states none, as
+    untaken.py's `tuned` gives the NMOS's."""
+    found = CaseParameters()
+    found.CopyFrom(p)
+    if not found.width:
+        contactable = (
+            tech.cut("contact").size_nm + 2 * tech.enclosure("diff", "contact").ends
+        )
+        least = tech.pdk.device_class("core").descriptor.pmos.min_finger_width_nm
+        found.width = max(tech.snap_up(contactable), least)
     return found
 
 
@@ -71,6 +93,33 @@ def chain(p: CaseParameters, pdk: Pdk) -> str:
     nmos("MNA", "core", d = "x", g = "a", s = "vss", b = "vss", w = {p.width}, l = {length(p, pdk)})
     nmos("MNB", "core", d = "z", g = "b", s = "x", b = "vss", w = {p.width}, l = {length(p, pdk)})
     nmos("MNC", "core", d = "y", g = "c", s = "z", b = "vss", w = {p.width}, l = {length(p, pdk)})
+    """
+
+
+@schematic_script(parameters=CaseParameters)
+def stacks(p: CaseParameters, pdk: Pdk) -> str:
+    """Two of `series` side by side, of the same outer nets and gates: MNA0
+    and MNB0 through x0, MNA1 and MNB1 through x1, so that only where each
+    inner node is tells them apart (step 3 of proposals/uncontacted_stacks.md,
+    uncontacted_stacks.stk)."""
+    w, l = p.width, length(p, pdk)
+    return f"""
+    ports([inout("y"), inout("a"), inout("b"), ground("vss")])
+    nmos("MNA0", "core", d = "x0", g = "a", s = "vss", b = "vss", w = {w}, l = {l})
+    nmos("MNB0", "core", d = "y", g = "b", s = "x0", b = "vss", w = {w}, l = {l})
+    nmos("MNA1", "core", d = "x1", g = "a", s = "vss", b = "vss", w = {w}, l = {l})
+    nmos("MNB1", "core", d = "y", g = "b", s = "x1", b = "vss", w = {w}, l = {l})
+    """
+
+
+@schematic_script(parameters=CaseParameters)
+def pmos_series(p: CaseParameters, pdk: Pdk) -> str:
+    """`series` of PMOS in an n-well: MPA from vdd to x, gated by a, and
+    MPB from x to y, gated by b, of one finger `p.width` nm wide."""
+    return f"""
+    ports([inout("y"), inout("a"), inout("b"), inout("vdd")])
+    pmos("MPA", "core", d = "x", g = "a", s = "vdd", b = "vdd", w = {p.width}, l = {length(p, pdk)})
+    pmos("MPB", "core", d = "y", g = "b", s = "x", b = "vdd", w = {p.width}, l = {length(p, pdk)})
     """
 
 

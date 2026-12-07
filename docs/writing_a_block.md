@@ -1133,9 +1133,12 @@ lowering chose, for a diagram near the lowering's limits
 - A layout error names the nets of a short or an open, and shows the rows'
   description; see [When a layout fails](layout.md#when-a-layout-fails).
 - The layout is one cell named after the schematic's module, with the cells of
-  the blocks it places. Its GDS labels every net with its schematic name, so the
-  extracted netlist has the schematic's net names; extraction checks them: each
-  extracted transistor must be on the nets its schematic device is on.
+  the blocks it places. Its GDS names a cell's nets by their schematic names: a
+  net with a pin by its pin's label, and every other net by one label, on its
+  metal or, where it has none, as a series node drawn without a contact, on its
+  diffusion; a net only of poly or of a well has no label. So the extracted
+  netlist has the schematic's net names; extraction checks them: each extracted
+  transistor must be on the nets its schematic device is on.
 
 [layout.md](layout.md) describes all of it, [stick_format.md](stick_format.md)
 the diagrams and [procedural_layouts.md](procedural_layouts.md) the scripts.
