@@ -567,6 +567,37 @@ fn a_rectangle_whose_centre_is_inside_or_on_poly_is_passed_over() {
 }
 
 #[test]
+fn a_rectangle_given_corners_reversed_is_read_as_its_boundary_covers() {
+    let p = |x, y| Point { x, y };
+    // A poly rectangle and a diffusion rectangle given their corners high
+    // first, as a review wrote them: the boundaries written cover (50, 50)
+    // to (150, 150) and (0, 0) to (200, 200), so x's first rectangle's
+    // centre, (100, 100), is under the poly, and the label goes to the next
+    // one, as with the corners low first. y's one rectangle, its corners
+    // reversed too, holds its label at its centre.
+    let cell = geometry_cell(
+        "reversed",
+        Geometry {
+            shapes: vec![
+                shape("poly", rect(150, 50, 50, 150), "", false),
+                shape("diff", rect(200, 200, 0, 0), "x", false),
+                shape("diff", rect(250, 50, 350, 150), "x", false),
+                shape("diff", rect(700, 300, 500, 100), "y", false),
+            ],
+            ..Default::default()
+        },
+    );
+    let file = written(&library("reversed", vec![cell]));
+    assert_eq!(
+        net_labels(&file, "reversed"),
+        [
+            ("x".to_owned(), 65, 20, p(300, 100), true),
+            ("y".to_owned(), 65, 20, p(600, 200), true),
+        ]
+    );
+}
+
+#[test]
 fn a_rectangle_off_the_grid_is_read_as_shrunk_to_it() {
     let p = |x, y| Point { x, y };
     // The corner square of the tiled region drawn a nanometre past the

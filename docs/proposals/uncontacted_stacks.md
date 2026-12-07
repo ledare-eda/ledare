@@ -144,11 +144,11 @@ proposal changes layouts only after that is built.
   rows' gate straps, that face each other on one wire share one via, ...");
   shared_via_any_offset.md's steps 2 (#254) and 3 replace that refusal by a
   reaching via for the pairs that its rule takes.
-- **Every internal net is labelled on metal.** The GDS writer labels each
-  internal net once, on one of its shapes on the lowest metal that it is on; a
-  port's net has its pins' labels (signoff.md, "Layouts name their nets with
-  their schematic names, ..."). The extraction renames the nets of a pins-only
-  extraction by location from a copy with every net labelled
+- **Every internal net was labelled on metal.** Before step 3, the GDS writer
+  labelled each internal net once, on one of its shapes on the lowest metal that
+  it is on; a port's net has its pins' labels (signoff.md, "Layouts name their
+  nets with their schematic names, ..."). The extraction renames the nets of a
+  pins-only extraction by location from a copy with every net labelled
   (`ledare/toolbox/extraction/named.rs`), and the names check fails a net that
   it can't name (signoff.md, "Extraction checks the labels against the
   schematic"). A node without metal had no shape to label, until step 3 labelled

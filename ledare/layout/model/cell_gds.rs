@@ -573,7 +573,7 @@ impl<'a, R: Rules> Writer<'a, R> {
                     let poly = poly.get_or_insert_with(|| {
                         (geometry.shapes.iter())
                             .filter(|s| s.layer == POLY)
-                            .map(|s| s.rect.as_option().cloned().unwrap_or_default())
+                            .map(|s| bounds(&s.rect.as_option().cloned().unwrap_or_default()))
                             .collect()
                     });
                     on_diffusion(&shapes, poly, rules)
@@ -648,14 +648,28 @@ const DIFFUSION: &str = "diff";
 /// carries no net; and a layer whose relaxed strips are united.
 const POLY: &str = "poly";
 
+/// The rectangle that `r`'s boundary covers, its corners in either order,
+/// as `rectangle` writes it: its least x and y to its greatest.
+fn bounds(r: &Rect) -> Rect {
+    Rect {
+        x0: r.x0.min(r.x1),
+        y0: r.y0.min(r.y1),
+        x1: r.x0.max(r.x1),
+        y1: r.y0.max(r.y1),
+        ..Rect::default()
+    }
+}
+
 /// Where the label of a net without metal goes, of its diffusion's
 /// `shapes` in their order, the first that has one: a grid point strictly
 /// inside the shape shrunk to the grid, its lower edges snapped up and its
 /// upper edges down, at that rectangle's centre snapped down, and neither
-/// inside nor on any of the cell's `poly`. The rows draw such a region as
-/// one rectangle on the grid between two gates, off their poly, which the
-/// first shape is; the shrinking and the poly guard what the writer is
-/// given otherwise: an edge off the grid, which Magic rounds to it, and
+/// inside nor on any of the cell's `poly`, each shape and each of `poly`
+/// read as the rectangle its boundary covers (`bounds`), whichever order
+/// its corners are given in. The rows draw such a region as one rectangle
+/// on the grid between two gates, off their poly, which the first shape
+/// is; the shrinking and the poly guard what the writer is given
+/// otherwise: an edge off the grid, which Magic rounds to it, and
 /// diffusion under a gate, a channel, which Magic doesn't read as the node.
 fn on_diffusion<'g, R: Rules>(
     shapes: &[&'g cell_rust_proto::ledare::Shape],
@@ -666,7 +680,7 @@ fn on_diffusion<'g, R: Rules>(
     let negated = |v: i64| v.checked_neg().expect("a shape's coordinate, checked");
     let up = |v: i64| Ok::<_, R::Error>(negated(rules.snap_down(negated(v))?));
     for &shape in shapes {
-        let r = shape.rect.as_option().cloned().unwrap_or_default();
+        let r = bounds(&shape.rect.as_option().cloned().unwrap_or_default());
         let (x0, y0) = (up(r.x0)?, up(r.y0)?);
         let (x1, y1) = (rules.snap_down(r.x1)?, rules.snap_down(r.y1)?);
         let x = rules.snap_down(middle(x0, x1))?;
@@ -726,10 +740,11 @@ fn labelled<'g, R: Rules>(
                 }
             }
         } else if shape.layer == DIFFUSION {
+            let b = bounds(&r);
             diffusion
                 .entry(shape.net.as_str())
                 .or_default()
-                .push((place, shape));
+                .push(((b.y0, b.x0, b.y1, b.x1), shape));
         }
     }
     let mut found: Vec<(&str, Labelled<'g>)> = Vec::new();

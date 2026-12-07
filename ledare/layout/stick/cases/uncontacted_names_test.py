@@ -27,12 +27,13 @@ named.rs), and the names check holds it to the schematic.
 - A bench's probe of the series pair's inner node resolves in the block
   made of its extraction (`verified.extract_verified`), whose cards
   simulation reads, by the runner's probe walk (`decode.probed`).
-- The series pair's region retiled three ways, its union of active
-  unchanged, where the first rectangle's centre as drawn left x unnamed on
-  sky130A: with a square of one grid step at its corner, that square a
-  nanometre off the grid, and with a strip across the left gate's channel
-  first. Each passes LVS, its label stands at a grid point strictly inside
-  a grid-shrunk rectangle of x and off the poly, and x is named.
+- The series pair's region retiled three ways, where the first
+  rectangle's centre as drawn left x unnamed on sky130A: with a square of
+  one grid step at its corner, the union of active unchanged; that square
+  grown a nanometre off the grid; and with a strip across the left gate's
+  channel first, the union unchanged. Each passes LVS, its label stands at
+  a grid point strictly inside a grid-shrunk rectangle of x and off the
+  poly, and x is named.
 - A region cut in two is refused: one piece takes the label and the other
   keeps Magic's name of a corner, which the names check finds on a net that
   the schematic hasn't; and LVS finds the break.
@@ -220,9 +221,10 @@ def _regions(library: cell_pb2.Library, net: str) -> list[Rect]:
 
 
 def _tile(cell: cell_pb2.Cell, tiling: str, grid: int) -> None:
-    """`cell`'s region of x retiled by `tiling`, its union of active
-    unchanged (`test_a_region_tiled_otherwise_is_named`): "corner",
-    "off_grid" or "channel"."""
+    """`cell`'s region of x retiled by `tiling`
+    (`test_a_region_tiled_otherwise_is_named`): "corner" or "channel", its
+    union of active unchanged, or "off_grid", the corner's square grown a
+    nanometre down and left, 6 nm^2 of active more."""
     (shape,) = [s for s in cell.geometry.shapes if s.layer == "diff" and s.net == "x"]
     x0, y0, x1, y1 = shape.rect.x0, shape.rect.y0, shape.rect.x1, shape.rect.y1
 
@@ -456,15 +458,16 @@ class UncontactedNamesTest(unittest.TestCase):
                 )
 
     def test_a_region_tiled_otherwise_is_named(self) -> None:
-        # x's region retiled, its union of active unchanged, as reviews drew
-        # it, where the centre snapped down of the first rectangle with room
-        # as drawn left x unnamed on sky130A: "corner", three rectangles,
-        # the lower-left a square of one grid step, whose centre is the
-        # region's corner; "off_grid", that square a nanometre past the
-        # grid at its lower left, its centre inside it as drawn but on its
-        # corner once shrunk to the grid; and "channel", the first rectangle
-        # with room a strip that spans the left gate's channel, its centre
-        # under the gate. Each passes LVS, its label stands at a grid point
+        # x's region retiled as reviews drew it, where the centre snapped
+        # down of the first rectangle with room as drawn left x unnamed on
+        # sky130A: "corner", three rectangles, the union of active
+        # unchanged, the lower-left a square of one grid step, whose centre
+        # is the region's corner; "off_grid", that square grown a nanometre
+        # past the grid at its lower left, 6 nm^2 of active more, its centre
+        # inside it as drawn but on its corner once shrunk to the grid; and
+        # "channel", the union unchanged, the first rectangle with room a
+        # strip that spans the left gate's channel, its centre under the
+        # gate. Each passes LVS, its label stands at a point on the grid
         # strictly inside a rectangle of x shrunk to the grid and off the
         # cell's poly, and x is named on both its transistors.
         (case, *_) = fixture_goldens.UNCONTACTED
@@ -486,6 +489,7 @@ class UncontactedNamesTest(unittest.TestCase):
                     sorted(nets[1] for nets in on.values()), ["a", "b"], on
                 )
                 ((_, _, x, y),) = _net_labels(drawing)["x"]
+                self.assertEqual((x % grid, y % grid), (0, 0), (x, y))
                 shrunk = [
                     (-(-r.x0 // grid) * grid, -(-r.y0 // grid) * grid)
                     + (r.x1 // grid * grid, r.y1 // grid * grid)

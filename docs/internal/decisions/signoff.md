@@ -3446,21 +3446,22 @@ LVS finds the break too. The renaming doesn't refuse it: the unlabelled piece
 keeps its name in both copies, so no two nets take one name.
 `//ledare/layout/stick/cases:uncontacted_names_test_<pdk>` holds each of these
 on step 2's cases, a PMOS pair and two stacks side by side, and the series
-pair's region tiled three ways, its union unchanged: with a square of one grid
-step at its corner, that square a nanometre off the grid, and with a strip
-across the left gate's channel first. *Rejected:* the label datatypes
-(gf180mcuD's COMP_Label 22/10, which Magic's cifin doesn't read, and sky130A's
-65/6, with which Magic left the NMOS pair's terminals on a node named after a
-corner); naming the node by its two terminals (no connectivity tells two
-identical stacks' inner nodes apart); a label on each piece of a net's diffusion
-(Magic joins pieces of one name, which would hide a break from LVS, above);
-labelling a net's diffusion where it has metal too (a label more in every
-block's GDS, which names nothing that the metal's doesn't); the lowest-left
-rectangle's centre whatever its room, as on metal, and the first rectangle that
-holds its centre strictly inside it as drawn (Magic left x unnamed by a label at
-the region's corner and at a tile's corner off the grid on sky130A, and under a
-gate on both PDKs); a point found inside the union of a net's diffusion where no
-one rectangle has room (a search of its own for a tiling that no row draws).
+pair's region tiled three ways: with a square of one grid step at its corner,
+the union unchanged; that square grown a nanometre off the grid; and with a
+strip across the left gate's channel first, the union unchanged. *Rejected:* the
+label datatypes (gf180mcuD's COMP_Label 22/10, which Magic's cifin doesn't read,
+and sky130A's 65/6, with which Magic left the NMOS pair's terminals on a node
+named after a corner); naming the node by its two terminals (no connectivity
+tells two identical stacks' inner nodes apart); a label on each piece of a net's
+diffusion (Magic joins pieces of one name, which would hide a break from LVS,
+above); labelling a net's diffusion where it has metal too (a label more in
+every block's GDS, which names nothing that the metal's doesn't); the
+lowest-left rectangle's centre whatever its room, as on metal, and the first
+rectangle that holds its centre strictly inside it as drawn (Magic left x
+unnamed by a label at the region's corner and at a tile's corner off the grid on
+sky130A, and under a gate on both PDKs); a point found inside the union of a
+net's diffusion where no one rectangle has room (a search of its own for a
+tiling that no row draws).
 
 **Nets inside blocks are named as ngspice names them in the schematic.** In a
 flat extraction, net `mid` of instance X1 is `XX1.mid`: the netlister writes X1

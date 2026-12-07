@@ -484,8 +484,8 @@ class WriteTest(unittest.TestCase):
         net's diffusion, lowest-left first, shrunk to the grid, and off the
         cell's poly, as the oracle's: x tiled as three rectangles of one
         union, the lowest-left a grid step square, whose centre snapped down
-        is the union's corner; the same with that square a nanometre off the
-        grid, where its centre is inside it as drawn but on its corner once
+        is the union's corner; the same with that square grown a nanometre
+        off the grid, where its centre is inside it as drawn but on its corner once
         shrunk to the grid; and x retiled so that the first rectangle with
         room spans the left gate's channel, its centre under the gate's
         poly. And a net whose diffusion is strips a grid step wide, none of
