@@ -391,11 +391,12 @@ fn second_ring(outer: &str) -> Vec<Native> {
 
 #[test]
 fn a_second_rings_net_that_the_schematic_hasnt_is_refused_at_its_rows() {
-    // A second ring's taps are of any net's, which the bulk checks hold
-    // only against its inner ring's region and the substrate's ties, so
-    // only the schematic's nets hold it to a net that is: on one that it hasn't, each of
-    // its two rows is refused, after its source, in the drawing's words,
-    // before anything is placed; on the substrate's net, vss, it places.
+    // A second ring's taps are of any net's, which the bulk checks read
+    // against its inner ring's region, a shared well and the substrate,
+    // but none against the schematic, so only the schematic's nets hold
+    // it to a net that is: on one that it hasn't, each of its two rows is
+    // refused, after its source, in the drawing's words, before anything
+    // is placed; on the substrate's net, vss, it places.
     let request = inverter(second_ring("vsx"), Vec::new());
     let Some(message::place_result::Result::Problems(problems)) = place(&request).result else {
         panic!("a second ring of no net of the schematic is refused");

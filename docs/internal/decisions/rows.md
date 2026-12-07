@@ -409,15 +409,15 @@ shape on such a net, `<module> has no net '<net>'` (`checking::unknown_nets`,
 which `messages::place` runs over every frame of the request;
 `statements::net_problem`, `generated_problem`'s test).** A second ring's net
 may be any net's ("A ring may surround one ring of the other region's taps,
-...", below), so the bulk checks hold it only against the transistors of its
-inner ring's region, whose bulk it mustn't be, and the substrate's ties, and
-nothing held it to the schematic: the review's script ringed two frames' PMOS
-rings with a second ring on `d is in other`, which the schematic doesn't name,
-and the rows placed it. The PDKs then refused it differently, both in `finish`,
-after the lowering's solve: gf180mcuD's G13 pass padded a contact of the ring's
-tap with an m1 strip on the net, which `generated_problem` refused in these
-words (`finishing_relaxed.rs`'s `add_strip`), naming the net but at a pad, not
-at the rail that declared it, as only gf180mcuD's descriptor gives G13's
+...", below), so the bulk checks read it against its inner ring's region, whose
+transistors' bulk it mustn't be, a shared well's bulk and the substrate's, but
+none of them held it to the schematic: the review's script ringed two frames'
+PMOS rings with a second ring on `d is in other`, which the schematic doesn't
+name, and the rows placed it. The PDKs then refused it differently, both in
+`finish`, after the lowering's solve: gf180mcuD's G13 pass padded a contact of
+the ring's tap with an m1 strip on the net, which `generated_problem` refused in
+these words (`finishing_relaxed.rs`'s `add_strip`), naming the net but at a pad,
+not at the rail that declared it, as only gf180mcuD's descriptor gives G13's
 figures; sky130A, which pads nothing, drew the rings, and `finish` found the net
 "in 2 unconnected pieces" and "shorted through the substrate" with `s`. A plain
 tap row or a first ring on such a net was refused, but as "the bulk of no
