@@ -4766,39 +4766,40 @@ enforced by a literal that the solve assumes, as the rows' trials are, keeps
 presolve from reducing the model, and on `fd_ota`'s three frames every such
 trial stopped at its 10 units, until the budget ran out after 9 minutes with the
 three frames kept, where plain trials narrowed it to 8 rows, `vss_ir`'s landing
-on `ground_i` and `ground_o` taken on to `vss_or`, in 7 minutes 53 seconds,
-against 2 minutes 34 for the narrowing that stopped at its first solve. Then the
-rows' narrowing runs as before on the rows that the parts kept. It records
-whether each level's solves all ended, and so whether each kept part is needed
-with the others, and the conflict names the kept parts (`Conflict.parts`). With
-no parts the narrowing is as it was, which metric_corpus.binpb's conflicts hold;
-the parts are the request's, which no result holds, and no lowering that draws
-narrows a conflict, so only a conflict's words and records change. A stopped
-conflict with more rows than its words show (30) says, after its head, the
-frames that its rows are of, with how many each holds, each needed with the
-others where the frames' level ended; the items that the narrowing found, each
-needed with the others, where the items' level ended, else the 12 that most of
-its rows are of and how many more; the rows of no item; and the places of the
-items that it names alone, or, where none has a place, as the rows of frames'
-offsets and pads alone, the same without them. Where no trial ran, as where the
-metric's budget ran out before the narrowing began, which then keeps no level,
-or a request gave no parts, it says them by the drawing's parts all the same,
-claiming none needed (Sol's review of #301, where both fell back to the first 30
-rows). *Rejected:* the first rows in their order, as before (their order is the
-solve's, and says nothing of the contradiction); the lowering's own names as the
-parts, as the graph's objects (a frame and a diagram's track or column are the
-drawing's, which the lowering's request doesn't hold, and thousands of objects
-narrow little better than rows); a narrowing by parts in Rust over calls of
-their own (a narrowing is one call of the native solver, whose work and trace
-are one); a stopped trial of parts ending the narrowing, as a stopped trial of
-rows does (it would end at the first hard trial, which a filter over a few
-frames meets at once); pairs of frames as the parts (the deletion filter over
-the frames keeps the pair that can't hold, in a few solves); frames for a script
-(above); the parts' trials guarded as the rows' are (above); a filter of parts
-with no bounds of its own but the budget (above); a failing build as quick to
-fail as before, the narrowing stopped at its first solve that stops (it said
-nothing that bore on the contradiction, and the budget bounds the time either
-way).
+on `ground_i` and `ground_o` taken on to `vss_or`, in 7 minutes 53 seconds, and,
+with the trials bounded as above, to 8 rows between the same two frames' rails
+in 5 minutes 31 seconds at a load near 12, against 2 minutes 34 at a load near 1
+for the narrowing that stopped at its first solve. Then the rows' narrowing runs
+as before on the rows that the parts kept. It records whether each level's
+solves all ended, and so whether each kept part is needed with the others, and
+the conflict names the kept parts (`Conflict.parts`). With no parts the
+narrowing is as it was, which metric_corpus.binpb's conflicts hold; the parts
+are the request's, which no result holds, and no lowering that draws narrows a
+conflict, so only a conflict's words and records change. A stopped conflict with
+more rows than its words show (30) says, after its head, the frames that its
+rows are of, with how many each holds, each needed with the others where the
+frames' level ended; the items that the narrowing found, each needed with the
+others, where the items' level ended, else the 12 that most of its rows are of
+and how many more; the rows of no item; and the places of the items that it
+names alone, or, where none has a place, as the rows of frames' offsets and pads
+alone, the same without them. Where no trial ran, as where the metric's budget
+ran out before the narrowing began, which then keeps no level, or a request gave
+no parts, it says them by the drawing's parts all the same, claiming none needed
+(Sol's review of #301, where both fell back to the first 30 rows). *Rejected:*
+the first rows in their order, as before (their order is the solve's, and says
+nothing of the contradiction); the lowering's own names as the parts, as the
+graph's objects (a frame and a diagram's track or column are the drawing's,
+which the lowering's request doesn't hold, and thousands of objects narrow
+little better than rows); a narrowing by parts in Rust over calls of their own
+(a narrowing is one call of the native solver, whose work and trace are one); a
+stopped trial of parts ending the narrowing, as a stopped trial of rows does (it
+would end at the first hard trial, which a filter over a few frames meets at
+once); pairs of frames as the parts (the deletion filter over the frames keeps
+the pair that can't hold, in a few solves); frames for a script (above); the
+parts' trials guarded as the rows' are (above); a filter of parts with no bounds
+of its own but the budget (above); a failing build as quick to fail as before,
+the narrowing stopped at its first solve that stops (it said nothing that bore
+on the contradiction, and the budget bounds the time either way).
 
 **A lowering that can't hold on native rows says what room between them it
 needs.** Where its conflict relates coordinates across the rows, the error ends
