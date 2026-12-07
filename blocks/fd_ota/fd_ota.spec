@@ -39,12 +39,14 @@ spec(
             period = 2 * phase,
             steered = ["inp", "inn"],
             doc = """
-                The stage stepping across the whole full scale every phase, up and down in turn,
-                without pause: two periods of two phases, the first from the initial operating
-                point, in steps of a 200th of a phase, as the Miller OTA's activity. Each step is
-                twice what a phase from the reset takes, so the currents that it carries bound the
-                use's: while it slews, the tail runs through one side of the input pair, each side
-                in turn, and each second stage carries what charges its load, which no DC state has.
+                The stage stepping every phase from the reset to the full scale's end and back,
+                without pause, as its use steps it at most: two periods of two phases, the first
+                from the initial operating point, in steps of a 200th of a phase, as the Miller
+                OTA's activity. Each step is a phase from the reset's, half the full scale, as the
+                slewing test's: while it slews, the tail runs through one side of the input pair,
+                each side in turn, and each second stage carries what charges its load, which no DC
+                state has; and each step kicks a summing node below its level, as the stage's plates
+                do, which the voltages check reads (README.md, "The summing nodes' excursion").
             """,
         ),
     },

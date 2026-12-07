@@ -7,7 +7,6 @@ full_scale = (r().highest_output_per_supply - r().lowest_output_per_supply) * co
 output_low = -full_scale / 2
 output_high = full_scale / 2
 accuracy = 2 ** -(r().converter_bits + 1)
-swing = full_scale / 2 * r().feedback_capacitance / r().sampling_capacitance
 reset_swing = full_scale / 4 * r().feedback_capacitance / r().sampling_capacitance
 kick_share = r().load / 4
 edge = r().max_settling_time * 0.01
@@ -375,13 +374,20 @@ stepping = fixture(
         "CLP": capacitor(r().load, at = (54, 28)),
         "CLN": capacitor(r().load, at = (62, 28)),
         "EDIFF": vcvs(q("1 V/V"), at = (72, 20)),
-        "VSHIFT": vsource(output_low - input_level, at = (70, 46), turn = 270),
+        "VSHIFT": vsource(
+            -input_level,
+            at = (70, 46),
+            turn = 270,
+            doc = """
+                Holds the outputs' difference where they idle, as the stage's reset leaves them.
+            """,
+        ),
         "RFN": resistor(q("1e9 ohm"), at = (30, 46), turn = 270),
         "VSTEP": vsource(
-            swing,
+            q("0 V"),
             transient = pulse(
-                swing,
                 q("0 V"),
+                reset_swing,
                 delay = r().max_settling_time / 2,
                 rise = edge,
                 fall = edge,
@@ -390,9 +396,10 @@ stepping = fixture(
             ),
             at = (8, 26),
             doc = """
-                The plate stepping every phase, a settling time, down half a phase in and up a phase
-                later, each edge a hundredth of a phase, so that the outputs step across their range
-                and back each period of two phases.
+                The plates stepping every phase, a settling time, half a phase in from where the
+                reset leaves them, so that the outputs' difference goes from idle to the full
+                scale's end, and back a phase later, each edge a hundredth of a phase, as the
+                slewing test's steps: each step a phase from the reset's, half the full scale.
             """,
         ),
         "EPLATE": vcvs(q("-1 V/V"), at = (14, 17)),
@@ -447,7 +454,12 @@ stepping = fixture(
         label("vss", at = "EDIFF.n"),
     ],
     doc = """
-        The stage stepping without pause, as its use steps it at most: the stage, its plate a pulse.
+        The stage stepping without pause, as its use steps it at most: the stage, its plates a
+        pulse, from the reset to the full scale's end and back. The step back stands for the reset,
+        which the stage's switches make: it slews the outputs across the same half of the full scale
+        and kicks the other summing node as far as a phase from the reset to the other end does, as
+        the circuit is its own mirror image. A full-scale reversal, which the reset rules out, would
+        kick the summing nodes twice as far (README.md, "The summing nodes' excursion").
     """,
 )
 

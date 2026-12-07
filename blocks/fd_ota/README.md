@@ -487,6 +487,85 @@ The matched groups, each at the level that its part of an error asks:
   `same_well`, as each stands in the stage that it feeds: their errors are the
   CMFB loop's to take up, or set a current that no figure needs to a percent.
 
+## The summing nodes' excursion
+
+The spec's `slewing` activity, which the electromigration, hot-carrier and
+voltage checks read, steps the stage as its use steps it at most: each phase
+from the reset, the outputs' difference from idle to the full scale's end, and
+back a phase later, each edge a hundredth of a phase, as the `slewing` test's
+steps. The step back stands for the reset, which the stage's switches make: it
+slews the outputs across the same half of the full scale and kicks the other
+summing node as far as a phase from the reset to the other end does, as the
+circuit is its own mirror image.
+
+It stepped the whole full scale every phase before, up and down in turn, so that
+its currents would bound the use's. That is a reversal that the reset rules out
+(see [Spec](#spec)), and it kicked the summing nodes twice as far: a step of a
+sampling capacitor's plate divides onto its summing node through the feedback
+capacitor and the input pair's gate before the loop answers. On sky130A it took
+`inp` and `inn` to 0.217 V below `vss`, which put the input pair's gate 2.166 V
+from its n-well on `vdd`, 1.11 of Ledare's rough estimate of a gate-to-body
+figure for sky130A, 1.95 V, SKY130's V_GS figure held to the body
+(`pdks/sky130A/sky130A_estimates.txtpb`).
+
+A phase from the reset still passes the estimate, at the lifetime's highest
+supply alone. The worst of the activity's conditions at each supply, 90 °C,
+every MOSFET and passive corner, from hand simulations of the decks that Ledare
+compiles for the activity, with the plates' source rewritten, and the voltage
+check's own figures for the activity as it stands:
+
+| Step, plate edge | 1.62 V | 1.8 V | 1.949 V |
+| -- | -- | -- | -- |
+| The full scale, reversed, 0.5 ns (the activity before) | 1.798 V | 1.999 V | 2.166 V |
+| From the reset, 0.5 ns (the activity now) | 1.665 V | 1.851 V | 2.005 V |
+| From the reset, 2 ns | 1.650 V | 1.835 V | 1.988 V |
+| From the reset, 5 ns | 1.622 V | 1.803 V | 1.954 V |
+| From the reset, 6 ns | 1.614 V | 1.794 V | 1.944 V |
+
+Each figure is M1's or M2's V_GB, its gate from `vdd`, at its worst. From the
+reset with a 0.5 ns edge, every one of the 25 corners passes the estimate at
+1.949 V. The summing node reaches 0.056 V below `vss` (sf, passives hh), and
+stays past the estimate for up to 2.9 ns of each 100 ns period (sf, passives
+lh). The input pair's |V_GS| stays at most 1.29 V, against SKY130's 1.95 V. A
+single phase from the reset to either end gives the same figure as the activity,
+2.005 V, so the step back overstates nothing.
+
+The excursion is the stage's, not the bench's. Where the stage idles, the inputs
+stand at 0.05 of the supply (see [Design](#design)), so at 1.949 V the pair's
+gates are 1.852 V from `vdd`, and a kick of more than 97 mV below their level
+passes 1.95 V. A plate step from the reset kicks them by about 150 mV. Only a
+slower plate transition lets the loop take it up as it comes. A 6 ns edge keeps
+every condition within, and costs the settling of a phase from the reset 2.7 ns
+at 90 °C in the same simulations, 30.9 ns against 28.2, of the 50 ns that the
+spec allows.
+
+`fd_ota_exceptions.txtpb` lists it, 1.03 of the estimate, accepted to 1.04 with
+the check's tolerances, for the block's design to settle. The ways weighed:
+
+- **A figure of the block's own for the core PMOS's V_GB**, as the
+  [Miller OTA](../miller_ota/README.md#the-inputs-excursion-and-v_gb-on-sky130a)
+  gives its own 2.45 V, for an excursion of the same cause, 1.24 of the
+  estimate: SkyWater's ranges give V_GB no figure of their own, and the channel
+  conducts while the gate stands below `vss`. It changes no design.
+- **A stated plate transition of at least 6 ns**, which the stage's switches
+  would make. `SwitchedCapacitorStep`'s edge is a fixed hundredth of the
+  settling time, so the spec's steps couldn't take it without a change to the
+  type, and their settling would stand 3 ns optimistic.
+- **A clamp** can't hold a summing node within 0.6 mV of `vss`, where no
+  junction conducts.
+- **The inputs' level raised**, to about 0.08 of the supply, would take the
+  tail's room at fs, -40 °C and 0.9 of the supply, which set it at 0.05.
+- **The pair's bodies on its tail**, as the folded cascode's, would make V_GB
+  V_SG. The Miller OTA tried it and lost gain at its range's low end.
+
+To regenerate the figures, take the activity's decks from
+`bazel-bin/blocks/fd_ota/fd_ota_sky130A_electromigration_simulations/`
+(`ordinary_requests_0`, the requests with a `PULSE` source), include each
+corner's section of `sky130.lib.spice` in place of Ledare's copy, give `VVSTEP`
+and `VVSHIFT` the step and the outputs' level to compare, run the transient with
+the pinned ngspice, and read the least of `v(inp)` and `v(inn)` against `v(vdd)`
+over the last period.
+
 ## Layout
 
 None yet. A block's layout may wait (see
@@ -496,9 +575,10 @@ its parameters' and requirements' targets, and the circuit-only sign-off of its
 circuit from its schematic, `fd_ota_<pdk>_circuit_signoff`, and none of a
 layout's, no DRC, LVS, extraction, spec after layout, symmetry or matching. Its
 sign-off table says that its layout's checks don't apply. On sky130A the
-circuit-only sign-off finds the slewing activity's kick carrying the summing
-nodes past Ledare's estimate of |V_GB|, which `fd_ota_exceptions.txtpb` lists,
-for the block's design to settle.
+circuit-only sign-off finds each phase's kick carrying a summing node past
+Ledare's estimate of |V_GB| at the highest supply, which
+`fd_ota_exceptions.txtpb` lists, for the block's design to settle (see
+[The summing nodes' excursion](#the-summing-nodes-excursion)).
 
 Two stick diagrams are planned, each a frame per part: the input stage, the
 output stages, the CMFB amplifier and its sense, the compensation capacitors,
