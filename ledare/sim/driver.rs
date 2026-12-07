@@ -447,8 +447,13 @@ fn restored(highest: libc::c_int, at_once: bool) {
                 libc::CLOSE_RANGE_CLOEXEC,
             )
         } == 0;
+    // Only Linux's kernel can mark them all at once, so elsewhere `at_once`
+    // has nothing to choose.
     #[cfg(not(target_os = "linux"))]
-    let marked = false;
+    let marked = {
+        let _ = at_once;
+        false
+    };
     if !marked {
         for descriptor in 3..=highest {
             // SAFETY: `fcntl` of a descriptor that isn't open fails, and

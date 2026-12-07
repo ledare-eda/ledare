@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 
 use sim_driver::{
     ASK_EVERY, Batched, COMPILE_PROGRAM, Error, SOLVE_PROGRAM, Session, Simulator, Solving,
-    classified, compile, execute, signal_name, solve, solve_request, temporary_in,
+    classified, compile, execute, solve, solve_request, temporary_in,
 };
 
 /// A caller that never asks the driver to stop.
@@ -166,6 +166,10 @@ fn what_a_program_writes_is_decoded_as_python_decoded_it() {
 #[cfg(target_os = "linux")]
 #[test]
 fn signals_are_named_as_python_named_them() {
+    // Imported here, as the test is Linux's alone: on another system the
+    // import would go unused.
+    use sim_driver::signal_name;
+
     // Python 3.12's `signal.Signals` on Linux: every number that it names,
     // and `signal <n>` of the rest.
     let named = [
