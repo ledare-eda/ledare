@@ -3071,15 +3071,18 @@ the symmetric band), and across the middle row too where the layout asks for it
 with a `mirror_y` without `within`, or a script that states `top_to_bottom`,
 which its expansion or its host says (`Expanded.top_to_bottom`) and the drawing
 program sets on the cell (draw/applied.rs), so that a block marks its cell alike
-whichever draws it. The generator fills the part that is mirrored with the
-images of the rest standing beside it, which may add exclusion but never hide a
-boundary that a rule measures from either side (`FillLayer.boundaries`: on
-GF180MCU the Nwell, DNWELL, LVPWELL and Dualgate boundaries, DCF.6a to DCF.6d
-and DPF.6a to DPF.6d; on SKY130 the style's guard bands around an n-well and a
-thick-oxide region): where an image's union with the shapes, or with another
-image, takes such a boundary inside it, around which the generator keeps
-nothing, the fill blocks the part of that boundary's ring that the generator
-misses, so a drawing that is its own image there fills as before
+whichever draws it. A cell of a layout of several frames lists a strip for each
+frame instead, and its fill is mirrored strip by strip, each about its own
+frame's axes ("A cell of a layout of several frames lists its frames' strips,
+..." below). The generator fills the part that is mirrored with the images of
+the rest standing beside it, which may add exclusion but never hide a boundary
+that a rule measures from either side (`FillLayer.boundaries`: on GF180MCU the
+Nwell, DNWELL, LVPWELL and Dualgate boundaries, DCF.6a to DCF.6d and DPF.6a to
+DPF.6d; on SKY130 the style's guard bands around an n-well and a thick-oxide
+region): where an image's union with the shapes, or with another image, takes
+such a boundary inside it, around which the generator keeps nothing, the fill
+blocks the part of that boundary's ring that the generator misses, so a drawing
+that is its own image there fills as before
 (ledare/toolbox/fill/fill_generators_test.rs,
 toolbox/fill/fill_pattern_test.rs). The sky130A fill is the style's coarser
 passes, each metal's kept from the metals beside it (`MagicFill` in
@@ -3101,28 +3104,28 @@ block's boundary shape that isn't rectilinear, whose ring the regions of
 rectangles don't take; in a group of a boundary's parts joined at edges or
 corners that reaches across the axis or the middle row, a shape that isn't a
 rectangle reaching past it, where a polygon of gdstk's union could keep to one
-side of it (mirrored.rs's `unsure` gives the argument, from Clipper's contours,
-that no other shape can), such as two rectangles that meet exactly on the line,
-whose refusal says to draw one rectangle across it or two that overlap past it;
-a shape whose box ends exactly on a mirrored block's axis or middle row, where
-gdstk's builds would image it otherwise, its arm64 wheel fusing what its Linux
-wheel computes apart (mirrored.rs's `imaged`, whose argument bounds every other
-box's floats within a quarter of a nm); and, as that bound holds only so far, a
-layout placed more than 128 deep, or an array placement more than 2^31 units
-from its first, past which the fill doesn't bound the floating point by which
-its mirrored fill chooses the images. *Rejected:* gdstk's readings of those
-ported (its paths' outlines, its fracturing, its offsets and its polygons of a
-union, for shapes that neither the drawing nor the generators write, and for the
-last Clipper's own sweep built into the fill, a C++ build to reproduce cuts that
-no layout makes); a refusal that a sample of masks bore out (shapes touching at
-a corner, which let through a union that gdstk cut along an edge); refusing a
-mirrored block whose well crosses its axis or its middle row without being its
-own image there (a block's wells needn't be symmetric, and the PDK's deck
-doesn't check DCF.6 or DPF.6, so the refusal would be the only guard); every
-boundary's ring blocked, not only what the generator misses (on SKY130 the style
-grows a block by its pass's space, 500 nm for diffusion, more than its guard
-bands, so a mirrored block's diffusion fill would have lost squares beside every
-well whose boundary no image hides); and, each measured in
+side of it (mirrored.rs's `unsure_about` gives the argument, from Clipper's
+contours, that no other shape can), such as two rectangles that meet exactly on
+the line, whose refusal says to draw one rectangle across it or two that overlap
+past it; a shape whose box ends exactly on a mirrored block's axis or middle
+row, where gdstk's builds would image it otherwise, its arm64 wheel fusing what
+its Linux wheel computes apart (mirrored.rs's `imaged`, whose argument bounds
+every other box's floats within a quarter of a nm); and, as that bound holds
+only so far, a layout placed more than 128 deep, or an array placement more than
+2^31 units from its first, past which the fill doesn't bound the floating point
+by which its mirrored fill chooses the images. *Rejected:* gdstk's readings of
+those ported (its paths' outlines, its fracturing, its offsets and its polygons
+of a union, for shapes that neither the drawing nor the generators write, and
+for the last Clipper's own sweep built into the fill, a C++ build to reproduce
+cuts that no layout makes); a refusal that a sample of masks bore out (shapes
+touching at a corner, which let through a union that gdstk cut along an edge);
+refusing a mirrored block whose well crosses its axis or its middle row without
+being its own image there (a block's wells needn't be symmetric, and the PDK's
+deck doesn't check DCF.6 or DPF.6, so the refusal would be the only guard);
+every boundary's ring blocked, not only what the generator misses (on SKY130 the
+style grows a block by its pass's space, 500 nm for diffusion, more than its
+guard bands, so a mirrored block's diffusion fill would have lost squares beside
+every well whose boundary no image hides); and, each measured in
 proposals/done/block_fill.md, leaving the chip's generator no room with an exact
 check and a second pass of Ledare's own (off the generator's lattice on
 GF180MCU, against DCF.1c, DCF.2a, DCF.3, DPF.1 and DM.10; room across the edge
@@ -3182,66 +3185,73 @@ reaches `MARGIN_NM`, 40 µm, past all that the block's own run holds, its box
 among it, so what the cut loses stands farther from every square, each inside
 the box, than any distance that the generators keep from metal (3 µm at most,
 sky130A's); and the runner of a pruning run has the box of its block's own run
-(toolbox/fill/fill_tests.rs). Where the frame widened with a part's image, the
-review of step 1 found GF180MCU's scripts give a mirrored block other dummy
-diffusion, which the fill refused; that specimen now fills
-(toolbox/fill/fill_generators_test.rs). Each shape is first its own region
-(ledare/toolbox/fill/region_rects.rs's `Shapes::add`): of a rectilinear shape,
-what its own vertical edges wind other than zero, each cut to the box's ys, one
-left of the box moved to its left side, one right of it left out, the nonzero
-rule by which KLayout and Magic read a boundary, so that a boundary traced twice
-is solid metal, a contour wound the other way inside one, as a keyhole draws a
-hole, leaves the hole open, and the loops of a boundary that crosses itself each
-count, whichever way each turns; of a shape with an edge aslant, its own box cut
-to the block's, which covers more than the shape, so that the generator keeps
-its squares no nearer it; no existing layout draws one on `m1` to `m5` (none of
-the 18,533 shapes on them in the 221 layouts' drawn GDS when this came in). Of
-each metal, what any shape's region that the levels down to the block's placer
-give covers is covered, each region counted once, as the generators take the
-union of their shapes, so that no shape cancels another's metal: a boundary of
-two squares wound against each other, of no area in all, beside a square of its
-own over one of them, is both squares either way round, as through the fill on
-both PDKs (ledare/toolbox/fill/fill_generators_test.rs), where summing every
-shape's winding had cancelled the square. A shape's region and the union are
-each given as runs carried up while they stay the same (`Shapes::union`): at
-each y, the maximal runs along x that are covered, each a rectangle from the y
-where that run, with the same ends, begins to the y where it ends or changes,
-sorted. They depend on what is covered alone, not on how the placers drew it,
-which way their shapes turn or where they overlap: the view that a placement's
-key holds, which placements with the same metal over them share, each a
-rectangle of 4 vertices, with no rounding, no sliver and no limit of a GDS
-boundary's 199 vertices; disjoint wires give a rectangle each, however their
-ends stagger. A shape's region lies within the stretch of x that its rectangles
-span, after the cut to the box, so the shapes fall into clusters whose stretches
-meet or overlap, apart from each other by columns that nothing covers, and a
-sweep in y does each shape's own region and each cluster's union: a segment tree
-over its edges' columns keeps each column's winding, as additions to a range
-with the least and the most winding of each node, and at each y the runs are
-recomputed only about the columns whose winding changes there and the runs that
-touch them, the old and the new runs matched in one pass along x. A cluster's
-windings are counts of rectangles, never below zero, so its tree finds its runs
-in the order of the runs times the log of its columns, and its sweep's work is
-of the order of its edges and of the runs that each y's changes meet, each times
-the log of its edges; a shape's own winding may change sign, where its tree can
-descend to each of its columns, so its own sweep's work is of the order of its
-edges squared at most, each times the log of its edges, of 199 vertices, as
-where two combs cross and each tooth of one closes the other's runs and each gap
-opens them again. Each shape's own region is kept as its rectangles until the
-union, so what the sweep holds is of the order of those rectangles and of the
-union's: a shape that crosses itself can give of the order of its edges squared,
-552 of two crossed combs of 193 vertices, and metal crossed many ways gives a
-rectangle for each piece between its crossings. A y at which many runs change,
-as where two banks of wires meet, costs those runs once. On an optimized build,
-each shape's region and the union together took: two banks of 32,000 wires half
-a pitch apart that meet at one row, 48 ms; 2,000 wires of staggered starts, 0.8
-ms; 2,000 combs of 194 vertices with a staircase side, 58 ms; 20,000 of them
-apart, 1.34 million rectangles, 583 ms with the process's peak at 205 MiB, the
-shapes as given among it; 20,000 over each other, 585 ms at 295 MiB; the
-review's 19,999 combs of 198 vertices with a rectangle across them, one cluster,
-916 ms at 431 MiB; its 20,000 wide combs staggered in x and y, 973 ms; its
-10,000 columns each wound both ways twice with 10,000 strips across, which had
-made the tree descend to every column while every shape's winding was summed, 11
-ms; and 20,000 staircases of 199 vertices over each other, 464 ms
+(toolbox/fill/fill_tests.rs). A block mirrored strip by strip keeps each strip
+run's frame so too: each part's run fills the box and its images about the
+strip's lines, `MARGIN_NM` past them (mirrored.rs's `framed`), which hold every
+shape, square and image that it gives the generator, so that the squares beside
+it, fewer in a pruning run where a square gave way, never move the frame; a
+pruning run goes through the same parts, and keeps a part's squares in pairs
+(toolbox/fill/pruned_tests.rs, toolbox/fill/fill_generators_test.rs). Where the
+frame widened with a part's image, the review of step 1 found GF180MCU's scripts
+give a mirrored block other dummy diffusion, which the fill refused; that
+specimen now fills (toolbox/fill/fill_generators_test.rs). Each shape is first
+its own region (ledare/toolbox/fill/region_rects.rs's `Shapes::add`): of a
+rectilinear shape, what its own vertical edges wind other than zero, each cut to
+the box's ys, one left of the box moved to its left side, one right of it left
+out, the nonzero rule by which KLayout and Magic read a boundary, so that a
+boundary traced twice is solid metal, a contour wound the other way inside one,
+as a keyhole draws a hole, leaves the hole open, and the loops of a boundary
+that crosses itself each count, whichever way each turns; of a shape with an
+edge aslant, its own box cut to the block's, which covers more than the shape,
+so that the generator keeps its squares no nearer it; no existing layout draws
+one on `m1` to `m5` (none of the 18,533 shapes on them in the 221 layouts' drawn
+GDS when this came in). Of each metal, what any shape's region that the levels
+down to the block's placer give covers is covered, each region counted once, as
+the generators take the union of their shapes, so that no shape cancels
+another's metal: a boundary of two squares wound against each other, of no area
+in all, beside a square of its own over one of them, is both squares either way
+round, as through the fill on both PDKs
+(ledare/toolbox/fill/fill_generators_test.rs), where summing every shape's
+winding had cancelled the square. A shape's region and the union are each given
+as runs carried up while they stay the same (`Shapes::union`): at each y, the
+maximal runs along x that are covered, each a rectangle from the y where that
+run, with the same ends, begins to the y where it ends or changes, sorted. They
+depend on what is covered alone, not on how the placers drew it, which way their
+shapes turn or where they overlap: the view that a placement's key holds, which
+placements with the same metal over them share, each a rectangle of 4 vertices,
+with no rounding, no sliver and no limit of a GDS boundary's 199 vertices;
+disjoint wires give a rectangle each, however their ends stagger. A shape's
+region lies within the stretch of x that its rectangles span, after the cut to
+the box, so the shapes fall into clusters whose stretches meet or overlap, apart
+from each other by columns that nothing covers, and a sweep in y does each
+shape's own region and each cluster's union: a segment tree over its edges'
+columns keeps each column's winding, as additions to a range with the least and
+the most winding of each node, and at each y the runs are recomputed only about
+the columns whose winding changes there and the runs that touch them, the old
+and the new runs matched in one pass along x. A cluster's windings are counts of
+rectangles, never below zero, so its tree finds its runs in the order of the
+runs times the log of its columns, and its sweep's work is of the order of its
+edges and of the runs that each y's changes meet, each times the log of its
+edges; a shape's own winding may change sign, where its tree can descend to each
+of its columns, so its own sweep's work is of the order of its edges squared at
+most, each times the log of its edges, of 199 vertices, as where two combs cross
+and each tooth of one closes the other's runs and each gap opens them again.
+Each shape's own region is kept as its rectangles until the union, so what the
+sweep holds is of the order of those rectangles and of the union's: a shape that
+crosses itself can give of the order of its edges squared, 552 of two crossed
+combs of 193 vertices, and metal crossed many ways gives a rectangle for each
+piece between its crossings. A y at which many runs change, as where two banks
+of wires meet, costs those runs once. On an optimized build, each shape's region
+and the union together took: two banks of 32,000 wires half a pitch apart that
+meet at one row, 48 ms; 2,000 wires of staggered starts, 0.8 ms; 2,000 combs of
+194 vertices with a staircase side, 58 ms; 20,000 of them apart, 1.34 million
+rectangles, 583 ms with the process's peak at 205 MiB, the shapes as given among
+it; 20,000 over each other, 585 ms at 295 MiB; the review's 19,999 combs of 198
+vertices with a rectangle across them, one cluster, 916 ms at 431 MiB; its
+20,000 wide combs staggered in x and y, 973 ms; its 10,000 columns each wound
+both ways twice with 10,000 strips across, which had made the tree descend to
+every column while every shape's winding was summed, 11 ms; and 20,000
+staircases of 199 vertices over each other, 464 ms
 (toolbox/fill/region_rects_tests.rs's `bench_region_rects`). The review measured
 two that go past those figures: 12,000 shapes of two crossed combs each, under a
 rectangle across them all, peaked at 963 MiB, and 10,000 columns across 2,000
@@ -3403,7 +3413,10 @@ blocks below each, would share a path).
 
 **`Cell.top_to_bottom` asks for fill mirrored across the drawn box's middle row
 (without checking the drawing), and a separate action (`LedareFillMirrored`)
-counts the top cell's own squares against axis-only mirroring.** Given a drawn
+counts the top cell's own squares against axis-only mirroring.** The flag is of
+a layout of one frame; a layout of several frames lists its strips instead, and
+the count compares its strips' mirrors top to bottom dropped ("A cell of a
+layout of several frames lists its frames' strips, ..." below). Given a drawn
 box `(x0, y0, x1, y1)` and `half = min(-x0, x1)`, mirrored fill (mirrored.rs)
 mirrors left to right over the symmetric band `[-half, +half]` and uses the
 generator's own beyond it; with `Cell.top_to_bottom` set (by a one-frame stick
@@ -3500,6 +3513,78 @@ and 5 nm implant seams); deriving the flag from drawn geometry (neither exact
 where 0/62 `gf180mcuD` and 18/44 `sky130A` match global half turn); renaming
 `Cell.top_to_bottom` or `top_to_bottom()` (churns every proto, test and user
 once the docs, `.stkexp` text and sign-off line state what the flag does).
+
+**A cell of a layout of several frames lists its frames' strips (`Cell.strips`),
+and the fill mirrors each strip about its own frame's axes, inside the bands
+that it spans about them, beside the squares placed before it.** The record
+(cell.proto's `FillStrip`) gives each strip its frame's name and its span across
+the drawn box, left to right, each over the box's full height, and its axes
+where its fill is mirrored: left to right about `axis_x`, its frame's placed
+offset, and top to bottom about `twice_axis_y` / 2, given twice so that an axis
+halfway between two grid points, as a midpoint of two pins' windows may be, is
+exact, and every image of a square on the grid stays on it. A cell with neither
+the flag nor strips fills as before, to the byte; `plans` refuses one with both,
+naming the flag and the list, whether or not its fill is mirrored, and a strip
+of no width, an axis left to right outside its strip, a strip that doesn't start
+where the one before it ends, and two strips of one frame; the run refuses
+strips that don't start at the box's left edge and end at its right, and an axis
+height outside the box's height, which the box alone tells. The gate is the
+flag's, the PDK's `Fill.mirrored` and `pairs(module) or mirrored(module)`: an
+ungated cell's strips are read and refused alike, and its fill is the
+generator's own. A strip's band left to right is `[x - h, x + h]`, `h` the
+nearer of its edges, and its band top to bottom `[a - v, a + v]`, `v` the nearer
+of the box's top and bottom, each of whole nm. Its mirrored parts (mirrored.rs's
+`Banded::parts`), inside both bands, inside the band left to right beyond the
+other, and the other way round, are each filled as a layout of one frame's band
+is: one generator run over the part's share left of the axis and below the row,
+then mirrored. The strips are filled left to right, each strip's parts in that
+order, each run beside the images of the cell's shapes, every square placed so
+far and their images, chosen as a layout of one frame chooses them but by exact
+tests of the integers (a box that reaches past the line), as no Python fill
+chose them before. A last run fills what no part mirrors, the parts blocked,
+beside every mirrored square. Every square keeps inside its strip and half the
+generator's space (`gap`) from a seam, as from an axis, in every run: at a
+band's end that is a strip's edge, or whose image is one, the run keeps that
+edge's inset, the box's ring at the box and the gap at a seam; at an end inside
+the strip, the earlier part's squares beside it keep the space. The boundaries
+that the images hide are found from the cell's whole regions, before anything is
+cut to a strip, and blocked per part about its strip's lines
+(`hidden_rings_across`); the refusal of a boundary across a line that the fill
+can't be sure of (`unsure_about`) holds of each strip's lines, as the fill
+images each shape by its own box and the rings by the regions' parts. A part's
+run fills the box and its images about the strip's lines, `MARGIN_NM` past them
+(`framed`), a frame that its pruning runs keep; it is given only what meets its
+share grown by `MARGIN_NM`, as what stands farther stands farther from every
+square than any distance that a generator keeps, so a run's input grows with its
+neighbourhood, not with the cell. A part where no fill layer has room, as of a
+strip narrower than a square, runs no generator and holds no square, as the last
+run keeps out of it too. The count runs where a strip of the top cell is
+mirrored top to bottom (`Plan::top_to_bottom`): it compares the top cell's own
+squares as drawn against a complete fill with every one of its strips' mirrors
+top to bottom dropped and their mirrors left to right kept
+(`Plan::left_to_right`), its placed children's plans as they are, and names the
+frames (`FillMirrored.frames`; signoff.md, "A layout whose top cell's fill is
+mirrored across its drawn box's middle row ..."). No layout writes the list yet:
+the drawing program will, in step 2 of proposals/frame_fill.md, so every block's
+and fixture's filled GDS stayed the same when the fill came to read it
+(toolbox/fill/mirrored_tests.rs, fill_tests.rs, pruned_tests.rs,
+fill_generators_test.rs and fill_pattern_test.rs hold it on synthetic cells).
+*Rejected:* one record for every layout, a layout of one frame as a single strip
+and the flag reserved (it would change nothing that the fill writes, but every
+record and test that reads the flag would move); the Python fill's float tests
+of a box's end in strips (they reproduce a tool that never filled one); images
+of every shape and square, whichever side of a line it stands (a square kept
+from a shape on its own side of the line keeps its image from it too, as the
+generators measure spaces along the axes, so they would cost the generator's
+time alone, and the rings would need every part imaged, unlike a layout of one
+frame's); a part's frame taken from what stands beside it, as a layout of one
+frame's is (the images of earlier squares about a strip's lines reach past the
+box, and a pruning run, beside fewer squares, would move the lattice); every
+shape and square beside every run (each of the `3n + 1` runs would read the
+whole cell's images); a seam left open in the last run where neither neighbour
+is mirrored (one rule for every square is the proposal's, at half a space each
+side); strips clipped to the box where they miss it (a box that the drawing and
+the fill read otherwise would fill silently wrong).
 
 ## GDS and rendering
 
