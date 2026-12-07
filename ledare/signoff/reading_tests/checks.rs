@@ -91,15 +91,18 @@ pub struct PoolRequest<'a> {
 /// (decisions/signoff.md, "The checks that read the electromigration
 /// check's pool, ..."), and a target without a layout has none, so that its
 /// spec's own reasons, or its want of a spec, say it (decisions/signoff.md,
-/// "A target without a layout has a circuit-only sign-off, ...").
+/// "A target without a layout has a circuit-only sign-off, ..."). Not of a
+/// report that the PDK answers unchecked (`unanswered`), whose failure, where
+/// the target lists no opt-out, is the judge's (`fail_unanswered`).
 fn circuit_opt_out(
     req: &PoolRequest<'_>,
     no_check: String,
     declared: &[String],
     no_operating_point: &str,
     no_activity: &str,
+    unanswered: bool,
 ) -> String {
-    if !req.circuit_only || !no_check.is_empty() || !declared.is_empty() {
+    if !req.circuit_only || unanswered || !no_check.is_empty() || !declared.is_empty() {
         return no_check;
     }
     let why = if no_operating_point.is_empty() && no_activity.is_empty() {
@@ -563,6 +566,7 @@ fn judge_poly_currents(
         &report.declared,
         &report.no_operating_point,
         &report.no_activity,
+        report.unanswered,
     );
     let mut events = Vec::new();
     let problems = poly::judge(
@@ -628,6 +632,7 @@ fn judge_hot_carriers(
         &report.declared,
         &report.no_operating_point,
         &report.no_activity,
+        report.unanswered,
     );
     let known = known(&entries);
     let estimated: Vec<&str> = report
@@ -715,6 +720,7 @@ fn judge_voltages(
         &measured.declared,
         &measured.no_operating_point,
         &measured.no_activity,
+        measured.unanswered,
     );
     let estimated: Vec<&str> = measured
         .estimated
@@ -820,6 +826,7 @@ fn judge_resistor_currents(
         &report.declared,
         &report.no_operating_point,
         &report.no_activity,
+        report.unanswered,
     );
     let (problems, marks) =
         resistors::judge(&report, req.block, &no_check, &known(&entries), req.kind)
@@ -881,6 +888,7 @@ fn judge_high_voltage_wells(
         &report.declared,
         &report.no_operating_point,
         &report.no_activity,
+        report.unanswered,
     );
     let (problems, marks) = wells::judge(&report, req.block, &no_check, &known(&entries));
     wells::apply_marks(&mut report, &marks).map_err(|raised| python_raised(raised.python()))?;
@@ -939,6 +947,7 @@ fn judge_diode_bias(
         &report.declared,
         &report.no_operating_point,
         &report.no_activity,
+        report.unanswered,
     );
     let estimated: Vec<&str> = report
         .estimated

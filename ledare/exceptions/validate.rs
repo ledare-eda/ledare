@@ -2218,10 +2218,12 @@ impl<'a> Validator<'a> {
                 // The voltage check alone holds a transient's figure: of a
                 // layout's circuit, or, on a PDK where it runs on a circuit
                 // alone, of a target without a layout's circuit from its
-                // schematic, in its circuit-only sign-off.
+                // schematic, in its circuit-only sign-off, which it must on
+                // each of the entry's processes. An entry of none of the
+                // target's processes is refused as such (`validate_pdks`).
                 let held = self.ctx.readers[t].layout
-                    || entry_pdks_by_target.get(t).is_some_and(|pdks| {
-                        pdks.iter().any(|pdk| {
+                    || entry_pdks_by_target.get(t).is_none_or(|pdks| {
+                        pdks.iter().all(|pdk| {
                             self.pdk_checks_for(t, pdk)
                                 .and_then(|pc| pc.implemented("voltages"))
                                 .is_some_and(|rules| rules.circuit)
@@ -2518,19 +2520,22 @@ impl<'a> Validator<'a> {
         }
     }
 
-    /// Whether a check that runs on a circuit alone reads `estimate` on one
-    /// of `pdks`, which a target without a layout's circuit-only sign-off
-    /// runs, so that what the target takes of it rests on something.
+    /// Whether, on each of `pdks` where `estimate` is a check's figure, a
+    /// check that runs on a circuit alone reads it, which a target without a
+    /// layout's circuit-only sign-off runs, so that what the target takes of
+    /// it rests on something there. Of no such process, as of an entry of
+    /// processes that lack the estimate, which is refused as such, it says
+    /// nothing against it.
     fn circuit_reads(&self, t: &str, pdks: &[String], estimate: &str, spec: &EstimateSpec) -> bool {
-        pdks.iter().any(|pdk| {
-            let readers = self
-                .estimate_spec_for(t, pdk, estimate)
-                .map_or(&spec.readers, |found| &found.readers);
-            self.pdk_checks_for(t, pdk).is_some_and(|pc| {
-                readers
-                    .iter()
-                    .any(|reader| pc.implemented(reader).is_some_and(|rules| rules.circuit))
-            })
+        pdks.iter().all(|pdk| {
+            let found = self.estimate_spec_for(t, pdk, estimate).unwrap_or(spec);
+            found.fills != "signoff"
+                || self.pdk_checks_for(t, pdk).is_some_and(|pc| {
+                    found
+                        .readers
+                        .iter()
+                        .any(|reader| pc.implemented(reader).is_some_and(|rules| rules.circuit))
+                })
         })
     }
 

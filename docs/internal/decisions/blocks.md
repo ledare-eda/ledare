@@ -1067,8 +1067,8 @@ purity test of the block's own sources, which a variant, without sources, has
 none of. Since step 2's 2.7 and 2.8, PDK-listed checks are no longer enumerated
 at loading time (`_DRC_CHECKS`, `_SIGNOFF_CHECKS`, `_TABLE_CHECKS`, and
 `_READING_PROGRAM_CHECKS` are deleted): `_block_checks` declares only the stage
-targets (`name_<pdk>_signoff_reports`, `name_<pdk>_signoff`, and for no-layout
-sweep variants `name_<pdk>_circuit_signoff_reports` and
+targets (`name_<pdk>_signoff_reports`, `name_<pdk>_signoff`, and of a target
+without a layout `name_<pdk>_circuit_signoff_reports` and
 `name_<pdk>_circuit_signoff`) plus Ledare's own invariants, and rules read
 `PdkInfo.checks` and `PdkInfo.list` at analysis. *Rejected:* the built files as
 rules that read the block's own provider (a cycle, as `name` returns them); the

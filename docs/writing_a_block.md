@@ -2007,26 +2007,26 @@ what falls short of it. The file's extraction (`<name>_exceptions_extract`)
 fails on an estimate that a process lacks, or on a figure that it doesn't have,
 on either without why, on an estimate both declined and overridden on a process,
 on a figure that isn't above 0, and on one of a check's figures in a target
-without a layout, but of a check that runs on its circuit alone (below); and a
-test fails on a decline or an override of an estimate that nothing in the block
-rests on, and on an override that gives the estimate's own figure. What the
-simulations read of them is a file of the extraction's that holds the names and
-the figures alone, so an edit of a reason reruns no simulation, only the tests
-and tables that print it. A decline or an override of a check's figure reaches
-its test, the sign-off table and the sign-off view's manual data action
-(`<name>_<pdk>_signoff_data`) alone: the check's action measured against the PDK
-package's estimate, and reruns for neither. But sky130A's electromigration
-limits at 125 °C (`estimated_electromigration_at_125c`) are a column that the
-pool's planning reads, by which every check of the pool finds the use's
-temperature covered, so a decline or an override of it reaches the planning and
-those checks' actions: an override gives your own derating of the 90 °C limits
-in place of its 0.374, at most 1, which the check then holds the layout to. A
-decline can't pass: at a use's 90 °C, as most sky130A uses state, nothing rests
-on the column, and the test refuses the decline; at 125 °C, as the inverter's
-use states, the use is then covered by no limits, which fails the checks. So if
-you judge the column wrong for a block at 125 °C, override it. A variant's are
-its own, and a parent's spec follows the parent's alone, also for its children's
-devices.
+without a layout, but of a check that runs on its circuit alone (see
+[BUILD](#build)); and a test fails on a decline or an override of an estimate
+that nothing in the block rests on, and on an override that gives the estimate's
+own figure. What the simulations read of them is a file of the extraction's that
+holds the names and the figures alone, so an edit of a reason reruns no
+simulation, only the tests and tables that print it. A decline or an override of
+a check's figure reaches its test, the sign-off table and the sign-off view's
+manual data action (`<name>_<pdk>_signoff_data`) alone: the check's action
+measured against the PDK package's estimate, and reruns for neither. But
+sky130A's electromigration limits at 125 °C
+(`estimated_electromigration_at_125c`) are a column that the pool's planning
+reads, by which every check of the pool finds the use's temperature covered, so
+a decline or an override of it reaches the planning and those checks' actions:
+an override gives your own derating of the 90 °C limits in place of its 0.374,
+at most 1, which the check then holds the layout to. A decline can't pass: at a
+use's 90 °C, as most sky130A uses state, nothing rests on the column, and the
+test refuses the decline; at 125 °C, as the inverter's use states, the use is
+then covered by no limits, which fails the checks. So if you judge the column
+wrong for a block at 125 °C, override it. A variant's are its own, and a
+parent's spec follows the parent's alone, also for its children's devices.
 
 Layout golden tests are opt-in. Set
 `layout_golden = "inverter_layout_golden.txtpb"` (or a path in a subdirectory
@@ -2606,10 +2606,11 @@ states a junction temperature at least the parent's, and where its supply port
 joins one of the parent's supply ports' nets, supplies that cover the parent's,
 from the lowest to the highest. A child, or a parent, without an
 electromigration check, whose exceptions file's `unchecked` names
-`electromigration` or that has no layout, states none and is exempt. Each use
-still states its own, which a family of blocks shares in its BUILD file, as the
-buffer and its second stage share `_SHARED`; a child stated cooler needs a
-variant for the parent's use.
+`electromigration` or that has no layout, is exempt, and states none but where
+its circuit-only sign-off reads it, of a spec that declares a DC state or an
+activity ([BUILD](#build)). Each use still states its own, which a family of
+blocks shares in its BUILD file, as the buffer and its second stage share
+`_SHARED`; a child stated cooler needs a variant for the parent's use.
 
 The parent's electromigration test measures its cell flat: every shape of its
 children's cells, on its nets as the parent names them, a child's other nets by

@@ -203,8 +203,8 @@ def _planned_of(ctx):
     """What a sign-off pool's rule plans, its block's or its fixture's.
 
     Exactly one of `block` with `layout`, a block's, `block` with
-    `circuit`, where the rule has one, a block's circuit of a sweep that
-    draws no layout, and `fixture`, a test's fixture's
+    `circuit`, where the rule has one, the circuit of a target without a
+    layout, and `fixture`, a test's fixture's
     (`SignoffFixtureInfo`), is given; `max_conditions`, a fixture's alone.
 
     Args:
@@ -379,7 +379,7 @@ def signoff_block_files(info, layout, pdk, spec_file = None):
 
     Args:
       info: The block's LedareBlockInfo.
-      layout: The layout's LedareLayoutInfo, or of a sweep that draws no
+      layout: The layout's LedareLayoutInfo, or of a target without a
         layout the LedareCircuitInfo of its circuit (`drawn_or_circuit`).
       pdk: The process.
       spec_file: The File of the spec that the programs take, the block's
@@ -2178,9 +2178,9 @@ _LAYOUT_POOL_ATTRS = dict(POOL_ATTRS, **dict(_PLANNED_ATTRS, **{
     # cleanly; the listed path enforces exactly one `.binpb` file.
     "answers": attr.label(allow_files = True),
     # The block's `name_<pdk>_schematic_circuit`, in the place of `layout`,
-    # of a sweep's variant that draws no layout (`ledare_sweep`'s
-    # `layout = False`): the pool is planned from the circuit, which is
-    # the schematic's either way (`drawn_or_circuit`).
+    # of a target without a layout (a block without one, or a variant with
+    # `layout = False`): the pool is planned from the circuit, which is the
+    # schematic's either way (`drawn_or_circuit`).
     "circuit": attr.label(providers = [LedareCircuitInfo]),
 }))
 

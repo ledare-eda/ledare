@@ -3069,7 +3069,7 @@ def _block_impl(ctx):
     # ..."): the target's own or, a variant's, its block's, which it takes
     # with the layout, each held to the target's own package, so that a
     # variant elsewhere of a fixture with an edit is refused too.
-    if (ctx.attr.layout_edit or (base and base.layout_edit)) and not ctx.attr.block.startswith(LEDARE_FIXTURES):
+    if (ctx.attr.layout_edit or (base and not ctx.attr.layoutless and base.layout_edit)) and not ctx.attr.block.startswith(LEDARE_FIXTURES):
         fail("%s: its layout is edited after its drawing by %s (`layout_edit`), which is for Ledare's fixtures alone, under %s: a block draws its layout from its diagram or its script, and nothing edits it after" % (
             ctx.attr.block,
             "`%s`" % ctx.attr.layout_edit.label if ctx.attr.layout_edit else "its block's fixture's own program, %s's" % base.block,
@@ -9281,8 +9281,8 @@ def _layout_checks(name, block, pdk, test_tags = [], layout_manual = False):
         visibility = private,
     )
 
-# The checks of `_POOL_CHECKS` that read no drawn cells, which a sweep's
-# target without a layout runs on its circuit alone (`_circuit_checks`):
+# The checks of `_POOL_CHECKS` that read no drawn cells, which a target
+# without a layout runs on its circuit alone (`_circuit_checks`):
 # those whose traits state `cells = False`, but the one that plans the pool,
 # whose own report reads the cells.
 _CIRCUIT_POOL_CHECKS = {check: traits for check, traits in _SWEPT_POOL_CHECKS.items() if not traits.cells}

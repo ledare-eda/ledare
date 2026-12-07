@@ -6415,9 +6415,11 @@ still states its own. A use that has no electromigration check states no
 lifetime and is exempt, and so is every child of a parent that has none: one
 whose exceptions file's `unchecked` names `electromigration`, as decided, and,
 decided on step 6 of proposals/done/electromigration.md (commit 81ad717a1), one
-without a layout, whose wires nothing holds to the limits and which can't list
-the opt-out. The children test reads each child's use from BUILD
-(`--child-use=<field>|<spec>|<requirements>`, beside its `--child`, the
+without a layout, whose wires nothing holds to the limits: its circuit-only
+sign-off reads its use's lifetime where its spec declares a DC state or an
+activity, but holds no wire at it (signoff.md, "A target without a layout has a
+circuit-only sign-off, ..."). The children test reads each child's use from
+BUILD (`--child-use=<field>|<spec>|<requirements>`, beside its `--child`, the
 requirements empty when the parent has no layout or no spec, or for a child
 without a layout), its spec and its requirements on the process, which the
 children's structs of the parent's LedareBlockInfo carry; the parent's and
@@ -6441,8 +6443,9 @@ longer say what its own suite checks); the check in the parent's
 electromigration test (the children test already reads every child target, and
 which targets a parent may use is its question); supplies checked between every
 child and parent (a child on another domain needn't share its parent's range); a
-use without a layout required to state a lifetime that nothing reads, or allowed
-the opt-out (it opts out of no check).
+use without a layout required to state a lifetime wherever it is a child (only
+its circuit-only sign-off reads one, of a spec that declares a DC state or an
+activity, which then requires it).
 
 ## Qualification tables
 
@@ -7842,25 +7845,26 @@ with its share of the junctions and shifted (above), and the blocks that a
 placed block places in a subcircuit per instance (`<module>__X1`), as their
 fingers are at different places; in an extracted netlist, which has a device per
 finger, it shifts each finger on its line. A block without places can't be
-simulated under a gradient, which says so: of a block without a layout, an error
-of its gradient test. Without a gradient, netlists are as they were. Written a
-finger at a time, a device carries its current written whole within 1e-6 on both
-PDKs (the conformance test), and costs no time that shows: the low-offset OTA's
-operating point on sky130A took 11 to 13 s split into its 70 fingers or whole,
-mostly loading the models, and 0.07 to 0.10 s on gf180mcuD. At the low-offset
-OTA's sizes, the plain pair's figures before layout are within 0.1 % of those
-after; the quads', a thousand times smaller, are 2 to 10 % below them, as the
-extraction adds the wiring's mismatch. *Rejected:* places as part of the circuit
-(every layout change would rename the modules, and the schematic would depend on
-its layout); places before layout in the block's own check, from its drawn cell,
-as it had them until the owner's decision of 2026-12-05 (the check before layout
-then depended on the layout's action: "A spec check before layout reads none of
-the block's layout, ..."); drawing the layout whenever a block under test is
-made (a spec without a gradient test would draw it for nothing); the places of
-matched groups only (see above); devices written whole, each with one shift at
-its centroid (a device's fingers are at different places, and a quad's members'
-fingers on both sides would get its centroid's shift, which a gradient across it
-doesn't give them).
+simulated under a gradient: a target without a layout leaves its gradient test
+Unchecked, as nothing of it is drawn ("A spec check before layout reads none of
+the block's layout, ..."). Without a gradient, netlists are as they were.
+Written a finger at a time, a device carries its current written whole within
+1e-6 on both PDKs (the conformance test), and costs no time that shows: the
+low-offset OTA's operating point on sky130A took 11 to 13 s split into its 70
+fingers or whole, mostly loading the models, and 0.07 to 0.10 s on gf180mcuD. At
+the low-offset OTA's sizes, the plain pair's figures before layout are within
+0.1 % of those after; the quads', a thousand times smaller, are 2 to 10 % below
+them, as the extraction adds the wiring's mismatch. *Rejected:* places as part
+of the circuit (every layout change would rename the modules, and the schematic
+would depend on its layout); places before layout in the block's own check, from
+its drawn cell, as it had them until the owner's decision of 2026-12-05 (the
+check before layout then depended on the layout's action: "A spec check before
+layout reads none of the block's layout, ..."); drawing the layout whenever a
+block under test is made (a spec without a gradient test would draw it for
+nothing); the places of matched groups only (see above); devices written whole,
+each with one shift at its centroid (a device's fingers are at different places,
+and a quad's members' fingers on both sides would get its centroid's shift,
+which a gradient across it doesn't give them).
 
 **The matching presets keep their geometric checks; a spec bounds the block's
 offset per unit of gradient.** For unit fingers, the worst difference of

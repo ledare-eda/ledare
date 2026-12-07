@@ -160,8 +160,8 @@ per-check test families (`drc`, `electromigration`, `voltages`,
 `resistor_currents`, `preferred_resistor_currents`, `high_voltage_wells`,
 `poly_currents`, `narrow_poly`, `hot_carriers`, `diode_bias`) and their argument
 rules and suites are folded into one small test per block and PDK,
-`name_<pdk>_signoff` (and `name_<pdk>_circuit_signoff` for no-layout sweep
-variants), running `//ledare/signoff/judge` over `signoff_arguments`
+`name_<pdk>_signoff` (and `name_<pdk>_circuit_signoff` of a target without a
+layout), running `//ledare/signoff/judge` over `signoff_arguments`
 (`ledare/signoff_test.bzl`), which reads `LedareSignoffReportsInfo`,
 `PdkInfo.list`, listed exceptions, estimate reasons (emitting explicit
 `--owns-estimate` ownership for shared `estimates_signoff.binpb`, including

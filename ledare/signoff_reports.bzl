@@ -374,8 +374,8 @@ def signoff_runs(pdk_info, circuit_only):
 
     Args:
       pdk_info: The PDK's PdkInfo.
-      circuit_only: Whether the runs are of a circuit alone, a sweep's
-        target without a layout, which a tool runs only where it and
+      circuit_only: Whether the runs are of a circuit alone, of a target
+        without a layout, which a tool runs only where it and
         the entry have a circuit's mode.
 
     Returns:

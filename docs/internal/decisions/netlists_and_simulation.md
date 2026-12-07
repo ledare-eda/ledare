@@ -998,8 +998,9 @@ a layout, from the cells that its layout action drew, `name_<pdk>_layout`'s
 LedareLayoutInfo (`spec_cells`; specs.md, "Area, power and delay"). Before
 layout it reads none of the layout, and the runner leaves the tests that need it
 to the check after layout (`--defer-layout`, which the rule gives where the
-block's LedareBlockInfo has a layout and the check no cells; specs.md, "A spec
-check before layout reads none of the block's layout, ..."). `<check>_report`
+check reads no cells, and which of a target without a layout leaves them
+Unchecked; specs.md, "A spec check before layout reads none of the block's
+layout, ..."). `<check>_report`
 (`spec_report` in ledare/spec/report.bzl) checks the spec from the same provider
 and the pool, which says how many stages it has, whether it left those tests
 out, and gives its block under test and extractions, in its shards' actions. The
