@@ -8648,6 +8648,23 @@ function that a row of cells places, ...", under Procedural layouts).
   callers' rows of cells take as their contacts. A derived source takes its
   boundary from its part, which the file's front end found from both sides of
   the cut, as the derived source alone can't.
+- **The metal that makes a port is carried with it, by name.** Of each port that
+  crosses the cut as a drawing outside it carries metal of it, but a port of the
+  block, the part holds that drawing's first such thing in words, its rail, its
+  wire, its column or its strap, by its label, or a wire by its track's
+  (`Part.places`, model/part.proto; parts.rs's `metal_outside`): the subcell's
+  own steps then name it, as its expansion does where it refuses the subcell's
+  join on a node that the rows draw without a contact, which a parent's wire
+  made a port of the part (rows.md, "A join on the net of a region drawn without
+  a contact is refused where it is resolved, ..."). By name, never by a line of
+  the file, which an edit elsewhere moves, and which would change the subcell's
+  inputs where its derived source doesn't change, against the derived source's
+  rule ("Its derived source", stick_format.md; stick_declarations_test.rs's edit
+  of `load`, which left `tail_source`'s outputs as they were only so).
+  *Rejected:* the file's line (above); the line of the parent's derived source
+  (no map from the file's places to the printed source, which a parent's edit
+  moves too); none, the subcell's refusal saying nothing of the parent's wire,
+  which a designer then drops last.
 - **The tree's checks** (`parts::check_tree`, the crate `cuts`' rules over the
   front end's summary of the tree: "The rules that hold a call tree of subcells
   together are one crate's, ..."), in each variant: in a diagram with subcells,

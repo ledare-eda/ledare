@@ -175,9 +175,13 @@ comes first, as Starlark can't see the name of the variable that holds it:
 | `frame` | the frame's name, a list of its rows, from the top down | `gaps = []`, `images = []` |
 | `place_rows` | a list of the rows, from the top down, or of frames, left to right | `gaps = []`, `align = None`, `images = []` |
 
-A pattern is the rows' own, `"M1 | M2"`, `|` the axis, as Python's and a
-diagram's; a row's name is a name as Python reads one. `turned` is a diagram's:
-a dict of each unit to its counterclockwise turn, `{"R0": 180}`, or a list of
+A pattern is the rows' own, `"M1 | M2"`, `|` the axis, with its marks between
+neighbours, `~`, `/` and `.` ([layout.md](layout.md#rows)), as Python's and a
+diagram's; a row's name is a name as Python reads one. A region that the rows
+draw without a contact has none for `contacts` to give: `contacts` on its net is
+refused, naming the region, its two transistors and the `.` that keeps its
+contact ([layout.md](layout.md#when-a-layout-fails)). `turned` is a diagram's: a
+dict of each unit to its counterclockwise turn, `{"R0": 180}`, or a list of
 units each turned a half. A resistor turned a half stands upside down, and one
 turned a quarter, 90 or 270, lies across, its ends at its left and its right; a
 mirrored row's pair is turned a quarter both or neither. A capacitor turns 90,

@@ -687,17 +687,24 @@ block's checks read what its layout action drew, so that they judge the same
 cells without drawing them again.
 [Details](decisions/layout_library.md#golden-tests).
 
-**A row draws the shared regions that its plan names without a contact, at the
-descriptor's length or as the heads beside them need, its heads placed as one
-problem over the row, and the cell records them, which sign-off reads.** The
-descriptor gives the length and the published widest source or drain without a
-contact; the rows place the heads by one exact rule, which sign-off's drawing
-again repeats from the record; where the contact coverage's figure is Ledare's
-estimate, it leaves the recorded regions out. Such a region's net has no metal,
-so the GDS writer labels it on its diffusion, by which the extraction names its
-node where it is, in a placed block too. Only Ledare's tests name such regions
-until step 4 of proposals/uncontacted_stacks.md.
+**A row draws a shared region without a contact where its net is a series node
+that nothing else joins, at the descriptor's length or as the heads beside it
+need, its heads placed as one problem over the row, and the cell records it,
+which sign-off reads; `.` between the two keeps the contact, and a join on such
+a net is refused where it is resolved.** The rows decide when they place a row,
+of the block's module, a subcell's rows too, and the descriptor's figures, never
+of the routing: no port, two terminals, each the source or drain of a MOSFET of
+one gate, shared at one width with no mark or `~`, no dummy, not at an axis, a
+mirrored row's image alike, and no wider than the PDK's published widest. The
+rows place the heads by one exact rule, which sign-off's drawing again repeats
+from the record; where the contact coverage's figure is Ledare's estimate, it
+leaves the recorded regions out. Such a region's net has no metal, so the GDS
+writer labels it on its diffusion, by which the extraction names its node where
+it is, in a placed block too. A diagram's expansion and a script's `contacts()`
+refuse a join on its net, naming the region and the `.` that keeps its contact,
+and a subcell's refusal names the parent's wire that made the net its port.
 [Details](decisions/rows.md#rows),
+[the cut's ports](decisions/routing.md#stick-diagrams),
 [the figures](decisions/pdks_and_tools.md#pdks),
 [the contact coverage](decisions/signoff.md#the-tap-contacts-the-contact-coverage-the-redundant-cuts-and-the-matched-cuts),
 [the node's name](decisions/signoff.md#net-names).

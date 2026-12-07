@@ -21,8 +21,19 @@ location, unchanged, names the node, in a placed block too, so that step 2's
 cases, and two identical stacks side by side, extract with a clean names check
 and a probe of the node resolves, and no block's GDS changed
 (decisions/signoff.md, "A net without metal is labelled on its diffusion, ...").
-Step 4 is not built. The figures before step 1 are of main `3b05805b4`, the
-commit that merged #228 ([What was measured](#what-was-measured)).
+Step 4 is split in two ([Steps](#steps)). Step 4a is built: the rows decide
+which regions they draw without a contact by the rule of
+[Which regions](#which-regions), `.` keeps a region's contact, a join on such a
+region's net is refused where it is resolved, in a diagram, in a script and
+across a subcell's cut, and the refusal of two rows' gate straps offers `.`;
+every fixture of Ledare's whose rows held a region that the rule takes writes
+`.` there and draws as before, and no block of this repository holds one
+(decisions/rows.md, "A row draws a shared region without a contact where its net
+is a series node that nothing else joins, ..." and "A join on the net of a
+region drawn without a contact is refused where it is resolved, ..."). Step 4b,
+the blocks redrawn, is not built. The figures before step 1 are of main
+`3b05805b4`, the commit that merged #228
+([What was measured](#what-was-measured)).
 
 Two transistors in series share the region of diffusion between their gates.
 Where nothing else is on that node, a NAND's inner node or the node between a
@@ -578,6 +589,7 @@ no longer applied, which step 4 lists with each block's change.
 ## Steps
 
 1. **The experiments** (done, [Step 1's results](#step-1s-results)).
+
 2. **The figures, the drawing and the heads, in fixtures.** The descriptor's two
    figures, and `signoff_tool_agreement_test` holding the published width alike;
    `mos_row` drawing a region without a contact where its options name it, its
@@ -592,23 +604,36 @@ no longer applied, which step 4 lists with each block's change.
    chain of three, a mirrored pair and a matched pair, each at the least length
    and a longer one; and the heads' rule's cases one by one. Step 1's prototype
    (`step1/uncontacted-prototype`, not pushed) is a reading, not a base.
+
 3. **The node's name, in fixtures** (built). The GDS writer's label on the
    diffusion's drawing layer; the names check's and the renaming's tests, a
    probe of the node after layout, a region cut in two refused, and the same
    node inside a placed block. Its fixtures at wider fingers extract since #259
    ([above](#lvs-parasitics-and-estimates)).
    `//ledare/layout/stick/cases:uncontacted_names_test_<pdk>` holds them.
+
 4. **The rule, the mark and the refusals,** after shared_via_any_offset.md's
-   step 3 has merged. The rows decide by the rule above; `.` is read in a row's
-   string; a join on such a node is refused where it is resolved, in a diagram
-   and in a script, and at a parent's wire across a subcell's cut; the
-   expansion's refusal of two rows' gate straps that its rule doesn't take
-   offers `.`; the matching test's handling of a group contacted unalike is
-   shown, or added. The rule, the mark, the heads and the refusals are recorded
-   as decisions in rows.md and, for naming the extracted node, signoff.md. This
-   is the step that changes layouts: every block whose rows hold a region that
-   qualifies is redrawn or marked, its golden with it, and each is listed with
-   its change.
+   step 3 has merged, in two parts (the user's split, 2026-12-07):
+
+   - **4a, the rule, the mark and the refusals, no block's drawing changed**
+     (built). The rows decide by the rule above, of the block's module that the
+     placement's request carries, a subcell's rows too (rows/uncontacted.rs),
+     which replaced step 2's naming of the regions by Ledare's tests; `.` is
+     read in a row's string, in a diagram and in a script, and recorded with the
+     row's plan (`TransistorRow.marks`); a join on such a node is refused where
+     it is resolved, in a diagram and in a script, and a subcell's join that a
+     parent's wire across its cut made a port of its part names that wire, which
+     the part carries (`Part.places`); the expansion's refusal of two rows' gate
+     straps names the regions without a contact in their rows and offers `.` on
+     each; the matching test fails a group contacted unalike, as it stood, and
+     passes one contacted alike without contacts, which its tests show. Every
+     fixture whose rows held a region that the rule takes writes `.` there:
+     #228's untaken pads' four diagrams and its script; no block of this
+     repository holds one. The rule, the mark and the refusals are recorded in
+     rows.md, the part's places in routing.md.
+   - **4b, the blocks redrawn.** Every block whose rows hold a region that
+     qualifies is redrawn without its `.` and its stubs, its golden with it, and
+     its stale sign-off declines with it, each listed with its change.
 
 None of the steps changes the simulation pipeline (`ledare/toolbox/ngspice/`).
 Step 2's figures change both PDKs' descriptors, which every block's layout
