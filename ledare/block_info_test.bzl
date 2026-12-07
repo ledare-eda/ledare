@@ -57,6 +57,12 @@ def _block_info_test_impl(ctx):
         "%s's generator's identity, beside its generator file" % info.block,
     )
     asserts.equals(env, ctx.attr.spec, info.spec)
+    asserts.equals(
+        env,
+        ctx.attr.process_data or None,
+        info.process_data.short_path if info.process_data else None,
+        "%s's compiled gradients data" % info.block,
+    )
     asserts.equals(env, ctx.attr.layout or None, info.layout)
     asserts.equals(env, ctx.attr.layout_edit or None, info.layout_edit.executable.short_path if info.layout_edit else None, "%s's layout's edit" % info.block)
     asserts.equals(env, ctx.attr.processes, info.processes)
@@ -167,7 +173,7 @@ def _block_info_test_impl(ctx):
         for by_reader in info.estimate_reasons.values()
         for file in by_reader.values()
     ]
-    for file in [info.generator] + info.parameters_files.values() + info.requirements_files.values() + exception_files:
+    for file in [info.generator] + ([info.process_data] if info.process_data else []) + info.parameters_files.values() + info.requirements_files.values() + exception_files:
         asserts.false(env, file.short_path in runfiles, "%s's runfiles have %s" % (target.label, file.short_path))
     return analysistest.end(env)
 
@@ -223,6 +229,8 @@ block_info_test = analysistest.make(
         "parameters_files": attr.string_dict(mandatory = True),
         # The full name of the schematic file's parameters message.
         "parameters_message": attr.string(mandatory = True),
+        # Expected short path of `info.process_data`, or empty for None.
+        "process_data": attr.string(),
         "processes": attr.string_list(mandatory = True),
         # Whether it has files of reasons, beside a target with an
         # exceptions file: a variant that inherits its block's

@@ -8,8 +8,15 @@
 # are a target of their own, ...").
 
 load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_verification")
-load("//ledare:verification_test.bzl", "verification_info_test")
+load(
+    "//ledare:verification_test.bzl",
+    "verification_failure_test",
+    "verification_info_test",
+    "verification_process_data",
+)
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -29,13 +36,14 @@ alias(
 
 # Manual: its spec of data isn't built, as the mirror's bench instantiates
 # no type; the test reads what its `name` returns when the build is
-# analysed.
+# analysed, and `aliased_verification_process_data` compiles `gradients.txtpb`.
 ledare_verification(
     name = "aliased_verification",
     bench = "//ledare/signoff/fixture_specs:mirror.bench",
     measurements = ["//ledare/spec/measurements/library:operating_point"],
     parameters_message = "ledare.NoParameters",
     process = ":gradients",
+    process_data = "gradients.txtpb",
     requirements_message = "ledare.NoRequirements",
     spec = "//ledare/signoff/fixture_specs:mirror.spec",
     tags = ["manual"],
@@ -45,6 +53,7 @@ ledare_verification(
 verification_info_test(
     name = "aliased_verification_test",
     measurement_sources = ["ledare/spec/measurements/library/operating_point.py"],
+    process_data = "ledare/tests/verification_test/aliased_verification_process_data.binpb",
     process_library = "@@//ledare/tests/verification_test:packaged_gradients",
     process_module = "ledare.tests.verification_test.gradients",
     spec_sources = [
@@ -52,6 +61,45 @@ verification_info_test(
         "ledare/tests/verification_test/gradients.py",
     ],
     target_under_test = ":aliased_verification",
+)
+
+verification_process_data(
+    name = "aliased_verification_compiled_process_data",
+    verification = ":aliased_verification",
+)
+
+# Holds gradients.py equal to gradients.txtpb as compiled by `ledare_verification`.
+py_test(
+    name = "gradients_test",
+    size = "small",
+    srcs = ["gradients_test.py"],
+    data = [":aliased_verification_compiled_process_data"],
+    env = {"GRADIENTS_BINPB": "$(rlocationpath :aliased_verification_compiled_process_data)"},
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":gradients",
+        "//ledare/spec:process_parity",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# During step 1, `process_data` requires `process`.
+ledare_verification(
+    name = "process_data_without_process",
+    bench = "//ledare/signoff/fixture_specs:mirror.bench",
+    measurements = ["//ledare/spec/measurements/library:operating_point"],
+    parameters_message = "ledare.NoParameters",
+    process_data = "gradients.txtpb",
+    requirements_message = "ledare.NoRequirements",
+    spec = "//ledare/signoff/fixture_specs:mirror.spec",
+    tags = ["manual"],
+    deps = ["//ledare:parameters_proto"],
+)
+
+verification_failure_test(
+    name = "process_data_without_process_test",
+    message = "`process_data` requires `process` during step 1",
+    target_under_test = ":process_data_without_process",
 )
 
 license_check(name = "license_query")

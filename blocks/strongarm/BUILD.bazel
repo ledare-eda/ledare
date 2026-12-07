@@ -75,6 +75,7 @@ ledare_verification(
     ],
     parameters_message = "blocks.strongarm.StrongArmParameters",
     process = "//blocks:process",
+    process_data = "//blocks:process.txtpb",
     requirements_message = "blocks.strongarm.StrongArmRequirements",
     spec = "strongarm.spec",
     deps = [":strongarm_proto"],

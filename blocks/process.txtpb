@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+# proto-file: ledare/spec/process.proto
+# proto-message: ledare.spec.ProcessGradients
+
+# What the blocks' specs assume about the process beyond what its PDK
+# publishes: the gradients across the die, per PDK, which every spec's
+# gradient test reads (held equal to blocks/process.py by //blocks:process_test
+# until step 3 of docs/proposals/block_under_test_in_rust.md).
+pdks {
+  key: "gf180mcuD"
+  value {
+    threshold_gradient { value: 10.0 unit: "V/m" }
+    current_factor_gradient { value: 1.0 unit: "%/mm" }
+  }
+}
+pdks {
+  key: "sky130A"
+  value {
+    threshold_gradient { value: 10.0 unit: "V/m" }
+    current_factor_gradient { value: 1.0 unit: "%/mm" }
+  }
+}

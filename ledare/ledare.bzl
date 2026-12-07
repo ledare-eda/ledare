@@ -2864,8 +2864,8 @@ def _variant_verification(ctx, base):
 
     Returns:
       A struct of LedareBlockInfo's fields of a spec: `process`,
-      `process_library`, `spec`, `spec_data`, `spec_file` and
-      `spec_libraries`.
+      `process_data`, `process_library`, `spec`, `spec_data`, `spec_file`
+      and `spec_libraries`.
     """
     verification = ctx.attr.verification[LedareVerificationInfo]
     if verification.parameters_message != base.script.parameters_message:
@@ -2887,6 +2887,7 @@ def _variant_verification(ctx, base):
         ))
     return struct(
         process = verification.process,
+        process_data = verification.process_data,
         process_library = verification.process_library,
         # A spec of data's class is named by its hooks' file, as a block's.
         spec = _DATA_SPEC_MODULE + ":" + _rlocationpath(ctx, verification.hooks),
@@ -3120,6 +3121,7 @@ def _block_impl(ctx):
             layout_edit = drawn.layout_edit if drawn else None,
             layout_script = drawn.layout_script if drawn else None,
             process = spec.process,
+            process_data = spec.process_data,
             process_library = spec.process_library,
             script = base.script,
             spec = spec.spec,
@@ -3217,6 +3219,7 @@ def _block_impl(ctx):
             layout_edit = ctx.attr.layout_edit[LedareLayoutEditInfo].program if ctx.attr.layout_edit else None,
             layout_script = layout_script,
             process = verification.process if verification else None,
+            process_data = verification.process_data if verification else None,
             script = script,
             # A spec of data's class is named by its hooks' file, as a
             # program imports it (ledare/spec/data_spec.py) from its
@@ -3289,6 +3292,7 @@ def _block_impl(ctx):
         parameters_files = {pdk: _single_file(target) for pdk, target in ctx.attr.parameters_files.items()},
         pdks = pdks,
         process = shared.process,
+        process_data = shared.process_data,
         processes = ctx.attr.processes,
         requirements_files = {pdk: _single_file(target) for pdk, target in ctx.attr.requirements_files.items()},
         script = shared.script,

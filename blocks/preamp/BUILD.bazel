@@ -50,6 +50,7 @@ ledare_verification(
     ],
     parameters_message = "blocks.preamp.PreampParameters",
     process = "//blocks:process",
+    process_data = "//blocks:process.txtpb",
     requirements_message = "blocks.preamp.PreampRequirements",
     spec = "preamp.spec",
     deps = [":preamp_proto"],

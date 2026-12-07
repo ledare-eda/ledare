@@ -1390,12 +1390,13 @@ def spec_data_of(info):
       info: The block's LedareBlockInfo.
 
     Returns:
-      A struct of `data`, the LedareSpecDataInfo, and `process`, the module
-      of the gradients that it assumes or None; or None where the block has
-      no spec.
+      A struct of `data`, the LedareSpecDataInfo, `process`, the module
+      of the gradients that it assumes or None, and `process_data`, the
+      compiled binary `ledare.spec.ProcessGradients` File (`.binpb`) or
+      None; or None where the block has no spec.
     """
     if info.spec_data:
-        return struct(data = info.spec_data, process = info.process)
+        return struct(data = info.spec_data, process = info.process, process_data = info.process_data)
     return None
 
 def _runner_first(ctx, info, of_data, pdk, cells, name):

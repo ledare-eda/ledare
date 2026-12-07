@@ -14,6 +14,7 @@ load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_except
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare:spec_check_test.bzl", "spec_runner_answers_test")
+load("//ledare:verification_test.bzl", "block_process_data_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/signoff:heavy.bzl", "HEAVY", "MEASURING")
 load("//ledare/tests:fixtures.bzl", "fixture_block")
@@ -4520,5 +4521,27 @@ py_test(
     )
     for block, pdk in _PYTHON_BASELINES
 ]
+
+# That a block and a variant carry their verification's compiled `process_data`
+# on `LedareBlockInfo` and `spec_data_of(info)`, without leaking it into
+# runfiles, and that a block without `process` carries None.
+block_process_data_test(
+    name = "ota_low_offset_process_data_test",
+    process_data = "blocks/ota/ota_low_offset_verification_process_data.binpb",
+    process_module = "blocks.process",
+    target_under_test = "//blocks/ota:ota_low_offset",
+)
+
+block_process_data_test(
+    name = "strongarm_variant_process_data_test",
+    process_data = "blocks/strongarm/strongarm_verification_process_data.binpb",
+    process_module = "blocks.process",
+    target_under_test = "//blocks/strongarm:strongarm_four_tracks_library",
+)
+
+block_process_data_test(
+    name = "ota_no_process_data_test",
+    target_under_test = "//blocks/ota",
+)
 
 license_check(name = "license_query")
