@@ -1729,6 +1729,101 @@ _DRAINS_REACHED_LB = {
     for name, lengths in _DRAINS_REACHED_LB.items()
 ]
 
+# A parent's vias on its children's pin columns over a stack of via1 and via2
+# (stacked_landing) and near a child's unpadded m3 cut end (near_landing),
+# guarding that G13's finishing judges a foreign cut's end iff the parent's
+# own unscoped metal draws that end (decisions/routing.md, "G13 finishes metal
+# ..."). The children, stacked_pin_inverter and near_pin_inverter, are the
+# inverter at its own sizes, requirements and spec on gf180mcuD, with `y`'s
+# column running top to bottom over both stacks (stacked_pin_inverter.stk) or
+# starting at the lower via2 with `no_end_pads(layers = ["m3"])`
+# (near_pin_inverter.stk). Each parent is the buffer's schematic with that
+# child as both stages and tracks (stacked_landing.stk) that put `mid`'s via3
+# over the first stage's upper NMOS-side via2 (and 40 nm above the lower via2,
+# covering its m3 far station without overlapping it) and `y`'s over the
+# second's upper PMOS-side via2. Before the fix, the parent's G13 padded the
+# child's m2 at the upper via2 while leaving the lower via1/via2 (and in
+# near_landing the lower via2 on m3) with no recorded blocker. On gf180mcuD
+# alone, whose descriptor asks for end pads. No golden: their sign-off tests
+# (under 1 s each, 2026-12-07) are their evidence.
+fixture_block(
+    name = "stacked_pin_inverter",
+    exceptions = ":stacked_pin_inverter_exceptions",
+    layout = "stacked_pin_inverter.stk",
+    parameters = {"gf180mcuD": {}},
+    parameters_files = {"gf180mcuD": "//blocks/inverter:inverter_gf180mcuD_parameters"},
+    parameters_message = "blocks.inverter.InverterParameters",
+    requirements_files = {"gf180mcuD": "//blocks/inverter:inverter_gf180mcuD_requirements"},
+    schematic = "//blocks/inverter:inverter.schi",
+    verification = "//blocks/inverter:inverter_verification",
+    deps = [
+        "//blocks/inverter:inverter_py_pb2",
+        "//ledare/quantity",
+    ],
+)
+
+ledare_exceptions(
+    name = "stacked_pin_inverter_exceptions",
+    src = "stacked_pin_inverter_exceptions.txtpb",
+    targets = [
+        ":stacked_pin_inverter",
+        ":near_pin_inverter",
+    ],
+)
+
+ledare_exceptions(
+    name = "stacked_landing_exceptions",
+    src = "stacked_landing_exceptions.txtpb",
+    targets = [
+        ":stacked_landing",
+        ":near_landing",
+    ],
+)
+
+fixture_block(
+    name = "near_pin_inverter",
+    exceptions = ":stacked_pin_inverter_exceptions",
+    layout = "near_pin_inverter.stk",
+    parameters = {"gf180mcuD": {}},
+    parameters_files = {"gf180mcuD": "//blocks/inverter:inverter_gf180mcuD_parameters"},
+    parameters_message = "blocks.inverter.InverterParameters",
+    requirements_files = {"gf180mcuD": "//blocks/inverter:inverter_gf180mcuD_requirements"},
+    schematic = "//blocks/inverter:inverter.schi",
+    verification = "//blocks/inverter:inverter_verification",
+    deps = [
+        "//blocks/inverter:inverter_py_pb2",
+        "//ledare/quantity",
+    ],
+)
+
+fixture_block(
+    name = "stacked_landing",
+    children = {
+        "first": ":stacked_pin_inverter",
+        "second": ":stacked_pin_inverter",
+    },
+    exceptions = ":stacked_landing_exceptions",
+    layout = "stacked_landing.stk",
+    parameters = {"gf180mcuD": {}},
+    parameters_message = "blocks.buffer.BufferParameters",
+    schematic = "//blocks/buffer:buffer.schi",
+    deps = ["//blocks/buffer:buffer_py_pb2"],
+)
+
+fixture_block(
+    name = "near_landing",
+    children = {
+        "first": ":near_pin_inverter",
+        "second": ":near_pin_inverter",
+    },
+    exceptions = ":stacked_landing_exceptions",
+    layout = "stacked_landing.stk",
+    parameters = {"gf180mcuD": {}},
+    parameters_message = "blocks.buffer.BufferParameters",
+    schematic = "//blocks/buffer:buffer.schi",
+    deps = ["//blocks/buffer:buffer_py_pb2"],
+)
+
 # The StrongARM, which draws from its own stick diagram: the counterparts
 # on Stick of what its pictures' test held (strongarm_stick_test.py), each
 # draw in the test's process, of its diagram or of a copy changed in

@@ -27,7 +27,8 @@ use geometry::Rect;
 use joined::Joined;
 use meeting::spanned;
 use relaxed_fill::{
-    COVERED, Drawn, Reading, landings_in, notch_fill, notched, on_pin, pad_blocker, same_near,
+    COVERED, Drawn, Reading, draws_end, landings_in, notch_fill, notched, on_pin, pad_blocker,
+    same_near,
 };
 use relaxed_room::{
     Failure, Kept, Metal, Near, PLATE_SPACE, Room, blocker, narrow_corner, near_plate,
@@ -60,14 +61,17 @@ const CORNER_NECK: &str = "same-net corner neck";
 const SPACING: &str = "metal or cut spacing, or abutment";
 
 /// A shape as given, with the path of the drawing that drew it, "" for
-/// the cell's own (Python's `Shape.scope`), and its source (`Shape.source`),
-/// which its equality leaves out: a caller's own reading of the landings
-/// reads them, and they come back as given.
+/// the cell's own (Python's `Shape.scope`), its source (`Shape.source`),
+/// and whether the cell itself drew it (`own`: false for a placed block's,
+/// a subcell's, or a `pass_through` copy's shape), which its equality leaves
+/// out: a caller's own reading of the landings reads them, and they come
+/// back as given.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Scoped {
     pub shape: Kept,
     pub scope: String,
     pub source: i32,
+    pub own: bool,
 }
 
 impl Scoped {
@@ -78,6 +82,7 @@ impl Scoped {
             shape,
             scope: String::new(),
             source: 0,
+            own: true,
         }
     }
 }
@@ -423,6 +428,28 @@ pub struct Landings<'a> {
     pub directed: bool,
 }
 
+/// Whether the cell's own metal (`own == true`) draws the landing of `reading`
+/// on `layer` at `cut` (`line`): standing at `line`'s far station for end pads
+/// (`draws_end`), or overlapping `cut` for relaxed enclosures.
+fn own_draws(shapes: &NetShapes, reading: Reading, layer: &str, line: &Rect, cut: &Rect) -> bool {
+    let about = match reading {
+        Reading::EndPads => line,
+        Reading::Enclosures => cut,
+    };
+    shapes
+        .near
+        .indices(&[layer], &spanned(about), 0)
+        .into_iter()
+        .any(|place| {
+            let s = &shapes.all[place];
+            s.own
+                && match reading {
+                    Reading::EndPads => draws_end(&s.shape.rect, line, cut),
+                    Reading::Enclosures => s.shape.rect.overlaps(cut),
+                }
+        })
+}
+
 impl<E> Candidates<E> for Landings<'_> {
     fn read(
         &mut self,
@@ -449,6 +476,9 @@ impl<E> Candidates<E> for Landings<'_> {
         let net = &at.shape.net;
         Ok(found
             .into_iter()
+            .filter(|(layer, line, _, _)| {
+                at.own || own_draws(shapes, self.reading, layer, line, &at.shape.rect)
+            })
             .map(|(layer, line, pad, scope)| {
                 let kept = |rect: Rect| Kept {
                     layer: layer.clone(),
@@ -456,11 +486,13 @@ impl<E> Candidates<E> for Landings<'_> {
                     net: net.clone(),
                     relaxed_strip: false,
                 };
+                let line_own = scope.is_empty();
                 (
                     Scoped {
                         shape: kept(line),
                         scope,
                         source: 0,
+                        own: line_own,
                     },
                     Scoped::made(kept(pad)),
                 )

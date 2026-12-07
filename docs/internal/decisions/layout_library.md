@@ -2464,43 +2464,43 @@ leave out a passive row: dummies, shared diffusion, butting, latch-up marks and
 rings, and the rows that the intervening rows' check names
 (draw/finishing_techniques.rs's `row_of`). The subcell's own drawing checks its
 rows. G13's finishing widens and pads the cell's own metal, by the geometry
-assembled with the subcell, and pads the cut of a subcell or a block that it
-places where the cell's own metal lands on it, as it pads a placed block's, by
-none of its statements at a subcell's cut, which the subcell's own answer for. A
-subcell's own drawing (`draw --part`) is of the block's whole circuit, masked by
-its part, and its cell is named `<block>/<def>`. Its ports are the part's, the
-nets that cross its cut; it draws and places what the part owns alone, and
-refuses a device or an instance that it doesn't. It reads none of the block's
-edges (its drawing is given none: no pins checked at an edge, no abutment's
-exceptions or G13's at one, and no edges in its lowering's request, whose
-module's ports are the part's, its netlist and intents whole for the pairs'
-checks), places no pins (`pins_at`) and reads none of the block's stated pins,
-nor do the stick diagram's steps (`place`, `draw`). Of a port's net in pieces,
-it finds no open where each piece overlaps a pin of that net on its own layer
-(`connectivity.check`'s `exports`), as its placer joins them; shorts and
-floating pieces stay checked. No layout's file holds a subcell's own drawing or
-its cell, which is marked a subcell as its drawing makes it (`Cell.subcell`,
-`Geometry.subcell` in its Library): the drawing program refuses to write either
-(draw/finishing_files.rs), `gds.write` a subcell's cell, alone or placed, and a
-golden drawing a cell that places one, which no finished cell does, as `finish`
-flattens it last (next entry). The build writes them as intermediate files
-alone, a subcell's drawing step its cells' Library and its Drawing
-(draw/finishing_files.rs, into its level's `cells` and `drawings` directories;
-routing.md, "A diagram's subcells are drawn by chains of their own, ..."), of
-which its placer's steps read the cells and the `_stick` group shows both: never
-a GDS, a netlist or a circuit. **A subcell is never exported as a block:** no
-target gives its cells to another block or outside its placer's layout target
-(no `name_<pdk>_gds`, no LedareCellsInfo), and nothing checks or golden-tests it
-apart, as its placer's flattened cell is what its checks, golden and parents
-read; a part of a block that others are to place is a block of its own, a child.
-*Rejected:* a subcell skipped by the fill's checks (the blocks that it places
-would hide from the checks that their own fill needs); its native rows checked
-again by the placer (its own drawing checked them, and the placer's rows don't
-hold its devices); a subcell's drawing held to the block's edges and its opens
-(its pins stand at no edge, and its placer joins its pieces); the block's ports
-as a subcell's lowering's exports (a net inside the block that crosses the cut
-is one that the subcell pins); the root's opens relaxed alike (nothing joins
-them after it).
+assembled with the subcell, and pads an end of a subcell's or placed block's cut
+only where the cell's own unscoped metal draws that end (routing.md, "G13
+finishes metal ..."), by none of its statements at a subcell's cut, which the
+subcell's own answer for. A subcell's own drawing (`draw --part`) is of the
+block's whole circuit, masked by its part, and its cell is named
+`<block>/<def>`. Its ports are the part's, the nets that cross its cut; it draws
+and places what the part owns alone, and refuses a device or an instance that it
+doesn't. It reads none of the block's edges (its drawing is given none: no pins
+checked at an edge, no abutment's exceptions or G13's at one, and no edges in
+its lowering's request, whose module's ports are the part's, its netlist and
+intents whole for the pairs' checks), places no pins (`pins_at`) and reads none
+of the block's stated pins, nor do the stick diagram's steps (`place`, `draw`).
+Of a port's net in pieces, it finds no open where each piece overlaps a pin of
+that net on its own layer (`connectivity.check`'s `exports`), as its placer
+joins them; shorts and floating pieces stay checked. No layout's file holds a
+subcell's own drawing or its cell, which is marked a subcell as its drawing
+makes it (`Cell.subcell`, `Geometry.subcell` in its Library): the drawing
+program refuses to write either (draw/finishing_files.rs), `gds.write` a
+subcell's cell, alone or placed, and a golden drawing a cell that places one,
+which no finished cell does, as `finish` flattens it last (next entry). The
+build writes them as intermediate files alone, a subcell's drawing step its
+cells' Library and its Drawing (draw/finishing_files.rs, into its level's
+`cells` and `drawings` directories; routing.md, "A diagram's subcells are drawn
+by chains of their own, ..."), of which its placer's steps read the cells and
+the `_stick` group shows both: never a GDS, a netlist or a circuit. **A subcell
+is never exported as a block:** no target gives its cells to another block or
+outside its placer's layout target (no `name_<pdk>_gds`, no LedareCellsInfo),
+and nothing checks or golden-tests it apart, as its placer's flattened cell is
+what its checks, golden and parents read; a part of a block that others are to
+place is a block of its own, a child. *Rejected:* a subcell skipped by the
+fill's checks (the blocks that it places would hide from the checks that their
+own fill needs); its native rows checked again by the placer (its own drawing
+checked them, and the placer's rows don't hold its devices); a subcell's drawing
+held to the block's edges and its opens (its pins stand at no edge, and its
+placer joins its pieces); the block's ports as a subcell's lowering's exports (a
+net inside the block that crosses the cut is one that the subcell pins); the
+root's opens relaxed alike (nothing joins them after it).
 
 **A layout flattens each subcell of its stick diagram as `finish`'s last step,
 after its checks and before `freeze`, so that its block is one cell; each record
@@ -2559,60 +2559,60 @@ hold every connection to two cuts ..."); and the scopes that it holds compose
 with it, so that each level flattens the one below. A statement covers what its
 own drawing drew alone: the cell's covers the cell's shapes of the scope "", a
 subcell's its own, so that a via's name means nothing across scopes and no name
-is made up. The cell's finishing, which pads a subcell's cut where its metal
-lands on it, covers none of the subcell's cuts by its statements, in its end
-pads, its fills and its findings alike (`relaxed_pads::covers`), by the scope
-that each shape of a subcell carries through it as its flatten will mark it,
-explains at a block's cut only the landing that its own metal draws (routing.md,
-"G13 finishes metal ..."), and says apart, member by member, a subcell's pad
-that its mirror image or its fill's partner, the cell's own, keeps out; its
-check of spaces leaves the pairs within a subcell to the subcell's drawing,
-which judged them by its own statements, as it leaves a block's. A cut is one
-drawing's: `finish` refuses one that two drawings draw at one place on one
-layer, the cell's and a subcell's or two subcells', before G13's finishing reads
-the cuts. The checks read each scope as a cell of its own: the guard rings and
-the well bias its rings, named `<path>/<ring>`; the source taps its rows drawn
-again in its frame from its own shapes, as the cell's from the cell's own, a
-finger's run of diffusion its own drawing's in its cell (`fingers`), and the
-taps of its scope, the nearest tap the whole cell's; the redundant cuts and the
-end pads each cut by its scope's statements and named cuts, the sign-off report
-giving each stated cut, each end at it among the assembled metal and each end's
-outcome its drawing and direction, a padless one only where the assembled metal
-still reads its end, drawn by no drawing outside the one that judged it, a block
-that a subcell placed within the subcell's, as its scope records
-(`SubcellScope.instances`), so that a DMF.5 marker is explained only with
-evidence of each end at its cut (signoff.md, "G13's check reads the finished
-cell ..."); the stated tables its statements by its path, and a least-width line
-by the statements of each drawing that drew it, stated only where each states
-it, the report giving each drawing's unstated line too, a placed block's in its
-parent's frame as well, so that a DFM.2 marker is waived only where each drawing
-whose line meets it states one there; and matching its allowance, reported with
-its path, as covering what it drew alone. The cell's lowering reads the cell's
-own statements alone, and keeps its routing off a subcell's matched gates
-whatever the subcell allows. A subcell turned a quarter is flattened as any
-other: its shapes, its records' places and directions, and its scope's frame
-turn with it, so each check reads it where its placement puts it, as it reads a
-turned child block (`cut_turned`). Its MIM capacitors and resistors do too: a
-subcell's own drawing records each that it draws, whatever its turn, once for
-each turn and mirror that its units stand at, with the top plates of a
-capacitor's units at each (`Cell.turned`), and the flatten composes each record
-with the subcell's placement, its plates where it stood them, keeping every one
-in a placer that is a subcell itself, whose own placer composes it again, and in
-the block's cell those that stand turned a quarter, which LVS's reference and
-the extraction read ("A cell records each MIM capacitor and resistor that it
-turns a quarter, ..."; `cut_turned_passives`, a capacitor turned 90 in a subcell
-turned 270 standing upright); and it unites the plates of the records of one
-device, turn and mirror, the placer's own and each subcell's, as a capacitor
-drawn in part stands in several drawings (routing.md, "A subcell's part is a cut
-of its block's circuit, ...", its bullet "A capacitor drawn in part"). So an
-upright unit of a subcell placed a quarter turned stands a quarter turned in the
-block's record, two quarters make a half, and of a square capacitor in four
-tiles at the four turns the block records the plates at a quarter and three
-quarters, each turn's once. What the subcells drew of each device is the cell's
-(the drawing's `drawn`, draw/draw_state.rs), which the golden tests hash with
-the cells: a device whole, all of it, and a MIM capacitor that a subcell draws
-in part, the units that its part counts, which `finish` held the subcell's
-record of its plates to.
+is made up. The cell's finishing, which pads an end of a subcell's or placed
+block's cut only where the cell's own unscoped metal draws that end (routing.md,
+"G13 finishes metal ..."), covers none of the subcell's cuts by its statements,
+in its end pads, its fills and its findings alike (`relaxed_pads::covers`), by
+the scope that each shape of a subcell carries through it as its flatten will
+mark it, explains at a block's cut only the landing that its own metal draws
+alone, and says apart, member by member, a subcell's pad that its mirror image
+or its fill's partner, the cell's own, keeps out; its check of spaces leaves the
+pairs within a subcell to the subcell's drawing, which judged them by its own
+statements, as it leaves a block's. A cut is one drawing's: `finish` refuses one
+that two drawings draw at one place on one layer, the cell's and a subcell's or
+two subcells', before G13's finishing reads the cuts. The checks read each scope
+as a cell of its own: the guard rings and the well bias its rings, named
+`<path>/<ring>`; the source taps its rows drawn again in its frame from its own
+shapes, as the cell's from the cell's own, a finger's run of diffusion its own
+drawing's in its cell (`fingers`), and the taps of its scope, the nearest tap
+the whole cell's; the redundant cuts and the end pads each cut by its scope's
+statements and named cuts, the sign-off report giving each stated cut, each end
+at it among the assembled metal and each end's outcome its drawing and
+direction, a padless one only where the assembled metal still reads its end,
+drawn by no drawing outside the one that judged it, a block that a subcell
+placed within the subcell's, as its scope records (`SubcellScope.instances`), so
+that a DMF.5 marker is explained only with evidence of each end at its cut
+(signoff.md, "G13's check reads the finished cell ..."); the stated tables its
+statements by its path, and a least-width line by the statements of each drawing
+that drew it, stated only where each states it, the report giving each drawing's
+unstated line too, a placed block's in its parent's frame as well, so that a
+DFM.2 marker is waived only where each drawing whose line meets it states one
+there; and matching its allowance, reported with its path, as covering what it
+drew alone. The cell's lowering reads the cell's own statements alone, and keeps
+its routing off a subcell's matched gates whatever the subcell allows. A subcell
+turned a quarter is flattened as any other: its shapes, its records' places and
+directions, and its scope's frame turn with it, so each check reads it where its
+placement puts it, as it reads a turned child block (`cut_turned`). Its MIM
+capacitors and resistors do too: a subcell's own drawing records each that it
+draws, whatever its turn, once for each turn and mirror that its units stand at,
+with the top plates of a capacitor's units at each (`Cell.turned`), and the
+flatten composes each record with the subcell's placement, its plates where it
+stood them, keeping every one in a placer that is a subcell itself, whose own
+placer composes it again, and in the block's cell those that stand turned a
+quarter, which LVS's reference and the extraction read ("A cell records each MIM
+capacitor and resistor that it turns a quarter, ..."; `cut_turned_passives`, a
+capacitor turned 90 in a subcell turned 270 standing upright); and it unites the
+plates of the records of one device, turn and mirror, the placer's own and each
+subcell's, as a capacitor drawn in part stands in several drawings (routing.md,
+"A subcell's part is a cut of its block's circuit, ...", its bullet "A capacitor
+drawn in part"). So an upright unit of a subcell placed a quarter turned stands
+a quarter turned in the block's record, two quarters make a half, and of a
+square capacitor in four tiles at the four turns the block records the plates at
+a quarter and three quarters, each turn's once. What the subcells drew of each
+device is the cell's (the drawing's `drawn`, draw/draw_state.rs), which the
+golden tests hash with the cells: a device whole, all of it, and a MIM capacitor
+that a subcell draws in part, the units that its part counts, which `finish`
+held the subcell's record of its plates to.
 
 `finish` counts a MIM capacitor's units by the top plates among each drawing's
 own shapes, never by its rows' patterns or its plan (draw/finishing_units.rs): a

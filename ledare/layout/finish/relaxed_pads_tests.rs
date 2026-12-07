@@ -458,11 +458,13 @@ impl Candidates<Infallible> for Whole {
                     net: net.clone(),
                     relaxed_strip: false,
                 };
+                let line_own = scope.is_empty();
                 (
                     Scoped {
                         shape: kept(line),
                         scope,
                         source: 0,
+                        own: line_own,
                     },
                     own(kept(pad)),
                 )
@@ -1580,6 +1582,7 @@ impl Candidates<Infallible> for ChildsReading {
             shape: self.line.clone(),
             scope: "X1".into(),
             source: 4,
+            own: false,
         };
         Ok(vec![(line, self.answer.clone())])
     }
@@ -1605,6 +1608,7 @@ fn a_callers_reading_sees_and_keeps_each_drawings_shapes() {
         shape: s("m1", -200, -190, 200, 190, "a"),
         scope: "p".into(),
         source: 3,
+        own: false,
     };
     let inside = own(s("m1", -100, -190, 100, 100, "a"));
     let images = HashMap::new();
@@ -2783,4 +2787,86 @@ fn a_pad_over_its_nets_pin_is_kept_out() {
     let (_, pads) = enclosures_of(&pair, &[], &pinned(&pin), &[], &[], &[], false, false);
     assert_eq!(pads.len(), 1, "{pads:?}");
     assert!(pads[0].pad.is_some());
+}
+
+#[test]
+fn a_foreign_cut_is_judged_only_on_layers_the_cells_own_metal_draws() {
+    // A placed block's or subcell's cut (`own: false`) is judged only on a
+    // conductor whose end (for EndPads, `draws_end`) or cut overlap (for
+    // Enclosures) is drawn by the cell's own metal (`own: true`), never on
+    // another layer of the cut and never by a non-own (`pass_through`) copy.
+    let gf = gf();
+    let foreign = |shape: Kept| Scoped {
+        shape,
+        scope: String::new(),
+        source: 1,
+        own: false,
+    };
+    let cut = foreign(s("via2", -130, -130, 130, 130, "a"));
+    // Child's m2 line running down to y = -1000, and child's m3 line running up
+    // to y = 1000 (each ends at the cut, far station at y = -630 on m2 and
+    // y = 630 on m3).
+    let child_m2 = foreign(s("m2", -200, -1000, 200, 190, "a"));
+    let child_m3 = foreign(s("m3", -140, -190, 140, 1000, "a"));
+    let mut drawn = Drawn::new();
+    drawn.push("m2", "a", "X1".into(), child_m2.shape.rect);
+    drawn.push("m3", "a", "X1".into(), child_m3.shape.rect);
+    let images = HashMap::new();
+    let run = |reading: Reading, parent_m3: Scoped| {
+        let mut reading = Landings {
+            reading,
+            drawn: &drawn,
+            directed: reading == Reading::EndPads,
+        };
+        end_pads::<Infallible>(
+            &gf,
+            &gf,
+            &room(BOX),
+            std::slice::from_ref(&cut),
+            &ordered(vec![
+                cut.clone(),
+                child_m2.clone(),
+                child_m3.clone(),
+                parent_m3,
+            ]),
+            &options(&images, &[]),
+            &mut reading,
+        )
+        .expect("end_pads")
+    };
+
+    // 1. Parent's own m3 overlaps the cut and reaches its far station (y = 630),
+    // with no parent m2: EndPads and Enclosures both judge m3 alone, never m2.
+    let own_m3_over = own(s("m3", -140, -190, 140, 1000, "a"));
+    let end_layers: Vec<String> = run(Reading::EndPads, own_m3_over.clone())
+        .into_iter()
+        .map(|o| o.line.shape.layer)
+        .collect();
+    assert_eq!(end_layers, ["m3"]);
+    let enc_layers: Vec<String> = run(Reading::Enclosures, own_m3_over)
+        .into_iter()
+        .map(|o| o.line.shape.layer)
+        .collect();
+    assert_eq!(enc_layers, ["m3"]);
+
+    // 2. Parent's own m3 stands at the far station (y = 630) without overlapping
+    // the cut (y = -130..130): EndPads judges m3, Enclosures judges neither.
+    let own_m3_near = own(s("m3", -140, 200, 140, 1000, "a"));
+    let near_end_layers: Vec<String> = run(Reading::EndPads, own_m3_near.clone())
+        .into_iter()
+        .map(|o| o.line.shape.layer)
+        .collect();
+    assert_eq!(near_end_layers, ["m3"]);
+    assert!(run(Reading::Enclosures, own_m3_near).is_empty());
+
+    // 3. A non-own m3 copy (pass_through: `own: false`) over the cut triggers
+    // neither EndPads nor Enclosures on either layer.
+    let copied_m3 = Scoped {
+        shape: s("m3", -140, -190, 140, 1000, "a"),
+        scope: "X1".into(),
+        source: 1,
+        own: false,
+    };
+    assert!(run(Reading::EndPads, copied_m3.clone()).is_empty());
+    assert!(run(Reading::Enclosures, copied_m3).is_empty());
 }

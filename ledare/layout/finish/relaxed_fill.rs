@@ -34,6 +34,8 @@ use tech::Tech;
 
 /// Why a pad goes without, beside the measured blockers.
 pub const COVERED: &str = "already covered";
+/// How far around a cut the end-pad reading looks for metal (`end_pads::BESIDE`).
+pub const END_REACH: i64 = end_pads::BESIDE;
 pub const POLY_TO_COMP: &str = "poly-to-diffusion spacing";
 /// Why the same-net fill doesn't close a pad's notch, each a clause that
 /// follows the old relaxed_rules.py's `NOTCH`.
