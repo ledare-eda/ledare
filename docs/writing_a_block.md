@@ -1922,17 +1922,17 @@ that read the electromigration test's simulations follow its entry
 validates the file — failing with the file's line on an unknown check, target or
 PDK, an item out of its form, an entry without `why`, `at_most` where the check
 takes none or its absence where it does, a rule in `guideline_decline` or a
-guideline in `known_violation`, a check of a layout in a block without one,
-`postlayout` in a block without a spec, an `unchecked` entry of a check that
-follows another's, a check both listed and unchecked, or a mismatch with
-`unfinished` — and extracts a binary file per process and check, so editing one
-reason reruns only that check's tests, the tables and any sign-off view data
-(`<name>_<pdk>_signoff_data`) that someone builds, and the electromigration
-opt-out's reason those of the checks that follow it too. Each check's test is
-strict both ways: it fails on a shortfall that isn't listed, and on an entry
-that no longer falls short, exceeds its `at_most` or names nothing that it
-measures, and keeps checking the rest; the DRC test also on a rule listed under
-another key than its own, which it names.
+guideline in `known_violation`, a check that reads a layout's cells in a target
+without a layout, `postlayout` in a block without a spec, an `unchecked` entry
+of a check that follows another's, a check both listed and unchecked, or a
+mismatch with `unfinished` — and extracts a binary file per process and check,
+so editing one reason reruns only that check's tests, the tables and any
+sign-off view data (`<name>_<pdk>_signoff_data`) that someone builds, and the
+electromigration opt-out's reason those of the checks that follow it too. Each
+check's test is strict both ways: it fails on a shortfall that isn't listed, and
+on an entry that no longer falls short, exceeds its `at_most` or names nothing
+that it measures, and keeps checking the rest; the DRC test also on a rule
+listed under another key than its own, which it names.
 
 A listing either accepts a trade-off or marks the block unfinished. A shortfall
 of `drc`, of `antenna`, of `tap_distance` (a foundry's rule, which GF180MCU's

@@ -1629,21 +1629,23 @@ an item's `target` narrows its entry's).
   check takes none or its absence where it does, a rule's item in
   `guideline_decline` or a guideline's in `known_violation` (including per-item
   `item_basis` overrides and `PdkList.guideline_matching_rules`), duplicate
-  items for one target/PDK/check, a check of a layout in a block without one,
-  `postlayout` in a block without a spec, an `unchecked` entry of a check that
-  follows another's opt-out, a check both listed and unchecked, or listed beside
-  the opt-out that it follows, a malformed or duplicate `transient_figure`
-  (missing layout, unknown process, invalid device class, peak not above 1, duty
-  not strictly between 0 and 1, blank or multi-line `why`, or beside an
-  `unchecked` entry for `electromigration`), an unknown target or PDK, or a
-  mismatch with the target's `unfinished` attribute. Because each check and each
-  process's transient figures get their own binary output, editing one entry's
-  reason changes only that check's file (and those of the checks that follow its
-  opt-out) or that process's `transient_figures.binpb`, and reruns only its
-  readers (tests, tables, sweeps, and any `name_<pdk>_signoff_data` that someone
-  builds), never simulations or report actions. Its program contains no test's
-  judging code and no check's measuring code, and no other action's program
-  contains it.
+  items for one target/PDK/check, a check that reads a layout's cells in a
+  target without a layout (one that runs on a circuit alone it takes, "A target
+  without a layout has a circuit-only sign-off, ..."), `postlayout` in a block
+  without a spec, an `unchecked` entry of a check that follows another's
+  opt-out, a check both listed and unchecked, or listed beside the opt-out that
+  it follows, a malformed or duplicate `transient_figure` (of a target without a
+  layout on a process whose voltage check runs of a layout alone, unknown
+  process, invalid device class, peak not above 1, duty not strictly between 0
+  and 1, blank or multi-line `why`, or beside an `unchecked` entry for
+  `electromigration`), an unknown target or PDK, or a mismatch with the target's
+  `unfinished` attribute. Because each check and each process's transient
+  figures get their own binary output, editing one entry's reason changes only
+  that check's file (and those of the checks that follow its opt-out) or that
+  process's `transient_figures.binpb`, and reruns only its readers (tests,
+  tables, sweeps, and any `name_<pdk>_signoff_data` that someone builds), never
+  simulations or report actions. Its program contains no test's judging code and
+  no check's measuring code, and no other action's program contains it.
 - One mechanism serves every check: a PDK declares its checks and pools on its
   `ledare_pdk` target (`ledare_check` and `ledare_pool`, compiled into
   `PdkInfo.list`), with each check's `basis` (and optional `item_basis`),
@@ -9066,9 +9068,10 @@ are one action a layout, ..."):
   substrate's, whatever stands on it, and a block of resistors alone, as a
   voltage divider is, has no NMOS whose body would say where its substrate is.
   The dummies that a cell reports, which the circuit lacks, stand in rows whose
-  devices' well or substrate they share. As the action is a layout's, a block
-  without a layout has no test of it: its bodies are held where a parent places
-  it.
+  devices' well or substrate they share. As the check reads the circuit alone, a
+  target without a layout has a test of it, its circuit-only sign-off's ("A
+  target without a layout has a circuit-only sign-off, ..."), and its bodies are
+  held again, flat, where a parent places it.
 - Flat: the block's module and the modules that it places, each body on its net
   as the block's own module connects it. A child's body on its own `vdd` is held
   where its parent joins that port, so a parent that feeds a child's supply port

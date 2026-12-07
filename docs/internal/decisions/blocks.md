@@ -1434,26 +1434,28 @@ takes none, and a block declines it or lists what falls short. The target's
 extraction (`name_exceptions_extract`) refuses what loading a BUILD file refused
 of the attributes before them (`check_estimates`, which went with them): an
 estimate that the process lacks, a mismatch in a target without a spec, a
-finger's stress without a spec and a layout, a check's figure without a layout,
-whose checks of a layout hold none, one estimate both declined and overridden on
-a process, an override of a rule or of a figure that isn't above 0, a figure of
-one that the estimate doesn't have, and a blank or line-breaking reason. Of a
-column of the electromigration limits above the PDK's hottest, which the pool's
-planning reads, an override gives the block's own derating of the hottest, at
-most 1, and a decline can't pass (the coordinator's calls on commit 9e5cdc518):
-at a use's temperature that the PDK covers, as sky130A's uses' 90 °C, nothing
-rests on the column, and the test refuses the decline; at one above the hottest,
-as the inverter's 125 °C there, the use is then uncovered, and its checks fail
-(pdks_and_tools.md, "A check's figure that the PDK leaves out is filled from
-Ledare's estimate ..."). A variant's are its own, as its listings are; a shared
-file's entry scoped to the block (`target:`) doesn't reach its variant, unless
-it inherits its block's whole (`inherit_estimates`), as a sweep's variants do,
-with the sweep's own over them ("A variant may put its own children and
-verification in place of its block's, ...", above). A parent's planning reads
-the parent's own alone, though its spec simulates its children's devices flat,
-so a child's decline or override, given for its own use, reaches its own tests
-and no parent's: a parent that takes none rests on Ledare's estimate for its
-children's devices too, the safe direction.
+finger's stress without a spec and a layout, a check's figure without a layout
+but where a check that runs on a circuit alone reads it, on each process of the
+entry, which its circuit-only sign-off runs (signoff.md, "A target without a
+layout has a circuit-only sign-off, ..."), one estimate both declined and
+overridden on a process, an override of a rule or of a figure that isn't above
+0, a figure of one that the estimate doesn't have, and a blank or line-breaking
+reason. Of a column of the electromigration limits above the PDK's hottest,
+which the pool's planning reads, an override gives the block's own derating of
+the hottest, at most 1, and a decline can't pass (the coordinator's calls on
+commit 9e5cdc518): at a use's temperature that the PDK covers, as sky130A's
+uses' 90 °C, nothing rests on the column, and the test refuses the decline; at
+one above the hottest, as the inverter's 125 °C there, the use is then
+uncovered, and its checks fail (pdks_and_tools.md, "A check's figure that the
+PDK leaves out is filled from Ledare's estimate ..."). A variant's are its own,
+as its listings are; a shared file's entry scoped to the block (`target:`)
+doesn't reach its variant, unless it inherits its block's whole
+(`inherit_estimates`), as a sweep's variants do, with the sweep's own over them
+("A variant may put its own children and verification in place of its block's,
+...", above). A parent's planning reads the parent's own alone, though its spec
+simulates its children's devices flat, so a child's decline or override, given
+for its own use, reaches its own tests and no parent's: a parent that takes none
+rests on Ledare's estimate for its children's devices too, the safe direction.
 
 What a simulation reads of them is a file of the extraction's, per process and
 kind (`ESTIMATE_KINDS`: a mismatch, a finger's stress, and what the pool's

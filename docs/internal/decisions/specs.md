@@ -6001,16 +6001,16 @@ didn't say"). An error's words are the runner's, not Python's: a refused call
 records its id and its extraction's error, the type's own or the runner's
 refusal of its results, where Python recorded the traceback of the reader that
 raised; an expectation's error, its place in the spec and why, where Python
-recorded the traceback of the method; and a block without a layout says
+recorded the traceback of the method; and a block without a layout said
 "<module> has no layout cells, ..." of a test that reads the layout, where
-Python's traceback ended in a RuntimeError, while a check before layout of a
-block with one, a `layout = False` sweep's too, leaves that test out ("A spec
-check before layout reads none of the block's layout, ..."). So a report that
-recorded an error wasn't the Python's to the byte; one that recorded none was,
-as the OTA's twelve reports were at the switch (proposals/done/measurements.md,
-step 5), and `//ledare/spec/runner:runner_test` holds the chosen mismatches of
-the same plan to the records that the Python check's `record_chosen` made,
-written down when it went (`//ledare/spec/dut:chosen_records` writes the plans).
+Python's traceback ended in a RuntimeError, where every check before layout,
+also of a target without a layout, now leaves that test out ("A spec check
+before layout reads none of the block's layout, ..."). So a report that recorded
+an error wasn't the Python's to the byte; one that recorded none was, as the
+OTA's twelve reports were at the switch (proposals/done/measurements.md, step
+5), and `//ledare/spec/runner:runner_test` holds the chosen mismatches of the
+same plan to the records that the Python check's `record_chosen` made, written
+down when it went (`//ledare/spec/dut:chosen_records` writes the plans).
 *Rejected:* the report written in Python from the runner's figures (the
 expectation core's crates are the runner's, so that both runners share one
 implementation); the report written by the pool's last action, `collect` (the
@@ -6852,84 +6852,84 @@ PDK may answer the sign-off family under `custom_geometry` alone, or the
 voltages' family, or a second voltage tool, under `supply_voltage` alone: so
 that the sweep builds every run, whatever the PDK's keys, and no run's failure
 goes unseen. A key that no run answers (`unlisted`, unimplemented, held by the
-block's spec, or `not_run` of a tool without a circuit's mode in a sweep that
-draws no layout) is a status entry, its file alone: the reader takes an entry
-that builds no run as no report, as it takes the parameters' entry
-(`NOT_REPORTS` in events.rs), so that a variant of which only such entries built
-and whose own target failed fails whole, its error once; and, where the PDK's
-entry built, which names every run, and no run fills the field that the key
-names, of those whose report holds why a check had nothing to measure (the pool
-checks' and the electromigration check's, `CARRIED` in record.rs), carries an
-unimplemented, spec-held or unlisted status there, as its process and "gf180mcuD
-lists it as unimplemented: <reason>" in its `unchecked`, which the table reads
-as no result, `-`; a `not_run` status, and a key of no such field, carry
-nothing. The reader and `<name>_all`'s action place each report by its run's
-family, by those files alone (`record::by_field`), never by the key's name, so
-that no report is read as another's message and the record and the table keep
-their formats: each field holds its run's report once, though two keys' entries
-built it, found among an entry's files by its path; where an entry's own file
-didn't build or can't be read, by the one run that the PDK's entry, or another
-variant's, names of it, and where none does, the report is left out, never
-placed by a guess, and named by its path with why, on one line under
-`reports of <key>` in `check_errors`, which the table's list of check errors
-shows, and the reader goes on; a report that an entry of the sign-off that
-failed built, which Bazel names in the entry's incomplete output group, as a
-run's beside one that faulted, goes as any other, whether or not the events name
-the entry's own file, where an entry of another kind, as a spec check's of
-shards, shows its failure alone, as before. Which entries are the sign-off's, a
-key's or the other runs', the manifest says, by their checks
-(`record::is_signoff`), never what the events name of them. Each file that the
-events name of an entry, its reports and its own file alike, whatever else they
-name of it, is held to the length and the digest that they record of it, as a
-variant's parameters' file is, by the build's digest function, SHA-256, SHA-384
-or SHA-512; a file whose event records no digest, or of another function, as
-BLAKE3, which no crate of the reader's computes, can't be verified, and is
-refused with why, never taken by its length alone. So a report that a later
-build put at its path is its entry's failure, with why, not the build's report.
-The reader parses only bytes that it holds to the digest, and holds one file's
-bytes at a time (`record::Loaded`): an entry's own file it reads once, holds to
-the digest and parses of those bytes when it reads the events; a report it reads
-in pieces and hashes then, keeping none of its bytes, and reads again when the
-record parses it, the report, the parameters' digest, the estimates or the
-figures, holding those bytes to the same digest before it parses them and
-keeping only what the record needs of them, so that a report that a later build
-replaced in between is its check's failure, never its report. `<name>_all`'s
-action reads each file that its arguments name when the record parses it, so
-that a report that two keys' entries name is read once. An entry's own file, its
-file of its runs, that can't be read, isn't the build's or that the events don't
-name is a diagnostic of the entry's, `entry of <key>` in `check_errors`, never a
-run's failure: the PDK's entry names each run's report's path after a variant's
-prefix (`SweepRun.stem`, of `signoff_runs`, as the sign-off reports name it), so
-its reports are placed by their paths and its runs' status decided as ever, and
-a report that no file names is a diagnostic too. A run of an entry failed if and
-only if its report isn't among the files that the entry built, by their paths in
-its own file or the PDK's entry's: that is its status, decided from what built
-alone, so that a failure that two runs share, as their pool's planned answers',
-fails both, and no run that built fails, whatever failed action the build names.
-Each failed run's failure is in the field that it fills, never in another run's,
-its words the failed actions of the entry's sign-off reports target (`reports`
-in its file) whose outputs begin with its report's stem (`<prefix>_voltages_`,
-`<target>/<key>/`), where any do, else the entry's whole failure: an action
-refines a failure's words and never decides which runs failed. A failure that no
-field holds goes in `check_errors` under a name of words with a space, which no
-field and no key holds, so that the table never reads it as a field's column's:
-a run's that fills no field, `run of <keys>`; several runs' that nothing tells
-apart, `runs of <keys>` (`custom_geometry and supply_voltage`); a status
-entry's, which builds no run, `entries of <keys>`, where no other entry of the
-variant says it; an entry's whose runs no file names, `entry of <key>`; and its
-reports that no file places, `reports of <key>`. The sweep's `<sweep>_pdk_entry`
-(`_sweep_pdk_entry_test`) writes a `SweepPdk` from the block's provider: the
-block's own label, each key's status, words and run as its variants' sign-off
-reports answer it (`signoff_runs` in ledare/signoff_reports.bzl, which the
-reports' rule runs too), the runs that the entries of the other runs build, and
-the keys that the PDK lists and the sweep doesn't tabulate; and its default
-outputs hold the block's figures for its transients. The reader's arguments name
-the block by the label that the sweep gives, as a string, and no file of the
-block's (`_sweep_reader_arguments`), and the reader reads the PDK's entry by the
-build's events, where it built, for the block's own label, as of a block named
-by an alias, the figures that `volts` counts by, and the fields of failed keys;
-where it didn't, the record's `pdk_error` and a line under the table say so,
-each failed key's entry is named by itself and `volts` counts by no figure.
+block's spec, or `not_run` of a tool without a circuit's mode in a sweep without
+layout) is a status entry, its file alone: the reader takes an entry that builds
+no run as no report, as it takes the parameters' entry (`NOT_REPORTS` in
+events.rs), so that a variant of which only such entries built and whose own
+target failed fails whole, its error once; and, where the PDK's entry built,
+which names every run, and no run fills the field that the key names, of those
+whose report holds why a check had nothing to measure (the pool checks' and the
+electromigration check's, `CARRIED` in record.rs), carries an unimplemented,
+spec-held or unlisted status there, as its process and "gf180mcuD lists it as
+unimplemented: <reason>" in its `unchecked`, which the table reads as no result,
+`-`; a `not_run` status, and a key of no such field, carry nothing. The reader
+and `<name>_all`'s action place each report by its run's family, by those files
+alone (`record::by_field`), never by the key's name, so that no report is read
+as another's message and the record and the table keep their formats: each field
+holds its run's report once, though two keys' entries built it, found among an
+entry's files by its path; where an entry's own file didn't build or can't be
+read, by the one run that the PDK's entry, or another variant's, names of it,
+and where none does, the report is left out, never placed by a guess, and named
+by its path with why, on one line under `reports of <key>` in `check_errors`,
+which the table's list of check errors shows, and the reader goes on; a report
+that an entry of the sign-off that failed built, which Bazel names in the
+entry's incomplete output group, as a run's beside one that faulted, goes as any
+other, whether or not the events name the entry's own file, where an entry of
+another kind, as a spec check's of shards, shows its failure alone, as before.
+Which entries are the sign-off's, a key's or the other runs', the manifest says,
+by their checks (`record::is_signoff`), never what the events name of them. Each
+file that the events name of an entry, its reports and its own file alike,
+whatever else they name of it, is held to the length and the digest that they
+record of it, as a variant's parameters' file is, by the build's digest
+function, SHA-256, SHA-384 or SHA-512; a file whose event records no digest, or
+of another function, as BLAKE3, which no crate of the reader's computes, can't
+be verified, and is refused with why, never taken by its length alone. So a
+report that a later build put at its path is its entry's failure, with why, not
+the build's report. The reader parses only bytes that it holds to the digest,
+and holds one file's bytes at a time (`record::Loaded`): an entry's own file it
+reads once, holds to the digest and parses of those bytes when it reads the
+events; a report it reads in pieces and hashes then, keeping none of its bytes,
+and reads again when the record parses it, the report, the parameters' digest,
+the estimates or the figures, holding those bytes to the same digest before it
+parses them and keeping only what the record needs of them, so that a report
+that a later build replaced in between is its check's failure, never its report.
+`<name>_all`'s action reads each file that its arguments name when the record
+parses it, so that a report that two keys' entries name is read once. An entry's
+own file, its file of its runs, that can't be read, isn't the build's or that
+the events don't name is a diagnostic of the entry's, `entry of <key>` in
+`check_errors`, never a run's failure: the PDK's entry names each run's report's
+path after a variant's prefix (`SweepRun.stem`, of `signoff_runs`, as the
+sign-off reports name it), so its reports are placed by their paths and its
+runs' status decided as ever, and a report that no file names is a diagnostic
+too. A run of an entry failed if and only if its report isn't among the files
+that the entry built, by their paths in its own file or the PDK's entry's: that
+is its status, decided from what built alone, so that a failure that two runs
+share, as their pool's planned answers', fails both, and no run that built
+fails, whatever failed action the build names. Each failed run's failure is in
+the field that it fills, never in another run's, its words the failed actions of
+the entry's sign-off reports target (`reports` in its file) whose outputs begin
+with its report's stem (`<prefix>_voltages_`, `<target>/<key>/`), where any do,
+else the entry's whole failure: an action refines a failure's words and never
+decides which runs failed. A failure that no field holds goes in `check_errors`
+under a name of words with a space, which no field and no key holds, so that the
+table never reads it as a field's column's: a run's that fills no field,
+`run of <keys>`; several runs' that nothing tells apart, `runs of <keys>`
+(`custom_geometry and supply_voltage`); a status entry's, which builds no run,
+`entries of <keys>`, where no other entry of the variant says it; an entry's
+whose runs no file names, `entry of <key>`; and its reports that no file places,
+`reports of <key>`. The sweep's `<sweep>_pdk_entry` (`_sweep_pdk_entry_test`)
+writes a `SweepPdk` from the block's provider: the block's own label, each key's
+status, words and run as its variants' sign-off reports answer it
+(`signoff_runs` in ledare/signoff_reports.bzl, which the reports' rule runs
+too), the runs that the entries of the other runs build, and the keys that the
+PDK lists and the sweep doesn't tabulate; and its default outputs hold the
+block's figures for its transients. The reader's arguments name the block by the
+label that the sweep gives, as a string, and no file of the block's
+(`_sweep_reader_arguments`), and the reader reads the PDK's entry by the build's
+events, where it built, for the block's own label, as of a block named by an
+alias, the figures that `volts` counts by, and the fields of failed keys; where
+it didn't, the record's `pdk_error` and a line under the table say so, each
+failed key's entry is named by itself and `volts` counts by no figure.
 `rules_for_tests.sweep`'s stand-ins of a variant's sign-off reports are by the
 record's field, which a key's entry whose run fills it projects. With the
 per-report entries went the sign-off reports' transitional runs of a report

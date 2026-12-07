@@ -10247,9 +10247,9 @@ def _block_checks(
 
     planners = []
 
-    # The circuit-only sign-off's reports, of a layout that it doesn't draw
-    # (`_circuit_checks`), which its sweep's table reads and its own
-    # sign-off table, of a layout's checks, doesn't.
+    # The circuit-only sign-off's reports, of a target without a layout
+    # (`_circuit_checks`), which a sweep's table reads and its own sign-off
+    # table, of a layout's checks, doesn't.
     circuit_reports = []
     for pdk in processes:
         # The block places other blocks' modules only at its children's

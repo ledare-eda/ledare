@@ -822,7 +822,7 @@ block's; a sweep states the swept block's for each variant that it makes, and
 its children's, and the error names the sweep and its argument. So a variant can
 no longer schedule its pools otherwise than its block, which none of this
 repository's did, and adding a stage to a block breaks each variant of it in
-every package until it says so, as adding a layout does. The sign-off pools'
+every package until it says so, as removing a layout does. The sign-off pools'
 counts are their checks' own, constants (`SYMMETRY_STAGES`, the electromigration
 check's two, the hot carrier check's one). Because a block's BUILD file cannot
 read `PdkInfo.pools` at loading time (and what a PDK lists decides no target,
