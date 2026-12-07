@@ -42,6 +42,12 @@ and of the reports cited. Built so far across these pull requests:
   procedural_comparisons_test holding diagrams of `pair_single` and `two_bit` to
   their scripts; and fixtures of diagrams of rows of units through DRC, LVS and
   symmetry on both PDKs.
+- **#269 (step 4's block, before layout):** `fd_ota`'s schematic, requirements,
+  spec and sizing on both PDKs, without a layout.
+- **#282:** `fd_ota`'s slewing activity steps the stage from its reset, as its
+  use does; a sky130A input overshoot of 1.03 of Ledare's estimate of |V_GB|
+  remains a known violation at the highest supply, with two ways to clear it in
+  the block's README.
 
 A block's fill follows its symmetry where the symmetry is stated: a frame of a
 layout of frames side by side gets fill mirrored about its own axes, left to
@@ -585,7 +591,46 @@ it, but the diagram's rows and tracks are fixed in its text.
    centroid guard pins. Each passes DRC, LVS and its symmetry test on both PDKs.
    It needs nothing of steps 1 and 2 and can land beside them.
 4. **The block.** `fd_ota` with both layouts, passing with no known violation
-   that the fill causes.
+   that the fill causes. Each layout met a gap of Ledare's:
+   - **4a, top to bottom, is held.** Rows of resistors can't be top-to-bottom
+     images, as each draws its tap on one side. A paired resistor must then
+     stand in a row with an axis, and a row with an axis anywhere turns on the
+     pairs check for every transistor row, which counts a `mirror_y`'s
+     transistor rows as no pair (layout/rows/inputs.rs, `check_pairs_for`).
+     Probes of both resistor arrangements were refused on both PDKs. Resistor
+     rows as top-to-bottom images would unblock it, but it is held until 4b
+     shows whether frames side by side of this size fit the lowering.
+   - **4b, left to right, exceeded the lowering's limits drawn flat.** Each of
+     its five frames lowers alone, but two together exhaust the decide pass's
+     budget, and the full diagram left thousands of choices open, mostly tracks
+     and columns of neighbouring frames in the gaps, after two hours of raised
+     limits per PDK. Subcells, the remedy for a large layout, can't help yet:
+     frames side by side place no row of cells (layout/rows/native.rs,
+     `place_frames`), and a diagram with subcells draws no row of capacitor
+     units. A simpler diagram, joining the frames only in the gaps rather than
+     by a bus under every frame, is tried first. If it doesn't fit, the user
+     chooses between the lowering proving neighbouring frames' tracks apart and
+     frames side by side placing subcells that hold capacitor units.
+5. **Diagnosability of frames side by side.** Two problems that step 4b met,
+   reproduced on branch `t3/fd-ota-left-to-right-wip` (its
+   notes/fd_ota_lowering/README.md and the two diagrams beside it):
+   - **(a) A contradiction that names nothing.** Where the lowering's narrowing
+     of a contradiction stops at its work limit, the message lists the kept
+     rows' first 30 in their native order: of three frames, 30 of 199,510 rows
+     of an unrelated pin's via pads. The narrowing's own limit
+     (`NARROW_WORK_LIMIT`, solve/metric.rs) doesn't follow the work limit asked
+     for. The message names the conflicting items in the diagram's words where
+     it finds them, and otherwise the frames and items that most kept rows
+     belong to; a narrowing by whole frames and items first finds a two-frame
+     form cheaply, as a bisection by hand did.
+   - **(b) A rail's end and a strap left unjoined.** A strap lands at a bottom
+     rail's end as the rows place it, while the rail's metal 1 runs on past that
+     end to a column in the gap. The two are one net, joined only through the
+     strap's metal 2, so the proof finds them within metal 1's space and
+     unjoined, and no order parts them. Its message names both shapes but not
+     why they meet or what to write. The diagram is told so where it writes it,
+     with the fix (list the column in the strap, or don't take the rail on to
+     it), or the routing joins them.
 
 The downstream charge pump is expected to drop its three fill violations when it
 moves its Ledare pin. That is unverified until it does.
@@ -706,6 +751,37 @@ Of 2026-12-06:
    ([A strip's mirrors](#a-strips-mirrors)). A layout of one frame keeps today's
    rule, mirrored about x = 0 wherever the module declares pairs.
 
+Of 2026-12-07:
+
+08. **The two diagnosability problems are fixed in this proposal** (step 5): "I
+    think doing them as part of this is worth it".
+09. **Step 4b tries a simpler diagram first.** If frames side by side of its
+    size still don't fit the lowering, the user chooses the framework fix from
+    the measurements.
+10. **Resistor rows as top-to-bottom images are approved in principle** to
+    unblock step 4a, and held until step 4b shows whether such a layout fits the
+    lowering.
+11. **Two points are left to discuss with the user** when the steps are done
+    ([Open, to discuss](#open-to-discuss)).
+
+## Open, to discuss
+
+- **A loop closed inside a block.** `LoopGain` reads a fixture's net and source,
+  so it can't measure `fd_ota`'s CMFB loop, which closes through its `cm` net.
+  Driving the reference misreads it (43.6 dB and 68.0° on gf180mcuD against 78.6
+  dB and 72.4° broken by hand at the CMFB pair's gate), so the block's spec
+  stands in a common-mode settling requirement. A measurement that breaks the
+  loop inside the block (Middlebrook's voltage injection, or Tian's method,
+  which is exact where a gate draws current at crossover) was discussed, not
+  decided.
+- **An arithmetic error in a discarded iterate.** Ledare's simulator fails a
+  session where ngspice prints an error line. SKY130's `res_high_po` body term
+  is unclamped, so a first Newton iterate that diverges can overflow its `pow`
+  before the homotopy converges to the same point as error-free solves. The
+  options are a narrow exception in the simulator for that line inside a
+  completed analysis, or a clamp in the model's text that Ledare carries.
+  Nothing is blocked by it now.
+
 ## Not chosen
 
 - **The report's rule**, the whole cell mirrored top to bottom where every frame
@@ -758,3 +834,5 @@ Of 2026-12-06:
   feet's.
 - Rows of capacitor units in a diagram with subcells, once the cuts' builder
   counts a subcell's share of a capacitor's units and reads a unit row's axis.
+  Frames side by side place no row of cells, so subcells would still not stand
+  in frames side by side.
