@@ -17,7 +17,6 @@ def ngspice_simulator(
         spice_card_format = None,
         estimates = [],
         compile = Label("//ledare/toolbox/ngspice:compile"),
-        merge = Label("//ledare/toolbox/ngspice:merge"),
         solve = Label("//ledare/toolbox/ngspice:kernel"),
         **kwargs):
     """Declares the toolbox ngspice simulator (`kind = "ngspice"`).
@@ -32,11 +31,18 @@ def ngspice_simulator(
     (`ledare_pdk` refuses such a simulator beside layout tools that take a
     file of them).
 
+    Its sets of models are `ordinary`, `models`, and `mismatch`,
+    `mismatch_models`, in that order (proposals/pdk_packages.md, "The map of
+    model sets"): its compile program puts each session's request in the
+    directory of the set that it simulates with, by the condition's
+    mismatch.
+
     Args:
       name: The simulator's target name.
-      models: Directory target of Ledare's ordinary copy of the PDK's models.
+      models: Directory target of Ledare's ordinary copy of the PDK's models,
+        its set `ordinary`.
       mismatch_models: Directory target of Ledare's mismatch copy of the PDK's
-        models.
+        models, its set `mismatch`.
       cell_devices: Compiled `ledare.CellDevices` `.binpb` (or `.txtpb`) file
         for the PDK's subcircuit cell devices.
       config: The simulator's compiled configuration (`ledare.Simulation`,
@@ -50,9 +56,10 @@ def ngspice_simulator(
         which this must be where it is given; a configuration that states the
         facts itself may not be given one.
       estimates: The PDK's mismatch and stress `ledare_estimate` targets.
-      compile: The deck compiler executable.
-      merge: The stage merge executable.
-      solve: The solver kernel executable.
+      compile: The compile program, which a pool's round runs once a stage
+        (`LedareCompile`): the batch compile program,
+        //ledare/toolbox/ngspice/compile:ngspice_compile.
+      solve: The solve program, the solver kernel.
       **kwargs: Passed to `ledare_simulator`; its `visibility`, `testonly`
         and `tags` to `<name>_facts` too.
     """
@@ -79,10 +86,11 @@ def ngspice_simulator(
         name = name,
         kind = "ngspice",
         compile = compile,
-        merge = merge,
         solve = solve,
-        models = models,
-        mismatch_models = mismatch_models,
+        model_sets = {
+            "ordinary": models,
+            "mismatch": mismatch_models,
+        },
         cell_devices = cell_devices,
         config = config,
         spice_card_format = ":" + name + "_spice_card_format",

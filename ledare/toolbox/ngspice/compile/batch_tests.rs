@@ -260,12 +260,7 @@ fn mc_condition(sample: u32, session_seeds: Vec<u32>) -> Condition {
 const EXPECTED_SIMULATION_KEPT_FIELD: u32 = 6;
 
 fn attach_kept(sim: &mut Simulation, kept: &[Kept]) {
-    for item in kept {
-        sim.__buffa_unknown_fields.push(UnknownField {
-            number: EXPECTED_SIMULATION_KEPT_FIELD,
-            data: UnknownFieldData::LengthDelimited(item.encode_to_vec()),
-        });
-    }
+    sim.kept.extend(kept.iter().cloned());
 }
 
 fn port_inout(name: &str, role: port::Role) -> Port {
@@ -2487,7 +2482,7 @@ fn assert_stages_equivalent_via_binaries(
                 ..Default::default()
             });
             let mut sim = sc.simulation.clone();
-            sim.device_currents = !sc.kept.is_empty();
+            sim.kept = sc.kept.clone();
             legacy_plan_resps.push(ProtocolResponse {
                 id: call_id,
                 outcome: Some(protocol_response::Outcome::Planned(Box::new(Planned {
@@ -5055,12 +5050,17 @@ fn cli_exit_codes_and_determinism_across_output_paths() {
         loaded_compiled.members[0].session
     );
 
-    // Legacy fields refused with exit 2.
+    // Legacy fields refused with exit 2: the reserved `device_currents`,
+    // field 5, as an older format wrote it.
     let mut legacy_sim_stage = good_sims.clone();
     legacy_sim_stage.simulations[0]
         .simulation
         .get_or_insert_default()
-        .device_currents = true;
+        .__buffa_unknown_fields
+        .push(UnknownField {
+            number: 5,
+            data: UnknownFieldData::Varint(1),
+        });
     let err = compile_stage(
         &RealPdk::Gf180McuD.load_config(),
         &legacy_sim_stage,

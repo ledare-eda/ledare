@@ -3,12 +3,13 @@
 
 //! prepared.rs's tests, of measurements given by hand (`Fake`), whose
 //! simulations are operating points of signoff_measure's current mirror
-//! fed in its testbench, compiled on gf180mcuD: what a pool's results
-//! couldn't give; the coefficients of the stress by cell, and a session's
-//! read-back held to them; a plan held to its pool; a stage's plan and its
-//! requests, the first and a later one, and each refusal by its words; the
-//! last stage's refusal; and, on sky130A, a Monte Carlo population's
-//! sessions of its seeds.
+//! fed in its testbench, on gf180mcuD: what a pool's results couldn't give;
+//! the coefficients of the stress by cell, and a session's read-back held to
+//! them; a plan held to its pool; a stage's plan and its simulations, the
+//! first and a later one, and each refusal by its words; the last stage's
+//! refusal; and, on sky130A, a Monte Carlo population's simulations, which
+//! the ngspice simulator's compile program groups into sessions of its
+//! seeds.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -18,25 +19,23 @@ use estimate_part_rust_proto::ledare::estimate_part::Fills;
 use estimate_part_rust_proto::ledare::{ClassStress, DiffusionStress, EstimatePart};
 use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::{
-    CombinedSession, Preparation, PreparedInvocation, PreparedSession, StressedModule,
+    CombinedSession, Preparation, PreparedInvocation, PreparedSession, Simulated, StressedModule,
     StressedSession, WorkflowState,
 };
 use quantity_rust_proto::ledare::Quantity;
-use session_buffa_proto::ledare::sim::SessionRequest;
-use sha2::{Digest, Sha256};
 use signoff_measure::extract::Analysis;
 use signoff_measure::hooks::condition_proto;
 use signoff_readings::{Class, Condition, Raised};
-use sim_compile::process::Process;
 use simulation_rust_proto::ledare::Simulation as SimulatorConfig;
+use simulations_rust_proto::ledare::sim::{StageSimulation, StageSimulations};
 use spec_decode::results::{Results, SessionFiles, Unread};
 use spec_runner::readback::Coefficients;
 
 use super::{
     Cells, Fault, Measurement, Next, Simulation, Stage, Start, cells, check_read_back, last_stage,
-    plan_stage, unread, validate, write_requests,
+    plan_stage, unread, validate, write_simulations,
 };
-use crate::stage_testing::{Scratch, gf180, gf180_process, operating_point, runfile, write_result};
+use crate::stage_testing::{Scratch, gf180, operating_point, runfile, write_result};
 use crate::testing::{analysis, bench, dc, fed, mirror, package, vsource};
 use compile_rust_proto::ledare::sim as compile;
 
@@ -394,6 +393,7 @@ fn at(celsius: f64) -> Simulation {
             }],
             ..Default::default()
         },
+        deals: false,
     }
 }
 
@@ -421,16 +421,9 @@ fn session(digest: &str, shared: u32) -> PreparedSession {
     }
 }
 
-/// The SHA-256 of `bytes`, in hex, a request's digest.
-fn sha256(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
-}
-
-/// A stage of `fake` of the pool "pool" on gf180mcuD after `previous`,
-/// reading its results in `results`, of `stages` stages.
+/// A stage of `fake` of the pool "pool" after `previous`, reading its
+/// results in `results`, of `stages` stages, its number 0 of the first and
+/// 1 of one after a previous plan.
 fn planned(
     fake: &Fake,
     previous: Option<&Preparation>,
@@ -443,19 +436,43 @@ fn planned(
     plan_stage(
         fake,
         "pool",
-        &gf180_process(),
+        &[],
         previous,
         &mut results,
         cells,
         stages,
+        u32::from(previous.is_some()),
     )
 }
 
+/// `simulation`, at `position` of `invocation`'s, as a stage's file holds
+/// it, its fixture the file's first.
+fn filed(invocation: &str, position: u32, simulation: &Simulation) -> StageSimulation {
+    StageSimulation {
+        invocation: invocation.to_string(),
+        position,
+        fixture: 0,
+        condition: MessageField::some(simulation.condition.clone()),
+        simulation: MessageField::some(simulation.plan.clone()),
+        ..Default::default()
+    }
+}
+
+/// The history of one stage, `stage`, of its simulations at `positions`.
+fn simulated(stage: u32, positions: &[u32]) -> Simulated {
+    Simulated {
+        stage,
+        simulations: positions.to_vec(),
+        ..Default::default()
+    }
+}
+
 /// The first stage's plan of a measurement complete at once and one of a
-/// workflow: each invocation's sessions, by its simulations, in their
-/// order, its state the workflow's, and the invocations by their ids; one
-/// request of each digest, the SHA-256 of its encoding, one simulation of
-/// two measurements requested once (preparation.py's `plan_stage`).
+/// workflow: each invocation's history, the stage and its simulations'
+/// positions in the stage's file, its state the workflow's, and the
+/// invocations by their ids; the stage's simulations in the invocations'
+/// order, each its fixture once and its condition and analyses as its
+/// measurement planned them (preparation.py's `plan_stage`).
 #[test]
 fn the_first_stage_plans_each_measurement() {
     let fake = Fake::of(vec![
@@ -476,14 +493,6 @@ fn the_first_stage_plans_each_measurement() {
         },
     ]);
     let stage = planned(&fake, None, &[], &Cells(None), 2).expect("the stage");
-    let digests: Vec<&String> = stage.requests.keys().collect();
-    assert_eq!(digests.len(), 2);
-    for (digest, bytes) in &stage.requests {
-        assert_eq!(&sha256(bytes), digest);
-        SessionRequest::decode_from_slice(bytes).expect("a request");
-    }
-    let first = &stage.plan.invocations;
-    let (warm, hot) = (&first[0].sessions[0], &first[0].sessions[1]);
     assert_eq!(
         stage.plan,
         Preparation {
@@ -492,27 +501,33 @@ fn the_first_stage_plans_each_measurement() {
                 PreparedInvocation {
                     id: "a".to_string(),
                     state: MessageField::some(state(b"s0")),
-                    sessions: vec![
-                        session(&warm.digest, warm.shared),
-                        session(&hot.digest, hot.shared),
-                    ],
                     stages: 1,
+                    history: vec![simulated(0, &[0, 1])],
                     ..Default::default()
                 },
                 PreparedInvocation {
                     id: "b".to_string(),
                     complete: true,
-                    sessions: vec![session(&warm.digest, warm.shared)],
                     stages: 1,
+                    history: vec![simulated(0, &[2])],
                     ..Default::default()
                 },
             ],
             ..Default::default()
         }
     );
-    let mut both = vec![warm.digest.clone(), hot.digest.clone()];
-    both.sort();
-    assert_eq!(stage.requests.keys().cloned().collect::<Vec<_>>(), both);
+    assert_eq!(
+        stage.simulations,
+        StageSimulations {
+            fixtures: vec![at(27.0).fixture],
+            simulations: vec![
+                filed("a", 0, &at(27.0)),
+                filed("a", 1, &at(85.0)),
+                filed("b", 0, &at(27.0)),
+            ],
+            ..Default::default()
+        }
+    );
     assert!(fake.advanced.borrow().is_empty());
 }
 
@@ -626,60 +641,27 @@ fn a_later_stage_keeps_what_the_earlier_ones_did() {
             )]]
         )]
     );
-    let new = stage.plan.invocations[0].sessions[0].clone();
-    assert_eq!(stage.requests.keys().collect::<Vec<_>>(), [&new.digest]);
+    let advanced = PreparedInvocation {
+        state: MessageField::some(state(b"s1")),
+        stages: 2,
+        history: vec![simulated(1, &[0])],
+        ..waiting("d0", 1, false)
+    };
     assert_eq!(
         stage.plan,
         Preparation {
             identity: "pool".to_string(),
-            invocations: vec![
-                PreparedInvocation {
-                    state: MessageField::some(state(b"s1")),
-                    sessions: vec![session(&new.digest, new.shared)],
-                    stages: 2,
-                    ..waiting("d0", 1, false)
-                },
-                complete.clone(),
-            ],
-            seen_requests: vec!["d0".to_string(), "z".to_string()],
-            seen_mismatch_requests: vec!["m".to_string()],
-            combined: vec![combined],
+            invocations: vec![advanced, complete.clone()],
             ..Default::default()
         }
     );
+    // The stage's simulations are the advancing measurement's alone.
+    assert_eq!(
+        stage.simulations.simulations,
+        vec![filed("a", 0, &at(27.0))]
+    );
 
-    // Its request one that a stage before requested, of its models: not
-    // written again; one of the other models': written.
-    let seen = Preparation {
-        seen_requests: vec![new.digest.clone()],
-        ..previous.clone()
-    };
-    let again = planned(
-        &stepped(),
-        Some(&seen),
-        std::slice::from_ref(&results),
-        &Cells(None),
-        2,
-    )
-    .expect("the stage");
-    assert_eq!(again.requests, BTreeMap::new());
-    assert_eq!(again.plan.seen_requests, std::slice::from_ref(&new.digest));
-    let other = Preparation {
-        seen_requests: Vec::new(),
-        seen_mismatch_requests: vec![new.digest.clone()],
-        ..previous.clone()
-    };
-    let written = planned(
-        &stepped(),
-        Some(&other),
-        std::slice::from_ref(&results),
-        &Cells(None),
-        2,
-    )
-    .expect("the stage");
-    assert_eq!(written.requests.keys().collect::<Vec<_>>(), [&new.digest]);
-
-    // Done: its state the last, complete, its sessions the last stage's.
+    // Done: its state the last, complete, of no simulation.
     let done = planned(
         &two(Ok(Next::Done {
             state: b"s2".to_vec(),
@@ -690,7 +672,7 @@ fn a_later_stage_keeps_what_the_earlier_ones_did() {
         2,
     )
     .expect("the stage");
-    assert_eq!(done.requests, BTreeMap::new());
+    assert_eq!(done.simulations, StageSimulations::default());
     assert_eq!(
         done.plan.invocations,
         [
@@ -708,9 +690,9 @@ fn a_later_stage_keeps_what_the_earlier_ones_did() {
 /// stage; a measurement of more stages than the pool has; a previous plan
 /// of another pool, or of other measurements; a measurement that would
 /// plan past its stages; and a step of no simulation, first or later. What
-/// a measurement raised, the deck compiler refused, a result missing, and a
-/// read-back of no coefficients or that doesn't hold, each as it was
-/// raised.
+/// a measurement raised, a result missing, and a read-back of no
+/// coefficients or that doesn't hold, each as it was raised. A simulation
+/// that doesn't compile is the PDK's compile program's to refuse.
 #[test]
 fn a_stage_refuses_what_its_pool_cant_plan() {
     let scratch = Scratch::new("refusals");
@@ -794,16 +776,6 @@ fn a_stage_refuses_what_its_pool_cant_plan() {
         plan(&two(Err(raised.clone())), Some(&waited), &none, 2),
         Err(raised)
     );
-    let unextracted = Simulation {
-        fixture: compile::Fixture::default(),
-        ..at(27.0)
-    };
-    assert_eq!(
-        plan(&once(Ok(Start::Once(vec![unextracted]))), None, &none, 1),
-        Err(Fault::Simulation(
-            "a fixture without its testbench".to_string()
-        ))
-    );
     // Its result missing, as `data_of` reads it.
     let missing = of(vec![bare("b", true), waiting("d9", 1, false)]);
     assert_eq!(
@@ -829,67 +801,62 @@ fn a_stage_refuses_what_its_pool_cant_plan() {
     );
 }
 
-/// Each request written by its digest, the directory made; one that the
-/// machine can't write, its OSError, naming the path.
+/// A stage's simulations written at their path; where the machine can't
+/// write them, its OSError, naming the path.
 #[test]
-fn requests_written_by_their_digests() {
-    let scratch = Scratch::new("write_requests");
-    let directory = scratch.0.join("requests_0");
-    let requests: BTreeMap<String, Vec<u8>> = [("d1", b"one".to_vec()), ("d2", b"two".to_vec())]
-        .into_iter()
-        .map(|(digest, bytes)| (digest.to_string(), bytes))
-        .collect();
-    assert_eq!(write_requests(&requests, &directory), Ok(()));
-    let mut found: Vec<(String, Vec<u8>)> = std::fs::read_dir(&directory)
-        .expect("the requests")
-        .map(|entry| {
-            let path = entry.expect("a request").path();
-            let name = path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .map(String::from)
-                .expect("its name");
-            (name, std::fs::read(&path).expect("its bytes"))
-        })
-        .collect();
-    found.sort();
+fn simulations_written_at_their_path() {
+    let scratch = Scratch::new("write_simulations");
+    let path = scratch.0.join("simulations_0.binpb");
+    let simulations = StageSimulations {
+        fixtures: vec![at(27.0).fixture],
+        simulations: vec![filed("a", 0, &at(27.0))],
+        ..Default::default()
+    };
+    assert_eq!(write_simulations(&simulations, &path), Ok(()));
     assert_eq!(
-        found,
-        [
-            ("d1.binpb".to_string(), b"one".to_vec()),
-            ("d2.binpb".to_string(), b"two".to_vec())
-        ]
+        std::fs::read(&path).expect("the file"),
+        simulations.encode_to_vec()
     );
-    let file = scratch.0.join("a_file");
-    std::fs::write(&file, b"").expect("a file");
-    let Err(Fault::Io(words)) = write_requests(&requests, &file) else {
-        panic!("a directory that is a file");
+    let missing = scratch.0.join("no_directory").join("simulations_0.binpb");
+    let Err(Fault::Io(words)) = write_simulations(&simulations, &missing) else {
+        panic!("a path in no directory");
     };
     assert!(
-        words.starts_with(&format!("{}: ", file.display())),
+        words.starts_with(&format!("{}: ", missing.display())),
         "{words}"
     );
 }
 
 /// The last stage's refusal, in the planner's words (plan.py's
-/// `--simulation-final`): of a measurement not complete, and of a request
-/// written; a complete plan that wrote none passes.
+/// `--simulation-final`): of a measurement not complete, and of a
+/// simulation planned; a complete plan of none passes.
 #[test]
 fn the_last_stage_plans_nothing_more() {
-    let scratch = Scratch::new("last_stage");
-    let complete = Preparation {
-        invocations: vec![bare("a", true)],
+    let complete = Stage {
+        plan: Preparation {
+            invocations: vec![bare("a", true)],
+            ..Default::default()
+        },
         ..Default::default()
     };
-    assert_eq!(last_stage(&complete, &scratch.0, "more"), Ok(()));
-    let open = Preparation {
-        invocations: vec![PreparedInvocation::default()],
+    assert_eq!(last_stage(&complete, "more"), Ok(()));
+    let open = Stage {
+        plan: Preparation {
+            invocations: vec![PreparedInvocation::default()],
+            ..Default::default()
+        },
         ..Default::default()
     };
     let refused = Err(Fault::Raised(Raised::new(Class::ValueError, "more")));
-    assert_eq!(last_stage(&open, &scratch.0, "more"), refused);
-    std::fs::write(scratch.0.join("r.binpb"), b"").expect("a request");
-    assert_eq!(last_stage(&complete, &scratch.0, "more"), refused);
+    assert_eq!(last_stage(&open, "more"), refused);
+    let simulating = Stage {
+        simulations: StageSimulations {
+            simulations: vec![filed("a", 0, &at(27.0))],
+            ..Default::default()
+        },
+        ..complete
+    };
+    assert_eq!(last_stage(&simulating, "more"), refused);
 }
 
 /// The ids of preparation_test.py's `_example`: two measurements alike at
@@ -932,19 +899,8 @@ fn valued(sample: u32) -> Simulation {
             }],
             ..Default::default()
         },
+        deals: false,
     }
-}
-
-/// The seeds that the deck of `request`, a request's bytes, simulates, by
-/// its `setseed` lines, in their order.
-fn seeds_of(request: &[u8]) -> Vec<u32> {
-    let deck = SessionRequest::decode_from_slice(request)
-        .expect("a request")
-        .deck;
-    deck.lines()
-        .filter_map(|line| line.strip_prefix("setseed "))
-        .map(|seed| seed.parse().expect("a seed"))
-        .collect()
 }
 
 /// Replaces preparation_test.py's
@@ -952,19 +908,13 @@ fn seeds_of(request: &[u8]) -> Vec<u32> {
 /// measurements at sky130A's nominal condition and a population of twelve
 /// Monte Carlo samples, planned in one stage, are what preparation.py's
 /// catalog planned of them on main 1a0236c7b, recorded there (8c's merge
-/// request says how): three requests, the alike measurements' one, of no
-/// seed; each sample's session of its own seed, with the models that deal
-/// mismatch, between 15 seams; samples 1 to 8 in a session of seeds 1 to 8
-/// and samples 9 to 12 in one of seeds 9 to 16, whole, as sky130A's
-/// simulator's configuration takes sessions of eight (`monte_carlo_session`).
+/// request says how), once the ngspice simulator's compile program groups
+/// them: three members, the alike measurements' one, of no seed; samples 1
+/// to 8 one member of seeds 1 to 8 and samples 9 to 12 one of seeds 9 to
+/// 16, whole, each with the models that deal mismatch, as sky130A's
+/// simulator's facts take sessions of eight (`SimulatorFacts.samples`).
 #[test]
 fn a_sky130_population_in_whole_sessions_of_its_seeds() {
-    let sky130 = Process::new(
-        Pdk::decode_from_slice(&runfile("SKY130A_DESCRIPTOR")).expect("the descriptor"),
-        SimulatorConfig::decode_from_slice(&runfile("SKY130A_SIMULATION"))
-            .expect("the simulator's configuration"),
-    );
-    assert_eq!(sky130.simulation.monte_carlo_session, 8);
     let fake = Fake::of(
         POPULATION
             .iter()
@@ -980,57 +930,69 @@ fn a_sky130_population_in_whole_sessions_of_its_seeds() {
     let stage = plan_stage(
         &fake,
         "pool",
-        &sky130,
+        &[],
         None,
         // SAFETY: the test's own directories, which nothing else writes while it reads them.
         &mut unsafe { Results::new(Vec::new(), Vec::new(), &[]) },
         &Cells(None),
         1,
+        0,
     )
     .expect("the stage");
-    assert_eq!(stage.requests.len(), 3);
-    let planned: BTreeMap<&str, &PreparedInvocation> = stage
-        .plan
-        .invocations
+    assert_eq!(stage.simulations.simulations.len(), 14);
+    let simulation =
+        SimulatorConfig::decode_from_slice(&runfile("SKY130A_SIMULATION")).expect("the configuration");
+    assert_eq!(simulation.monte_carlo_session, 8);
+    let config = batch_compile::PdkConfig {
+        pdk: Pdk::decode_from_slice(&runfile("SKY130A_DESCRIPTOR")).expect("the descriptor"),
+        simulation,
+        cell_devices: Default::default(),
+        facts: None,
+        estimates: Vec::new(),
+    };
+    let compiled = batch_compile::compile_stage(&config, &stage.simulations, 0, None)
+        .expect("the stage compiles")
+        .compiled;
+    // Each simulation in the stage's order, the invocations' ids' order:
+    // its seed, its member by its first appearance, its set and its
+    // member's seeds.
+    let mut members: Vec<u32> = Vec::new();
+    let found: BTreeMap<String, (u32, usize, String, Vec<u32>)> = stage
+        .simulations
+        .simulations
         .iter()
-        .map(|invocation| (invocation.id.as_str(), invocation))
-        .collect();
-    // Each in the catalog's order: its seed, its session by its first
-    // appearance, its models and its seams.
-    let mut sessions: Vec<&str> = Vec::new();
-    let found: Vec<(u32, usize, bool, usize)> = POPULATION
-        .iter()
-        .map(|id| {
-            let [session] = &planned[id].sessions[..] else {
-                panic!("{id}: one session");
-            };
-            if !sessions.contains(&session.digest.as_str()) {
-                sessions.push(&session.digest);
+        .zip(&compiled.simulations)
+        .map(|(filed, located)| {
+            if !members.contains(&located.member) {
+                members.push(located.member);
             }
-            let index = sessions
+            let index = members
                 .iter()
-                .position(|digest| *digest == session.digest)
-                .expect("its session");
+                .position(|member| *member == located.member)
+                .expect("its member");
+            let member = &compiled.members[located.member as usize];
             (
-                session.seed,
-                index,
-                session.mismatch_models,
-                session.seams.len(),
+                filed.invocation.clone(),
+                (located.seed, index, member.set.clone(), member.seeds.clone()),
             )
         })
         .collect();
-    let mut expected = vec![(0, 0, false, 0), (0, 0, false, 0)];
-    expected.extend((1..=12).map(|k| (k, if k <= 8 { 1 } else { 2 }, true, 15)));
-    assert_eq!(found, expected);
-    assert_eq!(
-        sessions
-            .iter()
-            .map(|digest| seeds_of(&stage.requests[*digest]))
-            .collect::<Vec<_>>(),
-        [
-            Vec::new(),
-            (1..=8).collect(),
-            (9..=16).collect::<Vec<u32>>()
-        ]
-    );
+    let in_order: Vec<(u32, usize, String, Vec<u32>)> =
+        POPULATION.iter().map(|id| found[*id].clone()).collect();
+    let mut expected = vec![
+        (0, 0, "ordinary".to_string(), vec![0]),
+        (0, 0, "ordinary".to_string(), vec![0]),
+    ];
+    let first = members.len();
+    assert_eq!(first, 3);
+    let chunk = |k: u32| -> (u32, usize, String, Vec<u32>) {
+        let seeds: Vec<u32> = if k <= 8 { (1..=8).collect() } else { (9..=16).collect() };
+        let index = in_order[(k + 1) as usize].1;
+        (k, index, "mismatch".to_string(), seeds)
+    };
+    expected.extend((1..=12).map(chunk));
+    assert_eq!(in_order, expected);
+    // Samples 1 to 8 one member and 9 to 12 another.
+    assert_eq!(in_order[2].1, in_order[9].1);
+    assert_ne!(in_order[9].1, in_order[10].1);
 }

@@ -6,15 +6,17 @@
 //! is, of the crate `symmetry_measure`:
 //!
 //!     plan_rust --block=<target> --pdk=<name> --descriptor=<path>
-//!         --extraction=<path> --circuit=<path>
+//!         --facts=<path> --extraction=<path> --circuit=<path>
 //!         --parameters-file=<path>
 //!         [--spec-file=<path> --requirements-file=<path>]
 //!         [--estimate=<path> ...] [--taken-estimates=<path> ...]
 //!         [--stress-coefficients=<path> ...]
-//!         --simulation-plan-out=<path> --simulation-requests-out=<path>
-//!         [--simulation-previous=<path>] [--simulation-results=<path> ...]
-//!         [--simulation-mismatch-results=<path> ...]
-//!         [--simulation-stages=<n>] [--simulation-final]
+//!         --simulation-plan-out=<path> --simulation-simulations-out=<path>
+//!         [--simulation-previous=<path>] [--simulation-compiled=<path> ...]
+//!         [--simulation-simulations=<path> ...]
+//!         [--simulation-results=<set>=<path> ...]
+//!         [--simulation-stage=<n>] [--simulation-stages=<n>]
+//!         [--simulation-final]
 //!
 //! The netlist extracted from the layout is the extraction's typed result
 //! (`--extraction`), a block's or a test's fixture's (calibration_files.rs,
@@ -26,7 +28,7 @@
 //! `--simulation-previous`, whose results it reads, each session held to
 //! what it read back of Ledare's estimate of each finger's stress by the
 //! coefficients of the PDK's estimates of it; it writes the stage's plan and
-//! the requests that no earlier stage simulated, each named by its digest.
+//! its simulations, which the PDK's compile program compiles.
 //! At the last stage, `--simulation-final`, it refuses a calibration that
 //! isn't done. It reads the PDK's descriptor, which its action gives, so
 //! that the program carries none. What it fails with it writes to stderr,
@@ -42,7 +44,7 @@ use buffa::Message;
 use calibration_files::{Files, block_options, files};
 use preparation_rust_proto::ledare::spec::Preparation;
 use signoff_command::{Help, Option_, Program, Refused, Stored, Style, parse_with, refusal};
-use signoff_prepared::{Fault, decoded, last_stage, plan_stage, value_error, write_requests};
+use signoff_prepared::{Fault, decoded, last_stage, plan_stage, value_error, write_simulations};
 use symmetry_measure::symmetry_plan::{Calibration, MAX_STAGES};
 
 /// The program's options: the block's and its pool's (`block_options`),
@@ -63,8 +65,9 @@ fn options(_: &str) -> Vec<Option_> {
     let mut found = block_options();
     found.extend([
         path("--simulation-plan-out", true),
-        path("--simulation-requests-out", true),
+        path("--simulation-simulations-out", true),
         path("--simulation-previous", false),
+        Option_::stored("--simulation-stage", false),
         Option_::stored("--simulation-stages", false),
         Option_::flag("--simulation-final"),
     ]);
@@ -72,14 +75,15 @@ fn options(_: &str) -> Vec<Option_> {
 }
 
 /// The command line's files, and the stage's: where its plan and its
-/// requests go, the plan of the stage before, the stages that the pool
-/// allows a measurement, and whether this is the last.
+/// simulations go, the plan of the stage before, the stage's number, the
+/// stages that the pool allows a measurement, and whether this is the last.
 #[derive(Debug, Default, PartialEq)]
 struct Given {
     files: Files,
     plan: PathBuf,
-    requests: PathBuf,
+    simulations: PathBuf,
     previous: Option<PathBuf>,
+    stage: u32,
     stages: u32,
     last: bool,
 }
@@ -100,11 +104,24 @@ fn arguments(argv: &[OsString]) -> Result<Given, Refused> {
             )
         })?,
     };
+    let stage = match given.one("--simulation-stage") {
+        "" => 0,
+        words => words.parse().map_err(|_| {
+            refusal(
+                "plan_rust",
+                PLAN,
+                STYLE,
+                "",
+                format!("--simulation-stage={words:?} isn't a stage's number"),
+            )
+        })?,
+    };
     Ok(Given {
         files: files(&given),
         plan: path("--simulation-plan-out").unwrap_or_default(),
-        requests: path("--simulation-requests-out").unwrap_or_default(),
+        simulations: path("--simulation-simulations-out").unwrap_or_default(),
         previous: path("--simulation-previous"),
+        stage,
         stages,
         last: given.given("--simulation-final"),
     })
@@ -123,13 +140,19 @@ const EXCEEDED: &str = "symmetry calibration exceeded its allocated stages";
 /// its catalog, then the stage after the previous one.
 fn plan(given: &Given) -> Result<(), Fault> {
     let files = &given.files;
-    let (pdk, pdk_bytes, simulation_bytes) = calibration_files::pdk(files)?;
+    let (pdk, pdk_bytes, facts_bytes) = calibration_files::pdk(files)?;
     let (package, circuit) = calibration_files::circuit(files)?;
-    let (unnamed, extraction) = calibration_files::extracted(files)?;
+    let (unnamed, extraction, extraction_bytes) = calibration_files::extracted(files)?;
     if let Some(problem) = unnamed {
         return Err(value_error(problem));
     }
-    let found = calibration_files::given(files, pdk_bytes, simulation_bytes, circuit, extraction)?;
+    let found = calibration_files::given(
+        files,
+        pdk_bytes,
+        facts_bytes,
+        circuit,
+        (extraction, extraction_bytes),
+    )?;
     let calibration = Calibration::new(&found, pdk.clone(), package)?;
     let previous: Option<Preparation> = match &given.previous {
         Some(path) => Some(decoded(&calibration_files::read(path)?)?),
@@ -144,22 +167,25 @@ fn plan(given: &Given) -> Result<(), Fault> {
             previous
                 .as_ref()
                 .map_or(&[][..], |found| &found.combined[..]),
-        )
+        )?
     };
     let cells = calibration_files::coefficients(files, &pdk)?;
+    // A passive unit's samples deal the block's choices of the simulator's
+    // estimates, and a MOSFET unit's none (`Calibration::samples_of`).
     let stage = plan_stage(
         &calibration,
         &calibration.identity,
-        &pdk,
+        &calibration.taken()?,
         previous.as_ref(),
         &mut results,
         &cells,
         given.stages,
+        given.stage,
     )?;
-    write_requests(&stage.requests, &given.requests)?;
     if given.last {
-        last_stage(&stage.plan, &given.requests, EXCEEDED)?;
+        last_stage(&stage, EXCEEDED)?;
     }
+    write_simulations(&stage.simulations, &given.simulations)?;
     write(&given.plan, &stage.plan.encode_to_vec())
 }
 

@@ -5701,7 +5701,6 @@ pdk_simulator_agreement_test(
     for bin_name in (
         "fixture_compile_bin",
         "fixture_dut_bin",
-        "fixture_merge_bin",
         "fixture_solve_bin",
     )
 ]
@@ -5717,9 +5716,10 @@ ledare_simulator(
     ],
     facts = "//pdks/sky130A:ngspice_facts",
     kind = "ngspice",
-    merge = ":fixture_merge_bin",
-    mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
-    models = "//pdks/sky130A:sky130A_models",
+    model_sets = {
+        "ordinary": "//pdks/sky130A:sky130A_models",
+        "mismatch": "//pdks/sky130A:sky130A_mismatch_models",
+    },
     solve = ":fixture_solve_bin",
     tags = ["manual"],
 )
@@ -5731,9 +5731,10 @@ ledare_simulator(
     config = "simulation.txtpb",
     facts = "simulator_facts.txtpb",
     kind = "ngspice",
-    merge = ":fixture_merge_bin",
-    mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
-    models = "//pdks/sky130A:sky130A_models",
+    model_sets = {
+        "ordinary": "//pdks/sky130A:sky130A_models",
+        "mismatch": "//pdks/sky130A:sky130A_mismatch_models",
+    },
     solve = ":fixture_solve_bin",
     tags = ["manual"],
 )
@@ -5816,7 +5817,6 @@ simulator_pool_action_test(
         "--stress-estimate=estimated_diffusion_stress",
     ],
     expected_facts = "//pdks/sky130A:ngspice_facts",
-    expected_merge = ":fixture_merge_bin",
     expected_mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
     expected_models = "//pdks/sky130A:sky130A_models",
     expected_simulation = "//pdks/sky130A:sky130A_simulation_binpb",
@@ -5827,7 +5827,7 @@ simulator_pool_action_test(
 [
     simulator_pool_action_test(
         name = "custom_simulator_" + pool_kind + "_pool_wired_test",
-        expected_merge = ":fixture_merge_bin",
+        expected_compile = ":fixture_compile_bin",
         expected_mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
         expected_models = "//pdks/sky130A:sky130A_models",
         expected_solve = ":fixture_solve_bin",
@@ -5971,35 +5971,62 @@ ledare_simulator(
     config = "//pdks/sky130A:sky130A_simulation_binpb",
     facts = "//pdks/sky130A:ngspice_facts",
     kind = "ngspice",
-    merge = ":fixture_merge_bin",
-    mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
+    model_sets = {},
     solve = ":fixture_solve_bin",
     tags = ["manual"],
 )
 
 fails_to_build_test(
     name = "simulator_missing_models_refused_test",
-    message = 'kind "ngspice" requires `models`',
+    message = "a simulator has at least one set of models (`model_sets`)",
     target_under_test = ":simulator_missing_models",
 )
 
+# A set's name enters paths and arguments, so it is lower-case letters and
+# digits, beginning with a letter (proposals/pdk_packages.md, "The map of
+# model sets").
 ledare_simulator(
-    name = "simulator_missing_mismatch_models",
+    name = "simulator_misnamed_set",
     cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
     compile = ":fixture_compile_bin",
     config = "//pdks/sky130A:sky130A_simulation_binpb",
     facts = "//pdks/sky130A:ngspice_facts",
     kind = "ngspice",
-    merge = ":fixture_merge_bin",
-    models = "//pdks/sky130A:sky130A_models",
+    model_sets = {
+        "ordinary": "//pdks/sky130A:sky130A_models",
+        "mismatch_models": "//pdks/sky130A:sky130A_mismatch_models",
+    },
     solve = ":fixture_solve_bin",
     tags = ["manual"],
 )
 
 fails_to_build_test(
-    name = "simulator_missing_mismatch_models_refused_test",
-    message = 'kind "ngspice" requires `mismatch_models`',
-    target_under_test = ":simulator_missing_mismatch_models",
+    name = "simulator_misnamed_set_refused_test",
+    message = 'the set of models "mismatch_models" isn\'t named by lower-case letters and digits beginning with a letter',
+    target_under_test = ":simulator_misnamed_set",
+)
+
+# A set is a directory of models: a regular file is refused at analysis,
+# where it would be forwarded to the solve program as its models' root.
+ledare_simulator(
+    name = "simulator_file_set",
+    cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
+    compile = ":fixture_compile_bin",
+    config = "//pdks/sky130A:sky130A_simulation_binpb",
+    facts = "//pdks/sky130A:ngspice_facts",
+    kind = "ngspice",
+    model_sets = {
+        "ordinary": "simulation.txtpb",
+        "mismatch": "//pdks/sky130A:sky130A_mismatch_models",
+    },
+    solve = ":fixture_solve_bin",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "simulator_file_set_refused_test",
+    message = 'gives the file ledare/tests/pdk_packages_test/simulation.txtpb, where a set is one directory of models',
+    target_under_test = ":simulator_file_set",
 )
 
 ledare_simulator(
@@ -6008,9 +6035,10 @@ ledare_simulator(
     config = "//pdks/sky130A:sky130A_simulation_binpb",
     facts = "//pdks/sky130A:ngspice_facts",
     kind = "ngspice",
-    merge = ":fixture_merge_bin",
-    mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
-    models = "//pdks/sky130A:sky130A_models",
+    model_sets = {
+        "ordinary": "//pdks/sky130A:sky130A_models",
+        "mismatch": "//pdks/sky130A:sky130A_mismatch_models",
+    },
     solve = ":fixture_solve_bin",
     tags = ["manual"],
 )
@@ -6027,9 +6055,10 @@ ledare_simulator(
     compile = ":fixture_compile_bin",
     facts = "//pdks/sky130A:ngspice_facts",
     kind = "ngspice",
-    merge = ":fixture_merge_bin",
-    mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
-    models = "//pdks/sky130A:sky130A_models",
+    model_sets = {
+        "ordinary": "//pdks/sky130A:sky130A_models",
+        "mismatch": "//pdks/sky130A:sky130A_mismatch_models",
+    },
     solve = ":fixture_solve_bin",
     tags = ["manual"],
 )
@@ -6046,9 +6075,10 @@ ledare_simulator(
     compile = ":fixture_compile_bin",
     config = "//pdks/sky130A:sky130A_simulation_binpb",
     kind = "ngspice",
-    merge = ":fixture_merge_bin",
-    mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
-    models = "//pdks/sky130A:sky130A_models",
+    model_sets = {
+        "ordinary": "//pdks/sky130A:sky130A_models",
+        "mismatch": "//pdks/sky130A:sky130A_mismatch_models",
+    },
     solve = ":fixture_solve_bin",
     tags = ["manual"],
 )
@@ -6067,9 +6097,10 @@ ledare_simulator(
     estimates = ["//pdks/sky130A:estimated_well_bias"],
     facts = "//pdks/sky130A:ngspice_facts",
     kind = "ngspice",
-    merge = ":fixture_merge_bin",
-    mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
-    models = "//pdks/sky130A:sky130A_models",
+    model_sets = {
+        "ordinary": "//pdks/sky130A:sky130A_models",
+        "mismatch": "//pdks/sky130A:sky130A_mismatch_models",
+    },
     solve = ":fixture_solve_bin",
     tags = ["manual"],
 )
@@ -6101,9 +6132,10 @@ ledare_simulator(
     ],
     facts = "//pdks/gf180mcuD:ngspice_facts",
     kind = "ngspice",
-    merge = ":fixture_merge_bin",
-    mismatch_models = "//pdks/gf180mcuD:gf180mcuD_mismatch_models",
-    models = "//pdks/gf180mcuD:gf180mcuD_models",
+    model_sets = {
+        "ordinary": "//pdks/gf180mcuD:gf180mcuD_models",
+        "mismatch": "//pdks/gf180mcuD:gf180mcuD_mismatch_models",
+    },
     solve = ":fixture_solve_bin",
     tags = ["manual"],
 )

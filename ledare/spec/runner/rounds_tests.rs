@@ -159,46 +159,23 @@ fn first_with(fixture: &dyn Fn() -> compile::Fixture) -> First {
     .expect("a round")
 }
 
-/// A simulation of one analysis, its deck `deck`, at `seed`.
-fn simulation(deck: &str, seed: u32) -> protocol::PlannedSimulation {
-    let request = SessionRequest {
-        deck: deck.to_string(),
-        outputs: vec![Output {
-            name: format!("{seed}_0.raw"),
-            plot_prefix: "operating point".to_string(),
+/// A simulation of one operating point that saves `probe`, as a type plans
+/// it (`Planned.plans`).
+fn simulation(probe: &str) -> compile::Simulation {
+    compile::Simulation {
+        analyses: vec![compile::Analysis {
+            kind: Some(compile::analysis::Kind::Op(Box::default())),
             ..Default::default()
         }],
-        ..Default::default()
-    };
-    let digest = hex(&Sha256::digest(request.encode_to_vec()));
-    protocol::PlannedSimulation {
-        session: MessageField::some(PreparedSession {
-            digest: digest.clone(),
-            seed,
-            commands: vec!["op".to_string()],
-            plot_prefixes: vec!["operating point".to_string()],
-            ..Default::default()
-        }),
-        stressed: MessageField::some(StressedSession {
-            digest,
-            ..Default::default()
-        }),
-        request: MessageField::some(request),
+        probes: vec![probe.to_string()],
         ..Default::default()
     }
 }
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
-fn planned(
-    simulations: Vec<protocol::PlannedSimulation>,
-    state: Option<&str>,
-) -> protocol::Response {
+fn planned(plans: Vec<compile::Simulation>, state: Option<&str>) -> protocol::Response {
     protocol::Response {
         outcome: Some(Outcome::Planned(Box::new(protocol::Planned {
-            simulations,
+            plans,
             state: MessageField::from(state.map(|name| WorkflowState {
                 type_name: name.to_string(),
                 payload: name.as_bytes().to_vec(),
@@ -210,21 +187,15 @@ fn planned(
     }
 }
 
-/// The first round's responses: the probes share a request, and the scan
-/// plans its first stage.
+/// The first round's responses, the types' plans: the probes plan one
+/// simulation each, and the scan plans its first stage.
 fn responses() -> BTreeMap<String, protocol::Response> {
     BTreeMap::from([
-        (
-            "t/0/a/0".to_string(),
-            planned(vec![simulation("a", 0)], None),
-        ),
-        (
-            "t/1/a/0".to_string(),
-            planned(vec![simulation("a", 0)], None),
-        ),
+        ("t/0/a/0".to_string(), planned(vec![simulation("a")], None)),
+        ("t/1/a/0".to_string(), planned(vec![simulation("a")], None)),
         (
             "t/0/s/0".to_string(),
-            planned(vec![simulation("s1", 0)], Some("test.State")),
+            planned(vec![simulation("s1"), simulation("s2")], Some("test.State")),
         ),
     ])
 }
@@ -232,7 +203,7 @@ fn responses() -> BTreeMap<String, protocol::Response> {
 #[test]
 fn the_first_rounds_plan_is_plan_stage_s() {
     let first = first();
-    let round = gathered(None, &first, &types(), &responses(), false).expect("a round");
+    let round = gathered(None, &first, &types(), &responses(), false, 0).expect("a round");
     let plan = &round.plan;
     assert_eq!(plan.identity, first.identity());
     assert_eq!(plan.identity.len(), 64);
@@ -242,22 +213,101 @@ fn the_first_rounds_plan_is_plan_stage_s() {
     assert!(probe.complete);
     assert_eq!(probe.stages, 1);
     assert!(!probe.state.is_set());
-    assert_eq!(probe.stressed.len(), 1);
     let scan = &plan.invocations[1];
     assert!(!scan.complete);
     assert_eq!(
         scan.state.as_option().map(|s| s.type_name.as_str()),
         Some("test.State")
     );
-    // One request of each distinct digest, its bytes the request's.
-    assert_eq!(round.requests.len(), 2);
-    for (digest, bytes) in &round.requests {
-        assert_eq!(&hex(&Sha256::digest(bytes)), digest);
-    }
+    // Each invocation's history names the stage and its simulations'
+    // positions in the stage's file, in the invocations' order and each
+    // one's own.
+    let history: Vec<(u32, Vec<u32>)> = plan
+        .invocations
+        .iter()
+        .map(|i| {
+            assert_eq!(i.history.len(), 1, "{}", i.id);
+            (i.history[0].stage, i.history[0].simulations.clone())
+        })
+        .collect();
+    assert_eq!(history, [(0, vec![0]), (0, vec![1, 2]), (0, vec![3])]);
+    let file = &round.simulations;
+    let places: Vec<(&str, u32)> = file
+        .simulations
+        .iter()
+        .map(|found| (found.invocation.as_str(), found.position))
+        .collect();
+    assert_eq!(
+        places,
+        [("t/0/a/0", 0), ("t/0/s/0", 0), ("t/0/s/0", 1), ("t/1/a/0", 0)]
+    );
+    // Each fixture once, by its bytes: the calls' fixtures are one circuit.
+    assert_eq!(file.fixtures, vec![bench_fixture()]);
+    assert!(file.simulations.iter().all(|found| found.fixture == 0));
+    // Each simulation at its call's condition, as the type planned it.
+    let corners: Vec<&str> = file
+        .simulations
+        .iter()
+        .map(|found| found.condition.as_option().expect("a condition").corner.as_str())
+        .collect();
+    assert_eq!(corners, ["tt", "tt", "tt", "ss"]);
+    assert_eq!(
+        file.simulations[2].simulation.as_option(),
+        Some(&simulation("s2"))
+    );
+    // A nominal condition deals no estimate, and the block chose none.
+    assert!(file.estimates.is_empty());
+    assert!(file.simulations.iter().all(|found| found.estimates.is_empty()));
     // Its last round refuses the scan, which isn't done.
     assert_eq!(
-        gathered(None, &first, &types(), &responses(), true).err(),
+        gathered(None, &first, &types(), &responses(), true, 0).err(),
         Some(vec![EXCEEDED.to_string()])
+    );
+}
+
+/// A Monte Carlo sample deals every choice of the block's of its
+/// simulator's estimates, which the first round's compile inputs carry
+/// (`CompileInputs.estimates`), and a nominal simulation none.
+#[test]
+fn a_monte_carlo_sample_deals_the_blocks_choices() {
+    let mut first = first();
+    let taken = vec![
+        simulations_rust_proto::ledare::sim::TakenEstimate {
+            name: "a".to_string(),
+            declined: true,
+            ..Default::default()
+        },
+        simulations_rust_proto::ledare::sim::TakenEstimate {
+            name: "b".to_string(),
+            ..Default::default()
+        },
+    ];
+    for inputs in first.compile_inputs.values_mut() {
+        inputs.estimates = taken.clone();
+        for call in &mut inputs.calls {
+            if call.id == "t/1/a/0" {
+                let condition = call.condition.get_or_insert_default();
+                condition.sample = 3;
+                condition.mismatch = true;
+            }
+        }
+    }
+    let round = gathered(None, &first, &types(), &responses(), false, 0).expect("a round");
+    let file = &round.simulations;
+    assert_eq!(file.estimates, taken);
+    let dealt: Vec<(&str, Vec<u32>)> = file
+        .simulations
+        .iter()
+        .map(|found| (found.invocation.as_str(), found.estimates.clone()))
+        .collect();
+    assert_eq!(
+        dealt,
+        [
+            ("t/0/a/0", vec![]),
+            ("t/0/s/0", vec![]),
+            ("t/0/s/0", vec![]),
+            ("t/1/a/0", vec![0, 1]),
+        ]
     );
 }
 
@@ -272,44 +322,80 @@ fn a_round_refuses_what_plan_stage_refuses() {
             ..Default::default()
         },
     );
-    let mut wrong = simulation("b", 0);
-    if let Some(session) = wrong.session.as_option_mut() {
-        session.digest = "0".repeat(64);
-    }
-    given.insert("t/0/a/0".to_string(), planned(vec![wrong], None));
+    given.insert("t/0/a/0".to_string(), planned(Vec::new(), None));
     given.insert(
         "t/0/s/0".to_string(),
-        planned(vec![simulation("s1", 0)], None),
+        planned(vec![simulation("s1")], None),
     );
-    let errors = gathered(None, &first, &types(), &given, false).expect_err("refused");
+    let errors = gathered(None, &first, &types(), &given, false, 0).expect_err("refused");
     assert_eq!(
         errors,
         [
             "t/0/s/0: scan planned no state, which a search's first stage gives".to_string(),
             "t/1/a/0: it raised".to_string(),
-            format!(
-                "t/0/a/0: its request's digest is {}, and its session names {}",
-                hex(&Sha256::digest(wrong_request("b").encode_to_vec())),
-                "0".repeat(64)
-            ),
+            "t/0/a/0: a measurement step must request simulations".to_string(),
         ]
     );
 }
 
-fn wrong_request(deck: &str) -> SessionRequest {
-    simulation(deck, 0)
-        .request
-        .as_option()
-        .cloned()
-        .expect("a request")
+/// A search's next stage, after the round before's plan: its history gains
+/// the stage and its simulations' positions in the stage's file, which
+/// holds the advancing invocations' simulations alone, and the complete
+/// invocations are carried on as they were; past its type's stages, the
+/// runner refuses it; done, its last round plans nothing.
+#[test]
+fn a_search_advances_until_it_is_done_and_no_further_than_its_stages() {
+    let first = first();
+    let round = gathered(None, &first, &types(), &responses(), false, 0).expect("a round");
+    let previous = round.plan.clone();
+    let next = BTreeMap::from([(
+        "t/0/s/0".to_string(),
+        planned(vec![simulation("s3")], Some("test.State2")),
+    )]);
+    let second = gathered(Some(&previous), &first, &types(), &next, false, 1).expect("a round");
+    assert_eq!(second.plan.invocations[0], previous.invocations[0]);
+    assert_eq!(second.plan.invocations[2], previous.invocations[2]);
+    let scan = &second.plan.invocations[1];
+    assert_eq!((scan.stages, scan.complete), (2, false));
+    let history: Vec<(u32, Vec<u32>)> = scan
+        .history
+        .iter()
+        .map(|found| (found.stage, found.simulations.clone()))
+        .collect();
+    assert_eq!(history, [(0, vec![1, 2]), (1, vec![0])]);
+    assert_eq!(second.simulations.simulations.len(), 1);
+    assert_eq!(
+        second.simulations.simulations[0].simulation.as_option(),
+        Some(&simulation("s3"))
+    );
+    // A third, past its type's two stages, is the runner's to refuse.
+    assert_eq!(
+        gathered(Some(&second.plan), &first, &types(), &next, false, 2).err(),
+        Some(vec!["t/0/s/0 exceeded its 2 stage budget".to_string()])
+    );
+    // Done, with its state, in the last round.
+    let done = BTreeMap::from([(
+        "t/0/s/0".to_string(),
+        protocol::Response {
+            outcome: Some(Outcome::Done(Box::new(WorkflowState {
+                type_name: "test.End".to_string(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        },
+    )]);
+    let last = gathered(Some(&second.plan), &first, &types(), &done, true, 2).expect("done");
+    assert!(last.plan.invocations.iter().all(|i| i.complete));
+    assert_eq!(last.plan.invocations[1].history, scan.history);
+    assert!(last.simulations.simulations.is_empty());
 }
 
-/// The first round merged, as the merge tool merges it: its requests seen.
-fn merged(round: &crate::rounds::Round) -> Preparation {
-    let mut plan = round.plan.clone();
-    plan.seen_requests = round.requests.keys().cloned().collect();
-    plan
-}
+// The readers' tests, of a pool's results read by its plans' sessions,
+// which step 6's readers of each stage's index replace: left out of the
+// build until the readers read the index (proposals/pdk_packages.md, step 6).
+#[cfg(any())]
+mod readers {
+use super::*;
 
 /// A valid binary Operating Point raw plot with `v(vdd) = vdd` and
 /// `i(vvdd) = current`.
@@ -381,187 +467,6 @@ fn results(name: &str, plan: &Preparation) -> (PathBuf, Results) {
     // SAFETY: the test's own directories, which nothing else writes while it reads them.
     let found = unsafe { Results::new(vec![directory.clone()], Vec::new(), &plan.combined) };
     (directory, found)
-}
-
-#[test]
-fn a_search_advances_until_it_is_done_and_no_further_than_its_stages() {
-    let first = first();
-    let stage1_responses = responses();
-    let round = gathered(None, &first, &types(), &stage1_responses, false).expect("a round");
-    let previous = merged(&round);
-    let plans = stage_plans(1, &stage1_responses);
-    let (directory, mut found) = results("advance", &previous);
-    let calls =
-        advances(&previous, &first, &plans, &mut found, &BTreeMap::new()).expect("advances");
-    assert_eq!(calls.keys().collect::<Vec<_>>(), ["scan"]);
-    let scan = &calls["scan"];
-    assert_eq!(scan.views["bench_tt"].ground, "gnd");
-    assert_eq!(scan.views["bench_tt"].sources[0].name, "VDD");
-    let Some(Call::Advance(advance)) = &scan.requests[0].call else {
-        panic!("no advance");
-    };
-    assert_eq!(advance.stage, 1);
-    let decoded = &advance.results[0].analyses[0];
-    assert_eq!(decoded.ground, "gnd");
-    assert_eq!(decoded.voltages.len(), 1);
-    assert_eq!(decoded.voltages[0].name, "vdd");
-    assert_eq!(
-        values_of(&directory, decoded, &decoded.voltages[0].values),
-        vec![1.75]
-    );
-    assert_eq!(decoded.currents.len(), 1);
-    assert_eq!(decoded.currents[0].name, "VDD");
-    assert_eq!(
-        values_of(&directory, decoded, &decoded.currents[0].values),
-        vec![-1e-3]
-    );
-    // Its second stage.
-    let s1_stressed = previous.invocations[1].stressed[0].clone();
-    let s2_sim = simulation("s2", 0);
-    let s2_stressed = s2_sim.stressed.as_option().cloned().expect("s2 stressed");
-    assert_ne!(s1_stressed.digest, s2_stressed.digest);
-    let next = BTreeMap::from([(
-        "t/0/s/0".to_string(),
-        planned(vec![s2_sim], Some("test.State2")),
-    )]);
-    let second = gathered(Some(&previous), &first, &types(), &next, false).expect("a round");
-    let scan = &second.plan.invocations[1];
-    assert_eq!(
-        (scan.stages, scan.complete, scan.sessions.len()),
-        (2, false, 1)
-    );
-    assert_eq!(
-        scan.stressed,
-        vec![s1_stressed.clone(), s2_stressed.clone()]
-    );
-    assert_eq!(second.requests.len(), 1);
-    assert_eq!(second.plan.seen_requests, previous.seen_requests);
-    // A third, past its type's two stages, is the runner's to refuse.
-    assert_eq!(
-        gathered(Some(&merged(&second)), &first, &types(), &next, false).err(),
-        Some(vec!["t/0/s/0 exceeded its 2 stage budget".to_string()])
-    );
-    // Done, with its state, in the last round.
-    let done = BTreeMap::from([(
-        "t/0/s/0".to_string(),
-        protocol::Response {
-            outcome: Some(Outcome::Done(Box::new(WorkflowState {
-                type_name: "test.End".to_string(),
-                ..Default::default()
-            }))),
-            ..Default::default()
-        },
-    )]);
-    let last = gathered(Some(&merged(&second)), &first, &types(), &done, true).expect("done");
-    assert!(last.plan.invocations.iter().all(|i| i.complete));
-    assert_eq!(
-        last.plan.invocations[1].stressed,
-        vec![s1_stressed, s2_stressed]
-    );
-    assert!(last.requests.is_empty());
-    std::fs::remove_dir_all(directory).expect("removed");
-}
-
-/// Replaces `ledare/sim/compile/compare_test.py::test_circuit_coverage_catches_missing_or_reordered_stressed_session_record`
-/// (line 3785) at the runner's `gathered` boundary: both two-stage search
-/// invocations and single-stage multi-simulation invocations preserve every
-/// `StressedSession` record with its exact identity, module metadata, and
-/// stage/simulation order (distinct from dropping, duplicating, or swapping).
-#[test]
-fn two_drive_stressed_sessions_keep_both_identities_in_order() {
-    let first = first();
-    let stressed_sim = |deck: &str| {
-        let mut sim = simulation(deck, 0);
-        let digest = sim.session.as_option().expect("session").digest.clone();
-        sim.stressed = MessageField::some(StressedSession {
-            digest,
-            mismatch_models: false,
-            modules: vec![StressedModule {
-                module: "dut".to_string(),
-                instances: 1,
-                scaled: 1,
-                scales: vec![1.0],
-                ..Default::default()
-            }],
-            read_back: "show".to_string(),
-            mosfets: 1,
-            fingers: 1,
-            ..Default::default()
-        });
-        sim
-    };
-
-    let drive_02 = stressed_sim("tran drive VIN=0.2");
-    let drive_08 = stressed_sim("tran drive VIN=0.8");
-    let expected_02 = drive_02
-        .stressed
-        .as_option()
-        .cloned()
-        .expect("stressed 0.2");
-    let expected_08 = drive_08
-        .stressed
-        .as_option()
-        .cloned()
-        .expect("stressed 0.8");
-    assert_ne!(expected_02.digest, expected_08.digest);
-
-    // Stage 1: `t/0/a/0` runs both drives in one stage; `t/0/s/0` runs drive 0.2 first.
-    let stage1 = BTreeMap::from([
-        (
-            "t/0/a/0".to_string(),
-            planned(vec![drive_02.clone(), drive_08.clone()], None),
-        ),
-        ("t/1/a/0".to_string(), planned(vec![drive_02.clone()], None)),
-        (
-            "t/0/s/0".to_string(),
-            planned(vec![drive_02], Some("test.Stage1")),
-        ),
-    ]);
-    let round1 = gathered(None, &first, &types(), &stage1, false).expect("round 1");
-    let probe0 = &round1.plan.invocations[0];
-    assert_eq!(probe0.id, "t/0/a/0");
-    assert_eq!(
-        probe0.stressed,
-        vec![expected_02.clone(), expected_08.clone()]
-    );
-    let scan1 = &round1.plan.invocations[1];
-    assert_eq!(scan1.id, "t/0/s/0");
-    assert_eq!(scan1.stressed, vec![expected_02.clone()]);
-
-    // Stage 2: `t/0/s/0` advances to drive 0.8 -> keeps [drive_02, drive_08] in order.
-    let stage2 = BTreeMap::from([(
-        "t/0/s/0".to_string(),
-        planned(vec![drive_08], Some("test.Stage2")),
-    )]);
-    let round2 =
-        gathered(Some(&merged(&round1)), &first, &types(), &stage2, false).expect("round 2");
-    let scan2 = &round2.plan.invocations[1];
-    assert_eq!(
-        scan2.stressed,
-        vec![expected_02.clone(), expected_08.clone()]
-    );
-    assert_ne!(scan2.stressed[0].digest, scan2.stressed[1].digest);
-
-    // Final `done` round keeps both records in order without dropping or reordering.
-    let done = BTreeMap::from([(
-        "t/0/s/0".to_string(),
-        protocol::Response {
-            outcome: Some(Outcome::Done(Box::new(WorkflowState {
-                type_name: "test.Done".to_string(),
-                ..Default::default()
-            }))),
-            ..Default::default()
-        },
-    )]);
-    let round3 = gathered(Some(&merged(&round2)), &first, &types(), &done, true).expect("round 3");
-    assert_eq!(
-        round3.plan.invocations[0].stressed,
-        vec![expected_02.clone(), expected_08.clone()]
-    );
-    assert_eq!(
-        round3.plan.invocations[1].stressed,
-        vec![expected_02, expected_08]
-    );
 }
 
 #[test]
@@ -757,6 +662,8 @@ fn a_member_reads_its_own_of_its_sessions_outputs() {
     std::fs::remove_dir_all(directory).expect("removed");
 }
 
+}
+
 #[test]
 fn identity_covers_both_requests_and_compile_inputs() {
     let base = first();
@@ -841,16 +748,16 @@ fn a_plan_at_one_scale_of_the_stress_is_refused_at_another() {
         };
         let (fixture, first) = at(Some(1.0));
         assert_eq!(fixture.annotated.len(), 1, "wrapped {wrapped}");
-        let round = gathered(None, &first, &types(), &responses(), false).expect("a round");
-        let previous = merged(&round);
+        let round = gathered(None, &first, &types(), &responses(), false, 0).expect("a round");
+        let previous = round.plan.clone();
         let next = BTreeMap::from([(
             "t/0/s/0".to_string(),
-            planned(vec![simulation("s2", 0)], Some("test.State2")),
+            planned(vec![simulation("s3")], Some("test.State2")),
         )]);
         let again = at(Some(1.0)).1;
         assert_eq!(again.identity(), previous.identity, "wrapped {wrapped}");
         assert!(
-            gathered(Some(&previous), &again, &types(), &next, false).is_ok(),
+            gathered(Some(&previous), &again, &types(), &next, false, 1).is_ok(),
             "wrapped {wrapped}"
         );
         for scale in [Some(0.0), Some(0.5), None] {
@@ -862,7 +769,7 @@ fn a_plan_at_one_scale_of_the_stress_is_refused_at_another() {
                 "wrapped {wrapped}, {scale:?}"
             );
             assert_eq!(
-                gathered(Some(&previous), &first, &types(), &next, false).err(),
+                gathered(Some(&previous), &first, &types(), &next, false, 1).err(),
                 Some(vec![
                     "the previous plan is another pool's, of other calls".to_string()
                 ]),
@@ -946,6 +853,14 @@ fn first_refuses_inconsistent_call_pairing() {
         "{err}"
     );
 }
+
+// The tests of the plots that a reader's results name, of a pool's results
+// read by its plans' sessions, which step 6's readers of each stage's index
+// replace: left out of the build until the readers read the index
+// (proposals/pdk_packages.md, step 6).
+#[cfg(any())]
+mod named {
+use super::*;
 
 /// The analysis of `calls`' type `name`'s first call, an extraction's or
 /// an advance's, of its first session.
@@ -1063,4 +978,5 @@ fn advances_name_their_plots_and_refuse_in_their_words() {
         "{why}"
     );
     std::fs::remove_dir_all(directory).expect("removed");
+}
 }

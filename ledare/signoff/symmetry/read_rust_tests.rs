@@ -25,7 +25,7 @@ const REQUIRED: [&str; 9] = [
     "--block=//b:b",
     "--pdk=gf180mcuD",
     "--descriptor=d",
-    "--simulation=n",
+    "--facts=n",
     "--extraction=e",
     "--circuit=c",
     "--parameters-file=p",
@@ -37,8 +37,8 @@ const REQUIRED: [&str; 9] = [
 fn its_command_line_is_read_strictly() {
     let mut words = REQUIRED.to_vec();
     words.extend([
-        "--simulation-results=r0",
-        "--simulation-mismatch-results=m0",
+        "--simulation-results=ordinary=r0",
+        "--simulation-results=mismatch=m0",
     ]);
     let path = PathBuf::from;
     assert_eq!(
@@ -48,12 +48,11 @@ fn its_command_line_is_read_strictly() {
                 block: "//b:b".to_string(),
                 pdk: "gf180mcuD".to_string(),
                 descriptor: path("d"),
-                simulation: path("n"),
+                facts: path("n"),
                 extraction: path("e"),
                 circuit: path("c"),
                 parameters: path("p"),
-                results: vec![path("r0")],
-                mismatch_results: vec![path("m0")],
+                results: vec!["ordinary=r0".to_string(), "mismatch=m0".to_string()],
                 ..Default::default()
             },
             manifest: path("m"),
@@ -121,8 +120,8 @@ fn a_netlist_that_isnt_named_as_the_schematic() {
     std::fs::create_dir_all(&here).unwrap();
     let descriptor = here.join("descriptor.binpb");
     std::fs::write(&descriptor, runfile("GF180MCUD_DESCRIPTOR")).unwrap();
-    let simulation = here.join("simulation.binpb");
-    std::fs::write(&simulation, runfile("GF180MCUD_SIMULATION")).unwrap();
+    let facts = here.join("facts.binpb");
+    std::fs::write(&facts, runfile("GF180MCUD_FACTS")).unwrap();
     let extraction = here.join("extraction.binpb");
     std::fs::write(&extraction, unnamed("net a is missing").encode_to_vec()).unwrap();
     let unread = here.join("unread.binpb");
@@ -131,7 +130,7 @@ fn a_netlist_that_isnt_named_as_the_schematic() {
             block: "//b:b".to_string(),
             pdk: "gf180mcuD".to_string(),
             descriptor,
-            simulation,
+            facts,
             extraction,
             circuit: unread.clone(),
             parameters: unread.clone(),
@@ -168,7 +167,7 @@ fn an_extractions_naming_problem_of_several_lines() {
         extraction,
         ..Default::default()
     };
-    let (problem, found) = calibration_files::extracted(&files).unwrap();
+    let (problem, found, _) = calibration_files::extracted(&files).unwrap();
     assert_eq!(
         problem.as_deref(),
         Some("net a is missing\nnet b is missing")

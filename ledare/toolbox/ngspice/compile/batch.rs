@@ -377,12 +377,6 @@ pub fn compile_stage(
                 stage_sim.invocation, stage_sim.position
             )));
         };
-        if sim_proto.device_currents {
-            return Err(BatchError::Usage(format!(
-                "simulation index {idx} ({} simulation {}): legacy Simulation.device_currents is not accepted on the batch interface; use Simulation.kept",
-                stage_sim.invocation, stage_sim.position
-            )));
-        }
         let kept = decode_kept(sim_proto).map_err(|err| {
             BatchError::Usage(format!(
                 "simulation index {idx} ({} simulation {}): {err}",

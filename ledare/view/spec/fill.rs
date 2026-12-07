@@ -287,7 +287,6 @@ pub unsafe fn view(inputs: Inputs) -> Result<proto::BenchView, Vec<String>> {
     let modules = module_cards(&inputs.circuit, &inputs.pdk, &inputs.simulation);
     let block = BlockUnderTest {
         pdk: MessageField::some(inputs.pdk.clone()),
-        simulation: MessageField::some(inputs.simulation.clone()),
         dut: MessageField::some(compile::Fixture {
             testbench: MessageField::some(inputs.circuit.clone()),
             ..Default::default()

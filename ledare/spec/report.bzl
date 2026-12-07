@@ -10,7 +10,7 @@ from its pool's extractions.
 load("//ledare:block_info.bzl", "LedareBlockInfo")
 load("//ledare:internal.bzl", "INTERNAL")
 load("//ledare:single_cpu.bzl", "single_cpu_action")
-load(":simulation.bzl", "RunnerPoolInfo", "SimulationsInfo", "runner_files", "spec_data_of")
+load(":simulation.bzl", "RunnerPoolInfo", "SimulationsInfo", "pool_files", "runner_files", "spec_data_of")
 
 visibility(INTERNAL)
 
@@ -31,6 +31,7 @@ def _runner_reports(ctx, info, data, simulations, shards):
     """
     pool = ctx.attr.simulations[RunnerPoolInfo]
     named = runner_files(data)
+    read = pool_files(simulations)
     args = ["report"] + named.args + [
         "--block=" + pool.block_under_test.path,
     ] + ["--unsimulated=" + kind for kind in sorted(info.unsimulated)] + (
@@ -44,14 +45,8 @@ def _runner_reports(ctx, info, data, simulations, shards):
     ] + [
         "--type=%s=%s" % (found.name, found.description.path)
         for found in data.types
-    ] + ["--plan=" + simulations.manifest.path] + [
-        "--results=" + found.path
-        for found in simulations.results
-    ] + [
-        "--mismatch-results=" + found.path
-        for found in simulations.mismatch_results
-    ] + ["--extracted=" + pool.extracted.path]
-    inputs = named.inputs + [pool.block_under_test, simulations.manifest, pool.extracted] + simulations.results + simulations.mismatch_results
+    ] + ["--plan=" + simulations.manifest.path] + read.args + ["--extracted=" + pool.extracted.path]
+    inputs = named.inputs + [pool.block_under_test, simulations.manifest, pool.extracted] + read.files
     reports = []
     for index in range(shards):
         report = ctx.actions.declare_file("%s_%d.txtpb" % (ctx.label.name, index))

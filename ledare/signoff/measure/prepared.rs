@@ -9,13 +9,12 @@
 //!
 //! - a pool's measurements, each a workflow of stages (`Measurement`), whose
 //!   steps plan simulations (`Simulation`), each its fixture, its condition
-//!   and its analyses, which the deck compiler compiles, and the one
-//!   conversion of what it compiled to a plan's session
-//!   (`prepared_session`);
-//! - a stage's plan and its requests (`plan_stage`, `plan_stage`'s), written
-//!   by their digests (`write_requests`), the last stage's refusal of more
-//!   (`last_stage`), and a plan held to its pool (`validate`,
-//!   `Catalog.validate`'s);
+//!   and its analyses, which the PDK's compile program compiles
+//!   (proposals/pdk_packages.md, "The compile program's batch interface");
+//! - a stage's plan and its simulations (`plan_stage`, `plan_stage`'s),
+//!   written in Ledare's format (`write_simulations`), the last stage's
+//!   refusal of more (`last_stage`), and a plan held to its pool
+//!   (`validate`, `Catalog.validate`'s);
 //! - a measurement's last stage's sessions read, each held first to what it
 //!   read back of Ledare's estimate of each finger's stress, by the
 //!   coefficients of its cells (`Cells`), before anything decodes it
@@ -35,24 +34,42 @@ use compile_rust_proto::ledare::sim as compile;
 use estimate_part_rust_proto::ledare::EstimatePart;
 use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::{
-    Preparation, PreparedInvocation, PreparedSession, StressedSession, WorkflowState,
+    Preparation, PreparedInvocation, PreparedSession, Simulated, StressedSession, WorkflowState,
 };
 use session_buffa_proto::ledare::sim::SessionResult;
 use signoff_measure::extract::{Analysis, Mapped, Unreadable, session_analyses, session_plots};
 use signoff_readings::{Class, Failure, Raised};
-use sim_compile::adapt::{self, ExtractedFixture};
-use sim_compile::deck;
-/// The PDK as the deck compiler compiles on it, its descriptor with its
-/// simulator's configuration, re-exported so that the symmetry calibration's
-/// crates name it through this one, their one edge to the toolbox
-/// (ledare/lint/pdk_names.bzl's `_TOOLBOX_EXCEPTIONS`).
-pub use sim_compile::process::Process;
-use sim_compile::readback::Source;
-use sim_compile::spice_writer::SpiceCache;
+use simulations_rust_proto::ledare::sim::{StageSimulation, StageSimulations, TakenEstimate};
+use simulator_facts_rust_proto::ledare::SimulatorFacts;
 use spec_decode::results::{Results, SessionFiles, Unread};
 use spec_runner::readback::{self, Coefficients};
 
 pub mod upb_maps;
+
+/// A PDK as a sign-off planner plans on it: its descriptor and what
+/// Ledare's planning reads of its simulator (`SimulatorFacts`), which a
+/// planner holds its conditions and its samples' sessions to, where the
+/// PDK's compile program compiles what it plans (proposals/pdk_packages.md,
+/// "What planning reads of the simulator"). It derefs to the descriptor.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Process {
+    pub descriptor: Pdk,
+    pub facts: SimulatorFacts,
+}
+
+impl Process {
+    pub fn new(descriptor: Pdk, facts: SimulatorFacts) -> Process {
+        Process { descriptor, facts }
+    }
+}
+
+impl std::ops::Deref for Process {
+    type Target = Pdk;
+
+    fn deref(&self) -> &Pdk {
+        &self.descriptor
+    }
+}
 
 // The tests' fixtures: signoff_measure's, of which these tests use some,
 // which name its modules from the crate's root, and the stages' that
@@ -364,14 +381,17 @@ pub fn validate<'p>(
 
 /// A simulation that a measurement's stage plans (bench.py's `Simulation`):
 /// its fixture, the condition that it simulates at, and what it simulates,
-/// its analyses, the nets inside its instances that it saves, and whether
-/// its deck saves every device's currents too, as the deck compiler takes
-/// them.
+/// its analyses, the nets inside its instances that it saves and what of
+/// its devices it keeps, as the PDK's compile program takes them; and
+/// whether its Monte Carlo sample deals the stage's choices of the
+/// simulator's estimates (`StageSimulation.estimates`), as the symmetry
+/// calibration's samples of a passive unit do.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Simulation {
     pub fixture: compile::Fixture,
     pub condition: compile::Condition,
     pub plan: compile::Simulation,
+    pub deals: bool,
 }
 
 /// What a measurement's first stage does (preparation.py's `prepare`): its
@@ -435,12 +455,12 @@ pub trait Measurement {
     ) -> Result<Next, Fault>;
 }
 
-/// A stage's plan and the requests that it writes, by their digests, those
-/// that no earlier stage simulated, each its `SessionRequest`'s encoding.
+/// A stage's plan and its simulations, in Ledare's format, which the PDK's
+/// compile program compiles (`--simulations`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Stage {
     pub plan: Preparation,
-    pub requests: BTreeMap<String, Vec<u8>>,
+    pub simulations: StageSimulations,
 }
 
 /// `state`, of a message of `type_name`, as a plan holds it.
@@ -452,58 +472,88 @@ fn workflow(type_name: &str, state: Vec<u8>) -> WorkflowState {
     }
 }
 
-/// The deck compiler of a stage's simulations on its PDK, its descriptor
-/// with its simulator's configuration: each fixture extracted once, and its
-/// netlists' SPICE text kept between them.
-struct Compiler<'p> {
-    pdk: &'p Process,
-    extracted: HashMap<Vec<u8>, ExtractedFixture>,
-    cache: SpiceCache,
+/// A stage's file of simulations as it is written, each fixture once, by
+/// its bytes, in the order of the simulations that first simulate it
+/// (proposals/pdk_packages.md, "The simulations' format").
+#[derive(Debug, Default)]
+pub struct Simulations {
+    file: StageSimulations,
+    fixtures: HashMap<Vec<u8>, u32>,
 }
 
-impl Compiler<'_> {
-    /// `simulation` compiled as a plan holds it, each deck reading back what
-    /// ngspice simulated by `show`, as every process of the Python's did
-    /// (the runner's readback.rs's `SOURCE`).
-    fn compile(&mut self, simulation: &Simulation) -> Result<prepared_session::Prepared, Fault> {
-        let key = simulation.fixture.encode_to_vec();
-        if !self.extracted.contains_key(&key) {
-            let found = adapt::extract_fixture(&simulation.fixture).map_err(Fault::Simulation)?;
-            self.extracted.insert(key.clone(), found);
+impl Simulations {
+    /// A stage's simulations, whose Monte Carlo samples that deal
+    /// estimates deal `estimates`, the stage's choices of the simulator's
+    /// estimates, in their names' order.
+    pub fn new(estimates: &[TakenEstimate]) -> Simulations {
+        Simulations {
+            file: StageSimulations {
+                estimates: estimates.to_vec(),
+                ..Default::default()
+            },
+            fixtures: HashMap::new(),
         }
-        let condition = adapt::condition_of(&simulation.condition).map_err(Fault::Simulation)?;
-        let planned = adapt::simulation_of(&simulation.plan).map_err(Fault::Simulation)?;
-        let compiled = deck::compile_simulation(
-            &self.extracted[&key],
-            &condition,
-            &planned,
-            self.pdk,
-            Some(Source::Shown),
-            None,
-            &mut self.cache,
-        )
-        .map_err(Fault::Simulation)?;
-        prepared_session::prepared(compiled).map_err(Fault::Simulation)
+    }
+
+    /// Adds `simulation`, at `position` among `invocation`'s simulations of
+    /// the stage, and gives its position in the file.
+    pub fn add(&mut self, invocation: &str, position: u32, simulation: &Simulation) -> u32 {
+        let key = simulation.fixture.encode_to_vec();
+        let fixture = match self.fixtures.get(&key) {
+            Some(&found) => found,
+            None => {
+                let found = u32::try_from(self.file.fixtures.len())
+                    .expect("a stage's fixtures fit in u32");
+                self.file.fixtures.push(simulation.fixture.clone());
+                self.fixtures.insert(key, found);
+                found
+            }
+        };
+        let estimates = if simulation.deals {
+            (0..u32::try_from(self.file.estimates.len()).expect("a block's estimates fit in u32"))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let at = u32::try_from(self.file.simulations.len()).expect("a stage's simulations fit in u32");
+        self.file.simulations.push(StageSimulation {
+            invocation: invocation.to_string(),
+            position,
+            fixture,
+            condition: MessageField::some(simulation.condition.clone()),
+            simulation: MessageField::some(simulation.plan.clone()),
+            estimates,
+            ..Default::default()
+        });
+        at
+    }
+
+    /// The file.
+    pub fn file(self) -> StageSimulations {
+        self.file
     }
 }
 
-/// The plan of a stage of `catalog`'s measurements, of the pool of
-/// `identity` on `pdk`, its descriptor with its simulator's configuration,
-/// after `previous`, the merged plan of the stage
-/// before, whose results `results` reads, each session held to what it read
-/// back by `cells`, or None for the first stage; each measurement allowed
-/// `stages` stages (preparation.py's `plan_stage`). It carries the requests
-/// that the stages before simulated, each once, sorted, and their sessions
-/// of several; its requests are those that no earlier stage simulated; its
-/// invocations are sorted by their ids, as merging writes them.
+/// The plan of stage `number` of `catalog`'s measurements, of the pool of
+/// `identity`, after `previous`, the plan of the stage before, whose results
+/// `results` reads, each session held to what it read back by `cells`, or
+/// None for the first stage; each measurement allowed `stages` stages
+/// (preparation.py's `plan_stage`); and its simulations, whose Monte Carlo
+/// samples that deal estimates deal `estimates`, the block's choices of the
+/// simulator's estimates. Its invocations are sorted by their ids, each that
+/// simulates the stage with the stage and its simulations' positions in the
+/// stage's file appended to its history; the simulations are in the
+/// invocations' order, each invocation's in its own.
+#[allow(clippy::too_many_arguments)]
 pub fn plan_stage(
     catalog: &dyn Measurement,
     identity: &str,
-    pdk: &Process,
+    estimates: &[TakenEstimate],
     previous: Option<&Preparation>,
     results: &mut Results,
     cells: &Cells,
     stages: u32,
+    number: u32,
 ) -> Result<Stage, Fault> {
     if stages < 1 {
         return Err(value_error("invalid stage capacity"));
@@ -522,30 +572,11 @@ pub fn plan_stage(
         Some(previous) => validate(previous, identity, &ids, false)?,
         None => BTreeMap::new(),
     };
-    let seen: [BTreeSet<String>; 2] = match previous {
-        Some(previous) => [
-            previous.seen_requests.iter().cloned().collect(),
-            previous.seen_mismatch_requests.iter().cloned().collect(),
-        ],
-        None => Default::default(),
+    let mut plan = Preparation {
+        identity: identity.to_string(),
+        ..Default::default()
     };
-    let mut stage = Stage {
-        plan: Preparation {
-            identity: identity.to_string(),
-            seen_requests: seen[0].iter().cloned().collect(),
-            seen_mismatch_requests: seen[1].iter().cloned().collect(),
-            // Carried on, so that the stages after read the requests that
-            // sessions of several simulated.
-            combined: previous.map_or_else(Vec::new, |previous| previous.combined.clone()),
-            ..Default::default()
-        },
-        requests: BTreeMap::new(),
-    };
-    let mut compiler = Compiler {
-        pdk,
-        extracted: HashMap::new(),
-        cache: SpiceCache::new(),
-    };
+    let mut planned: Vec<(PreparedInvocation, Vec<Simulation>)> = Vec::new();
     for id in &ids {
         let (mut invocation, simulations) = match old.get(id.as_str()) {
             None => {
@@ -567,7 +598,7 @@ pub fn plan_stage(
                 (invocation, simulations)
             }
             Some(&found) if found.complete => {
-                stage.plan.invocations.push(found.clone());
+                plan.invocations.push(found.clone());
                 continue;
             }
             Some(&found) => {
@@ -578,7 +609,7 @@ pub fn plan_stage(
                     Next::Done { state } => {
                         invocation.state = MessageField::some(workflow(catalog.type_name(), state));
                         invocation.complete = true;
-                        stage.plan.invocations.push(invocation);
+                        plan.invocations.push(invocation);
                         continue;
                     }
                     Next::Step { simulations, state } => {
@@ -591,7 +622,6 @@ pub fn plan_stage(
                         }
                         invocation.stages += 1;
                         invocation.state = MessageField::some(workflow(catalog.type_name(), state));
-                        invocation.sessions.clear();
                         (invocation, simulations)
                     }
                 }
@@ -603,48 +633,46 @@ pub fn plan_stage(
                 catalog.named(id)
             )));
         }
-        for simulation in &simulations {
-            let found = compiler.compile(simulation)?;
-            let session = found.session;
-            if !seen[usize::from(session.mismatch_models)].contains(&session.digest) {
-                stage
-                    .requests
-                    .insert(session.digest.clone(), found.request.encode_to_vec());
-            }
-            invocation.sessions.push(session);
-            // Kept across the stages, which replace `sessions`.
-            if let Some(stressed) = found.stressed {
-                invocation.stressed.push(stressed);
-            }
+        invocation.sessions.clear();
+        planned.push((invocation, simulations));
+    }
+    // The stage's simulations in its invocations' order, the order of their
+    // ids, as the plan holds them.
+    planned.sort_by(|a, b| a.0.id.cmp(&b.0.id));
+    let mut file = Simulations::new(estimates);
+    for (mut invocation, simulations) in planned {
+        let mut positions = Vec::with_capacity(simulations.len());
+        for (position, simulation) in simulations.iter().enumerate() {
+            let position = u32::try_from(position).expect("a stage's simulations fit in u32");
+            positions.push(file.add(&invocation.id, position, simulation));
         }
-        stage.plan.invocations.push(invocation);
+        invocation.history.push(Simulated {
+            stage: number,
+            simulations: positions,
+            ..Default::default()
+        });
+        plan.invocations.push(invocation);
     }
-    stage.plan.invocations.sort_by(|a, b| a.id.cmp(&b.id));
-    Ok(stage)
+    plan.invocations.sort_by(|a, b| a.id.cmp(&b.id));
+    Ok(Stage {
+        plan,
+        simulations: file.file(),
+    })
 }
 
-/// Writes `requests` in the directory `directory`, each `<digest>.binpb`,
-/// the directory made where it isn't.
-pub fn write_requests(requests: &BTreeMap<String, Vec<u8>>, directory: &Path) -> Result<(), Fault> {
-    std::fs::create_dir_all(directory)
-        .map_err(|e| Fault::Io(format!("{}: {e}", directory.display())))?;
-    for (digest, bytes) in requests {
-        let path = directory.join(format!("{digest}.binpb"));
-        std::fs::write(&path, bytes).map_err(|e| Fault::Io(format!("{}: {e}", path.display())))?;
-    }
-    Ok(())
+/// Writes `simulations`, a stage's, at `path`.
+pub fn write_simulations(simulations: &StageSimulations, path: &Path) -> Result<(), Fault> {
+    std::fs::write(path, simulations.encode_to_vec())
+        .map_err(|e| Fault::Io(format!("{}: {e}", path.display())))
 }
 
-/// `plan`, a pool's last stage's, refused in `exceeded`'s words where a
-/// measurement of it isn't complete or the directory of its requests,
-/// `requests`, holds one, which no stage would simulate (the planners'
-/// `--simulation-final`).
-pub fn last_stage(plan: &Preparation, requests: &Path, exceeded: &str) -> Result<(), Fault> {
-    let written = std::fs::read_dir(requests)
-        .map_err(|e| Fault::Io(format!("{}: {e}", requests.display())))?
-        .next()
-        .is_some();
-    if written || plan.invocations.iter().any(|i| !i.complete) {
+/// `stage`, a pool's last stage's, refused in `exceeded`'s words where a
+/// measurement of its plan isn't complete or it plans a simulation, which
+/// no stage would simulate (the planners' `--simulation-final`).
+pub fn last_stage(stage: &Stage, exceeded: &str) -> Result<(), Fault> {
+    if !stage.simulations.simulations.is_empty()
+        || stage.plan.invocations.iter().any(|i| !i.complete)
+    {
         return Err(value_error(exceeded));
     }
     Ok(())

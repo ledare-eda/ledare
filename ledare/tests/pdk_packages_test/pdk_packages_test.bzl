@@ -216,9 +216,7 @@ def _pdk_render_runfiles_impl(ctx):
         info.cell_devices,
         info.model_bins,
         info.root,
-        info.models,
-        info.mismatch_models,
-    ]:
+    ] + ([found.models for found in info.simulator.model_sets] if info.simulator else []):
         if f != None:
             forbidden.append(f)
     for entries in (info.estimate_read_files, info.stress_coefficients):
@@ -1137,7 +1135,8 @@ def _unlisted_pool_target_impl(ctx):
         asserts.equals(env, False, sim.listed, "%s SimulationsInfo.listed must be False" % target.label)
         asserts.equals(env, None, sim.manifest, "%s SimulationsInfo.manifest must be None" % target.label)
         asserts.equals(env, [], sim.results, "%s SimulationsInfo.results must be empty" % target.label)
-        asserts.equals(env, [], sim.mismatch_results, "%s SimulationsInfo.mismatch_results must be empty" % target.label)
+        asserts.equals(env, [], sim.compiled, "%s SimulationsInfo.compiled must be empty" % target.label)
+        asserts.equals(env, [], sim.simulations, "%s SimulationsInfo.simulations must be empty" % target.label)
         gate = getattr(target[OutputGroupInfo], "gate_artifacts", None)
         asserts.true(env, gate != None, "%s must provide gate_artifacts output group" % target.label)
         if gate != None:
@@ -1146,7 +1145,6 @@ def _unlisted_pool_target_impl(ctx):
         readings = target[LedareReadingsInfo]
         asserts.equals(env, {}, readings.files, "%s LedareReadingsInfo.files must be empty" % target.label)
         asserts.equals(env, [], readings.results.pool, "%s LedareReadingsInfo.results.pool must be empty" % target.label)
-        asserts.equals(env, [], readings.results.mismatch, "%s LedareReadingsInfo.results.mismatch must be empty" % target.label)
         asserts.equals(env, [], readings.results.channels, "%s LedareReadingsInfo.results.channels must be empty" % target.label)
     return analysistest.end(env)
 
@@ -1302,12 +1300,16 @@ def _pdk_simulator_agreement_impl(ctx):
         sim = info.simulator
         _check_eq(errors, "simulator.kind", "ngspice", sim.kind)
         _check_exec_executable(errors, "simulator.compile", sim.compile, ctx.executable._expected_compile)
-        _check_exec_executable(errors, "simulator.merge", sim.merge, ctx.executable._expected_merge)
         _check_exec_executable(errors, "simulator.solve", sim.solve, ctx.executable._expected_solve)
-        _check_eq(errors, "simulator.models", ctx.file.expected_models.short_path, sim.models.short_path if sim.models else None)
-        _check_eq(errors, "PdkInfo.models", sim.models, info.models)
-        _check_eq(errors, "simulator.mismatch_models", ctx.file.expected_mismatch_models.short_path, sim.mismatch_models.short_path if sim.mismatch_models else None)
-        _check_eq(errors, "PdkInfo.mismatch_models", sim.mismatch_models, info.mismatch_models)
+
+        # The ngspice simulator's sets of models, in its order: `ordinary`
+        # first, which a dict sorted by name would put second.
+        _check_eq(
+            errors,
+            "simulator.model_sets",
+            [("ordinary", ctx.file.expected_models.short_path), ("mismatch", ctx.file.expected_mismatch_models.short_path)],
+            [(found.name, found.models.short_path) for found in sim.model_sets],
+        )
         _check_eq(errors, "simulator.cell_devices", ctx.file.expected_cell_devices.short_path, sim.cell_devices.short_path if sim.cell_devices else None)
         _check_eq(errors, "PdkInfo.cell_devices", sim.cell_devices, info.cell_devices)
         _check_eq(errors, "simulator.config", ctx.file.expected_config.short_path, sim.config.short_path if sim.config else None)
@@ -1341,11 +1343,6 @@ pdk_simulator_agreement_test = analysistest.make(
             default = "//ledare/toolbox/ngspice:compile",
             executable = True,
         ),
-        "_expected_merge": attr.label(
-            cfg = "exec",
-            default = "//ledare/toolbox/ngspice:merge",
-            executable = True,
-        ),
         "_expected_solve": attr.label(
             cfg = "exec",
             default = "//ledare/toolbox/ngspice:kernel",
@@ -1357,56 +1354,40 @@ pdk_simulator_agreement_test = analysistest.make(
 def _simulator_pool_action_impl(ctx):
     env = analysistest.begin(ctx)
     actions = analysistest.target_actions(env)
-    if ctx.attr.expected_merge != None:
-        merges = [a for a in actions if a.mnemonic == "LedareMerge"]
-        asserts.equals(env, 1, len(merges), "expected one LedareMerge action, got %d" % len(merges))
-        if merges:
-            asserts.equals(
-                env,
-                ctx.executable.expected_merge.path,
-                merges[0].argv[0],
-                "LedareMerge should execute %s" % ctx.executable.expected_merge.path,
-            )
     if ctx.attr.expected_compile != None:
-        compiles = [a for a in actions if a.mnemonic == "LedareMeasurementCompile"]
-        asserts.true(env, len(compiles) >= 1, "expected at least one LedareMeasurementCompile action")
+        compiles = [a for a in actions if a.mnemonic == "LedareCompile"]
+        asserts.equals(env, 1, len(compiles), "expected one LedareCompile action, got %d" % len(compiles))
         for action in compiles:
             asserts.equals(
                 env,
                 ctx.executable.expected_compile.path,
-                action.argv[1],
-                "LedareMeasurementCompile should invoke %s" % ctx.executable.expected_compile.path,
+                action.argv[0],
+                "LedareCompile should execute %s" % ctx.executable.expected_compile.path,
             )
             inputs = {f.short_path: True for f in action.inputs.to_list()}
-            asserts.true(
-                env,
-                ctx.executable.expected_compile.short_path in inputs,
-                "LedareMeasurementCompile inputs should include %s" % ctx.executable.expected_compile.short_path,
-            )
-            if ctx.file.expected_cell_devices != None:
-                expected_flag = "--cell-devices=" + ctx.file.expected_cell_devices.path
+            for flag, expected in (
+                ("--cell-devices", ctx.file.expected_cell_devices),
+                ("--simulation", ctx.file.expected_simulation),
+                ("--facts", ctx.file.expected_facts),
+            ):
+                if expected == None:
+                    continue
                 asserts.true(
                     env,
-                    expected_flag in action.argv,
-                    "LedareMeasurementCompile argv %s should contain %s" % (action.argv, expected_flag),
+                    flag + "=" + expected.path in action.argv,
+                    "LedareCompile argv %s should contain %s=%s" % (action.argv, flag, expected.path),
                 )
                 asserts.true(
                     env,
-                    ctx.file.expected_cell_devices.short_path in inputs,
-                    "LedareMeasurementCompile inputs should include %s" % ctx.file.expected_cell_devices.short_path,
+                    expected.short_path in inputs,
+                    "LedareCompile inputs should include %s" % expected.short_path,
                 )
-            if ctx.file.expected_simulation != None:
-                expected_flag = "--simulation=" + ctx.file.expected_simulation.path
-                asserts.true(
-                    env,
-                    expected_flag in action.argv,
-                    "LedareMeasurementCompile argv %s should contain %s" % (action.argv, expected_flag),
-                )
-                asserts.true(
-                    env,
-                    ctx.file.expected_simulation.short_path in inputs,
-                    "LedareMeasurementCompile inputs should include %s" % ctx.file.expected_simulation.short_path,
-                )
+        asserts.equals(
+            env,
+            0,
+            len([a for a in actions if a.mnemonic in ("LedareMerge", "LedareMeasurementCompile")]),
+            "a pool's round runs no merge and no deck compiler of its own",
+        )
     if ctx.attr.expected_dut_args:
         duts = [a for a in actions if a.mnemonic == "LedareBlockUnderTest"]
         asserts.equals(env, 1, len(duts), "expected one LedareBlockUnderTest action, got %d" % len(duts))
@@ -1416,13 +1397,6 @@ def _simulator_pool_action_impl(ctx):
                     env,
                     arg in duts[0].argv,
                     "LedareBlockUnderTest argv %s should contain %s" % (duts[0].argv, arg),
-                )
-            if ctx.file.expected_simulation != None:
-                dut_inputs = {f.short_path: True for f in duts[0].inputs.to_list()}
-                asserts.true(
-                    env,
-                    ctx.file.expected_simulation.short_path in dut_inputs,
-                    "LedareBlockUnderTest inputs should include %s, which its manifest names" % ctx.file.expected_simulation.short_path,
                 )
             if ctx.file.expected_facts != None:
                 dut_inputs = {f.short_path: True for f in duts[0].inputs.to_list()}
@@ -1435,11 +1409,14 @@ def _simulator_pool_action_impl(ctx):
         target = analysistest.target_under_test(env)
         sessions = target[sessions_info_for_tests]
         errors = []
-        _check_exec_executable(errors, "sessions.kernel", sessions.kernel, ctx.executable.expected_solve)
-        if ctx.file.expected_models != None:
-            _check_eq(errors, "sessions.models", ctx.file.expected_models.short_path, sessions.models.short_path if sessions.models else None)
-        if ctx.file.expected_mismatch_models != None:
-            _check_eq(errors, "sessions.mismatch_models", ctx.file.expected_mismatch_models.short_path, sessions.mismatch_models.short_path if sessions.mismatch_models else None)
+        _check_exec_executable(errors, "sessions.solve", sessions.solve, ctx.executable.expected_solve)
+        if ctx.file.expected_models != None and ctx.file.expected_mismatch_models != None:
+            _check_eq(
+                errors,
+                "sessions.sets",
+                [("ordinary", ctx.file.expected_models.short_path), ("mismatch", ctx.file.expected_mismatch_models.short_path)],
+                [(found.name, found.models.short_path) for found in sessions.sets],
+            )
         asserts.equals(env, [], errors, "sessions wiring errors:\n" + "\n".join(errors))
     return analysistest.end(env)
 
@@ -1450,7 +1427,6 @@ simulator_pool_action_test = analysistest.make(
         "expected_compile": attr.label(cfg = "exec", executable = True),
         "expected_dut_args": attr.string_list(),
         "expected_facts": attr.label(allow_single_file = True),
-        "expected_merge": attr.label(cfg = "exec", executable = True),
         "expected_mismatch_models": attr.label(allow_single_file = True),
         "expected_models": attr.label(allow_single_file = True),
         "expected_simulation": attr.label(allow_single_file = True),

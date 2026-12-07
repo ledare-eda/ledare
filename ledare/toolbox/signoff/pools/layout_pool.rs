@@ -32,16 +32,14 @@ use ledare_literals::quoted;
 use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::{Preparation, WorkflowState};
 use signoff_measure::extract::Analysis;
-use signoff_measure::hooks::{DataSpecHooks, HooksSource, condition_proto};
+use signoff_measure::hooks::{DataSpecHooks, HooksSource};
 use signoff_measure::identity::{PoolIdentity, digest, pool_identity};
 use signoff_prepared::{
     Cells, Fault, Measurement, Next, Simulation, Start, cells, decoded, last_stage, plan_stage,
-    read, value_error, write_requests,
+    read, value_error, write_simulations,
 };
 use signoff_readings::{Class, Condition, Failure, Raised};
-use sim_compile::process::Process;
-use sim_compile::{adapt, deck};
-use simulation_rust_proto::ledare::Simulation as SimulatorConfig;
+use simulator_facts_rust_proto::ledare::SimulatorFacts;
 use spec_decode::results::Results;
 use std::collections::BTreeMap;
 use tech::Tech;
@@ -71,8 +69,8 @@ pub(crate) fn value_error_class(class: Class) -> bool {
 
 /// What a pool of a check of a layout is planned of, its action's files:
 /// the block's target, as errors name it; the PDK's descriptor, compiled,
-/// with its simulator's configuration, by which the pool's decks compile;
-/// the circuit that the block's layout action drew; the block's spec of
+/// and what Ledare's planning reads of its simulator, its corners among
+/// them (`SimulatorFacts`); the circuit that the block's layout action drew; the block's spec of
 /// data's hooks, `ledare.spec.DataSpec`, none of a block without a spec;
 /// its parameters and its use's requirements; the PDK's answers file of
 /// the pool's programs, of the electromigration limits filled from
@@ -83,9 +81,10 @@ pub(crate) fn value_error_class(class: Class) -> bool {
 /// message is kept with its bytes, as its identity binds them.
 pub struct Given {
     pub block: String,
-    pub pdk: Process,
+    pub pdk: Pdk,
     pub pdk_bytes: Vec<u8>,
-    pub simulation_bytes: Vec<u8>,
+    pub facts: SimulatorFacts,
+    pub facts_bytes: Vec<u8>,
     pub circuit: Package,
     pub circuit_bytes: Vec<u8>,
     pub spec: Option<(DataSpec, Vec<u8>)>,
@@ -103,7 +102,7 @@ pub struct Paths {
     pub block: String,
     pub pdk: String,
     pub descriptor: PathBuf,
-    pub simulation: PathBuf,
+    pub facts: PathBuf,
     pub circuit: PathBuf,
     pub spec: Option<PathBuf>,
     pub parameters: PathBuf,
@@ -125,8 +124,8 @@ impl Given {
                 &paths.pdk,
             )));
         }
-        let simulation_bytes = read(&paths.simulation)?;
-        let simulation: SimulatorConfig = decoded(&simulation_bytes)?;
+        let facts_bytes = read(&paths.facts)?;
+        let facts: SimulatorFacts = decoded(&facts_bytes)?;
         let circuit_bytes = read(&paths.circuit)?;
         let circuit = decoded(&circuit_bytes)?;
         let spec = match &paths.spec {
@@ -153,9 +152,10 @@ impl Given {
         };
         Ok(Given {
             block: paths.block.clone(),
-            pdk: Process::new(pdk, simulation),
+            pdk,
             pdk_bytes,
-            simulation_bytes,
+            facts,
+            facts_bytes,
             circuit,
             circuit_bytes,
             spec,
@@ -203,7 +203,7 @@ impl Given {
             kind: buffa::EnumValue::from(kind),
             block: self.block.clone(),
             pdk: self.pdk_bytes.clone(),
-            simulation: self.simulation_bytes.clone(),
+            facts: Some(self.facts_bytes.clone()),
             circuit: self.circuit_bytes.clone(),
             spec: self.spec.as_ref().map(|(_, bytes)| bytes.clone()),
             parameters: self.parameters.clone(),
@@ -224,7 +224,7 @@ impl Given {
         };
         Ok(Some(DataSpecHooks::new(
             spec.clone(),
-            self.pdk.descriptor.clone(),
+            self.pdk.clone(),
             self.circuit.clone(),
             self.parameters.clone(),
             self.requirements.clone().unwrap_or_default(),
@@ -242,7 +242,7 @@ impl Given {
     /// pool's answers, as the pool's planning holds a use's temperature to
     /// them (limits.py's `limited`, and `Tech`).
     pub fn tech(&self) -> Result<Tech, Fault> {
-        let limits = signoff_pool_program::limited(self.pdk.descriptor.clone(), &self.answers)?;
+        let limits = signoff_pool_program::limited(self.pdk.clone(), &self.answers)?;
         Tech::new(limits.pdk).map_err(|error| match signoff_readings::tech_failure(error) {
             Failure::Reported(words) => Fault::Raised(Raised::new(Class::TechError, words)),
             Failure::Raised(raised) => Fault::Raised(raised),
@@ -398,34 +398,35 @@ fn grouped_by(entry: &Entry) -> Grouped {
     )
 }
 
-/// Whether every package that `simulations` submit passes the deck
-/// compiler's own test of placing no PDK passive (`deck::pdk_passives`,
-/// which takes a module of cards, as an extracted netlist, as one
-/// that may), of the package that the compiler tests: the fixture's
-/// testbench, which no drive of a sign-off pool's simulations replaces. A
-/// fixture without one may place one.
+/// Whether every package that `simulations` submit places no PDK passive
+/// (`circuit::devices::pdk_passives`, which takes a module of cards, as an
+/// extracted netlist, as one that may), of the package that the compiler
+/// tests: the fixture's testbench, which no drive of a sign-off pool's
+/// simulations replaces. A fixture without one may place one.
 pub fn place_no_pdk_passive(simulations: &[Simulation]) -> bool {
     simulations.iter().all(|simulation| {
         simulation
             .fixture
             .testbench
             .as_option()
-            .is_some_and(|testbench| !deck::pdk_passives(testbench))
+            .is_some_and(|testbench| !circuit::devices::pdk_passives(testbench))
     })
 }
 
-/// Whether the deck compiler holds `condition` to `pdk` as a condition that
-/// it compiles: its MOSFET corner and its passive corner among the PDK's
-/// (`deck::corner_sections`), which it looks up before it takes the typical
-/// passive corner's sections for a package without a PDK passive.
-pub fn held_to_pdk(condition: &Condition, pdk: &Process) -> bool {
-    let Ok(found) = adapt::condition_of(&condition_proto(condition)) else {
-        return false;
-    };
-    let Ok(config) = found.simulator_config(pdk) else {
-        return false;
-    };
-    deck::corner_sections(pdk, &config.corner, &config.passive_corner).is_ok()
+/// Whether the simulator holds `condition` as a condition that it
+/// simulates: its MOSFET corner and its passive corner among its corners
+/// (`SimulatorFacts.corners`), which the compile program looks up before it
+/// takes the typical passive corner's sections for a package without a PDK
+/// passive (proposals/pdk_packages.md, "What planning reads of the
+/// simulator").
+pub fn held_to_pdk(condition: &Condition, facts: &SimulatorFacts) -> bool {
+    facts.corners.iter().any(|corner| {
+        corner.name == condition.corner
+            && corner
+                .passive_corners
+                .iter()
+                .any(|passive| *passive == condition.passive_corner)
+    })
 }
 
 /// `logical`, a pool's logical entries in their order, grouped
@@ -461,7 +462,7 @@ pub fn held_to_pdk(condition: &Condition, pdk: &Process) -> bool {
 pub fn pooled(
     logical: Vec<Entry>,
     mut first: impl FnMut(&Entry) -> Result<Vec<Simulation>, Fault>,
-    pdk: &Process,
+    facts: &SimulatorFacts,
 ) -> Pooled {
     let keys: Vec<Grouped> = logical.iter().map(grouped_by).collect();
     let mut members: HashMap<&Grouped, Vec<usize>> = HashMap::new();
@@ -488,7 +489,7 @@ pub fn pooled(
             let shared = found.len() > 1
                 && found
                     .iter()
-                    .all(|&member| held_to_pdk(&logical[member].condition, pdk))
+                    .all(|&member| held_to_pdk(&logical[member].condition, facts))
                 && first(&logical[index])
                     .is_ok_and(|simulations| place_no_pdk_passive(&simulations));
             open.insert(key, shared.then_some(own));
@@ -689,7 +690,7 @@ impl Flags {
             block: self.required("block")?.to_string(),
             pdk: self.required("pdk")?.to_string(),
             descriptor: PathBuf::from(self.required("descriptor")?),
-            simulation: PathBuf::from(self.required("simulation")?),
+            facts: PathBuf::from(self.required("facts")?),
             circuit: PathBuf::from(self.required("circuit")?),
             spec: path("spec-file")?,
             parameters: PathBuf::from(self.required("parameters-file")?),
@@ -711,7 +712,7 @@ pub const POOL_FLAGS: [&str; 10] = [
     "block",
     "pdk",
     "descriptor",
-    "simulation",
+    "facts",
     "circuit",
     "spec-file",
     "parameters-file",
@@ -721,27 +722,58 @@ pub const POOL_FLAGS: [&str; 10] = [
 ];
 
 /// What a planner takes beside a pool's files, `POOL_FLAGS`: where it
-/// writes its plan and its requests, the plan of the stage before and the
-/// results of the stages so far, and how many stages the pool has.
-const STAGE_FLAGS: [&str; 6] = [
+/// writes its plan and its simulations, the plan of the stage before, the
+/// stage's number and how many stages the pool has, and of the stages so
+/// far each index and file of simulations and each set's results.
+const STAGE_FLAGS: [&str; 8] = [
     "simulation-plan-out",
-    "simulation-requests-out",
+    "simulation-simulations-out",
     "simulation-previous",
+    "simulation-stage",
     "simulation-stages",
+    "simulation-compiled",
+    "simulation-simulations",
     "simulation-results",
-    "simulation-mismatch-results",
 ];
 
 /// A planner's run, of its command line: the pool's files, and its stage's.
 pub struct Planning {
     pub paths: Paths,
     pub plan: PathBuf,
-    pub requests: PathBuf,
+    pub simulations: PathBuf,
     pub previous: Option<PathBuf>,
+    pub stage: u32,
     pub stages: u32,
     pub last: bool,
-    pub results: Vec<PathBuf>,
-    pub mismatch_results: Vec<PathBuf>,
+    /// Each earlier stage's index and file of simulations, in order, and
+    /// each set's results directories, the sets in the simulator's order,
+    /// each set's in the stages', by its name.
+    pub compiled: Vec<PathBuf>,
+    pub stage_simulations: Vec<PathBuf>,
+    pub results: Vec<(String, PathBuf)>,
+}
+
+/// Each `<set>=<directory>` of `given`, by the set's name, in order; the
+/// usage's words where one isn't.
+pub fn set_directories(flag: &str, given: &[String]) -> Result<Vec<(String, PathBuf)>, String> {
+    given
+        .iter()
+        .map(|value| {
+            let (set, directory) = value.split_once('=').ok_or_else(|| {
+                format!("argument --{flag}: {} isn't <set>=<directory>", quoted(value))
+            })?;
+            let named = set.starts_with(|c: char| c.is_ascii_lowercase())
+                && set.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit());
+            if !named || directory.is_empty() {
+                return Err(format!(
+                    "argument --{flag}: {} isn't <set>=<directory>, a set named by lower-case \
+                     letters and digits",
+                    quoted(value)
+                ));
+            }
+            Ok((set.to_string(), PathBuf::from(directory)))
+        })
+        .collect()
 }
 
 impl Planning {
@@ -763,23 +795,30 @@ impl Planning {
                 )
             })?,
         };
+        let stage = match flags.one("simulation-stage")? {
+            None => 0,
+            Some(text) => text.parse().map_err(|_| {
+                format!(
+                    "argument --simulation-stage: invalid int value: {}",
+                    quoted(text)
+                )
+            })?,
+        };
         Ok(Planning {
             paths: flags.paths(answers)?,
             plan: PathBuf::from(flags.required("simulation-plan-out")?),
-            requests: PathBuf::from(flags.required("simulation-requests-out")?),
+            simulations: PathBuf::from(flags.required("simulation-simulations-out")?),
             previous: flags.one("simulation-previous")?.map(PathBuf::from),
+            stage,
             stages,
             last: flags.given("simulation-final"),
-            results: flags
-                .all("simulation-results")
+            compiled: flags.all("simulation-compiled").iter().map(PathBuf::from).collect(),
+            stage_simulations: flags
+                .all("simulation-simulations")
                 .iter()
                 .map(PathBuf::from)
                 .collect(),
-            mismatch_results: flags
-                .all("simulation-mismatch-results")
-                .iter()
-                .map(PathBuf::from)
-                .collect(),
+            results: set_directories("simulation-results", flags.all("simulation-results"))?,
         })
     }
 }
@@ -788,9 +827,9 @@ impl Planning {
 /// the catalog that `catalog` gives of the pool's files, which its
 /// measurements measure, of states of `type_name`, bound to the pool's
 /// identity of that catalog (`Given::identity`), and writes the plan and
-/// the requests: in the last stage, refused, in `exceeded`'s words, where a
-/// measurement isn't complete or a request is written (the planners'
-/// `main`).
+/// the simulations: in the last stage, refused, in `exceeded`'s words,
+/// where a measurement isn't complete or a simulation is planned (the
+/// planners' `main`).
 ///
 /// # Safety
 ///
@@ -814,30 +853,46 @@ pub unsafe fn planned(
     // SAFETY: this function's own contract, of `run`'s results'
     // directories; the results and all that is read of them are gone
     // before it returns.
-    let mut results = unsafe {
-        Results::new(
-            run.results.clone(),
-            run.mismatch_results.clone(),
-            previous
-                .as_ref()
-                .map_or(&[][..], |plan| plan.combined.as_slice()),
-        )
-    };
+    let mut results = unsafe { legacy_results(&run.results, previous.as_ref()) };
+    // A layout pool's samples deal no estimate of the block's.
     let stage = plan_stage(
         &Catalog::new(&pooled, measuring.as_ref(), type_name),
         &identity,
-        &given.pdk,
+        &[],
         previous.as_ref(),
         &mut results,
         &given.cells,
         run.stages,
+        run.stage,
     )?;
-    write_requests(&stage.requests, &run.requests)?;
     if run.last {
-        last_stage(&stage.plan, &run.requests, exceeded)?;
+        last_stage(&stage, exceeded)?;
     }
+    write_simulations(&stage.simulations, &run.simulations)?;
     std::fs::write(&run.plan, stage.plan.encode_to_vec())
         .map_err(|e| Fault::Io(format!("{}: {e}", run.plan.display())))
+}
+
+/// The pool's results as the readers of sessions by request read them,
+/// the first set's directories, and the other sets', until they read each
+/// stage's index.
+///
+/// # Safety
+///
+/// As `Results::new`'s, of `results`' directories.
+pub unsafe fn legacy_results(results: &[(String, PathBuf)], previous: Option<&Preparation>) -> Results {
+    let first = results.first().map(|(set, _)| set.clone());
+    let (ordinary, others): (Vec<_>, Vec<_>) = results
+        .iter()
+        .partition(|(set, _)| Some(set) == first.as_ref());
+    // SAFETY: this function's own contract.
+    unsafe {
+        Results::new(
+            ordinary.into_iter().map(|(_, directory)| directory.clone()).collect(),
+            others.into_iter().map(|(_, directory)| directory.clone()).collect(),
+            previous.map_or(&[][..], |plan| plan.combined.as_slice()),
+        )
+    }
 }
 
 /// Runs a program of `argv`, its arguments after its name, by `run`: on a

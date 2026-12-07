@@ -75,12 +75,10 @@ from ledare.layout.cell import Cell
 from ledare.pdk import estimate_part_pb2, stress_estimates
 from ledare.pdk import estimates as estimates_lib
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import simulation as simulation_lib
-from ledare.quantity import quantity
+from ledare.quantity import quantity, quantity_pb2
 from ledare.quantity.quantity import Quantity
 from ledare.schematic.schematic import Block, Generator
 from ledare.signoff.lvs import lvs_report_pb2
-from ledare.sim.compile import compile_pb2
 from ledare.spec import spec_report_pb2
 from ledare.spec.dut import dut_pb2
 from ledare.spec.dut.block import (
@@ -335,7 +333,6 @@ def block_under_test(
         run_cases(found_cases, report)
     found = dut_pb2.BlockUnderTest(
         pdk=pdk.descriptor,
-        simulation=simulation_lib.simulation_of(pdk),
         facts=pdk_lib.simulator_facts_of(pdk),
         dut=fixture_proto(dut),
         parameters=parameters.SerializeToString(deterministic=True),
@@ -363,20 +360,27 @@ def block_under_test(
         threshold, current_factor = gradients(process, pdk.name)
         found.threshold_gradient.CopyFrom(threshold)
         found.current_factor_gradient.CopyFrom(current_factor)
-    for dealt in estimates_lib.dealt(
-        simulation_lib.simulation_of(pdk).length_unit_m,
-        estimated,
-        *mismatch_choices(estimated, declined, overrides),
-    ):
-        estimate = compile_pb2.Estimate(
-            name=dealt.name,
-            cell=dealt.cell,
-            parameter=dealt.parameter,
-            parallel=dealt.parallel,
+    # The block's choices of the simulator's estimates of a mismatch, in
+    # their names' order, in physical units, which every Monte Carlo sample
+    # of the check deals: the simulator's compile program converts each to
+    # its netlists' units (proposals/pdk_packages.md, "The simulations'
+    # format").
+    chosen_declined, chosen_overrides = mismatch_choices(
+        estimated, declined, overrides
+    )
+    for estimate in sorted(estimated, key=lambda estimate: estimate.name):
+        taken = found.taken.add(
+            name=estimate.name, declined=estimate.name in chosen_declined
         )
-        if dealt.scale is not None:
-            estimate.scale = dealt.scale
-        found.estimated.append(estimate)
+        if estimate.name in chosen_overrides:
+            taken.figure.CopyFrom(
+                quantity_pb2.Quantity(
+                    value=float(chosen_overrides[estimate.name]),
+                    # The unit of a block's own figure (`estimate_override`),
+                    # as `chosen_mismatch` records it.
+                    unit="%*um",
+                )
+            )
     # As a check's reading holds what its sessions read back (`SpecRun`).
     for name, coefficients in sorted(
         stress_estimates.coefficients(pdk, stressed or None).items()

@@ -868,12 +868,9 @@ pub(crate) fn block() -> BlockUnderTest {
     BlockUnderTest {
         pdk: MessageField::some(pdk()),
         dut: MessageField::some(dut()),
-        estimated: vec![compile::Estimate {
+        taken: vec![simulations_rust_proto::ledare::sim::TakenEstimate {
             name: "resistor".to_string(),
-            cell: "res".to_string(),
-            parameter: "m".to_string(),
-            parallel: "p".to_string(),
-            scale: Some(0.5),
+            figure: MessageField::some(q(0.5, "%*um")),
             ..Default::default()
         }],
         ..Default::default()
@@ -1104,7 +1101,14 @@ fn an_instances_own_condition_sets_what_it_states_as_stated() {
 
 #[test]
 fn a_condition_crosses_with_every_field() {
-    let estimated = block().estimated;
+    let estimated = vec![compile::Estimate {
+        name: "resistor".to_string(),
+        cell: "res".to_string(),
+        parameter: "m".to_string(),
+        parallel: "p".to_string(),
+        scale: Some(0.5),
+        ..Default::default()
+    }];
     let found = gradients(&condition("fs", 0.9))[2].proto(&estimated);
     assert_eq!(found.corner, "fs");
     assert_eq!(found.passive_corner, "tt");
@@ -1974,7 +1978,11 @@ fn a_spec_check_plans_a_call_for_each_measure_and_sample() {
     assert_eq!(condition(10).sample, 2);
     assert!(condition(10).mismatch);
     assert!(condition(12).gradient.is_set());
-    assert_eq!(condition(12).estimated, block().estimated);
+    // The block's choices of its simulator's estimates are its compile
+    // inputs', which the runner's gathering gives each Monte Carlo sample,
+    // and no condition's.
+    assert!(condition(12).estimated.is_empty());
+    assert_eq!(compile_inputs.estimates, block().taken);
 }
 
 #[test]

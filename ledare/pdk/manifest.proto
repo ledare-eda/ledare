@@ -48,13 +48,11 @@ message PdkManifest {
   // or empty if absent.
   string root = 7;
 
-  // Directory of Ledare's copy of the PDK's models (contains `PDK_ROOT`),
-  // or empty if absent.
-  string models_root = 8;
-
-  // Directory of Ledare's mismatch copy of the PDK's models (contains
-  // `PDK_ROOT`), or empty if absent.
-  string mismatch_models_root = 9;
+  // Were the directories of Ledare's copy of the PDK's models and of its
+  // mismatch copy, which step 6 of proposals/pdk_packages.md gives as the
+  // simulator's sets of models (`model_sets`).
+  reserved 8, 9;
+  reserved "models_root", "mismatch_models_root";
 
   // Compiled read-part `.binpb` files of this PDK's estimates, keyed by
   // estimate name.
@@ -84,6 +82,20 @@ message PdkManifest {
   // the layout tools' `spice_card_format`; ledare/toolbox/spice/card_format.proto),
   // or empty if it names none.
   string spice_card_format = 15;
+
+  // The simulator's sets of models, in its order (`PdkInfo.simulator.model_sets`):
+  // of the ngspice simulator, `ordinary`, the PDK's own models, and
+  // `mismatch`, the copy that deals each device's mismatch; none where the
+  // PDK names no simulator.
+  repeated ModelSet model_sets = 16;
+}
+
+// A simulator's set of models: its name, lower-case letters and digits
+// beginning with a letter, and the directory of its models (which contains
+// `PDK_ROOT`).
+message ModelSet {
+  string name = 1;
+  string root = 2;
 }
 
 // A test-only map from PDK short name to its `RLOCATION_PATH` manifest's

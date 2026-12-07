@@ -21,23 +21,23 @@ use spec_fixtures::compile;
 
 use crate::layout_pool::Given;
 pub use crate::stage_testing::{
-    Scratch, gf180_process, operating_point, runfile, runfile_path, write_result,
+    Scratch, gf180, gf180_facts, operating_point, runfile, runfile_path, write_result,
 };
 use crate::testing::{fed, mirror};
-use sim_compile::process::Process;
+use simulator_facts_rust_proto::ledare::SimulatorFacts;
 
-/// gf180mcuD without the passive corners `missing` beside its MOSFET
-/// corner "tt" in its simulator's configuration, as a PDK that lacks them.
-pub fn gf180_without(missing: &[&str]) -> Process {
-    let mut pdk = gf180_process();
-    for corner in &mut pdk.simulation.corners {
+/// gf180mcuD's simulator's facts without the passive corners `missing`
+/// beside its MOSFET corner "tt", as a PDK that lacks them.
+pub fn gf180_without(missing: &[&str]) -> SimulatorFacts {
+    let mut facts = gf180_facts();
+    for corner in &mut facts.corners {
         if corner.name == "tt" {
             corner
                 .passive_corners
-                .retain(|found| !missing.contains(&found.name.as_str()));
+                .retain(|found| !missing.contains(&found.as_str()));
         }
     }
-    pdk
+    facts
 }
 
 /// gf180mcuD's answers file of the pool's programs, its electromigration
@@ -146,12 +146,14 @@ impl HooksSource for Fixed {
 /// with its pool's answers, of the first `max_conditions` conditions of its
 /// use; its spec's files, which `Fixed` stands for, none.
 pub fn given(max_conditions: Option<usize>) -> Given {
-    let pdk = gf180_process();
+    let pdk = gf180();
+    let facts = gf180_facts();
     let answers = answers();
     Given {
         block: "//t:mirror".to_string(),
-        pdk_bytes: pdk.descriptor.encode_to_vec(),
-        simulation_bytes: pdk.simulation.encode_to_vec(),
+        pdk_bytes: pdk.encode_to_vec(),
+        facts_bytes: facts.encode_to_vec(),
+        facts,
         pdk,
         circuit_bytes: mirror().encode_to_vec(),
         circuit: mirror(),

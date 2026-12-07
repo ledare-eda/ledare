@@ -1367,7 +1367,7 @@ fn simulation_of_converts_all_analyses_and_refuses_invalid() {
     // A simulation that saves its devices' currents is the same one, saving
     // them.
     let saving = simulation_of(&compile::Simulation {
-        device_currents: true,
+        kept: vec![Default::default()],
         ..sim_proto.clone()
     })
     .expect("valid simulation saving currents");

@@ -6123,7 +6123,7 @@ fn calibration_batch_digest_hashes_merged_plan_as_symmetry_reader_does() {
 
     let process = Process::default();
     let package = Package::default();
-    let spice = "";
+    let spice: &[u8] = b"";
     let expected_identity = identity_digest(&process, &package, spice);
 
     // First `plan` occurrence: samples, operating point, and prefix-colliding
@@ -6372,7 +6372,7 @@ fn calibration_state_decode_errors_and_invalid_batch_are_refused() {
 
     let process = Process::default();
     let package = Package::default();
-    let spice = "";
+    let spice: &[u8] = b"";
     let expected_identity = identity_digest(&process, &package, spice);
 
     let make_listing_from_payload = |payload: Vec<u8>| -> (Preparation, PoolListing) {

@@ -295,43 +295,10 @@ pub fn corner_sections<'a>(
     Ok((mosfets, passives))
 }
 
-/// Exhaustive check for PDK resistors/capacitors.
-fn cornered_passive(device: &Device) -> bool {
-    match &device.kind {
-        Some(device::Kind::PdkResistor(_) | device::Kind::PdkCapacitor(_)) => true,
-        Some(
-            device::Kind::Mosfet(_)
-            | device::Kind::PdkDiode(_)
-            | device::Kind::IdealResistor(_)
-            | device::Kind::IdealCapacitor(_)
-            | device::Kind::IdealInductor(_)
-            | device::Kind::VoltageSource(_)
-            | device::Kind::CurrentSource(_)
-            | device::Kind::Vcvs(_)
-            | device::Kind::Vccs(_)
-            | device::Kind::Switch(_),
-        )
-        | None => false,
-    }
-}
-
-/// Whether `package` may hold the PDK's resistors or
-/// capacitors: any module of cards or any
-/// `pdk_resistor` / `pdk_capacitor` device across `package.modules`.
-pub fn pdk_passives(package: &Package) -> bool {
-    for module in &package.modules {
-        match &module.body {
-            Some(module::Body::Cards(_)) => return true,
-            Some(module::Body::Netlist(netlist))
-                if netlist.devices.iter().any(cornered_passive) =>
-            {
-                return true;
-            }
-            Some(module::Body::Netlist(_)) | None => {}
-        }
-    }
-    false
-}
+/// Whether `package` may hold the PDK's resistors or capacitors, a fact of
+/// the circuit's (`circuit::devices::pdk_passives`), which the layout pools'
+/// grouping reads too.
+pub use circuit::devices::pdk_passives;
 
 /// Whether `package` holds one of `pdk`'s diodes:
 /// any `pdk_diode` device or any `X`/`D` card in a module of cards
