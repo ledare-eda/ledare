@@ -584,16 +584,19 @@ pub fn unbutted<E>(
 }
 
 /// The marks between neighbouring devices (mos.rs's `MARKS`): "~" that
-/// they share their diffusion, stepped where their widths differ, and "/"
-/// that they don't.
+/// they share their diffusion, stepped where their widths differ, "/"
+/// that they don't, and "." that they share it as "~" says, the shared
+/// region keeping its contact.
 const SHARE: &str = "~";
 const BREAK: &str = "/";
+const KEEP: &str = ".";
 
 /// How the diffusion between neighbouring places of native rows `cells` (from
 /// the top down), within `rows`, their extent, differs from what their marks
 /// state (`Transistors.marks`), from the cell's `shapes`: neighbours marked "~"
-/// share it, and those marked "/" don't; a step, where neighbours of two widths
-/// share it, stands only where a "~" marks them, the wider finger's diffusion
+/// or "." share it, and those marked "/" don't; a step, where neighbours of two
+/// widths share it, stands only where a "~" or a "." marks them, the wider
+/// finger's diffusion
 /// reaching a diffusion end's length past its gate (`Dimensions.end`, as the
 /// rows draw a diffusion's end, which keeps SKY130's poly.7 and GF180MCU's
 /// DF.6) and the narrower gate at least poly's space to diffusion from it
@@ -756,13 +759,13 @@ fn sharing<E>(
         return Ok(if mark.is_empty() {
             String::new()
         } else {
-            "marked \"~\" to share their diffusion, they don't".to_owned()
+            format!("marked \"{mark}\" to share their diffusion, they don't")
         });
     }
     if !stepped {
         return Ok(String::new());
     }
-    if mark != SHARE {
+    if mark != SHARE && mark != KEEP {
         return Ok(format!(
             "where no \"~\" marks it, their diffusion steps between their widths, {} and {} um",
             um_wide(height(ar)),

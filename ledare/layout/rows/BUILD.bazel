@@ -473,6 +473,25 @@ py_test(
     ],
 )
 
+# The rows' rule of which shared regions a row draws without a contact,
+# case by case on both PDKs, through the placement's request (step 4 of
+# proposals/uncontacted_stacks.md). Small: placements alone.
+py_test(
+    name = "uncontacted_test",
+    size = "small",
+    srcs = ["uncontacted_test.py"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":placement",
+        ":testing",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout/rows/taps:tap_distance_testing",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/schematic",
+    ],
+)
+
 # ledare.layout.rows._placement: the rows' placement's stages in Rust, as
 # the rows' port moves them (proposals/done/rows_in_rust.md, "The extension"),
 # which Python calls where a caller outside the crate needs a stage, and the
@@ -559,6 +578,8 @@ rust_library(
         "taps_tests.rs",
         "text.rs",
         "text_tests.rs",
+        "uncontacted.rs",
+        "uncontacted_tests.rs",
         "units.rs",
         "units_tests.rs",
     ],

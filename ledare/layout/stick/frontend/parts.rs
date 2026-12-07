@@ -78,6 +78,25 @@ pub struct Part {
     /// that calls a subcell whose part has one, which stands on the row's
     /// axis by its own ([`axis`]).
     pub axis: bool,
+    /// Of its ports that cross its cut as a drawing outside it carries
+    /// metal of them, but the block's ports, by port, sorted, the first such
+    /// metal: so that a refusal in the subcell's own steps of a join on its
+    /// net names that metal too (`Part.places`, part.proto).
+    pub places: Vec<PortPlace>,
+}
+
+/// The metal outside a subcell's cut that makes a net a port of its part
+/// ([`Part::places`]): the port, and the metal in words, the drawing's thing
+/// that carries it by its name, its label or its track's, never by a line
+/// of the file, so that an edit elsewhere in the file leaves the part as it
+/// is (stick_format.md, "Subcells", its derived source).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PortPlace {
+    /// The port, a net that crosses the cut.
+    pub port: String,
+    /// The metal in words: `the block's own layout's wire of x on the
+    /// track `t_x``.
+    pub words: String,
 }
 
 impl Part {
@@ -96,7 +115,7 @@ impl Part {
         variant: &Variant,
         callees: &[&Part],
         facts: &Facts,
-        metal: &BTreeMap<String, String>,
+        metal: &BTreeMap<String, Outside>,
     ) -> Part {
         // A drawing's place is where a refusal of the whole layout stands,
         // and finding the part refuses nothing.
@@ -128,9 +147,21 @@ impl Part {
                 joined.extend(device.nets().into_iter().map(String::from));
             }
         }
-        let ports = joined
+        let ports: Vec<String> = joined
             .into_iter()
             .filter(|net| outside(net, &owned, facts, metal).is_some())
+            .collect();
+        // A port of the block crosses every cut, and is never drawn without
+        // a contact: it has no place.
+        let places = ports
+            .iter()
+            .filter(|port| !facts.ports.contains_key(port.as_str()))
+            .filter_map(|port| {
+                metal.get(port).map(|outside| PortPlace {
+                    port: port.clone(),
+                    words: outside.words(),
+                })
+            })
             .collect();
         Part {
             name: name.to_string(),
@@ -139,7 +170,17 @@ impl Part {
             subcells,
             ports,
             axis: axis(variant, callees),
+            places,
         }
+    }
+
+    /// The metal outside its cut that makes `net` a port of it, in words;
+    /// None for a net that crosses its cut otherwise, or none.
+    pub fn place(&self, net: &str) -> Option<&str> {
+        self.places
+            .iter()
+            .find(|p| p.port == net)
+            .map(|p| p.words.as_str())
     }
 
     /// The parts in `directory`, which `stick_declarations` writes
@@ -211,6 +252,15 @@ impl Part {
             subcells: self.subcells.clone(),
             ports: self.ports.clone(),
             axis: self.axis,
+            places: self
+                .places
+                .iter()
+                .map(|place| part_rust_proto::ledare::stick::PortPlace {
+                    port: place.port.clone(),
+                    place: place.words.clone(),
+                    ..Default::default()
+                })
+                .collect(),
             ..Default::default()
         }
     }
@@ -226,6 +276,14 @@ impl Part {
             subcells: message.subcells,
             ports: message.ports,
             axis: message.axis,
+            places: message
+                .places
+                .into_iter()
+                .map(|place| PortPlace {
+                    port: place.port,
+                    words: place.place,
+                })
+                .collect(),
         })
     }
 }
@@ -239,7 +297,7 @@ fn outside(
     net: &str,
     owned: &BTreeSet<&str>,
     facts: &Facts,
-    metal: &BTreeMap<String, String>,
+    metal: &BTreeMap<String, Outside>,
 ) -> Option<String> {
     if facts.ports.contains_key(net) {
         return Some("it is a port of the block".to_string());
@@ -253,7 +311,31 @@ fn outside(
     }
     metal
         .get(net)
-        .map(|drawing| format!("{drawing} draws metal of it"))
+        .map(|outside| format!("{} draws metal of it", outside.drawing))
+}
+
+/// Where the call tree's drawings outside a subcell carry metal of a net
+/// first ([`metal_outside`]): the drawing, in words, and the thing of its
+/// that carries it, in words, by its name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Outside {
+    /// The drawing, in words: `the block's own layout`, `the subcell `x``.
+    pub drawing: String,
+    /// Its thing that carries the metal, in words: `wire `x_wire``, `wire
+    /// of x on the track `t_x``, `a strap of x`.
+    pub thing: String,
+}
+
+impl Outside {
+    /// The metal in words: `the block's own layout's wire of x on the track
+    /// `t_x``, or `a strap of x of the subcell `other``.
+    fn words(&self) -> String {
+        if self.thing.starts_with("a ") {
+            format!("{} of {}", self.thing, self.drawing)
+        } else {
+            format!("{}'s {}", self.drawing, self.thing)
+        }
+    }
 }
 
 /// The nets of the metal that the call tree's drawings outside a subcell
@@ -269,7 +351,7 @@ pub(crate) fn metal_outside(
     within: &BTreeSet<&str>,
     block: &Variant,
     subcells: &[(&str, &Variant)],
-) -> BTreeMap<String, String> {
+) -> BTreeMap<String, Outside> {
     let mut found = BTreeMap::new();
     let drawings = std::iter::once(("the block's own layout".to_string(), block)).chain(
         subcells
@@ -278,12 +360,45 @@ pub(crate) fn metal_outside(
             .map(|(other, variant)| (format!("the subcell `{other}`"), *variant)),
     );
     for (drawing, variant) in drawings {
-        for net in metal_nets(variant) {
-            found
-                .entry(net.to_string())
-                .or_insert_with(|| drawing.clone());
+        for (net, thing) in metal_things(variant) {
+            found.entry(net.to_string()).or_insert_with(|| Outside {
+                drawing: drawing.clone(),
+                thing,
+            });
         }
     }
+    found
+}
+
+/// A layout's own metal in a variant, each thing of it with its net, in
+/// words, by its name, in the order of the text: its rails, its tracks'
+/// wires and its columns, then its straps, as [`metal_nets`] reads them. A
+/// wire without a label is named by its track's.
+fn metal_things(variant: &Variant) -> Vec<(&str, String)> {
+    let mut found: Vec<(&str, String, Span)> = variant
+        .things
+        .iter()
+        .filter_map(|thing| {
+            let (net, kind) = match &thing.def {
+                Def::Rail(variant::Rail { net, .. }) => (net, "rail"),
+                Def::Wire(variant::Wire { net, .. }) => (net, "wire"),
+                Def::Column(variant::Column { net, .. }) => (net, "column"),
+                _ => return None,
+            };
+            let words = match (&thing.label, &thing.def) {
+                (Some(label), _) => format!("{kind} `{label}`"),
+                (None, Def::Wire(wire)) => match &variant.thing(wire.track).label {
+                    Some(track) => format!("wire of {net} on the track `{track}`"),
+                    None => format!("a wire of {net}"),
+                },
+                (None, _) => format!("a {kind} of {net}"),
+            };
+            Some((net.as_str(), words, thing.range))
+        })
+        .collect();
+    found.sort_by_key(|(_, _, at)| (at.start, at.end));
+    let mut found: Vec<(&str, String)> = found.into_iter().map(|(n, w, _)| (n, w)).collect();
+    found.extend(all_straps(variant).map(|s| (s.net.as_str(), format!("a strap of {}", s.net))));
     found
 }
 

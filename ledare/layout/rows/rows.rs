@@ -56,6 +56,9 @@
 //!   PlaceResult` (rows/placement.proto).
 //! - [`text`]: what these read of Python's text and values, so that their
 //!   words are Python's.
+//! - [`uncontacted`]: the rows' rule of which shared regions a row of
+//!   transistors draws without a contact, of the block's module's series
+//!   nodes, and those regions as the placed rows carry them.
 //!
 //! The stages from [`building`] on raise what their Python raised
 //! ([`Error`]).
@@ -77,6 +80,7 @@ pub mod seams;
 pub mod stacking;
 pub mod taps;
 pub mod text;
+pub mod uncontacted;
 pub mod units;
 
 /// Why a stage from [`building`] on fails: each the error that its Python

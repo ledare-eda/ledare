@@ -37,24 +37,13 @@ message Declarations {
   // two fill markers on one layer of two cells of one group, nor between
   // the fill exclusions of two passive rows of one.
   repeated FillGroup fill_groups = 5;
-  // By row of transistors, the shared regions that it draws without a
-  // contact (`Uncontacted`). No front end or host writes them: Ledare's
-  // tests set them by editing the declarations that a front end wrote
-  // (drawers/diagram_edits.py), until the rows decide by their rule
-  // (step 4 of proposals/uncontacted_stacks.md).
-  repeated Uncontacted uncontacted = 6;
-}
-
-// A row of transistors' regions drawn without a contact
-// (`Declarations.uncontacted`): the row's name, and the joins between
-// neighbouring devices of its pattern, of its left half where it is
-// mirrored, with their images, each by the left device's index among
-// them. The rows draw a join's region without a contact where its devices'
-// groups share diffusion at one width, in both halves of a mirrored row,
-// and where the PDK's descriptor gives such a region's length.
-message Uncontacted {
-  string row = 1;
-  repeated uint32 joins = 2;
+  // Was `uncontacted`, the regions that Ledare's tests named to be drawn
+  // without a contact, until the rows decided which by their rule (step 4
+  // of proposals/uncontacted_stacks.md; decisions/rows.md, "A row draws a
+  // shared region without a contact where its net is a series node that
+  // nothing else joins, ...").
+  reserved 6;
+  reserved "uncontacted";
 }
 
 // The members and passive rows of one `exclude_fill`, in their rows' order:

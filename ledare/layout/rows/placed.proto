@@ -180,6 +180,26 @@ message Row {
   repeated Contact contacts = 6;
   // A passive row's drawing's clearance, 0 for other rows.
   int64 clearance = 7;
+  // Of a row of transistors, the shared regions that it draws without a
+  // contact by the rows' rule, left to right as its string writes them,
+  // which no contact of `contacts` gives: none for any other row, nor where
+  // every region has its contact. The lowering reads none of them; a
+  // diagram's expansion and a script's `contacts()` refuse a join on one's
+  // net in their words, and the expansion names them where it refuses two
+  // rows' gate straps (decisions/rows.md, "A join on the net of a region
+  // drawn without a contact is refused where it is resolved, ...").
+  repeated Uncontacted uncontacted = 8;
+}
+
+// A shared region that a row of transistors draws without a contact
+// (`Row.uncontacted`): its net, the two transistors that share it, left to
+// right as the row's string names them, and, of a mirrored row, its image's
+// net, "" otherwise.
+message Uncontacted {
+  string net = 1;
+  string left = 2;
+  string right = 3;
+  string image = 4;
 }
 
 // A row's named landing on its metal.

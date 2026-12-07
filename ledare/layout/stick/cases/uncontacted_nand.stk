@@ -1,0 +1,45 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    A two-input NAND, as the downstream logic library draws one, without a wire on x: each gate
+    net's straps of the two rows on one wire of one track, which the NMOS row's x, drawn without a
+    contact, stands off each other (uncontacted.py's `nand`; uncontacted_refusals_test.py).
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                a_pin := column("a", to = ["top", "bottom"], pin = True),
+                left_end(vdd, pmos, nmos, vss),
+                vdd_pin := column("vdd", to = ["top", "bottom"], pin = True),
+                y_pin := column("y", to = ["top", "bottom"], pin = True),
+                right_end(vdd, pmos, nmos, vss),
+                b_pin := column("b", to = ["top", "bottom"], pin = True),
+                vss_pin := column("vss", to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                vdd := rail("vdd", contacts(pmos, "vdd"), vdd_pin, to = ["left", "right"]),
+                pmos := row(
+                    "MPA MPB",
+                    below = [t_y_pmos := track(wire("y", [contacts(pmos, "y"), y_pin]))],
+                    sd = "up",
+                ),
+                t_ab := track(
+                    wire("a", a_pin, gate(pmos, "a"), gate(nmos, "a")),
+                    wire("b", gate(pmos, "b"), gate(nmos, "b"), b_pin),
+                ),
+                nmos := row(
+                    "MNA MNB",
+                    below = [t_y_nmos := track(wire("y", [contacts(nmos, "y"), y_pin]))],
+                    sd = "down",
+                ),
+                vss := rail("vss", contacts(nmos, "vss"), vss_pin, to = ["left", "right"]),
+            ],
+        ),
+    ],
+    statements = [
+        abut("left", "right"),
+    ],
+)

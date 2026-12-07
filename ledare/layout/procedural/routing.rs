@@ -410,6 +410,19 @@ fn contact_terminals<'v>(
             w.map_or(0, |w| i128::from(w.x0) + i128::from(w.x1))
         });
         if found.is_empty() {
+            // A net whose region the rows draw without a contact has none to
+            // join, which the region's refusal says.
+            let refusal = (!gates)
+                .then(|| {
+                    rows::uncontacted::refusal(&rows.rows.rows, &placed.name, net, "this join")
+                })
+                .flatten();
+            if let Some(refusal) = refusal {
+                return Err(call.fail(format!(
+                    "the {what} of `{}` on {net:?} are none: {refusal}",
+                    placed.name
+                )));
+            }
             let hint = if matches!(declared, Native::Cell(CellRow::Taps(_))) {
                 format!(
                     ": a terminal of its rail's pin, `{}.rail`, joins it",

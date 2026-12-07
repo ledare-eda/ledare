@@ -56,7 +56,6 @@ pub fn declared(declarations: &message::Declarations) -> Read<message::Declarati
     let mut found = message::Declarations {
         meets: declarations.meets.clone(),
         fill_groups: declarations.fill_groups.clone(),
-        uncontacted: declarations.uncontacted.clone(),
         ..Default::default()
     };
     if let [frame] = declarations.frames.as_slice()

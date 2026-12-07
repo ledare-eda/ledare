@@ -564,7 +564,7 @@ fn row_marks_format_as_quoted_pairs() {
     assert_eq!(
         mos::mos_row(&t, least_rows(), &[group.clone(), group], &options),
         Err(Error::Mos(
-            "a row of 2 groups has 1 marks between them, each one of ('', '~', '/'), not ('x',)"
+            "a row of 2 groups has 1 marks between them, each one of ('', '~', '/', '.'), not ('x',)"
                 .to_string()
         ))
     );

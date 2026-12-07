@@ -596,29 +596,42 @@ UNTAKEN_KINDS = (
 
 @dataclass(frozen=True)
 class WithoutContacts:
-    """A case whose test names regions of one of its rows to be drawn
-    without a contact (step 2 of proposals/uncontacted_stacks.md): the case,
-    the row's name and the joins between its devices, each by the left
-    one's index, which the test adds to the declarations that the front end
-    wrote (`Declarations.uncontacted`, `TestEdits`), as no front end writes
-    them."""
+    """A case whose row the rows' rule draws with shared regions without a
+    contact, as nothing but its two transistors joins their nets (step 4 of
+    proposals/uncontacted_stacks.md): the case, the joins between the row's
+    groups that its cell records (`TransistorRow.uncontacted`), each by the
+    left one's index, and the row's string, `pattern`, which `marked` writes
+    with a `.` on each of those regions, the same case drawn with every
+    region contacted."""
 
     case: Fixture
-    row: str
     joins: tuple[int, ...]
-
-    def edits(self) -> TestEdits:
-        """The declarations' edit that names the case's regions."""
-
-        def named(declared: Declarations) -> Declarations:
-            declared.uncontacted.add(row=self.row, joins=self.joins)
-            return declared
-
-        return TestEdits(declarations=named)
+    pattern: str
+    marked: str
 
     def drawn(self, pdk_name: str) -> diagram_drawer.DrawnLayout:
-        """The case drawn on ``pdk_name`` with its regions named."""
-        return self.case.edited(pdk_name, self.edits())
+        """The case drawn on ``pdk_name``, its regions without a contact."""
+        return self.case.drawn(pdk_name)
+
+    def contacted(self, pdk_name: str) -> diagram_drawer.DrawnLayout:
+        """The case drawn on ``pdk_name`` with its row's string `marked`, a
+        `.` on each of its regions, which keeps each region's contact: its
+        diagram's text so changed, written apart (`written`)."""
+        source = _FILES.diagrams.get(self.case.diagram)
+        if source is None:
+            raise RuntimeError(f"{self.case.diagram}: fixture_goldens.configured first")
+        text = source.read_text()
+        quoted = f'"{self.pattern}"'
+        if text.count(quoted) != 1:
+            raise RuntimeError(
+                f"{self.case.diagram} writes {quoted} once, not as given"
+            )
+        name = written(
+            f"{self.case.name}_marked.stk",
+            text.replace(quoted, f'"{self.marked}"'),
+            Path(tempfile.mkdtemp()),
+        )
+        return self.case.with_diagram(name).drawn(pdk_name)
 
 
 def _without_contacts(
@@ -626,15 +639,17 @@ def _without_contacts(
     diagram: str,
     schematic: Generator[CaseParameters],
     joins: tuple[int, ...],
+    pattern: tuple[str, str],
 ) -> tuple[WithoutContacts, WithoutContacts]:
-    """The case `name` of `schematic` on `diagram`, its row nmos's `joins`
-    named, at the least length, and as `<name>_longer` at twice it, each of
-    the narrowest fingers that hold a contact."""
+    """The case `name` of `schematic` on `diagram`, its row's `joins` drawn
+    without a contact, at the least length, and as `<name>_longer` at twice
+    it, each of the narrowest fingers that hold a contact; `pattern` its row's
+    string and the same marked."""
     return (
         WithoutContacts(
             Fixture(name, diagram, schematic, CaseParameters(), tuned=untaken.tuned),
-            "nmos",
             joins,
+            *pattern,
         ),
         WithoutContacts(
             Fixture(
@@ -644,8 +659,8 @@ def _without_contacts(
                 CaseParameters(),
                 tuned=uncontacted.longer,
             ),
-            "nmos",
             joins,
+            *pattern,
         ),
     )
 
@@ -653,21 +668,45 @@ def _without_contacts(
 # The regions drawn without a contact (uncontacted.py): a series pair, a
 # chain of three on three gate nets, a mirrored pair of stacks and a matched
 # pair, each at the least length and at twice it; drawn by their check test
-# alone, as `UNTAKEN`.
+# alone, as `UNTAKEN`. untaken_series.stk is the series pair's diagram with
+# its region marked `.`, which `UNTAKEN`'s tests draw contacted.
 UNCONTACTED = (
-    *_without_contacts("series", "untaken_series.stk", uncontacted.series, (0,)),
-    *_without_contacts("chain", "uncontacted_chain.stk", uncontacted.chain, (0, 1)),
     *_without_contacts(
-        "mirrored", "uncontacted_mirrored.stk", uncontacted.mirrored, (0,)
+        "series",
+        "uncontacted_series.stk",
+        uncontacted.series,
+        (0,),
+        ("MNA MNB", "MNA . MNB"),
     ),
-    *_without_contacts("matched", "untaken_series.stk", uncontacted.matched, (0,)),
+    *_without_contacts(
+        "chain",
+        "uncontacted_chain.stk",
+        uncontacted.chain,
+        (0, 1),
+        ("MNA MNB MNC", "MNA . MNB . MNC"),
+    ),
+    *_without_contacts(
+        "mirrored",
+        "uncontacted_mirrored.stk",
+        uncontacted.mirrored,
+        (0,),
+        ("MCL MIL | MIR MCR", "MCL . MIL | MIR . MCR"),
+    ),
+    *_without_contacts(
+        "matched",
+        "uncontacted_series.stk",
+        uncontacted.matched,
+        (0,),
+        ("MNA MNB", "MNA . MNB"),
+    ),
 )
 
 # Two identical series stacks side by side, `MNA0 MNB0 MNB1 MNA1`, their
 # inner nodes xa and xb drawn without a contact, at the least length:
 # connectivity alone can't tell the two nodes apart, which the names after
-# extraction do (step 3 of proposals/uncontacted_stacks.md); drawn by its
-# names' test alone.
+# extraction do (step 3 of proposals/uncontacted_stacks.md); two stacks side
+# by side written per finger, as the proposal's "Folded devices" writes
+# them; drawn by its names' test and the rule's.
 UNCONTACTED_STACKS = WithoutContacts(
     Fixture(
         "stacks",
@@ -676,8 +715,9 @@ UNCONTACTED_STACKS = WithoutContacts(
         CaseParameters(),
         tuned=untaken.tuned,
     ),
-    "nmos",
     (0, 2),
+    "MNA0 MNB0 MNB1 MNA1",
+    "MNA0 . MNB0 MNB1 . MNA1",
 )
 
 # `series` of PMOS in an n-well (uncontacted.py's `pmos_series`), x drawn
@@ -694,8 +734,9 @@ UNCONTACTED_PMOS = tuple(
             CaseParameters(width=width),
             tuned=uncontacted.pmos_tuned,
         ),
-        "pmos",
         (0,),
+        "MPA MPB",
+        "MPA . MPB",
     )
     for name, width in (("pmos_series", 0), ("pmos_series_wide", 2000))
 )

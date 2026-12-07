@@ -23,10 +23,22 @@ pub const NMOS: i32 = 1;
 /// The marks between neighbouring groups in a row (`shares`): none, which
 /// shares their diffusion where their facing ends are on one net and their
 /// fingers of one width; SHARE, which shares it at any widths; BREAK, which
-/// never does.
+/// never does; and KEEP, which shares it as SHARE does and keeps the shared
+/// region's contact, which the rows' rule would draw without one
+/// (decisions/rows.md, "A row draws a shared region without a contact where
+/// its net is a series node that nothing else joins, ...").
 pub const SHARE: &str = "~";
 pub const BREAK: &str = "/";
-pub const MARKS: [&str; 3] = ["", SHARE, BREAK];
+pub const KEEP: &str = ".";
+pub const MARKS: [&str; 4] = ["", SHARE, BREAK, KEEP];
+
+/// Whether `mark` states that its neighbours share diffusion, at any
+/// widths: SHARE, and KEEP, which is SHARE with the region's contact kept.
+/// Planning turns their groups to put one net between them, or refuses the
+/// row, as of either.
+pub fn sharing(mark: &str) -> bool {
+    mark == SHARE || mark == KEEP
+}
 
 /// Some fingers of one schematic device side by side: mos.py's `Group`, of
 /// what the drawing reads of its MOSFET, and what a dummy beside it copies.
@@ -117,8 +129,8 @@ pub fn dummy(end: &Group, net: &str, fingers: i64) -> Group {
 /// Whether neighbouring groups `a` and `b`, left to right, share the
 /// diffusion between them, as the mark between them (`MARKS`) says: with
 /// none, where their facing ends are on one net and their fingers of one
-/// width; with SHARE, where their facing ends are on one net, stepped where
-/// the widths differ; with BREAK, never.
+/// width; with SHARE or KEEP, where their facing ends are on one net,
+/// stepped where the widths differ; with BREAK, never.
 pub fn shares(a: &Group, b: &Group, mark: &str) -> Result<bool> {
     shares_lazily(
         mark,
@@ -131,8 +143,8 @@ pub fn shares(a: &Group, b: &Group, mark: &str) -> Result<bool> {
 
 /// `shares` of what the closures read, each as late as Python read it: the
 /// left group's last region, the right one's first, then their widths;
-/// nothing with BREAK, and no width with SHARE or where the facing nets
-/// differ.
+/// nothing with BREAK, and no width with SHARE or KEEP or where the facing
+/// nets differ.
 pub(crate) fn shares_lazily<L: AsRef<str>, F: AsRef<str>, E>(
     mark: &str,
     last: impl FnOnce() -> std::result::Result<L, E>,
@@ -144,7 +156,7 @@ pub(crate) fn shares_lazily<L: AsRef<str>, F: AsRef<str>, E>(
         return Ok(false);
     }
     let facing = last()?.as_ref() == first()?.as_ref();
-    if mark == SHARE || !facing {
+    if sharing(mark) || !facing {
         return Ok(facing);
     }
     Ok(left()? == right()?)
@@ -881,13 +893,14 @@ pub fn mos_row(
 
 /// Of `joins`, the joins between neighbouring `groups`, each by the left
 /// one's index, between which `marks` (`MARKS`, none for no mark anywhere)
-/// leave them sharing diffusion at one width, neither a dummy group: those
-/// whose region a row draws without a contact, sorted, each once; none
-/// where the PDK's descriptor gives no length for such a region
-/// (`uncontacted_nm`), so that a row of a descriptor without it draws every
-/// region contacted. A region that the groups step between two widths
-/// keeps its contact, a geometry of its own, as does one that a dummy
-/// shares; a join that no two groups make is an `Error::Mos`.
+/// leave them sharing diffusion at one width, neither a dummy group, and
+/// not marked KEEP: those whose region a row draws without a contact,
+/// sorted, each once; none where the PDK's descriptor gives no length for
+/// such a region (`uncontacted_nm`), so that a row of a descriptor without
+/// it draws every region contacted. A region that the groups step between
+/// two widths keeps its contact, a geometry of its own, as does one that a
+/// dummy shares or that a KEEP marks; a join that no two groups make is an
+/// `Error::Mos`.
 pub fn uncontacted_joins(
     tech: &Tech,
     groups: &[Group],
@@ -906,7 +919,7 @@ pub fn uncontacted_joins(
             )));
         };
         let mark = marks.get(join).map_or("", String::as_str);
-        let alike = a.width == b.width && !a.dummy && !b.dummy;
+        let alike = a.width == b.width && !a.dummy && !b.dummy && mark != KEEP;
         if alike && shares(a, b, mark)? && !found.contains(&join) {
             found.push(join);
         }
@@ -947,7 +960,7 @@ fn drawn(
         )));
     }
     for ((a, b), mark) in groups.iter().zip(&groups[1..]).zip(&between) {
-        if mark == SHARE && a.last()? != b.first()? {
+        if sharing(mark) && a.last()? != b.first()? {
             return Err(Error::Mos(format!(
                 "{} and {} are marked to share diffusion, but their facing ends are on {} and {}",
                 a.device,

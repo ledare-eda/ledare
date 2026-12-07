@@ -578,14 +578,18 @@ def module(
     capacitors: Mapping[str, circuit_pb2.PdkCapacitor] = MappingProxyType({}),
     instances: Sequence[circuit_pb2.Instance] = (),
     grounds: Collection[str] = (),
+    ports: Collection[str] = (),
 ) -> circuit_pb2.Module:
     """A module of the devices given by name, and of ``instances``, as a
     request holds a schematic's, with a ground port on each net of
     ``grounds``, which a tap row of no transistor's bulk may tie the
-    substrate to."""
+    substrate to, and a signal port on each of ``ports``, which the rows
+    never draw without a contact (rows/uncontacted.rs)."""
     module = circuit_pb2.Module()
     for net in grounds:
         module.ports.add(name=net, role=circuit_pb2.Port.GROUND)
+    for net in ports:
+        module.ports.add(name=net, role=circuit_pb2.Port.SIGNAL)
     found = module.netlist.devices
     for name, mosfet in devices.items():
         found.add(name=name, mosfet=mosfet)
@@ -621,11 +625,12 @@ def place(
     meets: Sequence[declarations_pb2.Meet] = (),
     fill_groups: Sequence[declarations_pb2.FillGroup] = (),
     grounds: Collection[str] = (),
+    ports: Collection[str] = (),
 ) -> NativeRows:
     """``rows`` placed as `Layout.place_rows` places a layout's, from the
     top down, of the schematic's ``devices`` given by name, its ground ports
-    on ``grounds``, with minimum adjacent gaps in nm, through the
-    placement's request (`request`). A
+    on ``grounds`` and its other ports on ``ports``, with minimum adjacent
+    gaps in nm, through the placement's request (`request`). A
     row of cells places the schematic's ``instances`` as ``cells``, their
     blocks' Libraries, of ``modules``, their blocks' modules, ``meets``
     join rows of cells' pins, as a stick diagram's do, and the cells of each
@@ -652,7 +657,7 @@ def place(
     single cuts (`Layout.single_cuts`), one (mos.rs's `mos_row`)."""
     found = request(
         tech,
-        module(devices, resistors, capacitors, instances, grounds),
+        module(devices, resistors, capacitors, instances, grounds, ports),
         rows=rows,
         gaps=gaps if stated is None else stated,
         rail_widths=rail_widths,

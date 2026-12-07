@@ -418,6 +418,12 @@ fn main() {
             subcells: Vec::new(),
             ports: strings(&["bias", "tail", "vss"]),
             axis: false,
+            // tail crosses its cut as the block's own layout's wire joins
+            // it, which its steps name.
+            places: vec![stick_frontend::PortPlace {
+                port: "tail".into(),
+                words: "the block's own layout's wire of tail on the track `t_tail`".into(),
+            }],
         }
     );
     assert_eq!(
@@ -429,6 +435,7 @@ fn main() {
             subcells: Vec::new(),
             ports: strings(&["outn", "outp", "vdd"]),
             axis: true,
+            places: Vec::new(),
         }
     );
     // A derived source is its scope printed apart, without notes, whose
@@ -605,6 +612,7 @@ fn main() {
             subcells: strings(&["load"]),
             ports: strings(&["outn", "outp", "vdd"]),
             axis: true,
+            places: Vec::new(),
         }
     );
     assert_eq!(at("subcells/level_2/load/part.binpb"), part("load"));

@@ -1,15 +1,15 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""The schematics of the regions drawn without a contact (step 2 of
+"""The schematics of the regions drawn without a contact (steps 2 and 4 of
 proposals/uncontacted_stacks.md; fixture_goldens.py's `UNCONTACTED`): NMOS
-in series whose shared regions the cases' tests name, by editing the rows'
-declarations, to be drawn without a contact, each of the narrowest fingers
-that hold a contact on its PDK (untaken.py's `tuned`) and of its class's
-least length or `p.length`:
+in series whose shared regions the rows' rule draws without a contact, as
+nothing but their two transistors joins each node, each of the narrowest
+fingers that hold a contact on its PDK (untaken.py's `tuned`) and of its
+class's least length or `p.length`:
 
 - `series`: MNA from vss to x, gated by a, and MNB from x to y, gated by b
-  (untaken_series.stk);
+  (uncontacted_series.stk, and uncontacted_cut.stk, the pair in a subcell);
 - `matched`: the same pair in a matched group, whose heads don't move;
 - `chain`: MNA, MNB and MNC in series through x and z, on three gate nets
   (uncontacted_chain.stk);
@@ -18,10 +18,13 @@ least length or `p.length`:
   from it to its output (uncontacted_mirrored.stk);
 - `stacks`: two of `series` side by side, of the same outer nets and gates,
   through xa and xb, whose names after extraction step 3's test holds
-  (uncontacted_stacks.stk, fixture_goldens.py's `UNCONTACTED_STACKS`);
+  (uncontacted_stacks.stk, fixture_goldens.py's `UNCONTACTED_STACKS`), and
+  `stacks_matched`, MNA0 and MNA1 matched, and MNB0 and MNB1;
 - `pmos_series`: `series` of PMOS in an n-well, from vdd, whose diffusion
   Magic reads by rules of its own (uncontacted_pmos.stk, fixture_goldens.py's
-  `UNCONTACTED_PMOS`)."""
+  `UNCONTACTED_PMOS`);
+- `nand`: a two-input NAND, two PMOS in parallel over the series pair, as a
+  downstream logic library's (uncontacted_nand.stk)."""
 
 from __future__ import annotations
 
@@ -120,6 +123,39 @@ def pmos_series(p: CaseParameters, pdk: Pdk) -> str:
     ports([inout("y"), inout("a"), inout("b"), inout("vdd")])
     pmos("MPA", "core", d = "x", g = "a", s = "vdd", b = "vdd", w = {p.width}, l = {length(p, pdk)})
     pmos("MPB", "core", d = "y", g = "b", s = "x", b = "vdd", w = {p.width}, l = {length(p, pdk)})
+    """
+
+
+@schematic_script(parameters=CaseParameters)
+def stacks_matched(p: CaseParameters, pdk: Pdk) -> str:
+    """`stacks`, MNA0 and MNA1 a matched group, and MNB0 and MNB1: each
+    group's members contacted alike, each drain or each source without a
+    contact, the other side with one (the proposal's "Matched devices and
+    mirrored rows")."""
+    w, l = p.width, length(p, pdk)
+    return f"""
+    ports([inout("y"), inout("a"), inout("b"), ground("vss")])
+    nmos("MNA0", "core", d = "x0", g = "a", s = "vss", b = "vss", w = {w}, l = {l})
+    nmos("MNB0", "core", d = "y", g = "b", s = "x0", b = "vss", w = {w}, l = {l})
+    nmos("MNA1", "core", d = "x1", g = "a", s = "vss", b = "vss", w = {w}, l = {l})
+    nmos("MNB1", "core", d = "y", g = "b", s = "x1", b = "vss", w = {w}, l = {l})
+    intents([minimal_match(["MNA0", "MNA1"]), minimal_match(["MNB0", "MNB1"])])
+    """
+
+
+@schematic_script(parameters=CaseParameters)
+def nand(p: CaseParameters, pdk: Pdk) -> str:
+    """A two-input NAND (uncontacted_nand.stk), as a downstream logic
+    library draws one: MPA and MPB in parallel from vdd to y, 1.2 um wide,
+    over MNB from y to x and MNA from x to vss, 0.6 um wide, all of the
+    least length; x, of the two NMOS alone, drawn without a contact."""
+    l = length(p, pdk)
+    return f"""
+    ports([inp("a"), inp("b"), out("y"), supply("vdd"), ground("vss")])
+    pmos("MPA", "core", d = "y", g = "a", s = "vdd", b = "vdd", w = 1200, l = {l})
+    pmos("MPB", "core", d = "y", g = "b", s = "vdd", b = "vdd", w = 1200, l = {l})
+    nmos("MNB", "core", d = "y", g = "b", s = "x", b = "vss", w = 600, l = {l})
+    nmos("MNA", "core", d = "x", g = "a", s = "vss", b = "vss", w = 600, l = {l})
     """
 
 

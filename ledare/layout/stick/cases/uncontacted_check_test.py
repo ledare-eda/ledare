@@ -2,11 +2,13 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """The regions drawn without a contact on a PDK (fixture_goldens.py's
-`UNCONTACTED`, uncontacted.py; step 2 of proposals/uncontacted_stacks.md): a
-series pair, a chain of three on three gate nets, a mirrored pair of stacks
-and a matched pair, at the least length and at twice it, of the narrowest
-fingers that hold a contact, each with its regions named in its rows'
-declarations, as no front end writes them yet. Each region is drawn without
+`UNCONTACTED`, uncontacted.py; steps 2 and 4 of
+proposals/uncontacted_stacks.md): a series pair, a chain of three on three
+gate nets, a mirrored pair of stacks and a matched pair, at the least length
+and at twice it, of the narrowest fingers that hold a contact, each region
+drawn without a contact by the rows' rule, as nothing but its two
+transistors joins its net, and drawn contacted where the case's diagram
+writes `.` on it (`WithoutContacts.contacted`). Each region is drawn without
 a contact, straps or metal, its heads placed beside it, and the cell records
 it with the row's plan; each case passes its PDK's DRC and LVS, and the
 sign-off checks read it without an error, the source's distance to its taps
@@ -21,6 +23,15 @@ finding's distance and its least, the least that of the same case drawn with
 every region contacted. A
 cell whose record of them is taken out fails both: its row drawn again isn't
 the cell's, and on gf180mcuD the region is a finding past the estimate.
+
+Each case marked `.` draws the same GDS, byte for byte, and the same shapes as
+the case unmarked on a descriptor without the length of a region without a
+contact, which draws every region contacted, as the rows drew before their
+rule; its cell records the marks. The matching test fails the matched pair,
+whose members are contacted unalike, MNA's source and MNB's drain with a
+contact and MNA's drain and MNB's source on x without, by its same contact
+positions, as it stood, and passes two stacks side by side matched member by
+member, contacted alike, each drain or each source without a contact.
 
 No extraction here: each case's node, which has no metal, is labelled on its
 diffusion, and uncontacted_names_test.py extracts each with a clean names
@@ -46,13 +57,15 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, dummies, gds, reference_netlist
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.geometry import Rect
-from ledare.layout.stick.cases import fixture_goldens
+from ledare.layout.stick.cases import fixture_goldens, uncontacted, untaken
+from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.layout.tech import Tech
-from ledare.pdk import check_estimates, estimates_pb2, signoff_pb2
+from ledare.pdk import check_estimates, estimates_pb2, pdk_pb2, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.signoff import report_pb2
+from ledare.signoff.matching import matching_program, matching_report_pb2
 from ledare.toolbox.drc import drc_check
 from ledare.toolbox.lvs import lvs_check
 from ledare.toolbox.signoff.program import measuring
@@ -251,6 +264,21 @@ _SOURCE_TAPS = {
 }
 
 
+def _contact_positions(
+    case: fixture_goldens.Fixture,
+    drawn: diagram_drawer.DrawnLayout,
+    group: str | None = None,
+) -> matching_report_pb2.MatchingRule:
+    """The same contact positions' rule of the matched group `group`, the
+    case's one group where it is None, as the matching check measures
+    `drawn`, `case`'s cell."""
+    report = matching_program.report(drawn.cell, case.block(PDK).package, case.pdk(PDK))
+    assert report.error == "", report.error
+    (found,) = [g for g in report.groups if group is None or g.name == group]
+    (rule,) = [r for r in found.rules if r.rule == "same_contact_positions"]
+    return rule
+
+
 def _contacted(drawn: diagram_drawer.DrawnLayout, region: Rect) -> bool:
     return any(
         s.layer == "contact" and region.overlaps(s.rect) for s in drawn.cell.shapes
@@ -334,7 +362,7 @@ class UncontactedCheckTest(unittest.TestCase):
                     found, [(item, distance, least) for item in _HELD[_family(case)]]
                 )
                 contacted = _source_taps(
-                    _report(fixture, fixture.drawn(PDK).cell.library(PDK))
+                    _report(fixture, case.contacted(PDK).cell.library(PDK))
                 )
                 self.assertEqual(
                     [(item, least) for item, _, least in contacted],
@@ -342,6 +370,75 @@ class UncontactedCheckTest(unittest.TestCase):
                 )
                 self.assertTrue(
                     all(a[1] >= b[1] for a, b in zip(contacted, found, strict=True))
+                )
+
+    def test_a_matched_group_contacted_unalike_fails_its_contact_positions(
+        self,
+    ) -> None:
+        # The series pair matched: MNA's drain and MNB's source on x,
+        # without a contact, MNA's source and MNB's drain with one. The
+        # matching test reads a side with no cut as no contacts and compares
+        # each role's among the members, so the group fails.
+        (matched,) = [
+            c for c in fixture_goldens.UNCONTACTED if c.case.name == "matched"
+        ]
+        rule = _contact_positions(matched.case, matched.drawn(PDK))
+        self.assertFalse(rule.passed, rule)
+        self.assertIn("number of contacts", rule.detail)
+
+    def test_a_matched_group_contacted_alike_without_contacts_passes(self) -> None:
+        # Two stacks side by side, MNA0 and MNA1 matched, each drain on its
+        # own node without a contact and each source at a row's end with
+        # one, and MNB0 and MNB1, each source without and both drains on y
+        # with one: each role alike in every member.
+        stacks = fixture_goldens.Fixture(
+            "stacks_matched",
+            "uncontacted_stacks.stk",
+            uncontacted.stacks_matched,
+            CaseParameters(),
+            tuned=untaken.tuned,
+        )
+        drawn = stacks.drawn(PDK)
+        recorded = [tuple(r.uncontacted) for r in drawn.cell.transistor_rows]
+        self.assertEqual(recorded, [(0, 2)])
+        for group in ("MNA0/MNA1", "MNB0/MNB1"):
+            rule = _contact_positions(stacks, drawn, group)
+            self.assertTrue(rule.passed, rule)
+
+    def test_a_region_marked_dot_draws_as_before_the_rule(self) -> None:
+        # Each case with `.` on its regions draws the GDS, byte for byte, and
+        # the shapes and pins of the same case unmarked on a descriptor
+        # without the length of a region without a contact, which draws every
+        # region contacted, as the rows drew before their rule; its cell
+        # records the marks, which the GDS doesn't hold.
+        root = Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp())
+        for case in fixture_goldens.UNCONTACTED:
+            fixture = case.case
+            with self.subTest(case=fixture.name):
+                marked = case.contacted(PDK)
+                descriptor = pdk_pb2.Pdk()
+                descriptor.CopyFrom(fixture.pdk(PDK).descriptor)
+                descriptor.source_drain.ClearField("uncontacted_nm")
+                without = pdk_lib.Pdk(descriptor)
+                before = fixture.layout().drawn(fixture.on(PDK), without)
+                self.assertEqual(
+                    sorted(map(repr, marked.cell.shapes)),
+                    sorted(map(repr, before.cell.shapes)),
+                )
+                written = []
+                for name, drawn, pdk in (
+                    ("marked", marked, fixture.pdk(PDK)),
+                    ("before", before, without),
+                ):
+                    path = root / f"{fixture.name}_{name}.gds"
+                    gds.write(drawn.cell, Tech(pdk), path)
+                    written.append(path.read_bytes())
+                self.assertEqual(written[0], written[1])
+                marks = [tuple(r.marks) for r in marked.cell.transistor_rows]
+                self.assertTrue(all("." in m for m in marks), marks)
+                self.assertEqual(
+                    [tuple(r.uncontacted) for r in marked.cell.transistor_rows],
+                    [()] * len(marks),
                 )
 
     def test_a_recorded_region_tiled_otherwise_is_left_out_still(self) -> None:

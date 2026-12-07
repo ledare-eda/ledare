@@ -14,7 +14,7 @@ layout(
             ],
             rows = [
                 nmos := row(
-                    "MNA MNB",
+                    "MNA . MNB",
                     above = [
                         t_ab := track(
                             wire("a", a_pin, gate(nmos, "a")),

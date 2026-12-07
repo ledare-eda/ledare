@@ -16,7 +16,7 @@ layout(
                 taps := rail("vss", contacts(nmos, "vss"), vss_pin),
                 t_y := track(wire("y", contacts(nmos, "y"), y_pin)),
                 nmos := row(
-                    "MNA MNB",
+                    "MNA . MNB",
                     below = [
                         t_ab := track(
                             wire("a", a_pin, gate(nmos, "a")),

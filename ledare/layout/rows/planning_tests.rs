@@ -598,7 +598,7 @@ fn planning_refuses_missing_devices_invalid_splits_marks_and_dummies() {
         ),
         Err(Error::Rows(
             "a.py:3: its marks are ('~', '~'); a row has one between each two neighbouring \
-             devices of its left half, each one of ('', '~', '/'), or none"
+             devices of its left half, each one of ('', '~', '/', '.'), or none"
                 .to_string()
         ))
     );
@@ -1830,7 +1830,7 @@ fn marks_that_dont_fit_the_row() {
             refused(plan_mapped(&rows, &devices)),
             format!(
                 "a.py:3: its marks are {written}; a row has one between each two neighbouring \
-                 devices of its left half, each one of ('', '~', '/'), or none"
+                 devices of its left half, each one of ('', '~', '/', '.'), or none"
             )
         );
     }

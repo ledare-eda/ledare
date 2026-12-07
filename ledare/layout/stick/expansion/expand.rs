@@ -166,6 +166,9 @@ enum Untaken {
     Unplaced,
     /// The rows place none of the set, which the words name.
     None(String),
+    /// The rows draw the set's net's region without a contact, as the
+    /// words, the region's refusal, say.
+    Uncontacted(String),
     /// A part takes more than it is given, how many, of the set that the
     /// words name.
     Part(Part, usize, String),
@@ -1019,7 +1022,11 @@ impl<'a> Expander<'a> {
         };
         let mut contacts = self.placed.select(row, kinds, net, of.half);
         if contacts.is_empty() {
-            self.fail(range, format!("{set} are none as the rows are placed"));
+            let refused = (!gate)
+                .then(|| self.uncontacted(&row.name, net, &set))
+                .flatten()
+                .unwrap_or_else(|| format!("{set} are none as the rows are placed"));
+            self.fail(range, refused);
             return Vec::new();
         }
         if let Some(half) = of.half.filter(|_| !parts.is_empty()) {
@@ -1077,6 +1084,10 @@ impl<'a> Expander<'a> {
                 );
                 None
             }
+            Err(Untaken::Uncontacted(words)) => {
+                self.fail(set.range, words);
+                None
+            }
             Err(Untaken::Part(part, given, words)) => {
                 self.fail(
                     part.range,
@@ -1101,13 +1112,38 @@ impl<'a> Expander<'a> {
         let row = self.row(set.of.band, set.range).ok_or(Untaken::Unplaced)?;
         let members = self.placed.select(row, kinds, &set.net, set.of.half);
         if members.is_empty() {
-            return Err(Untaken::None(words));
+            return Err(match self.uncontacted(&row.name, &set.net, &words) {
+                Some(refusal) => Untaken::Uncontacted(refusal),
+                None => Untaken::None(words),
+            });
         }
         let Some(half) = set.of.half.filter(|_| !set.parts.is_empty()) else {
             return Ok(members);
         };
         contacts::part(&members, half, &set.parts)
             .map_err(|(part, given)| Untaken::Part(part, given, words))
+    }
+
+    /// Why a join of `net` on the row named `row`, `set` in the diagram's
+    /// words, takes no contact where the rows draw `net`'s region without a
+    /// contact (`Placed::uncontacted`): the region, its two transistors and
+    /// the ways out, and, in a subcell whose port `net` is as a drawing
+    /// outside its cut carries metal of it, that metal too, which the
+    /// subcell's wire dropped would leave joined to nothing. None where no
+    /// row draws `net` so.
+    fn uncontacted(&self, row: &str, net: &str, set: &str) -> Option<String> {
+        let refusal = self.placed.uncontacted(row, net, "the wire")?;
+        let across = (self.variant.part.as_ref())
+            .and_then(|part| part.place(net).map(|place| (part, place)))
+            .map(|(part, place)| {
+                format!(
+                    "; {net} crosses the cut of the subcell `{}` as {place} joins it there, \
+                     which finds no contact of it either: drop that too, or keep the contact",
+                    part.name
+                )
+            })
+            .unwrap_or_default();
+        Some(format!("{set} are none: {refusal}{across}"))
     }
 
     fn node(&mut self, kind: node::Kind, name: &str, range: Span, what: String) {

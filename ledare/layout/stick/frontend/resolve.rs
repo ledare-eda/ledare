@@ -1193,7 +1193,7 @@ impl<'a> Builder<'a> {
         let range = formula.node.range;
         let text = self.value(formula).unwrap_or_default();
         let marks: &[&str] = if kind == DeviceKind::Mosfet {
-            &[declarations::SHARE, declarations::BREAK]
+            &declarations::MARKS
         } else {
             &[]
         };

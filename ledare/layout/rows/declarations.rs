@@ -17,14 +17,15 @@ use ledare_literals::quoted;
 use crate::text::{Value, quote, split, strs_code};
 
 /// The marks between two neighbours of a row, the devices' own: one that
-/// shares their diffusion, stepped where their widths differ, and one that
-/// keeps it apart.
-pub use devices::mos::{BREAK, SHARE};
+/// shares their diffusion, stepped where their widths differ, one that
+/// keeps it apart, and one that shares it as the first does and keeps the
+/// shared region's contact.
+pub use devices::mos::{BREAK, KEEP, SHARE};
 
-/// The marks between neighbours.
-const MARKS: [&str; 2] = [SHARE, BREAK];
+/// The marks between neighbours, as a row string writes them.
+pub const MARKS: [&str; 3] = [SHARE, BREAK, KEEP];
 /// A row string's glyphs between names: the axis and the marks.
-const GLYPHS: [&str; 3] = ["|", SHARE, BREAK];
+const GLYPHS: [&str; 4] = ["|", SHARE, BREAK, KEEP];
 
 /// What is wrong with a declaration, and what would be valid: the end of
 /// its error, which the caller begins with what was called.

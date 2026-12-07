@@ -626,6 +626,53 @@ def _union_area(rects: Sequence[Rect]) -> int:
 _BARE_PAD = {"gf180mcuD": 88_400, "sky130A": 75_400}
 
 
+class UncontactedScriptTest(unittest.TestCase):
+    """A script's series pair, M1 and M2 sharing d, which nothing else
+    joins (script_fixtures.py's `untaken`), on both PDKs: d's region drawn
+    without a contact, recorded with the row's plan; a `contacts` on d
+    refused in the script's words; and with `.` between the two
+    (untaken.stk.star), d's contact kept and the mark recorded."""
+
+    def test_a_series_node_without_a_contact_and_a_join_on_it(self) -> None:
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                pdk = pdk_testing.load(name)
+                drawn = _script_on_both("uncontacted", scripts.untaken).drawn(
+                    Stated(), pdk
+                )
+                ((row, marks),) = [
+                    (tuple(r.uncontacted), tuple(r.marks))
+                    for r in drawn.cell.transistor_rows
+                ]
+                self.assertEqual((row, marks), ((0,), ()))
+                self.assertEqual(
+                    [
+                        s
+                        for s in drawn.cell.shapes
+                        if s.net == "d" and s.layer != "diff"
+                    ],
+                    [],
+                )
+                with self.assertRaises(script_layout.ScriptError) as raised:
+                    _script_on_both("uncontacted_joined", scripts.untaken).drawn(
+                        Stated(), pdk
+                    )
+                self.assertIn(
+                    'the contacts of `m1` on "d" are none: d is drawn without a contact, '
+                    "between M1 and M2 in the row `m1`, as nothing but those two "
+                    "transistors joins it, so this join finds no contact of it to join: "
+                    'drop this join, or write "." between M1 and M2 in the row\'s string '
+                    "to keep its contact",
+                    str(raised.exception),
+                )
+                kept = _script_on_both("untaken", scripts.untaken).drawn(Stated(), pdk)
+                ((row, marks),) = [
+                    (tuple(r.uncontacted), tuple(r.marks))
+                    for r in kept.cell.transistor_rows
+                ]
+                self.assertEqual((row, marks), ((), (".",)))
+
+
 class UntakenScriptTest(unittest.TestCase):
     """A script's contacts that no routing takes: their pads drawn at the
     least area of m1 within their regions, whose placement, the drawing's
@@ -765,7 +812,7 @@ class UntakenScriptTest(unittest.TestCase):
         with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
             _script_on_both("untaken", scripts.untaken).drawn(Stated(), Pdk(descriptor))
         self.assertIn(
-            'row("M1 M2", sd="up", name="m1"): its contact on M2.d, which no wire, rail '
+            'row("M1 . M2", sd="up", name="m1"): its contact on M2.d, which no wire, rail '
             "or strap takes, has m1 of 0.0884 um^2 over it, under m1's least area, 0.2 um^2",
             str(raised.exception),
         )
