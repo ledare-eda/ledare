@@ -75,10 +75,11 @@ A figure has a unit and the axes that it keeps, and the checker types both:
 
 - **Its unit.** `greatest` and `least` give their argument's. `peak_to_peak`
   gives the greatest less the least, a difference in the unit in which an
-  expectation's margin is one today: in K of degC, in dB of a level. Its
-  argument is a quantity, never a bool. Its result is its arithmetic's: of a
-  member that is no number, or of two ends that are one infinity, it is no
-  number, which fails as a value that is no number does today.
+  expectation's margin is one today: in K of degC, in dB of a level. Their
+  argument is a quantity or a number, as `sum`'s is, never a bool. A member that
+  is no number makes the result of each of the three no number, and is the
+  member that its record names; so do two ends of `peak_to_peak` that are one
+  infinity. A value that is no number fails as one does today.
 - **Its axes.** Those of its test's conditions that no reduction has collapsed,
   and its measure's samples where the measure is `monte_carlo(...)`'s. A
   reduction over conditions of such a figure is of each sample and keeps the
@@ -178,7 +179,8 @@ The additions:
    ```
 
    The bench still reads `condition()["common_mode"]` and `condition()["g2"]`;
-   the spec names the axis, `input`. Every table of one axis's name has the same
+   the spec names the axis, `input`. An axis's name is a sweep's or a table of
+   points', never both in a spec. Every table of one axis's name has the same
    columns, each named once. A row has a value of each, written in place as a
    sweep's are, and a column's values are of one dimension and one kind, in
    every table, as a sweep's of one name are. A point is its row's values, and
@@ -352,8 +354,8 @@ spelling, and what the model says each does:
 
 ## What a report keeps
 
-A reduction over conditions records one measurement a group, at the condition
-that its group shares, the collapsed axes absent, with:
+A reduction over conditions that an expectation holds records one measurement a
+group, at the condition that its group shares, the collapsed axes absent, with:
 
 - that it is a group's, so that no reader takes its condition for one of its
   test's;
@@ -370,12 +372,24 @@ A member is named by its point. Its calls follow from it as the runner names
 them, by its test, its condition's index, its measure and its sample; the record
 doesn't hold them.
 
+Where its argument keeps samples, a reduction is of each sample and records
+nothing of its own. A statistic reads its values, and the statistic's
+measurement records what one records today, its estimate, its count and its
+confidence, at its group's condition, with the axes that were collapsed before
+it. A sample's value isn't kept, as it isn't today, so neither are its members
+or the points that set it, which may be other points of each sample.
+
 A check's case is a test at a condition today, which runs the test's
 expectations in their order. Those cases stay, by their names and in their
-order, and run the expectations that reduce over no condition. Each reduction
-over conditions adds a case a group, named by its test, its label and its group,
-and evaluated whole, from every call that its plan names, in the shard that it
-is dealt to. A test's measurements of its groups follow those of its conditions.
+order, and run the expectations whose values have collapsed no axis of the
+conditions; a test that has none of those has none of these cases. Each
+expectation whose value has collapsed an axis, itself or through the derived
+values that it reads, adds a case a group of its value's, named by its test, its
+label and the group. It is evaluated there once, from every call that its plan
+names, in the shard that the case is dealt to, and records what it records
+anywhere: one measurement, of `each` one a key, by its key, and of `worst` one
+with its members. In a shard's report a test's measurements of its groups follow
+those of its conditions, and a merge of shards appends each shard's, as today.
 
 The README's table of the kickback by input is then a rendering of the report.
 The view and the checker say each such expectation back in words, with its
@@ -420,23 +434,28 @@ written, the nominal one too.
   refused or a quantity that its type left unset prevents a pass, by failing the
   build or by the group's record of the error in place of a value.
 
-- **Its argument.** It is evaluated at each condition, of the measures that it
-  reads there, as an expectation's value is today, and then reduced. Where it
-  reads a measure of samples it reads that measure alone, as a statistic's
-  argument does today. A value that varies over no condition, the layout's size
-  or a figure of a test without conditions, has no axis to name and so no
-  reduction.
+- **Its argument.** It gives one value at each point of the axes that it still
+  varies over, and the reduction takes those: of a measure's figure a value a
+  condition, of the measures that it reads there, as an expectation's value is
+  evaluated today; of a derived value that a reduction gave, a value a group,
+  each read once. Where it reads a measure of samples it reads that measure
+  alone, as a statistic's argument does today. A value that varies over no
+  condition, the layout's size or a figure of a test without conditions, has no
+  axis to name and so no reduction.
 
-- **An expression's axes.** The operands of an expression that vary over the
-  conditions vary over the same axes, and a limit over none that its value
-  lacks. A read of the condition varies over the axis that it reads:
-  `condition().vdd` and `condition().supply_scale` over the supply, a formula
-  over what it reads, a column over its table's axis. So a value that a
-  reduction derived isn't added to a measure's figure, which varies over more;
-  and after a reduction over the supply nothing reads `condition().vdd`, itself
-  or through a formula, beside its result or in the limit that holds it, however
-  many derived values lie between. Inside the reduction each condition's own is
-  read, as `peak_to_peak(op.currents["VDD"] / condition().vdd, ...)`.
+- **An expression's axes.** An expression is evaluated at each point of the axes
+  that its operands vary over, an operand that varies over fewer being the same
+  along the others, as `condition().vdd` is beside a figure today. A read of the
+  condition varies over the axis that it reads: `condition().vdd` and
+  `condition().supply_scale` over the supply, a formula over what it reads, a
+  column over its table's axis. What a reduction has collapsed stays collapsed:
+  no operand beside its result, and no limit that holds it, varies over an axis
+  that it collapsed, however many derived values lie between. So after a
+  reduction over the supply nothing outside it reads `condition().vdd`, itself
+  or through a formula, and a value that a reduction derived isn't set against a
+  measure's figure, which still varies over what it collapsed. Inside the
+  reduction each condition's own is read, as
+  `peak_to_peak(op.currents["VDD"] / condition().vdd, ...)`.
 
 - **One reduction an expression.** A statistic of samples is the last: what else
   is reduced is reduced of each sample first, in a derived value, which is then
@@ -464,16 +483,21 @@ written, the nominal one too.
 - **Two collections.** Arithmetic between two paths across collections stays
   refused, as `each(curve.outp - curve.outn)` is today.
 
-- **A limit.** A limit's bound reads what a value reads but a statistic: a
-  measure's figure by its fields, its keys and its positions, and a derived
-  value. The checker types it so today. The runner refuses a figure that a limit
-  reads through a key or a position, after its simulations: a bug, fixed apart
-  from these steps and before step 3.
+- **A limit.** A limit's bound reads what a value reads but a statistic of
+  samples or of a gradient's cases, itself or in a derived value that it reads:
+  a measure's figure by its fields, its keys and its positions, and a derived
+  value that holds none. That is the rule proposed. Today the runner reads a
+  limit otherwise than the checker types it: the checker accepts a figure
+  through a key or a position, and the runner refuses it after its simulations,
+  a bug that is fixed apart from these steps and before step 3, with what else
+  the two disagree on of a limit.
 
-- **Where a rule refuses.** What a rule here refuses, the checker refuses, or
-  the runner where it plans, before any solve. Nothing is first refused where a
-  report is written, and a test of each rule holds the checker and the runner to
-  agree.
+- **Where a rule refuses.** What a rule here refuses of a spec's text or of its
+  plan, its words, its units, its axes and its groups' points, the checker
+  refuses, or the runner where it plans, before any solve, and a test of each
+  such rule holds the two to agree. What depends on a result, a collection of
+  none, a quantity left unset or a value that is no number, is found where the
+  report is written, and prevents a pass.
 
 ## Survey
 
@@ -546,11 +570,12 @@ leaves room for both.
 **Exploring a circuit.** A waveform is looked at today in the verification
 view's saved vectors, within its budget, or by reading a pool's intermediate
 outputs, which are laid out for the runner and not for a reader: a plot is an
-Arrow file, an analysis's `<seed>_<index>.arrow` or an operating point's or a
-noise's beside it, in a directory named by its session's request's digest, and
-which measure and condition it is of is in the pool's binary requests. A
-question of them is a Python script on `data_run`, as the blocks' bench tests
-are ([decisions/specs.md](../internal/decisions/specs.md#the-runner), "A block's
+Arrow file, an analysis's `<seed>_<index>.arrow`, with `m<position>_` before it
+of a member of a session of several, or an operating point's or a noise's beside
+it, in a directory named by its session's request's digest, and which measure
+and condition it is of is in the pool's binary requests. A question of them is a
+Python script on `data_run`, as the blocks' bench tests are
+([decisions/specs.md](../internal/decisions/specs.md#the-runner), "A block's
 test or script that measures beyond its spec ..."). Nothing takes "this
 instance, at these conditions, these nets" and gives something to query.
 
@@ -737,8 +762,9 @@ other place.
   sample, and merges none: two tests that measure one instance at one condition
   are two calls and two extractions. The ngspice compile program keys a member
   by its set of models and its lowered request's digest (`deck::request_digest`,
-  `ledare/toolbox/ngspice/compile/`), so two calls whose lowered requests are
-  the same solve once; that two tests' are wasn't run.
+  `ledare/toolbox/ngspice/compile/`) before it makes sessions of the members,
+  and a session's action is reused by its request. So whether two tests' calls
+  solve once is their sessions' actions' to show, which wasn't run.
 
 ## Steps
 
@@ -778,30 +804,30 @@ runner and its reports is `//ledare/spec/runner:runner_test`.
    again, as no request changes.
 
 2. **`points`.** A kind of `Axis` and its message; `AXES`; the reader's `axis`,
-   beside `sweep`; the printer's; `walk.rs` and `structure.rs`; in the checker
-   `sweeps`, `swept_once`, `swept_values`, `Checker::axis`, whose match of the
-   kinds is whole, and `Choice`, which types a column as it types an axis; its
-   own checks, a row's values against its columns, a column's units, and a name
-   that a product assigns twice; whether a column may choose a table of cases;
-   and the models made at random (`print_tests.rs`). In the runner `values` and
-   `Assigned` (`runner/conditions.rs`), a point assigning each of its columns.
-   What reads a resolved value by its name needs nothing (`runner/scope.rs`),
-   nor what expands a formula of conditions (`formulas.rs`,
-   `runner/hooks_spec.rs`); the view's `fill.rs` writes an axis by its kind. A
-   report needs nothing new: a point records each column in `Condition.swept`.
-   Its block is the current DAC, whose `transition` chooses a code before and
-   one after by two tables of cases: `before` and `after` are `int32` parameters
-   of its CodeTransition, bound to those tables' numbers today. The checker
-   takes an expression in `1` for an integer parameter and the runner holds its
-   value whole and in its range, so a column's read binds by the same path,
-   which the step shows before the block changes. That block's reports then
-   record `before` and `after` where they record `transition`, and its bench
-   tests and its characterization, which pick a call by the axis
-   (`current_dac_bench_test.py`, `characterize.py`), follow, with
-   `docs/bench_format.md`, which describes the block's tables, and a section of
-   it for `points`. If the read doesn't bind, framework tests hold the step
-   alone. Its `output_case` stays tables: its levels are formulas, and a point's
-   values are written in place.
+   beside `sweep`; the printer's; `Walk::axes` (`walk.rs`), which visits a row's
+   values, and `structure.rs`; in the checker `sweeps`, `swept_once`,
+   `swept_values`, `Checker::axis`, whose match of the kinds is whole, and
+   `Choice`, which types a column as it types an axis; its own checks, a row's
+   values against its columns, a column's units, and a name that a product
+   assigns twice; whether a column may choose a table of cases; and the models
+   made at random (`print_tests.rs`). In the runner `values` and `Assigned`
+   (`runner/conditions.rs`), a point assigning each of its columns. What reads a
+   resolved value by its name needs nothing (`runner/scope.rs`), nor what
+   expands a formula of conditions (`formulas.rs`, `runner/hooks_spec.rs`); the
+   view's `fill.rs` writes an axis by its kind. A report needs nothing new: a
+   point records each column in `Condition.swept`. Its block is the current DAC,
+   whose `transition` chooses a code before and one after by two tables of
+   cases: `before` and `after` are `int32` parameters of its CodeTransition,
+   bound to those tables' numbers today. The checker takes an expression in `1`
+   for an integer parameter and the runner holds its value whole and in its
+   range, so a column's read binds by the same path, which the step shows before
+   the block changes. That block's reports then record `before` and `after`
+   where they record `transition`, and its bench tests and its characterization,
+   which pick a call by the axis (`current_dac_bench_test.py`,
+   `characterize.py`), follow, with `docs/bench_format.md`, which describes the
+   block's tables, and a section of it for `points`. If the read doesn't bind,
+   framework tests hold the step alone. Its `output_case` stays tables: its
+   levels are formulas, and a point's values are written in place.
 
 3. **`greatest`, `least` and `peak_to_peak` across a collection.** In the model
    beside `sum`, of `sum`'s operands; the reader's, the checker's and the
@@ -833,14 +859,16 @@ runner and its reports is `//ledare/spec/runner:runner_test`.
      reduction over conditions is refused until step 6. The groups' rules need
      the resolved conditions, the PDK's cap among them, so the runner holds them
      where it plans, before any solve.
-   - *The runner and the report.* A reduction over conditions is a case a group
-     beside its test's cases of a condition, which keep their names and their
-     order and run the other expectations (`case_name`, `Shard::dealt` and
-     `report`'s loop, `runner/report.rs`). It is evaluated from its members'
-     indexes. `Measurement` gains what [a report keeps](#what-a-report-keeps),
-     and its condition lacks the collapsed axes, a temperature or a supply among
-     them, which `describe_condition` and what shows its words must then take:
-     the datasheet, the sign-off table and the Python's reading. Summaries and
+   - *The runner and the report.* An expectation whose value has collapsed an
+     axis is a case a group, beside its test's cases of a condition, which keep
+     their names and their order and run the other expectations where the test
+     has any (`case_name`, `Shard::dealt` and `report`'s loop,
+     `runner/report.rs`). It is evaluated from its members' indexes, a reduction
+     of a derived value from that value's groups. `Measurement` gains what
+     [a report keeps](#what-a-report-keeps), and its condition lacks the
+     collapsed axes, a temperature or a supply among them, which
+     `describe_condition` and what shows its words must then take: the
+     datasheet, the sign-off table and the Python's reading. Summaries and
      merges need no change. The datasheet's and the sweep's words of a summary's
      evaluations, which are groups there, do.
    - *The views.* The verification view tells a group's measurement by its mark
@@ -858,14 +886,15 @@ runner and its reports is `//ledare/spec/runner:runner_test`.
    test of those conditions alone holds each output's ratio's drift, of each
    part. A derived value keeps no collection, so the test derives one an output
    by its key,
-   `drift_outa := peak_to_peak(points.normalized_ratios["outa"], over = "temperature")`,
+   `drift_outa := peak_to_peak(points.normalized_ratios["outa"], over = "temperature", per = "corner")`,
    and holds `each` of a dict of their statistics, as the fully differential
-   OTA's spec holds its outputs'. Its requirement is of its own, whose value the
-   step chooses as step 7 chooses its own. Its calls are `matching`'s again,
-   which solve once where their lowered requests are the same
-   ([above](#where-the-code-stands)): the step confirms that they do, and where
-   they simulate again, or the requirement doesn't help it, framework tests hold
-   the step alone.
+   OTA's spec holds its outputs', one case of its one group, a measurement a
+   key. Its requirement is of its own, whose value the step chooses as step 7
+   chooses its own. Its calls are `matching`'s again, which solve once where
+   their sessions' requests are the same ([above](#where-the-code-stands)): the
+   step confirms it by the solver's actions that run, and where they simulate
+   again, or the requirement doesn't help it, framework tests hold the step
+   alone.
 
 7. **The double tail holds its kickback's dependence on the common mode.** Its
    `decisions` test sweeps the common mode at two values over 30 conditions of
