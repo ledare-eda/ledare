@@ -12,10 +12,11 @@
 //!   `contacts` join takes, an access as a collector's (`Design.collect`),
 //!   the contact's pin, a via up to the wire's layer and the escape to it,
 //!   on the side of the row that the track stands on; of each gate strap
-//!   that a `gate` join takes, the same, as `Design.access` makes it, but
-//!   where two rows' gate straps too near across for a via each reach one
-//!   ([`reach`]), the reaching one's escape to a turn and a piece along the
-//!   track to the other's via, with no access, as a script's `reach`; of
+//!   that a `gate` join takes, the same, as `Design.access` makes it; but
+//!   where two rows' gate straps, or two rows' contacts that the rule
+//!   doesn't except, too near across for a via each reach one ([`reach`]),
+//!   the reaching one's escape to a turn and a piece along the track to the
+//!   other's via, with no access, as a script's `reach`; of
 //!   each terminal of a passive row of a neighbouring frame, and each pin of
 //!   a row of cells, its pin, on the run where the wire is on its metal,
 //!   else under a via up from it, never down; of a cell's rail pin on the
@@ -86,7 +87,7 @@
 //! | A strap | `strap.`, its net, and its first and last joins, `-` between them, or its one join | `strap.vss.tap3-vss`, `strap.top1.chain` |
 //! | Where a column joins a line: a via, a junction or a landing | the via's label, or the column, `@`, and the track, rail or strap there | `tail_col@t_tail`, `vss@strap.vss.tap3-vss` |
 //! | What a join makes of one contact, gate strap or terminal | the wire or strap, `/`, the rows' name of the contact: its access so, its via and its escape after it | `t_tail.tail/pair.tail.sd.4`, `.via`, `.escape` |
-//! | A reaching join's turn and piece, of two rows' gate straps that share one via at one of them ([`reach`]) | the wire, `/`, the rows' name of the reaching strap, `.turn` and `.piece` | `t.g/upper.g.gate.0.turn`, `.piece` |
+//! | A reaching join's turn and piece, of two rows' gate straps or contacts that share one via at one of them ([`reach`]) | the wire, `/`, the rows' name of the reaching strap or contact, `.turn` and `.piece` | `t.g/upper.g.gate.0.turn`, `.piece` |
 //! | The order of a wire's next stop beyond a reaching join's turn | its two items, `/` between them, left to right | `c@t/t.g/upper.g.gate.0.turn` |
 //! | A rail's strap to a contact | the rail, `/`, the contact: its pin on the rail so, its strap with `.strap` after it | `ground/tail.vss.sd.1.strap` |
 //! | A diode's joint, beside a contact | the strap, `/`, the contact, `.joint` | `strap.x.load-load.gate/load.x.sd.2.joint` |
@@ -239,6 +240,7 @@ pub fn expand_freeing(
         metals: &facts.pdk.metals,
         pads: &facts.pdk.pads,
         pdk: &facts.pdk,
+        facts,
         apart: Vec::new(),
         reaches: Vec::new(),
         escapes: Vec::new(),
@@ -432,6 +434,10 @@ pub(crate) struct Expander<'a> {
     /// The PDK's layers, whose least widths, spaces, pads and cuts judge
     /// whether two rows' joins on one wire share one via ([`facing`]).
     pdk: &'a stick_frontend::PdkLayers,
+    /// The block's facts, whose resistance-critical nets, matched groups and
+    /// devices keep two rows' contacts on today's rule where a reach would
+    /// otherwise join them ([`reach`]).
+    facts: &'a Facts,
     /// Of each two rows' joins on one wire that take a via each, their vias
     /// and escapes, and what a lowering's failure to keep them apart says
     /// of them (`Expanded.apart`).

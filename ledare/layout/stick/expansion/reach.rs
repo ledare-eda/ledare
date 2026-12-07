@@ -1,35 +1,39 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Two rows' gate straps of one net on one wire that stand too near across
-//! for a via each and too far off for one via over both, joined on one via,
-//! which stays at one of them, by the other's escape turned along the track
-//! to it: a joint (graph.proto's `Junction.joint`; decisions/routing.md,
-//! "Two rows' contacts, or two rows' gate straps, that face each other on
-//! one wire share one via, ..."; proposals/shared_via_any_offset.md, step
-//! 3).
+//! Two rows' gate straps, or two rows' contacts, of one net on one wire
+//! that stand too near across for a via each and too far off for one via
+//! over both, joined on one via, which stays at one of them, by the other's
+//! escape turned along the track to it: a joint (graph.proto's
+//! `Junction.joint`; decisions/routing.md, "Two rows' contacts, or two
+//! rows' gate straps, that face each other on one wire share one via, ...";
+//! proposals/shared_via_any_offset.md, steps 3 and 4).
 //!
 //! The candidates are found after the aligned sharing (run.rs), among the
 //! joins that share no via: two joins of one group of the wire, of the row
 //! above escaping down and of the row below up, of one kind and on one
 //! layer, whose vias can't stand on both and can't stand as far apart as
 //! two vias need ([`facing`]'s `Facing::TooNear`). A pair of them reaches
-//! ([`Expander::reaching_pairs`]) where both are gate straps; each is the
-//! other's only candidate; the wire is one metal above their escapes and
-//! each window is one escape wide, so that each via has one place across;
-//! no other stop of the wire stands between the two across, nor at either's
-//! place; the wire keeps two stops at least once the two are one; no column
-//! stands in brackets with either; and their `cuts` agree, of every written
-//! join that takes either's strap: none states one, or all that do state
-//! the same. Any other pair keeps today's rule, the refusal. Of a pair that
-//! reaches, the join that is the wire's first or last stop keeps its via,
-//! as the stops stand before the reaching pairs share theirs, so that the
-//! wire's run spans what its text lists; where neither is, the upper one
-//! keeps it, as an aligned via is the upper one's.
+//! ([`Expander::reaching_pairs`]) where both are gate straps, or both are
+//! sources' or drains' contacts of which neither is excepted
+//! ([`Expander::excepted`]: its net stated resistance-critical, or a
+//! MOSFET of its row with a source or drain on its net a member of a
+//! matched group); each is the other's only candidate; the wire is one
+//! metal above their escapes and each window is one escape wide, so that
+//! each via has one place across; no other stop of the wire stands between
+//! the two across, nor at either's place; the wire keeps two stops at least
+//! once the two are one; no column stands in brackets with either; and
+//! their `cuts` agree, of every written join that takes either's terminal:
+//! none states one, or all that do state the same. Any other pair keeps
+//! today's rule, the refusal. Of a pair that reaches, the join that is the
+//! wire's first or last stop keeps its via, as the stops stand before the
+//! reaching pairs share theirs, so that the wire's run spans what its text
+//! lists; where neither is, the upper one keeps it, as an aligned via is
+//! the upper one's.
 //!
 //! The keeping join keeps its via, its escape and its access; the reaching
 //! join's escape ends at a turn, a junction marked as a joint's,
-//! `<wire>/<strap>.turn`, from which a piece, `<wire>/<strap>.piece`, runs
+//! `<wire>/<contact>.turn`, from which a piece, `<wire>/<contact>.piece`, runs
 //! along the track on the escapes' metal to the kept via, and it has no
 //! access: the graph that a script's `reach` writes. An order holds the
 //! wire's next stop beyond the reaching join beyond the turn, as the wire
@@ -40,15 +44,15 @@
 //! keeping one's to the keeping one's, or to none of either: where it
 //! doesn't, every pair that the statements link to it keeps today's rule
 //! ([`unlike`], symmetry.rs). And another net's escape on the escapes'
-//! metal that crosses the wire's track within the two straps' windows meets
+//! metal that crosses the wire's track within the two joins' windows meets
 //! the piece, which is refused, naming the piece, with what to write
 //! ([`Expander::crossings`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use cell_rust_proto::ledare::Rect;
-use stick_frontend::Span;
-use stick_frontend::variant::{Cuts, Id, Item, Join};
+use stick_frontend::variant::{Cuts, Def, Id, Item, Join};
+use stick_frontend::{DeviceKind, Span};
 
 use super::run::{Part, Run};
 use super::{Expander, Taken, facing};
@@ -103,19 +107,21 @@ pub(super) struct Reach {
     pub net: String,
     pub words: String,
     pub layer: String,
-    /// From the left edge of the two straps' windows to the right edge of
+    /// From the left edge of the two joins' windows to the right edge of
     /// either, as placed.
     pub span: (i64, i64),
     /// The upper join's place, the lower's and the reaching one's.
     pub upper: Span,
     pub lower: Span,
     pub reaching: Span,
-    /// The keeping strap's set and the reaching one's, in the diagram's
+    /// The keeping join's set and the reaching one's, in the diagram's
     /// words.
     pub keeping_set: String,
     pub reaching_set: String,
     /// What the two keep where the statements undo it: today's refusal.
     pub refusal: String,
+    /// Whether the two are gate straps, else contacts.
+    pub gate: bool,
 }
 
 /// An escape that a wire made, from a row's contact or gate strap to the
@@ -177,7 +183,7 @@ impl Expander<'_> {
                     .collect()
             })
             .unwrap_or_default();
-        // The written joins that take the strap `k`: its own, and another
+        // The written joins that take the terminal `k`: its own, and another
         // half's that takes it on the axis.
         let joins = |k: usize| -> Vec<&Taken> {
             std::iter::once(&taken[k])
@@ -192,7 +198,9 @@ impl Expander<'_> {
         let mut found = Vec::new();
         for c in candidates {
             let (lower, upper) = (&taken[c.lower], &taken[c.upper]);
-            if !(lower.gate && upper.gate) {
+            let kind = (lower.gate && upper.gate)
+                || (lower.sd && upper.sd && !self.excepted(lower) && !self.excepted(upper));
+            if !kind {
                 continue;
             }
             let layer = layer_of(lower.contact);
@@ -249,14 +257,45 @@ impl Expander<'_> {
         found
     }
 
+    /// Whether `t`, a row's source or drain contact, keeps today's rule
+    /// whatever its pair: where its net is one that the block states
+    /// resistance-critical, or where a MOSFET of its row with a source or a
+    /// drain on its net is a member of one of the block's matched groups
+    /// (decisions/routing.md, "Two rows' contacts, or two rows' gate
+    /// straps, that face each other on one wire share one via, ...";
+    /// proposals/shared_via_any_offset.md, "Decided", 2). By those intents,
+    /// not by `Contact.matched`, which follows the enclosure that a
+    /// `no_matched_enclosures` statement clears and that a device's other
+    /// end on a resistance-critical net sets. The placed rows don't say
+    /// which device a contact is of, so every device of the row that could
+    /// own it is read: a matched group's member beside a device of none, on
+    /// one net in one row, keeps every contact of that net in that row on
+    /// today's rule. Of a band that is no row of transistors, true.
+    fn excepted(&self, t: &Taken) -> bool {
+        if self.facts.resistance_critical.contains(&t.net) {
+            return true;
+        }
+        let Def::Row(row) = &self.variant.thing(t.band).def else {
+            return true;
+        };
+        row.pattern.devices().any(|name| {
+            let carries = self.facts.devices.get(name).is_some_and(|d| {
+                d.kind == DeviceKind::Mosfet
+                    && (d.net("d") == Some(t.net.as_str()) || d.net("s") == Some(t.net.as_str()))
+            });
+            carries && self.facts.groups.iter().any(|g| g.members.contains(name))
+        })
+    }
+
     /// Refuses each reach whose piece another net's escape on the escapes'
     /// metal meets: one from a contact of a band on one side of the reach's
     /// track to a track on its other side, in the same frame, whose window
-    /// stands within the two straps' windows across. It crosses the track
+    /// stands within the two joins' windows across. It crosses the track
     /// where the piece runs, as it would cross a `strap` there; the refusal
     /// names the piece, at the reaching join and at the escape's join, and
     /// says to order the tracks so that the escape's track is on its own
-    /// row's side, or to give each row's gate straps a track of their own.
+    /// row's side, or to give each row's gate straps, or contacts, a track
+    /// of their own.
     pub(super) fn crossings(&mut self) {
         let at = |lines: &crate::lines::Lines, id: Id| lines.at.get(&id).copied();
         let mut found: Vec<(Span, String)> = Vec::new();
@@ -285,8 +324,8 @@ impl Expander<'_> {
                     "the escape from one of {} to {}, on {}, crosses {} between one of {} and one \
                      of {}, which {} joins on one via by a piece along the track on {}, {}, and \
                      so meets the piece: order the tracks so that {} is on {}'s side of {}, or \
-                     put each row's gate straps on a track of its own, and join the two tracks' \
-                     wires of {:?} by the net's column",
+                     put each row's {} on a track of its own, and join the two tracks' wires of \
+                     {:?} by the net's column",
                     escape.set,
                     escape.words,
                     escape.layer,
@@ -299,6 +338,11 @@ impl Expander<'_> {
                     self.variant.name(escape.track),
                     self.variant.name(self.lines.band(escape.band)),
                     self.variant.name(reach.track),
+                    if reach.gate {
+                        "gate straps"
+                    } else {
+                        "contacts"
+                    },
                     reach.net,
                 );
                 found.push((reach.reaching, message.clone()));

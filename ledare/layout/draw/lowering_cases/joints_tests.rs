@@ -19,7 +19,7 @@
 use std::collections::BTreeSet;
 
 use expansion_cases::LoweredFixture;
-use expansion_cases::joints::{self, Beside, Case, Column, Drawn, Joint, Marked, R};
+use expansion_cases::joints::{self, Beside, Case, Column, Drawn, Joins, Joint, Marked, R};
 
 /// What two vias need, by the descriptor's figures, of the wire on m2 over
 /// two joins marked as `marked` on `pdk`: the band's end (the proposal's
@@ -164,6 +164,33 @@ fn a_joint_draws_across_the_band_on_gf180mcud_one_marked() {
 #[test]
 fn a_joint_draws_across_the_band_on_sky130a() {
     draws_across_the_band(
+        "sky130A",
+        &[Marked::Neither, Marked::Both, Marked::Upper, Marked::Lower],
+    );
+}
+
+/// [`draws_across_the_band`], of two rows' contacts (`Case::contacts`).
+fn contacts_draw_across_the_band(pdk: &'static str, markings: &[Marked]) {
+    for &marked in markings {
+        for offset in sampled(pdk, marked) {
+            for (upper_keeps, column) in placements() {
+                drawn(&Case::contacts(pdk, offset, upper_keeps, column, marked));
+            }
+        }
+    }
+}
+
+#[test]
+fn contacts_reach_across_the_band_on_gf180mcud() {
+    contacts_draw_across_the_band(
+        "gf180mcuD",
+        &[Marked::Neither, Marked::Both, Marked::Upper, Marked::Lower],
+    );
+}
+
+#[test]
+fn contacts_reach_across_the_band_on_sky130a() {
+    contacts_draw_across_the_band(
         "sky130A",
         &[Marked::Neither, Marked::Both, Marked::Upper, Marked::Lower],
     );
@@ -671,8 +698,9 @@ fn a_joint_of_another_shape_is_refused_in_the_readings_words() {
 /// joins' ranges part, to what two vias need and a space past it, in steps
 /// of `JOINT_SWEEP_STEP` nm (5 where unset), of each placement and of each
 /// PDK and marking that `JOINT_SWEEP` selects (`selected`; all where
-/// unset), each line a case and what it drew or the lowering's first words;
-/// failed, after its summary, where any case is refused or fails
+/// unset), of gate straps, or of contacts where `JOINT_SWEEP_JOINS` is
+/// `contacts`, each line a case and what it drew or the lowering's first
+/// words; failed, after its summary, where any case is refused or fails
 /// `assert_drawn`, and where it runs no case. Run by hand:
 /// `bazel test //ledare/layout/draw/lowering_cases:joints_test
 /// --test_arg=--ignored --test_arg=sweep --test_output=all
@@ -691,6 +719,11 @@ fn sweep() {
     };
     let chosen = selected(&std::env::var("JOINT_SWEEP").unwrap_or_default())
         .unwrap_or_else(|why| panic!("JOINT_SWEEP: {why}"));
+    let joins = match std::env::var("JOINT_SWEEP_JOINS").as_deref() {
+        Err(_) | Ok("gates") => Joins::Gates,
+        Ok("contacts") => Joins::Contacts,
+        Ok(other) => panic!("JOINT_SWEEP_JOINS: `{other}` is neither `gates` nor `contacts`"),
+    };
     let mut drawn_count = 0;
     let mut refused: Vec<String> = Vec::new();
     for pdk in SWEPT {
@@ -705,7 +738,10 @@ fn sweep() {
             offsets.insert(5);
             for offset in offsets {
                 for (upper_keeps, column) in placements() {
-                    let case = Case::new(pdk, offset, upper_keeps, column, marked);
+                    let case = Case {
+                        joins,
+                        ..Case::new(pdk, offset, upper_keeps, column, marked)
+                    };
                     let outcome = std::panic::catch_unwind(|| {
                         let ready = joints::ready(&case);
                         let joints::Lowered {

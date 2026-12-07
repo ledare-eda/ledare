@@ -8,10 +8,12 @@ SPDX-License-Identifier: Apache-2.0
 Status: proposed on 2026-12-06, and its two choices [decided](#decided) by the
 user on that day; on that day the user also decided which construction
 [the lowering](#the-lowering) takes, the turn's graph drawn as one region, which
-step 2 builds. Steps 1 and 2 are built (#247, #254), and step 3 is built: a
-diagram's gate straps reach (#266). Steps 1 to 4 move no layout that draws
-today; step 5 does. The figures are of main `11413a0ae`, from probes run by hand
-through the lowering's end-to-end fixtures
+step 2 builds. Steps 1 and 2 are built (#247, #254), step 3 is built: a
+diagram's gate straps reach (#266), and step 4 is built: a diagram's contacts
+reach, but for those that the [decision](#decided) excepts, qualified by
+[Two rows' drains on a piece](#two-rows-drains-on-a-piece). Steps 1 to 4 move no
+layout that draws today; step 5 does. The figures are of main `11413a0ae`, from
+probes run by hand through the lowering's end-to-end fixtures
 ([What was measured](#what-was-measured)).
 
 A wire that takes a gate strap of the row above and one of the row below,
@@ -363,6 +365,39 @@ fixtures hold nearer pairs.
   figures.
 - **A matched group's members:** the front end's `Facts`.
 
+### Two rows' drains on a piece
+
+Step 4's qualification, on 2026-12-07, before the rule took contacts: the
+fixture `drains_reached` of framework_tests/private, two NMOS of one finger 2 um
+wide, MA's row over MB's, their sources and drains facing each other, whose
+drains of `out` its diagram's wire takes, the upper drain reaching the lower
+one's via. A use drives 100 uA into `out`, the two gates at the supply, its
+lifetime at 125 °C. Three placements on each PDK by the two lengths: the drains
+250 nm apart on gf180mcuD and 150 nm on sky130A, a short piece; 500 and 375 nm,
+a long one; and 800 and 600 nm, a via each. Each signs off by finish, DRC, LVS,
+matching and the electromigration check.
+
+The extraction's resistance from MA's drain to the pin of `out`, by the
+extracted resistors, MB open; MA is the same device in all three:
+
+| PDK | A via of its own | Reaching, short piece | Reaching, long piece |
+| -- | -- | -- | -- |
+| gf180mcuD | 6.84 Ω | 6.97 Ω, +1.9% | 6.98 Ω, +2.1% |
+| sky130A | 37.27 Ω | 37.51 Ω, +0.6% | 37.68 Ω, +1.1% |
+
+The differences hold the wire's run on m2 to the pin too, which moves with the
+drains. The piece's own metal is under two squares of m1 at the band's end on
+either PDK, under 0.2 Ω at m1's 0.090 Ω and 0.125 Ω a square. Magic leaves each
+net reduced to its terminals, so the piece isn't parted from the escape and the
+pad. Neither PDK's figure passes a few percent of the drain's own path.
+
+The electromigration check holds the one via, which carries both drains' 100 uA
+through its two cuts: 0.050 mA a cut on gf180mcuD, 0.28 of via1's 0.18 mA at 125
+°C, and 0.052 mA a cut on sky130A, 0.48 of 0.108 mA, where a via each holds its
+busier one at 0.22 and 0.43. So the one via reaches its limit at about 360 uA
+together on gf180mcuD and 210 uA on sky130A at that temperature, and the piece
+carries one drain's current, as its escape does. All six pass.
+
 ### Not measured
 
 - A reaching via in any construction but the turn above, and one kept at the
@@ -377,11 +412,8 @@ fixtures hold nearer pairs.
   across, which the lowering refuses of a native access today.
 - One row's devices matched and the other's not, and so the 610 nm of the table.
 - DRC of any reaching via; a gate's resistance and capacitance with a piece.
-- Contacts, in any of the above.
-- Reading which nets are stated resistance-critical in the expansion. The front
-  end's `Facts` are made from the module, whose declared nets
-  `circuit::intents::resistance_critical` reads, and carry no such field today:
-  step 4 adds it.
+- Contacts, in any of the above, but what step 4 measured
+  ([Two rows' drains on a piece](#two-rows-drains-on-a-piece)).
 
 ## The lowering
 

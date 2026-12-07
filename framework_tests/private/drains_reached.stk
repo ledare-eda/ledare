@@ -1,0 +1,42 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    The stick diagram of drains_reached, Ledare's fixture of two rows' contacts joined on one via:
+    MA's row over MB's, their sources and drains facing each other, between two tap rails of vss.
+    The wire of out takes both rows' drains and its column, written before them, which rises on m3
+    to the top edge, its pin. Where the two drains stand too near across for a via each and too far
+    off for one, the expansion joins them on one via by a reach: the drain farther from the column,
+    the wire's last stop, keeps its via, and the other's escape turns along the track on m1 to it.
+    Each row's sources are taken on a track of their own between it and the drains' track, joined to
+    the rails by the column of vss right of the rows; each row's gate strap is taken on a track
+    beyond the row to its column left of the rows, its pin.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                ga_pin := column("ga", to = "top", pin = True),
+                gb_pin := column("gb", to = "top", pin = True),
+                left_end(top, upper, lower, ground),
+                out_pin := column("out", to = "top", pin = True),
+                right_end(top, upper, lower, ground),
+                vss_pin := column("vss", to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                top := rail("vss", vss_pin, to = ["left", "right"]),
+                t_ga := track(wire("ga", ga_pin, gate(upper, "ga"))),
+                upper := row("MA", sd = "down"),
+                t_vss_upper := track(wire("vss", contacts(upper, "vss"), vss_pin)),
+                t_out := track(
+                    wire("out", out_pin, contacts(upper, "out"), contacts(lower, "out")),
+                ),
+                t_vss_lower := track(wire("vss", contacts(lower, "vss"), vss_pin)),
+                lower := row("MB", sd = "up"),
+                t_gb := track(wire("gb", gb_pin, gate(lower, "gb"))),
+                ground := rail("vss", vss_pin, to = ["left", "right"]),
+            ],
+        ),
+    ],
+)

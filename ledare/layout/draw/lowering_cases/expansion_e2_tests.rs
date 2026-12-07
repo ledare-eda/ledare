@@ -21,8 +21,8 @@ e2_test!(
     run_facing_contacts_lower_on_their_shared_vias
 );
 e2_test!(
-    contacts_too_near_for_a_via_each_on_one_track_are_refused,
-    run_contacts_too_near_for_a_via_each_on_one_track_are_refused
+    contacts_too_near_for_a_via_each_on_one_track_reach_unless_excepted,
+    run_contacts_too_near_for_a_via_each_on_one_track_reach_unless_excepted
 );
 e2_test!(
     a_shared_track_lowers_between_its_rows,
