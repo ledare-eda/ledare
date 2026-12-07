@@ -2478,7 +2478,8 @@ fields. `layout/extracted_marks.py` owns the comment prefixes' readers of the
 text, `extracted_from`, `naming_error`, `device_points`, `estimated_squares` and
 `own_fill`, for a block made of text, a script's, a test's or a fixture's, and
 the symmetry check's fixtures read the names check's lines by
-`calibration_files::naming_error`. `extracted.py` and `places.py` read them
+`calibration_files::naming_error`. `extracted.py` and the Rust block-under-test
+program (`//ledare/spec/dut:block_under_test`) read the extraction message
 without importing eda.py, so an edit of how DRC, LVS or extraction runs doesn't
 rerun the spec checks' planning and reports when the extracted netlist and LVS
 report stay the same. `//ledare/spec:extracted_marks_imports_test` holds that
@@ -4018,41 +4019,42 @@ on the flat nets (using the same pool keys as `net_names::matched`), partitions
 each group's schematic members into sub-pools by whole-nanometer
 `(width, length)` and, for capacitors, ordered flat `(top, bottom)` plate nets,
 verifies that each sub-pool's extracted card count equals the sum of its
-members' schematic multipliers (as `ledare/layout/places.py` does), and injects
-each sub-pool's own simulated operating-point current across its own extracted
-cards with direct `amperes / copies` division, preserving bit-identical reports
-for uniform-unit layouts. Dimensions are required for parallel passive sets
-(`A+B`), whatever the schematic's sizes (unsized cards are accepted only for a
-singleton passive card or for all-unsized cards of a single schematic passive;
-until step 6.2 they were accepted, too, for parallel passives of uniform or
-unset sizes where the report was given no unit of length, which #178 closed by
-requiring `--simulation`, and a report given no typed result now refuses them as
-unsized). Unattributable or missing passives (cards without a size, of a netlist
-without a typed result, or whose parameters gave the extraction none of at least
-1 nm, on parallel passives; mixed sized and unsized cards on any multi-card
-passive; cards whose size or plate order matches no schematic sub-pool; a
-parallel sub-pool whose extracted card count disagrees with the sum of its
-members' schematic multipliers; a schematic parallel passive group with zero
-extracted cards; or multiple cards of a single schematic passive whose extracted
-sizes differ) are refused via `MirrorError` when drops solve a net they sit on,
-rather than guessed with a simplified model or silently dropped. *Rejected:*
-equal shares across all extracted cards of an `A+B` passive group, as before
-(wrong drops whenever parallel resistors or leaking MIM capacitors carry unequal
-DC currents); model-based splitting (such as `W/L` conductance or `W*L` area
-weights) across unequal cards of one device or across parallel members (ignores
-resistor end and contact resistance, diode perimeter and tunnelling terms, and
-MOSFET short-channel behavior, bakes PDK-specific model assumptions into the
-check, and discards each member's simulated operating-point current); changing
-MOSFET or diode allocation alongside passives (kept unchanged); omitting the
-sub-pool card-count check against schematic multipliers or seeding validation
-only from matched extracted cards (silently mis-scales shares if extraction
-drops or merges a parallel unit, or drops the group's entire current if all of
-its cards are missing); modifying `ledare/circuit/net_names.rs` to carry card
-geometry (its crate is linked by extraction, which would rerun every block's
-extraction); silent fallback to equal shares on missing or mismatched card sizes
-(hides attribution bugs as plausible drops); and pooling passives in parallel
-through the remaining sign-off checks at the same time (left for later by the
-user's decision of 2026-12-05 in `proposals/done/parallel_passives.md`).
+members' schematic multipliers (as `ledare/spec/dut/places/places.rs` does), and
+injects each sub-pool's own simulated operating-point current across its own
+extracted cards with direct `amperes / copies` division, preserving
+bit-identical reports for uniform-unit layouts. Dimensions are required for
+parallel passive sets (`A+B`), whatever the schematic's sizes (unsized cards are
+accepted only for a singleton passive card or for all-unsized cards of a single
+schematic passive; until step 6.2 they were accepted, too, for parallel passives
+of uniform or unset sizes where the report was given no unit of length, which
+#178 closed by requiring `--simulation`, and a report given no typed result now
+refuses them as unsized). Unattributable or missing passives (cards without a
+size, of a netlist without a typed result, or whose parameters gave the
+extraction none of at least 1 nm, on parallel passives; mixed sized and unsized
+cards on any multi-card passive; cards whose size or plate order matches no
+schematic sub-pool; a parallel sub-pool whose extracted card count disagrees
+with the sum of its members' schematic multipliers; a schematic parallel passive
+group with zero extracted cards; or multiple cards of a single schematic passive
+whose extracted sizes differ) are refused via `MirrorError` when drops solve a
+net they sit on, rather than guessed with a simplified model or silently
+dropped. *Rejected:* equal shares across all extracted cards of an `A+B` passive
+group, as before (wrong drops whenever parallel resistors or leaking MIM
+capacitors carry unequal DC currents); model-based splitting (such as `W/L`
+conductance or `W*L` area weights) across unequal cards of one device or across
+parallel members (ignores resistor end and contact resistance, diode perimeter
+and tunnelling terms, and MOSFET short-channel behavior, bakes PDK-specific
+model assumptions into the check, and discards each member's simulated
+operating-point current); changing MOSFET or diode allocation alongside passives
+(kept unchanged); omitting the sub-pool card-count check against schematic
+multipliers or seeding validation only from matched extracted cards (silently
+mis-scales shares if extraction drops or merges a parallel unit, or drops the
+group's entire current if all of its cards are missing); modifying
+`ledare/circuit/net_names.rs` to carry card geometry (its crate is linked by
+extraction, which would rerun every block's extraction); silent fallback to
+equal shares on missing or mismatched card sizes (hides attribution bugs as
+plausible drops); and pooling passives in parallel through the remaining
+sign-off checks at the same time (left for later by the user's decision of
+2026-12-05 in `proposals/done/parallel_passives.md`).
 
 **The symmetry calibration is planned by the group comparison itself, the
 check's own, which its planner links and asks in one pass, and reduced only from

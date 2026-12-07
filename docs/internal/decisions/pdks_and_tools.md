@@ -840,25 +840,26 @@ beside the simulator: an action (`LedareSimulatorFacts`) of a program in Rust,
 configuration, `monte_carlo_session` or 1, the corners' names, the added cells'
 coefficients and every mismatch cell, each in the configuration's order. Its
 readers that don't compile read it: the spec's conditions (`conditions.py`'s
-session size), the block under test's places (`places.py`'s `varying`), the
-runner's report of the added mismatch (`record_chosen`, of
-`BlockUnderTest.facts`, which dut.py writes beside `simulation`) and the
-sign-off table's spec-held line of drawn mismatch (`spec_held.rs`'s `drawn`,
-`--simulator-facts`), and, since step 6.3, the words in which a passive unit
-rests on the PDK's documented matching (`estimates.rs`'s `resting_of_cell`, of
-`added`, which estimates.py passes it). The readers that compile in their
-process keep `ledare.Simulation` until the planners write simulations (step
-6.6): the symmetry calibration, which gives `resting_of_cell` the added cells of
-its configuration as the facts' program writes them (symmetry_plan.rs's
-`added_mismatch`), and the layout pools' planner. *Rejected:* the facts as
-`ledare_simulator` attributes, which the proposal sketched (each would be stated
-twice, in the BUILD file and in the configuration, and could disagree with what
-the simulator reads); the framework reading the ngspice configuration for them,
-as it did (the framework would read a format that step 6 moves into the toolbox,
-and a simulator of another kind would have to write ngspice's configuration);
-the facts derived in `ledare_simulator`'s own rule (the framework would run a
-program of the ngspice simulator's of its own choosing, which "Ledare's non-test
-code names no PDK or PDK package, ..." forbids).
+session size), the block under test's places
+(`ledare/spec/dut/places/places.rs`), the runner's report of the added mismatch
+(`record_chosen`, of `BlockUnderTest.facts`, which
+`//ledare/spec/dut:block_under_test` writes) and the sign-off table's spec-held
+line of drawn mismatch (`spec_held.rs`'s `drawn`, `--simulator-facts`), and,
+since step 6.3, the words in which a passive unit rests on the PDK's documented
+matching (`estimates.rs`'s `resting_of_cell`, of `added`, which estimates.py
+passes it). The readers that compile in their process keep `ledare.Simulation`
+until the planners write simulations (step 6.6): the symmetry calibration, which
+gives `resting_of_cell` the added cells of its configuration as the facts'
+program writes them (symmetry_plan.rs's `added_mismatch`), and the layout pools'
+planner. *Rejected:* the facts as `ledare_simulator` attributes, which the
+proposal sketched (each would be stated twice, in the BUILD file and in the
+configuration, and could disagree with what the simulator reads); the framework
+reading the ngspice configuration for them, as it did (the framework would read
+a format that step 6 moves into the toolbox, and a simulator of another kind
+would have to write ngspice's configuration); the facts derived in
+`ledare_simulator`'s own rule (the framework would run a program of the ngspice
+simulator's of its own choosing, which "Ledare's non-test code names no PDK or
+PDK package, ..." forbids).
 
 **DRC, LVS and extraction depend on the PDK's files that their tools read, not
 on the PDK's whole tree, nor on Ledare's copies of its models.** DRC reads the
