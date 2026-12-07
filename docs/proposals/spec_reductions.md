@@ -725,9 +725,9 @@ holds the runner and its reports is `//ledare/spec/runner:runner_test`.
    binds one to an axis's read today. That block's reports then record `before`
    and `after` where they record `transition`, and its bench tests and its
    characterization, which name the axis (`current_dac_bench_test.py`,
-   `characterize.py`), follow. If it doesn't fit, framework tests hold the step
-   alone. Its `output_case` stays tables: its levels are formulas, and a point's
-   values are written in place.
+   `characterize.py`), follow. If an `int32` parameter doesn't take the read,
+   framework tests hold the step alone. Its `output_case` stays tables: its
+   levels are formulas, and a point's values are written in place.
 
 3. **`greatest`, `least` and `peak_to_peak` across a collection.** In the model
    beside `sum`; the reader's, the checker's and the printer's arms beside
@@ -770,10 +770,12 @@ holds the runner and its reports is `//ledare/spec/runner:runner_test`.
    samples of one condition's index; it reads a derived value of each sample
    across its group's. Its block is the mirror bank: its `matching` samples tt
    at three temperatures already, and a test of those conditions alone holds
-   each output's ratio's drift, of each part, with a requirement of its own. Its
-   calls are `matching`'s again, which should solve once
-   ([above](#where-the-code-stands)). If the lead sets no requirement, framework
-   tests hold the step alone.
+   each output's ratio's drift, of each part, with a requirement of its own,
+   whose value the step chooses as step 7 chooses its own. Its calls are
+   `matching`'s again, which should solve once
+   ([above](#where-the-code-stands)): the step confirms that they do, and where
+   they simulate again, or the requirement doesn't help it, framework tests hold
+   the step alone.
 
 7. **The double tail holds its kickback's dependence on the common mode.** Its
    `decisions` test sweeps the common mode at two values over 30 conditions of
@@ -796,16 +798,19 @@ holds the runner and its reports is `//ledare/spec/runner:runner_test`.
    and 2.2 to 110.8 µV, the greatest of each at ss, -40 degC and the highest
    supply on gf180mcuD and the lowest on sky130A. The requirement is a field
    more of `DoubleTailRequirements`, a fraction of the smallest input as its
-   `max_kickback_per_smallest_input` is, which both PDKs' files set and the lead
-   decides; the figures after layout weren't computed. The spec is two blocks',
-   `double_tail` and `double_tail_procedural`. Its format test pins places in
-   the spec that the new lines move, and its README and its qualification's
-   record state the kickback by hand. It reads the calls that the test makes, so
-   no simulation is added.
+   `max_kickback_per_smallest_input` is, which both PDKs' files set. The step
+   chooses its value, above what the block measures before and after layout,
+   with its reason in the files' comments, as the other requirements have
+   theirs; the figures after layout weren't computed here. The spec is two
+   blocks', `double_tail` and `double_tail_procedural`. Its format test pins
+   places in the spec that the new lines move, and its README and its
+   qualification's record state the kickback by hand. It reads the calls that
+   the test makes, so no simulation is added.
 
-What the lead decides, each before its step: the double tail's limit (step 7);
-whether the mirror bank gets a requirement on its ratio's drift (step 6); and
-whether the current DAC's reports may change for `points` (step 2).
+The lead decided three things of the steps on 2026-12-07. The double tail's
+limit is its step's to choose (7). The mirror bank gets its requirement where it
+helps the step and adds little simulation (6). And the current DAC's reports may
+change for `points` (2).
 
 ## What it changes of the decisions
 
