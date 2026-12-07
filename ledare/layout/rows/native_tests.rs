@@ -4205,7 +4205,7 @@ mod resistor_row_images {
         ];
         let err = place_with("gf180mcuD", &resistors, &BTreeMap::new(), &bad, &pair).unwrap_err();
         assert!(
-            format!("{err:?}").contains("matching quarter turns"),
+            format!("{err:?}").contains("both upright or both quarter-turned"),
             "{err:?}"
         );
     }

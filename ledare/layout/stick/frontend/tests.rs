@@ -3325,7 +3325,7 @@ layout(
                         t_low := track(wire(\"vss\", contacts(right(arrays), \"vss\"))),
                     ],
                 ),
-                chain := resistors(\"R1 R2\", body := rail(\"vss\")),
+                chain := resistors(\"R1 R2\", body := rail(\"vss\"), tap = \"down\"),
                 cap := capacitors(\"C1\", contacts = \"left\"),
             ],
         ),
@@ -3446,8 +3446,8 @@ layout(
             "right_end(arrays, r1, body1, r2, body2, cap),",
         )
         .replace(
-            "chain := resistors(\"R1 R2\", body := rail(\"vss\")),",
-            "r1 := resistors(\"R1\", body1 := rail(\"vss\")),\n                r2 := resistors(\"R2\", body2 := rail(\"vss\")),",
+            "chain := resistors(\"R1 R2\", body := rail(\"vss\"), tap = \"down\"),",
+            "r1 := resistors(\"R1\", body1 := rail(\"vss\"), tap = \"down\"),\n                r2 := resistors(\"R2\", body2 := rail(\"vss\"), tap = \"down\"),",
         );
     let spanned = three_passives.replace(
         "exclude_fill(arrays, chain, cap, why = \"cells and passives keep the fill out\"),",
@@ -4107,10 +4107,6 @@ fn a_net_inside_a_capacitor_drawn_in_part_crosses_each_tiles_cut_and_not_its_pla
     assert_eq!(part("t0").ports, strings(&["mid", "top"]));
 }
 
-                chain := resistors(\"R1 R2\", body := rail(\"vss\"), tap = \"down\"),
-            "chain := resistors(\"R1 R2\", body := rail(\"vss\"), tap = \"down\"),",
-            "r1 := resistors(\"R1\", body1 := rail(\"vss\"), tap = \"down\"),\n                r2 := resistors(\"R2\", body2 := rail(\"vss\"), tap = \"down\"),",
-
 /// The pair's facts with two resistors R1 (vdd..outn) and R2 (vdd..outp) on
 /// body `vss`, plus a MIM capacitor C1 on outn..vss.
 fn resistor_image_facts() -> Facts {
@@ -4406,5 +4402,167 @@ layout(
             "makes the rows of resistors `r1` and `r2` each other's images in a subcell"
         )),
         "{errs:?}"
+    );
+}
+
+#[test]
+fn mirror_x_scoped_to_resistors_leaves_body_joins_alone() {
+    let mut facts = resistor_image_facts();
+    let res = |b: &str| Device {
+        kind: DeviceKind::Resistor,
+        terminals: [("a", "com"), ("b", b), ("body", "vss")]
+            .map(|(t, n)| (t.to_string(), n.to_string()))
+            .into(),
+    };
+    if let Some(circuit_rust_proto::ledare::module::Body::Netlist(netlist)) = &mut facts.module.body
+    {
+        netlist.nets.push("com".to_string());
+    }
+    facts.devices.insert("R1".to_string(), res("outn"));
+    facts.devices.insert("R2".to_string(), res("outp"));
+    facts.devices.insert(
+        "D1".to_string(),
+        Device {
+            kind: DeviceKind::Diode,
+            terminals: [("a", "vss"), ("c", "com")]
+                .map(|(t, n)| (t.to_string(), n.to_string()))
+                .into(),
+        },
+    );
+    facts.diode_bodies.insert("D1".to_string(), "a".to_string());
+
+    let line_labels = |variant: &Variant| -> Vec<(Option<String>, Option<String>)> {
+        let frame = variant.frame(variant.frames[0]);
+        frame.symmetry[0]
+            .judged
+            .lines
+            .iter()
+            .map(|&(a, b)| {
+                (
+                    variant.thing(a).label.clone(),
+                    variant.thing(b).label.clone(),
+                )
+            })
+            .collect()
+    };
+
+    // Exact reproducer: `mirror_x` scoped with `within = [r, r]` must not pull
+    // `r`'s outer `body` rail into the comparison, so asymmetric via cuts on
+    // `b` stay out of scope for both `tap = "down"` and `tap = "up"`.
+    let diagram = "layout(
+    frames = [
+        frame(
+            columns = [
+                xl := column(\"vss\", to = \"bottom\"),
+                left_end(r, b),
+                right_end(r, b),
+                xr := column(\"vss\", to = \"bottom\"),
+            ],
+            rows = [
+                r := resistors(\"R1 | R2\", b := rail(\"vss\", via(xl, cuts = \"one\"), via(xr, cuts = \"two_x\")), tap = \"down\"),
+            ],
+            straps = [
+                strap(\"outn\", contacts(r, \"outn\"), pin = True),
+                strap(\"outp\", contacts(r, \"outp\"), pin = True),
+                strap(\"com\", contacts(r, \"com\"), pin = True),
+            ],
+            symmetry = [
+                mirror_x(nets = {\"outn\": \"outp\"}, columns = {xl: xr}, within = [r, r]),
+            ],
+        ),
+    ],
+)
+";
+    let control = diagram.replace("cuts = \"two_x\"", "cuts = \"one\"");
+    let control_variant = resolved_with(&control, &facts).unwrap();
+    assert_eq!(
+        line_labels(&control_variant),
+        [(Some("r".into()), Some("r".into()))]
+    );
+    let down_variant = resolved_with(diagram, &facts).unwrap();
+    assert_eq!(
+        line_labels(&down_variant),
+        [(Some("r".into()), Some("r".into()))]
+    );
+
+    let to_up = |src: &str| {
+        src.replace("tap = \"down\"", "tap = \"up\"")
+            .replace("left_end(r, b)", "left_end(b, r)")
+            .replace("right_end(r, b)", "right_end(b, r)")
+    };
+    let up_variant = resolved_with(&to_up(diagram), &facts).unwrap();
+    assert_eq!(
+        line_labels(&up_variant),
+        [(Some("r".into()), Some("r".into()))]
+    );
+
+    // A `half_turn` with `about` doesn't picture resistor rows either, so
+    // `within = [r, r]` leaves the outer `body` rail out for both tap sides.
+    let half_turn_about = diagram.replace(
+        "mirror_x(nets = {\"outn\": \"outp\"}, columns = {xl: xr}, within = [r, r]),",
+        "half_turn(nets = {\"outn\": \"outp\"}, columns = {xl: xr}, about = [contact_set(r, \"outn\"), contact_set(r, \"outp\")], within = [r, r]),",
+    );
+    let ht_down = resolved_with(&half_turn_about, &facts).unwrap();
+    assert_eq!(
+        line_labels(&ht_down),
+        [(Some("r".into()), Some("r".into()))]
+    );
+    let ht_up = resolved_with(&to_up(&half_turn_about), &facts).unwrap();
+    assert_eq!(line_labels(&ht_up), [(Some("r".into()), Some("r".into()))]);
+
+    // A `half_turn` without `about` still carries outward resistor `body`
+    // rails into `within = [r1, r2]`.
+    let ht_outward = "layout(
+    frames = [
+        frame(
+            columns = [left_end(b1, r1, mid, r2, b2), right_end(b1, r1, mid, r2, b2)],
+            rows = [
+                r1 := resistors(\"R1\", b1 := rail(\"vss\"), tap = \"up\"),
+                mid := rail(\"vss\"),
+                r2 := resistors(\"R2\", b2 := rail(\"vss\"), tap = \"down\"),
+            ],
+            symmetry = [half_turn(nets = {\"outn\": \"outp\"}, within = [r1, r2])],
+        ),
+    ],
+)
+";
+    let ht_outward_variant = resolved_with(ht_outward, &facts).unwrap();
+    assert_eq!(
+        line_labels(&ht_outward_variant),
+        [
+            (Some("b1".into()), Some("b2".into())),
+            (Some("r1".into()), Some("r2".into())),
+            (Some("mid".into()), Some("mid".into())),
+        ]
+    );
+
+    // `diodes(...)` keeps its existing scope: `within = [d, d]` under
+    // `mirror_x` does not pull `d`'s `body` rail into the comparison.
+    let diodes_diagram = "layout(
+    frames = [
+        frame(
+            columns = [
+                xl := column(\"vss\", to = \"bottom\"),
+                left_end(d, b),
+                right_end(d, b),
+                xr := column(\"vss\", to = \"bottom\"),
+            ],
+            rows = [
+                d := diodes(\"D1\", b := rail(\"vss\", via(xl, cuts = \"one\"), via(xr, cuts = \"two_x\"))),
+            ],
+            straps = [
+                strap(\"com\", contacts(d, \"com\"), pin = True),
+            ],
+            symmetry = [
+                mirror_x(nets = {}, columns = {xl: xr}, within = [d, d]),
+            ],
+        ),
+    ],
+)
+";
+    let diodes_variant = resolved_with(diodes_diagram, &facts).unwrap();
+    assert_eq!(
+        line_labels(&diodes_variant),
+        [(Some("d".into()), Some("d".into()))]
     );
 }

@@ -2730,10 +2730,10 @@ What follows from the statements:
   side of its strips — any `mirror_y`, or `half_turn` without `about`, that
   pairs two rows of resistors makes them images and refuses two rows whose `tap`
   stands on the same side, naming which row's `tap` to flip for inward or
-  outward taps; a `within` that names a resistor row whose `tap` faces outward
-  carries that row's outer `body` rail with it), and checks each pair against
-  the schematic's, capacitors' top plates against each other and resistors' ends
-  and body nets against their mirror images (see
+  outward taps; its `within`, when it names a resistor row whose `tap` faces
+  outward, carries that row's outer `body` rail with it), and checks each pair
+  against the schematic's, capacitors' top plates against each other and
+  resistors' ends and body nets against their mirror images (see
   [layout.md, Rows of resistors and of a capacitor](layout.md#rows-of-resistors-and-of-a-capacitor)).
   So the rows' order under the statement states the pair: two rows that it
   doesn't pair, as `c1` and `c2` below rows of transistors under a `mirror_y`

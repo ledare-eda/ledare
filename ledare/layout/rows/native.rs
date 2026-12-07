@@ -1914,8 +1914,9 @@ fn check_images(
             }
             (Native::Resistors(_), Native::Resistors(_), _) => {
                 "; two rows of resistors are images where their taps stand on opposite sides and \
-                 their resistors stand at mirrored places, alike in size and strip count, with \
-                 matching quarter turns (and opposite horizontal turns 90/270 under a half_turn)"
+                 their resistors stand at mirrored places, alike in size and strip count, each \
+                 pair both upright or both quarter-turned, with the mirrored terminals' nets \
+                 deciding the angles"
             }
             _ => "",
         };

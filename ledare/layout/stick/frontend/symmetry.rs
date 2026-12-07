@@ -1219,19 +1219,25 @@ fn line_images(ix: &Index, frame: usize, s: &Symmetry) -> BTreeMap<Line, Option<
             } else {
                 (last, first, b, a)
             };
-            // A row's own tracks go with it, a row of cells' too, and an
-            // outer body rail of a row of resistors or of a diode.
+            // A row's own tracks go with it, a row of cells' too, and under
+            // a `mirror_y`, or a `half_turn` without `about`, an outer body
+            // rail of a row of resistors goes with it so paired resistor rows
+            // keep their outer body rails in range.
+            let pictures_resistors = match s.kind {
+                SymmetryKind::MirrorY => true,
+                SymmetryKind::HalfTurn => s.about.is_none(),
+                SymmetryKind::MirrorX => false,
+            };
             let above = match &v.thing(first).def {
                 Def::Row(row) => row.above.len(),
                 Def::Cells(c) => c.above.len(),
-                Def::Resistors(r) if r.tap == Side::Up => 1,
+                Def::Resistors(r) if pictures_resistors && r.tap == Side::Up => 1,
                 _ => 0,
             };
             let below = match &v.thing(last).def {
                 Def::Row(row) => row.below.len(),
                 Def::Cells(c) => c.below.len(),
-                Def::Resistors(r) if r.tap == Side::Down => 1,
-                Def::Diodes(_) => 1,
+                Def::Resistors(r) if pictures_resistors && r.tap == Side::Down => 1,
                 _ => 0,
             };
             (a.saturating_sub(above), (b + below).min(lines.len() - 1))
@@ -2178,9 +2184,9 @@ fn own_tracks(v: &Variant, band: Id) -> Option<(&[Id], &[Id])> {
 }
 
 /// What a subcell's layout, `variant`, can't state yet: two rows of a
-/// capacitor, or of capacitor units, that a `mirror_y`, or a `half_turn`
-/// without `about`, of its frame makes each other's images, which the rows'
-/// placement takes as a pair pictured top to bottom (stick_declarations'
+/// capacitor, of capacitor units, or of resistors that a `mirror_y`, or a
+/// `half_turn` without `about`, of its frame makes each other's images, which
+/// the rows' placement takes as a pair pictured top to bottom (stick_declarations'
 /// `DeclaredFrame.images`): a subcell's part carries one axis, across at its
 /// x = 0, which its parent's pairs' check credits with every pair that the
 /// part owns, so that a pair pictured top to bottom inside it would pass as
