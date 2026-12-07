@@ -522,8 +522,8 @@ py_test(
 # grid step, that square off the grid, and a strip across a gate's channel
 # first, labelled off the poly inside a grid-shrunk rectangle; a region cut
 # in two, refused; and the series pair placed in a parent, its node named
-# there. Medium: its draws, seventeen extractions and seven LVS runs took
-# 7.9 s on gf180mcuD and 7.8 s on sky130A alone (2026-12-07), as
+# there. Medium: its draws, nineteen extractions and nine LVS runs took
+# 14.3 s on gf180mcuD and 12.5 s on sky130A alone (2026-12-07), as
 # uncontacted_check_test's, which is medium for its runs beside the layout
 # tests; the two PDKs' tests share a size.
 [
