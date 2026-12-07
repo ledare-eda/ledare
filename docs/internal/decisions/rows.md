@@ -2061,10 +2061,12 @@ tests draw the same cases contacted with `.` written in a copy of their diagrams
 (fixture_goldens.py's `WithoutContacts.contacted`). No block of this repository
 holds a region that the rule takes; Ledare's fixtures that did, #228's untaken
 pads' (untaken_series.stk, untaken_series_up.stk, untaken_break.stk,
-untaken_butted.stk and procedural/drawing/untaken.stk.star), write `.` there and
-draw as before, byte for byte in their GDS. The Python tests' modules
-(rows/testing.py's `module`) state no ports but their grounds, so a net of two
-sources or drains is a series node there, as `ports` makes it none.
+untaken_butted.stk and procedural/drawing/untaken.stk.star) and the sign-off
+hazards' speed-critical fanout (signoff/testdata/fanout.stk, eleven NMOS in
+series), write `.` there and draw as before, byte for byte in their GDS. The
+Python tests' modules (rows/testing.py's `module`) state no ports but their
+grounds, so a net of two sources or drains is a series node there, as `ports`
+makes it none.
 
 The tests: rows/uncontacted_tests.rs holds the rule case by case on each PDK's
 descriptor, its series nodes (a port, a gate, a bulk, a resistor's, a

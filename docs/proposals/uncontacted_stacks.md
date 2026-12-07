@@ -628,9 +628,10 @@ no longer applied, which step 4 lists with each block's change.
      each; the matching test fails a group contacted unalike, as it stood, and
      passes one contacted alike without contacts, which its tests show. Every
      fixture whose rows held a region that the rule takes writes `.` there:
-     #228's untaken pads' four diagrams and its script; no block of this
-     repository holds one. The rule, the mark and the refusals are recorded in
-     rows.md, the part's places in routing.md.
+     #228's untaken pads' four diagrams and its script, and the sign-off
+     hazards' speed-critical fanout; no block of this repository holds one. The
+     rule, the mark and the refusals are recorded in rows.md, the part's places
+     in routing.md.
    - **4b, the blocks redrawn.** Every block whose rows hold a region that
      qualifies is redrawn without its `.` and its stubs, its golden with it, and
      its stale sign-off declines with it, each listed with its change.
