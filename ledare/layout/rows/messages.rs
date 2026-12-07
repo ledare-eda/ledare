@@ -109,7 +109,7 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
     let untaken: BTreeMap<String, Vec<String>> = (request.untaken.iter())
         .map(|u| (u.row.clone(), u.nets.clone()))
         .collect();
-    let series = crate::uncontacted::series_nodes(&circuit);
+    let uncontacted = crate::uncontacted::Circuit::of(&circuit);
     let given = Given {
         tech: &tech,
         least,
@@ -129,7 +129,7 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
         current: &current,
         single: &request.single,
         untaken: &untaken,
-        series: &series,
+        uncontacted: &uncontacted,
         script: request.script,
         rows,
         fill_groups: &fill_groups,

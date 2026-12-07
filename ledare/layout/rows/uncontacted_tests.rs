@@ -8,11 +8,15 @@
 //! two fingers or a multiplier of two, and a MOSFET's own other terminal;
 //! and the joins of a planned row, rules 4 to 7, no mark, `/`, `~` at one
 //! width and at two, `.`, a dummy group, a mirrored row's images and its
-//! axis, the PDK's widest region without a contact, a chain of three and a
-//! descriptor without the figure; the regions as the placed rows carry them,
-//! and the refusals' words.
+//! axis, a gate on either side's node, the PDK's widest region without a
+//! contact, a chain of three and a descriptor without the figure; a tap row
+//! on a series node; rule 8 over the rows placed together, a matched pair in
+//! series, two stacks matched member by member, a `.` on one of them, a
+//! member whose region doesn't qualify or that no row draws, two groups
+//! that share a region, and a mirrored row's matched halves; the regions as
+//! the placed rows carry them, and the refusals' words.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use circuit_rust_proto::ledare::{
     Connection, Device, Instance, Module, Mosfet, Netlist, PdkCapacitor, PdkDiode, PdkResistor,
@@ -22,7 +26,7 @@ use devices::mos::{self, Group};
 
 use super::*;
 use crate::fixtures::{PDKS, tech, varied};
-use crate::planning::MosRow;
+use crate::planning::{self, MosRow};
 
 /// A MOSFET of one finger, from `s` to `d`, gated by `g`, on the bulk vss.
 fn mosfet(d: &str, g: &str, s: &str) -> Mosfet {
@@ -383,16 +387,21 @@ fn a_mirrored_row_s_region_and_its_image_qualify_together() {
             joins(&tech, &row, &series_nodes(&mirrored_module(Vec::new()))).unwrap(),
             vec![0]
         );
-        // A gate on xl alone: only the region qualifies, so both keep
-        // their contacts, and nothing is refused (rule 6).
-        let gate = transistor("MG", mosfet("vss", "xl", "vss"));
-        let nodes = series_nodes(&mirrored_module(vec![gate]));
-        assert_eq!(nodes.keys().collect::<Vec<_>>(), vec!["tail", "xr"]);
-        assert_eq!(
-            joins(&tech, &row, &nodes).unwrap(),
-            Vec::<usize>::new(),
-            "{name}"
-        );
+        // A gate on one side's node alone, xl or xr: only the other side
+        // qualifies, the image alone or the region alone, so both keep
+        // their contacts, and nothing is refused (rule 6). With a gate on
+        // xr, the left half's region qualifies, so only the images' check
+        // keeps it.
+        for (gated, other) in [("xl", "xr"), ("xr", "xl")] {
+            let gate = transistor("MG", mosfet("vss", gated, "vss"));
+            let nodes = series_nodes(&mirrored_module(vec![gate]));
+            assert_eq!(nodes.keys().collect::<Vec<_>>(), vec!["tail", other]);
+            assert_eq!(
+                joins(&tech, &row, &nodes).unwrap(),
+                Vec::<usize>::new(),
+                "{name}: a gate on {gated}"
+            );
+        }
     }
 }
 
@@ -418,6 +427,230 @@ fn a_region_at_a_mirrored_row_s_axis_keeps_its_contact() {
             .collect::<Vec<_>>(),
             vec!["xl", "xr"]
         );
+    }
+}
+
+#[test]
+fn a_tap_row_on_a_series_node_makes_it_none() {
+    // An outer ring's tap row on x, which the module doesn't hold, as x is
+    // no device's bulk: a third thing on x (rule 2), so x keeps its
+    // contact; and a tap row of vss changes nothing.
+    let nodes = pair_nodes();
+    let tap = |net: &str| {
+        planning::Row::Tap(planning::TapRow {
+            source: None,
+            net: net.to_string(),
+            kind: "ptap".to_string(),
+            ring: format!("ring_{net}"),
+            around: String::new(),
+        })
+    };
+    let pair = planning::Row::Mos(pair_row(1000, 1000, &[]));
+    let rows = vec![tap("vss"), pair.clone(), tap("x")];
+    assert_eq!(untapped(&nodes, &rows), BTreeMap::new());
+    assert_eq!(untapped(&nodes, &rows[..2]), nodes);
+    for name in PDKS {
+        let tech = tech(name);
+        let row = pair_row(1000, 1000, &[]);
+        assert_eq!(
+            joins(&tech, &row, &untapped(&nodes, &rows)).unwrap(),
+            Vec::<usize>::new(),
+            "{name}"
+        );
+        assert_eq!(
+            joins(&tech, &row, &untapped(&nodes, &rows[..2])).unwrap(),
+            vec![0],
+            "{name}"
+        );
+    }
+}
+
+/// `rows`' joins by rules 1 to 7 of `nodes` on `tech`, then by rule 8 of
+/// `matched`, each group by its members.
+fn judged(
+    tech: &Tech,
+    rows: &[MosRow],
+    nodes: &BTreeMap<String, [String; 2]>,
+    matched: &[&[&str]],
+) -> Vec<Vec<usize>> {
+    let mut rows: Vec<MosRow> = rows.to_vec();
+    for row in &mut rows {
+        row.uncontacted = joins(tech, row, nodes).unwrap();
+    }
+    let matched: Vec<BTreeSet<String>> = (matched.iter())
+        .map(|group| group.iter().map(|m| m.to_string()).collect())
+        .collect();
+    let mut each: Vec<&mut MosRow> = rows.iter_mut().collect();
+    alike(&mut each, &matched).unwrap();
+    rows.into_iter().map(|row| row.uncontacted).collect()
+}
+
+/// Two stacks side by side, as uncontacted_stacks.stk's row
+/// `MNA0 MNB0 MNB1 MNA1`: MNA0 from vss to x0 and MNB0 from x0 to y, then
+/// MNB1 and MNA1 turned, through x1; the marks `marks`.
+fn stacks_row(marks: &[&str]) -> MosRow {
+    plan(
+        vec![
+            group("MNA0", ("vss", "x0", "a"), 1000),
+            group("MNB0", ("x0", "y", "b"), 1000),
+            group("MNB1", ("x1", "y", "b"), 1000).flip(),
+            group("MNA1", ("vss", "x1", "a"), 1000).flip(),
+        ],
+        marks,
+    )
+}
+
+fn stacks_nodes() -> BTreeMap<String, [String; 2]> {
+    let devices = vec![
+        transistor("MNA0", mosfet("x0", "a", "vss")),
+        transistor("MNB0", mosfet("y", "b", "x0")),
+        transistor("MNA1", mosfet("x1", "a", "vss")),
+        transistor("MNB1", mosfet("y", "b", "x1")),
+    ];
+    series_nodes(&module(&["y", "a", "b", "vss"], devices, Vec::new()))
+}
+
+#[test]
+fn a_matched_group_contacted_unalike_keeps_its_contacts() {
+    for name in PDKS {
+        let tech = tech(name);
+        // The series pair matched: MNA's drain and MNB's source on x,
+        // their other ends contacted, so x keeps its contact (rule 8).
+        let pair = [pair_row(1000, 1000, &[])];
+        assert_eq!(judged(&tech, &pair, &pair_nodes(), &[]), [vec![0]]);
+        let matched: &[&[&str]] = &[&["MNA", "MNB"]];
+        assert_eq!(
+            judged(&tech, &pair, &pair_nodes(), matched),
+            [Vec::<usize>::new()]
+        );
+        // Two stacks matched member by member: each group's drains, or
+        // sources, drawn without a contact alike, so both nodes do.
+        let stacks = [stacks_row(&[])];
+        let members: &[&[&str]] = &[&["MNA0", "MNA1"], &["MNB0", "MNB1"]];
+        assert_eq!(
+            judged(&tech, &stacks, &stacks_nodes(), members),
+            [vec![0, 2]]
+        );
+        // A `.` on one stack's node: its partner keeps its contact too.
+        let marked = [stacks_row(&[".", "", ""])];
+        assert_eq!(judged(&tech, &marked, &stacks_nodes(), &[]), [vec![2]]);
+        assert_eq!(
+            judged(&tech, &marked, &stacks_nodes(), members),
+            [Vec::<usize>::new()],
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_matched_group_of_which_one_member_s_region_qualifies_keeps_it() {
+    // MNA and MNB in series through x, MNC and MND through z, which a gate
+    // also joins, so z is no series node; MNA matched with MNC, whose
+    // drain keeps its contact: x keeps its contact too.
+    let devices = vec![
+        transistor("MNA", mosfet("x", "a", "vss")),
+        transistor("MNB", mosfet("y", "b", "x")),
+        transistor("MNC", mosfet("z", "a", "vss")),
+        transistor("MND", mosfet("y", "b", "z")),
+        transistor("MG", mosfet("vss", "z", "vss")),
+    ];
+    let nodes = series_nodes(&module(&["y", "a", "b", "vss"], devices, Vec::new()));
+    assert_eq!(nodes.keys().collect::<Vec<_>>(), vec!["x"]);
+    let row = [plan(
+        vec![
+            group("MNA", ("vss", "x", "a"), 1000),
+            group("MNB", ("x", "y", "b"), 1000),
+            group("MND", ("z", "y", "b"), 1000).flip(),
+            group("MNC", ("vss", "z", "a"), 1000).flip(),
+        ],
+        &[],
+    )];
+    for name in PDKS {
+        let tech = tech(name);
+        assert_eq!(judged(&tech, &row, &nodes, &[]), [vec![0]], "{name}");
+        let matched: &[&[&str]] = &[&["MNA", "MNC"]];
+        assert_eq!(
+            judged(&tech, &row, &nodes, matched),
+            [Vec::<usize>::new()],
+            "{name}"
+        );
+        // A member that no row placed together draws: unalike to MNA.
+        let elsewhere: &[&[&str]] = &[&["MNA", "MNX"]];
+        assert_eq!(
+            judged(&tech, &row, &nodes, elsewhere),
+            [Vec::<usize>::new()],
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn rule_8_repeats_until_no_group_is_unalike() {
+    // Two pairs in two rows, MNA and MNB through x, MNC and MND through z;
+    // MNB matched with MND, alike, each source on its pair's node; MNA
+    // matched with MNE, a transistor of its own, contacted. The first
+    // group keeps x's contact, which leaves MNB's source contacted and
+    // MND's not, so z keeps its contact too.
+    let nodes: BTreeMap<String, [String; 2]> = [
+        ("x".to_string(), ["MNA".to_string(), "MNB".to_string()]),
+        ("z".to_string(), ["MNC".to_string(), "MND".to_string()]),
+    ]
+    .into();
+    let rows = [
+        plan(
+            vec![
+                group("MNA", ("vss", "x", "a"), 1000),
+                group("MNB", ("x", "y", "b"), 1000),
+            ],
+            &[],
+        ),
+        plan(
+            vec![
+                group("MNC", ("vss", "z", "c"), 1000),
+                group("MND", ("z", "w", "d"), 1000),
+                group("MNE", ("vss", "v", "e"), 1000),
+            ],
+            &["", "/"],
+        ),
+    ];
+    let shared: &[&[&str]] = &[&["MNB", "MND"]];
+    let both: &[&[&str]] = &[&["MNB", "MND"], &["MNA", "MNE"]];
+    for name in PDKS {
+        let tech = tech(name);
+        assert_eq!(
+            judged(&tech, &rows, &nodes, shared),
+            [vec![0], vec![0]],
+            "{name}"
+        );
+        assert_eq!(
+            judged(&tech, &rows, &nodes, both),
+            [Vec::<usize>::new(), Vec::new()],
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn rule_8_keeps_a_mirrored_row_s_region_and_its_image_together() {
+    // MIL and MIR matched, alike: xl and xr drawn without a contact. MIL
+    // matched with a transistor of its own too: the region keeps its
+    // contact, and its image keeps its own (rules 6 and 8).
+    let nodes = series_nodes(&mirrored_module(Vec::new()));
+    let lone = plan(vec![group("MX", ("vss", "v", "e"), 1000)], &[]);
+    let rows = [mirrored_row(), lone];
+    let pair: &[&[&str]] = &[&["MIL", "MIR"]];
+    let more: &[&[&str]] = &[&["MIL", "MIR"], &["MIL", "MX"]];
+    for name in PDKS {
+        let tech = tech(name);
+        let found = judged(&tech, &rows, &nodes, pair);
+        assert_eq!(found, [vec![0], Vec::new()], "{name}");
+        let found = judged(&tech, &rows, &nodes, more);
+        assert_eq!(found, [Vec::<usize>::new(), Vec::new()], "{name}");
+        let kept = MosRow {
+            uncontacted: found[0].clone(),
+            ..mirrored_row()
+        };
+        assert_eq!(regions(&kept), Vec::new(), "{name}");
     }
 }
 

@@ -449,22 +449,24 @@ py_test(
 
 # DRC, LVS and the sign-off checks of the regions drawn without a contact on
 # each PDK (steps 2 and 4 of proposals/uncontacted_stacks.md): a series
-# pair, a chain of three, a mirrored pair of stacks and a matched pair, each
-# at the least length and at twice it, of the narrowest fingers that hold a
-# contact, their regions drawn without a contact by the rows' rule, each
-# drawn with `.` too, its GDS as before the rule's, byte for byte; the
-# matching test of a matched pair contacted unalike and of two matched stacks
-# contacted alike; the
-# source's distance to its taps drawing each row again from the cell's
-# record, its findings and their least held, and the contact coverage
-# leaving the recorded regions out, however the cell tiles them, both
-# failing without the record. No extraction: uncontacted_names_test, below,
-# extracts each case, its node labelled on its diffusion. Medium: the
-# eight cases' draws, DRCs, LVSs and sign-off runs, each case's sign-off
-# run again of it drawn contacted, each drawn marked and on a descriptor
-# without the figure, and the matching runs took 18.2 s on gf180mcuD and
-# 14.5 s on sky130A (2026-12-07), as untaken_check_test's, which is medium for
-# its runs beside the layout tests; the two PDKs' tests share a size.
+# pair, a chain of three and a mirrored pair of stacks, each at the least
+# length and at twice it, of the narrowest fingers that hold a contact,
+# their regions drawn without a contact by the rows' rule, each drawn with
+# `.` too, its GDS as before the rule's, byte for byte; the matched series
+# pair, which rule 8 keeps contacted, as marked, and its matching test, and
+# two matched stacks contacted alike; a series pair in an outer ring of its
+# node, which keeps its contact, as marked, with its DRC and LVS (the PMOS
+# pair on both PDKs, the NMOS pair on gf180mcuD); the source's distance to
+# its taps drawing each row again from the cell's record, its findings and
+# their least held, and the contact coverage leaving the recorded regions
+# out, however the cell tiles them, both failing without the record. No
+# extraction: uncontacted_names_test, below, extracts each case, its node
+# labelled on its diffusion. Medium: the six cases' draws, DRCs, LVSs and
+# sign-off runs, each case's sign-off run again of it drawn contacted, each
+# drawn marked and on a descriptor without the figure, the matched pair's
+# and the rings' draws, and the matching runs took 16.2 s on gf180mcuD and
+# 11.3 s on sky130A (2026-12-07), as untaken_check_test's, which is medium
+# for its runs beside the layout tests; the two PDKs' tests share a size.
 [
     py_test(
         name = "uncontacted_check_test_" + pdk,

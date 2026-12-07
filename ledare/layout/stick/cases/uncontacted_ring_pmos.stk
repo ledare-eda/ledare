@@ -1,0 +1,43 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    The PMOS series pair inside a guard ring of vdd, an n-well's, and an outer ring of x, the
+    substrate's, whose tap row is a third thing on x, so that x keeps its contact, which a wire
+    joins to the outer ring, on both PDKs, as sky130A allows no ring of an n-well around the
+    substrate's (uncontacted_check_test.py).
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(otop, ringtop, m1, bottom, obot),
+                bulk_pin := column("vdd", to = "top", pin = True),
+                a_pin := column("a", to = "top", pin = True),
+                x_col := column("x"),
+                b_pin := column("b", to = "top", pin = True),
+                right_end(otop, ringtop, m1, bottom, obot),
+                y_pin := column("y", to = "top", pin = True),
+            ],
+            rows = [
+                otop := rail("x", x_col),
+                ringtop := rail("vdd", bulk_pin),
+                m1 := row(
+                    "MPA MPB",
+                    above = [
+                        t_g := track(
+                            wire("a", a_pin, gate(m1, "a")),
+                            wire("b", gate(m1, "b"), b_pin),
+                        ),
+                    ],
+                    sd = "down",
+                ),
+                t_x := track(wire("x", contacts(m1, "x"), x_col)),
+                t_drain := track(wire("y", contacts(m1, "y"), y_pin)),
+                bottom := rail("vdd", contacts(m1, "vdd"), ring = ringtop),
+                obot := rail("x", ring = otop),
+            ],
+        ),
+    ],
+)

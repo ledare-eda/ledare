@@ -10,8 +10,8 @@ puts it, from the copy with every net labelled (ledare/toolbox/extraction/
 named.rs), and the names check holds it to the schematic.
 
 - Each of step 2's cases (fixture_goldens.py's `UNCONTACTED`: a series
-  pair, a chain of three, a mirrored pair and a matched pair, at the least
-  length and at twice it), and the series pair of fingers 2 um wide, whose
+  pair, a chain of three and a mirrored pair, at the least length and at
+  twice it), and the series pair of fingers 2 um wide, whose
   node's one resistor the extraction joins under 1 mOhm (#259), has its
   label inside its region and extracts with a clean names check, each
   region's net a node of its schematic name on its two transistors.
@@ -86,7 +86,6 @@ PDK = MAGIC = NETGEN = ""
 # gates of the two transistors that share each.
 _NETS = {
     "series": {"x": ("a", "b")},
-    "matched": {"x": ("a", "b")},
     "chain": {"x": ("a", "b"), "z": ("b", "c")},
     "mirrored": {"xl": ("casc", "inp"), "xr": ("casc", "inn")},
 }

@@ -666,9 +666,10 @@ def _without_contacts(
 
 
 # The regions drawn without a contact (uncontacted.py): a series pair, a
-# chain of three on three gate nets, a mirrored pair of stacks and a matched
-# pair, each at the least length and at twice it; drawn by their check test
-# alone, as `UNTAKEN`. untaken_series.stk is the series pair's diagram with
+# chain of three on three gate nets and a mirrored pair of stacks, each at
+# the least length and at twice it; drawn by their check test alone, as
+# `UNTAKEN`. The matched pair, which the rows keep contacted (rule 8), the
+# check test draws apart. untaken_series.stk is the series pair's diagram with
 # its region marked `.`, which `UNTAKEN`'s tests draw contacted.
 UNCONTACTED = (
     *_without_contacts(
@@ -691,13 +692,6 @@ UNCONTACTED = (
         uncontacted.mirrored,
         (0,),
         ("MCL MIL | MIR MCR", "MCL . MIL | MIR . MCR"),
-    ),
-    *_without_contacts(
-        "matched",
-        "uncontacted_series.stk",
-        uncontacted.matched,
-        (0,),
-        ("MNA MNB", "MNA . MNB"),
     ),
 )
 

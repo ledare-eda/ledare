@@ -10,19 +10,22 @@
 //! one's net ([`regions`]).
 //!
 //! The rule reads the block's module, which the placement's request carries
-//! for every row that the block draws, a subcell's too, and the
-//! descriptor's figures; never the routing, so that a wire added elsewhere
-//! changes nothing that it decides.
+//! for every row that the block draws, a subcell's too, the tap rows placed
+//! with the row and the descriptor's figures; never the routing, so that a
+//! wire added elsewhere changes nothing that it decides. Rules 1 to 7 judge
+//! each row's regions ([`joins`]); rule 8 then keeps every matched group's
+//! transistors contacted alike across the rows placed together
+//! ([`alike`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use circuit_rust_proto::ledare::{Module, device, module};
+use circuit_rust_proto::ledare::{Module, device, intent, module};
 use devices::mos::{self, Group, SHARE};
 use placed_rust_proto::ledare::rows as view;
 use tech::Tech;
 
 use crate::Result;
-use crate::planning::MosRow;
+use crate::planning::{self, MosRow};
 
 /// The series nodes of `module`, by net, each with its two MOSFETs, sorted:
 /// each net that is no port of the module (rule 1), on which the module has
@@ -86,6 +89,63 @@ pub fn series_nodes(module: &Module) -> BTreeMap<String, [String; 2]> {
             }
             _ => None,
         })
+        .collect()
+}
+
+/// What the rows' rule reads of the block's module ([`Circuit::of`]): its
+/// series nodes ([`series_nodes`]), which rules 1 to 7 judge, and its
+/// matched groups, each by its members, which rule 8 keeps contacted alike
+/// ([`alike`]): every group, whatever its level or intents, as the matched
+/// enclosure reads its members (circuit/intents.rs's `matched_members`),
+/// read here of the module's intents, as the rows' crate depends on no
+/// circuit library (BUILD.bazel, `rows_inputs_rust`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Circuit {
+    pub series: BTreeMap<String, [String; 2]>,
+    pub matched: Vec<BTreeSet<String>>,
+}
+
+impl Circuit {
+    /// What the rule reads of `module`.
+    pub fn of(module: &Module) -> Circuit {
+        Circuit {
+            series: series_nodes(module),
+            matched: match &module.body {
+                Some(module::Body::Netlist(netlist)) => (netlist.intents.iter())
+                    .filter_map(|i| match &i.kind {
+                        Some(intent::Kind::Match(group)) => {
+                            Some(group.members.iter().cloned().collect())
+                        }
+                        _ => None,
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            },
+        }
+    }
+}
+
+/// Of `nodes`, the block's module's series nodes ([`series_nodes`]), those
+/// that no tap row of `rows`, the rows placed together, takes: a tap row of
+/// a net, a ring's among them, is a third thing to join on it, as a gate, a
+/// bulk or an instance's pin is (rule 2), which the module doesn't hold
+/// where the net is no device's bulk, as an outer ring's net that is no
+/// port. The rows know their taps as they place them, so a tap row on the
+/// net in another placement, a parent's of a subcell's row, is a join
+/// across the subcell's cut, refused there ([`refusal`]).
+pub fn untapped(
+    nodes: &BTreeMap<String, [String; 2]>,
+    rows: &[planning::Row],
+) -> BTreeMap<String, [String; 2]> {
+    let tapped: BTreeSet<&str> = (rows.iter())
+        .filter_map(|row| match row {
+            planning::Row::Tap(tap) => Some(tap.net.as_str()),
+            planning::Row::Mos(_) => None,
+        })
+        .collect();
+    (nodes.iter())
+        .filter(|(net, _)| !tapped.contains(net.as_str()))
+        .map(|(net, pair)| (net.clone(), pair.clone()))
         .collect()
 }
 
@@ -163,6 +223,95 @@ pub fn joins(
     }
     let images = of(&plan.images)?;
     Ok(kept.into_iter().filter(|j| images.contains(j)).collect())
+}
+
+/// `plan`'s groups, then a mirrored row's images, each of which a join of
+/// the plan names by the same index.
+fn halves(plan: &MosRow) -> impl Iterator<Item = &[Group]> {
+    let images = if plan.symmetric {
+        &plan.images[..]
+    } else {
+        &[]
+    };
+    [&plan.groups[..], images].into_iter()
+}
+
+/// Rule 8: each of `rows`' joins (`MosRow.uncontacted`, as [`joins`] judged
+/// them, rules 1 to 7) kept contacted where it touches a transistor of a
+/// group of `matched` ([`Circuit::matched`]) that they would draw contacted
+/// unalike: some members' sources with a contact and others' without, or
+/// some members' drains. `rows` are the transistor rows placed together, a
+/// block's or a subcell's. A member that none of them draws, drawn by
+/// another placement or no transistor, counts as unalike to a member that
+/// they draw without a contact, so that two placements, which each judge
+/// their own rows, never leave a group unalike between them. A join of a
+/// mirrored row is its region and its image's, which rule 6 took together,
+/// so the rule keeps both or neither. Keeping a region can leave another
+/// group unalike, as it touches members of two, so the rule repeats until
+/// nothing changes; it only keeps contacts, so it ends. Nothing is refused.
+/// A `.` on one member's region keeps its partners' so too
+/// (proposals/uncontacted_stacks.md, "Which regions").
+pub fn alike(rows: &mut [&mut MosRow], matched: &[BTreeSet<String>]) -> Result<()> {
+    if matched.is_empty() {
+        return Ok(());
+    }
+    loop {
+        // The members of the groups that the joins leave unalike.
+        let mut unalike: BTreeSet<String> = BTreeSet::new();
+        {
+            // Each transistor that the rows draw, by name, with whether its
+            // source and its drain are drawn without a contact.
+            let mut sides: BTreeMap<&str, [bool; 2]> = BTreeMap::new();
+            for row in rows.iter() {
+                for group in halves(row).flatten() {
+                    sides.entry(&group.device).or_default();
+                }
+                for &join in &row.uncontacted {
+                    for groups in halves(row) {
+                        let (Some(a), Some(b)) = (groups.get(join), groups.get(join + 1)) else {
+                            continue;
+                        };
+                        let net = a.last()?;
+                        for group in [a, b] {
+                            let side = sides.entry(&group.device).or_default();
+                            side[0] |= group.s == net;
+                            side[1] |= group.d == net;
+                        }
+                    }
+                }
+            }
+            for group in matched {
+                let drawn: Vec<[bool; 2]> = (group.iter())
+                    .filter_map(|member| sides.get(member.as_str()).copied())
+                    .collect();
+                if !drawn.iter().any(|side| side[0] || side[1]) {
+                    continue;
+                }
+                if drawn.len() < group.len() || drawn.iter().any(|side| *side != drawn[0]) {
+                    unalike.extend(group.iter().cloned());
+                }
+            }
+        }
+        if unalike.is_empty() {
+            return Ok(());
+        }
+        let mut changed = false;
+        for row in rows.iter_mut() {
+            let touches = |join: usize| {
+                halves(row).any(|groups| {
+                    (groups.iter().skip(join).take(2)).any(|group| unalike.contains(&group.device))
+                })
+            };
+            let kept: Vec<usize> = (row.uncontacted.iter().copied())
+                .filter(|&join| !touches(join))
+                .collect();
+            changed |= kept.len() != row.uncontacted.len();
+            row.uncontacted = kept;
+        }
+        if !changed {
+            return Ok(());
+        }
+    }
 }
 
 /// A region that a row draws without a contact, as the placed rows carry

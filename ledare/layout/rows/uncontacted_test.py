@@ -10,8 +10,8 @@ contacted region, with no contact, strap or terminal on it; each case that
 keeps its contact, a port, a third terminal (a gate, a bulk, a resistor's
 end, an instance's pin), a device of two fingers and one of a multiplier of
 two, `/`, `~` at two widths, `.`, a mirrored row's axis, a region whose
-image doesn't qualify (rule 6) and one wider than sky130A's widest without a
-contact (rule 7); and those drawn without one, `~` at one width, a row's end
+image doesn't qualify and an image whose region doesn't (rule 6) and one
+wider than sky130A's widest without a contact (rule 7); and those drawn without one, `~` at one width, a row's end
 dummies beside the region, a chain of three, and two stacks side by side
 written per finger. A `.` draws the row's shapes and contacts as a
 descriptor without the figure draws them, every region contacted, as the
@@ -303,12 +303,19 @@ class UncontactedRuleTest(unittest.TestCase):
                 (xl,) = _regions(placed, "xl")
                 (xr,) = _regions(placed, "xr")
                 self.assertEqual((xl.x0, xl.x1), (-xr.x1, -xr.x0))
-                # A gate on xl alone: both keep their contacts (rule 6).
-                gated = _devices(tech, *specs, ("MG", "vss", "xl", "vss", 1000, 1, 1))
-                placed = _placed(tech, "MCL MIL | MIR MCR", gated)
-                self.assertEqual(_uncontacted(placed), [])
-                self.assertTrue(_contacted(placed, "xl"))
-                self.assertTrue(_contacted(placed, "xr"))
+                # A gate on one side's node alone, xl or xr: only the other
+                # side's region qualifies, so both keep their contacts (rule
+                # 6). With the gate on xr, the left half's region qualifies,
+                # so only the images' check keeps it.
+                for gated in ("xl", "xr"):
+                    with self.subTest(gate=gated):
+                        gate = ("MG", "vss", gated, "vss", 1000, 1, 1)
+                        placed = _placed(
+                            tech, "MCL MIL | MIR MCR", _devices(tech, *specs, gate)
+                        )
+                        self.assertEqual(_uncontacted(placed), [])
+                        self.assertTrue(_contacted(placed, "xl"))
+                        self.assertTrue(_contacted(placed, "xr"))
 
     def test_a_region_wider_than_sky130a_publishes_keeps_its_contact(self) -> None:
         # sky130A's licon.12, 5.7 um; gf180mcuD publishes none. At Magic's

@@ -255,10 +255,12 @@ pub struct Given<'a> {
     /// rail or strap takes, whose pads the row draws at their least area
     /// (`PlaceRequest.untaken`, `mos::RowOptions::untaken`).
     pub untaken: &'a BTreeMap<String, Vec<String>>,
-    /// The block's module's series nodes, by net, each with its two
-    /// MOSFETs, of which the rows' rule draws a shared region without a
-    /// contact where a row's groups meet so ([`uncontacted::joins`]).
-    pub series: &'a BTreeMap<String, [String; 2]>,
+    /// What the rows' rule reads of the block's module: its series nodes,
+    /// by net, each with its two MOSFETs, of which it draws a shared region
+    /// without a contact where a row's groups meet so
+    /// ([`uncontacted::joins`]), and its matched groups, which it keeps
+    /// contacted alike ([`uncontacted::alike`]).
+    pub uncontacted: &'a uncontacted::Circuit,
     /// Whether the layout is a procedural layout, whose words the refusal
     /// of an untaken contact uses (`PlaceRequest.script`).
     pub script: bool,
@@ -3057,13 +3059,19 @@ fn place_frame(
             grounds: given.grounds,
         };
         planned = planning::plan(&owned_cells, &plan_given).map_err(planning_failure)?;
-        // Each transistor row's regions without a contact, by the rows'
-        // rule, of the block's series nodes, once its groups are planned.
+        // Each transistor row's regions without a contact, once its groups
+        // are planned: by rules 1 to 7, of the block's series nodes that no
+        // tap row takes, then kept where a matched group would stand
+        // contacted unalike (rule 8).
+        let series = uncontacted::untapped(&given.uncontacted.series, &planned);
+        let mut judged: Vec<&mut MosRow> = Vec::new();
         for plan in planned.iter_mut() {
             if let planning::Row::Mos(plan) = plan {
-                plan.uncontacted = uncontacted::joins(tech, plan, given.series)?;
+                plan.uncontacted = uncontacted::joins(tech, plan, &series)?;
+                judged.push(plan);
             }
         }
+        uncontacted::alike(&mut judged, &given.uncontacted.matched)?;
         holes(tech, &planned)?;
         let widths: Vec<building::Widths> = planned
             .iter()

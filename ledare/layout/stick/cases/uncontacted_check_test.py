@@ -4,8 +4,8 @@
 """The regions drawn without a contact on a PDK (fixture_goldens.py's
 `UNCONTACTED`, uncontacted.py; steps 2 and 4 of
 proposals/uncontacted_stacks.md): a series pair, a chain of three on three
-gate nets, a mirrored pair of stacks and a matched pair, at the least length
-and at twice it, of the narrowest fingers that hold a contact, each region
+gate nets and a mirrored pair of stacks, at the least length and at twice
+it, of the narrowest fingers that hold a contact, each region
 drawn without a contact by the rows' rule, as nothing but its two
 transistors joins its net, and drawn contacted where the case's diagram
 writes `.` on it (`WithoutContacts.contacted`). Each region is drawn without
@@ -27,11 +27,15 @@ the cell's, and on gf180mcuD the region is a finding past the estimate.
 Each case marked `.` draws the same GDS, byte for byte, and the same shapes as
 the case unmarked on a descriptor without the length of a region without a
 contact, which draws every region contacted, as the rows drew before their
-rule; its cell records the marks. The matching test fails the matched pair,
-whose members are contacted unalike, MNA's source and MNB's drain with a
-contact and MNA's drain and MNB's source on x without, by its same contact
-positions, as it stood, and passes two stacks side by side matched member by
-member, contacted alike, each drain or each source without a contact.
+rule; its cell records the marks. The series pair matched, which x would
+leave contacted unalike, MNA's source and MNB's drain with a contact and
+MNA's drain and MNB's source on x without, keeps x's contact (rule 8): it
+draws as marked, byte for byte, and passes the matching test's same contact
+positions, as two stacks side by side matched member by member do, contacted
+alike, each drain or each source without a contact. The series pair inside
+a guard ring of vss and an outer ring of x, which a wire joins to x's
+contacts, keeps x's contact, as the outer ring's tap row is a third thing on
+x (rule 2): it draws as marked, byte for byte, and passes DRC and LVS.
 
 No extraction here: each case's node, which has no metal, is labelled on its
 diffusion, and uncontacted_names_test.py extracts each with a clean names
@@ -75,7 +79,6 @@ PDK = MAGIC = NETGEN = ""
 # Each case's regions without a contact, by its family: its nets.
 _NETS = {
     "series": ("x",),
-    "matched": ("x",),
     "chain": ("x", "z"),
     "mirrored": ("xl", "xr"),
 }
@@ -117,6 +120,22 @@ def _passes_drc_and_lvs(
         runfile(MAGIC), runfile(NETGEN), pdk, drawing, spice, directory / "lvs"
     )
     test.assertTrue(lvs.netlists_match and lvs.properties_match, lvs)
+
+
+def _draws_as_marked(
+    test: unittest.TestCase,
+    case: fixture_goldens.WithoutContacts,
+    drawn: diagram_drawer.DrawnLayout,
+) -> None:
+    """`drawn`, of `case` on the test's PDK, writes the GDS of `case` drawn
+    with its row's string marked, byte for byte."""
+    root = Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp())
+    written = []
+    for name, cell in (("unmarked", drawn.cell), ("marked", case.contacted(PDK).cell)):
+        path = root / f"{case.case.name}_{name}.gds"
+        gds.write(cell, Tech(case.case.pdk(PDK)), path)
+        written.append(path.read_bytes())
+    test.assertEqual(written[0], written[1])
 
 
 def _filled(pdk: pdk_lib.Pdk) -> check_estimates.Filled[signoff_pb2.HazardAnswers]:
@@ -238,7 +257,6 @@ def _source_taps(report: report_pb2.SignoffReport) -> list[tuple[str, float, flo
 # holds, their sources and drains off their bodies, by its family.
 _HELD = {
     "series": ["MNB"],
-    "matched": ["MNB"],
     "chain": ["MNB", "MNC"],
     "mirrored": ["MCL", "MCR", "MIL", "MIR"],
 }
@@ -252,13 +270,11 @@ _SOURCE_TAPS = {
     "gf180mcuD": {
         "series": (0.93, 0.39),
         "chain": (0.93, 0.39),
-        "matched": (1.035, 0.39),
         "mirrored": (1.695, 0.39),
     },
     "sky130A": {
         "series": (0.61, 0.27),
         "chain": (0.61, 0.27),
-        "matched": (0.61, 0.27),
         "mirrored": (1.235, 0.27),
     },
 }
@@ -372,19 +388,72 @@ class UncontactedCheckTest(unittest.TestCase):
                     all(a[1] >= b[1] for a, b in zip(contacted, found, strict=True))
                 )
 
-    def test_a_matched_group_contacted_unalike_fails_its_contact_positions(
-        self,
-    ) -> None:
-        # The series pair matched: MNA's drain and MNB's source on x,
-        # without a contact, MNA's source and MNB's drain with one. The
-        # matching test reads a side with no cut as no contacts and compares
-        # each role's among the members, so the group fails.
-        (matched,) = [
-            c for c in fixture_goldens.UNCONTACTED if c.case.name == "matched"
-        ]
-        rule = _contact_positions(matched.case, matched.drawn(PDK))
-        self.assertFalse(rule.passed, rule)
-        self.assertIn("number of contacts", rule.detail)
+    def test_a_matched_pair_in_series_keeps_its_node_s_contact(self) -> None:
+        # The series pair matched: x without a contact would leave MNA's
+        # drain and MNB's source without one and their other ends with one,
+        # which the matching test fails, as it reads a side with no cut as
+        # no contacts and compares each role's among the members. The rows
+        # keep x's contact (rule 8), the only layout that can pass, as each
+        # member's outer end keeps its own: the pair draws as with `.` on x,
+        # byte for byte, records no region, and passes.
+        matched = fixture_goldens.WithoutContacts(
+            fixture_goldens.Fixture(
+                "matched",
+                "uncontacted_series.stk",
+                uncontacted.matched,
+                CaseParameters(),
+                tuned=untaken.tuned,
+            ),
+            (),
+            "MNA MNB",
+            "MNA . MNB",
+        )
+        drawn = matched.drawn(PDK)
+        self.assertEqual(
+            [tuple(r.uncontacted) for r in drawn.cell.transistor_rows], [()]
+        )
+        (region,) = _regions(drawn, "x")
+        self.assertTrue(_contacted(drawn, region))
+        _draws_as_marked(self, matched, drawn)
+        rule = _contact_positions(matched.case, drawn)
+        self.assertTrue(rule.passed, rule)
+
+    def test_a_ring_on_the_node_keeps_its_contact(self) -> None:
+        # A series pair inside a guard ring of its bulk and an outer ring of
+        # x, which a wire joins to x's contacts: the outer ring's tap row is
+        # a third thing on x, which the module doesn't hold, as x is no
+        # device's bulk (rule 2). x keeps its contact, so the wire joins it,
+        # and the pair draws as with `.` on x, byte for byte, and passes DRC
+        # and LVS. The PMOS pair on both PDKs, its outer ring the
+        # substrate's; the NMOS pair, the review's, on gf180mcuD alone, as
+        # its outer ring is an n-well's around the substrate's, which
+        # sky130A allows only over a deep n-well.
+        rings = [("ring_pmos", "uncontacted_ring_pmos.stk", uncontacted.pmos_series)]
+        if PDK == "gf180mcuD":
+            rings.append(("ring", "uncontacted_ring.stk", uncontacted.series))
+        for name, diagram, schematic in rings:
+            with self.subTest(case=name):
+                pattern = "MPA MPB" if "pmos" in name else "MNA MNB"
+                ring = fixture_goldens.WithoutContacts(
+                    fixture_goldens.Fixture(
+                        name,
+                        diagram,
+                        schematic,
+                        CaseParameters(),
+                        tuned=uncontacted.longer,
+                    ),
+                    (),
+                    pattern,
+                    pattern.replace(" ", " . "),
+                )
+                drawn = ring.drawn(PDK)
+                self.assertEqual(
+                    [tuple(r.uncontacted) for r in drawn.cell.transistor_rows], [()]
+                )
+                (region,) = _regions(drawn, "x")
+                self.assertTrue(_contacted(drawn, region))
+                _draws_as_marked(self, ring, drawn)
+                _passes_drc_and_lvs(self, ring.case, drawn)
 
     def test_a_matched_group_contacted_alike_without_contacts_passes(self) -> None:
         # Two stacks side by side, MNA0 and MNA1 matched, each drain on its

@@ -10,7 +10,10 @@ class's least length or `p.length`:
 
 - `series`: MNA from vss to x, gated by a, and MNB from x to y, gated by b
   (uncontacted_series.stk, and uncontacted_cut.stk, the pair in a subcell);
-- `matched`: the same pair in a matched group, whose heads don't move;
+- `matched`: the same pair in a matched group, which the rows keep
+  contacted, as x would leave its members contacted unalike (rule 8);
+- `series` again, inside a guard ring of vss and an outer ring of x, whose
+  tap row keeps x contacted (uncontacted_ring.stk);
 - `chain`: MNA, MNB and MNC in series through x and z, on three gate nets
   (uncontacted_chain.stk);
 - `mirrored`: two stacks mirrored about a shared tail, each a switch from
@@ -79,7 +82,8 @@ def series(p: CaseParameters, pdk: Pdk) -> str:
 @schematic_script(parameters=CaseParameters)
 def matched(p: CaseParameters, pdk: Pdk) -> str:
     """`series`, its two transistors a matched group, whose cuts the rows
-    enclose as a matched device's and whose heads don't move."""
+    enclose as a matched device's, and which they keep contacted alike,
+    x with its contact (rule 8)."""
     return f"""
     ports([inout("y"), inout("a"), inout("b"), ground("vss")])
     nmos("MNA", "core", d = "x", g = "a", s = "vss", b = "vss", w = {p.width}, l = {length(p, pdk)})
