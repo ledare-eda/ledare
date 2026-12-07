@@ -24,13 +24,14 @@ input_level_per_supply { value: 0.3 unit: "1" }
 # (README.md, "Spec").
 common_mode_per_supply { value: 0.5 unit: "1" }
 
-# No use states how far the outputs' common mode may stand from vcm: a fully
-# differential DAC samples both outputs alike, and the output's range is
-# held by the gain at its ends, where the outputs stand. What the block took
-# when the limit was set, with a quarter more: 33.9 mV, the 95 % bound of 50
-# samples' spread at 3 sigma, beside 26.0 mV without mismatch at ss, 125 C
-# and 0.9 of the supply (README.md, "Spec").
-max_common_mode_error { value: 42.4e-3 unit: "V" }
+# The spread of the outputs' common mode from mismatch that the DAC's range
+# leaves room for: the DAC that samples the outputs takes each within the
+# stage's range, and the spec holds each output, without mismatch, this far
+# inside it at the full scale's ends. What the block took when the limit
+# was set, with a quarter more: 37.0 mV, the 95 % bound of 50 samples' spread
+# with the outputs' difference at the full scale's low end, at sf (slow NMOS),
+# 125 C and 0.9 of the supply (README.md, "Spec").
+max_common_mode_3sigma { value: 46.2e-3 unit: "V" }
 
 # What the amplifier may draw from the supply: the current that its design
 # is for, 720 uA at 20 uA of bias (README.md, "Sizing"), with 10 % more, as

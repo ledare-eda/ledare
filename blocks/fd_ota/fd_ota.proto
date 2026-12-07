@@ -20,10 +20,8 @@ message FdOtaParameters {
   // The PMOS unit of the bias's sources: the diode M8, which the bias
   // current flows out of into a sink at `ibias`, one unit; M9, which
   // copies it into M10, one unit; the first stage's fixed tail M5,
-  // `tail_ratio` units; the second stage's sources M7a and M7b,
-  // `source_ratio` units each; the CMFB amplifier's diode loads M13 and
-  // M14, one unit each; and the tail's part that the CMFB amplifier
-  // sets, M16, `control_ratio` units of M13.
+  // `tail_ratio` units; and the second stage's sources M7a and M7b,
+  // `source_ratio` units each.
   ledare.MosfetSize bias = 3 [features.field_presence = LEGACY_REQUIRED];
   // The first stage's fixed tail M5, in units of M8.
   int32 tail_ratio = 4 [(ledare.at_least) = 1];
@@ -45,6 +43,12 @@ message FdOtaParameters {
   // The CMFB amplifier's NMOS pair, M11, on the outputs' sensed common
   // mode, and M12, on `vcm`.
   ledare.MosfetSize cmfb_input = 10 [features.field_presence = LEGACY_REQUIRED];
+  // The PMOS unit of the CMFB amplifier's diode loads, M13 and M14, one
+  // unit each, and of the tail's part that it sets, M16, `control_ratio`
+  // units: apart from `bias`, so that M13's node, whose capacitance is
+  // M13's and M16's gates, keeps its pole above the CMFB loop's crossover
+  // where `bias` is large.
+  ledare.MosfetSize cmfb_load = 21 [features.field_presence = LEGACY_REQUIRED];
   // The Miller capacitors CCa and CCb, MIM capacitors, each
   // `cc_multiplier` units of `cc_width` by `cc_length` on one bottom
   // plate: a PDK's MIM unit has a most width and length.
@@ -169,10 +173,13 @@ message FdOtaRequirements {
     features.field_presence = LEGACY_REQUIRED,
     (ledare.dimension) = "1"
   ];
-  // The most that the outputs' common mode stands from `vcm`: at DC without
-  // mismatch, at every condition, and at 3 sigma from mismatch, over Monte
-  // Carlo samples at the nominal condition.
-  ledare.Quantity max_common_mode_error = 15 [
+  // The most spread of the outputs' common mode from mismatch, at 3 sigma
+  // over Monte Carlo samples at each end of the full scale. The DAC that
+  // samples the outputs takes each within the stage's range, `lowest_` and
+  // `highest_output_per_supply`; the spec holds each output, without
+  // mismatch, this far inside it at the full scale's ends, so that with the
+  // spread the outputs stay within it.
+  ledare.Quantity max_common_mode_3sigma = 15 [
     features.field_presence = LEGACY_REQUIRED,
     (ledare.dimension) = "V"
   ];

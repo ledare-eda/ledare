@@ -20,20 +20,24 @@
 # (README.md, "Design").
 input_level_per_supply { value: 0.05 unit: "1" }
 
-# Where the outputs idle, vcm: 0.65 of the supply, above the middle of the
-# stage's range, so that the CMFB amplifier's NMOS pair, whose V_GS reaches
-# 0.75 V with slow NMOS at -40 C, has its tail room at 0.9 of the supply; each
-# output swings a quarter of the full scale, 0.15 of the supply, either
-# side of it, from 0.5 to 0.8, within the range (README.md, "Design").
-common_mode_per_supply { value: 0.65 unit: "1" }
+# Where the outputs idle, vcm: 0.6 of the supply, so that each output, a
+# quarter of the full scale, 0.15 of the supply, either side of it, stands
+# from 0.45 to 0.75 of the supply at the full scale's ends, 0.05 inside the
+# stage's range at the top for the common mode's error and spread, and the
+# CMFB amplifier's NMOS pair, whose V_GS reaches 0.75 V with slow NMOS at
+# -40 C, still has its tail room at 0.9 of the supply, which half the
+# supply wouldn't leave it (README.md, "Design").
+common_mode_per_supply { value: 0.6 unit: "1" }
 
-# No use states how far the outputs' common mode may stand from vcm: a fully
-# differential DAC samples both outputs alike, and the output's range is
-# held by the gain at its ends, where the outputs stand. What the block took
-# when the limit was set, with a quarter more: 44.1 mV without mismatch at
-# fs (slow PMOS), -40 C and 0.9 of the supply, beside 22.6 mV, the 95 %
-# bound of 50 samples' spread at 3 sigma (README.md, "Spec").
-max_common_mode_error { value: 55.1e-3 unit: "V" }
+# The spread of the outputs' common mode from mismatch that the DAC's range
+# leaves room for: the DAC that samples the outputs takes each within the
+# stage's range, and the spec holds each output, without mismatch, this far
+# inside it at the full scale's ends. Provisional: 40 mV, not measured, as two
+# of the spread's Monte Carlo sessions stop on a line of ngspice's that the
+# kernel takes for an error, though their operating points are right
+# (README.md, "Sizing"). To be set from the spread that the block takes, with a
+# quarter more, once they run.
+max_common_mode_3sigma { value: 40e-3 unit: "V" }
 
 # What the amplifier may draw from the supply: the current that its design
 # is for, 560 uA at 20 uA of bias (README.md, "Sizing"), with 10 % more, as

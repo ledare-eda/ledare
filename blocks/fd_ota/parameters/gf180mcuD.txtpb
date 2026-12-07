@@ -53,6 +53,12 @@ cmfb_input {
   l { um: 1 }
   fingers: 2
 }
+# The CMFB amplifier's diodes and M16, at the bias unit's size and density.
+cmfb_load {
+  w { um: 16 }
+  l { um: 0.5 }
+  fingers: 2
+}
 # 0.62 pF a side, 6.4 x 47 um: the Miller OTA's 7.2 um leaves the unity-gain
 # frequency 5.6 % above its least, 6.4 um 14.7 %, with 66 degrees of phase
 # margin (README.md, "Sizing").
