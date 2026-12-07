@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Tests of `cell_box::bbox`: shapes, pins, external-GDS cells, DAG memoization
-//! with rotations and mirroring, empty cell refusals, and 64-bit overflow.
+//! with rotations, empty cell refusals, and 64-bit overflow.
 
 use buffa::{Message, MessageField};
 use cell_rust_proto::ledare::{

@@ -213,7 +213,7 @@ what the layout's action and a parent's schematic read.
 | Symmetry, the canonical hash, validation | ledare/circuit/symmetry.rs, canonical.rs, validate.rs |
 | What a block takes of the estimates, the stress's cells and coefficients | ledare/pdk/estimates.rs |
 | The PDK's manifest and descriptor | ledare/pdk/manifest.rs |
-| The wiring's capacitance by pair of nets | ledare/signoff/symmetry/parasitics.rs, which reads sign-off's cards: the records crate sums it itself until step 4 |
+| The wiring's capacitance by pair of nets | ledare/circuit/capacitances.rs (`//ledare/circuit:capacitances_rust`, folded in step 4a and shared with `ledare/signoff/symmetry/parasitics.rs`) |
 | The fingers of a cell tree as fingers.py gives them, and its dummies | ledare/signoff/cells/tree_fingers.rs |
 | A cells message read as a tree | ledare/layout/model/cell_tree.rs |
 | Python's numbers' words and integer division | ledare/python_format.rs |
@@ -222,10 +222,10 @@ what the layout's action and a parent's schematic read.
 
 The review of #288 confirmed that each exists and does this. Step 1's crates
 (#294, #295) read the cards, the fingers, the net names, symmetry, validation,
-the estimates, the cell tree, Python's numbers' words and the basis's words; the
-canonical hash, the manifest, and the parameters and requirements are for step
-1's program to read; and the wiring's capacitance by pair the records crate
-computes again until step 4. What the two crates couldn't reach they copied
+the estimates, the cell tree, Python's numbers' words and the basis's words;
+step 1's program reads the canonical hash, the manifest, and the parameters and
+requirements; and step 4a folded the wiring's capacitance by pair into
+`//ledare/circuit:capacitances_rust` alongside the other non-extraction copies
 ([Steps](#steps), 4).
 
 ### What it writes anew
