@@ -1016,7 +1016,9 @@ fn strap_points(p: &mut Points, strap: &Strap) {
     }
     // A strap's join on contacts or gate straps makes a via at each, in its
     // row, whatever the strap's line: a `no_end_pads` that names it releases
-    // them at the set's point, whose image's join it compares.
+    // them at the set's point, whose image's join it compares; and a gate
+    // join's `head_cuts` states its heads there, on every strap, one that
+    // stands along no line, upright or a diode's, among them.
     for join in &joins {
         let (of, net, gate, parts, range) = match join {
             StrapJoin::Contacts(c) => (c.of, &c.net, false, &c.parts, c.range),
@@ -1025,6 +1027,9 @@ fn strap_points(p: &mut Points, strap: &Strap) {
         };
         for of in p.row_sets(of) {
             p.release(&set_key(of, net, gate), words(parts), range);
+            if let StrapJoin::Gate(g) = join {
+                p.heads(&set_key(of, net, gate), words(parts), g.head_cuts, range);
+            }
         }
     }
     if Index::vertical(strap) {
@@ -1132,11 +1137,7 @@ fn strap_points(p: &mut Points, strap: &Strap) {
                 }
                 keys.push((i, set_key(c.of, &c.net, false)));
             }
-            StrapJoin::Gate(g) => {
-                let key = set_key(g.of, &g.net, true);
-                p.heads(&key, Vec::new(), g.head_cuts, g.range);
-                keys.push((i, key));
-            }
+            StrapJoin::Gate(g) => keys.push((i, set_key(g.of, &g.net, true))),
         }
     }
     // Its pin's ends, as a wire's: of `pin = True` its first join and its

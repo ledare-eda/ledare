@@ -25,8 +25,10 @@ use starlark::starlark_module;
 use starlark::values::Value;
 use starlark::values::dict::DictRef;
 use starlark::values::list::ListRef;
+use statements::Stated;
 
 use crate::host::Layout;
+use crate::recorder::Recorder;
 use crate::routing::{new_name, required, terminal_of, thing_among, two};
 use crate::things::{Axis, Kind, Thing, Transform, origin};
 use crate::words::layout_call;
@@ -278,6 +280,62 @@ fn unpaired_of(
     Ok(found)
 }
 
+/// Of `pairs`, and the centre `about`, two terminals at heads of the placed
+/// rows, by their gate terminals' pins, of which the layout's statements of
+/// single cuts keep one at one cut and not the other: the head that a
+/// statement names (`at`), or a head on a net that one states whole. Mirror
+/// images keep their cuts alike, as the rows draw a mirrored row's halves
+/// alike and the lowering takes paired vias alike, so the correspondence's
+/// words of the first such pair; None where every pair agrees.
+fn heads_unalike(
+    recorder: &Recorder,
+    pairs: &[(Arc<Thing>, Arc<Thing>)],
+    about: Option<&(Arc<Thing>, Arc<Thing>)>,
+) -> Option<String> {
+    let placed = recorder.placed.as_ref()?;
+    let heads = placed.heads();
+    let mut named: Vec<&str> = Vec::new();
+    let mut whole: Vec<&str> = Vec::new();
+    for statement in &recorder.statements {
+        if let Stated::SingleCuts(cuts) = statement {
+            if cuts.at.is_empty() {
+                whole.extend(cuts.nets.iter().map(String::as_str));
+            } else {
+                named.extend(cuts.at.iter().map(String::as_str));
+            }
+        }
+    }
+    // The head that `thing` stands at, with whether it keeps one cut.
+    let head = |thing: &Thing| -> Option<(String, bool)> {
+        let Kind::Terminal(terminal) = &thing.kind else {
+            return None;
+        };
+        let net = heads.get(terminal.source.as_str())?;
+        let single = named.contains(&terminal.source.as_str()) || whole.contains(net);
+        Some((terminal.source.clone(), single))
+    };
+    for (a, b) in pairs.iter().chain(about) {
+        let (Some((first, one)), Some((second, other))) = (head(a), head(b)) else {
+            continue;
+        };
+        if one == other {
+            continue;
+        }
+        let (kept, two) = if one {
+            (first, second)
+        } else {
+            (second, first)
+        };
+        return Some(format!(
+            "it pairs `{}` and `{}`, at the heads `{kept}` and `{two}`, of which the layout's \
+             single cuts keep `{kept}` at one cut and not `{two}`: name both heads in the \
+             parameters' `single_cuts` `at`, or neither, as mirror images keep their cuts alike",
+            a.name, b.name
+        ));
+    }
+    None
+}
+
 /// The correspondence's word.
 #[starlark_module]
 pub(crate) fn correspondence_words(builder: &mut GlobalsBuilder) {
@@ -361,6 +419,9 @@ pub(crate) fn correspondence_words(builder: &mut GlobalsBuilder) {
         };
         if let Some((one, other)) = &about {
             check_images(&call, transform, &free, (one, other), &pairs)?;
+        }
+        if let Some(words) = heads_unalike(recorder, &pairs, about.as_ref()) {
+            return Err(call.fail(words));
         }
         let routing = &mut recorder.routing;
         routing.names.insert(name.clone(), call.place.clone());

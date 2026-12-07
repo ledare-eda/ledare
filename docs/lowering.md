@@ -1031,9 +1031,13 @@ gates' span where that holds more, as on a net stated whole; the lowering never
 sees a head, as the drawing step leaves the heads out of the `at` that it gives
 the lowering; and the cell records each cut of the head under the pin's name,
 which the check accepts by the statement, `clkb: contact`. Refused besides: by
-the rows, a head of a mirrored row named without its image across the axis; by
-`finish`, a head of another net than the statement's. A name that is neither a
-via of the routing nor a head of the rows is refused by `finish`, as before.
+the rows, a head of a mirrored row named without its image across the axis; by a
+script's host, a via named as a head's pin, and a correspondence that pairs two
+heads of which the statements keep one at one cut and not the other; by the
+drawing step, a name of `at` that is both a head's pin and a via of the routing;
+and by `finish`, a head of another net than the statement's. A name that is
+neither a via of the routing nor a head of the rows is refused by `finish`, as
+before.
 
 ## The lowering's choices and their statements
 

@@ -140,13 +140,16 @@ class CrossingsCheckTest(unittest.TestCase):
         def contacts(cell: Cell, net: str) -> int:
             return sum(1 for s in cell.shapes if s.layer == "contact" and s.net == net)
 
+        # The load's head's contacts on each PDK, stated and not: sky130A's
+        # span holds one licon, which the statement keeps alone; gf180mcuD's
+        # holds two along it, which it keeps either way.
+        expected = {"sky130A": (1, 2), "gf180mcuD": (2, 2)}[PDK]
         (load,) = (via for via in named if via.startswith("load."))
         recorded = sum(1 for n in heads if n.via == load and n.cut.layer == "contact")
-        self.assertEqual(recorded, contacts(stated, "b"))
-        if recorded == 1:
-            self.assertEqual(contacts(plain, "b"), 2)
-        else:
-            self.assertEqual(contacts(plain, "b"), recorded)
+        self.assertEqual(
+            (recorded, contacts(stated, "b"), contacts(plain, "b")),
+            (expected[0], expected[0], expected[1]),
+        )
 
 
 def _case_test(check_: str, name: str) -> Callable[[CrossingsCheckTest], None]:

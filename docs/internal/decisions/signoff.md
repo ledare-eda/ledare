@@ -9540,8 +9540,10 @@ reads the cell flat:
   diagram's `head_cuts` or a script's parameters state, is read alike: the rows
   record each cut of the head in the cell under the pin's name, marked a head's
   (`NamedCut.head`), and the check accepts its single cuts by the statement, its
-  item a cut's, `clkb: contact` (rows.md, "A head keeps one cut where a
-  statement names it by its pin, ...");
+  item a cut's, `clkb: contact`, and no via's cut recorded under a name that
+  names a head, which a script's host refuses, so that a via never takes a
+  head's waiver by its name (rows.md, "A head keeps one cut where a statement
+  names it by its pin, ...");
 - a single cut that the rows drew alone on its layer of a stack whose count the
   size of what it contacts sets is accepted by that size, without a statement:
   the rows record each such cut, with what holds it, in the cell that they draw

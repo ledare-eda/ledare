@@ -375,6 +375,7 @@ fn prepare(
     // once the rows are placed, a script's parameters stating theirs before
     // its rows.
     let given = if heads { placed.clone() } else { given };
+    named_alike(drawing, &graph, &module.name)?;
     Ok(Prepared {
         graph,
         given,
@@ -893,6 +894,36 @@ fn lowered_stated(drawing: &Drawing) -> Result<Vec<Stated>, Failure> {
             other => Some(other),
         })
         .collect())
+}
+
+/// Refuses a name of the statements of single cuts (`at`) that is both a
+/// head's pin of the placed rows and a via of `graph`, which a script's host
+/// refuses where the via is named: the rows take a name of `at` that is a
+/// head's, and the lowering is never given it (`lowered_stated`), so that a
+/// via of the name would keep two cuts under a statement that names it.
+fn named_alike(
+    drawing: &Drawing,
+    graph: &graph_rust_proto::ledare::routing::Graph,
+    name: &str,
+) -> Result<(), Failure> {
+    use graph_rust_proto::ledare::routing::node::Kind;
+    let heads = single_heads(drawing, &stated(drawing))?;
+    if heads.is_empty() {
+        return Ok(());
+    }
+    let both: Vec<&str> = (graph.nodes.iter())
+        .filter_map(|n| match &n.kind {
+            Some(Kind::Via(via)) if heads.contains(&via.name) => Some(via.name.as_str()),
+            _ => None,
+        })
+        .collect();
+    match both.first() {
+        Some(head) => Err(Failure::Refused(format!(
+            "{name}: `{head}` names both a head of the rows, its gate terminal's pin, and a via \
+             of the routing, which the statements of single cuts name: name the via otherwise"
+        ))),
+        None => Ok(()),
+    }
 }
 
 /// The heads of the placed rows that `stated`'s statements of single cuts

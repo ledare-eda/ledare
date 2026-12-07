@@ -1186,19 +1186,23 @@ impl Cells {
                 ..Default::default()
             };
             for (scope, statements, cuts, _, _) in &drawings {
+                // The rows' heads that the drawing names by their pins: a
+                // name of `at` that one is, is the head's, whatever via the
+                // routing names alike, which a script's host refuses.
+                let heads: HashSet<&str> = cuts
+                    .iter()
+                    .filter(|c| c.head)
+                    .map(|c| c.via.as_str())
+                    .collect();
+                // Each name's net, a head's of its head's records alone.
                 let nets: HashMap<&str, &str> = cuts
                     .iter()
+                    .filter(|c| c.head || !heads.contains(c.via.as_str()))
                     .filter_map(|c| {
                         c.cut
                             .as_option()
                             .map(|cut| (c.via.as_str(), cut.net.as_str()))
                     })
-                    .collect();
-                // The rows' heads that the drawing names by their pins.
-                let heads: HashSet<&str> = cuts
-                    .iter()
-                    .filter(|c| c.head)
-                    .map(|c| c.via.as_str())
                     .collect();
                 for stated in statements.iter() {
                     source.statements.push(redundant_cuts::Recorded {
@@ -1257,6 +1261,14 @@ impl Cells {
                     why.insert(via, stated.why.as_deref().unwrap_or(""));
                 }
             }
+            // A name of `at` that names a head names its records alone: a
+            // via's cut recorded under it isn't covered, as a statement names
+            // a head or a via, never both by one name.
+            let heads: HashSet<&str> = cuts
+                .iter()
+                .filter(|c| c.head)
+                .map(|c| c.via.as_str())
+                .collect();
             for named in cuts {
                 let (layer, at) = placed(&frame, named.cut.as_option())?;
                 let shown = if scope.is_empty() {
@@ -1269,7 +1281,8 @@ impl Cells {
                     .cut
                     .as_option()
                     .map_or(String::new(), |c| c.net.clone());
-                let Some(reason) = why.get(named.via.as_str()) else {
+                let covered = named.head || !heads.contains(named.via.as_str());
+                let Some(reason) = why.get(named.via.as_str()).filter(|_| covered) else {
                     // A via that no statement names, which a finding names
                     // by its own name, with its drawing apart: the placed
                     // block's path and the subcell's.

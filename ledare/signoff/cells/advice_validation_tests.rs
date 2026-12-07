@@ -635,6 +635,52 @@ fn a_named_head_s_single_cut_is_stated() {
     assert_eq!(said, [("clk: contact", 1, "w", vec!["pmos.clk.gate.0"])]);
 }
 
+/// A head's records and a routing via's of one name, which a script's host
+/// refuses where the via is named: a statement that names it covers the
+/// head's single cut alone, and the via's is a finding, named by the via,
+/// so that a via never takes a head's waiver by its name.
+#[test]
+fn a_head_s_name_covers_no_via_s_cut() {
+    let mut own = Drawing::default();
+    own.head(0, "clk", "", "pmos.clk.gate.0");
+    own.via(2000, "clk", "", "via1", Some("pmos.clk.gate.0"));
+    let scenario = Scenario {
+        cells: vec![CellSpec {
+            name: "top".to_string(),
+            drawings: drawings(vec![("", own)]),
+            placements: vec![],
+            authored: Authored::Stick(BTreeMap::from([(
+                String::new(),
+                vec![single(&["clk"], &["pmos.clk.gate.0"])],
+            )])),
+            netlist: netlist(&["clk"]),
+        }],
+        cuts: vec!["contact", "via1"],
+    };
+    let (library, package) = made(&scenario);
+    let read = Cells::read(
+        library.encode_to_vec(),
+        package.encode_to_vec(),
+        &gf180().encode_to_vec(),
+    )
+    .expect("the cells read");
+    let (found, stated) = read
+        .redundant_cuts(&redundant_hazard(&scenario.cuts))
+        .unwrap();
+    let stated: Vec<(&str, i32)> = stated.iter().map(|s| (s.item.as_str(), s.cuts)).collect();
+    assert_eq!(stated, [("clk: contact", 1)]);
+    let found: Vec<(&str, Vec<&str>)> = found
+        .iter()
+        .map(|f| {
+            (
+                f.item.as_str(),
+                f.vias.iter().map(|v| v.name.as_str()).collect(),
+            )
+        })
+        .collect();
+    assert_eq!(found, [("clk: via1", vec!["pmos.clk.gate.0"])]);
+}
+
 /// A stick diagram's statement of clk that names a via, s1, and a row's
 /// head by its pin, `pmos.clk.gate.0`, each of one cut, where a cut that no
 /// via drew states clk whole: the advice drops both, s1's `cuts` and the

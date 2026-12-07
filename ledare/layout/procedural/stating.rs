@@ -116,6 +116,25 @@ pub(crate) fn state(
 /// as `Layout.state` checks it, which the `Expanded` writes as one statement
 /// of each axis, at its vias in the order of their calls.
 pub(crate) fn state_cuts(call: &Call, vias: &[std::sync::Arc<Thing>]) -> starlark::Result<()> {
+    // A via named as a head of the placed rows, by its gate terminal's pin,
+    // which `single_cuts`' `at` would read both ways: refused where it is
+    // named, so that a name in `at` is a head's or a via's alone.
+    {
+        let layout = Layout::of(call.host);
+        let recorder = layout.recorder.borrow();
+        if let Some(placed) = &recorder.placed {
+            let heads = placed.heads();
+            if let Some(via) = (vias.iter())
+                .find(|v| matches!(v.kind, Kind::Via(_)) && heads.contains_key(v.name.as_str()))
+            {
+                return Err(call.fail(format!(
+                    "the via's name `{}` is the pin of a head of the placed rows, which the \
+                     parameters' `single_cuts` name the head by in `at`: name the via otherwise",
+                    via.name
+                )));
+            }
+        }
+    }
     for via in vias {
         let Kind::Via(v) = &via.kind else {
             continue;

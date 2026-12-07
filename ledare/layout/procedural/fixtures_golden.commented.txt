@@ -1556,6 +1556,16 @@ gate_unknown_net.stk.star:16:5: fixture has no net 'typo'
     gate("pair", "typo")
     ^^^^^^^^^^^^^^^^^^^^
 
+== head_correspondence_unalike.stk.star
+head_correspondence_unalike.stk.star:19:5: it pairs `pair.inp.gate.1` and `pair.inn.gate.0`, at the heads `pair.inp.gate.1` and `pair.inn.gate.0`, of which the layout's single cuts keep `pair.inp.gate.1` at one cut and not `pair.inn.gate.0`: name both heads in the parameters' `single_cuts` `at`, or neither, as mirror images keep their cuts alike
+    correspondence("inputs", [(inp, inn)], kind = "mirror_x", about = (inp, inn))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== head_named_by_a_via.stk.star
+head_named_by_a_via.stk.star:19:5: the via's name `tail.bias.gate.0` is the pin of a head of the placed rows, which the parameters' `single_cuts` name the head by in `at`: name the via otherwise
+    via("tail.bias.gate.0", bottom = "m1", top = "m2", at = bias)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == holds.stk.star
 declarations:
   frame ""

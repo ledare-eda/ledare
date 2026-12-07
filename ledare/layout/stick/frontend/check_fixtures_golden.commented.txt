@@ -1077,6 +1077,18 @@ head_cuts_single.stk:26:33: "inn" keeps single cuts by `single_cuts`, its heads 
                     wire("inn", gate(right(pair), "inn", head_cuts = "one"), inn_col),
                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== head_cuts_strap_diode.stk
+passes on: 
+head_cuts_strap_diode.stk:16:56: this join states head_cuts = "one" of the whole set, where its image under mirror_y, `lower`'s gate straps of "outn", states no `head_cuts`: a head and its image say the same, and a set's image is joined alike (in gf180mcuD, sky130A)
+                strap("outn", contacts(upper, "outn"), gate(upper, "outn", head_cuts = "one")),
+                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== head_cuts_strap_vertical.stk
+passes on: 
+head_cuts_strap_vertical.stk:18:21: this join states head_cuts = "one" of the whole set, where its image under mirror_y, `lower`'s gate straps of "outn", states no `head_cuts`: a head and its image say the same, and a set's image is joined alike (in gf180mcuD, sky130A)
+                    gate(upper, "outn", head_cuts = "one"),
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == landing_cuts.stk
 passes on: 
 landing_cuts.stk:21:17: this join states cuts = "one", where its image under mirror_x, "vss" at `ground`'s right end, states no `cuts`: a via and its image say the same (in gf180mcuD, sky130A)

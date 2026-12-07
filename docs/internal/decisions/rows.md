@@ -1073,12 +1073,15 @@ that states it beside one that doesn't refused at both, rather than either
 taken. Refused besides: any value but `"one"` and `head_cuts` on any join but
 `gate` (reading); on a net that `single_cuts` names, whose heads hold one cut
 already, as `cuts` is refused there (`resolve`); a join whose image under a
-symmetry statement doesn't say the same, as a via's `cuts` is compared
-(`resolve`, symmetry.rs); a mirrored row's named head whose image across the
-axis, the head at the mirrored place, keeps two cuts, as the halves are drawn
-alike and a script has no symmetry statement to refuse it (the rows); and a head
-of another net than its statement's, as the lowering refuses such a via
-(`finish`).
+symmetry statement doesn't say the same, as a via's `cuts` is compared, a
+strap's gate join's among them, upright or a diode's (`resolve`, symmetry.rs); a
+mirrored row's named head whose image across the axis, the head at the mirrored
+place, keeps two cuts, as the halves are drawn alike and a script has no
+symmetry statement to refuse it (the rows); a script's correspondence that pairs
+two heads of which the statements keep one at one cut and not the other, the
+head that `at` names or one on a net stated whole (the host's `correspondence`,
+correspondences.rs); and a head of another net than its statement's, as the
+lowering refuses such a via (`finish`).
 
 The name is the head's gate terminal's pin, as `place_rows` names a row's pins,
 `pair.inp.gate.1`: the row, the net, `gate`, and its place among the row's
@@ -1086,23 +1089,30 @@ terminals sorted by side, net and place across; in a script's parameters with a
 subcell's path and `/` before it, as `at` names a subcell's via
 (procedural_layouts.md, "Subcells"). It is the name that a script's `place_rows`
 gives in its pins and its routing's `terminal` takes, that the expansion's graph
-and the errors show, one per head; no via's name is one, as a script's handles
-are plain names and the routing's own end in `.via`; and `at` stays one list of
-what keeps one cut in each drawing. *Rejected:* `cuts` on a gate join covering
-its head too (the StrongARM would lose head cuts that it doesn't need to lose,
-the user's call); statements of nets whole alone, as before (a designer gives up
-every via's second cut of a net to drop one head's); a statement in the diagram,
-`single_cuts(at = [...])` naming heads (a choice about one thing is written on
-that thing, and the diagram would name pins that only the placed rows know); a
-head's name of its own, the row, the net and its place among its net's heads
-(`pair.inp.0`, a second name for what the pins name) or its device's (`M1.g`,
-which a head over several devices' gates hasn't); a field of the parameters'
-`SingleCuts` for heads (a second list of what keeps one cut, which `at` already
-holds, by each drawing's names); the heads' cuts in a record of their own
-(`Geometry.head_cuts`, which every flatten and copy of the cell would carry,
-where `named_cuts` already gives a cut the name that a statement names it by,
-and `head` tells the advice a head from a via); and a mirrored row's named head
-alone left unrefused (its halves would draw unalike).
+and the errors show, one per head; and `at` stays one list of what keeps one cut
+in each drawing. A name of `at` is a head's or a via's, never both: a script's
+via named as a head's pin, which a terminal named otherwise at the pin leaves
+free, is refused where the via is named (stating.rs, `state_cuts`), and the
+drawing step refuses a name of `at` that is both a head's pin and a via of the
+graph, whatever wrote it (draw/lowering.rs, `named_alike`), as a diagram's vias'
+names, `/` and `.via` among them, never are. The records keep the two apart too:
+the cell marks a head's cuts (`NamedCut.head`), and the redundant cuts cover a
+via's cut recorded under a name of `at` that names a head with nothing, so that
+a via never takes a head's waiver by its name. *Rejected:* `cuts` on a gate join
+covering its head too (the StrongARM would lose head cuts that it doesn't need
+to lose, the user's call); statements of nets whole alone, as before (a designer
+gives up every via's second cut of a net to drop one head's); a statement in the
+diagram, `single_cuts(at = [...])` naming heads (a choice about one thing is
+written on that thing, and the diagram would name pins that only the placed rows
+know); a head's name of its own, the row, the net and its place among its net's
+heads (`pair.inp.0`, a second name for what the pins name) or its device's
+(`M1.g`, which a head over several devices' gates hasn't); a field of the
+parameters' `SingleCuts` for heads (a second list of what keeps one cut, which
+`at` already holds, by each drawing's names); the heads' cuts in a record of
+their own (`Geometry.head_cuts`, which every flatten and copy of the cell would
+carry, where `named_cuts` already gives a cut the name that a statement names it
+by, and `head` tells the advice a head from a via); and a mirrored row's named
+head alone left unrefused (its halves would draw unalike).
 
 **A matched device's contacts are enclosed by the PDK's figure on every side:
 the rows draw a matched transistor's sources' and drains' straps and its heads'

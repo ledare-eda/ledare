@@ -1313,12 +1313,14 @@ script runs. Their `at` names vias of the routing, and may name a row's gate
 head by its pin as `place_rows`' pins name it, `"tail.bias.gate.0"`, which the
 rows then draw with one cut where they draw two by default, apart from the
 head's net and its vias, as a diagram's `head_cuts` states it
-([lowering.md](lowering.md#single-cuts)); a row's own contact's cut, which the
-rows draw, needs no statement where the size of what it contacts holds one, as a
-diagram's doesn't
-([stick_format.md, Stating a choice](stick_format.md#stating-a-choice)). A
-routing via's single cut that no statement covers fails the sign-off whether or
-not the exceptions file lists it, and the failure names the via by its `at`
+([lowering.md](lowering.md#single-cuts)). A via named as a head's pin is refused
+where it is named, so that a name of `at` is a head's or a via's alone, and so
+is a `correspondence` that pairs two heads of which the parameters keep one at
+one cut and not the other; a row's own contact's cut, which the rows draw, needs
+no statement where the size of what it contacts holds one, as a diagram's
+doesn't ([stick_format.md, Stating a choice](stick_format.md#stating-a-choice)).
+A routing via's single cut that no statement covers fails the sign-off whether
+or not the exceptions file lists it, and the failure names the via by its `at`
 entry, a subcell's path, `/` and its name (`first/landing`). Where a single cut
 that no via drew needs its net whole, the failure asks for the net, with its
 mirror image, in an entry's `nets` with no `at`, which states it in every
