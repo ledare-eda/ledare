@@ -5,12 +5,10 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: a spec holds figures across its conditions
 
-Status: proposed on 2026-12-07. An end state, its worked examples and its open
-questions, without steps: nothing is built, and the order of the work is not
-decided here. [Down to the waveform](#down-to-the-waveform) states two other
-problems that meet this one, exploring a circuit's simulations and the size of
-the cache, and what they ask of this design; each is a proposal of its own to
-write.
+Status: proposed on 2026-12-07, with its [steps](#steps); nothing is built.
+[Down to the waveform](#down-to-the-waveform) states two other problems that
+meet this one, exploring a circuit's simulations and the size of the cache, and
+what they ask of this design; each is a proposal of its own to write.
 
 A downstream converter's comparator asked for it: its contract bounds the
 kickback at every input, which its spec holds, and the kickback's
@@ -377,9 +375,12 @@ written, the nominal one too.
   each that every product sweeps, as an expression reads one today; a test in
   which only some products sweep one holds no reduction over conditions.
 
-- **Its points.** A point of an axis is a value of it as the runner resolves the
-  test's conditions today: two values that are equal in one unit are one point,
-  and so are two supplies that the PDK's cap makes one.
+- **Its points.** A point of an axis is a value of it in the test's conditions
+  as the runner resolves them: a supply that the PDK's cap lowers is at the cap,
+  and two that it makes alike are one condition, as today. Two values that are
+  equal in one unit are one point. A group has one member a point, so a test
+  that states one condition twice, which the runner keeps as two today, holds no
+  reduction over conditions.
 
 - **Its groups.** Every group covers the same points of the collapsed axes, by
   their values, not their count, and at least two. A spec that spreads over
@@ -615,11 +616,12 @@ or the type's program run in the action. The risks to weigh before either:
   search among them: the bytes that plots keep, how often a session is reused,
   and how often a type extracts again from a session that it has.
 
-## Before any of it is built
+## The reading test
 
-A test of reading and of writing, on a designer and on an agent that has read
-only the public docs, each given the comparator's table of 24 points and one
-requirement, that the kickback's spread over the input range is at most 200 µV:
+Step 0: a test of reading and of writing, on a designer and on an agent that has
+read only the public docs, each given the comparator's table of 24 points and
+one requirement, that the kickback's spread over the input range is at most 200
+µV:
 
 - write the check, predict its verdict, and name the two points that set it;
 - then say what changes when a supply is added, when a planned end point is
@@ -631,6 +633,200 @@ requirement, that the kickback's spread over the input range is at most 200 µV:
 
 A wrong answer says whether the requirement or the language was misread. And the
 comparator's owner confirms what the README's one kickback a run is.
+
+## Where the code stands
+
+Read at main `4a60c1b08`; the paths are under `ledare/spec/` where they name no
+other place.
+
+- **The words.** `each`, `every` and `sum` are a bool each of the model's
+  `Expectation` (`format/format.proto`), read by `Reader::expectation`
+  (`format/read.rs`), checked by `Checker::test`, `crossed_value` and
+  `condition` (`format/check.rs`) and `Structure::each` (`format/structure.rs`),
+  and printed by `expectation` (`format/print.rs`). A word is an arm in each,
+  not an entry of a table. A refusal of an earlier form is an arm of the reader
+  too: `RENAMED` (`format/names.rs`) holds the names of scopes alone.
+- **A test.** `Test` has conditions, measures and expectations, its keywords
+  `TEST`'s in `Reader::tests`. A measure's name is found through `Scope::Test`
+  in `Checker::resolve`, and at the run by `Evaluation::name`
+  (`runner/evaluation.rs`).
+- **Conditions.** An `Axis` is of one of six kinds. `swept_once`
+  (`format/check.rs`) finds the axes of the block's own that every product
+  sweeps, and `Choice` types a read by its axis's name, one unit an axis. The
+  runner's `resolve` (`runner/conditions.rs`) gives a test's conditions in
+  order, lowers a supply to the PDK's cap and makes one of two conditions that
+  the cap makes alike, and of no others: a condition stated twice is two.
+- **An evaluation.** `Evaluation::test` evaluates one test at one condition's
+  index, and every read of a call's result is by that index: `name`,
+  `crossing_figures`, `statistic`. It holds every call's extraction of the pool
+  all the same (`Extracted`, `runner/figures.rs`).
+- **Cases.** A check's case is a test at a condition's index (`case_name`),
+  dealt to a shard by `Shard::dealt` (`runner/report.rs`). Every shard's action
+  reads the pool's one `extracted.binpb` (`report.bzl`), so a shard holds every
+  member of a group.
+- **A measurement.** `Made::record` (`recording.rs`) writes it and
+  `Evaluation::test` its condition, `Condition::recorded`: the corner, the
+  temperature and the supply always, the passive corner empty where it is `tt`.
+- **Its readers.** Summaries and merges are by test and label (`summaries.rs`,
+  `merges.rs`). Three read a measurement's condition as one of its test's: the
+  verification view joins each measurement to a condition and fails its action
+  on one that matches none (`unjoined`, `ledare/view/spec/results.rs`),
+  `framework_tests/private/spec_view_blocks_test.py` requires one match, and
+  `describe_condition` (`words.rs`) requires a temperature and a supply. The
+  datasheet words a summary's evaluations as conditions (`datasheet.py`), and
+  the sweep's table its worst as "over the spec's conditions"
+  (`ledare/sweep/render.rs`).
+- **Calls.** The runner makes a call for each test, condition, measure and
+  sample, and merges none: two tests that measure one instance at one condition
+  are two calls and two extractions. The ngspice compile program keys a member
+  by its lowered request's digest (`deck::request_digest`,
+  `ledare/toolbox/ngspice/compile/`), so the two should solve once; that wasn't
+  run.
+
+## Steps
+
+Each step lands by itself, leaves every test passing and every report's bytes as
+they were where it doesn't say otherwise, and revises the decisions that it
+changes ([below](#what-it-changes-of-the-decisions)). Steps 0, 1 and 2 start
+together, as none waits for another; 3 to 6 follow in their order; 7 needs 5.
+What holds the format is `//ledare/spec/format:format_test` and
+`format_slow_test`, whose models made at random must hold each new field, and
+the blocks' `//framework_tests/private/spec_format:<block>_format_test`; what
+holds the runner and its reports is `//ledare/spec/runner:runner_test`.
+
+0. **[The reading test](#the-reading-test).** No code. What it finds may rename
+   a word of steps 3 to 5 before it lands; a word of step 1 or 2 that it renames
+   after is one more earlier form to refuse.
+
+1. **`every` becomes `worst`.** The reader's word and an arm that refuses
+   `every(...)` with what to write; the printer's; and the word in the messages
+   of the format's checker (`check.rs`, `structure.rs`, `schema.rs`,
+   `names.rs`), of the runner (`evaluation.rs`, `scope.rs`, `several.rs`,
+   `recording.rs`) and of the verification view, which writes an expectation's
+   value as text and reads the word back off it (`fill.rs`, `results_html.rs`,
+   its scripts). The model's field `Expectation.every`, the report's
+   `Measurement.every` and the view's fields keep their names. 21 expectations
+   of four specs, the double tail's 9, the StrongARM's 6, the CDAC's 4 and the
+   current DAC's 2; their format tests; `docs/bench_format.md`,
+   `writing_a_block.md` and `measurement_types.md`; the two blocks' READMEs that
+   write it. Proposals that are done keep their words. No simulation runs again,
+   as no request changes.
+
+2. **`points`.** A kind of `Axis` and its message; `AXES`; the reader's `axis`,
+   beside `sweep`; the printer's; `walk.rs` and `structure.rs`; in the checker
+   `sweeps`, `swept_once`, `swept_values`, and `Choice`, which types a column as
+   it types an axis. In the runner `values` and `Assigned`
+   (`runner/conditions.rs`), a point assigning each of its columns, and what
+   reads an axis's kinds (`scope.rs`, `hooks_spec.rs`, the view's `fill.rs`). A
+   report needs nothing new: a point records each column in `Condition.swept`.
+   Its block is the current DAC, whose `transition` chooses a code before and
+   one after by two tables of cases: `before` and `after` are `int32` parameters
+   of its CodeTransition, which by the docs take an expression in `1`; no test
+   binds one to an axis's read today. That block's reports then record `before`
+   and `after` where they record `transition`, and its bench tests and its
+   characterization, which name the axis (`current_dac_bench_test.py`,
+   `characterize.py`), follow. If it doesn't fit, framework tests hold the step
+   alone. Its `output_case` stays tables: its levels are formulas, and a point's
+   values are written in place.
+
+3. **`greatest`, `least` and `peak_to_peak` across a collection.** In the model
+   beside `sum`; the reader's, the checker's and the printer's arms beside
+   `sum`'s, `peak_to_peak` typed by `quantity::difference_unit`, as `within`'s
+   tolerance is; in the runner beside `Reading::sum` (`runner/evaluation.rs`),
+   from `crossing_figures`; and a record of the member or members that set the
+   value, a message of `Measurement` that step 5 shares. No block's spec uses it
+   yet.
+
+4. **`derived`.** A list of `Test`, each entry a name, its place and its
+   expression; `TEST`'s keywords and `Reader::tests`, by `labelled`, as measures
+   are read; the printer's `test`; `walk.rs`; `structure.rs`, its names apart
+   from the formulas' and the measures'; in the checker `Scope::Test`,
+   `formula_index`, `resolve` and `Checker::test`, which types each in its order
+   and holds one reduction an expression; in the runner `Evaluation::name` and
+   `Evaluation::test`, and what walks a test's expressions
+   (`runner_extension.rs`, `runner/plan.rs`, the view's `fill.rs`).
+
+5. **Reductions over conditions**, in three parts.
+
+   - *The format.* `over` and `per` on the three words; the axes' names,
+     `supply` joining the names that an axis of the block's own can't take
+     (`CONDITION_OWN`); the two lists against the axes that the argument varies
+     over; a derived value's axes; what reads a collapsed axis. The groups'
+     rules need the resolved conditions, the PDK's cap among them, so the runner
+     holds them where it plans, before any solve.
+   - *The runner and the report.* A group is a case (`case_name`,
+     `Shard::dealt`), evaluated from its members' indexes; `Measurement` gains
+     what [a report keeps](#what-a-report-keeps), and its condition lacks the
+     collapsed axes, a temperature or a supply among them, which
+     `describe_condition` must then take. Summaries and merges need no change.
+     The datasheet's and the sweep's words of a summary's evaluations, which are
+     groups there, do.
+   - *The views.* The verification view's join and `spec_view_blocks_test.py`
+     take a group's measurement, which is of no one condition, and show it with
+     its members; the report's text and the view say each reduction back in
+     words.
+
+6. **A statistic of a reduction of each sample.** `Reading::statistic` reads the
+   samples of one condition's index; it reads a derived value of each sample
+   across its group's. Its block is the mirror bank: its `matching` samples tt
+   at three temperatures already, and a test of those conditions alone holds
+   each output's ratio's drift, of each part, with a requirement of its own. Its
+   calls are `matching`'s again, which should solve once
+   ([above](#where-the-code-stands)). If the lead sets no requirement, framework
+   tests hold the step alone.
+
+7. **The double tail holds its kickback's dependence on the common mode.** Its
+   `decisions` test sweeps the common mode at two values over 30 conditions of
+   corner, temperature and supply, and holds each cycle's kickback:
+
+   ```python
+   derived = [kick := greatest(cycles.cycles.kickback)],
+   ...
+   at_most(
+       peak_to_peak(kick, over = "common_mode", per = ["corner", "temperature", "supply"]),
+       r().max_kickback_variation_per_smallest_input * r().smallest_input,
+       label = "kickback_variation",
+   ),
+   ```
+
+   Every cycle's kickback is positive at every condition, on both PDKs. From the
+   reports of main `4a60c1b08`, before layout, each run's greatest kickback is
+   104.0 to 191.1 µV on gf180mcuD and 131.6 to 414.0 µV on sky130A, against 1
+   mV, and the spread over the common mode, of 30 groups of two, 26.0 to 56.4 µV
+   and 2.2 to 110.8 µV, the greatest of each at ss, -40 degC and the highest
+   supply on gf180mcuD and the lowest on sky130A. The requirement is a field
+   more of `DoubleTailRequirements`, a fraction of the smallest input as its
+   `max_kickback_per_smallest_input` is, which both PDKs' files set and the lead
+   decides; the figures after layout weren't computed. The spec is two blocks',
+   `double_tail` and `double_tail_procedural`. Its format test pins places in
+   the spec that the new lines move, and its README and its qualification's
+   record state the kickback by hand. It reads the calls that the test makes, so
+   no simulation is added.
+
+What the lead decides, each before its step: the double tail's limit (step 7);
+whether the mirror bank gets a requirement on its ratio's drift (step 6); and
+whether the current DAC's reports may change for `points` (step 2).
+
+## What it changes of the decisions
+
+In [decisions/specs.md](../internal/decisions/specs.md), each by its first
+words, with the step that revises it:
+
+- "A test holds several values to one limit by stating it of every one of them
+  (`every`), ..." and "An expectation's value of several figures is `each(...)`,
+  ...": the word (1), and the collection's three more reductions (3).
+- "The format grows by additions, each a field or a word that a port adds when
+  it needs it, ...": the reductions are a closed table (3).
+- "An axis of the block's own is `sweep("iin", q("5e-6 A"), q("20e-6 A"))` among
+  a product of conditions, ...": an axis of points (2).
+- "A statistic reads one figure of its population, ...": or a derived value that
+  keeps the samples (6).
+- "Specs record expectations at declared conditions.": or of a group of them
+  (5).
+- "A report's condition records its temperature, its supply and the block's own
+  dimensions ...": a group's records the axes that it keeps (5).
+- "The runner writes each shard's report of a spec check as the Python check
+  wrote it, ...", whose cases are dealt among its shards: a group is a case (5).
 
 ## Open questions
 
