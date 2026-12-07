@@ -1,0 +1,59 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    rail_axis.stk's pair beside a frame of a tap over M5 over M6 over a tap, unrouted, under a
+    `mirror_y` that pairs the two taps and the two rows, whose contacts, a row's own, make no nodes:
+    it writes no correspondence, no rail is its own image, and it holds no rows of a capacitor, so
+    nothing establishes the height about which its frame's fill would be mirrored, and the drawing
+    refuses the frame, saying what to draw, before `finish` would find the devices unrouted.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                inp_pin := column("inp", to = "top", pin = "top"),
+                outn_pin := column("outn", to = "bottom", pin = "bottom"),
+                outp_pin := column("outp", to = "bottom", pin = "bottom"),
+                inn_pin := column("inn", to = "top", pin = "top"),
+                right_end(pair, ground),
+            ],
+            rows = [
+                t_gates := track(
+                    wire("inp", [gate(pair, "inp"), inp_pin]),
+                    wire("inn", [gate(pair, "inn"), inn_pin]),
+                ),
+                pair := row("M1 | M2", sd = "down"),
+                t_drains := track(
+                    wire("outn", [contacts(pair, "outn"), outn_pin]),
+                    wire("outp", [contacts(pair, "outp"), outp_pin]),
+                ),
+                ground := rail("vss", contacts(pair, "vss"), pin = True),
+            ],
+            symmetry = [
+                mirror_x(
+                    nets = {"inp": "inn", "outn": "outp"},
+                    columns = {inp_pin: inn_pin, outn_pin: outp_pin},
+                ),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(tap, upper, lower, tap_bottom),
+                right_end(tap, upper, lower, tap_bottom),
+            ],
+            rows = [
+                tap := rail("vss"),
+                upper := row("M5", sd = "down"),
+                lower := row("M6", sd = "up"),
+                tap_bottom := rail("vss"),
+            ],
+            symmetry = [
+                mirror_y(),
+            ],
+        ),
+    ],
+    align = "bottom",
+)

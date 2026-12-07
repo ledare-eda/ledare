@@ -1,0 +1,11 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The parameters of the fixtures of each frame's fill mirrored about its own
+// axes, which have none: their devices' sizes are their schematics' own.
+
+edition = "2023";
+
+package ledare.tests.frame_fill_test;
+
+message FrameFillParameters {}

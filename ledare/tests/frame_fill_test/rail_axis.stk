@@ -1,0 +1,71 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    A differential pair in a frame of its own, mirrored about its axis (`|`), beside a frame of two
+    bias devices of two sizes, M5 over a substrate tie over M6, under a `mirror_y` whose rows'
+    contacts stand at no mirror places, so that it pairs no node and writes no correspondence: the
+    tie, the middle band of its three, is its own image, and its centre alone establishes the height
+    about which the bias frame's strip of the fill is mirrored top to bottom.
+"""
+
+layout(
+    frames = [
+        pair_frame := frame(
+            columns = [
+                left_end(pair, ground),
+                inp_pin := column("inp", to = "top", pin = "top"),
+                outn_pin := column("outn", to = "bottom", pin = "bottom"),
+                outp_pin := column("outp", to = "bottom", pin = "bottom"),
+                inn_pin := column("inn", to = "top", pin = "top"),
+                right_end(pair, ground),
+            ],
+            rows = [
+                t_gates := track(
+                    wire("inp", [gate(pair, "inp"), inp_pin]),
+                    wire("inn", [gate(pair, "inn"), inn_pin]),
+                ),
+                pair := row("M1 | M2", sd = "down"),
+                t_drains := track(
+                    wire("outn", [contacts(pair, "outn"), outn_pin]),
+                    wire("outp", [contacts(pair, "outp"), outp_pin]),
+                ),
+                ground := rail("vss", contacts(pair, "vss"), pin = True),
+            ],
+            symmetry = [
+                mirror_x(
+                    nets = {"inp": "inn", "outn": "outp"},
+                    columns = {inp_pin: inn_pin, outn_pin: outp_pin},
+                ),
+            ],
+        ),
+        loads := frame(
+            columns = [
+                left_end(upper, tie, lower),
+                bias1_pin := column("bias1", to = "top", pin = "top"),
+                bias2_pin := column("bias2", to = "bottom", pin = "bottom"),
+                right_end(upper, tie, lower),
+            ],
+            rows = [
+                t_bias1 := track(wire("bias1", [gate(upper, "bias1"), bias1_pin])),
+                upper := row("M5", sd = "down"),
+                tie := rail("vss", contacts(upper, "vss"), contacts(lower, "vss")),
+                lower := row("M6", sd = "up"),
+                t_bias2 := track(wire("bias2", [gate(lower, "bias2"), bias2_pin])),
+            ],
+            straps = [
+                strap("bias1", contacts(upper, "bias1"), gate(upper, "bias1")),
+                strap("bias2", contacts(lower, "bias2"), gate(lower, "bias2")),
+            ],
+            symmetry = [
+                mirror_y(),
+            ],
+        ),
+    ],
+    straps = [
+        strap("vss", ground, tie, layer = "m2"),
+    ],
+    statements = [
+        least_gap(pair_frame, loads, 6000),
+    ],
+)
