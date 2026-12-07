@@ -533,8 +533,12 @@ side with no cut as zero cuts and compares the cuts' places by role among a
 group's members (`ledare/signoff/matching/matching_measures.rs`,
 `contact_places` and `same_contact_positions`), so a group of which some
 members' sources, or some members' drains, have a contact and others' don't
-should fail it as it stands. Step 4 shows that it does, and adds a rule only
-where it doesn't; the existing checks of where the cuts stand stay.
+fails it as it stands. Step 4a's tests show it: step 2's matched series pair,
+whose node joins its two members, fails its same contact positions in the
+check's usual words, and two stacks matched member by member, contacted alike,
+pass. A `.` on the region keeps the contact. The rows don't hold a group alike;
+whether they should is open ([Open](#open)). The existing checks of where the
+cuts stand stay.
 
 Equal contacting removes one systematic difference between members. It doesn't
 make their stress equal by itself: the gates stand nearer, each device's
@@ -727,6 +731,10 @@ On 2026-12-06:
 - **The mark's spelling.** This proposal writes `.` throughout, as it reads as a
   contact and stands apart from the names as `~`, `/` and `|` do; another
   spelling would change nothing else.
+- **A matched group that the rule draws contacted unalike.** Today the matching
+  check fails it with its usual words, and `.` keeps the contact. Whether the
+  rows should keep such a group's contacts (a rule like rule 6), or the failure
+  should name the region and offer `.`, is undecided (2026-12-07).
 
 ## Rejected
 

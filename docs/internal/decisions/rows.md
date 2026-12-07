@@ -2047,10 +2047,14 @@ and is refused as any wire on such a node (below). A device of two fingers has
 its net in two regions and keeps its contacts; two stacks side by side are the
 schematic's to write, a transistor a finger and each stack's node a net of its
 own (the proposal's "Folded devices"). A matched group's members may stand
-without contacts, contacted alike, which the matching test's same contact
-positions holds, as it compares each role's number of contacts among the members
-(the user's decision 3; matching_measures.rs's `contact_places`,
-`same_contact_positions`).
+without contacts, contacted alike (the user's decision 3). The rows don't hold a
+group alike: one that the rule draws contacted unalike, as step 2's matched
+series pair, whose node joins its two members, fails the matching test's same
+contact positions in its usual words, as it compares each role's number of
+contacts among the members (matching_measures.rs's `contact_places`,
+`same_contact_positions`), and a `.` on the region keeps its contact. Whether
+the rows should keep such a group's contacts, or the failure name the region, is
+open (the proposal's "Open").
 
 The rule decides once, in the rows, so that a diagram and a script draw alike
 and a wire added elsewhere moves no gate. It replaced step 2's naming of the
@@ -2085,8 +2089,7 @@ the schematic says, and a default changes layouts that say nothing, which the
 user chose); counting a cut's derived ports (a parent's wire would change a
 subcell that is drawn before its parent, and its refusal says what to write);
 deciding again at sign-off (the source-to-tap check reads the record, so that
-what it checks is what the rows drew); keeping a matched group's contacts (the
-user's decision 3: contacted alike, which the matching test holds).
+what it checks is what the rows drew).
 
 **A join on the net of a region drawn without a contact is refused where it is
 resolved, naming the region, its two transistors and the two ways out, the join
