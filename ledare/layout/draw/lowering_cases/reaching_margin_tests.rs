@@ -588,14 +588,46 @@ enum Pin {
     ColumnBottom,
 }
 
+/// The rectangle of `lowered`'s drawn routing on `layer` that the
+/// straight run whose name starts with `owner` draws, one shape for the
+/// run: the routing as solved, not the pins that it exports.
+fn run_shape(label: &str, lowered: &LoweredFixture, owner: &str, layer: &str) -> R {
+    let runs: Vec<&str> = lowered
+        .drawn
+        .runs
+        .iter()
+        .map(|r| r.name.as_str())
+        .filter(|name| name.starts_with(owner))
+        .collect();
+    let shapes: Vec<R> = lowered
+        .drawn
+        .shapes
+        .iter()
+        .filter(|o| runs.contains(&o.owner.as_str()))
+        .filter_map(|o| o.shape.as_option())
+        .filter(|shape| shape.layer == layer && shape.net == "g")
+        .map(joints::rect_of)
+        .collect();
+    let [shape] = shapes[..] else {
+        panic!("{label}: one run of g on {layer} after {owner}, {shapes:?} of {runs:?}");
+    };
+    shape
+}
+
 /// That `lowered` exports the pin of "g" that `pin` says, by its contract,
-/// as the lowering solved the track: one pin, on its layer, its rectangle a
-/// wire's or a column's own width across the solved track or the column's
-/// station, from where it starts to where it ends along it, each end a
-/// stop's or a station's place and half that width past it or the cell's
-/// edge. `stops` are the wire's stops on its own metal that the lowering
-/// draws, by their names among its points, the kept via first.
-fn assert_pin(label: &str, lowered: &LoweredFixture, pin: Pin, stops: &[&str]) {
+/// the rectangle that the solved routing gives, held in all four
+/// coordinates: one pin, or none where `pin` is [`Pin::None`]. Each is
+/// computed from what the lowering drew of the routing, its runs' shapes
+/// and its nodes' points, never from the exported pin: the wire's `pin =
+/// True`, its run on m2 as drawn; its pin at the left edge, from the
+/// boundary node there, the cell's edge as the lowering solved it, less
+/// half the run's drawn width, to its first stop, the node at the other end
+/// of its piece from the edge, and half that width past it, across the run;
+/// its `pin = [c, d]`, from `c`'s station to `d`'s, each half the run's
+/// drawn width beyond, across the run; and the column's pin, across its
+/// station at the column's drawn width, from the station, half that width
+/// past it, to its boundary node at the edge, half that width past it.
+fn assert_pin(label: &str, lowered: &LoweredFixture, pin: Pin) {
     let pins: Vec<(String, R)> = lowered
         .drawing
         .cell
@@ -611,59 +643,68 @@ fn assert_pin(label: &str, lowered: &LoweredFixture, pin: Pin, stops: &[&str]) {
         assert!(pins.is_empty(), "{label}: no pin of g, {pins:?}");
         return;
     }
-    let [(layer, r)] = &pins[..] else {
-        panic!("{label}: one pin of g, {pins:?}");
-    };
     let points = lowered.points();
     let at = |name: &str| -> (i64, i64) {
         *points
             .get(name)
             .unwrap_or_else(|| panic!("{label}: no point {name}"))
     };
-    let edge = lowered.bbox();
-    match pin {
+    let (layer, wanted) = match pin {
         Pin::ColumnTop | Pin::ColumnBottom => {
-            assert_eq!(layer, "m3", "{label}: the column's pin's layer");
-            let (x, y) = at("c@t");
-            let h = (r.2 - r.0) / 2;
-            assert_eq!(
-                (r.0 + h, r.2 - h),
-                (x, x),
-                "{label}: {r:?} across the station"
-            );
-            let wanted = if pin == Pin::ColumnTop {
-                (y - h, edge.y1)
+            let (edge, owner) = if pin == Pin::ColumnTop {
+                ("c.top", "c/t-")
             } else {
-                (edge.y0, y + h)
+                ("c.bottom", "c/bottom-")
             };
-            assert_eq!(
-                (r.1, r.3),
-                wanted,
-                "{label}: {r:?} from the station to the edge"
-            );
+            let column = run_shape(label, lowered, owner, "m3");
+            let h = (column.2 - column.0) / 2;
+            let ((x, y), (_, boundary)) = (at("c@t"), at(edge));
+            let wanted = if pin == Pin::ColumnTop {
+                (x - h, y - h, x + h, boundary + h)
+            } else {
+                (x - h, boundary - h, x + h, y + h)
+            };
+            assert_eq!(column, wanted, "{label}: the column's run as drawn");
+            ("m3", wanted)
         }
         _ => {
-            assert_eq!(layer, "m2", "{label}: the wire's pin's layer");
-            let xs: Vec<i64> = stops.iter().map(|s| at(s).0).collect();
-            let (_, y) = at(stops[0]);
-            let h = (r.3 - r.1) / 2;
-            assert_eq!(
-                (r.1 + h, r.3 - h),
-                (y, y),
-                "{label}: {r:?} across the track"
-            );
-            let (first, last) = (
-                *xs.iter().min().expect("a stop"),
-                *xs.iter().max().expect("a stop"),
-            );
-            let wanted = match pin {
-                Pin::Whole => (first - h, last + h),
-                Pin::LeftEdge => (edge.x0, first + h),
-                _ => (at("c@t").0 - h, at("d@t").0 + h),
+            let owner = if pin == Pin::LeftEdge {
+                "t.g/left-"
+            } else {
+                "t.g/c-"
             };
-            assert_eq!((r.0, r.2), wanted, "{label}: {r:?} along the track");
+            let run = run_shape(label, lowered, owner, "m2");
+            let h = (run.3 - run.1) / 2;
+            let wanted = match pin {
+                Pin::Whole => run,
+                Pin::LeftEdge => {
+                    // The node at the other end of the piece from the edge.
+                    let piece = lowered
+                        .graph
+                        .segments
+                        .iter()
+                        .find(|s| s.name.starts_with("t.g/left-"))
+                        .unwrap_or_else(|| panic!("{label}: no piece from the left edge"));
+                    let first = if piece.start == "t.g.left" {
+                        &piece.end
+                    } else {
+                        &piece.start
+                    };
+                    (at("t.g.left").0 - h, run.1, at(first).0 + h, run.3)
+                }
+                _ => (at("c@t").0 - h, run.1, at("d@t").0 + h, run.3),
+            };
+            ("m2", wanted)
         }
-    }
+    };
+    let [(drawn_layer, r)] = &pins[..] else {
+        panic!("{label}: one pin of g, {pins:?}");
+    };
+    assert_eq!(drawn_layer, layer, "{label}: the pin's layer");
+    assert_eq!(
+        *r, wanted,
+        "{label}: the pin, against the routing as solved"
+    );
 }
 
 /// That `placed`, a pair of the second pass of the wire on `t` of "g",
@@ -695,14 +736,6 @@ fn one_stack(
     let joint = joint("t.g", &keeping.0, &reaching.0);
     let lowered = reaching::lowered(placed, found)
         .map_err(|e| format!("refused: {}", e.refusal.failure.said()))?;
-    // The wire's stops on m2 that the lowering draws: the kept via and the
-    // reaching join's junction, and the columns', where the wire has them.
-    let stop = format!("t.g/{}.stop", reaching.0);
-    let points = lowered.points();
-    let stops: Vec<&str> = [joint.via.as_str(), stop.as_str(), "c@t", "d@t"]
-        .into_iter()
-        .filter(|s| points.contains_key(s))
-        .collect();
     let checked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let stacks = assert_joint(
             label,
@@ -714,7 +747,7 @@ fn one_stack(
             marked,
         );
         assert_eq!(stacks.keys().collect::<Vec<_>>(), [&joint.via], "{label}");
-        assert_pin(label, &lowered, pin, &stops);
+        assert_pin(label, &lowered, pin);
     }));
     match checked {
         Ok(()) => Ok(lowered),

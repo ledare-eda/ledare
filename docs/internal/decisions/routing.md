@@ -10291,22 +10291,28 @@ frame's axis, which both halves' joins take and the run keeps once (`twice`),
 holds the column on both sides that its joins are written on. Reach takes no
 join that stands in brackets with a column (reach.rs), so a reached via never
 joins a bracketed join to an outside one; a facing via does, as one via is all
-that stands on two overlapping windows, and the column then can't land on it.
-Where no stop in its brackets does, the later join is refused at its place,
-naming the column: one written after the brackets that the rows place at or left
-of one written before them, or of every stop in them; the brackets' join, where
-every stop in them stands at or left of one written before; or the join after
-them, where the stops in them stand on both sides of the place left and none in
-it. A stop whose join is already refused, as two facing feet are of which the
-column stands in brackets with one alone (expansion/feet.rs), counts on neither
-side. Turning the rule on for every run moved no drawn layout in the repository:
-the goldens, Stick's suites, //ledare/tests, //blocks and the framework tests,
-5785 tests, passed unchanged, no block's DRC or LVS ran again, and every block's
-expansion stayed byte for byte the same (step 3's review, rounds 4 and 5). A
-diagram whose column in brackets can't stand where the text puts it, which drew
-it on the wrong side before, is now refused. The expansion's fixtures
-`bracket_order_refused` and `bracket_order_landed` hold the rule on a row of
-transistors' contacts, `bracket_axis_refused` on a contact on the axis,
+that stands on two overlapping windows, and the column then can't land on it. A
+reaching join of the rule's second pass keeps a stop of its own on the wire's
+metal, a junction at its place across (reach.rs), and the check still places it
+at the kept via: the rule takes no pair with another stop between its two joins
+or at either's place, so no stop in a column's brackets stands between the two
+places, and either gives the column the same stops to land among, as
+expansion/margin_tests.rs holds of a column in brackets beside a pair of the
+margin. Where no stop in its brackets does, the later join is refused at its
+place, naming the column: one written after the brackets that the rows place at
+or left of one written before them, or of every stop in them; the brackets'
+join, where every stop in them stands at or left of one written before; or the
+join after them, where the stops in them stand on both sides of the place left
+and none in it. A stop whose join is already refused, as two facing feet are of
+which the column stands in brackets with one alone (expansion/feet.rs), counts
+on neither side. Turning the rule on for every run moved no drawn layout in the
+repository: the goldens, Stick's suites, //ledare/tests, //blocks and the
+framework tests, 5785 tests, passed unchanged, no block's DRC or LVS ran again,
+and every block's expansion stayed byte for byte the same (step 3's review,
+rounds 4 and 5). A diagram whose column in brackets can't stand where the text
+puts it, which drew it on the wrong side before, is now refused. The expansion's
+fixtures `bracket_order_refused` and `bracket_order_landed` hold the rule on a
+row of transistors' contacts, `bracket_axis_refused` on a contact on the axis,
 expand_tests.rs on two gate straps that share a via, and units_feet_cases_test
 on rows of capacitor units' feet. *Rejected:* the rule for a run that takes feet
 alone, as first written (it would leave ordinary contacts silently misplaced,
@@ -10714,11 +10720,13 @@ resistance-critical; the pairs that failed with two vias, refused on m1 before
 the step and drawn on one stack after it, a wire with `pin = True` among them;
 each pin form, the wire's `pin = True`, its pin at the left edge and
 `pin = [c, d]`, and a column's `pin = True` to the top edge and its pin at the
-bottom edge, with either strap on the right, on both PDKs, one stack; the margin
-swept every 10 nm from what two vias need to the last grid point under the
-hand-off, by each marking, either strap on the right, of six forms of the wire
-and its column with no pin, the wire's three and the column's two, 1,104 pairs
-on gf180mcuD and 672 on sky130A, every one drawn on one stack and held to the
+bottom edge, with either strap on the right, on both PDKs, one stack, and each
+pin the rectangle that the routing as solved gives it, its layer and all four
+coordinates, as the lowering drew the run and placed its nodes; the margin swept
+every 10 nm from what two vias need to the last grid point under the hand-off,
+by each marking, either strap on the right, of six forms of the wire and its
+column with no pin, the wire's three and the column's two, 1,104 pairs on
+gf180mcuD and 672 on sky130A, every one drawn on one stack and held to the
 joint's checks (2026-12-07, by the ignored tests of reaching_margin_tests.rs,
 712 s and 548 s), and a sample of it in the suite; the column against the rows'
 end; a marked strap keeping its via beside another net's wire on the same track;

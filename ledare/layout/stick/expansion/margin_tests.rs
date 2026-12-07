@@ -497,3 +497,58 @@ fn another_nets_escape_across_a_pair_in_the_margin_leaves_it_a_via_each() {
     .unwrap();
     assert_a_via_each(&found, "t_bias.bias", UPPER, LOWER, true);
 }
+
+#[test]
+fn a_column_in_brackets_beside_a_pair_of_the_margin_is_judged_as_before() {
+    // The fixtures' M3, diode-connected on "outn", and M4, whose gate is
+    // "outn": a column in brackets with M3's drain, written before the two
+    // rows' gate straps, 600 nm apart, in the margin. The bracket check
+    // (brackets.rs) places the reaching strap at the kept via, one stop with
+    // the keeping strap, where the second pass keeps its own stop, a
+    // junction, at its place across. The rule takes no pair with another stop
+    // between its two joins or at either's place, so no stop in the brackets
+    // stands between the two places, and the check judges the column as it
+    // did of the two straps' vias before the step: drawn with the drain left
+    // of the pair, the pair reaching; refused with it right of the pair, in
+    // the same words in the margin as past the hand-off, where the two take
+    // a via each.
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower, rail_vdd),
+                c := column(\"outn\", to = \"top\", pin = True),
+                right_end(upper, lower, rail_vdd),
+            ],
+            rows = [
+                upper := row(\"M3\", sd = \"up\"),
+                t_outn := track(wire(\"outn\", [contacts(upper, \"outn\"), c], gate(upper, \"outn\"), gate(lower, \"outn\"))),
+                lower := row(\"M4\", sd = \"down\"),
+                rail_vdd := rail(\"vdd\"),
+            ],
+        ),
+    ],
+)
+";
+    let (upper, lower) = ("upper.outn.gate.0", "lower.outn.gate.0");
+    let expand = |drain: i64, apart: i64| {
+        expanded_on_edited_rows(text, |rows| {
+            let drains = super::contacts_of(rows, "upper", "outn");
+            let mut at: Vec<(&str, i64)> = vec![(upper, 0), (lower, apart)];
+            at.extend(drains.iter().map(|d| (d.as_str(), drain)));
+            moved(rows, &at);
+        })
+        .map(|(found, _)| found)
+    };
+    let found = expand(-2000, 600).unwrap();
+    assert_reaches(&found, "t_outn.outn", lower, upper, false, true);
+    let before = expand(-2000, 2600).unwrap();
+    assert_a_via_each(&before, "t_outn.outn", upper, lower, true);
+    let refused = expand(4000, 600).err().unwrap_or_default();
+    let refused_before = expand(4000, 2600).err().unwrap_or_default();
+    assert!(
+        refused.iter().any(|r| r.contains("in brackets with")),
+        "{refused:#?}"
+    );
+    assert_eq!(refused, refused_before);
+}

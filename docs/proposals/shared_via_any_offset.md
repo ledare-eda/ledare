@@ -647,8 +647,9 @@ prototype the second first.
    - a parent's via lands on an exported run. The rule for which join keeps the
      via keeps the run's first and last stops, but the exported rectangle is of
      the shapes as solved, and a stop that the lowering places, a column's, can
-     shift when the clearances about it change. The test compares the exported
-     rectangle and shows that the parent's via still fits;
+     shift when the clearances about it change. The test was to compare the
+     exported rectangle and show that the parent's via still fits, which the
+     user's decision of 2026-12-07 superseded ([Decided](#decided), 3);
    - the kept via becomes a matched device's on both metals where the reaching
      join alone is marked, wider on the wire's metal, beside a neighbouring wire
      that cleared the plain one;
@@ -672,15 +673,19 @@ prototype the second first.
    pin at an edge 365 nm on sky130A, a whole run's export 430 nm on gf180mcuD
    and 250 nm on sky130A, and a column's pin that ends at the track 430 nm on
    gf180mcuD, in review. The second and third findings are taken all the same,
-   as the user decided on 2026-12-07 ([Decided](#decided), 3), and every pin
-   form draws on one stack. The fourth and fifth are taken with the marked join,
-   or the named one, keeping its via, which is drawn as it was, and a pair whose
-   mark and statement ask for both keeps a via each. A pair that a symmetry
-   statement's images or a crossing escape undo keeps a via each, refused
-   nothing. A sweep of the margin drew every pair that the second pass takes on
-   one stack (the routing decision "Two rows' contacts, or two rows' gate
-   straps, that face each other on one wire share one via, ..."). No golden
-   changed.
+   as the user decided on 2026-12-07 ([Decided](#decided), 3): no test compares
+   a pin with the layout before the step or lands a parent's via on it. Every
+   pin form draws on one stack, and the tests hold each exported pin to the
+   rectangle that the routing as solved gives it, its layer and all four
+   coordinates: the wire's run as drawn, from an edge's boundary node to the
+   first stop, between two columns' stations, or a column from its station to
+   its edge. The fourth and fifth are taken with the marked join, or the named
+   one, keeping its via, which is drawn as it was, and a pair whose mark and
+   statement ask for both keeps a via each. A pair that a symmetry statement's
+   images or a crossing escape undo keeps a via each, refused nothing. A sweep
+   of the margin drew every pair that the second pass takes on one stack (the
+   routing decision "Two rows' contacts, or two rows' gate straps, that face
+   each other on one wire share one via, ..."). No golden changed.
 
 ## Decided
 
