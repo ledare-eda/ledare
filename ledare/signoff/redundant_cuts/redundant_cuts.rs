@@ -43,7 +43,11 @@
 //!   name in the drawing that drew it and that drawing apart, a placed
 //!   block's path and a subcell's (`Via`), by which a block states them, and
 //!   gives those that no via drew by their drawing and their net there
-//!   (`Unnamed`), which a statement of that net in that drawing states;
+//!   (`Unnamed`), each with the cell that its drawing is of, the source
+//!   layout of every placement of it;
+//! - what the findings ask of the layouts' statements is decided once for
+//!   them all, of each source layout, net and mirror image, as edits that
+//!   each finding gives its own of (advice.rs, `advise`);
 //! - an item is the cut's net and its layer, "vdd: mcon", the net as the cell
 //!   names it, a placed block's port by its parent's net (`cell.Nets`), as the
 //!   contact coverage names its items, at the item's first such connection from
@@ -65,19 +69,25 @@
 //! finding and a stated shortfall come back as their fields, of which the
 //! caller makes the report's.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use geometry::Rect;
+
+#[path = "advice.rs"]
+mod advice;
+
+pub use advice::{Alone, Conflict, Edit, EntryEdit, Recorded, Source, Whole, advise};
 
 /// The hazard's field in the catalogue.
 pub const HAZARD: &str = "redundant_cuts";
 
-/// A cut of a held layer: the path of the cell that holds it, the scope
-/// of the drawing that drew it, its rectangle where it is in the top cell,
-/// its net as its cell names it, and as the top cell does.
+/// A cut of a held layer: the path of the cell that holds it, that cell's
+/// name, the scope of the drawing that drew it, its rectangle where it is
+/// in the top cell, its net as its cell names it, and as the top cell does.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Cut {
     pub path: String,
+    pub cell: String,
     pub scope: String,
     pub rect: Rect,
     pub net: String,
@@ -105,52 +115,44 @@ pub struct Layer {
 /// the top cell, with the via's name and the reason; the cuts that its rows
 /// drew alone by their size, by the same key, each with what holds it, its
 /// device and its terminal (`Sized`); the cuts that its routing's vias
-/// drew, by the same key, each with its via and its drawing (`Via`); by
-/// each drawing's cell's path, its scope and a net there, the vias of that
-/// net that its statements name (`at`); and the paths of the cells that a
-/// procedural layout drew, whose parameters state their single cuts for all
-/// their drawings (cell.proto's `Geometry.procedural`).
+/// drew, by the same key, each with its via and its drawing (`Via`); and
+/// by its name, each cell's source layout, what the advice reads of it
+/// (`Source`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Statements {
     pub stated: HashMap<(String, String), HashMap<String, String>>,
     pub named: HashMap<(String, String, String, Rect), (String, String)>,
     pub sized: HashMap<(String, String, String, Rect), Sized>,
     pub vias: HashMap<(String, String, String, Rect), Via>,
-    pub stated_vias: BTreeMap<(String, String, String), BTreeSet<String>>,
-    pub procedural: HashSet<String>,
+    pub sources: BTreeMap<String, Source>,
 }
 
 /// A routing via that drew a cut: its name in the drawing that drew it, as
 /// that drawing's choices name it, that drawing, the placed block's layout
 /// by its instances' path from the top cell, "" for the top's own, and the
 /// subcell of it by its path in its cell, "" for the layout's own drawing,
-/// its cut's net as that drawing names it, and whether a procedural layout
-/// drew the block (report.proto's `FindingVia`).
+/// its cut's net as that drawing names it, and the cell that the drawing is
+/// of, by its name, the source layout of every placement of it
+/// (report.proto's `FindingVia`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Via {
     pub name: String,
     pub block: String,
     pub subcell: String,
     pub net: String,
-    pub procedural: bool,
+    pub cell: String,
 }
 
 /// A finding's single cuts that no routing via drew, of one drawing and one
-/// net there, as `Via` names them, and how many; whether a procedural layout
-/// drew the block; and the vias of the net that statements already name
-/// where a statement of the net whole would state it, which refuses them
-/// beside it: the drawing's own of a stick diagram's, each by its name; any
-/// drawing's of a procedural layout's, each as its parameters' `at` names it,
-/// its drawing's path, `/` and its name, or its name alone of the layout's
-/// own; sorted (report.proto's `FindingNet`).
+/// net there, as `Via` names them, how many, and the cell that the drawing
+/// is of (report.proto's `FindingNet`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Unnamed {
     pub block: String,
     pub subcell: String,
     pub net: String,
     pub cuts: usize,
-    pub procedural: bool,
-    pub stated: Vec<String>,
+    pub cell: String,
 }
 
 /// What holds a cut that the rows drew by its size: its device, as its
@@ -196,8 +198,8 @@ impl Sized {
 /// cuts, or "", and the via that drew it, where the statement names it,
 /// else "", and where nothing accepts it, the routing's via that drew it,
 /// where the cell records it (`drawn`); and the drawing that drew it, the
-/// cell's path and its scope, and its net as that drawing names it
-/// (`path`, `scope`, `local`).
+/// cell's path, its name and its scope, and its net as that drawing names
+/// it (`path`, `cell`, `scope`, `local`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Single {
     pub cut: Rect,
@@ -207,14 +209,16 @@ pub struct Single {
     pub via: String,
     pub drawn: Option<Via>,
     pub path: String,
+    pub cell: String,
     pub scope: String,
     pub local: String,
 }
 
 /// A finding of the check: its item, where its first single cut's centre
 /// is, in um, its words, the routing's vias that drew its single cuts,
-/// sorted, each once, and those that no via that the cell records drew, by
-/// their drawing and their net there, sorted.
+/// sorted, each once, those that no via that the cell records drew, by
+/// their drawing and their net there, sorted, and the edits of the layouts'
+/// statements that would state them, which [`advise`] decides.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Finding {
     pub item: String,
@@ -223,6 +227,7 @@ pub struct Finding {
     pub context: String,
     pub vias: Vec<Via>,
     pub unnamed: Vec<Unnamed>,
+    pub edits: Vec<Edit>,
 }
 
 /// The single cuts of an item on nets that their cells state keep them,
@@ -310,41 +315,13 @@ pub fn singles(layers: &[Layer], statements: &Statements) -> Vec<Single> {
                 via,
                 drawn,
                 path: cut.path.clone(),
+                cell: cut.cell.clone(),
                 scope: cut.scope.clone(),
                 local: cut.net.clone(),
             });
         }
     }
     found
-}
-
-/// The vias of `net` that statements name where a statement of `net` whole
-/// in the drawing at `subcell` of the cell at `block` would state it: that
-/// drawing's alone, by their names, of a stick diagram's; of a procedural
-/// layout's, every drawing's of the cell, whose parameters state a net whole
-/// in each, by their `at` entries, a subcell's path, `/` and the name;
-/// sorted.
-fn stated_at(
-    statements: &Statements,
-    block: &str,
-    subcell: &str,
-    net: &str,
-    procedural: bool,
-) -> Vec<String> {
-    let mut found: BTreeSet<String> = BTreeSet::new();
-    for ((at, scope, on), vias) in &statements.stated_vias {
-        if at != block || on != net || !(procedural || scope == subcell) {
-            continue;
-        }
-        for via in vias {
-            found.insert(if procedural && !scope.is_empty() {
-                format!("{scope}/{via}")
-            } else {
-                via.clone()
-            });
-        }
-    }
-    found.into_iter().collect()
 }
 
 /// The redundant cuts' findings of `layers`, of a finished cell whose
@@ -385,24 +362,21 @@ pub fn findings(layers: &[Layer], statements: &Statements) -> (Vec<Finding>, Vec
             )
         };
         let vias: BTreeSet<&Via> = these.iter().filter_map(|s| s.drawn.as_ref()).collect();
-        let mut by_net: BTreeMap<(&str, &str, &str), usize> = BTreeMap::new();
+        let mut by_net: BTreeMap<(&str, &str, &str), (usize, &str)> = BTreeMap::new();
         for s in these.iter().filter(|s| s.drawn.is_none()) {
-            *by_net
+            by_net
                 .entry((s.path.as_str(), s.scope.as_str(), s.local.as_str()))
-                .or_default() += 1;
+                .or_insert((0, s.cell.as_str()))
+                .0 += 1;
         }
         let unnamed = by_net
             .into_iter()
-            .map(|((block, subcell, net), cuts)| {
-                let procedural = statements.procedural.contains(block);
-                Unnamed {
-                    block: block.to_string(),
-                    subcell: subcell.to_string(),
-                    net: net.to_string(),
-                    cuts,
-                    procedural,
-                    stated: stated_at(statements, block, subcell, net, procedural),
-                }
+            .map(|((block, subcell, net), (cuts, cell))| Unnamed {
+                block: block.to_string(),
+                subcell: subcell.to_string(),
+                net: net.to_string(),
+                cuts,
+                cell: cell.to_string(),
             })
             .collect();
         result.push(Finding {
@@ -412,6 +386,7 @@ pub fn findings(layers: &[Layer], statements: &Statements) -> (Vec<Finding>, Vec
             context,
             vias: vias.into_iter().cloned().collect(),
             unnamed,
+            edits: Vec::new(),
         });
     }
     let answers = stated

@@ -445,291 +445,373 @@ pub fn describe_finding(f: &SignoffFinding) -> String {
 }
 
 /// What a block does of a redundant cut's finding `f` of `report`, single
-/// cuts that no statement covers, which a listing accepts none of, decided
-/// of each net where a statement of it whole reaches, across every
-/// redundant cut's finding of the report, every cut layer's
-/// (decisions/signoff.md, "The redundant cuts hold every connection to two
-/// cuts ..."). That reach is a stick diagram's drawing, the block's own
-/// layout or a subcell's, and a procedural layout's every drawing, as its
-/// parameters state a net whole in each (procedural/plan.rs,
-/// `own_statements`):
+/// cuts that no statement covers, which a listing accepts none of: the
+/// finding's edits of the layouts' statements in words
+/// (`SignoffFinding.edits`), which the check decided of each source layout,
+/// net and mirror image across every finding of the report, every cut
+/// layer's and every placement's (redundant_cuts/advice.rs, `advise`;
+/// decisions/signoff.md, "The redundant cuts hold every connection to two
+/// cuts ..."):
 ///
-/// - where any finding has a single cut that no via drew
-///   (`SignoffFinding.unnamed`), state the net whole there, which covers its
-///   vias too, and drop each statement that already names a via of it
-///   (`FindingNet.stated`), as `single_cuts` refuses a net stated both whole
-///   and at its vias; or make room for a second cut;
-/// - else state each via that drew one (`SignoffFinding.vias`) alone: in a
-///   stick diagram with `cuts = "one"` on the join that makes it, as that
-///   drawing's choices name it, a subcell's under its def's name; in a
-///   procedural layout by its parameters' `single_cuts` `at`, by its
-///   drawing's path, `/` and its name.
+/// - its vias stated alone: a stick diagram's with `cuts = "one"` on the
+///   join that makes each, as the block's choices name it, a subcell's
+///   under its def's name; a procedural layout's by its entry in the
+///   parameters' `at`, its drawing's path, `/` and its name;
+/// - each statement of nets whole that covers its cuts, a net with its
+///   mirror image, with what it changes of the statements that name their
+///   vias, as `single_cuts` refuses a net stated both whole and at its
+///   vias, and the rule of the statements of two cuts on those nets, which
+///   the cell doesn't record; or room for a second cut;
+/// - each conflict that the check couldn't decide, in its words.
 ///
-/// A finding of neither, as a report written before they were, asks for
-/// its net's statement.
+/// A finding of no edit, as a report written before them, asks for its
+/// net's statement.
 pub fn unstated_advice(f: &SignoffFinding, report: &SignoffReport) -> String {
+    use report_rust_proto::ledare::cut_edit::Edit as Kind;
     const ROOM: &str = "or make room for a second cut";
-    const REFUSES: &str = "as `single_cuts` refuses a net stated both whole and at its vias";
-    if f.vias.is_empty() && f.unnamed.is_empty() {
+    if f.edits.is_empty() {
         return format!("state that its net keeps single cuts (`single_cuts`), {ROOM}");
     }
-    let pdk = report.pdk.as_str();
-    // A statement of a net whole's reach: the placed block, the subcell of
-    // a stick diagram ("" of a procedural layout's, which reaches all), the
-    // net, and whether a procedural layout drew it.
-    type Reach<'r> = (&'r str, &'r str, &'r str, bool);
-    fn reach<'r>(block: &'r str, subcell: &'r str, net: &'r str, procedural: bool) -> Reach<'r> {
-        (
-            block,
-            if procedural { "" } else { subcell },
-            net,
-            procedural,
-        )
-    }
-    // A reach where a finding of the report, or `f`, has a single cut that
-    // no via drew: those findings' items, and the vias that statements name
-    // there.
-    struct Whole<'r> {
-        at: Reach<'r>,
-        items: Vec<&'r str>,
-        stated: Vec<&'r str>,
-    }
-    let mut whole: Vec<Whole> = Vec::new();
-    let findings = report
-        .findings
-        .iter()
-        .filter(|g| g.hazard == REDUNDANT_CUTS);
-    for g in findings.chain(std::iter::once(f)) {
-        for u in &g.unnamed {
-            let at = reach(&u.block, &u.subcell, &u.net, u.procedural);
-            let i = match whole.iter().position(|w| w.at == at) {
-                Some(i) => i,
-                None => {
-                    whole.push(Whole {
-                        at,
-                        items: Vec::new(),
-                        stated: Vec::new(),
-                    });
-                    whole.len() - 1
-                }
-            };
-            let w = &mut whole[i];
-            if !w.items.contains(&g.item.as_str()) {
-                w.items.push(&g.item);
-            }
-            for via in &u.stated {
-                if !w.stated.contains(&via.as_str()) {
-                    w.stated.push(via);
-                }
-            }
-        }
-    }
-    // The finding's own reaches, in its order: its vias, and its cuts that
-    // no via drew.
-    struct Own<'f> {
-        at: Reach<'f>,
-        vias: Vec<&'f FindingVia>,
-        unnamed: Vec<&'f FindingNet>,
-    }
-    fn index<'f>(own: &mut Vec<Own<'f>>, at: Reach<'f>) -> usize {
-        match own.iter().position(|o| o.at == at) {
-            Some(i) => i,
-            None => {
-                own.push(Own {
-                    at,
-                    vias: Vec::new(),
-                    unnamed: Vec::new(),
-                });
-                own.len() - 1
-            }
-        }
-    }
-    let mut own: Vec<Own> = Vec::new();
-    for v in &f.vias {
-        let i = index(&mut own, reach(&v.block, &v.subcell, &v.net, v.procedural));
-        own[i].vias.push(v);
-    }
-    for u in &f.unnamed {
-        let i = index(&mut own, reach(&u.block, &u.subcell, &u.net, u.procedural));
-        own[i].unnamed.push(u);
-    }
-    let whole_at = |at: &Reach| whole.iter().find(|w| w.at == *at);
     let mut parts: Vec<String> = Vec::new();
-    // The vias of the nets that no statement of the net whole states, each
-    // stated alone: a stick diagram's at its join, a procedural layout's in
-    // its parameters' `at`.
-    let alone: Vec<&FindingVia> = own
-        .iter()
-        .filter(|o| whole_at(&o.at).is_none())
-        .flat_map(|o| o.vias.iter().copied())
-        .collect();
-    let (stick, procedural): (Vec<&FindingVia>, Vec<&FindingVia>) =
-        alone.into_iter().partition(|v| !v.procedural);
+    let mut stick: Vec<&FindingVia> = Vec::new();
+    let mut procedural: Vec<&FindingVia> = Vec::new();
+    for e in &f.edits {
+        if let Some(Kind::Alone(a)) = &e.edit {
+            for v in &a.vias {
+                if e.procedural {
+                    procedural.push(v);
+                } else {
+                    stick.push(v);
+                }
+            }
+        }
+    }
     if !stick.is_empty() {
-        let named: Vec<String> = stick
-            .iter()
-            .map(|v| format!("`{}` of {}", v.name, drawing_of(&v.block, &v.subcell)))
-            .collect();
-        let (vias, drew, state) = if stick.len() == 1 {
-            ("via", "it", "it")
-        } else {
-            ("vias", "them", "each")
-        };
+        let named = by_source(&stick);
+        let (drew, state) = (
+            if stick.len() == 1 { "it" } else { "them" },
+            if named.len() == 1 { "it" } else { "each" },
+        );
         let def = if stick.iter().any(|v| !v.subcell.is_empty()) {
             ", a subcell's under its def's name, the last of its path"
         } else {
             ""
         };
         parts.push(format!(
-            "the routing's {vias} {} drew {drew}: state {state} with `cuts = \"one\"` on the join \
-             that makes it in that layout's stick diagram (`.stk`), whose block's \
-             `:<block>_{pdk}_choices` gives the join by the via's name, with its place and \
-             written so{def}",
-            and_joined(&named)
+            "the routing's {} {} drew {drew}: state {state} with `cuts = \"one\"` on the join that \
+             makes it in that layout's stick diagram (`.stk`), whose block's \
+             `:<block>_{}_choices` gives the join by the via's name, with its place and written \
+             so{def}",
+            if named.len() == 1 { "via" } else { "vias" },
+            and_joined(
+                &named
+                    .iter()
+                    .map(|(words, _)| words.clone())
+                    .collect::<Vec<_>>()
+            ),
+            report.pdk
         ));
     }
     if !procedural.is_empty() {
-        let named: Vec<String> = procedural
+        let named = by_source(&procedural);
+        let entries: Vec<String> = named
             .iter()
-            .map(|v| format!("`{}` of {}", v.name, drawing_of(&v.block, &v.subcell)))
+            .map(|(_, v)| format!("`{}` (`{}`)", at_entry(&v.subcell, &v.name), v.net))
             .collect();
-        let entries: Vec<String> = procedural
-            .iter()
-            .map(|v| format!("`{}` (`{}`)", at_entry(&v.subcell, &v.name), v.net))
-            .collect();
-        let (vias, drew, state) = if procedural.len() == 1 {
-            ("via", "it", "it")
-        } else {
-            ("vias", "them", "each")
-        };
+        let (drew, state) = (
+            if procedural.len() == 1 { "it" } else { "them" },
+            if named.len() == 1 { "it" } else { "each" },
+        );
         parts.push(format!(
-            "the routing's {vias} {} drew {drew}: name {state} in the `at` of a `single_cuts` \
-             entry of its procedural layout's parameters (`.stk.star`), its net among the \
-             entry's `nets`: {}",
-            and_joined(&named),
+            "the routing's {} {} drew {drew}: name {state} in the `at` of a `single_cuts` entry of \
+             its procedural layout's parameters (`.stk.star`), its net among the entry's `nets`: \
+             {}",
+            if named.len() == 1 { "via" } else { "vias" },
+            and_joined(
+                &named
+                    .iter()
+                    .map(|(words, _)| words.clone())
+                    .collect::<Vec<_>>()
+            ),
             and_joined(&entries)
         ));
     }
-    // The nets that a statement of the net whole states, as a single cut
-    // that no via drew asks, the finding's own or another's.
-    for o in &own {
-        let Some(Whole {
-            at: (block, _, net, procedural),
-            items,
-            stated,
-        }) = whole_at(&o.at)
-        else {
-            continue;
-        };
-        // A stick diagram's vias by their names, of the one drawing; a
-        // procedural layout's each with its drawing.
-        let vias: Vec<String> = o
-            .vias
+    for e in &f.edits {
+        match &e.edit {
+            Some(Kind::Whole(w)) => parts.push(whole_words(f, e, w)),
+            Some(Kind::Conflict(c)) => parts.push(c.words.clone()),
+            _ => {}
+        }
+    }
+    parts.join("; ")
+}
+
+/// A statement of nets whole, `w` of edit `e`, in words for finding `f`:
+/// the finding's cuts that it covers, the statement, its nets' mirror
+/// images, the statements of their vias that it changes, and the two
+/// cuts' rule.
+fn whole_words(
+    f: &SignoffFinding,
+    e: &report_rust_proto::ledare::CutEdit,
+    w: &report_rust_proto::ledare::WholeNets,
+) -> String {
+    const ROOM: &str = "or make room for a second cut";
+    const REFUSES: &str = "as `single_cuts` refuses a net stated both whole and at its vias";
+    const TWO_CUTS: &str = "drop any `cuts = \"two_x\"` or `\"two_y\"` on those nets' joins, or \
+                            their procedural statements: a net stated whole leaves the lowering \
+                            no cut to choose";
+    let here = |cell: &str, subcell: &str, net: &str| {
+        cell == e.cell && (e.procedural || subcell == e.subcell) && w.nets.iter().any(|n| n == net)
+    };
+    let unnamed: Vec<&FindingNet> = f
+        .unnamed
+        .iter()
+        .filter(|u| here(&u.cell, &u.subcell, &u.net))
+        .collect();
+    let vias: Vec<&FindingVia> = f
+        .vias
+        .iter()
+        .filter(|v| here(&v.cell, &v.subcell, &v.net))
+        .collect();
+    let named = by_source(&vias);
+    // A stick diagram's vias by their names, of the one drawing; a
+    // procedural layout's each with its drawing.
+    let shown: Vec<String> = named
+        .iter()
+        .map(|(words, v)| {
+            if e.procedural {
+                words.clone()
+            } else {
+                format!("`{}`", v.name)
+            }
+        })
+        .collect();
+    let quoted = |items: &[String]| -> String {
+        and_joined(&items.iter().map(|i| format!("`{i}`")).collect::<Vec<_>>())
+    };
+    let mut blocks: Vec<&str> = Vec::new();
+    for b in unnamed
+        .iter()
+        .map(|u| u.block.as_str())
+        .chain(vias.iter().map(|v| v.block.as_str()))
+    {
+        if !blocks.contains(&b) {
+            blocks.push(b);
+        }
+    }
+    let cuts: i32 = unnamed.iter().map(|u| u.cuts).sum();
+    let subject = if cuts > 0 {
+        let mut drawings: Vec<(&str, Vec<&str>)> = Vec::new();
+        let mut nets: Vec<String> = Vec::new();
+        for u in &unnamed {
+            match drawings.iter_mut().find(|(s, _)| *s == u.subcell) {
+                Some((_, blocks)) if !blocks.contains(&u.block.as_str()) => blocks.push(&u.block),
+                Some(_) => {}
+                None => drawings.push((&u.subcell, vec![&u.block])),
+            }
+            if !nets.contains(&u.net) {
+                nets.push(u.net.clone());
+            }
+        }
+        let drawings: Vec<String> = drawings
             .iter()
-            .map(|v| {
-                if *procedural {
-                    format!("`{}` of {}", v.name, drawing_of(&v.block, &v.subcell))
+            .map(|(subcell, blocks)| drawing_of(blocks, subcell))
+            .collect();
+        let some = if cuts == 1 {
+            "1 single cut".to_string()
+        } else {
+            format!("{cuts} single cuts")
+        };
+        let beside = match shown.len() {
+            0 => String::new(),
+            1 => format!(", where the routing's via {} drew another", shown[0]),
+            _ => format!(
+                ", where the routing's vias {} drew others",
+                and_joined(&shown)
+            ),
+        };
+        format!(
+            "its {some} on {} of {}, which no via of the routing drew{beside}",
+            quoted(&nets),
+            and_joined(&drawings)
+        )
+    } else {
+        let mut nets: Vec<String> = Vec::new();
+        for v in &vias {
+            if !nets.contains(&v.net) {
+                nets.push(v.net.clone());
+            }
+        }
+        let others: Vec<String> = w
+            .items
+            .iter()
+            .filter(|item| **item != f.item)
+            .map(|item| format!("`{item}`"))
+            .collect();
+        let because = if others.is_empty() {
+            String::new()
+        } else {
+            format!(
+                ", whose single cuts that no via drew, {}'s, ask for {} statement whole",
+                and_joined(&others),
+                if nets.len() == 1 { "its" } else { "their" }
+            )
+        };
+        format!(
+            "the routing's {} {} drew {}, on {}{because}",
+            if named.len() == 1 { "via" } else { "vias" },
+            and_joined(
+                &named
+                    .iter()
+                    .map(|(words, _)| words.clone())
+                    .collect::<Vec<_>>()
+            ),
+            if vias.len() == 1 { "it" } else { "them" },
+            quoted(&nets)
+        )
+    };
+    let keep = if w.nets.len() == 1 { "keeps" } else { "keep" };
+    let statement = if e.procedural {
+        format!(
+            "state that {} {keep} single cuts in every drawing of {}, by a `single_cuts` entry of \
+             its procedural layout's parameters (`.stk.star`) whose `nets` hold {}, with no `at`",
+            quoted(&w.nets),
+            layout_of(&blocks),
+            quoted(&w.nets)
+        )
+    } else {
+        let listed: Vec<String> = w.nets.iter().map(|n| format!("\"{n}\"")).collect();
+        format!(
+            "state that {} {keep} single cuts in that drawing, by `single_cuts([{}])` in its stick \
+             diagram",
+            quoted(&w.nets),
+            listed.join(", ")
+        )
+    };
+    let mut words = format!("{subject}: {statement}");
+    if !w.mirrored.is_empty() {
+        let images: Vec<String> = w
+            .mirrored
+            .iter()
+            .zip(&w.images)
+            .map(|(net, image)| {
+                if w.nets.contains(image) {
+                    format!("`{net}` as `{image}`'s mirror image under the schematic's symmetry")
                 } else {
-                    format!("`{}`", v.name)
+                    format!(
+                        "`{net}` as its mirror image under the schematic's symmetry, `{image}`, \
+                         is stated whole already"
+                    )
                 }
             })
             .collect();
-        let (via, these, it, its) = if vias.len() == 1 {
-            ("via", "that via", "it takes", "its")
+        words.push_str(&format!(
+            ", {}, as mirror images take their cuts alike",
+            and_joined(&images)
+        ));
+    }
+    if !vias.is_empty() {
+        words.push_str(&format!(
+            ", which covers {} too",
+            if named.len() == 1 {
+                "that via"
+            } else {
+                "those vias"
+            }
+        ));
+    }
+    let mut changes: Vec<String> = Vec::new();
+    if !w.dropped.is_empty() {
+        changes.push(format!(
+            "drop the `cuts = \"one\"` on the {} of its stated {} {}",
+            if w.dropped.len() == 1 {
+                "join"
+            } else {
+                "joins"
+            },
+            if w.dropped.len() == 1 { "via" } else { "vias" },
+            quoted(&w.dropped)
+        ));
+    }
+    for entry in &w.entries {
+        let rest_nets: Vec<String> = entry
+            .nets
+            .iter()
+            .filter(|n| !entry.remove_nets.contains(n))
+            .cloned()
+            .collect();
+        let rest_at: Vec<String> = entry
+            .at
+            .iter()
+            .filter(|a| !entry.remove_at.contains(a))
+            .cloned()
+            .collect();
+        let mut out = vec![format!("{} out of `nets`", quoted(&entry.remove_nets))];
+        if !entry.remove_at.is_empty() {
+            out.push(format!("{} out of `at`", quoted(&entry.remove_at)));
+        }
+        let left = if rest_at.is_empty() {
+            "which leaves it no via: drop it".to_string()
         } else {
-            ("vias", "those vias", "they take", "their")
+            format!(
+                "which leaves `nets` {} and `at` {}",
+                quoted(&rest_nets),
+                quoted(&rest_at)
+            )
         };
-        let cuts: i32 = o.unnamed.iter().map(|u| u.cuts).sum();
-        let subject = if cuts > 0 {
-            let mut drawings: Vec<String> = Vec::new();
-            for u in &o.unnamed {
-                let drawing = drawing_of(&u.block, &u.subcell);
-                if !drawings.contains(&drawing) {
-                    drawings.push(drawing);
+        changes.push(format!(
+            "in its parameters' `single_cuts` entry with `nets` {} and the reason \"{}\", whose \
+             `at` its drawings give as {} (each entry of those `nets` and reason alike), take {}, \
+             {left}",
+            quoted(&entry.nets),
+            entry.why,
+            quoted(&entry.at),
+            out.join(" and ")
+        ));
+    }
+    if !changes.is_empty() {
+        words.push_str(&format!(", and {}, {REFUSES}", changes.join(", and ")));
+    } else if !vias.is_empty() {
+        words.push_str(&format!(
+            ", so that {} no statement of {} own, {REFUSES}",
+            if named.len() == 1 {
+                "it takes"
+            } else {
+                "they take"
+            },
+            if named.len() == 1 { "its" } else { "their" }
+        ));
+    }
+    format!("{words}; {TWO_CUTS}; {ROOM}")
+}
+
+/// `vias` by their source, each via of a layout's drawing once, in their
+/// order, with every placement of it: its words, "`t` of the layout of
+/// placed blocks X1 and X2", and the via.
+fn by_source<'f>(vias: &[&'f FindingVia]) -> Vec<(String, &'f FindingVia)> {
+    let mut found: Vec<(&'f FindingVia, Vec<&'f str>)> = Vec::new();
+    for v in vias {
+        match found
+            .iter_mut()
+            .find(|(w, _)| w.cell == v.cell && w.subcell == v.subcell && w.name == v.name)
+        {
+            Some((_, blocks)) => {
+                if !blocks.contains(&v.block.as_str()) {
+                    blocks.push(&v.block);
                 }
             }
-            let some = if cuts == 1 {
-                "1 single cut".to_string()
-            } else {
-                format!("{cuts} single cuts")
-            };
-            let beside = match vias.len() {
-                0 => String::new(),
-                1 => format!(", where the routing's via {} drew another", vias[0]),
-                _ => format!(
-                    ", where the routing's vias {} drew others",
-                    and_joined(&vias)
-                ),
-            };
-            format!(
-                "its {some} on `{net}` of {}, which no via of the routing drew{beside}",
-                and_joined(&drawings)
-            )
-        } else {
-            let others: Vec<String> = items
-                .iter()
-                .filter(|item| **item != f.item)
-                .map(|item| format!("`{item}`"))
-                .collect();
-            let first = o.vias[0];
-            let of = if *procedural {
-                String::new()
-            } else {
-                format!(" of {}", drawing_of(&first.block, &first.subcell))
-            };
-            format!(
-                "the routing's {via} {}{of} drew {}, on `{net}`, whose single cuts that no via \
-                 drew, {}'s, ask for its statement whole",
-                and_joined(&vias),
-                if vias.len() == 1 { "it" } else { "them" },
-                and_joined(&others)
-            )
-        };
-        let statement = if *procedural {
-            format!(
-                "state that `{net}` keeps single cuts in every drawing of {}, by a \
-                 `single_cuts` entry of its procedural layout's parameters (`.stk.star`) whose \
-                 `nets` hold `{net}`, with no `at`",
-                layout_of(block)
-            )
-        } else {
-            format!(
-                "state that `{net}` keeps single cuts in that drawing, by \
-                 `single_cuts([\"{net}\"])` in its stick diagram"
-            )
-        };
-        let covers = if vias.is_empty() {
-            String::new()
-        } else {
-            format!(", which covers {these} too")
-        };
-        let stated: Vec<String> = stated.iter().map(|v| format!("`{v}`")).collect();
-        let drop = if !stated.is_empty() {
-            let (joins, vias) = if stated.len() == 1 {
-                ("join", "via")
-            } else {
-                ("joins", "vias")
-            };
-            if *procedural {
-                format!(
-                    ", and drop {} from its parameters' `single_cuts` `at`, {REFUSES}",
-                    and_joined(&stated)
-                )
-            } else {
-                format!(
-                    ", and drop the `cuts = \"one\"` on the {joins} of its stated {vias} {}, \
-                     {REFUSES}",
-                    and_joined(&stated)
-                )
-            }
-        } else if !vias.is_empty() {
-            format!(", so that {it} no statement of {its} own, {REFUSES}")
-        } else {
-            String::new()
-        };
-        parts.push(format!("{subject}: {statement}{covers}{drop}; {ROOM}"));
+            None => found.push((v, vec![&v.block])),
+        }
     }
-    parts.join("; ")
+    found
+        .into_iter()
+        .map(|(v, blocks)| {
+            (
+                format!("`{}` of {}", v.name, drawing_of(&blocks, &v.subcell)),
+                v,
+            )
+        })
+        .collect()
 }
 
 /// A via's entry in a procedural layout's parameters' `single_cuts` `at`:
@@ -743,19 +825,24 @@ fn at_entry(subcell: &str, name: &str) -> String {
     }
 }
 
-/// A placed block's layout in words, the top cell's own of "".
-fn layout_of(block: &str) -> String {
-    if block.is_empty() {
-        "the top cell's layout".to_string()
-    } else {
-        format!("placed block {block}'s layout")
+/// A layout in words by the placements of it, `blocks`, each by its
+/// instances' path: the top cell's own of "", a placed block's, or the
+/// layout of several placed blocks.
+fn layout_of(blocks: &[&str]) -> String {
+    match blocks {
+        [] | [""] => "the top cell's layout".to_string(),
+        [block] => format!("placed block {block}'s layout"),
+        _ => format!(
+            "the layout of placed blocks {}",
+            and_joined(&blocks.iter().map(|b| b.to_string()).collect::<Vec<_>>())
+        ),
     }
 }
 
-/// A drawing in words: the top cell's own layout, a placed block's by its
-/// instances' path, and a subcell of either by its path.
-fn drawing_of(block: &str, subcell: &str) -> String {
-    let layout = layout_of(block);
+/// A drawing in words: the layout of `blocks`, its placements (`layout_of`),
+/// and a subcell of it by its path.
+fn drawing_of(blocks: &[&str], subcell: &str) -> String {
+    let layout = layout_of(blocks);
     if subcell.is_empty() {
         layout
     } else {

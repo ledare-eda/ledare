@@ -18,6 +18,7 @@ fn text(name: &str) -> String {
 fn cut(path: &str, rect: Rect, net: &str) -> Cut {
     Cut {
         path: text(path),
+        cell: String::new(),
         scope: String::new(),
         rect,
         net: text(net),
@@ -341,33 +342,4 @@ fn a_finding_names_the_vias_that_drew_it() {
     let (found, stated) = findings(&[five], &statements);
     assert!(found.is_empty());
     assert_eq!(stated[0].cuts, 5);
-}
-
-/// The vias of a net that statements already name where a statement of the
-/// net whole would state it: a stick diagram's drawing's own, by their
-/// names; a procedural layout's every drawing's of the block, by their `at`
-/// entries, a subcell's path, `/` and the name; of no other block or net.
-#[test]
-fn the_stated_vias_are_those_of_the_net_s_reach() {
-    let mut statements = Statements::default();
-    for (block, scope, net, via) in [
-        ("X1", "", "clk", "a"),
-        ("X1", "first", "clk", "b"),
-        ("X1", "first/inner", "clk", "c"),
-        ("X1", "first", "d", "f"),
-        ("X2", "", "clk", "e"),
-    ] {
-        statements
-            .stated_vias
-            .entry((text(block), text(scope), text(net)))
-            .or_default()
-            .insert(text(via));
-    }
-    assert_eq!(stated_at(&statements, "X1", "", "clk", false), ["a"]);
-    assert_eq!(stated_at(&statements, "X1", "first", "clk", false), ["b"]);
-    assert_eq!(
-        stated_at(&statements, "X1", "second", "clk", true),
-        ["a", "first/b", "first/inner/c"]
-    );
-    assert!(stated_at(&statements, "X3", "", "clk", true).is_empty());
 }

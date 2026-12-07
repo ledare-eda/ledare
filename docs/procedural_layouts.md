@@ -1295,10 +1295,11 @@ one, as a diagram's doesn't
 routing via's single cut that no statement covers fails the sign-off whether or
 not the exceptions file lists it, and the failure names the via by its `at`
 entry, a subcell's path, `/` and its name (`first/landing`). Where a single cut
-that no via drew needs its net whole, the failure asks for the net in the
-parameters' `nets`, which states it in every drawing, and names each `at` entry
-of that net to drop. **`same_metal` and `allow_unrelated_conductors` name a
-matched group** as a diagram's do
+that no via drew needs its net whole, the failure asks for the net, with its
+mirror image, in an entry's `nets` with no `at`, which states it in every
+drawing, and says what goes of each entry that names the net's vias: the net and
+those vias, the entry dropped where it names no via then. **`same_metal` and
+`allow_unrelated_conductors` name a matched group** as a diagram's do
 ([stick_format.md](stick_format.md#intents-and-where-each-statement-is-checked)):
 the layout's own devices by their names, or a group of a block that its rows of
 cells place by its members' paths, its instances' names from the script's own

@@ -2474,14 +2474,22 @@ by its subcell's path, `/` and its name, `first/landing`, as the cell records
 which kind of layout drew it.
 
 A finding's cuts that no via drew ask for the `single_cuts` of their net as the
-drawing that drew them names it, a placed block's port `g` and not the parent's
+layout that drew them names it, a placed block's port `g` and not the parent's
 net on it: in that drawing of a stick diagram, and in a procedural layout's
-parameters, which state it in every drawing. The failure is decided of each net
-where that statement reaches, across every cut layer's findings: where any cut
-there needs the net whole, every finding there asks for it, its vias then
-stating nothing of their own, and names each statement that already names a via
-of the net, to drop, as `single_cuts` refuses a net stated both whole and at its
-vias.
+parameters, which state it in every drawing. The report holds what each finding
+asks as edits of the layouts' statements (`SignoffFinding.edits`), decided once
+for every finding: of each source layout, every placement of a block's layout
+alike, of each net with its mirror image under the schematic's symmetry, and of
+every statement of single cuts that the layout's drawings record. Where any cut
+there needs a net whole, every finding there asks for it, with its image, its
+vias then stating nothing of their own, and names what goes of the statements
+that name a via of those nets: a join's `cuts = "one"`, or of a procedural
+layout's entry its nets and vias, the entry dropped where it names no via then,
+as `single_cuts` refuses a net stated both whole and at its vias. A statement of
+two cuts on those nets goes too, as a net whole leaves the lowering no cut to
+choose; the cell doesn't record those, so the failure says the rule rather than
+naming each. What can't be decided, a statement's via whose net the cell records
+no cut of, the failure says as a conflict and its rule, prescribing nothing.
 
 The rows fill a tap's strips with as many cuts as fit and give a gate's head two
 contacts and two cuts up its straps, and the lowering makes room for a second

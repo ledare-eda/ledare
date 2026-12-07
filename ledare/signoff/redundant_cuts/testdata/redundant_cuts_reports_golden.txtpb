@@ -25,6 +25,15 @@ reports {
       unnamed {
         net: "vss"
         cuts: 3
+        cell: "segment_bend_fc79c266e919"
+      }
+      edits {
+        cell: "segment_bend_fc79c266e919"
+        whole {
+          nets: "vss"
+          items: "vss: via1"
+          items: "vss: via2"
+        }
       }
     }
     findings {
@@ -38,6 +47,15 @@ reports {
       unnamed {
         net: "vss"
         cuts: 2
+        cell: "segment_bend_fc79c266e919"
+      }
+      edits {
+        cell: "segment_bend_fc79c266e919"
+        whole {
+          nets: "vss"
+          items: "vss: via1"
+          items: "vss: via2"
+        }
       }
     }
     checked: "redundant_cuts"
@@ -78,6 +96,15 @@ reports {
       unnamed {
         net: "vss"
         cuts: 3
+        cell: "segment_bend_954b147d49ce"
+      }
+      edits {
+        cell: "segment_bend_954b147d49ce"
+        whole {
+          nets: "vss"
+          items: "vss: via1"
+          items: "vss: via2"
+        }
       }
     }
     findings {
@@ -91,6 +118,15 @@ reports {
       unnamed {
         net: "vss"
         cuts: 2
+        cell: "segment_bend_954b147d49ce"
+      }
+      edits {
+        cell: "segment_bend_954b147d49ce"
+        whole {
+          nets: "vss"
+          items: "vss: via1"
+          items: "vss: via2"
+        }
       }
     }
     checked: "redundant_cuts"
@@ -131,6 +167,17 @@ reports {
       vias {
         name: "vq"
         net: "link"
+        cell: "segment_bend_fc79c266e919"
+      }
+      edits {
+        cell: "segment_bend_fc79c266e919"
+        alone {
+          vias {
+            name: "vq"
+            net: "link"
+            cell: "segment_bend_fc79c266e919"
+          }
+        }
       }
     }
     findings {
@@ -144,6 +191,15 @@ reports {
       unnamed {
         net: "vss"
         cuts: 3
+        cell: "segment_bend_fc79c266e919"
+      }
+      edits {
+        cell: "segment_bend_fc79c266e919"
+        whole {
+          nets: "vss"
+          items: "vss: via1"
+          items: "vss: via2"
+        }
       }
     }
     findings {
@@ -157,6 +213,15 @@ reports {
       unnamed {
         net: "vss"
         cuts: 2
+        cell: "segment_bend_fc79c266e919"
+      }
+      edits {
+        cell: "segment_bend_fc79c266e919"
+        whole {
+          nets: "vss"
+          items: "vss: via1"
+          items: "vss: via2"
+        }
       }
     }
     checked: "redundant_cuts"
@@ -190,6 +255,17 @@ reports {
       vias {
         name: "vq"
         net: "link"
+        cell: "segment_bend_954b147d49ce"
+      }
+      edits {
+        cell: "segment_bend_954b147d49ce"
+        alone {
+          vias {
+            name: "vq"
+            net: "link"
+            cell: "segment_bend_954b147d49ce"
+          }
+        }
       }
     }
     findings {
@@ -203,6 +279,15 @@ reports {
       unnamed {
         net: "vss"
         cuts: 3
+        cell: "segment_bend_954b147d49ce"
+      }
+      edits {
+        cell: "segment_bend_954b147d49ce"
+        whole {
+          nets: "vss"
+          items: "vss: via1"
+          items: "vss: via2"
+        }
       }
     }
     findings {
@@ -216,6 +301,15 @@ reports {
       unnamed {
         net: "vss"
         cuts: 2
+        cell: "segment_bend_954b147d49ce"
+      }
+      edits {
+        cell: "segment_bend_954b147d49ce"
+        whole {
+          nets: "vss"
+          items: "vss: via1"
+          items: "vss: via2"
+        }
       }
     }
     checked: "redundant_cuts"

@@ -19,6 +19,9 @@ use signoff_rust_proto::ledare::{
 
 use super::*;
 
+#[path = "advice_validation_tests.rs"]
+mod advice_validation;
+
 /// gf180mcuD's descriptor, as the build compiled it.
 fn gf180() -> Pdk {
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
@@ -1188,10 +1191,11 @@ fn a_size_s_cut_is_accepted_and_a_via_s_named() {
             "MD3's source holds one via1 at its width: widen it for a second"
         )]
     );
-    let via = |block: &str| report_rust_proto::ledare::FindingVia {
+    let via = |block: &str, cell: &str| report_rust_proto::ledare::FindingVia {
         name: "t_b.b/m2.1.via".to_string(),
         block: block.to_string(),
         net: "b".to_string(),
+        cell: cell.to_string(),
         ..Default::default()
     };
     assert_eq!(
@@ -1199,7 +1203,7 @@ fn a_size_s_cut_is_accepted_and_a_via_s_named() {
             .iter()
             .map(|f| (f.item.as_str(), f.vias.clone(), f.unnamed.len()))
             .collect::<Vec<_>>(),
-        [("b: via1", vec![via("")], 0)]
+        [("b: via1", vec![via("", "top")], 0)]
     );
     let placed = Library {
         top: "top".to_string(),
@@ -1235,7 +1239,7 @@ fn a_size_s_cut_is_accepted_and_a_via_s_named() {
     );
     assert_eq!(stated[0].singles[0].x0, 2370);
     assert_eq!(found.len(), 1);
-    assert_eq!(found[0].vias, [via("X1")]);
+    assert_eq!(found[0].vias, [via("X1", "leaf")]);
 }
 
 /// End to end, from the rows' drawing through the cell's records to the
@@ -1473,16 +1477,19 @@ fn a_repeated_cell_s_size_cuts_and_vias_land_under_the_parent_s_nets() {
     // g's single via1s, two a placement: one by the routing's via, by the
     // child's own name, one that no via drew; and the parent's own, which
     // no record names. d's, which no via drew, one a placement.
+    let cell = |block: &str| if block.is_empty() { "top" } else { "half" }.to_string();
     let via = |block: &str| FindingVia {
         name: "t_g.g/m2.1.via".to_string(),
         block: block.to_string(),
         net: "g".to_string(),
+        cell: cell(block),
         ..Default::default()
     };
     let unnamed = |block: &str, net: &str| FindingNet {
         net: net.to_string(),
         block: block.to_string(),
         cuts: 1,
+        cell: cell(block),
         ..Default::default()
     };
     assert_eq!(
@@ -1500,24 +1507,22 @@ fn a_repeated_cell_s_size_cuts_and_vias_land_under_the_parent_s_nets() {
         findings: found.clone(),
         ..Default::default()
     };
-    let drew_another = |block: &str| {
-        format!(
-            "its 1 single cut on `g` of placed block {block}'s layout, which no via of the \
-             routing drew, where the routing's via `t_g.g/m2.1.via` drew another: state that \
-             `g` keeps single cuts in that drawing, by `single_cuts([\"g\"])` in its stick \
-             diagram, which covers that via too, so that it takes no statement of its own, as \
-             `single_cuts` refuses a net stated both whole and at its vias; or make room for a \
-             second cut"
-        )
-    };
+    // X1 and X2 place one layout, `half`, whose statement of g whole
+    // covers both placements' cuts and its via, said once.
+    let two_cuts = "drop any `cuts = \"two_x\"` or `\"two_y\"` on those nets' joins, or their \
+                    procedural statements: a net stated whole leaves the lowering no cut to \
+                    choose; or make room for a second cut";
     assert_eq!(
         answers_reading::unstated_advice(&found[0], &report),
         format!(
-            "{}; {}; its 1 single cut on `clk` of the top cell's layout, which no via of the \
-             routing drew: state that `clk` keeps single cuts in that drawing, by \
-             `single_cuts([\"clk\"])` in its stick diagram; or make room for a second cut",
-            drew_another("X1"),
-            drew_another("X2"),
+            "its 2 single cuts on `g` of the layout of placed blocks X1 and X2, which no via of \
+             the routing drew, where the routing's via `t_g.g/m2.1.via` drew another: state that \
+             `g` keeps single cuts in that drawing, by `single_cuts([\"g\"])` in its stick \
+             diagram, which covers that via too, so that it takes no statement of its own, as \
+             `single_cuts` refuses a net stated both whole and at its vias; {two_cuts}; its 1 \
+             single cut on `clk` of the top cell's layout, which no via of the routing drew: state \
+             that `clk` keeps single cuts in that drawing, by `single_cuts([\"clk\"])` in its \
+             stick diagram; {two_cuts}"
         )
     );
     for (f, block) in found[1..].iter().zip(["X1", "X2"]) {
@@ -1528,7 +1533,7 @@ fn a_repeated_cell_s_size_cuts_and_vias_land_under_the_parent_s_nets() {
             format!(
                 "its 1 single cut on `d` of placed block {block}'s layout, which no via of the \
                  routing drew: state that `d` keeps single cuts in that drawing, by \
-                 `single_cuts([\"d\"])` in its stick diagram; or make room for a second cut"
+                 `single_cuts([\"d\"])` in its stick diagram; {two_cuts}"
             )
         );
     }
@@ -1612,6 +1617,9 @@ fn a_procedural_cell_s_advice_reaches_every_drawing() {
             ..Default::default()
         }
     };
+    let two_cuts = "drop any `cuts = \"two_x\"` or `\"two_y\"` on those nets' joins, or their \
+                    procedural statements: a net stated whole leaves the lowering no cut to \
+                    choose; or make room for a second cut";
     let report = found(true);
     let f = &report.findings[0];
     assert_eq!(
@@ -1620,7 +1628,7 @@ fn a_procedural_cell_s_advice_reaches_every_drawing() {
             name: "tail".to_string(),
             subcell: "first".to_string(),
             net: "clk".to_string(),
-            procedural: true,
+            cell: "top".to_string(),
             ..Default::default()
         }]
     );
@@ -1629,32 +1637,37 @@ fn a_procedural_cell_s_advice_reaches_every_drawing() {
         [FindingNet {
             net: "clk".to_string(),
             cuts: 1,
-            procedural: true,
-            stated: vec!["first/landing".to_string()],
+            cell: "top".to_string(),
             ..Default::default()
         }]
     );
     assert_eq!(
         answers_reading::unstated_advice(f, &report),
-        "its 1 single cut on `clk` of the top cell's layout, which no via of the routing drew, \
-         where the routing's via `tail` of subcell `first` of the top cell's layout drew another: \
-         state that `clk` keeps single cuts in every drawing of the top cell's layout, by a \
-         `single_cuts` entry of its procedural layout's parameters (`.stk.star`) whose `nets` \
-         hold `clk`, with no `at`, which covers that via too, and drop `first/landing` from its parameters' `single_cuts` \
-         `at`, as `single_cuts` refuses a net stated both whole and at its vias; or make room for \
-         a second cut"
+        format!(
+            "its 1 single cut on `clk` of the top cell's layout, which no via of the routing drew, \
+             where the routing's via `tail` of subcell `first` of the top cell's layout drew \
+             another: state that `clk` keeps single cuts in every drawing of the top cell's \
+             layout, by a `single_cuts` entry of its procedural layout's parameters (`.stk.star`) \
+             whose `nets` hold `clk`, with no `at`, which covers that via too, and in its \
+             parameters' `single_cuts` entry with `nets` `clk` and the reason \"a pin's\", whose \
+             `at` its drawings give as `first/landing` (each entry of those `nets` and reason \
+             alike), take `clk` out of `nets` and `first/landing` out of `at`, which leaves it no \
+             via: drop it, as `single_cuts` refuses a net stated both whole and at its vias; \
+             {two_cuts}"
+        )
     );
     let report = found(false);
     let f = &report.findings[0];
-    assert!(f.unnamed[0].stated.is_empty() && !f.unnamed[0].procedural);
     assert_eq!(
         answers_reading::unstated_advice(f, &report),
-        "the routing's via `tail` of subcell `first` of the top cell's layout drew it: state it \
-         with `cuts = \"one\"` on the join that makes it in that layout's stick diagram \
-         (`.stk`), whose block's `:<block>_gf180mcuD_choices` gives the join by the via's name, \
-         with its place and written so, a subcell's under its def's name, the last of its path; \
-         its 1 single cut on `clk` of the top cell's layout, which no via of the routing drew: \
-         state that `clk` keeps single cuts in that drawing, by `single_cuts([\"clk\"])` in its \
-         stick diagram; or make room for a second cut"
+        format!(
+            "the routing's via `tail` of subcell `first` of the top cell's layout drew it: state \
+             it with `cuts = \"one\"` on the join that makes it in that layout's stick diagram \
+             (`.stk`), whose block's `:<block>_gf180mcuD_choices` gives the join by the via's \
+             name, with its place and written so, a subcell's under its def's name, the last of \
+             its path; its 1 single cut on `clk` of the top cell's layout, which no via of the \
+             routing drew: state that `clk` keeps single cuts in that drawing, by \
+             `single_cuts([\"clk\"])` in its stick diagram; {two_cuts}"
+        )
     );
 }

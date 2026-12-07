@@ -49,6 +49,7 @@ rust_test(
 rust_library(
     name = "cells_rust",
     srcs = [
+        "advice_validation_tests.rs",
         "cells.rs",
         "cells_tests.rs",
         "matched.rs",
@@ -111,6 +112,9 @@ rust_test(
     env = {"GF180MCUD": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)"},
     deps = [
         "//ledare:parameters_rust_proto",
+        # The advice's statements stated through `Layout.state`'s checks
+        # (advice_validation_tests.rs).
+        "//ledare/layout/statements:statements_rust",
         "//ledare/signoff:answers_reading_rust",
         "@rules_rust//rust/runfiles",
     ],

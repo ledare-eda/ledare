@@ -394,6 +394,11 @@ message SignoffFinding {
   // there, sorted, each with how many: what a statement of that net in that
   // drawing states. Empty of any other finding.
   repeated FindingNet unnamed = 21;
+  // Of a redundant cut's finding, the edits of the layouts' statements that
+  // would state its single cuts, in its order: the vias that it states
+  // alone, then each statement of nets whole that covers its cuts, with the
+  // conflicts beside it. Empty of any other finding.
+  repeated CutEdit edits = 22;
 }
 
 // A routing via that drew a redundant cut's finding's single cuts
@@ -411,11 +416,9 @@ message FindingVia {
   string subcell = 3;
   // Its cut's net, as that drawing names it.
   string net = 4;
-  // Whether a procedural layout drew the block (cell.proto's
-  // `Geometry.procedural`), whose parameters' `single_cuts` `at` names the
-  // via by its subcell's path, `/` and its name; else a stick diagram,
-  // whose join states it.
-  bool procedural = 5;
+  // The cell that the drawing is of, by its name: the source layout of
+  // every placement of it, whose statements state the via.
+  string cell = 5;
 }
 
 // A redundant cut's finding's single cuts that no routing via drew, of one
@@ -431,17 +434,85 @@ message FindingNet {
   string subcell = 3;
   // How many of the finding's single cuts are its.
   int32 cuts = 4;
-  // Whether a procedural layout drew the block, whose parameters' statement
-  // of a net whole states it in every drawing of the block; else a stick
-  // diagram, whose drawings each state their own.
-  bool procedural = 5;
-  // The vias of the net that statements already name where a statement of
-  // the net whole would state it, which refuses them beside it, sorted: the
-  // drawing's own of a stick diagram, by their names, each a join's `cuts`;
-  // every drawing's of a procedural layout, each as its parameters' `at`
-  // names it, a subcell's path, `/` and its name, or its name of the
-  // layout's own drawing.
-  repeated string stated = 6;
+  // The cell that the drawing is of, as `FindingVia` names it.
+  string cell = 5;
+}
+
+// An edit of a source layout's statements of single cuts that a redundant
+// cut's finding asks for (`SignoffFinding.edits`), decided of each source
+// layout, net and mirror image across every finding of the report, every
+// cut layer's and every placement's (ledare/signoff/redundant_cuts/advice.rs,
+// `advise`; decisions/signoff.md, "The redundant cuts hold every connection
+// to two cuts ..."), which the sign-off judge says in words.
+message CutEdit {
+  // The source layout, by its cell's name, whose every placement the edit
+  // states.
+  string cell = 1;
+  // The drawing whose statements it edits: a stick diagram's subcell by its
+  // path, "" for the layout's own; "" of a procedural layout, whose
+  // parameters state every drawing.
+  string subcell = 2;
+  // Whether a procedural layout drew it (cell.proto's
+  // `Geometry.procedural`).
+  bool procedural = 3;
+  oneof edit {
+    WholeNets whole = 4;
+    AloneVias alone = 5;
+    CutConflict conflict = 6;
+  }
+}
+
+// Nets to state whole, which a single cut that no via drew on one of them
+// asks for, with each mirror image under the schematic's symmetry, as
+// `Layout.state` refuses a net whole whose image keeps two cuts or is
+// stated by its vias; the statement covers the nets' vias, which then state
+// nothing of their own. A net whole also leaves the lowering no cut to
+// choose at those nets' vias, so a statement of two cuts there goes too,
+// which the cell doesn't record, and the judge says so of every one.
+message WholeNets {
+  // The nets, sorted; a net stated whole already left out.
+  repeated string nets = 1;
+  // Of them, those stated as their mirror images' images, each with that
+  // image (`images`, in the same order).
+  repeated string mirrored = 2;
+  repeated string images = 3;
+  // The items of the findings whose single cuts that no via drew ask for
+  // it, sorted.
+  repeated string items = 4;
+  // Of a stick diagram, the vias of those nets that its statements name,
+  // by their names, sorted: each join's `cuts = "one"` goes.
+  repeated string dropped = 5;
+  // Of a procedural layout, its parameters' entries that name vias of
+  // those nets.
+  repeated EntryEdit entries = 6;
+}
+
+// A procedural layout's parameters' `single_cuts` entry that names vias of
+// nets stated whole (`WholeNets.entries`), as its drawings' records give it
+// back: its nets, sorted, its reason and its `at`, sorted, each a subcell's
+// path, `/` and the via's name, or the name alone of the layout's own
+// drawing. Out of each entry of those nets and that reason go the nets
+// stated whole (`remove_nets`) and their vias (`remove_at`), and an entry
+// that names no via then goes whole, else it would state its nets whole.
+message EntryEdit {
+  repeated string nets = 1;
+  string why = 2;
+  repeated string at = 3;
+  repeated string remove_nets = 4;
+  repeated string remove_at = 5;
+}
+
+// The finding's vias to state alone, each with its drawing: at its join, a
+// stick diagram's; in the parameters' `at`, a procedural layout's.
+message AloneVias {
+  repeated FindingVia vias = 1;
+}
+
+// What the advice can't decide, which prescribes nothing: its nets, and the
+// conflict and the rule that it breaks, in words.
+message CutConflict {
+  repeated string nets = 1;
+  string words = 2;
 }
 
 // A hazard that the descriptor answers as unchecked.

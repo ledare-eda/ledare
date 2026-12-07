@@ -1348,6 +1348,14 @@ reports {
       unnamed {
         net: "b"
         cuts: 1
+        cell: "redundant_cuts_2d015e682bad"
+      }
+      edits {
+        cell: "redundant_cuts_2d015e682bad"
+        whole {
+          nets: "b"
+          items: "b: via1"
+        }
       }
     }
     findings {
@@ -1498,6 +1506,14 @@ reports {
       unnamed {
         net: "b"
         cuts: 1
+        cell: "redundant_cuts_7fcbb4aa32e3"
+      }
+      edits {
+        cell: "redundant_cuts_7fcbb4aa32e3"
+        whole {
+          nets: "b"
+          items: "b: via1"
+        }
       }
     }
     findings {
@@ -3199,6 +3215,14 @@ reports {
       unnamed {
         net: "da"
         cuts: 1
+        cell: "well_bias_86302aac2a64"
+      }
+      edits {
+        cell: "well_bias_86302aac2a64"
+        whole {
+          nets: "da"
+          items: "da: contact"
+        }
       }
     }
     findings {
@@ -3212,6 +3236,14 @@ reports {
       unnamed {
         net: "dc"
         cuts: 1
+        cell: "well_bias_86302aac2a64"
+      }
+      edits {
+        cell: "well_bias_86302aac2a64"
+        whole {
+          nets: "dc"
+          items: "dc: contact"
+        }
       }
     }
     findings {
@@ -3452,6 +3484,14 @@ reports {
       unnamed {
         net: "da"
         cuts: 1
+        cell: "well_bias_6a5139b037da"
+      }
+      edits {
+        cell: "well_bias_6a5139b037da"
+        whole {
+          nets: "da"
+          items: "da: mcon"
+        }
       }
     }
     findings {
@@ -3465,6 +3505,14 @@ reports {
       unnamed {
         net: "dc"
         cuts: 1
+        cell: "well_bias_6a5139b037da"
+      }
+      edits {
+        cell: "well_bias_6a5139b037da"
+        whole {
+          nets: "dc"
+          items: "dc: mcon"
+        }
       }
     }
     findings {
@@ -3664,11 +3712,29 @@ reports {
       unnamed {
         net: "g"
         cuts: 1
+        cell: "antenna_928fbc1839f8"
       }
       unnamed {
         net: "g"
         block: "X1"
         cuts: 1
+        cell: "antenna_gate_ebcf68ad061f"
+      }
+      edits {
+        cell: "antenna_928fbc1839f8"
+        whole {
+          nets: "g"
+          items: "g: via1"
+          items: "g: via2"
+        }
+      }
+      edits {
+        cell: "antenna_gate_ebcf68ad061f"
+        whole {
+          nets: "g"
+          items: "g: via1"
+          items: "g: via2"
+        }
       }
     }
     findings {
@@ -3682,11 +3748,29 @@ reports {
       unnamed {
         net: "g"
         cuts: 1
+        cell: "antenna_928fbc1839f8"
       }
       unnamed {
         net: "g"
         block: "X1"
         cuts: 1
+        cell: "antenna_gate_ebcf68ad061f"
+      }
+      edits {
+        cell: "antenna_928fbc1839f8"
+        whole {
+          nets: "g"
+          items: "g: via1"
+          items: "g: via2"
+        }
+      }
+      edits {
+        cell: "antenna_gate_ebcf68ad061f"
+        whole {
+          nets: "g"
+          items: "g: via1"
+          items: "g: via2"
+        }
       }
     }
     findings {
@@ -3848,11 +3932,29 @@ reports {
       unnamed {
         net: "g"
         cuts: 1
+        cell: "antenna_158c7964b5d3"
       }
       unnamed {
         net: "g"
         block: "X1"
         cuts: 1
+        cell: "antenna_gate_c51afd723ec6"
+      }
+      edits {
+        cell: "antenna_158c7964b5d3"
+        whole {
+          nets: "g"
+          items: "g: via1"
+          items: "g: via2"
+        }
+      }
+      edits {
+        cell: "antenna_gate_c51afd723ec6"
+        whole {
+          nets: "g"
+          items: "g: via1"
+          items: "g: via2"
+        }
       }
     }
     findings {
@@ -3866,11 +3968,29 @@ reports {
       unnamed {
         net: "g"
         cuts: 1
+        cell: "antenna_158c7964b5d3"
       }
       unnamed {
         net: "g"
         block: "X1"
         cuts: 1
+        cell: "antenna_gate_c51afd723ec6"
+      }
+      edits {
+        cell: "antenna_158c7964b5d3"
+        whole {
+          nets: "g"
+          items: "g: via1"
+          items: "g: via2"
+        }
+      }
+      edits {
+        cell: "antenna_gate_c51afd723ec6"
+        whole {
+          nets: "g"
+          items: "g: via1"
+          items: "g: via2"
+        }
       }
     }
     findings {
@@ -4950,11 +5070,29 @@ reports {
       unnamed {
         net: "g"
         cuts: 1
+        cell: "antenna_fb86d9e41f68"
       }
       unnamed {
         net: "g"
         block: "X1"
         cuts: 1
+        cell: "antenna_gate_ebcf68ad061f"
+      }
+      edits {
+        cell: "antenna_fb86d9e41f68"
+        whole {
+          nets: "g"
+          items: "g: via1"
+          items: "g: via2"
+        }
+      }
+      edits {
+        cell: "antenna_gate_ebcf68ad061f"
+        whole {
+          nets: "g"
+          items: "g: via1"
+          items: "g: via2"
+        }
       }
     }
     findings {
@@ -4968,11 +5106,29 @@ reports {
       unnamed {
         net: "g"
         cuts: 1
+        cell: "antenna_fb86d9e41f68"
       }
       unnamed {
         net: "g"
         block: "X1"
         cuts: 1
+        cell: "antenna_gate_ebcf68ad061f"
+      }
+      edits {
+        cell: "antenna_fb86d9e41f68"
+        whole {
+          nets: "g"
+          items: "g: via1"
+          items: "g: via2"
+        }
+      }
+      edits {
+        cell: "antenna_gate_ebcf68ad061f"
+        whole {
+          nets: "g"
+          items: "g: via1"
+          items: "g: via2"
+        }
       }
     }
     findings {
@@ -5144,11 +5300,29 @@ reports {
       unnamed {
         net: "g"
         cuts: 1
+        cell: "antenna_b0a6a136d33b"
       }
       unnamed {
         net: "g"
         block: "X1"
         cuts: 1
+        cell: "antenna_gate_c51afd723ec6"
+      }
+      edits {
+        cell: "antenna_b0a6a136d33b"
+        whole {
+          nets: "g"
+          items: "g: via1"
+          items: "g: via2"
+        }
+      }
+      edits {
+        cell: "antenna_gate_c51afd723ec6"
+        whole {
+          nets: "g"
+          items: "g: via1"
+          items: "g: via2"
+        }
       }
     }
     findings {
@@ -5162,11 +5336,29 @@ reports {
       unnamed {
         net: "g"
         cuts: 1
+        cell: "antenna_b0a6a136d33b"
       }
       unnamed {
         net: "g"
         block: "X1"
         cuts: 1
+        cell: "antenna_gate_c51afd723ec6"
+      }
+      edits {
+        cell: "antenna_b0a6a136d33b"
+        whole {
+          nets: "g"
+          items: "g: via1"
+          items: "g: via2"
+        }
+      }
+      edits {
+        cell: "antenna_gate_c51afd723ec6"
+        whole {
+          nets: "g"
+          items: "g: via1"
+          items: "g: via2"
+        }
       }
     }
     findings {
@@ -5355,11 +5547,29 @@ reports {
       unnamed {
         net: "g"
         cuts: 1
+        cell: "antenna_0901a98d6869"
       }
       unnamed {
         net: "g"
         block: "X1"
         cuts: 1
+        cell: "antenna_gate_ebcf68ad061f"
+      }
+      edits {
+        cell: "antenna_0901a98d6869"
+        whole {
+          nets: "g"
+          items: "g: via1"
+          items: "g: via2"
+        }
+      }
+      edits {
+        cell: "antenna_gate_ebcf68ad061f"
+        whole {
+          nets: "g"
+          items: "g: via1"
+          items: "g: via2"
+        }
       }
     }
     findings {
@@ -5373,11 +5583,29 @@ reports {
       unnamed {
         net: "g"
         cuts: 1
+        cell: "antenna_0901a98d6869"
       }
       unnamed {
         net: "g"
         block: "X1"
         cuts: 1
+        cell: "antenna_gate_ebcf68ad061f"
+      }
+      edits {
+        cell: "antenna_0901a98d6869"
+        whole {
+          nets: "g"
+          items: "g: via1"
+          items: "g: via2"
+        }
+      }
+      edits {
+        cell: "antenna_gate_ebcf68ad061f"
+        whole {
+          nets: "g"
+          items: "g: via1"
+          items: "g: via2"
+        }
       }
     }
     findings {
@@ -5549,11 +5777,29 @@ reports {
       unnamed {
         net: "g"
         cuts: 1
+        cell: "antenna_b7a6ad5c241c"
       }
       unnamed {
         net: "g"
         block: "X1"
         cuts: 1
+        cell: "antenna_gate_c51afd723ec6"
+      }
+      edits {
+        cell: "antenna_b7a6ad5c241c"
+        whole {
+          nets: "g"
+          items: "g: via1"
+          items: "g: via2"
+        }
+      }
+      edits {
+        cell: "antenna_gate_c51afd723ec6"
+        whole {
+          nets: "g"
+          items: "g: via1"
+          items: "g: via2"
+        }
       }
     }
     findings {
@@ -5567,11 +5813,29 @@ reports {
       unnamed {
         net: "g"
         cuts: 1
+        cell: "antenna_b7a6ad5c241c"
       }
       unnamed {
         net: "g"
         block: "X1"
         cuts: 1
+        cell: "antenna_gate_c51afd723ec6"
+      }
+      edits {
+        cell: "antenna_b7a6ad5c241c"
+        whole {
+          nets: "g"
+          items: "g: via1"
+          items: "g: via2"
+        }
+      }
+      edits {
+        cell: "antenna_gate_c51afd723ec6"
+        whole {
+          nets: "g"
+          items: "g: via1"
+          items: "g: via2"
+        }
       }
     }
     findings {
