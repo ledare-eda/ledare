@@ -251,13 +251,15 @@ descriptor and whose `diffusion_without_contact_nm` in its sign-off
 configuration differ; it doesn't hold gf180mcuD's estimate, which the descriptor
 doesn't state.
 
-The region's length is `head_spacing` of its two groups over the new figure,
-where a contacted region's is over `shared_nm`, a matched device's length
-(`matched_dimensions`) or the straps' need, with the heads placed as
-[Gate heads](#gate-heads) says. The region has no contact, no strap and no
-terminal: the row lists none for it, so `contacts(row, net)` has none of it to
-give, and #228's growth has no pad to size. The rows carry the region's net with
-the region itself, as `regions_diff` can no longer read it from a contact.
+The region's length is the new figure, or what the heads beside it need where
+that is more, as [Gate heads](#gate-heads) places them and measures them as
+drawn, without `head_spacing`, whose figure is a contacted region's: its two
+groups' heads centred, over `shared_nm`, a matched device's length
+(`matched_dimensions`) or the straps' need. The region has no contact, no strap
+and no terminal: the row lists none for it, so `contacts(row, net)` has none of
+it to give, and #228's growth has no pad to size. The rows carry the region's
+net with the region itself, as `regions_diff` can no longer read it from a
+contact.
 
 The decision is saved with the row. The cell records each transistor row's plan,
 its groups and marks, and the source-to-tap check draws the row again from that
@@ -266,9 +268,11 @@ record and holds the drawing to the cell's, its diffusion and contacts exactly
 the block's module, so it could decide again; it reads the decision instead, so
 that what it checks is what the rows drew, not a second run of the rule. The
 record gains the regions drawn without a contact, and drawing again reads them
-and places the heads from them by the rule of [Gate heads](#gate-heads), which
-reads nothing else of the row than its plan, its record and its heads' recorded
-enclosures; a record without them, every cell drawn before this, draws every
+and places the heads from them by the rule of [Gate heads](#gate-heads), from
+what it reads to draw the row again: the plan, the devices that it names, of the
+cell's circuit, the descriptor, and the cell's records of the rows' figures kept
+at the PDK's least and of the nets that keep single cuts (`least_rows`,
+`single_cuts`); a record without them, every cell drawn before this, draws every
 region contacted, as it was drawn.
 
 ### Gate heads

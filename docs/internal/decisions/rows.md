@@ -1940,19 +1940,21 @@ its span is shorter than its contacts need, as its place would then move with
 the region's length (`placed_sketches`), which no head on either PDK is: its two
 gates and the region between them are longer than its contacts' poly. A place's
 states are the products of the halves' heads' places there, so a row that isn't
-mirrored costs its places times P² at most, and a mirrored one its places times
-P⁴, P the most places of a head, 37 on sky130A at the least length: the review
-measured mirrored rows of 20, 64 and 128 heads a half, 37 places each, at 2.4,
-8.7 and 19.2 CPU seconds, 103 MB at 128, and a row of 1,000 heads that isn't
-mirrored at 0.13 s. A row with no region without a contact draws as before,
-every head centred, byte for byte. By that arithmetic an isolated pair of gate
-nets draws the region at the figure, 260 nm on gf180mcuD and 210 nm on sky130A
-at the least length, gf180mcuD's heads 20 nm left and 40 nm right, the first
-nearest its centre; a chain of three's two regions at 280 nm each on gf180mcuD
-and 300 nm on sky130A, its middle head centred; and two matched gf180mcuD groups
-360 nm long at 355 nm, their matched pads 50 nm past their gates and "m1"'s
-drawn space, where `head_spacing`'s allowance of a grid step for a centred head
-of unknown place gives 370 nm.
+mirrored takes its places times P² steps at most, and a mirrored one its places
+times P⁴, P the most places of a head, 37 on sky130A at the least length; each
+step copies its cost, the vector of a rank a head, and on a tie compares two of
+them whole, so the work is at most those steps times H, the row's heads, as is
+the memory that the states' costs hold. The review measured mirrored rows of 20,
+64 and 128 heads a half, 37 places each, at 2.4, 8.7 and 19.2 CPU seconds, 103
+MB at 128, and a row of 1,000 heads that isn't mirrored at 0.13 s. A row with no
+region without a contact draws as before, every head centred, byte for byte. By
+that arithmetic an isolated pair of gate nets draws the region at the figure,
+260 nm on gf180mcuD and 210 nm on sky130A at the least length, gf180mcuD's heads
+20 nm left and 40 nm right, the first nearest its centre; a chain of three's two
+regions at 280 nm each on gf180mcuD and 300 nm on sky130A, its middle head
+centred; and two matched gf180mcuD groups 360 nm long at 355 nm, their matched
+pads 50 nm past their gates and "m1"'s drawn space, where `head_spacing`'s
+allowance of a grid step for a centred head of unknown place gives 370 nm.
 
 The cell records them with the row's plan (cell.proto's
 `TransistorRow.uncontacted`, finishing_records.rs), and sign-off draws the row
@@ -1988,10 +1990,11 @@ a centred head of unknown place, where the problem measures each head where it
 stands); each half of a mirrored row placed alone (the halves' regions and their
 images would take unlike lengths); enumerating every placement (exponential in
 the heads, where the chain's states are a few dozen places a head); recording
-the heads' places in the cell (the rule reads only the plan, which the record
-holds, so a second record could only disagree); a syntax of the regions in a
-row's string before step 4 (the mark `.`, the rule and their refusals are its
-step's).
+the heads' places in the cell (the rule reads what the drawing again reads
+already, the plan, the devices that it names, the descriptor and the cell's
+`least_rows` and `single_cuts` records, so a record of the places could only
+disagree); a syntax of the regions in a row's string before step 4 (the mark
+`.`, the rule and their refusals are its step's).
 
 ## Tests
 
