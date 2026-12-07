@@ -207,6 +207,24 @@ struct Part<'c> {
     /// What it drew again, by a row's diffusion or a tap's rectangle,
     /// shared with each reader of it.
     again: HashMap<Rect, Rc<Again>>,
+    /// The cell's place among the tree's cells, whose geometry holds its
+    /// shapes, and the subcell's scope that holds them, "" for the cell's
+    /// own.
+    cell: usize,
+    scope: &'c str,
+}
+
+/// A region of diffusion that a row records as drawn without a contact,
+/// where it stands in the top, as the contact coverage reads it
+/// ([`Cells::uncontacted_regions`]): the place among the tree's cells of the
+/// cell whose geometry holds its shapes, the scope of the subcell that its
+/// row is of, "" for the cell's own, its net as the cell names it, and the
+/// area that it covers.
+pub(super) struct Recorded {
+    pub cell: usize,
+    pub scope: String,
+    pub net: String,
+    pub area: Rect,
 }
 
 /// What a part reads of its cell: its own shapes, the shapes of its scope
@@ -222,13 +240,17 @@ struct Records<'c> {
 impl<'c> Part<'c> {
     /// Of a cell whose module is `module`, with the dummies `dummies`, its
     /// records `records` and its drawing's shapes `shapes`, where
-    /// `transform` places it.
+    /// `transform` places it; the cell at `cell` among the tree's, of the
+    /// subcell's scope `scope`, "" for the cell's own.
+    #[allow(clippy::too_many_arguments)]
     fn of(
         module: &'c Module,
         dummies: &'c [circuit_rust_proto::ledare::Device],
         records: Records<'c>,
         shapes: Vec<(&'c str, Rect)>,
         transform: Transform,
+        cell: usize,
+        scope: &'c str,
     ) -> Part<'c> {
         let devices = match &module.body {
             Some(module::Body::Netlist(netlist)) => &netlist.devices[..],
@@ -282,6 +304,8 @@ impl<'c> Part<'c> {
             transform,
             drawn: source_taps::Drawing::new(drawn),
             again: HashMap::new(),
+            cell,
+            scope,
         }
     }
 
@@ -830,12 +854,14 @@ impl Cells {
                 .map(|(s, r)| (s.layer.as_str(), *r))
                 .collect(),
             transform,
+            at,
+            "",
         ));
         let mut held: HashMap<&str, (usize, Transform)> = HashMap::new();
         let mut order: Vec<&str> = Vec::new();
         for scope in &geometry.subcells {
             let (part, back) =
-                self.scope_part(found, module, geometry, &shapes, scope, &transform)?;
+                self.scope_part(found, (at, geometry), module, &shapes, scope, &transform)?;
             if held.insert(&scope.path, (part, back)).is_none() {
                 order.push(&scope.path);
             }
@@ -863,8 +889,8 @@ impl Cells {
     fn scope_part<'c>(
         &'c self,
         found: &mut Redrawing<'c>,
+        (at, geometry): (usize, &'c cell_rust_proto::ledare::Geometry),
         module: &'c Module,
-        geometry: &'c cell_rust_proto::ledare::Geometry,
         shapes: &[(&'c ShapeMessage, Rect)],
         scope: &'c SubcellScope,
         transform: &Transform,
@@ -894,23 +920,29 @@ impl Cells {
             },
             drawn,
             placed,
+            at,
+            &scope.path,
         ));
         Ok((found.parts.len() - 1, back))
     }
 
     /// The regions of diffusion that the drawing's rows record as drawn
     /// without a contact (cell.proto's `TransistorRow.uncontacted`), each
-    /// with its net, where it stands in the top: of each row that the cell,
-    /// a block that it places or a subcell that its drawing flattened
-    /// records with such regions, drawn again from its record as the
-    /// source's distance to its taps draws it and held to the cell's drawing
-    /// so (`Part::row`), its diffusion with a net that no contact reaches.
-    /// The hold compares the diffusion's area, whatever rectangles tile it,
-    /// so a reader takes each region as the area that it covers, not as a
-    /// rectangle of the cell's. None, and nothing read of the circuit, where
-    /// no record lists one. A row whose drawing again isn't the cell's is
-    /// the check's error, naming the row (`Failure::Rebuild`).
-    pub(super) fn uncontacted_regions(&self) -> Result<Vec<(Rect, String)>, Failure> {
+    /// with the cell and the subcell's scope whose row it is, its net as the
+    /// cell names it, and the area that it covers where it stands in the top
+    /// ([`Recorded`]): of each row that the cell, a block that it places or
+    /// a subcell that its drawing flattened records with such regions, drawn
+    /// again from its record as the source's distance to its taps draws it
+    /// and held to the cell's drawing so (`Part::row`), its diffusion with a
+    /// net that no contact reaches. The hold compares the diffusion's area,
+    /// whatever rectangles tile it, so a reader takes each region as the
+    /// area that it covers among its own cell's shapes of its scope, not as
+    /// a rectangle of the cell's, and never as another cell's or another
+    /// scope's, whose net of the same name is another net. None, and nothing
+    /// read of the circuit, where no record lists one. A row whose drawing
+    /// again isn't the cell's is the check's error, naming the row
+    /// (`Failure::Rebuild`).
+    pub(super) fn uncontacted_regions(&self) -> Result<Vec<Recorded>, Failure> {
         let listed = |rows: &[TransistorRow]| rows.iter().any(|r| !r.uncontacted.is_empty());
         let any = (0..self.tree.cells().len()).any(|at| {
             let geometry = self.tree.geometry(at);
@@ -947,7 +979,12 @@ impl Cells {
                         && !shape.net.is_empty()
                         && !contacts.iter().any(|c| c.overlaps(&shape.rect))
                     {
-                        found.push((shape.rect, shape.net.clone()));
+                        found.push(Recorded {
+                            cell: rows.parts[part].cell,
+                            scope: rows.parts[part].scope.to_owned(),
+                            net: shape.net.clone(),
+                            area: shape.rect,
+                        });
                     }
                 }
             }

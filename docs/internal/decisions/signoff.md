@@ -9288,23 +9288,28 @@ flattened records as drawn without a contact (cell.proto's
 source's distance to its taps draws it, held to the cell's diffusion and
 contacts exactly, and its diffusion with a net that no contact reaches, where it
 stands in the top (signoff/cells/sources.rs, `uncontacted_regions`), each shape
-of the cell of the region's net within that area, however the cell tiles it, as
-the hold reads the diffusion's area and not its rectangles. A row so drawn again
-that isn't the cell's is the check's error, naming the row, and a region drawn
-without a contact that no record lists is read as any other, a finding where it
-exceeds the figure; a cell that records none reads nothing more than before.
-sky130A's licon.12 is the PDK's own, which states no exception for a series
-stack, and the rows' rule keeps a wider region's contact, so its check reads
-such a region as today, within 5.7 µm. *Rejected:* leaving the regions out on
-every PDK (a published figure is the PDK's, and licon.12 states no purpose that
-exempts them); leaving out every region that no cut reaches (one that no record
-lists, drawn otherwise than by the rows, would escape the check); placing a
-recorded join's region by arithmetic on the record, without drawing the row
+of the region's net within that area, however the cell tiles it, as the hold
+reads the diffusion's area and not its rectangles, but only of the cell, a
+placed block's or the top's, and of the subcell's scope whose row records it:
+another cell's shape over it, as the top's over a placed block's region, of a
+net of the same name, which is another net, is read as any other. A row so drawn
+again that isn't the cell's is the check's error, naming the row, and a region
+drawn without a contact that no record lists is read as any other, a finding
+where it exceeds the figure; a cell that records none reads nothing more than
+before. sky130A's licon.12 is the PDK's own, which states no exception for a
+series stack, and the rows' rule keeps a wider region's contact, so its check
+reads such a region as today, within 5.7 µm. *Rejected:* leaving the regions out
+on every PDK (a published figure is the PDK's, and licon.12 states no purpose
+that exempts them); leaving out every region that no cut reaches (one that no
+record lists, drawn otherwise than by the rows, would escape the check); placing
+a recorded join's region by arithmetic on the record, without drawing the row
 again (the region's geometry is the rows', which the source's distance to its
 taps already draws again and holds to the cell); matching the cell's shapes to
 the region's rectangles exactly (the hold passes a region that the cell tiles
 otherwise, two abutting rectangles of its net, which the skip then left in, a
-finding of 0.360 of 0.305 µm in the review's probe).
+finding of 0.360 of 0.305 µm in the review's probe); matching a flattened
+rectangle and a net's name alone (a placed block's recorded region `X1/x` left
+out the top's own shape of `x` over it, in the second review's probe).
 
 **The redundant cuts hold every connection to two cuts: a connection by one cut
 breaks the rule whether or not a second would fit, and on a net that the block

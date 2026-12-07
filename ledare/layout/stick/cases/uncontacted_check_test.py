@@ -15,9 +15,10 @@ PDKs as the checks' fixtures hold it, and the contact coverage leaving the
 recorded regions out where its figure is Ledare's estimate, gf180mcuD's,
 whatever rectangles the cell tiles them with. The source's distance to its
 taps is the drawing again's test here, not the fixtures' to pass: each held
-source is a finding, as the track of its row's wire to a pin stands between
-the row and its tap row, and the test holds each finding's distance and its
-least, the least that of the same case drawn with every region contacted. A
+source is a finding, as these diagrams run their rows' wires to pins on
+tracks between the rows and their tap rows, and the test holds each
+finding's distance and its least, the least that of the same case drawn with
+every region contacted. A
 cell whose record of them is taken out fails both: its row drawn again isn't
 the cell's, and on gf180mcuD the region is a finding past the estimate.
 
@@ -40,6 +41,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, dummies, gds, reference_netlist
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.geometry import Rect
@@ -119,12 +121,51 @@ def _filled(pdk: pdk_lib.Pdk) -> check_estimates.Filled[signoff_pb2.HazardAnswer
 
 
 def _report(
-    case: fixture_goldens.Fixture, library: cell_pb2.Library
+    case: fixture_goldens.Fixture,
+    library: cell_pb2.Library,
+    package: circuit_pb2.Package | None = None,
 ) -> report_pb2.SignoffReport:
     """The sign-off report of `library`, `case`'s cells, as the action's
-    program writes it (`measuring.measure`)."""
+    program writes it (`measuring.measure`), of `package`, by default the
+    case's circuit."""
     pdk = case.pdk(PDK)
-    return measuring.measure(library, case.block(PDK).package, pdk, filled=_filled(pdk))
+    if package is None:
+        package = case.block(PDK).package
+    return measuring.measure(library, package, pdk, filled=_filled(pdk))
+
+
+def _placed(
+    library: cell_pb2.Library, package: circuit_pb2.Package
+) -> tuple[cell_pb2.Library, circuit_pb2.Package, cell_pb2.Shape]:
+    """`library`'s top placed as X1, where it stands, in a parent of its
+    ports, the parent's own net x besides, and a shape of the parent's own on
+    x over X1's region of x: the parent's library and circuit, and that
+    shape."""
+    placed = cell_pb2.Library()
+    placed.CopyFrom(library)
+    parents = circuit_pb2.Package()
+    parents.CopyFrom(package)
+    (child,) = [m for m in parents.modules if m.name == package.top]
+    parent = parents.modules.add(name="parent", kind=child.kind)
+    parent.ports.extend(child.ports)
+    parent.netlist.nets.extend(sorted(p.name for p in child.ports))
+    instance = parent.netlist.instances.add(name="X1", module=child.name)
+    for net in parent.netlist.nets:
+        instance.connections.add(port=net, net=net)
+    parent.netlist.nets.append("x")
+    parents.top = parent.name
+    (region,) = [
+        s
+        for c in placed.cells
+        for s in c.geometry.shapes
+        if s.layer == "diff" and s.net == "x"
+    ]
+    cell = placed.cells.add(name=parent.name)
+    cell.geometry.placements.add(name="X1", cell=placed.top)
+    placed.top = parent.name
+    own = cell.geometry.shapes.add()
+    own.CopyFrom(region)
+    return placed, parents, own
 
 
 def _regions(drawn: diagram_drawer.DrawnLayout, net: str) -> list[Rect]:
@@ -153,10 +194,9 @@ _HELD = {
 
 # By PDK and family, each held source's distance to its nearest tap and the
 # least that the rows stack a tap row beside its row, in um, the same at
-# both lengths: the track of the drain's wire, or the outputs' and the
-# tail's, between the row and its tap row stands each source past the least,
-# as a stick diagram joins a contact to its pin through a track on the side
-# that its sources and drains face.
+# both lengths: these diagrams run the drain's wire, or the outputs' and the
+# tail's, to a pin on a track between the row and its tap row, which stands
+# each source past the least.
 _SOURCE_TAPS = {
     "gf180mcuD": {
         "series": (0.93, 0.39),
@@ -180,7 +220,9 @@ def _contacted(drawn: diagram_drawer.DrawnLayout, region: Rect) -> bool:
 
 
 class UncontactedCheckTest(unittest.TestCase):
-    def test_regions_without_a_contact_pass_drc_lvs_and_signoff(self) -> None:
+    def test_regions_without_a_contact_pass_drc_lvs_with_their_signoff_findings(
+        self,
+    ) -> None:
         for case in fixture_goldens.UNCONTACTED:
             fixture = case.case
             with self.subTest(case=fixture.name):
@@ -294,6 +336,34 @@ class UncontactedCheckTest(unittest.TestCase):
                 "x: diff",
                 {f.item for f in report.findings if f.hazard == "contact_coverage"},
             )
+
+    def test_a_recorded_region_leaves_out_only_its_own_cells_shapes(self) -> None:
+        # The series case placed as X1 in a parent, which draws a shape of
+        # its own net x over X1's region of its x: on gf180mcuD the contact
+        # coverage leaves X1's recorded region out, and reads the parent's
+        # shape as its own net's, another than X1's, a finding past the
+        # estimate as it is on a net of another name, y; sky130A reads both
+        # as before, within its figure.
+        (case, *_) = fixture_goldens.UNCONTACTED
+        drawn = case.drawn(PDK)
+        library, package, own = _placed(
+            drawn.cell.library(PDK), case.case.block(PDK).package
+        )
+        for net in ("x", "y"):
+            own.net = net
+            report = _report(case.case, library, package)
+            self.assertEqual(list(report.errors), [])
+            coverage = {
+                f.item: f.ratio
+                for f in report.findings
+                if f.hazard == "contact_coverage"
+            }
+            if PDK == "gf180mcuD":
+                self.assertNotIn("X1/x: diff", coverage)
+                self.assertGreater(coverage[f"{net}: diff"], 1)
+            else:
+                # sky130A's published figure reads every region as before.
+                self.assertTrue(all(ratio <= 1 for ratio in coverage.values()))
 
     def test_without_the_record_the_checks_read_the_regions_as_drawn(self) -> None:
         (case, *_) = fixture_goldens.UNCONTACTED
