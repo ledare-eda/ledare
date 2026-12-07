@@ -6,9 +6,9 @@ SPDX-License-Identifier: Apache-2.0
 # Proposal: the block under test built in Rust
 
 Status: proposed on 2026-12-07, at the user's request, together with
-[child_forms.md](child_forms.md), and revised the same day after three reviews
-of #288. Nothing is built, and whether to build it is open ([Open](#open), 1):
-it takes the spec's part of the cell model's port, which
+[child_forms.md](child_forms.md), and revised the same day after four reviews of
+#288. Nothing is built, and whether to build it is open ([Open](#open), 1): it
+takes the spec's part of the cell model's port, which
 [cpython_shaped_helpers.md](cpython_shaped_helpers.md)'s Decided 3 put off on
 2026-12-01. child_forms.md does not wait on it ([Why](#why)). The figures are of
 main `8d3e1dd98`.
@@ -183,10 +183,10 @@ file" rests on, and no test of a variant, of one with its own `children`, or of
 a sweep's, checks it.
 
 Step 1's comparison is that test: it holds the two programs' messages alike for
-every check, variants' and sweeps' among them, so a circuit that differs shows
-there, by its module's name. If one does, it is settled before the switch, and
-the built circuit is the one to keep, as it is what the layout's action and a
-parent's schematic read.
+every check that names no program of its own, variants' and sweeps' among them,
+so a circuit that differs shows there, by its module's name. If one does, it is
+settled before the switch, and the built circuit is the one to keep, as it is
+what the layout's action and a parent's schematic read.
 
 ### What it reuses
 
@@ -250,12 +250,12 @@ The determinism case doesn't stand in the way of comparing whole messages. Its
 entry in `cases` says that the case exists; what it finds is an error in the
 report. In step 1 the Rust program writes the entry as the Python does and runs
 nothing, and the Python stays the one that decides determinism while the two are
-compared. The two messages of a check whose generator is deterministic are then
-equal whole. Where a generator isn't, the Python records its error, and the
-circuit that it built may differ from the build's as well, so the messages
-differ and the check fails as it does today. What [Open](#open), 2, makes of the
-case is step 2's. What a failure prints is not held alike either: it is decided,
-not found.
+compared. So a case that passes leaves no difference of its own between the two
+messages, and step 1's test establishes the rest. Where a generator isn't
+deterministic, the Python records its error, and the circuit that it built may
+differ from the build's as well, so the messages differ and the check fails as
+it does today. What [Open](#open), 2, makes of the case is step 2's. What a
+failure prints is not held alike either: it is decided, not found.
 
 ### What it doesn't carry over
 
@@ -302,26 +302,29 @@ extracted.py and that helper until those scripts move.
    the pool's rule runs both and keeps the Python's file as the runner's; a test
    of each check that names no program of its own holds the two files byte for
    byte, whole ([Held byte for byte](#held-byte-for-byte)), made by the macro
-   for the length of this step. The gradients' data is added beside the module
-   that `process` names, in the form that [Open](#open), 3, decides, with a test
-   that holds the module's constants to it; the Rust program reads the data, and
-   every Python caller keeps the module. The Python tests' cases that pin words
-   and refusals are written as Rust tests, the places' cases over cells that a
-   test-only Python program writes as libraries, as sign-off's fixtures are
-   written. No check's output changes. A variant whose two circuits differ is
-   found here and settled
+   for the length of this step. For a verification that names `process`, the
+   gradients' data is added beside the module, in the form that [Open](#open),
+   3, decides, and reaches the pool as an input of the action beside the
+   module's name, with a test that holds the module's constants to it; the Rust
+   program reads the data, and every Python caller that reads gradients keeps
+   the module. The Python tests' cases that pin words and refusals are written
+   as Rust tests, the places' cases over cells that a test-only Python program
+   writes as libraries, as sign-off's fixtures are written. No check's output
+   changes. A variant whose two circuits differ is found here and settled
    ([The circuit that it reads](#the-circuit-that-it-reads)).
 2. **The switch, for the checks without a program of their own.** The pool's
    rule runs the Rust program alone for them; their `py_binary`, the parity
    tests and the sweep's two parts go; decisions/specs.md's entry is rewritten,
    and docs/bench_format.md where it describes `process`. The three checks that
    name a `dut_module` keep their Python programs, and dut.py with them, until
-   step 3; they and the benches' scripts go on naming the gradients' module,
-   which step 1's test still holds to the data. Whatever [Open](#open), 2,
-   decides of the determinism case changes the message of every check that has
-   the case, as all have but the miller OTA's, whose own program writes none,
-   and so reruns their planning, so this step goes to the merge train when no
-   other rerun of the pools is queued.
+   step 3; those of them that read gradients, the OTA's plain pair's, and the
+   benches' scripts go on naming the gradients' module, which step 1's test
+   still holds to the data. Whatever [Open](#open), 2, decides of the
+   determinism case changes the message of each check that switches here, and so
+   reruns its planning, so this step goes to the merge train when no other rerun
+   of the pools is queued. The plain pair's two checks keep the case as long as
+   they keep their Python program, which runs dut.py's `main`; the miller OTA's
+   program writes no cases.
 3. **The callers, the tests and the deletion.** The three checks' programs, the
    benches' scripts and the tests that call this code move as [Open](#open), 4,
    decides; `chosen_records` is written anew or its files kept; dut.py,

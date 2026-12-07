@@ -7,9 +7,9 @@ SPDX-License-Identifier: Apache-2.0
 
 Status: proposed on 2026-12-07, from two downstream reports and a discussion
 with the user that day ([The user's direction](#the-users-direction)), and
-revised the same day after three reviews of #288, which read the simulator's
-side ([Where the code stands](#where-the-code-stands)). Nothing is built;
-whether and when to build it is open ([Open](#open), 1). It does not wait on
+revised the same day after four reviews of #288, which read the simulator's side
+([Where the code stands](#where-the-code-stands)). Nothing is built; whether and
+when to build it is open ([Open](#open), 1). It does not wait on
 [block_under_test_in_rust.md](block_under_test_in_rust.md), written the same day
 ([The splice](#the-splice)). The figures of this repository are of main
 `8d3e1dd98`; those of the downstream repository were read there on 2026-12-07,
@@ -105,10 +105,10 @@ What the parent's writer sees:
   than the block's.
 - **A probe into an extracted child names the schematic's net**, as it does
   after layout today.
-- **A refusal names the child.** A child without a layout on the process fails
-  the build when it is analysed, with the field, the child's target, the process
-  and the fixes. A child whose layout fails LVS fails with the child's own
-  message.
+- **A refusal names the child.** A child stated as extracted that has no layout
+  on the process fails the build when it is analysed, with the field, the
+  child's target, the process and the fixes. A child whose layout fails LVS
+  fails with the child's own message.
 - **The report says what it rests on**: each child's form, its target and its
   LVS, and that the wiring between the parent's children isn't drawn.
 - **A test that needs the parent's drawn layout stays Unchecked**, as for any
@@ -164,13 +164,13 @@ drawn ([Left for later](#left-for-later)).
   a module carries the module's scale of the stress to each copy but keeps the
   original's entry, and it refuses a scale that is left without a module; a
   module of cards is refused before that, so lifting that refusal alone would
-  end there. A fixture's driver places its gate's module again, the block under
-  test's top or, of `child`, the module that the top places as that instance
-  (ledare/spec/runner/testbench.rs, `gate_module`): the inverter's bench drives
-  with the inverter, `driver(dut())`, the buffer's with its first stage,
-  `driver(dut(), child = "X1")`. No spec check here meets the refusal, as
-  neither spec has a Monte Carlo test; a test of the compile program asserts it
-  (netlister_tests.rs).
+  end there for a module that has a scale. A fixture's driver places its gate's
+  module again, the block under test's top or, of `child`, the module that the
+  top places as that instance (ledare/spec/runner/testbench.rs, `gate_module`):
+  the inverter's bench drives with the inverter, `driver(dut())`, the buffer's
+  with its first stage, `driver(dut(), child = "X1")`. No spec check here meets
+  the refusal, as neither spec has a Monte Carlo test; a test of the compile
+  program asserts it (netlister_tests.rs).
 - **The read-back of the stress holds one scale a session.** A netlist that
   carries two is a problem, "which the read-back can't tell apart"
   (ledare/toolbox/ngspice/convert/readback.rs). The runner fills the report's
@@ -238,19 +238,28 @@ On a `ledare_variant` that states `layout = False`, and nowhere else at first
   extracts everything flat, and a check before layout that the tables read as
   the schematic's.
 
-A target *carries* forms where it has an entry in effect: its own `child_forms`,
-and under them its block's, as a variant of a variant has its block's `children`
-under its own. Only a variant without a layout may carry forms. A target that
-carries none builds what it built, byte for byte.
+A target *carries* forms where its own `child_forms` has an entry. Only a
+variant without a layout may carry forms. A target that carries none builds what
+it built, byte for byte.
 
-**Every form in effect is stated by the parent that simulates it.** A field
-whose effective child carries forms must have an entry: `"schematic"`, the child
-as its own target has it, or `"extracted"`. Without one the target is refused
-when it is analysed, whatever kind it is, naming the field, the child and what
-to state. So no target becomes a spliced check by an edit elsewhere. A child
-that takes on forms breaks each parent that names it until that parent says so,
-or, where it is a block or has a layout and so can't, names another child; as a
-stage added to a block breaks each of its variants until it states the count.
+**Every form in effect is stated by the target that simulates it, and no target
+becomes a spliced check by an edit elsewhere.** Two rules hold that:
+
+- **A child that carries forms is stated.** A field whose effective child
+  carries forms must have the entry `"schematic"`, the child as its own target
+  has it; such a child has no layout, so it can't be `"extracted"`. Without the
+  entry the target is refused when it is analysed, whatever kind it is, naming
+  the field, the child and what to state. So a child that takes on forms breaks
+  each parent that names it until that parent says so, or, where it is a block
+  or has a layout and so can't, names another child.
+- **`child_forms` isn't inherited.** A variant of a target that carries forms
+  states its own, each field again, or `child_forms = {}` for none; one that
+  states nothing is refused, naming its block's forms. So a block that takes on
+  forms breaks each of its variants until it says so, and a variant that puts
+  another child in a field states that child's form itself.
+
+Both are as a stage added to a block breaks each of its variants until it states
+the count.
 
 The other refusals: a form that isn't one of the three, when the BUILD file
 loads; and when the target is analysed, as a variant's BUILD file can't read its
@@ -272,10 +281,11 @@ A block gives them to its parents through one more target of files by process,
 test-only, as its pools are, with the block's visibility, as `<name>_cells` has,
 and needing an alias beside an aliased child, as those do. The parent's rule
 reads it of the variant's effective children, its own `children` in place of its
-block's. A child that has no layout on the process, or isn't on it, is refused
-there, with the field, the child's target and the process. The parent's pool
-depends on the child's layout, extraction and LVS through that one action, and
-on none of the child's simulations.
+block's. A stated child that isn't on the process, and an extracted one that has
+no layout there, is refused there, with the field, the child's target and the
+process. The parent's pool depends on an extracted child's layout, extraction
+and LVS through that one action, on a schematic child's own splice, and on none
+of a child's simulations.
 
 Reusing the child's file means that the parent verifies nothing again and
 chooses nothing for the child: the layout that passes LVS, the fingers matched
@@ -540,17 +550,17 @@ network, good for gain and power and approximate for 12-bit settling.
    program gives each placement of a module of cards a module of its own, and
    moves to it what the module carries: its units and its places, found by the
    module that it was made of, and its scale of the stress. The program's
-   copying of a module keeps the original's entry beside the copies', which it
-   would then refuse as a scale without a module, so for a module of cards the
-   entry moves. This is the one step that changes the simulation pipeline
-   (`ledare/toolbox/ngspice/compile`), and it stands without the rest: the
-   refusal meets a check after layout whose bench drives the block with copies
-   of itself, `driver(dut())`, as the inverter's does, once its spec has a Monte
-   Carlo test, which it hasn't. A fixture of that shape holds it on both PDKs:
-   each copy's draws its own, and on the PDK whose stress is Ledare's estimate,
-   the stress read back. The compile program's test that asserts the refusal
-   changes on purpose, and every netlist that the program writes today is held
-   as it is.
+   copying of a module keeps the original's entry beside the copies', which,
+   where the module has a scale, it would then refuse as a scale without a
+   module; so for a module of cards the entry moves. This is the one step that
+   changes the simulation pipeline (`ledare/toolbox/ngspice/compile`), and it
+   stands without the rest: the refusal meets a check after layout whose bench
+   drives the block with copies of itself, `driver(dut())`, as the inverter's
+   does, once its spec has a Monte Carlo test, which it hasn't. A fixture of
+   that shape holds it on both PDKs: each copy's draws its own, and on the PDK
+   whose stress is Ledare's estimate, the stress read back. The compile
+   program's test that asserts the refusal changes on purpose, and every netlist
+   that the program writes today is held as it is.
 
 3. **A block's files reach its parents.** The target of files by process, and
    its provider. No check changes.
@@ -594,9 +604,11 @@ rerun; the step's merge request says what did.
   placement's units, its driver's among them.
 - On the PDK whose stress is Ledare's estimate, the specimens' reports record
   the estimate, the children's choice and what was read back of it.
-- A child without a layout is refused at analysis, naming its field, its target
-  and the process; a child that fails LVS fails with its own message; and a
-  block that names a child that carries forms is refused, naming the fix.
+- A child stated as `"extracted"` that has no layout is refused at analysis,
+  naming its field, its target and the process; a child that fails LVS fails
+  with its own message; a block that names a child that carries forms is
+  refused, naming the fix; and so is a variant of a target that carries forms
+  that states none of its own.
 - The report, the spec test's output, the summary and the page name each child's
   form and what isn't drawn.
 - Every target that exists before a step and carries no forms builds after it
