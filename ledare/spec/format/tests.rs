@@ -1921,11 +1921,10 @@ fn exact_lengths_layout_figures_reference_level_tolerances_and_tables_check_stat
         ),
         Vec::<String>::new()
     );
-    // Reference-level targets and tolerances in `within`: `dBV` as a tolerance
-    // is refused, `dBm` target with `mW` tolerance and `V` target with `dB`
-    // tolerance get the run's specific wording, `dB` about `dBV`/`dBm` is
-    // accepted, and an unfixed `V` target (`r().max_offset`) with `dB`
-    // tolerance is not falsely refused statically.
+    // Reference-level targets and tolerances in `within`: when both bounds are
+    // exact, `dBV` as a tolerance and `mW` about `dBm` get the run's wording,
+    // `dB` about `dBV`/`dBm` is accepted even for linear values, and unrelated
+    // or non-exact bounds behave identically to `origin/main`.
     assert_eq!(
         spec_with(
             level,
@@ -1956,17 +1955,24 @@ fn exact_lengths_layout_figures_reference_level_tolerances_and_tables_check_stat
     assert_eq!(
         spec_with(
             level,
-            "within(levels.voltages[\"out\"], q(\"1 V\"), q(\"1 dB\"), label = \"v\")"
+            "within(q(\"1 dBV\"), q(\"1 V\"), q(\"1 dB\"), label = \"v\")"
         ),
         [
-            "spec:23:58: v: a tolerance about a target in V is in V, the unit of its differences, not in dB"
+            "spec:23:46: v: a tolerance about a target in V is in V, the unit of its differences, not in dB"
         ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(levels.voltages[\"out\"], q(\"1 V\"), q(\"1 dB\"), label = \"v\")"
+        ),
+        ["spec:23:58: v's tolerance is a difference of its value's, in V, and this is in dB"]
     );
     for accepted in [
         "within(q(\"1 dBV\"), q(\"2 dBV\"), q(\"1 dB\"), label = \"v\")",
         "within(levels.voltages[\"out\"], q(\"0 dBV\"), q(\"1 dB\"), label = \"v\")",
         "within(q(\"1 W\"), q(\"0 dBm\"), q(\"1 dB\"), label = \"p\")",
-        "within(levels.voltages[\"out\"], r().max_offset, q(\"1 dB\"), label = \"v\")",
+        "within(q(\"1 dBV\"), q(\"2 V\"), q(\"1 V\"), label = \"v\")",
     ] {
         assert_eq!(
             spec_with(level, accepted),
@@ -2057,19 +2063,19 @@ fn nested_to_exactness_follows_expression_structure() {
     assert_eq!(
         spec_with(
             level,
-            "within(levels.voltages[\"out\"], min(to(r().max_offset, \"V\"), r().max_offset), q(\"10 mV\"), label = \"v\")"
+            "within(levels.voltages[\"out\"], min(to(r().max_offset, \"V\"), q(\"1 V\")), q(\"10 mV\"), label = \"v\")"
         ),
         [
-            "spec:23:94: v: a tolerance about a target in V is in V, the unit of its differences, not in mV"
+            "spec:23:88: v: a tolerance about a target in V is in V, the unit of its differences, not in mV"
         ]
     );
     assert_eq!(
         spec_with(
             level,
-            "within(levels.voltages[\"out\"], to(r().max_offset, \"V\") + r().max_offset, q(\"10 mV\"), label = \"v\")"
+            "within(levels.voltages[\"out\"], to(r().max_offset, \"V\") + q(\"1 mV\"), q(\"10 mV\"), label = \"v\")"
         ),
         [
-            "spec:23:90: v: a tolerance about a target in V is in V, the unit of its differences, not in mV"
+            "spec:23:85: v: a tolerance about a target in V is in V, the unit of its differences, not in mV"
         ]
     );
     assert_eq!(
@@ -2081,13 +2087,15 @@ fn nested_to_exactness_follows_expression_structure() {
             "spec:23:51: g: a tolerance relative to a target in dB means nothing, as 0 dB is no zero of the quantity: state it in dB, within(target, tolerance)"
         ]
     );
-    // Accepted: matching tolerances, and expressions whose unit still depends
-    // on an unfixed file field (left operand of `+`, first arg of `min`, or
-    // multiplying by an unfixed dimensionless quantity that could be `%`).
+    // Accepted: matching tolerances, and expressions that read any unfixed
+    // operand outside `to(...)` (left or right of `+`, any arg of `min`, or
+    // multiplying by an unfixed dimensionless quantity).
     for accepted in [
         "within(response.dc_gain, to(r().min_gain, \"dB\") + q(\"0 dB\"), q(\"1 dB\"), label = \"g\")",
         "within(levels.voltages[\"out\"], 2 * to(r().max_offset, \"V\"), q(\"0.01 V\"), label = \"v\")",
-        "within(levels.voltages[\"out\"], min(to(r().max_offset, \"V\"), r().max_offset), q(\"0.01 V\"), label = \"v\")",
+        "within(levels.voltages[\"out\"], min(to(r().max_offset, \"V\"), q(\"1 V\")), q(\"0.01 V\"), label = \"v\")",
+        "within(levels.voltages[\"out\"], min(to(r().max_offset, \"V\"), r().max_offset), q(\"10 mV\"), label = \"v\")",
+        "within(levels.voltages[\"out\"], to(r().max_offset, \"V\") + r().max_offset, q(\"10 mV\"), label = \"v\")",
         "within(levels.voltages[\"out\"], r().max_offset + to(r().max_offset, \"V\"), q(\"10 mV\"), label = \"v\")",
         "within(levels.voltages[\"out\"], min(r().max_offset, to(r().max_offset, \"V\")), q(\"10 mV\"), label = \"v\")",
     ] {
@@ -2324,16 +2332,16 @@ fn slope_multiplication_exactness_and_statistic_unit_refusal() {
 }
 
 #[test]
-fn within_handles_unfixed_density_targets_and_exact_non_difference_tolerances() {
-    // Working density and level-capable unfixed targets with `dB` tolerance,
-    // and linear targets with level values, must not be falsely refused.
+fn within_exact_bounds_and_unfixed_operand_parity_with_main() {
+    // Exact bounds: exact `dB` about level targets and linear tolerances about
+    // linear targets are accepted even when the value's kind differs; same-
+    // dimension mismatches get the run's wording; unrelated dimensions keep
+    // `origin/main`'s generic value-based message.
     for accepted in [
-        "within(q(\"1 dB/Hz\"), r().density_goal, q(\"1 dB\"), label = \"d\"),",
-        "within(q(\"1 (V/V)/Hz\"), r().density_goal, q(\"1 dB\"), label = \"d\"),",
-        "within(q(\"1 V/Hz\"), r().v_per_hz, q(\"1 dB\"), label = \"v\"),",
-        "within(q(\"1 V\"), r().max_offset, q(\"1 dB\"), label = \"v\"),",
+        "within(q(\"1 V\"), q(\"0 dBV\"), q(\"1 dB\"), label = \"v\"),",
         "within(q(\"1 dBV\"), q(\"2 V\"), q(\"1 V\"), label = \"v\"),",
-        "within(q(\"1 dBV\"), r().max_offset, q(\"1 mV\"), label = \"v\"),",
+        "within(q(\"1 (V/V)/Hz\"), q(\"0 dB/Hz\"), q(\"1 dB\"), label = \"d\"),",
+        "within(q(\"1 dB/Hz\"), q(\"1 (V/V)/Hz\"), q(\"1 (V/V)/Hz\"), label = \"d\"),",
     ] {
         assert_eq!(
             unit_probe_diagnostics("", accepted),
@@ -2341,35 +2349,6 @@ fn within_handles_unfixed_density_targets_and_exact_non_difference_tolerances() 
             "{accepted}"
         );
     }
-    // Exact reference-level or ratio-density-level tolerances are refused
-    // whatever the target, including unfixed targets.
-    assert_eq!(
-        unit_probe_diagnostics(
-            "",
-            "within(q(\"1 V\"), r().max_offset, q(\"1 dBV\"), label = \"v\"),"
-        ),
-        ["spec:12:50: v: a tolerance is a difference, never in dBV, whose differences are in dB"]
-    );
-    assert_eq!(
-        unit_probe_diagnostics(
-            "",
-            "within(q(\"1 (V/V)/Hz\"), r().density_goal, q(\"1 dB/Hz\"), label = \"d\"),"
-        ),
-        ["spec:12:59: d: a tolerance is a difference, never in dB/Hz, whose differences are in dB"]
-    );
-    // Exact target + unfixed tolerance of wrong dimension whose dimension
-    // differs from the target's differences is refused.
-    assert_eq!(
-        unit_probe_diagnostics(
-            "",
-            "within(q(\"1 V\"), q(\"0 dBV\"), r().max_offset, label = \"v\"),"
-        ),
-        [
-            "spec:12:46: v: a tolerance about a target in dBV is in dB, the unit of its differences, not in V"
-        ]
-    );
-    // Exact target + exact tolerance of unrelated dimension keeps main's
-    // generic value-based message (`in V`, not `in dB`).
     assert_eq!(
         unit_probe_diagnostics(
             "",
@@ -2377,35 +2356,12 @@ fn within_handles_unfixed_density_targets_and_exact_non_difference_tolerances() 
         ),
         ["spec:12:46: v's tolerance is a difference of its value's, in V, and this is in A"]
     );
-    // Dimensions without a level (power degree 0 or absolute) still refuse
-    // `dB` tolerances even when the target is unfixed.
     assert_eq!(
         unit_probe_diagnostics(
             "",
-            "within(q(\"1 F\"), r().max_load, q(\"1 dB\"), label = \"c\"),"
+            "within(q(\"27 K\"), q(\"27 K\"), q(\"1 degC\"), label = \"t\"),"
         ),
-        ["spec:12:48: c's tolerance is a difference of its value's, in F, and this is in dB"]
-    );
-    assert_eq!(
-        unit_probe_diagnostics(
-            "",
-            "within(q(\"1 m\"), r().span, q(\"1 dB\"), label = \"l\"),"
-        ),
-        ["spec:12:44: l's tolerance is a difference of its value's, in m, and this is in dB"]
-    );
-    assert_eq!(
-        unit_probe_diagnostics(
-            "",
-            "within(q(\"25 degC\"), r().target_temp, q(\"1 dB\"), label = \"t\"),"
-        ),
-        ["spec:12:55: t's tolerance is a difference of its value's, in K, and this is in dB"]
-    );
-    assert_eq!(
-        unit_probe_diagnostics(
-            "",
-            "within(q(\"25 degC\"), r().target_temp, q(\"1 degC\"), label = \"t\"),"
-        ),
-        ["spec:12:55: t's tolerance is a difference of its value's, in K, and this is in degC"]
+        ["spec:12:46: t's tolerance is a difference of its value's, in K, and this is in degC"]
     );
     assert_eq!(
         unit_probe_diagnostics(
@@ -2419,10 +2375,10 @@ fn within_handles_unfixed_density_targets_and_exact_non_difference_tolerances() 
     assert_eq!(
         unit_probe_diagnostics(
             "",
-            "within(q(\"1 (V/V)/Hz\"), q(\"1 (V/V)/Hz\"), q(\"1 dB\"), label = \"d\"),"
+            "within(q(\"1 dB/Hz\"), q(\"1 (V/V)/Hz\"), q(\"1 dB\"), label = \"d\"),"
         ),
         [
-            "spec:12:58: d: a tolerance about a target in (V/V)/Hz is in (V/V)/Hz, the unit of its differences, not in dB"
+            "spec:12:55: d: a tolerance about a target in (V/V)/Hz is in (V/V)/Hz, the unit of its differences, not in dB"
         ]
     );
     assert_eq!(
@@ -2434,51 +2390,174 @@ fn within_handles_unfixed_density_targets_and_exact_non_difference_tolerances() 
             "spec:12:52: d: a tolerance about a target in dB/Hz is in dB, the unit of its differences, not in (V/V)/Hz"
         ]
     );
+
+    // Property-style parity check: for every regression spec where an
+    // expression or limit bound reads any unfixed operand, the checker result
+    // equals `origin/main`'s result (empty or the exact `origin/main` message).
+    let main_parity_cases: &[(&str, &str, Option<&str>)] = &[
+        // Round 2 finding 1: subtraction of an unfixed voltage (`2 dBV` at run
+        // time gives `2 dB`) as tolerance about `0 dBV`.
+        (
+            "",
+            "within(q(\"1 V\"), q(\"0 dBV\"), r().max_offset - q(\"1 V\"), label = \"v\"),",
+            None,
+        ),
+        // Round 2 finding 2: nested level subtraction reading an unfixed name
+        // `x` is non-exact and matches `origin/main`.
+        (
+            "x = r().max_offset\n\n",
+            "within(q(\"1 V\"), x, q(\"5 dBV\") - (q(\"2 dBV\") - (x - x)), label = \"v\"),",
+            None,
+        ),
+        // Round 2 finding 3: 94-char `g^34*1*...*1` multiplied by `g^2` and
+        // exact length (`m` on main -> 100 chars; `nm` would be 101 chars),
+        // directly, via formula, and inside `to(...)`.
+        (
+            "",
+            "at_most(r().long_mass * q(\"1 g^2\") * p().unit_length, q(\"1 g^36*m\"), label = \"s\"),",
+            None,
+        ),
+        (
+            "w = p().unit_length\n\n",
+            "at_most(r().long_mass * q(\"1 g^2\") * w, q(\"1 g^36*m\"), label = \"s\"),",
+            None,
+        ),
+        (
+            "",
+            "at_most(to(r().long_mass * q(\"1 g^2\") * p().unit_length, \"g^36*m\"), q(\"1 g^36*m\"), label = \"s\"),",
+            None,
+        ),
+        // Round 1 finding 1: slope multiplied by unfixed `%` or `1`.
+        (
+            "",
+            "at_most(mean(samples.slope * r().fraction_pct), q(\"10 dB/%\") * r().fraction_pct, label = \"s\"),",
+            None,
+        ),
+        (
+            "",
+            "at_most(mean(samples.slope * r().fraction_one), q(\"10 dB/%\") * r().fraction_one, label = \"s\"),",
+            None,
+        ),
+        // Round 1 finding 2 & `within` with unfixed bounds: identical to main.
+        (
+            "",
+            "within(q(\"1 dB/Hz\"), r().density_goal, q(\"1 dB\"), label = \"d\"),",
+            None,
+        ),
+        (
+            "",
+            "within(q(\"1 (V/V)/Hz\"), r().density_goal, q(\"1 dB\"), label = \"d\"),",
+            Some("d's tolerance is a difference of its value's, in (V/V)/Hz, and this is in dB"),
+        ),
+        (
+            "",
+            "within(q(\"1 V\"), r().max_offset, q(\"1 dB\"), label = \"v\"),",
+            Some("v's tolerance is a difference of its value's, in V, and this is in dB"),
+        ),
+        (
+            "",
+            "within(q(\"1 V\"), r().max_offset, q(\"1 dBV\"), label = \"v\"),",
+            None,
+        ),
+        (
+            "",
+            "within(q(\"1 V\"), r().max_offset, q(\"5 mV\"), label = \"v\"),",
+            None,
+        ),
+        (
+            "",
+            "within(q(\"1 V\"), q(\"0 dBV\"), r().max_offset, label = \"v\"),",
+            None,
+        ),
+        (
+            "",
+            "within(q(\"1 dBV\"), r().max_offset, q(\"1 mV\"), label = \"v\"),",
+            Some("v's tolerance is a difference of its value's, in dB, and this is in mV"),
+        ),
+        (
+            "",
+            "within(q(\"1 F\"), r().max_load, q(\"1 dB\"), label = \"c\"),",
+            Some("c's tolerance is a difference of its value's, in F, and this is in dB"),
+        ),
+        (
+            "",
+            "within(q(\"1 m\"), r().span, q(\"1 dB\"), label = \"l\"),",
+            Some("l's tolerance is a difference of its value's, in m, and this is in dB"),
+        ),
+        (
+            "",
+            "within(q(\"25 degC\"), r().target_temp, q(\"1 K\"), label = \"t\"),",
+            None,
+        ),
+        (
+            "",
+            "within(q(\"25 degC\"), r().target_temp, q(\"1 dB\"), label = \"t\"),",
+            Some("t's tolerance is a difference of its value's, in K, and this is in dB"),
+        ),
+        (
+            "",
+            "within(q(\"25 degC\"), r().target_temp, q(\"1 degC\"), label = \"t\"),",
+            Some("t's tolerance is a difference of its value's, in K, and this is in degC"),
+        ),
+        (
+            "",
+            "within_relative(q(\"25 degC\"), r().target_temp, 0.1, label = \"t\"),",
+            Some(
+                "t: a tolerance relative to a target in degC means nothing, as 0 degC is no zero of the quantity: state it in K, within(target, tolerance)",
+            ),
+        ),
+        (
+            "",
+            "between(p().unit_length, r().span, q(\"1 um\"), label = \"l\"),",
+            None,
+        ),
+        // Round 1 finding 3: exact lengths with unfixed operands use `m` as
+        // `origin/main` did (avoiding false scale errors and preserving `m` in
+        // dimension-mismatch diagnostics).
+        (
+            "",
+            "at_most(r().span_power * p().unit_length * p().unit_length, q(\"1 m^18\"), label = \"s\"),",
+            None,
+        ),
+        (
+            "part = r().span_power * p().unit_length\n\n",
+            "at_most(part * p().unit_length, q(\"1 m^18\"), label = \"s\"),",
+            None,
+        ),
+        (
+            "",
+            "at_most(r().span * q(\"1 ym^16\") * p().unit_length * p().unit_length, q(\"1 m^19\"), label = \"s\"),",
+            None,
+        ),
+        (
+            "",
+            "at_most(r().span_power * p().unit_length * p().unit_length, q(\"1 V\"), label = \"s\"),",
+            Some(
+                "s's value is in ym^16*m*m and its limit in V, two dimensions: hold a figure to a limit of its own dimension",
+            ),
+        ),
+    ];
+    for &(formulas, expect, want_suffix) in main_parity_cases {
+        let found = unit_probe_diagnostics(formulas, expect);
+        match want_suffix {
+            None => assert_eq!(found, Vec::<String>::new(), "{formulas}{expect}"),
+            Some(suffix) => {
+                assert_eq!(found.len(), 1, "{formulas}{expect}: {found:?}");
+                assert!(
+                    found[0].ends_with(suffix),
+                    "{formulas}{expect}: got {:?}, want suffix {:?}",
+                    found[0],
+                    suffix
+                );
+            }
+        }
+    }
 }
 
 #[test]
-fn nm_defers_scale_bound_errors_from_representative_unfixed_operands() {
-    // `r().span_power` declared `ym^16`, multiplied twice by exact-length `nm`:
-    // `ym^16*nm*nm` has scale 10^-402, but at run time `r().span_power` may be
-    // supplied in `m^16`, so the checker defers the scale overflow and still
-    // checks dimensions.
-    assert_eq!(
-        unit_probe_diagnostics(
-            "",
-            "at_most(r().span_power * p().unit_length * p().unit_length, q(\"1 m^18\"), label = \"s\"),"
-        ),
-        Vec::<String>::new()
-    );
-    // Same through a formula.
-    assert_eq!(
-        unit_probe_diagnostics(
-            "part = r().span_power * p().unit_length\n\n",
-            "at_most(part * p().unit_length, q(\"1 m^18\"), label = \"s\"),"
-        ),
-        Vec::<String>::new()
-    );
-    // Dimension mismatch against an unrelated limit is still caught.
-    let mismatch = unit_probe_diagnostics(
-        "",
-        "at_most(r().span_power * p().unit_length * p().unit_length, q(\"1 V\"), label = \"s\"),",
-    );
-    assert_eq!(mismatch.len(), 1, "{mismatch:?}");
-    assert!(
-        mismatch[0].contains("two dimensions"),
-        "expected dimension mismatch, got: {}",
-        mismatch[0]
-    );
-    // Even an already-normative unfixed operand (`r().span` in `m`, supplied
-    // `Qm` at run time) defers scale overflow on the enclosing product.
-    assert_eq!(
-        unit_probe_diagnostics(
-            "",
-            "at_most(r().span * q(\"1 ym^16\") * p().unit_length * p().unit_length, q(\"1 m^19\"), label = \"s\"),"
-        ),
-        Vec::<String>::new()
-    );
-    // Concrete expressions with no unfixed operand (or fixed via `to(...)`, or
-    // parenthesized concrete sub-products) still fail statically.
+fn nm_keeps_scale_and_grammar_bounds_on_exact_expressions() {
+    // Exact expressions with no unfixed operand outside `to(...)` still type
+    // exact lengths in `nm` and refuse concrete scale or exponent overflows.
     for (refused, want) in [
         (
             "at_most(q(\"1 ym^16\") * p().unit_length * p().unit_length, q(\"1 m^18\"), label = \"s\"),",
@@ -2486,10 +2565,6 @@ fn nm_defers_scale_bound_errors_from_representative_unfixed_operands() {
         ),
         (
             "at_most(to(r().span_power, \"ym^16\") * p().unit_length * p().unit_length, q(\"1 m^18\"), label = \"s\"),",
-            "an exponent or a power of ten past range",
-        ),
-        (
-            "at_most(r().span * (q(\"1 ym^16\") * p().unit_length * p().unit_length), q(\"1 m^19\"), label = \"s\"),",
             "an exponent or a power of ten past range",
         ),
         (
@@ -2503,6 +2578,15 @@ fn nm_defers_scale_bound_errors_from_representative_unfixed_operands() {
             "{refused}: expected {want:?}, got {found:?}"
         );
     }
+    // `p().unit_length` combined with `to(r().span, "m")` has only exact
+    // operands outside `to(...)`, so it evaluates in `nm` and refuses `um`.
+    assert_eq!(
+        unit_probe_diagnostics(
+            "",
+            "between(p().unit_length + to(r().span, \"m\"), p().unit_length + to(r().span, \"m\"), q(\"1 um\"), label = \"l\"),"
+        ),
+        ["spec:12:99: l: a range's bounds are in one unit, not in nm and um"]
+    );
 }
 
 #[test]

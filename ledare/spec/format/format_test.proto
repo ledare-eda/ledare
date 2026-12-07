@@ -180,6 +180,9 @@ message UnitProbeRequirements {
   ledare.Quantity target_temp = 8 [(ledare.dimension) = "degC"];
   ledare.Quantity span_power = 9 [(ledare.dimension) = "ym^16"];
   ledare.Quantity span = 10 [(ledare.dimension) = "m"];
+  // 94-character dimension spelling: with `*g^2*m` it is 100 chars (valid),
+  // while `*g^2*nm` would be 101 chars (past the grammar's 100-char bound).
+  ledare.Quantity long_mass = 11 [(ledare.dimension) = "g^34*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1"];
 }
 
 message UnitProbeResult {

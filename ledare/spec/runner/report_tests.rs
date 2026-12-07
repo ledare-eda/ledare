@@ -3552,12 +3552,14 @@ fn static_checker_and_runner_agree_on_unfixed_units_and_bounds() {
     )
     .expect("runner test schema");
 
-    let run_with = |tests: &str,
+    let run_with = |formulas: &str,
+                    tests: &str,
                     req_fields: Vec<(&str, Field)>,
                     responses: &protocol::Responses|
      -> (Vec<String>, SpecReport) {
         let bench_model = bench();
-        let spec_model = spec(tests);
+        let text = format!("{formulas}{}", crate::tests::spec_text(tests));
+        let spec_model = spec_format::read_spec(&text).expect("the spec reads");
         let static_diags: Vec<String> = spec_format::check(&bench_model, &spec_model, &schema)
             .into_iter()
             .map(|d| d.message)
@@ -3617,8 +3619,9 @@ fn static_checker_and_runner_agree_on_unfixed_units_and_bounds() {
     }
     let empty = protocol::Responses::default();
 
-    // Finding 1, direction A: `fraction_pct` declared `%` but supplied in `1`.
-    // Checker accepts, and runner keeps `dB/%` via multiply-by-`1` and records.
+    // Round 1 finding 1, direction A: `fraction_pct` declared `%` but supplied
+    // in `1`. Checker accepts, and runner keeps `dB/%` via multiply-by-`1` and
+    // records.
     let slope_pct_spec = r#"
         "mc": test(
             measures = [samples := monte_carlo(bench().gain, samples = 3)],
@@ -3626,6 +3629,7 @@ fn static_checker_and_runner_agree_on_unfixed_units_and_bounds() {
         ),
     "#;
     let (diags, rep) = run_with(
+        "",
         slope_pct_spec,
         vec![("fraction_pct", quantity(&pool, 1.0, "1"))],
         &mc_responses,
@@ -3638,8 +3642,9 @@ fn static_checker_and_runner_agree_on_unfixed_units_and_bounds() {
     );
     assert_eq!(rep.measurements.len(), 1);
 
-    // Finding 1, direction B: `fraction_one` declared `1` but supplied in `%`.
-    // Checker accepts, and runner cancels to `dB` and refuses with `no_normative_unit`.
+    // Round 1 finding 1, direction B: `fraction_one` declared `1` but supplied
+    // in `%`. Checker accepts, and runner cancels to `dB` and refuses with
+    // `no_normative_unit`.
     let slope_one_spec = r#"
         "mc": test(
             measures = [samples := monte_carlo(bench().gain, samples = 3)],
@@ -3647,6 +3652,7 @@ fn static_checker_and_runner_agree_on_unfixed_units_and_bounds() {
         ),
     "#;
     let (diags, rep) = run_with(
+        "",
         slope_one_spec,
         vec![("fraction_one", quantity(&pool, 1.0, "%"))],
         &mc_responses,
@@ -3663,6 +3669,7 @@ fn static_checker_and_runner_agree_on_unfixed_units_and_bounds() {
     );
     // And when supplied in `1`, direction B records cleanly.
     let (diags, rep) = run_with(
+        "",
         slope_one_spec,
         vec![("fraction_one", quantity(&pool, 1.0, "1"))],
         &mc_responses,
@@ -3671,52 +3678,110 @@ fn static_checker_and_runner_agree_on_unfixed_units_and_bounds() {
     assert!(rep.errors.is_empty(), "{:?}", rep.errors);
     assert_eq!(rep.measurements.len(), 1);
 
-    // Finding 2a: `within(q("1 dB/Hz"), r().density_goal, q("1 dB"))` with
-    // `density_goal` declared `(V/V)/Hz` and supplied `dB/Hz` checks and records.
-    for value_expr in ["q(\"1 dB/Hz\")", "q(\"1 (V/V)/Hz\")"] {
-        let density_spec = format!(
+    // Round 1 finding 2: `within(q("1 dB/Hz"), r().density_goal, q("1 dB"))`
+    // with `density_goal` declared `(V/V)/Hz` and supplied `dB/Hz` checks (as
+    // on `origin/main`) and records.
+    let density_spec = r#"
+        "check": test(
+            expect = [within(q("1 dB/Hz"), r().density_goal, q("1 dB"), label = "d")],
+        ),
+    "#;
+    let (diags, rep) = run_with(
+        "",
+        density_spec,
+        vec![("density_goal", quantity(&pool, 1.0, "dB/Hz"))],
+        &empty,
+    );
+    assert!(diags.is_empty(), "{diags:?}");
+    assert!(rep.errors.is_empty(), "{:?}", rep.errors);
+    assert_eq!(rep.measurements.len(), 1);
+
+    // Round 2 finding 1: `max_offset` declared `V`, supplied `2 dBV`:
+    // `within(q("1 V"), q("0 dBV"), r().max_offset - q("1 V"))` checks (as on
+    // `origin/main`) and records when supplied `2 dBV` (the run evaluates
+    // `2 dBV - 1 V` to `2 dB`), and fails at run time when supplied `1 V`.
+    let var_diff_spec = r#"
+        "check": test(
+            expect = [within(q("1 V"), q("0 dBV"), r().max_offset - q("1 V"), label = "v")],
+        ),
+    "#;
+    let (diags, rep) = run_with(
+        "",
+        var_diff_spec,
+        vec![("max_offset", quantity(&pool, 2.0, "dBV"))],
+        &empty,
+    );
+    assert!(diags.is_empty(), "var_diff dBV: {diags:?}");
+    assert!(rep.errors.is_empty(), "var_diff dBV: {:?}", rep.errors);
+    assert_eq!(rep.measurements.len(), 1);
+    assert_eq!(rep.measurements[0].unit, "dBV");
+    let (diags, rep) = run_with(
+        "",
+        var_diff_spec,
+        vec![("max_offset", quantity(&pool, 1.0, "V"))],
+        &empty,
+    );
+    assert!(diags.is_empty(), "var_diff V: {diags:?}");
+    assert!(rep.measurements.is_empty());
+    assert_eq!(rep.errors.len(), 1, "var_diff V: {:?}", rep.errors);
+
+    // Round 2 finding 2: with formula `x = r().max_offset` (declared `V`,
+    // supplied `2 dBV`), `within(q("1 V"), x, q("5 dBV") - (q("2 dBV") - (x - x)))`
+    // checks (as on `origin/main`) and records (the run evaluates `x - x` to
+    // `0 dB`, `2 dBV - 0 dB` to `2 dBV`, and `5 dBV - 2 dBV` to `3 dB`).
+    let nested_sub_spec = r#"
+        "check": test(
+            expect = [within(q("1 V"), x, q("5 dBV") - (q("2 dBV") - (x - x)), label = "v")],
+        ),
+    "#;
+    let (diags, rep) = run_with(
+        "x = r().max_offset\n\n",
+        nested_sub_spec,
+        vec![("max_offset", quantity(&pool, 2.0, "dBV"))],
+        &empty,
+    );
+    assert!(diags.is_empty(), "nested_sub: {diags:?}");
+    assert!(rep.errors.is_empty(), "nested_sub: {:?}", rep.errors);
+    assert_eq!(rep.measurements.len(), 1);
+    assert_eq!(rep.measurements[0].unit, "dBV");
+
+    // Round 2 finding 3: `long_mass` declared `g^34` + 45 `*1` factors (94
+    // chars), supplied `g^34`: `r().long_mass * q("1 g^2") * p().length` checks
+    // (using `m` as `origin/main` did: 100 chars) and records against `g^36*m`,
+    // both directly and through a formula `w = p().length`.
+    for (formulas, expr) in [
+        ("", r#"r().long_mass * q("1 g^2") * p().length"#),
+        ("w = p().length\n\n", r#"r().long_mass * q("1 g^2") * w"#),
+    ] {
+        let long_mass_spec = format!(
             r#"
             "check": test(
-                expect = [within({value_expr}, r().density_goal, q("1 dB"), label = "d")],
+                expect = [at_most({expr}, q("1 g^36*m"), label = "s")],
             ),
             "#
         );
         let (diags, rep) = run_with(
-            &density_spec,
-            vec![("density_goal", quantity(&pool, 1.0, "dB/Hz"))],
+            formulas,
+            &long_mass_spec,
+            vec![("long_mass", quantity(&pool, 1.0, "g^34"))],
             &empty,
         );
-        assert!(diags.is_empty(), "{value_expr}: {diags:?}");
-        assert!(rep.errors.is_empty(), "{value_expr}: {:?}", rep.errors);
-        assert_eq!(rep.measurements.len(), 1, "{value_expr}");
+        assert!(diags.is_empty(), "{expr}: {diags:?}");
+        assert!(rep.errors.is_empty(), "{expr}: {:?}", rep.errors);
+        assert_eq!(rep.measurements.len(), 1, "{expr}");
+        assert_eq!(rep.measurements[0].unit, "g^36*m", "{expr}");
     }
 
-    // Finding 2b: exact `dBV` tolerance about unfixed target is refused by
-    // both the checker and the runner regardless of the target's runtime unit.
-    let dbv_tol_spec = r#"
-        "check": test(
-            expect = [within(q("1 V"), r().max_offset, q("1 dBV"), label = "v")],
-        ),
-    "#;
-    for unit in ["V", "dBV"] {
-        let (diags, rep) = run_with(
-            dbv_tol_spec,
-            vec![("max_offset", quantity(&pool, 1.0, unit))],
-            &empty,
-        );
-        assert_eq!(diags.len(), 1, "{unit}: {diags:?}");
-        assert!(rep.measurements.is_empty(), "{unit}");
-        assert_eq!(rep.errors.len(), 1, "{unit}: {:?}", rep.errors);
-    }
-
-    // Finding 3: `r().span_power` declared `ym^16`, supplied `m^16`, multiplied
-    // twice by exact-length `p().length` (`nm`): checks and records against `m^18`.
+    // Round 1 finding 3: `r().span_power` declared `ym^16`, supplied `m^16`,
+    // multiplied twice by exact-length `p().length` (`nm`): checks (using `m`
+    // as `origin/main` did) and records against `m^18`.
     let span_power_spec = r#"
         "check": test(
             expect = [at_most(r().span_power * p().length * p().length, q("1 m^18"), label = "s")],
         ),
     "#;
     let (diags, rep) = run_with(
+        "",
         span_power_spec,
         vec![("span_power", quantity(&pool, 1.0, "m^16"))],
         &empty,
@@ -3726,13 +3791,15 @@ fn static_checker_and_runner_agree_on_unfixed_units_and_bounds() {
     assert_eq!(rep.measurements.len(), 1);
 
     // And an already-normative unfixed operand (`r().span` declared `m`,
-    // supplied `Qm`) canceling a literal `ym^16 * nm * nm` also checks and records.
+    // supplied `Qm`) canceling a literal `ym^16 * nm * nm` also checks and
+    // records.
     let span_cancel_spec = r#"
         "check": test(
             expect = [at_most(r().span * q("1 ym^16") * p().length * p().length, q("1 m^19"), label = "s")],
         ),
     "#;
     let (diags, rep) = run_with(
+        "",
         span_cancel_spec,
         vec![("span", quantity(&pool, 1.0, "Qm"))],
         &empty,

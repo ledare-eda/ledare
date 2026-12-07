@@ -54,9 +54,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 
-use quantity::evaluator::{
-    Binary, Checked, Expr, Node, Unary, Value, check as check_units, evaluate,
-};
+use quantity::evaluator::{Binary, Checked, Expr, Node, Value, check as check_units, evaluate};
 use quantity_from_python::Location;
 
 use crate::diagnostic::{At, Diagnostic, File, listed};
@@ -781,21 +779,21 @@ enum Scope<'f> {
 /// What a formula is, to the uses that read it.
 #[derive(Clone, Debug)]
 enum Kind {
-    /// A value: its unit, whether it is a number, the word that a spec's
-    /// expectations alone read that it reads, the gradients, `process()`,
-    /// or the PDK's descriptor, `pdk()`, if any, of a constant, its value
-    /// where it evaluates, whether the run gives it in `unit` itself across
-    /// every condition (`fixed`, `expression_exact`), and whether `unit` at the
-    /// current choice is only a representative spelling of its dimension rather
-    /// than a literal unit the run uses (`representative`).
+    /// A value: its unit, its `origin/main` unit (with exact lengths in `m`,
+    /// used when an enclosing expression reads any non-exact operand), whether
+    /// it is a number, the word that a spec's expectations alone read that it
+    /// reads, the gradients, `process()`, or the PDK's descriptor, `pdk()`, if
+    /// any, of a constant, its value where it evaluates, and whether the run
+    /// gives it in `unit` itself across every condition (`fixed`,
+    /// `expression_exact`).
     Value {
         unit: String,
+        main_unit: String,
         number: bool,
         process: Option<&'static str>,
         constant: Option<Value>,
         axes: Vec<String>,
         fixed: bool,
-        representative: bool,
         /// The tables that it reads, itself or through formulas above it.
         tables: Vec<TableRead>,
     },
@@ -806,9 +804,9 @@ enum Kind {
     /// across a collection reads at each of its keys, as a value's are.
     Keyed {
         unit: String,
+        main_unit: String,
         process: Option<&'static str>,
         axes: Vec<String>,
-        representative: bool,
         tables: Vec<TableRead>,
     },
     /// A product of conditions.
@@ -843,16 +841,16 @@ const NUMBERS: &[&str] = &["condition().supply_scale"];
 /// figures (`fixed`).
 struct Named {
     unit: String,
+    /// The unit `origin/main` typed this name in (differs from `unit` only for
+    /// exact lengths and expressions built from them, where `unit` uses `nm`
+    /// and `main_unit` uses `m`).
+    main_unit: String,
     number: bool,
     process: Option<&'static str>,
     constant: Option<Value>,
     axes: Vec<String>,
     via: Option<String>,
     fixed: bool,
-    /// Whether `unit` at the current choice is only a representative spelling
-    /// of its dimension (e.g. a file field's declared `(ledare.dimension)`),
-    /// rather than a unit the run literally gives at this choice.
-    representative: bool,
     /// The tables that it reads, through the formula that it is.
     tables: Vec<TableRead>,
 }
@@ -862,6 +860,7 @@ impl Named {
     /// else.
     fn figure(unit: String, number: bool) -> Named {
         Named {
+            main_unit: unit.clone(),
             unit,
             number,
             process: None,
@@ -869,28 +868,26 @@ impl Named {
             axes: Vec::new(),
             via: None,
             fixed: false,
-            representative: true,
             tables: Vec::new(),
         }
     }
 }
 
-/// An expression checked: its units, whether it is a constant, which reads
-/// no name but formulas of constants, its tree, the names that read
-/// numbers, the statistics of Monte Carlo samples that it reads, by their
-/// markers, each an estimate, whether one of them is a standard deviation,
-/// `sigma`, the word that a spec's expectations alone read that it reads,
-/// `process()` or `pdk()`, itself or through a formula, the values of the
-/// formulas of constants that it reads, whether its unit is the one that
-/// the run gives it across every condition (`fixed`, computed from the
-/// expression's structure by `expression_exact`), and whether its unit at the
-/// current choice is concrete rather than a representative spelling
-/// (`concrete`).
+/// An expression checked: its units, its `origin/main` unit (with exact
+/// lengths in `m`), whether it is a constant, which reads no name but formulas
+/// of constants, its tree, the names that read numbers, the statistics of Monte
+/// Carlo samples that it reads, by their markers, each an estimate, whether one
+/// of them is a standard deviation, `sigma`, the word that a spec's
+/// expectations alone read that it reads, `process()` or `pdk()`, itself or
+/// through a formula, the values of the formulas of constants that it reads,
+/// and whether its unit is the one that the run gives it across every
+/// condition (`fixed`, computed from the expression's structure by
+/// `expression_exact`).
 struct TypedExpression {
     checked: Checked<Location>,
+    main_unit: String,
     constant: bool,
     fixed: bool,
-    concrete: bool,
     tree: quantity::evaluator::Expr<Location>,
     numbers: BTreeSet<Vec<String>>,
     estimates: BTreeMap<Vec<String>, Option<At>>,
@@ -1000,11 +997,11 @@ impl Checker<'_> {
             }
         }
         let mut units = BTreeMap::new();
+        let mut main_units = BTreeMap::new();
         let mut numbers = BTreeSet::new();
         let mut estimates = BTreeMap::new();
         let mut constants = BTreeMap::new();
         let mut named_fixed: BTreeMap<Vec<String>, bool> = BTreeMap::new();
-        let mut named_concrete: BTreeMap<Vec<String>, bool> = BTreeMap::new();
         let mut resolved = true;
         let mut process = None;
         let mut formulas = BTreeSet::new();
@@ -1020,7 +1017,6 @@ impl Checker<'_> {
                     self.read_axes(file, expression::at(expression, location), &named);
                     let is_fixed = named.fixed || named.number || named.constant.is_some();
                     named_fixed.insert(path.to_vec(), is_fixed);
-                    named_concrete.insert(path.to_vec(), is_fixed || !named.representative);
                     if named.number {
                         numbers.insert(path.to_vec());
                     }
@@ -1032,6 +1028,7 @@ impl Checker<'_> {
                         None => constant = false,
                     }
                     units.insert(path.to_vec(), named.unit);
+                    main_units.insert(path.to_vec(), named.main_unit);
                 }
                 Err(why) => {
                     resolved = false;
@@ -1049,14 +1046,14 @@ impl Checker<'_> {
                 }
             }
             match self.statistic(file, expression, read, scope) {
-                Some(unit) => {
+                Some((unit, main_unit)) => {
                     if read.statistic.population == Population::MonteCarlo {
                         estimates.insert(vec![read.marker.clone()], read.at);
                     }
                     named_fixed.insert(vec![read.marker.clone()], false);
-                    named_concrete.insert(vec![read.marker.clone()], false);
                     sigma |= read.statistic.name == "sigma";
                     units.insert(vec![read.marker.clone()], unit);
+                    main_units.insert(vec![read.marker.clone()], main_unit);
                 }
                 None => resolved = false,
             }
@@ -1070,8 +1067,8 @@ impl Checker<'_> {
             let trees = std::iter::once(&converted.tree)
                 .chain(converted.statistics.iter().map(|read| &read.argument));
             for (base, location) in trees.flat_map(|tree| exponent_reads(tree, &formulas)) {
-                let dimensioned = check_expression_units(base, &units, &named_concrete)
-                    .is_ok_and(|found| quantity::convert(1.0, found.checked.unit(), "1").is_err());
+                let dimensioned = check_tree_units(base, &units, &main_units, &named_fixed)
+                    .is_ok_and(|checked| quantity::convert(1.0, checked.unit(), "1").is_err());
                 if dimensioned {
                     self.error(
                         file,
@@ -1082,18 +1079,21 @@ impl Checker<'_> {
                 }
             }
         }
-        match check_expression_units(&converted.tree, &units, &named_concrete) {
-            Ok(CheckedUnits {
-                checked,
-                tree: checked_tree,
-            }) if resolved => {
-                let fixed = expression_exact(&checked_tree, &checked, &named_fixed);
-                let concrete = expression_exact(&checked_tree, &checked, &named_concrete);
+        let fixed = expression_exact(&converted.tree, &named_fixed);
+        match check_tree_units(&converted.tree, &units, &main_units, &named_fixed) {
+            Ok(checked) if resolved => {
+                let main_unit = if !fixed || units == main_units {
+                    checked.unit().to_string()
+                } else {
+                    check_units(&converted.tree, &main_units)
+                        .map(|main_checked| main_checked.unit().to_string())
+                        .unwrap_or_else(|_| checked.unit().to_string())
+                };
                 Some(TypedExpression {
                     checked,
+                    main_unit,
                     constant,
                     fixed,
-                    concrete,
                     tree: converted.tree,
                     numbers,
                     estimates,
@@ -1602,19 +1602,19 @@ impl Checker<'_> {
             }
             Kind::Keyed {
                 unit,
+                main_unit,
                 process,
                 axes,
-                representative,
                 tables,
             } => Ok(Named {
                 unit: unit.clone(),
+                main_unit: main_unit.clone(),
                 number: false,
                 process: *process,
                 constant: None,
                 axes: axes.clone(),
                 via: Some(root.to_string()),
                 fixed: false,
-                representative: *representative,
                 tables: tables.clone(),
             }),
             Kind::Value { .. } if !rest.is_empty() => Err(Some(format!(
@@ -1628,22 +1628,22 @@ impl Checker<'_> {
             ))),
             Kind::Value {
                 unit,
+                main_unit,
                 number,
                 process,
                 constant,
                 axes,
                 fixed,
-                representative,
                 tables,
             } => Ok(Named {
                 unit: unit.clone(),
+                main_unit: main_unit.clone(),
                 number: *number,
                 process: *process,
                 constant: constant.clone(),
                 axes: axes.clone(),
                 via: Some(root.to_string()),
                 fixed: *fixed,
-                representative: *representative,
                 tables: tables.clone(),
             }),
         })
@@ -1666,9 +1666,6 @@ impl Checker<'_> {
                 let unit = self.choice.units.get(name).unwrap_or(&units[0].0);
                 return Ok(Named {
                     axes: vec![name.to_string()],
-                    // At this choice, `unit` is literally one of the axis's
-                    // swept units, not merely a representative spelling.
-                    representative: false,
                     ..Named::figure(unit.clone(), false)
                 });
             }
@@ -1750,7 +1747,6 @@ impl Checker<'_> {
                 // their stated units; `process()` gradients come from the
                 // target's `BlockUnderTest` file.
                 fixed: !is_process,
-                representative: is_process,
                 ..Named::figure(unit.to_string(), NUMBERS.contains(&dotted.as_str()))
             });
         }
@@ -1761,10 +1757,14 @@ impl Checker<'_> {
         let read = |message: &str| {
             read_path(pool, message, root, rest, Across::Never)
                 .map(|reading| {
-                    let fixed = reading.length || reading.number;
+                    let main_unit = if reading.length {
+                        "m".to_string()
+                    } else {
+                        reading.unit.clone()
+                    };
                     Named {
-                        fixed,
-                        representative: !fixed,
+                        fixed: reading.length || reading.number,
+                        main_unit,
                         ..Named::figure(reading.unit, reading.number)
                     }
                 })
@@ -1780,7 +1780,6 @@ impl Checker<'_> {
                 // (ledare/spec/runner/scope.rs).
                 return read(&self.schema.condition).map(|named| Named {
                     fixed: true,
-                    representative: false,
                     ..named
                 });
             }
@@ -1965,7 +1964,6 @@ impl Checker<'_> {
         }
         Ok(Named {
             fixed: true,
-            representative: false,
             ..Named::figure("1".to_string(), true)
         })
     }
@@ -1996,14 +1994,12 @@ impl Checker<'_> {
                     .push(crate::expression::shown(path));
                 Ok(Named {
                     fixed: true,
-                    representative: false,
                     ..Named::figure("F".to_string(), false)
                 })
             }
             [_, victim, aggressor] if net(victim).is_some() && net(aggressor).is_some() => {
                 Ok(Named {
                     fixed: true,
-                    representative: false,
                     ..Named::figure("F".to_string(), false)
                 })
             }
@@ -2082,9 +2078,14 @@ impl Checker<'_> {
         // `(ledare.dimension)` states (enforced by `program.py`'s `_checked`
         // and by the runner's extraction boundary in `figures.rs`), an exact
         // length (`ledare.Length`) in `nm` (`scope.rs`), and a number in `1`.
+        let main_unit = if reading.length {
+            "m".to_string()
+        } else {
+            reading.unit.clone()
+        };
         Ok(Named {
             fixed: true,
-            representative: false,
+            main_unit,
             ..Named::figure(reading.unit, reading.number)
         })
     }
@@ -2140,16 +2141,16 @@ impl Checker<'_> {
         expression: &Expression,
         read: &Read,
         scope: &Scope,
-    ) -> Option<String> {
+    ) -> Option<(String, String)> {
         let Scope::Test(measures) = scope else {
             self.error(file, read.at, "only a spec's expectations read a statistic");
             return None;
         };
         let statistic = read.statistic;
         let mut units = BTreeMap::new();
+        let mut main_units = BTreeMap::new();
         let mut numbers = BTreeSet::new();
         let mut named_fixed: BTreeMap<Vec<String>, bool> = BTreeMap::new();
-        let mut named_concrete: BTreeMap<Vec<String>, bool> = BTreeMap::new();
         let mut population: Option<&str> = None;
         let mut resolved = true;
         for (path, location) in expression::names(&read.argument) {
@@ -2187,11 +2188,11 @@ impl Checker<'_> {
                     self.read_axes(file, at, &named);
                     let is_fixed = named.fixed || named.number || named.constant.is_some();
                     named_fixed.insert(path.to_vec(), is_fixed);
-                    named_concrete.insert(path.to_vec(), is_fixed || !named.representative);
                     if named.number {
                         numbers.insert(path.to_vec());
                     }
                     units.insert(path.to_vec(), named.unit);
+                    main_units.insert(path.to_vec(), named.main_unit);
                 }
                 Err(why) => {
                     resolved = false;
@@ -2218,10 +2219,8 @@ impl Checker<'_> {
             );
             return None;
         }
-        let CheckedUnits {
-            checked,
-            tree: checked_tree,
-        } = match check_expression_units(&read.argument, &units, &named_concrete) {
+        let exact = expression_exact(&read.argument, &named_fixed);
+        let checked = match check_tree_units(&read.argument, &units, &main_units, &named_fixed) {
             Ok(checked) => checked,
             Err(errors) => {
                 for error in errors {
@@ -2253,7 +2252,6 @@ impl Checker<'_> {
         // whose exact unit has no normative unit (such as `dB`, `dB/Hz`, or
         // `g^34`) are refused at run time (`ledare/spec/runner/evaluation.rs`);
         // refuse them here only when the samples' unit is exact statically.
-        let exact = expression_exact(&checked_tree, &checked, &named_fixed);
         if exact && quantity::normative(&unit).is_err() {
             self.error(
                 file,
@@ -2262,10 +2260,21 @@ impl Checker<'_> {
             );
             return None;
         }
+        let main_unit = if !exact || units == main_units {
+            unit.clone()
+        } else {
+            check_units(&read.argument, &main_units)
+                .map(|main_checked| main_checked.unit().to_string())
+                .unwrap_or_else(|_| unit.clone())
+        };
         match statistic.per {
-            None => Some(unit),
+            None => Some((unit, main_unit)),
             Some(per) => match quantity::quotient(&unit, per) {
-                Ok(unit) => Some(unit),
+                Ok(unit) => {
+                    let main_unit =
+                        quantity::quotient(&main_unit, per).unwrap_or_else(|_| unit.clone());
+                    Some((unit, main_unit))
+                }
                 Err(error) => {
                     self.error(file, read.at, error.to_string());
                     None
@@ -2311,8 +2320,8 @@ impl Checker<'_> {
                             axes: axes.into_iter().collect(),
                             tables,
                             fixed: typed.fixed,
-                            representative: !typed.concrete,
                             unit: typed.checked.unit().to_string(),
+                            main_unit: typed.main_unit,
                             number: analysis(&typed.tree, &BTreeSet::new(), &typed.numbers)
                                 .is_ok_and(|found| found.operand == Operand::Number),
                             process: typed.process,
@@ -2358,9 +2367,9 @@ impl Checker<'_> {
     /// axes and the tables that they read, as a value's.
     fn keyed(&mut self, file: File, index: usize, name: &str, keyed: &Keyed) -> Kind {
         let scope = Scope::Formula(index);
-        // Each entry typed: its key, its unit, and whether its unit is
-        // representative; and whether its unit depends on another choice.
-        let mut found: Vec<(String, String, bool)> = Vec::new();
+        // Each entry typed: its key, its unit, and its `origin/main` unit; and
+        // whether its unit depends on another choice.
+        let mut found: Vec<(String, String, String)> = Vec::new();
         let mut dependent: Vec<bool> = Vec::new();
         let mut process = None;
         let mut reads = Vec::new();
@@ -2390,7 +2399,7 @@ impl Checker<'_> {
             }
             process = process.or(checked.process);
             let unit = checked.checked.unit().to_string();
-            let entry_representative = !checked.concrete;
+            let main_unit = checked.main_unit;
             // Against each entry before it, not the first alone; a fault of
             // its dimension before one of its kind, which says less.
             let mut faults: Vec<(bool, String)> = Vec::new();
@@ -2418,7 +2427,7 @@ impl Checker<'_> {
                 self.error(file, place, message);
                 typed = false;
             }
-            found.push((entry.name.clone(), unit, entry_representative));
+            found.push((entry.name.clone(), unit, main_unit));
             dependent.push(read.iter().any(|read| {
                 read.keys.is_some()
                     || matches!(self.axes.get(&read.axis), Some(Swept::Typed(units)) if units.len() > 1)
@@ -2436,7 +2445,7 @@ impl Checker<'_> {
             .get(&(file, name.to_string()))
             .copied()
             .unwrap_or(0);
-        let Some((_, unit, representative)) = found.get(chosen).cloned() else {
+        let Some((_, unit, main_unit)) = found.get(chosen).cloned() else {
             return Kind::Unknown;
         };
         self.keyed.push(KeyedUnits {
@@ -2451,9 +2460,9 @@ impl Checker<'_> {
         });
         Kind::Keyed {
             unit,
+            main_unit,
             process,
             axes: axes.into_iter().collect(),
-            representative,
             tables,
         }
     }
@@ -2509,10 +2518,10 @@ impl Checker<'_> {
                 None
             }
         };
-        // Each case typed: its key, its unit, whether it is a number, whether
-        // it is fixed, and whether its unit is representative; and whether its
-        // unit depends on another choice.
-        let mut found: Vec<(f64, String, bool, bool, bool)> = Vec::new();
+        // Each case typed: its key, its unit, its `origin/main` unit, whether
+        // it is a number, and whether it is fixed; and whether its unit depends
+        // on another choice.
+        let mut found: Vec<(f64, String, String, bool, bool)> = Vec::new();
         let mut dependent: Vec<bool> = Vec::new();
         let mut reads = self.take_reads();
         let mut process = None;
@@ -2530,8 +2539,8 @@ impl Checker<'_> {
                 continue;
             };
             let unit = checked.checked.unit().to_string();
+            let main_unit = checked.main_unit;
             let case_fixed = checked.fixed;
-            let case_representative = !checked.concrete;
             let number = analysis(&checked.tree, &BTreeSet::new(), &checked.numbers)
                 .is_ok_and(|found| found.operand == Operand::Number);
             process = process.or(checked.process);
@@ -2539,7 +2548,7 @@ impl Checker<'_> {
             // what the value is, then of its dimension, before one of its
             // kind, which says less.
             let mut faults: Vec<(bool, String)> = Vec::new();
-            for (key, other, other_number, _, _) in &found {
+            for (key, other, _, other_number, _) in &found {
                 if *other_number != number {
                     faults.push((
                         true,
@@ -2574,7 +2583,7 @@ impl Checker<'_> {
                 self.error(file, at(&case.value.place), message);
                 typed = false;
             }
-            found.push((case.key, unit, number, case_fixed, case_representative));
+            found.push((case.key, unit, main_unit, number, case_fixed));
             let read = self.take_reads();
             dependent.push(read.iter().any(|read| {
                 read.keys.is_some()
@@ -2593,12 +2602,12 @@ impl Checker<'_> {
             .get(&(file, name.to_string()))
             .copied()
             .unwrap_or(0);
-        let Some((_, unit, number, _, representative)) = found.get(chosen).cloned() else {
+        let Some((_, unit, main_unit, number, _)) = found.get(chosen).cloned() else {
             return Kind::Unknown;
         };
         let fixed = found
             .iter()
-            .all(|(_, other, _, case_fixed, _)| *case_fixed && other == &unit);
+            .all(|(_, other, _, _, case_fixed)| *case_fixed && other == &unit);
         self.tables.push(TableUnits {
             file,
             name: name.to_string(),
@@ -2618,12 +2627,12 @@ impl Checker<'_> {
         });
         Kind::Value {
             unit,
+            main_unit,
             number,
             process,
             constant: None,
             axes: axes.into_iter().collect(),
             fixed,
-            representative,
             tables,
         }
     }
@@ -4040,123 +4049,58 @@ impl Checker<'_> {
                 Some(expectation::Limit::Within(tolerance)) => {
                     let target = same(self, &tolerance.target, "target");
                     let by = self.limit(file, &tolerance.tolerance, &scope);
-                    let value_diff = value
-                        .as_ref()
-                        .map(|u| quantity::difference_unit(u).unwrap_or_else(|_| u.clone()));
-                    // The run holds the tolerance to its target's differences'
-                    // unit itself (`recording.rs`), `mV` about `V`, `mW` about
-                    // `dBm`, or `dBV` about anything refused too. Refuse only
-                    // what the run would refuse for every unit an unfixed
-                    // target or tolerance could have at run time; keep the
-                    // generic value-based dimension message for unrelated
-                    // dimensions.
-                    if let (Some(target), Some(by)) = (&target, &by) {
+                    if let (Some(target), Some(by)) = (&target, &by)
+                        && target.exact
+                        && by.exact
+                    {
+                        // Both bounds are exact: the run holds the tolerance to
+                        // its target's differences' unit itself (`recording.rs`),
+                        // accepting `dB` about `dBV`/`dBm` even for a linear
+                        // value and refusing `mW` about `dBm` or `dBV` about
+                        // `dBV` in the run's wording; unrelated dimensions keep
+                        // the generic value-based message.
                         let target_diff = quantity::difference_unit(&target.unit)
                             .unwrap_or_else(|_| target.unit.clone());
-                        let by_diff =
-                            quantity::difference_unit(&by.unit).unwrap_or_else(|_| by.unit.clone());
-                        let same_diff_dim =
-                            quantity::same_dimension(&target_diff, &by.unit).unwrap_or(false);
-                        let same_target_dim =
-                            quantity::same_dimension(&target.unit, &by.unit).unwrap_or(false);
-                        let target_has_level = may_have_level(&target.unit);
-                        let by_could_be_db = by.unit == "dB"
-                            || (!by.exact
-                                && quantity::same_dimension(&by.unit, "dB").unwrap_or(false));
-                        let value_diff_mismatch = value_diff.as_ref().is_some_and(|v_diff| {
-                            !quantity::same_dimension(v_diff, &by.unit).unwrap_or(false)
-                        });
-                        if target.exact && by.exact {
-                            if by.unit != target_diff {
-                                let message = if same_diff_dim
-                                    || same_target_dim
-                                    || (by.unit == "dB" && target_has_level)
-                                    || value_diff.is_none()
-                                {
-                                    format!(
-                                        "{label}: a tolerance about a target in {} is in {target_diff}, the unit of its differences, not in {}",
-                                        target.unit, by.unit
-                                    )
-                                } else {
-                                    let v_diff = value_diff.as_deref().unwrap_or(&target_diff);
-                                    format!(
-                                        "{label}'s tolerance is a difference of its value's, in {v_diff}, and this is in {}",
-                                        by.unit
-                                    )
-                                };
-                                self.error(file, at(&tolerance.tolerance.place), message);
-                            }
-                        } else if target.exact {
-                            if !same_diff_dim {
-                                let message = if value_diff_mismatch {
-                                    let v_diff = value_diff.as_deref().unwrap_or(&target_diff);
-                                    format!(
-                                        "{label}'s tolerance is a difference of its value's, in {v_diff}, and this is in {}",
-                                        by.unit
-                                    )
-                                } else {
-                                    format!(
-                                        "{label}: a tolerance about a target in {} is in {target_diff}, the unit of its differences, not in {}",
-                                        target.unit, by.unit
-                                    )
-                                };
-                                self.error(file, at(&tolerance.tolerance.place), message);
-                            }
-                        } else if by.exact && by_diff != by.unit {
-                            // An exact non-difference unit (`dBV`, `dBm`,
-                            // `dB/Hz`, `degC`, `(dB)`) is never
-                            // `difference_unit(u)` for any target unit `u`.
-                            let message = if value_diff_mismatch {
+                        if by.unit != target_diff {
+                            let value_diff = value.as_ref().map(|u| {
+                                quantity::difference_unit(u).unwrap_or_else(|_| u.clone())
+                            });
+                            let same_diff_dim =
+                                quantity::same_dimension(&target_diff, &by.unit).unwrap_or(false);
+                            let same_target_dim =
+                                quantity::same_dimension(&target.unit, &by.unit).unwrap_or(false);
+                            let value_diff_mismatch = value_diff.as_ref().is_some_and(|v_diff| {
+                                !quantity::same_dimension(v_diff, &by.unit).unwrap_or(false)
+                            });
+                            let message = if same_diff_dim
+                                || same_target_dim
+                                || !value_diff_mismatch
+                            {
+                                format!(
+                                    "{label}: a tolerance about a target in {} is in {target_diff}, the unit of its differences, not in {}",
+                                    target.unit, by.unit
+                                )
+                            } else {
                                 let v_diff = value_diff.as_deref().unwrap_or(&target_diff);
                                 format!(
                                     "{label}'s tolerance is a difference of its value's, in {v_diff}, and this is in {}",
                                     by.unit
                                 )
-                            } else {
-                                format!(
-                                    "{label}: a tolerance is a difference, never in {}, whose differences are in {by_diff}",
-                                    by.unit
-                                )
                             };
                             self.error(file, at(&tolerance.tolerance.place), message);
-                        } else {
-                            let target_not_absolute =
-                                quantity::kind(&target.unit).ok() != Some("absolute");
-                            let possible = same_diff_dim
-                                || (target_not_absolute && same_target_dim)
-                                || (target_has_level && by_could_be_db);
-                            if !possible && let Some(v_diff) = &value_diff {
-                                self.error(
-                                    file,
-                                    at(&tolerance.tolerance.place),
-                                    format!(
-                                        "{label}'s tolerance is a difference of its value's, in {v_diff}, and this is in {}",
-                                        by.unit
-                                    ),
-                                );
-                            }
                         }
-                    } else if let Some(by) = &by {
-                        let by_diff =
-                            quantity::difference_unit(&by.unit).unwrap_or_else(|_| by.unit.clone());
-                        if let Some(v_diff) = &value_diff
-                            && !quantity::same_dimension(v_diff, &by.unit).unwrap_or(false)
-                        {
+                    } else if let (Some(value), Some(by)) = (&value, &by) {
+                        // When either bound is not exact (or `target` failed
+                        // its own check), behave identically to `origin/main`.
+                        let differences =
+                            quantity::difference_unit(value).unwrap_or_else(|_| value.clone());
+                        let unit = &by.unit;
+                        if !quantity::same_dimension(&differences, unit).unwrap_or(false) {
                             self.error(
                                 file,
                                 at(&tolerance.tolerance.place),
                                 format!(
-                                    "{label}'s tolerance is a difference of its value's, in {v_diff}, and this is in {}",
-                                    by.unit
-                                ),
-                            );
-                        } else if by.exact && by_diff != by.unit {
-                            self.error(
-                                file,
-                                at(&tolerance.tolerance.place),
-                                format!(
-                                    "{label}: a tolerance is a difference, never in {}, whose differences are in {by_diff}",
-                                    by.unit
+                                    "{label}'s tolerance is a difference of its value's, in {differences}, and this is in {unit}"
                                 ),
                             );
                         }
@@ -4581,306 +4525,118 @@ fn argument_at(argument: &crate::model::Argument) -> Option<At> {
     at(place)
 }
 
-/// Normalizes a linear or slope unit to its normative (or unprefixed) spelling
-/// so representative prefixes/spellings do not trigger false grammar-bound or
-/// scale errors. Levels and absolute temperatures are left unchanged.
-fn normalized_spelling(unit: &str) -> String {
-    if !matches!(quantity::kind(unit).ok(), Some("linear" | "slope")) {
-        return unit.to_string();
-    }
-    if let Ok(norm) = quantity::normative(unit) {
-        return norm;
-    }
-    if let Ok(Some(bare)) = quantity::unprefixed(unit) {
-        return bare;
-    }
-    unit.to_string()
-}
+const FAILED_CONVERT_SENTINEL: &str = "__ledare_failed_convert__";
 
-fn is_unit_bound_error(message: &str) -> bool {
-    message.contains("an exponent or a power of ten past range")
-        || message.contains("a unit is at most ")
-        || message.contains("a unit nests at most ")
-        || message.contains("a power past range")
-}
-
-/// Whether `expr`'s result unit at the current choice depends on a name typed
-/// only in a representative spelling (not a literal, exact unit, swept axis
-/// unit, or concrete table/dict entry). Stops at `to(...)` and
-/// `log10`/`ln`/`exp`, which fix their result unit regardless of inner
-/// operands.
-fn is_representative_result(
+fn rewrite_non_exact_converts(
     expr: &Expr<Location>,
-    named_concrete: &BTreeMap<Vec<String>, bool>,
-) -> bool {
-    match &expr.node {
-        Node::Number(_) | Node::Quantity { .. } | Node::Convert(_, _) => false,
-        Node::Name(path) => !named_concrete.get(path).copied().unwrap_or(true),
-        Node::Unary(_, operand) => is_representative_result(operand, named_concrete),
-        Node::Binary(Binary::Add | Binary::Subtract | Binary::Power, left, _) => {
-            is_representative_result(left, named_concrete)
-        }
-        Node::Binary(Binary::Multiply | Binary::Divide, left, right) => {
-            is_representative_result(left, named_concrete)
-                || is_representative_result(right, named_concrete)
-        }
-        Node::Call(name, args) => match name.as_str() {
-            "log10" | "ln" | "exp" => false,
-            _ => args
-                .first()
-                .is_some_and(|arg| is_representative_result(arg, named_concrete)),
-        },
-    }
-}
-
-/// Rewrites valid concrete children of representative-tainted operations into
-/// their normalized linear/slope units so a scale or grammar-bound overflow
-/// involving an unfixed representative operand (which could carry a canceling
-/// prefix at run time) is deferred while concrete sub-errors are still caught.
-fn relax_tree(
-    expr: &Expr<Location>,
-    units: &BTreeMap<Vec<String>, String>,
-    named_concrete: &BTreeMap<Vec<String>, bool>,
+    main_units: &BTreeMap<Vec<String>, String>,
+    named_fixed: &BTreeMap<Vec<String>, bool>,
+    errors: &mut Vec<quantity::evaluator::Error<Location>>,
 ) -> Expr<Location> {
-    let relax_child = |child: &Expr<Location>| -> Expr<Location> {
-        if is_representative_result(child, named_concrete) {
-            relax_tree(child, units, named_concrete)
-        } else if let Ok(checked) = check_units(child, units) {
-            let norm = normalized_spelling(checked.unit());
-            if norm != checked.unit() {
-                Expr::quantity(child.at, 1.0, &norm)
-            } else {
-                child.clone()
-            }
-        } else {
-            child.clone()
-        }
-    };
-    let tainted = is_representative_result(expr, named_concrete);
     let node = match &expr.node {
         Node::Number(_) | Node::Quantity { .. } | Node::Name(_) => expr.node.clone(),
-        Node::Convert(operand, unit) => Node::Convert(
-            Box::new(relax_tree(operand, units, named_concrete)),
-            unit.clone(),
-        ),
+        Node::Convert(inner, target) => {
+            if !expression_exact(inner, named_fixed) {
+                match check_units(expr, main_units) {
+                    Ok(checked) => return Expr::quantity(expr.at, 1.0, checked.unit()),
+                    Err(errs) => {
+                        errors.extend(errs);
+                        return Expr::name(expr.at, FAILED_CONVERT_SENTINEL);
+                    }
+                }
+            }
+            Node::Convert(
+                Box::new(rewrite_non_exact_converts(
+                    inner,
+                    main_units,
+                    named_fixed,
+                    errors,
+                )),
+                target.clone(),
+            )
+        }
         Node::Unary(op, operand) => Node::Unary(
             *op,
-            Box::new(if tainted {
-                relax_child(operand)
-            } else {
-                relax_tree(operand, units, named_concrete)
-            }),
+            Box::new(rewrite_non_exact_converts(
+                operand,
+                main_units,
+                named_fixed,
+                errors,
+            )),
         ),
-        Node::Binary(Binary::Power, left, right) => Node::Binary(
-            Binary::Power,
-            Box::new(if tainted {
-                relax_child(left)
-            } else {
-                relax_tree(left, units, named_concrete)
-            }),
-            Box::new(right.as_ref().clone()),
+        Node::Binary(op, left, right) => Node::Binary(
+            *op,
+            Box::new(rewrite_non_exact_converts(
+                left,
+                main_units,
+                named_fixed,
+                errors,
+            )),
+            Box::new(rewrite_non_exact_converts(
+                right,
+                main_units,
+                named_fixed,
+                errors,
+            )),
         ),
-        Node::Binary(op, left, right) => {
-            let (l, r) = if tainted {
-                (relax_child(left), relax_child(right))
-            } else {
-                (
-                    relax_tree(left, units, named_concrete),
-                    relax_tree(right, units, named_concrete),
-                )
-            };
-            Node::Binary(*op, Box::new(l), Box::new(r))
-        }
         Node::Call(name, args) => Node::Call(
             name.clone(),
             args.iter()
-                .map(|arg| {
-                    if tainted {
-                        relax_child(arg)
-                    } else {
-                        relax_tree(arg, units, named_concrete)
-                    }
-                })
+                .map(|arg| rewrite_non_exact_converts(arg, main_units, named_fixed, errors))
                 .collect(),
         ),
     };
     Expr { at: expr.at, node }
 }
 
-/// Result of `check_expression_units`: the checked tree and the expression AST
-/// whose structure matches it (for `expression_exact`).
-struct CheckedUnits {
-    checked: Checked<Location>,
-    tree: Expr<Location>,
-}
-
-/// Checks `tree` against `units`, deferring unit grammar-bound and scale errors
-/// that arise only from an operand typed in a representative spelling (such as
-/// `r().span_power` declared `ym^16` multiplied by `p().unit_length` in `nm`).
-fn check_expression_units(
+/// Checks `tree` using `exact_units` (exact lengths in `nm`) where every
+/// operand outside `to(...)` is exact, and `main_units` (exact lengths in `m`,
+/// as `origin/main` did) wherever an expression reads any non-exact operand.
+fn check_tree_units(
     tree: &Expr<Location>,
-    units: &BTreeMap<Vec<String>, String>,
-    named_concrete: &BTreeMap<Vec<String>, bool>,
-) -> Result<CheckedUnits, Vec<quantity::evaluator::Error<Location>>> {
-    let bound_count = |errors: &[quantity::evaluator::Error<Location>]| {
-        errors
-            .iter()
-            .filter(|e| is_unit_bound_error(&e.message))
-            .count()
-    };
-    let mut best_errors = match check_units(tree, units) {
-        Ok(checked) => {
-            return Ok(CheckedUnits {
-                checked,
-                tree: tree.clone(),
-            });
-        }
-        Err(errors) => errors,
-    };
-    if bound_count(&best_errors) == 0 {
-        return Err(best_errors);
+    exact_units: &BTreeMap<Vec<String>, String>,
+    main_units: &BTreeMap<Vec<String>, String>,
+    named_fixed: &BTreeMap<Vec<String>, bool>,
+) -> Result<Checked<Location>, Vec<quantity::evaluator::Error<Location>>> {
+    if !expression_exact(tree, named_fixed) {
+        return check_units(tree, main_units);
     }
-    let mut norm_units = units.clone();
-    let mut changed = false;
-    for (path, unit) in &mut norm_units {
-        if !named_concrete.get(path).copied().unwrap_or(true) {
-            let normalized = normalized_spelling(unit);
-            if normalized != *unit {
-                *unit = normalized;
-                changed = true;
-            }
+    if exact_units == main_units || named_fixed.values().all(|&fixed| fixed) {
+        return check_units(tree, exact_units);
+    }
+    let mut inner_errors = Vec::new();
+    let rewritten = rewrite_non_exact_converts(tree, main_units, named_fixed, &mut inner_errors);
+    match check_units(&rewritten, exact_units) {
+        Ok(checked) if inner_errors.is_empty() => Ok(checked),
+        Ok(_) => Err(inner_errors),
+        Err(outer_errors) => {
+            inner_errors.extend(
+                outer_errors
+                    .into_iter()
+                    .filter(|e| !e.message.contains(FAILED_CONVERT_SENTINEL)),
+            );
+            Err(inner_errors)
         }
     }
-    if changed {
-        match check_units(tree, &norm_units) {
-            Ok(checked) => {
-                return Ok(CheckedUnits {
-                    checked,
-                    tree: tree.clone(),
-                });
-            }
-            Err(errors) if bound_count(&errors) < bound_count(&best_errors) => {
-                best_errors = errors;
-            }
-            Err(_) => {}
-        }
-    }
-    if bound_count(&best_errors) == 0 {
-        return Err(best_errors);
-    }
-    let relaxed = relax_tree(tree, &norm_units, named_concrete);
-    if relaxed != *tree {
-        match check_units(&relaxed, &norm_units) {
-            Ok(checked) => {
-                return Ok(CheckedUnits {
-                    checked,
-                    tree: relaxed,
-                });
-            }
-            Err(errors) if bound_count(&errors) < bound_count(&best_errors) => {
-                best_errors = errors;
-            }
-            Err(_) => {}
-        }
-    }
-    Err(best_errors)
 }
 
-/// Whether `expr` (checked as `checked`) evaluates at run time in `checked.unit()`
-/// itself, given `named_fixed` for each resolved name and statistic marker.
+/// Whether `expr` evaluates at run time in its checked unit itself, given
+/// `named_fixed` for each resolved name and statistic marker.
 ///
-/// Follows `quantity::evaluator`'s unit-propagation rules (`evaluator.rs`):
-/// literals and `to(..., "<unit>")` fix the result's unit regardless of inner
-/// operands; `+` and `-` keep their left operand's unit (or its difference unit
-/// for `Level`/`Absolute` subtraction); `abs`, `min` and `max` keep their first
-/// argument's unit; `*` and `/` drop an exact `1` factor and keep `dB` when
-/// scaling or dividing a `dB` operand by a dimensionless value; `log10`, `ln`,
-/// `exp`, and dimensionless powers/`sqrt` always yield `1`.
-fn expression_exact(
-    expr: &Expr<Location>,
-    checked: &Checked<Location>,
-    named_fixed: &BTreeMap<Vec<String>, bool>,
-) -> bool {
+/// True only when every leaf outside `to(..., "<unit>")` is exact (a literal,
+/// constant, number, or fixed name) so that every operator's result unit
+/// follows strictly from exact operand units. Any expression reading an unfixed
+/// operand outside `to(...)` is non-exact and falls back to `origin/main`'s
+/// checks.
+fn expression_exact(expr: &Expr<Location>, named_fixed: &BTreeMap<Vec<String>, bool>) -> bool {
     match &expr.node {
         Node::Number(_) | Node::Quantity { .. } | Node::Convert(_, _) => true,
         Node::Name(path) => named_fixed.get(path).copied().unwrap_or(false),
-        Node::Unary(Unary::Plus, operand) => expression_exact(operand, checked, named_fixed),
-        Node::Unary(Unary::Minus, operand) => {
-            expression_exact(operand, checked.operands()[0], named_fixed)
+        Node::Unary(_, operand) => expression_exact(operand, named_fixed),
+        Node::Binary(_, left, right) => {
+            expression_exact(left, named_fixed) && expression_exact(right, named_fixed)
         }
-        Node::Binary(Binary::Add | Binary::Subtract, left, _) => {
-            expression_exact(left, checked.operands()[0], named_fixed)
-        }
-        Node::Binary(Binary::Multiply, left, right) => {
-            let operands = checked.operands();
-            let (lc, rc) = (operands[0], operands[1]);
-            let l_exact = expression_exact(left, lc, named_fixed);
-            let r_exact = expression_exact(right, rc, named_fixed);
-            if (lc.unit() == "1" && l_exact)
-                || quantity::unspecified_ratio_level(rc.unit()) == Ok(true)
-            {
-                r_exact
-            } else if (rc.unit() == "1" && r_exact)
-                || quantity::unspecified_ratio_level(lc.unit()) == Ok(true)
-            {
-                l_exact
-            } else {
-                l_exact && r_exact
-            }
-        }
-        Node::Binary(Binary::Divide, left, right) => {
-            let operands = checked.operands();
-            let (lc, rc) = (operands[0], operands[1]);
-            let l_exact = expression_exact(left, lc, named_fixed);
-            let r_exact = expression_exact(right, rc, named_fixed);
-            if (rc.unit() == "1" && r_exact)
-                || (quantity::unspecified_ratio_level(lc.unit()) == Ok(true)
-                    && quantity::convert(1.0, rc.unit(), "1").is_ok())
-            {
-                l_exact
-            } else {
-                l_exact && r_exact
-            }
-        }
-        Node::Binary(Binary::Power, left, _) => {
-            let bc = checked.operands()[0];
-            if quantity::convert(1.0, bc.unit(), "1").is_ok() || checked.unit() == "1" {
-                true
-            } else {
-                expression_exact(left, bc, named_fixed)
-            }
-        }
-        Node::Call(name, args) => match name.as_str() {
-            "log10" | "ln" | "exp" => true,
-            "sqrt" => {
-                let ac = checked.operands()[0];
-                if quantity::convert(1.0, ac.unit(), "1").is_ok() {
-                    true
-                } else {
-                    expression_exact(&args[0], ac, named_fixed)
-                }
-            }
-            "abs" | "min" | "max" => expression_exact(&args[0], checked.operands()[0], named_fixed),
-            _ => false,
-        },
-    }
-}
-
-/// Whether a unit of `unit`'s dimension could be a level at run time, derived
-/// from the quantity crate's power-degree rule: levels exist only for
-/// `Kind::Level` itself or `Kind::Linear` dimensions of power degree `1/2` or
-/// `1` (`V`, `W`, `V/Hz`, `V/Hz^(1/2)`, `W/Hz`, `W/Hz^(1/2)`, `V/V`, `W/W`,
-/// `(V/V)/Hz`, `(W/W)/Hz^(1/2)`, ...). Any linear dimension of degree `1/2` or
-/// `1` without a declared level (such as `A`) is safely deferred when unfixed
-/// and paired with a `dB` tolerance.
-fn may_have_level(unit: &str) -> bool {
-    match quantity::kind(unit).ok() {
-        Some("level") => true,
-        Some("linear") => matches!(
-            quantity::power_degree(unit).ok(),
-            Some(d) if d == quantity::Rational::HALF || d == quantity::Rational::ONE
-        ),
-        _ => false,
+        Node::Call(_, args) => args.iter().all(|arg| expression_exact(arg, named_fixed)),
     }
 }
 

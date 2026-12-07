@@ -58,6 +58,7 @@ message TestRequirements {
   ledare.Quantity max_offset = 10 [(ledare.dimension) = "V"];
   ledare.Quantity span_power = 11 [(ledare.dimension) = "ym^16"];
   ledare.Quantity span = 12 [(ledare.dimension) = "m"];
+  ledare.Quantity long_mass = 13 [(ledare.dimension) = "g^34*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1"];
 }
 
 message LoadGroup {
