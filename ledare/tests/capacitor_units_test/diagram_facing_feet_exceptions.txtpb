@@ -36,18 +36,19 @@ known_violation {
 
 known_violation {
   check: "matching"
+  pdk: "sky130A"
   why: "the members' wiring on top differs per plate: each row's top plates "
        "are joined in a chain from the top plates' column, left of the rows, "
        "so a unit's route to the pin is the longer the farther right it "
-       "stands, CD's the farthest, as two_bit's are"
+       "stands, CD's the farthest, 12.4 % apart on sky130A"
   item { name: "C0/C1/CD: equal_wiring" }
 }
 
 known_violation {
   check: "matching"
-  pdk: "gf180mcuD"
-  why: "the channel between the rows holds two tracks and their pads the "
-       "plate's space from both rows, past Ledare's 5 um tolerance"
+  why: "the channel between the rows holds three tracks, b1's, whose wire "
+       "takes both rows' feet, bd's and b0's, and their pads the plate's "
+       "space from both rows, past Ledare's 5 um tolerance"
   item { name: "C0/C1/CD: compact_placement" }
 }
 
