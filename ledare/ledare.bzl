@@ -7940,8 +7940,8 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         visibility = [Label("//framework_tests/private:__pkg__")] + _private(),
     )
 
-    # LVS runs at the same time as extraction, and the LVS test and the spec
-    # test after layout read its report.
+    # LVS runs at the same time as extraction, and the LVS test, the spec
+    # test after layout, and framework_tests/private read its report.
     layout_lvs(
         name = name + "_lvs_report",
         testonly = testonly,
@@ -7950,7 +7950,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         report = name + "_lvs_report.binpb",
         netgen_report = name + "_lvs.report",
         tags = built_tags,
-        visibility = private,
+        visibility = [Label("//framework_tests/private:__pkg__")] + private,
     )
 
     # framework_tests reads every block's extraction's typed result

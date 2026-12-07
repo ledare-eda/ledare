@@ -239,7 +239,7 @@ impl Sample for Mismatch<'_> {
             if !varying.is_empty() {
                 let sample: Vec<&str> = varying.iter().take(3).copied().collect();
                 return Err(format!(
-                    "{module} is simulated with mismatch, but without the units of its devices ({}, ...), which a Monte Carlo sample deals its random values by: they come from the block's layout generator (ledare/layout/places.py)",
+                    "{module} is simulated with mismatch, but without the units of its devices ({}, ...), which a Monte Carlo sample deals its random values by: they come from the block's layout generator (ledare/spec/dut/places/places.rs)",
                     sample.join(", "),
                 ));
             }

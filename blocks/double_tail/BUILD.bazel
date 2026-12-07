@@ -472,6 +472,7 @@ py_library(
         ":double_tail_description",
         ":double_tail_py_pb2",
         "//ledare:runfiles",
+        "//ledare/circuit:extraction_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:mismatch_estimates",

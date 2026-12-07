@@ -3,17 +3,18 @@
 
 //! Holds `dut_places::drawn` and `dut_places::attach` in Rust on the live
 //! drawn cells of `//blocks/ota:ota_low_offset` (gf180mcuD and sky130A),
-//! checking non-empty finger placement, the quad centroid invariant checked
-//! by `blocks/ota/ota_gradient_test.py`, and agreement between `drawn` and
+//! checking independent device/finger/polarity/instance/coordinate invariants
+//! against the schematic and PDK, the quad centroid invariant checked by
+//! `blocks/ota/ota_gradient_test.py`, and agreement between `drawn` and
 //! `attach` before layout.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
 use buffa::Message;
 use cell_tree::Tree;
-use circuit_rust_proto::ledare::Package;
-use dut_places::{Place, attach, drawn, places_proto};
+use circuit_rust_proto::ledare::{Package, Polarity as ProtoPolarity, device, module};
+use dut_places::{Place, Polarity, attach, drawn};
 use pdk_rust_proto::ledare::Pdk;
 use simulator_facts_rust_proto::ledare::SimulatorFacts;
 
@@ -51,15 +52,104 @@ fn centroids(places: &[Place]) -> BTreeMap<&str, (f64, f64)> {
         .collect()
 }
 
+/// Independent expectation derived directly from the schematic netlist:
+/// each MOSFET's total drawn finger count (`fingers * max(multiplier, 1)`)
+/// and polarity (`is_nmos`).
+fn schematic_mosfets(package: &Package) -> BTreeMap<String, (usize, Polarity)> {
+    let top = package
+        .modules
+        .iter()
+        .find(|m| m.name == package.top)
+        .expect("top module");
+    let Some(module::Body::Netlist(netlist)) = &top.body else {
+        panic!("expected schematic netlist for {}", package.top);
+    };
+    let mut expected = BTreeMap::new();
+    for dev in &netlist.devices {
+        if let Some(device::Kind::Mosfet(m)) = &dev.kind {
+            let fingers = usize::try_from(m.fingers.max(1)).expect("fingers");
+            let mult = usize::try_from(m.multiplier.max(1)).expect("multiplier");
+            let polarity = match m.polarity.as_known() {
+                Some(ProtoPolarity::NMOS) => Polarity::Nmos,
+                Some(ProtoPolarity::PMOS) => Polarity::Pmos,
+                other => panic!("unexpected polarity {other:?} for {}", dev.name),
+            };
+            expected.insert(dev.name.clone(), (fingers * mult, polarity));
+        }
+    }
+    expected
+}
+
 #[test]
-fn ota_low_offset_drawn_places_and_quad_centroids_coincide() {
+fn ota_low_offset_drawn_places_match_schematic_and_quad_invariants() {
     for &pdk_name in PDKS {
         let tree = read_tree(&format!("CELLS_{pdk_name}"));
         let package: Package = read_runfile(&format!("CIRCUIT_{pdk_name}"));
-        let actual = drawn(&tree, &package).expect("dut_places::drawn");
-        assert!(!actual.is_empty(), "{pdk_name}: expected fingers");
+        let pdk: Pdk = read_runfile(&format!("PDK_{pdk_name}"));
+        let facts: SimulatorFacts = read_runfile(&format!("FACTS_{pdk_name}"));
+        let expected = schematic_mosfets(&package);
+        assert!(
+            expected.contains_key("M1")
+                && expected.contains_key("M2")
+                && expected.contains_key("M3")
+                && expected.contains_key("M4"),
+            "{pdk_name}: expected M1..M4 in schematic",
+        );
 
-        // Same quad centroid invariant as blocks/ota/ota_gradient_test.py.
+        let actual = drawn(&tree, &package).expect("dut_places::drawn");
+        let total_expected: usize = expected.values().map(|(count, _)| *count).sum();
+        assert_eq!(
+            actual.len(),
+            total_expected,
+            "{pdk_name}: finger count mismatch against schematic",
+        );
+
+        // Verify per-device finger count, polarity, instance naming, and finite
+        // distinct channel coordinates for every MOSFET finger.
+        let mut by_device: BTreeMap<String, Vec<&Place>> = BTreeMap::new();
+        let mut positions: BTreeSet<(i64, i64)> = BTreeSet::new();
+        for p in &actual {
+            assert!(
+                p.instance.is_empty(),
+                "{pdk_name}: drawn place for {} should have empty instance before layout, got {:?}",
+                p.device,
+                p.instance,
+            );
+            assert!(
+                p.x.is_finite() && p.y.is_finite(),
+                "{pdk_name}: non-finite coordinates ({}, {}) for {}",
+                p.x,
+                p.y,
+                p.device,
+            );
+            let quantized = ((p.x * 2.0).round() as i64, (p.y * 2.0).round() as i64);
+            assert!(
+                positions.insert(quantized),
+                "{pdk_name}: duplicate finger centre ({}, {})",
+                p.x,
+                p.y,
+            );
+            by_device.entry(p.device.clone()).or_default().push(p);
+        }
+
+        let actual_summary: BTreeMap<String, (usize, Polarity)> = by_device
+            .iter()
+            .map(|(dev, group)| {
+                let first_polarity = group[0].polarity;
+                assert!(
+                    group.iter().all(|p| p.polarity == first_polarity),
+                    "{pdk_name}: mixed polarity in {dev}",
+                );
+                (dev.clone(), (group.len(), first_polarity))
+            })
+            .collect();
+        assert_eq!(
+            actual_summary, expected,
+            "{pdk_name}: placed devices, finger counts, or polarities differ from schematic",
+        );
+
+        // Each quad pair spans both sides of x = 0 with coinciding centroids
+        // (same invariant as blocks/ota/ota_gradient_test.py).
         let c = centroids(&actual);
         for (a, b) in [("M1", "M2"), ("M3", "M4")] {
             let (ax, ay) = c[a];
@@ -68,24 +158,22 @@ fn ota_low_offset_drawn_places_and_quad_centroids_coincide() {
                 (ax - bx).abs() + (ay - by).abs() <= 1.0,
                 "{pdk_name} ({a}, {b}): centroids ({ax}, {ay}) vs ({bx}, {by})",
             );
+            for dev in [a, b] {
+                let left = by_device[dev].iter().filter(|p| p.x < 0.0).count();
+                let right = by_device[dev].iter().filter(|p| p.x > 0.0).count();
+                assert!(
+                    left > 0 && left == right,
+                    "{pdk_name} {dev}: expected balanced quad fingers across x=0, got {left} left / {right} right",
+                );
+            }
         }
-    }
-}
 
-#[test]
-fn ota_low_offset_attach_before_layout_matches_drawn() {
-    for &pdk_name in PDKS {
-        let tree = read_tree(&format!("CELLS_{pdk_name}"));
-        let package: Package = read_runfile(&format!("CIRCUIT_{pdk_name}"));
-        let pdk: Pdk = read_runfile(&format!("PDK_{pdk_name}"));
-        let facts: SimulatorFacts = read_runfile(&format!("FACTS_{pdk_name}"));
-
+        // Before layout, `attach` produces no units and returns the same places.
         let top = package
             .modules
             .iter()
             .find(|m| m.name == package.top)
             .expect("top module");
-        let expected = drawn(&tree, &package).expect("dut_places::drawn");
         let attached = attach(top, &tree, &package, &pdk, &facts, &[], None, None)
             .expect("dut_places::attach");
         assert_eq!(
@@ -93,13 +181,8 @@ fn ota_low_offset_attach_before_layout_matches_drawn() {
             "{pdk_name}: expected no units before layout",
         );
         assert_eq!(
-            attached.places, expected,
+            attached.places, actual,
             "{pdk_name}: attach places differ from drawn places",
-        );
-        assert_eq!(
-            places_proto(&attached.places).encode_to_vec(),
-            places_proto(&expected).encode_to_vec(),
-            "{pdk_name}: serialized ledare.sim.Places differs",
         );
     }
 }

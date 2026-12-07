@@ -12,8 +12,8 @@ inverter's stick diagram, and the preamplifier draws its devices of several
 fingers as quads, from its stick diagram.
 
     mismatch_units_test
-        --block=buffer:<circuit rlocation>:<cells rlocation>:<extraction rlocation>
-        --block=preamp:<circuit rlocation>:<cells rlocation>:<extraction rlocation>
+        --block=buffer:<circuit rlocation>:<cells rlocation>:<extraction rlocation>:<lvs rlocation>
+        --block=preamp:<circuit rlocation>:<cells rlocation>:<extraction rlocation>:<lvs rlocation>
 """
 
 from __future__ import annotations
@@ -36,8 +36,8 @@ from ledare.toolbox.ngspice.compile import netlister_testing
 
 _PDK = "gf180mcuD"
 
-# Each block's `(circuit, cells, extraction)` paths from the test's arguments.
-_BLOCKS: dict[str, tuple[Path, Path, Path]] = {}
+# Each block's `(circuit, cells, extraction, lvs)` paths from the test's arguments.
+_BLOCKS: dict[str, tuple[Path, Path, Path, Path]] = {}
 
 
 def _runfile(rlocation: str) -> Path:
@@ -53,7 +53,7 @@ def _identities(name: str) -> tuple[set[str], set[str]]:
     `block_under_test` deals from the block's drawn cell and extracted
     netlist, of the block under test as DUT."""
     pdk = pdk_testing.load(_PDK)
-    circuit_path, cells_path, extraction_path = _BLOCKS[name]
+    circuit_path, cells_path, extraction_path, lvs_path = _BLOCKS[name]
     package = circuit_pb2.Package.FromString(circuit_path.read_bytes())
     schematic = Block(package)
     bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
@@ -78,13 +78,7 @@ def _identities(name: str) -> tuple[set[str], set[str]]:
         for unit in draw
     }
     extraction = extraction_pb2.Extraction.FromString(extraction_path.read_bytes())
-    lvs = lvs_report_pb2.LvsReport(
-        cell=extraction.subcircuit,
-        netlists_match=True,
-        properties_match=True,
-        result="Circuits match uniquely.",
-        gds_sha256=extraction.gds_sha256,
-    )
+    lvs = lvs_report_pb2.LvsReport.FromString(lvs_path.read_bytes())
     built = program.block_under_test(
         label=f"//blocks/{name}:{name}",
         parameters=NoParameters(),
@@ -130,15 +124,16 @@ def main(argv: list[str]) -> None:
         "--block",
         action="append",
         required=True,
-        help="<block>:<circuit rlocation>:<cells rlocation>:<extraction rlocation>",
+        help="<block>:<circuit rlocation>:<cells rlocation>:<extraction rlocation>:<lvs rlocation>",
     )
     args, rest = parser.parse_known_args(argv[1:])
     for given in args.block:
-        name, circuit_loc, cells_loc, extraction_loc = given.split(":")
+        name, circuit_loc, cells_loc, extraction_loc, lvs_loc = given.split(":")
         _BLOCKS[name] = (
             _runfile(circuit_loc),
             _runfile(cells_loc),
             _runfile(extraction_loc),
+            _runfile(lvs_loc),
         )
     unittest.main(argv=[argv[0], *rest])
 

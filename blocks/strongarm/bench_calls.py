@@ -24,12 +24,14 @@ temperature, as the spec makes it.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 
 from python.runfiles import runfiles
 
 from blocks.strongarm.strongarm_pb2 import StrongArmParameters, StrongArmRequirements
 from ledare import block as block_lib
+from ledare.circuit import extraction_pb2
 from ledare.layout import cell_pb2
 from ledare.pdk import mismatch_estimates
 from ledare.pdk import pdk as pdk_lib
@@ -66,20 +68,22 @@ def _process_data() -> Path:
 def under_test(
     params: StrongArmParameters,
     pdk: pdk_lib.Pdk,
-    dut: Block,
+    dut: Block | None = None,
     *,
+    extraction: extraction_pb2.Extraction | None = None,
     lvs: lvs_report_pb2.LvsReport | None = None,
     cells: Path | cell_pb2.Library | None = None,
     sampled: bool = False,
+    stress_estimates: Sequence[str] = (),
+    stress_scale: float | None = None,
 ) -> dut_pb2.BlockUnderTest:
-    """What the runner reads of `dut`, the comparator of `params` on `pdk`:
-    its schematic, or a block extracted from its layout, whose LVS report is
-    `lvs`, or a copy of either that a diagnostic changes, without one; at
-    the block's requirements, with the places of its fingers in `cells`
-    where given, which a gradient needs, Ledare's estimates of the devices'
-    mismatch where `sampled`, by which a Monte Carlo sample deals it, and
-    none of a finger's stress, which an extracted `dut` carries as the check
-    that it repeats chose it (`ledare.spec.dut.block.with_recorded_stress`)."""
+    """What the runner reads of `dut` (or of `extraction` with `lvs`), the
+    comparator of `params` on `pdk`: its schematic, a verified extraction with
+    its LVS report, or a diagnostic copy without one; at the block's
+    requirements, with the places of its fingers in `cells` where given, which
+    a gradient needs, Ledare's estimates of the devices' mismatch where
+    `sampled`, by which a Monte Carlo sample deals it, and the stress estimate
+    or recorded stress scale where given."""
     return program.block_under_test(
         label="//blocks/strongarm:strongarm",
         parameters=params,
@@ -87,6 +91,7 @@ def under_test(
         pdk=pdk,
         schematic=strongarm(params, pdk),
         dut=dut,
+        extraction=extraction,
         lvs=lvs,
         cells=cells,
         area=False,
@@ -95,6 +100,8 @@ def under_test(
         mismatch_estimates=[e.name for e in mismatch_estimates.load(pdk)]
         if sampled
         else (),
+        stress_estimates=stress_estimates,
+        stress_scale=stress_scale,
         process_data=_process_data(),
     )
 

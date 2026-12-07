@@ -38,7 +38,7 @@ from blocks.strongarm.strongarm_pb2 import StrongArmParameters, StrongArmRequire
 from ledare import block as block_lib
 from ledare import parameters
 from ledare.circuit import cards as cards_lib
-from ledare.circuit import circuit_pb2
+from ledare.circuit import circuit_pb2, extraction_pb2
 from ledare.layout import extracted, names, parasitics
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
@@ -239,11 +239,27 @@ def characterize(
         }[case.intervention]
         if references:
             dut = equal_coupling(dut, names.flat_nets(schematic.package), references)
-        result.verified_layout = not references
-        result.module = dut.name
-        block = bench_calls.under_test(
-            params, pdk, dut, lvs=None if references else variant.lvs
-        )
+            result.verified_layout = False
+            result.module = dut.name
+            block = bench_calls.under_test(params, pdk, dut)
+        else:
+            extraction_path = (
+                files.extraction
+                if files is not None
+                else directory / variant.name / "extraction.binpb"
+            )
+            extraction = extraction_pb2.Extraction.FromString(
+                extraction_path.read_bytes()
+            )
+            result.verified_layout = True
+            result.module = dut.name
+            block = bench_calls.under_test(
+                params,
+                pdk,
+                extraction=extraction,
+                lvs=variant.lvs,
+                stress_scale=dut.stress_scale,
+            )
         condition = Condition(
             pdk,
             corner=case.corner or "tt",

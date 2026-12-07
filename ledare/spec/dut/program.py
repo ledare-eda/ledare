@@ -94,11 +94,15 @@ def block_under_test(
     scale is passed via `--stress-scale`."""
     if extraction is not None and dut is not None:
         raise ValueError("pass at most one of `extraction` and `dut`")
+    if (extraction is None) != (lvs is None):
+        raise ValueError("`extraction` and `lvs` go together")
     schematic_pkg = schematic.package if isinstance(schematic, Block) else schematic
     dut_pkg: circuit_pb2.Package | None = None
+    attach_schematic = False
     if dut is not None:
         if isinstance(dut, Block):
             dut_pkg = dut.package
+            attach_schematic = dut.schematic is not None
             if (
                 stress_scale is None
                 and not stress_estimates
@@ -151,11 +155,13 @@ def block_under_test(
             ext_path.write_bytes(extraction.SerializeToString(deterministic=True))
             argv.append(f"--extraction={ext_path}")
         elif dut_pkg is not None and (
-            dut_pkg != schematic_pkg or lvs is not None or stress_scale is not None
+            dut_pkg != schematic_pkg or stress_scale is not None or attach_schematic
         ):
             dut_path = directory / "dut_circuit.binpb"
             dut_path.write_bytes(dut_pkg.SerializeToString(deterministic=True))
             argv.append(f"--dut-circuit={dut_path}")
+            if attach_schematic:
+                argv.append("--attach-schematic")
 
         if lvs is not None:
             lvs_path = directory / "lvs.binpb"

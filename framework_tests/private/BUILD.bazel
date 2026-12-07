@@ -987,7 +987,7 @@ py_test(
     size = "small",
     srcs = ["mismatch_units_test.py"],
     args = [
-        "--block=%s:$(rlocationpath :%s_gf180mcuD_circuit):$(rlocationpath :%s_gf180mcuD_cells):$(rlocationpath //blocks/%s:%s_gf180mcuD_extraction)" % (block, block, block, block, block)
+        "--block=%s:$(rlocationpath :%s_gf180mcuD_circuit):$(rlocationpath :%s_gf180mcuD_cells):$(rlocationpath //blocks/%s:%s_gf180mcuD_extraction):$(rlocationpath //blocks/%s:%s_gf180mcuD_lvs_report.binpb)" % (block, block, block, block, block, block, block)
         for block in ("buffer", "preamp")
     ],
     data = [
@@ -998,6 +998,9 @@ py_test(
         for block in ("buffer", "preamp")
     ] + [
         "//blocks/%s:%s_gf180mcuD_extraction" % (block, block)
+        for block in ("buffer", "preamp")
+    ] + [
+        "//blocks/%s:%s_gf180mcuD_lvs_report.binpb" % (block, block)
         for block in ("buffer", "preamp")
     ],
     python_version = PYTHON_VERSION,

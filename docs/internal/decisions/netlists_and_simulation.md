@@ -183,19 +183,19 @@ writes a typed result (signoff.md, "The extraction writes a typed result, ..."),
 and no text beside it since step 6 of proposals/done/pdk_packages.md; its
 readers read it:
 
-- The block under test (ledare/spec/dut/dut.py, `--extraction`) is made of the
-  message (ledare/layout/extracted.py, `of_extraction`): it holds the message's
-  GDS hash to the LVS report and refuses its names check's words (signoff.md,
-  "Post-layout results need a layout that passes LVS"), and its module is the
-  message's cards (`cards_of`, as ledare/circuit/cards.rs's `of_extraction`
-  gives them), of the schematic's ports in their order, named
+- The block under test (`//ledare/spec/dut:block_under_test`, `--extraction`) is
+  made of the message (`ledare/spec/dut/extracted.rs`, `of_extraction`): it
+  holds the message's GDS hash to the LVS report and refuses its names check's
+  words (signoff.md, "Post-layout results need a layout that passes LVS"), and
+  its module is the message's cards (`of_extraction`, from
+  `ledare/circuit/cards.rs`), of the schematic's ports in their order, named
   `<schematic>_extracted`. It reads its fingers' places and units, the fingers
   that Ledare's estimate of a finger's stress shifts, its wiring's coupling and
-  what its netlist rests on of the message (`extracted.Extracted`;
-  ledare/spec/dut/block.py and dut.py): of its cards, and of its fields, the
-  devices' points, the passives' sizes, the estimated squares and the own fill.
-  A diagnostic copy (`extracted.diagnostic`) is a module of cards that a
-  transform makes of the block's, named apart from it.
+  what its netlist rests on of the message (`ledare/spec/dut/block.rs` and
+  `block_under_test.rs`): of its cards, and of its fields, the devices' points,
+  the passives' sizes, the estimated squares and the own fill. A diagnostic copy
+  (`extracted.diagnostic` in `ledare/layout/extracted.py`) is a module of cards
+  that a transform makes of the block's, named apart from it.
 - The deck compiler writes a module of cards (ledare/toolbox/ngspice/compile/
   body.rs), holding it to the grammar's vocabulary (previous entry): the
   netlister, the stress, a gradient's shift, a sample's units, the probes, the
@@ -221,13 +221,12 @@ readers read it:
   a parameter's number, rounded half to even, a fixed-width resistor's width its
   class's, and writes none where they aren't at least 1 nm
   (ledare/toolbox/extraction/sizes.rs). The block under test's places pool an
-  extracted passive by them (ledare/layout/places.py, `units`, of
-  `extracted.Extracted.sizes`), and the symmetry check's drops attribute a
-  parallel passive's current by them (signoff.md, "The symmetry test's drops
-  attribute each extracted card ..."), so that neither reads the netlists' unit
-  of length of the simulator's configuration. A passive that a reader needs the
-  size of and that has none is refused, as #170 refused one whose parameters
-  gave none.
+  extracted passive by them (`ledare/spec/dut/places/places.rs`, `units`, of
+  `ExtractedBlock.sizes`), and the symmetry check's drops attribute a parallel
+  passive's current by them (signoff.md, "The symmetry test's drops attribute
+  each extracted card ..."), so that neither reads the netlists' unit of length
+  of the simulator's configuration. A passive that a reader needs the size of
+  and that has none is refused, as #170 refused one whose parameters gave none.
 
 The module's name is its body's content: every testbench's name is its circuit's
 content hash (ledare/spec/runner/testbench.rs, the compiler's `driven` and

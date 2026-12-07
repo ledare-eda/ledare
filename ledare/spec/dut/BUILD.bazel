@@ -275,4 +275,50 @@ no_judging_test(
     actions = [":block_under_test"],
 )
 
+# End-to-end integration tests of `block_under_test`'s places and units with
+# the deck compiler and ngspice: captured operating-point listing joined to
+# extracted fingers, and interleaved parallel passive multipliers keeping
+# Monte Carlo deck draws on both PDKs.
+py_test(
+    name = "places_integration_test",
+    size = "small",
+    srcs = ["places_integration_test.py"],
+    data = [
+        "testdata/places_plain.stk",
+        "//ledare/layout/stick/cases:cases_descriptors",
+        "//pdks/gf180mcuD:ngspice",
+        "//pdks/sky130A:ngspice",
+        "//third_party/ngspice",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":program",
+        "//ledare:parameters_py_pb2",
+        "//ledare:runfiles",
+        "//ledare:units",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/circuit:extraction_testing",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:fingers",
+        "//ledare/layout:placed_rows_testing",
+        "//ledare/layout/stick/cases:cases_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:testing",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/schematic/procedural:testing",
+        "//ledare/signoff/lvs:lvs_report_py_pb2",
+        "//ledare/sim:mismatch",
+        "//ledare/sim:session_testing",
+        "//ledare/spec:conditions",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements/framework:measured",
+        "//ledare/spec/measurements/framework:protocol",
+        "//ledare/toolbox/ngspice:simulation",
+        "//ledare/toolbox/ngspice/compile:netlister_testing",
+        "//pdks/gf180mcuD:gf180mcuD_library",
+        "//pdks/sky130A:sky130A_library",
+    ],
+)
+
 license_check(name = "license_query")
