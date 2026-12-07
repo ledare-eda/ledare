@@ -574,7 +574,7 @@ def _gates(pdk: pdk_lib.Pdk, names: str, fingers: int) -> tuple[Block, Cell]:
     as near as the rows stack them, recorded as `finish` records them."""
     core = pdk.device_class("core")
     netlist = Netlist()
-    devices = sorted({n for n in names.split() if n not in ("|", "~", "/")})
+    devices = sorted({n for n in names.split() if n not in ("|", "~", "/", ".")})
     for device in devices:
         low = device.lower()
         netlist.add(

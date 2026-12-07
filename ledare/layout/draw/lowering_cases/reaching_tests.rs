@@ -17,6 +17,7 @@ use cell_rust_proto::ledare::Shape;
 use expansion_cases::joints::{self, R};
 use expansion_cases::reaching::{self, assert_joint, diagram, joint, straps, turns};
 use expansion_cases::{LoweredFixture, PDKS, PlacedFixture};
+use placed_rust_proto::ledare::rows::{Rows, Uncontacted};
 
 /// The column of "g" to the top edge, its pin.
 const COLUMN: &str = "                c := column(\"g\", to = \"top\", pin = True),\n";
@@ -742,6 +743,63 @@ fn a_half_turn_about_a_pairs_own_middle_keeps_todays_refusal() {
             }
         }
     }
+}
+
+/// The words that a refusal of two rows' gate straps adds of a row's
+/// region drawn without a contact (rows::uncontacted::gates_moved), here
+/// the lower row's, of x between MSC and MG0.
+const MOVED: &str = "; or, as the row `lower` draws a region without a contact, between MSC \
+                     and MG0, of x, which stands its gates nearer: write \".\" there, on it, \
+                     to draw the row with its contacts and its gates where they were";
+
+#[test]
+fn a_kept_refusal_names_a_region_without_a_contact_of_its_rows() {
+    // The half turn's pair, whose reach the statement undoes, keeps the
+    // refusal that the reach rule judged it with (run.rs's candidates),
+    // which names a region that the lower row draws without a contact and
+    // the `.` that keeps its contact. The region is written into the placed
+    // rows that the expansion reads (placed.proto's `Row.uncontacted`), as
+    // these rows draw none of their own: their drains share `tail`.
+    let devices = [
+        ("MSA", "bias", 750),
+        ("MSB", "bias", 500),
+        ("MSC", "bias", 500),
+        ("MSD", "bias", 750),
+        ("MG1", "g", 500),
+        ("MG0", "g", 500),
+    ];
+    let columns = format!("{COLUMN}                d := column(\"g\", to = \"bottom\"),\n");
+    let wire = "wire(\"g\", c, gate(upper, \"g\"), gate(lower, \"g\"), d)";
+    let text = diagram(
+        "MSA MG1 MSB",
+        "MSC MG0 MSD",
+        &columns,
+        &track(wire),
+        "                half_turn(within = [upper, lower], columns = {c: d}),\n",
+        "",
+    );
+    let placed = place("half_turn_moved", "gf180mcuD", &text, &devices, &[]);
+    let bytes = std::fs::read(&placed.rows_path).expect("the placed rows");
+    let mut rows: Rows = buffa::Message::decode_from_slice(&bytes).expect("Rows");
+    let lower = rows
+        .rows
+        .iter_mut()
+        .find(|r| r.name == "lower")
+        .expect("the lower row");
+    lower.uncontacted.push(Uncontacted {
+        net: "x".to_string(),
+        left: "MSC".to_string(),
+        right: "MG0".to_string(),
+        ..Default::default()
+    });
+    std::fs::write(&placed.rows_path, buffa::Message::encode_to_vec(&rows)).expect("written");
+    let said = reaching::expanded(&placed).expect_err("the kept refusal");
+    assert_eq!(
+        said.matches("stand too near across for a via each").count(),
+        2,
+        "{said}"
+    );
+    assert_eq!(said.matches(MOVED).count(), 2, "{said}");
 }
 
 /// A diagram of four rows of `rows_devices`' patterns, two channels each

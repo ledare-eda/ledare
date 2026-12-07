@@ -963,7 +963,8 @@ impl<'a> Expander<'a> {
         statement: &Statement,
     ) {
         let variant = self.variant;
-        let Some(contacts) = self.contact_set(set) else {
+        let by = format!("the statement {}", statement.text);
+        let Some(contacts) = self.contact_set(set, &by) else {
             return;
         };
         let mut items: Vec<Metal> = self.end_items(column, set.of.band);

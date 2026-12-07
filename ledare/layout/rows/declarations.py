@@ -178,9 +178,10 @@ class Transistors(_Statement):
     on the row's bulk. It defaults to 0, none; `repr` gives it only where
     it isn't 0. `marks` are the marks between neighbouring devices of
     `left` (mos.rs's `MARKS`): "~" that they share their diffusion, stepped
-    where their widths differ, "/" that they don't, "" neither, which
-    shares it where their facing ends are on one net and their fingers of
-    one width; one fewer than `left`, or none, which is no mark anywhere.
+    where their widths differ, "/" that they don't, "." that they share it
+    as "~" says and the shared region keeps its contact, "" none of these,
+    which shares it where their facing ends are on one net and their fingers
+    of one width; one fewer than `left`, or none, which is no mark anywhere.
     A mirrored row's right half has the same marks at the mirrored
     places. `butted` is whether the library butts a tap of the other
     implant, on the row's bulk, against each outer end of its diffusion
@@ -240,10 +241,12 @@ def row(
     which names as many on each side, and a mark, apart from the names,
     between two neighbours where the row states their diffusion: "~" that
     they share it, stepped where their widths differ ("MD3 ~ M3"), "/"
-    that they don't ("M7 / M5"), a mirrored row's right half the same
-    marks at the mirrored places ("MD3 ~ M3 | M4 ~ MD4"); without a mark,
-    neighbours share it where their facing ends are on one net and their
-    fingers of one width. `sd` is its turning, required, as
+    that they don't ("M7 / M5"), "." that they share it as "~" says and the
+    shared region keeps its contact, which the rows draw without one where
+    nothing but the two joins its net ("MNA . MNB"), a mirrored row's right
+    half the same marks at the mirrored places ("MD3 ~ M3 | M4 ~ MD4");
+    without a mark, neighbours share it where their facing ends are on one
+    net and their fingers of one width. `sd` is its turning, required, as
     nothing chooses it for a row: its sources and drains up ("up") or down
     ("down"); and `dummies`, the dummy fingers at each outer end of its
     diffusion (each half's, if it is mirrored), none by default:

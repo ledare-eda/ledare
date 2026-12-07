@@ -941,7 +941,10 @@ impl Expander<'_> {
                 .find(|o| !o.parts.is_empty())
                 .map_or(s.range, |o| o.range);
             let found = match (x, y) {
-                (Some(x), Some(y)) => match (self.set_contacts(x), self.set_contacts(y)) {
+                (Some(x), Some(y)) => match (
+                    self.set_contacts(x, "the column"),
+                    self.set_contacts(y, "the column"),
+                ) {
                     (Ok(p), Ok(q)) => Some((p, q)),
                     // The spine refuses a part that takes none.
                     _ => continue,

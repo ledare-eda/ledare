@@ -115,6 +115,21 @@ def untaken(p: Stated, pdk: Pdk) -> str:
 
 
 @schematic_script(parameters=Stated)
+def untaken_beside(p: Stated, pdk: Pdk) -> str:
+    """`untaken`, 1 um wide, and MP and MQ, PMOS of vdd with open drains,
+    which a test's script draws each in a frame of its own inside a ring of
+    vdd and an outer ring of a net that it names alone (drawers_test.py)."""
+    least = pdk.device_class("core").min_length_nm
+    return f"""
+    ports([inp("g"), ground("s"), inout("vdd")])
+    nmos("M1", "core", d = "d", g = "g", s = "s", b = "s", w = 1000, l = {least})
+    nmos("M2", "core", d = no_connect(), g = "g", s = "d", b = "s", w = 1000, l = {least})
+    pmos("MP", "core", d = no_connect(), g = "vdd", s = "vdd", b = "vdd", w = 1000, l = {least})
+    pmos("MQ", "core", d = no_connect(), g = "vdd", s = "vdd", b = "vdd", w = 1000, l = {least})
+    """
+
+
+@schematic_script(parameters=Stated)
 def exported(p: Stated, pdk: Pdk) -> str:
     """The transistor of the narrowest fingers that hold a contact, its
     drain a port that the layout exports at the contact alone

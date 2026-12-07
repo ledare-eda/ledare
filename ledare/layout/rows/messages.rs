@@ -109,16 +109,7 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
     let untaken: BTreeMap<String, Vec<String>> = (request.untaken.iter())
         .map(|u| (u.row.clone(), u.nets.clone()))
         .collect();
-    let uncontacted: BTreeMap<String, Vec<usize>> = request
-        .declarations
-        .as_option()
-        .map(|d| {
-            d.uncontacted
-                .iter()
-                .map(|u| (u.row.clone(), u.joins.iter().map(|&j| j as usize).collect()))
-                .collect()
-        })
-        .unwrap_or_default();
+    let uncontacted = crate::uncontacted::Circuit::of(&circuit);
     let given = Given {
         tech: &tech,
         least,
@@ -1014,6 +1005,25 @@ fn contact_view(c: &native::Contact) -> view::Contact {
     }
 }
 
+/// The shared regions that row `r` draws without a contact, as the placed
+/// rows carry them (placed.proto's `Row.uncontacted`): none but a row of
+/// transistors'.
+fn uncontacted_view(r: &native::Row) -> Vec<view::Uncontacted> {
+    let Some(plan) = &r.plan else {
+        return Vec::new();
+    };
+    crate::uncontacted::regions(plan)
+        .into_iter()
+        .map(|region| view::Uncontacted {
+            net: region.net,
+            left: region.left,
+            right: region.right,
+            image: region.image,
+            ..Default::default()
+        })
+        .collect()
+}
+
 /// The placement as the result's message: the lowering's rows, every shape
 /// that a mapping keys by its index among the rows' shapes, and what only
 /// the caller reads.
@@ -1067,6 +1077,7 @@ fn placed_message(p: &Placement) -> message::Placed {
                 },
                 contacts: r.contacts.iter().map(contact_view).collect(),
                 clearance: r.clearance,
+                uncontacted: uncontacted_view(r),
                 ..Default::default()
             })
             .collect(),

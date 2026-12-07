@@ -57,6 +57,43 @@ fn marks_stand_between_a_halfs_neighbours() {
 }
 
 #[test]
+fn a_dot_keeps_a_regions_contact_as_a_mark_of_its_own() {
+    // A diagram's `row("MNA . MNB", ...)` and a script's `row("nmos", "MNA
+    // . MNB", ...)` read their strings alike (`row`).
+    assert_eq!(
+        parse_row("MNA . MNB / MNC").unwrap(),
+        pattern(&["MNA", "MNB", "MNC"], None, &[".", "/"])
+    );
+    assert_eq!(
+        row(
+            "MCL . MIL | MIR . MCR",
+            &Value::from("down"),
+            &Value::Int(0),
+            &Value::Bool(false)
+        )
+        .unwrap(),
+        pattern(&["MCL", "MIL"], Some(&["MIR", "MCR"]), &["."])
+    );
+    let refused = |text: &str| parse_row(text).unwrap_err().0;
+    // A mirrored row's right half holds the left's marks' images, as of
+    // every mark.
+    assert!(
+        refused("MCL . MIL | MIR MCR")
+            .starts_with("its right half's marks aren't the mirror images of its left half's")
+    );
+    assert!(refused("MCL . MIL | MIR ~ MCR").starts_with("its right half's marks aren't"));
+    // It stands apart from the names, between two of them.
+    assert_eq!(
+        refused("MNA. MNB"),
+        "\"MNA.\" isn't a device's name; \".\", a mark, stands apart from the names, as in \
+         \"M1 . M2\""
+    );
+    assert_eq!(refused(". MNA MNB"), misplaced(".").0);
+    assert_eq!(refused("MNA . | MNA"), misplaced(".").0);
+    assert_eq!(refused("MNA . ~ MNB"), misplaced("~").0);
+}
+
+#[test]
 fn what_a_pattern_refuses_first() {
     let refused = |text: &str| parse_row(text).unwrap_err().0;
     // A line break before a comment, a comment before a tap, a tap before a

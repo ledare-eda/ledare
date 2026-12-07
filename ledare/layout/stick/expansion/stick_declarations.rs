@@ -352,7 +352,7 @@ impl Given<'_> {
         }
         let mut found = Vec::new();
         for subcell in &resolved.subcells {
-            let text = derived(&document, Some(&subcell.name)).expect("a subcell of the file");
+            let source = derived(&document, Some(&subcell.name)).expect("a subcell of the file");
             // The parts of the subcells that it calls, as its chain is given
             // them, the level below its own.
             let callees: Vec<Part> = resolved
@@ -362,7 +362,7 @@ impl Given<'_> {
                 .map(|s| s.part.clone())
                 .collect();
             let declared = self.derived_declared(
-                &text,
+                &source,
                 &subcell.name,
                 Scope::Subcell(&subcell.part, &callees),
             )?;

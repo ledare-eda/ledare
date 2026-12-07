@@ -1306,10 +1306,30 @@ impl Finishing<'_, '_> {
             })
             .collect();
         let exports: &[spacing::Shape<'_>] = if self.part().is_some() { &pins } else { &[] };
+        // An open of a net whose region the drawing's rows draw without a
+        // contact says so, and how to keep its contact, whatever metal of
+        // the net no join reached it by (rows/uncontacted.rs's `open`); the
+        // joins that ask for its contact are refused before, in the
+        // expansion and the script's host. Every other open keeps its words.
+        let view = RowsView::of(self)?;
+        let none = placed_rust_proto::ledare::rows::Rows::default();
+        let placed = (view.as_ref())
+            .and_then(|v| v.placed.rows.as_option())
+            .unwrap_or(&none);
         let mut problems: Vec<String> = connectivity::check(&shapes, tech, exports)
             .map_err(|e| self.rules_failed(e))?
             .into_iter()
-            .map(|p| p.message)
+            .map(|p| {
+                // The open's net, as connectivity carries it, never read
+                // back out of its words, which a net's own name may hold.
+                let bare = (p.kind == "open")
+                    .then(|| rows::uncontacted::open(&placed.rows, &p.net))
+                    .flatten();
+                match bare {
+                    Some(words) => format!("{}: {words}", p.message),
+                    None => p.message,
+                }
+            })
             .collect();
         let placed: Vec<connectivity::PlacedPin<'_>> = flat
             .pins

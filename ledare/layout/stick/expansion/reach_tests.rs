@@ -14,7 +14,7 @@
 
 use expansion_rust_proto::ledare::stick::Expanded;
 use graph_rust_proto::ledare::routing::{Graph, Junction, Segment, node, segment};
-use placed_rust_proto::ledare::rows::{Rows, contact::Kind};
+use placed_rust_proto::ledare::rows::{Rows, Uncontacted, contact::Kind};
 use statements_rust_proto::ledare::{statement, two_cuts};
 
 use super::tests::{closed, expanded_on_edited_facts, expanded_on_edited_rows};
@@ -277,6 +277,38 @@ fn a_wire_of_the_two_joins_alone_keeps_todays_rule() {
             .unwrap_or_default();
         assert_eq!(refused, [message.as_str(); 2], "{options}{statements}");
     }
+}
+
+#[test]
+fn a_refused_pair_names_a_region_without_a_contact_of_its_rows() {
+    // A pair that the rule doesn't take, as a wire of the two joins alone
+    // isn't, is refused as today, and the refusal names a region that the
+    // lower row draws without a contact, with the `.` that keeps it: the
+    // region written into the placed rows that the expansion reads
+    // (placed.proto's `Row.uncontacted`), as these rows draw none.
+    let text = layout(
+        "",
+        &track("wire(\"bias\", gate(upper, \"bias\"), gate(lower, \"bias\"))"),
+    );
+    let refused = expanded_on_edited_rows(&text, |rows| {
+        moved(rows, &[(UPPER, 0), (LOWER, 300)]);
+        let lower = rows.rows.iter_mut().find(|r| r.name == "lower").unwrap();
+        lower.uncontacted.push(Uncontacted {
+            net: "x".to_string(),
+            left: "M0".to_string(),
+            right: "M9".to_string(),
+            ..Default::default()
+        });
+    })
+    .err()
+    .unwrap_or_default();
+    let message = format!(
+        "{}; or, as the row `lower` draws a region without a contact, between M0 and M9, of \
+         x, which stands its gates nearer: write \".\" there, on it, to draw the row with its \
+         contacts and its gates where they were",
+        too_near(300, "they don't overlap")
+    );
+    assert_eq!(refused, [message.as_str(); 2]);
 }
 
 #[test]

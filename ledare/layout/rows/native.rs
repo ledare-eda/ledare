@@ -60,7 +60,7 @@ use crate::planning::{self, MosRow};
 use crate::stacking::{self, Second, Setter, Stacked};
 use crate::taps::{self as row_taps, Held, Hold, Limits};
 use crate::text::{Value, tuple};
-use crate::{Error, Result, building, mirroring, rings, seams, units};
+use crate::{Error, Result, building, mirroring, rings, seams, uncontacted, units};
 
 /// A native row's declaration: transistors or taps, resistors, a
 /// capacitor, capacitor units, a diode, a row of cells, or any other item given
@@ -236,6 +236,7 @@ pub struct FillGroup {
 /// devices whose cuts the rows enclose as a matched device's; its matched
 /// groups that ask for the same current direction; and the nets that keep
 /// single cuts.
+#[derive(Clone, Copy)]
 pub struct Given<'a> {
     pub tech: &'a Tech,
     pub least: LeastRows,
@@ -255,11 +256,12 @@ pub struct Given<'a> {
     /// rail or strap takes, whose pads the row draws at their least area
     /// (`PlaceRequest.untaken`, `mos::RowOptions::untaken`).
     pub untaken: &'a BTreeMap<String, Vec<String>>,
-    /// By row of transistors, the joins between its devices whose shared
-    /// regions it draws without a contact, as the declarations name them
-    /// (`Declarations.uncontacted`), which a row's plan keeps where they
-    /// share diffusion at one width ([`uncontacted_of`]).
-    pub uncontacted: &'a BTreeMap<String, Vec<usize>>,
+    /// What the rows' rule reads of the block's module: its series nodes,
+    /// by net, each with its two MOSFETs, of which it draws a shared region
+    /// without a contact where a row's groups meet so
+    /// ([`uncontacted::joins`]), and its matched groups, which it keeps
+    /// contacted alike ([`uncontacted::alike`]).
+    pub uncontacted: &'a uncontacted::Circuit,
     /// Whether the layout is a procedural layout, whose words the refusal
     /// of an untaken contact uses (`PlaceRequest.script`).
     pub script: bool,
@@ -1213,24 +1215,6 @@ fn cell_name(row: &CellRow) -> String {
         CellRow::Taps(t) => t.name.clone(),
         CellRow::Transistors(t) => t.name.clone(),
     }
-}
-
-/// Of `joins`, those whose regions `plan` draws without a contact: where
-/// its groups share diffusion at one width, and a mirrored row's images
-/// too, as `mos::uncontacted_joins` keeps them of each half, on a PDK whose
-/// descriptor gives such a region's length; so that a region and its image
-/// are both drawn without a contact or both with one. A join that no two
-/// of its groups make is a `RowsError` (`mos::uncontacted_joins`).
-fn uncontacted_of(tech: &Tech, plan: &MosRow, joins: &[usize]) -> Result<Vec<usize>> {
-    let of = |groups: &[mos::Group]| {
-        mos::uncontacted_joins(tech, groups, &plan.marks, joins).map_err(Error::Devices)
-    };
-    let found = of(&plan.groups)?;
-    if !plan.symmetric {
-        return Ok(found);
-    }
-    let images = of(&plan.images)?;
-    Ok(found.into_iter().filter(|j| images.contains(j)).collect())
 }
 
 /// The layers that `shapes` conduct on or join, sorted (native.py's
@@ -2815,6 +2799,14 @@ pub(crate) fn wrong_frame_gap(left: &str, right: &str, gap: &StatedGap) -> Strin
     )
 }
 
+/// The nets of `rows`' tap rows, a ring's among them.
+fn tap_nets<'r>(rows: impl IntoIterator<Item = &'r Native>) -> impl Iterator<Item = &'r str> {
+    rows.into_iter().filter_map(|row| match row {
+        Native::Cell(CellRow::Taps(tap)) => Some(tap.net.as_str()),
+        _ => None,
+    })
+}
+
 /// Validate and place one frame's rows (native.py's `_place`), with the
 /// meets between its rows of cells, and its rows that its symmetry
 /// statements make each other's images held to be mirror images as drawn
@@ -3112,15 +3104,19 @@ fn place_frame(
             grounds: given.grounds,
         };
         planned = planning::plan(&owned_cells, &plan_given).map_err(planning_failure)?;
-        // Each transistor row's regions without a contact, by its name, as
-        // the plans and the declarations stand in reverse.
-        for (plan, declaration) in planned.iter_mut().zip(cells.iter().rev()) {
-            if let planning::Row::Mos(plan) = plan
-                && let Some(joins) = given.uncontacted.get(&cell_name(declaration))
-            {
-                plan.uncontacted = uncontacted_of(tech, plan, joins)?;
+        // Each transistor row's regions without a contact, once its groups
+        // are planned: by rules 1 to 7, of the block's series nodes that no
+        // tap row takes, then kept where a matched group would stand
+        // contacted unalike (rule 8).
+        let series = uncontacted::untapped(&given.uncontacted.series, tap_nets(rows));
+        let mut judged: Vec<&mut MosRow> = Vec::new();
+        for plan in planned.iter_mut() {
+            if let planning::Row::Mos(plan) = plan {
+                plan.uncontacted = uncontacted::joins(tech, plan, &series)?;
+                judged.push(plan);
             }
         }
+        uncontacted::alike(&mut judged, &given.uncontacted.matched)?;
         holes(tech, &planned)?;
         let widths: Vec<building::Widths> = planned
             .iter()
@@ -4308,6 +4304,17 @@ fn frames_placed(
     // The units that no frame's rows draw, of the whole layout's count.
     let every: Vec<&Native> = frames.iter().flat_map(|f| &f.rows).collect();
     units_missing(given, &every, "place_frames")?;
+    // The series nodes that no frame's tap row takes, which every frame's
+    // rows judge, as a tap row in one frame is a third thing on its net in
+    // all of them (rows/uncontacted.rs's `untapped`, rule 2).
+    let narrowed = uncontacted::Circuit {
+        series: uncontacted::untapped(&given.uncontacted.series, tap_nets(every.iter().copied())),
+        matched: given.uncontacted.matched.clone(),
+    };
+    let given = &Given {
+        uncontacted: &narrowed,
+        ..*given
+    };
     let mut placed: Vec<Placement> = Vec::with_capacity(frames.len());
     for (k, f) in frames.iter().enumerate() {
         let own: Vec<(String, Value)> = rail_widths

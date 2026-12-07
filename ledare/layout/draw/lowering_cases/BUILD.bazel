@@ -1066,6 +1066,7 @@ _JOINTS_DEPS = [
     "//ledare/layout:cell_rust_proto",
     "//ledare/layout/draw:draw_finishing_rust",
     "//ledare/layout/routing:graph_rust_proto",
+    "//ledare/layout/rows:placed_rust_proto",
     "//ledare/signoff/drc:drc_report_rust_proto",
     "@crates//:buffa",
 ]

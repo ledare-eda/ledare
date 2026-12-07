@@ -267,6 +267,15 @@ pub(crate) fn cuts_of(call: &Call, keywords: &Keywords) -> starlark::Result<Opti
 fn pin_of(call: &Call, placed: &Placed, source: &str) -> starlark::Result<(String, String, Rect)> {
     let found = placed.rows.pins.iter().find(|pin| pin.name == source);
     let Some(pin) = found else {
+        // A source's or drain's contact of a region that the rows draw
+        // without a contact: the region's words, which name the `.`.
+        if let Some(refusal) =
+            rows::uncontacted::missed_pin(&placed.rows.rows, source, "this terminal")
+        {
+            return Err(call.fail(format!(
+                "`source` is {source:?}, which is no pin of the placed rows: {refusal}"
+            )));
+        }
         let near = nearest(source, placed.rows.pins.iter().map(|p| p.name.as_str()));
         let hint = match near {
             Some(near) => format!(": the nearest is `{near}`"),
@@ -410,6 +419,19 @@ fn contact_terminals<'v>(
             w.map_or(0, |w| i128::from(w.x0) + i128::from(w.x1))
         });
         if found.is_empty() {
+            // A net whose region the rows draw without a contact has none to
+            // join, which the region's refusal says.
+            let refusal = (!gates)
+                .then(|| {
+                    rows::uncontacted::refusal(&rows.rows.rows, &placed.name, net, "this join")
+                })
+                .flatten();
+            if let Some(refusal) = refusal {
+                return Err(call.fail(format!(
+                    "the {what} of `{}` on {net:?} are none: {refusal}",
+                    placed.name
+                )));
+            }
             let hint = if matches!(declared, Native::Cell(CellRow::Taps(_))) {
                 format!(
                     ": a terminal of its rail's pin, `{}.rail`, joins it",

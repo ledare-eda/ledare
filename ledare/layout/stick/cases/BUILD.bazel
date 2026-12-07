@@ -448,19 +448,26 @@ py_test(
 ]
 
 # DRC, LVS and the sign-off checks of the regions drawn without a contact on
-# each PDK (step 2 of proposals/uncontacted_stacks.md): a series pair, a
-# chain of three, a mirrored pair of stacks and a matched pair, each at the
-# least length and at twice it, of the narrowest fingers that hold a
-# contact, their regions named in their declarations by the test; the
-# source's distance to its taps drawing each row again from the cell's
-# record, its findings and their least held, and the contact coverage
-# leaving the recorded regions out, however the cell tiles them, both
-# failing without the record. No extraction: uncontacted_names_test, below,
-# extracts each case, its node labelled on its diffusion. Medium: the
-# eight cases' draws, DRCs, LVSs and sign-off runs, each case's sign-off
-# run again of it drawn contacted, took 10.3 s on gf180mcuD and 8.5 s on
-# sky130A alone (2026-12-07), as untaken_check_test's, which is medium for
-# its runs beside the layout tests; the two PDKs' tests share a size.
+# each PDK (steps 2 and 4 of proposals/uncontacted_stacks.md): a series
+# pair, a chain of three and a mirrored pair of stacks, each at the least
+# length and at twice it, of the narrowest fingers that hold a contact,
+# their regions drawn without a contact by the rows' rule, each drawn with
+# `.` too, its GDS as before the rule's, byte for byte; the matched series
+# pair, which rule 8 keeps contacted, as marked, and its matching test, and
+# two matched stacks contacted alike; a series pair in an outer ring of its
+# node, which keeps its contact, as marked, with its DRC and LVS, and beside
+# a frame whose outer ring of its node a strap joins, as marked (the PMOS
+# pairs on both PDKs, the NMOS pairs on gf180mcuD); the source's distance to
+# its taps drawing each row again from the cell's record, its findings and
+# their least held, and the contact coverage leaving the recorded regions
+# out, however the cell tiles them, both failing without the record. No
+# extraction: uncontacted_names_test, below, extracts each case, its node
+# labelled on its diffusion. Medium: the six cases' draws, DRCs, LVSs and
+# sign-off runs, each case's sign-off run again of it drawn contacted, each
+# drawn marked and on a descriptor without the figure, the matched pair's
+# and the rings' draws, and the matching runs took 27.7 s on gf180mcuD and
+# 18.4 s on sky130A (2026-12-07), as untaken_check_test's, which is medium
+# for its runs beside the layout tests; the two PDKs' tests share a size.
 [
     py_test(
         name = "uncontacted_check_test_" + pdk,
@@ -478,7 +485,10 @@ py_test(
         main = "uncontacted_check_test.py",
         python_version = PYTHON_VERSION,
         deps = [
+            ":cases_py_pb2",
             ":fixture_goldens",
+            ":uncontacted",
+            ":untaken",
             "//ledare/circuit:circuit_py_pb2",
             "//ledare/layout:cell_py_pb2",
             "//ledare/layout:cells",
@@ -494,6 +504,8 @@ py_test(
             "//ledare/pdk:testing",
             "//ledare/signoff:estimated",
             "//ledare/signoff:report_py_pb2",
+            "//ledare/signoff/matching:matching_program",
+            "//ledare/signoff/matching:matching_report_py_pb2",
             PDK_TARGETS[pdk].physical_verification,
             "//ledare/toolbox/drc:drc_check",
             "//ledare/toolbox/lvs:lvs_check",
@@ -503,6 +515,43 @@ py_test(
             "//pdks/sky130A:sky130A_model_bins",
             "//pdks/sky130A:sky130A_signoff",
             "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
+
+# The mark `.` and the refusals of a join on a region drawn without a contact,
+# in a stick diagram, on each PDK (step 4 of proposals/uncontacted_stacks.md):
+# a wire, a strap and an ordering statement on the series pair's node, a
+# mirrored row's marks, a `.` where a `~` would be refused, a NAND's gate
+# straps and a parent's wire, or a parent's column and the wire that joins the
+# cut, across a subcell's cut, and a subcell's pin of the node that stands
+# alone, an open at `finish`, of nodes named x, x_b and x.b. Medium: its
+# twenty-three draws took 5.2 s on gf180mcuD and 3.3 s on sky130A
+# (2026-12-07), as uncontacted_check_test's, which is medium for its runs
+# beside the layout tests; the two PDKs' tests share a size.
+[
+    py_test(
+        name = "uncontacted_refusals_test_" + pdk,
+        size = "medium",
+        srcs = ["uncontacted_refusals_test.py"],
+        args = [pdk] + _STICK_ARGS,
+        data = _STICK_DATA,
+        main = "uncontacted_refusals_test.py",
+        python_version = PYTHON_VERSION,
+        deps = [
+            ":cases_py_pb2",
+            ":fixture_goldens",
+            ":uncontacted",
+            "//ledare/layout:cells",
+            "//ledare/layout/drawers:diagram_drawer",
+            "//ledare/layout/stick:diagram",
+            "//ledare/pdk",
+            "//ledare/schematic",
+            "//ledare/schematic/procedural:testing",
         ],
     )
     for pdk in [

@@ -225,7 +225,7 @@ class UntakenCheckTest(unittest.TestCase):
             case.layout().drawn(case.on(PDK), pdks.Pdk(descriptor))
         area = {"gf180mcuD": "0.0884", "sky130A": "0.0754"}[PDK]
         self.assertIn(
-            'untaken_series.stk:16: row("MNA MNB", sd="down", name="nmos"): its contact '
+            'untaken_series.stk:16: row("MNA . MNB", sd="down", name="nmos"): its contact '
             f"on x, which no wire, rail or strap takes, has m1 of {area} um^2 over it, "
             "under m1's least area, 0.2 um^2, and its region of diffusion holds none that "
             "keeps its space from the row's other m1: give it room, with wider fingers, "
@@ -249,7 +249,7 @@ class UntakenCheckTest(unittest.TestCase):
         with self.assertRaises(diagram_drawer.DrawingRefused) as refused:
             case.layout().drawn(case.on(PDK), pdks.Pdk(descriptor))
         self.assertIn(
-            'untaken_series.stk:16: row("MNA MNB", sd="down", name="nmos"): its contact '
+            'untaken_series.stk:16: row("MNA . MNB", sd="down", name="nmos"): its contact '
             "on x, which no wire, rail or strap takes, has m1 ",
             str(refused.exception),
         )

@@ -1,0 +1,65 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    The series pair drawn apart, in a subcell of its own, `stack`, which a row of cells of the
+    block's own layout places: x, the pair's node, which nothing but the pair joins, is drawn
+    without a contact in the subcell's row, as the rows read the block's module there
+    (uncontacted_refusals_test.py, which adds a wire of the block's own on x, with the subcell's pin
+    of x and without). The block passes the subcell's pins through as its own.
+"""
+
+pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
+
+
+def stack():
+    """
+        MNA and MNB in series through x, over their tap rail of vss: its pins' columns as wide as
+        the block's vias from m4 land on, 330 nm on sky130A, as cut.stk's in ledare/tests.
+    """
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    vss_col := column("vss", width = pin_width, to = "bottom", pin = "bottom"),
+                    left_end(nmos, taps),
+                    a_col := column("a", width = pin_width, to = "top", pin = "top"),
+                    b_col := column("b", width = pin_width, to = "top", pin = "top"),
+                    right_end(nmos, taps),
+                    y_col := column("y", width = pin_width, to = "top", pin = "top"),
+                ],
+                rows = [
+                    nmos := row(
+                        "MNA MNB",
+                        above = [
+                            t_ab := track(
+                                wire("a", a_col, gate(nmos, "a")),
+                                wire("b", gate(nmos, "b"), b_col),
+                            ),
+                        ],
+                        sd = "down",
+                    ),
+                    t_y := track(wire("y", contacts(nmos, "y"), y_col)),
+                    taps := rail("vss", contacts(nmos, "vss"), vss_col),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair),
+                right_end(pair),
+            ],
+            rows = [
+                pair := cells(stack()),
+            ],
+        ),
+    ],
+    statements = [
+        pass_through(pair),
+    ],
+)

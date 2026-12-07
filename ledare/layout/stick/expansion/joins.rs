@@ -359,7 +359,7 @@ impl<'a> Expander<'a> {
                         (Some(&(_, r)), Some(&(_, b))) => r > b,
                         _ => true,
                     };
-                    let found = self.take(None, &of, net, gate, &[], range, 0, 0);
+                    let found = self.take(None, &of, net, gate, &[], range, (0, 0), "the rail");
                     for t in &found {
                         self.pin(t);
                         let contact = &t.contact.name;
@@ -734,7 +734,7 @@ impl<'a> Expander<'a> {
             StrapJoin::Gate(g) => (g.of, &g.net, true, g.range),
             _ => return false,
         };
-        let taken = self.take(None, &of, net, gate, &[], range, 0, 0);
+        let taken = self.take(None, &of, net, gate, &[], range, (0, 0), "the strap");
         let [t] = &taken[..] else {
             return false;
         };
@@ -813,7 +813,7 @@ impl<'a> Expander<'a> {
                 StrapJoin::Gate(g) => (g.of, &g.net, true, g.range),
                 _ => continue,
             };
-            let found = self.take(None, &of, net, gate, &[], range, 0, 0);
+            let found = self.take(None, &of, net, gate, &[], range, (0, 0), "the strap");
             match bands.last_mut() {
                 Some((band, taken)) if *band == of.band => taken.extend(found),
                 _ => bands.push((of.band, found)),

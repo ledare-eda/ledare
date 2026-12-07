@@ -8648,6 +8648,29 @@ function that a row of cells places, ...", under Procedural layouts).
   callers' rows of cells take as their contacts. A derived source takes its
   boundary from its part, which the file's front end found from both sides of
   the cut, as the derived source alone can't.
+- **A part names nothing of the drawings outside its cut, but which nets cross
+  it.** The part is an input of each of the subcell's steps, its rows, its
+  expansion and its drawing (layout.bzl's `_diagram_subcell`), so a parent's
+  thing named in it, by its label or its track's, would draw the subcell again
+  on an edit of the parent's alone, whose source, declarations and statements
+  are byte for byte as they were (stick_declarations_test.rs's rename of the
+  block's track and its added line, which leave every subcell's outputs so).
+  Which nets cross the cut, the part's ports, are the parent's to change: its
+  metal on a net that reaches the cut makes a port, which the subcell then pins,
+  so such an edit draws the subcell again, as it changes the subcell's pins.
+  Where the subcell's expansion refuses its join on a node that the rows draw
+  without a contact, a port of the part, it says that metal outside its cut made
+  the port and that the join of that metal at the cut finds no contact either
+  (rows.md, "A join on the net of a region drawn without a contact is refused
+  where it is resolved, ..."), without naming it. *Rejected:* the parent's first
+  such thing by name, which step 4a carried (`Part.places`): a rename of the
+  parent's redrew the subcell, and the first thing named a column of the
+  parent's where the wire that joins the cut was another; every such thing by
+  name (the same redraw); the file's line, or the line of the parent's derived
+  source (an edit elsewhere moves it, the same redraw); the parent's side adding
+  its metal to the subcell's failure (the subcell's chain fails before any step
+  of the parent's after its front end, and the build reports only the failing
+  step's words).
 - **The tree's checks** (`parts::check_tree`, the crate `cuts`' rules over the
   front end's summary of the tree: "The rules that hold a call tree of subcells
   together are one crate's, ..."), in each variant: in a diagram with subcells,

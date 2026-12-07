@@ -1396,6 +1396,7 @@ fn one(kind: &'static str, message: &str) -> Vec<Problem> {
     vec![Problem {
         kind,
         message: message.into(),
+        net: String::new(),
     }]
 }
 
@@ -1457,11 +1458,26 @@ fn an_open() {
     ]);
     assert_eq!(
         problems,
-        one(
-            "open",
-            "a is in 2 unconnected pieces, e.g. at m1 (0, 0)-(0.1, 0.1) um; \
-             m1 (0.2, 0)-(0.3, 0.1) um"
-        )
+        vec![Problem {
+            kind: "open",
+            message: "a is in 2 unconnected pieces, e.g. at m1 (0, 0)-(0.1, 0.1) um; \
+                      m1 (0.2, 0)-(0.3, 0.1) um"
+                .into(),
+            net: "a".into(),
+        }]
+    );
+    // A net whose name holds the words' own " is in " is the open's net
+    // whole, which a drawing's `finish` reads, not the words.
+    let problems = checked(&[
+        m1("d is in other", 0, 0, 100, 100),
+        m1("d is in other", 200, 0, 300, 100),
+    ]);
+    assert_eq!(
+        problems
+            .iter()
+            .map(|p| (p.kind, p.net.as_str()))
+            .collect::<Vec<_>>(),
+        [("open", "d is in other")]
     );
 }
 

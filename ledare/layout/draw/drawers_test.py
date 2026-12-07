@@ -608,6 +608,27 @@ def _script_on_both(name: str, schematic: Generator[Any]) -> script_drawer.Scrip
     )
 
 
+def _edited_script(
+    name: str, schematic: Generator[Any], *edits: tuple[str, str]
+) -> script_drawer.ScriptLayout:
+    """The script drawing/`name`.stk.star with each of `edits`, an old text
+    that it holds once and its new, written apart, on both PDKs."""
+    text = _Files.scripts[name].read_text()
+    for old, new in edits:
+        assert text.count(old) == 1, (name, old)
+        text = text.replace(old, new)
+    path = Path(tempfile.mkdtemp()) / f"{name}.stk.star"
+    path.write_text(text)
+    return script_drawer.ScriptLayout(
+        schematic,
+        diagram.Diagram(
+            path, _Files.stated, ("gf180mcuD", "sky130A"), scripts.BLOCK, script=True
+        ),
+        _Files.host,
+        draw_program=_Files.programs.draw,
+    )
+
+
 def _union_area(rects: Sequence[Rect]) -> int:
     """The area of the union of `rects`, each point once: the cells of the
     grid of their edges that one of them covers, summed."""
@@ -624,6 +645,136 @@ def _union_area(rects: Sequence[Rect]) -> int:
 # The area of the m1 pad of one contact of the cut fixtures' fingers, as the
 # rows draw it where nothing grows it, in nm^2.
 _BARE_PAD = {"gf180mcuD": 88_400, "sky130A": 75_400}
+
+
+class UncontactedScriptTest(unittest.TestCase):
+    """A script's series pair, M1 and M2 sharing d, which nothing else
+    joins (script_fixtures.py's `untaken`), on both PDKs: d's region drawn
+    without a contact, recorded with the row's plan; a `contacts` on d
+    refused in the script's words; and with `.` between the two
+    (untaken.stk.star), d's contact kept and the mark recorded."""
+
+    def test_a_series_node_without_a_contact_and_a_join_on_it(self) -> None:
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                pdk = pdk_testing.load(name)
+                drawn = _script_on_both("uncontacted", scripts.untaken).drawn(
+                    Stated(), pdk
+                )
+                ((row, marks),) = [
+                    (tuple(r.uncontacted), tuple(r.marks))
+                    for r in drawn.cell.transistor_rows
+                ]
+                self.assertEqual((row, marks), ((0,), ()))
+                self.assertEqual(
+                    [
+                        s
+                        for s in drawn.cell.shapes
+                        if s.net == "d" and s.layer != "diff"
+                    ],
+                    [],
+                )
+                with self.assertRaises(script_layout.ScriptError) as raised:
+                    _script_on_both("uncontacted_joined", scripts.untaken).drawn(
+                        Stated(), pdk
+                    )
+                self.assertIn(
+                    'the contacts of `m1` on "d" are none: d is drawn without a contact, '
+                    "between M1 and M2 in the row `m1`, as nothing but those two "
+                    "transistors joins it, so this join finds no contact of it: drop "
+                    'this join, or write "." between M1 and M2 in the row\'s string to '
+                    "keep its contact",
+                    str(raised.exception),
+                )
+                kept = _script_on_both("untaken", scripts.untaken).drawn(Stated(), pdk)
+                ((row, marks),) = [
+                    (tuple(r.uncontacted), tuple(r.marks))
+                    for r in kept.cell.transistor_rows
+                ]
+                self.assertEqual((row, marks), ((), (".",)))
+
+    def test_a_bare_regions_contact_named_by_its_placed_name_is_refused(self) -> None:
+        # A script names d's contact by its placed name, `m1.d.sd.2`, as a
+        # terminal's source and as a support's pin. The rows draw d's region
+        # without a contact, so they place no such pin, and each lookup
+        # refuses in the region's words; with `.` between the two, the
+        # terminal draws its route and the support stands.
+        mark = ('"M1 M2"', '"M1 . M2"')
+        anchor = '    [g] = gate("m1", "g")\n'
+        terminal = (
+            anchor,
+            '    d = terminal("d_named", source = "m1.d.sd.2")\n'
+            '    reach_d = access("d_reach", d, layer = "m4", side = "up")\n'
+            '    d_end = boundary("d_end", layer = "m4", side = "top")\n'
+            '    segment("d_wire", reach_d.landing, d_end, layer = "m4", direction = "up")\n'
+            + anchor,
+        )
+        support = (anchor, '    support("m1.d.sd.2")\n' + anchor)
+        region = (
+            "d is drawn without a contact, between M1 and M2 in the row `m1`, as "
+            "nothing but those two transistors joins it, so this {by} finds no contact "
+            'of it: drop this {by}, or write "." between M1 and M2 in the row\'s string '
+            "to keep its contact"
+        )
+        for name in ("gf180mcuD", "sky130A"):
+            pdk = pdk_testing.load(name)
+            for edit, key, by in (
+                (terminal, "source", "terminal"),
+                (support, "pin", "support"),
+            ):
+                with self.subTest(pdk=name, by=by):
+                    with self.assertRaises(script_layout.ScriptError) as raised:
+                        _edited_script("uncontacted", scripts.untaken, edit).drawn(
+                            Stated(), pdk
+                        )
+                    self.assertIn(
+                        f'`{key}` is "m1.d.sd.2", which is no pin of the placed rows: '
+                        + region.format(by=by),
+                        str(raised.exception),
+                    )
+                    marked = _edited_script("uncontacted", scripts.untaken, edit, mark)
+                    drawn = marked.drawn(Stated(), pdk)
+                    self.assertEqual(
+                        [tuple(r.uncontacted) for r in drawn.cell.transistor_rows], [()]
+                    )
+
+    def test_an_open_of_a_net_whose_name_holds_the_opens_words_is_its_own(
+        self,
+    ) -> None:
+        # Rings of a net named "d is in other", which nothing joins, in two
+        # frames beside the pair's (the review's): an open of that net,
+        # whose name holds the open's own words, " is in ". The drawing
+        # reads the open's net whole, as connectivity carries it, so the
+        # open blames no other net's region, d's among them, which the rows
+        # draw without a contact. On sky130A, whose placement takes the
+        # rings' net, which the schematic doesn't name; gf180mcuD's refuses
+        # it before the drawing.
+        frames = (
+            '    place_rows([\n        rail("ground", "s"),\n        row("m1", "M1 M2", sd = "up"),\n    ])\n',
+            "    place_rows([\n"
+            '        frame("left", [rail("ground", "s"), row("m1", "M1 M2", sd = "up")]),\n'
+            + "".join(
+                f'        frame("{side}", [\n'
+                f'            rail("otop{k}", "d is in other"),\n'
+                f'            rail("rtop{k}", "vdd"),\n'
+                f'            row("p{k}", "{device}", sd = "up"),\n'
+                f'            rail("rbot{k}", "vdd", ring = "rtop{k}"),\n'
+                f'            rail("obot{k}", "d is in other", ring = "otop{k}"),\n'
+                "        ]),\n"
+                for side, k, device in (("middle", 1, "MP"), ("right", 2, "MQ"))
+            )
+            + '    ], align = "top")\n',
+        )
+        vdd = (
+            '    export("s", rail_pin)\n',
+            '    export("s", rail_pin)\n    export("vdd", terminal("vdd_rail", source = "rtop1.rail"))\n',
+        )
+        layout = _edited_script("uncontacted", scripts.untaken_beside, frames, vdd)
+        with self.assertRaises(diagram_drawer.DrawingRefused) as refused:
+            layout.drawn(Stated(), pdk_testing.load("sky130A"))
+        words = str(refused.exception)
+        self.assertIn("d is in other is in 2 unconnected pieces", words)
+        self.assertNotIn("drawn without a contact", words)
 
 
 class UntakenScriptTest(unittest.TestCase):
@@ -765,7 +916,7 @@ class UntakenScriptTest(unittest.TestCase):
         with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
             _script_on_both("untaken", scripts.untaken).drawn(Stated(), Pdk(descriptor))
         self.assertIn(
-            'row("M1 M2", sd="up", name="m1"): its contact on M2.d, which no wire, rail '
+            'row("M1 . M2", sd="up", name="m1"): its contact on M2.d, which no wire, rail '
             "or strap takes, has m1 of 0.0884 um^2 over it, under m1's least area, 0.2 um^2",
             str(raised.exception),
         )

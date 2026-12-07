@@ -272,6 +272,13 @@ impl<'a> Expander<'a> {
         let wire_layer = run.layer.clone();
         let top = self.metal(&wire_layer);
         let mut taken: Vec<Taken<'a>> = Vec::new();
+        // What asks for its joins' contacts, as a refusal of a region drawn
+        // without a contact names it.
+        let by = if run.wire.is_some() {
+            "the wire"
+        } else {
+            "the strap"
+        };
         // Where each set is first written in the run, which its parts'
         // contacts make one point of.
         let mut keys: BTreeMap<(Of, &str, bool), Span> = BTreeMap::new();
@@ -286,7 +293,7 @@ impl<'a> Expander<'a> {
                 } = part
                 {
                     let key = *keys.entry((*of, net.as_str(), *gate)).or_insert(*range);
-                    let found = self.take(run.track, of, net, *gate, parts, *range, i, j);
+                    let found = self.take(run.track, of, net, *gate, parts, *range, (i, j), by);
                     taken.extend(found.into_iter().map(|t| Taken { key, ..t }));
                 }
             }
@@ -379,7 +386,7 @@ impl<'a> Expander<'a> {
                 // Of a part, its contacts alone, which the spine stands over.
                 let chosen = match over {
                     Some(over) if !over.parts.is_empty() => {
-                        let Some(chosen) = self.contact_set(over) else {
+                        let Some(chosen) = self.contact_set(over, "the column") else {
                             continue;
                         };
                         Some(chosen)
@@ -568,8 +575,12 @@ impl<'a> Expander<'a> {
                     continue;
                 }
                 if let Some(Facing::TooNear(n, two)) = judged(lower, upper) {
+                    // What the pair keeps where the reach is undone, the
+                    // regions without a contact in its rows among it.
+                    let moved = self.gates_moved(lower, upper);
                     let refusal = facing::too_near(
                         &upper.set, &lower.set, lower.gate, words, &run.net, layer, &n, &two,
+                        &moved,
                     );
                     candidates.push(reach::Candidate {
                         lower: k,
@@ -626,8 +637,10 @@ impl<'a> Expander<'a> {
                         if !said.insert((lower.range.start, upper.range.start)) {
                             continue;
                         }
+                        let moved = self.gates_moved(lower, upper);
                         let message = facing::too_near(
                             &upper.set, &lower.set, lower.gate, words, &run.net, layer, &n, &two,
+                            &moved,
                         );
                         self.fail(upper.range, message.clone());
                         self.fail(lower.range, message);
@@ -1477,6 +1490,7 @@ impl<'a> Expander<'a> {
                 continue;
             }
             let (lower, upper) = (&taken[*k], &taken[*u]);
+            let moved = self.gates_moved(lower, upper);
             let escape = |t: &Taken| format!("{name}/{}.escape", t.contact.name);
             // Below the wire's metal: the escapes' metal, each cut up from
             // it and each metal between. On the wire's own metal the two
@@ -1504,6 +1518,7 @@ impl<'a> Expander<'a> {
                     &run.net,
                     layer_of(lower.contact),
                     n,
+                    &moved,
                 ),
                 ..Default::default()
             });
@@ -1946,6 +1961,28 @@ impl<'a> Expander<'a> {
                 )
             })
             .collect()
+    }
+
+    /// Of two rows' gate straps, `lower`'s and `upper`'s, that one wire
+    /// takes, what each of their rows' regions drawn without a contact says,
+    /// which stand the row's gates nearer than its contacts would, each with
+    /// the `.` that keeps its contact (`rows::uncontacted::gates_moved`):
+    /// none of two contacts, nor of rows that draw every region contacted.
+    fn gates_moved(&self, lower: &Taken, upper: &Taken) -> Vec<String> {
+        if !lower.gate {
+            return Vec::new();
+        }
+        let mut found: Vec<String> = Vec::new();
+        for t in [upper, lower] {
+            let band = self.lines.band(t.band);
+            let name = self.variant.thing(band).label.clone().unwrap_or_default();
+            if let Some(words) = (self.placed.row(&name)).and_then(rows::uncontacted::gates_moved)
+                && !found.contains(&words)
+            {
+                found.push(words);
+            }
+        }
+        found
     }
 
     /// The node and the key of `stop`, the run's stop at place `at`, on

@@ -261,18 +261,26 @@ fn overlap_words(near: &Near, layer: &str) -> String {
     )
 }
 
-/// What to write instead, of two rows' gate straps or contacts.
-fn remedy(gate: bool, net: &str) -> String {
-    format!(
+/// What to write instead, of two rows' gate straps or contacts, and, where
+/// either row's regions drawn without a contact stand its gate straps
+/// nearer, `moved`, each such region with the `.` that keeps its contact
+/// (`rows::uncontacted::gates_moved`).
+fn remedy(gate: bool, net: &str, moved: &[String]) -> String {
+    let mut found = format!(
         "put each row's {} on a track of its own, and join the two tracks' wires of {net:?} by \
          the net's column",
         if gate { "gate straps" } else { "contacts" }
-    )
+    );
+    for words in moved {
+        found.push_str(&format!("; or, as {words}"));
+    }
+    found
 }
 
 /// The refusal of `upper` and `lower`, the sets of a gate strap or contact
 /// of each in the diagram's words, which `words`, a run on `net`, takes,
-/// that stand as `near` and `two` say, on `layer`.
+/// that stand as `near` and `two` say, on `layer`, with what `moved` says
+/// of the rows' regions drawn without a contact ([`remedy`]).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn too_near(
     upper: &str,
@@ -283,6 +291,7 @@ pub(super) fn too_near(
     layer: &str,
     near: &Near,
     two: &TwoVias,
+    moved: &[String],
 ) -> String {
     format!(
         "one of {upper} and one of {lower}, which {words} takes, stand too near across for a via \
@@ -292,7 +301,7 @@ pub(super) fn too_near(
         two.least,
         two.why,
         overlap_words(near, layer),
-        remedy(gate, net)
+        remedy(gate, net, moved)
     )
 }
 
@@ -308,6 +317,7 @@ pub(super) fn apart(
     net: &str,
     layer: &str,
     near: &Near,
+    moved: &[String],
 ) -> String {
     format!(
         "One of {upper} and one of {lower}, which {words} takes, stand too near across for a via \
@@ -315,6 +325,6 @@ pub(super) fn apart(
          via that both share: their vias can stand at most {} nm apart across, and {}: {}.",
         near.most,
         overlap_words(near, layer),
-        remedy(gate, net)
+        remedy(gate, net, moved)
     )
 }

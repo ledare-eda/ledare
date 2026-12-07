@@ -229,20 +229,28 @@ is a parallel device to LVS and to simulation alike, so nothing requires it to
 have diffusion of its own.
 
 **A mark between two neighbours in a row's string states their diffusion: `~`
-that they share it, at any widths, stepped between them where they differ, and
-`/` that they don't; without a mark, they share it where their facing ends meet
-on one net at one width.** A mark stands apart from the names, as the axis does:
-`row("MD3 ~ M3 | M4 ~ MD4", ...)`, `row("M7 / M5", ...)`. A `~` fixes the net
-between its neighbours, and so their turnings: planning turns the row's groups
-to put one net there, or refuses the row, naming the two devices and the nets
-that their ends can be on. A mirrored row's right half has the same marks at the
-mirrored places, written out, and a right half whose marks aren't the left's
-images is refused, as a row is a drawing of the layout, to be read ("A row's
-axis mirrors the schematic's pairs" rejects filling in a row's right half from
-the pairs). `~` and `/` appear in neither the row strings nor the pictures, and
-leave room for later marks, such as uncontacted stacks, whose gates' space
-PL.3b's guideline asks and proposals/done/pdk_rules.md's G1 would check, and
-butted taps (its G3).
+that they share it, at any widths, stepped between them where they differ, `/`
+that they don't, and `.` that they share it as `~` says and the shared region
+keeps its contact; without a mark, they share it where their facing ends meet on
+one net at one width.** A mark stands apart from the names, as the axis does:
+`row("MD3 ~ M3 | M4 ~ MD4", ...)`, `row("M7 / M5", ...)`,
+`row("MNA . MNB", ...)`. A `~` or a `.` fixes the net between its neighbours,
+and so their turnings: planning turns the row's groups to put one net there, or
+refuses the row, naming the two devices, the mark as written and the nets that
+their ends can be on (mos.rs's `sharing`). A `.` keeps a region's contact that
+the rows' rule would draw without one ("A row draws a shared region without a
+contact where its net is a series node ...", below), to route the node or to
+hold a layout to what it was, and is accepted on a region that keeps its contact
+anyway, at two widths or by the rule; at one width it draws as no mark does, and
+it turns the row as no mark does wherever that region is shared, as planning's
+ways that share there rate alike. `finish` reads a `.` as a `~`. A mirrored
+row's right half has the same marks at the mirrored places, written out, and a
+right half whose marks aren't the left's images is refused, as a row is a
+drawing of the layout, to be read ("A row's axis mirrors the schematic's pairs"
+rejects filling in a row's right half from the pairs). `~` and `/` appear in
+neither the row strings nor the pictures, and leave room for later marks, such
+as uncontacted stacks, whose gates' space PL.3b's guideline asks and
+proposals/done/pdk_rules.md's G1 would check, and butted taps (its G3).
 
 The library's rule for a step: the wider group's end region, as long as at a
 diffusion's end (`Dimensions.end`, 265 nm on sky130A and 440 nm on gf180mcuD)
@@ -1872,26 +1880,22 @@ needs no routing).
 **A row draws the shared regions that its plan names without a contact, as long
 as the descriptor's figure or as the heads beside them need, its heads placed as
 one problem over the row, a mirrored row's over both halves, and the cell
-records them with its plan; until the rows decide which regions by their rule,
-only Ledare's tests name them (step 2 of proposals/uncontacted_stacks.md).** A
-row's plan holds the joins between its groups, each by the left one's index, a
-mirrored row's with their images, whose regions it draws without a contact
-(`MosRow.uncontacted`, placement.proto's `Plan.uncontacted`). The placement sets
-them of the joins that the declarations name by row
-(`Declarations.uncontacted`), which no front end or host writes: a test adds
-them to the declarations that a front end wrote (drawers/diagram_edits.py's
-`TestEdits`), which every placement of the rows, the build's, the drawing
-program's and each again, reads, as the rows' step and a placement again carry
-them (rows/from_message.rs, draw/lowering.rs). It keeps those whose groups share
-diffusion at one width, neither a dummy, in both halves of a mirrored row, on a
-PDK whose descriptor gives such a region's length (`mos::uncontacted_joins`,
-native.rs's `uncontacted_of`), so that a region and its image are both drawn
-without a contact or both with one, a region stepped between two widths keeps
-its contact, a geometry of its own, and a descriptor without the figure draws
-every region contacted (pdks_and_tools.md, "A PDK's descriptor gives the length
-of a region between two gates that the rows draw without a contact, ..."); a
-join that no two groups make is refused. Step 4 replaces the tests' naming with
-the rule, the mark `.` and the refusals.
+records them with its plan, which the rows' rule fills (step 2 of
+proposals/uncontacted_stacks.md, and its step 4).** A row's plan holds the joins
+between its groups, each by the left one's index, a mirrored row's with their
+images, whose regions it draws without a contact (`MosRow.uncontacted`,
+placement.proto's `Plan.uncontacted`). The placement sets them by the rows' rule
+("A row draws a shared region without a contact where its net is a series node
+...", below), of which `mos::uncontacted_joins` keeps those whose groups share
+diffusion at one width, neither a dummy nor marked `.`, in both halves of a
+mirrored row, on a PDK whose descriptor gives such a region's length, so that a
+region and its image are both drawn without a contact or both with one, a region
+stepped between two widths keeps its contact, a geometry of its own, and a
+descriptor without the figure draws every region contacted (pdks_and_tools.md,
+"A PDK's descriptor gives the length of a region between two gates that the rows
+draw without a contact, ..."); a join that no two groups make is refused. Until
+step 4, Ledare's tests named the regions in the declarations
+(`Declarations.uncontacted`), which the rule replaced.
 
 `mos_row` draws such a region as the diffusion between the gates alone: no
 contact, strap, pad or terminal, so that `contacts(row, net)` has none of it to
@@ -2006,7 +2010,228 @@ the heads' places in the cell (the rule reads what the drawing again reads
 already, the plan, the devices that it names, the descriptor and the cell's
 `least_rows` and `single_cuts` records, so a record of the places could only
 disagree); a syntax of the regions in a row's string before step 4 (the mark
-`.`, the rule and their refusals are its step's).
+`.`, the rule and their refusals were its step's, below).
+
+**A row draws a shared region without a contact where its net is a series node
+that nothing else joins, as the rows decide when they place a row, after its
+groups are planned, of the block's module, the request's tap rows and the
+descriptor's figures and never of the routing, and keeps a matched group's
+members contacted alike; `.` between the two keeps its contact (step 4 of
+proposals/uncontacted_stacks.md).** A downstream ADC met the contact's pad on a
+NAND's inner node, a comparator's tail banks and a split PMOS, and a framework
+that draws a contact and a pad where a layout needs none draws what an analog
+designer reviewing its GDS would not; the user decided on 2026-12-06 to draw
+such a node without one by default, with a mark that keeps it
+(proposals/uncontacted_stacks.md, "Why", "The user's decisions", 1 and 2). The
+placement applies rules 1 to 7 to each planned row of transistors (native.rs's
+`place_frame`, rows/uncontacted.rs's `joins`), then rule 8 to the rows placed
+together (`alike`), and keeps their joins in the plan (`MosRow.uncontacted`),
+which the rows draw by and the cell records (the entry above). A region between
+two groups is drawn without a contact where all of these hold:
+
+1. its net is no port of the block's module;
+2. the module has exactly two terminals on it, each the source or the drain of a
+   MOSFET: a gate, a bulk, a passive's end, a diode's, an instance's pin or an
+   ideal element's terminal on it is a third thing to join, and so is a MOSFET's
+   other terminal (`uncontacted::series_nodes`); and no tap row of the
+   placement's request is of it, every frame's of a layout of frames side by
+   side, a ring's among them, which is a third thing too, though the module
+   holds it nowhere where the net is no device's bulk, as an outer ring's
+   (`uncontacted::untapped`, native.rs's `frames_placed`);
+3. the two MOSFETs are of one gate each in the whole layout, fingers times
+   multiplier 1, so that the net stands in one region, and those terminals are
+   the facing ends of the two groups that share it;
+4. the two share it at one width, with no mark or a `~`: a `/` shares nothing, a
+   `~` step between two widths keeps its contact, a geometry of its own, and a
+   `.` keeps it;
+5. no dummy shares it, and it stands at no mirrored row's axis, which is no join
+   of a half's;
+6. in a mirrored row, its image qualifies too: where only one of a region and
+   its image does, both keep their contacts, and nothing is refused;
+7. where the descriptor publishes a widest source or drain without a contact
+   (`source_drain.widest_uncontacted_nm`, sky130A's licon.12, 5.7 um), the
+   region is no wider along its gate;
+8. no matched group of the module would stand contacted unalike: where the
+   regions that rules 1 to 7 take, over the rows placed together, would leave
+   some members' sources with a contact and others' without, or some members'
+   drains, every such region that touches a member keeps its contact, and a
+   mirrored row's region and its image, which rule 6 took together, keep theirs
+   together. Keeping one can leave another group unalike, as a region touches
+   members of two, so the rule repeats until nothing changes; it only keeps
+   contacts, so it ends. Nothing is refused. The rows placed together are one
+   placement's, a frame's in a layout of frames side by side, a subcell's apart
+   from its parent's. A member that none of them draws, drawn by another
+   placement, counts as unalike to one drawn without a contact, so that two
+   placements, which judge their own rows, never leave a group unalike between
+   them: a group split across frames, or across a subcell and its parent, keeps
+   the contacts that touch its members. The groups are every matched group of
+   the module, whatever its level, as the matched enclosure reads its members,
+   read of its intents (`Circuit::of`, as the rows' crate depends on no circuit
+   library).
+
+A descriptor without the region's length (`uncontacted_nm`) draws every region
+contacted. Three or more transistors in series are a chain, each region judged
+on its own. The module is the block's, which the placement's request carries for
+every row that the block draws (`PlaceRequest.circuit`), a subcell's rows too: a
+part's ports that a cut derives from the drawing count for nothing, so a
+parent's wire on a subcell's inner node changes nothing that the rows decide,
+and is refused as any wire on such a node (below). A device of two fingers has
+its net in two regions and keeps its contacts; two stacks side by side are the
+schematic's to write, a transistor a finger and each stack's node a net of its
+own (the proposal's "Folded devices"). A matched group's members may stand
+without contacts, contacted alike (the user's decision 3), which rule 8 holds,
+as the matching test's same contact positions compares each role's number of
+contacts among the members (matching_measures.rs's `contact_places`,
+`same_contact_positions`). A group that rules 1 to 7 leave alike keeps its
+regions: two stacks matched member by member draw both inner nodes without a
+contact, and so does a matched pair that shares its two drains. Step 2's matched
+series pair, whose node joins one member's drain and the other's source, keeps
+that node's contact. Rule 8 keeps every region that touches an unalike group,
+not the fewest that matching needs, which can keep more contacts than an alike
+layout needs: of two stacks of three matched member by member, whose two drains
+each share a region, a `.` on both drains leaves both sources without a contact,
+alike, where rule 8 alone keeps the sources' contacts too. So a `.` on regions
+that it would take lets a designer choose another alike layout. Rule 8 holds the
+user's decision in the rows, for two reasons: a group drawn unalike would fail
+sign-off by Ledare's own default, not by anything the designer wrote; and the
+rows already shape their geometry by declared matching, the matched enclosure,
+matched heads that don't move and rule 6's mirrored halves. After it, no `.` can
+leave a group unalike either, as the rule runs after the marks.
+
+The rule decides once, in the rows, so that a diagram and a script draw alike
+and a wire added elsewhere moves no gate. It replaced step 2's naming of the
+regions in the declarations, which Ledare's tests alone wrote
+(`Declarations.uncontacted`, now reserved): step 2's fixtures draw without a
+contact by the rule, as nothing but their pairs joins their nodes, and their
+tests draw the same cases contacted with `.` written in a copy of their diagrams
+(fixture_goldens.py's `WithoutContacts.contacted`). No block of this repository
+holds a region that the rule takes; Ledare's fixtures that did, #228's untaken
+pads' (untaken_series.stk, untaken_series_up.stk, untaken_break.stk,
+untaken_butted.stk and procedural/drawing/untaken.stk.star) and the sign-off
+hazards' speed-critical fanout (signoff/testdata/fanout.stk, eleven NMOS in
+series), write `.` there and draw as before, byte for byte in their GDS. That
+census covers the configurations that the `block_layout` targets build, each
+block's and fixture's declared variants on each PDK; parameters outside them can
+change fingers, widths or rows, and with them what the rule takes. Rules 2's
+taps and 8 only keep contacts, so they change none of it. The Python tests'
+modules (rows/testing.py's `module`) state their grounds and the ports that a
+test gives (`ports`), and nothing else. `series_nodes` reads a net there as of
+any module, from the module alone: no port, exactly two terminals, each the
+source or the drain of a different MOSFET of one gate; whether a row draws it
+without a contact is then the placement's, by the rest of the rules (a tap row
+on it, its facing ends, its marks, its width, its dummies, its image, its
+matched groups), which the tap rows' test shows on one pair placed with and
+without a tap on x.
+
+The tests, each of which lists its cases where it begins:
+rows/uncontacted_tests.rs holds the rule case by case on each PDK's descriptor,
+every rule among them, and as a third thing on a net a gate, a bulk, a PDK
+resistor's, capacitor's and diode's ends, an instance's pin and a third source;
+the ideal elements and sources, which `series_nodes` reads as it reads those,
+have no case of their own; rows/uncontacted_test.py places a part of them
+through the request on both PDKs, rules 1 to 8 each by at least one case; and
+stick/cases/uncontacted_check_test\_<pdk> draws the cases of the fixtures, with
+their DRC, LVS and sign-off. *Rejected:* reading the routing, as #228's growth
+does (the rows would be placed twice, and a wire added to probe a node would
+move gates); deciding in a diagram's front end (before the rows plan fingers,
+turnings, images and dummies, and a script would need the rule again); a row
+option, or the regions named by row as step 2's tests did (it states what the
+schematic says, and a default changes layouts that say nothing, which the user
+chose); counting a cut's derived ports (a parent's wire would change a subcell
+that is drawn before its parent, and its refusal says what to write); deciding
+again at sign-off (the source-to-tap check reads the record, so that what it
+checks is what the rows drew); the matching check failing a matched group drawn
+contacted unalike and offering `.` (a plain schematic would draw a layout that
+fails sign-off by Ledare's own choice); failing it with matching's usual words
+(the same, with the remedy unstated).
+
+**A join on the net of a region drawn without a contact is refused where it is
+resolved, naming the region, its two transistors and the two ways out, the join
+dropped or a `.` between the two; and a refusal of two rows' gate straps names
+the regions without a contact in their rows, with the `.` that keeps each.**
+Such a region has no contact, so a join on its net has none to take; the rows
+know which, and say so once, for a diagram and a script alike (proposals/
+uncontacted_stacks.md, "A wire that names the node"). The placed rows carry each
+row's regions without a contact, its net, its two transistors as its string
+names them and a mirrored row's image (placed.proto's `Row.uncontacted`,
+rows/messages.rs's `uncontacted_view`), which the lowering doesn't read: a
+diagram's expansion refuses a contact set of such a net at its place
+(expand.rs's `set_contacts`, `Untaken::Uncontacted`), naming what asks for the
+contact as the expansion knows it, the wire, the strap, the rail, the column or
+the statement that orders against it, "so the strap finds no contact of it: drop
+the strap, or write "." between MNA and MNB in the row's string to keep its
+contact", and a script's `contacts()` at its call, "drop this join, ...", and a
+script's lookup of a pin of the placed rows by its name, `<row>.<net>.sd.<k>`,
+which a terminal's `source` or a support's `pin` names, where the row draws the
+net without a contact and so places no such pin (rows/uncontacted.rs's
+`missed_pin`; procedural/routing.rs's `pin_of`, holds.rs's `support`); a join
+that names the net on another row names the region where it is; a mirrored row's
+region names its image's place too (rows/uncontacted.rs's `refusal`). A parent's
+wire on a subcell's inner node fails one of two ways: where the subcell doesn't
+export the net, the front end refuses it before any row is placed, in today's
+words, a parent's contact set that finds no export or a cut's port that the
+subcell doesn't pin, both true and both earlier than the rows; where the subcell
+exports it and joins it to its contacts, the subcell's own expansion refuses its
+join in the region's words, and says that the net is a port of the subcell as
+metal outside its cut makes it, whose join at the cut finds no contact either.
+Such a port is made by metal outside the cut alone, as a port of the block, a
+device's terminal or an instance's pin outside it would be a third thing on the
+net. It names none of that metal: the part is an input of each of the subcell's
+steps, so a parent's thing named in it would draw the subcell again on a
+parent's edit, and the subcell's chain fails before any step of the parent's
+after its front end, which no step reports, so nothing on the parent's side can
+add it either (routing.md, "A part names nothing of the drawings outside its
+cut, ..."). Metal on such a node that no ask for a contact reaches leaves the
+net in pieces; the earlier checks let one such path through, a subcell's pin of
+the net that stands alone, which the subcell exports as its part's port and its
+parent joins across the cut, as a pin of the block's own needs a port, which the
+rule never takes, and floating metal, or a wire whose piece meets no terminal
+and no export, are refused before. The subcell's `finish` finds the net in
+pieces: its open of the net, matched by the net that connectivity carries with
+it (connectivity.rs's `Problem.net`, never read back out of the words, which a
+net's own name may hold), names the region, its two transistors and its row,
+that no metal of the net can reach the region, as it has no contact, and the two
+ways out: a `.` between the two with the metal joined to the contact that it
+keeps, as a join of `contacts` on the row and the net does, as the `.` alone
+leaves the pin joined to nothing; or the metal removed (finishing_checks.rs's
+`connectivity`, rows/uncontacted.rs's `open`, of the placed rows that the
+drawing holds); every other open keeps its words. The refusals above stay the
+first, at the joins that ask; the open catches what no join asks for, whichever
+way the metal got there. Where such a region stands a row's gates off another
+row's, two straps of one gate that one wire takes may stand too near for a via
+each and not aligned for one, which a reach joins where the reach's rule takes
+them (routing.md, "Two rows' contacts, or two rows' gate straps, ..."); the
+expansion's refusal of a pair that the reach's rule doesn't take, or whose reach
+a symmetry statement undoes, and what a lowering's failure to keep two vias
+apart says of them (facing.rs's `too_near`, `apart`; run.rs), add each region
+without a contact in either strap's row, which stands its gates nearer than its
+contacts would, and the `.` that draws the row with its contacts and its gates
+where they were (rows/uncontacted.rs's `gates_moved`), beside a track for each
+row's gate straps. The tests: stick/cases/uncontacted_refusals_test\_<pdk>
+refuses a wire, a strap and an ordering statement on the series pair's node,
+each by its name, and draws them with `.`, a mirrored row's marks and a `.`
+where a `~` would be refused, a NAND whose moved gates' straps a reach joins on
+gf180mcuD, one via and the other's turn and piece, where step 1 found them
+refused, and a parent's wire across a cut, both ways, and the review's parent of
+a column and the wire that joins the cut, the refusal naming neither; the
+review's subcell whose pin of x stands alone, its open at `finish` naming the
+region, of the node named x, x_b and x.b, the same marked keeping the generic
+words, and its control, the subcell's own wire joining the pin to x's kept
+contact, drawn; finish/connectivity_tests.rs an open of a net named "d is in
+other", whose net is carried whole, and draw/drawers_test.py the review's script
+of rings of that net beside the pair, whose open blames no other net's region,
+on sky130A; stick/expansion/stick_declarations_test.rs a parent's rename and
+added line, which leave every subcell's outputs byte for byte;
+stick/expansion/reach_tests.rs the words of a pair that the reach's rule doesn't
+take, and draw/lowering_cases/reaching_tests.rs those of one whose reach a half
+turn undoes; draw/drawers_test.py a script's `contacts()`, and a terminal's
+`source` and a support's `pin` by a bare region's placed name, each refused and
+drawn with `.`, on both PDKs; rows/uncontacted_tests.rs the words. *Rejected:*
+drawing the contact where a wire names the node (the rows would read the
+routing, "A row draws a shared region without a contact ...", above); refusing
+in a diagram's front end (before the rows decide, and a script would need its
+own); leaving it to `finish` (an open far from the wire, with no word of the
+region or the mark).
 
 ## Tests
 

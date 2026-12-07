@@ -8,7 +8,9 @@ device side by side, alternately source and drain between the gates.
 Neighbouring groups share diffusion where their facing ends are on the same
 net and their fingers are of one width, unless a mark between them says
 otherwise (mos.rs's `shares`): `SHARE` shares it at any widths, the region stepped
-between them where they differ, and `BREAK` never. A row is drawn with its
+between them where they differ, `BREAK` never, and `KEEP` shares it as `SHARE`
+does and keeps the shared region's contact, which the rows' rule would draw
+without one (rows/uncontacted.rs). A row is drawn with its
 sources and drains up and its gates down (the caller turns it over as
 needed):
 
@@ -132,9 +134,11 @@ def _mosfet(
 # `MARKS`): none, which
 # shares their diffusion where their facing ends are on one net and their
 # fingers of one width; SHARE, which shares it at any widths; BREAK, which
-# never does. They are the row strings' glyphs (rows/declarations.py).
+# never does; KEEP, which shares it as SHARE does and keeps the shared
+# region's contact. They are the row strings' glyphs (rows/declarations.py).
 SHARE = "~"
 BREAK = "/"
+KEEP = "."
 
 
 @dataclass(frozen=True)

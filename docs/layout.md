@@ -451,12 +451,56 @@ placed = place_rows([
   fingers, with its contacts, then the narrower width to the narrower gate, at
   least poly's space to diffusion from it, so that each gate keeps the diffusion
   past it that the rules ask (SKY130's poly.7 and poly.4, GF180MCU's DF.6 and
-  PL.5b). `/` never shares it, even at one width: `row("M7 / M5", ...)`. A
-  mirrored row's right half has the same marks at the mirrored places, written
-  out, or the row is refused. `finish` checks the drawn cell against the marks:
-  a step only where a `~` stands, at those distances, shared diffusion where a
-  `~` stands, and none where a `/` does. The matching test reads a step as the
-  wider finger's diffusion end, and the narrower's diffusion as running on.
+  PL.5b). `/` never shares it, even at one width: `row("M7 / M5", ...)`. `.`
+  shares it as `~` does and keeps the shared region's contact, which the rows
+  would otherwise draw without one (below): `row("MNA . MNB", ...)`; it is
+  refused where `~` would be, and accepted on a region that keeps its contact
+  anyway. A mirrored row's right half has the same marks at the mirrored places,
+  written out, or the row is refused. `finish` checks the drawn cell against the
+  marks: a step only where a `~` or a `.` stands, at those distances, shared
+  diffusion where a `~` or a `.` stands, and none where a `/` does. The matching
+  test reads a step as the wider finger's diffusion end, and the narrower's
+  diffusion as running on.
+- A region of diffusion shared between two transistors whose net nothing else
+  joins, a series node such as a NAND's inner node or the node between a current
+  source and its switch, is drawn without a contact, its strap or its pad, as
+  short as the PDK allows gates on one diffusion (260 nm on gf180mcuD, 210 nm on
+  sky130A), or as the gates' heads beside it need, which the rows move off their
+  gates' centres to shorten it. The rows decide, when they place a row, where
+  all of these hold: the net is no port of the block's module; the module has
+  exactly two terminals on it, the source or the drain of a transistor each (a
+  gate, a bulk, a passive's end, a diode or a block's pin on it is a third thing
+  to join, and so is a tap row of the net anywhere among the rows placed, in any
+  frame of frames side by side, a ring's among them); each of the two is of one
+  gate in the whole layout, its fingers times its multiplier 1; the two share
+  the region at one width, with no mark or `~`; no dummy shares it and it
+  doesn't stand at a mirrored row's axis; in a mirrored row, its image qualifies
+  too; and it is no wider than the PDK's widest source or drain without a
+  contact, where the PDK publishes one (sky130A's licon.12, 5.7 um). A chain of
+  three is judged region by region. A subcell's rows read the block's module, so
+  a net that crosses the subcell's cut because a parent's wire reaches it is
+  still drawn without a contact. The decision reads no routing: write `.`
+  between the two to keep the contact, to route the node or to keep a layout as
+  it was. A device of two fingers keeps its contacts; two stacks side by side,
+  `vss A x B y B x A vss`, are the schematic's to state, a transistor a finger
+  and each stack's node a net of its own, `xa` and `xb`. A matched group's
+  members are compared by where their contacts stand, each member's source, and
+  each member's drain, all with a contact or all without, so the rows keep a
+  matched group contacted alike: where the regions that they would draw without
+  a contact leave some members' sources, or drains, with a contact and others'
+  without, every such region that touches a member keeps its contact, until no
+  group is unalike. A group that they would draw alike keeps its regions without
+  a contact: two stacks matched member by member draw both nodes without one,
+  and so does a matched pair that shares its two drains. A matched pair in
+  series through its node, one member's drain and the other's source on it,
+  keeps that node's contact. The rule keeps every region that touches an unalike
+  group, which can keep more contacts than matching needs; a `.` on some of the
+  regions that it would take lets a designer choose another layout that is
+  alike. A `.` on one member's region keeps its partners' too. The rows judge
+  the rows of one placement together, a frame's of a layout of frames side by
+  side, so a group whose members stand in two frames, or in a subcell and its
+  parent, keeps the contacts that touch its members wherever one is drawn
+  without one.
 - Where a matched group asks for the same current direction (from
   `moderate_match` up, or `CurrentDirection()`), and its members' fractions of
   fingers with their source on the left differ as the rows share diffusion, the
@@ -2854,6 +2898,38 @@ a `LayoutError` with its traceback.
   `` <file>:<line>: row("MN", sd="down", name="nmos"): no `tap("vss")` row reaches these NMOS transistors' bulk without crossing a well; ... ``,
   for rows whose only `tap("vss")` is left out, then the rows as `place_rows`
   took them. A string that isn't a row fails at once, after its line.
+- Raised by a diagram's expansion or a script's `contacts`, where a join, or a
+  statement that orders against contacts, names the net of a region that the
+  rows draw without a contact (see [Rows](#rows)), which has no contact:
+  `` `nmos`'s contacts of "x" are none: x is drawn without a contact, between MNA and MNB in the row `nmos`, as nothing but those two transistors joins it, so the wire finds no contact of it: drop the wire, or write "." between MNA and MNB in the row's string to keep its contact ``,
+  naming what asks for the contact, the wire, the strap, the rail, the column or
+  the statement, and of a mirrored row's region naming its image too. A script's
+  terminal or support that names the region's contact by its placed name,
+  `<row>.<net>.sd.<k>`, which the rows place no pin of, is refused so too
+  (`` `source` is "m1.d.sd.2", which is no pin of the placed rows: d is drawn without a contact, ... ``).
+  A subcell's own wire on such a node, which metal outside the subcell's cut
+  reaching it makes the subcell export, is refused so in the subcell's steps,
+  which say that the join of that metal at the cut finds no contact either
+  (`` ...; and x is a port of the subcell `stack`, as metal of it outside the subcell's cut makes it, ... ``),
+  without naming that metal, so that an edit of the parent's that leaves which
+  nets cross the cut as they were, a rename or a line moved, leaves the
+  subcell's drawing as it was; metal of the parent's on another net that reaches
+  the cut changes the subcell's ports, which every step of the subcell's reads.
+  A subcell's pin of such a node that stands alone, which the subcell exports
+  and its parent joins across the cut, and which nothing in the subcell joins to
+  a contact, is an open at the subcell's `finish`, which names the region, its
+  two transistors and its row:
+  `` x is in 2 unconnected pieces, e.g. at ...: x is drawn without a contact, between MNA and MNB in the row `nmos`, as nothing but those two transistors joins it, so no metal of x can reach it: write "." between MNA and MNB in the row's string to keep its contact, and join the metal of x to that contact, as a join of `contacts` on the row and x does; or remove the metal of x ``.
+  Where the subcell doesn't export the net, the parent's join is refused as any
+  join on a net that a subcell doesn't pin. Where such a region stands a row's
+  gates off another row's, two straps of a gate on one wire, too near for a via
+  each and not aligned for one, share one via that the other reaches where the
+  reach's rule takes them (see
+  [stick_format.md](stick_format.md#wires-and-joins)); the expansion's refusal
+  of a pair that the reach doesn't join also names each region without a contact
+  in their rows, which stands the gates nearer, and offers `.` there, which
+  draws the row with its contacts and its gates where they were, beside a track
+  for each row's gate straps.
 - Raised by the rows, where a net none of whose source and drain contacts in the
   row any routing takes has a contact's pad under its layer's least area that no
   rectangle grows to it within the drawn space of the row's other metal, after
@@ -2861,7 +2937,7 @@ a `LayoutError` with its traceback.
   diffusion that holds the pad's middle: at a `~` step, the side that the pad
   stands on, not the step's whole region, so a row may be refused that a pad
   across the step would have fitted:
-  `<file>:<line>: row("MNA MNB", sd="down", name="nmos"): its contact on x, which no wire, rail or strap takes, has m1 of 0.0884 um^2 over it, under m1's least area, ..., and its region of diffusion holds none that keeps its space from the row's other m1: give it room, with wider fingers, or take it by a wire of its own, ...`;
+  `<file>:<line>: row("MNA . MNB", sd="down", name="nmos"): its contact on x, which no wire, rail or strap takes, has m1 of 0.0884 um^2 over it, under m1's least area, ..., and its region of diffusion holds none that keeps its space from the row's other m1: give it room, with wider fingers, or take it by a wire of its own, ...`;
   or where the pad stands nearer another net's metal of the row, across a
   mirrored row's axis among it, than the space at which the rows draw their
   metal, or nearer its own net's than the layer's space
@@ -2908,7 +2984,7 @@ a `LayoutError` with its traceback.
   area, which DRC finds (gf180mcuD's M1.3, sky130A's met1.6 and their like):
   where it is a row's source or drain contact that no wire, rail or strap takes,
   after the row's line,
-  `<file>:<line>: row("MNA MNB", sd="down", name="nmos"): its contact nmos.x.sd.3 on x is m1 at (...)-(...) um of 0.0936 um^2, under m1's least area, 0.1444 um^2, ...`,
+  `<file>:<line>: row("MNA . MNB", sd="down", name="nmos"): its contact nmos.x.sd.3 on x is m1 at (...)-(...) um of 0.0936 um^2, under m1's least area, 0.1444 um^2, ...`,
   which says how to take it, by a diagram's wire or a script's routing; two
   nets' metal that meets at a corner alone, which connectivity doesn't join but
   the decks merge into one piece, a short there
