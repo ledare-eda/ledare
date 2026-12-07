@@ -1207,7 +1207,9 @@ mod reading {
             ]
         );
         assert!(
-            of(1).error.starts_with("its result doesn't decode: "),
+            of(1).error.starts_with(
+                "gain (probe): its result doesn't decode as a ledare.bench_view_test.ProbeResult: "
+            ),
             "{}",
             of(1).error
         );
@@ -1215,7 +1217,7 @@ mod reading {
         assert_eq!(of(2).error, "ValueError: no gain");
         assert_eq!(
             of(3).error,
-            "no type's descriptors hold ledare.nothing.Unknown"
+            "gain (probe): extracted a ledare.nothing.Unknown, not its declared result ledare.bench_view_test.ProbeResult"
         );
         // The nominal test's call, which the pool didn't extract.
         let nominal = returned
@@ -1671,7 +1673,7 @@ mod reading {
         use spec_fixtures::protocol;
         use spec_report_rust_proto::ledare::{ExpectationSummary, SpecReport, TestError};
         use spec_runner::evaluation::Evaluation;
-        use spec_runner::figures::Extracted;
+        use spec_runner::figures::{ExpectedResults, Extracted};
 
         let descriptors = crate::testing::descriptors();
         let pool = std::sync::Arc::new(
@@ -1729,7 +1731,9 @@ mod reading {
         let responses: protocol::Responses = DecodeOptions::new()
             .decode_from_slice(&extracted_bytes)
             .expect("responses");
-        let extracted_map = Extracted::new(loaded.pool.clone(), &responses).expect("extracted");
+        let expected = ExpectedResults::from_loaded(&loaded);
+        let extracted_map =
+            Extracted::new(loaded.pool.clone(), &expected, &responses).expect("extracted");
         let eval = Evaluation {
             spec_file: &loaded.spec_file,
             formulas: &loaded.spec_formulas,
@@ -2226,10 +2230,12 @@ mod reading {
     }
 
     #[test]
-    fn mixed_db_and_linear_samples_use_normative_unit_in_either_order() {
-        // Samples `[-20 dB, 0.2 V/V, 0.3 V/V]` and `[0.2 V/V, -20 dB, 0.3 V/V]`
-        // both establish normative unit `V/V` (`-20 dB == 0.1 V/V`), giving
-        // linear mean 0.2 V/V and sigma 0.1 V/V regardless of order.
+    fn sample_returning_level_in_linear_field_is_refused_in_runner_and_view() {
+        // A measurement type must return each quantity in its field's stated
+        // unit (`V/V` for `gain`), never a level (`dB`): both the runner and
+        // the spec view refuse a sample that bypasses `_checked` with `dB`,
+        // surfacing the refusal cleanly without panicking, while valid `V/V`
+        // samples evaluate as expected.
         let gain_with_unit = |val: f64, unit: &str| {
             let pool = std::sync::Arc::new(
                 buffa_descriptor::DescriptorPool::new(crate::testing::descriptors()).expect("pool"),
@@ -2256,75 +2262,79 @@ mod reading {
                 )
                 .into_boxed_str(),
         );
-        for (order_name, samples_spec, want_values) in [
-            (
-                "dB first",
-                [(-20.0, "dB"), (0.2, "V/V"), (0.3, "V/V")],
-                [0.1, 0.2, 0.3],
-            ),
-            (
-                "V/V first",
-                [(0.2, "V/V"), (-20.0, "dB"), (0.3, "V/V")],
-                [0.2, 0.1, 0.3],
-            ),
-        ] {
-            let entries: Vec<(String, Outcome)> = samples_spec
+        // Valid samples in the field's stated unit (`V/V`) succeed.
+        let valid_entries: Vec<(String, Outcome)> = [0.1, 0.2, 0.3]
+            .iter()
+            .enumerate()
+            .map(|(s, &v)| (format!("db_first/0/m/{s}"), gain_with_unit(v, "V/V")))
+            .collect();
+        let valid_bytes = extracted(
+            valid_entries
                 .iter()
-                .enumerate()
-                .map(|(s, &(v, u))| (format!("db_first/0/m/{s}"), gain_with_unit(v, u)))
-                .collect();
-            let extracted_bytes = extracted(
-                entries
-                    .iter()
-                    .map(|(id, o)| (id.as_str(), o.clone()))
-                    .collect(),
-            );
-            let found = evaluated_check(spec, "db_first", extracted_bytes);
-            let view = crate::testing::made_of(spec, Some(found), None).expect("a view");
-            let read = results(&view, false);
-            for (label, want_axis) in [("mean_gain", "mean"), ("sigma_gain", "spread")] {
-                let smp = read
-                    .samples
-                    .iter()
-                    .find(|s| s.test == "db_first" && s.label == label)
-                    .unwrap_or_else(|| panic!("{order_name}: no samples of {label}"));
-                assert_eq!(smp.error, "", "{order_name}/{label}");
-                assert_eq!(smp.note, "", "{order_name}/{label}");
-                assert_eq!(smp.unit, "V/V", "{order_name}/{label}");
-                assert_eq!(smp.axis, want_axis, "{order_name}/{label}");
-                for (got, want) in smp.values.iter().zip(want_values) {
-                    assert!(
-                        (got - want).abs() < 1e-12,
-                        "{order_name}/{label}: got {got}, want {want}"
-                    );
-                }
+                .map(|(id, o)| (id.as_str(), o.clone()))
+                .collect(),
+        );
+        let found = evaluated_check(spec, "db_first", valid_bytes);
+        let view = crate::testing::made_of(spec, Some(found), None).expect("a view");
+        let read = results(&view, false);
+        for (label, want_axis) in [("mean_gain", "mean"), ("sigma_gain", "spread")] {
+            let smp = read
+                .samples
+                .iter()
+                .find(|s| s.test == "db_first" && s.label == label)
+                .unwrap_or_else(|| panic!("no samples of {label}"));
+            assert_eq!(smp.error, "", "{label}");
+            assert_eq!(smp.note, "", "{label}");
+            assert_eq!(smp.unit, "V/V", "{label}");
+            assert_eq!(smp.axis, want_axis, "{label}");
+            for (got, want) in smp.values.iter().zip([0.1, 0.2, 0.3]) {
                 assert!(
-                    (smp.mean - 0.2).abs() < 1e-12,
-                    "{order_name}/{label}: mean {}",
-                    smp.mean
-                );
-                assert!(
-                    (smp.sigma - 0.1).abs() < 1e-12,
-                    "{order_name}/{label}: sigma {}",
-                    smp.sigma
+                    (got - want).abs() < 1e-12,
+                    "{label}: got {got}, want {want}"
                 );
             }
-            // Encoded JSON must never write dB mean/sigma or bogus mk conversion.
-            let mut json = String::new();
-            crate::results_html::json(&view, &mut json, false);
-            // Of the test's own lines: another test's, which the check holds
-            // nothing of, is written in its spec's limit's unit, dB of
-            // `response/gain`.
-            for label in ["mean_gain", "sigma_gain"] {
-                let line = format!("{{\"t\":\"db_first\",\"l\":\"{label}\",\"e\":\"{label}\",");
-                assert!(
-                    json.contains(&format!("{line}\"u\":\"V/V\"")),
-                    "{order_name}: {json}"
-                );
-            }
+            assert!((smp.mean - 0.2).abs() < 1e-12, "{label}: mean {}", smp.mean);
             assert!(
-                !json.contains("\"mk\":"),
-                "{order_name}: same V/V unit needs no mk"
+                (smp.sigma - 0.1).abs() < 1e-12,
+                "{label}: sigma {}",
+                smp.sigma
+            );
+        }
+        let mut json = String::new();
+        crate::results_html::json(&view, &mut json, false);
+        for label in ["mean_gain", "sigma_gain"] {
+            let line = format!("{{\"t\":\"db_first\",\"l\":\"{label}\",\"e\":\"{label}\",");
+            assert!(json.contains(&format!("{line}\"u\":\"V/V\"")), "{json}");
+        }
+        assert!(!json.contains("\"mk\":"), "same V/V unit needs no mk");
+
+        // A sample returning `dB` in `gain` (`V/V`) is refused by both the
+        // runner and the view.
+        let bad_entries: Vec<(String, Outcome)> = [(-20.0, "dB"), (0.2, "V/V"), (0.3, "V/V")]
+            .iter()
+            .enumerate()
+            .map(|(s, &(v, u))| (format!("db_first/0/m/{s}"), gain_with_unit(v, u)))
+            .collect();
+        let bad_bytes = extracted(
+            bad_entries
+                .iter()
+                .map(|(id, o)| (id.as_str(), o.clone()))
+                .collect(),
+        );
+        let bad_check = evaluated_check_allowing_errors(spec, "db_first", bad_bytes, None);
+        let bad_view = crate::testing::made_of(spec, Some(bad_check), None).expect("a view");
+        let bad_read = results(&bad_view, false);
+        for label in ["mean_gain", "sigma_gain"] {
+            let smp = bad_read
+                .samples
+                .iter()
+                .find(|s| s.test == "db_first" && s.label == label)
+                .unwrap_or_else(|| panic!("no samples of {label}"));
+            assert!(
+                smp.error
+                    .contains("gain is in \"dB\", a level, where its field states \"V/V\""),
+                "{label}: {}",
+                smp.error
             );
         }
     }
@@ -3250,12 +3260,14 @@ spec(
     fn every_member_samples_share_normative_unit_across_members_and_fresh_formula_cache_per_condition()
      {
         // Condition-dependent formula `shift = condition().vdd` and mixed units
-        // across members (`mV` on judged member "b", `V`/`mV` on member "a";
-        // `dBV`/`V`/`mV` across members on `mixed_log`) must not leak cached
-        // formula values across conditions and must pick one normative unit (`V`)
-        // across all members of a condition.
+        // across members via a keyed formula (`mV` on judged member "b", `V` on
+        // member "a", while the measurement returns every `low` field in its
+        // stated unit `V`) must not leak cached formula values across
+        // conditions and must pick one normative unit (`V`) across all members
+        // of a condition.
         let spec = r#"
 shift = condition().vdd
+zeros = {"a": q("0 V"), "b": q("0 mV")}
 
 spec(
     dc_states = {
@@ -3268,8 +3280,7 @@ spec(
             conditions = corners("tt") * supplies(0.8, 1.2),
             measures = [m := monte_carlo(bench().gain, samples = 3)],
             expect = [
-                at_most(every(mean(m.outputs.low + shift)), q("5 V"), label = "shifted"),
-                at_most(every(mean(m.alt_outputs.low)), q("15 V"), label = "mixed_log"),
+                at_most(every(mean(zeros + m.outputs.low + shift)), q("5 V"), label = "shifted"),
             ],
         ),
     },
@@ -3302,7 +3313,7 @@ spec(
             }
             Field::Map(map)
         };
-        let mk_outcome = |out: &[(&str, f64, &str)], alt: &[(&str, f64, &str)]| {
+        let mk_outcome = |out: &[(&str, f64, &str)]| {
             let payload = crate::testing::message(
                 &pool,
                 "ledare.bench_view_test.ProbeResult",
@@ -3310,7 +3321,6 @@ spec(
                     ("gain", crate::testing::quantity(&pool, 2.0, "V/V")),
                     ("high", crate::testing::quantity(&pool, 1.0, "V")),
                     ("outputs", mk_map(out)),
-                    ("alt_outputs", mk_map(alt)),
                 ],
             );
             Outcome::Result(Box::new(spec_fixtures::protocol::Packed {
@@ -3320,57 +3330,35 @@ spec(
             }))
         };
         // Condition 0: vdd = 1.44 V; condition 1: vdd = 2.16 V.
-        // For `shifted`: judged member "b" is pure mV while non-judged "a"
-        // mixes V and mV -> condition's shared normative unit is V (never
-        // picked from the judged member alone), and condition 1 adds 2.16 V
-        // (fresh formula cache per condition) for both members.
-        // For `mixed_log`: condition 0 has member "a" pure dBV (`[0, 20, 20] dBV`)
-        // and judged member "b" mixing dBV and V (`[20 dBV, 10 V, 10 V]`);
-        // condition 1 has judged member "b" pure dBV (`[20, 20, 20] dBV`) and
-        // member "a" mixing mV and dBV (`[1000 mV, 20 dBV, 20 dBV]`): both
-        // resolve to normative unit V across every member.
+        // For `shifted`: judged member "b" evaluates in `mV` (via `zeros["b"]`)
+        // while non-judged "a" evaluates in `V` -> condition's shared normative
+        // unit is `V` (never picked from the judged member alone), and
+        // condition 1 adds 2.16 V (fresh formula cache per condition) for both
+        // members.
         let extracted_bytes = extracted(vec![
             (
                 "conds/0/m/0",
-                mk_outcome(
-                    &[("a", 0.10, "V"), ("b", 400.0, "mV")],
-                    &[("a", 0.0, "dBV"), ("b", 20.0, "dBV")],
-                ),
+                mk_outcome(&[("a", 0.10, "V"), ("b", 0.40, "V")]),
             ),
             (
                 "conds/0/m/1",
-                mk_outcome(
-                    &[("a", 200.0, "mV"), ("b", 500.0, "mV")],
-                    &[("a", 20.0, "dBV"), ("b", 10.0, "V")],
-                ),
+                mk_outcome(&[("a", 0.20, "V"), ("b", 0.50, "V")]),
             ),
             (
                 "conds/0/m/2",
-                mk_outcome(
-                    &[("a", 300.0, "mV"), ("b", 600.0, "mV")],
-                    &[("a", 20.0, "dBV"), ("b", 10.0, "V")],
-                ),
+                mk_outcome(&[("a", 0.30, "V"), ("b", 0.60, "V")]),
             ),
             (
                 "conds/1/m/0",
-                mk_outcome(
-                    &[("a", 0.10, "V"), ("b", 400.0, "mV")],
-                    &[("a", 1000.0, "mV"), ("b", 20.0, "dBV")],
-                ),
+                mk_outcome(&[("a", 0.10, "V"), ("b", 0.40, "V")]),
             ),
             (
                 "conds/1/m/1",
-                mk_outcome(
-                    &[("a", 200.0, "mV"), ("b", 500.0, "mV")],
-                    &[("a", 20.0, "dBV"), ("b", 20.0, "dBV")],
-                ),
+                mk_outcome(&[("a", 0.20, "V"), ("b", 0.50, "V")]),
             ),
             (
                 "conds/1/m/2",
-                mk_outcome(
-                    &[("a", 300.0, "mV"), ("b", 600.0, "mV")],
-                    &[("a", 20.0, "dBV"), ("b", 20.0, "dBV")],
-                ),
+                mk_outcome(&[("a", 0.30, "V"), ("b", 0.60, "V")]),
             ),
         ]);
         let check = evaluated_check(spec, "conds", extracted_bytes);
@@ -3396,22 +3384,6 @@ spec(
         assert!((s1.members[0].values[1] - 2.36).abs() < 1e-9);
         assert!((s1.members[0].values[2] - 2.46).abs() < 1e-9);
         assert!((s1.members[1].values[0] - 2.56).abs() < 1e-9);
-
-        // Mixed dBV, V and mV across samples and members resolve to V.
-        for cond_idx in [0u32, 1u32] {
-            let r = res
-                .samples
-                .iter()
-                .find(|s| s.label == "mixed_log" && s.condition == cond_idx)
-                .unwrap();
-            assert_eq!(r.unit, "V");
-            assert!((r.members[0].values[0] - 1.0).abs() < 1e-9);
-            assert!((r.members[0].values[1] - 10.0).abs() < 1e-9);
-            assert!((r.members[0].values[2] - 10.0).abs() < 1e-9);
-            assert!((r.members[1].values[0] - 10.0).abs() < 1e-9);
-            assert!((r.members[1].values[1] - 10.0).abs() < 1e-9);
-            assert!((r.members[1].values[2] - 10.0).abs() < 1e-9);
-        }
     }
 
     #[test]

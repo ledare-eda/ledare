@@ -2,22 +2,515 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Each call's extraction, as the pool keeps it by its id
-//! (`extracted.binpb`, rounds.rs's `collected`): a message of its type's
-//! result type, decoded by the types' descriptors, or why the call has none,
-//! a type's error or the runner's refusal; and the figures that a spec's
-//! expressions read of it, as a Python spec's test read its measurement's
-//! result (`scope::read`).
+//! (`extracted.binpb`, rounds.rs's `collected`): a message of the result type
+//! that its call's measurement type declares (`Description.result`), decoded
+//! by the types' descriptors and validated so every `ledare.Quantity` it holds
+//! has both `value` and `unit` and is in the exact unit string stated by its
+//! field's `(ledare.dimension)` (unless `"any"`), or why the call has none — a
+//! type's error, the runner's refusal, a result of another message type, or a
+//! quantity missing its value/unit or in another unit than its field states;
+//! and the figures that a spec's expressions read of it, as a Python spec's
+//! test read its measurement's result (`scope::read`).
 
-use std::collections::BTreeMap;
+use std::cmp::Ordering;
+use std::collections::{BTreeMap, HashMap};
+use std::fmt::Write;
 use std::sync::Arc;
 
-use buffa_descriptor::DescriptorPool;
-use buffa_descriptor::reflect::DynamicMessage;
+use buffa::ExtensionSet;
+use buffa_descriptor::reflect::{DynamicMessage, MapKey, ReflectMessage, Value as Field};
+use buffa_descriptor::{
+    DescriptorPool, FieldDescriptor, FieldKind, MessageDescriptor, SingularKind,
+};
 use quantity::evaluator::Value;
+use quantity_rust_proto::ledare::DIMENSION;
+use spec_format::MeasurementType;
+use spec_format::model::{Bench, Spec};
 
+use crate::load::Loaded;
 use crate::protocol;
 use crate::protocol::response::Outcome;
 use crate::scope::{Crossing, condition, crossing, read};
+
+const QUANTITY: &str = "ledare.Quantity";
+
+/// The measurement type and declared result message (`Description.result`)
+/// that a measure of a spec's test is declared to return.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeclaredResult {
+    pub type_name: String,
+    pub result: String,
+}
+
+/// The result message that each call's measure is declared to return, keyed by
+/// `(test_name, measure_name)` — the first and third `/`-separated parts of a
+/// call id `<test>/<index>/<measure>/<sample>`.
+#[derive(Clone, Debug, Default)]
+pub struct ExpectedResults {
+    by_test: BTreeMap<String, BTreeMap<String, DeclaredResult>>,
+}
+
+impl ExpectedResults {
+    /// Expected results for every test and measure of `loaded`.
+    pub fn from_loaded(loaded: &Loaded) -> ExpectedResults {
+        ExpectedResults::new(&loaded.spec, &loaded.bench, &loaded.types)
+    }
+
+    /// Expected results for every test and measure of `spec`, resolved through
+    /// `bench`'s measurement instances and `types`' descriptions.
+    pub fn new(spec: &Spec, bench: &Bench, types: &[MeasurementType]) -> ExpectedResults {
+        let types_by_name: HashMap<&str, &MeasurementType> =
+            types.iter().map(|t| (t.name.as_str(), t)).collect();
+        let instances_by_name: HashMap<&str, &str> = bench
+            .measurements
+            .iter()
+            .map(|i| (i.name.as_str(), i.r#type.name.as_str()))
+            .collect();
+        let mut expected = ExpectedResults::default();
+        for test in &spec.tests {
+            for measure in &test.measures {
+                let Some(type_name) = instances_by_name.get(measure.instance.name.as_str()) else {
+                    continue;
+                };
+                let Some(measurement) = types_by_name.get(type_name) else {
+                    continue;
+                };
+                expected.insert(
+                    test.name.clone(),
+                    measure.name.clone(),
+                    DeclaredResult {
+                        type_name: measurement.name.clone(),
+                        result: measurement.result.clone(),
+                    },
+                );
+            }
+        }
+        expected
+    }
+
+    /// Records the declared result for `test`'s measure `measure`.
+    pub fn insert(
+        &mut self,
+        test: impl Into<String>,
+        measure: impl Into<String>,
+        declared: DeclaredResult,
+    ) {
+        self.by_test
+            .entry(test.into())
+            .or_default()
+            .insert(measure.into(), declared);
+    }
+
+    /// The declared result of `test`'s measure `measure`, if any.
+    pub fn get(&self, test: &str, measure: &str) -> Option<&DeclaredResult> {
+        self.by_test.get(test)?.get(measure)
+    }
+
+    /// The measure name and declared result for a call id
+    /// `<test>/<index>/<measure>/<sample>`, if declared.
+    pub fn for_call<'a>(&self, id: &'a str) -> Option<(&'a str, &DeclaredResult)> {
+        let mut parts = id.split('/');
+        let (Some(test), Some(_index), Some(measure), Some(_sample), None) = (
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+        ) else {
+            return None;
+        };
+        self.get(test, measure).map(|declared| (measure, declared))
+    }
+}
+
+/// Caches each `ledare.Quantity` field's validated `(ledare.dimension)` option
+/// (keyed by `(message_full_name, field_number)`), so validating a population
+/// of many samples parses each field's dimension once.
+#[derive(Default)]
+struct DimensionCache<'p> {
+    fields: HashMap<(&'p str, u32), Result<String, String>>,
+}
+
+impl<'p> DimensionCache<'p> {
+    fn dimension(
+        &mut self,
+        owner: &'p MessageDescriptor,
+        field: &FieldDescriptor,
+    ) -> Result<&str, &str> {
+        let key = (owner.full_name(), field.number());
+        let entry = self.fields.entry(key).or_insert_with(|| {
+            let full_name = format!("{}.{}", owner.full_name(), field.name());
+            let Some(dimension) = field
+                .options()
+                .and_then(|options| options.extension(&DIMENSION))
+            else {
+                return Err(format!(
+                    "{full_name}: a Quantity field states its dimension, [(ledare.dimension) = \"V/V\"], or \"any\""
+                ));
+            };
+            if let Err(error) = quantity::check_dimension(&dimension) {
+                return Err(format!("{full_name}: {error}"));
+            }
+            Ok(dimension)
+        });
+        entry.as_deref().map_err(String::as_str)
+    }
+}
+
+/// Stack-allocated path segments built lazily into a field path only on error,
+/// keeping the valid fast path allocation-free.
+enum PathNode<'a> {
+    Root,
+    Field {
+        parent: &'a PathNode<'a>,
+        name: &'a str,
+    },
+    Index {
+        parent: &'a PathNode<'a>,
+        index: usize,
+    },
+    Key {
+        parent: &'a PathNode<'a>,
+        key: &'a MapKey,
+    },
+}
+
+impl PathNode<'_> {
+    fn format(&self) -> String {
+        let mut chain = Vec::new();
+        let mut current = self;
+        while !matches!(current, PathNode::Root) {
+            chain.push(current);
+            current = match current {
+                PathNode::Root => unreachable!(),
+                PathNode::Field { parent, .. }
+                | PathNode::Index { parent, .. }
+                | PathNode::Key { parent, .. } => parent,
+            };
+        }
+        let mut out = String::new();
+        for node in chain.into_iter().rev() {
+            match node {
+                PathNode::Root => {}
+                PathNode::Field { name, .. } => {
+                    if !out.is_empty() {
+                        out.push('.');
+                    }
+                    out.push_str(name);
+                }
+                PathNode::Index { index, .. } => {
+                    let _ = write!(out, "[{index}]");
+                }
+                PathNode::Key { key, .. } => match key {
+                    MapKey::String(s) => {
+                        let _ = write!(out, "[{}]", spec_format::quote(s));
+                    }
+                    MapKey::Bool(b) => {
+                        let _ = write!(out, "[{b}]");
+                    }
+                    MapKey::I32(n) => {
+                        let _ = write!(out, "[{n}]");
+                    }
+                    MapKey::I64(n) => {
+                        let _ = write!(out, "[{n}]");
+                    }
+                    MapKey::U32(n) => {
+                        let _ = write!(out, "[{n}]");
+                    }
+                    MapKey::U64(n) => {
+                        let _ = write!(out, "[{n}]");
+                    }
+                },
+            }
+        }
+        out
+    }
+}
+
+fn cmp_map_key(a: &MapKey, b: &MapKey) -> Ordering {
+    match (a, b) {
+        (MapKey::String(x), MapKey::String(y)) => x.cmp(y),
+        (MapKey::Bool(x), MapKey::Bool(y)) => x.cmp(y),
+        (MapKey::I32(x), MapKey::I32(y)) => x.cmp(y),
+        (MapKey::I64(x), MapKey::I64(y)) => x.cmp(y),
+        (MapKey::U32(x), MapKey::U32(y)) => x.cmp(y),
+        (MapKey::U64(x), MapKey::U64(y)) => x.cmp(y),
+        _ => Ordering::Equal,
+    }
+}
+
+fn check_quantity(
+    found: &DynamicMessage,
+    dimension: &str,
+    path: &PathNode<'_>,
+    problems: &mut Vec<String>,
+) {
+    let field = |name: &str| {
+        found
+            .message_descriptor()
+            .field_by_name(name)
+            .and_then(|field| found.field_by_number(field.number()))
+    };
+    let has_value = matches!(field("value"), Some(Field::F64(_)));
+    let unit = match field("unit") {
+        Some(Field::String(unit)) => Some(unit.as_str()),
+        _ => None,
+    };
+    let Some(unit) = (match (has_value, unit) {
+        (true, Some(unit)) => Some(unit),
+        (false, None) => {
+            problems.push(format!(
+                "{} is a quantity without its value and its unit",
+                path.format()
+            ));
+            None
+        }
+        (false, Some(_)) => {
+            problems.push(format!("{} is a quantity without its value", path.format()));
+            None
+        }
+        (true, None) => {
+            problems.push(format!("{} is a quantity without its unit", path.format()));
+            None
+        }
+    }) else {
+        return;
+    };
+    if dimension == quantity::ANY {
+        if let Err(error) = quantity::check_unit(unit) {
+            problems.push(format!("{}: {error}", path.format()));
+        }
+        return;
+    }
+    // `dimension` has already passed `quantity::check_dimension`, so plain
+    // string equality guarantees the unit is valid and of that dimension.
+    if unit == dimension {
+        return;
+    }
+    let where_path = path.format();
+    if let Err(error) = quantity::of_dimension(unit, dimension) {
+        problems.push(format!("{where_path}: {error}"));
+        return;
+    }
+    if matches!(quantity::kind(unit), Ok("level")) {
+        problems.push(format!(
+            "{where_path} is in \"{unit}\", a level, where its field states \"{dimension}\": \
+             return it in \"{dimension}\", and let the spec state its limit in \"{unit}\""
+        ));
+    } else {
+        problems.push(format!(
+            "{where_path} is in \"{unit}\", where its field states \"{dimension}\": \
+             return it in \"{dimension}\", or state [(ledare.dimension) = \"{unit}\"] on the field"
+        ));
+    }
+}
+
+fn check_message<'p>(
+    pool: &'p DescriptorPool,
+    descriptor: &'p MessageDescriptor,
+    message: &DynamicMessage,
+    path: &PathNode<'_>,
+    cache: &mut DimensionCache<'p>,
+    problems: &mut Vec<String>,
+) {
+    for field in descriptor.fields() {
+        let Some(set) = message.field_by_number(field.number()) else {
+            continue;
+        };
+        match (field.kind(), set) {
+            (FieldKind::Singular(SingularKind::Message(index)), Field::Message(inner)) => {
+                let child = pool.message(index);
+                let at = PathNode::Field {
+                    parent: path,
+                    name: field.name(),
+                };
+                if child.full_name() == QUANTITY {
+                    match cache.dimension(descriptor, field) {
+                        Ok(dimension) => check_quantity(inner, dimension, &at, problems),
+                        Err(error) => problems.push(error.to_string()),
+                    }
+                } else {
+                    check_message(pool, child, inner, &at, cache, problems);
+                }
+            }
+            (FieldKind::List(SingularKind::Message(index)), Field::List(elements)) => {
+                if elements.is_empty() {
+                    continue;
+                }
+                let child = pool.message(index);
+                let field_path = PathNode::Field {
+                    parent: path,
+                    name: field.name(),
+                };
+                if child.full_name() == QUANTITY {
+                    let dimension = match cache.dimension(descriptor, field) {
+                        Ok(dimension) => dimension,
+                        Err(error) => {
+                            problems.push(error.to_string());
+                            continue;
+                        }
+                    };
+                    for (i, element) in elements.iter().enumerate() {
+                        if let Field::Message(inner) = element {
+                            let at = PathNode::Index {
+                                parent: &field_path,
+                                index: i,
+                            };
+                            check_quantity(inner, dimension, &at, problems);
+                        }
+                    }
+                } else {
+                    for (i, element) in elements.iter().enumerate() {
+                        if let Field::Message(inner) = element {
+                            let at = PathNode::Index {
+                                parent: &field_path,
+                                index: i,
+                            };
+                            check_message(pool, child, inner, &at, cache, problems);
+                        }
+                    }
+                }
+            }
+            (
+                FieldKind::Map {
+                    value: SingularKind::Message(index),
+                    ..
+                },
+                Field::Map(map),
+            ) => {
+                if map.is_empty() {
+                    continue;
+                }
+                let child = pool.message(index);
+                let field_path = PathNode::Field {
+                    parent: path,
+                    name: field.name(),
+                };
+                let mut keyed_problems: Vec<(&MapKey, Vec<String>)> = Vec::new();
+                if child.full_name() == QUANTITY {
+                    let dimension = match cache.dimension(descriptor, field) {
+                        Ok(dimension) => dimension,
+                        Err(error) => {
+                            problems.push(error.to_string());
+                            continue;
+                        }
+                    };
+                    for (key, value) in map.iter() {
+                        if let Field::Message(inner) = value {
+                            let at = PathNode::Key {
+                                parent: &field_path,
+                                key,
+                            };
+                            let mut entry_problems = Vec::new();
+                            check_quantity(inner, dimension, &at, &mut entry_problems);
+                            if !entry_problems.is_empty() {
+                                keyed_problems.push((key, entry_problems));
+                            }
+                        }
+                    }
+                } else {
+                    for (key, value) in map.iter() {
+                        if let Field::Message(inner) = value {
+                            let at = PathNode::Key {
+                                parent: &field_path,
+                                key,
+                            };
+                            let mut entry_problems = Vec::new();
+                            check_message(pool, child, inner, &at, cache, &mut entry_problems);
+                            if !entry_problems.is_empty() {
+                                keyed_problems.push((key, entry_problems));
+                            }
+                        }
+                    }
+                }
+                if keyed_problems.len() > 1 {
+                    keyed_problems.sort_by(|(a, _), (b, _)| cmp_map_key(a, b));
+                }
+                for (_, entry_problems) in keyed_problems {
+                    problems.extend(entry_problems);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Decodes and validates one extraction outcome for call `id` against the
+/// result type declared in `expected` and every `ledare.Quantity` field's
+/// stated `(ledare.dimension)` unit (unless `"any"`). Every runner evaluation
+/// and spec-view decode passes through this boundary so no custom producer or
+/// replayed `--extracted` file can supply a wrong message type or unit.
+pub fn decode_result(
+    pool: &Arc<DescriptorPool>,
+    expected: &ExpectedResults,
+    id: &str,
+    outcome: Option<&Outcome>,
+) -> Result<DynamicMessage, String> {
+    let mut cache = DimensionCache::default();
+    decode_result_cached(pool, expected, id, outcome, &mut cache)
+}
+
+fn decode_result_cached<'p>(
+    pool: &'p Arc<DescriptorPool>,
+    expected: &ExpectedResults,
+    id: &str,
+    outcome: Option<&Outcome>,
+    cache: &mut DimensionCache<'p>,
+) -> Result<DynamicMessage, String> {
+    match outcome {
+        Some(Outcome::Result(packed)) => {
+            let Some((measure, declared)) = expected.for_call(id) else {
+                return Err(format!("no measure of the spec declares call {id}"));
+            };
+            if packed.type_name != declared.result {
+                let got = if packed.type_name.is_empty() {
+                    "message of no type"
+                } else {
+                    &packed.type_name
+                };
+                return Err(format!(
+                    "{measure} ({}): extracted a {got}, not its declared result {}",
+                    declared.type_name, declared.result
+                ));
+            }
+            let Some(descriptor) = pool.message_by_name(&declared.result) else {
+                return Err(format!(
+                    "{measure} ({}): its declared result {} isn't in any type's descriptors",
+                    declared.type_name, declared.result
+                ));
+            };
+            let mut message = DynamicMessage::new_by_name(pool.clone(), &declared.result)
+                .expect("descriptor exists in pool");
+            message
+                .merge_with_options(&packed.payload, &build_decode::options())
+                .map_err(|error| {
+                    format!(
+                        "{measure} ({}): its result doesn't decode as a {}: {error}",
+                        declared.type_name, declared.result
+                    )
+                })?;
+            let mut problems = Vec::new();
+            check_message(
+                pool,
+                descriptor,
+                &message,
+                &PathNode::Root,
+                cache,
+                &mut problems,
+            );
+            if !problems.is_empty() {
+                return Err(format!(
+                    "{measure} ({}): {}",
+                    declared.type_name,
+                    problems.join("; ")
+                ));
+            }
+            Ok(message)
+        }
+        Some(Outcome::Error(why)) => Err(why.clone()),
+        _ => Err("its extraction gave no result".to_string()),
+    }
+}
 
 /// Every call's extraction, by its id.
 pub struct Extracted {
@@ -26,38 +519,22 @@ pub struct Extracted {
 }
 
 impl Extracted {
-    /// `responses`' extractions, each result decoded by `pool`, which holds
-    /// the types' descriptors; or why one can't be, as a result of a type
-    /// that `pool` doesn't hold, or a call answered twice.
+    /// `responses`' extractions, each result decoded by `pool` and validated
+    /// against its call's declared result type in `expected` and every
+    /// `ledare.Quantity` field's stated `(ledare.dimension)` unit; a result
+    /// violation is stored as that call's refusal (recording a test error at
+    /// that condition), while a duplicate call id fails construction.
     pub fn new(
         pool: Arc<DescriptorPool>,
+        expected: &ExpectedResults,
         responses: &protocol::Responses,
     ) -> Result<Extracted, String> {
         let mut outcomes = BTreeMap::new();
+        let mut cache = DimensionCache::default();
         for response in &responses.responses {
             let id = &response.id;
-            let outcome = match &response.outcome {
-                Some(Outcome::Result(packed)) => {
-                    let mut message = DynamicMessage::new_by_name(pool.clone(), &packed.type_name)
-                        .ok_or_else(|| {
-                            format!(
-                                "{id}: its result is a {}, which no type's descriptors hold",
-                                packed.type_name
-                            )
-                        })?;
-                    message
-                        .merge_with_options(&packed.payload, &build_decode::options())
-                        .map_err(|error| {
-                            format!(
-                                "{id}: its result doesn't decode as a {}: {error}",
-                                packed.type_name
-                            )
-                        })?;
-                    Ok(message)
-                }
-                Some(Outcome::Error(why)) => Err(why.clone()),
-                _ => Err("its extraction gave no result".to_string()),
-            };
+            let outcome =
+                decode_result_cached(&pool, expected, id, response.outcome.as_ref(), &mut cache);
             if outcomes.insert(id.clone(), outcome).is_some() {
                 return Err(format!("{id} is extracted twice"));
             }

@@ -2029,9 +2029,11 @@ impl Checker<'_> {
         self.bound(name, reading.keyed.as_ref(), instance, measurement)
             .map_err(Some)?;
         // A measurement type returns each quantity field in the exact unit its
-        // `(ledare.dimension)` states (`program.py`'s `_checked`), and a number
-        // in `1`. An exact length (`ledare.Length`) is typed here in `m` while
-        // the runner gives it in `nm` (`scope.rs`), so it stays unfixed.
+        // `(ledare.dimension)` states (enforced by `program.py`'s `_checked`
+        // and by the runner's extraction boundary in `figures.rs`), and a
+        // number in `1`. An exact length (`ledare.Length`) is typed here in
+        // `m` while the runner gives it in `nm` (`scope.rs`), so it stays
+        // unfixed.
         Ok(Named {
             fixed: !reading.length,
             ..Named::figure(reading.unit, reading.number)

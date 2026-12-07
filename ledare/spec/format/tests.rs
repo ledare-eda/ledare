@@ -1679,8 +1679,9 @@ fn a_limits_units_are_held_as_the_run_holds_them_where_they_are_known() {
 #[test]
 fn a_measures_figures_are_exact_in_their_fields_stated_units() {
     // A measurement type returns each quantity figure in the unit that its
-    // result's field states (`program.py`'s `_checked`), so the checker holds
-    // limits that read a measure's figure to the run's exact-unit rules.
+    // result's field states (`program.py`'s `_checked` and the runner's
+    // `figures.rs`), so the checker holds limits that read a measure's figure
+    // to the run's exact-unit rules.
     let level =
         "within(levels.voltages[\"out\"], condition().vdd / 2, r().max_offset, label = \"level\")";
     let kick = "at_most(step.kick, r().max_offset, label = \"kick\")";

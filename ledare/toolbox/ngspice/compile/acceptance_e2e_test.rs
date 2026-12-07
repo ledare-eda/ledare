@@ -1122,8 +1122,12 @@ fn gate_case_5_d1_and_dd1_end_to_end_solve_view_and_declined_estimate_report() {
         &[],
     )
     .expect("Messages::decode");
-    let extracted =
-        Extracted::new(desc_pool, &protocol::Responses::default()).expect("Extracted::new");
+    let extracted = Extracted::new(
+        desc_pool,
+        &spec_runner::figures::ExpectedResults::default(),
+        &protocol::Responses::default(),
+    )
+    .expect("Extracted::new");
     let spec = Spec {
         tests: vec![
             Test {

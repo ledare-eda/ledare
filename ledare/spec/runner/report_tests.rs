@@ -37,11 +37,11 @@ use stages_testing::{Pool, Session, op, problems, simulation, simulations};
 
 use crate::conditions::Condition;
 use crate::evaluation::Evaluation;
-use crate::figures::Extracted;
+use crate::figures::{DeclaredResult, ExpectedResults, Extracted};
 use crate::protocol;
 use crate::report::{Check, Shard, report};
 use crate::stages::Stages;
-use crate::tests::{block, message, messages, pdk, pool, q, quantity, spec};
+use crate::tests::{bench, block, message, messages, pdk, pool, probe, q, quantity, spec};
 use crate::{BlockUnderTest, Coupling};
 
 const RESULT: &str = "ledare.runner_test.ProbeResult";
@@ -286,7 +286,8 @@ fn deferring_report(
 ) -> Result<SpecReport, String> {
     let pool = pool();
     let messages = messages(&pool);
-    let extracted = Extracted::new(pool, responses).expect("extractions");
+    let expected = ExpectedResults::new(spec, &bench(), &[probe(false)]);
+    let extracted = Extracted::new(pool, &expected, responses).expect("extractions");
     report(
         &Check {
             spec,
@@ -1706,7 +1707,8 @@ fn a_test_that_states_no_expectation_records_so() {
     let messages = messages(&pool);
     let block = reported();
     let responses = protocol::Responses::default();
-    let extracted = Extracted::new(pool, &responses).expect("extractions");
+    let expected = ExpectedResults::default();
+    let extracted = Extracted::new(pool, &expected, &responses).expect("extractions");
     let formulas = crate::tests::no_formulas();
     let evaluation = Evaluation {
         spec_file: "test.spec",
@@ -2090,28 +2092,41 @@ fn what_sessions_simulated_and_read_back_counts_each_session_once() {
 #[test]
 fn an_extraction_of_another_type_or_twice_is_refused() {
     let pool = pool();
+    let expected = ExpectedResults::new(&spec(TESTS), &bench(), &[probe(false)]);
     let mut responses = extracted(&pool, &gains());
     responses.responses.push(responses.responses[0].clone());
-    let twice = Extracted::new(pool.clone(), &responses).err();
+    let twice = Extracted::new(pool.clone(), &expected, &responses).err();
     assert_eq!(
         twice.as_deref(),
         Some("mismatch/0/gains/0 is extracted twice")
+    );
+    let mut custom = ExpectedResults::default();
+    custom.insert(
+        "x",
+        "y",
+        DeclaredResult {
+            type_name: "probe".to_string(),
+            result: RESULT.to_string(),
+        },
     );
     let mut other = result(&pool, "x/0/y/0", Some(1.0));
     if let Some(protocol::response::Outcome::Result(packed)) = &mut other.outcome {
         packed.type_name = "test.Other".to_string();
     }
-    let refused = Extracted::new(
+    let extracted = Extracted::new(
         pool,
+        &custom,
         &protocol::Responses {
             responses: vec![other],
             ..Default::default()
         },
     )
-    .err();
+    .expect("refused result is stored per call");
     assert_eq!(
-        refused.as_deref(),
-        Some("x/0/y/0: its result is a test.Other, which no type's descriptors hold")
+        extracted.refusal("x/0/y/0").as_deref(),
+        Some(
+            "y (probe): extracted a test.Other, not its declared result ledare.runner_test.ProbeResult"
+        )
     );
 }
 
@@ -2291,13 +2306,14 @@ fn sampled_test(expect: &str) -> crate::evaluation::Recorded {
     let messages = messages(&pool);
     let block = reported();
     let responses = extracted(&pool, &gains());
-    let extracted = Extracted::new(pool, &responses).expect("extractions");
     let spec = spec(&format!(
         r#""mismatch": test(
             measures = [gains := monte_carlo(bench().gain, samples = 3)],
             expect = [{expect}],
         ),"#
     ));
+    let expected = ExpectedResults::new(&spec, &bench(), &[probe(false)]);
+    let extracted = Extracted::new(pool, &expected, &responses).expect("extractions");
     let formulas = crate::tests::no_formulas();
     let evaluation = Evaluation {
         spec_file: "test.spec",
@@ -2645,13 +2661,14 @@ fn evaluated(
     )
     .expect("the messages");
     let responses = extracted(&pool, &gains());
-    let extracted = Extracted::new(pool, &responses).expect("extractions");
     let spec = spec(&format!(
         r#""mismatch": test(
             measures = [{measures}],
             expect = [{expect}],
         ),"#
     ));
+    let expected = ExpectedResults::new(&spec, &bench(), &[probe(false)]);
+    let extracted = Extracted::new(pool, &expected, &responses).expect("extractions");
     let formulas = crate::tests::no_formulas();
     let evaluation = Evaluation {
         spec_file: "test.spec",
@@ -2967,5 +2984,297 @@ fn a_check_that_defers_the_layout_names_the_tests_that_it_leaves_in_every_shard(
             .any(|error| error.test == "test_area" && error.message.contains("has no layout cells")),
         "{:?}",
         judged.errors
+    );
+}
+
+#[test]
+fn extractions_are_held_to_their_declared_result_type_and_fields_stated_units() {
+    // Even when a custom measurement program (not built on `program.py`) or a
+    // replayed `--extracted` file supplies a packed result directly, the
+    // runner refuses wrong message types and wrong quantity units before
+    // evaluation — recording a test error at that condition, with no panic —
+    // while accepting `"any"` fields holding any valid unit (including levels).
+    let pool = pool();
+    let packed = |id: &str, type_name: &str, fields: Vec<(&str, Field)>| protocol::Response {
+        id: id.to_string(),
+        outcome: Some(protocol::response::Outcome::Result(Box::new(
+            protocol::Packed {
+                type_name: type_name.to_string(),
+                payload: if type_name.is_empty() || pool.message_by_name(type_name).is_none() {
+                    Vec::new()
+                } else {
+                    message(&pool, type_name, fields).encode_to_vec()
+                },
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    };
+    let map_of = |entries: Vec<(&str, Field)>| {
+        Field::Map(MapValue::from_entries(
+            entries
+                .into_iter()
+                .map(|(k, v)| (MapKey::String(k.to_string()), v))
+                .collect(),
+        ))
+    };
+    let one_test = r#"
+        "check": test(
+            conditions = corners("tt", "ss"),
+            measures = [gain := bench().gain],
+            expect = [at_least(gain.gain, q("2 V/V"), label = "gain")],
+        ),
+    "#;
+
+    // 1. Accepted: valid stated units plus `"any"` field holding a level (`dBm`)
+    // and another non-SI unit (`LSB`).
+    for any_unit in ["dBm", "LSB"] {
+        let responses = protocol::Responses {
+            responses: vec![
+                packed(
+                    "check/0/gain/0",
+                    RESULT,
+                    vec![
+                        ("gain", quantity(&pool, 5.0, "V/V")),
+                        ("anything", quantity(&pool, -10.0, any_unit)),
+                    ],
+                ),
+                packed(
+                    "check/1/gain/0",
+                    RESULT,
+                    vec![
+                        ("gain", quantity(&pool, 4.0, "V/V")),
+                        ("anything", quantity(&pool, 0.5, any_unit)),
+                    ],
+                ),
+            ],
+            ..Default::default()
+        };
+        let found = simple_report(one_test, &responses);
+        assert_eq!(found.errors, Vec::new(), "{any_unit}");
+        assert_eq!(found.measurements.len(), 2, "{any_unit}");
+        assert!(found.measurements.iter().all(|m| m.passed), "{any_unit}");
+    }
+
+    // 2. Refused at condition 0 while valid condition 1 still records:
+    // same-dimension mismatch in singular, level, map, repeated, singular
+    // nested message, repeated nested message, map of messages; missing
+    // value/unit; invalid unit in `"any"`; and wrong declared message type.
+    let half_quantity =
+        |fields: Vec<(&str, Field)>| Field::Message(message(&pool, "ledare.Quantity", fields));
+    let cases: Vec<(&str, protocol::Response, &str)> = vec![
+        (
+            "singular same-dimension mismatch",
+            packed(
+                "check/0/gain/0",
+                RESULT,
+                vec![("gain", quantity(&pool, 5000.0, "mV/V"))],
+            ),
+            "check/0/gain/0: gain (probe): gain is in \"mV/V\", where its field states \"V/V\": \
+             return it in \"V/V\", or state [(ledare.dimension) = \"mV/V\"] on the field",
+        ),
+        (
+            "level in stated linear field",
+            packed(
+                "check/0/gain/0",
+                RESULT,
+                vec![("gain", quantity(&pool, 20.0, "dB"))],
+            ),
+            "check/0/gain/0: gain (probe): gain is in \"dB\", a level, where its field states \
+             \"V/V\": return it in \"V/V\", and let the spec state its limit in \"dB\"",
+        ),
+        (
+            "map of quantities mismatch",
+            packed(
+                "check/0/gain/0",
+                RESULT,
+                vec![
+                    ("gain", quantity(&pool, 5.0, "V/V")),
+                    (
+                        "levels",
+                        map_of(vec![("tail", quantity(&pool, 900.0, "mV"))]),
+                    ),
+                ],
+            ),
+            "check/0/gain/0: gain (probe): levels[\"tail\"] is in \"mV\", where its field states \
+             \"V\": return it in \"V\", or state [(ledare.dimension) = \"mV\"] on the field",
+        ),
+        (
+            "repeated quantities mismatch",
+            packed(
+                "check/0/gain/0",
+                RESULT,
+                vec![
+                    ("gain", quantity(&pool, 5.0, "V/V")),
+                    ("errors", Field::List(vec![quantity(&pool, 10.0, "mV")])),
+                ],
+            ),
+            "check/0/gain/0: gain (probe): errors[0] is in \"mV\", where its field states \"V\": \
+             return it in \"V\", or state [(ledare.dimension) = \"mV\"] on the field",
+        ),
+        (
+            "singular nested message mismatch",
+            packed(
+                "check/0/gain/0",
+                RESULT,
+                vec![
+                    ("gain", quantity(&pool, 5.0, "V/V")),
+                    (
+                        "step",
+                        Field::Message(message(
+                            &pool,
+                            "ledare.runner_test.ProbeStep",
+                            vec![("settling", Field::List(vec![quantity(&pool, 5.0, "ns")]))],
+                        )),
+                    ),
+                ],
+            ),
+            "check/0/gain/0: gain (probe): step.settling[0] is in \"ns\", where its field states \
+             \"s\": return it in \"s\", or state [(ledare.dimension) = \"ns\"] on the field",
+        ),
+        (
+            "repeated nested message mismatch",
+            packed(
+                "check/0/gain/0",
+                RESULT,
+                vec![
+                    ("gain", quantity(&pool, 5.0, "V/V")),
+                    (
+                        "steps",
+                        Field::List(vec![Field::Message(message(
+                            &pool,
+                            "ledare.runner_test.ProbeStep",
+                            vec![("settling", Field::List(vec![quantity(&pool, 5.0, "ns")]))],
+                        ))]),
+                    ),
+                ],
+            ),
+            "check/0/gain/0: gain (probe): steps[0].settling[0] is in \"ns\", where its field \
+             states \"s\": return it in \"s\", or state [(ledare.dimension) = \"ns\"] on the field",
+        ),
+        (
+            "map of messages mismatch",
+            packed(
+                "check/0/gain/0",
+                RESULT,
+                vec![
+                    ("gain", quantity(&pool, 5.0, "V/V")),
+                    (
+                        "tracks",
+                        map_of(vec![(
+                            "a",
+                            Field::Message(message(
+                                &pool,
+                                "ledare.runner_test.ProbeGroup",
+                                vec![(
+                                    "voltages",
+                                    map_of(vec![("tail", quantity(&pool, 900.0, "mV"))]),
+                                )],
+                            )),
+                        )]),
+                    ),
+                ],
+            ),
+            "check/0/gain/0: gain (probe): tracks[\"a\"].voltages[\"tail\"] is in \"mV\", where \
+             its field states \"V\": return it in \"V\", or state [(ledare.dimension) = \"mV\"] \
+             on the field",
+        ),
+        (
+            "quantity missing unit",
+            packed(
+                "check/0/gain/0",
+                RESULT,
+                vec![("gain", half_quantity(vec![("value", Field::F64(5.0))]))],
+            ),
+            "check/0/gain/0: gain (probe): gain is a quantity without its unit",
+        ),
+        (
+            "quantity missing value",
+            packed(
+                "check/0/gain/0",
+                RESULT,
+                vec![(
+                    "gain",
+                    half_quantity(vec![("unit", Field::String("V/V".to_string()))]),
+                )],
+            ),
+            "check/0/gain/0: gain (probe): gain is a quantity without its value",
+        ),
+        (
+            "invalid unit in any field",
+            packed(
+                "check/0/gain/0",
+                RESULT,
+                vec![
+                    ("gain", quantity(&pool, 5.0, "V/V")),
+                    ("anything", quantity(&pool, 1.0, "volt")),
+                ],
+            ),
+            "check/0/gain/0: gain (probe): anything: unit \"volt\":",
+        ),
+        (
+            "wrong declared message type in descriptors",
+            packed(
+                "check/0/gain/0",
+                "ledare.runner_test.ProbeParameters",
+                vec![("per_decade", Field::I32(10))],
+            ),
+            "check/0/gain/0: gain (probe): extracted a ledare.runner_test.ProbeParameters, not its \
+             declared result ledare.runner_test.ProbeResult",
+        ),
+        (
+            "empty message type",
+            packed("check/0/gain/0", "", vec![]),
+            "check/0/gain/0: gain (probe): extracted a message of no type, not its declared \
+             result ledare.runner_test.ProbeResult",
+        ),
+    ];
+    for (label, bad_call, want_prefix) in cases {
+        let responses = protocol::Responses {
+            responses: vec![
+                bad_call,
+                packed(
+                    "check/1/gain/0",
+                    RESULT,
+                    vec![("gain", quantity(&pool, 4.0, "V/V"))],
+                ),
+            ],
+            ..Default::default()
+        };
+        let found = simple_report(one_test, &responses);
+        assert_eq!(found.measurements.len(), 1, "{label}");
+        assert_eq!(found.errors.len(), 1, "{label}: {:?}", found.errors);
+        assert_eq!(found.errors[0].test, "test_check", "{label}");
+        assert!(
+            found.errors[0].message.starts_with(want_prefix),
+            "{label}: got {:?}, want prefix {:?}",
+            found.errors[0].message,
+            want_prefix
+        );
+    }
+
+    // 3. Population (Monte Carlo) sample violation fails that test's condition.
+    let mut mc = extracted(&pool, &gains());
+    mc.responses.retain(|r| r.id != "mismatch/0/gains/1");
+    mc.responses.push(packed(
+        "mismatch/0/gains/1",
+        RESULT,
+        vec![("gain", quantity(&pool, 5250.0, "mV/V"))],
+    ));
+    let found = simple_report(
+        r#"
+        "mismatch": test(
+            measures = [gains := monte_carlo(bench().gain, samples = 3)],
+            expect = [at_most(3 * sigma(gains.gain), q("1 V/V"), label = "spread")],
+        ),
+        "#,
+        &mc,
+    );
+    assert!(found.measurements.is_empty());
+    assert_eq!(found.errors.len(), 1);
+    assert_eq!(
+        found.errors[0].message,
+        "mismatch/0/gains/1: gains (probe): gain is in \"mV/V\", where its field states \"V/V\": \
+         return it in \"V/V\", or state [(ledare.dimension) = \"mV/V\"] on the field"
     );
 }
