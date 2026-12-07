@@ -182,6 +182,10 @@ fn result_without(
                             .collect(),
                     ),
                 ),
+                (
+                    "fractions",
+                    Field::List([0.5, 1.0].iter().map(|n| quantity(pool, *n, "1")).collect()),
+                ),
             ]
         })
         .unwrap_or_default();
@@ -935,6 +939,219 @@ fn a_limit_of_each_keys_own_holds_each_figure_to_its_own_bound() {
             .any(|m| m.contains("a limit's keys ['1', '2'] aren't the values' ['0', '1', '2']")),
         "{messages:?}"
     );
+}
+
+#[test]
+fn a_limit_reads_a_measures_figure_through_a_key_or_a_position() {
+    // Every bound of every limit form — at_least, at_most, between, within
+    // (target and tolerance), within_relative (target and fraction, plain
+    // and in each(...)) — reads a measure's figure through a map's key, a
+    // list's position, or both, recording value, limit and margin.
+    let pool = pool();
+    let report = simple_report(
+        &TESTS.replace(
+            r#"at_least(gain.gain, q("2 V/V"), label = "gain"),"#,
+            r#"at_least(gain.levels["tail"], gain.levels["ibias"], label = "at_least_map"),
+                at_most(gain.errors[0], gain.errors[1], label = "at_most_list"),
+                between(gain.errors[1], gain.errors[0], gain.errors[2], label = "between_list"),
+                within(
+                    gain.steps[1].settling[0],
+                    gain.steps[0].settling[1],
+                    gain.steps[0].settling[0],
+                    label = "within_nested",
+                ),
+                within(
+                    gain.tracks["b"].voltages["tail"],
+                    gain.tracks["a"].voltages["tail"],
+                    q("10 V"),
+                    label = "within_map",
+                ),
+                within_relative(
+                    gain.levels["tail"],
+                    gain.levels["ibias"],
+                    gain.fractions[1],
+                    label = "within_relative_fraction",
+                ),
+                within_relative(
+                    each(gain.tracks.voltages["tail"]),
+                    each(gain.tracks.voltages["tail"]),
+                    gain.fractions[0],
+                    label = "{}_each_fraction",
+                ),"#,
+        ),
+        &extracted(&pool, &gains()),
+    );
+    assert_eq!(report.errors, Vec::new());
+    // At the first condition (response/0/gain/0, gain = 3.0):
+    // levels = {tail: 3 V, ibias: 1.5 V, ref: 0.75 V},
+    // errors = [3 V, 6 V, 9 V],
+    // tracks = {a: {tail: 3 V}, b: {tail: 9 V}},
+    // steps = [{settling: [3 ns, 6 ns]}, {settling: [6 ns, 12 ns]}],
+    // fractions = [0.5, 1.0].
+    let first = report.measurements.first().map(|m| m.condition.clone());
+    let at_first = |label: &str| {
+        report
+            .measurements
+            .iter()
+            .find(|m| m.label == label && Some(&m.condition) == first.as_ref())
+            .unwrap_or_else(|| panic!("no measurement {label}"))
+    };
+    let m = at_first("at_least_map");
+    assert_eq!(m.value, 3.0);
+    assert_eq!(m.unit, "V");
+    assert_eq!(m.limit.kind, Some(limit::Kind::AtLeast(1.5)));
+    assert_eq!(m.margin, 1.5);
+    assert!(m.passed);
+
+    let m = at_first("at_most_list");
+    assert_eq!(m.value, 3.0);
+    assert_eq!(m.unit, "V");
+    assert_eq!(m.limit.kind, Some(limit::Kind::AtMost(6.0)));
+    assert_eq!(m.margin, 3.0);
+    assert!(m.passed);
+
+    let m = at_first("between_list");
+    assert_eq!(m.value, 6.0);
+    assert_eq!(m.unit, "V");
+    let Some(limit::Kind::Between(range)) = &m.limit.kind else {
+        panic!("between_list: a range");
+    };
+    assert_eq!((range.low, range.high), (3.0, 9.0));
+    assert_eq!(m.margin, 3.0);
+    assert!(m.passed);
+
+    let m = at_first("within_nested");
+    let step1_0 = 2.0 * 3.0 * 1e-9;
+    let step0_1 = 1.0 * 3.0 * 2e-9;
+    let step0_0 = 1.0 * 3.0 * 1e-9;
+    assert_eq!(m.value, step1_0);
+    assert_eq!(m.unit, "s");
+    let Some(limit::Kind::Between(range)) = &m.limit.kind else {
+        panic!("within_nested: a range");
+    };
+    assert_eq!(
+        (range.low, range.high),
+        (step0_1 - step0_0, step0_1 + step0_0)
+    );
+    assert_eq!(
+        m.margin,
+        (step1_0 - (step0_1 - step0_0)).min((step0_1 + step0_0) - step1_0)
+    );
+    assert!(m.passed);
+
+    let m = at_first("within_map");
+    assert_eq!(m.value, 9.0);
+    assert_eq!(m.unit, "V");
+    let Some(limit::Kind::Between(range)) = &m.limit.kind else {
+        panic!("within_map: a range");
+    };
+    assert_eq!((range.low, range.high), (-7.0, 13.0));
+    assert_eq!(m.margin, 4.0);
+    assert!(m.passed);
+
+    let m = at_first("within_relative_fraction");
+    assert_eq!(m.value, 3.0);
+    assert_eq!(m.unit, "V");
+    let Some(limit::Kind::Between(range)) = &m.limit.kind else {
+        panic!("within_relative_fraction: a range");
+    };
+    assert_eq!((range.low, range.high), (0.0, 3.0));
+    assert_eq!(m.margin, 0.0);
+    assert!(m.passed);
+
+    for (label, target, tol) in [("a_each_fraction", 3.0, 1.5), ("b_each_fraction", 9.0, 4.5)] {
+        let m = at_first(label);
+        assert_eq!(m.value, target);
+        assert_eq!(m.unit, "V");
+        let Some(limit::Kind::Between(range)) = &m.limit.kind else {
+            panic!("{label}: a range");
+        };
+        assert_eq!((range.low, range.high), (target - tol, target + tol));
+        assert_eq!(m.margin, tol);
+        assert!(m.passed);
+    }
+
+    // A layout coupling figure read through its two map keys also stands
+    // in a limit.
+    let coupled = BlockUnderTest {
+        coupling: [(
+            "ibias".to_string(),
+            Coupling {
+                aggressors: [
+                    ("outa".to_string(), q(2e-15, "F")),
+                    ("outb".to_string(), q(5e-15, "F")),
+                ]
+                .into_iter()
+                .collect(),
+                ..Default::default()
+            },
+        )]
+        .into_iter()
+        .collect(),
+        ..reported()
+    };
+    let coupling_report = written_report(
+        r#""coupling": test(
+            expect = [
+                at_most(
+                    layout().coupling["ibias"]["outa"],
+                    layout().coupling["ibias"]["outb"],
+                    label = "coupling_limit",
+                ),
+            ],
+        ),"#,
+        &protocol::Responses::default(),
+        &coupled,
+        &Preparation::default(),
+        no_stages(),
+    )
+    .expect("a report");
+    assert_eq!(coupling_report.errors, Vec::new());
+    let m = &coupling_report.measurements[0];
+    assert_eq!(m.label, "coupling_limit");
+    assert_eq!(m.value, 2e-15);
+    assert_eq!(m.unit, "F");
+    assert_eq!(m.limit.kind, Some(limit::Kind::AtMost(5e-15)));
+    assert!((m.margin - 3e-15).abs() < 1e-30, "{}", m.margin);
+    assert!(m.passed);
+}
+
+#[test]
+fn a_limit_refuses_a_statistic_of_monte_carlo_samples() {
+    // Even if an unchecked model reaches evaluation, the runner still
+    // refuses a statistic of Monte Carlo samples in any limit bound or
+    // relative tolerance and records no measurement.
+    let bound_cases = [
+        r#"at_least(q("1 V/V"), sigma(gains.gain), label = "at_least")"#,
+        r#"at_most(q("1 V/V"), mean(gains.gain), label = "at_most")"#,
+        r#"between(q("1 V/V"), q("0 V/V"), 3 * sigma(gains.gain), label = "between")"#,
+        r#"within(q("1 V/V"), sigma(gains.gain), q("1 V/V"), label = "within_target")"#,
+        r#"within(q("1 V/V"), q("1 V/V"), sigma(gains.gain), label = "within_tol")"#,
+        r#"within_relative(q("1 V/V"), sigma(gains.gain), 0.1, label = "within_rel_target")"#,
+        r#"at_least(each({"a": q("1 V")}), sigma(gains.levels["tail"]), label = "{}_each_bound")"#,
+    ];
+    for expect in bound_cases {
+        let found = sampled_test(expect);
+        assert_eq!(found.measurements, Vec::new(), "{expect}");
+        let error = found.error.expect("an error");
+        assert!(
+            error.contains("a limit is a quantity, not a statistic of samples"),
+            "{expect}: {error}"
+        );
+    }
+    let fraction_cases = [
+        r#"within_relative(q("1 V/V"), q("1 V/V"), sigma(gains.fraction), label = "rel_frac")"#,
+        r#"within_relative(each({"a": q("1 V")}), q("1 V"), sigma(gains.fraction), label = "{}_each_frac")"#,
+    ];
+    for expect in fraction_cases {
+        let found = sampled_test(expect);
+        assert_eq!(found.measurements, Vec::new(), "{expect}");
+        let error = found.error.expect("an error");
+        assert!(
+            error.contains("a relative tolerance is a number"),
+            "{expect}: {error}"
+        );
+    }
 }
 
 #[test]

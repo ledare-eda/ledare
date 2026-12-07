@@ -2753,6 +2753,26 @@ fn a_limit_of_each_keys_own_reads_across_a_collection_as_the_value_does() {
 }
 
 #[test]
+fn a_limit_reads_a_measures_figure_through_a_key_or_a_position() {
+    // Every bound of every limit form accepts a measure's figure through a
+    // map's key, a list's position, or both, and layout().coupling through
+    // its keys, matching what the runner evaluates.
+    let kick = "at_most(step.kick, r().max_offset, label = \"kick\")";
+    let with = |expectation: &str| spec_with(kick, expectation);
+    for taken in [
+        "at_least(step.levels[\"a\"], step.levels[\"b\"], label = \"at_least_map\")",
+        "at_most(step.errors[0], step.errors[1], label = \"at_most_list\")",
+        "between(step.errors[1], step.errors[0], step.errors[2], label = \"between_list\")",
+        "within(step.outputs[\"a\"].settling[1], step.outputs[\"a\"].settling[0], step.steps[0].settling[0], label = \"within_nested\")",
+        "within_relative(step.levels[\"a\"], step.levels[\"b\"], step.errors[0], label = \"within_rel_list\")",
+        "within_relative(each(step.levels), each(step.levels), step.outputs[\"a\"].error, label = \"{}_each_rel\")",
+        "at_most(layout().coupling[\"ibias\"][\"outa\"], layout().coupling[\"ibias\"][\"outb\"], label = \"coupling_limit\")",
+    ] {
+        assert_eq!(with(taken), Vec::<String>::new(), "{taken}");
+    }
+}
+
+#[test]
 fn sum_adds_the_figures_of_a_path_across_a_collection_the_layouts_coupling_too() {
     // One measurement, of the figures' sum, of a path of a measure's result
     // across a collection or of the layout's coupling into a sensitive net,
@@ -3712,11 +3732,35 @@ fn a_statistic_is_the_estimates_arithmetic_of_numbers_and_quantities() {
         refused("q(\"1 V\") - sigma(offsets.offset)", "r().max_offset"),
         "spec:32:25: an estimate scales by a number, divides by a number or a quantity, shifts by either, takes its absolute value, and of a number states its unit, to(..., \"<unit>\"): nothing else of it means anything"
     );
-    // A limit is a quantity, no statistic.
+    // A limit is a quantity, no statistic — in any bound or relative
+    // tolerance, plain or through a subscript.
     assert_eq!(
         refused("3 * sigma(offsets.offset)", "sigma(offsets.offset)"),
         "spec:32:52: a limit is a quantity, not a statistic of Monte Carlo samples: hold the statistic to it, as an expectation's value"
     );
+    assert_eq!(
+        refused("3 * sigma(offsets.offset)", "mean(offsets.offset)"),
+        "spec:32:52: a limit is a quantity, not a statistic of Monte Carlo samples: hold the statistic to it, as an expectation's value"
+    );
+    let kick = "at_most(step.kick, r().max_offset, label = \"kick\")";
+    for (expectation, column) in [
+        (
+            "within_relative(step.kick, sigma(steps.levels[\"a\"]), 0.1, label = \"kick\")",
+            50,
+        ),
+        (
+            "within_relative(step.kick, step.levels[\"a\"], sigma(steps.errors[0]), label = \"kick\")",
+            68,
+        ),
+    ] {
+        assert_eq!(
+            spec_with(kick, expectation),
+            [format!(
+                "spec:48:{column}: a limit is a quantity, not a statistic of Monte Carlo samples: hold the statistic to it, as an expectation's value"
+            )],
+            "{expectation}"
+        );
+    }
 }
 
 #[test]

@@ -91,6 +91,8 @@ message ProbeResult {
   repeated ledare.Quantity errors = 5 [(ledare.dimension) = "V"];
   map<string, ProbeGroup> tracks = 6;
   repeated ProbeStep steps = 7;
+  // Figures of no dimension, by position, which a relative tolerance reads.
+  repeated ledare.Quantity fractions = 8 [(ledare.dimension) = "1"];
 }
 
 message ProbeStep {
