@@ -219,9 +219,9 @@ cells_export_twice.stk.star:15:5: `export` passes the cell's pin `comparator.XC.
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_frames.stk.star on sky130A
-cells_frames.stk.star:10:5: place_frames: frame 'left' holds a row of cells, which frames side by side don't place yet, as how near they stand reads the rows' shapes, of which the cells' are none: place a row of cells in one frame's rows (place_rows)
-    place_rows([left, right], align = "top")
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+cells_frames.stk.star:13:5: `meet` names `arrays`, which stands in another frame than `comparator`: `meet`'s rows are next to each other in one frame's list, as frames side by side stand as far apart as the rules between their shapes ask, their cells' among them
+    meet(contact_set("comparator", "topp"), contact_set(left("arrays"), "topp"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_gate.stk.star on sky130A
 cells_gate.stk.star:13:5: `comparator` is a row of cells, which has no gates: its cells' pins are its contacts, `contacts(row, net)`
