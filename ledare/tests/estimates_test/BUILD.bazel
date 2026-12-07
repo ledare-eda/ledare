@@ -157,19 +157,28 @@ rules_for_tests.block(
     deps = [":resistor"],
 )
 
+rules_for_tests.schematic_circuit(
+    name = "resistor_declined_gf180mcuD_schematic_circuit",
+    testonly = True,
+    block = ":resistor_declined",
+    circuit = "resistor_declined_gf180mcuD_schematic_circuit.binpb",
+    images = "resistor_declined_gf180mcuD_net_images.binpb",
+    parameters_binary = ":resistor_gf180mcuD_parameters",
+    pdk = "gf180mcuD",
+)
+
 rules_for_tests.spec_check_report(
     name = "resistor_declined_gf180mcuD",
     block = ":resistor_declined",
+    circuit = ":resistor_declined_gf180mcuD_schematic_circuit",
     pdk = "gf180mcuD",
-    # The code that it forwards, the resistor's, without its layout's.
-    schematic = ":resistor_schematic",
     shard_count = 1,
 )
 
-# Its check's program that builds the block under test, which has no imports
-# tests of `ledare_block`'s: it carries no PDK's files nor copy of the
-# models, as every block's checks' programs (`name_check_imports_test`), and
-# no scipy, as every block's spec checks' (`name_planner_imports_test`).
+# The shared Rust program that builds the block under test carries no PDK's
+# files nor copy of the models, as every block's checks' programs
+# (`name_check_imports_test`), and no scipy, as every block's spec checks'
+# (`name_planner_imports_test`).
 no_dependency_test(
     name = "resistor_declined_imports_test",
     size = "small",
@@ -181,8 +190,8 @@ no_dependency_test(
         for pdk in PDKS
         for copy in ("models", "mismatch_models")
     ] + ["@pypi//scipy"],
-    programs = [":resistor_declined_gf180mcuD_block_under_test"],
-    why = "A spec check's program that builds the block under test depends on its block's code without its layout's and on its PDK's descriptor, no PDK file nor copy of the models, and carries no scipy, as the runner plans and reports (decisions/pdks_and_tools.md, \"DRC, LVS and extraction depend on the PDK's files that their tools read, ...\"; decisions/netlists_and_simulation.md, \"A spec check's simulations and reports are rules ...\")",
+    programs = ["//ledare/spec/dut:block_under_test"],
+    why = "A spec check's program that builds the block under test carries no PDK file nor copy of the models, and carries no scipy, as the runner plans and reports (decisions/pdks_and_tools.md, \"DRC, LVS and extraction depend on the PDK's files that their tools read, ...\"; decisions/netlists_and_simulation.md, \"A spec check's simulations and reports are rules ...\")",
 )
 
 py_test(

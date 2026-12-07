@@ -315,10 +315,8 @@ def _runner_simulations_test_impl(ctx):
     _reads_no_estimates(env, target, [
         action
         for action in actions
-        if action.mnemonic not in ("LedareBlockUnderTest", "LedareBlockUnderTestRust")
+        if action.mnemonic != "LedareBlockUnderTest"
     ])
-    for rust_block in [action for action in actions if action.mnemonic == "LedareBlockUnderTestRust"]:
-        asserts.equals(env, taken, estimate_inputs(rust_block), "%s's Rust block under test reads the same estimate files" % target.label)
     _absent_inputs(env, target, actions, ctx.attr.absent_inputs)
 
     # The runner plans from it, and from the bench, the spec and their

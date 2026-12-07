@@ -873,21 +873,22 @@ polarities' worst directions. Several measurements that one simulation gives, by
 key, are each key's, `each(threshold_sensitivity(cases.normalized_ratios))`,
 such as the mirror bank's four outputs' ratios. Neither PDK publishes a
 gradient, so the size is an assumption about the process, which every spec reads
-from `blocks/process.py`, per PDK (10 mV/mm and 1 %/mm), so that the blocks of
-one die assume one process. The limit is the spec's: the share of its budget
-that it gives each gradient over the gradient assumed, a tenth of its budget for
-the random offset at 3 sigma in every spec so far, said beside it
-([the blocks' table](../blocks/README.md#gradients) lists each block's). The
-measurement should be cheap and precise to well below the effect: the folded
-cascode's offset from an operating point (its bench's `offset`, an
-AmplifierOffset), not a step search. A clocked comparator has no operating point
-to give it, and its step search over decisions is good to its step, 2 mV, where
-a gradient moves its offset by microvolts: its bench finds the offset from where
-the latch's regeneration starts instead (the StrongARM's bench's `regeneration`,
-the library's RegenerationOffset, from `analysis.regeneration_offset`), with
-cycles centred on it, and a test of the type on the bench's fixture checks that
-under gradients, and with an offset 5 mV from zero, the decisions change within
-a microvolt of it (`strongarm_offsets_test.py`).
+from `blocks/process.txtpb` (`ledare.spec.ProcessGradients`), per PDK (10 mV/mm
+and 1 %/mm), so that the blocks of one die assume one process. The limit is the
+spec's: the share of its budget that it gives each gradient over the gradient
+assumed, a tenth of its budget for the random offset at 3 sigma in every spec so
+far, said beside it ([the blocks' table](../blocks/README.md#gradients) lists
+each block's). The measurement should be cheap and precise to well below the
+effect: the folded cascode's offset from an operating point (its bench's
+`offset`, an AmplifierOffset), not a step search. A clocked comparator has no
+operating point to give it, and its step search over decisions is good to its
+step, 2 mV, where a gradient moves its offset by microvolts: its bench finds the
+offset from where the latch's regeneration starts instead (the StrongARM's
+bench's `regeneration`, the library's RegenerationOffset, from
+`analysis.regeneration_offset`), with cycles centred on it, and a test of the
+type on the bench's fixture checks that under gradients, and with an offset 5 mV
+from zero, the decisions change within a microvolt of it
+(`strongarm_offsets_test.py`).
 
 The block needs a layout: the spec check after layout reads the cells that the
 block's layout action drew and finds each extracted device in that cell, whose

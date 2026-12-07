@@ -4522,22 +4522,20 @@ py_test(
     for block, pdk in _PYTHON_BASELINES
 ]
 
-# That a block and a variant carry their verification's compiled `process_data`
+# That a block and a variant carry their verification's compiled `process`
 # on `LedareBlockInfo` and `spec_data_of(info)`, without leaking it into
 # runfiles, and that a block without `process` carries None.
 block_process_data_test(
     name = "ota_low_offset_process_data_test",
     size = "small",
-    process_data = "blocks/ota/ota_low_offset_verification_process_data.binpb",
-    process_module = "blocks.process",
+    process = "blocks/ota/ota_low_offset_verification_process.binpb",
     target_under_test = "//blocks/ota:ota_low_offset",
 )
 
 block_process_data_test(
     name = "strongarm_variant_process_data_test",
     size = "small",
-    process_data = "blocks/strongarm/strongarm_verification_process_data.binpb",
-    process_module = "blocks.process",
+    process = "blocks/strongarm/strongarm_verification_process.binpb",
     target_under_test = "//blocks/strongarm:strongarm_four_tracks_library",
 )
 

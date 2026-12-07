@@ -993,7 +993,7 @@ ledare_verification(
     measurements = _TYPES,
     parameters_message = "blocks.ota.OtaParameters",
     requirements_message = "blocks.ota.OtaLowOffsetRequirements",
-    process = "//blocks:process",
+    process = "//blocks:process.txtpb",
     deps = [":ota_proto"],
 )
 
@@ -1010,14 +1010,14 @@ read, whose descriptors, with the condition's
 (`@ledare//ledare/spec:measurement_proto`), the verification gathers in
 `name_descriptors`; the messages are named in full, as a spec of data declares
 none, the parameters message too, which must be the block's, as the verification
-can't depend on the block that names it; and `process` is the module of the
-gradients that every spec assumes, for a spec that reads `process()`, whose
-module is its label's package and name as the BUILD file writes it, so that an
-alias named for the module names it. A bench held to two specs is two
-verifications, as the OTA's and the low-offset OTA's are; blocks that share both
-name one, as the voltage divider's two do. The values of the requirements stay
-each block's and variant's, in its `requirements_files`. A verification stands
-without a block too, as the sign-off checks' fixtures' specs do.
+can't depend on the block that names it; and `process` is the
+`ledare.spec.ProcessGradients` textproto (`.txtpb`, compiled to binary as
+`name_process.binpb`) or `.binpb` of the gradients that every spec assumes, for
+a spec that reads `process()`. A bench held to two specs is two verifications,
+as the OTA's and the low-offset OTA's are; blocks that share both name one, as
+the voltage divider's two do. The values of the requirements stay each block's
+and variant's, in its `requirements_files`. A verification stands without a
+block too, as the sign-off checks' fixtures' specs do.
 
 The block's spec checks are then the runner's (`name_<pdk>`,
 `name_<pdk>_report`, ...), and so are its variants'. The verification's files in
@@ -1026,8 +1026,8 @@ one, `name_data_spec`, are the spec's class that the block's sweep imports
 class that the checks that read its DC states and activities, the requirements'
 tool and the children test import, each file an input of what reads it alone, so
 that an edit of a test or a `doc` reruns no layout and no check of a hook. Of
-its Python, what imports the spec as a class, with `process` (`name_spec_deps`),
-reaches the programs that read the spec, and the measurement types' libraries
+its Python, what imports the spec as a class (`name_spec_deps`) reaches the
+programs that read the spec, and the measurement types' libraries
 (`name_measurement_types`) the sweep and a variant's alone, which the block's
 `name_measurement_types` forwards.
 

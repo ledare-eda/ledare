@@ -18,7 +18,6 @@ load("//ledare/schematic/procedural:script.bzl", "FINISH", "GENERATOR_FILE_ATTRS
 load("//ledare/signoff/table:table.bzl", "signoff_table_binary", "signoff_table_consistency_test")
 load("//ledare/spec:report.bzl", "spec_report")
 load("//ledare/spec:simulation.bzl", "DEFAULT_STAGES", "RunnerPoolInfo", "SYMMETRY_ATTRS", "SYMMETRY_STAGES", "SimulationsInfo", "answered_calls", "channel_pool", "drawn_or_circuit", "electromigration_pool", "file_arguments", "listed_pool", "pool_files", "pool_reading_files", "pool_readings_arguments", "resolved_readings_action", "result_directories", "signoff_block_files", "signoff_pdk_files", "simulation_schedule", "spec_pool", "symmetry_inputs", "symmetry_pool")
-load("//ledare/spec/dut:parity.bzl", _block_under_test_parity_test = "block_under_test_parity_test")
 load("//ledare/sweep:sweep_parts.bzl", _sweep_child = "sweep_child", _sweep_entry_name = "sweep_entry_name", _sweep_parts = "sweep_parts", _sweep_targets = "sweep_targets")
 load("//ledare/tables:tables.bzl", "ledare_table")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
@@ -2866,9 +2865,8 @@ def _variant_verification(ctx, base):
       base: The LedareBlockInfo of the variant's block.
 
     Returns:
-      A struct of LedareBlockInfo's fields of a spec: `process`,
-      `process_data`, `process_library`, `spec`, `spec_data`, `spec_file`
-      and `spec_libraries`.
+      A struct of LedareBlockInfo's fields of a spec: `process`, `spec`,
+      `spec_data`, `spec_file` and `spec_libraries`.
     """
     verification = ctx.attr.verification[LedareVerificationInfo]
     if verification.parameters_message != base.script.parameters_message:
@@ -2890,8 +2888,6 @@ def _variant_verification(ctx, base):
         ))
     return struct(
         process = verification.process,
-        process_data = verification.process_data,
-        process_library = verification.process_library,
         # A spec of data's class is named by its hooks' file, as a block's.
         spec = _DATA_SPEC_MODULE + ":" + _rlocationpath(ctx, verification.hooks),
         spec_data = verification.data,
@@ -3124,8 +3120,6 @@ def _block_impl(ctx):
             layout_edit = drawn.layout_edit if drawn else None,
             layout_script = drawn.layout_script if drawn else None,
             process = spec.process,
-            process_data = spec.process_data,
-            process_library = spec.process_library,
             script = base.script,
             spec = spec.spec,
             spec_data = spec.spec_data,
@@ -3222,7 +3216,6 @@ def _block_impl(ctx):
             layout_edit = ctx.attr.layout_edit[LedareLayoutEditInfo].program if ctx.attr.layout_edit else None,
             layout_script = layout_script,
             process = verification.process if verification else None,
-            process_data = verification.process_data if verification else None,
             script = script,
             # A spec of data's class is named by its hooks' file, as a
             # program imports it (ledare/spec/data_spec.py) from its
@@ -3231,7 +3224,6 @@ def _block_impl(ctx):
             spec_data = data,
             spec_file = verification.hooks if verification else None,
             spec_libraries = verification.spec_libraries if verification else None,
-            process_library = verification.process_library if verification else None,
         )
 
     # A variant's schedule is its block's, whose number of stages the
@@ -3295,7 +3287,6 @@ def _block_impl(ctx):
         parameters_files = {pdk: _single_file(target) for pdk, target in ctx.attr.parameters_files.items()},
         pdks = pdks,
         process = shared.process,
-        process_data = shared.process_data,
         processes = ctx.attr.processes,
         requirements_files = {pdk: _single_file(target) for pdk, target in ctx.attr.requirements_files.items()},
         script = shared.script,
@@ -3304,7 +3295,6 @@ def _block_impl(ctx):
         spec_data = shared.spec_data,
         spec_file = shared.spec_file,
         spec_libraries = shared.spec_libraries,
-        process_library = shared.process_library,
         sweep = sweep,
         symmetry_simulations = symmetry_simulations,
         unsimulated = dict(ctx.attr.unsimulated),
@@ -3798,31 +3788,26 @@ def _block_libraries_impl(ctx):
     if ctx.attr.which == "children":
         # What makes a class of a child's spec of data, which the children
         # test imports by the child's reference to read its use, the same
-        # for every such child; its gradients' module it doesn't import.
+        # for every such child.
         data = [child for child in info.children.values() if child.info.spec_libraries]
         library = ctx.attr._data_spec if data else None
-    elif ctx.attr.which == "spec":
-        library = info.spec_libraries
     else:
-        library = info.process_library
+        library = info.spec_libraries
     if library:
         return _forwarded(library)
     return [DefaultInfo(files = depset()), PyInfo(transitive_sources = depset())]
 
 # The libraries that a block's LedareBlockInfo names for the programs that
 # read its spec of data, forwarded (`_forwarded`): with `which` "spec", what
-# imports it as a spec's class and the gradients' module
-# (`spec_libraries`), which the checks that read its hooks, the children
-# test and the sweep import; with "process", the
-# gradients' module alone (`process_library`), which a spec check's `dut`
-# program imports; with "children", what makes a class of a direct child's
-# spec of data, where one of its children has one, which its children test
-# imports to read the child's use, whatever the block's own spec is. Of a
-# block or a variant whose spec is Python's, none: its class is the block's
-# code, as a Python child's is its code, which the parent's carries. So the
-# block's code carries neither, and an edit of the format's crate, which the
-# class's extension links, reruns no program that doesn't read the spec, as its
-# layout's generator
+# imports it as a spec's class (`spec_libraries`), which the checks that read
+# its hooks, the children test and the sweep import; with "children", what
+# makes a class of a direct child's spec of data, where one of its children
+# has one, which its children test imports to read the child's use, whatever
+# the block's own spec is. Of a block or a variant whose spec is Python's,
+# none: its class is the block's code, as a Python child's is its code, which
+# the parent's carries. So the block's code carries neither, and an edit of
+# the format's crate, which the class's extension links, reruns no program
+# that doesn't read the spec, as its layout's generator
 # (decisions/specs.md, "A spec of data reaches only the actions that read
 # it, ..."). A rule, as a variant's macro can't know its block's spec when
 # BUILD files load.
@@ -3832,7 +3817,7 @@ _block_libraries = rule(
         # The block's `name` (`name_library` for an unfinished block), or a
         # variant's.
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
-        "which": attr.string(mandatory = True, values = ["children", "process", "spec"]),
+        "which": attr.string(mandatory = True, values = ["children", "spec"]),
         "_data_spec": attr.label(default = "//ledare/spec:data_spec", providers = [PyInfo]),
     },
 )
@@ -4141,7 +4126,7 @@ _layout_reference = rule(
     },
 )
 
-def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extraction = None, lvs = None, process_libraries = [], test_tags = [], stages = DEFAULT_STAGES, tests = [], layout_manual = False, circuit = None):
+def _spec_check(name, block, pdk, shard_count, circuit, layout = None, extraction = None, lvs = None, test_tags = [], stages = DEFAULT_STAGES, tests = [], layout_manual = False):
     """A check of `block` against its spec on `pdk`: its reports and its tests.
 
     Its simulations and its reports come from the block's LedareBlockInfo at
@@ -4167,20 +4152,16 @@ def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extract
       block: The block's `name` (`name_library` for an unfinished
         block, or for one without a spec), which returns its
         LedareBlockInfo.
-      schematic: The block's code without its layout's, `name_schematic`
-        (`name_library_schematic`), which the programs that draw nothing
-        depend on.
       pdk: The process, one of the block's.
       shard_count: The report's actions.
+      circuit: The target's `<name>_<pdk>_schematic_circuit` (LedareCircuitInfo),
+        passed to `spec_pool` for the shared Rust block-under-test program.
       layout: The block's `name_<pdk>_layout`, of a check after layout of
         a block with a layout, whose cells the check and its planning
         read; none before layout.
       extraction: The layout's `name_<pdk>_extraction`, whose typed result
         the block under test is made of, for a check after layout.
       lvs: The LVS report of the layout, with `extraction`.
-      process_libraries: The block's `_block_libraries` of the gradients'
-        module that its spec of data assumes, which its `dut` program
-        imports by name, where it has a spec.
       test_tags: What its tests are tagged beside their check's tag:
         `manual` of a sweep's variant (`_block_checks`).
       stages: The number of its block's schedule's stages, which its pool's
@@ -4191,8 +4172,6 @@ def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extract
         (`_block_checks`' `layout_manual`), tagging its post-layout spec
         pool `no-pool-gate` beside `manual` so `pool_gate` skips it; refused
         before layout.
-      circuit: The target's `<name>_<pdk>_schematic_circuit` (LedareCircuitInfo),
-        passed to `spec_pool` for the Rust block-under-test action, or None.
 
     Returns:
       The label of its reports, `<name>_report`.
@@ -4205,7 +4184,7 @@ def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extract
         fail("%s: a block's spec check before layout reads none of its layout, so it takes no `layout` (%s) without `extraction` (decisions/specs.md, \"A spec check before layout reads none of the block's layout, ...\")" % (name, layout))
     if layout_manual and not extraction:
         fail("%s: layout_manual tags only a post-layout spec check's pool, not a check before layout" % name)
-    report = _spec_check_report(name, block, schematic, pdk, shard_count, layout, extraction, lvs, process_libraries, test_tags, stages, tests, layout_manual = layout_manual, circuit = circuit)
+    report = _spec_check_report(name, block, pdk, shard_count, layout = layout, extraction = extraction, lvs = lvs, test_tags = test_tags, stages = stages, tests = tests, layout_manual = layout_manual, circuit = circuit)
     _spec_arguments(
         name = name + "_arguments",
         testonly = True,
@@ -4230,7 +4209,7 @@ def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extract
     )
     return report
 
-def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, extraction = None, lvs = None, process_libraries = [], test_tags = [], stages = DEFAULT_STAGES, tests = [], dut_module = "ledare.spec.dut.dut", dut_deps = [], layout_manual = False, circuit = None):
+def _spec_check_report(name, block, pdk, shard_count, schematic = None, layout = None, extraction = None, lvs = None, process_libraries = [], process_module = "", test_tags = [], stages = DEFAULT_STAGES, tests = [], dut_module = None, dut_deps = [], layout_manual = False, circuit = None):
     """A spec check's simulations and reports, without the spec test.
 
     With the reports, their own test, `<name>_report_text_test`, which holds
@@ -4238,9 +4217,15 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
     the runner's reports were written before the expectation core wrote
     their text (ledare/spec/report_text.py), so that every report that a
     build writes is held to it. As `_spec_check` takes its arguments; it
-    returns the label of the reports, `<name>_report`. A test of a block's
-    own (`rules_for_tests.spec_check_report`) may give the block under test
-    a program of its own, `dut_module`, which `dut_deps` carry, that takes
+    returns the label of the reports, `<name>_report`.
+
+    By default, the pool runs the shared Rust program
+    (`//ledare/spec/dut:block_under_test`) on `circuit`, declaring no
+    per-check `py_binary`. A test of a block's own
+    (`rules_for_tests.spec_check_report`) may instead give the block under
+    test a Python program of its own, `dut_module` with `schematic`,
+    `dut_deps`, and optionally `process_libraries` and `process_module`
+    (until step 3 of docs/proposals/block_under_test_in_rust.md), that takes
     the arguments of ledare/spec/dut/dut.py's `main`: a block whose places
     or netlist a test changes, which no target of the block's draws or
     extracts. Such a test's check before layout may give `layout`, whose
@@ -4251,63 +4236,48 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
     if layout_manual and not extraction:
         fail("%s: layout_manual tags only a post-layout spec check's pool, not a check before layout" % name)
 
-    # The program that writes what only Python builds of the block
-    # (ledare/spec/dut), for the runner's planning and reports, which the
-    # rules choose by the block's LedareBlockInfo, as the macro can't know a
-    # variant's block's spec when BUILD files load. It imports the block's
-    # code without its layout's (`schematic`) and its PDK's descriptor and
-    # nothing else, but Ledare's estimates of a mismatch that the PDK's
-    # models don't draw, which its samples deal, and of each finger's
-    # stress that they leave out, which its extracted fingers take, each
-    # its library (ledare/pdk/mismatch_estimates.py, stress_estimates.py),
-    # so that an edit of one reruns its PDK's alone; and the gradients'
-    # module that a spec of data assumes, which it imports by name
-    # (`--process`). No PDK file and no copy of the models, and no scipy:
-    # the runner, Rust, plans and reports, and the expectation core holds
-    # scipy's quantiles, by which the reports bound their Monte Carlo
-    # statistics, compiled in (ledare/spec/quantiles.rs). It depends on the
-    # block's targets, not its sources: neither is in LedareBlockInfo (see
-    # block_info.bzl).
-    dut = name + "_block_under_test"
-    py_binary(
-        python_version = PYTHON_VERSION,
-        name = dut,
-        testonly = True,
-        main_module = dut_module,
-        deps = [schematic, Label("//ledare/spec/dut")] + process_libraries + dut_deps,
-        tags = ["manual"],
-        visibility = _package_default(),
-    )
     pool = name + "_simulations"
-    pool_circuit = circuit if dut_module == "ledare.spec.dut.dut" else None
+    pool_kwargs = {
+        "tests": tests,
+    } if tests else {}
+    if dut_module:
+        if circuit:
+            fail("%s: state one of `circuit` and `dut_module`" % name)
+        if not schematic:
+            fail("%s: a custom `dut_module` requires `schematic`" % name)
+        dut = name + "_block_under_test"
+        py_binary(
+            python_version = PYTHON_VERSION,
+            name = dut,
+            testonly = True,
+            main_module = dut_module,
+            deps = [schematic, Label("//ledare/spec/dut")] + process_libraries + dut_deps,
+            tags = ["manual"],
+            visibility = _package_default(),
+        )
+        pool_kwargs["dut"] = ":" + dut
+        if process_module:
+            pool_kwargs["process_module"] = process_module
+    else:
+        if not circuit:
+            fail("%s: a spec check without `dut_module` requires `circuit`" % name)
+        if dut_deps or process_libraries or process_module:
+            fail("%s: `dut_deps`, `process_libraries`, and `process_module` require `dut_module`" % name)
+        pool_kwargs["circuit"] = circuit
+
     spec_pool(
         name = pool,
         stages = stages,
         testonly = True,
         block = block,
-        circuit = pool_circuit,
         pdk = pdk,
-        dut = ":" + dut,
         layout = layout,
         extraction = extraction,
         lvs = lvs,
         tags = ["manual", "no-pool-gate"] if layout_manual else ["manual"],
         visibility = _package_default(),
-        # Only where they are set, so that every other check's targets
-        # state what they did.
-        **({"tests": tests} if tests else {})
+        **pool_kwargs
     )
-    if pool_circuit:
-        parity_tags = list(test_tags) + ["block_under_test_parity"]
-        if layout_manual and "manual" not in parity_tags:
-            parity_tags.append("manual")
-        _block_under_test_parity_test(
-            name = name + "_block_under_test_parity_test",
-            pool = ":" + pool,
-            size = "small",
-            tags = parity_tags,
-            visibility = _package_default(),
-        )
     report = name + "_report"
     spec_report(
         name = report,
@@ -4868,7 +4838,6 @@ def _ledare_block_impl(
     _block_checks(
         name = name,
         block = ":" + library,
-        schematic = ":" + library + "_schematic",
         processes = processes,
         layout = has_layout,
         layout_file = layout,
@@ -5035,8 +5004,7 @@ Creates:
   only the actions that read it, ..."): its verification's
   `name_spec_deps`, which its LedareBlockInfo names and the programs
   that read the spec depend on, through `name_spec_libraries`
-  (`_block_libraries`); a spec check's `dut` program depends on the
-  gradients' module alone, `name_process_library`.
+  (`_block_libraries`).
 * `name_measurement_types`: with a verification, its measurement
   types' libraries, which the block's sweep runs in its process
   (ledare/spec/data_run.py), the verification's
@@ -5988,7 +5956,6 @@ def _ledare_variant_impl(
     _block_checks(
         name = name,
         block = ":" + library,
-        schematic = ":" + library + "_schematic",
         processes = processes,
         layout = layout,
         golden = layout_golden,
@@ -9903,7 +9870,6 @@ _pdk_descriptor_file = rule(
 def _block_checks(
         name,
         block,
-        schematic,
         processes,
         layout,
         golden,
@@ -9944,9 +9910,6 @@ def _block_checks(
       block: The block's `name` (`name_library` for an unfinished
         block, or for one without a spec), which returns its
         LedareBlockInfo.
-      schematic: The block's code without its layout's, `name_schematic`
-        (`name_library_schematic`), which the programs that draw nothing
-        depend on.
       processes: The block's processes.
       layout: Whether the target has a layout, which decides whether the
         layout's targets, and those of the spec after it, exist, or, of
@@ -10065,7 +10028,6 @@ def _block_checks(
     # programs that read it depend on, apart from its code
     # (`_block_libraries`).
     spec_libraries = []
-    process_libraries = []
     if spec:
         _block_libraries(
             name = name + "_spec_libraries",
@@ -10074,15 +10036,7 @@ def _block_checks(
             which = "spec",
             visibility = _private(),
         )
-        _block_libraries(
-            name = name + "_process_library",
-            testonly = testonly,
-            block = block,
-            which = "process",
-            visibility = _private(),
-        )
         spec_libraries = [":" + name + "_spec_libraries"]
-        process_libraries = [":" + name + "_process_library"]
 
     # What its children test imports of its children's specs of data, with
     # or without a spec of its own.
@@ -10296,14 +10250,12 @@ def _block_checks(
             reports.append(_spec_check(
                 name = name + "_" + pdk,
                 block = block,
-                schematic = schematic,
                 pdk = pdk,
                 shard_count = shard_count,
-                process_libraries = process_libraries,
+                circuit = ":%s_%s_schematic_circuit" % (name, pdk),
                 test_tags = test_tags,
                 stages = stages,
                 tests = tests,
-                circuit = ":%s_%s_schematic_circuit" % (name, pdk),
             ))
             signoff_reports[pdk + "|spec"] = reports[-1]
 
@@ -10330,8 +10282,8 @@ def _block_checks(
                     testonly = True,
                     visibility = _package_default(),
                 )
-            programs.append(":%s_%s_block_under_test" % (name, pdk))
-            planners.append(":%s_%s_block_under_test" % (name, pdk))
+            programs.append(Label("//ledare/spec/dut:block_under_test"))
+            planners.append(Label("//ledare/spec/dut:block_under_test"))
         if not draws:
             # Of a target without a layout, the checks that read no drawn
             # cells, of the circuit from its schematic alone, as below.
@@ -10414,18 +10366,16 @@ def _block_checks(
             reports.append(_spec_check(
                 name = name + "_" + pdk + "_postlayout",
                 block = block,
-                schematic = schematic,
                 pdk = pdk,
                 shard_count = shard_count,
+                circuit = ":%s_%s_schematic_circuit" % (name, pdk),
                 layout = drawn_layout,
                 extraction = name + "_" + pdk + "_extraction",
                 lvs = name + "_" + pdk + "_lvs_report.binpb",
-                process_libraries = process_libraries,
                 test_tags = test_tags,
                 stages = stages,
                 tests = tests,
                 layout_manual = layout_manual,
-                circuit = ":%s_%s_schematic_circuit" % (name, pdk),
             ))
             signoff_reports[pdk + "|postlayout"] = reports[-1]
 
@@ -10441,12 +10391,13 @@ def _block_checks(
                 layout_view = ":%s_%s_gds_view" % (name, pdk),
                 **_view_attributes(name, block, pdk, "verification_view")
             )
-            programs.append(":%s_%s_postlayout_block_under_test" % (name, pdk))
-            planners.append(":%s_%s_postlayout_block_under_test" % (name, pdk))
+            programs.append(Label("//ledare/spec/dut:block_under_test"))
+            planners.append(Label("//ledare/spec/dut:block_under_test"))
 
     # Each once: a Rust program is every process's (`binary`).
     programs = list({program: None for program in programs})
     checking = list({program: None for program in checking})
+    planners = list({program: None for program in planners})
 
     # That none of them carries signoff.proto's generated code, so that a
     # new hazard or an edit of a sign-off answer's message reruns none of
@@ -11398,6 +11349,7 @@ rules_for_tests = struct(
     children_arguments = _children_arguments,
     block_proto_binary = _block_proto_binary,
     schematic = _schematic,
+    schematic_circuit = _schematic_circuit,
     sweep = _sweep_with_stand_ins,
     sweep_key_entry = _sweep_key_entry_test,
     sweep_runs_entry = _sweep_runs_entry_test,

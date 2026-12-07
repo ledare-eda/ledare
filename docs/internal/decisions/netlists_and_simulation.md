@@ -1093,57 +1093,59 @@ per-method targets without a measured processing need (repeat startup and
 planning); removing sharding (prevents parallel reductions).
 
 **A spec check's simulations and reports are rules that read the block's
-LedareBlockInfo, and what only Python builds of its block is the check's own
-program.** A spec check of a block on a process, before layout or after it, is
-four targets, which `_spec_check` in ledare.bzl makes. `<check>_simulations`
+LedareBlockInfo, and one shared Rust program builds every ordinary check's block
+under test.** A spec check of a block on a process, before layout or after it,
+is three core targets (plus the reports' text test and the test's arguments),
+which `_spec_check` in ledare.bzl makes. `<check>_simulations`
 (`spec_simulations` in ledare/spec/simulation.bzl, the last of its rounds, which
-`spec_pool` declares) plans and simulates from the block's `name`: its
-generator, spec, label, parameter and requirement files on the process, and
-`simulations` schedule, which each round holds to the number of stages that the
-macro declared them by, all from the provider; and after layout, of a block with
-a layout, from the cells that its layout action drew, `name_<pdk>_layout`'s
-LedareLayoutInfo (`spec_cells`; specs.md, "Area, power and delay"). Before
-layout it reads none of the layout, and the runner leaves the tests that need it
-to the check after layout (`--defer-layout`, which the rule gives where the
-check reads no cells, and which of a target without a layout leaves them
-Unchecked; specs.md, "A spec check before layout reads none of the block's
-layout, ..."). `<check>_report` (`spec_report` in ledare/spec/report.bzl) checks
-the spec from the same provider and the pool, which says how many stages it has,
-whether it left those tests out, and gives its block under test and extractions,
-in its shards' actions. The test, a py_test of ledare/spec/reading.py, gets the
-reports' paths in the runfiles, `$(rlocationpaths)` of `<check>_report`, as
-their number, the shards', is chosen when BUILD files load. The runner, Rust,
-plans and reports (specs.md, "The runner"), each type's program answers its
-calls with its plans (`LedareMeasurementCalls`), which the runner writes into
-each stage's file of simulations, of round 0's `CompileInputs` (the fixtures,
-each call's condition and the block's choices of the simulator's estimates), and
-the PDK's compile program compiles each stage (`LedareCompile`) of the PDK's
-descriptor and its own files (`PdkInfo.simulator.compile_files`: the ngspice
-simulator's configuration, its cells' devices, the facts and its estimates);
-what only Python builds of the block, `<check>_block_under_test`
-(ledare/spec/dut), is a binary that depends on the block's code without its
-layout's (`name_schematic`; blocks.md, "A block's layout code is apart from its
-other code, ..."), its PDK's descriptor and Ledare's estimates on it, which the
-macro makes beside the check and the pool takes as its `dut`. It carries no
-scipy: the expectation core holds the quantiles that bound a Monte Carlo
-statistic, scipy's, compiled in (specs.md, "The quantiles that bound a statistic
-are scipy's, ..."), so that no action of a spec check loads scipy or holds it
-(`//ledare/spec:spec_scipy_imports_test` holds that the spec library and that
-program carry none, and each block's `name_planner_imports_test` that its spec
-checks' do). It carries neither the PDK's files nor Ledare's copies of its
-models, each over 850 files on sky130A: a request names the copy that it
-simulates with by the solve program's placeholder, which the compile program
-writes in its deck (deck.rs, `lowered`), and which the solve program puts the
-copy of its set in the place of. So what is chosen when BUILD files load stays
-there (each check's name, its shards and tags, the PDK's models, and the number
-of its stages, which a variant states: "A pool's stages are declared by the
-number that its block or its variant states, ..."), and a check made in another
-package depends on the block's targets, never its sources, as a variant's do
-(blocks.md, "A variant is made from its block's target, ..."). The symmetry
-test's pool, `symmetry_simulations`, plans its calibration alike, with a
-schedule of its own and its planner, one Rust program for every block and PDK,
-which the rule gives the PDK's descriptor and estimates and the spec's hooks'
-file (signoff.md, "The symmetry, matching and electromigration checks'
+`spec_pool` declares) plans and simulates from the block's `name`: its circuit
+(`<name>_<pdk>_schematic_circuit`), spec, label, parameter and requirement files
+on the process, compiled gradients data (`process`), and `simulations` schedule,
+which each round holds to the number of stages that the macro declared them by,
+all from the provider; and after layout, of a block with a layout, from the
+cells that its layout action drew, `name_<pdk>_layout`'s LedareLayoutInfo
+(`spec_cells`; specs.md, "Area, power and delay"). Before layout it reads none
+of the layout, and the runner leaves the tests that need it to the check after
+layout (`--defer-layout`, which the rule gives where the check reads no cells,
+and which of a target without a layout leaves them Unchecked; specs.md, "A spec
+check before layout reads none of the block's layout, ..."). `<check>_report`
+(`spec_report` in ledare/spec/report.bzl) checks the spec from the same provider
+and the pool, which says how many stages it has, whether it left those tests
+out, and gives its block under test and extractions, in its shards' actions. The
+test, a py_test of ledare/spec/reading.py, gets the reports' paths in the
+runfiles, `$(rlocationpaths)` of `<check>_report`, as their number, the shards',
+is chosen when BUILD files load. The runner, Rust, plans and reports (specs.md,
+"The runner"), each type's program answers its calls with its plans
+(`LedareMeasurementCalls`), which the runner writes into each stage's file of
+simulations, of round 0's `CompileInputs` (the fixtures, each call's condition
+and the block's choices of the simulator's estimates), and the PDK's compile
+program compiles each stage (`LedareCompile`) of the PDK's descriptor and its
+own files (`PdkInfo.simulator.compile_files`: the ngspice simulator's
+configuration, its cells' devices, the facts and its estimates); the block under
+test (`LedareBlockUnderTest`) is written by one shared Rust program,
+`//ledare/spec/dut:block_under_test` (specs.md, "A shared Rust program builds a
+spec check's block under test, ..."), with no per-check `py_binary` (only tests
+declaring a custom `dut_module` keep a per-check `py_binary` until step 3 of
+`docs/proposals/block_under_test_in_rust.md`). It carries no scipy: the
+expectation core holds the quantiles that bound a Monte Carlo statistic,
+scipy's, compiled in (specs.md, "The quantiles that bound a statistic are
+scipy's, ..."), so that no action of a spec check loads scipy or holds it
+(`//ledare/spec:spec_scipy_imports_test` holds that the spec library carries
+none, and each block's `name_planner_imports_test` that
+`//ledare/spec/dut:block_under_test` does). It carries neither the PDK's files
+nor Ledare's copies of its models, each over 850 files on sky130A: a request
+names the copy that it simulates with by the solve program's placeholder, which
+the compile program writes in its deck (deck.rs, `lowered`), and which the solve
+program puts the copy of its set in the place of. So what is chosen when BUILD
+files load stays there (each check's name, its shards and tags, the PDK's
+models, and the number of its stages, which a variant states: "A pool's stages
+are declared by the number that its block or its variant states, ..."), and a
+check made in another package depends on the block's targets, never its sources,
+as a variant's do (blocks.md, "A variant is made from its block's target, ...").
+The symmetry test's pool, `symmetry_simulations`, plans its calibration alike,
+with a schedule of its own and its planner, one Rust program for every block and
+PDK, which the rule gives the PDK's descriptor and estimates and the spec's
+hooks' file (signoff.md, "The symmetry, matching and electromigration checks'
 simulations, reports and arguments are rules ..."). *Rejected:* the planners in
 the provider (a cycle, testonly, and their PDKs in the closure of everything
 that depends on a block: blocks.md, "A block's name is a rule that forwards its
