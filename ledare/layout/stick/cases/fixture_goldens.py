@@ -680,6 +680,26 @@ UNCONTACTED_STACKS = WithoutContacts(
     (0, 2),
 )
 
+# `series` of PMOS in an n-well (uncontacted.py's `pmos_series`), x drawn
+# without a contact, of the narrowest PMOS fingers that hold a contact and
+# of fingers 2 um wide, at the least length: Magic reads PMOS diffusion by
+# rules of its own, so its node's name is held apart; drawn by its names'
+# test alone.
+UNCONTACTED_PMOS = tuple(
+    WithoutContacts(
+        Fixture(
+            name,
+            "uncontacted_pmos.stk",
+            uncontacted.pmos_series,
+            CaseParameters(width=width),
+            tuned=uncontacted.pmos_tuned,
+        ),
+        "pmos",
+        (0,),
+    )
+    for name, width in (("pmos_series", 0), ("pmos_series_wide", 2000))
+)
+
 
 def case(family: str, name: str) -> Fixture:
     """The case ``name`` of ``family``."""

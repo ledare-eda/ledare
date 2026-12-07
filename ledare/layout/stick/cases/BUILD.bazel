@@ -514,7 +514,8 @@ py_test(
 # The names of the regions drawn without a contact after extraction on each
 # PDK (step 3 of proposals/uncontacted_stacks.md): each of
 # uncontacted_check_test's cases, and the series pair 2 um wide, labelled on
-# its diffusion and extracted with a clean names check; two identical stacks
+# its diffusion and extracted with a clean names check; the series pair of
+# PMOS, at the least contactable width and 2 um; two identical stacks
 # side by side, told apart by where they are; the chain's middle transistor;
 # a bench's probe of the series pair's node in the block of its extraction;
 # a region cut in two, refused; and the series pair placed in a parent, its

@@ -16,6 +16,10 @@ named.rs), and the names check holds it to the schematic.
   node's one resistor the extraction joins under 1 mOhm (#259), has its
   label inside its region and extracts with a clean names check, each
   region's net a node of its schematic name on its two transistors.
+- The series pair of PMOS in an n-well (`UNCONTACTED_PMOS`), of the
+  narrowest fingers that hold a contact and 2 um wide, whose diffusion
+  Magic reads by rules of its own: its label inside the region and the
+  well, LVS passes, and x is named.
 - Two identical stacks side by side (`UNCONTACTED_STACKS`), of the same
   outer nets and gates, have their inner nodes told apart by where they
   are: each named on the stack that stands where its region is.
@@ -374,6 +378,46 @@ class UncontactedNamesTest(unittest.TestCase):
             decode.probed(_bench(post.block).package, "DUT.x"),
             decode.Probed(("DUT",), "x", "v(xDUT.x)"),
         )
+
+    def test_a_pmos_pairs_node_is_named(self) -> None:
+        # The series pair of PMOS in an n-well, of the narrowest fingers
+        # that hold a contact and 2 um wide: Magic reads PMOS diffusion by
+        # rules of its own, and step 1 found a label datatype that named a
+        # PMOS node and not an NMOS one, so x's name is held here apart.
+        # Its label, on the diffusion's drawing layer, stands inside the
+        # region and the well, the pair passes LVS, and x is named on both
+        # its transistors.
+        diffusion = Tech(pdk_testing.load(PDK)).layer("diff").gds
+        for case in fixture_goldens.UNCONTACTED_PMOS:
+            fixture = case.case
+            with self.subTest(case=fixture.name):
+                library = case.drawn(PDK).cell.library(PDK)
+                package = fixture.block(PDK).package
+                drawing = _written(library, fixture.name)
+                ((layer, datatype, x, y),) = _net_labels(drawing)["x"]
+                self.assertEqual(
+                    (layer, datatype), (diffusion.layer, diffusion.datatype)
+                )
+                (region,) = _regions(library, "x")
+                self.assertTrue(region.x0 < x < region.x1, (region, x))
+                self.assertTrue(region.y0 < y < region.y1, (region, y))
+                (top,) = [c for c in library.cells if c.name == library.top]
+                self.assertTrue(
+                    any(
+                        s.layer == "nwell"
+                        and s.rect.x0 < x < s.rect.x1
+                        and s.rect.y0 < y < s.rect.y1
+                        for s in top.geometry.shapes
+                    )
+                )
+                lvs = _lvs(drawing, library, package, fixture.name)
+                self.assertTrue(lvs.netlists_match and lvs.properties_match, lvs)
+                extraction = _extracted(drawing, package, fixture.name)
+                self.assertEqual(extraction.naming_problem, "")
+                on = _on(extraction, "x")
+                self.assertEqual(
+                    sorted(nets[1] for nets in on.values()), ["a", "b"], on
+                )
 
     def test_a_region_tiled_otherwise_is_named(self) -> None:
         # x's region drawn as three rectangles of the same union, its
