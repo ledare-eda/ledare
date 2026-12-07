@@ -95,9 +95,10 @@ pub fn substrate_tie(net: &str, devices: &Devices, grounds: &Grounds) -> bool {
 /// row, `rows[k]`, in the words in which the drawing refuses a shape on
 /// such a net (`statements::net_problem`, `generated_problem`'s test):
 /// "<the module's name> has no net '<net>'". A tap row is checked so before
-/// anything else of it, as a second ring's net may be any net's, which no
-/// bulk check ([`native_problems`]) reads, and its taps were placed on it
-/// and refused by `finish` alone (decisions/rows.md, "A tap row's net is
+/// anything else of it, as a second ring's net may be any net's, which the
+/// bulk checks ([`native_problems`]) hold only against its inner ring's
+/// region's bulks and the substrate's ties, not to the schematic, and its
+/// taps were placed on it and refused by `finish` alone (decisions/rows.md, "A tap row's net is
 /// one of the schematic's, ...").
 pub fn unknown_nets(rows: &[CellRow], module: &Module) -> Vec<Problem> {
     rows.iter()

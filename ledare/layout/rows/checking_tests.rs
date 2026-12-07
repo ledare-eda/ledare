@@ -68,10 +68,12 @@ fn listing(name: &str, nets: &[&str]) -> Module {
 
 #[test]
 fn a_tap_row_on_no_net_of_the_schematic_is_refused_at_its_row() {
-    // A plain tap row, a ring's and a second ring's, each on a net that
-    // the module hasn't, and a tap row of no net, each at its own row among
-    // the rows of transistors and taps, in the drawing's words; a row of
-    // transistors and a tap row on a net of the module's are none.
+    // A second ring's two rows and a plain tap row, each on a net that the
+    // module hasn't, and a tap row of no net, each at its own row among the
+    // rows of transistors and taps, in the drawing's words; the first ring's
+    // rows on vdd, the rows of transistors and the tap row on vss, all of
+    // the module's nets, are none. A first ring on such a net is refused in
+    // draw/'s drawers_test, `TapNetScriptTest`.
     let ring = |net: &str, name: &str, ring: &str, around: &str| {
         CellRow::Taps(Taps {
             name: name.into(),
