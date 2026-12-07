@@ -15,7 +15,9 @@
 //! output, flat, each as its integer points from its lowest-left, turning
 //! anticlockwise (`Key`), but those that the runner held already. A block
 //! whose schematic declares mirror images, where the PDK asks for it, is
-//! filled as mirrored.rs says.
+//! filled as mirrored.rs says: about x = 0 and its drawn box's middle row in
+//! a layout of one frame, and strip by strip about each frame's own axes in a
+//! layout of several frames that lists its strips (`Cell.strips`, `Strip`).
 //!
 //! The fill works in two stages. While the generator runs, what a cell gets
 //! is a cell of its own, the cell's name with `_fill`, placed at the origin
@@ -42,9 +44,9 @@
 //! cell's box at its corners (`bounding_box`). What each placement's fill
 //! left out, by fill layer, is the fill's data beside the GDS
 //! (fill_removed.proto); where the top cell's fill is mirrored across its
-//! middle row, a separate counting pass (`count_mirrored`, fill_mirrored.proto)
-//! compares the top cell's own fill polygon counts against mirroring across the
-//! axis alone.
+//! middle row, or in strips about their frames' axis heights, a separate
+//! counting pass (`count_mirrored`, fill_mirrored.proto) compares the top
+//! cell's own fill polygon counts against mirroring left to right alone.
 //!
 //! What the fill doesn't read as gdstk did, it refuses, each in its own
 //! words, none of which a layout that Ledare draws reaches: a drawn GDS of
@@ -89,7 +91,22 @@ mod tests;
 pub const SUFFIX: &str = "_fill";
 
 /// How far beyond a block's box the generator's frame reaches, in nm: past
-/// the spaces that it keeps from what stands outside.
+/// the spaces that it keeps from what stands outside. It rests on a bound of
+/// the generators: none keeps its fill farther than this from anything that it
+/// reads, the widest keepout being GF180MCU's dummy poly2's 29.7 µm from NDMY
+/// (DPF.11; its scripts read each tile with 30 µm of what stands around it),
+/// and from metal 3 µm at most, sky130A's; so what stands farther from every
+/// square can't change the fill (decisions/layout_library.md, "A placed
+/// block's fill gives way to the metal that its placers draw over it, ...").
+/// What relies on it: a pruning run cuts its placers' metal to the frame
+/// (`Run::generated`); and a strip's part's run (mirrored.rs's `strip_part`)
+/// is given, of the images of the cell's shapes, the rings that they hide,
+/// the squares placed before it and their images, only those that meet the
+/// part's share grown by this much, and refuses only the boundary groups
+/// that, or whose images by its flips, do (`reaches`). Each run still places
+/// the whole drawn cell, and the placers' metal is cut to its frame alone. A
+/// generator with a wider keepout would break all of these, and needs this
+/// widened.
 const MARGIN_NM: i64 = 40_000;
 
 /// The dates that gdstk writes of every structure and of the library, its
@@ -118,11 +135,133 @@ pub struct Tools {
 /// How a block's cell is filled: whether its fill is mirrored across its
 /// axis (inside the symmetric band `[-half, +half]`), and across its drawn
 /// box's middle row too (both inside the band and beyond it, as
-/// `Cell.top_to_bottom` asks for, without checking the drawing against it).
+/// `Cell.top_to_bottom` asks for, without checking the drawing against it);
+/// or, of a layout of several frames, mirrored strip by strip, each about its
+/// own frame's axes (`strips`, from `Cell.strips`; mirrored.rs).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Plan {
     pub mirrored: bool,
     pub across_middle: bool,
+    /// Of a layout of several frames, its strips, left to right, whether or
+    /// not its fill is mirrored, so that the run checks them against the box
+    /// (mirrored.rs's `spanning`); its fill is mirrored strip by strip only
+    /// where `mirrored`. Empty of a layout of one frame.
+    pub strips: Vec<Strip>,
+}
+
+impl Plan {
+    /// Whether the plan mirrors some of the cell's fill top to bottom: across
+    /// its drawn box's middle row, or in a strip about its frame's axis
+    /// height.
+    #[must_use]
+    pub fn top_to_bottom(&self) -> bool {
+        self.across_middle || !self.frames_top_to_bottom().is_empty()
+    }
+
+    /// The frames whose strips the plan mirrors top to bottom, left to right:
+    /// none where it mirrors nothing.
+    #[must_use]
+    pub fn frames_top_to_bottom(&self) -> Vec<String> {
+        (self.strips.iter())
+            .filter(|s| self.mirrored && s.twice_axis_y.is_some())
+            .map(|s| s.frame.clone())
+            .collect()
+    }
+
+    /// The plan with every mirror top to bottom dropped, its mirrors left to
+    /// right kept: what the count compares the cell's fill with
+    /// (`count_mirrored`).
+    #[must_use]
+    pub fn left_to_right(&self) -> Plan {
+        Plan {
+            mirrored: self.mirrored,
+            across_middle: false,
+            strips: (self.strips.iter())
+                .map(|s| Strip {
+                    twice_axis_y: None,
+                    ..s.clone()
+                })
+                .collect(),
+        }
+    }
+}
+
+/// A frame's strip of a layout of several frames, as the fill reads it
+/// (`Cell.strips`, cell.proto's `FillStrip`): its frame's name, its span
+/// across, x0 < x1, over the drawn box's full height, and where its fill is
+/// mirrored, its axes: left to right about x = `axis_x`, strictly inside the
+/// strip, and top to bottom about y = `twice_axis_y` / 2, strictly inside
+/// the box's height.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Strip {
+    pub frame: String,
+    pub x0: i64,
+    pub x1: i64,
+    pub axis_x: Option<i64>,
+    pub twice_axis_y: Option<i64>,
+}
+
+/// The strips of `cell`, a layout of several frames' (`Cell.strips`), as the
+/// fill reads them; refused where a strip spans nothing, where its axis left
+/// to right isn't inside it, where one doesn't start where the one before it
+/// ends, where two are of one frame, and where the cell also asks for fill
+/// mirrored across its drawn box's middle row (`Cell.top_to_bottom`), which
+/// is of a layout of one frame. Where the box's own edges and height bound
+/// the strips is the run's to check (mirrored.rs), as it knows the box.
+fn strips_of(cell: &Cell) -> Result<Vec<Strip>, FillError> {
+    let found = geometry(cell);
+    if found.strips.is_empty() {
+        return Ok(Vec::new());
+    }
+    let name = &cell.name;
+    if found.top_to_bottom {
+        return Err(failed(format!(
+            "{name} asks for its fill to be mirrored across its drawn box's middle row \
+             (`Cell.top_to_bottom`, of a layout of one frame) and lists the strips of a layout \
+             of several frames (`Cell.strips`), which the fill doesn't read together: a cell \
+             holds one or the other"
+        )));
+    }
+    let mut read: Vec<Strip> = Vec::new();
+    for strip in &found.strips {
+        let (frame, x0, x1) = (&strip.frame, strip.x0, strip.x1);
+        if x0 >= x1 {
+            return Err(failed(format!(
+                "{name}'s strip of the frame {frame} spans from {x0} to {x1} nm, where a strip \
+                 spans some width from left to right"
+            )));
+        }
+        if let Some(axis) = strip.axis_x
+            && (axis <= x0 || x1 <= axis)
+        {
+            return Err(failed(format!(
+                "{name}'s strip of the frame {frame}, from {x0} to {x1} nm, is mirrored left to \
+                 right about x = {axis} nm, which isn't inside it"
+            )));
+        }
+        if let Some(before) = read.last()
+            && before.x1 != x0
+        {
+            return Err(failed(format!(
+                "{name}'s strip of the frame {} ends at {} nm and the next, the frame {frame}'s, \
+                 starts at {x0} nm, where each strip starts where the one before it ends",
+                before.frame, before.x1
+            )));
+        }
+        if read.iter().any(|s| s.frame == *frame) {
+            return Err(failed(format!(
+                "{name} lists two strips of the frame {frame}"
+            )));
+        }
+        read.push(Strip {
+            frame: frame.clone(),
+            x0,
+            x1,
+            axis_x: strip.axis_x,
+            twice_axis_y: strip.twice_axis_y,
+        });
+    }
+    Ok(read)
 }
 
 /// The PDK has no fill generator, the generator failed, a placed block's fill that the fill keeps
@@ -325,7 +464,9 @@ fn magic(config: &FillConfig) -> Option<&MagicFill> {
 /// `package`, where the PDK mirrors a declaring block's fill
 /// (`mirrored`): the top cell's and those of the blocks that it places, at
 /// whatever depth, but cells drawn elsewhere, which are no block of
-/// Ledare's and are filled as part of the cell that places them.
+/// Ledare's and are filled as part of the cell that places them. A cell's
+/// strips (`strips_of`) are read, refused as `strips_of` refuses them, and kept
+/// in its plan, whether or not its fill is mirrored.
 pub fn plans(
     cells: &Cells,
     package: &Package,
@@ -365,11 +506,14 @@ pub fn plans(
             }
             _ => false,
         };
+        let strips = strips_of(cell)?;
+        let mirrors = mirrored && declares;
         found.insert(
             cell.name.clone(),
             Plan {
-                mirrored: mirrored && declares,
-                across_middle: mirrored && declares && geometry(cell).top_to_bottom,
+                mirrored: mirrors,
+                across_middle: mirrors && geometry(cell).top_to_bottom,
+                strips,
             },
         );
     }
@@ -718,10 +862,10 @@ fn axis_comparison(
         });
         library.structures.push(child_holder);
     }
-    let axis_plan = Plan {
-        mirrored: top_plan.mirrored,
-        across_middle: false,
-    };
+    // The top cell's mirrors left to right kept, every mirror top to bottom
+    // dropped: of a layout of one frame, its axis alone; of one of several
+    // frames, each strip's axis left to right where it has one.
+    let axis_plan = top_plan.left_to_right();
     let axis_run = Run {
         cell: top,
         box_nm: top_box,
@@ -739,16 +883,19 @@ fn axis_comparison(
 
 /// Counts the top cell's own fill polygons (excluding placed children's fill)
 /// when its fill is mirrored across its drawn box's middle row as well as
-/// across its axis, against mirroring across its axis alone
-/// (fill_mirrored.proto).
+/// across its axis, against mirroring across its axis alone; or, of a layout
+/// of several frames whose strips are mirrored top to bottom, as drawn
+/// against every one of the top cell's strips' mirrors top to bottom dropped,
+/// their mirrors left to right kept, the frames named (fill_mirrored.proto).
 ///
-/// Reads the top cell's own mirrored-across-middle polygon counts directly from
+/// Reads the top cell's own polygon counts as drawn directly from
 /// `<top>_fill` in `filled_gds` (ignoring references to placed children's fill
-/// cells and marks), and runs the generator for the top cell mirrored across
-/// its axis alone (filling any placed child blocks bottom up first so the top
-/// cell sees the same child fill and marks as [`fill`] did). Returns an empty
-/// `FillMirrored` without running any generator when the top cell's plan does
-/// not set `across_middle`.
+/// cells and marks), and runs the generator for the top cell with its mirrors
+/// top to bottom dropped (`Plan::left_to_right`; filling any placed child
+/// blocks bottom up first, their plans as they are, so the top cell sees the
+/// same child fill and marks as [`fill`] did). Returns an empty `FillMirrored`
+/// without running any generator when the top cell's plan mirrors nothing top
+/// to bottom (`Plan::top_to_bottom`).
 ///
 /// Setup, missing-tool, input, tech-file, configuration, and I/O faults
 /// (unreadable or invalid GDS, missing `<top>_fill`, missing or invalid fill
@@ -781,12 +928,15 @@ pub fn count_mirrored(
     };
     let top = top.clone();
     let top_plan = planned.get(&top).cloned().unwrap_or_default();
-    if !top_plan.across_middle {
+    if !top_plan.top_to_bottom() {
         return Ok(Counted {
             mirrored: FillMirrored::default(),
             diagnostic: None,
         });
     }
+    // The frames whose strips are mirrored top to bottom, which the record
+    // names; none of a layout of one frame.
+    let frames = top_plan.frames_top_to_bottom();
     let spec: &Fill = &pdk.verification.fill;
     let filled_lib =
         gds::read(filled_gds).map_err(|error| failed(format!("{filled_name}: {error}")))?;
@@ -822,6 +972,7 @@ pub fn count_mirrored(
     let Some(top_box) = bounding_box(&library, &top)? else {
         let mut mirrored = FillMirrored {
             across_middle: true,
+            frames: frames.clone(),
             ..Default::default()
         };
         for (name, on) in fill_layers {
@@ -864,6 +1015,7 @@ pub fn count_mirrored(
         Ok(axis_filled) => {
             let mut mirrored = FillMirrored {
                 across_middle: true,
+                frames: frames.clone(),
                 ..Default::default()
             };
             for (name, on) in fill_layers {
@@ -889,6 +1041,7 @@ pub fn count_mirrored(
         Err(RunError::Generator(reason, detail)) => {
             let mut mirrored = FillMirrored {
                 across_middle: true,
+                frames: frames.clone(),
                 comparison_error: reason.message().to_string(),
                 ..Default::default()
             };
@@ -911,6 +1064,7 @@ pub fn count_mirrored(
         Err(RunError::Refused(detail)) => {
             let mut mirrored = FillMirrored {
                 across_middle: true,
+                frames: frames.clone(),
                 comparison_error: DegradedReason::MirroredRefused.message().to_string(),
                 ..Default::default()
             };
@@ -1804,6 +1958,9 @@ impl Run<'_> {
     fn filled(&self, library: &Library, workdir: &Path) -> Result<BTreeSet<Key>, RunError> {
         let (x0, y0, x1, y1) = self.box_nm;
         if !self.plan.mirrored {
+            // A cell's strips are checked against its box whether or not they
+            // are filled apart.
+            mirrored::spanning(self.cell, &self.plan.strips, self.box_nm, self.pdk.grid_nm)?;
             let whole = |f: &FillLayer| self.within(f, (x0, y0, x1, y1));
             return self.generated(library, workdir, &whole, &[], self.over, None);
         }
@@ -1846,40 +2003,69 @@ impl Run<'_> {
         view: &[Polygon],
         exclude: Option<BoxNm>,
     ) -> Result<BTreeSet<Key>, RunError> {
+        let excluded =
+            |_: &FillLayer| -> Result<Vec<BoxNm>, FillError> { Ok(exclude.into_iter().collect()) };
+        self.generated_in(library, workdir, allowed, extra, view, None, &excluded)
+    }
+
+    /// The squares that `generated` gives, in the frame `frame` where one is
+    /// given, else in the frame that `generated` takes, and outside what
+    /// `exclude` gives of each fill layer. A strip's run (mirrored.rs) gives
+    /// its frame, which the box and its images about the strip's axes alone
+    /// set, so that a pruning run, whose squares beside it may be fewer, fills
+    /// the frame of the block's own run; everything that it gives the
+    /// generator stands inside it.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn generated_in(
+        &self,
+        library: &Library,
+        workdir: &Path,
+        allowed: &dyn Fn(&FillLayer) -> Result<BoxNm, FillError>,
+        extra: &[Polygon],
+        view: &[Polygon],
+        frame: Option<BoxNm>,
+        exclude: &dyn Fn(&FillLayer) -> Result<Vec<BoxNm>, FillError>,
+    ) -> Result<BTreeSet<Key>, RunError> {
         std::fs::create_dir_all(workdir)
             .map_err(|error| failed(format!("{}: {error}", workdir.display())))?;
-        let cell_box = bounding_box(library, self.cell)?;
-        // Around all that the runner holds, `extra` too, which a mirrored
-        // fill's images take past an off-centre box: the generator fills the
-        // runner's extent, and only the frame is blocked.
-        let extent = extent(
-            (cell_box
-                .into_iter()
-                .flat_map(|(a, b, c, d)| [(a, b), (c, d)]))
-            .chain(
-                extra
-                    .iter()
-                    .flat_map(|(_, _, points)| points.iter().copied()),
-            ),
-        )
-        .expect("a cell of shapes");
-        let (x0, y0, x1, y1) = (
-            self.box_nm.0.min(extent.0),
-            self.box_nm.1.min(extent.1),
-            self.box_nm.2.max(extent.2),
-            self.box_nm.3.max(extent.3),
-        );
-        let frame = (
-            x0 - MARGIN_NM,
-            y0 - MARGIN_NM,
-            x1 + MARGIN_NM,
-            y1 + MARGIN_NM,
-        );
+        let frame = match frame {
+            Some(frame) => frame,
+            None => {
+                let cell_box = bounding_box(library, self.cell)?;
+                // Around all that the runner holds, `extra` too, which a
+                // mirrored fill's images take past an off-centre box: the
+                // generator fills the runner's extent, and only the frame is
+                // blocked.
+                let extent = extent(
+                    (cell_box
+                        .into_iter()
+                        .flat_map(|(a, b, c, d)| [(a, b), (c, d)]))
+                    .chain(
+                        extra
+                            .iter()
+                            .flat_map(|(_, _, points)| points.iter().copied()),
+                    ),
+                )
+                .expect("a cell of shapes");
+                let (x0, y0, x1, y1) = (
+                    self.box_nm.0.min(extent.0),
+                    self.box_nm.1.min(extent.1),
+                    self.box_nm.2.max(extent.2),
+                    self.box_nm.3.max(extent.3),
+                );
+                (
+                    x0 - MARGIN_NM,
+                    y0 - MARGIN_NM,
+                    x1 + MARGIN_NM,
+                    y1 + MARGIN_NM,
+                )
+            }
+        };
         let mut blocked: BTreeMap<(u16, u16), Vec<BoxNm>> = BTreeMap::new();
         for layer in &self.spec.layers {
             let region = Some(allowed(layer)?);
             let mut boxes = outside(frame, region);
-            boxes.extend(exclude);
+            boxes.extend(exclude(layer)?);
             blocked
                 .entry((
                     gds_layer(layer.block.layer)?,

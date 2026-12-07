@@ -124,9 +124,10 @@ pub fn with_removed_fill(report: &mut SignoffReport, removed: &[u8]) -> Result<(
     Ok(())
 }
 
-/// `report` with the layout's mirrored-across-middle fill counts from
-/// `mirrored` (ledare/layout/fill/fill_mirrored.proto), where `across_middle`
-/// is true (`SignoffReport.mirrored_fill`); leaves `report.mirrored_fill`
+/// `report` with the layout's mirrored-top-to-bottom fill counts from
+/// `mirrored` (ledare/layout/fill/fill_mirrored.proto), and the frames whose
+/// strips are so mirrored, where `across_middle` is true
+/// (`SignoffReport.mirrored_fill`); leaves `report.mirrored_fill`
 /// empty where `across_middle` is false; refuses bytes that don't decode as
 /// `FillMirrored`.
 pub fn with_mirrored_fill(report: &mut SignoffReport, mirrored: &[u8]) -> Result<(), Raised> {
@@ -146,6 +147,7 @@ pub fn with_mirrored_fill(report: &mut SignoffReport, mirrored: &[u8]) -> Result
             })
             .collect(),
         comparison_error: found.comparison_error,
+        frames: found.frames,
         ..Default::default()
     });
     Ok(())

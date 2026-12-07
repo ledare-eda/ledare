@@ -2,17 +2,20 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Counts of the top cell's own fill polygons when its fill is mirrored across
-// its drawn box's middle row as well as across its axis (`across_middle` true
-// for the top cell; fill.rs, mirrored.rs): what the top cell's own fill holds
-// (excluding placed children's fill), and what it would hold with the top
-// cell's fill mirrored across its axis alone. Written by the layout's
+// its drawn box's middle row as well as across its axis, or, of a layout of
+// several frames, in strips about their frames' axis heights (`across_middle`
+// true for the top cell; fill.rs, mirrored.rs): what the top cell's own fill
+// holds (excluding placed children's fill), and what it would hold with the
+// top cell's fill mirrored left to right alone, across its axis or about each
+// strip's axis left to right where it has one, every mirror top to bottom
+// dropped and its placed children's fill as it is. Written by the layout's
 // mirrored-fill count action (`LedareFillMirrored`, `<layout>_fill_mirrored.binpb`),
 // separate from the fill action so a failure cannot block the filled GDS; if
 // the axis-only comparison run itself fails, the action still succeeds and
 // records the top cell's actual counts beside `comparison_error` so downstream
 // checks (such as DRC and sign-off) are never blocked. Left empty
-// (`across_middle` false, no `layers`, empty `comparison_error`) where the top
-// cell's fill wasn't mirrored across the middle.
+// (`across_middle` false, no `layers`, empty `comparison_error`, no `frames`)
+// where the top cell's fill wasn't mirrored top to bottom.
 
 syntax = "proto3";
 
@@ -22,8 +25,8 @@ package ledare.fill;
 // and the top cell's own polygon counts on each fill layer where either run
 // placed a square.
 message FillMirrored {
-  // Whether the top cell's fill was mirrored across the middle row
-  // (`Plan::across_middle`).
+  // Whether the top cell's fill was mirrored top to bottom: across the middle
+  // row (`Plan::across_middle`), or in strips (`Plan::top_to_bottom`).
   bool across_middle = 1;
   // Every fill layer of the PDK's descriptor on which either run placed at
   // least one polygon in the top cell's own fill (or, when `comparison_error`
@@ -38,6 +41,10 @@ message FillMirrored {
   // record is a pure function of its inputs and downstream checks are never
   // blocked; setup, missing-tool, input, tech-file, and I/O faults stay fatal.
   string comparison_error = 3;
+  // Of a layout of several frames, the frames whose strips the top cell's
+  // fill mirrors top to bottom (`Cell.strips`), left to right; empty of a
+  // layout of one frame.
+  repeated string frames = 4;
 }
 
 // Counts of the top cell's own fill polygons on one fill layer, mirrored
@@ -47,9 +54,11 @@ message MirroredLayer {
   // (`FillLayer.layer`): "m4".
   string layer = 1;
   // Polygons placed in the top cell's own fill when mirrored across both the
-  // axis (inside the symmetric band) and the middle row (what the layout holds).
+  // axis (inside the symmetric band) and the middle row, or of a layout of
+  // several frames as its strips are mirrored (what the layout holds).
   uint64 across_middle = 2;
   // Polygons placed in the top cell's own fill when mirrored across the axis
-  // alone (inside the symmetric band, generator's own beyond it).
+  // alone (inside the symmetric band, generator's own beyond it), or of a
+  // layout of several frames with its strips' mirrors top to bottom dropped.
   uint64 across_axis = 3;
 }

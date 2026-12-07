@@ -339,6 +339,7 @@ fn a_plan_of_each_block_that_the_top_places() {
         Plan {
             mirrored: true,
             across_middle: true,
+            ..Plan::default()
         }
     );
     assert_eq!(planned["child"], Plan::default());
@@ -1419,7 +1420,7 @@ fn pruned_mirroring(
 }
 
 /// What a generator writes of a run: its runner, holding `squares`.
-fn generated(squares: &[(u16, u16, i32, i32, i32, i32)]) -> Library {
+pub(super) fn generated(squares: &[(u16, u16, i32, i32, i32, i32)]) -> Library {
     library(vec![structure(
         "ledare_fill_run",
         (squares.iter())
@@ -1932,7 +1933,7 @@ fn a_mirrored_blocks_placer_shape_is_imaged_by_its_region_not_its_pieces() {
 
 /// The box of the runner that the generator read in the run `run` of the
 /// fill in the directory `name`.
-fn runner_box(name: &str, run: &str) -> Option<BoxNm> {
+pub(super) fn runner_box(name: &str, run: &str) -> Option<BoxNm> {
     let at = std::env::var_os("TEST_TMPDIR")
         .map_or_else(std::env::temp_dir, PathBuf::from)
         .join(name)
@@ -2001,6 +2002,7 @@ fn count_mirrored_distinguishes_generator_failures_from_setup_and_io_faults() {
         Plan {
             mirrored: true,
             across_middle: true,
+            ..Plan::default()
         },
     )]);
     let klayout_pdk = Pdk {
@@ -2445,5 +2447,566 @@ fn fill_runs_the_configured_generator() {
             .map(|s| s.name.as_str())
             .collect::<Vec<_>>(),
         ["t", "t_fill"]
+    );
+}
+
+/// The strip of the frame `frame`, from `x0` to `x1` nm, as a cell lists it.
+fn fill_strip(
+    frame: &str,
+    x0: i64,
+    x1: i64,
+    axis_x: Option<i64>,
+    twice_axis_y: Option<i64>,
+) -> cell_rust_proto::ledare::FillStrip {
+    cell_rust_proto::ledare::FillStrip {
+        frame: frame.to_string(),
+        x0,
+        x1,
+        axis_x,
+        twice_axis_y,
+        ..Default::default()
+    }
+}
+
+/// The strip of the frame `frame` as the fill reads it.
+fn read_strip(
+    frame: &str,
+    x0: i64,
+    x1: i64,
+    axis_x: Option<i64>,
+    twice_axis_y: Option<i64>,
+) -> Strip {
+    Strip {
+        frame: frame.to_string(),
+        x0,
+        x1,
+        axis_x,
+        twice_axis_y,
+    }
+}
+
+/// Three strips across the box of t, from -20 to 20 um and 0 to 10 um
+/// (`strips_block`): a's, mirrored left to right about x = -10 um; b's, top to
+/// bottom about y = 5 um; and c's, neither way.
+pub(super) fn three_strips() -> Vec<Strip> {
+    vec![
+        read_strip("a", -20_000, 0, Some(-10_000), None),
+        read_strip("b", 0, 12_000, None, Some(10_000)),
+        read_strip("c", 12_000, 20_000, None, None),
+    ]
+}
+
+/// The plan of a block whose fill is mirrored strip by strip, `strips`.
+pub(super) fn by_strips(strips: Vec<Strip>) -> Plan {
+    Plan {
+        mirrored: true,
+        strips,
+        ..Plan::default()
+    }
+}
+
+/// The block t of the strips' tests, 40 by 10 um about x = 0, which draws no
+/// metal.
+pub(super) fn strips_block() -> Structure {
+    structure("t", vec![square(1, 0, -20_000, 0, 20_000, 10_000)])
+}
+
+/// A fake KLayout as `fake_klayout_by_run`, but that tells each run by its
+/// working directory's parent's name and its own, joined by `_`: `0_rest` of
+/// a block's own run, `0-0_rest` of its pruning run.
+pub(super) fn fake_klayout_by_path(at: &Path, outputs: &[(&str, Library)]) -> PathBuf {
+    let runs = at.join("runs");
+    std::fs::create_dir_all(&runs).unwrap();
+    std::fs::write(runs.join("none.gds"), nothing().write().unwrap()).unwrap();
+    for (run, library) in outputs {
+        std::fs::write(runs.join(format!("{run}.gds")), library.write().unwrap()).unwrap();
+    }
+    let tool = at.join("klayout");
+    std::fs::write(
+        &tool,
+        format!(
+            "#!/bin/sh\nfor a in \"$@\"; do case \"$a\" in output=*) out=\"${{a#output=}}\"; \
+             dir=\"${{out%/*}}\"; up=\"${{dir%/*}}\"; run=\"${{up##*/}}_${{dir##*/}}\"; if [ -f \
+             {runs}/$run.gds ]; then cp {runs}/$run.gds \"$out\"; else cp {runs}/none.gds \
+             \"$out\"; fi;; esac; done\n",
+            runs = runs.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+    tool
+}
+
+/// `drawn` filled on `pruning_pdk` by `fake_klayout_by_path` of `outputs`,
+/// each block as `planned` says, in a new directory `name`.
+pub(super) fn filled_planned(
+    name: &str,
+    drawn: &Library,
+    outputs: &[(&str, Library)],
+    planned: &BTreeMap<String, Plan>,
+) -> Result<Filled, Failure> {
+    let at = directory(name);
+    let tools = Tools {
+        klayout: fake_klayout_by_path(&at, outputs),
+        magic: PathBuf::from("/no/magic"),
+    };
+    let places = Places {
+        workdir: at.join("work"),
+        pdk_root: at.clone(),
+        runfiles: Vec::new(),
+    };
+    let top = drawn.tops()[0].name.clone();
+    fill(
+        &drawn.write().unwrap(),
+        &format!("{top}.gds"),
+        &pruning_pdk(),
+        &klayout_config(),
+        &tools,
+        planned,
+        &places,
+    )
+}
+
+/// The rectangles on `on` of the runner that the generator read in the run
+/// `run` of the fill in the directory `name`, each its corners.
+pub(super) fn given_on(name: &str, run: &str, on: (u16, u16)) -> Vec<BoxNm> {
+    let at = std::env::var_os("TEST_TMPDIR")
+        .map_or_else(std::env::temp_dir, PathBuf::from)
+        .join(name)
+        .join("work")
+        .join(run);
+    let input = gds::read(&std::fs::read(at.join("cell.gds")).unwrap()).unwrap();
+    (written(&input, "ledare_fill_run").elements.iter())
+        .filter_map(|e| match &e.kind {
+            ElementKind::Boundary(b) if (b.layer, b.datatype) == on => {
+                assert_eq!(b.points.len(), 5, "a rectangle");
+                let (p, q) = (b.points[0], b.points[2]);
+                Some((
+                    i64::from(p.x.min(q.x)),
+                    i64::from(p.y.min(q.y)),
+                    i64::from(p.x.max(q.x)),
+                    i64::from(p.y.max(q.y)),
+                ))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// The names of the runs in the working directory `at` of the fill in the
+/// directory `name`, sorted.
+fn runs_in(name: &str, at: &str) -> Vec<String> {
+    let dir = std::env::var_os("TEST_TMPDIR")
+        .map_or_else(std::env::temp_dir, PathBuf::from)
+        .join(name)
+        .join("work")
+        .join(at);
+    let mut found: Vec<String> = (std::fs::read_dir(dir).unwrap().flatten())
+        .filter(|entry| entry.path().is_dir())
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    found.sort();
+    found
+}
+
+#[test]
+fn a_plan_reads_a_cells_strips_and_refuses_them_beside_the_flag() {
+    let listed = |strips: Vec<cell_rust_proto::ledare::FillStrip>, top_to_bottom: bool| Cells {
+        cells: vec![cell(
+            "t",
+            Geometry {
+                strips,
+                top_to_bottom,
+                ..Default::default()
+            },
+        )],
+        top: "t".to_string(),
+        ..Default::default()
+    };
+    let strips = vec![
+        fill_strip("a", -10_000, 0, Some(-5_000), None),
+        fill_strip("b", 0, 20_000, Some(8_000), Some(9_001)),
+    ];
+    let planned = plans(&listed(strips.clone(), false), &package(true), true).unwrap();
+    let plan = &planned["t"];
+    assert_eq!(
+        *plan,
+        by_strips(vec![
+            read_strip("a", -10_000, 0, Some(-5_000), None),
+            read_strip("b", 0, 20_000, Some(8_000), Some(9_001)),
+        ])
+    );
+    assert!(plan.top_to_bottom() && !plan.across_middle);
+    assert_eq!(plan.frames_top_to_bottom(), ["b"]);
+    let left_to_right = plan.left_to_right();
+    assert!(!left_to_right.top_to_bottom());
+    assert_eq!(
+        left_to_right.strips[1],
+        read_strip("b", 0, 20_000, Some(8_000), None)
+    );
+    // A cell with neither, as every layout of one frame: as before.
+    let one = Plan {
+        mirrored: true,
+        across_middle: true,
+        ..Plan::default()
+    };
+    assert!(one.top_to_bottom() && one.frames_top_to_bottom().is_empty());
+    assert_eq!(
+        one.left_to_right(),
+        Plan {
+            mirrored: true,
+            ..Plan::default()
+        }
+    );
+    // Where the fill isn't mirrored, the plan keeps the strips, for the run
+    // to check against the box, and mirrors nothing by them.
+    for (pair, pdk) in [(false, true), (true, false)] {
+        let plan = plans(&listed(strips.clone(), false), &package(pair), pdk).unwrap()["t"].clone();
+        assert_eq!(plan.strips.len(), 2);
+        assert!(!plan.mirrored && !plan.top_to_bottom());
+        assert!(plan.frames_top_to_bottom().is_empty());
+    }
+    let refused = |strips: Vec<cell_rust_proto::ledare::FillStrip>, top_to_bottom: bool| {
+        let pairs = plans(&listed(strips.clone(), top_to_bottom), &package(true), true);
+        let none = plans(&listed(strips, top_to_bottom), &package(false), true);
+        assert_eq!(pairs, none);
+        pairs.map(|_| ()).unwrap_err().0
+    };
+    assert_eq!(
+        refused(strips.clone(), true),
+        "t asks for its fill to be mirrored across its drawn box's middle row \
+         (`Cell.top_to_bottom`, of a layout of one frame) and lists the strips of a layout of \
+         several frames (`Cell.strips`), which the fill doesn't read together: a cell holds one \
+         or the other"
+    );
+    assert_eq!(
+        refused(vec![fill_strip("a", 0, 0, None, None)], false),
+        "t's strip of the frame a spans from 0 to 0 nm, where a strip spans some width from \
+         left to right"
+    );
+    assert_eq!(
+        refused(vec![fill_strip("a", 0, 10_000, Some(10_000), None)], false),
+        "t's strip of the frame a, from 0 to 10000 nm, is mirrored left to right about x = \
+         10000 nm, which isn't inside it"
+    );
+    assert_eq!(
+        refused(
+            vec![
+                fill_strip("a", 0, 10_000, None, None),
+                fill_strip("b", 10_005, 20_000, None, None)
+            ],
+            false
+        ),
+        "t's strip of the frame a ends at 10000 nm and the next, the frame b's, starts at 10005 \
+         nm, where each strip starts where the one before it ends"
+    );
+    assert_eq!(
+        refused(
+            vec![
+                fill_strip("a", 0, 10_000, None, None),
+                fill_strip("a", 10_000, 20_000, None, None)
+            ],
+            false
+        ),
+        "t lists two strips of the frame a"
+    );
+}
+
+#[test]
+fn each_strip_is_filled_about_its_own_lines_and_the_rest_beside_its_squares() {
+    // The generator's squares: one of a's left of its axis, one of b's below
+    // its axis height, and one of the rest's, in c. a's and b's come with
+    // their images about their own lines, the rest's alone.
+    let drawn = library(vec![strips_block()]);
+    let a = (34, 4, -15_000, 4000, -14_000, 5000);
+    let b = (34, 4, 2000, 1000, 3000, 2000);
+    let c = (34, 4, 15_000, 3000, 16_000, 4000);
+    let planned = BTreeMap::from([("t".to_string(), by_strips(three_strips()))]);
+    let filled = filled_planned(
+        "strips",
+        &drawn,
+        &[
+            ("0_strip0_left_right", generated(&[a])),
+            ("0_strip1_top_bottom", generated(&[b])),
+            ("0_rest", generated(&[c])),
+        ],
+        &planned,
+    )
+    .expect("filled");
+    let library = gds::read(&filled.gds).unwrap();
+    let mut found: Vec<_> = (shapes_of(written(&library, "t_fill")).into_iter())
+        .filter(|s| (s.0, s.1) == (34, 4))
+        .collect();
+    found.sort_unstable();
+    let a_image = (34, 4, -6000, 4000, -5000, 5000);
+    let b_image = (34, 4, 2000, 8000, 3000, 9000);
+    let mut expected = vec![a, a_image, b, b_image, c];
+    expected.sort_unstable();
+    assert_eq!(found, expected);
+    // A run of each strip's mirrored part, none of c's, and the rest's.
+    assert_eq!(
+        runs_in("strips", "0"),
+        ["rest", "strip0_left_right", "strip1_top_bottom"]
+    );
+    // Each run's frame: the box and its images about the strip's lines, 40
+    // um past them; the rest's, the box's.
+    let frame_a = (-80_000, -40_000, 60_000, 50_000);
+    let frame_box = (-60_000, -40_000, 60_000, 50_000);
+    assert_eq!(runner_box("strips", "0/strip0_left_right"), Some(frame_a));
+    assert_eq!(runner_box("strips", "0/strip1_top_bottom"), Some(frame_box));
+    assert_eq!(runner_box("strips", "0/rest"), Some(frame_box));
+    // Where m1 is filled (its block, 34/5): a's, left of its axis by half
+    // the space, 25 nm, from the box's edge by the ring, 100 nm, as a seam's
+    // 25 nm at its right edge, the band's image, is less; b's, 25 nm from
+    // both seams, below its axis height by 25 nm, the ring above the box's
+    // bottom.
+    let blocks = |run: &str| given_on("strips", run, (34, 5));
+    assert_eq!(
+        blocks("0/strip0_left_right"),
+        outside(frame_a, Some((-19_900, 100, -10_025, 9_900)))
+    );
+    assert_eq!(
+        blocks("0/strip1_top_bottom"),
+        outside(frame_box, Some((25, 100, 11_975, 4_975)))
+    );
+    // The rest: the box less its ring, less each mirrored part, and 25 nm on
+    // each side of each seam.
+    let mut rest = outside(frame_box, Some((-19_900, 100, 19_900, 9_900)));
+    rest.extend([
+        (-20_000, 0, 0, 10_000),
+        (0, 0, 12_000, 10_000),
+        (-25, 0, 25, 10_000),
+        (11_975, 0, 12_025, 10_000),
+    ]);
+    assert_eq!(blocks("0/rest"), rest);
+    // Of the diffusion fill, whose descriptor keeps no space, as sky130A's
+    // layers don't: each seam blocked all the same, a grid step on each
+    // side, 1 nm of this descriptor, which states no grid, so that no square
+    // can stand across it.
+    let mut rest = outside(frame_box, Some((-19_900, 100, 19_900, 9_900)));
+    rest.extend([
+        (-20_000, 0, 0, 10_000),
+        (0, 0, 12_000, 10_000),
+        (-1, 0, 1, 10_000),
+        (11_999, 0, 12_001, 10_000),
+    ]);
+    assert_eq!(given_on("strips", "0/rest", (22, 6)), rest);
+    // Beside each run, every square placed so far: a's and its image beside
+    // b's, which don't reach above b's axis height, so stand unimaged; all
+    // four beside the rest's.
+    let squares = |found: &[(u16, u16, i32, i32, i32, i32)]| -> Vec<BoxNm> {
+        let mut boxes: Vec<BoxNm> = (found.iter())
+            .map(|&(_, _, x0, y0, x1, y1)| {
+                (i64::from(x0), i64::from(y0), i64::from(x1), i64::from(y1))
+            })
+            .collect();
+        boxes.sort_unstable();
+        boxes
+    };
+    let sorted = |mut boxes: Vec<BoxNm>| {
+        boxes.sort_unstable();
+        boxes
+    };
+    assert_eq!(
+        sorted(given_on("strips", "0/strip1_top_bottom", (34, 4))),
+        squares(&[a, a_image])
+    );
+    assert_eq!(
+        sorted(given_on("strips", "0/rest", (34, 4))),
+        squares(&[a, a_image, b, b_image])
+    );
+    // Beside a's run, the image of t's shape about a's axis.
+    assert_eq!(
+        given_on("strips", "0/strip0_left_right", (1, 0)),
+        [(-40_000, 0, 0, 10_000)]
+    );
+}
+
+#[test]
+fn strips_that_dont_span_the_box_or_an_axis_height_outside_it_are_refused() {
+    let drawn = library(vec![strips_block()]);
+    let mut short = three_strips();
+    short[2].x1 = 19_000;
+    let planned = BTreeMap::from([("t".to_string(), by_strips(short))]);
+    assert_eq!(
+        filled_planned("short_strips", &drawn, &[], &planned),
+        Err(Failure::Fill(FillError(
+            "t's strips span from -20000 to 19000 nm, where its drawn box spans from -20000 to \
+             20000 nm: the first strip starts at the box's left edge and the last ends at its \
+             right edge"
+                .to_string()
+        )))
+    );
+    let mut high = three_strips();
+    high[1].twice_axis_y = Some(20_001);
+    let planned = BTreeMap::from([("t".to_string(), by_strips(high))]);
+    assert_eq!(
+        filled_planned("high_strips", &drawn, &[], &planned),
+        Err(Failure::Fill(FillError(
+            "t's strip of the frame b is mirrored top to bottom about y = 10000.5 nm, which isn't \
+             inside its drawn box's height, from 0 to 10000 nm"
+                .to_string()
+        )))
+    );
+}
+
+#[test]
+fn the_count_of_a_layout_of_several_frames_drops_its_strips_mirrors_top_to_bottom() {
+    // t's fill as drawn: a's square and its image, b's and its image, and
+    // the rest's; and with b's strip mirrored top to bottom no more, b mirrors
+    // nothing, a's run and the rest's alone run, the rest's giving two.
+    let at = directory("count_strips");
+    let drawn = library(vec![strips_block()]);
+    let a = (34, 4, -15_000, 4000, -14_000, 5000);
+    let c = (34, 4, 15_000, 3000, 16_000, 4000);
+    let d = (34, 4, 2000, 1000, 3000, 2000);
+    let element =
+        |&(l, dt, x0, y0, x1, y1): &(u16, u16, i32, i32, i32, i32)| square(l, dt, x0, y0, x1, y1);
+    let filled = library(vec![
+        strips_block(),
+        structure(
+            "t_fill",
+            [
+                a,
+                (34, 4, -6000, 4000, -5000, 5000),
+                (34, 4, 2000, 1000, 3000, 2000),
+                (34, 4, 2000, 8000, 3000, 9000),
+                c,
+            ]
+            .iter()
+            .map(element)
+            .collect(),
+        ),
+    ]);
+    let planned = BTreeMap::from([("t".to_string(), by_strips(three_strips()))]);
+    let counted = count_mirrored(
+        &drawn.write().unwrap(),
+        &filled.write().unwrap(),
+        "drawn.gds",
+        "filled.gds",
+        &pruning_pdk(),
+        &klayout_config(),
+        &Tools {
+            klayout: fake_klayout_by_path(
+                &at,
+                &[
+                    ("axis_strip0_left_right", generated(&[a])),
+                    ("axis_rest", generated(&[c, d])),
+                ],
+            ),
+            magic: PathBuf::from("/no/magic"),
+        },
+        &planned,
+        &Places {
+            workdir: at.join("work"),
+            pdk_root: at.clone(),
+            runfiles: Vec::new(),
+        },
+    )
+    .expect("counted");
+    assert_eq!(
+        counted.mirrored,
+        FillMirrored {
+            across_middle: true,
+            frames: vec!["b".to_string()],
+            layers: vec![MirroredLayer {
+                layer: "m1".to_string(),
+                across_middle: 5,
+                across_axis: 4,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+    );
+    assert_eq!(
+        runs_in("count_strips", "axis"),
+        ["rest", "strip0_left_right"]
+    );
+    // Strips mirrored left to right alone: no count.
+    let mut across = three_strips();
+    across[1].twice_axis_y = None;
+    let planned = BTreeMap::from([("t".to_string(), by_strips(across))]);
+    let none = count_mirrored(
+        &drawn.write().unwrap(),
+        &filled.write().unwrap(),
+        "drawn.gds",
+        "filled.gds",
+        &pruning_pdk(),
+        &klayout_config(),
+        &Tools {
+            klayout: PathBuf::from("/no/klayout"),
+            magic: PathBuf::from("/no/magic"),
+        },
+        &planned,
+        &Places {
+            workdir: at.join("none"),
+            pdk_root: at.clone(),
+            runfiles: Vec::new(),
+        },
+    )
+    .expect("nothing counted");
+    assert_eq!(none.mirrored, FillMirrored::default());
+}
+
+#[test]
+fn an_unmirrored_cells_strips_are_checked_against_its_box_and_filled_whole() {
+    // t's fill isn't mirrored: its strips still have to span its box, and
+    // where they do, its fill is the generator's own, one run, as before.
+    let drawn = library(vec![strips_block()]);
+    let mut short = three_strips();
+    short[2].x1 = 19_000;
+    let unmirrored = |strips: Vec<Strip>| Plan {
+        strips,
+        ..Plan::default()
+    };
+    let planned = BTreeMap::from([("t".to_string(), unmirrored(short))]);
+    assert_eq!(
+        filled_planned("unmirrored_short", &drawn, &[], &planned),
+        Err(Failure::Fill(FillError(
+            "t's strips span from -20000 to 19000 nm, where its drawn box spans from -20000 to \
+             20000 nm: the first strip starts at the box's left edge and the last ends at its \
+             right edge"
+                .to_string()
+        )))
+    );
+    let c = (34, 4, 15_000, 3000, 16_000, 4000);
+    let planned = BTreeMap::from([("t".to_string(), unmirrored(three_strips()))]);
+    let filled = filled_planned(
+        "unmirrored",
+        &drawn,
+        &[("work_0", generated(&[c]))],
+        &planned,
+    )
+    .expect("filled");
+    let library = gds::read(&filled.gds).unwrap();
+    let found: Vec<_> = (shapes_of(written(&library, "t_fill")).into_iter())
+        .filter(|s| (s.0, s.1) == (34, 4))
+        .collect();
+    assert_eq!(found, [c]);
+    assert!(runs_in("unmirrored", "0").is_empty());
+}
+
+#[test]
+fn a_part_runs_the_generator_where_its_region_isnt_empty_however_narrow() {
+    // e's strip, 50 nm wide at the box's left edge, mirrored left to right:
+    // its region, inside the box's 100 nm ring, is empty on every layer, and
+    // runs no generator. f's, 400 nm wide, narrower than any square, leaves
+    // a region of 150 nm on m1 and 200 nm on the diffusion: the generator
+    // runs there, and places what it can.
+    let drawn = library(vec![strips_block()]);
+    let strips = vec![
+        read_strip("e", -20_000, -19_950, Some(-19_975), None),
+        read_strip("f", -19_950, -19_550, Some(-19_750), None),
+        read_strip("g", -19_550, 20_000, None, None),
+    ];
+    let planned = BTreeMap::from([("t".to_string(), by_strips(strips))]);
+    filled_planned("narrow", &drawn, &[], &planned).expect("filled");
+    assert_eq!(runs_in("narrow", "0"), ["rest", "strip1_left_right"]);
+    assert_eq!(
+        given_on("narrow", "0/strip1_left_right", (34, 5)),
+        outside(
+            (-99_500, -40_000, 60_000, 50_000),
+            Some((-19_925, 100, -19_775, 9_900))
+        )
     );
 }

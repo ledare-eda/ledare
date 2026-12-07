@@ -7,8 +7,17 @@ SPDX-License-Identifier: Apache-2.0
 
 Status: proposed on 2026-12-06, from a downstream project's bug report on its
 comparator's charge pump, and its open points decided by the user on that day
-([The user's decisions](#the-users-decisions)). Nothing is built. Figures are of
-main `3733461ca` and of the reports cited.
+([The user's decisions](#the-users-decisions)). Figures are of main `3733461ca`
+and of the reports cited. Built so far across these pull requests:
+
+- **#260:** the proposal.
+- **#271 (step 1):** the fill reads strips: `Cell.strips` (cell.proto's
+  `FillStrip`) beside `Cell.top_to_bottom`, refused together; each strip's
+  mirrored parts filled about its own axes, left to right, with a last run
+  beside them (ledare/toolbox/fill/mirrored.rs's `strips_filled`); each strip
+  run's frame kept by pruning; and the count's comparison with every strip's
+  mirror top to bottom dropped, naming the frames (`FillMirrored.frames`,
+  `MirroredFill.frames`). No layout writes the list yet.
 
 A block's fill follows its symmetry where the symmetry is stated: a frame of a
 layout of frames side by side gets fill mirrored about its own axes, left to

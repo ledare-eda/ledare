@@ -81,14 +81,22 @@
 //! On both PDKs, a placed block's fill under the wires that its parent draws
 //! over it (pruned.rs) keeps the generator's distance from each wire, on the
 //! wire's metal and on the metals directly above and below (`pruned`).
+//!
+//! And of a layout of several frames that lists its strips (`Cell.strips`),
+//! on both PDKs, squares that face each other keep the space across the
+//! seams and between the runs of each strip's parts, each square is of its
+//! rule's size or its pass's, and each mirrored part is its own image about
+//! its strip's lines; on gf180mcuD each square is on the lattice of the
+//! generator's own fill beyond the strips' mirrored parts, or the image of a
+//! square on it about its part's lines (`pattern::strips`).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::OnceLock;
 
 use config_rust_proto::ledare::toolbox::fill::fill_config::Generator;
 use fill_testing::{
-    Box4, Drawn, Plan, Rect, cell, descriptor, fill_config, filled, gds_layer, holder, nm, nm_box,
-    runfile,
+    Box4, Drawn, Plan, Rect, Strips, cell, descriptor, fill_config, filled, filled_with_strips,
+    gds_layer, holder, nm, nm_box, runfile, strip,
 };
 use gds::{ElementKind, Library, Reference};
 use pdk_rust_proto::ledare::Pdk;
@@ -857,6 +865,143 @@ mod pattern {
                 "{layer}: the parent's squares near a block's {:?}",
                 first(&close)
             );
+        }
+    }
+
+    /// `square` and its images about the lines `x` and `y`, each twice its
+    /// coordinate, where given: of both, the image about both too.
+    fn group_images(square: Box4, x: Option<i64>, y: Option<i64>) -> Vec<Box4> {
+        let (x0, y0, x1, y1) = square;
+        let mut out = vec![square];
+        if let Some(x) = x {
+            out.push((x - x1, y0, x - x0, y1));
+        }
+        if let Some(y) = y {
+            let flipped: Vec<Box4> = (out.iter())
+                .map(|&(a, b, c, d)| (a, y - d, c, y - b))
+                .collect();
+            out.extend(flipped);
+        }
+        out
+    }
+
+    /// A layout of several frames, in the whole box: a's strip, from the
+    /// box's left edge to x = 0, mirrored left to right about its middle; b's,
+    /// both ways about lines off its middle, so that its bands are unequal and
+    /// beyond each it is mirrored the other way alone; and c's, mirrored
+    /// neither way, which holds the generator's own fill. Squares that face
+    /// each other keep the space across the seams and between the parts' runs;
+    /// each square is of its rule's size, or of its pass's within the style's
+    /// tolerance; each mirrored part is its own image about its lines; and on
+    /// gf180mcuD each square is on the lattice of c's squares, or the image of
+    /// a square on it about its part's lines.
+    #[test]
+    fn strips() {
+        let pdk = descriptor();
+        let whole = whole_box(&pdk);
+        let (x0, _, x1, y1) = nm_box(whole);
+        let round = |v: i64| v.div_euclid(10) * 10;
+        let seam = round(x1 * 3 / 5);
+        let axis_b = round(x1 / 4);
+        let twice_b = 2 * round(y1 * 2 / 5);
+        let strips: Strips = BTreeMap::from([(
+            "blk".to_string(),
+            vec![
+                strip("a", x0, 0, Some(x0 / 2), None),
+                strip("b", 0, seam, Some(axis_b), Some(twice_b)),
+                strip("c", seam, x1, None, None),
+            ],
+        )]);
+        let plan = Plan {
+            mirrored: true,
+            ..Plan::default()
+        };
+        let (library, _) = filled_with_strips(
+            &[block(&pdk, "blk", whole)],
+            "blk",
+            &plans(&[("blk", plan)]),
+            &strips,
+        )
+        .unwrap_or_else(|words| panic!("not filled: {words}"));
+        let found = squares(&pdk, &library, "blk");
+        assert!(!found.is_empty(), "no fill");
+        // Each mirrored part: its rectangle, and its lines, each twice its
+        // coordinate.
+        let parts: [(Box4, Option<i64>, Option<i64>); 4] = [
+            ((x0, 0, 0, y1), Some(x0), None),
+            ((0, 0, 2 * axis_b, twice_b), Some(2 * axis_b), Some(twice_b)),
+            ((0, twice_b, 2 * axis_b, y1), Some(2 * axis_b), None),
+            ((2 * axis_b, 0, seam, twice_b), None, Some(twice_b)),
+        ];
+        let within = |s: Box4, r: Box4| r.0 <= s.0 && s.2 <= r.2 && r.1 <= s.1 && s.3 <= r.3;
+        let mut lattices = 0;
+        for (layer, found) in &found {
+            let least = least_space(&pdk, layer);
+            let close: Vec<_> = (facing(found).into_iter())
+                .filter(|f| f.2 < least)
+                .collect();
+            assert!(
+                close.is_empty(),
+                "{layer}: facing squares nearer than the space {:?}",
+                first(&close)
+            );
+            for &(rect, x, y) in &parts {
+                let held: BTreeSet<Box4> =
+                    found.iter().copied().filter(|&s| within(s, rect)).collect();
+                let imaged: BTreeSet<Box4> =
+                    (held.iter()).flat_map(|&s| group_images(s, x, y)).collect();
+                assert_eq!(
+                    imaged, held,
+                    "{layer}: a square of {rect:?} without its image"
+                );
+            }
+            if pdk.name != "gf180mcuD" {
+                let sizes: BTreeSet<i64> =
+                    magic_passes(&pdk)[layer].iter().map(|p| p.size).collect();
+                for &(a, b, c, d) in found {
+                    assert!(
+                        sizes.iter().any(|&size| {
+                            (0..STYLE_TOLERANCE).contains(&(size - (c - a)))
+                                && (0..STYLE_TOLERANCE).contains(&(size - (d - b)))
+                        }),
+                        "{layer}: a truncated square {:?}",
+                        (a, b, c, d)
+                    );
+                }
+                continue;
+            }
+            let rule = rule(layer);
+            for &(a, b, c, d) in found {
+                assert_eq!((c - a, d - b), (rule.size, rule.size), "{layer}");
+            }
+            // The lattice of the generator's own fill, in c's strip, where it
+            // holds enough squares to show it.
+            let own: Vec<Box4> = found.iter().copied().filter(|s| s.0 >= seam).collect();
+            if own.len() < 4 {
+                continue;
+            }
+            lattices += 1;
+            let lattice = lattice(&own, &Plan::default(), &rule, middle(&pdk));
+            let off: Vec<Box4> = (found.iter())
+                .copied()
+                .filter(|&s| {
+                    let images = (parts.iter())
+                        .filter(|(rect, _, _)| within(s, *rect))
+                        .flat_map(|&(_, x, y)| group_images(s, x, y))
+                        .chain([s]);
+                    !images
+                        .into_iter()
+                        .any(|i| on((i.0, i.1), lattice.origin, lattice.row, lattice.column))
+                })
+                .collect();
+            assert!(
+                off.is_empty(),
+                "{layer}: squares off the lattice and its images {:?}",
+                first(&off)
+            );
+        }
+        if pdk.name == "gf180mcuD" {
+            assert!(lattices >= 6, "the lattice of {lattices} layers");
         }
     }
 }

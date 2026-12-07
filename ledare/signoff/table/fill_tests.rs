@@ -246,3 +246,93 @@ fn mirrored_fill_lists_each_layer_as_ungraded_note_outside_the_pass_tally() {
     );
     assert!(degraded_zero.items.is_empty());
 }
+
+#[test]
+fn mirrored_fill_of_strips_names_the_frames_whose_strips_are_mirrored_top_to_bottom() {
+    use report_rust_proto::ledare::{MirroredFill, MirroredFillLayer};
+    let layer = |name: &str, across_middle: u64, across_axis: u64| MirroredFillLayer {
+        layer: name.into(),
+        across_middle,
+        across_axis,
+        ..Default::default()
+    };
+    let report = SignoffReport {
+        mirrored_fill: vec![MirroredFill {
+            layers: vec![layer("m4", 40, 46), layer("m5", 2, 2)],
+            frames: vec!["input".into(), "output".into()],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let line = fill_mirrored_line(&report);
+    // The same line, key and place as a layout of one frame's, rated Note.
+    assert_eq!(line.rating.as_known(), Some(Rating::NOTE));
+    assert_eq!(line.family.as_known(), Some(Family::FILL_MIRRORED));
+    assert_eq!(
+        (line.key.as_str(), line.check.as_str()),
+        ("fill_mirrored", MIRRORED_TITLE)
+    );
+    assert_eq!(line.by, MIRRORED_STRIPS_BY);
+    assert_eq!(
+        line.result,
+        "42 squares of the top cell's own fill with the strips of the frames input and output \
+         mirrored top to bottom, against 48 with no strip mirrored top to bottom: 40 on m4 \
+         (against 46) and 2 on m5 (against 2)"
+    );
+    let details: Vec<&str> = line.items.iter().map(|i| i.detail.as_str()).collect();
+    assert_eq!(
+        details,
+        [
+            "40 squares of the top cell's own fill as its strips are mirrored, against 46 with \
+             no strip mirrored top to bottom",
+            "2 squares of the top cell's own fill as its strips are mirrored, against 2 with no \
+             strip mirrored top to bottom",
+        ]
+    );
+    let ok_line = single("DRC", "", note("No violations"), Rating::OK);
+    let (summary, counts) = crate::heading::summary(&[ok_line.clone(), line]);
+    assert_eq!((summary.as_str(), counts.len()), ("1 OK", 1));
+
+    // One frame, and no square in either count.
+    let one = SignoffReport {
+        mirrored_fill: vec![MirroredFill {
+            frames: vec!["cmfb".into()],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let one_line = fill_mirrored_line(&one);
+    assert_eq!(one_line.rating.as_known(), Some(Rating::NOTE));
+    assert_eq!(
+        one_line.result,
+        "0 squares of the top cell's own fill with the strip of the frame cmfb mirrored top to \
+         bottom, against 0 with no strip mirrored top to bottom"
+    );
+    assert!(one_line.items.is_empty());
+
+    // The count with no strip mirrored top to bottom failed.
+    let degraded = SignoffReport {
+        mirrored_fill: vec![MirroredFill {
+            layers: vec![layer("m4", 40, 0)],
+            frames: vec!["input".into()],
+            comparison_error: "KLayout exited unsuccessfully".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let degraded_line = fill_mirrored_line(&degraded);
+    assert_eq!(degraded_line.rating.as_known(), Some(Rating::NOTE));
+    assert_eq!(
+        degraded_line.result,
+        "the top cell's own fill with the strip of the frame input mirrored top to bottom: 40 \
+         squares; the count with no strip mirrored top to bottom couldn't be made: KLayout \
+         exited unsuccessfully"
+    );
+    assert_eq!(
+        degraded_line.items[0].detail,
+        "40 squares of the top cell's own fill as its strips are mirrored (the count with no \
+         strip mirrored top to bottom couldn't be made)"
+    );
+    let (summary, counts) = crate::heading::summary(&[ok_line, degraded_line]);
+    assert_eq!((summary.as_str(), counts.len()), ("1 OK", 1));
+}

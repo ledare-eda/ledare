@@ -107,18 +107,20 @@ message SignoffReport {
   // up, and none of a report written without the fill's record.
   repeated RemovedFill removed_fill = 20;
   // Where the layout's top cell mirrored its own fill across its drawn box's
-  // middle row as well as across its axis (`FillMirrored.across_middle` in
+  // middle row as well as across its axis, or in strips about their frames'
+  // axis heights (`FillMirrored.across_middle` in
   // ledare/layout/fill/fill_mirrored.proto, written by `LedareFillMirrored` as
   // `<layout>_fill_mirrored.binpb`), one entry carrying the top cell's own
   // fill polygon counts (excluding placed children's fill) by fill layer
-  // across the middle against across the axis alone, which the sign-off table
+  // as drawn against mirrored left to right alone, which the sign-off table
   // lists as an ungraded note; empty where the top cell's fill wasn't mirrored
-  // across the middle, or of a report written without the count's record.
+  // top to bottom, or of a report written without the count's record.
   repeated MirroredFill mirrored_fill = 21;
 }
 
 // The top cell's own fill mirrored across its drawn box's middle row as well
-// as across its axis (`SignoffReport.mirrored_fill`).
+// as across its axis, or in strips about their frames' axis heights
+// (`SignoffReport.mirrored_fill`).
 message MirroredFill {
   // Every fill layer of the PDK's descriptor on which either run placed at
   // least one polygon in the top cell's own fill (or, when `comparison_error`
@@ -131,6 +133,10 @@ message MirroredFill {
   // layout), a fixed, deterministic sentence naming the kind of failure (no
   // paths, timestamps, PIDs, or log text).
   string comparison_error = 2;
+  // Of a layout of several frames, the frames whose strips the top cell's fill
+  // mirrors top to bottom, left to right (`FillMirrored.frames`); empty of a
+  // layout of one frame.
+  repeated string frames = 3;
 }
 
 message MirroredFillLayer {

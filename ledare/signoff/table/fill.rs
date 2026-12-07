@@ -15,11 +15,14 @@
 //!   across its axis (`Cell.top_to_bottom`), how many fill squares the top
 //!   cell's own fill holds (excluding placed children's fill) against how many
 //!   it would hold mirrored across the axis alone, by fill layer
-//!   (ledare/layout/fill/fill_mirrored.proto, `SignoffReport.mirrored_fill`).
-//!   Rated `Note` (ungraded observation, left out of the heading's pass tally);
-//!   Unlisted where the top cell's fill wasn't mirrored across the middle.
+//!   (ledare/layout/fill/fill_mirrored.proto, `SignoffReport.mirrored_fill`);
+//!   of a layout of several frames whose strips are mirrored top to bottom
+//!   (`Cell.strips`), the same as its strips are mirrored against no strip
+//!   mirrored top to bottom, naming those strips' frames. Rated `Note`
+//!   (ungraded observation, left out of the heading's pass tally); Unlisted
+//!   where the top cell's fill wasn't mirrored top to bottom.
 
-use report_rust_proto::ledare::{MirroredFillLayer, RemovedFill, SignoffReport};
+use report_rust_proto::ledare::{MirroredFill, MirroredFillLayer, RemovedFill, SignoffReport};
 use signoff_table_rust_proto::ledare::signoff::table::{Family, Item, Line, Place, Rating};
 
 use crate::words::{UNLISTED, and, line, note, single};
@@ -133,13 +136,23 @@ fn mirrored_layer_words(layer: &MirroredFillLayer) -> String {
     )
 }
 
+/// What checked the mirrored fill line of a layout of several frames, whose
+/// strips are mirrored top to bottom.
+const MIRRORED_STRIPS_BY: &str = "The layout's mirrored-fill count action, which counts the top \
+                                  cell's own fill polygons (excluding placed children's fill) \
+                                  with its frames' strips mirrored as the layout lists them \
+                                  (`Cell.strips`) against no strip mirrored top to bottom, by fill \
+                                  layer (`<layout>_fill_mirrored.binpb`)";
+
 /// The line of a layout whose top cell's own fill was mirrored across its
-/// drawn box's middle row as well as across its axis
+/// drawn box's middle row as well as across its axis, or, of a layout of
+/// several frames, in strips about their frames' axis heights
 /// (`SignoffReport.mirrored_fill`): rated `Note` (an ungraded observation left
 /// out of the heading's pass/fail tally — the count judges no rule and must
 /// not look like a pass), listing the top cell's own total and each fill layer
-/// where either run placed squares; Unlisted where the top cell's fill wasn't
-/// mirrored across the middle.
+/// where either run placed squares, and the frames whose strips are mirrored
+/// top to bottom (`frames_mirrored_line`); Unlisted where the top cell's fill
+/// wasn't mirrored top to bottom.
 pub fn fill_mirrored_line(report: &SignoffReport) -> Line {
     let keyed = |made: Line| Line {
         family: Family::FILL_MIRRORED.into(),
@@ -149,6 +162,9 @@ pub fn fill_mirrored_line(report: &SignoffReport) -> Line {
     let Some(mirrored) = report.mirrored_fill.first() else {
         return keyed(single(MIRRORED_TITLE, "", note(""), UNLISTED));
     };
+    if !mirrored.frames.is_empty() {
+        return keyed(frames_mirrored_line(mirrored));
+    }
     let total_middle: u64 = mirrored.layers.iter().map(|l| l.across_middle).sum();
     if !mirrored.comparison_error.is_empty() {
         let items: Vec<Item> = mirrored
@@ -216,4 +232,88 @@ pub fn fill_mirrored_line(report: &SignoffReport) -> Line {
         items,
         ..line(MIRRORED_TITLE, MIRRORED_BY, vec![note(words)], Rating::NOTE)
     })
+}
+
+/// The mirrored fill line of a layout of several frames, `mirrored` naming the
+/// frames whose strips its top cell's fill mirrors top to bottom: the top
+/// cell's own squares as its strips are mirrored, against no strip mirrored
+/// top to bottom, their mirrors left to right kept, in total and by each fill
+/// layer where either run placed squares; or, where the count couldn't be
+/// made, the squares as drawn and why.
+fn frames_mirrored_line(mirrored: &MirroredFill) -> Line {
+    let strips = if mirrored.frames.len() == 1 {
+        format!("the strip of the frame {}", mirrored.frames[0])
+    } else {
+        format!("the strips of the frames {}", and(&mirrored.frames))
+    };
+    let total_mirrored: u64 = mirrored.layers.iter().map(|l| l.across_middle).sum();
+    let item = |l: &MirroredFillLayer, detail: String| Item {
+        item: l.layer.clone(),
+        quantity: "squares".to_string(),
+        value: l.across_middle as f64,
+        unit: "squares".to_string(),
+        detail,
+        ..Item::default()
+    };
+    if !mirrored.comparison_error.is_empty() {
+        let items: Vec<Item> = (mirrored.layers.iter())
+            .map(|l| {
+                item(
+                    l,
+                    format!(
+                        "{} of the top cell's own fill as its strips are mirrored (the count with \
+                         no strip mirrored top to bottom couldn't be made)",
+                        squares(l.across_middle)
+                    ),
+                )
+            })
+            .collect();
+        let words = format!(
+            "the top cell's own fill with {strips} mirrored top to bottom: {}; the count with no \
+             strip mirrored top to bottom couldn't be made: {}",
+            squares(total_mirrored),
+            mirrored.comparison_error
+        );
+        return Line {
+            items,
+            ..line(
+                MIRRORED_TITLE,
+                MIRRORED_STRIPS_BY,
+                vec![note(words)],
+                Rating::NOTE,
+            )
+        };
+    }
+    let total_left_right: u64 = mirrored.layers.iter().map(|l| l.across_axis).sum();
+    let items: Vec<Item> = (mirrored.layers.iter())
+        .map(|l| {
+            item(
+                l,
+                format!(
+                    "{} of the top cell's own fill as its strips are mirrored, against {} with no \
+                     strip mirrored top to bottom",
+                    squares(l.across_middle),
+                    l.across_axis
+                ),
+            )
+        })
+        .collect();
+    let mut words = format!(
+        "{} of the top cell's own fill with {strips} mirrored top to bottom, against \
+         {total_left_right} with no strip mirrored top to bottom",
+        squares(total_mirrored)
+    );
+    if !mirrored.layers.is_empty() {
+        let counts: Vec<String> = mirrored.layers.iter().map(mirrored_layer_words).collect();
+        words = format!("{words}: {}", and(&counts));
+    }
+    Line {
+        items,
+        ..line(
+            MIRRORED_TITLE,
+            MIRRORED_STRIPS_BY,
+            vec![note(words)],
+            Rating::NOTE,
+        )
+    }
 }

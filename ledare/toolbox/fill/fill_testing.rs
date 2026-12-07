@@ -19,13 +19,17 @@
 //! among its placer's placements, as Ledare's GDS writer names an instance
 //! (property 61), so that what the fill removed names each placement by its
 //! path (`filled_with`).
+//!
+//! A block of a layout of several frames lists its strips (`Strips`,
+//! `Geometry.strips`), which the `_with_strips` forms state beside each
+//! block's plan.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use buffa::Message;
-use cell_rust_proto::ledare::{Geometry, Library as Cells, Placement, cell};
+use cell_rust_proto::ledare::{FillStrip, Geometry, Library as Cells, Placement, cell};
 use circuit_rust_proto::ledare::{Intent, Module, Netlist, Package, SymmetryPair, intent, module};
 use config_rust_proto::ledare::toolbox::fill::FillConfig;
 use fill_mirrored_rust_proto::ledare::fill::FillMirrored;
@@ -63,6 +67,32 @@ pub struct Drawn {
 pub struct Plan {
     pub mirrored: bool,
     pub across_middle: bool,
+}
+
+/// Of each block, by its name, the strips that its cell lists, a layout of
+/// several frames' (`Geometry.strips`); a block that it doesn't name lists
+/// none.
+pub type Strips = BTreeMap<String, Vec<FillStrip>>;
+
+/// The strip of the frame `frame`, from `x0` to `x1` nm, mirrored left to
+/// right about x = `axis_x` nm where given, and top to bottom about y =
+/// `twice_axis_y` / 2 nm where given.
+#[must_use]
+pub fn strip(
+    frame: &str,
+    x0: i64,
+    x1: i64,
+    axis_x: Option<i64>,
+    twice_axis_y: Option<i64>,
+) -> FillStrip {
+    FillStrip {
+        frame: frame.to_string(),
+        x0,
+        x1,
+        axis_x,
+        twice_axis_y,
+        ..Default::default()
+    }
 }
 
 /// A runfile that the environment names.
@@ -223,6 +253,18 @@ pub fn drawn_gds(drawn: &[Drawn], top: &str) -> Vec<u8> {
 /// mirrored.
 #[must_use]
 pub fn stated(drawn: &[Drawn], top: &str, planned: &BTreeMap<String, Plan>) -> (Cells, Package) {
+    stated_with_strips(drawn, top, planned, &Strips::new())
+}
+
+/// Cells and a circuit as `stated` gives them, each block's cell listing its
+/// `strips`.
+#[must_use]
+pub fn stated_with_strips(
+    drawn: &[Drawn],
+    top: &str,
+    planned: &BTreeMap<String, Plan>,
+    strips: &Strips,
+) -> (Cells, Package) {
     let mut cells = Cells {
         top: top.to_string(),
         ..Default::default()
@@ -244,6 +286,7 @@ pub fn stated(drawn: &[Drawn], top: &str, planned: &BTreeMap<String, Plan>) -> (
                 })
                 .collect(),
             top_to_bottom: plan.across_middle,
+            strips: strips.get(name).cloned().unwrap_or_default(),
             ..Default::default()
         };
         cells.cells.push(cell_rust_proto::ledare::Cell {
@@ -312,8 +355,23 @@ pub fn filled_with(
     top: &str,
     planned: &BTreeMap<String, Plan>,
 ) -> Result<(Library, FillRemoved), String> {
+    filled_with_strips(drawn, top, planned, &Strips::new())
+}
+
+/// `drawn` filled as `filled_with` fills it, each block's cell listing its
+/// `strips`.
+///
+/// # Errors
+///
+/// What the program wrote to stderr where it failed.
+pub fn filled_with_strips(
+    drawn: &[Drawn],
+    top: &str,
+    planned: &BTreeMap<String, Plan>,
+    strips: &Strips,
+) -> Result<(Library, FillRemoved), String> {
     let at = directory();
-    let (cells, package) = stated(drawn, top, planned);
+    let (cells, package) = stated_with_strips(drawn, top, planned, strips);
     std::fs::write(at.join("drawn.gds"), drawn_gds(drawn, top)).expect("the drawn GDS");
     std::fs::write(at.join("cells.binpb"), cells.encode_to_vec()).expect("the cells");
     std::fs::write(at.join("circuit.binpb"), package.encode_to_vec()).expect("the circuit");
@@ -399,7 +457,23 @@ pub fn filled_all(
     top: &str,
     planned: &BTreeMap<String, Plan>,
 ) -> Result<(Library, FillRemoved, FillMirrored), String> {
-    let (library, removed, mirrored) = filled_and_counted(drawn, top, planned, CountTools::Real)?;
+    filled_all_with_strips(drawn, top, planned, &Strips::new())
+}
+
+/// `drawn` filled and counted as `filled_all` fills and counts it, each
+/// block's cell listing its `strips`.
+///
+/// # Errors
+///
+/// What `fill_program` or `fill_mirrored_program` wrote to stderr on failure.
+pub fn filled_all_with_strips(
+    drawn: &[Drawn],
+    top: &str,
+    planned: &BTreeMap<String, Plan>,
+    strips: &Strips,
+) -> Result<(Library, FillRemoved, FillMirrored), String> {
+    let (library, removed, mirrored) =
+        filled_and_counted_with_strips(drawn, top, planned, CountTools::Real, strips)?;
     Ok((library, removed, mirrored?.record))
 }
 
@@ -417,8 +491,24 @@ pub fn filled_and_counted(
     planned: &BTreeMap<String, Plan>,
     count_tools: CountTools,
 ) -> Result<(Library, FillRemoved, Result<CountOutput, String>), String> {
+    filled_and_counted_with_strips(drawn, top, planned, count_tools, &Strips::new())
+}
+
+/// `drawn` filled and counted as `filled_and_counted` fills and counts it,
+/// each block's cell listing its `strips`.
+///
+/// # Errors
+///
+/// What `fill_program` wrote to stderr on failure.
+pub fn filled_and_counted_with_strips(
+    drawn: &[Drawn],
+    top: &str,
+    planned: &BTreeMap<String, Plan>,
+    count_tools: CountTools,
+    strips: &Strips,
+) -> Result<(Library, FillRemoved, Result<CountOutput, String>), String> {
     let at = directory();
-    let (cells, package) = stated(drawn, top, planned);
+    let (cells, package) = stated_with_strips(drawn, top, planned, strips);
     std::fs::write(at.join("drawn.gds"), drawn_gds(drawn, top)).expect("the drawn GDS");
     std::fs::write(at.join("cells.binpb"), cells.encode_to_vec()).expect("the cells");
     std::fs::write(at.join("circuit.binpb"), package.encode_to_vec()).expect("the circuit");
