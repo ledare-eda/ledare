@@ -884,24 +884,32 @@ spec(
     any limit whose bounds know their exact units from those, the checker
     refuses a range's bounds in two units (`between`), a tolerance not in its
     target's differences' unit (`within`, including a reference level such as
-    `dBV`), a relative tolerance about a level or `degC` (`within_relative`), a
-    statistic (`sigma`, `mean`, `threshold_sensitivity`,
+    `dBV` or `mW` about `dBm`), a relative tolerance about a level or `degC`
+    (`within_relative`), a statistic (`sigma`, `mean`, `threshold_sensitivity`,
     `current_factor_sensitivity`) whose samples are in a unit with no normative
-    unit such as `dB`, or a computed difference of levels in `dB` (such as
-    `to(a, "dB") - to(b, "dB")`, `dBm - dBm`, `dBV - dBV`, `dB/K * K`, or a
-    `sigma` spread stated in `dB`) held to a limit not in `dB`, naming the spec
-    location and the units involved.
+    unit such as `dB` (recommending `to(..., "V/V")` or `to(..., "W/W")`), or a
+    value provably a computed difference of levels in `dB` (such as
+    `to(a, "dB") - to(b, "dB")`, `dBm - dBm`, `dBV - dBV`, `dB/K * K`,
+    `min`/`max` whose arguments are all differences, or a `sigma` spread stated
+    in `dB`) held to a limit not in `dB`, naming the spec location and the units
+    involved. Mixed `min`/`max` over a level and a difference is left to run
+    time, where the selected operand's classification carries through.
   - **At plan time**, per target before any simulation is requested: every
     planned test's file-backed quantities (`r()`, `p()`, `pdk()`), `process()`
-    gradients, swept axes (`condition()["..."]`), table cases, keyed dict
-    entries and gradient sensitivities resolve to the units the target's files
-    and sweeps state. The planner runs the same limit-unit checks per planned
-    condition and also refuses a label whose limit takes more than one unit
-    across its test's planned conditions, reporting the spec location, the
-    refused units, and in parentheses the name and unit from a file,
-    `process()`, sweep, or multi-unit table case when a refused unit came from
-    one. A requirement, parameter or PDK quantity read alone keeps its file's
-    unit.
+    gradients, swept axes (`condition()["..."]`), table cases (the case selected
+    at each condition), keyed dict entries (per key), and gradient sensitivities
+    resolve to the units the target's files and sweeps state. The planner runs
+    the same limit-unit checks per planned condition, expands `each(...)` labels
+    for keys known before extraction (authored dicts, keyed dict formulas,
+    role-keyed result maps, and `layout().coupling` aggressors), and refuses any
+    label whose accepted limits take more than one unit across its test's
+    planned conditions or expectations, reporting the spec location, the refused
+    units, and in parentheses the name and unit from a file, `process()`, sweep,
+    or multi-unit table case when a refused unit came from one. A collection
+    whose keys are known only from an extraction (an unkeyed result map or a
+    repeated field) keeps its template label at plan time and is expanded and
+    held for per-key label collisions at run time. A requirement, parameter or
+    PDK quantity read alone keeps its file's unit.
 
 ## Axes of the block's own
 

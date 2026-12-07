@@ -287,9 +287,20 @@ fn check_limits(check: &Check, resolved: &[(&Test, Vec<Condition>)]) -> Result<(
             conditions: conds,
         })
         .collect();
-    let diagnostics = check_plan_units(check.bench, check.spec, &schema, &plan_tests, &|path| {
-        check.messages.unit_of(check.block, path)
-    });
+    let diagnostics = check_plan_units(
+        check.bench,
+        check.spec,
+        &schema,
+        &plan_tests,
+        &|path| check.messages.unit_of(check.block, path),
+        &|victim| {
+            check
+                .block
+                .coupling
+                .get(victim)
+                .map(|into| into.aggressors.keys().cloned().collect())
+        },
+    );
     if diagnostics.is_empty() {
         return Ok(());
     }

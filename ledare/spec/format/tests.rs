@@ -2081,14 +2081,15 @@ fn statistic_of_samples_in_a_level_without_normative_unit_is_refused() {
     };
     // Refused: `sigma`, `mean`, `threshold_sensitivity` and
     // `current_factor_sensitivity` on samples in `dB` (whether via `to(...)` or
-    // via a difference of reference levels such as `dBV - dBV`).
+    // via a difference of reference levels such as `dBV - dBV`), recommending
+    // only forms that `.spec` syntax accepts.
     assert_eq!(
         diagnostics(
             BENCH,
             &spec_for("at_most(sigma(to(gains.dc_gain, \"dB\")), q(\"1 dB\"), label = \"g\"),")
         ),
         [
-            "spec:34:25: sigma: samples in dB establish no normative unit; name the unit that the statistic is of, sigma(..., unit=\"dB\") for one of levels"
+            "spec:34:25: sigma: samples in dB establish no normative unit; state them in their linear unit, sigma(to(..., \"V/V\")) or sigma(to(..., \"W/W\"))"
         ]
     );
     assert_eq!(
@@ -2097,7 +2098,7 @@ fn statistic_of_samples_in_a_level_without_normative_unit_is_refused() {
             &spec_for("at_least(mean(to(gains.dc_gain, \"dB\")), q(\"40 dB\"), label = \"g\"),")
         ),
         [
-            "spec:34:26: mean: samples in dB establish no normative unit; name the unit that the statistic is of, mean(..., unit=\"dB\") for one of levels"
+            "spec:34:26: mean: samples in dB establish no normative unit; state them in their linear unit, mean(to(..., \"V/V\")) or mean(to(..., \"W/W\"))"
         ]
     );
     assert_eq!(
@@ -2108,7 +2109,7 @@ fn statistic_of_samples_in_a_level_without_normative_unit_is_refused() {
             )
         ),
         [
-            "spec:34:25: gradient_sensitivities: samples in dB establish no normative unit; name the unit that the statistic is of, gradient_sensitivities(..., unit=\"dB\") for one of levels"
+            "spec:34:25: threshold_sensitivity: samples in dB establish no normative unit; state them in their linear unit, threshold_sensitivity(to(..., \"V/V\")) or threshold_sensitivity(to(..., \"W/W\"))"
         ]
     );
     assert_eq!(
@@ -2119,7 +2120,7 @@ fn statistic_of_samples_in_a_level_without_normative_unit_is_refused() {
             )
         ),
         [
-            "spec:34:25: gradient_sensitivities: samples in dB establish no normative unit; name the unit that the statistic is of, gradient_sensitivities(..., unit=\"dB\") for one of levels"
+            "spec:34:25: current_factor_sensitivity: samples in dB establish no normative unit; state them in their linear unit, current_factor_sensitivity(to(..., \"V/V\")) or current_factor_sensitivity(to(..., \"W/W\"))"
         ]
     );
     assert_eq!(
@@ -2130,12 +2131,21 @@ fn statistic_of_samples_in_a_level_without_normative_unit_is_refused() {
             )
         ),
         [
-            "spec:34:25: sigma: samples in dB establish no normative unit; name the unit that the statistic is of, sigma(..., unit=\"dB\") for one of levels"
+            "spec:34:25: sigma: samples in dB establish no normative unit; state them in their linear unit, sigma(to(..., \"V/V\")) or sigma(to(..., \"W/W\"))"
         ]
     );
-    // Accepted: samples in `V/V` (linear ratio) or in a reference level (`dBV`,
-    // which has normative unit `V`).
+    // Accepted: every form the diagnostic recommends (`V/V` and `W/W` for each
+    // statistic), plus samples in their native linear unit or in a reference
+    // level (`dBV`, which has normative unit `V`).
     for accepted in [
+        "at_most(sigma(to(to(gains.dc_gain, \"dB\"), \"V/V\")), q(\"10 V/V\"), label = \"g\"),",
+        "at_most(sigma(to(to(gains.dc_gain, \"dB\"), \"W/W\")), q(\"10 W/W\"), label = \"g\"),",
+        "at_least(mean(to(to(gains.dc_gain, \"dB\"), \"V/V\")), q(\"40 dB\"), label = \"g\"),",
+        "at_least(mean(to(to(gains.dc_gain, \"dB\"), \"W/W\")), q(\"40 dB\"), label = \"g\"),",
+        "at_most(threshold_sensitivity(to(to(gain_cases.dc_gain, \"dB\"), \"V/V\")), q(\"1 (V/V)/(V/m)\"), label = \"g\"),",
+        "at_most(threshold_sensitivity(to(to(gain_cases.dc_gain, \"dB\"), \"W/W\")), q(\"1 (W/W)/(V/m)\"), label = \"g\"),",
+        "at_most(current_factor_sensitivity(to(to(gain_cases.dc_gain, \"dB\"), \"V/V\")), q(\"1 (V/V)/(%/mm)\"), label = \"g\"),",
+        "at_most(current_factor_sensitivity(to(to(gain_cases.dc_gain, \"dB\"), \"W/W\")), q(\"1 (W/W)/(%/mm)\"), label = \"g\"),",
         "at_most(sigma(gains.dc_gain), q(\"10 V/V\"), label = \"g\"),",
         "at_least(mean(gains.dc_gain), q(\"40 dB\"), label = \"g\"),",
         "at_most(threshold_sensitivity(gain_cases.dc_gain), q(\"1 (V/V)/(V/m)\"), label = \"g\"),",
@@ -2293,8 +2303,60 @@ fn difference_of_levels_held_to_non_db_limit_is_refused() {
         ),
         Vec::<String>::new()
     );
+    // `min`/`max` where every operand is a difference is provably a difference
+    // statically; mixed `min`/`max` (a gain beside a difference) is left to
+    // run-time selection.
+    assert_eq!(
+        spec_with(
+            level,
+            "at_most(max(q(\"10 dBV\") - q(\"5 dBV\"), q(\"20 dBV\") - q(\"10 dBV\")), q(\"10 V/V\"), label = \"diff\")"
+        ),
+        [
+            "spec:23:83: diff: a difference of levels, in dB, as a spread of them is, is held to a limit in dB, not in V/V, which would read it as a level"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "at_most(min(q(\"10 dBV\") - q(\"5 dBV\"), q(\"20 dBV\") - q(\"10 dBV\")), q(\"10 V/V\"), label = \"diff\")"
+        ),
+        [
+            "spec:23:83: diff: a difference of levels, in dB, as a spread of them is, is held to a limit in dB, not in V/V, which would read it as a level"
+        ]
+    );
+    // Authored dict `each({...})` expands the failing entry's key in the label,
+    // matching `ledare/spec/several.rs` at run time.
+    assert_eq!(
+        spec_with(
+            level,
+            "at_most(each({\"a\": q(\"40 dB\"), \"b\": q(\"10 dBV\") - q(\"5 dBV\")}), q(\"10 V/V\"), label = \"gain_{}\")"
+        ),
+        [
+            "spec:23:81: gain_b: a difference of levels, in dB, as a spread of them is, is held to a limit in dB, not in V/V, which would read it as a level"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(each({\"a\": q(\"1 V\")}), q(\"1 V\"), q(\"10 mV\"), label = \"gain_{}\")"
+        ),
+        [
+            "spec:23:57: gain_a: a tolerance about a target in V is in V, the unit of its differences, not in mV"
+        ]
+    );
+    // `dBm` target with `mW` tolerance gives the run's specific wording.
+    assert_eq!(
+        spec_with(
+            level,
+            "within(q(\"0 dBm\"), q(\"0 dBm\"), q(\"1 mW\"), label = \"p\")"
+        ),
+        [
+            "spec:23:48: p: a tolerance about a target in dBm is in dB, the unit of its differences, not in mW"
+        ]
+    );
     // Accepted: difference of levels held in `dB`; a plain gain in `dB` (not a
-    // difference) held in `V/V`; a gain in `dB` shifted by `3 dB`; or an
+    // difference) held in `V/V`; a gain in `dB` shifted by `3 dB`; mixed
+    // `min`/`max` whose result is not provably a difference statically; or an
     // explicit `to(..., "V/V")` conversion.
     for accepted in [
         "within(to(response.dc_gain, \"dB\") - to(response.dc_gain, \"dB\"), q(\"0 dB\"), q(\"1 dB\"), label = \"diff\")",
@@ -2302,6 +2364,9 @@ fn difference_of_levels_held_to_non_db_limit_is_refused() {
         "at_most(q(\"0.02 dB/K\") * q(\"100 K\"), q(\"3 dB\"), label = \"drift\")",
         "at_least(to(response.dc_gain, \"dB\"), q(\"100 V/V\"), label = \"gain\")",
         "at_least(to(response.dc_gain, \"dB\") + q(\"3 dB\"), q(\"100 V/V\"), label = \"gain\")",
+        "at_least(max(q(\"40 dB\"), q(\"0 dB\") - q(\"0 dB\")), q(\"10 V/V\"), label = \"gain\")",
+        "at_least(min(q(\"40 dB\"), q(\"0 dB\") - q(\"0 dB\")), q(\"10 V/V\"), label = \"gain\")",
+        "at_least(max(q(\"10 dBV\") - q(\"5 dBV\"), q(\"20 dBV\") - q(\"10 dBV\")), q(\"1 dB\"), label = \"diff\")",
         "at_least(to(to(response.dc_gain, \"dB\") - to(response.dc_gain, \"dB\"), \"V/V\"), q(\"1 V/V\"), label = \"ratio\")",
         // Unfixed file field (`r().min_gain`) stays accepted statically and checks at plan time.
         "at_most(to(response.dc_gain, \"dB\") - to(response.dc_gain, \"dB\"), r().min_gain, label = \"diff\")",

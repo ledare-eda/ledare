@@ -614,10 +614,13 @@ quantity in `dB` is a difference of levels.** The kinds are the crate's (`kind`,
   takes a quantity in `dB` so too; a statistic that it knows to be a mean of
   levels stays a level, as the mean of levels isn't the level of a mean. A
   computed difference of levels in `dB` (`dB - dB`, `dBm - dBm`, `dBV - dBV`,
-  `dB/K * K`, and operations preserving it via
-  `spec_format::is_difference_of_levels`) carries `Estimate.difference`'s guard
-  (`Given::Difference` in `ledare/spec/values.rs`), so both the checker (and
-  planner) and the expectation core (`recording.rs`) refuse holding it to a
+  `dB/K * K`, and operations preserving it) carries `Estimate.difference`'s
+  guard (`Given::Difference` in `ledare/spec/values.rs`), so both the checker
+  (and planner, via `spec_format::is_difference_of_levels`, which refuses
+  `min`/`max` only where every operand is provably a difference) and the
+  expectation core (`recording.rs`, fed by
+  `spec_format::is_difference_of_levels_evaluated` which carries the selected
+  winning operand's classification through `min`/`max`) refuse holding it to a
   limit in another unit than `dB`, which would convert 0 dB to 1 V/V as if it
   were a gain.
 - **Slopes**, as `dB/K`, add among themselves, scale, and times their
@@ -3439,13 +3442,20 @@ that its expression has in place. Thus `within(gain, q("0 V/V"), q("0.05 dB"))`,
 `between(each(m.levels), each(m.levels), q("5000 mV"))`,
 `between(p().unit_length, p().unit_length, q("1 um"))`,
 `between(layout().area, layout().area, q("100 um^2"))`,
-`within(q("1 dBV"), q("2 dBV"), q("1 dBV"))`, a statistic of samples in a unit
-with no normative unit such as `sigma(to(ms.gain, "dB"))` (matching
-`ledare/spec/statistics.rs`), and a computed difference of levels (such as
-`to(a, "dB") - to(b, "dB")`, `dBm - dBm`, `dBV - dBV`, `dB/K * K`, or a `sigma`
-spread stated in `dB`) held to a limit not in `dB` (matching
+`within(q("1 dBV"), q("2 dBV"), q("1 dBV"))`,
+`within(q("0 dBm"), q("0 dBm"), q("1 mW"))`, a statistic of samples in a unit
+with no normative unit such as `sigma(to(ms.gain, "dB"))` (using
+`spec_format::no_normative_unit`, shared with
+`ledare/spec/runner/evaluation.rs`, recommending `to(..., "V/V")` or
+`to(..., "W/W")` since `.spec` statistics take one positional argument and no
+`unit=` keyword, while `ledare/spec/statistics.rs` keeps its `unit="dB"`
+guidance for direct core API callers), and a value provably a computed
+difference of levels (such as `to(a, "dB") - to(b, "dB")`, `dBm - dBm`,
+`dBV - dBV`, `dB/K * K`, `min`/`max` whose arguments are all differences, or a
+`sigma` spread stated in `dB`) held to a limit not in `dB` (matching
 `ledare/spec/recording.rs`, where the runner now also passes computed
-differences as `Given::Difference`) are all refused at check time in the run's
+differences as `Given::Difference` and carries the selected operand's
+classification through `min`/`max`) are all refused at check time in the run's
 words. Where a limit reads a file's quantity field (`r()`, `p()`, `pdk()`), a
 `process()` gradient (read from `BlockUnderTest`'s `ProcessGradients` data), a
 swept axis (`condition()["..."]`), a mixed-unit table, a keyed dict reading an
@@ -3455,55 +3465,65 @@ dimension is an absolute temperature), and `spec_runner::plan::plan` checks the
 exact units per planned condition via `spec_format::check_plan_units` before any
 simulation request is written — covering both `spec_runner plan` (Bazel checks,
 `ledare_sweep` variants, `spec_check_report`, and `--checked` specs that measure
-nothing) and `ledare.spec._runner.Runner.plan` (`data_run.py`). Only the tests
-that `plan` actually plans (`checked(...).run`, after `--test` selection,
-`unsimulated`, and `--defer-layout`) are held at plan time, since deferred tests
-may read `process()` gradients absent before layout and unselected or
-unsimulated tests do not run in that plan. Plan-time diagnostics reuse the
-checker's and `recording.rs`'s / `summaries.rs`'s wording at the spec's location
-and append the unit source in parentheses (e.g. `(r().min_dc_gain is in dB)` or
-`(condition()["iin"] is in uA and in mA)`) when a refused unit came from a file,
-`process()`, a sweep, or a multi-unit table's case; each error says what exists
-instead, and a name of an earlier version of the format, `parameters.x`, what to
-write now. An integer argument is a number, and a constant one, which the
-checker evaluates, is whole and within its field's width and signedness
-(`Integer`), and within 2^53 - 1 either way, beyond which a double may be
-another integer than the one written; the runner holds every value that it binds
-to the same (`Integer::refusal`). A repeated role left out binds nothing, as
-`[]` does, so that a spec's key of its map is refused. Before any of it, the
-checker holds the model to the reader's rules of structure (structure.rs, in the
-reader's words, names.rs): each name of its kind and once among its siblings, a
-bench's fixtures and measurements of one namespace, a file's formulas bound
-once, beside a bench's fixtures, and none named as a fixture's parameter or a
-test's measure, each doc none or not blank, each keyword once, of a type's
-parameters and of every use of a fixture, an instance's, a DC state's and an
-activity's, through one path, each oneof set, each count and reason one that a
-file could write, and each temperature and supply of a condition, an axis's or
-an override's, finite; a GUI edits the proto without a file, so the checker
-trusts no reader, and of a name given twice it reads the first. It doesn't check
-yet what needs the runner or the types' programs: that a type's analyses suit
-its fixture, a statistic's arithmetic by kind (step 3's fifth slice), a whole
-number's value where it isn't constant, a map's key where no role keys it, a
-label given twice, or whether the block has a differential pair, which its
-schematic says. *Rejected:* the checks in the runner alone (an error would show
-after planning, one at a time); a separate copy of the limit-unit rules in the
-runner (would drift from the checker and `recording.rs`, so `check_plan_units`
-shares `Checker::check_expectation`); the types' schemas compiled into the
-checker (the types are programs of any package, which a bench's `deps` name); a
-limit's exact unit of the dimension that a file field is typed in (a tolerance
-of `q("10 mV")` about a requirement that its file states in mV would be refused,
-which the run takes); a file's unit fixed in the proto (a PDK's file states the
-unit that suits it, as `dB` vs `V/V` or `mV` vs `V`); the checker refusing every
-bound whose unit it can't know and requiring `to(..., "unit")` in specs (it
-refuses working specs — `blocks/fd_ota/fd_ota.spec`,
-`blocks/mirror_bank/mirror_bank.spec`, and the many limits that read `r()` —
-whose units already agree); the expectation core converting a tolerance or a
-bound into the target's unit (a tolerance in dB about a target in V/V has no
-conversion — 0 dB would be 1 V/V — and "A measurement's figures reach the core
-as quantities ..." already rejects a tolerance in any unit of its target's
-differences' dimension other than its own); a limit's dimension alone, as the
-checker held it before (`within(gain, q("0 V/V"), q("0.05 dB"))` passed it and
-failed the run).
+nothing) and `ledare.spec._runner.Runner.plan` (`data_run.py`). At plan time,
+tables select only the current condition's case and keyed dicts skip static
+cross-entry kind checks so file-backed cases or entries of different kinds (such
+as `dB` vs `V/V`) are checked where each is used; `each(...)` labels expand
+(`replacen("{}", key, 1)`, matching `ledare/spec/several.rs`) for keys known
+before extraction (authored dicts, keyed dict formulas, role-keyed result maps,
+and `layout().coupling` aggressors) while collections whose keys are known only
+from an extraction (unkeyed result maps and repeated fields) are held for
+per-key label expansion and cross-expectation collisions at run time; and a
+refused expectation returns no recordable unit so it never triggers a second
+cross-condition diagnostic. Only the tests that `plan` actually plans
+(`checked(...).run`, after `--test` selection, `unsimulated`, and
+`--defer-layout`) are held at plan time, since deferred tests may read
+`process()` gradients absent before layout and unselected or unsimulated tests
+do not run in that plan. Plan-time diagnostics reuse the checker's,
+`spec_format::no_normative_unit`'s, and `recording.rs`'s / `summaries.rs`'s
+wording at the spec's location and append the unit source in parentheses (e.g.
+`(r().min_dc_gain is in dB)` or `(condition()["iin"] is in uA and in mA)`) when
+a refused unit came from a file, `process()`, a sweep, or a multi-unit table's
+case; each error says what exists instead, and a name of an earlier version of
+the format, `parameters.x`, what to write now. An integer argument is a number,
+and a constant one, which the checker evaluates, is whole and within its field's
+width and signedness (`Integer`), and within 2^53 - 1 either way, beyond which a
+double may be another integer than the one written; the runner holds every value
+that it binds to the same (`Integer::refusal`). A repeated role left out binds
+nothing, as `[]` does, so that a spec's key of its map is refused. Before any of
+it, the checker holds the model to the reader's rules of structure
+(structure.rs, in the reader's words, names.rs): each name of its kind and once
+among its siblings, a bench's fixtures and measurements of one namespace, a
+file's formulas bound once, beside a bench's fixtures, and none named as a
+fixture's parameter or a test's measure, each doc none or not blank, each
+keyword once, of a type's parameters and of every use of a fixture, an
+instance's, a DC state's and an activity's, through one path, each oneof set,
+each count and reason one that a file could write, and each temperature and
+supply of a condition, an axis's or an override's, finite; a GUI edits the proto
+without a file, so the checker trusts no reader, and of a name given twice it
+reads the first. It doesn't check yet what needs the runner or the types'
+programs: that a type's analyses suit its fixture, a statistic's arithmetic by
+kind (step 3's fifth slice), a whole number's value where it isn't constant, a
+map's key where no role keys it, a label given twice, or whether the block has a
+differential pair, which its schematic says. *Rejected:* the checks in the
+runner alone (an error would show after planning, one at a time); a separate
+copy of the limit-unit rules in the runner (would drift from the checker and
+`recording.rs`, so `check_plan_units` shares `Checker::check_expectation`); the
+types' schemas compiled into the checker (the types are programs of any package,
+which a bench's `deps` name); a limit's exact unit of the dimension that a file
+field is typed in (a tolerance of `q("10 mV")` about a requirement that its file
+states in mV would be refused, which the run takes); a file's unit fixed in the
+proto (a PDK's file states the unit that suits it, as `dB` vs `V/V` or `mV` vs
+`V`); the checker refusing every bound whose unit it can't know and requiring
+`to(..., "unit")` in specs (it refuses working specs —
+`blocks/fd_ota/fd_ota.spec`, `blocks/mirror_bank/mirror_bank.spec`, and the many
+limits that read `r()` — whose units already agree); the expectation core
+converting a tolerance or a bound into the target's unit (a tolerance in dB
+about a target in V/V has no conversion — 0 dB would be 1 V/V — and "A
+measurement's figures reach the core as quantities ..." already rejects a
+tolerance in any unit of its target's differences' dimension other than its
+own); a limit's dimension alone, as the checker held it before
+(`within(gain, q("0 V/V"), q("0.05 dB"))` passed it and failed the run).
 
 **An expectation states the guideline of the PDK's that its limit holds as
 `holds = "<name>"`, after its `label`, the name of a value of `ledare.Holds`

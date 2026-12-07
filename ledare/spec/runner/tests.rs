@@ -3557,7 +3557,7 @@ spec(
     tests = {
         "t": test(
             measures = [m := bench().gain],
-            expect = [at_least(each(m.levels), each(m.levels - m.levels + bounds), label = "v_{}")],
+            expect = [at_least(each(m.levels), each(bounds + (m.levels - m.levels)), label = "v_{}")],
         ),
     },
 )
@@ -3686,10 +3686,23 @@ spec(
     assert_eq!(
         plan_with(&stat_file_db, &msgs_db, &blk, false).unwrap_err(),
         [
-            "test.spec:9:31: sigma: samples in dB establish no normative unit; name the unit that the statistic is of, sigma(..., unit=\"dB\") for one of levels (r().min_dc_gain is in dB)"
+            "test.spec:9:31: sigma: samples in dB establish no normative unit; state them in their linear unit, sigma(to(..., \"V/V\")) or sigma(to(..., \"W/W\")) (r().min_dc_gain is in dB)"
         ]
     );
     assert!(plan_with(&stat_file_db, &msgs_vv, &blk, false).is_ok());
+    // Every form the diagnostic recommends (`V/V` and `W/W`) is accepted even
+    // when the file states `r().min_dc_gain` in `dB`.
+    for unit in ["V/V", "W/W"] {
+        let fixed_stat = stat_file_db.replace(
+            "r().min_dc_gain * (gains.fraction / gains.fraction)",
+            &format!("to(r().min_dc_gain * (gains.fraction / gains.fraction), \"{unit}\")"),
+        );
+        let fixed_stat = fixed_stat.replace("q(\"10 V/V\")", &format!("q(\"10 {unit}\")"));
+        assert!(
+            plan_with(&fixed_stat, &msgs_db, &blk, false).is_ok(),
+            "{unit}"
+        );
+    }
 
     // 12. Difference of levels held to a file-backed requirement: refused at
     //     plan time when the file states the requirement in V/V, accepted in dB.
@@ -3708,4 +3721,89 @@ spec(
         ]
     );
     assert!(plan_with(&diff_r, &msgs_db, &blk, false).is_ok());
+
+    // 13. Finding 1: table cases and keyed dict entries reading files whose
+    //     runtime kinds differ (`dB` vs `V/V`) are accepted when held to a
+    //     valid limit, because each condition/key resolves its own case/entry.
+    let mixed_kind_table = r#"
+target = {0: r().min_dc_gain, 1: q("10 V/V")}[condition()["mode"]]
+spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(
+            conditions = sweep("mode", q("0 1"), q("1 1")),
+            expect = [at_least(target, q("1 V/V"), label = "g")],
+        ),
+    },
+)
+"#;
+    assert!(plan_with(mixed_kind_table, &msgs_db, &blk, false).is_ok());
+
+    let mixed_kind_keyed = r#"
+targets = {"a": r().min_dc_gain, "b": q("10 V/V")}
+spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [at_least(each(q("100 V/V") * to((m.levels / m.levels) / q("1 V/V"), "1")), each(targets * to((m.levels / m.levels) / q("1 V/V"), "1")), label = "g_{}")],
+        ),
+    },
+)
+"#;
+    assert!(plan_with(mixed_kind_keyed, &msgs_db, &blk, false).is_ok());
+
+    // 14. Finding 3: authored dict `each({...})` expands `{}` to the entry's
+    //     key both for cross-expectation label collisions and for limit refusals.
+    let each_dict_collision = spec_text(
+        r#"
+        "review": test(
+            expect = [
+                at_least(each({"a": q("1 V")}), q("1 V"), label = "voltage_{}"),
+                at_least(q("1 V"), q("1000 mV"), label = "voltage_a"),
+            ],
+        ),
+        "#,
+    );
+    assert_eq!(
+        plan_with(&each_dict_collision, &msgs, &blk, false).unwrap_err(),
+        [
+            "test.spec:9:67: test_review/voltage_a is recorded in V and in mV: a label's measurements are in one unit at every condition, its limit's"
+        ]
+    );
+
+    let each_dict_tol = spec_text(
+        r#"
+        "t": test(
+            expect = [within(each({"a": q("1 V")}), r().target, q("10 mV"), label = "gain_{}")],
+        ),
+        "#,
+    );
+    assert_eq!(
+        plan_with(&each_dict_tol, &msgs_target_v, &blk, false).unwrap_err(),
+        [
+            "test.spec:8:65: gain_a: a tolerance about a target in V is in V, the unit of its differences, not in mV (r().target is in V)"
+        ]
+    );
+
+    // 15. Finding 4: a refused limit at one condition produces ONLY the limit
+    //     refusal and never a second, false cross-condition unit diagnostic.
+    let single_diagnostic = spec_text(
+        r#"
+        "t": test(
+            conditions = sweep("iin", q("5 uA"), q("1 mA")),
+            expect = [within(q("5 uA"), condition()["iin"], q("1 uA"), label = "current")],
+        ),
+        "#,
+    );
+    assert_eq!(
+        plan_with(&single_diagnostic, &msgs, &blk, false).unwrap_err(),
+        [
+            "test.spec:9:61: current: a tolerance about a target in mA is in mA, the unit of its differences, not in uA (condition()[\"iin\"] is in mA)"
+        ]
+    );
 }

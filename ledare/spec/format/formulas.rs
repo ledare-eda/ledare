@@ -839,10 +839,14 @@ impl<'f> Values<'f> {
                 .collect::<Vec<_>>()
                 .join("\n")
         })?;
-        let difference =
-            crate::check::is_difference_of_levels(tree, &checked, &|path| diffs.contains(path));
         let value =
             evaluate(&checked, &values).map_err(|error| placed(file, &error.at, &error.message))?;
+        let difference = crate::check::is_difference_of_levels_evaluated(
+            tree,
+            &checked,
+            &|path| diffs.contains(path),
+            &values,
+        );
         let number = analysis(tree, &BTreeSet::new(), &numbers)
             .map_err(|(location, why)| placed(file, &location, &why))?
             .operand
