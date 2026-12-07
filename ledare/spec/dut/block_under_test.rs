@@ -112,13 +112,21 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Error> {
     let mut process_data: Option<PathBuf> = None;
     let mut out: Option<PathBuf> = None;
 
-    let mut iter = args.into_iter();
+    let mut iter = args.into_iter().peekable();
     while let Some(arg) = iter.next() {
         let (flag, inline) = match arg.split_once('=') {
             Some((k, v)) => (k, Some(v)),
             None => (arg.as_str(), None),
         };
-        let value = |iter: &mut _| next_flag_value(flag, inline, iter).map_err(Error::from);
+        // A flag followed by another flag has no value, as Python's argparse
+        // says of the flag that lacks it, rather than taking the next flag as
+        // its value.
+        let value = |iter: &mut std::iter::Peekable<I::IntoIter>| -> Result<String, Error> {
+            if inline.is_none() && iter.peek().is_some_and(|next| next.starts_with("--")) {
+                return Err(Error::new(format!("{flag} requires a value")));
+            }
+            next_flag_value(flag, inline, iter).map_err(Error::from)
+        };
         match flag {
             "--circuit" => circuit = Some(PathBuf::from(value(&mut iter)?)),
             "--pdk-manifest" => pdk_manifest = Some(PathBuf::from(value(&mut iter)?)),

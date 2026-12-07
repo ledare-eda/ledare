@@ -426,6 +426,16 @@ fn parse_args_checks_required_and_extraction_lvs_pair() {
     let mut bad = base;
     bad.push("--bogus=1".to_string());
     assert!(parse_args(bad).unwrap_err().to_string().contains("--bogus"));
+
+    // A flag followed by another flag names itself as lacking a value.
+    let missing = vec![
+        "--circuit".to_string(),
+        "--pdk-manifest=m.binpb".to_string(),
+    ];
+    assert_eq!(
+        parse_args(missing).unwrap_err().to_string(),
+        "--circuit requires a value"
+    );
 }
 
 #[test]

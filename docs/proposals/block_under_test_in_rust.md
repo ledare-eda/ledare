@@ -264,6 +264,17 @@ the crate `python_format` writes for other programs. Step 1 holds every ordinary
 check's two files to each other, so a difference shows where it is, before
 anything reads the Rust program's.
 
+One difference is known and not met here: a map in a block's parameters or
+requirements. Python decodes them and writes them again, its maps in upb's
+order, which writes a key before any key that is its prefix (`clkb` before
+`clk`); the Rust program writes them as `//ledare/params:params_rust` does, by
+the keys' order. No parameters or requirements message of this repository has a
+map, and on every chosen check the bytes as read are Python's. After step 2
+nothing compares the two programs' bytes, and the runner decodes these messages
+by their descriptors, so a downstream block with such a map changes only its
+message's bytes, once, at step 2, whose dropped determinism case reruns every
+check's planning anyway.
+
 The determinism case doesn't stand in the way of comparing whole messages. Its
 entry in `cases` says that the case exists; what it finds is an error in the
 report. In step 1 the Rust program writes the entry as the Python does and runs
