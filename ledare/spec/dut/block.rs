@@ -15,12 +15,12 @@
 //! - The mismatch choices and records ([`mismatch_choices`],
 //!   [`chosen_mismatch`], [`chosen_mismatches`], [`taken_mismatches`]).
 //! - The layout's bounding-box size ([`nm_to_m`], [`LayoutSize`],
-//!   [`layout_size`], [`check_library_top`]).
+//!   [`layout_size`], [`layout_size_of_tree`], [`check_library_top`]).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 
-use buffa::{EnumValue, MessageField};
+use buffa::{EnumValue, Message, MessageField};
 use cell_rust_proto::ledare::Library;
 use circuit_rust_proto::ledare::cards::card;
 use circuit_rust_proto::ledare::{Module, Package, device, module};
@@ -70,14 +70,6 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
-
-fn top_module(package: &Package) -> Result<&Module, Error> {
-    package
-        .modules
-        .iter()
-        .find(|m| m.name == package.top)
-        .ok_or_else(|| Error::MissingTop(format!("package has no top module {}", package.top)))
-}
 
 /// `value` ohms to two significant figures, in the unit that keeps one to three
 /// digits before the point (`block.py`'s `_ohms`): `0.0523 -> "52 mΩ"`,
@@ -296,7 +288,7 @@ pub fn with_stress(
     declined: &BTreeSet<String>,
     overrides: &BTreeMap<String, f64>,
 ) -> Result<Option<f64>, Error> {
-    let module = top_module(dut)?;
+    let module = crate::top_module(dut).map_err(Error::MissingTop)?;
     if !matches!(module.body, Some(module::Body::Cards(_))) || stressed.is_empty() {
         return Ok(None);
     }
@@ -328,7 +320,7 @@ pub fn stress_uses<'a>(
     declined: &BTreeSet<String>,
     overrides: &BTreeMap<String, f64>,
 ) -> Result<Vec<(&'a EstimatePart, usize)>, Error> {
-    let module = top_module(dut)?;
+    let module = crate::top_module(dut).map_err(Error::MissingTop)?;
     if !matches!(module.body, Some(module::Body::Cards(_))) || stressed.is_empty() {
         return Ok(Vec::new());
     }
@@ -688,22 +680,15 @@ pub fn check_library_top(
     Ok(())
 }
 
-/// The bounding-box size of `library`'s top cell over every shape, pin and
-/// placed block (`block.py`'s `layout_size(read_cell(library))`).
-///
-/// Expects a `Library` that the caller has already read and validated: this
-/// computes the bounding box over shapes, pins and placements without
-/// repeating all of Python `from_library`'s cell-record checks (such as
-/// turned-device plate validation).
+/// The bounding-box size of `tree`'s top cell over every shape, pin and placed
+/// block (`block.py`'s `layout_size`), via `dut_places::bbox`.
 ///
 /// # Errors
 ///
-/// Returns [`Error::Cell`] if `library` fails structural bounding-box checks
-/// (missing cell, duplicate placement name, cycle, invalid rectangle, empty
-/// cell, or 64-bit coordinate overflow).
-pub fn layout_size(library: &Library) -> Result<LayoutSize, Error> {
-    let bbox =
-        crate::cell_box::top_bbox(library).map_err(|error| Error::Cell(error.to_string()))?;
+/// Returns [`Error::Cell`] if any visited cell is empty or transforming a
+/// placed cell overflows 64 bits.
+pub fn layout_size_of_tree(tree: &dut_places::Tree) -> Result<LayoutSize, Error> {
+    let bbox = dut_places::bbox(tree).map_err(|error| Error::Cell(error.to_string()))?;
     let width_nm = i128::from(bbox.x1) - i128::from(bbox.x0);
     let height_nm = i128::from(bbox.y1) - i128::from(bbox.y0);
     Ok(LayoutSize {
@@ -718,4 +703,19 @@ pub fn layout_size(library: &Library) -> Result<LayoutSize, Error> {
             ..Default::default()
         },
     })
+}
+
+/// The bounding-box size of `library`'s top cell over every shape, pin and
+/// placed block (`block.py`'s `layout_size(read_cell(library))`), reading the
+/// library into a `cell_tree::Tree` and delegating to [`layout_size_of_tree`].
+///
+/// # Errors
+///
+/// Returns [`Error::Cell`] if `library` fails `cell_tree::Tree::read` or
+/// `dut_places::bbox` checks (missing cell, duplicate placement name, cycle,
+/// invalid rectangle, empty cell, or 64-bit coordinate overflow).
+pub fn layout_size(library: &Library) -> Result<LayoutSize, Error> {
+    let tree = dut_places::Tree::read(library.encode_to_vec())
+        .map_err(|error| Error::Cell(error.to_string()))?;
+    layout_size_of_tree(&tree)
 }

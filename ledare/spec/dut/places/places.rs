@@ -42,14 +42,14 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 
 use buffa::{EnumValue, MessageField};
-use cell_tree::Tree;
+pub use cell_tree::{Refusal as CellTreeRefusal, Tree};
 use circuit_rust_proto::ledare::{
     Cards, Device, Module, Package, Polarity as ProtoPolarity, cards, device, module,
 };
 use compile_rust_proto::ledare::sim as compile;
 use extraction_rust_proto::ledare::{Extraction, extraction};
 use fingers::Found;
-use geometry::Rect;
+pub use geometry::Rect;
 use net_names::Raised;
 use pdk_rust_proto::ledare::Pdk;
 use quantity_rust_proto::ledare::Quantity;
