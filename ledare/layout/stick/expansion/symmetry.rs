@@ -547,10 +547,11 @@ impl Expander<'_> {
     /// The nodes that `s` pairs, each pair once, in the order of its
     /// points, two sets' contacts by where they stand: mirrored about
     /// `centre`, a written `about`'s x four times over, or else its frame's
-    /// axis, under `mirror_x` and `half_turn`. A row of cells' pin of such a
-    /// set that has no image there is listed under `name`, the statement's
-    /// correspondence's (`Expanded.unpaired`), as the front end, which
-    /// pairs the sets, can't see it ([`Paired`]).
+    /// axis, under `mirror_x` and `half_turn`. A row of cells' pin, or a
+    /// row of capacitor units' terminal, of such a set that has no image
+    /// there is listed under `name`, the statement's correspondence's
+    /// (`Expanded.unpaired`), as the front end, which pairs the sets, can't
+    /// see it ([`Paired`]).
     fn pairs(&mut self, s: &Symmetry, centre: Option<i64>, name: &str) -> Paired {
         let mut pairs: Vec<(String, String)> = Vec::new();
         let mut seen: BTreeSet<(String, String)> = BTreeSet::new();
@@ -585,7 +586,7 @@ impl Expander<'_> {
                     let cells = |set: &Set| {
                         matches!(
                             self.variant.thing(self.lines.band(set.of.band)).def,
-                            Def::Cells(_)
+                            Def::Cells(_) | Def::CapacitorUnits(_)
                         )
                     };
                     let mut any = false;

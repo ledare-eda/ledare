@@ -16,7 +16,11 @@
 //!   where two rows' gate straps, or two rows' contacts that the rule
 //!   doesn't except, too near across for a via each reach one ([`reach`]),
 //!   the reaching one's escape to a turn and a piece along the track to the
-//!   other's via, with no access, as a script's `reach`; of
+//!   other's via, with no access, as a script's `reach`; of each foot of a
+//!   row of capacitor units, which a wire of a track in its channel takes,
+//!   its pin, a stub on its metal to a via onto the wire's layer beyond the
+//!   row's bound, the run's stop there, and an order of the two that holds
+//!   the via there ([`feet`]); of
 //!   each terminal of a passive row of a neighbouring frame, and each pin of
 //!   a row of cells, its pin, on the run where the wire is on its metal,
 //!   else under a via up from it, never down; of a cell's rail pin on the
@@ -86,7 +90,7 @@
 //! | A join, in a wire's or a strap's name | a column by its label, or its via's; a rail by its label; `contacts(of, net)` by its `of`; `gate(of, net)` by its `of` and `gate`; `of` by its band's label, and a half after it | `pair`, `pair.left.gate` |
 //! | A strap | `strap.`, its net, and its first and last joins, `-` between them, or its one join | `strap.vss.tap3-vss`, `strap.top1.chain` |
 //! | Where a column joins a line: a via, a junction or a landing | the via's label, or the column, `@`, and the track, rail or strap there | `tail_col@t_tail`, `vss@strap.vss.tap3-vss` |
-//! | What a join makes of one contact, gate strap or terminal | the wire or strap, `/`, the rows' name of the contact: its access so, its via and its escape after it | `t_tail.tail/pair.tail.sd.4`, `.via`, `.escape` |
+//! | What a join makes of one contact, gate strap or terminal | the wire or strap, `/`, the rows' name of the contact: its access so, its via and its escape after it, a foot's stub | `t_tail.tail/pair.tail.sd.4`, `.via`, `.escape`, `.stub` |
 //! | A reaching join's turn and piece, of two rows' gate straps or contacts that share one via at one of them ([`reach`]) | the wire, `/`, the rows' name of the reaching strap or contact, `.turn` and `.piece` | `t.g/upper.g.gate.0.turn`, `.piece` |
 //! | The order of a wire's next stop beyond a reaching join's turn | its two items, `/` between them, left to right | `c@t/t.g/upper.g.gate.0.turn` |
 //! | A rail's strap to a contact | the rail, `/`, the contact: its pin on the rail so, its strap with `.strap` after it | `ground/tail.vss.sd.1.strap` |
