@@ -3348,7 +3348,7 @@ cells' shapes, every one at every depth on the layout's nets, as the row's own
 stacking and `beside_cells` read them (`stacking::Cells`), each owned by its row
 of cells, so that it moves with the row, and keeps them by the rules that the
 rows' placement keeps already, with no rule of the frames' own (the user's
-decision 13: "so we don't have duplicate implementation"): where a frame's cells
+decision 14: "so we don't have duplicate implementation"): where a frame's cells
 face another frame's, what cells side by side keep (`beside_cells`), and where
 they face another frame's rows, what a row of cells stacked with other rows
 keeps (`stacking::cells_gap`), beside `spacing.clearance`'s rules between any
@@ -3411,7 +3411,7 @@ seam's table holds); `beside_cells` and the stacking called as they stand, for a
 frame's clearance (they give how far, not which pairs, and the lowering, which
 holds each pair apart at the heights that it solves, depends on the facing's
 crate alone); a row of cells' shapes merged per layer before they are measured
-to cost (the user's decision 13); the cells' waiver of two markers of one group
+to cost (the user's decision 14); the cells' waiver of two markers of one group
 across frames, with or without its check of the box (layout_library.md, "Frames
 side by side keep an `exclude_fill` group's fill exclusions apart across them,
 ..."); every layer of the two frames present in the seam's table (on gf180mcuD a
@@ -3630,7 +3630,7 @@ rules between any two shapes; and the two arrays in two frames facing each
 other, 2880 shapes each on gf180mcuD and 2221 on sky130A, 5309 pairs, of which
 4668 choices of two options, and 577, of which 520, the cells' rules adding 450
 on gf180mcuD and none on sky130A. Each drawing lowered in seconds, so the count
-is no cost, and no shapes are merged per layer (the user's decision 13).
+is no cost, and no shapes are merged per layer (the user's decision 14).
 
 Across frames side by side, two shapes that placement places, each of a frame's
 rows, are a choice of sides of this rule, never an order. A clearance candidate,

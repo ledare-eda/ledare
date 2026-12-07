@@ -3827,7 +3827,7 @@ fill, in a block's own layout of one frame, whose fill reads no source, on a row
 of another frame, and on a row that the statement's lines don't make their own
 image, the middle band of an odd number, as the subcell's axis then stands off
 the frame's (frontend/checks.rs's `axis_cells`). *Rejected,* of the four options
-drawn for the user (the user's decision 14): the parent pairing the subcell's
+drawn for the user (the user's decision 15): the parent pairing the subcell's
 pins (a subcell's pins say nothing of its insides, which its fill covers);
 cutting the subcell in two about a rail (a cut the circuit doesn't ask for, to
 carry a height); and leaving the strip unmirrored (the case that the proposal
