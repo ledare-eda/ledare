@@ -6,7 +6,7 @@ SPDX-License-Identifier: Apache-2.0
 # Proposal: the block under test built in Rust
 
 Status: proposed on 2026-12-07, at the user's request, together with
-[child_forms.md](child_forms.md), and revised the same day after four reviews of
+[child_forms.md](child_forms.md), and revised the same day after five reviews of
 #288. Nothing is built, and whether to build it is open ([Open](#open), 1): it
 takes the spec's part of the cell model's port, which
 [cpython_shaped_helpers.md](cpython_shaped_helpers.md)'s Decided 3 put off on
@@ -263,8 +263,9 @@ failure prints is not held alike either: it is decided, not found.
   circuit has no generator to run again.
 - **A traceback as an error's words.** A case that raises something that it
   doesn't expect is recorded with Python's traceback, its paths made portable.
-  In Rust the two cases report what they are written to find, and any other
-  failure fails the action with its message.
+  In Rust the places case reports what it is written to find, and any other
+  failure fails the action with its message. The determinism case is
+  [Open](#open), 2's.
 - **Finding the places later.** Nothing was deferred in the action
   ([above](#where-the-code-stands)), so nothing changes.
 

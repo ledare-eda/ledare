@@ -7,7 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 
 Status: proposed on 2026-12-07, from two downstream reports and a discussion
 with the user that day ([The user's direction](#the-users-direction)), and
-revised the same day after four reviews of #288, which read the simulator's side
+revised the same day after five reviews of #288, which read the simulator's side
 ([Where the code stands](#where-the-code-stands)). Nothing is built; whether and
 when to build it is open ([Open](#open), 1). It does not wait on
 [block_under_test_in_rust.md](block_under_test_in_rust.md), written the same day
@@ -88,6 +88,7 @@ that the parent's schematic places of that field.**
 ledare_variant(
     name = "sar_adc_array_laid_out",
     block = ":sar_adc",
+    processes = ["gf180mcuD"],
     layout = False,
     child_forms = {"cdac": "extracted"},
 )
@@ -254,9 +255,13 @@ becomes a spliced check by an edit elsewhere.** Two rules hold that:
   or has a layout and so can't, names another child.
 - **`child_forms` isn't inherited.** A variant of a target that carries forms
   states its own, each field again, or `child_forms = {}` for none; one that
-  states nothing is refused, naming its block's forms. So a block that takes on
-  forms breaks each of its variants until it says so, and a variant that puts
-  another child in a field states that child's form itself.
+  leaves the attribute out is refused, naming its block's forms. So a block that
+  takes on forms breaks each of its variants until it says so. Nothing of the
+  block's forms reaches a child that a variant puts in a field: that child is a
+  plain schematic, unstated, unless the variant states it, as `"extracted"`, or
+  as `"schematic"` where it carries forms. And `{}` doesn't excuse the first
+  rule: a variant whose block's child carries forms, and that keeps that child,
+  still states it.
 
 Both are as a stage added to a block breaks each of its variants until it states
 the count.
@@ -376,6 +381,7 @@ simulated as its own target's check is given it.
 ledare_variant(
     name = "comparator_children_laid_out",
     block = ":comparator",
+    processes = ["gf180mcuD"],
     layout = False,
     child_forms = {
         "latch_amp": "extracted",
@@ -388,6 +394,7 @@ ledare_variant(
 ledare_variant(
     name = "sar_adc_children_laid_out",
     block = ":sar_adc",
+    processes = ["gf180mcuD"],
     layout = False,
     children = {"comparator": "//blocks/comparator:comparator_children_laid_out"},
     child_forms = {
@@ -566,24 +573,25 @@ network, good for gain and power and approximate for 12-bit settling.
    its provider. No check changes.
 
 4. **The attribute, the splice and the report.** `child_forms` on a variant
-   without a layout, with its refusals; the splice's program and the pool's
-   action; the report's record of the forms, its words, its record of the stress
-   with whose choice it is, and the spec test's lines. Two specimens in
-   `framework_tests/private`, on both PDKs: the buffer with both stages
-   extracted, whose own verification adds a Monte Carlo test of the fixture that
-   its driver is in; and a parent of the buffer with the buffer extracted, whose
-   bench probes `mid`. Recorded in decisions/specs.md, whose entry on the check
-   before layout gains that such a variant's reads its children's layouts, and
-   in decisions/blocks.md, and written in docs/writing_a_block.md's "Variants"
-   and "Blocks of blocks".
+   without a layout, for extracted children, with its refusals; a child that
+   carries forms is refused in any field until step 6, which gives the pool its
+   spliced file. The splice's program and the pool's action; the report's record
+   of the forms, its words, its record of the stress with whose choice it is,
+   and the spec test's lines. Two specimens in `framework_tests/private`, on
+   both PDKs: the buffer with both stages extracted, whose own verification adds
+   a Monte Carlo test of the fixture that its driver is in; and a parent of the
+   buffer with the buffer extracted, whose bench probes `mid`. Recorded in
+   decisions/specs.md, whose entry on the check before layout gains that such a
+   variant's reads its children's layouts, and in decisions/blocks.md, and
+   written in docs/writing_a_block.md's "Variants" and "Blocks of blocks".
 
 5. **The view and the summary.** The toggle, the box, the badges and the tree,
    described in docs/bench_format.md.
 
-6. **Depth.** A child stated as `"schematic"` that carries forms: the pool's
-   rule takes such a child's file, and a specimen of three levels holds it, with
-   a module that two children bring, and a parent that leaves the field unstated
-   refused.
+6. **Depth.** A child stated as `"schematic"` that carries forms, which step 4
+   refuses: the pool's rule takes such a child's spliced file, and a specimen of
+   three levels holds it, with a module that two children bring, and a parent
+   that leaves the field unstated refused.
 
 7. **The reduced form,** if step 1 asks for it, as a design of its own.
 
@@ -606,9 +614,12 @@ rerun; the step's merge request says what did.
   the estimate, the children's choice and what was read back of it.
 - A child stated as `"extracted"` that has no layout is refused at analysis,
   naming its field, its target and the process; a child that fails LVS fails
-  with its own message; a block that names a child that carries forms is
-  refused, naming the fix; and so is a variant of a target that carries forms
-  that states none of its own.
+  with its own message; and a block that names a child that carries forms is
+  refused, naming the fix.
+- A variant of a target that carries forms is refused where it leaves
+  `child_forms` out. With `child_forms = {}` it builds where none of its
+  effective children carries forms, and is refused, naming the field, where one
+  that it has from its block does.
 - The report, the spec test's output, the summary and the page name each child's
   form and what isn't drawn.
 - Every target that exists before a step and carries no forms builds after it
