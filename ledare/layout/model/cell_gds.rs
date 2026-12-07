@@ -33,9 +33,10 @@
 //!   each pin its rectangle on the layer's pin layer and its
 //!   net's label at its centre, rounded down, on its label layer; each net
 //!   without a pin a label at its lowest-left shape on its lowest metal,
-//!   its centre snapped down to the grid, with GDS property 1, "net",
-//!   sorted by net; each placement a reference with property 61, its
-//!   instance's name.
+//!   or, of a net without metal, on its diffusion, the shape's drawing
+//!   layer, at its centre snapped down to the grid, with GDS property 1,
+//!   "net", sorted by net; each placement a reference with property 61,
+//!   its instance's name.
 //!
 //! A coordinate is gdstk's of the micrometres that the Python gave it, a
 //! length in nm divided by 1000 as Python's `/` divides it, times 1000 as
@@ -607,14 +608,26 @@ fn angle(rotation: i32) -> Real {
     Real::from_f64(radians * (180.0 / std::f64::consts::PI)).expect("a GDS real holds an angle")
 }
 
-/// A shape's place among a net's for its label: its metal's, then its
-/// rectangle's y0, x0, y1 and x1, the least first.
+/// Ledare's layer of the sources' and drains' diffusion, as the rows draw
+/// it, a region's net its shape's: the layer of a net's label where the
+/// net has no metal, on the PDK's drawing layer of it.
+const DIFFUSION: &str = "diff";
+
+/// A shape's place among a net's for its label: its metal's, or after
+/// every metal its diffusion's, then its rectangle's y0, x0, y1 and x1,
+/// the least first.
 type Lowest = (usize, i64, i64, i64, i64);
 
 /// gds.py's `_labelled`: the shape of each net without a pin that its
 /// label goes on, the lowest-left of its shapes on the lowest metal that
-/// it has one on, the first of equals; sorted by net, as Python sorts
-/// strs, by code point, as UTF-8's bytes sort.
+/// it has one on, or, of a net without metal, of its diffusion, the
+/// first of equals; sorted by net, as Python sorts strs, by code point,
+/// as UTF-8's bytes sort. A net without metal is a region of diffusion
+/// that the rows draw without a contact, between two transistors in
+/// series, which nothing else joins: its label names it in Magic's
+/// extraction, which reads a label on the diffusion's drawing layer as
+/// the node's name (decisions/signoff.md, "A net without metal is
+/// labelled on its diffusion, ...").
 fn labelled<'g, R: Rules>(
     geometry: &'g cell_rust_proto::ledare::Geometry,
     rules: &R,
@@ -625,11 +638,14 @@ fn labelled<'g, R: Rules>(
         if shape.net.is_empty() || pins.contains(shape.net.as_str()) {
             continue;
         }
-        let Some(metal) = rules.metal(&shape.layer) else {
-            continue;
+        let place = match rules.metal(&shape.layer) {
+            Some(metal) => metal,
+            // After every metal, so that a net with metal is labelled on it.
+            None if shape.layer == DIFFUSION => usize::MAX,
+            None => continue,
         };
         let r = shape.rect.as_option().cloned().unwrap_or_default();
-        let key = (metal, r.y0, r.x0, r.y1, r.x1);
+        let key = (place, r.y0, r.x0, r.y1, r.x1);
         match chosen.get(shape.net.as_str()) {
             Some((known, _)) if *known <= key => {}
             _ => {

@@ -9,8 +9,12 @@ Besides the shapes and pins, every net of a cell without a pin is labelled
 with its name on one of its shapes on a metal, on the metal's drawing layer
 (which Magic reads as the net's name, not a pin) and with GDS property
 `names.NET_LABEL_PROPERTY`, so that extracted netlists have the schematic's
-net names. (The pins' labels name their nets.) References carry their instance's name as property
-`names.INSTANCE_NAME_PROPERTY`, which Magic reads as the instance's name.
+net names. A net without metal, a region of diffusion that the rows draw
+without a contact, is labelled so on its diffusion, on the diffusion's
+drawing layer (decisions/signoff.md, "A net without metal is labelled on
+its diffusion, ..."). (The pins' labels name their nets.) References carry
+their instance's name as property `names.INSTANCE_NAME_PROPERTY`, which
+Magic reads as the instance's name.
 
 The file is written in Rust, by the crate `cell_gds`, of the cells'
 `Library` message, through ledare.layout._core, as gdstk wrote it, but the

@@ -33,6 +33,7 @@ impl Rules for Pdk {
             "m2" => Ok(layer((69, 20), Some((69, 16)), Some((69, 5)))),
             "poly" => Ok(layer((66, 20), None, None)),
             "nwell" => Ok(layer((64, 20), None, None)),
+            "diff" => Ok(layer((65, 20), None, None)),
             other => Err(format!("sky130A has no layer {other:?}")),
         }
     }
@@ -326,6 +327,103 @@ fn a_nets_relaxed_strips_are_one_union_where_its_first_shape_stood() {
             (69, 20, rectangle(0, 20, 10, 30)),
         ]
     );
+}
+
+/// The net labels of `file`'s structure `name`, each its text, its GDS
+/// layer and datatype, its position and whether it is marked as a net's.
+fn net_labels(file: &gds::Library, name: &str) -> Vec<(String, u16, u16, Point, bool)> {
+    let structure = (file.structures.iter())
+        .find(|s| s.name == name)
+        .expect("the structure");
+    (structure.elements.iter())
+        .filter_map(|e| match &e.kind {
+            ElementKind::Text(t) => Some((
+                t.string.clone(),
+                t.layer,
+                t.text_type,
+                t.position,
+                e.properties
+                    == [Property {
+                        attribute: NET_LABEL_PROPERTY,
+                        value: NET_LABEL.to_owned(),
+                    }],
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_net_without_metal_is_labelled_on_its_diffusion() {
+    let p = |x, y| Point { x, y };
+    // x, a region drawn without a contact, in two rectangles, on
+    // diffusion alone: its label on the lowest-left one, at its centre
+    // snapped down to the grid, on diffusion's drawing layer, a net's. g,
+    // on poly alone, and w, a well's, have none; nor has a pin's net on
+    // diffusion, which its pin's label names.
+    let cell = geometry_cell(
+        "stack",
+        Geometry {
+            shapes: vec![
+                shape("diff", rect(390, 0, 650, 360), "x", false),
+                shape("diff", rect(280, 0, 390, 360), "x", false),
+                shape("diff", rect(0, 0, 280, 360), "", false),
+                shape("poly", rect(0, -500, 280, 500), "g", false),
+                shape("nwell", rect(-500, -500, 1500, 1000), "w", false),
+                shape("diff", rect(1000, 0, 1260, 360), "p", false),
+            ],
+            pins: vec![Pin {
+                net: "p".to_owned(),
+                layer: "m1".to_owned(),
+                rect: rect(1000, 0, 1260, 360).into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let file = written(&library("stack", vec![cell]));
+    assert_eq!(
+        net_labels(&file, "stack"),
+        [
+            ("p".to_owned(), 68, 5, p(1130, 180), false),
+            ("x".to_owned(), 65, 20, p(335, 180), true),
+        ]
+    );
+}
+
+#[test]
+fn a_net_with_metal_is_labelled_on_its_metal_as_before() {
+    let p = |x, y| Point { x, y };
+    // y on diffusion, lower and further left than its metal, and on m2
+    // and m1: its label on its lowest-left m1, as a net with metal had it
+    // before its diffusion was read; and the same where it has no
+    // diffusion.
+    let shapes = |diffusion: bool| {
+        let mut found = vec![
+            shape("m2", rect(0, 0, 100, 100), "y", false),
+            shape("m1", rect(500, 400, 700, 600), "y", false),
+            shape("m1", rect(800, 300, 1000, 500), "y", false),
+        ];
+        if diffusion {
+            found.insert(0, shape("diff", rect(-1000, -1000, -500, -500), "y", false));
+        }
+        found
+    };
+    for diffusion in [true, false] {
+        let cell = geometry_cell(
+            "metal",
+            Geometry {
+                shapes: shapes(diffusion),
+                ..Default::default()
+            },
+        );
+        let file = written(&library("metal", vec![cell]));
+        assert_eq!(
+            net_labels(&file, "metal"),
+            [("y".to_owned(), 68, 20, p(900, 400), true)],
+            "{diffusion}"
+        );
+    }
 }
 
 #[test]

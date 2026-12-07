@@ -258,19 +258,28 @@ def _gdstk_library(top: Cell, tech: Tech) -> gdstk.Library:
 
 def _gdstk_labelled(cell: Cell, tech: Tech) -> dict[str, Shape]:
     """The shape of each of `cell`'s nets that its label goes on: one on the
-    lowest metal the net has a shape on, the lowest-left of them. Nets with
-    pins have none: their pins' labels name them, and Magic joins pieces
-    with the same label, so a second label would hide a break between them
-    from LVS."""
+    lowest metal the net has a shape on, the lowest-left of them, or, of a
+    net without metal, of its diffusion, as the crate labels it since step 3
+    of proposals/uncontacted_stacks.md. Nets with pins have none: their
+    pins' labels name them, and Magic joins pieces with the same label, so
+    a second label would hide a break between them from LVS."""
     pins = {pin.net for pin in cell.pins}
     chosen: dict[str, Shape] = {}
 
     def key(shape: Shape) -> tuple[int, int, int, int, int]:
         r = shape.rect
-        return (tech.metals.index(shape.layer), r.y0, r.x0, r.y1, r.x1)
+        # Diffusion after every metal.
+        place = (
+            tech.metals.index(shape.layer)
+            if shape.layer in tech.metals
+            else len(tech.metals)
+        )
+        return (place, r.y0, r.x0, r.y1, r.x1)
 
     for shape in cell.shapes:
-        if not shape.net or shape.net in pins or shape.layer not in tech.metals:
+        if not shape.net or shape.net in pins:
+            continue
+        if shape.layer not in tech.metals and shape.layer != "diff":
             continue
         known = chosen.get(shape.net)
         if known is None or key(shape) < key(known):
@@ -396,6 +405,54 @@ class WriteTest(unittest.TestCase):
                 "top": [("y", 69, 20, 500, 1100)],
             },
         )
+
+    def test_a_net_without_metal_is_labelled_on_its_diffusion(self) -> None:
+        """A region of diffusion drawn without a contact, x, has no metal:
+        its label is on its diffusion, on the PDK's drawing layer of it
+        (gf180mcuD's COMP 22/0, sky130A's diff 65/20), at the lowest-left
+        shape's centre snapped down, inside the region, marked as a net's;
+        y, on diffusion and metal, is labelled on its metal as before; the
+        oracle's labels are the same."""
+        for pdk, by_hand in (("gf180mcuD", (22, 0)), ("sky130A", (65, 20))):
+            with self.subTest(pdk=pdk):
+                tech = Tech(pdk_testing.load(pdk))
+                diff = tech.layer("diff").gds
+                self.assertEqual((diff.layer, diff.datatype), by_hand)
+                cell = Cell("stack")
+                cell.add("diff", Rect(390, 0, 650, 360), "x")
+                cell.add("diff", Rect(280, 0, 390, 360), "x")
+                cell.add("diff", Rect(-1000, 0, -500, 360), "y")
+                cell.add("m1", Rect(800, 400, 1000, 600), "y")
+                cell.freeze()
+                labels = {
+                    label.text: (label.layer, label.texttype, *label.origin)
+                    for label in _cells(
+                        gdstk.read_gds(str(self._written(cell, tech)), unit=1e-9)
+                    )["stack"].labels
+                    if _is_net_label(label)
+                }
+                m1 = tech.layer("m1").gds
+                self.assertEqual(
+                    labels,
+                    {
+                        "x": (*by_hand, 335, 180),
+                        "y": (m1.layer, m1.datatype, 900, 500),
+                    },
+                )
+                # Inside the region, off its edges.
+                _, _, x, y = labels["x"]
+                self.assertTrue(280 < x < 390 and 0 < y < 360, (x, y))
+                oracle = {
+                    label.text: (label.layer, label.texttype, *label.origin)
+                    for label in _read(_gdstk_bytes(cell, tech))["stack"].labels
+                    if _is_net_label(label)
+                }
+                self.assertEqual(labels, oracle)
+
+    def _written(self, cell: Cell, tech: Tech) -> Path:
+        path = Path(tempfile.mkdtemp()) / f"{cell.name}.gds"
+        gds.write(cell, tech, path)
+        return path
 
     def test_references_carry_instance_names(self) -> None:
         self.assertCountEqual(
