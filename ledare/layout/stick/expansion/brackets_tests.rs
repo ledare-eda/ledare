@@ -12,6 +12,7 @@ fn at(first: usize, xs: &[i64]) -> Vec<Written> {
     (xs.iter().enumerate())
         .map(|(n, &x)| Written {
             index: first + n,
+            stop: first + n,
             x,
         })
         .collect()
@@ -102,5 +103,38 @@ fn members_on_both_sides_and_none_between() {
             before: 5,
             after: 7
         })
+    );
+}
+
+#[test]
+fn a_member_stop_that_a_join_after_the_brackets_shares_is_not_left_of_it() {
+    // One via, kept by the member at 10, that a join written after the
+    // brackets shares: its occurrence stands at the same stop.
+    let shared = Written {
+        index: 1,
+        stop: 0,
+        x: 10,
+    };
+    assert_eq!(
+        stand(&at(0, &[10]), &[], &[shared]),
+        Some(Stand::After {
+            after: 1,
+            member: 0
+        })
+    );
+}
+
+#[test]
+fn a_stop_in_the_brackets_and_written_after_them_lands_on_the_others() {
+    // Members at 10 and 30, the one at 30 also written after the brackets,
+    // as a contact on the axis is in both halves.
+    let again = Written {
+        index: 5,
+        stop: 1,
+        x: 30,
+    };
+    assert_eq!(
+        stand(&at(0, &[10, 30]), &[], &[again]),
+        Some(Stand::Among(0, 0))
     );
 }

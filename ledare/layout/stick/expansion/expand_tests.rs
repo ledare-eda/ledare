@@ -2576,8 +2576,16 @@ pub(super) fn window_named(rows: &Rows, name: &str) -> cell_rust_proto::ledare::
 /// windows `width` nm wide where given, with the rows that it was expanded
 /// on.
 fn gates_facing_at(left: i64, width: Option<i64>) -> Result<(Expanded, Rows), Vec<String>> {
-    let text = layout("upper, lower, ground", GATES_FACING);
-    expanded_on_edited_rows(&text, |rows| {
+    gates_facing_on(&layout("upper, lower, ground", GATES_FACING), left, width)
+}
+
+/// [`gates_facing_at`] of `text`, a layout of GATES_FACING's rows.
+fn gates_facing_on(
+    text: &str,
+    left: i64,
+    width: Option<i64>,
+) -> Result<(Expanded, Rows), Vec<String>> {
+    expanded_on_edited_rows(text, |rows| {
         let upper = window_named(rows, "upper.bias.gate.0");
         for c in rows.rows.iter_mut().flat_map(|r| r.contacts.iter_mut()) {
             let rect = c.shape.get_or_insert_default().rect.get_or_insert_default();
@@ -2633,6 +2641,66 @@ fn gate_straps_that_overlap_by_an_escape_share_one_via() {
     let (found, _) = gates_facing_at(465, Some(690)).unwrap();
     assert_eq!(landings(&found).len(), 2);
     assert_eq!(found.apart.len(), 1);
+}
+
+/// GATES_FACING's rows with a column `a` of "bias" between the rows' ends,
+/// and its wire's joins `joins`.
+fn gates_facing_with_a(joins: &str) -> String {
+    format!(
+        "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower, ground),
+                a := column(\"bias\"),
+                right_end(upper, lower, ground),
+            ],
+            rows = [
+                upper := row(\"MA\", sd = \"up\"),
+                t_bias := track(wire(\"bias\", {joins})),
+                lower := row(\"M0\", sd = \"down\"),
+                ground := rail(\"vss\"),
+            ],
+        ),
+    ],
+)
+"
+    )
+}
+
+#[test]
+fn a_column_in_brackets_with_one_of_two_gate_straps_that_share_a_via_is_refused() {
+    // The overlap above, one via on both gate straps, kept by the upper one,
+    // with `a` in brackets with the upper one's join and the lower one's
+    // written after the brackets: the shared via is the lower one's stop
+    // too, so `a` can't land on it and stand left of the lower one.
+    let text = gates_facing_with_a("[gate(upper, \"bias\"), a], gate(lower, \"bias\")");
+    let refused = gates_facing_on(&text, 460, Some(690))
+        .err()
+        .unwrap_or_default();
+    let message = "the rows place `lower`'s gate straps of \"bias\" at or left of `upper`'s gate \
+                   straps of \"bias\", which the wire of \"bias\" on `t_bias` writes before it in \
+                   brackets with `a`, so the column can't stand among them and left of it: write \
+                   the joins in the order that the rows place them";
+    assert_eq!(refused, [message], "{refused:#?}");
+    // In brackets with both, `a` lands on the via that they share.
+    let text = gates_facing_with_a("[gate(upper, \"bias\"), gate(lower, \"bias\"), a]");
+    let (found, _) = gates_facing_on(&text, 460, Some(690)).unwrap();
+    closed(&found);
+    assert_eq!(landings(&found).len(), 1);
+    let via = (found.graph.as_option().unwrap().nodes.iter())
+        .find_map(|n| match &n.kind {
+            Some(node::Kind::Via(v)) if v.name == "a@t_bias" => v.on.as_option().cloned(),
+            _ => None,
+        })
+        .expect("the landing of `a`");
+    assert_eq!(
+        (via.first.as_str(), via.second.as_str()),
+        (
+            "t_bias.bias/upper.bias.gate.0.via",
+            "t_bias.bias/upper.bias.gate.0.via"
+        )
+    );
 }
 
 #[test]

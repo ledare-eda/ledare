@@ -1878,7 +1878,11 @@ contacts and gate vias in its brackets that the rows place right of everything
 written before the brackets and left of everything written after them. Where the
 rows place none there, or place a contact or gate via written after a column at
 or left of one written before it, the diagram is refused at the later of the two
-joins, naming the column.
+joins, naming the column. A via that two rows' facing contacts or gate straps
+share is one place, so a column in brackets with one of them can't stand on it
+where the other is written outside the brackets. A contact on the frame's axis
+is in both halves (see [Halves](#halves)), so it stands where each half's join
+is written.
 
 | Written | Says |
 | -- | -- |

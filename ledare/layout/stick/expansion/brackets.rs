@@ -16,6 +16,14 @@
 //! of the two that the rows place against the text is refused, naming the
 //! column ([`Expander::refuse_bracket`]).
 //!
+//! The stops are the run's physical ones, each standing at the join that
+//! keeps it: a via that a facing join shares, or that a join reaches along
+//! the track, is one stop with the join that keeps it, at that join's place,
+//! so a column can't land on a via that a join outside its brackets shares;
+//! and each written occurrence of a stop counts, a contact on the frame's
+//! axis that two halves' joins take, once in each, as the run keeps one stop
+//! of it.
+//!
 //! Every run is judged so: a row of transistors' contacts, cells' pins and a
 //! row of capacitor units' feet alike (decisions/routing.md, "A column in
 //! brackets is held against the joins written before and after its
@@ -26,16 +34,20 @@ use stick_frontend::variant::Id;
 use super::run::Run;
 use super::{Expander, Taken};
 
-/// A stop of a run's group as the written order reads it: its index among
-/// what the run takes, and the middle of its contact's window across.
+/// A written occurrence of a stop of a run's group as the written order
+/// reads it: the occurrence's index, which names its join; the stop's index
+/// among what the run takes, which names its node; and the middle across of
+/// the window of the contact that keeps the stop.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Written {
     pub index: usize,
+    pub stop: usize,
     pub x: i64,
 }
 
-/// Where a column in brackets stands, or why it stands nowhere that the text
-/// says, each by the stops' indices among what the run takes.
+/// Where a column in brackets stands, by the stops' indices among what the
+/// run takes, or why it stands nowhere that the text says, by the
+/// occurrences' indices.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Stand {
     /// Among the stops in its brackets from the first to the second, the
@@ -77,7 +89,7 @@ pub(super) fn stand(members: &[Written], before: &[Written], after: &[Written]) 
         eligible.iter().min_by_key(|w| w.x),
         eligible.iter().max_by_key(|w| w.x),
     ) {
-        return Some(Stand::Among(first.index, last.index));
+        return Some(Stand::Among(first.stop, last.stop));
     }
     let leftmost = members.iter().min_by_key(|w| w.x)?;
     let rightmost = members.iter().max_by_key(|w| w.x)?;
@@ -96,26 +108,26 @@ pub(super) fn stand(members: &[Written], before: &[Written], after: &[Written]) 
         },
         // Unreached: with one side alone, a member that no stop of it
         // passes is eligible.
-        _ => Stand::Among(leftmost.index, rightmost.index),
+        _ => Stand::Among(leftmost.stop, rightmost.stop),
     })
 }
 
 impl Expander<'_> {
     /// Refuses `stand`, a column's place in brackets that the rows leave it
-    /// nowhere, of `via`, in brackets with `members` of `taken`, the stops
-    /// of `run`, at the later join of the two that the rows place against
-    /// the text, naming the column.
+    /// nowhere, of `via`, in brackets with `members` of `written`, the
+    /// written occurrences of the stops of `run`, at the later join of the
+    /// two that the rows place against the text, naming the column.
     pub(super) fn refuse_bracket(
         &mut self,
         run: &Run,
-        taken: &[Taken],
+        written: &[&Taken],
         via: Id,
         members: &[usize],
         stand: &Stand,
     ) {
         let column = self.variant.name(self.variant.via(via).column);
         let words = &run.words;
-        let set = |k: usize| taken[k].set.as_str();
+        let set = |k: usize| written[k].set.as_str();
         // The sets in the brackets, each once, in the order written.
         let mut sets: Vec<&str> = Vec::new();
         for &k in members {
@@ -166,7 +178,7 @@ impl Expander<'_> {
             ),
         };
         self.fail(
-            taken[at].range,
+            written[at].range,
             format!("{message}: write the joins in the order that the rows place them"),
         );
     }

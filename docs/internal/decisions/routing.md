@@ -10259,31 +10259,42 @@ of its contact's window across, as the groups are (expansion/brackets.rs,
 every stop written before the brackets and strictly left of every one written
 after, its landing narrowed to the leftmost and the rightmost of them; a column
 over a set (`over`) stands on its middle contact or between its middle two, each
-of which must stand there. Where no stop in its brackets does, the later join is
-refused at its place, naming the column: one written after the brackets that the
-rows place at or left of one written before them, or of every stop in them; the
-brackets' join, where every stop in them stands at or left of one written
-before; or the join after them, where the stops in them stand on both sides of
-the place left and none in it. A stop whose join is already refused, as two
-facing feet are of which the column stands in brackets with one alone
-(expansion/feet.rs), counts on neither side. Turning the rule on for every run
-moved no drawn layout in the repository: the goldens, Stick's suites,
-//ledare/tests, //blocks and the framework tests, 5785 tests, passed unchanged,
-and no block's DRC or LVS ran again (step 3's review, round 4). A diagram whose
-column in brackets can't stand where the text puts it, which drew it on the
-wrong side before, is now refused. The expansion's fixtures
+of which must stand there. The stops are the run's physical ones: a via that a
+facing join shares (facing.rs), or that a join reaches along the track
+(reach.rs), is one stop, standing at the join that keeps it, so a column can't
+land on a via that it shares with a join outside its brackets, which it must
+stand beside; and every written occurrence of a stop counts, so a contact on the
+frame's axis, which both halves' joins take and the run keeps once (`twice`),
+holds the column on both sides that its joins are written on. Reach takes no
+join that stands in brackets with a column (reach.rs), so a reached via never
+joins a bracketed join to an outside one; a facing via does, as one via is all
+that stands on two overlapping windows, and the column then can't land on it.
+Where no stop in its brackets does, the later join is refused at its place,
+naming the column: one written after the brackets that the rows place at or left
+of one written before them, or of every stop in them; the brackets' join, where
+every stop in them stands at or left of one written before; or the join after
+them, where the stops in them stand on both sides of the place left and none in
+it. A stop whose join is already refused, as two facing feet are of which the
+column stands in brackets with one alone (expansion/feet.rs), counts on neither
+side. Turning the rule on for every run moved no drawn layout in the repository:
+the goldens, Stick's suites, //ledare/tests, //blocks and the framework tests,
+5785 tests, passed unchanged, no block's DRC or LVS ran again, and every block's
+expansion stayed byte for byte the same (step 3's review, rounds 4 and 5). A
+diagram whose column in brackets can't stand where the text puts it, which drew
+it on the wrong side before, is now refused. The expansion's fixtures
 `bracket_order_refused` and `bracket_order_landed` hold the rule on a row of
-transistors' contacts, and units_feet_cases_test on rows of capacitor units'
-feet. *Rejected:* the rule for a run that takes feet alone, as first written (it
-would leave ordinary contacts silently misplaced, against the text); refusing a
-column in brackets wherever a stop written outside them stands between the first
-and the last stop in them (refuses texts that the rows can hold, the column
-landing on a stop clear of it); orders in the graph between the landing and the
-stops outside (the lowering would refuse what the rows can't hold in a proof's
-words, at no join, and `Via.on` can't hold a landing strictly between two
-stops); a landing narrowed to the place between two stops written outside the
-brackets where no stop in them stands (the landing's two nodes would be those
-stops, which it may stand on, against the text).
+transistors' contacts, `bracket_axis_refused` on a contact on the axis,
+expand_tests.rs on two gate straps that share a via, and units_feet_cases_test
+on rows of capacitor units' feet. *Rejected:* the rule for a run that takes feet
+alone, as first written (it would leave ordinary contacts silently misplaced,
+against the text); refusing a column in brackets wherever a stop written outside
+them stands between the first and the last stop in them (refuses texts that the
+rows can hold, the column landing on a stop clear of it); orders in the graph
+between the landing and the stops outside (the lowering would refuse what the
+rows can't hold in a proof's words, at no join, and `Via.on` can't hold a
+landing strictly between two stops); a landing narrowed to the place between two
+stops written outside the brackets where no stop in them stands (the landing's
+two nodes would be those stops, which it may stand on, against the text).
 
 **The expansion names what it makes of the graph and the statements from the
 diagram's labels, never from a count, lists the graph in the diagram's order,

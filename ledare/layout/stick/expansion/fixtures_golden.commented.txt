@@ -357,6 +357,11 @@ provenance:
   metal.chain.outp: body_column.stk:13:17: the metal on "outp" of `chain`, as the rows place it
   metal.chain.vss: body_column.stk:13:17: the metal on "vss" of `chain`, as the rows place it
 
+== bracket_axis_refused.stk
+refused: bracket_axis_refused.stk:21:67: the rows place `pair`'s contacts of "vss" in its right half at or left of `pair`'s contacts of "vss" in its left half, which the wire of "vss" on `t_vss` writes before it in brackets with `c`, so the column can't stand among them and left of it: write the joins in the order that the rows place them
+                    wire("vss", [contacts(left(pair), "vss"), c], contacts(right(pair), "vss")),
+                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == bracket_order_landed.stk
 nodes:
   pin pair.tail.sd.4 source pair.tail.sd.4 native_area auto

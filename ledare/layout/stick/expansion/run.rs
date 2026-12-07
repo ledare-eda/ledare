@@ -994,17 +994,42 @@ impl<'a> Expander<'a> {
             }
         }
         // A column in brackets against the stops of its group written before
-        // and after its brackets, each with a node (brackets.rs).
-        let written = |k: usize| Written {
-            index: k,
-            x: middle(taken[k].contact),
+        // and after its brackets, each with a node (brackets.rs). Each
+        // written occurrence counts, with the stop that it takes: what the
+        // run takes, then each second occurrence of a contact on the frame's
+        // axis (`twice`), whose stop is the first's. And each stop stands at
+        // the contact whose stop its node is: a via that a facing join
+        // shares, or that a join reaches, stands at the join that keeps it.
+        let occurrences: Vec<(&Taken, usize)> = (taken.iter().enumerate())
+            .map(|(k, t)| (t, k))
+            .chain(twice.iter().map(|(t, u)| (t, *u)))
+            .collect();
+        let joins: Vec<&Taken> = occurrences.iter().map(|&(t, _)| t).collect();
+        let keeper: BTreeMap<String, usize> = (0..taken.len())
+            .filter_map(|k| stop_of[k].as_ref().map(|s| (s.node.clone(), k)))
+            .collect();
+        let place = |k: usize| -> i64 {
+            let kept = node_of(k)
+                .and_then(|n| keeper.get(&n).copied())
+                .unwrap_or(k);
+            middle(taken[kept].contact)
+        };
+        let written = |n: usize| {
+            let (_, k) = occurrences[n];
+            Written {
+                index: n,
+                stop: k,
+                x: place(k),
+            }
         };
         let outside = |i: usize| -> (Vec<Written>, Vec<Written>) {
-            let group = (taken.iter()).find(|t| t.item == i).and_then(group_of);
+            let group = (occurrences.iter())
+                .find(|(t, _)| t.item == i)
+                .and_then(|&(t, _)| group_of(t));
             let side = |before: bool| -> Vec<Written> {
-                (0..taken.len())
-                    .filter(|&k| {
-                        let t = &taken[k];
+                (0..occurrences.len())
+                    .filter(|&n| {
+                        let (t, k) = occurrences[n];
                         t.item != i
                             && (t.item < i) == before
                             && group_of(t) == group
@@ -1045,10 +1070,13 @@ impl<'a> Expander<'a> {
                             Spine::Gap(v, l, r) if v == via => Some((*l, *r)),
                             _ => None,
                         });
-                        // Those that a join refused, which have no node, are
-                        // left out, as they are outside.
-                        let members: Vec<usize> = (0..taken.len())
-                            .filter(|&k| taken[k].item == i && node_of(k).is_some())
+                        // The occurrences in the brackets, but those that a
+                        // join refused, which have no node.
+                        let members: Vec<usize> = (0..occurrences.len())
+                            .filter(|&n| {
+                                let (t, k) = occurrences[n];
+                                t.item == i && node_of(k).is_some()
+                            })
                             .collect();
                         let (before, after) = outside(i);
                         // A column over a set stands on what its `over` names,
@@ -1064,11 +1092,15 @@ impl<'a> Expander<'a> {
                             .flatten()
                             .collect();
                         let misplaced = over.iter().find_map(|&k| {
-                            brackets::stand(&[written(k)], &before, &after)
+                            // Its occurrence in the brackets.
+                            let n = (members.iter().copied())
+                                .find(|&n| occurrences[n].1 == k)
+                                .unwrap_or(k);
+                            brackets::stand(&[written(n)], &before, &after)
                                 .filter(|s| !matches!(s, Stand::Among(..)))
                         });
                         if let Some(stand) = misplaced {
-                            self.refuse_bracket(run, &taken, *via, &members, &stand);
+                            self.refuse_bracket(run, &joins, *via, &members, &stand);
                             continue;
                         }
                         if spined.contains(via) && gap.is_none() {
@@ -1078,11 +1110,11 @@ impl<'a> Expander<'a> {
                             Some(pair) => pair,
                             None => {
                                 let own: Vec<Written> =
-                                    members.iter().map(|&k| written(k)).collect();
+                                    members.iter().map(|&n| written(n)).collect();
                                 match brackets::stand(&own, &before, &after) {
                                     Some(Stand::Among(first, last)) => (first, last),
                                     Some(stand) => {
-                                        self.refuse_bracket(run, &taken, *via, &members, &stand);
+                                        self.refuse_bracket(run, &joins, *via, &members, &stand);
                                         continue;
                                     }
                                     None => continue,
