@@ -411,6 +411,11 @@ message FindingVia {
   string subcell = 3;
   // Its cut's net, as that drawing names it.
   string net = 4;
+  // Whether a procedural layout drew the block (cell.proto's
+  // `Geometry.procedural`), whose parameters' `single_cuts` `at` names the
+  // via by its subcell's path, `/` and its name; else a stick diagram,
+  // whose join states it.
+  bool procedural = 5;
 }
 
 // A redundant cut's finding's single cuts that no routing via drew, of one
@@ -426,6 +431,17 @@ message FindingNet {
   string subcell = 3;
   // How many of the finding's single cuts are its.
   int32 cuts = 4;
+  // Whether a procedural layout drew the block, whose parameters' statement
+  // of a net whole states it in every drawing of the block; else a stick
+  // diagram, whose drawings each state their own.
+  bool procedural = 5;
+  // The vias of the net that statements already name where a statement of
+  // the net whole would state it, which refuses them beside it, sorted: the
+  // drawing's own of a stick diagram, by their names, each a join's `cuts`;
+  // every drawing's of a procedural layout, each as its parameters' `at`
+  // names it, a subcell's path, `/` and its name, or its name of the
+  // layout's own drawing.
+  repeated string stated = 6;
 }
 
 // A hazard that the descriptor answers as unchecked.

@@ -2028,8 +2028,10 @@ _OVER_PRECISE_DRAWN_ALIKE = [
 # `Expanded`, of the target that gives what the host wrote
 # (`<name>_<pdk>_layout_script`) and of the one that gives what Stick's steps
 # wrote (`<name>_<pdk>_stick`). And the twins of `_OVER_PRECISE_DRAWN_ALIKE`
-# draw what the diagram's draw, their golden files' entries the same
-# (`--drawn`), each held to its drawing by its own golden test.
+# draw what the diagram's draw: their golden files' entries the same but for
+# the hashes of the cells' records (`--drawn`), each held to its drawing by
+# its own golden test, and their drawings the same but for the record of
+# which kind of layout drew each cell (`--drawing`).
 py_test(
     name = "over_precise_script_test",
     size = "small",
@@ -2049,6 +2051,15 @@ py_test(
             _OVER_PRECISE_TWINS[script],
         )
         for script in _OVER_PRECISE_DRAWN_ALIKE
+    ] + [
+        "--drawing=$(rlocationpath :%s_%s_drawing.binpb)|$(rlocationpath :%s_%s_drawing.binpb)" % (
+            script,
+            pdk,
+            _OVER_PRECISE_TWINS[script],
+            pdk,
+        )
+        for script in _OVER_PRECISE_DRAWN_ALIKE
+        for pdk in ("gf180mcuD", "sky130A")
     ],
     data = [
         target
@@ -2065,6 +2076,14 @@ py_test(
             script,
             _OVER_PRECISE_TWINS[script],
         )
+    ] + [
+        ":%s_%s_drawing.binpb" % (name, pdk)
+        for script in _OVER_PRECISE_DRAWN_ALIKE
+        for name in (
+            script,
+            _OVER_PRECISE_TWINS[script],
+        )
+        for pdk in ("gf180mcuD", "sky130A")
     ],
     python_version = PYTHON_VERSION,
     deps = [

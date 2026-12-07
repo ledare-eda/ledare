@@ -830,6 +830,9 @@ impl<'t> Finishing<'_, 't> {
                 self.drawing.cell.named_cuts = found;
                 let sized = self.sized_cuts()?;
                 self.drawing.cell.sized_cuts = sized;
+                // How the block states its single cuts, which the redundant
+                // cuts' failure asks a statement of.
+                self.drawing.cell.procedural = self.inputs.source.script();
                 Ok(())
             }
             "abutting" => {

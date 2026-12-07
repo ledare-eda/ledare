@@ -1495,22 +1495,27 @@ fn a_repeated_cell_s_size_cuts_and_vias_land_under_the_parent_s_nets() {
         found[0].unnamed,
         [unnamed("", "clk"), unnamed("X1", "g"), unnamed("X2", "g")]
     );
+    let report = report_rust_proto::ledare::SignoffReport {
+        pdk: "gf180mcuD".to_string(),
+        findings: found.clone(),
+        ..Default::default()
+    };
     let drew_another = |block: &str| {
         format!(
             "its 1 single cut on `g` of placed block {block}'s layout, which no via of the \
              routing drew, where the routing's via `t_g.g/m2.1.via` drew another: state that \
-             `g` keeps single cuts in that drawing (`single_cuts`), which covers that via too, \
-             and drop its own statement, `cuts = \"one\"` on its join or its name in `at`, as \
+             `g` keeps single cuts in that drawing, by `single_cuts([\"g\"])` in its stick \
+             diagram, which covers that via too, so that it takes no statement of its own, as \
              `single_cuts` refuses a net stated both whole and at its vias; or make room for a \
              second cut"
         )
     };
     assert_eq!(
-        answers_reading::unstated_advice(&found[0], "gf180mcuD"),
+        answers_reading::unstated_advice(&found[0], &report),
         format!(
             "{}; {}; its 1 single cut on `clk` of the top cell's layout, which no via of the \
-             routing drew: state that `clk` keeps single cuts in that drawing (`single_cuts`), \
-             or make room for a second cut",
+             routing drew: state that `clk` keeps single cuts in that drawing, by \
+             `single_cuts([\"clk\"])` in its stick diagram; or make room for a second cut",
             drew_another("X1"),
             drew_another("X2"),
         )
@@ -1519,12 +1524,137 @@ fn a_repeated_cell_s_size_cuts_and_vias_land_under_the_parent_s_nets() {
         assert!(f.vias.is_empty());
         assert_eq!(f.unnamed, [unnamed(block, "d")]);
         assert_eq!(
-            answers_reading::unstated_advice(f, "gf180mcuD"),
+            answers_reading::unstated_advice(f, &report),
             format!(
                 "its 1 single cut on `d` of placed block {block}'s layout, which no via of the \
-                 routing drew: state that `d` keeps single cuts in that drawing \
-                 (`single_cuts`), or make room for a second cut"
+                 routing drew: state that `d` keeps single cuts in that drawing, by \
+                 `single_cuts([\"d\"])` in its stick diagram; or make room for a second cut"
             )
         );
     }
+}
+
+/// A procedural layout's cell (`Geometry.procedural`), whose parameters
+/// state a net whole in every drawing: a via1 of clk that no via drew in
+/// its own drawing, the routing's via `tail` of clk in subcell `first`, and
+/// `landing` there, which the parameters' `at` names. The finding asks for
+/// clk whole in every drawing, which covers `tail`, and names `landing` to
+/// drop by its `at` entry, `first/landing`. The same cell of a stick
+/// diagram keeps each drawing's statements its own: `tail` takes its own
+/// `cuts`, and the top's statement of clk refuses nothing of `first`'s.
+#[test]
+fn a_procedural_cell_s_advice_reaches_every_drawing() {
+    use report_rust_proto::ledare::{FindingNet, FindingVia, SignoffReport};
+    let mut shapes = Vec::new();
+    let mut scoped = |x: i64, scope: &str| {
+        let pad = rect(x, 0, x + 460, 460);
+        for (layer, r) in [
+            ("m1", pad),
+            ("via1", rect(x + 100, 100, x + 360, 360)),
+            ("m2", pad),
+        ] {
+            let mut drawn = shape(layer, r, "clk");
+            drawn.scope = scope.to_string();
+            shapes.push(drawn);
+        }
+        shape("via1", rect(x + 100, 100, x + 360, 360), "clk")
+    };
+    scoped(0, "");
+    let tail = scoped(2000, "first");
+    let landing = scoped(4000, "first");
+    let named = |via: &str, cut: ShapeMessage| cell_rust_proto::ledare::NamedCut {
+        via: via.to_string(),
+        cut: MessageField::some(cut),
+        ..Default::default()
+    };
+    let library = |procedural: bool| Library {
+        top: "top".to_string(),
+        cells: vec![CellMessage {
+            name: "top".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes: shapes.clone(),
+                procedural,
+                subcells: vec![cell_rust_proto::ledare::SubcellScope {
+                    path: "first".to_string(),
+                    r#box: MessageField::some(RectMessage {
+                        x0: 2000,
+                        y0: 0,
+                        x1: 4460,
+                        y1: 460,
+                        ..Default::default()
+                    }),
+                    single_cuts: vec![single_cuts(&["clk"], "a pin's", &["landing"])],
+                    named_cuts: vec![
+                        named("tail", tail.clone()),
+                        named("landing", landing.clone()),
+                    ],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let found = |procedural: bool| {
+        let read = Cells::read(
+            library(procedural).encode_to_vec(),
+            package(vec![]).encode_to_vec(),
+            &gf180().encode_to_vec(),
+        )
+        .expect("the cells read");
+        let (found, stated) = read.redundant_cuts(&redundant_hazard(&["via1"])).unwrap();
+        assert_eq!(stated.len(), 1, "{stated:?}");
+        assert_eq!(found.len(), 1, "{found:?}");
+        SignoffReport {
+            pdk: "gf180mcuD".to_string(),
+            findings: found,
+            ..Default::default()
+        }
+    };
+    let report = found(true);
+    let f = &report.findings[0];
+    assert_eq!(
+        f.vias,
+        [FindingVia {
+            name: "tail".to_string(),
+            subcell: "first".to_string(),
+            net: "clk".to_string(),
+            procedural: true,
+            ..Default::default()
+        }]
+    );
+    assert_eq!(
+        f.unnamed,
+        [FindingNet {
+            net: "clk".to_string(),
+            cuts: 1,
+            procedural: true,
+            stated: vec!["first/landing".to_string()],
+            ..Default::default()
+        }]
+    );
+    assert_eq!(
+        answers_reading::unstated_advice(f, &report),
+        "its 1 single cut on `clk` of the top cell's layout, which no via of the routing drew, \
+         where the routing's via `tail` of subcell `first` of the top cell's layout drew another: \
+         state that `clk` keeps single cuts in every drawing of the top cell's layout, by a \
+         `single_cuts` entry of its procedural layout's parameters (`.stk.star`) whose `nets` \
+         hold `clk`, with no `at`, which covers that via too, and drop `first/landing` from its parameters' `single_cuts` \
+         `at`, as `single_cuts` refuses a net stated both whole and at its vias; or make room for \
+         a second cut"
+    );
+    let report = found(false);
+    let f = &report.findings[0];
+    assert!(f.unnamed[0].stated.is_empty() && !f.unnamed[0].procedural);
+    assert_eq!(
+        answers_reading::unstated_advice(f, &report),
+        "the routing's via `tail` of subcell `first` of the top cell's layout drew it: state it \
+         with `cuts = \"one\"` on the join that makes it in that layout's stick diagram \
+         (`.stk`), whose block's `:<block>_gf180mcuD_choices` gives the join by the via's name, \
+         with its place and written so, a subcell's under its def's name, the last of its path; \
+         its 1 single cut on `clk` of the top cell's layout, which no via of the routing drew: \
+         state that `clk` keeps single cuts in that drawing, by `single_cuts([\"clk\"])` in its \
+         stick diagram; or make room for a second cut"
+    );
 }

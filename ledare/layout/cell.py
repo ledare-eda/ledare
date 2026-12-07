@@ -428,6 +428,9 @@ class Cell(CellBase):
         # Of a layout of several frames, its frames' strips, left to right,
         # which its fill mirrors about their own axes (see cell.proto).
         self.strips: list[FillStripRecord] = []
+        # Whether a procedural layout drew it, whose parameters state its
+        # single cuts for all its drawings (see cell.proto).
+        self.procedural = False
         # The edges at which the block states that the cell abuts its
         # neighbours (see cell.proto).
         self.abutting: frozenset[Edge] = frozenset()
@@ -527,6 +530,7 @@ class Cell(CellBase):
         geometry.least_rows.extend(_relaxation_proto(s) for s in self.least_rows)
         geometry.top_to_bottom = self.top_to_bottom
         geometry.strips.extend(_strip_proto(strip) for strip in self.strips)
+        geometry.procedural = self.procedural
         geometry.abutting.extend(
             _EDGES[side] for side in _SIDES if side in self.abutting
         )
@@ -632,6 +636,7 @@ class Cell(CellBase):
         self.least_rows = [_relaxation_record(s) for s in geometry.least_rows]
         self.top_to_bottom = geometry.top_to_bottom
         self.strips = [_strip_record(strip) for strip in geometry.strips]
+        self.procedural = geometry.procedural
         self.abutting = _abutting(self.name, geometry.abutting)
         self.g13_lines = [
             G13Line(

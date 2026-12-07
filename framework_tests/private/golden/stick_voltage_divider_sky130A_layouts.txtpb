@@ -18,7 +18,7 @@
 entries {
   name: "voltage_divider sky130A"
   drawn {
-    sha256: "f60691e7f66fb3b7cbbfb4ff98c254332ba64ae644c48d8342e063e3230d79cc"
+    sha256: "c6117ce6f4c2b98263a3f82e9081141d039235869b81ef043fe2226f764a359e"
     shapes: 130
     pins: 3
     cells: 1
@@ -26,13 +26,13 @@ entries {
     description_sha256: "da26c914f7c8de7157aaa66ed9e0b112e651a1bfdf1c0cc0a9eaa3bfa50444ee"
     pins_sha256: "70ba3101ac0948b84155f740307d57ccc365bdf4dedcb3b2cfc0b347e8bf82af"
     shapes_sha256: "d4c3ba60a55c13c40b09816900935411fc8af144fbd05e59410273b526409e85"
-    other_sha256: "3b6ca4950467f192ec1b04ce424daf37fe39146688bc83c9872040261951dcc3"
+    other_sha256: "a219c3ef2fc74ff56d4c7e9ba1cf251f716df5fe1c2e16ab9918e6c119f2b718"
   }
 }
 entries {
   name: "voltage_divider_units2_2 sky130A"
   drawn {
-    sha256: "9ed2c0ef1a880a1b6de97d79f8812b7404d6faaa116c46abebc2522d21afe3ae"
+    sha256: "638580ea544804ac463789735e8869bba000800f76e1ccf38927a02b0843b721"
     shapes: 158
     pins: 3
     cells: 1
@@ -40,6 +40,6 @@ entries {
     description_sha256: "d1ad0bb7d4b5c2f1a899cebfc25747ce7a19076d5f3472bc85d09fecc40ec4c4"
     pins_sha256: "178e3222b912e839b6dd1e68057c7024b2b47948640335989ed50475468a48ef"
     shapes_sha256: "1d81f38fb8412061f95114b69e2e320015782214155aed08bbbfc8aa62abcd98"
-    other_sha256: "9b972e4320010b75d51cbdfb3c26a9aef079605a490b41080ad67445dfc09aff"
+    other_sha256: "11899501fcde4b049238d529dc8867aadb5620b34043ab6a558856e435a0b645"
   }
 }

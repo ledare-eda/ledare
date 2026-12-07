@@ -228,6 +228,14 @@ message Geometry {
   // cuts ..."). A gate's head is none of them: its count is the rows'
   // choice.
   repeated SizedCut sized_cuts = 28;
+  // Whether a procedural layout (`.stk.star`) drew the cell, whose block's
+  // parameters state its single cuts for all its drawings: a net whole in
+  // each, by the name that each holds it by, and a via by its drawing's
+  // path, `/`, and its name (`single_cuts`' `at`, procedural/plan.rs,
+  // `owner_of`); false of a stick diagram's, each of whose drawings states
+  // its own. The redundant cuts' failure says which statement covers a
+  // single cut by it.
+  bool procedural = 29;
 }
 
 // A frame's strip of a layout of several frames (`Geometry.strips`): its

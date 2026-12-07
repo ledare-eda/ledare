@@ -190,6 +190,11 @@ impl Source {
         self.raw_name().to_string_lossy().into_owned()
     }
 
+    /// Whether it is a script, a procedural layout.
+    pub fn script(&self) -> bool {
+        matches!(self, Source::Script(_))
+    }
+
     /// What it is, in an error's words.
     pub fn kind(&self) -> &'static str {
         match self {

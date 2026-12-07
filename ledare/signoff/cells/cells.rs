@@ -1173,6 +1173,9 @@ impl Cells {
         let mut path: Option<String> = None;
         let mut path_of =
             |cells: &Cells| -> String { path.get_or_insert_with(|| cells.path_of(frames)).clone() };
+        if geometry.procedural {
+            said.procedural.insert(path_of(self));
+        }
         // Where each record's cut is in the top, moved by its drawing's frame
         // and then by each placement from its own cell's up.
         let placed = |frame: &geometry::Transform,
@@ -1219,6 +1222,10 @@ impl Cells {
                     format!("{scope}/{}", named.via)
                 };
                 let key = (path_of(self), scope.to_string(), layer, at);
+                let net = named
+                    .cut
+                    .as_option()
+                    .map_or(String::new(), |c| c.net.clone());
                 let Some(reason) = why.get(named.via.as_str()) else {
                     // A via that no statement names, which a finding names
                     // by its own name, with its drawing apart: the placed
@@ -1227,14 +1234,18 @@ impl Cells {
                         name: named.via.clone(),
                         block: key.0.clone(),
                         subcell: scope.to_string(),
-                        net: named
-                            .cut
-                            .as_option()
-                            .map_or(String::new(), |c| c.net.clone()),
+                        net,
+                        procedural: geometry.procedural,
                     };
                     said.vias.entry(key).or_insert(via);
                     continue;
                 };
+                // A via that a statement names, which a statement of its net
+                // whole would refuse beside it.
+                said.stated_vias
+                    .entry((key.0.clone(), scope.to_string(), net))
+                    .or_default()
+                    .insert(named.via.clone());
                 said.named
                     .entry(key)
                     .or_insert((shown, (*reason).to_string()));
@@ -1334,6 +1345,7 @@ impl Cells {
                         block: v.block,
                         subcell: v.subcell,
                         net: v.net,
+                        procedural: v.procedural,
                         ..Default::default()
                     })
                     .collect(),
@@ -1348,6 +1360,8 @@ impl Cells {
                             cuts: i32::try_from(u.cuts).map_err(|_| {
                                 Failure::Unread(format!("Value out of range: {}", u.cuts))
                             })?,
+                            procedural: u.procedural,
+                            stated: u.stated,
                             ..Default::default()
                         })
                     })

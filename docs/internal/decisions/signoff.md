@@ -9550,8 +9550,10 @@ reads the cell flat:
   via drew alone on its layer in the cell (its `Drawn.single_vias`, apart from
   the named vias' cuts that G13 reads, written to `Cell.named_cuts`), by the
   name that the block's choices give it with its join's place and its text with
-  `cuts = "one"` (`:<block>_<pdk>_choices`), or by the name that a procedural
-  layout's `single_cuts { at: ... }` takes;
+  `cuts = "one"` (`:<block>_<pdk>_choices`), a subcell's under its def's name,
+  or, where a procedural layout drew the cell (`Geometry.procedural`), by the
+  entry that its parameters' `single_cuts` `at` takes, its subcell's path, `/`
+  and its name (procedural/plan.rs, `owner_of`);
 - a statement's report gives each of its single cuts' rects, in nm in the top
   cell's frame (`StatedSingleCuts.singles`), and the table's item a box of each,
   so that the sign-off view shows where they are (the user's decision of
@@ -9566,17 +9568,27 @@ reads the cell flat:
   entry's exact pin being its item's stated cuts' alone. Each finding names the
   routing's vias that drew its cuts, each with its drawing and its net as that
   drawing names it (`FindingVia`), and how many cuts no via drew, by drawing and
-  net likewise (`SignoffFinding.unnamed`), so that the judge's words name the
-  statement that covers each: a via's `cuts = "one"`, and for cuts that no via
-  drew, the `single_cuts` of their own net in their own drawing, a placed
-  block's port under the block's name for it. That statement covers the net's
-  vias in that drawing too, so where a via drew a cut on such a net the words
-  ask to drop the via's own statement, `cuts` on its join or its name in `at`,
-  as `single_cuts` refuses a net stated both whole and at its vias. *Rejected:*
-  the net as the top cell names it (a parent's statement doesn't cover a placed
-  block's cuts, which the block's own layout states); the count alone, "state
-  that its net keeps single cuts" (it named neither the drawing nor the net, as
-  review found).
+  net likewise (`SignoffFinding.unnamed`), each with the kind of layout that
+  drew it and, of the cuts that no via drew, the vias of their net that
+  statements already name where a statement of the net whole reaches
+  (`FindingNet.stated`): a stick diagram's drawing, and every drawing of a
+  procedural layout, whose parameters state a net whole in each
+  (procedural/plan.rs, `own_statements`). The judge decides the words of each
+  net there across every redundant cut's finding of the report, every cut
+  layer's: where any cut that no via drew is on it, each finding there asks for
+  the net's statement whole, in its own name, a placed block's port under the
+  block's name for it, which covers the net's vias, so that they state nothing
+  of their own, and names each statement that already names a via of the net, to
+  drop, as `single_cuts` refuses a net stated both whole and at its vias; else
+  each via is stated alone. *Rejected:* the net as the top cell names it (a
+  parent's statement doesn't cover a placed block's cuts, which the block's own
+  layout states); the count alone, "state that its net keeps single cuts" (it
+  named neither the drawing nor the net, as review found); words decided one
+  finding at a time (findings are by net and cut layer, so one layer's could ask
+  for a via's `cuts` and another's for its net whole, which refuse each other,
+  as review found); both forms of statement offered at once (the cell says which
+  kind of layout drew it, and a procedural layout's subcell's via needs its path
+  in `at`, as review found).
 
 A statement takes no maximum count: its single cuts are counted where the
 exceptions file's `guideline_decline` accepts them, whose `at_most` the sign-off
