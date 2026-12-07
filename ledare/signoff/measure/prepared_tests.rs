@@ -3,9 +3,10 @@
 
 //! prepared.rs's tests, of measurements given by hand (`Fake`), whose
 //! simulations are operating points of signoff_measure's current mirror
-//! fed in its testbench, on gf180mcuD: what a pool's results couldn't give;
-//! the coefficients of the stress by cell, and a session's read-back held to
-//! them; a plan held to its pool; a stage's plan and its simulations, the
+//! fed in its testbench, on gf180mcuD, their stages written as the PDK's
+//! programs would write them (stages_testing.rs): what a pool's results
+//! couldn't give; a session's read-back held to what its netlist states; a
+//! plan held to its pool; a stage's plan and its simulations, the
 //! first and a later one, and each refusal by its words; the last stage's
 //! refusal; and, on sky130A, a Monte Carlo population's simulations, which
 //! the ngspice simulator's compile program groups into sessions of its
@@ -15,28 +16,25 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 use buffa::{Message, MessageField};
-use estimate_part_rust_proto::ledare::estimate_part::Fills;
-use estimate_part_rust_proto::ledare::{ClassStress, DiffusionStress, EstimatePart};
 use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::{
-    CombinedSession, Preparation, PreparedInvocation, PreparedSession, Simulated, StressedModule,
-    StressedSession, WorkflowState,
+    Preparation, PreparedInvocation, Simulated, WorkflowState,
 };
-use quantity_rust_proto::ledare::Quantity;
 use signoff_measure::extract::Analysis;
 use signoff_measure::hooks::condition_proto;
 use signoff_readings::{Class, Condition, Raised};
 use simulation_rust_proto::ledare::Simulation as SimulatorConfig;
 use simulations_rust_proto::ledare::sim::{StageSimulation, StageSimulations};
-use spec_decode::results::{Results, SessionFiles, Unread};
-use spec_runner::readback::Coefficients;
+use spec_decode::results::Unread;
+use spec_decode::stages::Stages;
+use stages_testing::{Plot, Pool, Session as Made, problems};
 
 use super::{
-    Cells, Fault, Measurement, Next, Simulation, Stage, Start, cells, check_read_back, last_stage,
-    plan_stage, unread, validate, write_simulations,
+    Fault, Measurement, Next, Simulation, Stage, Start, check_read_back, last_stage, plan_stage,
+    unread, validate, write_simulations,
 };
-use crate::stage_testing::{Scratch, gf180, operating_point, runfile, write_result};
-use crate::testing::{analysis, bench, dc, fed, mirror, package, vsource};
+use crate::stage_testing::{Scratch, runfile};
+use crate::testing::{bench, dc, fed, mirror, package, vsource};
 use compile_rust_proto::ledare::sim as compile;
 
 /// What a pool's results couldn't give, as preparation.py's `Results`
@@ -72,181 +70,88 @@ fn what_the_results_couldnt_give() {
     );
 }
 
-fn metres<F: From<Quantity>>(value: f64, unit: &str) -> F {
-    F::from(Quantity {
-        value: Some(value),
-        unit: Some(unit.to_string()),
-        ..Default::default()
-    })
+/// A pool of no stage, of a plan that simulated nothing.
+fn no_stages() -> Stages {
+    // SAFETY: no directory, which nothing writes.
+    unsafe { Stages::new(Vec::new(), Vec::new(), Vec::new()) }.expect("no stages")
 }
 
-/// An estimate of the stress, `name`'s, of each class of `classes`, its
-/// class and polarity, its coefficients 1, 2, 3, 4 and 5 um (V um).
-fn stress(name: &str, classes: &[(&str, &str)]) -> EstimatePart {
-    EstimatePart {
-        name: name.to_string(),
-        fills: Some(Fills::Stress(Box::new(DiffusionStress {
-            classes: classes
-                .iter()
-                .map(|(class, polarity)| ClassStress {
-                    device_class: class.to_string(),
-                    polarity: polarity.to_string(),
-                    kvth0: metres(1.0, "V*um"),
-                    ku0: metres(2.0, "um"),
-                    wkvth0: metres(3.0, "um"),
-                    wku0: metres(4.0, "um"),
-                    reference: metres(5.0, "um"),
-                    ..Default::default()
-                })
-                .collect(),
-            ..Default::default()
-        }))),
-        ..Default::default()
-    }
+/// The mirror's operating point, `v(iin)` 0.7 V and `v(iout)` 1.65 V.
+fn mirror_point() -> Plot {
+    Plot::real("op", &[("v(iin)", &[0.7]), ("v(iout)", &[1.65])])
 }
 
-/// Replaces stress_estimates.py's `cells`' cases: each class's cell of its
-/// polarity, its coefficients in V m and m; refused, in its words, a class
-/// that the PDK lacks, a polarity of neither kind, a cell shifted twice and
-/// a coefficient of another dimension, each of its Python class, as the
-/// crate `estimates`' lookup refuses them (estimates_tests.rs holds its
-/// words and order).
-#[test]
-fn the_coefficients_by_the_cells_that_they_shift() {
-    let pdk = gf180();
-    let coefficients = Coefficients {
-        kvth0: 1e-6,
-        ku0: 2e-6,
-        wkvth0: 3e-6,
-        wku0: 4e-6,
-        reference: 5e-6,
-    };
-    let found = cells(&pdk, &[stress("s", &[("core", "nmos"), ("core", "pmos")])]).expect("cells");
-    let expected: BTreeMap<String, Coefficients> =
-        [("nfet_03v3", coefficients), ("pfet_03v3", coefficients)]
-            .into_iter()
-            .map(|(cell, c)| (cell.to_string(), c))
-            .collect();
-    assert_eq!(found, expected);
-    assert_eq!(
-        cells(&pdk, &[stress("s", &[("cores", "nmos")])])
-            .err()
-            .map(|r| r.class),
-        Some(Class::PdkError)
-    );
-    assert_eq!(
-        cells(&pdk, &[stress("s", &[("core", "both")])]),
-        Err(Raised::new(
-            Class::ValueError,
-            "s: 'both' is no polarity, nmos or pmos"
-        ))
-    );
-    assert_eq!(
-        cells(
-            &pdk,
-            &[
-                stress("a", &[("core", "nmos")]),
-                stress("b", &[("core", "nmos")])
-            ]
-        ),
-        Err(Raised::new(
-            Class::ValueError,
-            "b: nfet_03v3 is shifted twice"
-        ))
-    );
-    let mut volts = stress("s", &[("core", "nmos")]);
-    if let Some(Fills::Stress(given)) = &mut volts.fills {
-        given.classes[0].ku0 = metres(2.0, "V");
-    }
-    assert_eq!(
-        cells(&pdk, &[volts]).err().map(|r| r.class),
-        Some(Class::QuantityError)
-    );
-    // A part of another estimate's kind shifts nothing, and given after a
-    // stress part of its name, replaces its stress, as main's
-    // stress_estimates.py's `coefficients` did (`{part.name: part.stress
-    // for part in loaded}`); before it, the stress shifts its cell.
-    assert_eq!(cells(&pdk, &[EstimatePart::default()]), Ok(BTreeMap::new()));
-    let replaced = EstimatePart {
-        name: "s".to_string(),
-        ..Default::default()
-    };
-    assert_eq!(
-        cells(&pdk, &[stress("s", &[("core", "nmos")]), replaced.clone()]),
-        Ok(BTreeMap::new())
-    );
-    assert_eq!(
-        cells(&pdk, &[replaced, stress("s", &[("core", "nmos")])]),
-        Ok([("nfet_03v3".to_string(), coefficients)].into())
-    );
+/// A pool of one stage of one simulation, the mirror's operating point at
+/// 27 °C (`at`), simulated in `session`, in `scratch`'s directory `name`.
+fn pool_of(scratch: &Scratch, name: &str, session: Made) -> Pool {
+    let simulation = at(27.0);
+    let mut pool = Pool::new(&scratch.0.join(name));
+    let mut file = super::Simulations::new(&[]);
+    file.add("a", 0, &simulation);
+    pool.stage(file.file(), vec![session]);
+    pool
 }
 
 /// Replaces preparation_test.py's `check_read_back` cases, of a session of
-/// the pool: one that reads nothing back passes; one that does, where no
-/// coefficients were given, fails the action; and one whose read-back
-/// doesn't read, or that ngspice simulated otherwise, is refused naming the
-/// invocation and the session, in the runner's readback.rs's words.
+/// the pool: one that reads nothing back passes; one whose read-back
+/// couldn't be read, or found that its simulator simulated otherwise than
+/// its netlist states, is refused naming the invocation and the session, by
+/// its member's key, in the runner's words.
 #[test]
 fn a_sessions_read_back_held_to_the_estimate() {
-    let session = PreparedSession {
-        digest: "d".to_string(),
-        read_back: "show".to_string(),
-        mosfets: 1,
-        ..Default::default()
-    };
     let scratch = Scratch::new("read_back_held");
-    let files = |name: &str, outputs: &[(&str, &[u8])]| {
-        let directory = scratch.0.join(name);
-        session_testing::write_session(&directory, "d", outputs);
-        // SAFETY: the test's own directories, which nothing else writes while it reads them.
-        unsafe { SessionFiles::open(&directory, "d") }.expect("the session's files")
+    let held = |name: &str, session: Made| {
+        let pool = pool_of(&scratch, name, session);
+        let stages = pool.stages();
+        let simulated = stages.simulated(0, 0).expect("placed");
+        let session = stages
+            .session(simulated.member, false)
+            .expect("its session");
+        check_read_back(&simulated, &session, "bench/0")
     };
-    let result = |shown: &str| {
-        files(
-            "shown",
-            &[("0_0.raw", &[1, 2, 3]), ("stress_0.show", shown.as_bytes())],
-        )
-    };
-    let none = Cells(Some(BTreeMap::new()));
-    let unread = PreparedSession {
-        read_back: String::new(),
-        ..session.clone()
-    };
+    assert_eq!(held("unread", Made::of(vec![mirror_point()])), Ok(()));
     assert_eq!(
-        check_read_back(&unread, &[], &result(""), &Cells(None), "bench/0"),
+        held(
+            "held",
+            Made {
+                whole: Some(Default::default()),
+                seeded: Some(Default::default()),
+                ..Made::of(vec![mirror_point()])
+            }
+        ),
         Ok(())
     );
     assert_eq!(
-        check_read_back(&session, &[], &result(""), &Cells(None), "bench/0"),
-        Err(Fault::Io(
-            "d read back what ngspice simulated, which no coefficients were given to check"
+        held(
+            "unreadable",
+            Made {
+                whole: Some(Default::default()),
+                seeded: Some(result_rust_proto::ledare::sim::Record {
+                    unread: "stress_0.show: no instance".to_string(),
+                    ..Default::default()
+                }),
+                ..Made::of(vec![mirror_point()])
+            }
+        ),
+        Err(Fault::Readback(
+            "bench/0: session k0_0: stress_0.show: no instance".to_string()
+        ))
+    );
+    assert_eq!(
+        held(
+            "otherwise",
+            Made {
+                whole: Some(problems(&["ngspice built 0 BSIM4 instances"])),
+                seeded: Some(problems(&["seed 0: m.x0"])),
+                ..Made::of(vec![mirror_point()])
+            }
+        ),
+        Err(Fault::Readback(
+            "bench/0: session k0_0: ngspice didn't simulate Ledare's estimate of each finger's \
+             stress as its netlist states it: ngspice built 0 BSIM4 instances (and 1 more)"
                 .to_string()
         ))
     );
-    let missing = files("missing", &[]);
-    assert_eq!(
-        check_read_back(&session, &[], &missing, &none, "bench/0"),
-        Err(Fault::Readback(
-            "bench/0: session d: the result has no stress_0.show".to_string()
-        ))
-    );
-    // No instance, where the netlist writes one MOSFET: ngspice built
-    // another circuit.
-    let stressed = StressedSession {
-        digest: "d".to_string(),
-        modules: vec![StressedModule {
-            module: "m".to_string(),
-            scales: vec![1.0],
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
-    let Err(Fault::Readback(words)) =
-        check_read_back(&session, &[stressed], &result(""), &none, "bench/0")
-    else {
-        panic!("a read-back of no instance");
-    };
-    assert!(words.starts_with("bench/0: session d: "), "{words}");
 }
 
 /// An invocation `id`, complete or not, of no session, after one stage.
@@ -406,40 +311,21 @@ fn state(payload: &[u8]) -> WorkflowState {
     }
 }
 
-/// A session of an operating point of the mirror, its deck's of `digest`,
-/// which shares `shared` lines: its deck reads back the stress (`show`), of
-/// its two MOSFETs, no finger of which has the stress.
-fn session(digest: &str, shared: u32) -> PreparedSession {
-    PreparedSession {
-        digest: digest.to_string(),
-        commands: vec!["option reltol=1e-6\nop".to_string()],
-        plot_prefixes: vec!["operating point".to_string()],
-        read_back: "show".to_string(),
-        mosfets: 2,
-        shared,
-        ..Default::default()
-    }
-}
-
-/// A stage of `fake` of the pool "pool" after `previous`, reading its
-/// results in `results`, of `stages` stages, its number 0 of the first and
-/// 1 of one after a previous plan.
+/// A stage of `fake` of the pool "pool" after `previous`, whose
+/// simulations `read` places, of `stages` stages, its number 0 of the first
+/// and 1 of one after a previous plan.
 fn planned(
     fake: &Fake,
     previous: Option<&Preparation>,
-    results: &[std::path::PathBuf],
-    cells: &Cells,
+    read: &Stages,
     stages: u32,
 ) -> Result<Stage, Fault> {
-    // SAFETY: the test's own directories, which nothing else writes while it reads them.
-    let mut results = unsafe { Results::new(results.to_vec(), Vec::new(), &[]) };
     plan_stage(
         fake,
         "pool",
         &[],
         previous,
-        &mut results,
-        cells,
+        read,
         stages,
         u32::from(previous.is_some()),
     )
@@ -492,7 +378,7 @@ fn the_first_stage_plans_each_measurement() {
             next: Err(Fault::Reported("never".to_string())),
         },
     ]);
-    let stage = planned(&fake, None, &[], &Cells(None), 2).expect("the stage");
+    let stage = planned(&fake, None, &no_stages(), 2).expect("the stage");
     assert_eq!(
         stage.plan,
         Preparation {
@@ -531,25 +417,13 @@ fn the_first_stage_plans_each_measurement() {
     assert!(fake.advanced.borrow().is_empty());
 }
 
-/// The invocation `a` after its first stage, at `stages`, of one session,
-/// `digest`'s, which reads back the stress where `read_back`, with a
-/// session of the stress of its own.
-fn waiting(digest: &str, stages: u32, read_back: bool) -> PreparedInvocation {
+/// The invocation `a` after its first stage, at `stages`, of one
+/// simulation, the stage's first.
+fn waiting(stages: u32) -> PreparedInvocation {
     PreparedInvocation {
         id: "a".to_string(),
         state: MessageField::some(state(b"s0")),
-        sessions: vec![PreparedSession {
-            digest: digest.to_string(),
-            commands: vec!["op".to_string()],
-            plot_prefixes: vec!["operating point".to_string()],
-            read_back: if read_back { "show" } else { "" }.to_string(),
-            mosfets: 2,
-            ..Default::default()
-        }],
-        stressed: vec![StressedSession {
-            digest: digest.to_string(),
-            ..Default::default()
-        }],
+        history: vec![simulated(0, &[0])],
         stages,
         ..Default::default()
     }
@@ -574,45 +448,28 @@ fn two(next: Result<Next, Fault>) -> Fake {
     ])
 }
 
-/// The mirror's operating point, as `d0`'s result in `directory` holds it.
-fn point_in(directory: &std::path::Path) {
-    write_result(
-        directory,
-        "d0",
-        &[(
-            "0_0.raw",
-            operating_point(&[("v(iin)", 0.7), ("v(iout)", 1.65)]),
-        )],
-    );
+/// A pool of the mirror's operating point, its first stage's one
+/// simulation's, as `waiting`'s invocation simulated it, its session of
+/// `session`, in `scratch`'s directory `name`.
+fn point_in(scratch: &Scratch, name: &str, session: Made) -> Stages {
+    pool_of(scratch, name, session).stages()
 }
 
-/// A stage after the first, of a previous plan that the merge wrote: the
-/// workflow advanced from its state and its last stage's analyses, its
-/// sessions replaced and its sessions of the stress kept; a complete
-/// invocation copied; the seen requests, each once, sorted, and the
-/// sessions of several kept; its request written unless a stage before
-/// requested it, of its models; and a workflow done, complete, its state
-/// the last, of no request.
+/// A stage after the first, of a previous plan: the workflow advanced from
+/// its state and its last stage's analyses, as its history places them, its
+/// history given the stage; a complete invocation copied; and a workflow
+/// done, complete, its state the last, of no simulation.
 #[test]
 fn a_later_stage_keeps_what_the_earlier_ones_did() {
     let scratch = Scratch::new("later_stage");
-    let results = scratch.0.join("results_0");
-    point_in(&results);
+    let results = point_in(&scratch, "results", Made::of(vec![mirror_point()]));
     let complete = PreparedInvocation {
-        sessions: vec![session("old", 0)],
+        history: vec![simulated(0, &[9])],
         ..bare("b", true)
-    };
-    let combined = CombinedSession {
-        digest: "c".to_string(),
-        members: vec!["d0".to_string()],
-        ..Default::default()
     };
     let previous = Preparation {
         identity: "pool".to_string(),
-        invocations: vec![complete.clone(), waiting("d0", 1, false)],
-        seen_requests: vec!["z".to_string(), "d0".to_string(), "z".to_string()],
-        seen_mismatch_requests: vec!["m".to_string()],
-        combined: vec![combined.clone()],
+        invocations: vec![complete.clone(), waiting(1)],
         ..Default::default()
     };
     let stepped = || {
@@ -622,30 +479,24 @@ fn a_later_stage_keeps_what_the_earlier_ones_did() {
         }))
     };
     let fake = stepped();
-    let stage = planned(
-        &fake,
-        Some(&previous),
-        std::slice::from_ref(&results),
-        &Cells(None),
-        2,
-    )
-    .expect("the stage");
+    let stage = planned(&fake, Some(&previous), &results, 2).expect("the stage");
+    let advanced = fake.advanced.into_inner();
+    assert_eq!(advanced.len(), 1);
     assert_eq!(
-        fake.advanced.into_inner(),
-        [(
-            "a".to_string(),
-            state(b"s0"),
-            vec![vec![analysis(
-                "Operating Point",
-                &[("v(iin)", &[0.7]), ("v(iout)", &[1.65])]
-            )]]
-        )]
+        (advanced[0].0.as_str(), &advanced[0].1),
+        ("a", &state(b"s0"))
     );
+    let [session] = advanced[0].2.as_slice() else {
+        panic!("one session");
+    };
+    assert_eq!(session[0].names(), ["v(iin)", "v(iout)"]);
+    assert_eq!(session[0].scalar_v("iin", &[]), Ok(0.7));
+    assert_eq!(session[0].scalar_v("iout", &[]), Ok(1.65));
     let advanced = PreparedInvocation {
         state: MessageField::some(state(b"s1")),
         stages: 2,
-        history: vec![simulated(1, &[0])],
-        ..waiting("d0", 1, false)
+        history: vec![simulated(0, &[0]), simulated(1, &[0])],
+        ..waiting(1)
     };
     assert_eq!(
         stage.plan,
@@ -667,8 +518,7 @@ fn a_later_stage_keeps_what_the_earlier_ones_did() {
             state: b"s2".to_vec(),
         })),
         Some(&previous),
-        std::slice::from_ref(&results),
-        &Cells(None),
+        &results,
         2,
     )
     .expect("the stage");
@@ -679,7 +529,7 @@ fn a_later_stage_keeps_what_the_earlier_ones_did() {
             PreparedInvocation {
                 state: MessageField::some(state(b"s2")),
                 complete: true,
-                ..waiting("d0", 1, false)
+                ..waiting(1)
             },
             complete,
         ]
@@ -690,14 +540,13 @@ fn a_later_stage_keeps_what_the_earlier_ones_did() {
 /// stage; a measurement of more stages than the pool has; a previous plan
 /// of another pool, or of other measurements; a measurement that would
 /// plan past its stages; and a step of no simulation, first or later. What
-/// a measurement raised, a result missing, and a read-back of no
-/// coefficients or that doesn't hold, each as it was raised. A simulation
-/// that doesn't compile is the PDK's compile program's to refuse.
+/// a measurement raised, a result missing, and a read-back that doesn't
+/// hold, each as it was raised. A simulation that doesn't compile is the
+/// PDK's compile program's to refuse.
 #[test]
 fn a_stage_refuses_what_its_pool_cant_plan() {
     let scratch = Scratch::new("refusals");
-    let results = scratch.0.join("results_0");
-    point_in(&results);
+    let results = point_in(&scratch, "results", Made::of(vec![mirror_point()]));
     let refused = |words: &str| Err(Fault::Raised(Raised::new(Class::ValueError, words)));
     let stepped = || {
         two(Ok(Next::Step {
@@ -705,23 +554,12 @@ fn a_stage_refuses_what_its_pool_cant_plan() {
             state: b"s1".to_vec(),
         }))
     };
-    let plan = |fake: &Fake, previous: Option<&Preparation>, cells: &Cells, stages: u32| {
-        planned(
-            fake,
-            previous,
-            std::slice::from_ref(&results),
-            cells,
-            stages,
-        )
-        .map(|_| ())
+    let plan = |fake: &Fake, previous: Option<&Preparation>, stages: u32| {
+        planned(fake, previous, &results, stages).map(|_| ())
     };
-    let none = Cells(None);
+    assert_eq!(plan(&stepped(), None, 0), refused("invalid stage capacity"));
     assert_eq!(
-        plan(&stepped(), None, &none, 0),
-        refused("invalid stage capacity")
-    );
-    assert_eq!(
-        plan(&stepped(), None, &none, 1),
+        plan(&stepped(), None, 1),
         refused("a requires 2 stages; BUILD allocates 1")
     );
     let of = |invocations: Vec<PreparedInvocation>| Preparation {
@@ -731,28 +569,28 @@ fn a_stage_refuses_what_its_pool_cant_plan() {
     };
     let other = Preparation {
         identity: "other".to_string(),
-        ..of(vec![bare("b", true), waiting("d0", 1, false)])
+        ..of(vec![bare("b", true), waiting(1)])
     };
     assert_eq!(
-        plan(&stepped(), Some(&other), &none, 2),
+        plan(&stepped(), Some(&other), 2),
         refused("prepared measurements belong to another circuit or population")
     );
     assert_eq!(
-        plan(&stepped(), Some(&of(vec![bare("b", true)])), &none, 2),
+        plan(&stepped(), Some(&of(vec![bare("b", true)])), 2),
         refused("prepared measurements have incomplete or duplicate invocation coverage")
     );
-    let spent = of(vec![bare("b", true), waiting("d0", 2, false)]);
+    let spent = of(vec![bare("b", true), waiting(2)]);
     assert_eq!(
-        plan(&stepped(), Some(&spent), &none, 2),
+        plan(&stepped(), Some(&spent), 2),
         refused("a exceeded its 2 stage budget")
     );
     let empty = two(Ok(Next::Step {
         simulations: Vec::new(),
         state: b"s1".to_vec(),
     }));
-    let waited = of(vec![bare("b", true), waiting("d0", 1, false)]);
+    let waited = of(vec![bare("b", true), waiting(1)]);
     assert_eq!(
-        plan(&empty, Some(&waited), &none, 2),
+        plan(&empty, Some(&waited), 2),
         refused("a: a measurement step must request simulations")
     );
     let once = |start: Result<Start, Fault>| {
@@ -764,39 +602,42 @@ fn a_stage_refuses_what_its_pool_cant_plan() {
         }])
     };
     assert_eq!(
-        plan(&once(Ok(Start::Once(Vec::new()))), None, &none, 1),
+        plan(&once(Ok(Start::Once(Vec::new()))), None, 1),
         refused("a: a measurement step must request simulations")
     );
     let raised = Fault::Reported("the check's words".to_string());
     assert_eq!(
-        plan(&once(Err(raised.clone())), None, &none, 1),
+        plan(&once(Err(raised.clone())), None, 1),
         Err(raised.clone())
     );
     assert_eq!(
-        plan(&two(Err(raised.clone())), Some(&waited), &none, 2),
+        plan(&two(Err(raised.clone())), Some(&waited), 2),
         Err(raised)
     );
     // Its result missing, as `data_of` reads it.
-    let missing = of(vec![bare("b", true), waiting("d9", 1, false)]);
+    let mut absent = pool_of(&scratch, "absent", Made::of(vec![mirror_point()]));
+    absent.compiled_mut()[0].members[0].session = "d9".to_string();
     assert_eq!(
-        plan(&stepped(), Some(&missing), &none, 2),
-        refused("missing simulation result d9")
+        planned(&stepped(), Some(&waited), &absent.stages(), 2).map(|_| ()),
+        refused("missing simulation result k0_0")
     );
-    // A session that reads back the stress: of no coefficients, the
-    // action's fault; of a result that holds no read-back, the read-back's,
-    // as it was raised, naming the invocation and the session.
-    let shown = of(vec![bare("b", true), waiting("d0", 1, true)]);
-    assert_eq!(
-        plan(&stepped(), Some(&shown), &none, 2),
-        Err(Fault::Io(
-            "d0 read back what ngspice simulated, which no coefficients were given to check"
-                .to_string()
-        ))
+    // A session whose read-back found its netlist simulated otherwise: the
+    // read-back's, as it was raised, naming the invocation and the session.
+    let shown = point_in(
+        &scratch,
+        "shown",
+        Made {
+            whole: Some(Default::default()),
+            seeded: Some(problems(&["seed 0: m.x0"])),
+            ..Made::of(vec![mirror_point()])
+        },
     );
     assert_eq!(
-        plan(&stepped(), Some(&shown), &Cells(Some(BTreeMap::new())), 2),
+        planned(&stepped(), Some(&waited), &shown, 2).map(|_| ()),
         Err(Fault::Readback(
-            "a: session d0: the result has no stress_0.show".to_string()
+            "a: session k0_0: ngspice didn't simulate Ledare's estimate of each finger's stress \
+             as its netlist states it: seed 0: m.x0"
+                .to_string()
         ))
     );
 }
@@ -927,21 +768,10 @@ fn a_sky130_population_in_whole_sessions_of_its_seeds() {
             })
             .collect(),
     );
-    let stage = plan_stage(
-        &fake,
-        "pool",
-        &[],
-        None,
-        // SAFETY: the test's own directories, which nothing else writes while it reads them.
-        &mut unsafe { Results::new(Vec::new(), Vec::new(), &[]) },
-        &Cells(None),
-        1,
-        0,
-    )
-    .expect("the stage");
+    let stage = plan_stage(&fake, "pool", &[], None, &no_stages(), 1, 0).expect("the stage");
     assert_eq!(stage.simulations.simulations.len(), 14);
-    let simulation =
-        SimulatorConfig::decode_from_slice(&runfile("SKY130A_SIMULATION")).expect("the configuration");
+    let simulation = SimulatorConfig::decode_from_slice(&runfile("SKY130A_SIMULATION"))
+        .expect("the configuration");
     assert_eq!(simulation.monte_carlo_session, 8);
     let config = batch_compile::PdkConfig {
         pdk: Pdk::decode_from_slice(&runfile("SKY130A_DESCRIPTOR")).expect("the descriptor"),
@@ -973,7 +803,12 @@ fn a_sky130_population_in_whole_sessions_of_its_seeds() {
             let member = &compiled.members[located.member as usize];
             (
                 filed.invocation.clone(),
-                (located.seed, index, member.set.clone(), member.seeds.clone()),
+                (
+                    located.seed,
+                    index,
+                    member.set.clone(),
+                    member.seeds.clone(),
+                ),
             )
         })
         .collect();
@@ -986,7 +821,11 @@ fn a_sky130_population_in_whole_sessions_of_its_seeds() {
     let first = members.len();
     assert_eq!(first, 3);
     let chunk = |k: u32| -> (u32, usize, String, Vec<u32>) {
-        let seeds: Vec<u32> = if k <= 8 { (1..=8).collect() } else { (9..=16).collect() };
+        let seeds: Vec<u32> = if k <= 8 {
+            (1..=8).collect()
+        } else {
+            (9..=16).collect()
+        };
         let index = in_order[(k + 1) as usize].1;
         (k, index, "mismatch".to_string(), seeds)
     };

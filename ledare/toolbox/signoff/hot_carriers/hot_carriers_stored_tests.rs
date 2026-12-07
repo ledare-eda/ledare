@@ -141,7 +141,7 @@ fn stored_channel_beside(
 pub(crate) fn plots_of(directory: &Path) -> Plots {
     // SAFETY: the test's own directory, which nothing else writes while it
     // reads it.
-    unsafe { Plots::new(Vec::new(), Vec::new(), vec![directory.to_path_buf()]) }
+    unsafe { Plots::new(Vec::new(), vec![("ordinary".to_string(), directory.to_path_buf())]) }
 }
 
 /// The line of `stored`'s device, M1, at `at`.

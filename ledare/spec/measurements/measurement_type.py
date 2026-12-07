@@ -454,11 +454,10 @@ class PlotReader(Protocol):
         one plot alike are equal without reading it."""
         ...
 
-    def plot(
-        self, mismatch_models: bool, session: str, file: str, points: int
-    ) -> PlotVectors:
-        """The plot that a result names, unread. Raises ValueError where a
-        name isn't one directory entry's."""
+    def plot(self, set: str, session: str, file: str, points: int) -> PlotVectors:
+        """The plot that a result names, of its session `session` of the
+        set of models `set`, unread. Raises ValueError where a name isn't
+        one directory entry's."""
         ...
 
     def failure(self) -> str | None:
@@ -566,9 +565,7 @@ class Result:
         }
         place = message.plot
         self._plots = plots
-        self._plot = plots.plot(
-            place.mismatch_models, place.session, place.file, place.points
-        )
+        self._plot = plots.plot(place.set, place.session, place.file, place.points)
         self._message = message
         self._ground = message.ground
         self._voltages = voltages

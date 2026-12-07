@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! rounds.rs's and results.rs's tests: a pool's rounds of two types of the
-//! tests' own, a type of one stage, `probe`, and a search of at most two,
-//! `scan`, on results written to a directory of their own.
+//! rounds.rs's tests: a pool's rounds of two types of the tests' own, a
+//! type of one stage, `probe`, and a search of at most two, `scan`, on a
+//! pool's stages written to a directory of their own as the PDK's programs
+//! would write them (stages_testing.rs).
 
 use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use buffa::{EnumValue, Message, MessageField};
 use circuit_rust_proto::ledare::{
@@ -15,18 +16,13 @@ use circuit_rust_proto::ledare::{
     device, module, port,
 };
 use pdk_rust_proto::ledare::Pdk;
-use preparation_rust_proto::ledare::spec::{
-    CombinedSession, Preparation, PreparedSession, StressedModule, StressedSession, WorkflowState,
-};
-use session_buffa_proto::ledare::sim::{Output, SessionRequest};
-use session_testing::write_session;
-use sha2::{Digest, Sha256};
+use preparation_rust_proto::ledare::spec::{Preparation, WorkflowState};
 use spec_format::{FileDescriptorSet, MeasurementType};
+use stages_testing::{Plot, Pool, Session};
 
 use crate::compile;
-use crate::lookup::{StagePlans, fixture_view};
+use crate::lookup::fixture_view;
 use crate::protocol::{self, request::Call, response::Outcome};
-use crate::results::{Results, Unread};
 use crate::rounds::{EXCEEDED, First, advances, collected, extractions, gathered};
 
 fn kind(name: &str, search: bool) -> MeasurementType {
@@ -239,7 +235,12 @@ fn the_first_rounds_plan_is_plan_stage_s() {
         .collect();
     assert_eq!(
         places,
-        [("t/0/a/0", 0), ("t/0/s/0", 0), ("t/0/s/0", 1), ("t/1/a/0", 0)]
+        [
+            ("t/0/a/0", 0),
+            ("t/0/s/0", 0),
+            ("t/0/s/0", 1),
+            ("t/1/a/0", 0)
+        ]
     );
     // Each fixture once, by its bytes: the calls' fixtures are one circuit.
     assert_eq!(file.fixtures, vec![bench_fixture()]);
@@ -248,7 +249,14 @@ fn the_first_rounds_plan_is_plan_stage_s() {
     let corners: Vec<&str> = file
         .simulations
         .iter()
-        .map(|found| found.condition.as_option().expect("a condition").corner.as_str())
+        .map(|found| {
+            found
+                .condition
+                .as_option()
+                .expect("a condition")
+                .corner
+                .as_str()
+        })
         .collect();
     assert_eq!(corners, ["tt", "tt", "tt", "ss"]);
     assert_eq!(
@@ -257,7 +265,11 @@ fn the_first_rounds_plan_is_plan_stage_s() {
     );
     // A nominal condition deals no estimate, and the block chose none.
     assert!(file.estimates.is_empty());
-    assert!(file.simulations.iter().all(|found| found.estimates.is_empty()));
+    assert!(
+        file.simulations
+            .iter()
+            .all(|found| found.estimates.is_empty())
+    );
     // Its last round refuses the scan, which isn't done.
     assert_eq!(
         gathered(None, &first, &types(), &responses(), true, 0).err(),
@@ -323,10 +335,7 @@ fn a_round_refuses_what_plan_stage_refuses() {
         },
     );
     given.insert("t/0/a/0".to_string(), planned(Vec::new(), None));
-    given.insert(
-        "t/0/s/0".to_string(),
-        planned(vec![simulation("s1")], None),
-    );
+    given.insert("t/0/s/0".to_string(), planned(vec![simulation("s1")], None));
     let errors = gathered(None, &first, &types(), &given, false, 0).expect_err("refused");
     assert_eq!(
         errors,
@@ -390,102 +399,79 @@ fn a_search_advances_until_it_is_done_and_no_further_than_its_stages() {
     assert!(last.simulations.simulations.is_empty());
 }
 
-// The readers' tests, of a pool's results read by its plans' sessions,
-// which step 6's readers of each stage's index replace: left out of the
-// build until the readers read the index (proposals/pdk_packages.md, step 6).
-#[cfg(any())]
-mod readers {
-use super::*;
-
-/// A valid binary Operating Point raw plot with `v(vdd) = vdd` and
-/// `i(vvdd) = current`.
-fn op_raw(vdd: f64, current: f64) -> Vec<u8> {
-    let header = "Title: * test\nDate: now\nPlotname: Operating Point\nFlags: real\nNo. Variables: 2\nNo. Points: 1\nVariables:\n\t0\tv(vdd)\tvoltage\n\t1\ti(vvdd)\tcurrent\nBinary:\n";
-    let mut bytes = header.as_bytes().to_vec();
-    bytes.extend_from_slice(&vdd.to_le_bytes());
-    bytes.extend_from_slice(&current.to_le_bytes());
-    bytes
+/// A directory of the test's own.
+fn scratch(name: &str) -> PathBuf {
+    let base: PathBuf =
+        std::env::var("TEST_TMPDIR").map_or_else(|_| std::env::temp_dir(), Into::into);
+    let path = base.join(format!("rounds_tests-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&path);
+    path
 }
 
-/// Builds a `StagePlans` for stage `stage` from a round's `responses` map.
-fn stage_plans(stage: u32, given: &BTreeMap<String, protocol::Response>) -> StagePlans {
-    let mut plans = StagePlans::new();
-    let responses = protocol::Responses {
-        responses: given
-            .iter()
-            .map(|(id, response)| {
-                let mut entry = response.clone();
-                entry.id = id.clone();
-                entry
-            })
-            .collect(),
-        ..Default::default()
+/// The operating point of the simulation at `position` of the first round:
+/// `v(vdd)` 1.5 V and a quarter volt a position more, and its source's
+/// current.
+fn point(position: u32) -> Plot {
+    Plot::real(
+        "op",
+        &[
+            ("v(vdd)", &[1.5 + 0.25 * f64::from(position)]),
+            ("i(VDD)", &[-1e-3]),
+        ],
+    )
+}
+
+/// The first round's responses, as `responses` plans them, each simulation
+/// an operating point that probes nothing, which the readers' tests read.
+fn reading_responses() -> BTreeMap<String, protocol::Response> {
+    let point = || compile::Simulation {
+        probes: Vec::new(),
+        ..simulation("")
     };
-    plans.add(stage, &responses).expect("plans");
-    plans
+    BTreeMap::from([
+        ("t/0/a/0".to_string(), planned(vec![point()], None)),
+        ("t/1/a/0".to_string(), planned(vec![point()], None)),
+        (
+            "t/0/s/0".to_string(),
+            planned(vec![point(), point()], Some("test.State")),
+        ),
+    ])
 }
 
-/// The real values of `series` of `analysis`, which names its plot among
-/// the sessions of `directory`, read as a type's program reads them.
-fn values_of(
-    directory: &Path,
-    analysis: &protocol::AnalysisResult,
-    series: &protocol::Series,
-) -> Vec<f64> {
-    let place = analysis.plot.as_option().expect("a named plot");
-    let path = directory.join(&place.session).join(&place.file);
-    // SAFETY: the test's own directories, which nothing else writes while it reads them.
-    let plot = unsafe { waveforms_read::Waveforms::open(&path) }.expect("its plot");
-    let index = series.vector.expect("its vector") as usize;
-    match plot.vector(index).expect("its values") {
-        waveforms_read::Values::Real(real) => real.to_vec(),
-        waveforms_read::Values::Complex { .. } => panic!("an operating point read as complex"),
-    }
+/// The first round of `reading_responses`, and its stage's pool, each
+/// simulation's operating point written (`point`), and each session
+/// `sessions` makes of it, in the test's directory `name`.
+fn first_round(
+    name: &str,
+    sessions: impl Fn(Vec<Session>) -> Vec<Session>,
+) -> (First, Preparation, Pool) {
+    let first = first();
+    let round = gathered(None, &first, &types(), &reading_responses(), false, 0).expect("a round");
+    let made = (0..u32::try_from(round.simulations.simulations.len()).expect("a test's"))
+        .map(|position| Session::of(vec![point(position)]))
+        .collect();
+    let mut pool = Pool::new(&scratch(name));
+    pool.stage(round.simulations, sessions(made));
+    (first, round.plan, pool)
 }
 
-/// A directory of the results of `requests`' sessions, each an Operating Point
-/// raw plot at its seed, and the results' reader.
-fn results(name: &str, plan: &Preparation) -> (PathBuf, Results) {
-    let directory =
-        std::env::temp_dir().join(format!("rounds_tests_{name}_{}", std::process::id()));
-    std::fs::create_dir_all(&directory).expect("a directory");
-    for (index, session) in plan
-        .invocations
-        .iter()
-        .flat_map(|i| &i.sessions)
-        .enumerate()
-    {
-        write_session(
-            &directory.join(&session.digest),
-            &session.digest,
-            &[(
-                &format!("{}_0.raw", session.seed),
-                &op_raw(1.5 + 0.25 * index as f64, -1e-3),
-            )],
-        );
+/// The first round's plan, every call complete, and its stage's pool
+/// (`first_round`).
+fn complete(name: &str) -> (First, Preparation, Pool) {
+    let (first, mut plan, pool) = first_round(name, |sessions| sessions);
+    for invocation in &mut plan.invocations {
+        invocation.complete = true;
     }
-    // SAFETY: the test's own directories, which nothing else writes while it reads them.
-    let found = unsafe { Results::new(vec![directory.clone()], Vec::new(), &plan.combined) };
-    (directory, found)
+    (first, plan, pool)
 }
 
 #[test]
 fn each_call_is_extracted_or_refused_with_why() {
-    let first = first();
-    let stage1_responses = responses();
-    let mut plan = gathered(None, &first, &types(), &stage1_responses, false)
-        .expect("a round")
-        .plan;
-    for invocation in &mut plan.invocations {
-        invocation.complete = true;
-    }
-    let plans = stage_plans(1, &stage1_responses);
-    let (directory, mut found) = results("extract", &plan);
-    // The second probe's result is missing.
-    let mut missing = plan.clone();
-    missing.invocations[2].sessions[0].digest = "f".repeat(64);
-    let (calls, refused) =
-        extractions(&missing, &first, &plans, &mut found, &BTreeMap::new()).expect("extractions");
+    let (first, plan, mut pool) = complete("extract");
+    // The second probe's simulation, the stage's last, names a session that
+    // its results lack.
+    pool.compiled_mut()[0].members[3].session = "f".repeat(64);
+    let (calls, refused) = extractions(&plan, &first, &pool.stages()).expect("extractions");
     assert_eq!(calls["probe"].requests.len(), 1);
     assert_eq!(calls["probe"].views["bench_tt"].ground, "gnd");
     assert_eq!(calls["scan"].views["bench_tt"].ground, "gnd");
@@ -496,20 +482,29 @@ fn each_call_is_extracted_or_refused_with_why() {
         extract.state.as_option().map(|s| s.type_name.as_str()),
         Some("test.State")
     );
-    assert_eq!(extract.results[0].analyses[0].voltages[0].name, "vdd");
+    // The scan's simulations, the stage's second and third, each read of
+    // the plot that it names, as a type's program reads it.
+    assert_eq!(extract.results.len(), 2);
     let analysis = &extract.results[0].analyses[0];
+    assert_eq!(analysis.voltages[0].name, "vdd");
     assert_eq!(
-        values_of(&directory, analysis, &analysis.voltages[0].values),
+        pool.real(analysis, &analysis.voltages[0].values),
         vec![1.75]
     );
+    assert_eq!(analysis.currents[0].name, "VDD");
+    assert_eq!(
+        pool.real(analysis, &analysis.currents[0].values),
+        vec![-1e-3]
+    );
+    let second = &extract.results[1].analyses[0];
+    assert_eq!(pool.real(second, &second.voltages[0].values), vec![2.0]);
     assert_eq!(refused.responses.len(), 1);
     assert_eq!(refused.responses[0].id, "t/1/a/0");
     assert_eq!(
         refused.responses[0].outcome,
-        Some(Outcome::Error(format!(
-            "missing simulation result {}",
-            "f".repeat(64)
-        )))
+        Some(Outcome::Error(
+            "missing simulation result k0_3".to_string()
+        ))
     );
     let answered = protocol::Responses {
         responses: vec![protocol::Response {
@@ -526,87 +521,80 @@ fn each_call_is_extracted_or_refused_with_why() {
         collected(vec![answered.clone(), answered]).err(),
         Some("t/0/a/0 is extracted twice".to_string())
     );
-    std::fs::remove_dir_all(directory).expect("removed");
 }
 
-/// The first round's plan, every call complete, its stage plans, and a
-/// directory of its results.
-fn complete(name: &str) -> (First, StagePlans, Preparation, PathBuf) {
-    let first = first();
-    let stage1_responses = responses();
-    let mut plan = gathered(None, &first, &types(), &stage1_responses, false)
-        .expect("a round")
-        .plan;
+/// A search's advance is given its last stage's results, each simulation's
+/// as the stage's index places it.
+#[test]
+fn a_search_advances_from_its_last_stages_results() {
+    let (first, plan, pool) = first_round("advance", |sessions| sessions);
+    let calls = advances(&plan, &first, &pool.stages()).expect("advances");
+    assert_eq!(calls.keys().collect::<Vec<_>>(), ["scan"]);
+    let Some(Call::Advance(advance)) = &calls["scan"].requests[0].call else {
+        panic!("no advance");
+    };
+    assert_eq!(advance.stage, 1);
+    let values: Vec<f64> = advance
+        .results
+        .iter()
+        .map(|result| {
+            let analysis = &result.analyses[0];
+            pool.real(analysis, &analysis.voltages[0].values)[0]
+        })
+        .collect();
+    assert_eq!(values, [1.75, 2.0]);
+}
+
+/// A read-back that found its netlist simulated otherwise refuses the call
+/// in its words, naming the call and its member's session.
+#[test]
+fn a_read_back_that_found_problems_refuses_its_call() {
+    let (first, mut plan, pool) = first_round("read_back", |mut sessions| {
+        sessions[0].whole = Some(Default::default());
+        sessions[0].seeded = Some(stages_testing::problems(&["seed 0: one", "seed 0: two"]));
+        sessions
+    });
     for invocation in &mut plan.invocations {
         invocation.complete = true;
     }
-    let plans = stage_plans(1, &stage1_responses);
-    let (directory, _) = results(name, &plan);
-    (first, plans, plan, directory)
-}
-
-/// Replaces preparation_test.py's
-/// `test_a_request_simulated_with_both_models_has_a_result_of_each`, of the
-/// reader: one request simulated with the PDK's models and with the copy
-/// that deals mismatch has a result of each under its one digest, each in
-/// its models' directory; read with the PDK's models, then the copy's, then
-/// the PDK's again through one `Results`, each read is its own models'
-/// result.
-#[test]
-fn one_digest_is_read_of_each_models() {
-    let directory =
-        std::env::temp_dir().join(format!("rounds_tests_both_models_{}", std::process::id()));
-    let (plain, dealt) = (directory.join("plain"), directory.join("dealt"));
-    for (place, text) in [(&plain, b"plain"), (&dealt, b"dealt")] {
-        write_session(&place.join("d"), "d", &[("0_0.show", text)]);
-    }
-    let text = |found: Result<crate::results::SessionFiles, Unread>| {
-        found
-            .expect("a result")
-            .text("0_0.show")
-            .expect("its text")
-            .to_vec()
-    };
-    // SAFETY: the test's own directories, which nothing else writes while it reads them.
-    let found = unsafe { Results::new(vec![plain.clone()], vec![dealt.clone()], &[]) };
-    assert_eq!(text(found.result("d", false)), b"plain");
-    assert_eq!(text(found.result("d", true)), b"dealt");
-    assert_eq!(text(found.result("d", false)), b"plain");
-    std::fs::remove_dir_all(directory).expect("removed");
+    let (_, refused) = extractions(&plan, &first, &pool.stages()).expect("extractions");
+    assert_eq!(
+        refused.responses[0].outcome,
+        Some(Outcome::Error(
+            "t/0/a/0: session k0_0: ngspice didn't simulate Ledare's estimate of each \
+             finger's stress as its netlist states it: seed 0: one (and 1 more)"
+                .to_string()
+        ))
+    );
 }
 
 #[test]
 fn a_result_that_the_filesystem_fails_to_give_fails_the_extraction() {
-    // A directory where the probes' result is, which no data puts there.
-    let (first, plans, plan, directory) = complete("unread");
-    let digest = plan.invocations[0].sessions[0].digest.clone();
-    let path = directory.join(&digest).join("session.binpb");
+    // A directory where the probe's result is, which no data puts there.
+    let (first, plan, pool) = complete("unread");
+    let path = pool
+        .directory("ordinary", 0)
+        .join("s0_0")
+        .join("session.binpb");
     std::fs::remove_file(&path).expect("removed");
     std::fs::create_dir(&path).expect("a directory in its place");
-    // SAFETY: the test's own directories, which nothing else writes while it reads them.
-    let found = unsafe { Results::new(vec![directory.clone()], Vec::new(), &plan.combined) };
-    assert!(matches!(found.result(&digest, false), Err(Unread::Io(_))));
-    // SAFETY: the test's own directories, which nothing else writes while it reads them.
-    let mut found = unsafe { Results::new(vec![directory.clone()], Vec::new(), &plan.combined) };
-    let why = extractions(&plan, &first, &plans, &mut found, &BTreeMap::new())
-        .expect_err("the action fails, refusing no call");
+    let why =
+        extractions(&plan, &first, &pool.stages()).expect_err("the action fails, refusing no call");
     assert!(
         why.starts_with(&format!("t/0/a/0: {}: ", path.display())),
         "{why}"
     );
-    std::fs::remove_dir_all(directory).expect("removed");
 
     // A result that can't be read, of the scan; of a user whom permissions
     // don't hold, as root, it reads.
-    let (first, plans, plan, directory) = complete("unreadable");
-    let digest = plan.invocations[1].sessions[0].digest.clone();
-    let path = directory.join(&digest).join("session.binpb");
+    let (first, plan, pool) = complete("unreadable");
+    let path = pool
+        .directory("ordinary", 0)
+        .join("s0_1")
+        .join("session.binpb");
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).expect("its mode");
     if std::fs::read(&path).is_err() {
-        // SAFETY: the test's own directories, which nothing else writes while it reads them.
-        let mut found =
-            unsafe { Results::new(vec![directory.clone()], Vec::new(), &plan.combined) };
-        let why = extractions(&plan, &first, &plans, &mut found, &BTreeMap::new())
+        let why = extractions(&plan, &first, &pool.stages())
             .expect_err("the action fails, refusing no call");
         assert!(
             why.starts_with(&format!("t/0/s/0: {}: ", path.display())),
@@ -614,54 +602,74 @@ fn a_result_that_the_filesystem_fails_to_give_fails_the_extraction() {
         );
     }
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).expect("its mode");
-    std::fs::remove_dir_all(directory).expect("removed");
 }
 
+/// Two members simulated in one session, each its own plot's file in it,
+/// as the index names them, and one key simulated in each set, each its
+/// set's session.
 #[test]
-fn a_member_reads_its_own_of_its_sessions_outputs() {
-    // Read through a combined session's files.
-    let directory =
-        std::env::temp_dir().join(format!("rounds_tests_member_{}", std::process::id()));
-    let (first, second) = (op_raw(1.0, -1e-3), op_raw(2.0, -2e-3));
-    write_session(
-        &directory.join("s"),
-        "s",
-        &[
-            ("m0_0_0.raw", &first),
-            ("m1_0_0.raw", &second),
-            ("stress_3.show", b"stress_3.show"),
-            ("other", b"other"),
-        ],
-    );
-    let combined = CombinedSession {
-        digest: "s".to_string(),
-        members: vec!["a".to_string(), "b".to_string()],
-        shared_outputs: vec!["stress_3.show".to_string()],
-        ..Default::default()
+fn each_member_reads_its_own_plots_of_its_set() {
+    let (first, plan, mut pool) = complete("members");
+    // The scan's second simulation simulated in its first's session, its
+    // plot beside the first's.
+    let shared = pool.directory("ordinary", 0).join("s0_1");
+    std::fs::copy(
+        pool.directory("ordinary", 0)
+            .join("s0_2")
+            .join("2_0_op.arrow"),
+        shared.join("m1_0_op.arrow"),
+    )
+    .expect("copied");
+    std::fs::remove_dir_all(pool.directory("ordinary", 0).join("s0_2")).expect("removed");
+    let index = &mut pool.compiled_mut()[0];
+    index.members[2].session = "s0_1".to_string();
+    index.simulations[2]
+        .outputs
+        .as_option_mut()
+        .expect("its outputs")
+        .analyses = vec!["m1_0_op.arrow".to_string()];
+    // The second probe's key simulated with the models that deal mismatch,
+    // in that set's session of the same name.
+    let ordinary = pool.directory("ordinary", 0).join("s0_3");
+    let dealt = pool.directory("mismatch", 0).join("s0_3");
+    std::fs::create_dir_all(&dealt).expect("a directory");
+    for file in ["session.binpb", "3_0_op.arrow"] {
+        std::fs::copy(ordinary.join(file), dealt.join(file)).expect("copied");
+    }
+    point(9).write(&dealt.join("3_0_op.arrow"));
+    std::fs::remove_dir_all(&ordinary).expect("removed");
+    pool.compiled_mut()[0].members[3].set = "mismatch".to_string();
+    let (calls, refused) = extractions(&plan, &first, &pool.stages()).expect("extractions");
+    assert_eq!(refused.responses, Vec::new());
+    let Some(Call::Extract(scan)) = &calls["scan"].requests[0].call else {
+        panic!("no extraction");
     };
-    // SAFETY: the test's own directories, which nothing else writes while it reads them.
-    let found = unsafe { Results::new(vec![directory.clone()], Vec::new(), &[combined]) };
-    let own = found.result("b", false).expect("b's files");
-    assert_eq!(own.digest(), "b");
+    let values: Vec<f64> = scan
+        .results
+        .iter()
+        .map(|result| {
+            let analysis = &result.analyses[0];
+            pool.real(analysis, &analysis.voltages[0].values)[0]
+        })
+        .collect();
+    assert_eq!(values, [1.75, 2.0]);
+    let probe = calls["probe"]
+        .requests
+        .iter()
+        .find(|request| request.id == "t/1/a/0")
+        .expect("the second probe's");
+    let Some(Call::Extract(probe)) = &probe.call else {
+        panic!("no extraction");
+    };
+    let dealt = &probe.results[0].analyses[0];
     assert_eq!(
-        own.names(),
-        Ok(vec!["0_0.raw".to_string(), "stress_3.show".to_string()])
+        dealt.plot.as_option().map(|place| place.set.as_str()),
+        Some("mismatch")
     );
     assert_eq!(
-        own.plot_path("0_0.raw"),
-        Ok(Some(directory.join("s").join("m1_0_0.arrow")))
+        pool.real(dealt, &dealt.voltages[0].values),
+        vec![1.5 + 0.25 * 9.0]
     );
-    assert_eq!(own.text("stress_3.show"), Some(&b"stress_3.show"[..]));
-    assert_eq!(own.text("other"), None);
-    assert_eq!(
-        found.result("b", true).err(),
-        Some(Unread::Data(
-            "missing simulation result b with the models that deal mismatch".to_string()
-        ))
-    );
-    std::fs::remove_dir_all(directory).expect("removed");
-}
-
 }
 
 #[test]
@@ -854,16 +862,8 @@ fn first_refuses_inconsistent_call_pairing() {
     );
 }
 
-// The tests of the plots that a reader's results name, of a pool's results
-// read by its plans' sessions, which step 6's readers of each stage's index
-// replace: left out of the build until the readers read the index
-// (proposals/pdk_packages.md, step 6).
-#[cfg(any())]
-mod named {
-use super::*;
-
 /// The analysis of `calls`' type `name`'s first call, an extraction's or
-/// an advance's, of its first session.
+/// an advance's, of its first simulation.
 fn first_analysis(
     calls: &BTreeMap<String, protocol::Requests>,
     name: &str,
@@ -876,55 +876,27 @@ fn first_analysis(
     results[0].analyses[0].clone()
 }
 
-/// A spec check's extractions name each analysis's plot and each series its
-/// vector there, holding no value, which a type's program reads; and refuse,
-/// in the words in which they refused the values that they gave before they
-/// named plots, a result that is missing and a session that says that it
-/// was read back otherwise than this run reads back each finger's stress.
+/// A spec check's extractions name each analysis's plot, by its member's
+/// set, its session, its file as its stage's index names it and its
+/// points, and each series its vector there, holding no value, which a
+/// type's program reads of the plot.
 #[test]
-fn extractions_name_their_plots_and_refuse_in_their_words() {
-    let (first, plans, plan, directory) = complete("named_extract");
-    let mut given = plan.clone();
-    given.invocations[2].sessions[0].digest = "f".repeat(64);
-    given.invocations[1].sessions[0].read_back = "another".to_string();
-    // SAFETY: the test's own directories, which nothing else writes while it reads them.
-    let mut found = unsafe { Results::new(vec![directory.clone()], Vec::new(), &given.combined) };
-    let (named, refused_named) =
-        extractions(&given, &first, &plans, &mut found, &BTreeMap::new()).expect("extractions");
-    let refused: Vec<(&str, &Option<Outcome>)> = refused_named
-        .responses
-        .iter()
-        .map(|response| (response.id.as_str(), &response.outcome))
-        .collect();
-    assert_eq!(refused.len(), 2);
-    assert_eq!(refused[0].0, "t/0/s/0");
-    assert!(
-        matches!(refused[0].1, Some(Outcome::Error(why)) if why.starts_with("the session was read back by 'another'")),
-        "{refused:?}"
-    );
-    assert_eq!(
-        refused[1],
-        (
-            "t/1/a/0",
-            &Some(Outcome::Error(format!(
-                "missing simulation result {}",
-                "f".repeat(64)
-            )))
-        )
-    );
-    let digest = &given.invocations[0].sessions[0].digest;
+fn extractions_name_their_plots() {
+    let (first, plan, pool) = complete("named_extract");
+    let (named, refused) = extractions(&plan, &first, &pool.stages()).expect("extractions");
+    assert_eq!(refused.responses, Vec::new());
     let analysis = first_analysis(&named, "probe");
     let place = analysis.plot.as_option().expect("its plot");
     assert_eq!(
         (
+            place.set.as_str(),
             place.session.as_str(),
             place.file.as_str(),
-            place.points,
-            place.mismatch_models
+            place.points
         ),
-        (digest.as_str(), "0_0.arrow", 1, false)
+        ("ordinary", "s0_0", "0_0_op.arrow", 1)
     );
-    // `v(vdd)` and `i(vvdd)`, the plot's vectors 0 and 1, the sweep the
+    // `v(vdd)` and `i(VDD)`, the plot's vectors 0 and 1, the sweep the
     // first's.
     assert_eq!(
         (
@@ -935,48 +907,46 @@ fn extractions_name_their_plots_and_refuse_in_their_words() {
         (Some(0), Some(0), Some(1))
     );
     assert_eq!(analysis.voltages[0].name, "vdd");
-    // The probes' shared session's, the last that `results` wrote of it.
     assert_eq!(
-        values_of(&directory, &analysis, &analysis.voltages[0].values),
-        vec![2.0]
+        pool.real(&analysis, &analysis.voltages[0].values),
+        vec![1.5]
     );
-    std::fs::remove_dir_all(directory).expect("removed");
+    assert_eq!(pool.real(&analysis, &analysis.sweep), vec![1.5]);
 }
 
 /// A search's advances name their plots as extractions do, and refuse what
-/// a session read back otherwise in the words in which they refused its
-/// values, failing the round.
+/// a session read back otherwise in the words in which an extraction
+/// refuses its call, failing the round.
 #[test]
 fn advances_name_their_plots_and_refuse_in_their_words() {
-    let first = first();
-    let stage1_responses = responses();
-    let round = gathered(None, &first, &types(), &stage1_responses, false).expect("a round");
-    let previous = merged(&round);
-    let plans = stage_plans(1, &stage1_responses);
-    let (directory, _) = results("named_advance", &previous);
-    let advanced = |plan: &Preparation| {
-        // SAFETY: the test's own directories, which nothing else writes while it reads them.
-        let mut found =
-            unsafe { Results::new(vec![directory.clone()], Vec::new(), &plan.combined) };
-        advances(plan, &first, &plans, &mut found, &BTreeMap::new())
-    };
-    let named = advanced(&previous).expect("advances");
+    let (first, plan, pool) = first_round("named_advance", |sessions| sessions);
+    let named = advances(&plan, &first, &pool.stages()).expect("advances");
     let analysis = first_analysis(&named, "scan");
     let place = analysis.plot.as_option().expect("its plot");
-    assert_eq!(place.session, previous.invocations[1].sessions[0].digest);
-    assert_eq!(place.file, "0_0.arrow");
+    assert_eq!(
+        (
+            place.set.as_str(),
+            place.session.as_str(),
+            place.file.as_str()
+        ),
+        ("ordinary", "s0_1", "1_0_op.arrow")
+    );
     assert_eq!(analysis.voltages[0].values.vector, Some(0));
     assert_eq!(
-        values_of(&directory, &analysis, &analysis.voltages[0].values),
+        pool.real(&analysis, &analysis.voltages[0].values),
         vec![1.75]
     );
-    let mut read_back = previous.clone();
-    read_back.invocations[1].sessions[0].read_back = "another".to_string();
-    let why = advanced(&read_back).expect_err("refused");
+    let (first, plan, pool) = first_round("named_advance_read_back", |mut sessions| {
+        sessions[1].whole = Some(Default::default());
+        sessions[1].seeded = Some(stages_testing::problems(&["seed 0: one"]));
+        sessions
+    });
+    let why = advances(&plan, &first, &pool.stages()).expect_err("refused");
     assert!(
-        why.starts_with("the session was read back by 'another'"),
+        why.contains(
+            "ngspice didn't simulate Ledare's estimate of each finger's stress as its netlist \
+             states it: seed 0: one"
+        ),
         "{why}"
     );
-    std::fs::remove_dir_all(directory).expect("removed");
-}
 }

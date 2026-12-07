@@ -35,7 +35,10 @@ use readings_rust_proto::ledare::pool_readings::{CycledDevice, Held, Reading, Us
 pub mod plots;
 pub mod pool_measuring;
 
-pub use plots::{Plots, Pool, Rows, first_point, interpolated_after, resolved, rows_of, shape_of};
+pub use plots::{
+    Plots, Pool, Rows, first_point, interpolated_after, of_declared, resolved, rows_of,
+    set_directories, shape_of,
+};
 
 /// A Python exception's class, of those that a check's Python raised where
 /// it couldn't measure and didn't report it.

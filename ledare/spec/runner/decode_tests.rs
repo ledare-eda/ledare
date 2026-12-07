@@ -1371,7 +1371,7 @@ fn resolved(
         .iter()
         .map(|analysis| {
             let place = analysis.plot.as_option().expect("a named plot");
-            let models = if place.mismatch_models {
+            let models = if place.set == crate::results::planned_set(true) {
                 mismatch
             } else {
                 directories
@@ -1566,7 +1566,7 @@ fn a_named_result_is_its_values_read_of_the_plot_that_it_names() {
                 named_and_read(command, prefix, &plot(raw), &lookup).expect("its values")
             })
             .collect();
-        let named_places: Vec<(String, String, u64, bool)> = named
+        let named_places: Vec<(String, String, u64, String)> = named
             .analyses
             .iter()
             .map(|analysis| {
@@ -1575,7 +1575,7 @@ fn a_named_result_is_its_values_read_of_the_plot_that_it_names() {
                     place.session.clone(),
                     place.file.clone(),
                     place.points,
-                    place.mismatch_models,
+                    place.set.clone(),
                 )
             })
             .collect();
@@ -1583,7 +1583,14 @@ fn a_named_result_is_its_values_read_of_the_plot_that_it_names() {
             named_places,
             places
                 .iter()
-                .map(|(s, f, p)| (s.to_string(), f.to_string(), *p, session.mismatch_models))
+                .map(|(s, f, p)| {
+                    (
+                        s.to_string(),
+                        f.to_string(),
+                        *p,
+                        crate::results::planned_set(session.mismatch_models).to_string(),
+                    )
+                })
                 .collect::<Vec<_>>(),
             "{}",
             session.digest

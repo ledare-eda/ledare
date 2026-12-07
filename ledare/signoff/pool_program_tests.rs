@@ -78,8 +78,7 @@ const VOLTAGES_USAGE: &str = "usage: tool report --block=BLOCK --circuit=CIRCUIT
                               [--pool-part={given,deferred}] [--pool=POOL] \
                               [--pool-error=POOL_ERROR] \
                               [--simulation-results=SIMULATION_RESULTS] \
-                              [--simulation-mismatch-results=SIMULATION_MISMATCH_RESULTS] \
-                              [--in-process]\n";
+                              [--model-set=<set>] [--in-process]\n";
 
 #[test]
 fn the_report_command() {
@@ -91,18 +90,63 @@ fn the_report_command() {
     assert_eq!((found.block.as_str(), found.pdk.as_str()), ("//b:b", "p"));
     assert_eq!(found.signoff, None);
     assert!(!found.deferred && found.in_process);
-    assert!(found.results.is_empty() && found.mismatch_results.is_empty());
-    // The pool's results directories, each in the order given, whose plots
-    // the readings' periods name.
+    assert!(found.results.is_empty() && found.channel_results.is_empty());
+    // The pool's results directories, each by its set as Bazel gives them
+    // (`signoff_reports.bzl`), in the order given, whose plots the
+    // readings' periods name.
     let mut words = GIVEN.to_vec();
     words.extend([
-        "--simulation-results=r1",
-        "--simulation-mismatch-results=m1",
-        "--simulation-results=r0",
+        "--simulation-results=ordinary=bazel-out/k8/bin/s/ordinary_results",
+        "--simulation-results=ordinary=r0",
+        "--simulation-results=mismatch=m1",
+        "--model-set=ordinary",
+        "--model-set=mismatch",
     ]);
     let found = arguments("tool", &argv(&words), VOLTAGES).unwrap();
-    assert_eq!(found.results, [PathBuf::from("r1"), PathBuf::from("r0")]);
-    assert_eq!(found.mismatch_results, [PathBuf::from("m1")]);
+    let named = |set: &str, path: &str| (set.to_string(), PathBuf::from(path));
+    assert_eq!(
+        found.results,
+        [
+            named("ordinary", "bazel-out/k8/bin/s/ordinary_results"),
+            named("ordinary", "r0"),
+            named("mismatch", "m1"),
+        ]
+    );
+    // A directory without its set, sets not together, and a set that the
+    // simulator doesn't declare (`--model-set`), refused.
+    for (given, words_said) in [
+        (&["--simulation-results=r1"][..], "isn't <set>=<directory>"),
+        (
+            &[
+                "--model-set=ordinary",
+                "--model-set=mismatch",
+                "--simulation-results=ordinary=r0",
+                "--simulation-results=unknown=u0",
+            ][..],
+            "--simulation-results: the set unknown isn't one that the simulator declares \
+             (--model-set: ordinary, mismatch)",
+        ),
+        (
+            &["--simulation-results=ordinary=r0"][..],
+            "--simulation-results: the set ordinary isn't one that the simulator declares \
+             (--model-set: none)",
+        ),
+        (
+            &[
+                "--model-set=ordinary",
+                "--model-set=mismatch",
+                "--simulation-results=ordinary=r0",
+                "--simulation-results=mismatch=m0",
+                "--simulation-results=ordinary=r1",
+            ][..],
+            "the set ordinary's directories aren't together",
+        ),
+    ] {
+        let mut words = GIVEN.to_vec();
+        words.extend(given);
+        let refused = why(arguments("tool", &argv(&words), VOLTAGES));
+        assert!(refused.contains(words_said), "{refused}");
+    }
     // A check that reads no period takes none.
     let mut words = GIVEN.to_vec();
     words.push("--simulation-results=r1");

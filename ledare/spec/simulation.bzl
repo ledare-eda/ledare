@@ -71,6 +71,24 @@ def result_directories(results):
     """
     return [(found.set, directory) for found in results for directory in found.directories]
 
+def declared_sets(*results):
+    """The sets that the simulator declares, as a reader is given them.
+
+    Args:
+      *results: Pools' results by set (`SimulationsInfo.results`), each
+        every set's in the simulator's order.
+
+    Returns:
+      The readers' `--model-set=<set>` of each set, once, in the simulator's
+      order, by which a reader refuses a directory of a set that the
+      simulator doesn't declare.
+    """
+    names = []
+    for found in [found for given in results for found in given]:
+        if found.set not in names:
+            names.append(found.set)
+    return ["--model-set=" + name for name in names]
+
 RunnerPoolInfo = provider(
     doc = """What a spec check of data's pool gives its reports, beside its
 SimulationsInfo: what the block's Python wrote of it and each call's
@@ -383,17 +401,15 @@ def signoff_pdk_files(pdk_info):
       pdk_info: The process's `PdkInfo` provider.
 
     Returns:
-      A list of (flag, File) pairs: its descriptor (`--descriptor`), what
+      A list of (flag, File) pairs: its descriptor (`--descriptor`) and what
       Ledare's planning reads of its simulator (`--facts`,
-      `PdkInfo.simulator.facts`), where the PDK names a simulator, then each
-      of its stress coefficients (`--stress-coefficients`), sorted by
-      estimate name.
+      `PdkInfo.simulator.facts`), where the PDK names a simulator. The
+      coefficients of its estimates of each finger's stress go to its compile
+      program alone (`_compiled_stage`), whose sessions' records hold what
+      their read-backs found.
     """
     facts = [("--facts", pdk_info.simulator.facts)] if pdk_info.simulator else []
-    return [("--descriptor", pdk_info.descriptor)] + facts + [
-        ("--stress-coefficients", pdk_info.stress_coefficients[name])
-        for name in sorted(pdk_info.stress_coefficients)
-    ]
+    return [("--descriptor", pdk_info.descriptor)] + facts
 
 def pool_reading_files(found, kind = "simulation"):
     """What a reader of a sign-off pool is given of it, and the Files.
@@ -478,9 +494,10 @@ def resolved_readings_action(ctx, resolver, stored, resolved, simulations, chann
         ctx,
         runner = resolver,
         args = [
-            "--readings=" + stored.path,
-            "--resolved=" + resolved.path,
-        ] + (["--hot-carriers"] if hot_carriers else []) + ["%s=%s=%s" % (flag, name, found.path) for flag, name, found in named],
+                   "--readings=" + stored.path,
+                   "--resolved=" + resolved.path,
+               ] + (["--hot-carriers"] if hot_carriers else []) + ["%s=%s=%s" % (flag, name, found.path) for flag, name, found in named] +
+               declared_sets(simulations.results, channels.results if channels else []),
         inputs = [stored] + [found for _, _, found in named],
         outputs = [resolved],
         mnemonic = "LedareResolvedReadings",
@@ -1587,12 +1604,11 @@ def _runner_round(ctx, info, of_data, pdk, cells):
             args = [
                 "advance",
                 "--previous=" + previous.path,
-                "--block=" + block.path,
             ] + first_args + read.args + [
                 "--requests=%s=%s" % (found_name, file.path)
                 for found_name, file in calls.items()
             ],
-            inputs = [previous, block] + first_files + read.files + round.stale,
+            inputs = [previous] + first_files + read.files + round.stale,
             outputs = calls.values(),
             mnemonic = "LedareRunnerAdvance",
             progress_message = "Advancing round %d of %%{label}" % stage,
@@ -1679,13 +1695,12 @@ def _runner_round(ctx, info, of_data, pdk, cells):
         args = [
             "extract",
             "--plan=" + last.path,
-            "--block=" + block.path,
             "--refused=" + refused.path,
         ] + first_args + read.args + [
             "--requests=%s=%s" % (found_name, file.path)
             for found_name, file in extraction.items()
         ],
-        inputs = [last, block] + first_files + read.files,
+        inputs = [last] + first_files + read.files,
         outputs = extraction.values() + [refused],
         mnemonic = "LedareRunnerExtract",
         progress_message = "Extracting %{label}",

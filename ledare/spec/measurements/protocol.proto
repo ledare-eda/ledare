@@ -185,7 +185,8 @@ message SimulationResult {
 
 // One analysis's decoded results, by the fixture's names rather than
 // ngspice's, read lazily by `Result`, as the runner's decoder writes them
-// of the analysis's plot (ledare/spec/runner/results.rs). A result names
+// of the analysis's plot by its stage's index (ledare/spec/runner/
+// stages.rs, `decoded`). A result names
 // its plot (`plot`), the solver's Arrow file, and each series its vector
 // there (`Series.vector`), and holds no value: the type's program maps the
 // plot and reads the vectors that the type asks for alone, and a caller in
@@ -221,27 +222,31 @@ message AnalysisResult {
   Plot plot = 8;
 }
 
-// An analysis's plot, the Arrow file that the solver wrote of it in its
-// session's directory, named so that no path crosses: the program reads
-// `<directory>/<session>/<file>` of the first of its results' directories
-// of the session's models (`--results`, or `--mismatch-results`) that
+// An analysis's plot, the Arrow file that the solve program wrote of it in
+// its session's directory, named so that no path crosses: the program reads
+// `<directory>/<session>/<file>` of the first of its set's results'
+// directories (`--results=<set>=<directory>`, in the order given) that
 // holds the session, `<directory>/<session>/session.binpb`, which it
-// doesn't read, as the runner finds a session (results.rs, `Results`): a
-// directory that holds no such session, or that isn't there, is passed
-// over, and a session whose directory there lacks the file is refused.
+// doesn't read: a directory that holds no such session, or that isn't
+// there, is passed over, and a session whose directory there lacks the file
+// is refused. A stage's directory of a set holds the sessions of that
+// stage's requests, each its request's result, so that two directories that
+// hold a session hold the same result.
 message Plot {
-  // Whether the session simulated with the models that deal mismatch by
-  // device, whose directories are `--mismatch-results`.
-  bool mismatch_models = 1;
-  // The session's directory's name, its digest: of a request that a
-  // session of several simulated, the session's. One entry's name, which
-  // the program refuses otherwise.
+  reserved 1;
+  reserved "mismatch_models";
+  // The set of models that the session simulated with, one of the
+  // simulator's (`PdkInfo.simulator.model_sets`), whose directories are
+  // those that `--results` gives of it.
+  string set = 5;
+  // The session's directory's name, its request's digest: of a simulation
+  // that a session of several members simulated, the session's. One
+  // entry's name, which the program refuses otherwise.
   string session = 2;
-  // The plot's Arrow file's name in the session's directory, as
-  // `SessionFiles::plot_file` resolves it (results.rs): `<seed>_<index>.arrow`,
+  // The plot's Arrow file's name in the session's directory, as the stage's
+  // index names the analysis's (`Located.outputs`): `<seed>_<index>.arrow`,
   // or of a member of a session of several its own, `m<position>_` before
-  // it, or the one that the members share. One entry's name, which the
-  // program refuses otherwise.
+  // it. One entry's name, which the program refuses otherwise.
   string file = 3;
   // The plot's points, each series' length, which the file is held to
   // when the program opens it.

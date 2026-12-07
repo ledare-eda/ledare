@@ -119,20 +119,21 @@ _NOT_GIVEN = [
 # readings name their periods' plots, by its flags (`periods` and `channels`
 # of ledare.bzl's _POOL_CHECKS): the electromigration check's pool's of the
 # checks that read its activities' periods, the hot carrier check's own pool
-# of channels', and none of the poly checks, which read the DC states alone.
-_POOL_RESULTS = ["--simulation-results=", "--simulation-mismatch-results="]
+# of channels', and none of the poly checks, which read the DC states alone,
+# each set's by its name (`result_directories` in ledare/spec/simulation.bzl).
+_POOL_RESULTS = ["--simulation-results=ordinary=", "--simulation-results=mismatch="]
 _RESULTS = {
     "diode_bias": _POOL_RESULTS,
     "electromigration": _POOL_RESULTS,
     "high_voltage_wells": _POOL_RESULTS,
-    "hot_carriers": ["--channel-results="],
+    "hot_carriers": ["--channel-results=ordinary="],
     "narrow_poly": [],
     "poly_currents": [],
     "preferred_resistor_currents": _POOL_RESULTS,
     "resistor_currents": _POOL_RESULTS,
     "voltages": _POOL_RESULTS,
 }
-_ALL_RESULTS = _POOL_RESULTS + ["--channel-results="]
+_ALL_RESULTS = _POOL_RESULTS + ["--channel-results=ordinary="]
 
 # The estimate of a figure that only the electromigration check holds,
 # licon's, whose edit reruns no planning and no readings, as the pools'

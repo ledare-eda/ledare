@@ -81,13 +81,14 @@ fn reading_a_vector_allocates_a_small_part_of_one() {
     let vector_bytes = points * 8;
     let mut into = vec![0u8; vector_bytes];
     // SAFETY: the test's own directory, which nothing else writes.
-    let plots = Arc::new(unsafe { Directories::new(vec![results.clone()], vec![]) });
+    let plots =
+        Arc::new(unsafe { Directories::new(vec![("ordinary".to_string(), results.clone())]) });
 
     let before = NOW.load(Ordering::SeqCst);
     PEAK.store(before, Ordering::SeqCst);
     let read = plots
         .plot(Reference {
-            mismatch_models: false,
+            set: "ordinary".to_string(),
             session: "s".to_string(),
             file: "0_0.arrow".to_string(),
             points: points as u64,

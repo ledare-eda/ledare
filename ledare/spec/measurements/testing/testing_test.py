@@ -19,6 +19,7 @@ from __future__ import annotations
 import math
 import struct
 import unittest
+from pathlib import Path
 from typing import Any
 from unittest import mock
 
@@ -98,6 +99,20 @@ def _planned(bench: testing.Block) -> protocol_pb2.PlannedSimulation:
     return planned
 
 
+def _ordinary() -> Path:
+    """The kept directory of the set `ordinary`, of the facade's synthetic
+    sessions."""
+    return dict(testing.results_directories().results)["ordinary"]
+
+
+def _plot_file(analysis: protocol_pb2.AnalysisResult) -> Path:
+    """The file of the plot that `analysis` names, in the kept directory of
+    its set."""
+    place = analysis.plot
+    directories = dict(testing.results_directories().results)
+    return directories[place.set] / place.session / place.file
+
+
 def _float_bits(value: float) -> int:
     return int(struct.unpack("=Q", struct.pack("=d", value))[0])
 
@@ -148,10 +163,7 @@ class AnalysisResultTest(unittest.TestCase):
             probes={("DUT", "mid"): [2.0]},
             kind="op",
         )
-        dirs = testing.results_directories()
-        plot = session_testing.plot(
-            dirs.results[0] / apart.plot.session / apart.plot.file
-        )
+        plot = session_testing.plot(_ordinary() / apart.plot.session / apart.plot.file)
         self.assertEqual(plot.variables, ["sweep", "v(xDUT\\.mid)", "v(DUT.mid)"])
         for voltages, probes in (
             ({"out": [1.0], "OUT": [2.0]}, None),
@@ -177,7 +189,7 @@ class AnalysisResultTest(unittest.TestCase):
             currents={"VIN": [-2.5e-3]},
         )
         self.assertTrue(op.HasField("plot"))
-        self.assertFalse(op.plot.mismatch_models)
+        self.assertEqual(op.plot.set, "ordinary")
         self.assertEqual(op.plot.points, 1)
         self.assertTrue(op.sweep.HasField("vector"))
         self.assertEqual(op.sweep.vector, 0)
@@ -186,8 +198,7 @@ class AnalysisResultTest(unittest.TestCase):
         self.assertEqual(op.currents[0].name, "VIN")
         self.assertEqual(op.currents[0].values.vector, 2)
 
-        dirs = testing.results_directories()
-        session_dir = dirs.results[0] / op.plot.session
+        session_dir = _plot_file(op).parent
         session_proto = session_pb2.SessionResult.FromString(
             (session_dir / kernel.SESSION).read_bytes()
         )
@@ -212,7 +223,7 @@ class AnalysisResultTest(unittest.TestCase):
             voltages={"out": np.array([0.0, 0.25, 0.5])},
             kind="dc",
         )
-        raw_dc = session_testing.plot(dirs.results[0] / dc.plot.session / dc.plot.file)
+        raw_dc = session_testing.plot(_plot_file(dc))
         self.assertEqual(raw_dc.name, "dc")
         self.assertEqual(raw_dc.variables, ["sweep", "v(out)"])
         self.assertEqual(raw_dc.kinds, ["voltage", "voltage"])
@@ -222,9 +233,7 @@ class AnalysisResultTest(unittest.TestCase):
             sweep=[0.0, 1e-9, 2e-9],
             voltages={"out": [0.0, 0.9, 1.8]},
         )
-        raw_tran = session_testing.plot(
-            dirs.results[0] / tran.plot.session / tran.plot.file
-        )
+        raw_tran = session_testing.plot(_plot_file(tran))
         self.assertEqual(raw_tran.name, "tran")
         self.assertEqual(raw_tran.variables, ["time", "v(out)"])
         self.assertEqual(raw_tran.kinds, ["time", "voltage"])
@@ -250,8 +259,7 @@ class AnalysisResultTest(unittest.TestCase):
             voltages={"in": [1.0, 1.0, 1.0], "out": out},
             currents={"VIN": [1e-3, 1e-3 - 2e-4j, 5e-4 - 5e-4j]},
         )
-        dirs = testing.results_directories()
-        raw_ac = session_testing.plot(dirs.results[0] / ac.plot.session / ac.plot.file)
+        raw_ac = session_testing.plot(_plot_file(ac))
         self.assertEqual(raw_ac.name, "ac")
         self.assertTrue(raw_ac.complex)
         self.assertEqual(raw_ac.variables, ["frequency", "v(in)", "v(out)", "i(VIN)"])
@@ -278,9 +286,7 @@ class AnalysisResultTest(unittest.TestCase):
             voltages={"out": [1.0, 0.5]},
             kind="ac",
         )
-        raw_explicit = session_testing.plot(
-            dirs.results[0] / ac_real_inputs.plot.session / ac_real_inputs.plot.file
-        )
+        raw_explicit = session_testing.plot(_plot_file(ac_real_inputs))
         self.assertEqual(raw_explicit.name, "ac")
         self.assertTrue(raw_explicit.complex)
         read_explicit = Result(ac_real_inputs, plots=testing.plot_reader())
@@ -301,10 +307,7 @@ class AnalysisResultTest(unittest.TestCase):
             output_noise=onoise,
             input_noise=inoise,
         )
-        dirs = testing.results_directories()
-        raw_noise = session_testing.plot(
-            dirs.results[0] / noise.plot.session / noise.plot.file
-        )
+        raw_noise = session_testing.plot(_plot_file(noise))
         self.assertEqual(raw_noise.name, "noise")
         self.assertFalse(raw_noise.complex)
         self.assertEqual(
@@ -414,7 +417,6 @@ class AnalysisResultTest(unittest.TestCase):
                 kind="noise",
             ),
         ]
-        dirs = testing.results_directories()
         for label, real_sim, synth in zip(
             ("op", "dc", "ac", "tran", "noise"),
             real_sims,
@@ -423,14 +425,8 @@ class AnalysisResultTest(unittest.TestCase):
         ):
             with self.subTest(kind=label):
                 (real_analysis,) = real_sim.analyses
-                ng_plot = session_testing.plot(
-                    dirs.results[0]
-                    / real_analysis.plot.session
-                    / real_analysis.plot.file
-                )
-                sy_plot = session_testing.plot(
-                    dirs.results[0] / synth.plot.session / synth.plot.file
-                )
+                ng_plot = session_testing.plot(_plot_file(real_analysis))
+                sy_plot = session_testing.plot(_plot_file(synth))
                 self.assertEqual(sy_plot.name, ng_plot.name)
                 self.assertEqual(sy_plot.complex, ng_plot.complex)
                 synthetic = list(zip(sy_plot.variables, sy_plot.kinds, strict=True))
@@ -468,10 +464,7 @@ class AnalysisResultTest(unittest.TestCase):
         np.testing.assert_array_equal(read.v("mid", inside=("DUT", "X1")), [0.8, 0.9])
         np.testing.assert_array_equal(read.v("X1.mid", inside=("DUT",)), [1.2, 1.3])
 
-        dirs = testing.results_directories()
-        raw = session_testing.plot(
-            dirs.results[0] / analysis.plot.session / analysis.plot.file
-        )
+        raw = session_testing.plot(_plot_file(analysis))
         self.assertEqual(
             raw.variables,
             ["time", r"v(DUT.R1\.b)", "v(DUT.X1.mid)", r"v(DUT.X1\.mid)"],
@@ -481,8 +474,7 @@ class AnalysisResultTest(unittest.TestCase):
         """Repeated names, ambiguous probe keys, mismatched lengths, invalid
         types, and invalid analysis combinations raise ValueError and leave no
         session directory behind."""
-        dirs = testing.results_directories()
-        before = set(dirs.results[0].iterdir())
+        before = set(_ordinary().iterdir())
 
         cases: list[tuple[str, dict[str, Any]]] = [
             ("empty_ground", {"ground": "", "sweep": [0.0]}),
@@ -699,7 +691,7 @@ class AnalysisResultTest(unittest.TestCase):
 
         # Invalid UTF-8 (lone surrogates) in any string field fails before
         # publishing and leaves nothing behind in the kept directories.
-        kept_root = dirs.results[0].parent
+        kept_root = _ordinary().parent
         before_root = set(kept_root.iterdir())
         surrogate_cases: list[tuple[str, dict[str, Any]]] = [
             ("surrogate_ground", {"ground": "\ud800", "sweep": [0.0]}),
@@ -725,7 +717,7 @@ class AnalysisResultTest(unittest.TestCase):
                 with self.assertRaises((UnicodeEncodeError, ValueError)):
                     testing.analysis_result(**kwargs)
 
-        self.assertEqual(set(dirs.results[0].iterdir()), before)
+        self.assertEqual(set(_ordinary().iterdir()), before)
         self.assertEqual(set(kept_root.iterdir()), before_root)
 
     def test_stored_parts_survive_bit_for_bit_and_result_applies_complex_arithmetic(
@@ -777,7 +769,7 @@ class AnalysisResultTest(unittest.TestCase):
         # Raw vector bytes through PlotReader preserve every bit of both real
         # and imaginary parts (including infinities and signaling NaNs).
         plot_vectors = testing.plot_reader().plot(
-            complex_analysis.plot.mismatch_models,
+            complex_analysis.plot.set,
             complex_analysis.plot.session,
             complex_analysis.plot.file,
             complex_analysis.plot.points,
@@ -804,7 +796,7 @@ class AnalysisResultTest(unittest.TestCase):
         # Stored parts of the sweep still hold `-0.0` and `+0.0` before Result's
         # `real + 1j * imag` reconstruction.
         edge_plot = testing.plot_reader().plot(
-            complex_edge.plot.mismatch_models,
+            complex_edge.plot.set,
             complex_edge.plot.session,
             complex_edge.plot.file,
             complex_edge.plot.points,
@@ -938,7 +930,6 @@ class AnalysisResultTest(unittest.TestCase):
                     harness.program(_READING_PROGRAM),
                     protocol_pb2.Requests(views={"fixture": view}, requests=[req]),
                     results=dirs.results,
-                    mismatch_results=dirs.mismatch_results,
                 ).responses[0]
 
                 self.assertEqual(in_process_resp.WhichOneof("outcome"), "done")
@@ -1068,8 +1059,7 @@ class AnalysisResultTest(unittest.TestCase):
     def test_write_failure_leaves_nothing_in_kept_directories(self) -> None:
         """If writing the plot or publishing the staged directory fails,
         nothing is left behind in the kept results directory or its root."""
-        dirs = testing.results_directories()
-        results_dir = dirs.results[0]
+        results_dir = _ordinary()
         kept_root = results_dir.parent
         before_results = set(results_dir.iterdir())
         before_root = set(kept_root.iterdir())

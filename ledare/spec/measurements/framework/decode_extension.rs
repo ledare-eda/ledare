@@ -47,12 +47,12 @@ mod _decode {
     use waveforms_read::{Series, Values, Waveforms};
 
     /// A plot's vectors that results name, as `_plots.MemoryPlots` takes
-    /// them: whether its session simulated with the models that deal
-    /// mismatch, its session's and its file's names, its points, and each
-    /// vector's position and its real and imaginary parts' bytes, as
+    /// them: the set of models that its session simulated with, its
+    /// session's and its file's names, its points, and each vector's
+    /// position and its real and imaginary parts' bytes, as
     /// `_plots.Plot.vector` gives them.
     type Held<'py> = (
-        bool,
+        String,
         String,
         String,
         u64,
@@ -172,7 +172,7 @@ mod _decode {
             });
         }
         Ok((
-            place.mismatch_models,
+            place.set.clone(),
             place.session.clone(),
             place.file.clone(),
             place.points,

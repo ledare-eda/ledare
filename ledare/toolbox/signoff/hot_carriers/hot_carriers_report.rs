@@ -13,7 +13,8 @@
 //!         --pool-answers=<path> --config=<path> --report=<path>
 //!         [--pool-part=deferred | --pool=<path>] [--pool-error=<path>]
 //!         [--channels-part=deferred | --channels=<path>]
-//!         [--channels-error=<path>] [--channel-results=<path> ...]
+//!         [--channels-error=<path>] [--channel-results=<set>=<path> ...]
+//!         [--model-set=<set> ...]
 //!         [--unrecorded=<k> [--unrecorded-error=<path>]] [--in-process]
 //!
 //! It reads the circuit that the block's layout action drew, its readings

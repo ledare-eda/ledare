@@ -410,8 +410,8 @@ buffa_rust_library(
 # "The compile program's batch interface"): lowers `StageSimulations` via
 # `sim_compile`, groups fresh members per set via `preparation_merge`, builds
 # per-role vector tables, listed devices, read-back expectations, `.arrow`
-# markers, and per-simulation `Bindings`. Not yet called by any pool rule;
-# step 6.6 switches them.
+# markers, and per-simulation `Bindings`, which every pool's compile action
+# runs (`ngspice_compile`).
 rust_library(
     name = "batch_compile",
     srcs = [
