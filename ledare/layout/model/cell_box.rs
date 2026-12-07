@@ -1,18 +1,27 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The bounding box of a cell in a [`cell_tree::Tree`], as `Cell.bbox`
-//! (`ledare/layout/core_extension.rs`'s `bounds`) computes it: over every
-//! shape, every pin (of both drawn geometry and external-GDS cells) and every
-//! placed block transformed into its parent's frame, refusing any visited
-//! empty cell as `"{name} is empty"` and any coordinate past 64 bits as
+//! The crate `cell_box`: the bounding box of a cell in a [`cell_tree::Tree`],
+//! as `Cell.bbox` (`ledare/layout/core_extension.rs`'s `bounds`) computes it:
+//! over every shape, every pin (of both drawn geometry and external-GDS cells)
+//! and every placed block transformed into its parent's frame, refusing any
+//! visited empty cell as `"{name} is empty"` and any coordinate past 64 bits as
 //! [`cell_tree::Overflow`].
+//!
+//! Shared by the golden runner (`//ledare/layout/golden:block_golden`) and the
+//! block under test (`//ledare/spec/dut/places:places_rust`,
+//! `//ledare/spec/dut:records_rust`); lives beside `cell_tree` rather than in
+//! it so that editing it does not rebuild the drawing program.
 
 use std::fmt;
 
 use cell_rust_proto::ledare::{Pin, cell};
 use cell_tree::{Overflow, Tree};
 use geometry::Rect;
+
+#[cfg(test)]
+#[path = "cell_box_tests.rs"]
+mod tests;
 
 /// Why a cell in a [`Tree`] has no bounding box, matching `Cell.bbox`'s
 /// `CellError` and `OverflowError`.

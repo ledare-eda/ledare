@@ -13,9 +13,12 @@ under test, dropped the determinism case, chose a `.txtpb` data file for the
 gradients, and chose running the Rust binary as a subprocess for the remaining
 Python callers in step 3 ([The user's decisions](#the-users-decisions)); step 1
 is done (all 588 runnable parity tests byte-equal, with no variant circuit
-difference), step 2 (the switch) is done, and step 3 (the callers, the tests and
-the deletion) is done. child_forms.md does not wait on it ([Why](#why)). The
-figures are of main `8d3e1dd98`.
+difference), step 2 (the switch) is done, step 3 (the callers, the tests and the
+deletion) is done, and step 4a (the four non-extraction copy folds:
+`upb_maps_rust`, `cell_box_rust`, `capacitances_rust`, and `format_um_rust`) is
+done, leaving only step 4b (folding `device_cell` and `devices_with_paths` into
+`net_names_rust`). child_forms.md does not wait on it ([Why](#why)). The figures
+are of main `8d3e1dd98`.
 
 Before a spec check plans anything, a Python program writes what the runner,
 which is Rust, reads of the check's block: the block under test, from its
@@ -457,49 +460,49 @@ scripts move.
    more); the merge request that folds each says which readers it rebuilds and
    what reruns:
 
-   - **upb's map order and wire helpers**: `ledare/spec/dut/upb_maps.rs`, a copy
-     of the public module `upb_maps` of sign-off's crate `signoff_prepared`
-     (target `prepared_rust`, whose visibility excludes the block under test),
-     whose own copy the pool gate keeps too (ledare/spec/gate/lib.rs,
-     `upb_order`, and the wire helpers inside `calibration_plan_bytes`). One
-     crate that sign-off's planners and readings, the pool gate and the block
-     under test read, which rebuilds those.
-   - **The schematic's devices with their paths and cells**: the places crate's
-     `device_cell`, a copy of `net_names`' cell lookup, and its
-     `devices_with_paths`, which copies the module lookup, the stack and the
-     cycle guard of `net_names`' walk and adds the paths that places.py names
-     devices by and the devices themselves, beside
+   - **upb's map order and wire helpers (done, step 4a)**:
+     `ledare/spec/dut/upb_maps.rs` and the duplicate helpers in
+     `ledare/spec/gate/lib.rs` are deleted;
+     `//ledare/signoff/measure:upb_maps_rust` is the one crate that sign-off's
+     planners and readings, the pool gate and the block under test read, which
+     rebuilds those.
+   - **The schematic's devices with their paths and cells (remaining, step
+     4b)**: the places crate's `device_cell`, a copy of `net_names`' cell
+     lookup, and its `devices_with_paths`, which copies the module lookup, the
+     stack and the cycle guard of `net_names`' walk and adds the paths that
+     places.py names devices by and the devices themselves, beside
      `net_names::schematic_devices`, whose results `units` zips with its own.
      Into `net_names`, as one walk that gives both, keeping its 300 levels: the
      one fold that edits a crate that the extraction tool links, so its merge
      request goes to the merge train when a rerun of every extraction is
      acceptable.
-   - **The cell's bounding box**: the walk that step 1's program keeps, whose
-     `cell_box.rs` was a copy of the golden runner's
-     (ledare/layout/golden/block_golden.rs, `cell_box`). One crate beside
-     `cell_tree` that the golden runner and the block under test read, each
-     keeping its refusal of an empty cell, which rebuilds the golden runner. The
-     Python binding's `bounds` (ledare/layout/core_extension.rs), which the
-     places crate's box follows, walks Python's cell objects, not a tree, and
-     goes with the cell model's port.
+   - **The cell's bounding box (done, step 4a)**:
+     `ledare/spec/dut/places/bbox.rs` and
+     `ledare/layout/golden/block_golden.rs`'s `cell_box` are folded into
+     `//ledare/layout/model:cell_box_rust` beside `cell_tree`, which the golden
+     runner and the block under test read, each keeping its refusal of an empty
+     cell and 64-bit overflow, which rebuilds the golden runner and block under
+     test. The Python binding's `bounds` (ledare/layout/core_extension.rs),
+     which the places crate's box follows, walks Python's cell objects, not a
+     tree, and goes with the cell model's port.
 
    And it folds two pairs that are no copies of each other's Rust but two Rust
    ports each of one Python function, which their docs name:
 
-   - **The wiring's capacitance by pair of nets**, ledare/layout/parasitics.py's
-     `capacitances`: the records crate's sum, into a map keyed by the unordered
-     pair, as a sorted tuple, with its `capacitors` of typed cards, the
-     typed-card counterpart of `net_names::capacitors`; and sign-off's symmetry
-     check's (ledare/signoff/symmetry/parasitics.rs), a list of the pairs, as
-     sets, in the order in which they are first met. One sum, each pair's
-     femtofarads added in the cards' order, in a crate beside `net_names` that
-     both read, each reader keeping the shape and the order of what it returns;
-     it rebuilds the symmetry check.
-   - **Whole nanometres in micrometres**, places.py's `_um`: the places crate's
-     `format_um` and sign-off's symmetry check's `allocation.rs` `um`. One
-     function in a crate that both read, which rebuilds the check. (The places
-     crate's `um_g`, `f"{nm / 1000:g}"`, composes `python_format`'s functions,
-     as sign-off's tables do, and is neither.)
+   - **The wiring's capacitance by pair of nets (done, step 4a)**,
+     ledare/layout/parasitics.py's `capacitances`:
+     `ledare/spec/dut/net_names.rs` is deleted, and
+     `//ledare/circuit:capacitances_rust` beside `net_names` holds the shared
+     typed-card capacitor reader and pair summation in cards' order;
+     `dut_records` keeps its sorted-tuple map and
+     `ledare/signoff/symmetry/parasitics.rs` keeps its first-seen list of sets,
+     which rebuilds the symmetry check and block under test.
+   - **Whole nanometres in micrometres (done, step 4a)**, places.py's `_um`: the
+     places crate's `format_um` and sign-off's symmetry check's `allocation.rs`
+     `um` are folded into `//ledare/quantity:format_um_rust`, which both read,
+     rebuilding the symmetry check and block under test. (The places crate's
+     `um_g`, `f"{nm / 1000:g}"`, composes `python_format`'s functions, as
+     sign-off's tables do, and is neither.)
 
 ## Acceptance
 

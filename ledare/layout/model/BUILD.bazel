@@ -127,6 +127,39 @@ rust_library(
     ],
 )
 
+# The bounding box of a cell in a `cell_tree::Tree`, as `Cell.bbox` gives it:
+# shapes, pins (drawn and external-GDS) and transformed placements, refusing an
+# empty visited cell or 64-bit overflow. A crate of its own beside `cell_tree`
+# so editing it rebuilds the golden runner and block under test, not drawing.
+rust_library(
+    name = "cell_box_rust",
+    srcs = [
+        "cell_box.rs",
+        "cell_box_tests.rs",
+    ],
+    crate_name = "cell_box",
+    crate_root = "cell_box.rs",
+    edition = RUST_EDITION,
+    # Overflow checks, as the layout crates use and Python's ints don't wrap.
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [
+        ":cell_tree_rust",
+        ":geometry_rust",
+        "//ledare/layout:cell_rust_proto",
+    ],
+)
+
+rust_test(
+    name = "cell_box_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":cell_box_rust",
+    edition = RUST_EDITION,
+    deps = ["@crates//:buffa"],
+)
+
 # cell.proto's descriptors, with its imports', by which the children's
 # libraries are compared as Python's protobuf compares them
 # (library_key.rs).

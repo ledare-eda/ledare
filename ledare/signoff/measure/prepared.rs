@@ -19,9 +19,7 @@
 //!   places them (spec_decode's `stages`), each held first to what its
 //!   session read back of Ledare's estimate of each finger's stress, its
 //!   records', before anything decodes it (`data_of` and
-//!   `check_read_back`'s), one session's result at a time;
-//! - the bytes of a map that protobuf's Python writes deterministically,
-//!   whose keys upb orders (`upb_maps`).
+//!   `check_read_back`'s), one session's result at a time.
 //!
 //! What the Python raised, these fail with, by its class and its words
 //! (`Fault`).
@@ -44,8 +42,6 @@ use simulator_facts_rust_proto::ledare::SimulatorFacts;
 use spec_decode::results::Unread;
 use spec_decode::stages::{self, Session, Stages};
 use spec_runner::readback;
-
-pub mod upb_maps;
 
 /// A PDK as a sign-off planner plans on it: its descriptor and what
 /// Ledare's planning reads of its simulator (`SimulatorFacts`), which a

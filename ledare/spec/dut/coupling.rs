@@ -5,18 +5,17 @@
 //! schematic, by aggressor (`ledare/spec/dut/dut.py`'s `coupling` and
 //! `wiring_coupling`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 
 use buffa::{DefaultInstance, Message};
+use capacitances::{of_typed_cards, pair_key};
 use circuit::intents::{Classification, classified_nets};
 use circuit::modules::Modules;
 use circuit::symmetry;
 use circuit_rust_proto::ledare::{Cards, Package, module};
 use dut_rust_proto::ledare::dut::Coupling;
 use quantity_rust_proto::ledare::Quantity;
-
-use crate::net_names::{capacitances, pair_key};
 
 /// Why wiring coupling could not be computed.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -100,7 +99,10 @@ pub fn coupling(
         _ => Cards::default_instance(),
     };
     let flat = net_names::flat_nets(source).map_err(|e| Error::NetNames(e.words))?;
-    let caps = capacitances(cards, &flat).map_err(|e| Error::NetNames(e.0))?;
+    let caps: HashMap<(String, String), f64> = of_typed_cards(cards, &flat)
+        .map_err(|e| Error::NetNames(e.words))?
+        .into_iter()
+        .collect();
     let mut found = BTreeMap::new();
     for aggressor in aggressors {
         let direct = caps.get(&pair_key(aggressor, net)).copied().unwrap_or(0.0);
@@ -153,7 +155,11 @@ pub fn wiring_coupling(
             _ => Cards::default_instance(),
         };
         let flat = net_names::flat_nets(source).map_err(|e| Error::NetNames(e.words))?;
-        Some(capacitances(cards, &flat).map_err(|e| Error::NetNames(e.0))?)
+        let map: HashMap<(String, String), f64> = of_typed_cards(cards, &flat)
+            .map_err(|e| Error::NetNames(e.words))?
+            .into_iter()
+            .collect();
+        Some(map)
     };
     let mut found = BTreeMap::new();
     for net in sensitive {
@@ -215,20 +221,20 @@ pub const COUPLING_FIELD: u32 = 15;
 #[must_use]
 pub fn coupling_field_bytes(coupling: &BTreeMap<String, Coupling>) -> Vec<u8> {
     let mut out = Vec::new();
-    crate::upb_maps::map(
+    upb_maps::map(
         COUPLING_FIELD,
         coupling,
         |into, entry| {
             let mut value = Vec::new();
-            crate::upb_maps::map(
+            upb_maps::map(
                 1,
                 &into.aggressors,
                 |quantity, aggr_entry| {
-                    crate::upb_maps::delimited(2, &quantity.encode_to_vec(), aggr_entry);
+                    upb_maps::delimited(2, &quantity.encode_to_vec(), aggr_entry);
                 },
                 &mut value,
             );
-            crate::upb_maps::delimited(2, &value, entry);
+            upb_maps::delimited(2, &value, entry);
         },
         &mut out,
     );

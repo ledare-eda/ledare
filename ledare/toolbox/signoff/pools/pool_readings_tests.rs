@@ -1795,7 +1795,7 @@ impl Program {
 fn unkinded(check: &str, bytes: Vec<u8>) -> Vec<u8> {
     let number = if check == "hot_carriers" { 5 } else { 12 };
     let mut kind = Vec::new();
-    signoff_prepared::upb_maps::delimited(number, check.as_bytes(), &mut kind);
+    upb_maps::delimited(number, check.as_bytes(), &mut kind);
     assert!(
         bytes.ends_with(&kind),
         "{check}'s file ends with its kind, field {number}"
@@ -1930,8 +1930,8 @@ fn the_programs_files_and_what_fails_them() {
         }
         // Its failure's words, field 3, then their class, 4.
         let mut expected = first_field(&found[3]).to_vec();
-        signoff_prepared::upb_maps::delimited(3, words.as_bytes(), &mut expected);
-        signoff_prepared::upb_maps::delimited(4, class.as_bytes(), &mut expected);
+        upb_maps::delimited(3, words.as_bytes(), &mut expected);
+        upb_maps::delimited(4, class.as_bytes(), &mut expected);
         assert_eq!(files[3], expected, "{class}: {words}");
         let kept = HotCarriersReadings::decode_from_slice(&found[3]).expect("the hot carriers'");
         assert_eq!(

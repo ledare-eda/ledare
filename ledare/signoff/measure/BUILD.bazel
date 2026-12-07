@@ -129,15 +129,46 @@ rust_test(
     ],
 )
 
+# The crate `upb_maps` (upb_maps.rs): a string-keyed protobuf map's bytes in
+# upb's deterministic key order and the wire helpers that write them, shared
+# by sign-off's planners and readings, the solver gate (`pool_gate`) and the
+# block under test (`dut_records`). Pure `std` with no dependencies.
+rust_library(
+    name = "upb_maps_rust",
+    srcs = [
+        "upb_maps.rs",
+        "upb_maps_tests.rs",
+    ],
+    crate_name = "upb_maps",
+    crate_root = "upb_maps.rs",
+    edition = RUST_EDITION,
+    visibility = [
+        "//ledare/signoff:__subpackages__",
+        "//ledare/spec/dut:__pkg__",
+        "//ledare/spec/gate:__pkg__",
+        "//ledare/toolbox/signoff/pools:__pkg__",
+    ],
+)
+
+rust_test(
+    name = "upb_maps_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":upb_maps_rust",
+    edition = RUST_EDITION,
+)
+
 # The crate `signoff_prepared` (prepared.rs): a sign-off pool's stages, the
 # one implementation that the planners and readings of the electromigration
 # check's pool, the hot carrier check's of channels and the symmetry
 # check's calibration share (proposals/done/measurement_api.md, step 7): the
 # stages' transitions and plans, each stage's simulations in Ledare's format,
-# which the PDK's compile program compiles, a plan held to its pool, its
-# sessions read and held to their read-back of the stress, and a map's bytes
-# in upb's order (upb_maps.rs). It links no tool of the toolbox: its tests
-# alone compile decks with the ngspice simulator's deck compiler.
+# which the PDK's compile program compiles, a plan held to its pool, and its
+# sessions read and held to their read-back of the stress. It links no tool of
+# the toolbox: its tests alone compile decks with the ngspice simulator's deck
+# compiler.
 rust_library(
     name = "prepared_rust",
     srcs = [
@@ -145,8 +176,6 @@ rust_library(
         "prepared_tests.rs",
         "stage_testing.rs",
         "testing.rs",
-        "upb_maps.rs",
-        "upb_maps_tests.rs",
     ],
     crate_name = "signoff_prepared",
     crate_root = "prepared.rs",
@@ -245,6 +274,7 @@ rust_library(
     deps = [
         ":measure_rust",
         ":prepared_rust",
+        ":upb_maps_rust",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",

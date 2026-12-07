@@ -40,6 +40,7 @@ use preparation_rust_proto::ledare::spec::Preparation;
 use serde::Deserialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+use upb_maps::{delimited, double, map, varint};
 
 pub mod cli;
 pub mod compare_held;
@@ -748,59 +749,17 @@ pub fn plan_without_identity_sha256(plan: &Preparation) -> String {
 /// whose batch carries a digest of that plan.
 pub const CALIBRATION_STATE: &str = "ledare.CalibrationState";
 
-/// The order in which upb's deterministic encoding writes two string map keys:
-/// by their bytes as far as the shorter goes, and the longer first where one
-/// is a proper prefix of the other (matching `signoff_prepared::upb_maps::upb_order`).
-fn upb_order(a: &str, b: &str) -> std::cmp::Ordering {
-    let common = a.len().min(b.len());
-    a.as_bytes()[..common]
-        .cmp(&b.as_bytes()[..common])
-        .then_with(|| b.len().cmp(&a.len()))
-}
-
 /// Encodes `plan` in the exact canonical bytes hashed by
 /// `ledare/signoff/measure/symmetry_plan.rs::plan_bytes` (which
 /// `symmetry_readings.rs::reduce` checks via `plan_digest`): fields 1-6 in
 /// field-number order, with map entries sorted in upb's deterministic order
-/// (`upb_order`), not `BTreeMap` lexicographical order.
+/// (`upb_maps`), not `BTreeMap` lexicographical order.
 ///
 /// Keep this encoder in sync with `symmetry_plan::plan_bytes` — any change to
 /// either must update the other (verified by
 /// `calibration_batch_digest_hashes_merged_plan_as_symmetry_reader_does` in
 /// `ledare/spec/gate/tests.rs`).
 fn calibration_plan_bytes(plan: &CalibrationPlan) -> Vec<u8> {
-    fn varint(mut value: u64, out: &mut Vec<u8>) {
-        while value >= 0x80 {
-            out.push((value as u8) | 0x80);
-            value >>= 7;
-        }
-        out.push(value as u8);
-    }
-    fn delimited(number: u32, bytes: &[u8], out: &mut Vec<u8>) {
-        varint(u64::from(number << 3 | 2), out);
-        varint(bytes.len() as u64, out);
-        out.extend_from_slice(bytes);
-    }
-    fn double(number: u32, value: f64, out: &mut Vec<u8>) {
-        varint(u64::from(number << 3 | 1), out);
-        out.extend_from_slice(&value.to_le_bytes());
-    }
-    fn map<V>(
-        number: u32,
-        entries: &BTreeMap<String, V>,
-        mut value: impl FnMut(&V, &mut Vec<u8>),
-        out: &mut Vec<u8>,
-    ) {
-        let mut ordered: Vec<(&String, &V)> = entries.iter().collect();
-        ordered.sort_by(|(a, _), (b, _)| upb_order(a, b));
-        for (key, found) in ordered {
-            let mut entry = Vec::new();
-            delimited(1, key.as_bytes(), &mut entry);
-            value(found, &mut entry);
-            delimited(number, &entry, out);
-        }
-    }
-
     let mut found = Vec::new();
     if !plan.identity_digest.is_empty() {
         delimited(1, &plan.identity_digest, &mut found);
