@@ -2213,8 +2213,9 @@ fn two_resistor_rows_paired_top_to_bottom_picture_and_check_turns() {
         checked_framed(&cell, &[(&with_mos, &[(1, 2, false)])]),
         Ok(())
     );
-    let mirror_frames = frames_mirroring_pairs(&cell, &framed(&[(&with_mos, &[(1, 2, false)])]), &[])
-        .expect("frames_mirroring_pairs");
+    let mirror_frames =
+        frames_mirroring_pairs(&cell, &framed(&[(&with_mos, &[(1, 2, false)])]), &[])
+            .expect("frames_mirroring_pairs");
     assert!(mirror_frames.is_empty(), "{mirror_frames:?}");
 
     // Upright under mirror_y with R2 NOT flipped: R1's top (vdd) faces R2's
@@ -2357,14 +2358,15 @@ fn top_to_bottom_resistor_image_refusals_and_hints() {
             res_body("R1", "vdd", "outn", "outn"),
             res_body("R2", "vdd", "outp", "vss"),
         ],
-        vec![sym("M1", "M2"), mirrored("R1", "R2")],
+        vec![mirrored("M1", "M2"), mirrored("R1", "R2")],
     );
     let body_rows = [
         row("pair", "M1", Some("M2"), "r.stk:1"),
         resistor_row("top", "R1", "down", &[], &[], "r.stk:2"),
         resistor_row("bot", "R2", "up", &["R2"], &[], "r.stk:3"),
     ];
-    let Err(Failure::Rows(words)) = checked_framed(&bad_body_cell, &[(&body_rows, &[(1, 2, false)])])
+    let Err(Failure::Rows(words)) =
+        checked_framed(&bad_body_cell, &[(&body_rows, &[(1, 2, false)])])
     else {
         panic!("mismatched resistor body nets pass");
     };

@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """
-    Quarter-turned variant of `mirror_y_inward.stk`: R1/R2 both lie across at 90 degrees (`com1`
-    on the left, `outn1`/`outp1` on the right) and R3/R4 both at 270 degrees (`outn2`/`outp2` on
-    the left, `com2` on the right), with opposite `tap` sides across the middle `vss` rail.
+    Quarter-turned variant of `mirror_y_inward.stk`: R1/R2 both lie across at 90 degrees (`com1` on
+    the left, `outn1`/`outp1` on the right) and R3/R4 both at 270 degrees (`outn2`/`outp2` on the
+    left, `com2` on the right), with opposite `tap` sides across the middle `vss` rail.
 """
 
 layout(

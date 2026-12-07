@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-use circuit_rust_proto::ledare::{Device, Intent, PdkResistor, SymmetryPair, device, intent, module};
+use circuit_rust_proto::ledare::{
+    Device, Intent, PdkResistor, SymmetryPair, device, intent, module,
+};
 use placement_rust_proto::ledare::rows::{RowImage, stated_gap, value};
 
 use crate::testing::{ROWS, error, inputs, program, units_inputs};

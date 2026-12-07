@@ -2376,7 +2376,9 @@ pub(crate) fn resistor_images(variant: &Variant) -> Vec<Diagnostic> {
                         variant.name(b),
                         side(x.tap)
                     ),
-                    (Some(x), Some(y)) if x.pattern.right.is_some() || y.pattern.right.is_some() => {
+                    (Some(x), Some(y))
+                        if x.pattern.right.is_some() || y.pattern.right.is_some() =>
+                    {
                         let axed = if x.pattern.right.is_some() { a } else { b };
                         format!(
                             "{} and {} each other's images, where {} has an axis (`|`): a row of \

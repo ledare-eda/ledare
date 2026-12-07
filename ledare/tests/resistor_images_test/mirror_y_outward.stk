@@ -3,8 +3,8 @@
 
 """
     Outward-tap variant of `mirror_y_inward.stk`: `upper` puts its tap above (`tap = "up"`) and
-    `lower` puts its tap below (`tap = "down"`, `turned = ["R2", "R4"]`), mirrored across the
-    middle `vss` rail.
+    `lower` puts its tap below (`tap = "down"`, `turned = ["R2", "R4"]`), mirrored across the middle
+    `vss` rail.
 """
 
 layout(

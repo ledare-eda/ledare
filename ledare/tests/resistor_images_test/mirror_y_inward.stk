@@ -2,9 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """
-    Two symmetric pairs of resistors in one frame under `mirror_y` with inward taps: `upper`
-    (`tap = "down"`) above a middle `vss` rail and `lower` (`tap = "up"`, `turned = ["R2", "R4"]`)
-    below it.
+    Two symmetric pairs of resistors in one frame under `mirror_y` with inward taps: `upper` (`tap =
+    "down"`) above a middle `vss` rail and `lower` (`tap = "up"`, `turned = ["R2", "R4"]`) below it.
 """
 
 layout(

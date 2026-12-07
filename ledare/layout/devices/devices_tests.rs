@@ -2505,16 +2505,8 @@ fn resistor_tap_up_reflects_down_and_keeps_terminal_orientation() {
         ];
         let turned = vec![("R2".to_string(), 90), ("R3".to_string(), 270)];
         let matched = vec!["R1".to_string(), "R2".to_string()];
-        let down = passives::resistors(
-            &t,
-            least_rows(),
-            &devices,
-            &[],
-            &turned,
-            &matched,
-            "down",
-        )
-        .unwrap();
+        let down = passives::resistors(&t, least_rows(), &devices, &[], &turned, &matched, "down")
+            .unwrap();
         let up = passives::resistors(
             &t,
             least_rows(),
@@ -2547,40 +2539,36 @@ fn resistor_tap_up_reflects_down_and_keeps_terminal_orientation() {
         // In `up` with R1 unturned, `a` is still at the top, `b` at the
         // bottom, and the tap is above the heads; R2 (90) still has `a`
         // left and `b` right, and R3 (270) `a` right and `b` left.
-        let unturned_up = passives::resistors(
-            &t,
-            least_rows(),
-            &devices,
-            &[],
-            &turned,
-            &matched,
-            "up",
-        )
-        .unwrap();
-        let term = |d: &passives::Drawing, dev: &str, name: &str| {
+        let unturned_up =
+            passives::resistors(&t, least_rows(), &devices, &[], &turned, &matched, "up").unwrap();
+        fn term<'a>(d: &'a passives::Drawing, dev: &str, name: &str) -> &'a passives::Terminal {
             d.terminals
                 .iter()
                 .find(|t| t.device == dev && t.name == name)
                 .unwrap()
-        };
-        assert!(term(&unturned_up, "R1", "a").shape.rect.cy() > term(&unturned_up, "R1", "b").shape.rect.cy());
-        assert!(term(&unturned_up, "R1", "body").shape.rect.y0 > term(&unturned_up, "R1", "a").shape.rect.y1);
-        assert!(term(&unturned_up, "R2", "a").shape.rect.cx() < term(&unturned_up, "R2", "b").shape.rect.cx());
-        assert!(term(&unturned_up, "R3", "a").shape.rect.cx() > term(&unturned_up, "R3", "b").shape.rect.cx());
+        }
+        assert!(
+            term(&unturned_up, "R1", "a").shape.rect.cy()
+                > term(&unturned_up, "R1", "b").shape.rect.cy()
+        );
+        assert!(
+            term(&unturned_up, "R1", "body").shape.rect.y0
+                > term(&unturned_up, "R1", "a").shape.rect.y1
+        );
+        assert!(
+            term(&unturned_up, "R2", "a").shape.rect.cx()
+                < term(&unturned_up, "R2", "b").shape.rect.cx()
+        );
+        assert!(
+            term(&unturned_up, "R3", "a").shape.rect.cx()
+                > term(&unturned_up, "R3", "b").shape.rect.cx()
+        );
         assert!(term(&unturned_up, "R1", "a").matched);
         assert!(term(&unturned_up, "R2", "a").matched);
         assert!(!term(&unturned_up, "R3", "a").matched);
 
-        let err = passives::resistors(
-            &t,
-            least_rows(),
-            &devices[..1],
-            &[],
-            &[],
-            &[],
-            "left",
-        )
-        .unwrap_err();
+        let err = passives::resistors(&t, least_rows(), &devices[..1], &[], &[], &[], "left")
+            .unwrap_err();
         assert!(err.to_string().contains("down or up"), "{err}");
     }
 }

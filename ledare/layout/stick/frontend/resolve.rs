@@ -1215,12 +1215,11 @@ impl<'a> Builder<'a> {
         }
         let parsed = match kind {
             DeviceKind::Mosfet => declarations::parse_row(&text).map(|p| (p.left, p.right)),
-            DeviceKind::Resistor => {
-                declarations::resistors(&text, None, &Value::from("down")).and_then(|(left, right)| {
+            DeviceKind::Resistor => declarations::resistors(&text, None, &Value::from("down"))
+                .and_then(|(left, right)| {
                     declarations::resistor_sides(&left, right.as_deref())?;
                     Ok((left, right))
-                })
-            }
+                }),
             DeviceKind::Instance => declarations::instances(&text).and_then(|(left, right)| {
                 declarations::check_instances(&declarations::Instances {
                     left: left.clone(),

@@ -17,7 +17,12 @@ layout(
                 outn_col := column("outn", to = "top", pin = "top"),
             ],
             rows = [
-                pair := resistors("R1 | R3", body := rail("vss"), tap = "down", turned = {"R1": 90, "R3": 270}),
+                pair := resistors(
+                    "R1 | R3",
+                    body := rail("vss"),
+                    tap = "down",
+                    turned = {"R1": 90, "R3": 270},
+                ),
             ],
             straps = [
                 strap("outp", outp_col, contacts(pair, "outp"), layer = "m2"),

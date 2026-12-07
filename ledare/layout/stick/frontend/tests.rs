@@ -4163,7 +4163,8 @@ fn resistors_require_tap_and_order_body_by_tap_side() {
     );
     let errs = resolved_with(&invalid, &facts).unwrap_err();
     assert!(
-        errs.iter().any(|m| m.contains("up") && m.contains("down")),
+        errs.iter()
+            .any(|m| m.contains("`resistors`' `tap` is of type `Side`") && m.contains("\"left\"")),
         "{errs:?}"
     );
 
@@ -4174,8 +4175,8 @@ fn resistors_require_tap_and_order_body_by_tap_side() {
     frames = [
         frame(
             columns = [
-                left_end(r1, b1, mid, r2, b2),
-                right_end(r1, b1, mid, r2, b2),
+                left_end(r1, b1, mid, b2, r2),
+                right_end(r1, b1, mid, b2, r2),
             ],
             rows = [
                 r1 := resistors(\"R1\", b1 := rail(\"vss\"), tap = \"down\"),
@@ -4231,8 +4232,8 @@ fn resistors_require_tap_and_order_body_by_tap_side() {
     frames = [
         frame(
             columns = [
-                left_end(r1, b1, mid, r2, b2),
-                right_end(r1, b1, mid, r2, b2),
+                left_end(b1, r1, mid, r2, b2),
+                right_end(b1, r1, mid, r2, b2),
             ],
             rows = [
                 r1 := resistors(\"R1\", b1 := rail(\"vss\"), tap = \"up\"),
@@ -4331,7 +4332,7 @@ fn resistor_images_refuses_invalid_top_to_bottom_pairings() {
     let axed = "layout(
     frames = [
         frame(
-            columns = [left_end(r1, b1, r2, b2), right_end(r1, b1, r2, b2)],
+            columns = [left_end(r1, b1, b2, r2), right_end(r1, b1, b2, r2)],
             rows = [
                 r1 := resistors(\"R1 | R2\", b1 := rail(\"vss\"), tap = \"down\"),
                 r2 := resistors(\"R3 R4\", b2 := rail(\"vss\"), tap = \"up\"),
@@ -4374,7 +4375,7 @@ fn resistor_images_refuses_invalid_top_to_bottom_pairings() {
     return layout(
         frames = [
             frame(
-                columns = [left_end(r1, b1, row_m, r2, b2), right_end(r1, b1, row_m, r2, b2)],
+                columns = [left_end(r1, b1, row_m, b2, r2), right_end(r1, b1, row_m, b2, r2)],
                 rows = [
                     r1 := resistors(\"R1\", b1 := rail(\"vss\"), tap = \"down\"),
                     row_m := row(
@@ -4401,8 +4402,9 @@ layout(
 ";
     let errs = resolved_with(subcell, &facts).unwrap_err();
     assert!(
-        errs.iter()
-            .any(|m| m.contains("makes the rows of resistors `r1` and `r2` each other's images in a subcell")),
+        errs.iter().any(|m| m.contains(
+            "makes the rows of resistors `r1` and `r2` each other's images in a subcell"
+        )),
         "{errs:?}"
     );
 }

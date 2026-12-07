@@ -23,12 +23,18 @@ const PDKS: [&str; 2] = ["gf180mcuD", "sky130A"];
 type Frame = (&'static str, bool, bool);
 
 const FIXTURES: &[(&str, &[Frame])] = &[
-    ("framed_images", &[("res", false, true), ("side", false, false)]),
+    (
+        "framed_images",
+        &[("res", false, true), ("side", false, false)],
+    ),
     (
         "framed_images_script",
         &[("res", false, true), ("side", false, false)],
     ),
-    ("framed_rail", &[("res", false, true), ("side", false, false)]),
+    (
+        "framed_rail",
+        &[("res", false, true), ("side", false, false)],
+    ),
 ];
 
 type Square = ((u16, u16), (i64, i64, i64, i64));
@@ -90,7 +96,12 @@ fn strips(cells: &Library) -> (String, Vec<FillStrip>) {
     (top.name.clone(), geometry.strips.clone())
 }
 
-fn unmirrored(strip: &FillStrip, fill: &BTreeSet<Square>, y0: i64, y1: i64) -> (Vec<String>, usize) {
+fn unmirrored(
+    strip: &FillStrip,
+    fill: &BTreeSet<Square>,
+    y0: i64,
+    y1: i64,
+) -> (Vec<String>, usize) {
     let y_band = strip.twice_axis_y.map(|a| {
         let v = (a - 2 * y0).min(2 * y1 - a);
         (a - v, a + v)

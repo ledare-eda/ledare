@@ -553,7 +553,9 @@ def layout():
                 cell = _draw_direct(
                     block,
                     self.pdk,
-                    [f'resistors("row", "{names}", tap = "down", turned = {{{turns}}})'],
+                    [
+                        f'resistors("row", "{names}", tap = "down", turned = {{{turns}}})'
+                    ],
                     [(p, "row") for p in ports],
                     rail_row="row",
                 )

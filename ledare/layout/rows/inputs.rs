@@ -1242,9 +1242,8 @@ fn turned(
             .unwrap_or_else(|| other.to_string())
     };
     // Resistor `name`'s quarter turn in `row`, where it lies across.
-    let quarter = |row: &Resistors, name: &str| {
-        row.turned.iter().find(|(n, _)| n == name).map(|(_, a)| *a)
-    };
+    let quarter =
+        |row: &Resistors, name: &str| row.turned.iter().find(|(n, _)| n == name).map(|(_, a)| *a);
     // The nets at the top and the bottom of resistor `name` in `row`, or at
     // its left end and its right where it lies across.
     let ends = |row: &Resistors, name: &str| -> Result<(String, String), Failure> {
@@ -1341,17 +1340,23 @@ fn turned(
                 continue;
             }
             let (ra, rb) = (resistor(a)?, resistor(b)?);
-            if image(&ra.body, &rb.body) != rb.body {
+            let body_mismatch = match images.get(&ra.body) {
+                Some(expected) => expected != &rb.body,
+                None => ra.body != rb.body,
+            };
+            if body_mismatch {
+                let detail = match images.get(&ra.body) {
+                    Some(expected) => format!("which isn't {}'s mirror image, {expected}", ra.body),
+                    None => "which aren't mirror images".to_string(),
+                };
                 problems.push(located(
                     &ra_row.source,
                     &format!(
                         "{}: {a} and {b} are mirror images, but {a}'s body is on {} and {b}'s \
-                         on {}, which isn't {}'s mirror image, {}",
+                         on {}, {detail}",
                         resistors_repr(ra_row),
                         ra.body,
                         rb.body,
-                        ra.body,
-                        images[ra.body.as_str()]
                     ),
                 ));
                 continue;

@@ -40,13 +40,14 @@ layout(
             columns = [
                 left_end(cb),
                 right_end(cb),
+                cb_b_col := column("cb_b", to = "bottom", pin = True),
             ],
             rows = [
                 cb := capacitors("CB", contacts = "right"),
             ],
             straps = [
                 strap("cb_a", contacts(cb, "cb_a"), layer = top, pin = True),
-                strap("cb_b", contacts(cb, "cb_b"), layer = top, pin = True),
+                strap("cb_b", contacts(cb, "cb_b"), cb_b_col, layer = top),
             ],
         ),
     ],

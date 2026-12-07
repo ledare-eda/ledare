@@ -546,8 +546,9 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
             .map_err(|wrong| call.fail(format!("`resistors`' `turned` {wrong}")))?;
         let named = Given::Str(name.clone());
         let tap = Given::Str(tap_text.to_string());
-        let (left, right) = declared::resistors(text, None, &tap)
-            .map_err(|wrong| refused(&call, &declared::resistors_call(text, &named, &tap), wrong))?;
+        let (left, right) = declared::resistors(text, None, &tap).map_err(|wrong| {
+            refused(&call, &declared::resistors_call(text, &named, &tap), wrong)
+        })?;
         let found = Resistors {
             left,
             right,

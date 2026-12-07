@@ -10,8 +10,16 @@ layout(
             ],
             rows = [
                 top := rail("vss"),
-                one := resistors("R1", body1 := rail("vss", width = p().width, ring = top), tap = "down"),
-                two := resistors("R2", body2 := rail("vss", contact_rows = 2, width = 2000), tap = "down"),
+                one := resistors(
+                    "R1",
+                    body1 := rail("vss", width = p().width, ring = top),
+                    tap = "down",
+                ),
+                two := resistors(
+                    "R2",
+                    body2 := rail("vss", contact_rows = 2, width = 2000),
+                    tap = "down",
+                ),
                 bottom := rail("vss", ring = body2),
             ],
         ),

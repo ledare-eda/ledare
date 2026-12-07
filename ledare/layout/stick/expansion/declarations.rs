@@ -363,10 +363,15 @@ impl Expansion<'_> {
             Side::Up => "up",
             Side::Down => "down",
         });
-        let (left, right) = rows_declarations::resistors(text, None, &tap).unwrap_or_else(|wrong| {
-            self.refused(id, &rows_declarations::resistors_call(text, &name, &tap), wrong);
-            (row.pattern.left.clone(), row.pattern.right.clone())
-        });
+        let (left, right) =
+            rows_declarations::resistors(text, None, &tap).unwrap_or_else(|wrong| {
+                self.refused(
+                    id,
+                    &rows_declarations::resistors_call(text, &name, &tap),
+                    wrong,
+                );
+                (row.pattern.left.clone(), row.pattern.right.clone())
+            });
         // Its units' half turns are its `flipped`, and its quarter turns
         // its `turned`, as the front end checked them.
         let turns = rows_declarations::resistors_turns(&row.turned).unwrap_or_else(|wrong| {

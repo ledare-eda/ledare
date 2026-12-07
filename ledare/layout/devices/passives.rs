@@ -128,9 +128,7 @@ pub fn resistors(
     tap: &str,
 ) -> Result<Drawing> {
     if tap != "down" && tap != "up" {
-        return Err(Error::Passives(format!(
-            "tap can be down or up, not {tap}"
-        )));
+        return Err(Error::Passives(format!("tap can be down or up, not {tap}")));
     }
     let Some((first_name, first)) = devices.first() else {
         return Err(Error::Passives("no resistors to draw".to_string()));

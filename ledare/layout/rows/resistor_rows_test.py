@@ -98,9 +98,7 @@ class RowStringTest(unittest.TestCase):
         self.assertEqual((loads.left, loads.right), (("R1",), ("R2",)))
         self.assertEqual(loads.tap, "down")
         self.assertEqual(loads.images(), {"R1": "R2", "R2": "R1"})
-        chain = native.resistors(
-            "R0 R1 R2", name="chain", tap="down", flipped=("R1",)
-        )
+        chain = native.resistors("R0 R1 R2", name="chain", tap="down", flipped=("R1",))
         self.assertEqual(
             (chain.left, chain.right, chain.tap, chain.flipped),
             (("R0", "R1", "R2"), None, "down", ("R1",)),
@@ -127,7 +125,7 @@ class RowStringTest(unittest.TestCase):
                 with self.assertRaisesRegex(RowsError, message):
                     native.resistors(names, name="r", tap="down", flipped=flipped)
         with self.assertRaisesRegex(RowsError, "tap is 'left'"):
-            native.resistors("R1", name="r", tap="left")  # type: ignore[arg-type]
+            native.resistors("R1", name="r", tap="left")  # ty: ignore[invalid-argument-type]
 
     def test_a_row_turns_resistors_a_quarter(self) -> None:
         across = native.resistors(

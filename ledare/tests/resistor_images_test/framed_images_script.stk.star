@@ -7,6 +7,7 @@ resistor frame with `images = [("r1", "r2")]` and no `axis` keyword
 an unmirrored capacitor frame (`side`)."""
 
 def layout():
+    """Places a mirror_y resistor frame beside an unmirrored capacitor frame."""
     res = frame(
         "res",
         [

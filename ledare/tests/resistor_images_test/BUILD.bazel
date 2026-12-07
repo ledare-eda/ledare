@@ -29,18 +29,6 @@ _PARAMETERS = {pdk: "parameters.txtpb" for pdk in _PDKS}
 _MESSAGE = "ledare.NoParameters"
 
 _FIXTURES = {
-    # Single-frame mirror_y of two resistor pairs above and below a vss rail:
-    # inward taps (tap = "down" above, tap = "up" below with turned = [...]).
-    "mirror_y_inward": ("mirror_y_inward.stk", "pairs.schi.star"),
-    # Single-frame mirror_y outward-tap variant (tap = "up" above, tap = "down"
-    # below with turned = [...]).
-    "mirror_y_outward": ("mirror_y_outward.stk", "pairs.schi.star"),
-    # Single-frame mirror_y quarter-turned pair (90/90 and 270/270, opposite
-    # tap sides).
-    "mirror_y_quarter": ("mirror_y_quarter.stk", "pairs.schi.star"),
-    # Single-frame half_turn of upright (0/180) and quarter-turned (90/270)
-    # resistor rows with opposite tap sides.
-    "half_turn_pairs": ("half_turn_pairs.stk", "half_turn.schi.star"),
     # Multi-frame diagram: mirror_y resistor frame establishing its strip axis
     # from resistor row images alone (no middle rail), beside an unmirrored
     # frame.
@@ -51,6 +39,18 @@ _FIXTURES = {
     # Multi-frame diagram: mirror_y resistor frame with a middle vss rail
     # agreeing with its resistor row images, beside an unmirrored frame.
     "framed_rail": ("framed_rail.stk", "framed.schi.star"),
+    # Single-frame half_turn of upright (0/180) and quarter-turned (90/270)
+    # resistor rows with opposite tap sides.
+    "half_turn_pairs": ("half_turn_pairs.stk", "half_turn.schi.star"),
+    # Single-frame mirror_y of two resistor pairs above and below a vss rail:
+    # inward taps (tap = "down" above, tap = "up" below with turned = [...]).
+    "mirror_y_inward": ("mirror_y_inward.stk", "pairs.schi.star"),
+    # Single-frame mirror_y outward-tap variant (tap = "up" above, tap = "down"
+    # below with turned = [...]).
+    "mirror_y_outward": ("mirror_y_outward.stk", "pairs.schi.star"),
+    # Single-frame mirror_y quarter-turned pair (90/90 and 270/270, opposite
+    # tap sides).
+    "mirror_y_quarter": ("mirror_y_quarter.stk", "pairs.schi.star"),
 }
 
 _MULTI_FRAME = ("framed_images", "framed_images_script", "framed_rail")

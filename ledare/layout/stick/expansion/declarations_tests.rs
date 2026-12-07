@@ -1235,7 +1235,7 @@ fn paired_resistor_rows_write_tap_and_row_images() {
                 tie := rail(\"vss\"),
                 r2 := resistors(\"R2\", b2 := rail(\"vss\"), tap = \"up\", turned = [\"R2\"]),
 ";
-    let text = under("r1, b1, tie, r2, b2", rows, "mirror_y(nets = schematic())");
+    let text = under("r1, b1, tie, b2, r2", rows, "mirror_y(nets = schematic())");
     let found = expanded(&text).unwrap();
     let Some(message::declared_row::Row::Resistors(upper)) = &found.frames[0].rows[0].row else {
         panic!("expected resistors");
@@ -1247,6 +1247,6 @@ fn paired_resistor_rows_write_tap_and_row_images() {
     assert_eq!(value(&lower.tap), "up".into());
     assert_eq!(images(&text), [[(0, 2, false)]]);
 
-    let ht = under("r1, b1, tie, r2, b2", rows, "half_turn(nets = schematic())");
+    let ht = under("r1, b1, tie, b2, r2", rows, "half_turn(nets = schematic())");
     assert_eq!(images(&ht), [[(0, 2, true)]]);
 }

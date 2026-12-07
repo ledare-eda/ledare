@@ -5,8 +5,8 @@ layout(
     frames = [
         frame(
             columns = [
-                left_end(upper, upper_body, lower, lower_body),
-                right_end(upper, upper_body, lower, lower_body),
+                left_end(upper, upper_body, lower_body, lower),
+                right_end(upper, upper_body, lower_body, lower),
             ],
             rows = [
                 upper := resistors("R1", upper_body := rail("vss"), tap = "down"),

@@ -3,8 +3,8 @@
 
 """A symmetric pair of poly_high resistors R1 (com..outn) and R2 (com..outp)
 on body vss, beside an unpaired MIM capacitor CB (cb_a..cb_b) for an unmirrored
-neighbour frame. The resistors are 10 um long so the mirrored resistor frame's
-strip holds mirrored fill on both sky130A and gf180mcuD."""
+neighbour frame. Each resistor has 8 parallel 10 um strips so the mirrored
+resistor frame's strip holds mirrored fill on both sky130A and gf180mcuD."""
 
 ports([
     inout("com"),
@@ -15,8 +15,8 @@ ports([
     inout("cb_b"),
 ])
 
-resistor("R1", "poly_high", a = "com", b = "outn", body = "vss", l = 10000)
-resistor("R2", "poly_high", a = "com", b = "outp", body = "vss", l = 10000)
+resistor("R1", "poly_high", a = "com", b = "outn", body = "vss", l = 10000, multiplier = 8)
+resistor("R2", "poly_high", a = "com", b = "outp", body = "vss", l = 10000, multiplier = 8)
 capacitor("CB", "mim", a = "cb_a", b = "cb_b", w = 5000, l = 5000)
 
 intents([

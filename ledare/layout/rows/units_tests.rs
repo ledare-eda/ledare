@@ -1389,7 +1389,7 @@ fn a_row_image_of_another_row_or_of_none_is_refused() {
     assert!(
         words.ends_with(
             "place_rows's rows are made each other's images by a symmetry statement only where \
-             both are rows of a capacitor or of capacitor units"
+             both are rows of a capacitor or of capacitor units, or both are rows of resistors"
         ),
         "{words}"
     );

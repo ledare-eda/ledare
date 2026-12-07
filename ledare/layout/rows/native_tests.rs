@@ -3786,7 +3786,7 @@ mod resistor_row_images {
             )];
             let placed = place_with(pdk, &resistors, &BTreeMap::new(), &rows, &[])
                 .expect("tap='up' mirrored resistor row places");
-            let rail = placed.rows[0].rail.as_ref().expect("tap rail").rect;
+            let rail = placed.rows[0].rail.as_ref().expect("tap rail").shape.rect;
             let body = &t.pdk().layout.resistors[0].body;
             let bodies: Vec<Rect> = placed
                 .shapes
@@ -3796,7 +3796,10 @@ mod resistor_row_images {
                 .collect();
             assert_eq!(bodies.len(), 2, "{pdk}");
             for rect in &bodies {
-                assert!(rect.y1 < rail.y0, "{pdk}: body {rect:?} below rail {rail:?}");
+                assert!(
+                    rect.y1 < rail.y0,
+                    "{pdk}: body {rect:?} below rail {rail:?}"
+                );
             }
         }
     }

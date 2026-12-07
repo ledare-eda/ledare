@@ -1761,30 +1761,29 @@ drawing that it makes of a capacitor ("A row of a capacitor is drawn as
 a lowering's caller places them again ("A gap between native rows is pinned, or
 at least a value, ..."), which placing them again refuses once anything else is
 drawn before the routing (draw/lowering.rs's `again`), and their place would
-otherwise be coordinates in block code; as the rows', it is placement's rule.
-It is `resistors("R1 | R2", name="loads", tap="down", flipped=(...))`, a row
-string of the schematic's resistors, each named once, `|` a mirrored row's axis,
-`tap` (`"down"` or `"up"`, required, no default) stating which side of the
-strips carries the substrate tap, and the resistors turned over by name, as
+otherwise be coordinates in block code; as the rows', it is placement's rule. It
+is `resistors("R1 | R2", name="loads", tap="down", flipped=(...))`, a row string
+of the schematic's resistors, each named once, `|` a mirrored row's axis, `tap`
+(`"down"` or `"up"`, required, no default) stating which side of the strips
+carries the substrate tap, and the resistors turned over by name, as
 `passives.resistors` takes them: one form, which the voltage divider's alternate
-turns need. Its terminals are the rows'
-contacts of a kind of their own (`"terminal"`), their windows the terminals'
-metal, and its tap's rail its `rail`; its resistors' strips are
-`NativeRows.strips`. The rows engine took none, and its proto held none. Rows so
-placed are one frame, about one axis; frames of them stand side by side through
-`place_rows` given frames ("Frames of rows stand side by side, ...").
-*Rejected:* drawing automatic routes merely to recover placement; allowing
-groups, stacks or completed plans while ignoring their routing directives;
-duplicating MOS/tap geometry in the routing package; registering devices from
-block code via private Layout fields; passives as frames of their own only (the
-resistor-load preamplifier's loads stand on its transistors' axis, as its
-schematic pairs them); the rows engine's `PassiveStack`, whose straight joins
-and side accesses were routing statements in placement, which a picture draws
-instead; `flipped=True` for every resistor of a row (a second form, and a chain
-turns every other one); a field of `row(...)` or `tap(...)` (they were the rows
-engine's plan statements too, whose proto round trip every field had to keep: a
-reason that lapsed with the engine, commit 6e86266a7, so that such a field may
-be reconsidered).
+turns need. Its terminals are the rows' contacts of a kind of their own
+(`"terminal"`), their windows the terminals' metal, and its tap's rail its
+`rail`; its resistors' strips are `NativeRows.strips`. The rows engine took
+none, and its proto held none. Rows so placed are one frame, about one axis;
+frames of them stand side by side through `place_rows` given frames ("Frames of
+rows stand side by side, ..."). *Rejected:* drawing automatic routes merely to
+recover placement; allowing groups, stacks or completed plans while ignoring
+their routing directives; duplicating MOS/tap geometry in the routing package;
+registering devices from block code via private Layout fields; passives as
+frames of their own only (the resistor-load preamplifier's loads stand on its
+transistors' axis, as its schematic pairs them); the rows engine's
+`PassiveStack`, whose straight joins and side accesses were routing statements
+in placement, which a picture draws instead; `flipped=True` for every resistor
+of a row (a second form, and a chain turns every other one); a field of
+`row(...)` or `tap(...)` (they were the rows engine's plan statements too, whose
+proto round trip every field had to keep: a reason that lapsed with the engine,
+commit 6e86266a7, so that such a field may be reconsidered).
 
 **A row of resistors is centred on the axis, a mirrored one's halves mirror
 images, and stacks among the rows by the rules between their shapes and its
@@ -1795,31 +1794,31 @@ strips, heads, contacts and terminals are mirror images, so that `check_pairs`
 (rows/inputs.py) checks the schematic's pairs against it as against a row of
 transistors (and how each pair is turned, "A mirrored row of resistors, or two
 rows of resistors paired top to bottom, turns each pair by its nets."). It
-stacks by the rules between its shapes and the other
-row's, every layer that has one, the other row's implant and well among them, as
-far as they reach past its diffusion; and the other row's shapes, those
-included, keep the drawing's clearance from its bounding box
-(`passives.Drawing.clearance`, its markers' largest space): the descriptors give
-no rules between the markers and other layers, which the clearance stands for.
-Two rows of resistors keep the larger clearance between their boxes, as the rows
-engine's passive stacks did. It draws its own implants and markers, so the rows'
-runs of one implant and of one well end at it, their implants and wells reaching
-past their diffusion by their own enclosures there, which the clearance keeps
-from it; wells either side of it keep the space of wells. Its bound
-(`row.<name>`) is the box of its conductors and cuts, with their layers, as a
-row's is its diffusion with its own layers, and what the routing draws outside
-it is ordered against the bound, above it and below it alike, its terminals'
-`m1` near its top, where a tap row's rail stands for the whole row. *Rejected:*
-the rows' implants across it, meeting its implant halfway (its implant is the
-resistors' own: GF180MCU's heads' `pplus` and sky130A's strips', which another
-row's implant can't overlap or meet); spaces between its markers and other
-layers stated in the descriptors (rules that no other drawing needs, where the
-clearance holds: `resistor_cases.py`'s fixtures pass DRC on both PDKs with a row
-of resistors above an NMOS row, between a PMOS row in its well and an NMOS row,
-two strips to a resistor, turned over, and alone); placing a pair's halves apart
-by a stated distance (matched resistors stand at the descriptor's strip space,
-merging each marker where its layer's minimum space requires it,
-layout_library.md, "Resistors are drawn in rows with a substrate tap").
+stacks by the rules between its shapes and the other row's, every layer that has
+one, the other row's implant and well among them, as far as they reach past its
+diffusion; and the other row's shapes, those included, keep the drawing's
+clearance from its bounding box (`passives.Drawing.clearance`, its markers'
+largest space): the descriptors give no rules between the markers and other
+layers, which the clearance stands for. Two rows of resistors keep the larger
+clearance between their boxes, as the rows engine's passive stacks did. It draws
+its own implants and markers, so the rows' runs of one implant and of one well
+end at it, their implants and wells reaching past their diffusion by their own
+enclosures there, which the clearance keeps from it; wells either side of it
+keep the space of wells. Its bound (`row.<name>`) is the box of its conductors
+and cuts, with their layers, as a row's is its diffusion with its own layers,
+and what the routing draws outside it is ordered against the bound, above it and
+below it alike, its terminals' `m1` near its top, where a tap row's rail stands
+for the whole row. *Rejected:* the rows' implants across it, meeting its implant
+halfway (its implant is the resistors' own: GF180MCU's heads' `pplus` and
+sky130A's strips', which another row's implant can't overlap or meet); spaces
+between its markers and other layers stated in the descriptors (rules that no
+other drawing needs, where the clearance holds: `resistor_cases.py`'s fixtures
+pass DRC on both PDKs with a row of resistors above an NMOS row, between a PMOS
+row in its well and an NMOS row, two strips to a resistor, turned over, and
+alone); placing a pair's halves apart by a stated distance (matched resistors
+stand at the descriptor's strip space, merging each marker where its layer's
+minimum space requires it, layout_library.md, "Resistors are drawn in rows with
+a substrate tap").
 
 **A passive row is outside wells, so it ends a run of rows in a well, for the
 rows' rules about wells and taps as where they are drawn.** A row of resistors'
@@ -1909,22 +1908,22 @@ middle of their box, and across x about the axis under a `half_turn`, as the
 other's (native.rs's `check_images`, which refuses after the rows' sources and
 says on which layers they differ, as `check_mirrored` holds a row of resistors'
 halves): under `mirror_y` one side, or the other with a half turn, the exact
-image; under a `half_turn` the other side; rows of capacitor units with
-their legs on opposite sides, their places, sizes and turns alike; and rows of
+image; under a `half_turn` the other side; rows of capacitor units with their
+legs on opposite sides, their places, sizes and turns alike; and rows of
 resistors without a `|` whose `tap` sides are opposite (`"down"` with `"up"`),
 checked by their netted shapes together with their resistor `body` layer and
 same resistor cell, with counts, sizes, multipliers and turns matching (the
 user's decision of 2026-12-02, proposals/done/capacitor_pairs.md, "The
 placement's mirror check", and proposals/frame_fill.md, step 8, where the exact
 image, marker and all, was rejected: a pair would write the other side and a
-half turn for no difference in any conductor). The
-nets are the rows' pairs' check's. A quarter turn stands the cuts above or below
-and the marker on a vertical edge, and swaps the width and the length that Magic
-reads, which the cell records and LVS and the extraction answer
-(layout_library.md, "A cell records each MIM capacitor and resistor that it
-turns a quarter, ..."). Stick's `capacitors` and a procedural layout's take
-`turned` as `rows/declarations.rs` defines it, which each front end checks with
-the rows' crate (`check_turned_capacitors`): `turned_rc_drawn`
+half turn for no difference in any conductor). The nets are the rows' pairs'
+check's. A quarter turn stands the cuts above or below and the marker on a
+vertical edge, and swaps the width and the length that Magic reads, which the
+cell records and LVS and the extraction answer (layout_library.md, "A cell
+records each MIM capacitor and resistor that it turns a quarter, ..."). Stick's
+`capacitors` and a procedural layout's take `turned` as `rows/declarations.rs`
+defines it, which each front end checks with the rows' crate
+(`check_turned_capacitors`): `turned_rc_drawn`
 (ledare/tests/turned_passives_test), drawn by a diagram, and `turned_rc_script`,
 by a script, each hold a row turned 90 through DRC, LVS and post-layout
 simulation on both PDKs. The middle of its top plates' span stands at x = 0, on
@@ -7749,13 +7748,12 @@ written. A row of resistors' quarter turn,
 diagram, its script's
 `resistors("loads", "R1 | R2", tap = "down", turned = ...)` and Python's
 `resistors(..., tap="down", turned={"R1": 90, "R2": 270})`, lays each named unit
-across, its
-box, its ends at its left and its right (turned 90, terminal a at its left), and
-so the row's height and its clearance, `passives.resistors` drawing each unit in
-its own frame and turning it; a unit is turned or flipped, not both; a mirrored
-row's pair is both turned a quarter or neither, and the nets' check of a pair
-compares a turned pair's left end with its image's right end (rows/inputs.rs). A
-row of a capacitor's `turned`,
+across, its box, its ends at its left and its right (turned 90, terminal a at
+its left), and so the row's height and its clearance, `passives.resistors`
+drawing each unit in its own frame and turning it; a unit is turned or flipped,
+not both; a mirrored row's pair is both turned a quarter or neither, and the
+nets' check of a pair compares a turned pair's left end with its image's right
+end (rows/inputs.rs). A row of a capacitor's `turned`,
 `capacitors("CC", contacts = "left", turned = {"CC": 90})`, turns its capacitor
 ("A row of a capacitor is drawn as `passives.capacitor` draws one, ..."). A
 diagram's and a script's turns reach the rows' declaration as Python's do, the
@@ -8254,53 +8252,53 @@ about the height that its correspondence, its own rows of a capacitor, of
 capacitor units or of resistors' images and a rail that it makes its own image
 establish, which the expansion carries to the drawing by name
 (`Expanded.frame_fills`), and which the drawing refuses where none does or they
-disagree. `resolve` refuses a free end without
-an image, as it has no place of its own, and lists the other points that no
-statement gives one in its `Variant`, which `stick_check` prints. It lists as
-well each free end that the statements pair only with free ends, which places
-neither, so that its length is the lowering's choice, not the diagram's (the
-current lowering draws it toward its image: a stub where the image lies behind
-it, and out toward it, as a crossing's ends that a `half_turn` pairs reach
-toward one another up to the opposing vias, where it lies ahead). A block's test
-in `framework_tests` pins each diagram's list, merged across its variants, in a
-file of its own, `framework_tests/private/stick/<block>_unpaired.commented.txt`,
-so that a new asymmetry fails a test and one block's port changes one file. A
-statement that compares points but pairs none, which would hold nothing, is
-refused at its place, with why: by `resolve` where the text gives none of its
-points an image, as a `half_turn` over a lone track whose joins all reach the
-row on one side has none (a half turn turns up into down); and by the expansion
-where the front end pairs its points but the rows place no point of the partner
-net at a mirror place, so that its correspondence comes out empty, as a
-`half_turn` that swaps two nets over two channels whose contacts, as placed,
-mirror onto the same net's (the front end compares sets by net, without places),
-unless something else of it shows: a cell's pin without an image that it lists
-(`Expanded.unpaired`), from its sets or from a `pass_through`, a point that is
-its own image, or a `mirror_y` without `within`, which asks for its frame's fill
-mirrored top to bottom, in a layout of one frame (`Cell.top_to_bottom`) or of
-several (its frame's strip): in any frame, as such a statement speaks of its
-whole frame (one with `within` beside one that marks the fill marks nothing
-itself, and is refused); in a layout of several frames the drawing then refuses
-the frame where nothing establishes its axis height. A statement that compares
-no point, as a variant's `when` may leave it, is accepted. So, alike, a column
-that does nothing: one that no wire, rail or strap lists (`over` only places a
-column, and a pin of a row of cells joins one through the wire or strap that
-lists it) is drawn only from edge to edge, and only with a `pin`, as a net that
-the cell passes through, whose net its export names ("The lowering takes the net
-of a graph's component from its terminals, or, where it has none, from its
-exports"); without one it is floating metal, and the front end refuses it at its
-place, in each variant where it holds, naming what would join it, a pin where
-its net is a port of the cell (a subcell's pin of a net that crosses no cut is
-refused), or dropping it. *Rejected:* leaving that column to the lowering, which
-refused it only by its graph's points, without the text's place (its "exactly
-one named net"), after the expansion; making it a pin by default (a column that
-the author forgot to list would become a pin that no parent asked for); a
-mirrored half generated from the other by a statement, which saves lines but not
-reading (above), and makes a diagram no easier to write than tools that edit it
-whole; listing a statement that pairs none rather than refusing it (it was
-listed only while the low-offset OTA had two such `half_turn`s; a statement that
-holds nothing tells a reader of a symmetry that the drawing doesn't keep, and
-the expansion, which skipped an empty correspondence in silence, left one that
-the front end pairs unlisted, as the low-offset OTA's and the mirror bank's
+disagree. `resolve` refuses a free end without an image, as it has no place of
+its own, and lists the other points that no statement gives one in its
+`Variant`, which `stick_check` prints. It lists as well each free end that the
+statements pair only with free ends, which places neither, so that its length is
+the lowering's choice, not the diagram's (the current lowering draws it toward
+its image: a stub where the image lies behind it, and out toward it, as a
+crossing's ends that a `half_turn` pairs reach toward one another up to the
+opposing vias, where it lies ahead). A block's test in `framework_tests` pins
+each diagram's list, merged across its variants, in a file of its own,
+`framework_tests/private/stick/<block>_unpaired.commented.txt`, so that a new
+asymmetry fails a test and one block's port changes one file. A statement that
+compares points but pairs none, which would hold nothing, is refused at its
+place, with why: by `resolve` where the text gives none of its points an image,
+as a `half_turn` over a lone track whose joins all reach the row on one side has
+none (a half turn turns up into down); and by the expansion where the front end
+pairs its points but the rows place no point of the partner net at a mirror
+place, so that its correspondence comes out empty, as a `half_turn` that swaps
+two nets over two channels whose contacts, as placed, mirror onto the same net's
+(the front end compares sets by net, without places), unless something else of
+it shows: a cell's pin without an image that it lists (`Expanded.unpaired`),
+from its sets or from a `pass_through`, a point that is its own image, or a
+`mirror_y` without `within`, which asks for its frame's fill mirrored top to
+bottom, in a layout of one frame (`Cell.top_to_bottom`) or of several (its
+frame's strip): in any frame, as such a statement speaks of its whole frame (one
+with `within` beside one that marks the fill marks nothing itself, and is
+refused); in a layout of several frames the drawing then refuses the frame where
+nothing establishes its axis height. A statement that compares no point, as a
+variant's `when` may leave it, is accepted. So, alike, a column that does
+nothing: one that no wire, rail or strap lists (`over` only places a column, and
+a pin of a row of cells joins one through the wire or strap that lists it) is
+drawn only from edge to edge, and only with a `pin`, as a net that the cell
+passes through, whose net its export names ("The lowering takes the net of a
+graph's component from its terminals, or, where it has none, from its exports");
+without one it is floating metal, and the front end refuses it at its place, in
+each variant where it holds, naming what would join it, a pin where its net is a
+port of the cell (a subcell's pin of a net that crosses no cut is refused), or
+dropping it. *Rejected:* leaving that column to the lowering, which refused it
+only by its graph's points, without the text's place (its "exactly one named
+net"), after the expansion; making it a pin by default (a column that the author
+forgot to list would become a pin that no parent asked for); a mirrored half
+generated from the other by a statement, which saves lines but not reading
+(above), and makes a diagram no easier to write than tools that edit it whole;
+listing a statement that pairs none rather than refusing it (it was listed only
+while the low-offset OTA had two such `half_turn`s; a statement that holds
+nothing tells a reader of a symmetry that the drawing doesn't keep, and the
+expansion, which skipped an empty correspondence in silence, left one that the
+front end pairs unlisted, as the low-offset OTA's and the mirror bank's
 net-swapped `half_turn`s); the expansion refusing every empty correspondence
 (the cells' pins without an image that a statement lists already show it, as the
 expansion lists them rather than refusing them, and a whole frame's `mirror_y`
@@ -12922,11 +12920,10 @@ needs a chain).
 **A procedural layout states that two passive rows are each other's images with
 `images` on `frame` or single-frame `place_rows`, writing `DeclaredFrame.images`
 as Stick's expansion writes it, and saying nothing about row positions, gaps, a
-frame-wide axis, or wires.**
-`frame(name, rows, gaps = ..., images = ...)` and single-frame
-`place_rows(rows, gaps = ..., align = ..., images = ...)` take `images`, a list
-of 2-tuples `(a, b)` for `"mirror_y"` (`across = false`) or 3-tuples
-`(a, b, kind)` with `kind` one of `"mirror_y"` (`across = false`) and
+frame-wide axis, or wires.** `frame(name, rows, gaps = ..., images = ...)` and
+single-frame `place_rows(rows, gaps = ..., align = ..., images = ...)` take
+`images`, a list of 2-tuples `(a, b)` for `"mirror_y"` (`across = false`) or
+3-tuples `(a, b, kind)` with `kind` one of `"mirror_y"` (`across = false`) and
 `"half_turn"` (`across = true`; `across = true` is a `half_turn`'s alone), each
 normalized upper-first (`a <= b`) by the rows' places in the frame
 (procedural/frames.rs, `images_in`, and procedural/rows.rs;

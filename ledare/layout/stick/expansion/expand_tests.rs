@@ -3200,16 +3200,16 @@ fn resistor_tap_up_orders_body_above_and_records_frame_fill_images() {
     frames = [
         frame(
             columns = [
-                left_end(chain, body),
-                right_end(chain, body),
+                left_end(body, chain),
+                right_end(body, chain),
                 vss_col := column(\"vss\"),
             ],
             rows = [
                 chain := resistors(\"R2\", body := rail(\"vss\"), tap = \"up\"),
             ],
             straps = [
-                strap(\"vss\", body, vss_col),
-                strap(\"vss\", contacts(chain, \"vss\"), vss_col),
+                strap(\"vss\", body, vss_col, layer = \"m2\"),
+                strap(\"vss\", contacts(chain, \"vss\"), vss_col, layer = \"m2\"),
             ],
         ),
     ],
@@ -3219,7 +3219,10 @@ fn resistor_tap_up_orders_body_above_and_records_frame_fill_images() {
     closed(&found);
     let graph = found.graph.as_option().expect("graph");
     assert!(
-        graph.segments.iter().any(|s| s.name == "vss_col/chain-body"),
+        graph
+            .segments
+            .iter()
+            .any(|s| s.name == "vss_col/chain-body"),
         "expected column piece from chain up to body: {:?}",
         graph.segments.iter().map(|s| &s.name).collect::<Vec<_>>()
     );
@@ -3236,7 +3239,7 @@ fn resistor_tap_up_orders_body_above_and_records_frame_fill_images() {
             ],
         ),
         res := frame(
-            columns = [left_end(r1, b1, r3, b3), right_end(r1, b1, r3, b3)],
+            columns = [left_end(r1, b1, b3, r3), right_end(r1, b1, b3, r3)],
             rows = [
                 r1 := resistors(\"R1\", b1 := rail(\"vss\"), tap = \"down\"),
                 r3 := resistors(\"R3\", b3 := rail(\"vss\"), tap = \"up\", turned = [\"R3\"]),
@@ -3245,6 +3248,7 @@ fn resistor_tap_up_orders_body_above_and_records_frame_fill_images() {
         ),
     ],
     align = \"bottom\",
+    statements = [least_gap(core, res, 1000)],
 )
 ";
     let found = expanded(framed).unwrap();

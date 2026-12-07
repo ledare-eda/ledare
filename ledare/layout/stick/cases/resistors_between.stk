@@ -22,7 +22,12 @@ layout(
                 ),
                 pmos := row("MP1 | MP2", sd = "up"),
                 t_bias := track(wire("bias", [gate(pmos, "bias"), bias_pin])),
-                loads := resistors("R1 | R2", body := rail("vss", vss_col), tap = "down", turned = ["R1", "R2"]),
+                loads := resistors(
+                    "R1 | R2",
+                    body := rail("vss", vss_col),
+                    tap = "down",
+                    turned = ["R1", "R2"],
+                ),
                 t_in := track(
                     wire("inp", gate(nmos, "inp"), to = "left", pin = True),
                     wire("inn", gate(nmos, "inn"), to = "right", pin = True),

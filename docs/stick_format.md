@@ -1054,8 +1054,8 @@ the opposite side, under a `mirror_y` or a `half_turn` about the frame's axis,
 as two rows of capacitors do (see [Symmetry](#symmetry)). A row of capacitors
 has no axis: a symmetric pair of capacitors is two rows that a `mirror_y`, or a
 `half_turn` about the frame's axis, makes each other's images (see
-[Symmetry](#symmetry)), or a row of capacitor units with a `|`, left and right of
-its axis (below). `turned` turns the row's units, each counterclockwise: a
+[Symmetry](#symmetry)), or a row of capacitor units with a `|`, left and right
+of its axis (below). `turned` turns the row's units, each counterclockwise: a
 literal dict gives each unit's turn, 90, 180 or 270 degrees,
 `turned = {"R1": 180}`, its keys string literals, each once, and its values
 formulas; a list, a formula, turns each unit that it names a half, so
@@ -2729,8 +2729,8 @@ What follows from the statements:
   `|`, and neither paired with itself, since a row's tap stands on one side of
   its strips; a `within` that names a resistor row whose `tap` faces outward
   carries that row's outer `body` rail with it), and checks each pair against
-  the schematic's, capacitors' top plates against each other and resistors'
-  ends and body nets against their mirror images (see
+  the schematic's, capacitors' top plates against each other and resistors' ends
+  and body nets against their mirror images (see
   [layout.md, Rows of resistors and of a capacitor](layout.md#rows-of-resistors-and-of-a-capacitor)).
   So the rows' order under the statement states the pair: two rows that it
   doesn't pair, as `c1` and `c2` below rows of transistors under a `mirror_y`

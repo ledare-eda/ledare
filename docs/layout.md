@@ -854,16 +854,16 @@ placed = place_rows([
 ### Rows of resistors and of a capacitor
 
 A row of resistors (`resistors` in a stick diagram or procedural layout;
-`resistors("R1 | R2", name="loads", tap="down")` from `ledare.layout.rows.native`
-in Python rows tests) stands among the rows that placement places, as a row and
-a tap do. It draws the schematic's resistors that it names, left to right, each
-once, as the device library draws matched resistors (one size, side by side at
-the descriptor's strip space, merging each marker where its gap is narrower than
-its layer's minimum space, each multiplier a strip, a substrate tap below them
-when `tap = "down"` or above them when `tap = "up"` whose `m1` rail is their
-body terminal), with those flipped (turned 180° in Stick or a script) turned
-over, terminal b at the top, and those turned a quarter counterclockwise (90 or
-270) laid across:
+`resistors("R1 | R2", name="loads", tap="down")` from
+`ledare.layout.rows.native` in Python rows tests) stands among the rows that
+placement places, as a row and a tap do. It draws the schematic's resistors that
+it names, left to right, each once, as the device library draws matched
+resistors (one size, side by side at the descriptor's strip space, merging each
+marker where its gap is narrower than its layer's minimum space, each multiplier
+a strip, a substrate tap below them when `tap = "down"` or above them when
+`tap = "up"` whose `m1` rail is their body terminal), with those flipped (turned
+180° in Stick or a script) turned over, terminal b at the top, and those turned
+a quarter counterclockwise (90 or 270) laid across:
 
 ```python
 placed = place_rows([
@@ -1807,8 +1807,9 @@ resistors on a row of them by a script instead (see
 Resistors that stand among a block's rows, or that a diagram routes, as the
 voltage divider's units and the resistor-load preamplifier's loads are, are a
 row of `place_rows` instead, `resistors("loads", "R1 | R2", tap = "down")` in a
-procedural layout (or `loads := resistors("R1 | R2", body := rail("vss"), tap = "down")`
-in a stick diagram), drawn as the device library draws them, centred on the axis and
+procedural layout (or
+`loads := resistors("R1 | R2", body := rail("vss"), tap = "down")` in a stick
+diagram), drawn as the device library draws them, centred on the axis and
 stacked among the other rows by the rules between their shapes and the drawing's
 clearance, which a lowering places again with them; a stick diagram names their
 terminals by net (`contacts(chain, "out")`, see
@@ -1975,9 +1976,8 @@ mirrored:
   two rows of a capacitor, of capacitor units or of resistors that it makes each
   other's images, and the centre of a rail that it makes its own image (a
   procedural frame names its rail or its correspondence as `axis`, or takes its
-  `images`). The drawing refuses a frame
-  whose sources give two heights, naming each, one with none, and one whose
-  statements stand about two heights;
+  `images`). The drawing refuses a frame whose sources give two heights, naming
+  each, one with none, and one whose statements stand about two heights;
 - **both ways** inside both of its bands, so that its fill there is invariant
   under a half turn about the frame's centre too.
 

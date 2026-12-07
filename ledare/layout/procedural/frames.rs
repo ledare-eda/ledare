@@ -252,7 +252,10 @@ fn images_in(
             let (kind, extra) = if is_resistor(row_a) {
                 ("resistor", "or use an axis (`|`) in a row of resistors")
             } else {
-                ("capacitor", "or use an axis (`|`) in a row of capacitor units")
+                (
+                    "capacitor",
+                    "or use an axis (`|`) in a row of capacitor units",
+                )
             };
             return Err(call.fail(format!(
                 "`images` makes `{upper_name}` and `{lower_name}` each other's images in a \
