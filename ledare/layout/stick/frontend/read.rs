@@ -1384,6 +1384,15 @@ impl<'t> Reader<'t> {
                     format!("`{word}`'s `{name}` is positional: write it without `{name} = `"),
                 );
                 ok = false;
+            } else if name == "head_cuts" {
+                self.error(
+                    at,
+                    format!(
+                        "unknown keyword: `{word}` has no `head_cuts`, which states the cuts of \
+                         the heads that a `gate` join lands on, so only a `gate` join takes it"
+                    ),
+                );
+                ok = false;
             } else {
                 self.error(at, format!("unknown keyword: `{word}` has no `{name}`"));
                 ok = false;
@@ -2114,7 +2123,7 @@ impl<'t> Reader<'t> {
             }
             _ => {
                 self.unlabelled(&label, word);
-                let (of, net, cuts, range) = self.contacts_args(call)?;
+                let (of, net, cuts, _, range) = self.contacts_args(call)?;
                 let of = self.of(of, "`contacts`' `of` on a rail")?;
                 Some(RailJoin::Contacts(Contacts {
                     label: None,
@@ -2167,21 +2176,31 @@ impl<'t> Reader<'t> {
         &'e Py,
         Spanned<String>,
         Option<Formula<Option<types::Cuts>>>,
+        Option<Formula<Option<types::HeadCuts>>>,
         Span,
     )> {
         const SIG: Sig = sig(&["of", "net"], None, &[("cuts", false)], false);
-        let args = self.bind(
-            call,
-            if word(call) == Some("gate") {
-                "gate"
-            } else {
-                "contacts"
-            },
-            &SIG,
-        )?;
+        // A gate join lands on heads, whose cuts it may state too.
+        const GATE: Sig = sig(
+            &["of", "net"],
+            None,
+            &[("cuts", false), ("head_cuts", false)],
+            false,
+        );
+        let gate = word(call) == Some("gate");
+        let args = if gate {
+            self.bind(call, "gate", &GATE)?
+        } else {
+            self.bind(call, "contacts", &SIG)?
+        };
         let net = self.string(args.positional[1], &format!("the net of `{}`", args.word))?;
         let cuts = self.optional(&args, "cuts");
-        Some((args.positional[0], net, cuts, args.range))
+        let head_cuts = if gate {
+            self.optional(&args, "head_cuts")
+        } else {
+            None
+        };
+        Some((args.positional[0], net, cuts, head_cuts, args.range))
     }
 
     fn of(&mut self, expr: &Py, what: &str) -> Option<Of> {
@@ -2442,7 +2461,7 @@ impl<'t> Reader<'t> {
     }
 
     fn contacts(&mut self, call: &ExprCall) -> Option<Contacts> {
-        let (of, net, cuts, range) = self.contacts_args(call)?;
+        let (of, net, cuts, _, range) = self.contacts_args(call)?;
         let of = self.contacts_of(of, "`contacts`' `of`")?;
         Some(Contacts {
             label: None,
@@ -2455,13 +2474,14 @@ impl<'t> Reader<'t> {
     }
 
     fn gate(&mut self, call: &ExprCall) -> Option<Gate> {
-        let (of, net, cuts, range) = self.contacts_args(call)?;
+        let (of, net, cuts, head_cuts, range) = self.contacts_args(call)?;
         let of = self.of(of, "`gate`'s `of`")?;
         Some(Gate {
             label: None,
             of,
             net,
             cuts,
+            head_cuts,
             parts: Vec::new(),
             range,
         })

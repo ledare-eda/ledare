@@ -14,7 +14,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::{EnumValue, Message, MessageField};
 use cell_rust_proto::ledare::{
-    Library, Placement as PlacementMessage, Rect as RectMessage, Shape as ShapeMessage, SizedCut,
+    Library, NamedCut, Placement as PlacementMessage, Rect as RectMessage, Shape as ShapeMessage,
+    SizedCut,
 };
 use circuit_rust_proto::ledare::{Instance, Module, device, module, port};
 use devices::passives::{Capacitor, Diode, Resistor};
@@ -128,6 +129,7 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
         matched: &matched,
         current: &current,
         single: &request.single,
+        single_at: &request.single_at,
         untaken: &untaken,
         uncontacted: &uncontacted,
         script: request.script,
@@ -1460,6 +1462,16 @@ fn placed_message(p: &Placement) -> message::Placed {
                 device: s.device.clone(),
                 terminal: s.terminal.clone(),
                 cut: MessageField::some(shape_message(&s.cut)),
+                ..Default::default()
+            })
+            .collect(),
+        head_cuts: p
+            .head_cuts
+            .iter()
+            .map(|(head, cut)| NamedCut {
+                via: head.clone(),
+                cut: MessageField::some(shape_message(cut)),
+                head: true,
                 ..Default::default()
             })
             .collect(),

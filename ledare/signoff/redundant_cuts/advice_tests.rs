@@ -54,6 +54,7 @@ fn recorded(subcell: &str, nets: &[&str], at: &[(&str, Option<&str>)]) -> Record
         nets: texts(nets),
         why: text("w"),
         at: at.iter().map(|(v, n)| (text(v), n.map(text))).collect(),
+        heads: Vec::new(),
     }
 }
 
@@ -136,6 +137,51 @@ fn a_net_stated_whole_drops_the_cuts_of_its_vias() {
         (w[0].subcell.as_str(), w[0].dropped.clone()),
         ("", texts(&["s1"]))
     );
+}
+
+/// A stick diagram's net stated whole drops the `head_cuts` of each head of
+/// it that its statements name by their pins, apart from its vias' `cuts`,
+/// as Stick refuses either on a net of `single_cuts`; a procedural layout's
+/// entry loses a head from its `at` as it loses a via.
+#[test]
+fn a_net_stated_whole_drops_the_head_cuts_of_its_heads() {
+    let stated = || {
+        let mut s = recorded(
+            "",
+            &["clk"],
+            &[("s1", Some("clk")), ("pmos.clk.gate.1", Some("clk"))],
+        );
+        s.heads = texts(&["pmos.clk.gate.1"]);
+        s
+    };
+    let unnamed_clk = || {
+        vec![finding(
+            "clk: via1",
+            vec![],
+            vec![unnamed("top", "", "", "clk")],
+        )]
+    };
+    let mut found = unnamed_clk();
+    let source = Source {
+        statements: vec![stated()],
+        ..Default::default()
+    };
+    advise(&mut found, &sources("top", source));
+    let w = whole(&found[0].edits);
+    assert_eq!(
+        (w[0].dropped.clone(), w[0].dropped_heads.clone()),
+        (texts(&["s1"]), texts(&["pmos.clk.gate.1"]))
+    );
+    let mut found = unnamed_clk();
+    let source = Source {
+        procedural: true,
+        statements: vec![stated()],
+        ..Default::default()
+    };
+    advise(&mut found, &sources("top", source));
+    let w = whole(&found[0].edits);
+    assert!(w[0].dropped_heads.is_empty());
+    assert_eq!(w[0].entries[0].remove_at, texts(&["pmos.clk.gate.1", "s1"]));
 }
 
 /// A net's mirror image is stated with it, and a via of the image is

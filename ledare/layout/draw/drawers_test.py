@@ -1217,6 +1217,46 @@ class ScriptDrawerTest(unittest.TestCase):
             [(["d"], "narrow")],
         )
 
+    def test_a_head_that_the_parameters_name_keeps_one_cut(self) -> None:
+        """A script's block names a head in its parameters' `single_cuts`
+        `at` by its gate terminal's pin, as `place_rows`' pins name it,
+        `m1.g.gate.0`: the rows draw it with one cut, where it holds two by
+        default, one below the other, and the cell records its cut by that
+        name, which the statement covers; the routing's vias of g keep their
+        room for two."""
+        named = Stated(
+            single_cuts=[SingleCuts(nets=["g"], at=["m1.g.gate.0"], why="narrow")]
+        )
+        stated = _script("transistor").draw(named, _gf180()).cell
+        plain = _script("transistor").draw(Stated(), _gf180()).cell
+
+        def contacts(cell: Cell) -> int:
+            return sum(1 for s in cell.shapes if s.layer == "contact" and s.net == "g")
+
+        self.assertEqual((contacts(stated), contacts(plain)), (1, 2))
+        self.assertEqual(
+            [(n.via, n.cut.layer, n.head) for n in stated.named_cuts if n.head],
+            [("m1.g.gate.0", "contact", True)],
+        )
+        self.assertEqual(
+            [(list(s.nets), list(s.at)) for s in stated.single_cuts],
+            [(["g"], ["m1.g.gate.0"])],
+        )
+
+    def test_a_head_of_another_net_than_its_statements_is_refused(self) -> None:
+        """A head named in the `at` of a statement of other nets, as a via
+        of another net is refused by the lowering, is refused by the
+        layout's finish."""
+        named = Stated(
+            single_cuts=[SingleCuts(nets=["d"], at=["m1.g.gate.0"], why="narrow")]
+        )
+        with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
+            _script("transistor").draw(named, _gf180())
+        self.assertIn(
+            "m1.g.gate.0 is a head of g, not of the statement's nets",
+            str(raised.exception),
+        )
+
     def test_a_refusal_of_the_hosts_is_reported_at_its_place(self) -> None:
         with self.assertRaises(script_layout.ScriptError) as raised:
             _script("refused").draw(Stated(), _gf180())

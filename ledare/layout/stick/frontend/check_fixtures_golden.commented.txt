@@ -1056,6 +1056,21 @@ half_turn_track_nets.stk:23:17: this half_turn pairs none of the 2 points that i
                 half_turn(
                 ^^^^^^^^^^
 
+== head_cuts_images.stk
+passes on: 
+head_cuts_images.stk:24:42: this join states head_cuts = "one" of the whole set, where its image under mirror_x, "inn" at `pair`'s gate straps of "inn" in its right half on `t_in`, states no `head_cuts`: a head and its image say the same, and a set's image is joined alike (in gf180mcuD, sky130A)
+                    wire("inp", inp_col, gate(left(pair), "inp", head_cuts = "one")),
+                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== head_cuts_single.stk
+passes on: 
+head_cuts_single.stk:24:42: "inp" keeps single cuts by `single_cuts`, its heads among them, so its gate joins state no `head_cuts` (in gf180mcuD, sky130A)
+                    wire("inp", inp_col, gate(left(pair), "inp", head_cuts = "one")),
+                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+head_cuts_single.stk:26:33: "inn" keeps single cuts by `single_cuts`, its heads among them, so its gate joins state no `head_cuts` (in gf180mcuD, sky130A)
+                    wire("inn", gate(right(pair), "inn", head_cuts = "one"), inn_col),
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == landing_cuts.stk
 passes on: 
 landing_cuts.stk:21:17: this join states cuts = "one", where its image under mirror_x, "vss" at `ground`'s right end, states no `cuts`: a via and its image say the same (in gf180mcuD, sky130A)

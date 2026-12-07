@@ -53,7 +53,13 @@ layout(
                 tail := row(
                     "M0 | M0",
                     below = [
-                        t_bias := track(wire("bias", gate(tail, "bias"), to = ["left", "right"])),
+                        t_bias := track(
+                            wire(
+                                "bias",
+                                gate(tail, "bias", head_cuts = "one" if four else None),
+                                to = ["left", "right"],
+                            ),
+                        ),
                     ],
                     sd = "down",
                 ),

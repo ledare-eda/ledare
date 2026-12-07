@@ -482,9 +482,13 @@ message WholeNets {
   // Of a stick diagram, the vias of those nets that its statements name,
   // by their names, sorted: each join's `cuts = "one"` goes.
   repeated string dropped = 5;
-  // Of a procedural layout, its parameters' entries that name vias of
-  // those nets.
+  // Of a procedural layout, its parameters' entries that name vias or heads
+  // of those nets.
   repeated EntryEdit entries = 6;
+  // Of a stick diagram, the rows' heads of those nets that its statements
+  // name by their pins, sorted: each gate join's `head_cuts = "one"` that
+  // lands on one goes.
+  repeated string dropped_heads = 7;
 }
 
 // A procedural layout's parameters' `single_cuts` entry that names vias of

@@ -72,6 +72,12 @@ struct Found {
     /// (`at`) release its vias' rooms, together, or `None` where none names
     /// it, with the join's place.
     released: BTreeMap<Words, (Option<BTreeSet<String>>, Span)>,
+    /// Of a set of gate straps, the cuts of the heads that its whole set's
+    /// join states, where one joins it whole, `None` within where the rows
+    /// draw two, with the join's place; and of each part's join, by the
+    /// part's words and counts, the same.
+    heads: Option<(Option<HeadCuts>, Span)>,
+    head_parts: BTreeMap<Words, (Option<HeadCuts>, Span)>,
     pin_end: bool,
 }
 
@@ -117,6 +123,8 @@ impl<'a> Points<'a> {
             cuts: None,
             parts: BTreeMap::new(),
             released: BTreeMap::new(),
+            heads: None,
+            head_parts: BTreeMap::new(),
             pin_end: false,
         });
         point.layers.extend(layers.iter().map(|l| l.to_string()));
@@ -124,6 +132,36 @@ impl<'a> Points<'a> {
         if cuts.is_some() {
             point.cuts = cuts;
             point.range = range;
+        }
+    }
+
+    /// Records at `key`'s point, a set of gate straps', the cuts that a join
+    /// at `range` states of the heads that it lands on, a part's by its
+    /// `words`. Of two joins at one point by the same words, a statement is
+    /// kept over none, as two joins that disagree on one head the expansion
+    /// refuses.
+    fn heads(&mut self, key: &Key, words: Words, heads: Option<HeadCuts>, range: Span) {
+        let Some(point) = self.points.get_mut(key) else {
+            return;
+        };
+        let kept = if words.is_empty() {
+            &mut point.heads
+        } else {
+            match point.head_parts.get_mut(&words) {
+                Some(found) => {
+                    if heads.is_some() {
+                        *found = (heads, range);
+                    }
+                    return;
+                }
+                None => {
+                    point.head_parts.insert(words, (heads, range));
+                    return;
+                }
+            }
+        };
+        if kept.is_none() || heads.is_some() {
+            *kept = Some((heads, range));
         }
     }
 
@@ -509,6 +547,7 @@ fn wire_points(p: &mut Points, id: Id, wire: &Wire) {
                 cuts,
                 parts,
                 range,
+                ..
             }) => {
                 let gate = matches!(join, Join::Gate(_));
                 let toward = p.toward(wire.track, of.band);
@@ -547,6 +586,9 @@ fn wire_points(p: &mut Points, id: Id, wire: &Wire) {
                     && let Some(point) = p.points.get_mut(&key)
                 {
                     point.parts.insert(words.clone(), (*cuts, *range));
+                }
+                if let Join::Gate(g) = join {
+                    p.heads(&key, words.clone(), g.head_cuts, *range);
                 }
                 p.release(&key, words, *range);
                 for dir in toward {
@@ -777,15 +819,16 @@ fn rail_points(p: &mut Points, id: Id, rail: &Rail) {
                     p.set_name(of, net, gate),
                     v.name(id)
                 );
+                let key = (
+                    line,
+                    Place::Set(Set {
+                        of,
+                        net: net.clone(),
+                        gate,
+                    }),
+                );
                 p.add(
-                    (
-                        line,
-                        Place::Set(Set {
-                            of,
-                            net: net.clone(),
-                            gate,
-                        }),
-                    ),
+                    key.clone(),
                     f,
                     &rail.net,
                     &["m1"],
@@ -794,6 +837,9 @@ fn rail_points(p: &mut Points, id: Id, rail: &Rail) {
                     || what,
                     Some(cuts),
                 );
+                if let RailJoin::Gate(g) = join {
+                    p.heads(&key, Vec::new(), g.head_cuts, range);
+                }
                 for dir in toward {
                     p.reach_row(of, net, gate, opposite(dir));
                 }
@@ -1086,7 +1132,11 @@ fn strap_points(p: &mut Points, strap: &Strap) {
                 }
                 keys.push((i, set_key(c.of, &c.net, false)));
             }
-            StrapJoin::Gate(g) => keys.push((i, set_key(g.of, &g.net, true))),
+            StrapJoin::Gate(g) => {
+                let key = set_key(g.of, &g.net, true);
+                p.heads(&key, Vec::new(), g.head_cuts, g.range);
+                keys.push((i, key));
+            }
         }
     }
     // Its pin's ends, as a wire's: of `pin = True` its first join and its
@@ -1351,6 +1401,77 @@ fn part_cuts(
     found
 }
 
+/// Of a point, a set of gate straps', and its image under `s`, a diagnostic
+/// at each join of `point`'s that states the cuts of the heads that it
+/// lands on (`head_cuts`) where its image's join doesn't state the same: a
+/// head and its image say the same, as a via and its image do, a part's
+/// image the image set's part of the same words and counts, as
+/// [`part_cuts`] reads it; under a `half_turn` about two sets, whose parts
+/// the text can't pair, a part's alone isn't compared.
+fn heads_alike(s: &Symmetry, point: &Found, other: &Found) -> Vec<Diagnostic> {
+    let mut found = Vec::new();
+    let say = |c: Option<HeadCuts>| match c {
+        Some(c) => format!("head_cuts = {:?}", c.as_str()),
+        None => "no `head_cuts`".to_string(),
+    };
+    let image = |words: &Words| -> String {
+        let named = words.iter().fold("S".to_string(), |set, (end, n)| {
+            format!("{}({set}, {n})", end.word())
+        });
+        format!("the part `{named}`")
+    };
+    if let Some((Some(mine), range)) = point.heads {
+        let stated = match (other.heads, other.head_parts.is_empty()) {
+            (Some((theirs, _)), _) if theirs == Some(mine) => None,
+            (Some((theirs, _)), _) => Some(format!("states {}", say(theirs))),
+            (None, false) => Some("is joined in parts".to_string()),
+            (None, true) => None,
+        };
+        if let Some(stated) = stated {
+            found.push(Diagnostic::new(
+                range,
+                format!(
+                    "this join states {} of the whole set, where its image under {}, {}, \
+                     {stated}: a head and its image say the same, and a set's image is joined \
+                     alike",
+                    say(Some(mine)),
+                    s.kind.word(),
+                    other.what
+                ),
+            ));
+        }
+    }
+    if s.about.is_some() {
+        return found;
+    }
+    for (words, (heads, range)) in &point.head_parts {
+        if heads.is_none() {
+            continue;
+        }
+        let theirs = other.head_parts.get(words).map(|(c, _)| *c);
+        if theirs == Some(*heads) {
+            continue;
+        }
+        let stated = match theirs {
+            Some(c) => format!("whose join of {} states {}", image(words), say(c)),
+            None => format!("which doesn't join {}", image(words)),
+        };
+        found.push(Diagnostic::new(
+            *range,
+            format!(
+                "this join states {} of {}, where its image under {}, {}, {stated}: a head and \
+                 its image say the same, and a part's image is the image set's part of the same \
+                 words and counts",
+                say(*heads),
+                image(words),
+                s.kind.word(),
+                other.what
+            ),
+        ));
+    }
+    found
+}
+
 /// Of a point and its image under `s`, a diagnostic at each join of
 /// `point`'s whose vias a `no_end_pads` releases (`at`) where its image's
 /// join doesn't release them on the same layers: G13 pads mirror images
@@ -1583,6 +1704,7 @@ fn check_points(ix: &Index, facts: &Facts) -> Checked {
                         None => "no `cuts`".to_string(),
                     };
                     diagnostics.extend(part_cuts(s, point, other, say));
+                    diagnostics.extend(heads_alike(s, point, other));
                     diagnostics.extend(released_alike(s, point, other, &p.metals));
                     if let (Place::Column(a), Place::Column(b)) = (&key.1, &image_key.1)
                         && a != b

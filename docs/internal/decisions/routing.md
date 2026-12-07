@@ -9271,6 +9271,8 @@ chain the double tail's into two holes of m4 under m4.7's least area).
 cuts with no reason of their own: the block's exceptions file gives the
 reason.** `cuts = "one"`, `"two_x"` or `"two_y"` on a join, or on a wire, rail
 or strap of its joins with columns, and a strap's of its landings on rails,
+`head_cuts = "one"` on a `gate` join, of the heads that it lands on (rows.md, "A
+head keeps one cut where a statement names it by its pin, ..."),
 `single_cuts(nets)` and `cut_choices`, each under a formula where it is some
 variants'. A strap's landing on a rail states its own as a join with a column
 does, `via(rail, cuts = )` among the strap's joins, labelled only where

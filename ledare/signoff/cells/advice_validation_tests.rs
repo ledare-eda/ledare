@@ -69,6 +69,27 @@ impl Drawing {
             });
         }
     }
+
+    /// A row's gate head at `x` on `net`, one contact from its poly to its
+    /// m1 pad, drawn in the drawing `scope`, which a statement names by its
+    /// pin, `name`, as the rows record its cut (`NamedCut.head`).
+    fn head(&mut self, x: i64, net: &str, scope: &str, name: &str) {
+        let pad = rect(x, 0, x + 1000, 460);
+        let mut cut = shape("contact", rect(x + 100, 100, x + 320, 320), net);
+        cut.scope = scope.to_string();
+        for layer in ["poly", "m1"] {
+            let mut drawn = shape(layer, pad, net);
+            drawn.scope = scope.to_string();
+            self.shapes.push(drawn);
+        }
+        self.shapes.push(cut.clone());
+        self.named.push(cell_rust_proto::ledare::NamedCut {
+            via: name.to_string(),
+            cut: MessageField::some(cut),
+            head: true,
+            ..Default::default()
+        });
+    }
 }
 
 /// A source layout's statements: a stick diagram's, each drawing's own, by
@@ -300,7 +321,7 @@ fn applied(scenario: &mut Scenario, edits: &[CutEdit]) {
             (Some(Kind::Whole(w)), Authored::Stick(by)) => {
                 let drawing = by.entry(e.subcell.clone()).or_default();
                 for s in drawing.iter_mut().filter(|s| !s.at.is_empty()) {
-                    s.at.retain(|v| !w.dropped.contains(v));
+                    s.at.retain(|v| !w.dropped.contains(v) && !w.dropped_heads.contains(v));
                     let mut nets: Vec<String> =
                         s.at.iter()
                             .filter_map(|v| nets_of.get(&(e.subcell.clone(), v.clone())).cloned())
@@ -566,6 +587,86 @@ fn advice_drops_the_stated_vias_of_a_net_stated_whole() {
         panic!("{all:?}");
     };
     assert_eq!(w.dropped, ["s1"]);
+}
+
+/// A row's head that a statement names by its pin, of one contact: the
+/// redundant cuts take its single cut as the statement's, its item as any
+/// cut's, `clk: contact`, its head by its pin among the statement's `at`,
+/// so that the exceptions file pins it by exact count.
+#[test]
+fn a_named_head_s_single_cut_is_stated() {
+    let mut own = Drawing::default();
+    own.head(0, "clk", "", "pmos.clk.gate.0");
+    let scenario = Scenario {
+        cells: vec![CellSpec {
+            name: "top".to_string(),
+            drawings: drawings(vec![("", own)]),
+            placements: vec![],
+            authored: Authored::Stick(BTreeMap::from([(
+                String::new(),
+                vec![single(&["clk"], &["pmos.clk.gate.0"])],
+            )])),
+            netlist: netlist(&["clk"]),
+        }],
+        cuts: vec!["contact"],
+    };
+    let (library, package) = made(&scenario);
+    let read = Cells::read(
+        library.encode_to_vec(),
+        package.encode_to_vec(),
+        &gf180().encode_to_vec(),
+    )
+    .expect("the cells read");
+    let (found, stated) = read
+        .redundant_cuts(&redundant_hazard(&scenario.cuts))
+        .unwrap();
+    assert_eq!(found, []);
+    let said: Vec<(&str, i32, &str, Vec<&str>)> = stated
+        .iter()
+        .map(|s| {
+            (
+                s.item.as_str(),
+                s.cuts,
+                s.why.as_str(),
+                s.at.iter().map(String::as_str).collect(),
+            )
+        })
+        .collect();
+    assert_eq!(said, [("clk: contact", 1, "w", vec!["pmos.clk.gate.0"])]);
+}
+
+/// A stick diagram's statement of clk that names a via, s1, and a row's
+/// head by its pin, `pmos.clk.gate.0`, each of one cut, where a cut that no
+/// via drew states clk whole: the advice drops both, s1's `cuts` and the
+/// head's gate joins' `head_cuts`, which `Layout.state` would refuse beside
+/// the net whole, as Stick refuses either on a net of `single_cuts`; the
+/// head's single contact is then the net's, and covered.
+#[test]
+fn advice_drops_the_stated_heads_of_a_net_stated_whole() {
+    let mut own = Drawing::default();
+    own.via(0, "clk", "", "via1", Some("s1"));
+    own.via(2000, "clk", "", "via1", None);
+    own.head(4000, "clk", "", "pmos.clk.gate.0");
+    let (_, all) = advised(Scenario {
+        cells: vec![CellSpec {
+            name: "top".to_string(),
+            drawings: drawings(vec![("", own)]),
+            placements: vec![],
+            authored: Authored::Stick(BTreeMap::from([(
+                String::new(),
+                vec![single(&["clk"], &["pmos.clk.gate.0", "s1"])],
+            )])),
+            netlist: netlist(&["clk"]),
+        }],
+        cuts: vec!["contact", "via1"],
+    });
+    let Some(Kind::Whole(w)) = &all[0].edit else {
+        panic!("{all:?}");
+    };
+    assert_eq!(
+        (w.dropped.clone(), w.dropped_heads.clone()),
+        (vec!["s1".to_string()], vec!["pmos.clk.gate.0".to_string()])
+    );
 }
 
 /// A procedural layout's cut that no via drew in subcell first states clk

@@ -977,20 +977,21 @@ decoded on `DrawnLayout.lowered`, and for a stick diagram `--choices` /
 access's `sink1.f1.sd.access.5.via`, and (in the earlier routing pictures)
 `via.E.sink1+3`. The lowering doesn't try a second cut at the named vias, and
 makes room at every other via of the nets as it does by default; the rows' heads
-on the nets hold two; and the check accepts exactly the single cuts that the
-named vias drew, which the lowering records in the cell (`Cell.named_cuts`), and
-holds any other on the nets. The lowering records there too each cut that any
-via drew alone on its layer (`Drawn.single_vias`), so that the sign-off's
-failure of a single cut that no statement covers names the via to state. The
-sign-off table names each via with the reason, "Accepts `f1: via1` (1, at
-`sink1.f1.sd.access.5.via`), `f1: via2` (1, at `via.E.sink1+3`), ...: they stand
-between native pins that the rows fix". Several statements of vias may name one
-net, each with its own reason. Refused, each with its cause: a net stated whole
-and by its vias; a via named twice; by the lowering, a name of its routing that
-isn't a via, a via that isn't on the statement's nets, and a via whose mirror
-image, as the lowering takes them alike, isn't named too; by `finish`, a name
-that no lowering's routing has, and any name on a layout that lowers no routing,
-drawn directly; and a statement of vias made after a lowering.
+on the nets hold two, but those that `at` names (below); and the check accepts
+exactly the single cuts that the named vias drew, which the lowering records in
+the cell (`Cell.named_cuts`), and holds any other on the nets. The lowering
+records there too each cut that any via drew alone on its layer
+(`Drawn.single_vias`), so that the sign-off's failure of a single cut that no
+statement covers names the via to state. The sign-off table names each via with
+the reason, "Accepts `f1: via1` (1, at `sink1.f1.sd.access.5.via`), `f1: via2`
+(1, at `via.E.sink1+3`), ...: they stand between native pins that the rows fix".
+Several statements of vias may name one net, each with its own reason. Refused,
+each with its cause: a net stated whole and by its vias; a via named twice; by
+the lowering, a name of its routing that isn't a via, a via that isn't on the
+statement's nets, and a via whose mirror image, as the lowering takes them
+alike, isn't named too; by `finish`, a name that no lowering's routing has, and
+any name on a layout that lowers no routing, drawn directly; and a statement of
+vias made after a lowering.
 
 A name holds while the routing keeps it, and an edit of a picture can move it
 onto another element: one that inserts a column between a via and the column
@@ -1007,6 +1008,32 @@ against the picture. That is the cost of naming; a column or a line named in the
 picture keeps its vias' names through more edits. The rows' contacts are no
 routing objects: a net whose contacts in the rows keep one cut, between
 diffusion and m1, is stated whole.
+
+A row's gate head, which the rows draw with two cuts by default, one below the
+other where its gates' span holds one, keeps one where `at` names it, apart from
+the rest of its net: by its gate terminal's pin, as `place_rows` names a row's
+pins, `pair.inp.gate.1`, its row, its net, `gate` and its place among the row's
+terminals, a subcell's with its path and `/` before it. A stick diagram writes
+it as `head_cuts = "one"` on the `gate` join that lands on the head
+([stick_format.md](stick_format.md#stating-a-choice)), and a procedural layout's
+block in its parameters' `at`, beside its vias:
+
+```textproto
+single_cuts {
+  nets: ["clkb"]
+  at: ["pmos.clkb.gate.3", "pmos.clkb.gate.4"]
+  why: "..."
+}
+```
+
+The rows draw each head that `at` names with one cut, as many as fit along its
+gates' span where that holds more, as on a net stated whole; the lowering never
+sees a head, as the drawing step leaves the heads out of the `at` that it gives
+the lowering; and the cell records each cut of the head under the pin's name,
+which the check accepts by the statement, `clkb: contact`. Refused besides: by
+the rows, a head of a mirrored row named without its image across the axis; by
+`finish`, a head of another net than the statement's. A name that is neither a
+via of the routing nor a head of the rows is refused by `finish`, as before.
 
 ## The lowering's choices and their statements
 

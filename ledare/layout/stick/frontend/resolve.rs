@@ -2454,11 +2454,15 @@ impl<'a> Builder<'a> {
         };
         let net = self.net(&gate.net);
         let cuts = self.cuts(&gate.cuts);
+        let head_cuts = self
+            .keyword(&gate.head_cuts)
+            .and_then(|c| HeadCuts::new(&c));
         let parts = self.parts(&gate.parts);
         Some(Gate {
             of: of?,
             net,
             cuts,
+            head_cuts,
             parts: parts?,
             range: gate.range,
         })

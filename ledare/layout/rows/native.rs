@@ -252,6 +252,10 @@ pub struct Given<'a> {
     pub matched: &'a BTreeSet<String>,
     pub current: &'a [Vec<String>],
     pub single: &'a [String],
+    /// Every name that the layout's statements of single cuts name (`at`),
+    /// of which the rows draw each that names one of their heads, by its
+    /// gate terminal's pin, with one cut (`PlaceRequest.single_at`).
+    pub single_at: &'a [String],
     /// By row, the nets whose sources' and drains' contacts in it no wire,
     /// rail or strap takes, whose pads the row draws at their least area
     /// (`PlaceRequest.untaken`, `mos::RowOptions::untaken`).
@@ -645,6 +649,10 @@ pub struct Placement {
     /// whose count its device's size sets, each with what holds it
     /// (`devices::Sized`; placement.proto's `Placed.sized_cuts`).
     pub sized: Vec<devices::Sized>,
+    /// The cuts of each head that `Given::single_at` names, which the rows
+    /// drew with one cut, each by the head's pin (placement.proto's
+    /// `Placed.head_cuts`).
+    pub head_cuts: Vec<(String, Shape)>,
 }
 
 fn moved(shape: &Shape, dx: i64, dy: i64) -> Shape {
@@ -3138,8 +3146,50 @@ fn place_frame(
                     .unwrap_or_default()
             })
             .collect();
-        let upright =
+        let mut upright =
             building::upright(tech, given.least, &planned, given.single, &widths, &untaken)?;
+        // The heads that the statements of single cuts name by their pins,
+        // each row that has one drawn again with them one cut.
+        let declared: Vec<&CellRow> = cells.iter().rev().copied().collect();
+        let names: Vec<String> = declared.iter().map(|c| cell_name(c)).collect();
+        let heads = named_heads(
+            &upright,
+            &planned,
+            &names,
+            given.single_at,
+            given.single,
+            |k, words| {
+                let source = match declared[k] {
+                    CellRow::Taps(t) => t.source.clone(),
+                    CellRow::Transistors(t) => t.source.clone(),
+                };
+                Failure::Error(Error::Rows(located(
+                    &source,
+                    &format!("{}: {words}", declared[k].code()),
+                )))
+            },
+        )?;
+        let mut transistor_rows = 0;
+        for (k, plan) in planned.iter().enumerate() {
+            let planning::Row::Mos(plan) = plan else {
+                continue;
+            };
+            let row_widths = &widths[transistor_rows];
+            transistor_rows += 1;
+            if heads[k].is_empty() {
+                continue;
+            }
+            let nets = untaken.get(k).map_or(&[][..], Vec::as_slice);
+            upright[k] = building::build_mos_with(
+                tech,
+                given.least,
+                plan,
+                given.single,
+                row_widths,
+                nets,
+                &heads[k],
+            )?;
+        }
         for ((built, nets), declaration) in upright.iter().zip(&untaken).zip(cells.iter().rev()) {
             if let Some(words) = untaken_room(
                 tech,
@@ -3333,6 +3383,7 @@ fn place_frame(
         .collect();
     let mut records = Records::default();
     let mut native: Vec<Row> = Vec::with_capacity(rows.len());
+    let mut head_cuts: Vec<(String, Shape)> = Vec::new();
     for ((declaration, drawn), &offset) in rows
         .iter()
         .zip(placed.iter().rev())
@@ -3377,13 +3428,22 @@ fn place_frame(
         for s in &drawn.shapes {
             records.owners.insert(s, name.clone());
         }
-        let mut terminals: Vec<&mos::Terminal> = drawn.terminals.iter().collect();
-        terminals
-            .sort_by(|a, b| (a.side, &a.net, a.strap.cx()).cmp(&(b.side, &b.net, b.strap.cx())));
-        let mut contacts = Vec::with_capacity(terminals.len());
+        let mut contacts = Vec::with_capacity(drawn.terminals.len());
         let shapes = spacing_shapes(&drawn.shapes);
-        for (i, terminal) in terminals.into_iter().enumerate() {
-            let key = format!("{name}.{}.{}.{i}", terminal.net, terminal.side);
+        for (key, terminal) in pin_names(&name, &drawn.terminals) {
+            // The cuts of a head that a statement names by this pin, which
+            // the row drew with one cut, under the pin's name.
+            if terminal.side == "gate" {
+                head_cuts.extend(
+                    (drawn.heads.iter())
+                        .filter(|h| {
+                            h.cut.net == terminal.net
+                                && (h.strap.x0, h.strap.x1)
+                                    == (terminal.strap.x0, terminal.strap.x1)
+                        })
+                        .map(|h| (key.clone(), h.cut.clone())),
+                );
+            }
             let strap = spacing::Shape {
                 layer: "m1",
                 rect: terminal.strap,
@@ -3727,10 +3787,81 @@ fn place_frame(
         stepped,
         beyond,
         sized,
+        head_cuts,
     })
 }
 
-/// Refuse an instance that two of `rows`, rows of cells, place: an
+/// The pins of `terminals`, a transistor row's named `name`, as the rows
+/// name them: each `<name>.<net>.<side>.<i>`, `i` its place among them all
+/// from 0, sorted by side, net and its strap's centre across, so that a
+/// head's pin is "pair.inp.gate.0", and a row's gate terminals of a net
+/// stand left to right.
+fn pin_names<'t>(name: &str, terminals: &'t [mos::Terminal]) -> Vec<(String, &'t mos::Terminal)> {
+    let mut sorted: Vec<&mos::Terminal> = terminals.iter().collect();
+    sorted.sort_by(|a, b| (a.side, &a.net, a.strap.cx()).cmp(&(b.side, &b.net, b.strap.cx())));
+    sorted
+        .into_iter()
+        .enumerate()
+        .map(|(i, t)| (format!("{name}.{}.{}.{i}", t.net, t.side), t))
+        .collect()
+}
+
+/// Of each of `upright`'s rows, `rows` in turn (each a transistor row's
+/// plan or a tap row's) and named as `names` gives, the heads that
+/// `single_at` names by their pins ([`pin_names`]), which the row draws with
+/// one cut: each by its gate net and its place among the row's gate
+/// terminals of that net, left to right (`building::build_mos_with`); none
+/// of a tap row. A mirrored row's named head whose image across its axis,
+/// the gate terminal at the mirrored place, is neither named nor on a net
+/// of `single`, is refused at the row's declaration, as the halves of a
+/// mirrored row are drawn alike: each problem in `refused`'s words.
+fn named_heads(
+    upright: &[mos::Row],
+    rows: &[planning::Row],
+    names: &[String],
+    single_at: &[String],
+    single: &[String],
+    refused: impl Fn(usize, String) -> Failure,
+) -> Placing<Vec<Vec<(String, usize)>>> {
+    let mut found = Vec::with_capacity(upright.len());
+    for (k, (row, plan)) in upright.iter().zip(rows).enumerate() {
+        let planning::Row::Mos(plan) = plan else {
+            found.push(Vec::new());
+            continue;
+        };
+        let pins: Vec<(String, &mos::Terminal)> = pin_names(&names[k], &row.terminals)
+            .into_iter()
+            .filter(|(_, t)| t.side == "gate")
+            .collect();
+        let named = |pin: &str| single_at.iter().any(|n| n == pin);
+        let mut heads = Vec::new();
+        for (pin, terminal) in pins.iter().filter(|(pin, _)| named(pin)) {
+            if plan.symmetric
+                && let Some((image, held)) = pins.iter().find(|(_, t)| {
+                    (t.strap.x0, t.strap.x1) == (-terminal.strap.x1, -terminal.strap.x0)
+                })
+                && !named(image)
+                && !single.iter().any(|n| *n == held.net)
+            {
+                return Err(refused(
+                    k,
+                    format!(
+                        "the layout's single cuts name its head {pin} but not that head's \
+                         image across the row's axis, {image}: name it too, as a mirrored \
+                         row's halves are drawn alike"
+                    ),
+                ));
+            }
+            let place = (pins.iter())
+                .filter(|(_, t)| t.net == terminal.net)
+                .position(|(p, _)| p == pin)
+                .expect("a pin of its own net");
+            heads.push((terminal.net.clone(), place));
+        }
+        found.push(heads);
+    }
+    Ok(found)
+}
 /// instance is one cell, placed once, as a device is drawn once.
 fn placed_once(rows: &[Native], what: &str) -> Placing<()> {
     let mut seen: BTreeSet<String> = BTreeSet::new();
@@ -4708,6 +4839,9 @@ fn shifted(native: &Placement, dx: i64, dy: i64) -> Placement {
         rings: native.rings.iter().map(|r| r.moved(dx, dy)).collect(),
         edges: native.edges.mapped(|s| moved(s, dx, dy)),
         sized: moved_sized(&native.sized, dx, dy),
+        head_cuts: (native.head_cuts.iter())
+            .map(|(name, cut)| (name.clone(), moved(cut, dx, dy)))
+            .collect(),
         ..native.clone()
     }
 }
@@ -4869,6 +5003,10 @@ fn merged(
         sized: placed
             .iter()
             .flat_map(|n| n.sized.iter().cloned())
+            .collect(),
+        head_cuts: placed
+            .iter()
+            .flat_map(|n| n.head_cuts.iter().cloned())
             .collect(),
     })
 }

@@ -318,10 +318,12 @@ class EndPadOutcome:
 class NamedCut:
     """A cut that a via that a statement of single cuts names drew
     (`SingleCutsStatement.at`), with the via's name, as the lowering knew
-    it (cell.proto's `NamedCut`)."""
+    it, or, with `head`, a cut of a row's gate head that a statement names
+    by its pin (cell.proto's `NamedCut`)."""
 
     via: str
     cut: Shape
+    head: bool = False
 
 
 @dataclass(frozen=True)
@@ -584,6 +586,7 @@ class Cell(CellBase):
                     net=named.cut.net,
                     rect=named.cut.rect.proto(),
                 ),
+                head=named.head,
             )
         geometry.sized_cuts.extend(_sized_proto(s) for s in self.sized_cuts)
         geometry.subcells.extend(_scope_proto(scope) for scope in self.subcells)
@@ -680,6 +683,7 @@ class Cell(CellBase):
             NamedCut(
                 named.via,
                 Shape(named.cut.layer, Rect.of(named.cut.rect), named.cut.net),
+                named.head,
             )
             for named in geometry.named_cuts
         ]
@@ -862,12 +866,15 @@ def _named_proto(named: NamedCut) -> cell_pb2.NamedCut:
         cut=cell_pb2.Shape(
             layer=named.cut.layer, net=named.cut.net, rect=named.cut.rect.proto()
         ),
+        head=named.head,
     )
 
 
 def _named_record(named: cell_pb2.NamedCut) -> NamedCut:
     return NamedCut(
-        named.via, Shape(named.cut.layer, Rect.of(named.cut.rect), named.cut.net)
+        named.via,
+        Shape(named.cut.layer, Rect.of(named.cut.rect), named.cut.net),
+        named.head,
     )
 
 

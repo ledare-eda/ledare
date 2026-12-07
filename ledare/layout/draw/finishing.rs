@@ -1013,11 +1013,34 @@ impl Finishing<'_, '_> {
                 ));
             }
         }
+        // The rows' heads that the statements name by their pins, which the
+        // rows drew with one cut, whatever the routing, each with its net.
+        let heads: HashMap<String, String> = (self.drawing.rows.native.as_ref())
+            .and_then(|native| native.placed())
+            .and_then(Result::ok)
+            .map(|placed| {
+                (placed.head_cuts.iter())
+                    .map(|c| {
+                        let net = c.cut.as_option().map(|cut| cut.net.clone());
+                        (c.via.clone(), net.unwrap_or_default())
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         for s in self.stated() {
             let Stated::SingleCuts(statement) = s else {
                 continue;
             };
-            if statement.at.is_empty() {
+            // A head of another net than the statement's, as the lowering
+            // refuses such a via.
+            for (head, net) in statement.at.iter().filter_map(|v| heads.get_key_value(v)) {
+                if !statement.nets.contains(net) {
+                    problems.push(format!(
+                        "{s}: {head} is a head of {net}, not of the statement's nets"
+                    ));
+                }
+            }
+            if statement.at.iter().all(|v| heads.contains_key(v)) {
                 continue;
             }
             if lowerings == 0 {
@@ -1027,8 +1050,9 @@ impl Finishing<'_, '_> {
                 ));
                 continue;
             }
-            let missing: Vec<&String> =
-                statement.at.iter().filter(|v| !vias.contains(*v)).collect();
+            let missing: Vec<&String> = (statement.at.iter())
+                .filter(|v| !vias.contains(*v) && !heads.contains_key(*v))
+                .collect();
             if !missing.is_empty() {
                 let (names, verb) = missing_words(&missing);
                 problems.push(format!(

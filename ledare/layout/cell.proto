@@ -82,10 +82,13 @@ message Geometry {
   // the lowering knows the owner of each shape that it draws: every cut of
   // a via that a statement of single cuts or of no end pads names
   // (`SingleCuts.at`, `RelaxationStatement.at`), and each cut that a via
-  // drew alone on its cut layer. The redundant cuts' check reads the cell,
-  // not the routing, so the cell says which of its cuts those vias drew:
-  // it accepts a named via's, and names the via of a single cut that no
-  // statement covers, which a statement at that via would state.
+  // drew alone on its cut layer; and every cut of a row's gate head that a
+  // statement of single cuts names by its pin, which the rows drew with
+  // one cut (`NamedCut.head`). The redundant cuts' check reads the cell,
+  // not the routing, so the cell says which of its cuts those vias and
+  // heads drew: it accepts a named via's or head's, and names the via of a
+  // single cut that no statement covers, which a statement at that via
+  // would state.
   repeated NamedCut named_cuts = 6;
   // G13's block-stated exceptions, scoped to nets and conductor layers.
   repeated RelaxationStatement least_widths = 7;
@@ -226,7 +229,7 @@ message Geometry {
   // that names what holds it, unless a statement of single cuts covers it
   // (decisions/signoff.md, "The redundant cuts hold every connection to two
   // cuts ..."). A gate's head is none of them: its count is the rows'
-  // choice.
+  // choice, or a statement's, whose head's cuts `named_cuts` records.
   repeated SizedCut sized_cuts = 28;
   // Whether a procedural layout (`.stk.star`) drew the cell, whose block's
   // parameters state its single cuts for all its drawings: a net whole in
@@ -504,10 +507,16 @@ message RelaxationStatement {
 // subcell's, which its placer flattened, are its scope's
 // (`SubcellScope.named_cuts`), under their own names.
 message NamedCut {
-  // The via, by its routing object's name ("via.E.sink1+3").
+  // The via, by its routing object's name ("via.E.sink1+3"); or, with
+  // `head`, a row's gate head, by its terminal's pin ("pair.inp.gate.0").
   string via = 1;
   // The cut, of its cut layer ("via1"), as `Geometry.shapes` has it.
   Shape cut = 2;
+  // Whether the rows drew it, of a head that a statement of single cuts
+  // names by its pin (`SingleCuts.at`), which they drew with one cut: each
+  // of the head's cuts, its contacts' and its stack's up to "m1"
+  // (decisions/rows.md, "A gate's head holds two cuts at least, ...").
+  bool head = 3;
 }
 
 // An axis-aligned rectangle, x0 < x1 and y0 < y1, in nm.

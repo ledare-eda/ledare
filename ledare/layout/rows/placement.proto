@@ -75,6 +75,11 @@ message PlaceRequest {
   // Whether the layout is a procedural layout, whose words the refusal of
   // an untaken contact uses; set with `untaken` alone.
   bool script = 15;
+  // Every name that the layout's statements of single cuts name (`at`),
+  // sorted: the rows draw each that names one of their heads by its gate
+  // terminal's pin ("pair.inp.gate.0") with one cut, and leave the rest,
+  // the routing's vias, to the lowering.
+  repeated string single_at = 16;
 }
 
 // A row's nets whose contacts nothing takes (`PlaceRequest.untaken`): the
@@ -162,6 +167,11 @@ message Placed {
   // with what holds it, which the drawing step records in the layout's
   // cell (cell.proto's `Geometry.sized_cuts`).
   repeated ledare.SizedCut sized_cuts = 10;
+  // The cuts of each head that `PlaceRequest.single_at` names, which the
+  // rows drew with one cut, where they put them, each by the head's pin
+  // (`NamedCut.via`, with `head` set), which the drawing step records in
+  // the layout's cell (cell.proto's `Geometry.named_cuts`).
+  repeated ledare.NamedCut head_cuts = 11;
 }
 
 // What only the caller reads of a row.

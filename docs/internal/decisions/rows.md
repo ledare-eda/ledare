@@ -990,31 +990,32 @@ around rows, ...").
 **A gate's head holds two cuts at least, a second row of contacts below the
 first where its gates' span holds one, its straps' pads reaching down for two
 cuts between them, but on the nets that the block states keep single cuts whole
-(two cuts by default decided by the user, 2026-10-31; the second row below the
-first, the author's call, pending the user's review).** The redundant cuts hold
-every connection to two cuts (signoff.md, "The redundant cuts hold every
-connection to two cuts ..."), and the user asked that the rows' heads draw two
-by default. A head (mos.rs, `draw_head`) draws its contacts along its gates'
-span, as many as fit; where they are one, a single gate's, it draws them two
-tall instead, the second row below the first, the head's poly and its straps
-reaching down, and `strap_stack` reaches each strap's pad down until the cuts
-between two straps are two (sky130A's mcons, 0.53 um of `li` for two where two
-licons give 0.51 um), so that the heads' tops, and so the rows' spacing from
-their diffusion, stay where they were (`head_contact_top`). Down, not along the
-row: a single gate's neighbours on other gates stand a gate's pitch away, where
-two contacts side by side (0.83 um of poly on gf180mcuD) would push every group
-apart; two tall cost the row one contact's pitch once, below its heads. A
-source's or a drain's contacts are as many as its width holds, as before: a
-finger too narrow for two is a size that the block chose, so the rows record
-each cut of its contacts and of its strap stack up to "m1" that stands alone on
-its layer (`Sized`, the cell's `sized_cuts`), as they do a butted tap's, a tap
-row's and a resistor's head's, and the redundant cuts accept it by that size,
-without a statement (the user's decision of 2026-12-06; signoff.md, "The
-redundant cuts hold every connection to two cuts ..."). A head's count is the
-rows' choice, so its cuts are no such record, and a statement at one head is to
-come. On a net that the block states keeps single cuts whole (a `single_cuts`
-statement without `at`, as a head is no routing object that a statement of vias
-names) a head keeps one cut: `place_rows` reads the statements made before it,
+and at the heads that a statement names (two cuts by default decided by the
+user, 2026-10-31; the second row below the first, the author's call, pending the
+user's review).** The redundant cuts hold every connection to two cuts
+(signoff.md, "The redundant cuts hold every connection to two cuts ..."), and
+the user asked that the rows' heads draw two by default. A head (mos.rs,
+`draw_head`) draws its contacts along its gates' span, as many as fit; where
+they are one, a single gate's, it draws them two tall instead, the second row
+below the first, the head's poly and its straps reaching down, and `strap_stack`
+reaches each strap's pad down until the cuts between two straps are two
+(sky130A's mcons, 0.53 um of `li` for two where two licons give 0.51 um), so
+that the heads' tops, and so the rows' spacing from their diffusion, stay where
+they were (`head_contact_top`). Down, not along the row: a single gate's
+neighbours on other gates stand a gate's pitch away, where two contacts side by
+side (0.83 um of poly on gf180mcuD) would push every group apart; two tall cost
+the row one contact's pitch once, below its heads. A source's or a drain's
+contacts are as many as its width holds, as before: a finger too narrow for two
+is a size that the block chose, so the rows record each cut of its contacts and
+of its strap stack up to "m1" that stands alone on its layer (`Sized`, the
+cell's `sized_cuts`), as they do a butted tap's, a tap row's and a resistor's
+head's, and the redundant cuts accept it by that size, without a statement (the
+user's decision of 2026-12-06; signoff.md, "The redundant cuts hold every
+connection to two cuts ..."). A head's count is the rows' choice, so its cuts
+are no such record. On a net that the block states keeps single cuts whole (a
+`single_cuts` statement without `at`), or at a head that a statement names by
+its pin ("A head keeps one cut where a statement names it by its pin, ...",
+below), a head keeps one cut: `place_rows` reads the statements made before it,
 and a statement made after it places the rows again where they stood, as a
 lowering that widens them does (draw/lowering.rs's `replaced`), so that a
 diagram's or a script's statement reaches its rows. *Rejected:* two contacts
@@ -1022,6 +1023,86 @@ along the row (above); a head as it was, its single cut stated by every block
 (the default would be the exception that the user's reason rules out); the rows
 deciding by room alone (a row has no room to measure before the routing that it
 serves).
+
+**A head keeps one cut where a statement names it by its pin, apart from its
+net: a diagram's `head_cuts = "one"` on a `gate` join, and a script's
+parameters' `single_cuts` `at` naming the head's gate terminal's pin,
+`<row>.<net>.gate.<i>` (the user's decision of 2026-12-06 and 2026-12-07).**
+Before, a head dropped to one cut only on a net that the block stated whole,
+which gives up the second cut at every via of that net too. The two are
+independent choices. The StrongARM on gf180mcuD shows it: two inner gate joins
+of `clkb` keep one cut at their vias (`cuts = "one"`), as the track has no room
+along it for a second, while their heads keep two, as room below the row is
+cheap. The user's principle: "I don't like incoherence, but it is also bad to
+force a designer to break a guideline just because of API elegance." So the head
+has its word, written on the join that lands on it, as a choice about one thing
+is written on that thing (stick_format.md, "Stating a choice"), its only value
+`"one"`, and `None` the rows' two, so that a formula states it for some
+variants.
+
+Either form is the layout's `single_cuts` at the head's pin, of the head's net.
+The expansion writes a diagram's as it writes a join's `cuts = "one"`, once the
+rows are placed, as only they name the pins, and stating it places the rows
+again where they stood (`replaced`); the lowering is then given the pins as the
+rows stand, as its graph names pins alone, and the heads stay out of the `at`
+that it reads (draw/lowering.rs, `lowered_stated`), as a head is no via of the
+routing. A script's parameters are stated before its rows, which draw the head
+so from the start. `place_rows` is given every name of the statements' `at`
+(`PlaceRequest.single_at`) and draws each that names one of its heads with one
+cut: a row whose pins name one is drawn again with those heads, each by its net
+and its place among the row's heads of that net, and a mirrored row's by each
+half that draws it, a head joined across the axis by both, as the rows name a
+row's pins only once it is drawn (native.rs, `named_heads`; building.rs,
+`build_mos_with`). The head is drawn as on a net stated whole: one cut where its
+gates' span holds one, and as many as fit along it where that is more, as
+gf180mcuD's heads over two gates of the crossings' quad hold two. The cell
+records each cut of the head, its contacts' and its stack's up to "m1", under
+the pin's name (`Geometry.named_cuts`, `NamedCut.head`), as the lowering records
+a named via's, so that the redundant cuts take its single cuts as the
+statement's, the item as any cut's, `clkb: contact`, which the exceptions file
+pins by exact count (signoff.md, "The redundant cuts hold every connection to
+two cuts ...").
+
+A join takes whole heads, as a gate strap is a head, the poly of a run of
+neighbouring gates on one net, and a part counts heads from the axis, so no join
+takes part of one. A head across a mirrored row's axis, which both halves' last
+gates on one net join, is in both halves, so that `gate(left(r), n)` and
+`gate(right(r), n)` both land on it; it is stated whole, as it is one poly that
+both halves draw alike, and every join that lands on it states the same, one
+that states it beside one that doesn't refused at both, rather than either
+taken. Refused besides: any value but `"one"` and `head_cuts` on any join but
+`gate` (reading); on a net that `single_cuts` names, whose heads hold one cut
+already, as `cuts` is refused there (`resolve`); a join whose image under a
+symmetry statement doesn't say the same, as a via's `cuts` is compared
+(`resolve`, symmetry.rs); a mirrored row's named head whose image across the
+axis, the head at the mirrored place, keeps two cuts, as the halves are drawn
+alike and a script has no symmetry statement to refuse it (the rows); and a head
+of another net than its statement's, as the lowering refuses such a via
+(`finish`).
+
+The name is the head's gate terminal's pin, as `place_rows` names a row's pins,
+`pair.inp.gate.1`: the row, the net, `gate`, and its place among the row's
+terminals sorted by side, net and place across; in a script's parameters with a
+subcell's path and `/` before it, as `at` names a subcell's via
+(procedural_layouts.md, "Subcells"). It is the name that a script's `place_rows`
+gives in its pins and its routing's `terminal` takes, that the expansion's graph
+and the errors show, one per head; no via's name is one, as a script's handles
+are plain names and the routing's own end in `.via`; and `at` stays one list of
+what keeps one cut in each drawing. *Rejected:* `cuts` on a gate join covering
+its head too (the StrongARM would lose head cuts that it doesn't need to lose,
+the user's call); statements of nets whole alone, as before (a designer gives up
+every via's second cut of a net to drop one head's); a statement in the diagram,
+`single_cuts(at = [...])` naming heads (a choice about one thing is written on
+that thing, and the diagram would name pins that only the placed rows know); a
+head's name of its own, the row, the net and its place among its net's heads
+(`pair.inp.0`, a second name for what the pins name) or its device's (`M1.g`,
+which a head over several devices' gates hasn't); a field of the parameters'
+`SingleCuts` for heads (a second list of what keeps one cut, which `at` already
+holds, by each drawing's names); the heads' cuts in a record of their own
+(`Geometry.head_cuts`, which every flatten and copy of the cell would carry,
+where `named_cuts` already gives a cut the name that a statement names it by,
+and `head` tells the advice a head from a via); and a mirrored row's named head
+alone left unrefused (its halves would draw unalike).
 
 **A matched device's contacts are enclosed by the PDK's figure on every side:
 the rows draw a matched transistor's sources' and drains' straps and its heads'

@@ -1194,6 +1194,12 @@ impl Cells {
                             .map(|cut| (c.via.as_str(), cut.net.as_str()))
                     })
                     .collect();
+                // The rows' heads that the drawing names by their pins.
+                let heads: HashSet<&str> = cuts
+                    .iter()
+                    .filter(|c| c.head)
+                    .map(|c| c.via.as_str())
+                    .collect();
                 for stated in statements.iter() {
                     source.statements.push(redundant_cuts::Recorded {
                         subcell: scope.to_string(),
@@ -1203,6 +1209,10 @@ impl Cells {
                             .at
                             .iter()
                             .map(|v| (v.clone(), nets.get(v.as_str()).map(|n| n.to_string())))
+                            .collect(),
+                        heads: (stated.at.iter())
+                            .filter(|v| heads.contains(v.as_str()))
+                            .cloned()
                             .collect(),
                     });
                 }
@@ -1467,6 +1477,7 @@ fn cut_edit(edit: redundant_cuts::Edit) -> CutEdit {
                 images: w.mirrored.into_iter().map(|(_, image)| image).collect(),
                 items: w.items,
                 dropped: w.dropped,
+                dropped_heads: w.dropped_heads,
                 entries: w
                     .entries
                     .into_iter()

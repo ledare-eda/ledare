@@ -83,7 +83,7 @@ class FixtureGoldensTest(unittest.TestCase):
     def test_the_dummy_switches_are_their_pictures_cases(self) -> None:
         self.assertEqual(
             [(f.name, f.pdks) for f in fixtures("dummy_switches")],
-            [(name, PDKS) for name in ("switch", "stepped")],
+            [(name, PDKS) for name in ("switch", "stepped", "heads")],
         )
 
     def test_the_landings_are_their_pictures_cases(self) -> None:

@@ -37,6 +37,7 @@ from ledare.layout import (
     gds,
     reference_netlist,
 )
+from ledare.layout.cell import Cell
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.tech import Tech
 from ledare.signoff.symmetry import symmetry_program
@@ -115,6 +116,37 @@ class CrossingsCheckTest(unittest.TestCase):
         for found in fixture_goldens.fixtures("crossings"):
             with self.subTest(case=found.name):
                 self.assertEqual(found.unpaired(PDK), "")
+
+    def test_the_quad_s_stated_heads_keep_one_cut(self) -> None:
+        """`quad_heads` states three heads to keep one cut (`head_cuts`):
+        the load's on b, which both halves draw, joined across the axis, and
+        named once; and quad2's outer pair, on i2 left and i1 right, each
+        the other's image under the frame's mirror_x. Each is recorded by its
+        pin, every cut of its stack, and no other head is. The load's head,
+        b's only contacts, holds one where its gates' span holds one, as on
+        sky130A, where `quad` draws two, one below the other; where the span
+        holds two along it, as on gf180mcuD, it holds both, as `quad` does,
+        and as a net stated whole would."""
+        stated = case("quad_heads").drawn(PDK).cell
+        plain = case("quad").drawn(PDK).cell
+        heads = [n for n in stated.named_cuts if n.head]
+        named = sorted({n.via for n in heads})
+        self.assertEqual(
+            sorted((via.split(".")[0], via.split(".")[1]) for via in named),
+            [("load", "b"), ("quad2", "i1"), ("quad2", "i2")],
+        )
+        self.assertFalse(any(n.head for n in plain.named_cuts))
+
+        def contacts(cell: Cell, net: str) -> int:
+            return sum(1 for s in cell.shapes if s.layer == "contact" and s.net == net)
+
+        (load,) = (via for via in named if via.startswith("load."))
+        recorded = sum(1 for n in heads if n.via == load and n.cut.layer == "contact")
+        self.assertEqual(recorded, contacts(stated, "b"))
+        if recorded == 1:
+            self.assertEqual(contacts(plain, "b"), 2)
+        else:
+            self.assertEqual(contacts(plain, "b"), recorded)
 
 
 def _case_test(check_: str, name: str) -> Callable[[CrossingsCheckTest], None]:

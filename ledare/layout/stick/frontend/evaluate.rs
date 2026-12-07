@@ -371,7 +371,10 @@ impl Walker<'_, '_> {
                 RailJoin::Column(_) => {}
                 RailJoin::Via(via) => self.optional(&via.thing.cuts),
                 RailJoin::Contacts(contacts) => self.optional(&contacts.cuts),
-                RailJoin::Gate(gate) => self.optional(&gate.cuts),
+                RailJoin::Gate(gate) => {
+                    self.optional(&gate.cuts);
+                    self.optional(&gate.head_cuts);
+                }
             }
         }
         self.optional(&rail.contact_rows);
@@ -405,6 +408,7 @@ impl Walker<'_, '_> {
                         }
                         Join::Gate(gate) => {
                             self.optional(&gate.cuts);
+                            self.optional(&gate.head_cuts);
                             self.parts(&gate.parts);
                         }
                     }
@@ -431,7 +435,10 @@ impl Walker<'_, '_> {
                     StrapJoin::Name(_) => {}
                     StrapJoin::Via(via) => self.optional(&via.thing.cuts),
                     StrapJoin::Contacts(contacts) => self.optional(&contacts.cuts),
-                    StrapJoin::Gate(gate) => self.optional(&gate.cuts),
+                    StrapJoin::Gate(gate) => {
+                        self.optional(&gate.cuts);
+                        self.optional(&gate.head_cuts);
+                    }
                 }
             }
         }
