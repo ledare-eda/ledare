@@ -8,11 +8,17 @@ SPDX-License-Identifier: Apache-2.0
 Status: proposed on 2026-12-06, and its two choices [decided](#decided) by the
 user on that day; on that day the user also decided which construction
 [the lowering](#the-lowering) takes, the turn's graph drawn as one region, which
-step 2 builds. Steps 1 and 2 are built (#247, #254), step 3 is built: a
-diagram's gate straps reach (#266), and step 4 is built: a diagram's contacts
-reach, but for those that the [decision](#decided) excepts, qualified by
-[Two rows' drains on a piece](#two-rows-drains-on-a-piece). Steps 1 to 4 move no
-layout that draws today; step 5 does. The figures are of main `11413a0ae`, from
+step 2 builds. All steps are built. Steps 1 and 2 (#247, #254); step 3, a
+diagram's gate straps reach (#266); step 4, a diagram's contacts reach, but for
+those that the [decision](#decided) excepts, qualified by
+[Two rows' drains on a piece](#two-rows-drains-on-a-piece) (#270); and step 5,
+the hand-off a space past the figures, in a second pass that keeps the wire's
+run as it drew with a via each and the via of the join whose own via the shared
+one is drawn as, so that of the five things that its review found, only a wire
+of the two joins alone keeps a via each (the routing decision "Two rows'
+contacts, or two rows' gate straps, that face each other on one wire share one
+via, ..."). Steps 1 to 4 move no layout that draws today; step 5 may, and moved
+none of this repository's blocks. The figures are of main `11413a0ae`, from
 probes run by hand through the lowering's end-to-end fixtures
 ([What was measured](#what-was-measured)).
 
@@ -349,7 +355,9 @@ this repository's blocks, one holds any: the folded cascode on gf180mcuD, 18
 records, all of `vdd` contacts, the least of those figures 3745 nm, far past a
 space more than any figure above. The record leaves out a pair one of whose vias
 a third join shares, so it is no census of every pair. The expansion's own
-fixtures hold nearer pairs.
+fixtures hold nearer pairs. Built, step 5 changed none of the 47 expansion
+goldens and none of the blocks' 31 layout goldens, which drew from
+byte-identical expansions (2026-12-07).
 
 ### What the expansion can read
 

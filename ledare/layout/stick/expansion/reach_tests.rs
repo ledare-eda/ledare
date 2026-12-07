@@ -488,10 +488,13 @@ fn a_third_join_beside_a_shared_via_takes_its_own_and_is_neither_refused_nor_rec
     );
     assert!(found.apart.is_empty(), "{:?}", found.apart);
     // None aligned: two of the row above, the lower strap 300 nm from the
-    // nearer and 700 nm from the farther, past what two vias need. It
-    // reaches the nearer, neither of them the wire's end, which keeps; its
-    // pair with the farther is neither refused nor recorded, as a pair of a
-    // join that shares a via with a third.
+    // nearer and 700 nm from the farther, past what two vias need and under
+    // the hand-off's 750 nm. It reaches the nearer in the first pass,
+    // neither of them the wire's end, which keeps; the second finds no
+    // candidate of the farther, as the lower one is taken, and its pair with
+    // the farther is neither refused nor recorded, as a pair of a join that
+    // shares a via with a third. One pass with the hand-off would give the
+    // lower strap two candidates, and refuse both pairs.
     let (found, _) = expanded_on_edited_rows(&text, |rows| {
         copies(
             rows,
@@ -864,10 +867,12 @@ fn two_rows_contacts_that_no_intent_excepts_reach_one_via() {
 }
 
 #[test]
-fn contacts_reach_under_what_two_vias_need_and_take_a_via_each_from_it_on() {
+fn contacts_reach_under_the_hand_off_and_take_a_via_each_from_it_on() {
     // Aligned, one via over both, as today; from the first grid point where
-    // their points part to the last under 520 nm, a reach; at 520 nm and
-    // past it, a via each, recorded, as today.
+    // their points part to the last under the 750 nm of the hand-off, 520
+    // nm and the escapes' metal's 230 nm, a reach, in the first pass under
+    // 520 nm and in the second from it; at 750 nm and past it, a via each,
+    // recorded, as today.
     let text = drains(TAIL_COLUMN, &tail_track(DRAINS));
     let at = |apart: i64| expanded_at(&text, &[(UPPER_D, 0), (LOWER_D, apart)]).unwrap();
     let found = at(0);
@@ -880,10 +885,10 @@ fn contacts_reach_under_what_two_vias_need_and_take_a_via_each_from_it_on() {
             (UPPER_D.to_string(), format!("t_tail.tail/{UPPER_D}.via")),
         ]
     );
-    for apart in [5, 515] {
+    for apart in [5, 515, 520, 745] {
         assert_reaches(&at(apart), "t_tail.tail", LOWER_D, UPPER_D, false, true);
     }
-    for apart in [520, 525] {
+    for apart in [750, 755] {
         let found = at(apart);
         closed(&found);
         assert!(turns(graph(&found)).is_empty(), "{apart}");
@@ -1071,3 +1076,6 @@ fn a_third_contact_beside_a_reaching_pair_takes_its_own_via_and_several_near_one
     let message = drains_too_near(300);
     assert_eq!(refused, [message.as_str(); 2], "{refused:#?}");
 }
+
+#[path = "margin_tests.rs"]
+mod margin;

@@ -175,6 +175,56 @@ pub fn drains_block(
     netlist.build("stick_drains", &ports).expect("the block")
 }
 
+/// A block of NMOS of 1 um and one finger, `devices`, each its name, its
+/// drain's net, its source's net and its length in nm, every gate on
+/// "bias"; each of `critical` a net stated resistance-critical, which marks
+/// the metal of every device with a source or drain on it as a matched
+/// device's (`Contact.matched`) and excepts only the contacts on it. Every
+/// drain's net is an output of the block, and every source's an input but
+/// "vss", its ground.
+pub fn sourced_block(pdk: &str, devices: &[(&str, &str, &str, i64)], critical: &[&str]) -> Package {
+    let classes = Pdk::new(descriptor(pdk)).expect("pdk classes");
+    let core = classes.device_class("core").expect("core");
+    let mut netlist = Netlist::default();
+    let (mut drains, mut sources): (Vec<&str>, Vec<&str>) = (Vec::new(), Vec::new());
+    for &(name, drain, source, length) in devices {
+        let size = MosfetSize {
+            width_nm: 1000.into(),
+            length_nm: length,
+            fingers: 1,
+            multiplier: 1,
+        };
+        netlist
+            .place_device(
+                name,
+                core.nmos(size).expect("an nmos"),
+                &mos_pins(drain, "bias", source, "vss"),
+            )
+            .expect(name);
+        if !drains.contains(&drain) {
+            drains.push(drain);
+        }
+        if source != "vss" && !sources.contains(&source) {
+            sources.push(source);
+        }
+    }
+    for &net in critical {
+        let intent = DeclaredIntent {
+            intent: Some(declared_intent::Intent::ResistanceCritical(Box::new(Net {
+                net: net.into(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        let expanded = procedural_finish::intents::expand(&intent).expect(net);
+        netlist.add_intents(&expanded);
+    }
+    let mut ports: Vec<_> = drains.iter().map(|&net| output(net)).collect();
+    ports.extend(sources.iter().map(|&net| input(net)));
+    ports.extend([crate::bias("bias"), ground("vss")]);
+    netlist.build("stick_sourced", &ports).expect("the block")
+}
+
 /// The working directory's file `name`.
 fn tmp(name: &str) -> PathBuf {
     std::env::var_os("TEST_TMPDIR")
@@ -201,6 +251,53 @@ pub fn expanded(placed: &PlacedFixture) -> Result<Expanded, String> {
     }
     let bytes = std::fs::read(placed.work.0.join("expanded.binpb")).expect("expanded.binpb");
     Ok(buffa::Message::decode_from_slice(&bytes).expect("an Expanded"))
+}
+
+/// What the expansion made of `placed` before the rule's second pass
+/// (proposals/shared_via_any_offset.md, step 5), where that pass takes a
+/// pair of the margin: the same diagram expanded on a copy of its rows in
+/// which the contact or gate strap `contact` stands `away` nm further
+/// across, past the hand-off, the wire's stops in the same order, so that
+/// the pair takes a via each, as before. Its graph names no place, and is
+/// to be lowered on the rows as placed; only the pair's record says the
+/// moved figure in its words. Or what the expansion said where it refused.
+pub fn expanded_before(
+    placed: &PlacedFixture,
+    contact: &str,
+    away: i64,
+) -> Result<Expanded, String> {
+    use buffa::Message;
+    let bytes = std::fs::read(&placed.rows_path).expect("rows.binpb");
+    let mut rows = placed_rust_proto::ledare::rows::Rows::decode_from_slice(&bytes).expect("Rows");
+    let mut moved = 0;
+    for c in rows.rows.iter_mut().flat_map(|r| r.contacts.iter_mut()) {
+        if c.name == contact {
+            let rect = c.shape.get_or_insert_default().rect.get_or_insert_default();
+            rect.x0 += away;
+            rect.x1 += away;
+            moved += 1;
+        }
+    }
+    assert_eq!(moved, 1, "one contact named {contact}");
+    let path = placed.work.0.join("rows_before.binpb");
+    std::fs::write(&path, rows.encode_to_vec()).expect("rows_before.binpb");
+    let out = placed.work.0.join("expanded_before.binpb");
+    let ran = crate::run_stick_expand_raw(
+        &placed.diagram_path,
+        &placed.variant_flag,
+        &path,
+        &out,
+        None,
+    );
+    if !ran.status.success() {
+        return Err(format!(
+            "{}{}",
+            String::from_utf8_lossy(&ran.stdout),
+            String::from_utf8_lossy(&ran.stderr)
+        ));
+    }
+    let bytes = std::fs::read(&out).expect("expanded_before.binpb");
+    Ok(Message::decode_from_slice(&bytes).expect("an Expanded"))
 }
 
 /// `placed` lowered on `expanded` and applied, or the lowering's refusal.

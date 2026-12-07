@@ -10406,37 +10406,38 @@ stage, ...").
 **Two rows' contacts, or two rows' gate straps, that face each other on one wire
 share one via, the upper one's, which the expansion finds on the placed rows;
 two rows' gate straps, or two rows' contacts but those of a resistance-critical
-net or of a matched group's device, too near across for a via each share one
-too, at one of the two, which the other reaches along the track; a contact and a
-gate strap never share one.** Two face each other where one via can stand on
-both and no column of the wire is written between their joins, the upper
-escaping down to the wire and the lower up. Contacts shared so since step 2a
-(proposals/done/stick_blocks.md); gate straps since the inverter's port, whose
-picture strapped both rows' gates on m1 to one via between the rows. Without it
-a diagram can't say that: a wire listing both rows' `gate` joins runs from one
-via to the other at one place across, which the lowering finds contradictory,
-and an m1 `strap` of the two gate straps is a shape that it holds apart from the
-other's escape to the via, so the inverter's diagram took a track for each row's
-gates, which made gf180mcuD's cells 0.295 um taller. Whether two face each other
-is a fact of the placed rows, so the expansion judges it (above); the front
-end's checks of which rows a wire may name hold for `gate` joins as for
-`contacts`, and the shared via is one node, so the two joins are one point of
-the symmetry statements, as two facing contacts are. One wire so collects both
-rows' contacts, as the rows engine collected the two quads' lower quad's `t` and
-the tail's: they are both rows' together, left to right as each PDK places them,
-so the order of the two joins in the text means nothing (it writes the upper row
-first: stick_format.md, "Where the joins stand"), and a mirror image that swaps
-them says the same; the expansion makes the upper row's first either way, as the
-graph's order breaks the lowering's ties. In the IR a collector takes a side per
-contact of a set that its client orders, as the IR knows no positions.
-*Rejected:* a word or a keyword that asks for the shared via (facing joins share
-one already, for contacts, and a word would make two texts of one construction);
-a collector of two sets in the IR (`collect(..., facing=...)`), which can't
-order their contacts without positions; sharing between a contact and a gate
-strap of one net (a diode's, which a `strap` joins on the row's own metal, and
-which the rows place side by side rather than one above the other); the front
-end judging it (it knows no placement, "The expansion takes the front end's
-judgements of the text from the `Variant`, ...").
+net or of a matched group's device, too near across for a via each, or a space
+past it, share one too, at one of the two, which the other reaches along the
+track; a contact and a gate strap never share one.** Two face each other where
+one via can stand on both and no column of the wire is written between their
+joins, the upper escaping down to the wire and the lower up. Contacts shared so
+since step 2a (proposals/done/stick_blocks.md); gate straps since the inverter's
+port, whose picture strapped both rows' gates on m1 to one via between the rows.
+Without it a diagram can't say that: a wire listing both rows' `gate` joins runs
+from one via to the other at one place across, which the lowering finds
+contradictory, and an m1 `strap` of the two gate straps is a shape that it holds
+apart from the other's escape to the via, so the inverter's diagram took a track
+for each row's gates, which made gf180mcuD's cells 0.295 um taller. Whether two
+face each other is a fact of the placed rows, so the expansion judges it
+(above); the front end's checks of which rows a wire may name hold for `gate`
+joins as for `contacts`, and the shared via is one node, so the two joins are
+one point of the symmetry statements, as two facing contacts are. One wire so
+collects both rows' contacts, as the rows engine collected the two quads' lower
+quad's `t` and the tail's: they are both rows' together, left to right as each
+PDK places them, so the order of the two joins in the text means nothing (it
+writes the upper row first: stick_format.md, "Where the joins stand"), and a
+mirror image that swaps them says the same; the expansion makes the upper row's
+first either way, as the graph's order breaks the lowering's ties. In the IR a
+collector takes a side per contact of a set that its client orders, as the IR
+knows no positions. *Rejected:* a word or a keyword that asks for the shared via
+(facing joins share one already, for contacts, and a word would make two texts
+of one construction); a collector of two sets in the IR
+(`collect(..., facing=...)`), which can't order their contacts without
+positions; sharing between a contact and a gate strap of one net (a diode's,
+which a `strap` joins on the row's own metal, and which the rows place side by
+side rather than one above the other); the front end judging it (it knows no
+placement, "The expansion takes the front end's judgements of the text from the
+`Variant`, ...").
 
 One via stands on both only where their windows overlap across by an escape's
 width at least: each escape holds the via at its contact's place across
@@ -10642,6 +10643,74 @@ apart on gf180mcuD would still fail); the margin past the figures in this step
 again without the pairs that fail it (each such pair is refused either way, as a
 candidate that the rule doesn't take keeps the refusal).
 
+A space past what two vias need, the rule takes pairs in a second pass
+(proposals/shared_via_any_offset.md, step 5, as the user decided on 2026-12-06,
+its "Decided", 1): the hand-off is what two vias need and the escapes' metal's
+least space more, under a wire on m2 960 nm on gf180mcuD with both joins marked,
+840 nm with one and 750 nm with neither, and 540 nm on sky130A (facing.rs,
+`hand_off`), as the figures alone leave pairs that the lowering can't draw with
+two vias, on what no figure of the vias gives: gf180mcuD's unmarked straps 520
+and 525 nm apart, its one marked strap's from 610 to 640 nm where the marked
+one's matched pad faces the other row's strap, and sky130A's one marked strap's
+at 400 and 410 nm, either way (lowering_cases' reaching_margin_tests.rs, each
+drawn before the step and after it). The second pass finds candidates among the
+joins that the first leaves sharing no via, by the same conditions, too near for
+the hand-off, as in one pass with the hand-off a join could have a second
+candidate past what two vias need and a pair that the first takes would be
+refused; a candidate pair too near for a via each that the first doesn't take
+the second doesn't either, as each of its joins has as many candidates or more
+and the other conditions are the same. Its pairs drew with a via each, and four
+things that taking one would change are kept as they drew. The wire keeps its
+run, its pieces between the same nodes and with the same names: the reaching
+join's stop on the wire's metal is a junction, `<wire>/<contact>.stop`, which a
+`Distance` of 0 holds at the turn's place across, and no order holds the stop
+beyond, as an order of the turn's keeps the next stop the turn's shapes' space
+beyond it, 0.31 um on gf180mcuD, which the piece to the reaching join's via
+didn't: a column beside the pair that the rows' end pressed against it drew
+before and failed with the order. So a pin at an edge is the same piece from the
+edge to the same stop, and `pin = True` exports the same run, which a parent's
+via lands on where it did (measured: the pin's extent along the track and
+across, and the run's rectangle, unchanged on both PDKs; the wire's height is
+the lowering's, as any wire's, and on sky130A a track between rows whose two
+escapes' lengths add up to the same at any height stood 365 nm higher). The
+shared via is drawn as the keeping join's own was, so that join is the one whose
+via the two would draw otherwise (reach.rs, `kept`): the one whose contact is a
+matched device's metal where the other's isn't, where the descriptor's figure
+widens the via on the escapes' metal or the wire's, as gf180mcuD's 120 nm of m1
+and of m2 does, which would otherwise widen a pad beside metal that the narrower
+one cleared, such as another net's via on the same track or an escape whose
+place its contact holds; the one whose own `cuts` the other's don't state; the
+one that a `no_end_pads`' `at` names by its label where no statement or another
+names the other. Where they ask for both, a via each, and where none asks, the
+first pass's rule. A wire of the two joins alone keeps a via each, by the first
+pass's condition, as its run would go. And a pair whose images under a symmetry
+statement don't reach the same way, or whose piece another net's escape across
+the track meets, keeps a via each, which the expansion makes by running again
+without it, refusing nothing (expand.rs, `expand_freeing`): its record is
+today's, and the lowering judges the two vias. No block's expansion golden or
+layout golden changed (2026-12-07, `//framework_tests/...` and the blocks' 31
+layout golden tests, which drew from byte-identical expansions), as no block of
+this repository has two rows' joins on one wire within a hand-off of each other:
+the nearest that the expansion records, the folded cascode's on gf180mcuD, stand
+3745 nm apart. Measured on real rows (reaching_margin_tests.rs): one stack at
+the last 5 nm grid point under each hand-off and two from it on, of gate straps
+by each marking on gf180mcuD and on sky130A, and of unexcepted drains, unmarked
+on both PDKs and on gf180mcuD the keeping one's device marked and both, by
+sources on a net stated resistance-critical; the five findings of the step's
+review, each before and after; a `mirror_x` of two pairs of the margin, both
+taken, and one whose image isn't, which keeps a via each and draws; and the
+expansion's margin_tests.rs holds the rest on moved straps and drains.
+*Rejected:* one pass with the hand-off (above); a via each wherever taking would
+change the kept via, its mark's enclosure, its `cuts` or what a statement names
+(on the latch's wire, every gf180mcuD placement of one marked strap that failed
+with two vias had the marked strap reach by the stops, and would have kept
+failing); the first pass's order beyond the turn (above); a via each where the
+reaching join stands next to an edge whose piece is the wire's pin (the run's
+junction keeps the pin's piece); reckoning the strap's metal as the lowering
+does, in place of the space (a second derivation of the lowering's geometry, the
+proposal's "Decided", 1); the margin's refusals, a symmetry statement's or a
+crossing escape's, of pairs that draw with a via each.
+
 Beyond those bounds what the lowering draws decides, which the escapes' least
 figures don't give: under a wire on m3, gf180mcuD's matched gate straps' stacks
 have m2 pads of a matched device's too, 500 nm with m2's space of 280 nm, which
@@ -10649,20 +10718,22 @@ need 780 nm, and 750 nm apart they fail where unmatched ones draw
 (`gates_offset_m3.stk`); and a strap's via faces the other row's strap metal
 across a gap that nothing fills short of a space past the figures, as
 gf180mcuD's unmatched straps did at 520 nm, its upper strap alone marked from
-610 to 640 nm, and sky130A's one marked strap at 400 and 410 nm. So the
-expansion records each pair that takes a via each (`Expanded.apart`): the upper
-join's via and escape, the lower's, the layers below the wire's metal where they
-stand apart (the escapes' metal, each cut up to the wire's and each metal
-between), and the words. The refusal and the record are of two joins that each
-take a via of their own, as their remedy is a track for each row, once the
-reaching pairs share theirs: a pair that reaches is neither refused nor
-recorded, nor is either of its joins with a third. A pair one of whose vias a
-third join shares is neither refused nor recorded: the shared via serves both
-rows, so a track for each row leaves the row of the join that takes its own with
-two landings as near on its track, and whether those draw there the expansion
-can't tell. They fail alike where the two are too near of their own: gf180mcuD's
-MG1 over MG0 on MG1's via and MG2 1820 nm beside MG0 in its row on its own,
-under an m3 wire 2000 nm wide, fail in the lowering on the two vias' via2 arrays
+610 to 640 nm, and sky130A's one marked strap at 400 and 410 nm, which the
+second pass now takes where its rule does (above), and which a wire of the two
+joins alone, as the scan's was, still fails on. So the expansion records each
+pair that takes a via each (`Expanded.apart`): the upper join's via and escape,
+the lower's, the layers below the wire's metal where they stand apart (the
+escapes' metal, each cut up to the wire's and each metal between), and the
+words. The refusal and the record are of two joins that each take a via of their
+own, as their remedy is a track for each row, once the reaching pairs share
+theirs: a pair that reaches is neither refused nor recorded, nor is either of
+its joins with a third. A pair one of whose vias a third join shares is neither
+refused nor recorded: the shared via serves both rows, so a track for each row
+leaves the row of the join that takes its own with two landings as near on its
+track, and whether those draw there the expansion can't tell. They fail alike
+where the two are too near of their own: gf180mcuD's MG1 over MG0 on MG1's via
+and MG2 1820 nm beside MG0 in its row on its own, under an m3 wire 2000 nm wide,
+fail in the lowering on the two vias' via2 arrays
 (`gates_shared_and_apart_wide.stk`), and with each row's gate straps on an m3
 track of its own fail alike on MG2's and MG0's
 (`gates_shared_and_apart_split.stk`), where the same joins at the net's own

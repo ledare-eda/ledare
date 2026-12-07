@@ -213,9 +213,13 @@ widens its pad on the track's metal too. A turn left unmarked is drawn as any
 junction. A procedural layout writes a joint with `reach`
 ([procedural_layouts.md](procedural_layouts.md#the-routing)), and Stick's
 expansion writes one for two rows' gate straps, or two rows' contacts, on one
-wire that stand too near across for a via each and that its rule takes
-([stick_format.md](stick_format.md#wires-and-joins)), refusing another net's
-escape across the piece before the lowering does.
+wire that stand too near across for a via each, or a space past it, and that its
+rule takes ([stick_format.md](stick_format.md#wires-and-joins)). Another net's
+escape across the piece it refuses before the lowering does, but of a pair past
+what two vias need, which it keeps on a via each. Of such a pair that it joins,
+it keeps the wire's run as it was with a via each: the reaching join's stop on
+the run is a junction on the wire's metal, which a distance of 0 holds at the
+turn's place across.
 
 A bundle is an ordered set of native contacts. A native access chooses a
 vertical escape side and landing layer. A collector gathers a bundle onto a

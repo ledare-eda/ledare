@@ -1248,6 +1248,59 @@ rust_test(
     ],
 )
 
+# The rule's second pass on real rows (reaching_margin_tests.rs;
+# proposals/shared_via_any_offset.md, step 5): two rows' gate straps or
+# contacts past what two vias need and under the hand-off, which drew with
+# a via each before the step, each drawn before and after. Three targets of
+# one test file, each its tests by libtest's filters, so that none runs near
+# its timeout on a loaded machine: the grid points on each side of each
+# hand-off in `reaching_margin_bounds_test`, the pairs that failed with two
+# vias in `reaching_margin_shortfalls_test`, and the rest, the five findings
+# and the symmetry statements, which a test that no filter names joins, in
+# `reaching_margin_test`. The eleven tests in one target took 104 s and 108 s
+# alone at a 1-minute load of 16 to 17 on 18 cores (2026-12-07), and 28.7 s at
+# 36 to 40; split, each alone at a load of 31 (2026-12-07):
+# `reaching_margin_bounds_test` 12.1 s, `reaching_margin_shortfalls_test` 8.5 s,
+# `reaching_margin_test` 11.1 s; in a run of the layout and framework suites
+# at 8 jobs at a load of 40 (2026-12-07), 19.9 s, 38.2 s and 14.1 s. Each
+# holds at most two fifths of the whole, about 45 s at the most of the
+# slowest run: medium, whose 300 s holds four times it, as small's 60 s
+# doesn't. See decisions/netlists_and_simulation.md, "A test's size is the
+# least whose timeout ...".
+_REACHING_MARGIN_BOUNDS = [
+    "gate_straps_reach_under_the_hand_off",
+    "contacts_reach_under_the_hand_off",
+]
+
+_REACHING_MARGIN_SHORTFALLS = [
+    "unmarked_straps_520_nm_apart",
+    "straps_that_failed_with_two_vias",
+]
+
+[
+    rust_test(
+        name = name,
+        size = "medium",
+        srcs = ["reaching_margin_tests.rs"],
+        # One thread, as every test uses one CPU unless it declares more
+        # (decisions/netlists_and_simulation.md).
+        args = ["--test-threads=1"] + filters,
+        crate_root = "reaching_margin_tests.rs",
+        data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
+        edition = RUST_EDITION,
+        env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
+        deps = _JOINTS_DEPS + ["//ledare/layout/stick/expansion:expansion_rust_proto"],
+    )
+    for name, filters in [
+        ("reaching_margin_bounds_test", _REACHING_MARGIN_BOUNDS),
+        ("reaching_margin_shortfalls_test", _REACHING_MARGIN_SHORTFALLS),
+        (
+            "reaching_margin_test",
+            ["--skip=" + f for f in _REACHING_MARGIN_BOUNDS + _REACHING_MARGIN_SHORTFALLS],
+        ),
+    ]
+]
+
 # The drawn cell of six cases, three a PDK, run through the repository's DRC
 # before `finish`, two of them again without their region. Alone
 # (2026-12-06), 7.0 s at a 1-minute load of 9 on 18 cores and 8.6 s at 21, so

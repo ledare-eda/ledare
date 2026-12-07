@@ -223,6 +223,44 @@ pub fn expand_freeing(
     facts: &Facts,
     free: &Free,
 ) -> Result<Expanded, Vec<Diagnostic>> {
+    // The reaches of the rule's second pass that a symmetry statement's
+    // images or another net's escape undid, whose pairs keep a via each, as
+    // today: the expansion runs again without them, each time with those
+    // that the last run undid more, which ends, as each run takes fewer of
+    // a finite set (reach.rs).
+    let mut today: BTreeSet<String> = BTreeSet::new();
+    loop {
+        match expand_once(variant, rows, facts, free, &today) {
+            Once::Done(result) => return *result,
+            Once::Again(undone) => {
+                let before = today.len();
+                today.extend(undone);
+                assert!(
+                    today.len() > before,
+                    "a run of the expansion undid no reach that it hadn't undone"
+                );
+            }
+        }
+    }
+}
+
+/// What one run of the expansion gives: its result, or the reaches of the
+/// rule's second pass that it undid, which the next run doesn't make.
+enum Once {
+    Done(Box<Result<Expanded, Vec<Diagnostic>>>),
+    Again(BTreeSet<String>),
+}
+
+/// [`expand_freeing`], once, taking no pair of the rule's second pass whose
+/// turn is in `today`.
+fn expand_once(
+    variant: &Variant,
+    rows: &Rows,
+    facts: &Facts,
+    free: &Free,
+    today: &BTreeSet<String>,
+) -> Once {
+    let done = |result| Once::Done(Box::new(result));
     if let Free::Tracks(labels) = free {
         let tracks: BTreeSet<&str> = variant
             .things
@@ -241,7 +279,7 @@ pub fn expand_freeing(
             })
             .collect();
         if !unknown.is_empty() {
-            return Err(unknown);
+            return done(Err(unknown));
         }
     }
     let placed = Placed::new(rows);
@@ -255,6 +293,8 @@ pub fn expand_freeing(
         pdk: &facts.pdk,
         facts,
         apart: Vec::new(),
+        today,
+        undone: BTreeSet::new(),
         reaches: Vec::new(),
         escapes: Vec::new(),
         stations: BTreeMap::new(),
@@ -290,7 +330,7 @@ pub fn expand_freeing(
     };
     expander.find_stations();
     if !expander.diagnostics.is_empty() {
-        return Err(expander.diagnostics);
+        return done(Err(expander.diagnostics));
     }
     for entry in entries(variant) {
         match entry {
@@ -306,14 +346,20 @@ pub fn expand_freeing(
     let upright = expander.upright_stands();
     expander.continue_upright(upright);
     expander.crossings();
+    if !expander.undone.is_empty() {
+        return Once::Again(expander.undone);
+    }
     if !expander.diagnostics.is_empty() {
-        return Err(expander.diagnostics);
+        return done(Err(expander.diagnostics));
     }
     expander.orders();
     expander.feet_orders();
     expander.hold_feet();
     expander.distances();
     expander.correspond();
+    if !expander.undone.is_empty() {
+        return Once::Again(expander.undone);
+    }
     expander.check_pinned(rows);
     expander.check_centroids(rows, facts);
     // The statements that pair no node are refused once the pins that
@@ -322,7 +368,7 @@ pub fn expand_freeing(
     let refused = !expander.diagnostics.is_empty();
     let mut written = expander.written();
     if !refused && !expander.diagnostics.is_empty() {
-        return Err(expander.diagnostics);
+        return done(Err(expander.diagnostics));
     }
     expander.unpaired_passed(rows, &written.passed);
     expander.refuse_idle();
@@ -330,7 +376,7 @@ pub fn expand_freeing(
         expander
             .diagnostics
             .sort_by_key(|d| (d.range.start, d.range.end));
-        return Err(expander.diagnostics);
+        return done(Err(expander.diagnostics));
     }
     written.statements.extend(expander.alike());
     let frame_fills = expander.frame_fills();
@@ -348,7 +394,7 @@ pub fn expand_freeing(
         objects,
     ]
     .concat();
-    Ok(Expanded {
+    done(Ok(Expanded {
         graph: MessageField::some(expander.graph),
         provenance,
         statements: written.statements,
@@ -374,7 +420,7 @@ pub fn expand_freeing(
             }),
         },
         ..Default::default()
-    })
+    }))
 }
 
 /// What the expansion expands, in the order of the text.
@@ -465,6 +511,13 @@ pub(crate) struct Expander<'a> {
     /// and escapes, and what a lowering's failure to keep them apart says
     /// of them (`Expanded.apart`).
     apart: Vec<expansion_rust_proto::ledare::stick::ApartJoins>,
+    /// The turns of the reaches of the rule's second pass that an earlier
+    /// run undid, whose pairs keep a via each, as today ([`reach`]).
+    today: &'a BTreeSet<String>,
+    /// The turns of the reaches of the second pass that this run undid: a
+    /// symmetry statement's images don't reach the same way, or another
+    /// net's escape meets the piece. The expansion runs again without them.
+    undone: BTreeSet<String>,
     /// The reaches that the runs made ([`reach`]), which the symmetry
     /// statements and the other nets' escapes are judged against once every
     /// run is made.

@@ -126,6 +126,7 @@ rust_library(
         "joins.rs",
         "lib.rs",
         "lines.rs",
+        "margin_tests.rs",
         "orders.rs",
         "reach.rs",
         "reach_tests.rs",
@@ -396,11 +397,12 @@ _BLOCK_ARGS = [
     "--images=$(rlocationpath fixtures/net_images.binpb)",
 ]
 
-# The expansion's unit tests, expand_tests.rs and reach_tests.rs among them,
-# on the fixtures' block. Small: 2.1 s in a run of the layout and framework
-# suites at 8 jobs (2026-12-07), its 13 tests of reaching straps 0.2 s of it;
-# with the 7 of reaching contacts, 2.1 s alone at a 1-minute load of 15 on 18
-# cores (2026-12-07).
+# The expansion's unit tests, expand_tests.rs, reach_tests.rs and
+# margin_tests.rs among them, on the fixtures' block. Small: 2.1 s in a run of
+# the layout and framework suites at 8 jobs (2026-12-07), its 13 tests of
+# reaching straps 0.2 s of it; with the 7 of reaching contacts, 2.1 s alone at
+# a 1-minute load of 15 on 18 cores (2026-12-07); with the 9 of the second
+# pass, 2.0 s alone at a load of 16 and 6.5 s at 17 to 30 (2026-12-07).
 rust_test(
     name = "stick_expansion_test",
     size = "small",

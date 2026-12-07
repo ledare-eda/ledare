@@ -23,10 +23,11 @@
 //!
 //! Two rows' joins that face each other share the upper one's via
 //! (facing.rs); two rows' gate straps, or two rows' contacts but those that
-//! the rule excepts, too near across for a via each and too far off for
-//! one share one too, at one of the two, which the other reaches by its
-//! escape turned along the track (reach.rs), judged on the stops as they
-//! stand before that sharing ([`Expander::seats`]).
+//! the rule excepts, too near across for a via each, or in a second pass a
+//! space past it, and too far off for one share one too, at one of the two,
+//! which the other reaches by its escape turned along the track (reach.rs),
+//! judged on the stops as they stand before that sharing
+//! ([`Expander::seats`]).
 //!
 //! A run lands on what it takes by a via up from that thing's metal to the
 //! run's layer, or on it where it is on the run's own layer, never by a via
@@ -62,8 +63,8 @@ use buffa::EnumValue;
 use cell_rust_proto::ledare::Rect;
 use graph_rust_proto::ledare::routing::within::End;
 use graph_rust_proto::ledare::routing::{
-    Landing, NativeAccess, Segment, SpatialOrder, Via, Width, Within, native_access, node, segment,
-    spatial_order,
+    Distance, Landing, NativeAccess, Segment, SpatialOrder, Via, Width, Within, native_access,
+    node, segment, spatial_order,
 };
 use placed_rust_proto::ledare::rows::Contact;
 use placed_rust_proto::ledare::rows::contact::Kind;
@@ -560,47 +561,90 @@ impl<'a> Expander<'a> {
         // Two of the rest that stand too near across for a via each and
         // too far off for one, candidates of each other, of which the rule
         // takes those whose one via the other reaches by a piece along the
-        // track ([`super::reach`]), and which keep their refusal else.
-        let mut candidates: Vec<reach::Candidate> = Vec::new();
-        for (k, lower) in taken.iter().enumerate() {
-            if !below(lower) || shared.contains_key(&k) {
-                continue;
-            }
-            let layer = layer_of(lower.contact);
-            let reaches = self
-                .metal(layer)
-                .is_some_and(|bottom| top.is_some_and(|top| top > bottom));
-            for (u, upper) in taken.iter().enumerate() {
-                if !reaches || sharing.contains(&u) {
+        // track ([`super::reach`]), and which keep their refusal else; then,
+        // of those that still share no via, two that stand too near for the
+        // hand-off, a space past what two vias need, by the same conditions
+        // and those of the second pass, which keep a via each else. In one
+        // pass with the wider figure a join could have a second candidate
+        // within the margin, and a pair that reached would be refused.
+        let candidates = |free: &dyn Fn(usize) -> bool, margin: bool| {
+            let mut found: Vec<reach::Candidate> = Vec::new();
+            for (k, lower) in taken.iter().enumerate() {
+                if !below(lower) || !free(k) {
                     continue;
                 }
-                if let Some(Facing::TooNear(n, two)) = judged(lower, upper) {
-                    // What the pair keeps where the reach is undone, the
-                    // regions without a contact in its rows among it.
-                    let moved = self.gates_moved(lower, upper);
-                    let refusal = facing::too_near(
-                        &upper.set, &lower.set, lower.gate, words, &run.net, layer, &n, &two,
-                        &moved,
-                    );
-                    candidates.push(reach::Candidate {
+                let layer = layer_of(lower.contact);
+                let reaches = self
+                    .metal(layer)
+                    .is_some_and(|bottom| top.is_some_and(|top| top > bottom));
+                for (u, upper) in taken.iter().enumerate() {
+                    if !reaches || !free(u) {
+                        continue;
+                    }
+                    let refusal = match judged(lower, upper) {
+                        // What the pair keeps where the reach is undone, the
+                        // regions without a contact in its rows among it.
+                        Some(Facing::TooNear(n, two)) => Some(facing::too_near(
+                            &upper.set,
+                            &lower.set,
+                            lower.gate,
+                            words,
+                            &run.net,
+                            layer,
+                            &n,
+                            &two,
+                            &self.gates_moved(lower, upper),
+                        )),
+                        Some(Facing::Apart(n))
+                            if margin
+                                && n.escape > 0
+                                && facing::hand_off(
+                                    pdk,
+                                    layer,
+                                    upper.contact.matched,
+                                    lower.contact.matched,
+                                )
+                                .is_some_and(|h| i128::from(n.most) < h) =>
+                        {
+                            None
+                        }
+                        _ => continue,
+                    };
+                    found.push(reach::Candidate {
                         lower: k,
                         upper: u,
                         refusal,
                     });
                 }
             }
-        }
-        let pairs = if candidates.is_empty() {
+            found
+        };
+        let unshared = |k: usize| !shared.contains_key(&k) && !sharing.contains(&k);
+        let narrow = candidates(&unshared, false);
+        let seats = self.seats(run, &taken, &shared, &spines, top);
+        let mut pairs = if narrow.is_empty() {
             Vec::new()
         } else {
-            let seats = self.seats(run, &taken, &shared, &spines, top);
-            self.reaching_pairs(run, &taken, &twice, &candidates, &seats, top)
+            self.reaching_pairs(run, &taken, &twice, &narrow, &seats, top, false)
         };
+        let first: BTreeSet<usize> = pairs.iter().flat_map(|p| [p.keeping, p.reaching]).collect();
+        let wide = candidates(&|k| unshared(k) && !first.contains(&k), true);
+        if !wide.is_empty() {
+            let more = self.reaching_pairs(run, &taken, &twice, &wide, &seats, top, true);
+            pairs.extend(more);
+        }
         // Each reaching join, with the join whose via it reaches.
         let reached: BTreeMap<usize, usize> =
             pairs.iter().map(|p| (p.reaching, p.keeping)).collect();
         let keeping: BTreeMap<usize, usize> =
             pairs.iter().map(|p| (p.keeping, p.reaching)).collect();
+        // The reaching joins of the second pass, whose run keeps a stop at
+        // each, a junction at its place, as it had its via there.
+        let held: BTreeSet<usize> = pairs
+            .iter()
+            .filter(|p| p.margin)
+            .map(|p| p.reaching)
+            .collect();
         // Two of them that each take a via of their own, which can't share
         // one: refused where two vias can't stand that near either, which
         // the lowering would fail to draw, and else recorded, which a
@@ -762,6 +806,36 @@ impl<'a> Expander<'a> {
                     // which the join's `cuts` names.
                     if let Some(via) = &vias[u] {
                         self.join_vias.entry(t.range).or_default().push(via.clone());
+                    }
+                    // A reaching join of the second pass keeps its stop on
+                    // the run, a junction on the wire's metal that its
+                    // turn's place holds across (below), so that the run's
+                    // pieces stand as they stood with its via there.
+                    if held.contains(&k) {
+                        let node = format!("{base}.stop");
+                        if !self.claim(&node, t.range) {
+                            continue;
+                        }
+                        let kind = node_junction(&node, &wire_layer);
+                        self.node(
+                            kind,
+                            &node,
+                            t.range,
+                            format!(
+                                "the stop of {words} over one of {}, whose escape reaches the \
+                                 via of one of {} along the track",
+                                t.set, taken[u].set
+                            ),
+                        );
+                        stop_of[k] = Some(Stop {
+                            node,
+                            key: contact.clone(),
+                            x,
+                            range: t.range,
+                            rail: None,
+                            lands: None,
+                            pin: false,
+                        });
                     }
                     continue;
                 }
@@ -950,8 +1024,12 @@ impl<'a> Expander<'a> {
                 });
             }
         }
-        // A contact's node on the run: its stop, or the via that it shares.
+        // A contact's node on the run: its stop, or the via that it shares,
+        // or reaches, which a reaching join's stop on the run stands for.
         let node_of = |k: usize| -> Option<String> {
+            if reached.contains_key(&k) {
+                return vias[k].clone();
+            }
             stop_of[k]
                 .as_ref()
                 .map(|s| s.node.clone())
@@ -1433,7 +1511,7 @@ impl<'a> Expander<'a> {
                     let refusal = pairs
                         .iter()
                         .find(|p| p.reaching == k)
-                        .map_or_else(String::new, |p| p.refusal.clone());
+                        .and_then(|p| p.refusal.clone());
                     if let Some(track) = run.track {
                         self.reaches.push(reach::Reach {
                             turn,
@@ -1747,6 +1825,31 @@ impl<'a> Expander<'a> {
         // stops that the run passes, where it is no edge of the cell, which
         // stands beyond everything.
         for (&r, &kept) in &reached {
+            // The second pass's stop stands at the turn's place: the run's
+            // pieces hold the stop beyond it, as they held it beyond the
+            // reaching join's via.
+            if held.contains(&r) {
+                let stop = format!("{name}/{}.stop", taken[r].contact.name);
+                let turn = turn_of(r);
+                let distance = format!("{stop}/{turn}");
+                if !self.claim(&distance, taken[r].range) {
+                    continue;
+                }
+                self.graph.distances.push(Distance {
+                    name: distance.clone(),
+                    first: stop.clone(),
+                    second: turn,
+                    most: 0,
+                    ..Default::default()
+                });
+                let what = format!(
+                    "the distance that holds {stop}, the stop of {words} over one of {}, at the \
+                     turn of its escape, which reaches the via of one of {}",
+                    taken[r].set, taken[kept].set
+                );
+                self.distances.push(origin(&distance, taken[r].range, what));
+                continue;
+            }
             let Some(via) = &vias[kept] else {
                 continue;
             };

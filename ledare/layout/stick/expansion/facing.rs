@@ -210,6 +210,24 @@ fn two_vias(pdk: &PdkLayers, layer: &str, upper: bool, lower: bool) -> Option<Tw
     }
 }
 
+/// The hand-off of two vias up from `layer`, of an upper join whose
+/// contact is a matched device's metal where `upper` and a lower one where
+/// `lower`: what two vias need ([`two_vias`]) and the layer's least space
+/// more, under which two joins that the rule takes share one via, those
+/// past what two vias need in the rule's second pass (reach.rs;
+/// proposals/shared_via_any_offset.md, "Decided", 1). The figures alone
+/// leave pairs that the lowering can't draw with two vias, where one via's
+/// pad faces the other row's strap or a matched pad across a gap that
+/// nothing fills, which no figure of the vias gives: under a wire on m2,
+/// gf180mcuD's 960 nm with both marked, 840 nm with one and 750 nm with
+/// neither, and sky130A's 540 nm. `None` where the descriptor gives
+/// neither figure or no space of `layer`.
+pub(super) fn hand_off(pdk: &PdkLayers, layer: &str, upper: bool, lower: bool) -> Option<i128> {
+    let two = two_vias(pdk, layer, upper, lower)?;
+    let space = pdk.min_spaces.get(layer)?;
+    Some(two.least + i128::from(*space))
+}
+
 /// What `lower`'s and `upper`'s windows, both on `layer`, make of a
 /// contact or gate strap of the row below and one of the row above that
 /// one wire takes with no column between them.
