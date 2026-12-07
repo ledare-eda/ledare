@@ -44,6 +44,7 @@ Usage: uncontacted_refusals_test.py <pdk>
 
 from __future__ import annotations
 
+import dataclasses
 import sys
 import tempfile
 import unittest
@@ -54,6 +55,9 @@ from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens, uncontacted
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
+from ledare.pdk.pdk import Pdk
+from ledare.schematic.procedural.testing import schematic_script
+from ledare.schematic.schematic import Generator
 
 PDK = ""
 
@@ -74,6 +78,21 @@ def _edited(
         text = text.replace(old, new)
     written = fixture_goldens.written(name, text, Path(tempfile.mkdtemp()))
     return case.with_diagram(written)
+
+
+def _series_on(net: str) -> Generator[CaseParameters]:
+    """uncontacted.py's `series`, its node named `net`."""
+
+    @schematic_script(parameters=CaseParameters)
+    def series(p: CaseParameters, pdk: Pdk) -> str:
+        w, l = p.width, uncontacted.length(p, pdk)
+        return f"""
+        ports([inout("y"), inout("a"), inout("b"), ground("vss")])
+        nmos("MNA", "core", d = "{net}", g = "a", s = "vss", b = "vss", w = {w}, l = {l})
+        nmos("MNB", "core", d = "y", g = "b", s = "{net}", b = "vss", w = {w}, l = {l})
+        """
+
+    return series
 
 
 def _contacted(cell: Cell, net: str) -> bool:
@@ -363,15 +382,33 @@ class UncontactedRefusalsTest(unittest.TestCase):
         )
         mark = ('"MNA MNB"', '"MNA . MNB"')
         words = (
-            "x is drawn without a contact, between MNA and MNB in the row `nmos`, as "
-            "nothing but those two transistors joins it, so no metal of x can reach it: "
-            'write "." between MNA and MNB in the row\'s string to keep its contact, or '
-            "remove the metal of x"
+            "{x} is drawn without a contact, between MNA and MNB in the row `nmos`, as "
+            "nothing but those two transistors joins it, so no metal of {x} can reach it: "
+            'write "." between MNA and MNB in the row\'s string to keep its contact, and '
+            "join the metal of {x} to that contact, as a join of `contacts` on the row and "
+            "{x} does; or remove the metal of {x}"
         )
         with self.assertRaises(diagram_drawer.DrawingRefused) as refused:
             _edited(cut, "cut_orphan.stk", *orphan).drawn(PDK)
         self.assertIn("x is in 2 unconnected pieces", str(refused.exception))
-        self.assertIn(words, str(refused.exception))
+        self.assertIn(words.format(x="x"), str(refused.exception))
+        # The same of a node named `x_b` and `x.b`, a name of a `.`, which
+        # the open names whole (the review's).
+        text = fixture_goldens._FILES.diagrams[cut.diagram].read_text()
+        for old, new in orphan:
+            text = text.replace(old, new)
+        for net in ("x_b", "x.b"):
+            with self.subTest(net=net):
+                written = fixture_goldens.written(
+                    f"cut_orphan_{net.replace('.', '_')}.stk",
+                    text.replace('"x"', f'"{net}"'),
+                    Path(tempfile.mkdtemp()),
+                )
+                named = dataclasses.replace(cut, schematic=_series_on(net))
+                with self.assertRaises(diagram_drawer.DrawingRefused) as refused:
+                    named.with_diagram(written).drawn(PDK)
+                self.assertIn(f"{net} is in 2 unconnected pieces", str(refused.exception))
+                self.assertIn(words.format(x=net), str(refused.exception))
         # Marked, x is contacted, and its open, as nothing joins the pin to
         # the contact, keeps the generic words.
         with self.assertRaises(diagram_drawer.DrawingRefused) as refused:

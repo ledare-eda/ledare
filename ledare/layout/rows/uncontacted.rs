@@ -419,19 +419,21 @@ pub fn refusal(rows: &[view::Row], row: &str, net: &str, join: &str) -> Option<S
 /// What `finish` adds to an open of `net`, a net in unconnected pieces,
 /// where `rows`, the placed rows, draw `net`'s shared region without a
 /// contact: the region, its two transistors and its row, that no metal of
-/// `net` can reach it, as it has no contact, and the two ways out, a `.`
-/// between the two, which keeps its contact, and its image's, or the metal
-/// removed. The layout's joins that ask for its contact are refused before
-/// (`refusal`); this names what no such ask reaches, metal of the net that
-/// joins nothing, as a pin of it standing alone. None where no row draws
-/// `net` so, whose open keeps its own words.
+/// `net` can reach it, as it has no contact, and the two ways out: a `.`
+/// between the two, which keeps its contact, and its image's, with the
+/// metal joined to that contact, which nothing joins it to yet, or the
+/// metal removed. The layout's joins that ask for its contact are refused
+/// before (`refusal`); this names metal of the net that no such ask
+/// reaches, as a subcell's pin of it that stands alone. None where no row
+/// draws `net` so, whose open keeps its own words.
 pub fn open(rows: &[view::Row], net: &str) -> Option<String> {
     let (found, region, image) = drawn(rows, "", net)?;
     Some(format!(
         "{net} is drawn without a contact, between {left} and {right} in the row `{row}`, as \
          nothing but those two transistors joins it, so no metal of {net} can reach it: write \
-         \".\" between {left} and {right} in the row's string to keep its contact{image}, or \
-         remove the metal of {net}",
+         \".\" between {left} and {right} in the row's string to keep its contact{image}, and \
+         join the metal of {net} to that contact, as a join of `contacts` on the row and {net} \
+         does; or remove the metal of {net}",
         left = region.left,
         right = region.right,
         row = found.name,

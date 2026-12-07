@@ -608,6 +608,27 @@ def _script_on_both(name: str, schematic: Generator[Any]) -> script_drawer.Scrip
     )
 
 
+def _edited_script(
+    name: str, schematic: Generator[Any], *edits: tuple[str, str]
+) -> script_drawer.ScriptLayout:
+    """The script drawing/`name`.stk.star with each of `edits`, an old text
+    that it holds once and its new, written apart, on both PDKs."""
+    text = _Files.scripts[name].read_text()
+    for old, new in edits:
+        assert text.count(old) == 1, (name, old)
+        text = text.replace(old, new)
+    path = Path(tempfile.mkdtemp()) / f"{name}.stk.star"
+    path.write_text(text)
+    return script_drawer.ScriptLayout(
+        schematic,
+        diagram.Diagram(
+            path, _Files.stated, ("gf180mcuD", "sky130A"), scripts.BLOCK, script=True
+        ),
+        _Files.host,
+        draw_program=_Files.programs.draw,
+    )
+
+
 def _union_area(rects: Sequence[Rect]) -> int:
     """The area of the union of `rects`, each point once: the cells of the
     grid of their edges that one of them covers, summed."""
@@ -671,6 +692,44 @@ class UncontactedScriptTest(unittest.TestCase):
                     for r in kept.cell.transistor_rows
                 ]
                 self.assertEqual((row, marks), ((), (".",)))
+
+    def test_an_open_of_a_net_whose_name_holds_the_opens_words_is_its_own(
+        self,
+    ) -> None:
+        # Rings of a net named "d is in other", which nothing joins, in two
+        # frames beside the pair's (the review's): an open of that net,
+        # whose name holds the open's own words, " is in ". The drawing
+        # reads the open's net whole, as connectivity carries it, so the
+        # open blames no other net's region, d's among them, which the rows
+        # draw without a contact. On sky130A, whose placement takes the
+        # rings' net, which the schematic doesn't name; gf180mcuD's refuses
+        # it before the drawing.
+        frames = (
+            '    place_rows([\n        rail("ground", "s"),\n        row("m1", "M1 M2", sd = "up"),\n    ])\n',
+            "    place_rows([\n"
+            '        frame("left", [rail("ground", "s"), row("m1", "M1 M2", sd = "up")]),\n'
+            + "".join(
+                f'        frame("{side}", [\n'
+                f'            rail("otop{k}", "d is in other"),\n'
+                f'            rail("rtop{k}", "vdd"),\n'
+                f'            row("p{k}", "{device}", sd = "up"),\n'
+                f'            rail("rbot{k}", "vdd", ring = "rtop{k}"),\n'
+                f'            rail("obot{k}", "d is in other", ring = "otop{k}"),\n'
+                "        ]),\n"
+                for side, k, device in (("middle", 1, "MP"), ("right", 2, "MQ"))
+            )
+            + '    ], align = "top")\n',
+        )
+        vdd = (
+            '    export("s", rail_pin)\n',
+            '    export("s", rail_pin)\n    export("vdd", terminal("vdd_rail", source = "rtop1.rail"))\n',
+        )
+        layout = _edited_script("uncontacted", scripts.untaken_beside, frames, vdd)
+        with self.assertRaises(diagram_drawer.DrawingRefused) as refused:
+            layout.drawn(Stated(), pdk_testing.load("sky130A"))
+        words = str(refused.exception)
+        self.assertIn("d is in other is in 2 unconnected pieces", words)
+        self.assertNotIn("drawn without a contact", words)
 
 
 class UntakenScriptTest(unittest.TestCase):

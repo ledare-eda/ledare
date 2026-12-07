@@ -1320,10 +1320,11 @@ impl Finishing<'_, '_> {
             .map_err(|e| self.rules_failed(e))?
             .into_iter()
             .map(|p| {
+                // The open's net, as connectivity carries it, never read
+                // back out of its words, which a net's own name may hold.
                 let bare = (p.kind == "open")
-                    .then(|| p.message.split_once(" is in ").map(|(net, _)| net))
-                    .flatten()
-                    .and_then(|net| rows::uncontacted::open(&placed.rows, net));
+                    .then(|| rows::uncontacted::open(&placed.rows, &p.net))
+                    .flatten();
                 match bare {
                     Some(words) => format!("{}: {words}", p.message),
                     None => p.message,

@@ -523,14 +523,14 @@ py_test(
     ]
 ]
 
-# The mark `.` and the refusals of a join on a region drawn without a
-# contact, in a stick diagram, on each PDK (step 4 of
-# proposals/uncontacted_stacks.md): a wire, a strap and an ordering
-# statement on the series pair's node, a mirrored row's marks, a `.` where a
-# `~` would be refused, a NAND's gate straps and a parent's wire, or a
-# parent's column and the wire that joins the cut, across a subcell's cut,
-# and a subcell's pin of the node that stands alone, an open at `finish`.
-# Medium: its twenty-one draws took 5.2 s on gf180mcuD and 3.5 s on sky130A
+# The mark `.` and the refusals of a join on a region drawn without a contact,
+# in a stick diagram, on each PDK (step 4 of proposals/uncontacted_stacks.md):
+# a wire, a strap and an ordering statement on the series pair's node, a
+# mirrored row's marks, a `.` where a `~` would be refused, a NAND's gate
+# straps and a parent's wire, or a parent's column and the wire that joins the
+# cut, across a subcell's cut, and a subcell's pin of the node that stands
+# alone, an open at `finish`, of nodes named x, x_b and x.b. Medium: its
+# twenty-three draws took 5.2 s on gf180mcuD and 3.3 s on sky130A
 # (2026-12-07), as uncontacted_check_test's, which is medium for its runs
 # beside the layout tests; the two PDKs' tests share a size.
 [
@@ -549,6 +549,9 @@ py_test(
             "//ledare/layout:cells",
             "//ledare/layout/drawers:diagram_drawer",
             "//ledare/layout/stick:diagram",
+            "//ledare/pdk",
+            "//ledare/schematic",
+            "//ledare/schematic/procedural:testing",
         ],
     )
     for pdk in [
