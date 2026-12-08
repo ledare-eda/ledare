@@ -808,4 +808,25 @@ fn wide_metal_stub_space_stops_a_pads_notch_fill() {
         fill_of(&multi_room, &[pad_a, pad_b], &multi),
         (vec![], FILL_ROOM.to_string())
     );
+
+    // Even when net "a"'s fill is the ONLY fill that collides with another
+    // net's proposed pad, retaining deferred fills through cross-net checks
+    // reports `FILL_ROOM` rather than letting `FILL_WIDE_STUB_SPACE` hide it.
+    let cross_plate = s("m5", 0, 0, 12_000, 12_000, "a");
+    let cross_upper = s("m5", -1_000, 6_000, 0, 6_500, "a");
+    let cross_lower = s("m5", -1_000, 4_400, 0, 5_000, "a");
+    let cross_q = s("m5", -2_170, 5_650, -1_570, 5_950, "q");
+    let cross_pad_a = s("m5", -980, 5_000, 0, 5_600, "a");
+    // Net "b"'s proposed pad sits inside the normal spacing of net "a"'s
+    // notch fill (-980, 5600)..(0, 6000), causing a cross-net `FILL_ROOM`.
+    let cross_pad_b = s("m5", -1_100, 5_650, -1_020, 5_950, "b");
+    let cross_shapes = vec![cross_plate, cross_upper, cross_lower, cross_q];
+    let cross_room = Room {
+        wide_metal: cross_shapes.clone().into(),
+        ..room(r(-5_000, -5_000, 15_000, 15_000))
+    };
+    assert_eq!(
+        fill_of(&cross_room, &[cross_pad_a, cross_pad_b], &cross_shapes),
+        (vec![], FILL_ROOM.to_string())
+    );
 }

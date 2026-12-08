@@ -2178,4 +2178,147 @@ fn wide_stub_breaks_is_order_independent_mirror_invariant_and_scales() {
         wide_stub_breaks(&gf, &many_room, &[bystander, widen_strip]),
         Ok(vec![1])
     );
+
+    // 4. Left-facing tip-only violation is caught identically under reflection.
+    let lf_plate = r(0, 0, 12_000, 12_000);
+    let lf_stub = r(-1_000, 5_000, 0, 7_000);
+    let lf_other = r(-2_000, 5_700, -1_520, 6_300);
+    for reflect in [false, true] {
+        let tx = |rect: Rect| {
+            if reflect {
+                r(-rect.x1, rect.y0, -rect.x0, rect.y1)
+            } else {
+                rect
+            }
+        };
+        let lf_room = wide_room(
+            r(-20_000, -5_000, 20_000, 20_000),
+            vec![
+                Kept {
+                    layer: "m5".into(),
+                    rect: tx(lf_plate),
+                    net: "p".into(),
+                    relaxed_strip: false,
+                },
+                Kept {
+                    layer: "m5".into(),
+                    rect: tx(lf_other),
+                    net: "q".into(),
+                    relaxed_strip: false,
+                },
+            ],
+        );
+        let added = [Metal {
+            layer: "m5",
+            rect: tx(lf_stub),
+            net: "p",
+        }];
+        assert_eq!(
+            wide_stub_breaks(&gf, &lf_room, &added),
+            Ok(vec![0]),
+            "reflect={reflect}"
+        );
+    }
+
+    // 5. Transitive multi-hop same-net chain in `near_wide_stub`: both Check B
+    //    (extending a two-extension chain toward another net) and Check C
+    //    (another net approaching the chain's tip) catch the 520 nm violation
+    //    before rollback, on both right-facing and left-facing orientations.
+    for reflect in [false, true] {
+        let tx = |rect: Rect| {
+            if reflect {
+                r(-rect.x1, rect.y0, -rect.x0, rect.y1)
+            } else {
+                rect
+            }
+        };
+        let plate = tx(r(0, 0, 12_000, 12_000));
+        let ext1 = tx(r(11_500, 5_000, 13_000, 7_000));
+        let ext2 = tx(r(12_500, 5_000, 14_000, 7_000));
+        let tip = tx(r(14_000, 5_000, 15_000, 7_000));
+        let other_for_b = tx(r(15_520, 5_700, 16_000, 6_300));
+        let other_for_c = tx(r(14_520, 5_700, 15_000, 6_300));
+        let chain_room = wide_room(
+            r(-25_000, -5_000, 25_000, 20_000),
+            vec![
+                Kept {
+                    layer: "m5".into(),
+                    rect: plate,
+                    net: "p".into(),
+                    relaxed_strip: false,
+                },
+                Kept {
+                    layer: "m5".into(),
+                    rect: other_for_b,
+                    net: "q".into(),
+                    relaxed_strip: false,
+                },
+            ],
+        );
+        let mut chain_near = Near::new();
+        for (rect, net) in [(plate, "p"), (ext1, "p"), (ext2, "p"), (other_for_b, "q")] {
+            chain_near.add(Kept {
+                layer: "m5".into(),
+                rect,
+                net: net.into(),
+                relaxed_strip: false,
+            });
+        }
+        // Check B: candidate `tip` extends `plate -> ext1 -> ext2` to 520 nm from `other_for_b`.
+        assert_eq!(
+            near_wide_stub(
+                &gf,
+                &chain_room,
+                Metal {
+                    layer: "m5",
+                    rect: ext2,
+                    net: "p",
+                },
+                &[tip],
+                &chain_near,
+            ),
+            Ok(true),
+            "Check B reflect={reflect}"
+        );
+        // Check C: candidate `other_for_c` on net "r" approaches `ext2` at 520 nm.
+        assert_eq!(
+            near_wide_stub(
+                &gf,
+                &chain_room,
+                Metal {
+                    layer: "m5",
+                    rect: other_for_c,
+                    net: "r",
+                },
+                &[other_for_c],
+                &chain_near,
+            ),
+            Ok(true),
+            "Check C reflect={reflect}"
+        );
+    }
+
+    // 6. Linear duplicate expansion when many spatially separated additions are
+    //    blamed at once.
+    let mut dup_base: Vec<Kept> = Vec::with_capacity(2_001);
+    dup_base.push(s("m5", 0, 0, 12_000, 4_000_000, "p"));
+    let mut dup_added: Vec<Metal<'_>> = Vec::with_capacity(2_000);
+    for k in 0..1_000 {
+        let y = k * 4_000;
+        dup_base.push(s("m5", 13_520, y + 700, 14_000, y + 1_300, "q"));
+        let stub = r(12_000, y, 13_000, y + 2_000);
+        dup_added.push(Metal {
+            layer: "m5",
+            rect: stub,
+            net: "p",
+        });
+        dup_added.push(Metal {
+            layer: "m5",
+            rect: stub,
+            net: "p",
+        });
+    }
+    let dup_room = wide_room(r(-5_000, -5_000, 20_000, 4_010_000), dup_base);
+    let expected: Vec<usize> = (0..2_000).collect();
+    assert_eq!(wide_stub_breaks(&gf, &dup_room, &dup_added), Ok(expected));
 }

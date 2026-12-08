@@ -1532,4 +1532,59 @@ fn wide_piece_reports_carry_members_region_and_all_edge_owners() {
         "{:?}",
         reports[0].findings
     );
+
+    // Left-facing stub whose ONLY violating edge is its left vertical tip
+    // (`[x, x]` where the stub starts at `x`) is found by both `wide_stubs`
+    // and `wide_piece_reports`, matching its horizontal reflection, and
+    // `WideZone::touches` detects edge-only contact on the left side of a plate.
+    let plate = Rect::new(0, 0, 12_000, 12_000);
+    let stub = Rect::new(-1_000, 5_000, 0, 7_000);
+    let other = Rect::new(-2_000, 5_700, -1_520, 6_300); // 520 nm left of tip, >= 872 nm from top/bottom
+    let zones = wide_zones(
+        &gf,
+        &[Shape {
+            layer: "m5",
+            rect: plate,
+            net: "p",
+        }],
+    )
+    .unwrap();
+    assert!(zones[0].touches(&stub));
+    for reflect in [false, true] {
+        let tx = |r: Rect| {
+            if reflect {
+                Rect::new(-r.x1, r.y0, -r.x0, r.y1)
+            } else {
+                r
+            }
+        };
+        let case = [
+            Shape {
+                layer: "m5",
+                rect: tx(plate),
+                net: "p",
+            },
+            Shape {
+                layer: "m5",
+                rect: tx(stub),
+                net: "p",
+            },
+            Shape {
+                layer: "m5",
+                rect: tx(other),
+                net: "q",
+            },
+        ];
+        let found = wide_stubs(&gf, &case).unwrap();
+        assert_eq!(found.len(), 1, "reflect={reflect}");
+        assert_eq!(
+            (found[0].stub, found[0].other, found[0].squared),
+            (1, 2, 520 * 520)
+        );
+        let reps = wide_piece_reports(&gf, &case).unwrap();
+        assert_eq!(reps.len(), 1, "reflect={reflect}");
+        assert_eq!(reps[0].findings.len(), 1, "reflect={reflect}");
+        assert_eq!(reps[0].findings[0].stubs, vec![1]);
+        assert_eq!(reps[0].findings[0].other, 2);
+    }
 }

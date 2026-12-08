@@ -846,6 +846,23 @@ pub fn notch_fill(
     near: &Near,
     joined: &mut Joined,
 ) -> Result<(Vec<Kept>, String), Failure> {
+    let (fills, why) = notch_fill_inner(tech, room, new, near, joined)?;
+    if !why.is_empty() {
+        return Ok((Vec::new(), why));
+    }
+    Ok((fills, why))
+}
+
+/// [`notch_fill`], retaining the proposed fills when a single net stops only
+/// for the deferred plate or wide-metal space so a multi-net caller can still
+/// detect ordinary cross-net blockers before returning the deferred refusal.
+fn notch_fill_inner(
+    tech: &Tech,
+    room: &Room,
+    new: &[Kept],
+    near: &Near,
+    joined: &mut Joined,
+) -> Result<(Vec<Kept>, String), Failure> {
     if new.is_empty() {
         return Ok((Vec::new(), String::new()));
     }
@@ -860,14 +877,16 @@ pub fn notch_fill(
         let mut deferred_plate = false;
         let mut deferred_wide = false;
         for shapes in nets.values() {
-            let (fills, why) = notch_fill(tech, room, shapes, near, joined)?;
+            let (fills, why) = notch_fill_inner(tech, room, shapes, near, joined)?;
             if !why.is_empty() {
                 if why == FILL_PLATE_SPACE {
                     deferred_plate = true;
+                    each.extend(fills);
                     continue;
                 }
                 if why == FILL_WIDE_STUB_SPACE {
                     deferred_wide = true;
+                    each.extend(fills);
                     continue;
                 }
                 return Ok((Vec::new(), why));
@@ -1078,10 +1097,10 @@ pub fn notch_fill(
         }
     }
     if plate {
-        return Ok((Vec::new(), FILL_PLATE_SPACE.into()));
+        return Ok((fills, FILL_PLATE_SPACE.into()));
     }
     if wide_stub {
-        return Ok((Vec::new(), FILL_WIDE_STUB_SPACE.into()));
+        return Ok((fills, FILL_WIDE_STUB_SPACE.into()));
     }
     Ok((fills, String::new()))
 }

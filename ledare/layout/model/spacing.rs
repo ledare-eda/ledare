@@ -1216,7 +1216,7 @@ impl WideZone {
         }
         let mut hit = false;
         self.member_xs
-            .within(i128::from(rect.x0), i128::from(rect.x1), |k| {
+            .within(i128::from(rect.x0) - 1, i128::from(rect.x1) + 1, |k| {
                 if !hit && self.members[k].touches(rect) {
                     hit = true;
                 }
@@ -1233,7 +1233,7 @@ impl WideZone {
                 continue;
             }
             self.member_xs
-                .within(i128::from(r.x0), i128::from(r.x1), |k| {
+                .within(i128::from(r.x0) - 1, i128::from(r.x1) + 1, |k| {
                     if self.members[k].touches(r) {
                         indices.push(k);
                     }
@@ -1509,7 +1509,7 @@ pub fn wide_stubs(tech: &Tech, shapes: &[Shape<'_>]) -> Result<Vec<WideStub>, Er
                     continue;
                 }
                 let mut owners: Vec<usize> = Vec::new();
-                member_xs.within(i128::from(along.x0), i128::from(along.x1), |k| {
+                member_xs.within(i128::from(along.x0) - 1, i128::from(along.x1) + 1, |k| {
                     let i = read.members[k];
                     if shapes[i].rect.squared_distance(&along) == Some(0) {
                         owners.push(i);
@@ -1614,7 +1614,7 @@ pub fn wide_piece_reports(
                     continue;
                 }
                 let mut stubs: Vec<usize> = Vec::new();
-                member_xs.within(i128::from(along.x0), i128::from(along.x1), |k| {
+                member_xs.within(i128::from(along.x0) - 1, i128::from(along.x1) + 1, |k| {
                     let i = read.members[k];
                     let owned = clipped(edge, &[shapes[i].rect]);
                     if owned.iter().any(|sub| {
@@ -1629,7 +1629,7 @@ pub fn wide_piece_reports(
                     }
                 });
                 if stubs.is_empty() {
-                    member_xs.within(i128::from(along.x0), i128::from(along.x1), |k| {
+                    member_xs.within(i128::from(along.x0) - 1, i128::from(along.x1) + 1, |k| {
                         let i = read.members[k];
                         if shapes[i].rect.squared_distance(&along) == Some(0) {
                             stubs.push(i);
