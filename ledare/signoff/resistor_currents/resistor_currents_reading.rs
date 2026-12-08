@@ -124,6 +124,21 @@ pub fn known_problems(
     known: &Known,
     check: &str,
 ) -> Result<(Vec<String>, KnownMarks), NotACheck> {
+    known_problems_with_notes(
+        report,
+        known,
+        check,
+        &pool_reading::InheritanceNotes::default(),
+    )
+}
+
+/// Like [`known_problems`], given `notes` from `pool_inheritance`.
+pub fn known_problems_with_notes(
+    report: &Report,
+    known: &Known,
+    check: &str,
+    notes: &pool_reading::InheritanceNotes,
+) -> Result<(Vec<String>, KnownMarks), NotACheck> {
     let mut problems = Vec::new();
     let mut marks = Vec::new();
     let at: HashMap<&str, usize> = report
@@ -151,14 +166,27 @@ pub fn known_problems(
                 finding.unchecked
             ));
         } else if !finding.over {
-            problems.push(format!(
-                "known_violations lists {listed}, which is {} of its figure: remove it from the \
-                 list",
-                format_general(finding.ratio, 3)
-            ));
+            if let Some(children) = notes.inherited_items.get(listed) {
+                problems.push(format!(
+                    "known_violations lists {listed}, {}",
+                    pool_reading::stale_inherited_clause(children)
+                ));
+            } else {
+                problems.push(format!(
+                    "known_violations lists {listed}, which is {} of its figure: remove it from the \
+                     list",
+                    format_general(finding.ratio, 3)
+                ));
+            }
         } else if entry.at_most.is_none_or(|most| finding.ratio > most) {
+            let worse = notes
+                .worse_than_child
+                .get(listed)
+                .map(String::as_str)
+                .unwrap_or_default();
             problems.push(format!(
-                "{listed} is {} of its figure, more than the {} that known_violations accepts: {}",
+                "{listed} is {} of its figure, more than the {} that known_violations accepts: \
+                 {}{worse}",
                 format_general(finding.ratio, 3),
                 format_g(at_most_or_zero(entry.at_most)),
                 describe(finding)
@@ -168,8 +196,13 @@ pub fn known_problems(
     let names: HashSet<&str> = known.iter().map(|(name, _)| name.as_str()).collect();
     for finding in &report.resistors {
         if finding.over && !names.contains(finding.item.as_str()) {
+            let worse = notes
+                .worse_than_child
+                .get(&finding.item)
+                .map(String::as_str)
+                .unwrap_or_default();
             problems.push(format!(
-                "{} is over its figure, which known_violations doesn't list on {}: {}",
+                "{} is over its figure, which known_violations doesn't list on {}: {}{worse}",
                 finding.item,
                 report.pdk,
                 describe(finding)
@@ -179,16 +212,16 @@ pub fn known_problems(
     Ok((problems, marks))
 }
 
-/// What fails `report`, which `target`'s action of `check` wrote (`judge`),
-/// each problem's words, and how it marked the report; `NotACheck` where
-/// `check` isn't one of the two and a problem names it.
-pub fn judge(
+/// Opt-out and report-error preflight for [`judge`]: returns `(Some(verdict),
+/// unchecked)` when opt-out, absent resistors, or `report.error` decides the
+/// check without judging individual findings.
+pub fn preflight(
     report: &Report,
     target: &str,
     no_check: &str,
     known: &Known,
     check: &str,
-) -> Result<(Vec<String>, Marks), NotACheck> {
+) -> (Option<Vec<String>>, Option<String>) {
     let listed: Vec<&str> = sorted(known)
         .iter()
         .map(|(name, _)| name.as_str())
@@ -213,15 +246,32 @@ pub fn judge(
     };
     let (verdict, unchecked) =
         pool_reading::opt_out_verdict(&declared, check, READS, given, &listed);
+    if let Some(verdict) = verdict {
+        return (Some(verdict), unchecked);
+    }
+    if !report.error.is_empty() {
+        return (Some(vec![report.error.clone()]), unchecked);
+    }
+    (None, unchecked)
+}
+
+/// What fails `report`, which `target`'s action of `check` wrote (`judge`),
+/// each problem's words, and how it marked the report; `NotACheck` where
+/// `check` isn't one of the two and a problem names it.
+pub fn judge(
+    report: &Report,
+    target: &str,
+    no_check: &str,
+    known: &Known,
+    check: &str,
+) -> Result<(Vec<String>, Marks), NotACheck> {
+    let (verdict, unchecked) = preflight(report, target, no_check, known, check);
     let mut marks = Marks {
         unchecked,
         ..Marks::default()
     };
     if let Some(verdict) = verdict {
         return Ok((verdict, marks));
-    }
-    if !report.error.is_empty() {
-        return Ok((vec![report.error.clone()], marks));
     }
     let (problems, known_marks) = known_problems(report, known, check)?;
     marks.known = known_marks;

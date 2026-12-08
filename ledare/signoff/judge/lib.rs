@@ -317,9 +317,15 @@ fn judge_tool_entry(
             outputs,
             out,
         ),
-        Some(CheckToolShape::CHECK_TOOL_SHAPE_POOL_CHECK) => {
-            pool::judge_pool_entry(expected_pdk, entry, entry_args, all_args, outputs, out)
-        }
+        Some(CheckToolShape::CHECK_TOOL_SHAPE_POOL_CHECK) => pool::judge_pool_entry(
+            expected_pdk,
+            entry,
+            entry_args,
+            all_args,
+            signoff_cache,
+            outputs,
+            out,
+        ),
         None | Some(CheckToolShape::CHECK_TOOL_SHAPE_UNSPECIFIED) => Err(Raised::new(
             "ValueError",
             format!("{}: unspecified tool shape in PdkList", entry.key),

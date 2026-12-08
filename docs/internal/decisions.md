@@ -779,10 +779,14 @@ empty at the same paths, so that its first exceptions file reruns no simulation.
 A check that they serve is strict both ways and keeps running, and `unfinished`
 in `BUILD.bazel` is held equal to the file's unfinishing processes. For
 `redundant_cuts`, `well_bias`, `matched_cuts`, `tap_contacts`,
-`contact_coverage`, `routing_over_resistors`, `mos_capacitor_area`, and
-`speed_critical_fanout`, a parent inherits measured shortfalls of verified
-direct tested children under matching reason-free `EffectiveInputs` (compared
-once in `answers_reading::inheritance` across judge, table, and view via
+`contact_coverage`, `routing_over_resistors`, `mos_capacitor_area`,
+`speed_critical_fanout`, and the eight participating pool checks
+(`electromigration`, `voltages`, `hot_carriers`, `resistor_currents`,
+`preferred_resistor_currents`, `poly_currents`, `narrow_poly`, and
+`high_voltage_wells`; `diode_bias` excluded), a parent inherits measured
+shortfalls of verified direct tested children under matching reason-free
+`EffectiveInputs` (compared once in `answers_reading::inheritance` or
+`pool_inheritance` across judge, table, and view via
 `<name>_<pdk>_child_baselines`, keeping a placement's baseline when the parent
 only pruned its fill for checks that read no fill), listing only what it adds or
 worsens; a parent's own sign-off verdict is then provisional, and the manual

@@ -42,6 +42,11 @@ use crate::common::{
 #[derive(Default)]
 pub(crate) struct SignoffRunCache {
     reports: HashMap<String, SignoffReport>,
+    /// Secondary sign-off reports decoded solely for `tested_children` (e.g.
+    /// by pool checks when `--test_filter` omits `CHECK_TOOL_SHAPE_SIGNOFF`),
+    /// kept separate from `reports` so `signoff_report.txtpb` is only emitted
+    /// when a sign-off entry itself runs.
+    aux_reports: HashMap<String, SignoffReport>,
     child_reports: HashMap<String, SignoffReport>,
     effective_inputs: HashMap<String, EffectiveInputs>,
     written_reports: usize,
@@ -56,12 +61,22 @@ impl SignoffRunCache {
         out: &mut dyn Write,
     ) -> Result<&SignoffReport, Raised> {
         if !self.reports.contains_key(report_rlocation) {
-            let report = read_signoff_report(report_rlocation)?;
-            check_pdk(
-                expected_pdk,
-                &report.pdk,
-                &format!("sign-off report {report_rlocation}"),
-            )?;
+            let report = if let Some(cached) = self.aux_reports.remove(report_rlocation) {
+                check_pdk(
+                    expected_pdk,
+                    &cached.pdk,
+                    &format!("sign-off report {report_rlocation}"),
+                )?;
+                cached
+            } else {
+                let report = read_signoff_report(report_rlocation)?;
+                check_pdk(
+                    expected_pdk,
+                    &report.pdk,
+                    &format!("sign-off report {report_rlocation}"),
+                )?;
+                report
+            };
             let txtpb_name = if self.written_reports == 0 {
                 "signoff_report.txtpb".to_owned()
             } else {
@@ -74,13 +89,58 @@ impl SignoffRunCache {
         Ok(self.reports.get(report_rlocation).expect("inserted report"))
     }
 
-    fn ensure_effective_inputs(&mut self, rlocation: &str) -> Result<(), Raised> {
+    /// Loads `SignoffReport` (verifying `pdk == expected_pdk`) for pool checks
+    /// reading verified `tested_children` without emitting `signoff_report.txtpb`.
+    pub(crate) fn load_tested_signoff_report(
+        &mut self,
+        expected_pdk: &str,
+        report_rlocation: &str,
+    ) -> Result<(), Raised> {
+        if let Some(existing) = self.reports.get(report_rlocation) {
+            check_pdk(
+                expected_pdk,
+                &existing.pdk,
+                &format!("sign-off report {report_rlocation}"),
+            )?;
+            return Ok(());
+        }
+        if !self.aux_reports.contains_key(report_rlocation) {
+            let report = read_signoff_report(report_rlocation)?;
+            check_pdk(
+                expected_pdk,
+                &report.pdk,
+                &format!("sign-off report {report_rlocation}"),
+            )?;
+            self.aux_reports.insert(report_rlocation.to_owned(), report);
+        } else if let Some(existing) = self.aux_reports.get(report_rlocation) {
+            check_pdk(
+                expected_pdk,
+                &existing.pdk,
+                &format!("sign-off report {report_rlocation}"),
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Returns a previously loaded `SignoffReport` (from either a sign-off
+    /// entry or [`Self::load_tested_signoff_report`]).
+    pub(crate) fn cached_signoff_report(&self, report_rlocation: &str) -> Option<&SignoffReport> {
+        self.reports
+            .get(report_rlocation)
+            .or_else(|| self.aux_reports.get(report_rlocation))
+    }
+
+    pub(crate) fn ensure_effective_inputs(&mut self, rlocation: &str) -> Result<(), Raised> {
         if !self.effective_inputs.contains_key(rlocation) {
             let bytes = bytes_of(&runfile(rlocation)?)?;
             let inputs: EffectiveInputs = decoded_full(&bytes, "ledare.EffectiveInputs")?;
             self.effective_inputs.insert(rlocation.to_owned(), inputs);
         }
         Ok(())
+    }
+
+    pub(crate) fn cached_effective_inputs(&self, rlocation: &str) -> Option<&EffectiveInputs> {
+        self.effective_inputs.get(rlocation)
     }
 
     fn ensure_child_report(

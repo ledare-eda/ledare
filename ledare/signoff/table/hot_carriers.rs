@@ -21,22 +21,26 @@ use std::collections::HashMap;
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use hot_carriers_reading::{
     AGING_CRITICAL, BIDIRECTIONAL, CURRENT_FIELD, DIVISION_BY_ZERO, DRAIN, Which, applied, finding,
-    findings, judge,
+    findings, known_problems_with_notes, preflight,
 };
 use hot_carriers_report_rust_proto::ledare::{HotCarrierFinding, HotCarriersReport as Report};
+use pool_inheritance::{
+    InheritedHotCarrier, PoolInheritanceInputs, PoolOutcome, inherit_hot_carriers,
+};
 use pool_reading::first_upper;
 use python_format::format_g;
 use signoff_table_rust_proto::ledare::signoff::table::{
-    CheckedBy, Family, Figure, Item, Line, Rating, Sentence, held_estimate, sentence::Of as Says,
+    CheckedBy, Family, Figure, Item, Line, Place, Rating, Sentence, held_estimate,
+    sentence::Of as Says,
 };
 
-use crate::accepts::{KNOWN_VIOLATION, absent, listing, opted_out};
+use crate::accepts::{INHERITED, KNOWN_VIOLATION, absent, listing, opted_out};
 use crate::arguments::Block;
 use crate::estimates::{declined, estimate, given, held, rests_on, taken};
 use crate::inputs::Listed;
 use crate::pool_shared::{
-    Shape, acceptance_problems, alike, by_is, checked_by, device, estimate_problems, known, rated,
-    rating_of, shape, unpurposed,
+    Shape, acceptance_problems, alike, by_is, checked_by, device, estimate_problems,
+    inherited_sentences, known, rated, rating_of, shape, unpurposed,
 };
 use crate::words::{and, code, fails, hooks, line, note, qualified, single, title};
 use crate::worst::{Of, at_worst, worst};
@@ -121,36 +125,75 @@ fn of_fraction(fraction: f64) -> Of {
     )
 }
 
+fn which_tag(which: Which) -> u8 {
+    match which {
+        Which::Drain => 0,
+        Which::Bidirectional => 1,
+        Which::AgingCritical => 2,
+    }
+}
+
 /// Each item of the line: each finding of each device, as the test marked
-/// it, with what the block lists of it by its name, as the test matches an
-/// entry.
-fn items(report: &Report, listed: &Listed) -> Vec<Item> {
+/// it, with what the block lists of it by its name, or marked `INHERITED`
+/// where a verified direct child's sign-off holds the same finding no better.
+fn items(report: &Report, listed: &Listed, inherited: &[InheritedHotCarrier]) -> Vec<Item> {
     let entries = listed.entries(CHECK);
+    let inh_map: HashMap<(usize, u8), &InheritedHotCarrier> = inherited
+        .iter()
+        .map(|inh| ((inh.device, which_tag(inh.which)), inh))
+        .collect();
     findings(report)
         .into_iter()
         .map(|(d, which)| {
             let of = &report.devices[d];
             let f: &HotCarrierFinding = finding(of, which);
-            let entry = entries.get(&f.item);
-            Item {
-                item: f.item.clone(),
-                role: role(which).to_string(),
-                held: f.unchecked.is_empty(),
-                value: f.value,
-                limit: f.limit,
-                ratio: f.ratio,
-                unit: UNIT.to_string(),
-                over: f.over,
-                state: f.state.clone(),
-                condition: f.condition.clone(),
-                // As the report's words give it: none where it is nought.
-                time_s: (f.time_s != 0.0).then_some(f.time_s),
-                accepted: entry.map(|e| e.why.clone()).unwrap_or_default(),
-                accepted_by: entry.map_or(String::new(), |_| KNOWN_VIOLATION.to_string()),
-                at_most: entry.and_then(|e| e.at_most),
-                unchecked: f.unchecked.clone(),
-                places: device(&of.device),
-                ..Item::default()
+            if let Some(inh) = inh_map.get(&(d, which_tag(which))) {
+                Item {
+                    item: f.item.clone(),
+                    role: role(which).to_string(),
+                    held: f.unchecked.is_empty(),
+                    value: f.value,
+                    limit: f.limit,
+                    ratio: f.ratio,
+                    unit: UNIT.to_string(),
+                    over: f.over,
+                    state: f.state.clone(),
+                    condition: f.condition.clone(),
+                    time_s: (f.time_s != 0.0).then_some(f.time_s),
+                    accepted: String::new(),
+                    accepted_by: INHERITED.to_string(),
+                    at_most: None,
+                    unchecked: f.unchecked.clone(),
+                    places: vec![Place {
+                        devices: vec![of.device.clone()],
+                        cell: inh.instance.clone(),
+                        child: inh.child.clone(),
+                        ..Place::default()
+                    }],
+                    ..Item::default()
+                }
+            } else {
+                let entry = entries.get(&f.item);
+                Item {
+                    item: f.item.clone(),
+                    role: role(which).to_string(),
+                    held: f.unchecked.is_empty(),
+                    value: f.value,
+                    limit: f.limit,
+                    ratio: f.ratio,
+                    unit: UNIT.to_string(),
+                    over: f.over,
+                    state: f.state.clone(),
+                    condition: f.condition.clone(),
+                    // As the report's words give it: none where it is nought.
+                    time_s: (f.time_s != 0.0).then_some(f.time_s),
+                    accepted: entry.map(|e| e.why.clone()).unwrap_or_default(),
+                    accepted_by: entry.map_or(String::new(), |_| KNOWN_VIOLATION.to_string()),
+                    at_most: entry.and_then(|e| e.at_most),
+                    unchecked: f.unchecked.clone(),
+                    places: device(&of.device),
+                    ..Item::default()
+                }
             }
         })
         .collect()
@@ -199,6 +242,17 @@ pub fn aging_critical(report: &Report) -> Sentence {
 /// without a figure or a reason (`given`), the title, an item's place in
 /// the natural order and a ratio (`worst`), and what the block lists.
 pub fn hot_carriers_line(report: &Report, block: &Block, listed: &Listed) -> Result<Line, String> {
+    hot_carriers_line_with_inheritance(report, block, listed, &PoolInheritanceInputs::default())
+}
+
+/// Like [`hot_carriers_line`], applying verified direct-child inheritance via
+/// the shared `pool_inheritance::inherit_hot_carriers` comparison.
+pub fn hot_carriers_line_with_inheritance(
+    report: &Report,
+    block: &Block,
+    listed: &Listed,
+    inheritance: &PoolInheritanceInputs<'_, Report>,
+) -> Result<Line, String> {
     let name = title(CHECK)?;
     let taken = taken(listed, block, READER, &report.pdk, "");
     let estimated = report.estimated.clone();
@@ -210,16 +264,31 @@ pub fn hot_carriers_line(report: &Report, block: &Block, listed: &Listed) -> Res
     }
     let original = report;
     let mut report = report.clone();
+    let entries = known(listed, CHECK);
     let mut events = Vec::new();
-    let problems = judge(
+    let (problems, outcome) = match preflight(
         &mut report,
         &block.label,
         listed.why_unchecked(CHECK),
-        &known(listed, CHECK),
+        &entries,
         &taken,
         &mut events,
     )
-    .map_err(|_| DIVISION_BY_ZERO.to_string())?;
+    .map_err(|_| DIVISION_BY_ZERO.to_string())?
+    {
+        Err(verdict) => (verdict, PoolOutcome::default()),
+        Ok(mut problems) => {
+            let mut out = inherit_hot_carriers(&report, inheritance);
+            let notes = out.notes();
+            problems.extend(known_problems_with_notes(
+                &mut out.residual,
+                &entries,
+                &notes,
+                &mut events,
+            ));
+            (problems, out)
+        }
+    };
     let mut by = String::new();
     let mut checked = CheckedBy::default();
     let mut given_sentences: Vec<Sentence> = Vec::new();
@@ -247,7 +316,8 @@ pub fn hot_carriers_line(report: &Report, block: &Block, listed: &Listed) -> Res
             checked.conditions = report.conditions.clone();
         }
     }
-    let found = items(&report, listed);
+    let found = items(&report, listed, &outcome.inherited);
+    let inh_sentences = inherited_sentences(block, &outcome.inherited_children);
     let measured: Vec<&Item> = found.iter().filter(|i| i.held).collect();
     // Every estimate holds every finding, so each rests on what falls
     // short.
@@ -295,8 +365,14 @@ pub fn hot_carriers_line(report: &Report, block: &Block, listed: &Listed) -> Res
         }
     };
     if !problems.is_empty() {
-        let line = single(&name, &by, fails(&problems), Rating::NOT_OK);
-        return Ok(made(line, Some(Rating::NOT_OK)));
+        let built = if inh_sentences.is_empty() {
+            single(&name, &by, fails(&problems), Rating::NOT_OK)
+        } else {
+            let mut parts = vec![fails(&problems)];
+            parts.extend(inh_sentences);
+            line(&name, &by, parts, Rating::NOT_OK)
+        };
+        return Ok(made(built, Some(Rating::NOT_OK)));
     }
     if !report.unchecked.is_empty() {
         return Ok(made(
@@ -332,6 +408,7 @@ pub fn hot_carriers_line(report: &Report, block: &Block, listed: &Listed) -> Res
     }
     parts.push(aging_critical(&report));
     parts.extend(listing(CHECK, listed, &HashMap::new(), false)?);
+    parts.extend(inh_sentences);
     parts.extend(given_sentences);
     // Rated on what the figures hold; where no MOSFET is at its least
     // length, OK, as nothing is at risk.
@@ -392,6 +469,22 @@ pub fn problems(line: &Line) -> Vec<String> {
     let shape = shape(line);
     let by = checked_by(line);
     for item in &line.items {
+        let placed = match item.places.as_slice() {
+            [place] if item.accepted_by == INHERITED => {
+                place.devices.len() == 1
+                    && place.nets.is_empty()
+                    && place.layer.is_empty()
+                    && !place.cell.is_empty()
+                    && !place.child.is_empty()
+                    && place.role.is_empty()
+                    && place.drawing.is_empty()
+                    && place.x_um.is_none()
+                    && place.y_um.is_none()
+                    && place.box_nm.is_unset()
+            }
+            [place] => place.devices.len() == 1 && device(&place.devices[0]) == item.places,
+            _ => false,
+        };
         let fine = [DRAIN, BIDIRECTIONAL, AGING_CRITICAL].contains(&item.role.as_str())
             && item.quantity.is_empty()
             && item.held == item.unchecked.is_empty()
@@ -399,8 +492,7 @@ pub fn problems(line: &Line) -> Vec<String> {
             && !item.least
             // Both estimates hold every finding, which `checked_by` names.
             && item.estimate.is_empty()
-            && matches!(item.places.as_slice(), [place]
-                if place.devices.len() == 1 && device(&place.devices[0]) == item.places);
+            && placed;
         if !fine {
             say("an item isn't a device's finding as the report gives it");
         }

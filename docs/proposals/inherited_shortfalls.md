@@ -8,12 +8,16 @@ SPDX-License-Identifier: Apache-2.0
 Status: proposed on 2026-12-08, from a bug report of the downstream SAR ADC
 project and a discussion with the user, whose decisions are recorded in
 [The user's decisions](#the-users-decisions). Steps 1a, 1b, 1c (#345,
-`cd8829984`), 2a (#350, `03c214b5c`), and 2b (#358, `c32339188`) have landed on
-`main`, and Step 3 (cell geometry figures: `tap_contacts`, `contact_coverage`,
-`routing_over_resistors`, `mos_capacitor_area`, and `speed_critical_fanout`,
-plus Rule 2 pruned-fill baseline retention for checks that read no fill;
-`guard_rings` already reads only own cells and `narrow_poly` is a Step 4 pool
-check) is implemented on this branch. Steps 4–5 remain open.
+`cd8829984`), 2a (#350, `03c214b5c`), 2b (#358, `c32339188`), and 3 (#365,
+`26f3335d4`) have landed on `main`, and Step 4 (pool checks and
+electromigration: `electromigration`, `voltages`, `hot_carriers`,
+`resistor_currents`, `preferred_resistor_currents`, `poly_currents`,
+`narrow_poly`, and `high_voltage_wells`, with `diode_bias` excluded and
+`blocks/buffer` cleaned up on both PDKs—all four `gf180mcuD` `hot_carriers`
+items and three `sky130A` `hot_carriers` items removed, while `sky130A`
+`X1:MN: V_DS` stays parent-owned at 2.0593 V vs `inverter`'s 2.0510 V and
+`sky130A` `mid: PMOS forward bias` stays at 0.1099 V vs `inverter`'s 0.1016 V)
+is implemented on this branch. Step 5 remains open.
 [What the files show](#what-the-files-show) counts entries in that project's
 exceptions files and in Ledare's own; nothing was run for it. Revised the same
 day after an independent review, which asked for findings to be matched by what

@@ -634,6 +634,24 @@ pub fn known_issues(
     known: &Known,
     marks: &mut Vec<Mark>,
 ) -> Result<Vec<(String, String)>, Raised> {
+    known_issues_with_notes(
+        report,
+        known,
+        &pool_reading::InheritanceNotes::default(),
+        marks,
+    )
+}
+
+/// Like [`known_issues`], given `notes` from `pool_inheritance` so stale
+/// listings of wholly-inherited items (or node-cause entries covering only
+/// inherited findings) name the child target(s) and unlisted/beyond findings
+/// that worsened a child's baseline quote the child's own figure.
+pub fn known_issues_with_notes(
+    report: &mut Report,
+    known: &Known,
+    notes: &pool_reading::InheritanceNotes,
+    marks: &mut Vec<Mark>,
+) -> Result<Vec<(String, String)>, Raised> {
     for k in each(report, &ALL) {
         let f = &mut list_mut(report, k.0)[k.1];
         f.known.clear();
@@ -777,13 +795,23 @@ pub fn known_issues(
                     }
                 }
                 if stated.is_empty() {
-                    problems.push((
-                        listed.clone(),
-                        format!(
-                            "known_violations lists {listed}, but {node} puts no item over its \
-                             figure by {what} in {cell} on {pdk}: remove it from the list"
-                        ),
-                    ));
+                    if let Some(children) = notes.inherited_items.get(listed) {
+                        problems.push((
+                            listed.clone(),
+                            format!(
+                                "known_violations lists {listed}, {}",
+                                pool_reading::stale_inherited_clause(children)
+                            ),
+                        ));
+                    } else {
+                        problems.push((
+                            listed.clone(),
+                            format!(
+                                "known_violations lists {listed}, but {node} puts no item over its \
+                                 figure by {what} in {cell} on {pdk}: remove it from the list"
+                            ),
+                        ));
+                    }
                 } else {
                     let items: Vec<String> = stated.iter().map(|f| f.item.clone()).collect();
                     problems.push((
@@ -804,13 +832,23 @@ pub fn known_issues(
             continue;
         }
         let Some(&k) = found_by.get(listed) else {
-            problems.push((
-                listed.clone(),
-                format!(
-                    "known_violations lists {listed}, which the voltage check doesn't measure in \
-                     {cell} on {pdk}"
-                ),
-            ));
+            if let Some(children) = notes.inherited_items.get(listed) {
+                problems.push((
+                    listed.clone(),
+                    format!(
+                        "known_violations lists {listed}, {}",
+                        pool_reading::stale_inherited_clause(children)
+                    ),
+                ));
+            } else {
+                problems.push((
+                    listed.clone(),
+                    format!(
+                        "known_violations lists {listed}, which the voltage check doesn't measure in \
+                         {cell} on {pdk}"
+                    ),
+                ));
+            }
             continue;
         };
         if needs_statement(report, at(report, k)) {
@@ -857,13 +895,23 @@ pub fn known_issues(
                 lists(format!(", which no figure holds: {}", finding.unchecked)),
             ));
         } else if !finding.over {
-            problems.push((
-                listed.clone(),
-                lists(format!(
-                    ", which is {} of its figure: remove it from the list",
-                    format_general(finding.ratio, 4)
-                )),
-            ));
+            if let Some(children) = notes.inherited_items.get(listed) {
+                problems.push((
+                    listed.clone(),
+                    format!(
+                        "known_violations lists {listed}, {}",
+                        pool_reading::stale_inherited_clause(children)
+                    ),
+                ));
+            } else {
+                problems.push((
+                    listed.clone(),
+                    lists(format!(
+                        ", which is {} of its figure: remove it from the list",
+                        format_general(finding.ratio, 4)
+                    )),
+                ));
+            }
         } else if let Some(by) = nodes.get(&finding.item).filter(|by| !by.is_empty()) {
             problems.push((
                 listed.clone(),
@@ -876,11 +924,16 @@ pub fn known_issues(
                 )),
             ));
         } else if entry.at_most.is_none_or(|most| finding.ratio > most) {
+            let worse = notes
+                .worse_than_child
+                .get(listed)
+                .map(String::as_str)
+                .unwrap_or_default();
             problems.push((
                 listed.clone(),
                 format!(
                     "{listed} is {} of its figure, more than the {} that known_violations \
-                     accepts: {}",
+                     accepts: {}{worse}",
                     format_general(finding.ratio, 4),
                     format_g(or_zero(entry.at_most)),
                     describe(finding)
@@ -915,11 +968,16 @@ pub fn known_issues(
                 |v| v,
             )
             .expect("an entry");
+            let worse = notes
+                .worse_than_child
+                .get(item)
+                .map(String::as_str)
+                .unwrap_or_default();
             problems.push((
                 item.to_string(),
                 format!(
                     "{item} is {} of its figure, more than the {} that known_violations accepts \
-                     of {}: {}",
+                     of {}: {}{worse}",
                     format_general(finding.ratio, 4),
                     format_g(most),
                     or(&listed),
@@ -927,22 +985,32 @@ pub fn known_issues(
                 ),
             ));
         } else if !by.is_empty() {
+            let worse = notes
+                .worse_than_child
+                .get(item)
+                .map(String::as_str)
+                .unwrap_or_default();
             problems.push((
                 item.to_string(),
                 format!(
                     "{item} is over its figure, which {} puts there by {}, which known_violations \
-                     doesn't list on {pdk}: {}",
+                     doesn't list on {pdk}: {}{worse}",
                     or(by),
                     cause(&finding)?,
                     describe(&finding)
                 ),
             ));
         } else if !entries.contains_key(item) {
+            let worse = notes
+                .worse_than_child
+                .get(item)
+                .map(String::as_str)
+                .unwrap_or_default();
             problems.push((
                 item.to_string(),
                 format!(
                     "{item} is over its figure, which no node puts there and known_violations \
-                     doesn't list on {pdk}: {}",
+                     doesn't list on {pdk}: {}{worse}",
                     describe(&finding)
                 ),
             ));
@@ -962,15 +1030,16 @@ fn declared(report: &Report) -> Declared {
     }
 }
 
-/// What fails `report`, which `target`'s action wrote (`judge`), each
-/// mark an event; what `cause` raised, after the marks before it.
-pub fn judge(
+/// Opt-out and report-error preflight for [`judge`]: returns `Some(verdict)`
+/// when the opt-out, absent-device status, or `report.error` decides the check
+/// without judging individual findings.
+pub fn preflight(
     report: &mut Report,
     target: &str,
     no_check: &str,
     known: &Known,
     marks: &mut Vec<Mark>,
-) -> Result<Vec<String>, Raised> {
+) -> Option<Vec<String>> {
     let listed: Vec<&str> = sorted(known)
         .iter()
         .map(|(name, _)| name.as_str())
@@ -992,10 +1061,25 @@ pub fn judge(
         marks.push(Mark::Unchecked(why));
     }
     if let Some(verdict) = verdict {
-        return Ok(verdict);
+        return Some(verdict);
     }
     if !report.error.is_empty() {
-        return Ok(vec![report.error.clone()]);
+        return Some(vec![report.error.clone()]);
+    }
+    None
+}
+
+/// What fails `report`, which `target`'s action wrote (`judge`), each
+/// mark an event; what `cause` raised, after the marks before it.
+pub fn judge(
+    report: &mut Report,
+    target: &str,
+    no_check: &str,
+    known: &Known,
+    marks: &mut Vec<Mark>,
+) -> Result<Vec<String>, Raised> {
+    if let Some(verdict) = preflight(report, target, no_check, known, marks) {
+        return Ok(verdict);
     }
     Ok(known_issues(report, known, marks)?
         .into_iter()

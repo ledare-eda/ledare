@@ -98,6 +98,15 @@ fn by_item(report: &Report) -> HashMap<&str, usize> {
 /// What fails `report` by what `known` lists (`known_problems`), and each
 /// listed net's entry, by its finding, which the verdict marks.
 pub fn known_problems(report: &Report, known: &Known) -> (Vec<String>, Vec<(usize, String)>) {
+    known_problems_with_notes(report, known, &pool_reading::InheritanceNotes::default())
+}
+
+/// Like [`known_problems`], given `notes` from `pool_inheritance`.
+pub fn known_problems_with_notes(
+    report: &Report,
+    known: &Known,
+    notes: &pool_reading::InheritanceNotes,
+) -> (Vec<String>, Vec<(usize, String)>) {
     let mut problems = Vec::new();
     let mut marks = Vec::new();
     let at = by_item(report);
@@ -113,20 +122,32 @@ pub fn known_problems(report: &Report, known: &Known) -> (Vec<String>, Vec<(usiz
         marks.push((k, entry.why.clone()));
         let finding = &report.wells[k];
         if !finding.falls_short {
-            problems.push(format!(
-                "known_violations lists {listed}, which no longer falls short: {}; remove it from \
-                 the list",
-                describe(finding)
-            ));
+            if let Some(children) = notes.inherited_items.get(listed) {
+                problems.push(format!(
+                    "known_violations lists {listed}, {}",
+                    pool_reading::stale_inherited_clause(children)
+                ));
+            } else {
+                problems.push(format!(
+                    "known_violations lists {listed}, which no longer falls short: {}; remove it from \
+                     the list",
+                    describe(finding)
+                ));
+            }
         }
     }
     let names: HashSet<&str> = known.iter().map(|(name, _)| name.as_str()).collect();
     let marker = report.rule.as_option().map_or("", |r| r.marker.as_str());
     for finding in &report.wells {
         if finding.falls_short && !names.contains(finding.item.as_str()) {
+            let worse = notes
+                .worse_than_child
+                .get(&finding.item)
+                .map(String::as_str)
+                .unwrap_or_default();
             problems.push(format!(
                 "{}'s wells are above {} V without {marker} over them, which known_violations \
-                 doesn't list on {}: {}",
+                 doesn't list on {}: {}{worse}",
                 finding.item,
                 format_g(finding.above_v),
                 report.pdk,
@@ -137,9 +158,15 @@ pub fn known_problems(report: &Report, known: &Known) -> (Vec<String>, Vec<(usiz
     (problems, marks)
 }
 
-/// What fails `report`, which `target`'s action wrote (`judge`), each
-/// problem's words, and how it marked the report.
-pub fn judge(report: &Report, target: &str, no_check: &str, known: &Known) -> (Vec<String>, Marks) {
+/// Opt-out and report-error preflight for [`judge`]: returns `(Some(verdict),
+/// unchecked)` when opt-out, absent wells, or `report.error` decides the check
+/// without judging individual findings.
+pub fn preflight(
+    report: &Report,
+    target: &str,
+    no_check: &str,
+    known: &Known,
+) -> (Option<Vec<String>>, Option<String>) {
     let listed: Vec<&str> = sorted(known)
         .iter()
         .map(|(name, _)| name.as_str())
@@ -152,15 +179,25 @@ pub fn judge(report: &Report, target: &str, no_check: &str, known: &Known) -> (V
     };
     let (verdict, unchecked) =
         pool_reading::opt_out_verdict(&declared(report), CHECK, READS, given, &listed);
+    if let Some(verdict) = verdict {
+        return (Some(verdict), unchecked);
+    }
+    if !report.error.is_empty() {
+        return (Some(vec![report.error.clone()]), unchecked);
+    }
+    (None, unchecked)
+}
+
+/// What fails `report`, which `target`'s action wrote (`judge`), each
+/// problem's words, and how it marked the report.
+pub fn judge(report: &Report, target: &str, no_check: &str, known: &Known) -> (Vec<String>, Marks) {
+    let (verdict, unchecked) = preflight(report, target, no_check, known);
     let mut marks = Marks {
         unchecked,
         ..Marks::default()
     };
     if let Some(verdict) = verdict {
         return (verdict, marks);
-    }
-    if !report.error.is_empty() {
-        return (vec![report.error.clone()], marks);
     }
     let (problems, known_marks) = known_problems(report, known);
     marks.known = known_marks;

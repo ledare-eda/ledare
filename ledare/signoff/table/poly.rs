@@ -23,8 +23,14 @@ use buffa::Message;
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use ledare_literals::quoted;
 use listing::{Dict, Entry};
-use poly_currents_reading::{CHECK, DROP_FIELD, NARROW, Raised, describe_run, judge, judged_of};
-use poly_currents_report_rust_proto::ledare::{PolyCurrentsReport, PolyNet};
+use poly_currents_reading::{
+    CHECK, DROP_FIELD, NARROW, Raised, describe_run, judged_of, known_problems_with_notes,
+    preflight,
+};
+use poly_currents_report_rust_proto::ledare::{PolyCurrentsReport, PolyNet, PolyRun};
+use pool_inheritance::{
+    InheritedPolyRun, PoolInheritanceInputs, PoolOutcome, inherit_poly_currents,
+};
 use pool_reading::first_upper;
 use python_format::{format_g, format_general};
 use signoff_table_rust_proto::ledare::signoff::table::{
@@ -32,14 +38,14 @@ use signoff_table_rust_proto::ledare::signoff::table::{
     estimate_note, held_estimate, left_out::Whose, sentence::Of as Says,
 };
 
-use crate::accepts::{KNOWN_VIOLATION, absent, listing, opted_out};
+use crate::accepts::{INHERITED, KNOWN_VIOLATION, absent, listing, opted_out};
 use crate::arguments::Block;
 use crate::electromigration::estimate_problems;
 use crate::estimates::{declined, estimate, figure_of, given, held, rests_on, taken};
 use crate::inputs::Listed;
-use crate::pool_shared::{accepted_problems, activities_words, unpurposed};
+use crate::pool_shared::{accepted_problems, activities_words, inherited_sentences, unpurposed};
 use crate::words::{
-    fails, hooks, line, natural_sorted, note, python_min, qualified, ratio, refusals, sentence,
+    fails, hooks, line, natural_set, note, python_min, qualified, ratio, refusals, sentence,
     single, title,
 };
 use crate::worst::{Of, Worst, at_worst, distinct, worst};
@@ -75,8 +81,17 @@ fn raised(found: Raised) -> String {
 /// worst; what the block lists of it; the estimate of its figure; and its
 /// place, the net, the run's point and the instance that holds it.
 fn net_item(net: &PolyNet, narrow: bool, entries: &Dict<Entry>, figure: &str) -> Item {
+    net_item_with_run(net, net.runs.first(), narrow, entries, figure)
+}
+
+fn net_item_with_run(
+    net: &PolyNet,
+    worst: Option<&PolyRun>,
+    narrow: bool,
+    entries: &Dict<Entry>,
+    figure: &str,
+) -> Item {
     let entry = entries.get(&net.item);
-    let worst = net.runs.first();
     let value = worst.map_or(0.0, |run| {
         if narrow {
             run.narrowest_um
@@ -118,6 +133,45 @@ fn net_item(net: &PolyNet, narrow: bool, entries: &Dict<Entry>, figure: &str) ->
     }
 }
 
+fn inherited_run_item(
+    net: &PolyNet,
+    run: &PolyRun,
+    inh: &InheritedPolyRun,
+    narrow: bool,
+    figure: &str,
+) -> Item {
+    Item {
+        item: net.item.clone(),
+        held: figure_holds(narrow, run.ratio),
+        value: if narrow {
+            run.narrowest_um
+        } else {
+            judged_of(run).0
+        },
+        limit: net.limit,
+        ratio: run.ratio,
+        unit: if narrow { UM } else { MA_PER_UM }.to_string(),
+        least: narrow,
+        over: run.over,
+        state: run.state.clone(),
+        condition: run.condition.clone(),
+        accepted: String::new(),
+        accepted_by: INHERITED.to_string(),
+        at_most: None,
+        estimate: figure.to_string(),
+        places: vec![Place {
+            nets: vec![net.item.clone()],
+            cell: inh.instance.clone(),
+            child: inh.child.clone(),
+            x_um: Some(run.x_um),
+            y_um: Some(run.y_um),
+            ..Place::default()
+        }],
+        detail: describe_run(run),
+        ..Item::default()
+    }
+}
+
 /// The worst sentence of a line's nets, `found`, each its item, ratio,
 /// whether it is over, and its figure (`poly_currents_line`): of narrow
 /// poly, the least of the widths' ratios to their figures, of those nets
@@ -142,7 +196,7 @@ fn worst_part(found: &[(&str, f64, bool, f64)], narrow: bool) -> Result<Option<S
                 at.push((*item).to_string());
             }
         }
-        let at = natural_sorted(at);
+        let at = natural_set(at);
         let limits = distinct(
             critical
                 .iter()
@@ -190,6 +244,24 @@ pub fn poly_currents_line(
     block: &Block,
     check: &str,
 ) -> Result<Line, String> {
+    poly_currents_line_with_inheritance(
+        report,
+        listed,
+        block,
+        check,
+        &PoolInheritanceInputs::default(),
+    )
+}
+
+/// Like [`poly_currents_line`], applying verified direct-child inheritance via
+/// `pool_inheritance::inherit_poly_currents`.
+pub fn poly_currents_line_with_inheritance(
+    report: &PolyCurrentsReport,
+    listed: &Listed,
+    block: &Block,
+    check: &str,
+    inheritance: &PoolInheritanceInputs<'_, PolyCurrentsReport>,
+) -> Result<Line, String> {
     let name = title(check)?;
     let narrow = check == NARROW;
     let taken = taken(listed, block, check, &report.pdk, "");
@@ -229,7 +301,7 @@ pub fn poly_currents_line(
         .collect();
     let mut marked = report.clone();
     let mut events = Vec::new();
-    let problems: Vec<String> = judge(
+    let (problems, outcome) = match preflight(
         &mut marked,
         &block.label,
         listed.why_unchecked(check),
@@ -238,7 +310,19 @@ pub fn poly_currents_line(
         &taken,
         &mut events,
     )
-    .map_err(raised)?;
+    .map_err(raised)?
+    {
+        Err(verdict) => (verdict, PoolOutcome::default()),
+        Ok(mut problems) => {
+            let mut out = inherit_poly_currents(&marked, check, inheritance);
+            let notes = out.notes();
+            problems.extend(
+                known_problems_with_notes(&mut out.residual, &known, check, &notes, &mut events)
+                    .map_err(raised)?,
+            );
+            (problems, out)
+        }
+    };
     let report = &marked;
     let (source_words, source) = qualified(&report.source, report.guideline);
     let mut checked_by = CheckedBy {
@@ -291,8 +375,47 @@ pub fn poly_currents_line(
             (holds, *found)
         })
         .collect();
+    let figure_estimate = estimated
+        .iter()
+        .rev()
+        .find(|e| e.field != DROP_FIELD)
+        .map_or("", |e| e.estimate.as_str());
+    let mut inh_by_net: HashMap<usize, Vec<&InheritedPolyRun>> = HashMap::new();
+    for inh in &outcome.inherited {
+        inh_by_net.entry(inh.net).or_default().push(inh);
+    }
+    let mut items: Vec<Item> = Vec::new();
+    for (n, net) in report.nets.iter().enumerate() {
+        let Some(inh_runs) = inh_by_net.get(&n) else {
+            items.push(net_item(net, narrow, &entries, figure_estimate));
+            continue;
+        };
+        if let Some(res_net) = outcome.residual.nets.get(n)
+            && res_net.over
+        {
+            let worst_own_run = res_net
+                .runs
+                .iter()
+                .filter(|r| r.over)
+                .max_by(|a, b| a.ratio.total_cmp(&b.ratio))
+                .or_else(|| res_net.runs.first());
+            items.push(net_item_with_run(
+                res_net,
+                worst_own_run,
+                narrow,
+                &entries,
+                figure_estimate,
+            ));
+        }
+        for inh in inh_runs {
+            if let Some(run) = net.runs.get(inh.run) {
+                items.push(inherited_run_item(net, run, inh, narrow, figure_estimate));
+            }
+        }
+    }
+    let inh_sentences = inherited_sentences(block, &outcome.inherited_children);
     // Every estimate holds every net, so each rests on what falls short.
-    let any_over = report.nets.iter().any(|n| n.over);
+    let any_over = items.iter().any(|i| i.over);
     let short: Vec<&str> = if any_over {
         estimated.iter().map(|e| e.estimate.as_str()).collect()
     } else {
@@ -313,16 +436,6 @@ pub fn poly_currents_line(
             kept
         })
         .collect();
-    let figure_estimate = estimated
-        .iter()
-        .rev()
-        .find(|e| e.field != DROP_FIELD)
-        .map_or("", |e| e.estimate.as_str());
-    let items: Vec<Item> = report
-        .nets
-        .iter()
-        .map(|net| net_item(net, narrow, &entries, figure_estimate))
-        .collect();
     let made = |line: Line, resting: (String, Vec<Resting>)| Line {
         family: Family::POLY_CURRENTS.into(),
         key: check.to_string(),
@@ -335,10 +448,14 @@ pub fn poly_currents_line(
     let none = (String::new(), Vec::new());
     if !problems.is_empty() {
         let rests = rests_on(&held_pairs, &taken, Rating::NOT_OK, &short);
-        return Ok(made(
-            single(&name, &by, fails(&problems), Rating::NOT_OK),
-            rests,
-        ));
+        let built = if inh_sentences.is_empty() {
+            single(&name, &by, fails(&problems), Rating::NOT_OK)
+        } else {
+            let mut parts = vec![fails(&problems)];
+            parts.extend(inh_sentences);
+            line(&name, &by, parts, Rating::NOT_OK)
+        };
+        return Ok(made(built, rests));
     }
     if !report.unchecked.is_empty() {
         let line = opted_out(&name, check, listed, &report.unchecked);
@@ -364,10 +481,9 @@ pub fn poly_currents_line(
         return Ok(made(line, none));
     }
     let mut parts: Vec<Sentence> = Vec::new();
-    let nets: Vec<(&str, f64, bool, f64)> = report
-        .nets
+    let nets: Vec<(&str, f64, bool, f64)> = items
         .iter()
-        .map(|n| (n.item.as_str(), n.ratio, n.over, n.limit))
+        .map(|i| (i.item.as_str(), i.ratio, i.over, i.limit))
         .collect();
     let critical = !narrow && !nets.is_empty() || nets.iter().any(|n| n.1 > 0.0);
     if critical {
@@ -381,6 +497,7 @@ pub fn poly_currents_line(
         parts.push(note("No run of poly carries a DC current"));
     }
     parts.extend(listing(check, listed, &HashMap::new(), narrow)?);
+    parts.extend(inh_sentences);
     parts.extend(given_sentences);
     if !report.activities.is_empty() {
         let words = activities_words(&report.activities, &report.activities_unchecked);
@@ -473,7 +590,11 @@ pub fn problems(line: &Line) -> Vec<String> {
                     && place.devices.is_empty()
                     && place.layer.is_empty()
                     && place.role.is_empty()
-                    && place.child.is_empty()
+                    && if item.accepted_by == INHERITED {
+                        !place.cell.is_empty() && !place.child.is_empty()
+                    } else {
+                        place.child.is_empty()
+                    }
                     && place.box_nm.is_unset()
                     && place.x_um.is_some() == place.y_um.is_some()
             }

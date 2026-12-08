@@ -545,3 +545,88 @@ fn dac_comparator_view_shows_inherited_children_and_legend() {
         "expected strongarm child target in places_first"
     );
 }
+
+/// Real composed parent `//blocks/buffer` across both PDKs (`gf180mcuD` and
+/// `sky130A`) shows Step 4 pool-check inheritance on `Hot carriers`:
+/// - `gf180mcuD`: all 4 `V_DS` shortfalls inherit from `inverter` (X1) and
+///   `inverter_x3` (X2) with zero parent `hot_carriers` entries;
+/// - `sky130A`: `X1:MP`, `X2:MN`, and `X2:MP` inherit while `X1:MN: V_DS`
+///   stays parent-owned (`known violation`) because the buffer drives it
+///   strictly harder than `inverter`'s own sign-off.
+#[test]
+fn buffer_gf180mcud_and_sky130a_views_show_inherited_hot_carriers_and_legend() {
+    let rf = Runfiles::create().expect("runfiles");
+
+    let gf_html = read_html(&rf, "BUFFER_GF180_VIEW");
+    assert!(
+        gf_html.contains("<dt>Inherited</dt>"),
+        "buffer gf180mcuD view must show the Inherited legend"
+    );
+    let gf = assert_block_page(&rf, "BUFFER_GF180_VIEW", "buffer", "gf180mcuD");
+    let gf_hc = gf["parts"][1]["rows"]
+        .as_array()
+        .expect("gf180 guideline rows")
+        .iter()
+        .find(|r| r["check"].as_str() == Some("Hot carriers"))
+        .expect("Hot carriers row on gf180mcuD");
+    assert_eq!(gf_hc["rating"].as_str(), Some("Not followed"));
+    assert_eq!(
+        gf_hc["share"]["over_unaccepted_count"]
+            .as_u64()
+            .unwrap_or(0),
+        0,
+        "all gf180mcuD hot_carriers shortfalls must be accepted via inheritance"
+    );
+    let gf_over: Vec<&Value> = gf_hc["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .filter(|it| it["over"].as_bool() == Some(true))
+        .collect();
+    assert_eq!(gf_over.len(), 4);
+    assert!(
+        gf_over
+            .iter()
+            .all(|it| it["accepted_label"].as_str() == Some("inherited")),
+        "all 4 gf180mcuD buffer hot_carriers V_DS items must inherit: {gf_over:?}"
+    );
+
+    let sky_html = read_html(&rf, "BUFFER_SKY130_VIEW");
+    assert!(
+        sky_html.contains("<dt>Inherited</dt>"),
+        "buffer sky130A view must show the Inherited legend"
+    );
+    let sky = assert_block_page(&rf, "BUFFER_SKY130_VIEW", "buffer", "sky130A");
+    let sky_hc = sky["parts"][1]["rows"]
+        .as_array()
+        .expect("sky130 guideline rows")
+        .iter()
+        .find(|r| r["check"].as_str() == Some("Hot carriers"))
+        .expect("Hot carriers row on sky130A");
+    assert_eq!(sky_hc["rating"].as_str(), Some("Not followed"));
+    assert_eq!(
+        sky_hc["share"]["over_unaccepted_count"]
+            .as_u64()
+            .unwrap_or(0),
+        0,
+        "all sky130A hot_carriers shortfalls must be accepted"
+    );
+    let sky_over: Vec<(&str, Option<&str>)> = sky_hc["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .filter(|it| it["over"].as_bool() == Some(true))
+        .map(|it| (it["item"].as_str().unwrap(), it["accepted_label"].as_str()))
+        .collect();
+    assert_eq!(sky_over.len(), 4);
+    assert!(
+        sky_over.contains(&("X1:MN: V_DS", Some("known violation"))),
+        "X1:MN: V_DS is strictly worse in buffer and must stay parent-owned: {sky_over:?}"
+    );
+    for inh_name in ["X1:MP: V_DS", "X2:MN: V_DS", "X2:MP: V_DS"] {
+        assert!(
+            sky_over.contains(&(inh_name, Some("inherited"))),
+            "{inh_name} must inherit on sky130A: {sky_over:?}"
+        );
+    }
+}

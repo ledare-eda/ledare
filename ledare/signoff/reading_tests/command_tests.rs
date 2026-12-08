@@ -32,7 +32,6 @@ fn exact_equals_options_are_parsed() {
             "--block=-5",
             "--listed=x|y",
             "--listed=z|w=1",
-            "--listed-child=c|d|e",
             "--estimates=p|e why with spaces",
         ]),
     )
@@ -41,7 +40,6 @@ fn exact_equals_options_are_parsed() {
     assert_eq!(parsed.one("--report"), "b");
     assert_eq!(parsed.one("--block"), "-5");
     assert_eq!(parsed.all("--listed"), ["x|y", "z|w=1"]);
-    assert_eq!(parsed.all("--listed-child"), ["c|d|e"]);
     assert_eq!(parsed.all("--estimates"), ["p|e why with spaces"]);
 
     // Values starting with `--`, empty values, and lone `-` work cleanly
@@ -72,7 +70,7 @@ fn exact_equals_options_are_parsed() {
 fn refusals_report_single_line_usage_and_error() {
     let main = "usage: reading [-h] {lvs,symmetry,matching,electromigration,voltages,resistor_currents,preferred_resistor_currents,high_voltage_wells,poly_currents,narrow_poly,hot_carriers,diode_bias} ...\n";
     let lvs = "usage: reading lvs [-h] --report=REPORT --netgen_report=NETGEN_REPORT\n";
-    let em = "usage: reading electromigration [-h] --report=REPORT [--estimates=ESTIMATES] --block=BLOCK [--listed=LISTED] [--listed-child=LISTED_CHILD]\n";
+    let em = "usage: reading electromigration [-h] --report=REPORT [--estimates=ESTIMATES] --block=BLOCK [--listed=LISTED]\n";
     let poly = "usage: reading poly_currents [-h] --report=REPORT [--estimates=ESTIMATES] --block=BLOCK [--listed=LISTED]\n";
 
     let cases: &[(&[&str], String)] = &[

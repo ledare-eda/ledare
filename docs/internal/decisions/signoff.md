@@ -299,13 +299,20 @@ block may hold its devices' transients to a figure of its own, ..."; specs.md,
 "A sweep has two sign-off columns, ..."). For checks that support parent-child
 inheritance (`redundant_cuts`, `well_bias`, `matched_cuts`, `tap_contacts`,
 `contact_coverage`, `routing_over_resistors`, `mos_capacitor_area`, and
-`speed_critical_fanout`, steps 2 and 3 of proposals/inherited_shortfalls.md),
-each laid-out target's `<name>_<pdk>_child_baselines` delivers its children's
+`speed_critical_fanout` from steps 2–3, plus the eight pool checks
+`electromigration`, `voltages`, `hot_carriers`, `resistor_currents`,
+`preferred_resistor_currents`, `poly_currents`, `narrow_poly`, and
+`high_voltage_wells` from step 4 of proposals/inherited_shortfalls.md), each
+laid-out target's `<name>_<pdk>_child_baselines` delivers its children's
 measured reports and reason-free `EffectiveInputs` (`--self-inputs`,
-`--child-inputs`, `--child-report`) to the sign-off judge, sign-off table, and
-sign-off view alone, never to a check's measuring action and never reading a
+`--child-inputs`, `--child-report`, and `--signoff-report` on pool entries for
+verified `SignoffReport.tested_children`) to the sign-off judge, sign-off table,
+and sign-off view alone, never to a check's measuring action and never reading a
 child's listing. All three readers call the same comparison
-(`answers_reading::inheritance`), so a parent's own verdict is provisional
+(`answers_reading::inheritance` for sign-off checks and the standalone
+`judges`-tagged crate `//ledare/signoff:pool_inheritance_rust`, which carries no
+`:configs_rust` dependency so `reading_program_rust` keeps its separation from
+sign-off configs, for pool checks), so a parent's own verdict is provisional
 whenever it inherits from a child (the judge prints which children's verdicts it
 takes as given), and `<name>_<pdk>_signoff_tree` (manual) judges every distinct
 target in the effective hierarchy once. *Rejected:* the listing in the action
@@ -6709,6 +6716,88 @@ or straight runs crossing a child boundary); leaving a child holder with
 top-frame coordinates when an inverse transform fails; populating `children` for
 `diode_bias` or holders on voltage `supplies` (neither is inheritable).
 
+**Pool checks and electromigration inherit measured shortfalls of verified
+direct tested children through one shared comparison crate (`pool_inheritance`),
+never reading a child's listing in sign-off tests.** Step 4 of
+`docs/proposals/inherited_shortfalls.md` applies Rules 1–6 identically across
+`signoff_judge` (`ledare/signoff/reading_tests/checks.rs`), `signoff_table`, and
+`signoff_view` for the eight participating pool checks (`electromigration`,
+`voltages`, `hot_carriers`, `resistor_currents`, `preferred_resistor_currents`,
+`poly_currents`, `narrow_poly`, and `high_voltage_wells`), retiring legacy
+`--listed-child` exception-file reading from `signoff_test.bzl`,
+`judge/pool.rs`, and `reading_tests/checks.rs` (while keeping `--listed-child`
+on `ledare/ledare.bzl`'s `_children_arguments_impl` and `ledare/children.py`,
+which read reason-free `electromigration_opt_out.binpb` solely for the cooler
+lifetime check):
+
+- **Shared crate boundary:** `//ledare/signoff:pool_inheritance_rust`
+  (`ledare/signoff/pool_inheritance.rs`, tagged `judges` and registered in
+  `//ledare:judges`) depends only on pool report protos,
+  `exceptions_rust_proto`, `report_rust_proto`, and the pool `*_reading`
+  crates—never on `:configs_rust` or measuring crates—preserving
+  `reading_signoff_crates_test`'s isolation of `reading_program_rust`. Every
+  `pool_check` entry in `signoff_test.bzl` passes `--signoff-report` (when not
+  `circuit_only`) so pool checks verify level-1 holders against
+  `SignoffReport.tested_children` (Rule 2) and enforce PDK agreement on both
+  `signoff_report` and every child pool report. Pool checks read no fill, so
+  `SignoffReport.removed_fill` retains the baseline.
+- **Per-family atoms and zero-tolerance rules:**
+  - `electromigration`: splits per over-limit `WireCurrent`, matching
+    `(local_net, layer, estimate, judged_figure, cuts, width/limit, local_shapes, local_span)`
+    with exact `<=` on value and ratio; parent-owned residual wires on a mixed
+    layer keep their own worst and pin, while inherited wires carry
+    `Item.accepted_by = "inherited"` and emit `Says::Inherited` (including on
+    mixed failing lines).
+  - `voltages`: matches per failing `VoltageFinding` in `terminals` and
+    `transients` (never class-level `supplies`, never unstated forward-biased
+    junctions where `needs_statement` holds under `latchup_marked`, and never
+    `stale_forward_bias`), requiring exact `EffectiveInputs` agreement on both
+    the finding's `estimate` and `transient_figure` (for overshoot transients),
+    confirming the child's raw finding still fails under the child's own
+    `EffectiveInputs`, and requiring zero-tolerance `<=` on peak voltage, ratio,
+    `beyond_v`, and `past` (`fraction` and `seconds`) simultaneously.
+  - `hot_carriers`: matches per failing `HotCarrierFinding` (`V_DS`,
+    `bidirectional`, `aging_critical`), requiring `aging_critical_from_child`
+    for `aging_critical`, matching `EffectiveInputs` on all `report.estimated`
+    figures, and exact `<=` on value, ratio, and `beyond_v`.
+  - `resistor_currents` and `preferred_resistor_currents`: matches per failing
+    DC `ResistorCurrentFinding` by `(local_item, device_class, limit, width)`
+    with exact `<=` on current, ratio, and `beyond_ma_per_um`.
+  - `poly_currents` and `narrow_poly`: splits per failing `PolyRun` by
+    `(instance_net, limit, local_shapes)`, matching `EffectiveInputs` on all
+    `report.estimated` figures, with exact `<=` on current/ratio (or `>=` on
+    `narrowest_um` and `<=` on `ratio` for `narrow_poly`, requiring child
+    `critical`).
+  - `high_voltage_wells`: splits per unmarked `WellPart` on a failing
+    `WellFinding` by `(local_net, above_v, rects)` under matching rule well and
+    marker, with exact `<=` on `volts` and `beyond_v`.
+  - `diode_bias`: excluded from inheritance; no listing accepts a forward-biased
+    diode over its figure, so every level judges every diode.
+- **Geometric 3-level boundary:** Because geometric pool report protos
+  (`electromigration`, `poly_currents`/`narrow_poly`, `high_voltage_wells`)
+  carry no nested `CellTransform`, a child baseline atom must have
+  `instance.is_empty()` so its coordinates are guaranteed to be in the child's
+  own top-cell frame, failing closed otherwise. Circuit-level pool checks
+  (`hot_carriers`, `voltages`, `resistor_currents`,
+  `preferred_resistor_currents`) chain cleanly across 3+ levels.
+- **Measured `blocks/buffer` outcome:** Comparing `blocks/buffer` against
+  `blocks/inverter` (`X1`) and `blocks/buffer:inverter_x3` (`X2`) on both PDKs:
+  on `gf180mcuD` all four `hot_carriers` items (`X1:MN`, `X1:MP`, `X2:MN`,
+  `X2:MP`) stay below the inverters' own figures and inherit (removing the
+  entire `gf180mcuD` `hot_carriers` entry from `buffer_exceptions.txtpb`); on
+  `sky130A` `X1:MP`, `X2:MN`, and `X2:MP` inherit while `X1:MN: V_DS` measures
+  2.0593 V (2.1121×) versus `inverter`'s 2.0510 V (2.1036×) and `voltages`'s
+  `mid: PMOS forward bias` (`X1:MP: forward V_DB`) measures 0.1099 V (past
+  0.193% of period) versus `inverter`'s 0.1016 V (no `past`), so both
+  strictly-worse findings stay parent-owned in `buffer_exceptions.txtpb`.
+  *Rejected:* putting pool inheritance inside `answers_reading::inheritance`
+  (would pull `:configs_rust` into `reading_program_rust`, breaking
+  `reading_signoff_crates_test`); matching `voltages` transients on peak alone
+  (misses longer duty or duration past the DC figure); inheriting unstated
+  forward-biased junctions or `diode_bias` shortfalls (neither can be accepted
+  by a listing); removing `--listed-child` from `children.py` (still needed for
+  the cooler lifetime exemption on `electromigration_opt_out.binpb`).
+
 **Shortfalls are listed by PDK, net and layer, `vdd: m3`, with the worst ratio
 accepted; a target whose block has nothing to read names the check in
 `unchecked`.** In the form of every check's listing ("A check's accepted
@@ -9475,19 +9564,19 @@ finding matches a verified child's measured atoms/key under matching
 parent pruned (`SignoffReport.removed_fill`) keeps its baseline for checks that
 read no fill (all Step 2 and Step 3 checks; rule 2). Among the remaining checks,
 `guard_rings` already inspects only the block's own cells (`tree.geometry(0)`),
-`narrow_poly` reads `PolyCurrentsReport` (a pool check deferred to step 4), and
-`tap_distance` (a foundry-rejecting rule whose violations mark a block
-unfinished) stays parent-owned. A child's cell placed inside an intermediate
-cell of the parent's own code is not a verified direct `TestedChild`, so every
-shortfall inside it counts against the parent. *Rejected:* the check in the
-layout action, or in `finish` (a figure falls short where a block may accept it,
-which only a test judges; and the layout would fail where its other checks could
-run); a program per block, as the matching check's (it imports no block's code);
-a child's own listing read by its parent (`--listed-child`), as the
-electromigration test reads it (the shared rule compares measured reports under
-matching effective inputs rather than trusting a child's listing); the device by
-its run's place in the cell (an author lists what the failure names and knows:
-the device).
+`narrow_poly` inherits via Step 4's shared `pool_inheritance` engine alongside
+the other seven pool checks, and `tap_distance` (a foundry-rejecting rule whose
+violations mark a block unfinished) stays parent-owned. A child's cell placed
+inside an intermediate cell of the parent's own code is not a verified direct
+`TestedChild`, so every shortfall inside it counts against the parent.
+*Rejected:* the check in the layout action, or in `finish` (a figure falls short
+where a block may accept it, which only a test judges; and the layout would fail
+where its other checks could run); a program per block, as the matching check's
+(it imports no block's code); a child's own listing read by its parent
+(`--listed-child`), as the legacy electromigration test used to read it (the
+shared rule compares measured reports under matching effective inputs rather
+than trusting a child's listing); the device by its run's place in the cell (an
+author lists what the failure names and knows: the device).
 
 ## The well bias
 

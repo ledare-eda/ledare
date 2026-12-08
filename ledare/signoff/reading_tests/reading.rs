@@ -17,7 +17,6 @@
 //!     [--estimates=...]
 //! reading electromigration --report=<rlocation> --block=<label>
 //!     [--listed=electromigration|<rlocation>]
-//!     [--listed-child=<target>|electromigration|<rlocation> ...]
 //!     [--estimates=<pdk>|<rlocation> ...]
 //! reading voltages --report=<rlocation> --block=<label>
 //!     [--listed=voltages|<rlocation>]

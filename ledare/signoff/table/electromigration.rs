@@ -21,24 +21,28 @@ use std::collections::HashMap;
 
 use buffa::Message;
 use electromigration_reading::{
-    CHECK, DIVISION_BY_ZERO, Refusal, as_taken, columns, describe, item, judge, judged_of, wires_of,
+    CHECK, DIVISION_BY_ZERO, Refusal, as_taken, columns, describe, item, judged_of,
+    known_problems_with_notes, preflight, wires_of,
 };
 use electromigration_report_rust_proto::ledare::{
     ElectromigrationReport, LayerCurrent, WireCurrent,
 };
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use listing::{Dict, Entry};
-use python_format::format_g;
+use pool_inheritance::{
+    InheritedWire, PoolInheritanceInputs, PoolOutcome, inherit_electromigration,
+};
+use python_format::{format_g, splitlines};
 use signoff_table_rust_proto::ledare::signoff::table::{
     CheckedBy, Family, Figure, HeldEstimate, Item, LeftOut, Line, Place, Rating, Resting, Sentence,
     estimate_note, held_estimate, left_out::Whose, resting, sentence::Of as Says,
 };
 
-use crate::accepts::{KNOWN_VIOLATION, listing, opted_out};
+use crate::accepts::{INHERITED, KNOWN_VIOLATION, listing, opted_out};
 use crate::arguments::Block;
 use crate::estimates::{estimate, figure_of, given, held, meeting, rests_on, taken};
 use crate::inputs::Listed;
-use crate::pool_shared::{accepted_problems, unchecked_words, unpurposed};
+use crate::pool_shared::{accepted_problems, inherited_sentences, unchecked_words, unpurposed};
 use crate::words::{
     UNLISTED, and, code, fails, hooks, line, note, qualified, refusals, sentence, single, strip,
     title,
@@ -161,19 +165,47 @@ fn wire_item(
 /// whose child the worst's item takes, as the report gives a child of a
 /// wire over its limit alone.
 pub fn items(report: &ElectromigrationReport, entries: &Dict<Entry>) -> Vec<Item> {
+    items_with_inherited(report, entries, &[])
+}
+
+fn items_with_inherited(
+    report: &ElectromigrationReport,
+    entries: &Dict<Entry>,
+    inherited: &[InheritedWire],
+) -> Vec<Item> {
+    let inh_map: HashMap<(usize, usize, usize), &InheritedWire> = inherited
+        .iter()
+        .map(|inh| ((inh.net, inh.layer, inh.over), inh))
+        .collect();
     let mut found = Vec::new();
-    for net in &report.nets {
-        for layer in &net.layers {
+    for (n, net) in report.nets.iter().enumerate() {
+        for (l, layer) in net.layers.iter().enumerate() {
             let over = !layer.over.is_empty();
             let own = worst_own(layer);
             let mut worst = wire_item(&net.net, layer, &layer.worst, WORST, over, entries);
             if let Some(k) = own {
-                worst.places[0].child = layer.over[k].child.clone();
+                if let Some(inh) = inh_map.get(&(n, l, k)) {
+                    worst.accepted.clear();
+                    worst.accepted_by = INHERITED.to_string();
+                    worst.at_most = None;
+                    worst.places[0].cell = inh.instance.clone();
+                    worst.places[0].child = inh.child.clone();
+                } else {
+                    worst.places[0].child = layer.over[k].child.clone();
+                }
             }
             found.push(worst);
             for (k, wire) in layer.over.iter().enumerate() {
                 if Some(k) != own {
-                    found.push(wire_item(&net.net, layer, wire, OVER, true, entries));
+                    let mut over_item = wire_item(&net.net, layer, wire, OVER, true, entries);
+                    if let Some(inh) = inh_map.get(&(n, l, k)) {
+                        over_item.accepted.clear();
+                        over_item.accepted_by = INHERITED.to_string();
+                        over_item.at_most = None;
+                        over_item.places[0].cell = inh.instance.clone();
+                        over_item.places[0].child = inh.child.clone();
+                    }
+                    found.push(over_item);
                 }
             }
         }
@@ -219,6 +251,26 @@ pub fn electromigration_line(
     listed: &Listed,
     block: &Block,
 ) -> Result<Line, String> {
+    electromigration_line_with_inheritance(
+        report,
+        source,
+        guideline,
+        listed,
+        block,
+        &PoolInheritanceInputs::default(),
+    )
+}
+
+/// Like [`electromigration_line`], applying verified direct-child inheritance
+/// via `pool_inheritance::inherit_electromigration`.
+pub fn electromigration_line_with_inheritance(
+    report: &ElectromigrationReport,
+    source: &str,
+    guideline: bool,
+    listed: &Listed,
+    block: &Block,
+    inheritance: &PoolInheritanceInputs<'_, ElectromigrationReport>,
+) -> Result<Line, String> {
     let name = title(CHECK)?;
     let taken = taken(listed, block, READER, &report.pdk, "");
     // Ledare's figure of each estimate of a layer's, before the block's own
@@ -239,14 +291,27 @@ pub fn electromigration_line(
         .map(|(item, entry)| (item.clone(), entry.why.clone(), entry.at_most))
         .collect();
     let wires = wires_of(&given_entries)?;
-    found.extend(judge(
+    let outcome = if let Some(pre) = preflight(
         &mut marked,
         &block.label,
         listed.why_unchecked(CHECK),
         &wires,
-        &[],
         &mut events,
-    ));
+    ) {
+        found.extend(pre);
+        PoolOutcome::default()
+    } else {
+        found.extend(splitlines(&marked.error).into_iter().map(str::to_owned));
+        let mut out = inherit_electromigration(&marked, inheritance);
+        let notes = out.notes();
+        found.extend(known_problems_with_notes(
+            &mut out.residual,
+            &wires,
+            &notes,
+            &mut events,
+        ));
+        out
+    };
     let problems = found;
     let report = &marked;
     let whole = columns(report);
@@ -369,27 +434,33 @@ pub fn electromigration_line(
         held_estimates.push((holds_words, e));
         by.push_str(&format!("; {what}"));
     }
+    let line_items = items_with_inherited(report, &entries, &outcome.inherited);
+    let inh_sentences = inherited_sentences(block, &outcome.inherited_children);
     let made = |line: Line, resting: (String, Vec<Resting>)| Line {
         family: Family::ELECTROMIGRATION.into(),
         key: CHECK.to_string(),
         resting: resting.0,
         rests_on: resting.1,
         checked_by: checked_by.clone().into(),
-        items: items(report, &entries),
+        items: line_items.clone(),
         ..line
     };
     if !problems.is_empty() {
         let rests = rests_on(&held_estimates, &taken, Rating::NOT_OK, &short);
-        return Ok(made(
-            single(&name, &by, fails(&problems), Rating::NOT_OK),
-            rests,
-        ));
+        let built = if inh_sentences.is_empty() {
+            single(&name, &by, fails(&problems), Rating::NOT_OK)
+        } else {
+            let mut parts = vec![fails(&problems)];
+            parts.extend(inh_sentences);
+            line(&name, &by, parts, Rating::NOT_OK)
+        };
+        return Ok(made(built, rests));
     }
     if !report.unchecked.is_empty() {
         let line = opted_out(&name, CHECK, listed, &report.unchecked);
         return Ok(Line {
             family: Family::ELECTROMIGRATION.into(),
-            items: items(report, &entries),
+            items: line_items,
             ..line
         });
     }
@@ -410,6 +481,7 @@ pub fn electromigration_line(
         None => note(NONE_LIMITED),
     }];
     parts.extend(listing(CHECK, listed, &HashMap::new(), false)?);
+    parts.extend(inh_sentences);
     parts.extend(given_sentences);
     let mut unlimited: Vec<String> = layers
         .iter()
@@ -750,11 +822,41 @@ pub fn problems(line: &Line) -> Vec<String> {
         // a name none of whose layers is (electromigration_reading's
         // `judge`; a report may name a layer twice). So each layer's worst
         // holds its own shortfall, whether or not a wire's item follows it.
-        let over_unlisted = worsts
-            .iter()
-            .any(|w| w.over && w.accepted_by != KNOWN_VIOLATION);
-        let listed_within = worsts.iter().any(|w| {
-            w.accepted_by == KNOWN_VIOLATION && !worsts.iter().any(|o| o.item == w.item && o.over)
+        let mut over_unlisted = false;
+        let mut idx = 0;
+        while idx < line.items.len() {
+            let item = &line.items[idx];
+            if item.role != WORST {
+                idx += 1;
+                continue;
+            }
+            let start = idx + 1;
+            let mut end = start;
+            while end < line.items.len() && line.items[end].role == OVER {
+                end += 1;
+            }
+            let overs = &line.items[start..end];
+            if item.over {
+                let worst_ok = item.accepted_by == KNOWN_VIOLATION
+                    || item.accepted_by == INHERITED
+                    || (item.accepted_by.is_empty()
+                        && !overs.is_empty()
+                        && overs.iter().all(|o| o.accepted_by == INHERITED));
+                let overs_ok = overs
+                    .iter()
+                    .all(|o| o.accepted_by == KNOWN_VIOLATION || o.accepted_by == INHERITED);
+                if !worst_ok || !overs_ok {
+                    over_unlisted = true;
+                }
+            }
+            idx = end;
+        }
+        let listed_within = line.items.iter().any(|i| {
+            i.accepted_by == KNOWN_VIOLATION
+                && !line
+                    .items
+                    .iter()
+                    .any(|o| o.item == i.item && o.over && o.accepted_by != INHERITED)
         });
         if over_unlisted || listed_within {
             say("a worst's over isn't what the block accepts");

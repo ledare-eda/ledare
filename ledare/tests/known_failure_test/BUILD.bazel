@@ -1740,11 +1740,13 @@ check_arguments_test(
         "--entry=electromigration",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_report.binpb"),
         ("--listed=electromigration|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_exceptions_extract/gf180mcuD/electromigration.binpb"),
+        ("--signoff-report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_signoff_report.binpb"),
     ],
     entries = ["electromigration"],
     files = [
         "--listed",
         "--report",
+        "--signoff-report",
     ],
     target_under_test = ":mismatched_gf180mcuD_signoff_arguments",
 )
@@ -1843,6 +1845,7 @@ check_arguments_test(
         "--entry=voltages",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_voltages_report.binpb"),
         ("--listed=voltages|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_exceptions_extract/gf180mcuD/voltages.binpb"),
+        ("--signoff-report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_signoff_report.binpb"),
         ("--estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_exceptions_extract/gf180mcuD/estimates_signoff.binpb"),
         "--owns-estimate=estimated_forward_bias",
         "--owns-estimate=estimated_poly_resistor_voltage",
@@ -1853,6 +1856,7 @@ check_arguments_test(
         "--estimates",
         "--listed",
         "--report",
+        "--signoff-report",
         "--transient-figures",
     ],
     target_under_test = ":mismatched_gf180mcuD_signoff_arguments",
@@ -2189,6 +2193,7 @@ layout_action_test(
             "--entry=" + check,
             ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_") + check + "_report.binpb",
             ("--listed=%s|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_exceptions_extract/gf180mcuD/%s.binpb") % (check, check),
+            ("--signoff-report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_signoff_report.binpb"),
         ] + ([
             # What the block takes of the estimates that the check reads,
             # with why, from the shared `estimates_signoff.binpb` file.
@@ -2201,6 +2206,7 @@ layout_action_test(
         files = (["--estimates"] if owns else []) + [
             "--listed",
             "--report",
+            "--signoff-report",
         ],
         target_under_test = ":mismatched_gf180mcuD_signoff_arguments",
     )
@@ -2293,11 +2299,13 @@ check_arguments_test(
         "--entry=resistor_currents",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_resistor_currents_report.binpb"),
         ("--listed=resistor_currents|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_overcurrents_in_resistors_exceptions_extract/gf180mcuD/resistor_currents.binpb"),
+        ("--signoff-report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_signoff_report.binpb"),
     ],
     entries = ["resistor_currents"],
     files = [
         "--listed",
         "--report",
+        "--signoff-report",
     ],
     target_under_test = ":mismatched_overcurrents_in_resistors_resistor_currents_arguments",
 )
@@ -2308,11 +2316,13 @@ check_arguments_test(
         "--entry=high_voltage_wells",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_sky130A_high_voltage_wells_report.binpb"),
         ("--listed=high_voltage_wells|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_unmarked_wells_exceptions_extract/sky130A/high_voltage_wells.binpb"),
+        ("--signoff-report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_sky130A_signoff_report.binpb"),
     ],
     entries = ["high_voltage_wells"],
     files = [
         "--listed",
         "--report",
+        "--signoff-report",
     ],
     target_under_test = ":unfinished_unmarked_wells_high_voltage_wells_arguments",
 )
@@ -2323,6 +2333,7 @@ check_arguments_test(
         "--entry=voltages",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_voltages_report.binpb"),
         ("--listed=voltages|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_overvoltages_exceptions_extract/gf180mcuD/voltages.binpb"),
+        ("--signoff-report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_signoff_report.binpb"),
         ("--estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_overvoltages_exceptions_extract/gf180mcuD/estimates_signoff.binpb"),
         "--owns-estimate=estimated_forward_bias",
         "--owns-estimate=estimated_poly_resistor_voltage",
@@ -2333,6 +2344,7 @@ check_arguments_test(
         "--estimates",
         "--listed",
         "--report",
+        "--signoff-report",
         "--transient-figures",
     ],
     target_under_test = ":mismatched_overvoltages_arguments",
@@ -2386,11 +2398,13 @@ check_arguments_test(
         "--entry=electromigration",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_report.binpb"),
         ("--listed=electromigration|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_overcurrents_exceptions_extract/gf180mcuD/electromigration.binpb"),
+        ("--signoff-report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_signoff_report.binpb"),
     ],
     entries = ["electromigration"],
     files = [
         "--listed",
         "--report",
+        "--signoff-report",
     ],
     target_under_test = ":mismatched_overcurrents_arguments",
 )
@@ -2478,11 +2492,10 @@ signoff_fault_test(
     words = "it reads the pool's programs' answers, which the target has none of",
 )
 
-# A parent's electromigration test gets what its children's own targets
-# list for the check on the process, each
-# `--listed-child=<target>|electromigration|<file>`, by which it marks the
-# shortfalls in their cells that their own tests find too, beside its own
-# `--listed`.
+# A parent's electromigration test reads its own listing, its sign-off report's
+# verified `tested_children` (`--signoff-report`), and each laid-out child's
+# raw electromigration report (`--child-report`), never any child's exception
+# listing (`--listed-child` is retired from sign-off judging).
 rules_for_tests.facts(
     name = "mismatched_parent_overcurrents_facts",
     exceptions = "@@//ledare/tests/known_failure_test:synthetic_shared_exceptions",
@@ -2562,15 +2575,15 @@ check_arguments_test(
         "--entry=electromigration",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_electromigration_report.binpb"),
         ("--listed=electromigration|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_overcurrents_exceptions_extract/gf180mcuD/electromigration.binpb"),
-        ("--listed-child=//ledare/tests/known_failure_test:mismatched|electromigration|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_child_overcurrents_exceptions_extract/gf180mcuD/electromigration.binpb"),
+        ("--signoff-report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_signoff_report.binpb"),
         ("--child-report=mismatched|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_report.binpb"),
     ],
     entries = ["electromigration"],
     files = [
         "--child-report",
         "--listed",
-        "--listed-child",
         "--report",
+        "--signoff-report",
     ],
     target_under_test = ":mismatched_parent_overcurrents_arguments",
 )

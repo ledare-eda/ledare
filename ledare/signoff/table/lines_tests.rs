@@ -1617,6 +1617,7 @@ fn mixed_failing_signoff_line_keeps_inheritance_sentence_and_links() {
         target: "//blocks/leaf:leaf".into(),
         inputs: EffectiveInputs::default(),
         signoff: Some(child_report),
+        ..Default::default()
     }];
     // Over-pin `d: contact` to 2 instead of parent's residual 1.
     let mut rc = Dict::new();
@@ -1773,6 +1774,7 @@ fn signoff_item_basis_applies_symmetrically_through_slots() {
             target: "//blocks/child:child".into(),
             inputs: EffectiveInputs::default(),
             signoff: Some(child_report),
+            ..Default::default()
         }];
         let found = slots(&block(true, false), &on).expect("slots");
         let processes = vec![crate::table::process_table("gf180mcuD", &found)];
@@ -2100,6 +2102,7 @@ fn step_3_inherited_tap_contacts_with_pruned_fill_is_consistent_in_full_table() 
         target: "//blocks/child:child".into(),
         inputs: EffectiveInputs::default(),
         signoff: Some(child_report),
+        ..Default::default()
     }];
     let found = slots(&block(true, false), &on).expect("slots");
     let processes = vec![crate::table::process_table("gf180mcuD", &found)];
@@ -2118,4 +2121,750 @@ fn step_3_inherited_tap_contacts_with_pruned_fill_is_consistent_in_full_table() 
         .expect("tap_contacts line");
     assert_eq!(tap.rating.as_known(), Some(Rating::NOT_FOLLOWED));
     assert!(tap.result.contains("Inherits from"), "{}", tap.result);
+}
+
+#[test]
+fn step_4_all_eight_pool_checks_and_mixed_failing_lines_are_consistent_in_table() {
+    use buffa::MessageField;
+    use cell_rust_proto::ledare::Rect;
+    use electromigration_report_rust_proto::ledare::{
+        CrossSectionSpan, ElectromigrationReport, LayerCurrent, NetCurrent, WireCurrent,
+    };
+    use exceptions_rust_proto::ledare::EffectiveInputs;
+    use high_voltage_well_rule_rust_proto::ledare::HighVoltageWellRule;
+    use high_voltage_wells_report_rust_proto::ledare::{
+        HighVoltageWellsReport, WellFinding, WellPart,
+    };
+    use hot_carriers_report_rust_proto::ledare::{
+        HotCarrierDevice, HotCarrierFinding, HotCarriersReport,
+    };
+    use listing::{Dict, Entry};
+    use poly_currents_report_rust_proto::ledare::{PolyCurrentsReport, PolyNet, PolyRun};
+    use quantity_rust_proto::ledare::Quantity;
+    use report_rust_proto::ledare::{SignoffReport, TestedChild};
+    use resistor_currents_report_rust_proto::ledare::{
+        ResistorCurrentFinding, ResistorCurrentsReport,
+    };
+    use signoff_table_rust_proto::ledare::signoff::table::{SignoffTable, sentence::Of as Says};
+    use voltages_report_rust_proto::ledare::{VoltageFinding, VoltagesReport};
+
+    let rect = |x0: i64, y0: i64, x1: i64, y1: i64| Rect {
+        x0,
+        y0,
+        x1,
+        y1,
+        ..Rect::default()
+    };
+    let span = |floor: i64| CrossSectionSpan {
+        axis: "x".into(),
+        at_nm: floor as f64,
+        at_floor_nm: floor,
+        at_rem: 0,
+        at_den: 1,
+        low_nm: 0,
+        high_nm: 1000,
+        ..Default::default()
+    };
+    let em_wire = |val: f64,
+                   inst: &str,
+                   field: &str,
+                   child: &str,
+                   inner: &str,
+                   x_um: f64,
+                   r: Rect,
+                   sp: CrossSectionSpan| WireCurrent {
+        figure: "rms".into(),
+        value_ma: val,
+        limit_ma: 1.0,
+        ratio: val,
+        state: "dc".into(),
+        condition: "tt, 125 C".into(),
+        x_um,
+        y_um: 0.5,
+        instance: inst.into(),
+        field: field.into(),
+        child: child.into(),
+        instance_net: inner.into(),
+        local_shapes: vec![r],
+        local_span: MessageField::some(sp),
+        ..Default::default()
+    };
+
+    // Child reports on gf180mcuD for all 8 participating pool checks.
+    let child_em_w = em_wire(1.6, "", "", "", "", 0.1, rect(0, 0, 200, 1000), span(100));
+    let child_em_tied_w = em_wire(1.4, "", "", "", "", 0.2, rect(500, 0, 700, 1000), span(600));
+    let child_em = ElectromigrationReport {
+        cell: "child".into(),
+        pdk: "gf180mcuD".into(),
+        declared: vec!["the DC state dc".into()],
+        states: vec!["dc".into()],
+        conditions: "tt, 125 C".into(),
+        temperature_c: 125.0,
+        limits_c: 125.0,
+        nets: vec![
+            NetCurrent {
+                net: "in".into(),
+                layers: vec![LayerCurrent {
+                    layer: "m1".into(),
+                    worst: MessageField::some(child_em_w.clone()),
+                    over: vec![child_em_w],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            NetCurrent {
+                net: "tied".into(),
+                layers: vec![LayerCurrent {
+                    layer: "m2".into(),
+                    worst: MessageField::some(child_em_tied_w.clone()),
+                    over: vec![child_em_tied_w],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let child_v = VoltagesReport {
+        cell: "child".into(),
+        pdk: "gf180mcuD".into(),
+        declared: vec!["the DC state dc".into()],
+        device_count: 1,
+        states: vec!["dc".into()],
+        conditions: "tt, 125 C".into(),
+        terminals: vec![VoltageFinding {
+            item: "MN: V_DS".into(),
+            device: "MN".into(),
+            kind: "nmos".into(),
+            device_class: "core".into(),
+            quantity: "V_DS".into(),
+            volts: 4.0,
+            limit_v: 3.63,
+            ratio: 4.0 / 3.63,
+            beyond_v: 3.998,
+            over: true,
+            state: "dc".into(),
+            condition: "tt, 125 C".into(),
+            sources: vec!["GF180MCU manual".into()],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let child_hc = HotCarriersReport {
+        cell: "child".into(),
+        pdk: "gf180mcuD".into(),
+        declared: vec!["the DC state dc".into()],
+        source: "GF180MCU design manual".into(),
+        guideline: true,
+        mosfets: 1,
+        fraction: 0.5,
+        na_per_square: 100.0,
+        states: vec!["dc".into()],
+        conditions: "tt, 125 C".into(),
+        devices: vec![HotCarrierDevice {
+            device: "MN".into(),
+            device_class: "core".into(),
+            kind: "nmos".into(),
+            drain: MessageField::some(HotCarrierFinding {
+                item: "MN: V_DS".into(),
+                value: 3.7,
+                limit: 1.815,
+                ratio: 3.7 / 1.815,
+                beyond_v: 3.7 - 1.815,
+                over: true,
+                state: "dc".into(),
+                condition: "tt, 125 C".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let child_rc = ResistorCurrentsReport {
+        cell: "child".into(),
+        pdk: "gf180mcuD".into(),
+        declared: vec!["the DC state dc".into()],
+        source: "GF180MCU manual".into(),
+        resistor_count: 1,
+        states: vec!["dc".into()],
+        conditions: "tt, 125 C".into(),
+        resistors: vec![ResistorCurrentFinding {
+            item: "R1".into(),
+            device_class: "poly".into(),
+            width_um: 1.0,
+            ma_per_um: 0.7,
+            limit_ma_per_um: 0.5,
+            ratio: 1.4,
+            beyond_ma_per_um: 0.2,
+            over: true,
+            state: "dc".into(),
+            condition: "tt, 125 C".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let child_poly = PolyCurrentsReport {
+        cell: "child".into(),
+        pdk: "gf180mcuD".into(),
+        declared: vec!["the DC state dc".into()],
+        source: "GF180MCU manual".into(),
+        poly_shapes: 1,
+        states: vec!["dc".into()],
+        conditions: "tt, 125 C".into(),
+        least_um: 0.18,
+        drop_limit_mv: 50.0,
+        nets: vec![PolyNet {
+            item: "g".into(),
+            limit: 0.5,
+            ratio: 1.6,
+            over: true,
+            runs: vec![PolyRun {
+                ma_per_um: 0.8,
+                narrowest_um: 0.2,
+                drop_mv: 60.0,
+                critical: true,
+                ratio: 1.6,
+                over: true,
+                state: "dc".into(),
+                condition: "tt, 125 C".into(),
+                x_um: 1.0,
+                y_um: 2.0,
+                local_shapes: vec![rect(0, 0, 200, 1000)],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let hv_rule = HighVoltageWellRule {
+        well: "nwell".into(),
+        marker: "hv".into(),
+        above: MessageField::some(Quantity {
+            value: Some(1.8),
+            unit: Some("V".into()),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let child_hvw = HighVoltageWellsReport {
+        cell: "child".into(),
+        pdk: "gf180mcuD".into(),
+        declared: vec!["the DC state dc".into()],
+        source: "GF180MCU manual".into(),
+        well_count: 1,
+        states: vec!["dc".into()],
+        conditions: "tt, 125 C".into(),
+        rule: MessageField::some(hv_rule.clone()),
+        wells: vec![WellFinding {
+            item: "vdd".into(),
+            volts: 3.3,
+            above_v: 1.8,
+            beyond_v: 1.5,
+            high: true,
+            wells: 1,
+            marked: 0,
+            falls_short: true,
+            x_um: 0.0,
+            y_um: 0.0,
+            parts: vec![WellPart {
+                local_net: "vdd".into(),
+                rects: vec![rect(0, 0, 1000, 1000)],
+                marked: false,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    // Parent reports: mixed electromigration layer (WORST inherited + OVER own accepted)
+    // plus tied-place worst (`own == None`) whose only OVER wire is inherited;
+    // mixed poly net (1 inherited run + 1 parent-owned run accepted);
+    // mixed high_voltage_wells net (1 inherited WellPart + 1 own WellPart accepted);
+    // inherited hot_carriers, voltages, resistor_currents, preferred_resistor_currents.
+    let parent_em_inh = em_wire(
+        1.5,
+        "X1",
+        "c",
+        "//blocks/child:child",
+        "in",
+        10.1,
+        rect(0, 0, 200, 1000),
+        span(100),
+    );
+    let parent_em_own = em_wire(
+        1.2,
+        "",
+        "",
+        "",
+        "",
+        20.0,
+        rect(2000, 0, 2200, 1000),
+        span(2100),
+    );
+    let parent_em_tied_worst =
+        em_wire(1.3, "X1 and X2", "", "", "", 0.0, rect(0, 0, 0, 0), span(0));
+    let parent_em_tied_over = em_wire(
+        1.3,
+        "X1",
+        "c",
+        "//blocks/child:child",
+        "tied",
+        10.2,
+        rect(500, 0, 700, 1000),
+        span(600),
+    );
+    let parent_em = ElectromigrationReport {
+        cell: "parent".into(),
+        pdk: "gf180mcuD".into(),
+        declared: vec!["the DC state dc".into()],
+        states: vec!["dc".into()],
+        conditions: "tt, 125 C".into(),
+        temperature_c: 125.0,
+        limits_c: 125.0,
+        nets: vec![
+            NetCurrent {
+                net: "sig".into(),
+                layers: vec![LayerCurrent {
+                    layer: "m1".into(),
+                    worst: MessageField::some(parent_em_inh.clone()),
+                    over: vec![parent_em_inh, parent_em_own],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            NetCurrent {
+                net: "tied_top".into(),
+                layers: vec![LayerCurrent {
+                    layer: "m2".into(),
+                    worst: MessageField::some(parent_em_tied_worst),
+                    over: vec![parent_em_tied_over],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let parent_v = VoltagesReport {
+        cell: "parent".into(),
+        pdk: "gf180mcuD".into(),
+        declared: vec!["the DC state dc".into()],
+        device_count: 1,
+        states: vec!["dc".into()],
+        conditions: "tt, 125 C".into(),
+        terminals: vec![VoltageFinding {
+            item: "X1:MN: V_DS".into(),
+            device: "X1:MN".into(),
+            kind: "nmos".into(),
+            device_class: "core".into(),
+            quantity: "V_DS".into(),
+            volts: 3.9,
+            limit_v: 3.63,
+            ratio: 3.9 / 3.63,
+            beyond_v: 3.898,
+            over: true,
+            state: "dc".into(),
+            condition: "tt, 125 C".into(),
+            sources: vec!["GF180MCU manual".into()],
+            instance: "X1".into(),
+            field: "c".into(),
+            child: "//blocks/child:child".into(),
+            local_device: "MN".into(),
+            local_item: "MN: V_DS".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let parent_hc = HotCarriersReport {
+        cell: "parent".into(),
+        pdk: "gf180mcuD".into(),
+        declared: vec!["the DC state dc".into()],
+        source: "GF180MCU design manual".into(),
+        guideline: true,
+        mosfets: 1,
+        fraction: 0.5,
+        na_per_square: 100.0,
+        states: vec!["dc".into()],
+        conditions: "tt, 125 C".into(),
+        devices: vec![HotCarrierDevice {
+            device: "X1:MN".into(),
+            device_class: "core".into(),
+            kind: "nmos".into(),
+            instance: "X1".into(),
+            field: "c".into(),
+            child: "//blocks/child:child".into(),
+            local_device: "MN".into(),
+            drain: MessageField::some(HotCarrierFinding {
+                item: "X1:MN: V_DS".into(),
+                value: 3.65,
+                limit: 1.815,
+                ratio: 3.65 / 1.815,
+                beyond_v: 3.65 - 1.815,
+                over: true,
+                state: "dc".into(),
+                condition: "tt, 125 C".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let parent_rc = ResistorCurrentsReport {
+        cell: "parent".into(),
+        pdk: "gf180mcuD".into(),
+        declared: vec!["the DC state dc".into()],
+        source: "GF180MCU manual".into(),
+        resistor_count: 1,
+        states: vec!["dc".into()],
+        conditions: "tt, 125 C".into(),
+        resistors: vec![ResistorCurrentFinding {
+            item: "X1:R1".into(),
+            device_class: "poly".into(),
+            width_um: 1.0,
+            ma_per_um: 0.65,
+            limit_ma_per_um: 0.5,
+            ratio: 1.3,
+            beyond_ma_per_um: 0.15,
+            over: true,
+            state: "dc".into(),
+            condition: "tt, 125 C".into(),
+            instance: "X1".into(),
+            field: "c".into(),
+            child: "//blocks/child:child".into(),
+            local_item: "R1".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let parent_poly = PolyCurrentsReport {
+        cell: "parent".into(),
+        pdk: "gf180mcuD".into(),
+        declared: vec!["the DC state dc".into()],
+        source: "GF180MCU manual".into(),
+        poly_shapes: 2,
+        states: vec!["dc".into()],
+        conditions: "tt, 125 C".into(),
+        least_um: 0.18,
+        drop_limit_mv: 50.0,
+        nets: vec![PolyNet {
+            item: "sig".into(),
+            limit: 0.5,
+            ratio: 1.5,
+            over: true,
+            runs: vec![
+                PolyRun {
+                    ma_per_um: 0.75,
+                    narrowest_um: 0.22,
+                    drop_mv: 58.0,
+                    critical: true,
+                    ratio: 1.5,
+                    over: true,
+                    state: "dc".into(),
+                    condition: "tt, 125 C".into(),
+                    x_um: 11.0,
+                    y_um: 2.0,
+                    instance: "X1".into(),
+                    field: "c".into(),
+                    child: "//blocks/child:child".into(),
+                    instance_net: "g".into(),
+                    local_shapes: vec![rect(0, 0, 200, 1000)],
+                    ..Default::default()
+                },
+                PolyRun {
+                    ma_per_um: 0.6,
+                    narrowest_um: 0.25,
+                    drop_mv: 52.0,
+                    critical: true,
+                    ratio: 1.2,
+                    over: true,
+                    state: "dc".into(),
+                    condition: "tt, 125 C".into(),
+                    x_um: 20.0,
+                    y_um: 2.0,
+                    local_shapes: vec![rect(20000, 0, 20250, 1000)],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let parent_hvw = HighVoltageWellsReport {
+        cell: "parent".into(),
+        pdk: "gf180mcuD".into(),
+        declared: vec!["the DC state dc".into()],
+        source: "GF180MCU manual".into(),
+        well_count: 2,
+        states: vec!["dc".into()],
+        conditions: "tt, 125 C".into(),
+        rule: MessageField::some(hv_rule),
+        wells: vec![WellFinding {
+            item: "vdd_top".into(),
+            volts: 3.2,
+            above_v: 1.8,
+            beyond_v: 1.4,
+            high: true,
+            wells: 2,
+            marked: 0,
+            falls_short: true,
+            x_um: 0.0,
+            y_um: 0.0,
+            parts: vec![
+                WellPart {
+                    instance: "X1".into(),
+                    field: "c".into(),
+                    child: "//blocks/child:child".into(),
+                    local_net: "vdd".into(),
+                    rects: vec![rect(0, 0, 1000, 1000)],
+                    marked: false,
+                    ..Default::default()
+                },
+                WellPart {
+                    local_net: "vdd_top".into(),
+                    rects: vec![rect(5000, 5000, 6000, 6000)],
+                    marked: false,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let make_inputs = |list_own_mixed: bool| {
+        let mut on = inputs("gf180mcuD");
+        for entry in &mut on.list.checks {
+            if matches!(
+                entry.key.as_str(),
+                "preferred_resistor_currents" | "high_voltage_wells"
+            ) {
+                entry.kind = Some(CheckKind::Tool(Box::new(
+                    list_rust_proto::ledare::CheckTool {
+                        shape: CheckToolShape::CHECK_TOOL_SHAPE_POOL_CHECK.into(),
+                        ..Default::default()
+                    },
+                )));
+            }
+        }
+        on.reports.signoff = Some(SignoffReport {
+            cell: "parent".into(),
+            pdk: "gf180mcuD".into(),
+            tested_children: vec![TestedChild {
+                instance: "X1".into(),
+                field: "c".into(),
+                target: "//blocks/child:child".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        on.reports.electromigration = Some(parent_em.clone());
+        on.reports.voltages = Some(parent_v.clone());
+        on.reports.hot_carriers = Some(parent_hc.clone());
+        on.reports.resistor_currents = Some(parent_rc.clone());
+        on.reports.preferred_resistor_currents = Some(parent_rc.clone());
+        on.reports.poly_currents = Some(parent_poly.clone());
+        on.reports.narrow_poly = Some(parent_poly.clone());
+        on.reports.high_voltage_wells = Some(parent_hvw.clone());
+        on.self_inputs = Some(EffectiveInputs::default());
+        on.child_baselines = vec![crate::inputs::ChildBaselineInputs {
+            field: "c".into(),
+            target: "//blocks/child:child".into(),
+            inputs: EffectiveInputs::default(),
+            electromigration: Some(child_em.clone()),
+            voltages: Some(child_v.clone()),
+            hot_carriers: Some(child_hc.clone()),
+            resistor_currents: Some(child_rc.clone()),
+            preferred_resistor_currents: Some(child_rc.clone()),
+            poly_currents: Some(child_poly.clone()),
+            narrow_poly: Some(child_poly.clone()),
+            high_voltage_wells: Some(child_hvw.clone()),
+            ..Default::default()
+        }];
+        if list_own_mixed {
+            let mut em_e = Dict::new();
+            em_e.set(
+                "sig: m1",
+                Entry {
+                    why: "top-level feeder".into(),
+                    at_most: Some(1.3),
+                },
+            );
+            on.listed.listed_entries.set("electromigration", em_e);
+            for key in ["poly_currents", "narrow_poly"] {
+                let mut pe = Dict::new();
+                pe.set(
+                    "sig",
+                    Entry {
+                        why: "top-level poly run".into(),
+                        at_most: Some(1.3),
+                    },
+                );
+                on.listed.listed_entries.set(key, pe);
+            }
+            let mut hvw_e = Dict::new();
+            hvw_e.set(
+                "vdd_top",
+                Entry {
+                    why: "top-level unmarked well".into(),
+                    at_most: None,
+                },
+            );
+            on.listed.listed_entries.set("high_voltage_wells", hvw_e);
+        }
+        on
+    };
+
+    // Passing case: all 8 pool checks pass (mixed own items accepted, child items inherited).
+    let on_pass = make_inputs(true);
+    let found_pass = slots(&block(true, false), &on_pass).expect("passing slots");
+    let processes_pass = vec![crate::table::process_table("gf180mcuD", &found_pass)];
+    let table_pass = SignoffTable {
+        target: "//blocks/parent:parent_signoff_table".into(),
+        block: "//blocks/parent:parent".into(),
+        introduction: crate::render::introduction(&processes_pass),
+        processes: processes_pass,
+        ..Default::default()
+    };
+    assert_eq!(crate::gate::consistent(&table_pass), Vec::<String>::new());
+    assert!(
+        table_pass
+            .introduction
+            .iter()
+            .any(|s| s == crate::render::INHERITED_INTRO),
+        "expected INHERITED_INTRO"
+    );
+    for key in [
+        "electromigration",
+        "voltages",
+        "hot_carriers",
+        "resistor_currents",
+        "preferred_resistor_currents",
+        "poly_currents",
+        "narrow_poly",
+        "high_voltage_wells",
+    ] {
+        let matching: Vec<&Line> = found_pass
+            .iter()
+            .filter_map(Slot::listed)
+            .filter(|l| l.key == key && l.result.contains("Inherits from"))
+            .collect();
+        assert_eq!(
+            matching.len(),
+            1,
+            "expected exactly one inheriting row for {key}, got {matching:?}"
+        );
+        let line = matching[0];
+        assert!(
+            matches!(
+                line.rating.as_known(),
+                Some(Rating::NOT_OK | Rating::NOT_FOLLOWED)
+            ),
+            "{key}: expected Not OK / Not followed, got {:?}",
+            line.rating
+        );
+        assert!(
+            line.items
+                .iter()
+                .any(|i| i.accepted_by == crate::accepts::INHERITED && i.acceptance.is_some()),
+            "{key}: expected linked inherited item"
+        );
+    }
+
+    // Mixed failing case: omitting parent-owned entries fails electromigration, poly_currents,
+    // narrow_poly, and high_voltage_wells while keeping Says::Inherited linked and passing gate::consistent!
+    let on_fail = make_inputs(false);
+    let found_fail = slots(&block(true, false), &on_fail).expect("mixed failing slots");
+    let processes_fail = vec![crate::table::process_table("gf180mcuD", &found_fail)];
+    let table_fail = SignoffTable {
+        target: "//blocks/parent:parent_signoff_table".into(),
+        block: "//blocks/parent:parent".into(),
+        introduction: crate::render::introduction(&processes_fail),
+        processes: processes_fail,
+        ..Default::default()
+    };
+    assert_eq!(crate::gate::consistent(&table_fail), Vec::<String>::new());
+    for key in [
+        "electromigration",
+        "poly_currents",
+        "narrow_poly",
+        "high_voltage_wells",
+    ] {
+        let line = found_fail
+            .iter()
+            .filter_map(Slot::listed)
+            .find(|l| l.key == key)
+            .unwrap_or_else(|| panic!("missing failing {key} line"));
+        assert!(
+            line.sentences
+                .iter()
+                .any(|s| matches!(s.of, Some(Says::Failure(_)))),
+            "{key}: expected Failure sentence"
+        );
+        assert!(
+            line.sentences
+                .iter()
+                .any(|s| matches!(s.of, Some(Says::Inherited(_)))),
+            "{key}: expected Inherited sentence alongside Failure"
+        );
+    }
+
+    // Gate mutation checks: corrupting an inherited pool item's acceptance or
+    // place must be rejected by `gate::consistent` on every pool family.
+    for key in [
+        "electromigration",
+        "voltages",
+        "hot_carriers",
+        "resistor_currents",
+        "poly_currents",
+        "high_voltage_wells",
+    ] {
+        let mut bad_table = table_pass.clone();
+        let target_line = bad_table.processes[0]
+            .parts
+            .iter_mut()
+            .flat_map(|p| &mut p.lines)
+            .find(|l| {
+                l.key == key
+                    && l.items
+                        .iter()
+                        .any(|i| i.accepted_by == crate::accepts::INHERITED)
+            })
+            .unwrap_or_else(|| panic!("expected inheriting line for {key}"));
+        let inh_item = target_line
+            .items
+            .iter_mut()
+            .find(|i| i.accepted_by == crate::accepts::INHERITED)
+            .expect("inherited item");
+        inh_item.accepted = "bogus own reason".into();
+        let probs = crate::gate::consistent(&bad_table);
+        assert!(
+            !probs.is_empty(),
+            "{key}: gate must reject inherited item carrying own accepted reason"
+        );
+
+        let mut no_cell = table_pass.clone();
+        let target_line = no_cell.processes[0]
+            .parts
+            .iter_mut()
+            .flat_map(|p| &mut p.lines)
+            .find(|l| {
+                l.key == key
+                    && l.items
+                        .iter()
+                        .any(|i| i.accepted_by == crate::accepts::INHERITED)
+            })
+            .expect("inheriting line");
+        let inh_item = target_line
+            .items
+            .iter_mut()
+            .find(|i| i.accepted_by == crate::accepts::INHERITED)
+            .expect("inherited item");
+        inh_item.places[0].cell.clear();
+        let probs = crate::gate::consistent(&no_cell);
+        assert!(
+            !probs.is_empty(),
+            "{key}: gate must reject inherited item without place.cell"
+        );
+    }
 }

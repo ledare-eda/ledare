@@ -21,18 +21,25 @@
 
 use std::collections::HashMap;
 
-use high_voltage_wells_reading::{apply_marks, judge};
-use high_voltage_wells_report_rust_proto::ledare::{HighVoltageWellsReport as Report, WellFinding};
+use high_voltage_wells_reading::{Marks, apply_marks, known_problems_with_notes, preflight};
+use high_voltage_wells_report_rust_proto::ledare::{
+    HighVoltageWellsReport as Report, WellFinding, WellPart,
+};
+use pool_inheritance::{
+    InheritedWellPart, PoolInheritanceInputs, PoolOutcome, inherit_high_voltage_wells,
+};
 use python_format::format_g;
 use signoff_table_rust_proto::ledare::signoff::table::{
     CheckedBy, Family, Item, Line, Place, Rating, Sentence, sentence::Of as Says,
 };
 
-use crate::accepts::{KNOWN_VIOLATION, absent, listing, opted_out};
+use crate::accepts::{INHERITED, KNOWN_VIOLATION, absent, listing, opted_out};
 use crate::arguments::Block;
 use crate::inputs::Listed;
-use crate::pool_shared::{Shape, acceptance_problems, by_is, checked_by, known, rating_of, shape};
-use crate::words::{WELL, and, code, failing, hooks, line, note, single, title};
+use crate::pool_shared::{
+    Shape, acceptance_problems, by_is, checked_by, inherited_sentences, known, rating_of, shape,
+};
+use crate::words::{WELL, and, code, failing, fails, hooks, line, note, single, title};
 
 #[cfg(test)]
 #[path = "high_voltage_wells_tests.rs"]
@@ -71,31 +78,86 @@ fn counted(finding: &WellFinding) -> String {
     )
 }
 
+/// Lower-left corner of a `WellPart`'s rectangles in µm, if any.
+fn well_part_origin_um(part: &WellPart) -> Option<(f64, f64)> {
+    let x0 = part.rects.iter().map(|r| r.x0).min()?;
+    let y0 = part.rects.iter().map(|r| r.y0).min()?;
+    Some((x0 as f64 / 1000.0, y0 as f64 / 1000.0))
+}
+
 /// Each item of the line: each net that a well is on, with what the block
-/// lists of it by its name, as the test matches an entry.
-fn items(report: &Report, listed: &Listed) -> Vec<Item> {
+/// lists of it by its name, splitting inherited unmarked `WellPart`s into
+/// separate `INHERITED` items (alongside a parent-owned item when the same
+/// net also has parent-owned unmarked wells).
+fn items(
+    report: &Report,
+    residual: &Report,
+    listed: &Listed,
+    inherited: &[InheritedWellPart],
+) -> Vec<Item> {
     let entries = listed.entries(CHECK);
-    report
-        .wells
-        .iter()
-        .map(|f| {
-            let entry = entries.get(&f.item);
-            Item {
+    let mut inh_by_finding: HashMap<usize, Vec<&InheritedWellPart>> = HashMap::new();
+    for inh in inherited {
+        inh_by_finding.entry(inh.finding).or_default().push(inh);
+    }
+    let own_item = |f: &WellFinding| {
+        let entry = entries.get(&f.item);
+        Item {
+            item: f.item.clone(),
+            role: if f.high { ABOVE } else { WITHIN }.to_string(),
+            over: f.falls_short,
+            state: f.state.clone(),
+            condition: f.condition.clone(),
+            time_s: f.time_s,
+            accepted: entry.map(|e| e.why.clone()).unwrap_or_default(),
+            accepted_by: entry.map_or(String::new(), |_| KNOWN_VIOLATION.to_string()),
+            at_most: entry.and_then(|e| e.at_most),
+            places: places(f),
+            detail: counted(f),
+            ..Item::default()
+        }
+    };
+    let mut found = Vec::new();
+    for (f_idx, f) in report.wells.iter().enumerate() {
+        let Some(inh_parts) = inh_by_finding.get(&f_idx) else {
+            found.push(own_item(f));
+            continue;
+        };
+        if let Some(res_f) = residual.wells.get(f_idx)
+            && res_f.falls_short
+        {
+            found.push(own_item(res_f));
+        }
+        for inh in inh_parts {
+            let (x_um, y_um) = f
+                .parts
+                .get(inh.part)
+                .and_then(well_part_origin_um)
+                .unwrap_or((f.x_um, f.y_um));
+            found.push(Item {
                 item: f.item.clone(),
-                role: if f.high { ABOVE } else { WITHIN }.to_string(),
-                over: f.falls_short,
+                role: ABOVE.to_string(),
+                over: true,
                 state: f.state.clone(),
                 condition: f.condition.clone(),
                 time_s: f.time_s,
-                accepted: entry.map(|e| e.why.clone()).unwrap_or_default(),
-                accepted_by: entry.map_or(String::new(), |_| KNOWN_VIOLATION.to_string()),
-                at_most: entry.and_then(|e| e.at_most),
-                places: places(f),
+                accepted: String::new(),
+                accepted_by: INHERITED.to_string(),
+                at_most: None,
+                places: vec![Place {
+                    nets: vec![f.item.clone()],
+                    cell: inh.instance.clone(),
+                    child: inh.child.clone(),
+                    x_um: Some(x_um),
+                    y_um: Some(y_um),
+                    ..Place::default()
+                }],
                 detail: counted(f),
                 ..Item::default()
-            }
-        })
-        .collect()
+            });
+        }
+    }
+    found
 }
 
 /// The nets above the rule's voltage that the marker covers, `covered`, as
@@ -121,14 +183,40 @@ pub fn high_voltage_wells_line(
     block: &Block,
     listed: &Listed,
 ) -> Result<Line, String> {
+    high_voltage_wells_line_with_inheritance(
+        report,
+        block,
+        listed,
+        &PoolInheritanceInputs::default(),
+    )
+}
+
+/// Like [`high_voltage_wells_line`], applying verified direct-child inheritance
+/// via `pool_inheritance::inherit_high_voltage_wells`.
+pub fn high_voltage_wells_line_with_inheritance(
+    report: &Report,
+    block: &Block,
+    listed: &Listed,
+    inheritance: &PoolInheritanceInputs<'_, Report>,
+) -> Result<Line, String> {
     let name = title(CHECK)?;
     let mut report = report.clone();
-    let (problems, marks) = judge(
-        &report,
-        &block.label,
-        listed.why_unchecked(CHECK),
-        &known(listed, CHECK),
-    );
+    let entries = known(listed, CHECK);
+    let (verdict, unchecked) =
+        preflight(&report, &block.label, listed.why_unchecked(CHECK), &entries);
+    let mut marks = Marks {
+        unchecked,
+        ..Marks::default()
+    };
+    let (problems, outcome) = if let Some(verdict) = verdict {
+        (verdict, PoolOutcome::default())
+    } else {
+        let out = inherit_high_voltage_wells(&report, inheritance);
+        let notes = out.notes();
+        let (problems, known_marks) = known_problems_with_notes(&out.residual, &entries, &notes);
+        marks.known = known_marks;
+        (problems, out)
+    };
     apply_marks(&mut report, &marks).map_err(|raised| raised.python().1)?;
     let rule = report.rule.as_option().cloned().unwrap_or_default();
     let above = match rule.above.as_option() {
@@ -153,7 +241,8 @@ pub fn high_voltage_wells_line(
             checked.conditions = report.conditions.clone();
         }
     }
-    let found = items(&report, listed);
+    let found = items(&report, &outcome.residual, listed, &outcome.inherited);
+    let inh_sentences = inherited_sentences(block, &outcome.inherited_children);
     let made = |line: Line| Line {
         family: Family::HIGH_VOLTAGE_WELLS.into(),
         key: CHECK.to_string(),
@@ -166,7 +255,14 @@ pub fn high_voltage_wells_line(
         ..line
     };
     if !problems.is_empty() {
-        return Ok(made(failing(&name, &by, &problems)));
+        let built = if inh_sentences.is_empty() {
+            failing(&name, &by, &problems)
+        } else {
+            let mut parts = vec![fails(&problems)];
+            parts.extend(inh_sentences);
+            line(&name, &by, parts, Rating::NOT_OK)
+        };
+        return Ok(made(built));
     }
     if !report.unchecked.is_empty() {
         return Ok(made(opted_out(&name, CHECK, listed, &report.unchecked)));
@@ -201,6 +297,7 @@ pub fn high_voltage_wells_line(
         parts.push(note(covered_words(&rule.well, above, &covered)));
     }
     parts.extend(listing(CHECK, listed, &HashMap::new(), false)?);
+    parts.extend(inh_sentences);
     let short = report.wells.iter().any(|f| f.falls_short);
     let rating = if short { Rating::NOT_OK } else { Rating::OK };
     Ok(made(line(&name, &by, parts, rating)))
@@ -236,7 +333,11 @@ pub fn problems(line: &Line) -> Vec<String> {
                 place.nets == [item.item.clone()]
                     && place.devices.is_empty()
                     && place.layer.is_empty()
-                    && place.cell.is_empty()
+                    && if item.accepted_by == INHERITED {
+                        !place.cell.is_empty() && !place.child.is_empty()
+                    } else {
+                        place.cell.is_empty() && place.child.is_empty()
+                    }
                     && place.role.is_empty()
                     && place.box_nm.is_unset()
                     && place.x_um.is_some() == item.over

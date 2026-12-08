@@ -105,15 +105,6 @@ def _signoff_arguments_impl(ctx):
     guideline_file = info.guideline_files.get(pdk)
     transient_file = info.transient_figures_files.get(pdk)
 
-    # Deduplicate direct placed children once per target (not once per entry).
-    children = []
-    seen_children = {}
-    for found in info.children.values():
-        child = found.info
-        if child.block not in seen_children:
-            seen_children[child.block] = True
-            children.append(child)
-
     # Map each reader key to the sorted sign-off estimates it owns on this PDK,
     # so the judge routes shared `estimates_signoff.binpb` declines/overrides
     # strictly to their owning entries independent of `--test_filter` or list order.
@@ -202,12 +193,9 @@ def _signoff_arguments_impl(ctx):
             if listed_file:
                 args.append("--listed=%s|%s" % (key, rlocationpath(ctx, listed_file)))
                 files.append(listed_file)
-            if entry.tool.reads_children:
-                for child in children:
-                    child_file = child.exceptions.get(pdk, {}).get(key)
-                    if child_file:
-                        args.append("--listed-child=%s|%s|%s" % (child.block, key, rlocationpath(ctx, child_file)))
-                        files.append(child_file)
+            if signoff_run and not reports.circuit_only:
+                args.append("--signoff-report=" + rlocationpath(ctx, signoff_run.report))
+                files.append(signoff_run.report)
             pool_owners = owners_by_reader.get(key) or owners_by_reader.get(run.family)
             if signoff_estimates and pool_owners:
                 args.append("--estimates=%s|%s" % (pdk, rlocationpath(ctx, signoff_estimates)))
@@ -249,9 +237,10 @@ def _signoff_arguments_impl(ctx):
 # label, the PDK manifest, `--circuit-only` when judging a circuit-only run (or
 # `--self-inputs` and laid-out children's `--child-inputs` when laid out), and
 # one `--entry=<key>` section per listed tool entry with its report, its run's
-# configuration (and of DRC its decks), extracted exceptions, child exceptions,
-# guideline declines, transient figures, estimate reasons, and laid-out
-# children's per-entry `--child-report`s.
+# configuration (and of DRC its decks), extracted exceptions, guideline
+# declines, transient figures, estimate reasons, and laid-out children's
+# per-entry `--child-report`s (plus `--signoff-report` for DRC package
+# guidelines and laid-out pool checks' `tested_children`).
 signoff_arguments = rule(
     implementation = _signoff_arguments_impl,
     attrs = {

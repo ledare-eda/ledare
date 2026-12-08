@@ -61,11 +61,7 @@ fn options(command: &str) -> Vec<Option_> {
         }
         "electromigration" => {
             found.extend(taking());
-            found.extend([
-                store("--block"),
-                append("--listed"),
-                append("--listed-child"),
-            ]);
+            found.extend([store("--block"), append("--listed")]);
         }
         "voltages" => {
             found.extend(taking());

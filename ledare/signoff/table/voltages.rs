@@ -27,6 +27,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use circuit_rust_proto::ledare::{Module, Netlist, Package, device, module};
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use listing::{Dict, Taken};
+use pool_inheritance::{
+    InheritedChildSummary, PoolInheritanceInputs, inherit_voltages, summarize_inherited,
+};
 use pool_reading::{Declared, OptOut, opt_out_verdict};
 use python_format::{format_g, format_general};
 use signoff_table_rust_proto::ledare::signoff::table::{
@@ -36,16 +39,17 @@ use signoff_table_rust_proto::ledare::signoff::table::{
 };
 use voltages_reading::{
     CHECK, CauseAt, List, NoKind, READS, Raised, SUBJECT, TransientFigure, applied_figure,
-    apply_held, at, cause, coverage, figure_of, hold, judged, kind, known_issues, node_entry,
-    percent,
+    apply_held, at, cause, coverage, figure_of, hold, judged, kind, known_issues_with_notes,
+    node_entry, percent,
 };
 use voltages_report_rust_proto::ledare::{VoltageFinding as Finding, VoltagesReport as Report};
 
-use crate::accepts::{KNOWN_VIOLATION, absent, listing, opted_out};
+use crate::accepts::{INHERITED, KNOWN_VIOLATION, absent, listing, opted_out};
 use crate::arguments::Block;
 use crate::estimates::{estimate, held, meeting, rests_on, taken as taken_of};
 use crate::heading::OWN_TRANSIENTS;
 use crate::inputs::Listed;
+use crate::pool_shared::inherited_sentences;
 use crate::words::{
     UNLISTED, and, code, fails, hooks, line, named, natural_set, natural_sorted, note, python_max,
     refusals, sentence, single, strip,
@@ -189,14 +193,17 @@ fn quantities_of(findings: &[&Finding], classes: bool) -> (String, String) {
 /// that it covers over their figures alone, so that what accepts an item on
 /// a row is what the row lists; the estimate that holds it and why no
 /// figure does, and the device and the nodes that a view shows it by.
-fn items(report: &Report, listed: &Listed) -> Vec<Item> {
+/// Map from `(list, finding_index)` to `(direct_instance, child_target)` for
+/// inherited voltage findings on a report or row.
+type InheritedMap = HashMap<(List, usize), (String, String)>;
+
+fn items(report: &Report, listed: &Listed, row_inherited: &InheritedMap) -> Vec<Item> {
     let entries = listed.entries(CHECK);
-    report
-        .supplies
-        .iter()
-        .chain(&report.terminals)
-        .chain(&report.transients)
-        .map(|f| {
+    let mut found = Vec::with_capacity(
+        report.supplies.len() + report.terminals.len() + report.transients.len(),
+    );
+    for list in [List::Supplies, List::Terminals, List::Transients] {
+        for (idx, f) in voltages_reading::list(report, list).iter().enumerate() {
             let devices = if f.kind.is_empty() || f.device.is_empty() {
                 Vec::new()
             } else {
@@ -206,7 +213,18 @@ fn items(report: &Report, listed: &Listed) -> Vec<Item> {
                 .into_iter()
                 .map(str::to_string)
                 .collect();
-            let places = if devices.is_empty() && nets.is_empty() {
+            let met = f.transient_figure.as_option().filter(|t| t.met);
+            let none = String::new;
+            let inh = row_inherited.get(&(list, idx));
+            let places = if let Some((instance, child)) = inh {
+                vec![Place {
+                    devices,
+                    nets,
+                    cell: instance.clone(),
+                    child: child.clone(),
+                    ..Place::default()
+                }]
+            } else if devices.is_empty() && nets.is_empty() {
                 Vec::new()
             } else {
                 vec![Place {
@@ -215,14 +233,14 @@ fn items(report: &Report, listed: &Listed) -> Vec<Item> {
                     ..Place::default()
                 }]
             };
-            let met = f.transient_figure.as_option().filter(|t| t.met);
             // Why the block accepts it, what accepts it, the entry's name
             // where it isn't the item's own, and the entry's bound.
-            let none = String::new;
             let (accepted, accepted_by, accepted_as, at_most) = if !f.stated.is_empty() {
                 (f.stated.clone(), FORWARD_BIAS.to_string(), none(), None)
             } else if let Some(figure) = met {
                 (figure.why.clone(), OWN_FIGURE.to_string(), none(), None)
+            } else if inh.is_some() {
+                (none(), INHERITED.to_string(), none(), None)
             } else if let Some(entry) = (!f.known_by.is_empty())
                 .then(|| entries.get(&f.known_by))
                 .flatten()
@@ -241,7 +259,7 @@ fn items(report: &Report, listed: &Listed) -> Vec<Item> {
             } else {
                 (none(), none(), none(), None)
             };
-            Item {
+            found.push(Item {
                 item: f.item.clone(),
                 quantity: f.quantity.clone(),
                 held: figure_holds(&f.unchecked, f.limit_v),
@@ -261,9 +279,10 @@ fn items(report: &Report, listed: &Listed) -> Vec<Item> {
                 unchecked: f.unchecked.clone(),
                 places,
                 ..Item::default()
-            }
-        })
-        .collect()
+            });
+        }
+    }
+    found
 }
 
 /// The words of a stale statement of forward bias (`Note`'s
@@ -331,6 +350,29 @@ pub fn voltages_line(
     part: &str,
     problems: &[String],
     estimated: &BTreeMap<(String, String), f64>,
+) -> Result<Line, String> {
+    voltages_line_with_inherited(
+        report,
+        block,
+        listed,
+        part,
+        problems,
+        estimated,
+        &HashMap::new(),
+        &[],
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn voltages_line_with_inherited(
+    report: &Report,
+    block: &Block,
+    listed: &Listed,
+    part: &str,
+    problems: &[String],
+    estimated: &BTreeMap<(String, String), f64>,
+    row_inherited: &InheritedMap,
+    row_inherited_children: &[InheritedChildSummary],
 ) -> Result<Line, String> {
     let name = format!("Voltages: {part}");
     let taken = taken_of(listed, block, READER, &report.pdk, "");
@@ -590,6 +632,8 @@ pub fn voltages_line(
         let words: Vec<&str> = clauses.iter().map(|c| c.words.as_str()).collect();
         (words.join("; "), clauses)
     };
+    let row_items = items(report, listed, row_inherited);
+    let inh_sentences = inherited_sentences(block, row_inherited_children);
     let made = |line: Line, rating: Rating| -> Line {
         let (resting, rests_on) = resting(rating);
         Line {
@@ -598,13 +642,19 @@ pub fn voltages_line(
             part: part.to_string(),
             resting,
             rests_on,
-            items: items(report, listed),
+            items: row_items.clone(),
             ..line
         }
     };
 
     if !problems.is_empty() {
-        let failed = single(&name, &by, fails(problems), Rating::NOT_OK);
+        let failed = if inh_sentences.is_empty() {
+            single(&name, &by, fails(problems), Rating::NOT_OK)
+        } else {
+            let mut parts = vec![fails(problems)];
+            parts.extend(inh_sentences);
+            line(&name, &by, parts, Rating::NOT_OK)
+        };
         return Ok(made(
             Line {
                 checked_by: checked.into(),
@@ -618,7 +668,7 @@ pub fn voltages_line(
         return Ok(Line {
             family: Family::VOLTAGES.into(),
             part: part.to_string(),
-            items: items(report, listed),
+            items: row_items,
             ..line
         });
     }
@@ -628,7 +678,7 @@ pub fn voltages_line(
             family: Family::VOLTAGES.into(),
             key: CHECK.to_string(),
             part: part.to_string(),
-            items: items(report, listed),
+            items: row_items,
             ..line
         });
     }
@@ -649,7 +699,7 @@ pub fn voltages_line(
         })
         .collect();
     let mut sentences: Vec<Sentence> = Vec::new();
-    if let Some((worst, of)) = worst_of_items(&items(report, listed))? {
+    if let Some((worst, of)) = worst_of_items(&row_items)? {
         sentences.push(at_worst(&worst, &of));
     }
     sentences.extend(own_transients(&met)?);
@@ -711,6 +761,7 @@ pub fn voltages_line(
         )));
     }
     sentences.extend(listing(CHECK, listed, &HashMap::new(), false)?);
+    sentences.extend(inh_sentences);
     sentences.extend(given_sentences);
     // The quantities that no figure holds, by why, each once, in the order
     // first found: the PDK's, or the block's where it declines the estimate
@@ -772,7 +823,7 @@ pub fn voltages_line(
     // gives none; Unchecked where the block declines an estimate that held
     // some of it, as it leaves that part out.
     let declined = held_by.iter().any(|(name, _)| row.declined.contains(name));
-    let rating = if row_over(&items(report, listed)) || !report.stale_forward_bias.is_empty() {
+    let rating = if row_over(&row_items) || !report.stale_forward_bias.is_empty() {
         Rating::NOT_OK
     } else if declined {
         Rating::UNCHECKED
@@ -1016,6 +1067,25 @@ pub fn voltages_lines(
     listed: &Listed,
     circuit: Option<&Package>,
 ) -> Result<Vec<Line>, String> {
+    voltages_lines_with_inheritance(
+        report,
+        block,
+        listed,
+        circuit,
+        &PoolInheritanceInputs::default(),
+    )
+}
+
+/// Like [`voltages_lines`], applying verified direct-child inheritance via
+/// `pool_inheritance::inherit_voltages` and splitting inherited findings onto
+/// the same voltage rows as their quantities.
+pub fn voltages_lines_with_inheritance(
+    report: &Report,
+    block: &Block,
+    listed: &Listed,
+    circuit: Option<&Package>,
+    inheritance: &PoolInheritanceInputs<'_, Report>,
+) -> Result<Vec<Line>, String> {
     let taken = taken_of(listed, block, READER, &report.pdk, "");
     let mut estimated: BTreeMap<(String, String), f64> = BTreeMap::new();
     for f in report.terminals.iter().chain(&report.transients) {
@@ -1062,38 +1132,75 @@ pub fn voltages_lines(
     };
     let mut items: Vec<&str> = known.items.iter().map(|(item, _)| item.as_str()).collect();
     items.sort();
-    let issues: Vec<(String, String)> = if let Some(verdict) = opt_out(&mut held, &[]) {
-        common.extend(verdict);
-        // An invalid whole-check opt-out is shared. A stale entry beside a
-        // valid opt-out still belongs only to its own quantity's row.
-        let mut found = Vec::new();
-        for item in items {
-            for message in opt_out(&mut held, &[item]).unwrap_or_default() {
-                if !common.contains(&message) {
-                    found.push((item.to_string(), message));
+    let (issues, inherited_map): (Vec<(String, String)>, InheritedMap) =
+        if let Some(verdict) = opt_out(&mut held, &[]) {
+            common.extend(verdict);
+            // An invalid whole-check opt-out is shared. A stale entry beside a
+            // valid opt-out still belongs only to its own quantity's row.
+            let mut found = Vec::new();
+            for item in items {
+                for message in opt_out(&mut held, &[item]).unwrap_or_default() {
+                    if !common.contains(&message) {
+                        found.push((item.to_string(), message));
+                    }
                 }
             }
-        }
-        found
-    } else if !held.error.is_empty() {
-        common.push(held.error.clone());
-        Vec::new()
-    } else {
-        let entries: Vec<(String, pool_reading::Listed)> = known
-            .items
-            .iter()
-            .map(|(item, entry)| {
-                (
-                    item.clone(),
-                    pool_reading::Listed {
-                        why: entry.why.clone(),
-                        at_most: entry.at_most,
-                    },
-                )
-            })
-            .collect();
-        known_issues(&mut held, &entries, &mut Vec::new()).map_err(raised)?
-    };
+            (found, HashMap::new())
+        } else if !held.error.is_empty() {
+            common.push(held.error.clone());
+            (Vec::new(), HashMap::new())
+        } else {
+            let entries: Vec<(String, pool_reading::Listed)> = known
+                .items
+                .iter()
+                .map(|(item, entry)| {
+                    (
+                        item.clone(),
+                        pool_reading::Listed {
+                            why: entry.why.clone(),
+                            at_most: entry.at_most,
+                        },
+                    )
+                })
+                .collect();
+            let mut outcome = inherit_voltages(&held, inheritance);
+            let notes = outcome.notes();
+            let found =
+                known_issues_with_notes(&mut outcome.residual, &entries, &notes, &mut Vec::new())
+                    .map_err(raised)?;
+            held.stale_forward_bias = outcome.residual.stale_forward_bias.clone();
+            let inh_map: HashMap<(List, usize), (String, String)> = outcome
+                .inherited
+                .into_iter()
+                .map(|inh| ((inh.list, inh.index), (inh.instance, inh.child)))
+                .collect();
+            for (dst, src) in held.supplies.iter_mut().zip(&outcome.residual.supplies) {
+                dst.known = src.known.clone();
+                dst.at_most = src.at_most;
+                dst.known_by = src.known_by.clone();
+            }
+            let mut res_t = outcome.residual.terminals.iter();
+            for (idx, dst) in held.terminals.iter_mut().enumerate() {
+                if !inh_map.contains_key(&(List::Terminals, idx))
+                    && let Some(src) = res_t.next()
+                {
+                    dst.known = src.known.clone();
+                    dst.at_most = src.at_most;
+                    dst.known_by = src.known_by.clone();
+                }
+            }
+            let mut res_tr = outcome.residual.transients.iter();
+            for (idx, dst) in held.transients.iter_mut().enumerate() {
+                if !inh_map.contains_key(&(List::Transients, idx))
+                    && let Some(src) = res_tr.next()
+                {
+                    dst.known = src.known.clone();
+                    dst.at_most = src.at_most;
+                    dst.known_by = src.known_by.clone();
+                }
+            }
+            (found, inh_map)
+        };
 
     let mut rows: Vec<Report> = PARTS
         .iter()
@@ -1108,13 +1215,15 @@ pub fn voltages_lines(
             ..held.clone()
         })
         .collect();
+    let mut row_inherited: Vec<HashMap<(List, usize), (String, String)>> =
+        PARTS.iter().map(|_| HashMap::new()).collect();
     let at = |part: &str| PARTS.iter().position(|p| *p == part).expect("a part");
     let mut by_item: HashMap<String, BTreeSet<&str>> = HashMap::new();
     let mut by_entry: HashMap<String, BTreeSet<&str>> = HashMap::new();
     let mut over_by_item: HashMap<String, BTreeSet<&str>> = HashMap::new();
     let covers: HashMap<String, Vec<CauseAt>> = coverage(&held).into_iter().collect();
     for list in [List::Supplies, List::Terminals, List::Transients] {
-        for finding in voltages_reading::list(&held, list) {
+        for (idx, finding) in voltages_reading::list(&held, list).iter().enumerate() {
             let part = if finding.transient_figure.is_set() {
                 "transients"
             } else if list == List::Supplies {
@@ -1122,11 +1231,28 @@ pub fn voltages_lines(
             } else {
                 voltage_part(&finding.quantity)
             };
-            let row = &mut rows[at(part)];
-            match list {
-                List::Supplies => row.supplies.push(finding.clone()),
-                List::Terminals => row.terminals.push(finding.clone()),
-                List::Transients => row.transients.push(finding.clone()),
+            let row_idx = at(part);
+            let row = &mut rows[row_idx];
+            let pushed_idx = match list {
+                List::Supplies => {
+                    let i = row.supplies.len();
+                    row.supplies.push(finding.clone());
+                    i
+                }
+                List::Terminals => {
+                    let i = row.terminals.len();
+                    row.terminals.push(finding.clone());
+                    i
+                }
+                List::Transients => {
+                    let i = row.transients.len();
+                    row.transients.push(finding.clone());
+                    i
+                }
+            };
+            let is_inherited = inherited_map.get(&(list, idx));
+            if let Some(inh) = is_inherited {
+                row_inherited[row_idx].insert((list, pushed_idx), inh.clone());
             }
             by_item
                 .entry(finding.item.clone())
@@ -1134,24 +1260,27 @@ pub fn voltages_lines(
                 .insert(part);
             // A node can cover several quantities on different rows. Keep
             // its acceptance on each affected row, without making it stale
-            // on a row whose findings all meet their figures.
+            // on a row whose findings all meet their figures; skip inherited
+            // findings because they carry no parent listing acceptance.
             if finding.over {
                 over_by_item
                     .entry(finding.item.clone())
                     .or_default()
                     .insert(part);
-                let mut names = Vec::new();
-                for &(l, k, c) in covers.get(&finding.item).map_or(&[][..], Vec::as_slice) {
-                    let what =
-                        cause(finding).map_err(|NoKind(kind)| ledare_literals::quoted(&kind))?;
-                    let node = &voltages_reading::list(&held, l)[k].causes[c].node;
-                    names.push(format!("{node}: {what}"));
-                }
-                if names.is_empty() {
-                    names.push(finding.item.clone());
-                }
-                for name in names {
-                    by_entry.entry(name).or_default().insert(part);
+                if is_inherited.is_none() {
+                    let mut names = Vec::new();
+                    for &(l, k, c) in covers.get(&finding.item).map_or(&[][..], Vec::as_slice) {
+                        let what = cause(finding)
+                            .map_err(|NoKind(kind)| ledare_literals::quoted(&kind))?;
+                        let node = &voltages_reading::list(&held, l)[k].causes[c].node;
+                        names.push(format!("{node}: {what}"));
+                    }
+                    if names.is_empty() {
+                        names.push(finding.item.clone());
+                    }
+                    for name in names {
+                        by_entry.entry(name).or_default().insert(part);
+                    }
                 }
             }
         }
@@ -1255,7 +1384,9 @@ pub fn voltages_lines(
         applicable.insert("transients");
     }
     let mut found = Vec::new();
-    for ((part, mut row), problems) in PARTS.iter().zip(rows).zip(problems) {
+    for (((part, mut row), problems), row_inh) in
+        PARTS.iter().zip(rows).zip(problems).zip(row_inherited)
+    {
         let here: HashSet<(String, String)> = row
             .supplies
             .iter()
@@ -1313,13 +1444,20 @@ pub fn voltages_lines(
                 failing.push(message.clone());
             }
         }
-        found.push(voltages_line(
+        let row_inh_children = summarize_inherited(
+            row_inh
+                .values()
+                .map(|(instance, child)| (child.as_str(), instance.as_str())),
+        );
+        found.push(voltages_line_with_inherited(
             &row,
             block,
             &row_listed,
             part,
             &failing,
             &estimated,
+            &row_inh,
+            &row_inh_children,
         )?);
     }
     Ok(found)
@@ -1667,17 +1805,25 @@ fn items_problems(line: &Line) -> Vec<String> {
     if composed(line) && accepted != stated {
         found.push("its stated junctions' items aren't their acceptance's".to_string());
     }
-    // Each kind's shape: accepted by an entry, a statement or the block's
-    // own figure alone; a reason only where something accepts it, the
-    // source's, which may be empty, as a report may carry one though the
-    // listings and the circuit's validation refuse it; a bound and another
-    // name of an entry's alone, that name another item's; and an item that
-    // meets the block's own figure no longer over it.
+    if line
+        .items
+        .iter()
+        .any(|i| i.accepted_by == INHERITED && crate::accepts::accepting(line, i).is_none())
+    {
+        found.push("an inherited item is named by no inheritance sentence".to_string());
+    }
+    // Each kind's shape: accepted by an entry, a statement, the block's
+    // own figure, or inheritance from a verified child alone; a reason only
+    // where a non-inherited acceptance applies, the source's, which may be
+    // empty, as a report may carry one though the listings and the circuit's
+    // validation refuse it; a bound and another name of an entry's alone, that
+    // name another item's; and an item that meets the block's own figure no
+    // longer over it.
     if line.items.iter().any(|i| {
         let by = i.accepted_by.as_str();
         let entry = by == KNOWN_VIOLATION;
-        !["", KNOWN_VIOLATION, FORWARD_BIAS, OWN_FIGURE].contains(&by)
-            || (by.is_empty() && !i.accepted.is_empty())
+        !["", KNOWN_VIOLATION, FORWARD_BIAS, OWN_FIGURE, INHERITED].contains(&by)
+            || ((by.is_empty() || by == INHERITED) && !i.accepted.is_empty())
             || (!entry && (i.at_most.is_some() || !i.accepted_as.is_empty()))
             || (!i.accepted_as.is_empty() && i.accepted_as == i.item)
             || (by == OWN_FIGURE && i.over)
