@@ -354,17 +354,22 @@ specified declaratively by four parts:
   bypassed assignments never trigger `bypassable_excluded`, carry **zero**
   crossings, and stop post-discovery at `open_orders.rs:1240` without entering
   `Decide`; `bypassable_excluded` (`E_sc_byp`) lists `SingleCut` Stage B2
-  (`step = 0`, all `kept_off` refusals including `add_wide` and
-  `stated_choices`/`one_of`) and ordered post-discovery refusals (`step >= 1`,
-  preserving exact return-site order across nested `orders_opened` /
-  `open_orders` / `held_open`, `row_places::later`, the ordered
-  `lanes.graph.accesses` walk in `bounds_by_option`, fixed-edge `add` overflow,
-  `held_sides`, `choose_cuts`, and `row_places::span_held`) forbidding `A` iff
-  `g_sc_bypass(A) == 0` AND no `(G_fp, j) in single_cut_stopped` with strictly
-  earlier `j < entry.step` holds via
-  `g_sc_reaches(step) + g(guard.context) <= 1` (collapsing to
-  `g(guard.context) <= g_sc_bypass` at `step = 0` or whenever no earlier `F_sc`
-  entry exists); `single_cut_stopped` (`F_sc`) lists ordered non-bypassed
+  (`step = 0`, all `kept_off` refusals including `add_wide`, `propagated`
+  closure `found.add`, and `stated_choices`/`one_of`, governed by `b2_mode` /
+  `prop_round` via the shared `decode_guarded_crossings` rule below) and ordered
+  post-discovery refusals (`step >= 1`, preserving exact return-site order
+  across nested `orders_opened` / `open_orders` / `held_open`,
+  `row_places::later`, the ordered `lanes.graph.accesses` walk in
+  `bounds_by_option`, fixed-edge `add` overflow, `held_sides`, `choose_cuts`,
+  and `row_places::span_held`) forbidding `A` iff `g_sc_bypass(A) == 0` AND no
+  `(G_fp, j) in single_cut_stopped` with strictly earlier `j < entry.step` holds
+  via `g_sc_reaches(step) + g(guard.context) <= 1` (at `step = 0`, using
+  `b2_mode`: `g(guard.context) <= g_sc_bypass` for `B2_ALL`,
+  `g_sc_prop_take(r) + g(guard.context) <= 1` for `B2_PROP_TAKE(r)`,
+  `(1 - g_sc_ko_conflict) + g(guard.context) <= 1 + g_sc_bypass` for
+  `B2_NO_KO_CONFLICT`, and
+  `g_sc_ko_conflict + g(guard.context) <= 1 + g_sc_bypass` for
+  `B2_ON_KO_CONFLICT`); `single_cut_stopped` (`F_sc`) lists ordered non-bypassed
   `SingleCut` `FailedPostDiscovery` `ConstraintError` partial contexts
   (`step >= 1`, `guard.mode = GUARD_ALL`)—defining factored binaries
   `g_sc_reaches(k)` (`$binary.sc_reaches.<k> == 1` iff `g_sc_bypass == 0` and no
@@ -383,15 +388,17 @@ specified declaratively by four parts:
   `C_cyc in B_dec` holds, carrying zero `Decide` crossings without ever claiming
   `SingleCut` bypassed `kept_off`); `decide_bypassable_excluded` (`E_dec_byp`)
   lists `Decide` Stage B2 `kept_off` refusals (`step = 0`,
-  `guard.mode = GUARD_DECIDE_ACTIVE`, including `add_wide` and
-  `stated_choices`/`one_of`, active iff `g_decide == 1 && g_dec_bypass == 0` via
-  `act(guard) == 0`, equivalently
-  `g_decide + g(guard.context) <= 1 + g_dec_bypass`) plus, in **full `!dry`
-  `Decide`** (`passes.rs:412`), ordered post-discovery refusals (`step >= 1`,
-  across per-layer `array_rule::selected` and its cluster-order restatement at
-  `array_rule.rs:774-804`, nested `open_orders` / `held_open` / `r.kept()?`,
-  `array_rule::gaps_held`, `near_pairs`, `row_places::later`, ordered
-  `bounds_by_option`, fixed-edge `add`, `held_sides`, `choose_cuts`,
+  `guard.mode = GUARD_DECIDE_ACTIVE`, including `add_wide`, `propagated` closure
+  `found.add`, and `stated_choices`/`one_of`, governed by `b2_mode` /
+  `prop_round` via the exact same shared `decode_guarded_crossings` rule:
+  `act(guard) == 0` for `B2_ALL`, `g_dec_prop_take(r) + act(guard) <= 1` for
+  `B2_PROP_TAKE(r)`, `act(guard) <= g_dec_ko_conflict` for `B2_NO_KO_CONFLICT`,
+  and `g_dec_ko_conflict + act(guard) <= 1` for `B2_ON_KO_CONFLICT`) plus, in
+  **full `!dry` `Decide`** (`passes.rs:412`), ordered post-discovery refusals
+  (`step >= 1`, across per-layer `array_rule::selected` and its cluster-order
+  restatement at `array_rule.rs:774-804`, nested `open_orders` / `held_open` /
+  `r.kept()?`, `array_rule::gaps_held`, `near_pairs`, `row_places::later`,
+  ordered `bounds_by_option`, fixed-edge `add`, `held_sides`, `choose_cuts`,
   `row_places::span_held`, and post-solve `decided_levels`, `decided_pass` /
   `row_places.rs:1511`, and `sides_decided`) active iff
   `g_dec_reaches(step) == 1 && act(guard) == 1` via
@@ -720,16 +727,19 @@ access envelope or crossing in one alternative can change a non-site target's
   **`$binary.site.<s>.<alt>`** with `sum_alt b[s, alt] == 1`, and every
   auxiliary guard, bypass, trigger, reach, and fallback binary uses `$binary.*`
   (`$binary.guard.<id>`, `$binary.decide_entry`, `$binary.sc_bypass`,
-  `$binary.sc_reaches.<k>`, `$binary.dec_bypass`, `$binary.dec_reaches.<k>`,
-  `$binary.find_reaches_D.<k>`, `$binary.fixed_cycle`,
-  `$binary.freed_pre_cycle`, `$binary.prop_take.<r>`, `$binary.framed_trigger`,
-  `$binary.reaches_B`, `$binary.reaches_C`, `$binary.use_framed`,
-  `$binary.held_fallback`, `$binary.pre_ko_cycle`, `$binary.ko_conflict`), while
-  cut/keep-off/order option binaries keep `$choice.*`—so **100% of 0/1 variables
-  satisfy `metric::binary(name) == true`** and receive exact `[0, 1]` bounds
-  across Rust, C++ (`cpsat.cc:911, 922`), and Python (`metric.py:131`). Whenever
-  a lowering pass (`via_choices`/`via_rows`, `array_rule`, `sides`,
-  `open_orders`, `keep_off`, or `access_bounds`) depends on a co-active context
+  `$binary.sc_reaches.<k>`, `$binary.sc_prop_take.<r>`,
+  `$binary.sc_ko_conflict`, `$binary.dec_bypass`, `$binary.dec_reaches.<k>`,
+  `$binary.dec_prop_take.<r>`, `$binary.dec_ko_conflict`,
+  `$binary.find_reaches_B0`, `$binary.find_reaches_D.<k>`,
+  `$binary.fixed_cycle`, `$binary.freed_pre_cycle`, `$binary.prop_take.<r>`,
+  `$binary.framed_trigger`, `$binary.reaches_B0`, `$binary.reaches_B`,
+  `$binary.reaches_C`, `$binary.use_framed`, `$binary.held_fallback`,
+  `$binary.pre_ko_cycle`, `$binary.ko_conflict`), while cut/keep-off/order
+  option binaries keep `$choice.*`—so **100% of 0/1 variables satisfy
+  `metric::binary(name) == true`** and receive exact `[0, 1]` bounds across
+  Rust, C++ (`cpsat.cc:911, 922`), and Python (`metric.py:131`). Whenever a
+  lowering pass (`via_choices`/`via_rows`, `array_rule`, `sides`, `open_orders`,
+  `keep_off`, or `access_bounds`) depends on a co-active context
   `C = {(s_1, a_1), ..., (s_k, a_k)}` (a conjunction of site alternatives),
   define its **effective context guard `g(C)`**:
   - `g(empty) = 1` (unconditional),
@@ -1273,33 +1283,76 @@ access envelope or crossing in one alternative can change a non-site target's
            compatible, and ensure `Constraints::freed` automatically restores
            the original guarded `[0, deepest]` penetration bounds for every
            option—including options pruned in the pinned build;
-        2. keep the exact linear MP.10 term
-           `length * sign * ($crossing.k - (edge.variable + offset))` in the
-           transient MP.10 budget (`keep_off.rs:3157-3209`), and emit **BOTH** a
-           **transient unconditional non-negativity lower bound**
-           **`sign * ($crossing.k - (edge.variable + offset)) >= 0`** (never
-           relaxed by big-M when `g == 0`, so an inactive classification can
-           never take negative penetration!) **AND** a **transient gating upper
-           bound**
-           **`sign * ($crossing.k - (edge.variable + offset)) <= deepest * act_opt`**
-           alongside `budgets` (where `act_opt = opt[i]` for a multi-option
-           guarded choice with `sum_i opt[i] == g`, `act_opt = g` for a sole
-           remaining option, and `act_opt = 0` for an option pruned in the
-           pinned build; in every case `act_opt <= g`). Whenever `act_opt == 0`
-           (including whenever the classification itself is inactive `g == 0`
-           and its recorded `Added::Add` lower bound is guarded off!), the pair
-           of transient bounds forces
-           **`0 <= sign * ($crossing.k - (edge.variable + offset)) <= 0`**, i.e.
-           **`$crossing.k == edge.variable + offset`** unconditionally—
-           contributing identically zero to the shared MP.10 budget (neither
-           spending budget nor supplying negative credit to subsidize another
-           active crossing!) while placing zero constraint on `edge.variable`
-           (since `$crossing.k` is a fresh slack variable, and `on_grid` already
-           validated `edge` before creating `$crossing.k`); and on
-           `Constraints::freed` replay, the transient MP.10 budget and **both**
-           transient proxy bounds drop automatically, restoring the recorded
-           guarded `[0, deepest]` `Added::Add` bounds and unpruned
-           `Added::OneOf` options intact.
+        2. **branch-equivalent transient MP.10 budgets via CP-SAT
+           `enforcement_column` (`keep_off.rs:3150-3211`,
+           `cpsat.cc:219, 246, 295-329, 647`):** never pool mutually exclusive
+           site classifications into a single union MP.10 row—because a union
+           row can collapse `divisor = gcd(|k_i|)` across branches while
+           `cpsat.cc:225`'s `MostActivity` sums maximum column-box activity over
+           every term before using the equations that force inactive proxies to
+           zero (for example, on a 5 nm grid, two mutually exclusive
+           classifications with two proxies each, pinned gate edges, and cover
+           lengths `3,000,000,000` vs. `3,000,000,005` normalize individually to
+           unit coefficients `-1, -1`, whereas their union normalizes by `5` and
+           its four terms exceed `kMostActivity = 2^62`!). Instead:
+           - for every proxy `$crossing.k`, emit **BOTH** a **transient
+             unconditional non-negativity lower bound**
+             **`sign * ($crossing.k - (edge.variable + offset)) >= 0`** (never
+             relaxed by big-M when `g == 0`, so an inactive classification can
+             never take negative penetration!) **AND** a **transient gating
+             upper bound**
+             **`sign * ($crossing.k - (edge.variable + offset)) <= deepest * act_opt`**
+             (where `act_opt = opt[i]` for a multi-option guarded choice with
+             `sum_i opt[i] == g`, `act_opt = g` for a sole remaining option, and
+             `act_opt = 0` for an option pruned in the pinned build; in every
+             case `act_opt <= g`). Whenever `act_opt == 0` (inactive
+             classification, unchosen option, or pruned option), these force
+             exact **`$crossing.k == edge.variable + offset`** (zero
+             penetration, zero negative credit, and zero constraint on
+             `edge.variable`);
+           - extend `cpsat::Rows` (`cpsat.h` / `cpsat.cc`) with an optional
+             per-row **`enforcement_column: int32_t`** (`-1` = unconditional,
+             keeping siteless graphs byte-for-byte unchanged; `>= 0` = a binary
+             column verified in `CheckRows` at `cpsat.cc:219`): `CheckRows`
+             checks `MostActivity` on ONLY that row's active terms, `Build`
+             (`cpsat.cc:295-329`) omits the row when `enforcement_column` is
+             fixed to `0`, emits it unconditionally when fixed to `1`, and
+             otherwise attaches
+             `constraint->add_enforcement_literal(variable(col))` (when
+             `row.columns` are all fixed with `shift` violating `[lower, upper]`
+             while `enforcement_column` is still open, emit `variable(col) == 0`
+             under `literal` if `guarded` rather than setting
+             `built.infeasible`, and compose `variable(col)` natively via
+             OR-Tools CP-SAT's repeated ANDed `enforcement_literal` with
+             `guarded` assumption literals in `Narrow`!), `Broken`
+             (`cpsat.cc:246`) and `Constraints::check` skip the row when
+             `point[col] == 0`, `Settled` (`cpsat.cc:647`) propagates the row
+             only when `col == -1` or `col` is already settled to `1`, and
+             `metric.rs:489` / `cpsat_c.cc` hash and forward
+             `enforcement_column`;
+           - for each matched member `M` and each distinct active crossing
+             subset `crossed(C_B)` across the sites `V_M` touching `M` (at most
+             `|alts(s)|` rows under Option A; deduplicated by proxy set under
+             Option B), build **one branch-specific transient MP.10 row
+             `row(M, C_B)`** identically to base `keep_off::budgets`
+             (`keep_off.rs:3153-3206`—exact same `relative`, exact same branch
+             `divisor_B = gcd`, exact same `kept_rows` 64-bit check, exact same
+             `row.unit`, **zero** inactive terms, and **zero** big-M term!),
+             tagged with `ConflictRow.guard = C_B` and enforced by
+             `enforcement_column = g(C_B) AND (1 - g_pre_ko_cycle)` (so its
+             `MostActivity`, `kept_rows` acceptance, and conflict provenance are
+             bit-for-bit identical to materialized base Ledare on branch `C_B`;
+             any branch `C_B` whose own row fails `kept_rows` records a Stage B2
+             `Refused` for `C_B` alone without poisoning other branches, and any
+             branch `C_B` whose own row exceeds `kMostActivity` records its
+             solve-time rejection for `C_B` alone; apply the same per-branch
+             `enforcement_column` encoding to `equal_statements` at
+             `keep_off.rs:2579` whenever distinct branches' crossing sets differ
+             in GCD or activity); and
+           - on `Constraints::freed` replay, all branch transient MP.10 rows and
+             **both** transient proxy bounds drop automatically, restoring the
+             recorded guarded `[0, deepest]` `Added::Add` bounds and unpruned
+             `Added::OneOf` options intact.
     - **Guard `propagated` and `stated_choices`
       (`keep_off.rs:1805-1837, 1927-1984, 2075-2088`, `constraints.rs:831, 889`,
       `assembly.rs:443, 2662, 2674`):** tag each pending keep-off choice with
@@ -1944,44 +1997,78 @@ entered via `Lowered::Decided` when `Graph.sites` is non-empty per
          return `NoRoom` iff the post-stage surviving set `S_next` is empty
          while at least one assignment in `S_prev` failed with a non-refusal
          (`ConstraintError` or pre-discovery conflict);
-       - **cross-component isolation in `Added`:** every unconditional exclusion
-         `C_ex in E` (and every `C_bad in E_struct_joint`) is recorded as
-         `g(C_ex) == 0` in `Added`, every staged `SingleCut` bypassable
-         exclusion `(G_b, k) in E_sc_byp` as
-         **`g_sc_reaches(k) + g(G_b.context) <= 1`** for `k >= 1` (and for
-         `k = 0`: `g(G_b.context) <= g_sc_bypass` for `B2_ALL`,
-         `g_sc_prop_take(r) + g(G_b.context) <= 1` for `B2_PROP_TAKE(r)`,
-         `(1 - g_sc_ko_conflict) + g(G_b.context) <= 1 + g_sc_bypass` for
-         `B2_NO_KO_CONFLICT`, and
-         `g_sc_ko_conflict + g(G_b.context) <= 1 + g_sc_bypass` for
-         `B2_ON_KO_CONFLICT`), every non-bypassed `SingleCut`-stopped-only
-         exclusion `C_s in E_sc_only` as **`g(C_s) <= g_sc_bypass + g_decide`**,
-         every `Decide`-entry exclusion `C_d in E_dec` as
-         **`g_decide + g(C_d) <= 1`**, every `Decide` Stage B2 refusal
-         `(G_db, 0) in E_dec_byp` (`G_db.mode = GUARD_DECIDE_ACTIVE`) as
-         **`act(G_db) == 0`** (for `B2_ALL`, equivalently
-         **`g_decide + g(G_db.context) <= 1 + g_dec_bypass`**;
-         `g_dec_prop_take(r) + act(G_db) <= 1` for `B2_PROP_TAKE(r)`;
-         `act(G_db) <= g_dec_ko_conflict` for `B2_NO_KO_CONFLICT`; and
-         `g_dec_ko_conflict + act(G_db) <= 1` for `B2_ON_KO_CONFLICT`), and
-         every full-`Decide` post-discovery refusal `(G_db, k) in E_dec_byp`
-         (`k >= 1`) as **`g_dec_reaches(k) + act(G_db) <= 1`** in `Added` (where
-         `g_dec_reaches(k)` tests `1 - act(G_df)` for each `(G_df, j) in F_dec`
-         with `j < k`!). Thus if `{S=a}` causes a `SingleCut` pre-`keep_off`
-         cycle (`B_sc = [{S=a}]`) and `{T=b}` causes a Stage B2 off-grid refusal
-         (`E_sc_byp = [(GUARD_ALL:{T=b}, 0)]`), `(S=a, T=b)` has
-         `g_sc_bypass == 1` and survives in `Allowed_SC_Bypass` with zero
-         crossings, whereas `(S=b, T=b)` has `g_sc_bypass == 0` and is forbidden
-         by `g({T=b}) <= g_sc_bypass` across `Constraints::freed` replay; if
-         `{S=a}` passes `SingleCut` and hits a `Decide`-only pre-`keep_off`
-         cycle (`B_dec = [{S=a}]`), `{T=b}` has a `GUARD_DECIDE_ACTIVE`
-         `kept.ruled_out` stop at `step = 1`, and `(S=a, T=b)` refuses in
-         `array_rule::read` at `step = 2` before its first proximity query,
-         `act(GUARD_DECIDE_ACTIVE:{T=b}) == 0` on `(S=a, T=b)`, so
-         `g_dec_reaches(2) == 1` and **both** `Allowed_Dec_Bypass` and the
-         replay MILP row `g_dec_reaches(2) + act(G_db) <= 1` reject `(S=a, T=b)`
-         while admitting `(S=b, T=b)` in `Allowed_Dec` (where `kept.ruled_out`
-         IS active and preempts step 2!).
+       - **shared `decode_guarded_crossings` decoder & cross-component isolation
+         in `Added`:** **`Allowed`**, **`needed_room`'s `built`
+         (`passes.rs:1482`)**, and **`room_of` (`passes.rs:970`)** all call one
+         shared **`decode_guarded_crossings`** helper over `GuardedCrossings`
+         (so assignment membership in `Allowed` and the rebuilt `Added` rows in
+         `needed_room` and `room_of` are guaranteed identical by construction!).
+         Given `GuardedCrossings`:
+         1. record `g(C_ex) == 0` for every `C_ex in excluded` (and every
+            `C_bad in E_struct_joint`);
+         2. define `$binary.sc_bypass` (`g_sc_bypass`), `$binary.sc_reaches.<k>`
+            (for every `k >= 1` referenced by `bypassable_excluded` or any
+            serialized `GUARD_SC_REACHES` guard), and—whenever
+            `single_cut_prop_stops` (`P_sc`) is non-empty—define
+            `$binary.sc_prop_take.<r>` (`g_sc_prop_take(r) == 1` iff
+            `g_sc_bypass == 0`, no `(C_s, t, stuck=true) in P_sc` with `t <= r`
+            holds, and no `(C_c, t, stuck=false) in P_sc` with `t < r` holds)
+            and `$binary.sc_ko_conflict` (`g_sc_ko_conflict == 1` iff
+            `g_sc_bypass == 0` and any `(C, _, _) in P_sc` holds);
+         3. emit every `(G_b, k, b2_mode, prop_round) in bypassable_excluded` as
+            **`g_sc_reaches(k) + g(G_b.context) <= 1`** for `k >= 1`, and for
+            `k = 0`: `g(G_b.context) <= g_sc_bypass` (`B2_ALL`),
+            **`g_sc_prop_take(r) + g(G_b.context) <= 1`** (`B2_PROP_TAKE(r)`),
+            `(1 - g_sc_ko_conflict) + g(G_b.context) <= 1 + g_sc_bypass`
+            (`B2_NO_KO_CONFLICT`), or
+            `g_sc_ko_conflict + g(G_b.context) <= 1 + g_sc_bypass`
+            (`B2_ON_KO_CONFLICT`), and every non-bypassed
+            `SingleCut`-stopped-only exclusion `C_s in E_sc_only` as
+            **`g(C_s) <= g_sc_bypass + g_decide`**;
+         4. define `$binary.decide_entry` (`g_decide`), record
+            **`g_decide + g(C_d) <= 1`** for every `C_d in decide_excluded`,
+            define `$binary.dec_bypass` (`g_dec_bypass`),
+            `$binary.dec_reaches.<k>` (for every `k >= 1` referenced by
+            `decide_bypassable_excluded` or any serialized
+            `GUARD_DECIDE_REACHES` guard, testing `1 - act(G_df)` for each
+            `(G_df, j) in F_dec` with `j < k`!), and—whenever
+            `decide_prop_stops` (`P_dec`) is non-empty—define
+            `$binary.dec_prop_take.<r>` (`g_dec_prop_take(r) == 1` iff
+            `g_decide == 1 && g_dec_bypass == 0`, no
+            `(C_s, t, stuck=true) in P_dec` with `t <= r` holds, and no
+            `(C_c, t, stuck=false) in P_dec` with `t < r` holds) and
+            `$binary.dec_ko_conflict` (`g_dec_ko_conflict == 1` iff
+            `g_decide == 1 && g_dec_bypass == 0` and any `(C, _, _) in P_dec`
+            holds);
+         5. emit every
+            `(G_db, k, b2_mode, prop_round) in decide_bypassable_excluded` as
+            **`g_dec_reaches(k) + act(G_db) <= 1`** for `k >= 1`, and for
+            `k = 0` (`G_db.mode = GUARD_DECIDE_ACTIVE`): **`act(G_db) == 0`**
+            (`B2_ALL`, equivalently
+            `g_decide + g(G_db.context) <= 1 + g_dec_bypass`),
+            **`g_dec_prop_take(r) + act(G_db) <= 1`** (`B2_PROP_TAKE(r)`),
+            `act(G_db) <= g_dec_ko_conflict` (`B2_NO_KO_CONFLICT`), or
+            `g_dec_ko_conflict + act(G_db) <= 1` (`B2_ON_KO_CONFLICT`). Thus if
+            `{S=a}` causes a `SingleCut` pre-`keep_off` cycle (`B_sc = [{S=a}]`)
+            and `{T=b}` causes a Stage B2 off-grid refusal
+            (`E_sc_byp = [(GUARD_ALL:{T=b}, 0, B2_ALL)]`), `(S=a, T=b)` has
+            `g_sc_bypass == 1` and survives in `Allowed_SC_Bypass` with zero
+            crossings, whereas `(S=b, T=b)` has `g_sc_bypass == 0` and is
+            forbidden by `g({T=b}) <= g_sc_bypass` across `Constraints::freed`
+            replay; if `{S=a}` gets `stuck` at round `r` (`P_sc` / `P_dec`) and
+            `{T=b}` has `B2_PROP_TAKE(r)`, **both** `Allowed` and the rebuilt
+            `needed_room`/`room_of` rows via `decode_guarded_crossings` admit
+            `(S=a, T=b)` (`g_*_prop_take(r) == 0`) while excluding `(S=b, T=b)`;
+            and if `{S=a}` passes `SingleCut` and hits a `Decide`-only
+            pre-`keep_off` cycle (`B_dec = [{S=a}]`), `{T=b}` has a
+            `GUARD_DECIDE_ACTIVE` `kept.ruled_out` stop at `step = 1`, and
+            `(S=a, T=b)` refuses in `array_rule::read` at `step = 2` before its
+            first proximity query, `act(GUARD_DECIDE_ACTIVE:{T=b}) == 0` on
+            `(S=a, T=b)`, so `g_dec_reaches(2) == 1` and **both**
+            `Allowed_Dec_Bypass` and the replay MILP row
+            `g_dec_reaches(2) + act(G_db) <= 1` reject `(S=a, T=b)` while
+            admitting `(S=b, T=b)` in `Allowed_Dec` (where `kept.ruled_out` IS
+            active and preempts step 2!).
      - **`needed_room` and full `!dry` `Decide` failure serialization
        (`passes.rs:412, 1134, 1283-1346, 1377, 1381, 1411, 1432, 1482`,
        `keep_off.rs:824-870, 2579, 3150`, `graph_rows.rs:480-701`,
@@ -2024,19 +2111,24 @@ entered via `Lowered::Decided` when `Graph.sites` is non-empty per
          1. **Pre-discovery failures and refusals (returned through
             `discovery(...)?` at `assembly.rs:2638` *before* the
             `Some(crossings)` wrapper at `assembly.rs:2741`):**
-            - Stage A (`graph_rows` + `row_places::discovered` at `405`) and
-              **Stage B0 gate setup (`keep_off.rs:824-853`: `waivers_checked`,
-              `stated_gates`, `intent_gates`)**: `ConstraintError` -> `E_sc_pre`
-              (`excluded`), `Refused` (including malformed `same_metal`
-              statements!) -> `E_sc_refused` (`excluded`, **never** bypassed by
-              `B_sc`!); if `gates.is_empty()` (`keep_off.rs:851`), Stage B
-              returns `Ok(KeptOff::default())` without querying differences;
+            - Stage A (`graph_rows` + `row_places::discovered` at `405-410`):
+              `ConstraintError` -> `E_sc_pre` (`excluded`), `Refused` ->
+              `E_sc_refused_A` (`excluded`);
+            - **Stage B0 gate setup (`keep_off.rs:824-853`: `waivers_checked`,
+              `stated_gates`, `intent_gates`, running only on assignments
+              avoiding Stage A `E_sc_pre` and `E_sc_refused_A`—so a Stage A
+              `ConstraintError` preempts Stage B0 refusals in the refusal vs.
+              `NoRoom` check, while Stage B0 is NEVER bypassed by `B_sc`!):**
+              `Refused` (including malformed `same_metal` statements!) ->
+              `E_sc_refused_B0` (`excluded`); if `gates.is_empty()`
+              (`keep_off.rs:851`), Stage B returns `Ok(KeptOff::default())`
+              without querying differences;
             - Stage B1 pre-`keep_off` difference cycles (`keep_off.rs:859`,
-              running only when `!gates.is_empty()` and Stage B0 succeeded):
+              running only when `!gates.is_empty()` and Stage A/B0 succeeded):
               `Err(Error::Constraint)` -> **`B_sc = single_cut_bypassed`**
               (bypassing Stage B2 refusals with empty crossings and later caught
               at `open_orders.rs:1240`!), while any non-`Constraint` error at
-              `keep_off.rs:869` goes to `E_sc_refused` (`excluded`, NOT
+              `keep_off.rs:869` goes to `E_sc_refused_B0` (`excluded`, NOT
               bypassed);
             - Stage B2 `kept_off` (`keep_off.rs:673, 736, 871+, 1805, 1827`,
               `constraints.rs:859, 891, 921`, active only when
@@ -2214,9 +2306,10 @@ entered via `Lowered::Decided` when `Graph.sites` is non-empty per
               `(GUARD_ALL:C_fp, s_solve)` to `F_solve ⊆ F_sc`, and repeat until
               `S_K' = W_K U covered(E_post_solve_refused) U covered(F_solve)`.
               Check `SingleCut` stage refusal vs. `NoRoom`: in exact return-site
-              order (Stage A/B0 -> Stage B1/B2 gated by `1 - g_sc_bypass` ->
-              `rows_in_solve` -> ordered post-discovery `step >= 1` ->
-              post-solve `E_post_solve_refused`), return
+              order (Stage A -> Stage B0 preempted by Stage A `ConstraintError`
+              and never bypassed by `g_sc_bypass` -> Stage B1/B2 gated by
+              `1 - g_sc_bypass` -> `rows_in_solve` -> ordered post-discovery
+              `step >= 1` -> post-solve `E_post_solve_refused`), return
               **`Stopped::Failed(Refused)`** immediately if every assignment in
               `Eligible(graph)` hits a non-preempted `SingleCut` refusal (i.e.,
               zero assignments terminate with a `ConstraintError` or succeed in
@@ -2469,32 +2562,27 @@ entered via `Lowered::Decided` when `Graph.sites` is non-empty per
                `compatible_with_surviving(C, Allowed_SC U Allowed_Dec)`**. This
                guarantees every produced `GuardedCrossings` satisfies
                `room_of`'s reader validation invariant by construction.
-       - Then `built` (`passes.rs:1482`) records `g(C_ex) == 0` for
-         `C_ex in excluded`, defines `$binary.sc_bypass` (`g_sc_bypass`),
-         `$binary.sc_reaches.<k>` (for every `k` referenced by
-         `bypassable_excluded` or any serialized `GUARD_SC_REACHES` guard),
-         `$binary.decide_entry` (`g_decide`) when `B_sc U F_sc` is non-empty,
-         `$binary.dec_bypass` (`g_dec_bypass`) when `B_dec` is non-empty, and
-         `$binary.dec_reaches.<k>` (for every `k` referenced by
-         `decide_bypassable_excluded` or any serialized `GUARD_DECIDE_REACHES`
-         guard, using `1 - act(G_df)`), and records
-         `g_sc_reaches(k) + g(G_b.context) <= 1` for
-         `(G_b, k) in bypassable_excluded`, `g_decide + g(C_d) <= 1` for
-         `C_d in decide_excluded`, `act(G_db) == 0` (i.e.
-         `g_decide + g(G_db.context) <= 1 + g_dec_bypass`) for
-         `(G_db, 0) in decide_bypassable_excluded`, and
-         `g_dec_reaches(k) + act(G_db) <= 1` for
-         `(G_db, k) in decide_bypassable_excluded` (`k >= 1`) in `Added`, then
-         runs `build` (`build_only && !finding`) in the original build domain
-         over component contexts compatible with `S_final` (branching at most on
-         the **3-state factored crossing-mode selector** for any component whose
-         carried crossings differ by mode: zero-crossing mode
+       - Then `built` (`passes.rs:1482`) invokes the shared
+         **`decode_guarded_crossings`** helper above to record every factored
+         predicate and exclusion row in `Added` (defining `$binary.sc_bypass`,
+         `$binary.sc_reaches.<k>`, `$binary.sc_prop_take.<r>`,
+         `$binary.sc_ko_conflict`, `$binary.decide_entry`, `$binary.dec_bypass`,
+         `$binary.dec_reaches.<k>`, `$binary.dec_prop_take.<r>`, and
+         `$binary.dec_ko_conflict` and emitting the exact `b2_mode`-aware
+         `bypassable_excluded` / `decide_bypassable_excluded` rows so the
+         rebuilt rows match `Allowed` identically!), then runs `build`
+         (`build_only && !finding`) in the original build domain over component
+         contexts compatible with `S_final` (branching at most on the **3-state
+         factored crossing-mode selector** for any component whose carried
+         crossings differ by mode: zero-crossing mode
          `g_sc_bypass + g_dec_bypass == 1`, non-bypassed `SINGLE_CUT_STOPPED`
          `g_sc_bypass == 0 && g_decide == 0`, and non-bypassed `DECIDE_ENTRY`
-         `g_decide == 1 && g_dec_bypass == 0`), applying **both** Stage B0 gate
-         setup (`keep_off.rs:824-853`, never bypassed) followed by the
+         `g_decide == 1 && g_dec_bypass == 0`), applying Stage A
+         (`assembly.rs:405-410`) first, then Stage B0 gate setup
+         (`keep_off.rs:824-853`, gated by avoiding Stage A `ConstraintError`s
+         and never bypassed by `g_pre_ko_cycle`), followed by the
          whole-assignment **`g_pre_ko_cycle`** bypass (`keep_off.rs:859`, only
-         when `!gates.is_empty()` and Stage B0 succeeded: gating all Stage B2
+         when `!gates.is_empty()` and Stage A/B0 succeeded: gating all Stage B2
          `kept_off` refusals—including `C = empty`, `add_wide` at `673`,
          `propagated` closure `found.add` at `2081` gated by
          `g_prop_reaches_take(r)`, and `stated_choices`/`one_of` at
@@ -2506,7 +2594,9 @@ entered via `Lowered::Decided` when `Graph.sites` is non-empty per
          sole-option `Added::Add` by
          `g_local AND (1 - g_pre_ko_cycle) AND (1 - g_ko_conflict)` without
          emitting `g(C) == 0` during `build_only`). Follow `assembly.rs`'s exact
-         stage order (`Stage A/B0: graph/rows + kept_off gate setup` ->
+         stage order (`Stage A: graph/rows + row_places::discovered` ->
+         `Stage B0: kept_off gate setup` gated by avoiding Stage A
+         `ConstraintError`s, never bypassed by `g_pre_ko_cycle` ->
          `Stage B2: kept_off` bypassed when `g_pre_ko_cycle == 1`, all direct
          Stage B2 errors `Refused` -> `Stage C: state_held/held_sides`, gating
          each stage's `Refused` by avoiding earlier Stage A `ConstraintError`s,
@@ -2522,7 +2612,8 @@ entered via `Lowered::Decided` when `Graph.sites` is non-empty per
          if non-bypassed `DECIDE_ENTRY`-only, `g(C) <= g_sc_bypass + g_decide`
          if non-bypassed `SINGLE_CUT_STOPPED`-only,
          `g(C) + g_sc_bypass + g_dec_bypass <= 1` if zero-crossing-mode-only,
-         gated by `g_build_reaches_B` for Stage B2 refusals). Return
+         gated by `g_build_reaches_B0` for Stage B0 refusals and
+         `g_build_reaches_B` for Stage B2 refusals). Return
          **`Stopped::Failed(Refused)`** if every previously-surviving assignment
          hits a `build` refusal (while not already stopped by an earlier-stage
          `ConstraintError` or bypassed by `g_pre_ko_cycle`), return `None` /
@@ -2530,22 +2621,13 @@ entered via `Lowered::Decided` when `Graph.sites` is non-empty per
          otherwise replay the recorded `Added` operations in
          `Constraints::freed`.
      - **`room_of` (`passes.rs:190, 970, 1029-1121`,
-       `assembly.rs:405-465, 2630-2692`):** initialize
+       `assembly.rs:405-465, 2630-2692`):** invoke the **exact same shared
+       `decode_guarded_crossings`** helper over `RoomRequest.guarded_crossings`
+       to initialize
        `S_0 = Allowed(E_0, B_sc, E_sc_byp_0, F_sc, E_dec_0, B_dec, E_dec_byp_0, F_dec, empty)`
-       from `RoomRequest.guarded_crossings` (`E_0 = excluded`,
-       `B_sc = single_cut_bypassed`, `E_sc_byp_0 = bypassable_excluded`,
-       `F_sc = single_cut_stopped`, `E_dec_0 = decide_excluded`,
-       `B_dec = decide_bypassed`, `E_dec_byp_0 = decide_bypassable_excluded`,
-       `F_dec = decide_stopped`), recording `g(C_ex) == 0` (plus `g(C_bad) == 0`
-       for `E_struct_joint`), `$binary.sc_bypass` (`g_sc_bypass`),
-       `$binary.sc_reaches.<k>` (for every `k` referenced by `E_sc_byp_0` or any
-       serialized `GUARD_SC_REACHES` guard),
-       `g_sc_reaches(k) + g(G_b.context) <= 1`, `$binary.decide_entry`
-       (`g_decide`), `g_decide + g(C_d) <= 1`, `$binary.dec_bypass`
-       (`g_dec_bypass`), `act(G_db) == 0` (for `step = 0`),
-       `$binary.dec_reaches.<k>` (for every `k` referenced by `E_dec_byp_0` or
-       any serialized `GUARD_DECIDE_REACHES` guard, using `1 - act(G_df)`), and
-       `g_dec_reaches(k) + act(G_db) <= 1` (for `step >= 1`) in `Added`, and
+       (honoring `single_cut_prop_stops`, `decide_prop_stops`, and every
+       `StagedContext`'s `b2_mode` / `prop_round`) and record the exact matching
+       factored predicates and `b2_mode`-aware exclusion rows in `Added`,
        returning `Lowered::NoRoom` if `S_0` is empty. Carry
        `ContextOutcome::Refused(reason)` explicitly through every build
        boundary—because `room_failed` (`passes.rs:190`) catches only
@@ -2574,28 +2656,39 @@ entered via `Lowered::Decided` when `Graph.sites` is non-empty per
           at `assembly.rs:405` -> `Stage B: kept_off` at `assembly.rs:434` ->
           `Stage C: rows_in_solve + kept.ruled_out` at `assembly.rs:465, 2662`
           -> `Stage D: orders_opened` at `assembly.rs:2674`):
-          - **Stage A/B0 (`assembly.rs:405-410`, `keep_off.rs:824-858`) and
-            Stage B1 pre-`keep_off` bypass (`keep_off.rs:859-870`):** an
-            immediate Stage A `ConstraintError` puts `(C, d_scope)` into
-            `F_find_A` (whole-assignment fallback to `open_orders::held_orders`,
-            preempting Stages B–D); any Stage A `Refused` or Stage B0 gate-setup
-            `Refused` (`keep_off.rs:824-853`, e.g. malformed `same_metal`
-            statement, never bypassed!) or Stage B1 non-`Constraint` error
-            (`keep_off.rs:869`) puts `(C, d_scope)` into `E_find_refused_A`; and
-            only when `!gates.is_empty()` and Stage A/B0 succeeded does any
-            Stage A difference cycle in `constraints.edges` detected at
-            `keep_off.rs:859` set **`g_pre_ko_cycle_find == 1`**
-            (`K_pre_ko_cycle_find`), bypassing Stage B2 `kept_off` across every
-            component (so a cycle in `S` prevents even an unconditional
-            `C = empty` or component-`T` off-grid refusal from ever being
-            evaluated!);
+          - **Stage A (`assembly.rs:405-410`), Stage B0 gate setup
+            (`keep_off.rs:824-858`), and Stage B1 pre-`keep_off` bypass
+            (`keep_off.rs:859-870`):**
+            - in **Stage A** (`assembly.rs:405-410`: graph assembly +
+              `row_places::discovered`), an immediate `ConstraintError` puts
+              `(C, d_scope)` into **`F_find_A`** (whole-assignment fallback to
+              `open_orders::held_orders`, **preempting Stage B0, B2, C, and D
+              refusals** because `assembly.rs:410` returns before `434` calls
+              `kept_off`!); a Stage A `Refused` puts `(C, d_scope)` into
+              **`E_find_refused_A`**;
+            - in **Stage B0/B1** (`keep_off.rs:824-870`, running **only** on
+              assignments avoiding `F_find_A` and `E_find_refused_A`!), any
+              Stage B0 gate-setup `Refused` (`keep_off.rs:824-853`, e.g.
+              malformed `same_metal` statement) or Stage B1 non-`Constraint`
+              error (`keep_off.rs:869`) puts `(C, d_scope)` into a separate set
+              **`E_find_refused_B0`** (preempted by `F_find_A`, **NEVER**
+              bypassed by `g_pre_ko_cycle_find`!); and only when
+              `!gates.is_empty()` and Stage A/B0 succeeded does any Stage A
+              difference cycle in `constraints.edges` detected at
+              `keep_off.rs:859` set **`g_pre_ko_cycle_find == 1`**
+              (`K_pre_ko_cycle_find`), bypassing Stage B2 `kept_off` across
+              every component (so a cycle in `S` prevents even an unconditional
+              `C = empty` or component-`T` Stage B2 refusal from ever being
+              evaluated!);
           - **Stage B2 (`assembly.rs:434-442`,
-            `keep_off.rs:673, 736, 871+, 1805, 1827`,
+            `keep_off.rs:673, 736, 871+, 1805, 1827, 2081`,
             `constraints.rs:859, 891, 921`):** on assignments with
-            `!gates.is_empty()` avoiding `F_find_A` and `E_find_refused_A`
-            **with `g_pre_ko_cycle_find == 0`**, **every** direct Stage B2
-            `kept_off` failure (`on_grid`, `crossed_on_grid`, `relative`,
-            `add_wide` at `673`, `kept_rows` at `736`, `stated_choices`/`one_of`
+            `!gates.is_empty()` avoiding `F_find_A` and
+            `E_find_refused_A U E_find_refused_B0` **with
+            `g_pre_ko_cycle_find == 0`**, **every** direct Stage B2 `kept_off`
+            failure (`on_grid`, `crossed_on_grid`, `relative`, `add_wide` at
+            `673`, `kept_rows` at `736`, `propagated` closure `found.add` at
+            `2081` gated by `g_prop_reaches_take(r)`, `stated_choices`/`one_of`
             at `1805, 1827` and `constraints.rs:859, 891, 921`—evaluated under
             `g_ko_conflict_find == 0` vs. `1` where `left`
             applies—`equal_statements`, `budgets`, and `covered`, including
@@ -2607,24 +2700,24 @@ entered via `Lowered::Decided` when `Graph.sites` is non-empty per
             another component has a recoverable propagation conflict!);
           - **Stage C (`assembly.rs:465, 2662` — strictly BEFORE
             `orders_opened`!):** on assignments avoiding `F_find_A` and
-            `E_find_refused_A U E_find_refused_B`, `rows_in_solve` `Refused`
-            puts `(C, d_scope)` into `E_find_refused_C`, and either
-            `rows_in_solve` `ConstraintError` or **`kept.ruled_out`
-            (`assembly.rs:2662`, active only when `g_pre_ko_cycle_find == 0` and
-            NEVER emitting `g(C) == 0` in Pass 1!)** puts `(C, d_scope)` into
-            **`F_find_C`** (whole-assignment fallback to `held_orders`,
-            **preempting Stage D `orders_opened` refusals in other
-            components**);
+            `E_find_refused_A U E_find_refused_B0 U E_find_refused_B`,
+            `rows_in_solve` `Refused` puts `(C, d_scope)` into
+            `E_find_refused_C`, and either `rows_in_solve` `ConstraintError` or
+            **`kept.ruled_out` (`assembly.rs:2662`, active only when
+            `g_pre_ko_cycle_find == 0` and NEVER emitting `g(C) == 0` in Pass
+            1!)** puts `(C, d_scope)` into **`F_find_C`** (whole-assignment
+            fallback to `held_orders`, **preempting Stage D `orders_opened`
+            refusals in other components**);
           - **Stage D (`assembly.rs:2674`,
             `open_orders.rs:401, 931-1010, 1240, 1725`, ordered nested walk):**
             on assignments avoiding `F_find_A U F_find_C` and
-            `E_find_refused_A U E_find_refused_B U E_find_refused_C`, walk
-            `orders_opened` in **exact source execution order** with monotone
-            Stage D step ordinals `s_D0 < s_D1 < ...` into ordered `F_find_D`
-            (`ConstraintError` -> fallback) and ordered `E_find_refused_D`
-            (`Refused` -> never falling back): (a) entry check
-            `open_orders.rs:1240` (`constraints.check_differences()?`) at `s_D0`
-            immediately catches **`g_pre_ko_cycle_find == 1`**
+            `E_find_refused_A U E_find_refused_B0 U E_find_refused_B U E_find_refused_C`,
+            walk `orders_opened` in **exact source execution order** with
+            monotone Stage D step ordinals `s_D0 < s_D1 < ...` into ordered
+            `F_find_D` (`ConstraintError` -> fallback) and ordered
+            `E_find_refused_D` (`Refused` -> never falling back): (a) entry
+            check `open_orders.rs:1240` (`constraints.check_differences()?`) at
+            `s_D0` immediately catches **`g_pre_ko_cycle_find == 1`**
             (`K_pre_ko_cycle_find` -> `F_find_D` at `s_D0`, triggering
             `g_held_fallback == 1` and preempting all later Stage D refusals!),
             (b) `gap_of`/`offer` (`1245-1309`, `candidate_wide_space` at `1083`)
@@ -2643,11 +2736,18 @@ entered via `Lowered::Decided` when `Graph.sites` is non-empty per
           - record factored refusal exclusions in `Added` gated by avoiding all
             earlier stages'/steps' fallback conflicts and the `keep_off` bypass
             where applicable (`act(C_r) == 0` for `E_find_refused_A`;
-            `g_find_reaches_B + act(C_r) <= 1` for `E_find_refused_B`, where
-            `g_find_reaches_B == 1` iff no `F_find_A` holds **and
-            `g_pre_ko_cycle_find == 0`**; `g_find_reaches_C + act(C_r) <= 1` for
-            `E_find_refused_C`, where `g_find_reaches_C == 1` iff no `F_find_A`
-            holds; and **`g_find_reaches_D(k) + act(C_r) <= 1`** for each
+            **`g_find_reaches_B0 + act(C_r) <= 1`** for **`E_find_refused_B0`**,
+            where `$binary.find_reaches_B0` (`g_find_reaches_B0`) equals `1` iff
+            no `F_find_A` holds—**independent of `g_pre_ko_cycle_find`** so
+            Stage A conflicts preempt Stage B0 refusals while Stage B1 cycles
+            never bypass Stage B0!; `g_find_reaches_B + act(C_r) <= 1` for
+            `E_find_refused_B`, where `g_find_reaches_B == 1` iff
+            `g_find_reaches_B0 == 1` **and `g_pre_ko_cycle_find == 0`** (and
+            further gated by `g_prop_reaches_take(r)` / `g_ko_conflict_find` for
+            closure or `left`-dependent `one_of` refusals);
+            `g_find_reaches_C + act(C_r) <= 1` for `E_find_refused_C`, where
+            `g_find_reaches_C == g_find_reaches_B0`; and
+            **`g_find_reaches_D(k) + act(C_r) <= 1`** for each
             `(C_r, d_scope, k) in E_find_refused_D`, where
             `$binary.find_reaches_D.<k>` (`g_find_reaches_D(k)`) equals `1` iff
             no `F_find_A U F_find_C` holds **and** no
@@ -2669,12 +2769,14 @@ entered via `Lowered::Decided` when `Graph.sites` is non-empty per
             with `held_orders` in another on the same assignment). Then run Pass
             2 (`build_only && !finding`, `free_gaps: true`,
             `how.holding = Some(...)`) in the original `free_gaps` build domain
-            across every component over non-refused assignments (running Stage
-            B0 gate setup at `keep_off.rs:824-853` first without bypass,
-            then—when `!gates.is_empty()`—applying both the whole-assignment
+            across every component over non-refused assignments (running Stage A
+            first, then Stage B0 gate setup at `keep_off.rs:824-853` gated by
+            avoiding Stage A `ConstraintError`s without bypass, then—when
+            `!gates.is_empty()`—applying both the whole-assignment
             **`g_pre_ko_cycle_single`** bypass at `keep_off.rs:859` on
             `Err(Error::Constraint)`—gating all Stage B2 refusals including
-            `C = empty`, `add_wide`, and `stated_choices`/`one_of` under
+            `C = empty`, `add_wide`, `propagated` closure `found.add` gated by
+            `g_prop_reaches_take(r)`, and `stated_choices`/`one_of` under
             `g_ko_conflict_single` where `left` applies, and all `keep_off`
             `Added` ops by `1 - g_pre_ko_cycle_single` while continuing to Stage
             C—and the whole-assignment **`g_ko_conflict_single`** switch at
@@ -2683,9 +2785,11 @@ entered via `Lowered::Decided` when `Graph.sites` is non-empty per
             bits `g_held_fallback in {0, 1}`, `g_pre_ko_cycle_single in {0, 1}`,
             and `g_ko_conflict_single in {0, 1}` where applicable, NOT emitting
             `g(C) == 0` for recoverable `keep_off` conflicts), recording any
-            Pass 2 `Refused` (including every Stage B2 failure) or Stage A/C
-            `ConstraintError` exclusions in `Added` in Stage A/B0 -> B2 (gated
-            by `1 - g_pre_ko_cycle_single`) -> C order (where a Pass 2
+            Pass 2 `Refused` (including every Stage B0 and Stage B2 failure) or
+            Stage A/C `ConstraintError` exclusions in `Added` in Stage A -> B0
+            (gated by avoiding Stage A `ConstraintError`s, never bypassed by
+            `g_pre_ko_cycle_single`) -> B2 (gated additionally by
+            `1 - g_pre_ko_cycle_single`) -> C order (where a Pass 2
             `ConstraintError` excludes that assignment without falling back, and
             an earlier-stage `ConstraintError` preempts a later-stage `Refused`;
             returning `Stopped::Failed(Refused)` if every previously-surviving
@@ -2732,31 +2836,39 @@ entered via `Lowered::Decided` when `Graph.sites` is non-empty per
             `guarded_orders` of their own—** for assignments in `S_single`
             compatible with `g_framed == 1`, in `assembly.rs`'s exact
             three-stage order
-            (`Stage A/B0: graph/carried orders + row_places::discovered + kept_off gate setup`
-            -> `Stage B2: kept_off` bypassed when `g_pre_ko_cycle_framed == 1`
-            -> `Stage C: state_held + held_sides`):
-            - any Stage A immediate `ConstraintError` puts `(C, d_scope)` into
-              **`F_framed_A`** (whole-assignment fallback to `single_room`,
-              preempting Stage B/C refusals in other components—matching
+            (`Stage A: graph/carried orders + row_places::discovered` ->
+            `Stage B0: kept_off gate setup` gated by avoiding `F_framed_A`,
+            never bypassed by `g_pre_ko_cycle_framed` -> `Stage B2: kept_off`
+            bypassed when `g_pre_ko_cycle_framed == 1` ->
+            `Stage C: state_held + held_sides`):
+            - in **Stage A** (`assembly.rs:405-410`), any immediate
+              `ConstraintError` puts `(C, d_scope)` into **`F_framed_A`**
+              (whole-assignment fallback to `single_room`, **preempting Stage
+              B0, B2, and C refusals in other components**—matching
               `assembly.rs:410` returning `Err(Constraint)` before
-              `assembly.rs:434`); any Stage A `Refused`, Stage B0 gate-setup
-              `Refused` (`keep_off.rs:824-853`, e.g. malformed `same_metal`
-              statement, never bypassed!), or Stage B1 non-`Constraint` error
-              (`keep_off.rs:869`) puts `(C, d_scope)` into
-              **`E_framed_refused_A`**; and only when `!gates.is_empty()` and
-              Stage A/B0 succeeded does any Stage A difference cycle in
-              `constraints.edges` detected at `keep_off.rs:859` set
-              **`g_pre_ko_cycle_framed == 1`** (which bypasses Stage B2 across
-              all components—including even an unconditional `C = empty` or
-              order-free component-`T` off-grid refusal—and proceeds to Stage
-              C);
+              `assembly.rs:434`!); any Stage A `Refused` puts `(C, d_scope)`
+              into **`E_framed_refused_A`**;
+            - in **Stage B0/B1** (`keep_off.rs:824-870`, running **only** on
+              `g_framed == 1` assignments avoiding `F_framed_A` and
+              `E_framed_refused_A`!), any Stage B0 gate-setup `Refused`
+              (`keep_off.rs:824-853`, e.g. malformed `same_metal` statement) or
+              Stage B1 non-`Constraint` error (`keep_off.rs:869`) puts
+              `(C, d_scope)` into **`E_framed_refused_B0`** (preempted by
+              `F_framed_A`, **NEVER** bypassed by `g_pre_ko_cycle_framed`!); and
+              only when `!gates.is_empty()` and Stage A/B0 succeeded does any
+              Stage A difference cycle in `constraints.edges` detected at
+              `keep_off.rs:859` set **`g_pre_ko_cycle_framed == 1`** (which
+              bypasses Stage B2 across all components—including even an
+              unconditional `C = empty` or order-free component-`T` Stage B2
+              refusal—and proceeds to Stage C);
             - on `g_framed == 1` assignments with `!gates.is_empty()` avoiding
-              `F_framed_A` and `E_framed_refused_A` **with
+              `F_framed_A` and `E_framed_refused_A U E_framed_refused_B0` **with
               `g_pre_ko_cycle_framed == 0`**, **every** direct Stage B2
               `kept_off` failure (`on_grid`, `crossed_on_grid`, `relative`,
               `add_wide` at `keep_off.rs:673`, `kept_rows` at `736`,
-              `stated_choices`/`one_of` at `1805, 1827` and
-              `constraints.rs:859, 891, 921`—evaluated under
+              `propagated` closure `found.add` at `2081` gated by
+              `g_prop_reaches_take(r)`, `stated_choices`/`one_of` at
+              `1805, 1827` and `constraints.rs:859, 891, 921`—evaluated under
               `g_ko_conflict_framed == 0` vs. `1` where `left`
               applies—`equal_statements`, `budgets`, and `covered` in pinned-row
               `built` after passing free-gap `single_room`, `assembly.rs:434`,
@@ -2769,16 +2881,19 @@ entered via `Lowered::Decided` when `Graph.sites` is non-empty per
               `F_framed_C` even when a remote component has a recoverable
               `keep_off` propagation conflict!);
             - on `g_framed == 1` assignments avoiding `F_framed_A` and
-              `E_framed_refused_A U E_framed_refused_B` (still running when
-              `g_pre_ko_cycle_framed == 1`), any Stage C `Refused` puts
-              `(C, d_scope)` into **`E_framed_refused_C`** and any Stage C
-              `ConstraintError` puts `(C, d_scope)` into **`F_framed_C`**.
+              `E_framed_refused_A U E_framed_refused_B0 U E_framed_refused_B`
+              (still running when `g_pre_ko_cycle_framed == 1`), any Stage C
+              `Refused` puts `(C, d_scope)` into **`E_framed_refused_C`** and
+              any Stage C `ConstraintError` puts `(C, d_scope)` into
+              **`F_framed_C`**.
           - Define factored binaries (recorded in `Added`,
             `Constraints.determined`, `O(|F_framed| + |K_pre_ko_cycle_framed|)`
             rows):
-            - **`g_reaches_B`** (`1` iff `g_framed == 1`, no `F_framed_A` holds,
-              **and `g_pre_ko_cycle_framed == 0`**) and **`g_reaches_C`** (`1`
-              iff `g_framed == 1` and no `F_framed_A` holds, independent of
+            - **`g_reaches_B0`** (`$binary.reaches_B0 == 1` iff `g_framed == 1`
+              and no `F_framed_A` holds—**independent of
+              `g_pre_ko_cycle_framed`**!), **`g_reaches_B`** (`1` iff
+              `g_reaches_B0 == 1` **and `g_pre_ko_cycle_framed == 0`**), and
+              **`g_reaches_C`** (`g_reaches_C == g_reaches_B0`, independent of
               `g_pre_ko_cycle_framed`);
             - **`use_framed`** (`use_framed <= g_framed`,
               `use_framed <= 1 - act(C_fb)` for
@@ -2788,20 +2903,27 @@ entered via `Lowered::Decided` when `Graph.sites` is non-empty per
               **no** component of `A` hit a framed build `ConstraintError`.
           - Record framed-refusal exclusions in `Added`:
             `g_framed + act(C_r) <= 1` for every `C_r in E_framed_refused_A`,
-            `g_reaches_B + act(C_r) <= 1` for every `C_r in E_framed_refused_B`,
+            **`g_reaches_B0 + act(C_r) <= 1`** for every
+            **`C_r in E_framed_refused_B0`** (preempted by `F_framed_A`, never
+            bypassed by `g_pre_ko_cycle_framed`!), `g_reaches_B + act(C_r) <= 1`
+            for every `C_r in E_framed_refused_B` (further gated by
+            `g_prop_reaches_take(r)` / `g_ko_conflict_framed` where applicable),
             and `g_reaches_C + act(C_r) <= 1` for every
             `C_r in E_framed_refused_C`. Return **`Stopped::Failed(Refused)`**
             iff **every** assignment in `S_single` is refused by framed `built`
             (checked over `Eligible(graph)` via the factored branch split:
-            `g_framed == 0`, `g_framed == 1 & F_framed_A`,
-            `g_framed == 1 & !F_framed_A & g_pre_ko_cycle_framed == 1`, and
-            `g_reaches_B == 1`, each avoiding its active refusal sets; note that
-            Stage A/C `ConstraintError` fallbacks keep assignments alive via
-            `single_room` and never remove them from `S_room`). Otherwise
-            **`S_room`** is the exact non-refused subset of `S_single` (tested
-            cleanly by `compatible_with_surviving(..., S_room)` over the same
-            factored branches on the symmetry-quotiented component hypergraph of
-            `Eligible(graph)` with zero `2^k` enumeration).
+            `g_framed == 0`, `g_framed == 1 & F_framed_A` avoiding only
+            `E_framed_refused_A`,
+            `g_reaches_B0 == 1 & g_pre_ko_cycle_framed == 1` avoiding
+            `E_framed_refused_A U E_framed_refused_B0 U E_framed_refused_C`, and
+            `g_reaches_B == 1` avoiding
+            `E_framed_refused_A U E_framed_refused_B0 U E_framed_refused_B U E_framed_refused_C`;
+            note that Stage A/C `ConstraintError` fallbacks keep assignments
+            alive via `single_room` and never remove them from `S_room`).
+            Otherwise **`S_room`** is the exact non-refused subset of `S_single`
+            (tested cleanly by `compatible_with_surviving(..., S_room)` over the
+            same factored branches on the symmetry-quotiented component
+            hypergraph of `Eligible(graph)` with zero `2^k` enumeration).
           - **Whole-assignment `Added` selection via `use_framed`:** every
             component's pinned-row framed `built` `Added` operations are guarded
             by **`act(C) AND use_framed`** (with Stage B framed `keep_off`
@@ -3450,28 +3572,40 @@ Nothing touches `stick/expansion/` until PR #312, the unmerged Rule-E follow-up
        unconditional `>= 0` lower bound and the transient `<= deepest * act_opt`
        upper bound (explicitly testing that an inactive site alternative's
        crossing proxy cannot take negative penetration to subsidize another
-       active crossing past MP.10's 1% budget, `keep_off.rs:3150`), and
-       restoring its original guarded `[0, deepest]` depth bounds on
-       `Constraints::freed` replay even for a pinned-pruned option
-       (`constraints.rs:1891`), a **same-round Stage B2 `propagated` closure
-       reach regression** (`keep_off.rs:1927-1984, 2075-2088`: component `S`
-       becomes `stuck` in round `r` while unrelated component `T` has a sole
-       option whose `found.add` at `2081` overflows 64 bits in `closure(r + 1)`
-       on a 5 nm grid—verifying `g_prop_reaches_take(r) == 0` suppresses `T`'s
+       active crossing past MP.10's 1% budget, `keep_off.rs:3150`), **per-branch
+       `enforcement_column` MP.10 numeric-acceptance regression**
+       (`keep_off.rs:3150-3211`, `cpsat.cc:219`: two mutually exclusive
+       classifications on a 5 nm grid with two proxies each, pinned gate edges,
+       and cover lengths `3,000,000,000` vs. `3,000,000,005`—individually
+       normalizing to unit coefficients while their union normalizes by `5` and
+       exceeds `kMostActivity = 2^62`—verifying branch-specific
+       `enforcement_column`-enforced rows pass `CheckRows` and match the
+       materialized oracle), and restoring its original guarded `[0, deepest]`
+       depth bounds on `Constraints::freed` replay even for a pinned-pruned
+       option (`constraints.rs:1891`), a **same-round Stage B2 `propagated`
+       closure-reach & wire-round-trip regression**
+       (`keep_off.rs:1927-1984, 2075-2088`: component `S` becomes `stuck` in
+       round `r` while unrelated component `T` has a sole option whose
+       `found.add` at `2081` overflows 64 bits in `closure(r + 1)` on a 5 nm
+       grid—verifying `g_prop_reaches_take(r) == 0` suppresses `T`'s
        closure-time refusal on `(S, T)` so base `one_of(left = None)` runs
-       instead, whereas an earlier-round `found.add` overflow in `T` at round
-       `0` before `S` becomes `stuck` in round `1` still refuses at
-       `assembly.rs:434`), a **whole-assignment `stated_choices` `g_ko_conflict`
-       room-replay test** across all three room builds (`needed_room`'s `build`,
-       `single_room` Pass 2, and side-by-side-frames `built`,
-       `keep_off.rs:1805-1837`, `constraints.rs:889`, `assembly.rs:443`:
-       component `S=a` hits a recoverable pinned-domain `keep_off` propagation
-       `Explained` conflict while `S=b` has none and unrelated component `T=a`
-       is pruned to a sole surviving option in the pinned domain—verifying
-       `(S=a, T=a)` sets `g_ko_conflict == 1` and omits `T=a`'s pinned-pruned
-       sole-option `Added::Add` during `Constraints::freed` replay without
-       emitting `g(C) == 0` or triggering framed fallback, while `(S=b, T=a)`
-       sets `g_ko_conflict == 0` and retains it—and verifying end-to-end from a
+       instead, and asserting across the full `GuardedCrossings` ->
+       `needed_room` / `room_of` wire round trip via `decode_guarded_crossings`
+       **BOTH** `Allowed` membership **AND** CP-SAT feasibility of the rebuilt
+       `Added` rows on `(S=a, T=b)` alongside infeasibility on `(S=b, T=b)`,
+       whereas an earlier-round `found.add` overflow in `T` at round `0` before
+       `S` becomes `stuck` in round `1` still refuses at `assembly.rs:434`), a
+       **whole-assignment `stated_choices` `g_ko_conflict` room-replay test**
+       across all three room builds (`needed_room`'s `build`, `single_room` Pass
+       2, and side-by-side-frames `built`, `keep_off.rs:1805-1837`,
+       `constraints.rs:889`, `assembly.rs:443`: component `S=a` hits a
+       recoverable pinned-domain `keep_off` propagation `Explained` conflict
+       while `S=b` has none and unrelated component `T=a` is pruned to a sole
+       surviving option in the pinned domain—verifying `(S=a, T=a)` sets
+       `g_ko_conflict == 1` and omits `T=a`'s pinned-pruned sole-option
+       `Added::Add` during `Constraints::freed` replay without emitting
+       `g(C) == 0` or triggering framed fallback, while `(S=b, T=a)` sets
+       `g_ko_conflict == 0` and retains it—and verifying end-to-end from a
        failed `decide` pass whose narrowed core contains only `g(C) == 0` and
        one-hot rows backed by `y`-axis `ConstraintFailure.witnesses` ->
        `RoomRequest.witnesses` passing `least_gaps::across_rows`
@@ -3512,12 +3646,17 @@ Nothing touches `stick/expansion/` until PR #312, the unmerged Rule-E follow-up
        `{T=b}` instead hits a pinned-row `ConstraintError` in framed `built`,
        **both** `S=a` and `T=b` fall back together to `single_room` via
        `use_framed == 0` without splicing framed and `single_room` builds across
-       components, (iii) a Stage A `ConstraintError` in `S` preempts a Stage B2
-       `keep_off` refusal in `T` (`assembly.rs:410, 434`), (iv) a
-       **two-component whole-assignment `kept_off` gate-setup, Stage B2
-       `add_wide`/`stated_choices` refusal, pre-`keep_off` difference-cycle
-       bypass, & per-layer Stage D query-order regression**
-       (`keep_off.rs:673, 824-870, 1805, 1827`, `constraints.rs:859, 891, 921`,
+       components, (iii) in both `finding` (`single_room` Pass 1) and framed
+       `built`, a Stage A `ConstraintError` in `S` (`assembly.rs:405-410`)
+       strictly preempts **BOTH** a Stage B0 gate-setup refusal in `T`
+       (`keep_off.rs:844`, gated by `g_find_reaches_B0` / `g_reaches_B0` and
+       falling back to `held_orders` / `single_room` instead of returning
+       `Stopped::Failed(Refused)`) **AND** a Stage B2 `keep_off` refusal in `T`
+       (`assembly.rs:410, 434`), (iv) a **two-component whole-assignment
+       `kept_off` gate-setup, Stage B2 `add_wide`/`stated_choices` refusal,
+       pre-`keep_off` difference-cycle bypass, & per-layer Stage D query-order
+       regression** (`keep_off.rs:673, 824-870, 1805, 1827`,
+       `constraints.rs:859, 891, 921`,
        `open_orders.rs:401, 931-1010, 1240, 1717-1750`,
        `array_rule.rs:605, 678-748`, `passes.rs:412, 1416`,
        `assembly.rs:434, 456, 2662`: (a) a malformed `same_metal` statement in
