@@ -6776,3 +6776,163 @@ fn plan_and_report_agree_on_limit_units_through_derived_values() {
     assert!(plan_res.is_ok(), "{plan_res:?}");
     assert_eq!(rep_res, Ok(vec![]));
 }
+
+#[test]
+fn report_records_postlayout_subsets() {
+    use spec_report_rust_proto::ledare::spec_report::Netlist;
+    use spec_report_rust_proto::ledare::{PostlayoutSubset, SampleSubset};
+
+    let spec_tests = r#"
+        "response": test(
+            conditions = corners("tt", "ss") * temperatures(27, 85),
+            measures = [gain := bench().gain],
+            after_layout = after_layout(
+                conditions = corners("tt") * temperatures(27) + corners("ss") * temperatures(85),
+                pdks = ["test"],
+                why = "4 extracted corners exceed the budget",
+            ),
+            expect = [
+                at_least(gain.gain, q("2 V/V"), label = "gain"),
+            ],
+        ),
+        "mismatch": test(
+            measures = [gains := monte_carlo(bench().gain, samples = 4)],
+            after_layout = after_layout(
+                samples = 2,
+                pdks = ["test"],
+                why = "4 samples exceeds extracted budget",
+            ),
+            expect = [
+                at_most(3 * sigma(gains.gain), q("10 V/V"), label = "spread"),
+            ],
+        ),
+    "#;
+    let pool = pool();
+    let parsed = spec(spec_tests);
+
+    // Build extracted block on PDK "test" (matches pdks = ["test"]).
+    let mut extracted_block = reported();
+    extracted_block.report.as_option_mut().unwrap().netlist = EnumValue::from(Netlist::EXTRACTED);
+
+    // Subset of response is indices 0 (tt, 27) and 3 (ss, 85); mismatch runs samples 0 and 1.
+    let mut g = BTreeMap::new();
+    g.insert("response/0/gain/0".to_string(), 3.0);
+    g.insert("response/3/gain/0".to_string(), 6.0);
+    g.insert("mismatch/0/gains/0".to_string(), 4.5);
+    g.insert("mismatch/0/gains/1".to_string(), 5.5);
+
+    let rep = report_of(
+        &parsed,
+        &extracted(&pool, &g),
+        &extracted_block,
+        &Preparation::default(),
+        no_stages(),
+        Shard::WHOLE,
+    )
+    .expect("extracted report");
+    assert_eq!(rep.errors, Vec::new());
+    assert_eq!(
+        rep.postlayout_subsets,
+        vec![
+            PostlayoutSubset {
+                test: "test_mismatch".to_string(),
+                full_conditions: 1,
+                subset_conditions: 1,
+                samples: vec![SampleSubset {
+                    measure: "gains".to_string(),
+                    full_samples: 4,
+                    subset_samples: 2,
+                    ..Default::default()
+                }],
+                why: "4 samples exceeds extracted budget".to_string(),
+                ..Default::default()
+            },
+            PostlayoutSubset {
+                test: "test_response".to_string(),
+                full_conditions: 4,
+                subset_conditions: 2,
+                samples: vec![],
+                why: "4 extracted corners exceed the budget".to_string(),
+                ..Default::default()
+            },
+        ]
+    );
+    let response_summary = rep
+        .expectations
+        .iter()
+        .find(|s| s.test == "test_response")
+        .expect("response summary");
+    assert_eq!(response_summary.evaluations, 2);
+    let mismatch_summary = rep
+        .expectations
+        .iter()
+        .find(|s| s.test == "test_mismatch")
+        .expect("mismatch summary");
+    assert_eq!(mismatch_summary.worst.sampled.samples, 2);
+
+    // Schematic check on matching PDK runs all 4 conditions and 4 samples, with
+    // postlayout_subsets empty.
+    let mut full_g = BTreeMap::new();
+    for i in 0..4 {
+        full_g.insert(format!("response/{i}/gain/0"), 3.0 + f64::from(i));
+    }
+    for s in 0..4 {
+        full_g.insert(format!("mismatch/0/gains/{s}"), 4.5 + 0.5 * f64::from(s));
+    }
+    let schem = report_of(
+        &parsed,
+        &extracted(&pool, &full_g),
+        &reported(),
+        &Preparation::default(),
+        no_stages(),
+        Shard::WHOLE,
+    )
+    .expect("schematic report");
+    assert_eq!(schem.errors, Vec::new());
+    assert!(schem.postlayout_subsets.is_empty());
+    assert_eq!(
+        schem
+            .expectations
+            .iter()
+            .find(|s| s.test == "test_response")
+            .unwrap()
+            .evaluations,
+        4
+    );
+    assert_eq!(
+        schem
+            .expectations
+            .iter()
+            .find(|s| s.test == "test_mismatch")
+            .unwrap()
+            .worst
+            .sampled
+            .samples,
+        4
+    );
+
+    // Extracted check on a non-matching PDK ("other") ignores after_layout.
+    let mut other_block = extracted_block.clone();
+    other_block.pdk.as_option_mut().unwrap().name = "other".to_string();
+    other_block.report.as_option_mut().unwrap().pdk = "other".to_string();
+    let other_rep = report_of(
+        &parsed,
+        &extracted(&pool, &full_g),
+        &other_block,
+        &Preparation::default(),
+        no_stages(),
+        Shard::WHOLE,
+    )
+    .expect("non-matching pdk extracted report");
+    assert_eq!(other_rep.errors, Vec::new());
+    assert!(other_rep.postlayout_subsets.is_empty());
+    assert_eq!(
+        other_rep
+            .expectations
+            .iter()
+            .find(|s| s.test == "test_response")
+            .unwrap()
+            .evaluations,
+        4
+    );
+}

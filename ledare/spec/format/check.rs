@@ -4384,6 +4384,97 @@ impl Checker<'_> {
                     population,
                 });
         }
+        if let Some(after) = test.after_layout.as_option() {
+            let needs_layout = test
+                .measures
+                .iter()
+                .any(|m| matches!(m.population, Some(measure::Population::Gradients(_))))
+                || test_reads_layout_size(test);
+            if needs_layout {
+                self.error(
+                    file,
+                    at(&after.place),
+                    format!(
+                        "test {} needs the drawn layout and runs only after layout, so \
+                         after_layout cannot subset its pre-layout conditions or samples",
+                        test.name
+                    ),
+                );
+            }
+            if !after.conditions.is_empty() {
+                let after_written = after
+                    .conditions
+                    .iter()
+                    .chain(after.added.iter().flat_map(|added| &added.axes));
+                for condition in after_written {
+                    self.axis(file, condition);
+                }
+                let after_expanded = self
+                    .formulas
+                    .get(&file)
+                    .map(|facts| facts.formulas.conditions(&after.conditions, &after.added));
+                match &after_expanded {
+                    Some(Err(Some((place, why)))) => self.error(file, *place, why.clone()),
+                    Some(Ok(after_expanded)) => {
+                        let after_swept = self.swept_once(&test.name, after_expanded);
+                        if let Some(full_swept) = &swept {
+                            for axis_name in &after_swept {
+                                if !full_swept.contains(axis_name) {
+                                    self.error(
+                                        file,
+                                        at(&after.place),
+                                        format!(
+                                            "test {}'s after_layout sweeps {}, which its \
+                                             conditions don't sweep",
+                                            test.name,
+                                            crate::print::quote(axis_name)
+                                        ),
+                                    );
+                                }
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if after.samples > 0 {
+                let mc_measures: Vec<(&str, u32)> = test
+                    .measures
+                    .iter()
+                    .filter_map(|m| match &m.population {
+                        Some(measure::Population::MonteCarlo(mc)) => {
+                            Some((m.name.as_str(), mc.samples))
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                if mc_measures.is_empty() {
+                    self.error(
+                        file,
+                        at(&after.samples_place),
+                        format!(
+                            "after_layout's samples applies to Monte Carlo measures, and test {} \
+                             has none",
+                            test.name
+                        ),
+                    );
+                } else {
+                    for (measure_name, full_samples) in mc_measures {
+                        if after.samples >= full_samples {
+                            self.error(
+                                file,
+                                at(&after.samples_place),
+                                format!(
+                                    "after_layout's samples ({}) must be fewer than {}'s \
+                                     pre-layout samples ({})",
+                                    after.samples, measure_name, full_samples
+                                ),
+                            );
+                        }
+                    }
+                }
+            }
+        }
         let derived_names: Vec<&str> = test.derived.iter().map(|d| d.name.as_str()).collect();
         let mut derived_facts: Vec<DerivedKind> = Vec::with_capacity(test.derived.len());
         let read_derived: RefCell<BTreeSet<usize>> = RefCell::new(BTreeSet::new());

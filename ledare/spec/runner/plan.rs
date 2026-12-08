@@ -18,13 +18,19 @@ use std::sync::Arc;
 use buffa::MessageField;
 use buffa_descriptor::reflect::{DynamicMessage, ReflectMessageMut, Value as Field};
 use buffa_descriptor::{DescriptorPool, FieldDescriptor};
+use pdk_rust_proto::ledare::Pdk;
 use quantity::evaluator::Value;
-use spec_format::model::{Bench, Expression, Fixture, Instance, Spec, Test, argument, measure};
+use spec_format::model::{
+    Bench, Expression, Fixture, Instance, Measure, Reference, Spec, Test, argument, measure,
+};
 use spec_format::{At, Binds, FieldType, Formulas, MeasurementType, Values, field_type};
+use spec_report_rust_proto::ledare::spec_report::Netlist;
 
 use crate::BlockUnderTest;
 use crate::compile;
-use crate::conditions::{Condition, gradients, monte_carlo, overridden, resolve};
+use crate::conditions::{
+    Condition, gradients, has_duplicate_authored, monte_carlo, overridden, resolve,
+};
 use crate::hooks::fixture_of;
 use crate::limit_units;
 use crate::lookup::{LookupCache, base_fixture_view, insert_view_probe};
@@ -181,6 +187,191 @@ pub struct PlannedType {
     pub compile_inputs: protocol::CompileInputs,
 }
 
+/// Whether `block` is an extracted post-layout netlist check.
+pub fn is_extracted(block: &BlockUnderTest) -> bool {
+    block
+        .report
+        .as_option()
+        .is_some_and(|report| report.netlist.as_known() == Some(Netlist::EXTRACTED))
+}
+
+/// Whether `pdks`, an optional PDK filter (`pdks = ["<pdk>"]`), applies on
+/// `pdk_name`: always where `pdks` is empty, else when `pdk_name` is listed.
+pub fn pdk_matches(pdks: &[Reference], pdk_name: &str) -> bool {
+    pdks.is_empty() || pdks.iter().any(|p| p.name == pdk_name)
+}
+
+/// Validates that every PDK named in any test's `after_layout.pdks` belongs to
+/// `block_pdks`, when `block_pdks` is non-empty.
+pub fn validate_block_pdks(spec: &Spec, block_pdks: &[String]) -> Result<(), Vec<String>> {
+    if block_pdks.is_empty() {
+        return Ok(());
+    }
+    let mut errors = Vec::new();
+    let known = block_pdks.join(", ");
+    for test in &spec.tests {
+        if let Some(after) = test.after_layout.as_option() {
+            for pdk in &after.pdks {
+                if !block_pdks.iter().any(|b| b == &pdk.name) {
+                    errors.push(format!(
+                        "test {}: after_layout's pdks names {:?}, which is not among the block's PDKs ({known})",
+                        test.name, pdk.name
+                    ));
+                }
+            }
+        }
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors)
+    }
+}
+
+/// Effective Monte Carlo sample count for `found` on `test` for the given
+/// netlist and PDK, or `None` if `found` is not a Monte Carlo measure.
+pub fn effective_samples(
+    test: &Test,
+    found: &Measure,
+    extracted: bool,
+    pdk_name: &str,
+) -> Option<u32> {
+    let Some(measure::Population::MonteCarlo(mc)) = &found.population else {
+        return None;
+    };
+    if extracted
+        && let Some(after) = test.after_layout.as_option()
+        && after.samples > 0
+        && pdk_matches(&after.pdks, pdk_name)
+    {
+        return Some(after.samples);
+    }
+    Some(mc.samples)
+}
+
+/// Resolved execution parameters of one `Test` on a given `Pdk` and netlist
+/// (`SCHEMATIC` vs `EXTRACTED`), shared by planning, reporting and views.
+#[derive(Clone, Debug)]
+pub struct EffectiveTest {
+    /// All resolved pre-layout conditions on `pdk` (after `supply_cap`).
+    pub full_conditions: Vec<Condition>,
+    /// Indices into `full_conditions` that this check actually runs, in run
+    /// order. Preserving full-list indices as `<index>` in call IDs keeps
+    /// curves, figures, returned fields and samples aligned in `view/spec`.
+    pub run_indices: Vec<usize>,
+    /// `(full_conditions, subset_conditions)` when `after_layout.conditions`
+    /// actively narrowed this `EXTRACTED` check.
+    pub subset_conditions: Option<(u32, u32)>,
+    /// `(measure, full_samples, subset_samples)` for each Monte Carlo measure
+    /// narrowed by `after_layout.samples` on this `EXTRACTED` check.
+    pub sample_subsets: Vec<(String, u32, u32)>,
+    /// Why `after_layout` narrowed this check (empty when no subset applies).
+    pub subset_why: String,
+}
+
+/// Resolves `test`'s full conditions, validates any `after_layout.conditions`
+/// subset on `pdk` (on both schematic and extracted checks when `pdks`
+/// matches), and computes the active run indices and Monte Carlo sample
+/// subsets for `(extracted, pdk)`.
+pub fn effective_test(
+    test: &Test,
+    formulas: &Formulas,
+    spec_file: &str,
+    pdk: &Pdk,
+    extracted: bool,
+) -> Result<EffectiveTest, String> {
+    let expanded = formulas.expanded(&test.conditions, &test.added, spec_file)?;
+    let full_conditions = resolve(&expanded, pdk)?;
+    let mut run_indices: Vec<usize> = (0..full_conditions.len()).collect();
+    let mut subset_conditions = None;
+    let mut sample_subsets = Vec::new();
+    let mut subset_why = String::new();
+
+    if let Some(after) = test.after_layout.as_option()
+        && pdk_matches(&after.pdks, &pdk.name)
+    {
+        if !after.conditions.is_empty() {
+            let after_expanded = formulas.expanded(&after.conditions, &after.added, spec_file)?;
+            if has_duplicate_authored(&after_expanded)? {
+                return Err(format!(
+                    "test {}: after_layout's conditions contain a duplicate condition on {}",
+                    test.name, pdk.name
+                ));
+            }
+            let resolved_subset = resolve(&after_expanded, pdk)?;
+            if resolved_subset.is_empty() {
+                return Err(format!(
+                    "test {}: after_layout's conditions resolve to no conditions",
+                    test.name
+                ));
+            }
+            let mut distinct_full: Vec<&Condition> = Vec::new();
+            for cond in &full_conditions {
+                if !distinct_full.contains(&cond) {
+                    distinct_full.push(cond);
+                }
+            }
+            let mut seen_subset: Vec<&Condition> = Vec::new();
+            let mut subset_indices = Vec::with_capacity(resolved_subset.len());
+            for cond in &resolved_subset {
+                if seen_subset.contains(&cond) {
+                    return Err(format!(
+                        "test {}: after_layout's conditions contain a duplicate condition on {}",
+                        test.name, pdk.name
+                    ));
+                }
+                seen_subset.push(cond);
+                let Some(pos) = full_conditions.iter().position(|full| full == cond) else {
+                    return Err(format!(
+                        "test {}: after_layout's conditions include a condition that is not in \
+                         the test's pre-layout conditions on {}",
+                        test.name, pdk.name
+                    ));
+                };
+                subset_indices.push(pos);
+            }
+            if subset_indices.len() >= distinct_full.len() {
+                return Err(format!(
+                    "test {}: after_layout's conditions ({}) cover all {} pre-layout conditions \
+                     on {}: omit conditions from after_layout",
+                    test.name,
+                    subset_indices.len(),
+                    distinct_full.len(),
+                    pdk.name
+                ));
+            }
+            if extracted {
+                let full_len = u32::try_from(full_conditions.len()).expect("conditions fit in u32");
+                let sub_len = u32::try_from(subset_indices.len()).expect("conditions fit in u32");
+                run_indices = subset_indices;
+                subset_conditions = Some((full_len, sub_len));
+            }
+        }
+        if extracted && after.samples > 0 {
+            for found in &test.measures {
+                if let Some(measure::Population::MonteCarlo(mc)) = &found.population {
+                    sample_subsets.push((found.name.clone(), mc.samples, after.samples));
+                }
+            }
+        }
+        if subset_conditions.is_some() || !sample_subsets.is_empty() {
+            subset_why = after
+                .why
+                .as_option()
+                .map(|r| r.why.clone())
+                .unwrap_or_default();
+        }
+    }
+
+    Ok(EffectiveTest {
+        full_conditions,
+        run_indices,
+        subset_conditions,
+        sample_subsets,
+        subset_why,
+    })
+}
+
 /// Every type's calls and compile inputs that plan `check`'s tests, by the
 /// type's name, each type of `check.types` with its requests (empty where no
 /// test reads it) and its compile inputs; or every reason that it can't plan
@@ -223,22 +414,27 @@ pub fn plan(check: &Check) -> Result<BTreeMap<String, PlannedType>, Vec<String>>
         .pdk
         .as_option()
         .ok_or_else(|| vec!["the block under test names no PDK".to_string()])?;
-    let mut planned_tests: Vec<(&Test, Vec<Condition>)> = Vec::with_capacity(tests.len());
+    let extracted = is_extracted(check.block);
+    let mut planned_tests: Vec<(&Test, EffectiveTest)> = Vec::with_capacity(tests.len());
     for test in tests {
-        let expanded = spec_formulas
-            .expanded(&test.conditions, &test.added, check.spec_file)
+        let effective = effective_test(test, &spec_formulas, check.spec_file, pdk, extracted)
             .map_err(|why| vec![why])?;
-        let conditions = resolve(&expanded, pdk).map_err(|why| vec![why])?;
-        planned_tests.push((test, conditions));
+        planned_tests.push((test, effective));
     }
-    let limit_errors = limit_units::check_plan_limits(check, &planned_tests);
+    let full_for_limits: Vec<(&Test, Vec<Condition>)> = planned_tests
+        .iter()
+        .map(|(test, eff)| (*test, eff.full_conditions.clone()))
+        .collect();
+    let limit_errors = limit_units::check_plan_limits(check, &full_for_limits);
     if !limit_errors.is_empty() {
         return Err(limit_errors);
     }
-    for (test, conditions) in &planned_tests {
-        for (index, condition) in conditions.iter().enumerate() {
+    for (test, effective) in &planned_tests {
+        for &index in &effective.run_indices {
+            let condition = &effective.full_conditions[index];
             for found in &test.measures {
-                planner.measure(test, index, condition, found);
+                let samples = effective_samples(test, found, extracted, &pdk.name);
+                planner.measure(test, index, condition, found, samples);
             }
         }
     }
@@ -269,6 +465,7 @@ impl Planner<'_> {
         index: usize,
         condition: &Condition,
         found: &spec_format::model::Measure,
+        mc_samples: Option<u32>,
     ) {
         let check = self.check;
         let named = &found.instance.name;
@@ -296,7 +493,7 @@ impl Planner<'_> {
         }
         let population = match &found.population {
             Some(measure::Population::MonteCarlo(population)) => {
-                monte_carlo(condition, population.samples)
+                monte_carlo(condition, mc_samples.unwrap_or(population.samples))
             }
             Some(measure::Population::Gradients(_)) => gradients(condition),
             None => vec![condition.clone()],

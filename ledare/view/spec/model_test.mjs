@@ -189,3 +189,49 @@ test("the worst of some conditions is the report's, by its order, not the least 
   // Every condition, the unmeasured first, then worst first.
   assert.deepEqual(reportOrder(cells), [2, 1, 0]);
 });
+
+test("omitted post-layout cells are calm, ordered last, and not errors", async () => {
+  const { NOT_RUN_AFTER_LAYOUT } = await import("./js/context.mjs");
+  const { skipped } = await import("./js/model.mjs");
+  const ordered = [
+    { v: 1.1, mg: 0.1, or: 2 },
+    { e: NOT_RUN_AFTER_LAYOUT },
+    { v: 101, mg: 1, or: 1 },
+    { e: "the solver didn't converge" },
+  ];
+  assert.equal(skipped(ordered[1]), true);
+  assert.equal(skipped(ordered[0]), false);
+  assert.equal(skipped(ordered[3]), false);
+  // Real unmeasured errors first, then measured worst-first, then skipped last.
+  assert.deepEqual(reportOrder(ordered), [3, 2, 0, 1]);
+
+  // In a rendered spec view, an extracted line with a skipped cell passes,
+  // shows a dimmed "not run after layout" readout, and renders "—" (not "error")
+  // in the condition list/grid.
+  const data = JSON.parse(JSON.stringify(FIGURES));
+  const xGain = data.results.x.lines.find(
+    (l) => l.t === "response" && l.l === "gain",
+  );
+  xGain.c[0] = { e: NOT_RUN_AFTER_LAYOUT };
+  xGain.w = 1;
+  xGain.p = 1;
+  const dom = await load(specView("a", "response/gain@0", false, data));
+  const root = viewOf(dom.window.document, "a");
+  // Switch to after-layout ("x") stage if needed.
+  const stageBtn = button(root, "stage", "x");
+  if (stageBtn) await click(dom, stageBtn);
+  const tr = row(root, "response/gain");
+  assert.ok(
+    !tr.textContent.includes("error"),
+    "skipped cell must not turn line into error: " + tr.textContent,
+  );
+  const detail = pane(root).querySelector(".rdetail");
+  assert.ok(
+    detail.textContent.includes(NOT_RUN_AFTER_LAYOUT),
+    detail.textContent,
+  );
+  assert.ok(
+    !detail.textContent.includes("✕ " + NOT_RUN_AFTER_LAYOUT),
+    "skipped cell must not render a red cross: " + detail.textContent,
+  );
+});

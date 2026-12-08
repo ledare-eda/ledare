@@ -4811,6 +4811,7 @@ fn serialized_json_omits_unread_and_default_fields() {
         "probe_group",
         "has_own_transients",
         "has_notes",
+        "has_subsets",
         "left_out_ok",
         "unimplemented",
     ] {
@@ -4820,6 +4821,7 @@ fn serialized_json_omits_unread_and_default_fields() {
     let row = &json["parts"][0]["rows"][0];
     for k in [
         "rating_class",
+        "subset_clause",
         "resting",
         "folded",
         "held_to",
@@ -5683,4 +5685,86 @@ fn mixed_failing_line_with_inherited_sentence_shows_legend_and_links_item() {
         html.contains("<dt>Inherited</dt>"),
         "HTML must render Inherited legend even when only a failing line inherits"
     );
+}
+
+#[test]
+fn postlayout_subset_resting_populates_row_subset_clause_and_page_flag() {
+    let table = SignoffTable {
+        target: "//blocks/demo:demo_signoff_table".to_owned(),
+        block: "//blocks/demo:demo".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "sky130A".to_owned(),
+            parts: vec![Part {
+                basis: Basis::RULE.into(),
+                lines: vec![
+                    Line {
+                        key: "spec".to_owned(),
+                        check: "Spec".to_owned(),
+                        basis: Basis::RULE.into(),
+                        rating: Rating::OK.into(),
+                        result: "Passed before and after layout on the conditions checked"
+                            .to_owned(),
+                        joined: true,
+                        resting:
+                            "after layout, 2 of 15 conditions (`ac`); 30 of 100 samples (`mc`)"
+                                .to_owned(),
+                        rests_on: vec![Resting {
+                            kind: resting::Kind::POSTLAYOUT_SUBSET.into(),
+                            words:
+                                "after layout, 2 of 15 conditions (`ac`); 30 of 100 samples (`mc`)"
+                                    .to_owned(),
+                            ..Resting::default()
+                        }],
+                        sentences: vec![Sentence {
+                            words: "Passed before and after layout on the conditions checked"
+                                .to_owned(),
+                            of: Some(sentence::Of::Note(Box::default())),
+                            ..Sentence::default()
+                        }],
+                        ..Line::default()
+                    },
+                    Line {
+                        key: "drc".to_owned(),
+                        check: "DRC".to_owned(),
+                        basis: Basis::RULE.into(),
+                        rating: Rating::OK.into(),
+                        result: "No violations".to_owned(),
+                        joined: true,
+                        ..Line::default()
+                    },
+                ],
+                ..Part::default()
+            }],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+
+    let model = build(&table, &table.processes[0], None).unwrap();
+    assert!(model.has_subsets);
+    let spec_row = &model.parts[0].rows[0];
+    assert_eq!(
+        spec_row.subset_clause.plain(),
+        "after layout, 2 of 15 conditions (ac); 30 of 100 samples (mc)"
+    );
+    assert!(
+        spec_row
+            .subset_clause
+            .0
+            .iter()
+            .any(|r| r.code && r.text == "ac")
+    );
+    assert!(
+        spec_row
+            .subset_clause
+            .0
+            .iter()
+            .any(|r| r.code && r.text == "mc")
+    );
+    assert!(model.parts[0].rows[1].subset_clause.is_empty());
+
+    let json = serde_json::to_value(&model).expect("serialize");
+    assert!(json.get("has_subsets").is_none());
+    assert!(json["parts"][0]["rows"][0].get("subset_clause").is_some());
+    assert!(json["parts"][0]["rows"][1].get("subset_clause").is_none());
 }

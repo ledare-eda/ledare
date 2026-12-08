@@ -166,6 +166,11 @@ pub fn merge(reports: &[SpecReport]) -> Result<Vec<SpecReport>, Error> {
                     "cannot combine shards with different child forms".to_owned(),
                 ));
             }
+            if target.postlayout_subsets != report.postlayout_subsets {
+                return Err(Error(
+                    "cannot combine shards with different post-layout subsets".to_owned(),
+                ));
+            }
             target
                 .measurements
                 .extend(report.measurements.iter().cloned());

@@ -7673,3 +7673,101 @@ fn derived_values_check_statistics_limits_layout_size_and_structure() {
         "{structural:?}"
     );
 }
+
+#[test]
+fn after_layout_read_check_and_refuse() {
+    // Valid after_layout with conditions formula, pdks and why.
+    let valid = format!(
+        "sub = corners(\"tt\") * temperatures(27) * supplies(1.0) * passive_corners(\"tt\")\n{}",
+        replaced(
+            SPEC,
+            "            measures = [response := bench().response, levels := bench().levels],\n",
+            "            measures = [response := bench().response, levels := bench().levels],\n            after_layout = after_layout(\n                conditions = sub,\n                pdks = [\"sky130A\"],\n                why = \"225 extracted corners exceed the budget on sky130A\",\n            ),\n",
+        )
+    );
+    assert_eq!(diagnostics(BENCH, &valid), Vec::<String>::new());
+
+    // Valid after_layout(samples = 10, why = "...") on a Monte Carlo test (without gradients).
+    let mc_only = replaced(
+        SPEC,
+        "            measures = [\n                offsets := monte_carlo(bench().offset, samples = 30),\n                cases := gradients(bench().offset),\n            ],\n            expect = [\n                at_most(3 * sigma(offsets.offset), r().max_offset, label = \"offset_3sigma\"),\n                at_most(\n                    threshold_sensitivity(cases.offset),\n                    r().max_offset\n                    / process().threshold_gradient,\n                    label = \"threshold\",\n                ),\n            ],",
+        "            measures = [offsets := monte_carlo(bench().offset, samples = 30)],\n            after_layout = after_layout(samples = 10, why = \"fewer MC samples after layout\"),\n            expect = [at_most(3 * sigma(offsets.offset), r().max_offset, label = \"offset_3sigma\")],",
+    );
+    assert_eq!(diagnostics(BENCH, &mc_only), Vec::<String>::new());
+
+    // Empty after_layout (only why, or only pdks + why) is refused.
+    let empty_after = replaced(
+        SPEC,
+        "            measures = [response := bench().response, levels := bench().levels],\n",
+        "            measures = [response := bench().response, levels := bench().levels],\n            after_layout = after_layout(pdks = [\"sky130A\"], why = \"nothing changed\"),\n",
+    );
+    let errs = read_spec(&empty_after).expect_err("empty after_layout refused");
+    assert!(
+        errs[0]
+            .message
+            .contains("at least one of conditions or samples"),
+        "{errs:?}"
+    );
+
+    // Empty or duplicate pdks are refused.
+    let empty_pdks = replaced(
+        SPEC,
+        "            measures = [response := bench().response, levels := bench().levels],\n",
+        "            measures = [response := bench().response, levels := bench().levels],\n            after_layout = after_layout(conditions = corners(\"tt\"), pdks = [], why = \"empty\"),\n",
+    );
+    let errs = read_spec(&empty_pdks).expect_err("empty pdks refused");
+    assert!(errs[0].message.contains("at least one PDK"), "{errs:?}");
+
+    let dup_pdks = replaced(
+        SPEC,
+        "            measures = [response := bench().response, levels := bench().levels],\n",
+        "            measures = [response := bench().response, levels := bench().levels],\n            after_layout = after_layout(conditions = corners(\"tt\"), pdks = [\"sky130A\", \"sky130A\"], why = \"dup\"),\n",
+    );
+    let errs = read_spec(&dup_pdks).expect_err("duplicate pdks refused");
+    assert!(errs[0].message.contains("twice"), "{errs:?}");
+
+    // samples = 0 is refused (omitting MC after layout is not allowed).
+    let zero_samples = replaced(mc_only.as_str(), "samples = 10", "samples = 0");
+    let errs = read_spec(&zero_samples).expect_err("samples = 0 refused");
+    assert!(
+        errs[0]
+            .message
+            .contains("omitting Monte Carlo after layout is not supported"),
+        "{errs:?}"
+    );
+
+    // samples >= pre-layout samples is refused by checker.
+    let too_many = replaced(mc_only.as_str(), "samples = 10", "samples = 30");
+    let errs = diagnostics(BENCH, &too_many);
+    assert!(
+        errs.iter()
+            .any(|e| e.contains("must be fewer than offsets's pre-layout samples (30)")),
+        "{errs:?}"
+    );
+
+    // samples on a test with no Monte Carlo measure is refused.
+    let no_mc = replaced(
+        SPEC,
+        "            measures = [response := bench().response, levels := bench().levels],\n",
+        "            measures = [response := bench().response, levels := bench().levels],\n            after_layout = after_layout(samples = 10, why = \"no mc\"),\n",
+    );
+    let errs = diagnostics(BENCH, &no_mc);
+    assert!(
+        errs.iter()
+            .any(|e| e.contains("applies to Monte Carlo measures, and test response has none")),
+        "{errs:?}"
+    );
+
+    // after_layout(samples = ...) on a test that needs layout (gradients) is refused.
+    let on_grad = replaced(
+        SPEC,
+        "            measures = [\n                offsets := monte_carlo(bench().offset, samples = 30),\n                cases := gradients(bench().offset),\n            ],\n",
+        "            measures = [\n                offsets := monte_carlo(bench().offset, samples = 30),\n                cases := gradients(bench().offset),\n            ],\n            after_layout = after_layout(samples = 10, why = \"grad test\"),\n",
+    );
+    let errs = diagnostics(BENCH, &on_grad);
+    assert!(
+        errs.iter()
+            .any(|e| e.contains("needs the drawn layout and runs only after layout")),
+        "{errs:?}"
+    );
+}

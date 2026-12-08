@@ -26,14 +26,14 @@ use simulator_facts_rust_proto::ledare::SimulatorFacts;
 use spec_format::Formulas;
 use spec_format::model::{Spec, Test};
 use spec_report_rust_proto::ledare::{
-    CappedTest, ChosenMismatch, LeftToLayout, SpecReport, TestError,
+    CappedTest, ChosenMismatch, LeftToLayout, PostlayoutSubset, SampleSubset, SpecReport, TestError,
 };
 
 use crate::BlockUnderTest;
-use crate::conditions::{SUPPLY_CLASS, above_cap, resolve, supply_cap, value_in};
+use crate::conditions::{SUPPLY_CLASS, above_cap, supply_cap, value_in};
 use crate::evaluation::Evaluation;
 use crate::figures::Extracted;
-use crate::plan::{Tests, checked};
+use crate::plan::{EffectiveTest, Tests, checked, effective_test, is_extracted, pdk_matches};
 use crate::results::Unread;
 use crate::scope::Messages;
 use crate::stages::{Simulated, Stages};
@@ -137,14 +137,20 @@ pub fn report(check: &Check, stages: &Stages) -> Result<SpecReport, String> {
         .ok_or_else(|| format!("{} names no spec's class", check.spec_file))?;
     // The spec's formulas, each formula of conditions expanded once.
     let formulas = Formulas::of(&check.spec.formulas, check.spec_file)?;
-    let mut conditions = Vec::new();
+    let extracted = is_extracted(block);
+    let mut planned: Vec<(&Test, EffectiveTest)> = Vec::with_capacity(tests.len());
     for test in &tests {
-        let expanded = formulas.expanded(&test.conditions, &test.added, check.spec_file)?;
-        conditions.push(resolve(&expanded, pdk)?);
+        let effective = effective_test(test, &formulas, check.spec_file, pdk, extracted)?;
+        planned.push((*test, effective));
     }
     let mut names: Vec<String> = block.cases.iter().map(|case| case.name.clone()).collect();
-    for (test, resolved) in tests.iter().zip(&conditions) {
-        names.extend((0..resolved.len()).map(|index| case_name(class, &test.name, index)));
+    for (test, effective) in &planned {
+        names.extend(
+            effective
+                .run_indices
+                .iter()
+                .map(|&index| case_name(class, &test.name, index)),
+        );
     }
     let named: Vec<&str> = names.iter().map(String::as_str).collect();
     let dealt = check.shard.dealt(&named)?;
@@ -158,8 +164,16 @@ pub fn report(check: &Check, stages: &Stages) -> Result<SpecReport, String> {
     report
         .errors
         .retain(|error| kept.contains(error.test.as_str()));
-    record_supply_cap(&mut report, pdk, &tests, &formulas, check.spec_file)?;
+    record_supply_cap(
+        &mut report,
+        pdk,
+        &tests,
+        &formulas,
+        check.spec_file,
+        extracted,
+    )?;
     let simulated = simulated(check.plan, stages)?;
+    record_postlayout_subsets(&mut report, &planned, extracted);
     record_chosen(
         &mut report,
         pdk,
@@ -176,11 +190,12 @@ pub fn report(check: &Check, stages: &Stages) -> Result<SpecReport, String> {
         block,
         extracted: check.extracted,
     };
-    for (test, resolved) in tests.into_iter().zip(&conditions) {
-        for (index, condition) in resolved.iter().enumerate() {
+    for (test, effective) in planned {
+        for index in effective.run_indices {
             if !dealt.contains(case_name(class, &test.name, index).as_str()) {
                 continue;
             }
+            let condition = &effective.full_conditions[index];
             let vdd = condition.vdd(pdk)?;
             let recorded = evaluation.test(test, index, condition, vdd);
             report.measurements.extend(recorded.measurements);
@@ -209,6 +224,7 @@ fn record_supply_cap(
     tests: &[&Test],
     formulas: &Formulas,
     file: &str,
+    extracted: bool,
 ) -> Result<(), String> {
     let Some(cap) = supply_cap(pdk)? else {
         return Ok(());
@@ -221,10 +237,16 @@ fn record_supply_cap(
     recorded.kind = cap.kind;
     recorded.source = cap.source.clone();
     for test in tests {
-        let stated = above_cap(
-            &formulas.expanded(&test.conditions, &test.added, file)?,
-            &cap,
-        );
+        let expanded = if extracted
+            && let Some(after) = test.after_layout.as_option()
+            && pdk_matches(&after.pdks, &pdk.name)
+            && !after.conditions.is_empty()
+        {
+            formulas.expanded(&after.conditions, &after.added, file)?
+        } else {
+            formulas.expanded(&test.conditions, &test.added, file)?
+        };
+        let stated = above_cap(&expanded, &cap);
         if !stated.is_empty() {
             recorded.capped.push(CappedTest {
                 test: format!("test_{}", test.name),
@@ -234,6 +256,49 @@ fn record_supply_cap(
         }
     }
     Ok(())
+}
+
+/// Records in `report` every test whose post-layout check ran a stated subset
+/// of its pre-layout conditions or fewer Monte Carlo samples, in test name
+/// order.
+fn record_postlayout_subsets(
+    report: &mut SpecReport,
+    planned: &[(&Test, EffectiveTest)],
+    extracted: bool,
+) {
+    report.postlayout_subsets.clear();
+    if !extracted {
+        return;
+    }
+    for (test, effective) in planned {
+        if effective.subset_conditions.is_none() && effective.sample_subsets.is_empty() {
+            continue;
+        }
+        let (full_conditions, subset_conditions) =
+            effective.subset_conditions.unwrap_or_else(|| {
+                let n =
+                    u32::try_from(effective.full_conditions.len()).expect("conditions fit in u32");
+                (n, n)
+            });
+        let samples = effective
+            .sample_subsets
+            .iter()
+            .map(|(measure, full, subset)| SampleSubset {
+                measure: measure.clone(),
+                full_samples: *full,
+                subset_samples: *subset,
+                ..Default::default()
+            })
+            .collect();
+        report.postlayout_subsets.push(PostlayoutSubset {
+            test: format!("test_{}", test.name),
+            full_conditions,
+            subset_conditions,
+            samples,
+            why: effective.subset_why.clone(),
+            ..Default::default()
+        });
+    }
 }
 
 /// The resistor or capacitor class of `pdk` whose cell is `cell`.

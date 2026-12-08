@@ -24,6 +24,13 @@ pub const SCRIPT: &str = include_str!(env!("SIGNOFF_VIEW_SCRIPT"));
 /// [`view_common::html::CHROME_CSS`].
 pub const STYLE: &str = include_str!("signoff_view.css");
 
+/// Additional CSS layered onto `STYLE` only when at least one row carries a
+/// post-layout subset clause (`PageModel.has_subsets`), keeping pages without
+/// subsets byte-identical.
+const SUBSET_STYLE: &str = "\
+.lines col.c-rate{width:140px}\
+.rate-sub{display:block;font-size:10.5px;line-height:13.5px;font-weight:400;white-space:normal;overflow-wrap:break-word;margin-top:1px}";
+
 /// Fragment options: optional explicit root id, height in CSS pixels (none for
 /// natural document height), cross-probing group override, and optional
 /// embedded layout view fragment (enabling the "On the layout" tab).
@@ -298,6 +305,9 @@ fn fallback_row(row: &RowModel) -> Markup {
             td.static-by { (render_rich(&row.by)) }
             td.n.rate-cell {
                 span class=(row.rate_class) { (row.rating) }
+                @if !row.subset_clause.is_empty() {
+                    span.dim.rate-sub { (render_rich(&row.subset_clause)) }
+                }
             }
         }
     }
@@ -320,10 +330,10 @@ fn fallback_folded_member(member: &FoldedDeckLine) -> Markup {
 /// Root once Alpine is available.
 #[must_use]
 pub fn live() -> Markup {
-    live_with_flags(false, false)
+    live_with_flags(false, false, false)
 }
 
-fn live_with_flags(has_notes: bool, has_inherited: bool) -> Markup {
+fn live_with_flags(has_notes: bool, has_inherited: bool, has_subsets: bool) -> Markup {
     html! {
         template.live {
             div.signoff tabindex="0" x-bind:aria-label="label" x-data="$el.ledareSignoffView()"
@@ -414,7 +424,7 @@ fn live_with_flags(has_notes: bool, has_inherited: bool) -> Markup {
                                         }
                                     }
                                     template x-if="!entry.head" {
-                                        (live_row())
+                                        (live_row(has_subsets))
                                     }
                                     template x-if="!entry.head" {
                                         tr.drow x-bind:data-row="entry.row.id" {
@@ -491,7 +501,7 @@ fn live_with_flags(has_notes: bool, has_inherited: bool) -> Markup {
     }
 }
 
-fn live_row() -> Markup {
+fn live_row(has_subsets: bool) -> Markup {
     html! {
         tr.row
             x-bind:data-row="entry.row.id"
@@ -566,6 +576,11 @@ fn live_row() -> Markup {
             }
             td.n.rate-cell {
                 span x-bind:class="entry.row.rate_class" x-text="entry.row.rating" {}
+                @if has_subsets {
+                    template x-if="entry.row.subset_clause?.length > 0" {
+                        span.dim.rate-sub x-effect="mountRich($el, entry.row.subset_clause)" {}
+                    }
+                }
             }
         }
     }
@@ -1223,18 +1238,22 @@ pub fn fragment(model: &PageModel, id: &str, options: &Options) -> String {
         || "display:block".to_owned(),
         |px| format!("display:block;height:{px}px"),
     );
-    let extra_css = format!(
+    let mut extra_css = format!(
         "{}\n{}\n{}\n{}",
         view_common::html::compact_css(view_fold::FOLD_CSS),
         view_common::html::compact_css(view_common::html::TIP_CSS),
         view_common::html::compact_css(view_strip::STRIP_CSS),
         view_common::html::compact_css(STYLE),
     );
+    if model.has_subsets {
+        extra_css.push('\n');
+        extra_css.push_str(SUBSET_STYLE);
+    }
     let json = view_common::json::to_script_json(model);
     let script = SCRIPT.trim();
     let shadow_body = html! {
         (fallback(model))
-        (live_with_flags(model.has_notes, model.has_inherited))
+        (live_with_flags(model.has_notes, model.has_inherited, model.has_subsets))
     };
     let light_extra = options.layout.as_deref().map(|layout| {
         html! {

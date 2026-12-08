@@ -91,6 +91,12 @@ pub struct Inputs<'a> {
 /// `results.rs::tightest_first`.
 pub(crate) const NO_MEASUREMENT: &str = "no measurement at this condition";
 
+/// The sentinel cell error meaning the condition was intentionally omitted
+/// from the post-layout check by `after_layout(conditions = ...)` (not a
+/// simulator failure or missing measurement). Matches `js/context.mjs`'s
+/// `NOT_RUN_AFTER_LAYOUT` and `results.rs::tightest_first`.
+pub(crate) const NOT_RUN_AFTER_LAYOUT: &str = "not run after layout";
+
 /// Characters that break a line in `ledare/listing.bzl`'s `LINE_BREAKS`
 /// (matching Python's `str.splitlines()`).
 const LINE_BREAKS: [char; 10] = [
@@ -159,15 +165,18 @@ fn validate_unsimulated(entries: Vec<(String, String)>) -> Result<Vec<proto::Rea
 }
 
 /// Whether `line` carries a real error (an ownership error, a test-level error
-/// in `erred`, or an unmeasured cell with an error other than `NO_MEASUREMENT`),
-/// matching `js/model.mjs`'s `stageOf` error precedence.
+/// in `erred`, or an unmeasured cell with an error other than `NO_MEASUREMENT`
+/// or `NOT_RUN_AFTER_LAYOUT`), matching `js/model.mjs`'s `stageOf` error
+/// precedence.
 pub(crate) fn line_has_error(line: &proto::Line, erred: &[&proto::Problem]) -> bool {
     !line.unowned.is_empty()
         || !erred.is_empty()
-        || line
-            .cells
-            .iter()
-            .any(|c| !c.measured && !c.error.is_empty() && c.error != NO_MEASUREMENT)
+        || line.cells.iter().any(|c| {
+            !c.measured
+                && !c.error.is_empty()
+                && c.error != NO_MEASUREMENT
+                && c.error != NOT_RUN_AFTER_LAYOUT
+        })
 }
 
 /// What a line of `test_name` says where `results`' check, before layout,

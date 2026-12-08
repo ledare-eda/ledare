@@ -6,7 +6,14 @@
 // the report's order of a line's conditions, and a condition's names.
 // `worstAmong` and `reportOrder` are exported for their tests.
 
-import { NONE, STAGES, data, lineOf, stages } from "./context.mjs";
+import {
+  NONE,
+  NOT_RUN_AFTER_LAYOUT,
+  STAGES,
+  data,
+  lineOf,
+  stages,
+} from "./context.mjs";
 import { el } from "./dom.mjs";
 import { extent } from "../../common/figure/js/plot.mjs";
 import { article, capital, num, withUnit } from "../../common/js/format.mjs";
@@ -40,6 +47,8 @@ export function shortName(test, i) {
 }
 
 export const measured = (cell) => cell && "v" in cell;
+export const skipped = (cell) =>
+  !!cell && !measured(cell) && cell.e === NOT_RUN_AFTER_LAYOUT;
 
 // What a line's condition `i` is beside its value: how many times its test
 // states it (the page's data's count, its conditions' eighth), a condition
@@ -109,15 +118,16 @@ export function worstAmong(cells, indices) {
   return worst;
 }
 
-// The indices of `cells`, the unmeasured first, then by the report's
-// order, worst first.
+// The indices of `cells`: unmeasured non-skipped first, then measured by the
+// report's order (worst first), then conditions omitted after layout.
 export function reportOrder(cells) {
+  const rank = (c) => (measured(c) ? 1 : skipped(c) ? 2 : 0);
   return cells
     .map((_, i) => i)
     .sort((a, b) => {
-      const ma = measured(cells[a]);
-      const mb = measured(cells[b]);
-      if (ma !== mb) return ma ? 1 : -1;
+      const ra = rank(cells[a]);
+      const rb = rank(cells[b]);
+      if (ra !== rb) return ra - rb;
       return placeOf(cells[a]) - placeOf(cells[b]) || a - b;
     });
 }
@@ -134,8 +144,10 @@ function stageOf(line) {
       cells,
       cells.map((_, i) => i),
     );
-  const failed = cells.find((c) => !measured(c) && c.e && c.e !== NONE);
-  const missing = cells.find((c) => !measured(c));
+  const failed = cells.find(
+    (c) => !measured(c) && !skipped(c) && c.e && c.e !== NONE,
+  );
+  const missing = cells.find((c) => !measured(c) && !skipped(c));
   // A line of no expectation of the spec, or of several, says so first
   // (results.rs, `owner`), as its claim and account would be a guess.
   const error = line.uo
@@ -480,6 +492,23 @@ export function sentence(row, pick) {
   const n = view.cells.length;
   const cell = view.cells[pick];
   const where = conditionName(row.test, pick) + ", " + STAGES[R.stage] + ": ";
+  if (skipped(cell)) {
+    const parts = [where, el("span", { class: "dim" }, cell.e + ".")];
+    const theirs = row.o && row.o.cells[pick];
+    if (measured(theirs))
+      parts.push(
+        " ",
+        el(
+          "span",
+          { class: "dim" },
+          capital(STAGES[other()]) +
+            ": " +
+            valueText(row, theirs, row.o.unit) +
+            ".",
+        ),
+      );
+    return el("p", {}, parts);
+  }
   if (!measured(cell))
     return el(
       "p",
@@ -496,9 +525,15 @@ export function sentence(row, pick) {
     );
     if (fraction(cell)) parts.push(" (" + fraction(cell) + ")");
   }
+  const hasSkipped = view.cells.some(skipped);
+  const measuredCount = hasSkipped ? view.cells.filter(measured).length : n;
   if (n === 1) parts.push(", its only condition.");
   else if (pick === view.worst)
-    parts.push(", the worst of its " + n + " conditions.");
+    parts.push(
+      hasSkipped && measuredCount < n
+        ? ", the worst of its " + measuredCount + " of " + n + " conditions."
+        : ", the worst of its " + n + " conditions.",
+    );
   else if (measured(worst))
     parts.push(
       ". The worst is " +
@@ -553,6 +588,21 @@ export function readoutOf(row, pick) {
       other: "",
     };
   const cond = conditionName(row.test, pick);
+  if (skipped(cell)) {
+    const theirs = row.o && row.o.cells[pick];
+    return {
+      shown: true,
+      cond,
+      short: shortName(row.test, pick),
+      frac: "",
+      value: cell.e,
+      margin: "",
+      bad: false,
+      other: measured(theirs)
+        ? STAGES[other()] + " " + valueText(row, theirs, row.o.unit)
+        : "",
+    };
+  }
   if (!measured(cell))
     return {
       shown: true,

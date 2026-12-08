@@ -732,8 +732,9 @@ pub fn table(
         header.push("spec".to_owned());
     }
     header.extend(expectations.iter().map(|(_, label)| label.clone()));
+    let (subset_marks, subsets) = postlayout_subset_footnotes(&report.variants);
     let mut rows = vec![header.clone()];
-    for variant in &report.variants {
+    for (variant_idx, variant) in report.variants.iter().enumerate() {
         if !variant.error.is_empty() {
             rows.push(vec![
                 variant.name.clone(),
@@ -803,7 +804,14 @@ pub fn table(
             let mut found = cell(&variant.schematic, test, label);
             if variant.extracted.is_set() {
                 found += " / ";
-                found += &cell(&variant.extracted, test, label);
+                let post = cell(&variant.extracted, test, label);
+                found += &post;
+                if post != "-"
+                    && post != "error"
+                    && let Some(mark) = subset_marks.get(&(variant_idx, test.clone()))
+                {
+                    found += mark;
+                }
             }
             row.push(found);
         }
@@ -839,9 +847,14 @@ pub fn table(
         })
         .collect();
     let legend = format!(
-        "Worst value over the spec's conditions: {}; of a statistic of Monte Carlo samples, its \
+        "Worst value over {}: {}; of a statistic of Monte Carlo samples, its \
          one-sided confidence bound, which its limit is checked against. '!n': fails at n \
          conditions.",
+        if subsets.is_empty() {
+            "the spec's conditions"
+        } else {
+            "checked conditions"
+        },
         if layout {
             "schematic / post-layout"
         } else {
@@ -939,7 +952,12 @@ pub fn table(
     }
     lines.push(String::new());
     lines.push(legend);
-    for found in capped.into_iter().chain(chosen).chain(estimated) {
+    for found in capped
+        .into_iter()
+        .chain(chosen)
+        .chain(subsets)
+        .chain(estimated)
+    {
         lines.push(String::new());
         lines.push(found);
     }
@@ -970,6 +988,99 @@ pub fn table(
     lines.extend(errors);
     lines.extend(instances);
     Ok(lines.join("\n"))
+}
+
+/// Footnote mark from 1, matching `datasheet.py`'s `_mark`:
+/// `"†"`, `"‡"`, `"§"`, `"¶"`, `"††"`, ...
+fn subset_mark(number: usize) -> String {
+    const MARKS: [char; 4] = ['†', '‡', '§', '¶'];
+    let idx = number.saturating_sub(1);
+    let mark = MARKS[idx % MARKS.len()];
+    let count = idx / MARKS.len() + 1;
+    mark.to_string().repeat(count)
+}
+
+/// Collects keyed post-layout subset footnotes across variants, mapping each
+/// `(variant_index, test)` to its footnote mark(s) and returning formatted
+/// footer lines (naming variants whenever not every extracted variant shares
+/// a note).
+fn postlayout_subset_footnotes(
+    variants: &[VariantReport],
+) -> (HashMap<(usize, String), String>, Vec<String>) {
+    struct SubsetNote {
+        mark: String,
+        note: String,
+        variants: Vec<String>,
+        variant_indices: Vec<usize>,
+    }
+
+    let extracted_variants = variants
+        .iter()
+        .filter(|variant| variant.error.is_empty() && variant.extracted.is_set())
+        .count();
+    let mut notes: Vec<SubsetNote> = Vec::new();
+    let mut cell_marks: HashMap<(usize, String), Vec<usize>> = HashMap::new();
+    for (idx, variant) in variants.iter().enumerate() {
+        if !variant.error.is_empty() || !variant.extracted.is_set() {
+            continue;
+        }
+        for (subset, described) in variant
+            .extracted
+            .postlayout_subsets
+            .iter()
+            .zip(words::describe_postlayout_subsets(&variant.extracted))
+        {
+            let note_idx = match notes.iter().position(|entry| entry.note == described) {
+                Some(existing) => existing,
+                None => {
+                    let number = notes.len() + 1;
+                    notes.push(SubsetNote {
+                        mark: subset_mark(number),
+                        note: described,
+                        variants: Vec::new(),
+                        variant_indices: Vec::new(),
+                    });
+                    notes.len() - 1
+                }
+            };
+            if !notes[note_idx].variant_indices.contains(&idx) {
+                notes[note_idx].variant_indices.push(idx);
+                if !notes[note_idx].variants.contains(&variant.name) {
+                    notes[note_idx].variants.push(variant.name.clone());
+                }
+            }
+            let marks = cell_marks.entry((idx, subset.test.clone())).or_default();
+            if !marks.contains(&note_idx) {
+                marks.push(note_idx);
+            }
+        }
+    }
+    let formatted_marks: HashMap<(usize, String), String> = cell_marks
+        .into_iter()
+        .map(|(key, indices)| {
+            let joined: String = indices
+                .into_iter()
+                .map(|i| notes[i].mark.as_str())
+                .collect();
+            (key, joined)
+        })
+        .collect();
+    let lines: Vec<String> = notes
+        .into_iter()
+        .map(|entry| {
+            if entry.variant_indices.len() < extracted_variants {
+                format!(
+                    "{} ({}): {}",
+                    entry.mark,
+                    entry.variants.join(", "),
+                    entry.note
+                )
+            } else {
+                format!("{} {}", entry.mark, entry.note)
+            }
+        })
+        .collect();
+    (formatted_marks, lines)
 }
 
 /// What the variants' check columns rest on that the PDK doesn't publish,

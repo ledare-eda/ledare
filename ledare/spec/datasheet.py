@@ -36,6 +36,7 @@ from ledare.spec.reading import (
     describe_chosen,
     describe_condition,
     describe_left_to_layout,
+    describe_postlayout_subsets,
     describe_supply_caps,
     describe_unsimulated,
     merge,
@@ -200,13 +201,29 @@ def render(
             for test in chosen.tests:
                 if number not in marks.setdefault(test, []):
                     marks[test].append(number)
+    subsets: dict[tuple[str, str], spec_report_pb2.PostlayoutSubset] = {
+        (_column(report), subset.test): subset
+        for report in reports
+        for subset in report.postlayout_subsets
+    }
+    cell_marks: dict[tuple[str, str], list[int]] = {}
+    for report in reports:
+        column = _column(report)
+        for subset, sentence in zip(
+            report.postlayout_subsets, describe_postlayout_subsets(report)
+        ):
+            note = f"On {column}, {sentence.rstrip('.')}."
+            number = notes.setdefault(note, len(notes) + 1)
+            if number not in cell_marks.setdefault((column, subset.test), []):
+                cell_marks[(column, subset.test)].append(number)
     for (test, label), by_column in sorted(rows.items()):
         marked = "".join(_mark(number) for number in sorted(marks.get(test, [])))
         cells = [test.removeprefix("test_") + marked, label]
         for report in reports:
-            summary = by_column.get(_column(report))
+            column = _column(report)
+            summary = by_column.get(column)
             if summary is None:
-                if (_column(report), test) in left:
+                if (column, test) in left:
                     cells.append(
                         "Unchecked: left to the check after layout"
                         if report.pdk in drawn
@@ -219,16 +236,30 @@ def render(
                 continue
             worst = summary.worst
             status = "pass" if summary.passed else "**FAIL**"
-            conditions = "condition" if summary.evaluations == 1 else "conditions"
+            subset = subsets.get((column, test))
+            if subset is not None and subset.subset_conditions < subset.full_conditions:
+                counted = f"{summary.evaluations}/{subset.full_conditions} conditions"
+            else:
+                conditions = "condition" if summary.evaluations == 1 else "conditions"
+                counted = f"{summary.evaluations} {conditions}"
             value = _quantity(worst.value, worst.unit, worst.quantity)
             if worst.HasField("sampled"):
                 # A statistic of samples: its estimate, and the bound that
                 # the limit is checked against.
                 sampled = worst.sampled
+                sample_count = str(sampled.samples)
+                if subset is not None and subset.samples:
+                    full_counts = {
+                        s.full_samples
+                        for s in subset.samples
+                        if s.subset_samples == sampled.samples
+                    }
+                    if len(full_counts) == 1:
+                        sample_count = f"{sampled.samples}/{next(iter(full_counts))}"
                 value = (
                     f"{_quantity(sampled.estimate, worst.unit, worst.quantity)}, "
                     f"{sampled.confidence:.0%} bound {value} of "
-                    f"{sampled.samples} samples"
+                    f"{sample_count} samples"
                 )
             if worst.HasField("every"):
                 # Of several values, which one it is.
@@ -237,9 +268,12 @@ def render(
                 value += (
                     f", {_describe_collection_reduction(worst.collection_reduction)}"
                 )
+            cell_mark = "".join(
+                _mark(number) for number in sorted(cell_marks.get((column, test), []))
+            )
             cells.append(
                 f"{value} ({_limit(worst.limit, worst.unit, worst.quantity)}; "
-                f"{status}, {summary.evaluations} {conditions})"
+                f"{status}, {counted}){cell_mark}"
             )
         lines.append("| " + " | ".join(cells) + " |")
     lines.append("")

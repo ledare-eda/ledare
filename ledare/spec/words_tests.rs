@@ -876,3 +876,56 @@ fn print_summary_includes_resting_lines_only_when_child_forms_present() {
         ]
     );
 }
+
+#[test]
+fn postlayout_subsets_are_described_and_printed() {
+    use spec_report_rust_proto::ledare::{PostlayoutSubset, SampleSubset};
+
+    let mut rep = report(Netlist::EXTRACTED);
+    rep.errors.clear();
+    rep.expectations[1].evaluations = 25;
+    rep.postlayout_subsets = vec![
+        PostlayoutSubset {
+            test: "test_offset".to_owned(),
+            full_conditions: 225,
+            subset_conditions: 25,
+            samples: vec![],
+            why: "225 extracted corners exceed the budget".to_owned(),
+            ..Default::default()
+        },
+        PostlayoutSubset {
+            test: "test_mc".to_owned(),
+            full_conditions: 1,
+            subset_conditions: 1,
+            samples: vec![SampleSubset {
+                measure: "spread".to_owned(),
+                full_samples: 50,
+                subset_samples: 20,
+                ..Default::default()
+            }],
+            why: "50 extracted MC samples exceed the budget".to_owned(),
+            ..Default::default()
+        },
+    ];
+    assert_eq!(
+        describe_postlayout_subsets(&rep),
+        [
+            "test_offset ran a post-layout subset of 25 of 225 conditions, leaving 200 unchecked \
+             after layout: 225 extracted corners exceed the budget",
+            "test_mc ran a post-layout subset of 20 of 50 Monte Carlo samples for spread: 50 \
+             extracted MC samples exceed the budget",
+        ]
+    );
+    let mut lines = Vec::new();
+    print_summary(&rep, &Listed::new(), &HashMap::new(), &mut |line| {
+        lines.push(line)
+    })
+    .unwrap();
+    assert!(lines.iter().any(|l| l
+        == "  test_offset ran a post-layout subset of 25 of 225 conditions, leaving 200 \
+            unchecked after layout: 225 extracted corners exceed the budget"));
+    assert!(
+        lines.iter().any(|l| l.contains("over 25/225 conditions")),
+        "{lines:?}"
+    );
+}

@@ -256,6 +256,57 @@ enum Assigned {
     Point(Vec<(String, f64, String)>),
 }
 
+/// Builds one `Condition` from an axis `assignment`, optionally applying
+/// `cap` to explicit supply scales.
+fn condition_from_assignment(assignment: Vec<Assigned>, cap: Option<&SupplyCap>) -> Condition {
+    let mut condition = Condition::default();
+    // conditions.py's `values`, a dict by name, sorted when the
+    // condition is made.
+    let mut swept: std::collections::BTreeMap<String, (f64, String)> =
+        std::collections::BTreeMap::new();
+    for value in assignment {
+        match value {
+            Assigned::Corner(corner) => condition.corner = corner,
+            Assigned::PassiveCorner(corner) => condition.passive_corner = corner,
+            Assigned::Temperature(t) => condition.temperature_c = t,
+            Assigned::Supply(scale) => {
+                condition.supply_scale = match cap {
+                    Some(cap) if cap.lowers(scale) => cap.scale(),
+                    _ => scale,
+                };
+            }
+            Assigned::Swept(name, value, unit) => {
+                swept.insert(name, (value, unit));
+            }
+            Assigned::Point(columns) => {
+                for (name, value, unit) in columns {
+                    swept.insert(name, (value, unit));
+                }
+            }
+        }
+    }
+    condition.values = swept
+        .into_iter()
+        .map(|(name, (value, unit))| (name, value, unit))
+        .collect();
+    condition
+}
+
+/// Returns whether `expanded` authors the same condition more than once
+/// before PDK supply-cap coalescing. Distinct authored supplies that a PDK's
+/// supply cap lowers to one voltage are NOT duplicates here.
+pub fn has_duplicate_authored(expanded: &Expanded) -> Result<bool, String> {
+    let mut seen: Vec<Condition> = Vec::new();
+    for assignment in assignments(expanded)? {
+        let condition = condition_from_assignment(assignment, None);
+        if seen.contains(&condition) {
+            return Ok(true);
+        }
+        seen.push(condition);
+    }
+    Ok(false)
+}
+
 /// The conditions of a test whose conditions are `expanded`, a sum of
 /// products, each formula of conditions expanded (`Expanded`), on `pdk`, in
 /// conditions.py's order (`assignments`); a supply above the PDK's cap at
@@ -267,36 +318,7 @@ pub fn resolve(expanded: &Expanded, pdk: &Pdk) -> Result<Vec<Condition>, String>
     let mut at_cap: Vec<Condition> = Vec::new();
     let mut resolved = Vec::new();
     for assignment in assignments {
-        let mut condition = Condition::default();
-        // conditions.py's `values`, a dict by name, sorted when the
-        // condition is made.
-        let mut swept: std::collections::BTreeMap<String, (f64, String)> =
-            std::collections::BTreeMap::new();
-        for value in assignment {
-            match value {
-                Assigned::Corner(corner) => condition.corner = corner,
-                Assigned::PassiveCorner(corner) => condition.passive_corner = corner,
-                Assigned::Temperature(t) => condition.temperature_c = t,
-                Assigned::Supply(scale) => {
-                    condition.supply_scale = match &cap {
-                        Some(cap) if cap.lowers(scale) => cap.scale(),
-                        _ => scale,
-                    };
-                }
-                Assigned::Swept(name, value, unit) => {
-                    swept.insert(name, (value, unit));
-                }
-                Assigned::Point(columns) => {
-                    for (name, value, unit) in columns {
-                        swept.insert(name, (value, unit));
-                    }
-                }
-            }
-        }
-        condition.values = swept
-            .into_iter()
-            .map(|(name, (value, unit))| (name, value, unit))
-            .collect();
+        let condition = condition_from_assignment(assignment, cap.as_ref());
         if let Some(cap) = &cap
             && condition.supply_scale == cap.scale()
         {

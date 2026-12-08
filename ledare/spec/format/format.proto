@@ -517,6 +517,29 @@ message Test {
   repeated Derived derived = 8;
   repeated Expectation expectations = 5;
   string doc = 6;
+  // What the test narrows after layout (on an EXTRACTED netlist):
+  // `after_layout = after_layout(conditions = ..., samples = ...,
+  // pdks = [...], why = "...")`.
+  AfterLayout after_layout = 9;
+}
+
+// What a test narrows after layout (on an EXTRACTED netlist):
+// `after_layout = after_layout(conditions = ..., samples = ...,
+// pdks = [...], why = "...")` (proposals/frame_fill.md, step 18).
+message AfterLayout {
+  Place place = 1;
+  // A strict non-empty subset of the test's conditions, when written; unset
+  // (both `conditions` and `added` empty) means every pre-layout condition
+  // runs after layout too.
+  repeated Axis conditions = 2;
+  repeated Conditions added = 3;
+  // Reduced Monte Carlo sample count after layout (`2 <= samples <`
+  // pre-layout samples); 0 when omitted.
+  uint32 samples = 4;
+  Place samples_place = 5;
+  // Processes that this `after_layout` applies to; empty means every process.
+  repeated Reference pdks = 6;
+  Reason why = 7;
 }
 
 // An axis of conditions: each value of it, with each of every other axis's.

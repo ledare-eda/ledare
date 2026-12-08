@@ -21,6 +21,7 @@ import {
   repeatsOf,
   reportOrder,
   shortName,
+  skipped,
   worstAmong,
 } from "./model.mjs";
 import { R, memo, unwatched } from "./state.mjs";
@@ -153,24 +154,32 @@ export function sliceOf(grid, pick) {
     grid.ax.at({ ...at, [grid.rows.key]: row, [grid.cols.key]: col });
 }
 
-const cellClass = (view, i, pick, nk = false) =>
-  [
-    !measured(view.cells[i]) || !view.cells[i].ok ? "out" : "",
-    i === view.worst ? "w" : "",
-    i === pick ? "pick" : "",
-    nk ? "nk" : "",
-  ]
-    .filter(Boolean)
-    .join(" ") || null;
+const cellClass = (view, i, pick, nk = false) => {
+  const isSkipped = skipped(view.cells[i]);
+  return (
+    [
+      !isSkipped && (!measured(view.cells[i]) || !view.cells[i].ok)
+        ? "out"
+        : "",
+      i === view.worst ? "w" : "",
+      i === pick ? "pick" : "",
+      nk || isSkipped ? "nk" : "",
+    ]
+      .filter(Boolean)
+      .join(" ") || null
+  );
+};
 
 const cellText = (row, cell) =>
-  !measured(cell)
-    ? "error"
-    : row.mode === "holds"
-      ? cell.ok
-        ? "true"
-        : "false"
-      : cell.t;
+  skipped(cell)
+    ? "—"
+    : !measured(cell)
+      ? "error"
+      : row.mode === "holds"
+        ? cell.ok
+          ? "true"
+          : "false"
+        : cell.t;
 
 // The worst cell among `indices` of `view` by the report's order, or -1.
 const worstOf = (view, indices) =>
@@ -265,15 +274,18 @@ export function gridModel() {
           label: grid.rows.word(r),
           cells: grid.cols.values.map((c) => {
             const i = at(r, c);
+            const isSkipped = skipped(view.cells[i]);
             return {
               i,
               text: cellText(row, view.cells[i]),
               cls:
                 [
-                  !measured(view.cells[i]) || !view.cells[i].ok ? "out" : "",
+                  !isSkipped && (!measured(view.cells[i]) || !view.cells[i].ok)
+                    ? "out"
+                    : "",
                   i === sliceWorst ? "w" : "",
                   i === pick ? "pick" : "",
-                  partly && !keeps[i] ? "nk" : "",
+                  isSkipped || (partly && !keeps[i]) ? "nk" : "",
                 ]
                   .filter(Boolean)
                   .join(" ") || null,
@@ -306,7 +318,7 @@ export function gridModel() {
       margins: row.mode === "margin",
       list: order.map((i) => {
         const cell = view.cells[i];
-        const nk = partly && !keeps[i];
+        const nk = skipped(cell) || (partly && !keeps[i]);
         return {
           i,
           name: shortName(row.test, i),

@@ -7723,6 +7723,55 @@ one until 2026-12-06 (a variant without a layout of a laid-out block, whose spec
 is its block's, would fail on its area's test, and a block without one isn't
 told apart from it at the runner).
 
+**A test may narrow its post-layout conditions or Monte Carlo sample count with
+`after_layout(conditions = ..., samples = ..., pdks = [...], why = "...")`,
+validated pre-layout and recorded in every report.** Large extracted transient
+grids (such as `fd_ota`'s 900 `sky130A` post-layout transients, ~10.8 CPU-hours
+even after extraction pruning and tuned KLU) can dominate a build while fast AC
+and DC tests still run in full, and while another PDK (`gf180mcuD`, 48
+CPU-minutes) needs no subset at all. A `test(...)` in `.spec` may declare
+`after_layout = after_layout(conditions = ..., samples = ..., pdks = [...], why = "...")`,
+requiring a non-blank `why` and at least one of `conditions` or `samples`, and
+refusing layout-only tests (`gradients`, `layout().area` / `layout().width`).
+Optional `pdks` scopes the subset to listed PDKs (validated via `--block-pdk` on
+`spec_runner plan` against `LedareBlockInfo.spec_pdks`, the configured PDKs of
+the target that supplied the spec, so a variant narrowed to a subset of PDKs can
+inherit a multi-PDK spec cleanly). `conditions` reuses `.spec`'s condition-set
+algebra and formulas and is resolved and validated on **both** `SCHEMATIC` and
+`EXTRACTED` checks whenever `pdks` matches: non-empty, no repeated authored
+conditions (checked before PDK supply-cap coalescing while still merging
+distinct supplies that cap to one voltage), every condition present in the full
+resolved set, and strictly fewer than the full set. `samples` requires
+`2 <= samples <` every Monte Carlo measure's pre-layout count (seeds
+`1..=samples`, which widens Ledare's 95% confidence bounds rather than loosening
+them); omitting Monte Carlo entirely (`samples = 0`) is refused and left for
+later (`unsimulated` remains the mechanism for omitting whole populations). On
+`EXTRACTED`, planning and reporting keep each subset condition's original index
+in the full resolved list as `<index>` in call IDs
+`<test>/<index>/<measure>/<sample>`, so `view/spec` aligns curves, figures,
+returned fields, and histograms directly without remapping and renders omitted
+conditions calmly as `"not run after layout"` rather than missing/failed errors.
+`SpecReport.postlayout_subsets` records each subsetted test's full and subset
+condition counts, any reduced sample counts, and `why` (leaving
+`measurement.proto` untouched); `merges.rs` verifies all shards agree; and
+`words.rs`, `datasheet.py`, `signoff/table/spec.rs`,
+`signoff/table/spec_held.rs`, `view/signoff`, `view/spec`, and `sweep/render.rs`
+(marking affected post-layout cells with keyed footnotes, naming variants when
+not all share a note, and switching the legend to `"checked conditions"`) all
+surface it (staying byte-identical when empty). When cross-condition reductions
+(`over`/`per`, `docs/proposals/spec_reductions.md`) land,
+`after_layout.conditions` must keep the complete `over` slice for every `per`
+group it includes or be refused at plan time. *Rejected:* dynamic worst-K
+selection from the pre-layout report (serializes post-layout behind pre-layout
+in Bazel, busts caches on margin ties, and misses parasitic-only failures);
+seeded random condition sampling (can miss known extremes and shuffles caches);
+spec-wide post-layout overrides (weakens fast AC/OP tests); flat `postlayout_*`
+keywords or per-measure `monte_carlo(..., after_layout = N)` (splits coupled
+settings and `why`); PDK-agnostic-only subsets without `pdks` (would narrow fast
+PDKs like `gf180mcuD`); and per-test matrix solver overrides
+(`transient_solver`, dropped after extraction pruning and tuned KLU made KLU
+faster than SPARSE on `fd_ota`, ~43 s vs ~68 s per deck).
+
 **A spec bounds power with a fixed limit on what its bench measures.** A block's
 power is its supply current where it idles, or for a block that switches the
 energy that a cycle takes, which only its bench knows how to set up: the OTA's

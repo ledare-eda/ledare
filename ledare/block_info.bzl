@@ -269,6 +269,12 @@ so that an edit of what they link, the format's crate among it, reruns no
 program that doesn't read the spec; the programs that read it depend on
 them through `_block_libraries` of ledare.bzl. None for a block without a
 spec. A variant's is its block's.""",
+        "spec_pdks": """Sorted tuple of PDK short names configured on the target
+that supplied the spec (`pdks` keys of the block or variant that stated
+`verification`; inherited from `base.spec_pdks` when a variant inherits its
+base's spec). Empty for a block without a spec. Used to validate
+`after_layout(pdks = [...])` names so a single-PDK variant inheriting a
+multi-PDK spec does not fail on the excluded PDK.""",
         "sweep": """Of a variant that a `ledare_sweep` made, the sweep's label,
 its repository's name included, as `str` of a Label gives it, e.g.
 "@@//scratch/sweeps/inverter:widths"; "" for every other block and

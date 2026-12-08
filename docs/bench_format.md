@@ -803,6 +803,43 @@ spec(
   without `derived` — including arithmetic combining gradient sensitivities, and
   `each(...)`, `worst(...)`, `sum(...)`, `greatest(...)`, `least(...)` or
   `peak_to_peak(...)` around a gradient sensitivity.
+- Optional
+  `after_layout = after_layout(conditions = ..., samples = ..., pdks = [...], why = "...")`
+  narrows a test's post-layout check (on the extracted netlist) to a stated
+  strict subset of its pre-layout conditions, fewer Monte Carlo samples, or
+  both, while keeping the pre-layout check and every expectation and limit
+  unchanged:
+  - `conditions` uses the same condition-set algebra and formulas as
+    `test(conditions = ...)` and must resolve, on every matching PDK (after any
+    supply cap), to a non-empty strict subset of the test's pre-layout
+    conditions, with no repeated authored conditions (checked before supply-cap
+    coalescing, so distinct supplies capped to one voltage remain valid). This
+    is validated on both pre-layout and post-layout checks so typos fail before
+    layout runs.
+  - `samples` reduces the sample count of every `monte_carlo(...)` measure in
+    the test after layout (`2 <= samples <` each measure's pre-layout count,
+    using seeds `1..=samples`). Complete post-layout omission (`samples = 0`) is
+    not allowed here; use `unsimulated` in `BUILD.bazel` to skip a whole
+    population across checks.
+  - At least one of `conditions` or `samples` must be given, and `why` is a
+    required non-blank reason explaining why full post-layout coverage is
+    narrowed.
+  - Optional `pdks = ["sky130A"]` restricts the subset to the listed PDKs,
+    leaving omitted PDKs on all pre-layout conditions and samples; every name in
+    `pdks` is checked at plan time against the configured PDKs of the target
+    that supplied the spec (so a single-PDK variant inheriting a multi-PDK spec
+    works without error). Omit `pdks` to apply to every PDK.
+  - `after_layout` is refused on tests that run only after layout (`gradients`
+    or `layout().area` / `layout().width`).
+  - Every post-layout subset is recorded in `SpecReport.postlayout_subsets` and
+    shown in the spec test summary (`25/225 conditions`), qualification table
+    (with a cell footnote), sign-off table and view (`Spec` and any affected
+    spec-held guideline row stay `OK` with an `"after layout, ..."` resting
+    clause shown beside the rating even when collapsed, a qualified `Spec` lead
+    sentence, and a result note, keeping the block finished), verification view
+    (omitted conditions shown calmly as `"not run after layout"`), and sweep
+    tables (keyed footnote marks on affected post-layout cells and
+    `"Worst value over checked conditions"` in the legend).
 - Its conditions and its expressions read the spec's formulas (Formulas).
 - Its expectations are `at_least(value, limit, ...)`, `at_most`,
   `between(value, low, high, ...)`, `within(value, target, tolerance, ...)`,

@@ -20,13 +20,13 @@ use ruff_python_ast::comparable::ComparableExpr;
 use ruff_text_size::{TextRange, TextSize};
 
 use crate::model::{
-    Activity, Argument, Axis, Bench, Binding, Case, ConditionOverride, Conditions, Controlled,
-    DcState, Derived, Driver, Dut, Element, Expectation, Expression, Expressions, Fixture,
-    FixtureParameter, FixtureUse, Flag, Formula, Gradients, GridPoint, Instance, Keyed, Label,
-    LabelSide, Measure, MonteCarlo, Names, Numbers, Passive, PinRef, Place, PointRow, Points,
-    Pulse, Pwl, PwlPoint, Range, Reason, Reference, References, Source, Spec, Sweep, Switch, Table,
-    Test, Tolerance, Wire, WireStep, argument, axis, element, expectation, formula, label, measure,
-    source, wire_step,
+    Activity, AfterLayout, Argument, Axis, Bench, Binding, Case, ConditionOverride, Conditions,
+    Controlled, DcState, Derived, Driver, Dut, Element, Expectation, Expression, Expressions,
+    Fixture, FixtureParameter, FixtureUse, Flag, Formula, Gradients, GridPoint, Instance, Keyed,
+    Label, LabelSide, Measure, MonteCarlo, Names, Numbers, Passive, PinRef, Place, PointRow,
+    Points, Pulse, Pwl, PwlPoint, Range, Reason, Reference, References, Source, Spec, Sweep,
+    Switch, Table, Test, Tolerance, Wire, WireStep, argument, axis, element, expectation, formula,
+    label, measure, source, wire_step,
 };
 use crate::print::{float, quote};
 use crate::{File, check_bench, format, print_bench, print_spec, read_bench, read_spec};
@@ -2150,6 +2150,59 @@ impl Maker {
         } else {
             Vec::new()
         };
+        // And after it, now and then a post-layout subset.
+        let after_layout = if self.chance(20) {
+            let sub_count = self.below(3);
+            let sub_conditions = self.axes(sub_count, formulas);
+            let mut sub_added = Vec::new();
+            if !sub_conditions.is_empty() && self.chance(30) {
+                let count = self.below(2) + 1;
+                sub_added.push(Conditions {
+                    axes: self.axes(count, formulas),
+                    ..Default::default()
+                });
+            }
+            let samples = if sub_conditions.is_empty() || self.chance(50) {
+                *self.random.pick(&[2, 20, 50, u32::MAX])
+            } else {
+                0
+            };
+            let samples_place = if samples > 0 {
+                self.place()
+            } else {
+                MessageField::none()
+            };
+            let pdks = if self.chance(50) {
+                let mut seen = Vec::new();
+                (0..self.below(2) + 1)
+                    .map(|_| {
+                        let name = self.name(&mut seen, &[]);
+                        self.reference(name)
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            let why = Reason {
+                why: self.prose(),
+                place: self.place(),
+                ..Default::default()
+            }
+            .into();
+            AfterLayout {
+                place: self.place(),
+                conditions: sub_conditions,
+                added: sub_added,
+                samples,
+                samples_place,
+                pdks,
+                why,
+                ..Default::default()
+            }
+            .into()
+        } else {
+            MessageField::none()
+        };
         Test {
             name,
             place,
@@ -2159,6 +2212,7 @@ impl Maker {
             derived,
             expectations,
             doc,
+            after_layout,
             ..Default::default()
         }
     }
@@ -2454,6 +2508,13 @@ fn spec_prose(spec: &Spec) -> Vec<String> {
     docs.extend(spec.activities.iter().map(|a| a.doc.as_str()));
     for test in &spec.tests {
         docs.push(&test.doc);
+        if let Some(reason) = test
+            .after_layout
+            .as_option()
+            .and_then(|after| after.why.as_option())
+        {
+            docs.push(&reason.why);
+        }
         docs.extend(test.expectations.iter().map(|e| e.doc.as_str()));
     }
     for reason in [&spec.no_dc_state, &spec.no_activity, &spec.no_steering] {
@@ -2781,4 +2842,41 @@ fn runfile_bytes(variable: &str) -> Vec<u8> {
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
     let path = std::env::var(variable).unwrap_or_else(|_| panic!("{variable} is set"));
     std::fs::read(runfiles.rlocation(&path).expect("the runfile")).expect("the file")
+}
+
+#[test]
+fn after_layout_format_and_round_trip() {
+    let text = r#"sub = corners("tt") * temperatures(27) * supplies(1.0)
+
+spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "slewing": test(
+            conditions = corners() * temperatures(-40, 27, 125) * supplies(0.9, 1.0, 1.1),
+            measures = [up := bench().step_up],
+            after_layout = after_layout(
+                conditions = sub,
+                pdks = ["sky130A"],
+                why = "225 extracted corners exceed the budget on sky130A",
+            ),
+            expect = [at_most(up.settling, q("50 ns"), label = "settling")],
+        ),
+        "offset": test(
+            measures = [offsets := monte_carlo(bench().offset, samples = 50)],
+            after_layout = after_layout(samples = 20, why = "fewer samples after layout"),
+            expect = [at_most(3 * sigma(offsets.offset), q("10 mV"), label = "offset")],
+        ),
+    },
+)
+"#;
+    let formatted = format(text, File::Spec).expect("formats");
+    assert_eq!(format(&formatted, File::Spec), Ok(formatted.clone()));
+    assert!(
+        formatted.contains("after_layout = after_layout("),
+        "{formatted}"
+    );
+    assert!(formatted.contains("pdks = [\"sky130A\"]"), "{formatted}");
+    assert!(formatted.contains("samples = 20"), "{formatted}");
 }

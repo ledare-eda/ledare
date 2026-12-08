@@ -256,6 +256,13 @@ def describe_left_to_layout(report: spec_report_pb2.SpecReport) -> list[str]:
     return _reading.describe_left_to_layout(report.SerializeToString())
 
 
+def describe_postlayout_subsets(report: spec_report_pb2.SpecReport) -> list[str]:
+    """Each test of `report` whose post-layout check ran a stated subset of
+    its pre-layout conditions or fewer Monte Carlo samples, a line each,
+    with counts and the spec's stated reason."""
+    return _reading.describe_postlayout_subsets(report.SerializeToString())
+
+
 def merge(
     reports: Sequence[spec_report_pb2.SpecReport],
 ) -> list[spec_report_pb2.SpecReport]:
@@ -406,12 +413,16 @@ def select(
     del chosen.measurements[:]
     del chosen.errors[:]
     del chosen.left_to_layout[:]
+    del chosen.postlayout_subsets[:]
     chosen.measurements.extend(m for m in report.measurements if m.test in tests)
     chosen.errors.extend(
         e for e in report.errors if e.test in tests or e.test in CHECKS
     )
     chosen.left_to_layout.extend(
         left for left in report.left_to_layout if left.test in tests
+    )
+    chosen.postlayout_subsets.extend(
+        subset for subset in report.postlayout_subsets if subset.test in tests
     )
     return chosen
 

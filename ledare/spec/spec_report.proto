@@ -119,6 +119,36 @@ message SpecReport {
   // placed no instance of the field on this process. Empty of a target that
   // carries no forms.
   repeated ChildForm child_forms = 14;
+
+  // Of an EXTRACTED check, each test that ran a stated subset of its
+  // pre-layout conditions or fewer Monte Carlo samples (`after_layout(...)`
+  // in `.spec`), in test name order. Empty for schematic checks and for
+  // post-layout checks that ran every condition and sample in full.
+  repeated PostlayoutSubset postlayout_subsets = 15;
+}
+
+// A test whose check after layout ran a stated subset of its pre-layout
+// conditions or fewer Monte Carlo samples.
+message PostlayoutSubset {
+  // The test, as the report names it, "test_slewing".
+  string test = 1;
+  // Resolved condition count before layout (on this PDK, after `supply_cap`)
+  // and in this post-layout check. Equal where only Monte Carlo samples were
+  // reduced.
+  uint32 full_conditions = 2;
+  uint32 subset_conditions = 3;
+  // Each Monte Carlo measure of the test whose sample count was reduced after
+  // layout, in the test's measure order.
+  repeated SampleSubset samples = 4;
+  // Why the spec narrows this test after layout.
+  string why = 5;
+}
+
+// One Monte Carlo measure whose sample count was reduced after layout.
+message SampleSubset {
+  string measure = 1;
+  uint32 full_samples = 2;
+  uint32 subset_samples = 3;
 }
 
 // One direct child whose form the target stated in `child_forms`, as the

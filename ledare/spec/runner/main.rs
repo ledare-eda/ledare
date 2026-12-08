@@ -102,7 +102,7 @@ use spec_format::MeasurementType;
 use spec_runner::encode::{calls_bytes, encoded};
 use spec_runner::figures::{ExpectedResults, Extracted};
 use spec_runner::load::{Block, Loaded, Text, loaded};
-use spec_runner::plan::{Check, plan};
+use spec_runner::plan::{Check, plan, validate_block_pdks};
 use spec_runner::protocol;
 use spec_runner::report::{Shard, report};
 use spec_runner::rounds::{First, advances, collected, extractions, gathered};
@@ -320,6 +320,12 @@ fn plan_command(flags: &Flags) -> Result<(), Vec<String>> {
     }
     let mut loaded = read_checked(flags)?;
     selected(&mut loaded, flags).map_err(one)?;
+    let block_pdks: Vec<String> = flags
+        .all("--block-pdk")
+        .into_iter()
+        .map(str::to_string)
+        .collect();
+    validate_block_pdks(&loaded.spec, &block_pdks)?;
     let planned = plan(&Check {
         bench: &loaded.bench,
         spec: &loaded.spec,
@@ -557,6 +563,7 @@ fn run(arguments: &[String]) -> Result<(), Vec<String>> {
                     "--parameters-type",
                     "--requirements-type",
                     "--block",
+                    "--block-pdk",
                     "--stages",
                     "--unsimulated",
                     "--test",

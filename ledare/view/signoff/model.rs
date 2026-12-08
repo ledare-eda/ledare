@@ -593,6 +593,12 @@ pub struct PageModel {
     /// Inherited legend item conditionally.
     #[serde(skip)]
     pub has_inherited: bool,
+    /// Whether any line on the page rests on a post-layout subset
+    /// (`resting::Kind::POSTLAYOUT_SUBSET`). Read in Rust by `html.rs` to render
+    /// the collapsed-row subset clause and widen the rating column conditionally
+    /// so pages without subsets stay byte-identical.
+    #[serde(skip)]
+    pub has_subsets: bool,
     /// Strip legend entries drawn by the shared strip widget inside the live
     /// legend disclosure panel.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -1114,6 +1120,11 @@ pub struct RowModel {
     pub rating_class: String,
     /// Precomputed class attribute for the rating span (`"rate ok"`, `"rate notok"`, ...).
     pub rate_class: String,
+    /// Post-layout subset clause (`resting::Kind::POSTLAYOUT_SUBSET`) shown beside
+    /// the collapsed row's rating so reduced post-layout coverage is visible without
+    /// expanding the row.
+    #[serde(skip_serializing_if = "RichText::is_empty")]
+    pub subset_clause: RichText,
     /// Whether the row carries the estimate / own-figure mark (`≈`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub estimate_mark: bool,
@@ -1363,6 +1374,9 @@ pub fn build_with_layout(
                 .iter()
                 .any(|s| matches!(s.of, Some(sentence::Of::Inherited(_))))
         });
+    let has_subsets = parts
+        .iter()
+        .any(|part| part.rows.iter().any(|row| !row.subset_clause.is_empty()));
 
     let mut tabs = vec![TabModel {
         id: "lines".to_owned(),
@@ -1401,6 +1415,7 @@ pub fn build_with_layout(
         has_own_transients,
         has_notes,
         has_inherited,
+        has_subsets,
         legend_strips: build_legend_strips(),
         tabs,
         parts,
@@ -2278,6 +2293,7 @@ fn build_part(
                     rating: format!("{count} OK"),
                     rating_class: "ok".to_owned(),
                     rate_class: "rate ok".to_owned(),
+                    subset_clause: RichText::default(),
                     estimate_mark: false,
                     estimate_title: String::new(),
                     held_to: String::new(),
@@ -2702,6 +2718,20 @@ fn build_row(
     };
 
     let rests_on: Vec<RestingModel> = line.rests_on.iter().map(build_resting).collect();
+    let subset_clause = {
+        let clauses: Vec<&str> = line
+            .rests_on
+            .iter()
+            .filter(|r| r.kind.as_known() == Some(resting::Kind::POSTLAYOUT_SUBSET))
+            .map(|r| r.words.as_str())
+            .filter(|w| !w.is_empty())
+            .collect();
+        if clauses.is_empty() {
+            RichText::default()
+        } else {
+            RichText::parse(&clauses.join("; "))
+        }
+    };
     let resting_inline = if !line.resting.is_empty() && rests_on.len() <= 1 {
         RichText::parse(&format!(", {}", line.resting))
     } else {
@@ -2733,6 +2763,7 @@ fn build_row(
         rating: rating_label,
         rating_class: rate_mod.to_owned(),
         rate_class: format!("rate {rate_mod}"),
+        subset_clause,
         estimate_mark,
         estimate_title,
         held_to,
@@ -3133,6 +3164,7 @@ fn build_resting(r: &Resting) -> RestingModel {
         Some(resting::Kind::UNITS) => "units",
         Some(resting::Kind::MISMATCH) => "mismatch",
         Some(resting::Kind::NETLIST) => "netlist",
+        Some(resting::Kind::POSTLAYOUT_SUBSET) => "postlayout_subset",
         _ => "",
     };
     RestingModel {

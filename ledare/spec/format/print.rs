@@ -35,10 +35,10 @@ use crate::diagnostic::{Diagnostic, File, to_u32};
 use crate::elements;
 use crate::expression;
 use crate::model::{
-    Activity, Axis, Bench, ConditionOverride, Conditions, DcState, Derived, Element, Expectation,
-    Expression, Fixture, FixtureUse, Formula, GridPoint, Instance, Label, LabelSide, Measure,
-    Place, Reason, Source, Spec, Test, Wire, WireStep, argument, axis, element, expectation,
-    formula, label, measure, source, wire_step,
+    Activity, AfterLayout, Axis, Bench, ConditionOverride, Conditions, DcState, Derived, Element,
+    Expectation, Expression, Fixture, FixtureUse, Formula, GridPoint, Instance, Label, LabelSide,
+    Measure, Place, Reason, Source, Spec, Test, Wire, WireStep, argument, axis, element,
+    expectation, formula, label, measure, source, wire_step,
 };
 use crate::prose;
 use crate::read::{self, read_bench, read_spec};
@@ -1452,6 +1452,26 @@ fn sum(axes: &[Axis], added: &[Conditions]) -> Option<X> {
     Some(X::Chain(Box::new(first), rest))
 }
 
+fn after_layout(after: &AfterLayout) -> P {
+    let conditions = sum(&after.conditions, &after.added).map(|x| {
+        let place = (*after.conditions[0].place).clone();
+        P::Expression(x, place)
+    });
+    let samples = (after.samples > 0).then(|| P::Text(after.samples.to_string()));
+    let pdks = (!after.pdks.is_empty())
+        .then(|| list(after.pdks.iter().map(|p| string(&p.name)).collect(), false));
+    call(
+        "after_layout",
+        Vec::new(),
+        Keywords::new()
+            .some("conditions", conditions)
+            .some("samples", samples)
+            .some("pdks", pdks)
+            .some("why", reason(after.why.as_option()))
+            .done(),
+    )
+}
+
 fn test(test: &Test) -> P {
     let conditions = sum(&test.conditions, &test.added).map(|x| {
         let place = (*test.conditions[0].place).clone();
@@ -1482,6 +1502,10 @@ fn test(test: &Test) -> P {
             .some("conditions", conditions)
             .some("measures", measures)
             .some("derived", derived)
+            .some(
+                "after_layout",
+                test.after_layout.as_option().map(after_layout),
+            )
             .add(
                 "expect",
                 list(test.expectations.iter().map(expectation).collect(), false),

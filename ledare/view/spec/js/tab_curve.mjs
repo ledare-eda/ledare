@@ -33,7 +33,13 @@ import {
   valuesOf,
 } from "./data.mjs";
 import { el, seg } from "./dom.mjs";
-import { conditionName, measured, other, shortName } from "./model.mjs";
+import {
+  conditionName,
+  measured,
+  other,
+  shortName,
+  skipped,
+} from "./model.mjs";
 import { R, quiet } from "./state.mjs";
 
 export { spanOf };
@@ -279,7 +285,7 @@ function figureOf(row, measure, pick) {
   const cellError =
     stageCell && !measured(stageCell) && stageCell.e ? stageCell.e : "";
   if (!given && !pickDropped && cellError)
-    return [el("p", { class: "bad" }, cellError)];
+    return [el("p", { class: skipped(stageCell) ? "dim" : "bad" }, cellError)];
   if (!given && drawn === undefined) {
     if (pickDropped)
       return [
@@ -981,7 +987,13 @@ function curvesTab(row, pick) {
       stageCell && !measured(stageCell) && stageCell.e ? stageCell.e : "";
     const failure = cellError || curveErr;
     if (!droppedByBudget && failure) {
-      box.appendChild(el("p", { class: "bad" }, failure));
+      box.appendChild(
+        el(
+          "p",
+          { class: skipped(stageCell) && !curveErr ? "dim" : "bad" },
+          failure,
+        ),
+      );
       return box;
     }
     if (droppedByBudget) {

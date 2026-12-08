@@ -2262,3 +2262,154 @@ fn the_readers_file_of_arguments() {
     assert_eq!(crate::given(&argv, None), argv);
     assert_eq!(crate::given(&argv, Some(String::new())), argv);
 }
+
+#[test]
+fn sweep_table_lists_postlayout_subsets_once() {
+    use buffa::MessageField;
+    use spec_report_rust_proto::ledare::{ExpectationSummary, PostlayoutSubset};
+
+    let summary = |test: &str, label: &str, value: f64, unit: &str| {
+        let mut s = ExpectationSummary {
+            test: test.to_owned(),
+            label: label.to_owned(),
+            passed: true,
+            ..Default::default()
+        };
+        let worst = s.worst.get_or_insert_default();
+        worst.value = value;
+        worst.unit = unit.to_owned();
+        s
+    };
+
+    let schematic = SpecReport {
+        block: "//b:block".to_owned(),
+        pdk: "sky130A".to_owned(),
+        expectations: vec![
+            summary("test_slewing", "slew", 12.0, "ns"),
+            summary("test_dc", "gain", 60.0, "dB"),
+        ],
+        ..Default::default()
+    };
+    let mut extracted = SpecReport {
+        block: "//b:block".to_owned(),
+        pdk: "sky130A".to_owned(),
+        expectations: vec![
+            summary("test_slewing", "slew", 14.0, "ns"),
+            summary("test_dc", "gain", 59.0, "dB"),
+        ],
+        ..Default::default()
+    };
+    extracted.postlayout_subsets.push(PostlayoutSubset {
+        test: "test_slewing".to_owned(),
+        full_conditions: 225,
+        subset_conditions: 25,
+        why: "extracted transient budget".to_owned(),
+        ..Default::default()
+    });
+    let variant = VariantReport {
+        name: "v1".to_owned(),
+        schematic: MessageField::some(schematic.clone()),
+        extracted: MessageField::some(extracted.clone()),
+        ..Default::default()
+    };
+    let mut second = variant.clone();
+    second.name = "v2".to_owned();
+    let record = SweepReport {
+        block: "//b:block".to_owned(),
+        pdk: "sky130A".to_owned(),
+        variants: vec![variant.clone(), second],
+        ..Default::default()
+    };
+    let rendered = table(&record, true);
+    let note = "† test_slewing ran a post-layout subset of 25 of 225 conditions, leaving 200 \
+                unchecked after layout: extracted transient budget";
+    assert_eq!(rendered.matches(note).count(), 1, "{rendered}");
+    assert!(
+        rendered.contains("Worst value over checked conditions: schematic / post-layout"),
+        "legend must say checked conditions when a subset applies:\n{rendered}"
+    );
+    assert!(
+        !rendered.contains("Worst value over the spec's conditions:"),
+        "{rendered}"
+    );
+    // Both variants share the subset on test_slewing, while test_dc stays unmarked.
+    assert_eq!(rendered.matches("12ns / 14ns†").count(), 2, "{rendered}");
+    assert_eq!(rendered.matches("60dB / 59dB").count(), 2, "{rendered}");
+    assert!(!rendered.contains("59dB†"), "{rendered}");
+
+    // Mixed sweep: v1 has a 25/225 subset, v2 runs full conditions, v3 has a 10/225 subset.
+    let mut full_extracted = extracted.clone();
+    full_extracted.postlayout_subsets.clear();
+    let v2_full = VariantReport {
+        name: "v2".to_owned(),
+        schematic: MessageField::some(schematic.clone()),
+        extracted: MessageField::some(full_extracted),
+        ..Default::default()
+    };
+    let mut v3_extracted = extracted;
+    v3_extracted.postlayout_subsets[0].subset_conditions = 10;
+    let v3_smaller = VariantReport {
+        name: "v3".to_owned(),
+        schematic: MessageField::some(schematic.clone()),
+        extracted: MessageField::some(v3_extracted),
+        ..Default::default()
+    };
+    let mixed = SweepReport {
+        block: "//b:block".to_owned(),
+        pdk: "sky130A".to_owned(),
+        variants: vec![variant, v2_full, v3_smaller],
+        ..Default::default()
+    };
+    let mixed_rendered = table(&mixed, true);
+    assert!(
+        mixed_rendered.contains("Worst value over checked conditions:"),
+        "{mixed_rendered}"
+    );
+    assert!(
+        mixed_rendered.contains(
+            "† (v1): test_slewing ran a post-layout subset of 25 of 225 conditions, leaving 200 \
+             unchecked after layout: extracted transient budget"
+        ),
+        "mixed sweep must name variants for partial-coverage footnotes:\n{mixed_rendered}"
+    );
+    assert!(
+        mixed_rendered.contains(
+            "‡ (v3): test_slewing ran a post-layout subset of 10 of 225 conditions, leaving 215 \
+             unchecked after layout: extracted transient budget"
+        ),
+        "{mixed_rendered}"
+    );
+    let mixed_lines: Vec<&str> = mixed_rendered.lines().collect();
+    assert!(
+        mixed_lines[1].contains("12ns / 14ns†"),
+        "{}",
+        mixed_lines[1]
+    );
+    assert!(
+        mixed_lines[2].contains("12ns / 14ns")
+            && !mixed_lines[2].contains("14ns†")
+            && !mixed_lines[2].contains("14ns‡"),
+        "{}",
+        mixed_lines[2]
+    );
+    assert!(
+        mixed_lines[3].contains("12ns / 14ns‡"),
+        "{}",
+        mixed_lines[3]
+    );
+
+    // Without any post-layout subset, the legend keeps "the spec's conditions".
+    let mut no_subset = mixed;
+    for v in &mut no_subset.variants {
+        v.extracted
+            .get_or_insert_default()
+            .postlayout_subsets
+            .clear();
+    }
+    let clean = table(&no_subset, true);
+    assert!(
+        clean.contains("Worst value over the spec's conditions: schematic / post-layout"),
+        "{clean}"
+    );
+    assert!(!clean.contains('†'), "{clean}");
+}

@@ -734,6 +734,62 @@ class DatasheetTest(unittest.TestCase):
                 self.assertEqual(datasheet._quantity(value, unit, quantity=True), text)
         self.assertEqual(datasheet._quantity(0.025, "1"), "0.025")
 
+    def test_postlayout_subsets_are_shown_and_footnoted(
+        self,
+    ) -> None:
+        schematic = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
+        schematic.expectations[0].evaluations = 225
+        extracted = spec_report_pb2.SpecReport()
+        extracted.CopyFrom(schematic)
+        extracted.netlist = spec_report_pb2.SpecReport.EXTRACTED
+        extracted.lvs.netlists_match = extracted.lvs.properties_match = True
+        extracted.expectations[0].evaluations = 25
+        extracted.expectations[0].worst.value = 5.8e-11
+        extracted.postlayout_subsets.add(
+            test="test_delay",
+            full_conditions=225,
+            subset_conditions=25,
+            why="225 extracted corners exceed the budget",
+        )
+        # Also verify reduced Monte Carlo sample count rendering.
+        mc = extracted.expectations[1]
+        mc.evaluations = 1
+        mc.passed = True
+        mc.failures = 0
+        mc.worst.value = 0.9
+        mc.worst.sampled.estimate = 0.8
+        mc.worst.sampled.samples = 20
+        mc.worst.sampled.confidence = 0.95
+        mc_sub = extracted.postlayout_subsets.add(
+            test="test_static_levels",
+            full_conditions=1,
+            subset_conditions=1,
+            why="50 extracted MC samples exceed the budget",
+        )
+        mc_sub.samples.add(measure="levels", full_samples=50, subset_samples=20)
+
+        text = datasheet.render([schematic, extracted])
+        # Pre-layout column stays untouched and unmarked; post-layout column shows
+        # 25/225 conditions and 20/50 samples with per-cell footnote marks.
+        self.assertIn(
+            "| delay | delay | 44 ps (≤ 100 ps; pass, 225 conditions) "
+            "| 58 ps (≤ 100 ps; pass, 25/225 conditions)† |",
+            text,
+        )
+        self.assertIn("of 20/50 samples (567 mV to 1.053 V; pass, 1 condition)‡", text)
+        self.assertIn(
+            "† On sky130A post-layout, test_delay ran a post-layout subset of 25 of "
+            "225 conditions, leaving 200 unchecked after layout: 225 extracted "
+            "corners exceed the budget.",
+            text,
+        )
+        self.assertIn(
+            "‡ On sky130A post-layout, test_static_levels ran a post-layout subset "
+            "of 20 of 50 Monte Carlo samples for levels: 50 extracted MC samples "
+            "exceed the budget.",
+            text,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

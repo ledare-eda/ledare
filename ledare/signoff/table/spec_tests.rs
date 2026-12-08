@@ -1089,3 +1089,129 @@ fn the_spec_line_for_nested_schematic_child_forms_normalizes_resting_and_passes_
     };
     assert_eq!(crate::gate::consistent(&table), Vec::<String>::new());
 }
+
+#[test]
+fn the_spec_line_rates_postlayout_subsets_ok_with_resting_clause() {
+    use spec_report_rust_proto::ledare::{PostlayoutSubset, SampleSubset};
+
+    let (mut before, mut after) = reports();
+    before[0]
+        .resting
+        .push("without the PDK's stress from the diffusion's length".to_string());
+    after[0].postlayout_subsets.push(PostlayoutSubset {
+        test: "test_slewing".to_string(),
+        full_conditions: 225,
+        subset_conditions: 25,
+        why: "225 extracted corners exceed the budget".to_string(),
+        ..Default::default()
+    });
+    after[0].postlayout_subsets.push(PostlayoutSubset {
+        test: "test_common_mode_loop".to_string(),
+        full_conditions: 225,
+        subset_conditions: 25,
+        why: "225 extracted corners exceed the budget".to_string(),
+        ..Default::default()
+    });
+    let line = spec_line(&before, &after, &none(), true).unwrap();
+    // Rating stays OK and no Unfinishing sentence is added.
+    assert_eq!(line.rating.as_known(), Some(Rating::OK));
+    assert!(
+        !line
+            .sentences
+            .iter()
+            .any(|s| matches!(s.of, Some(Of::Unfinishing(_))))
+    );
+    assert_eq!(
+        line.rests_on
+            .iter()
+            .map(|r| (r.kind.as_known(), r.words.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            (
+                Some(Kind::NETLIST),
+                "before layout, without the PDK's stress from the diffusion's length"
+            ),
+            (
+                Some(Kind::POSTLAYOUT_SUBSET),
+                "after layout, 25 of 225 conditions"
+            ),
+        ]
+    );
+    assert_eq!(
+        line.sentences[0].words,
+        "Its expectation met before layout, and after it on the conditions checked"
+    );
+    assert!(line.result.contains(
+        "After layout, `slewing` and `common_mode_loop` run a subset of 25 of 225 conditions, \
+         leaving 200 unchecked: 225 extracted corners exceed the budget"
+    ));
+    let table_of = |line: &Line| {
+        let processes = vec![crate::table::process_table(
+            "sky130A",
+            &[Slot::line(line.clone())],
+        )];
+        let introduction = crate::render::introduction(&processes);
+        signoff_table_rust_proto::ledare::signoff::table::SignoffTable {
+            target: "//t:t".to_string(),
+            block: "//t".to_string(),
+            processes,
+            introduction,
+            ..Default::default()
+        }
+    };
+    assert_eq!(
+        crate::gate::consistent(&table_of(&line)),
+        Vec::<String>::new()
+    );
+
+    // Gate refuses POSTLAYOUT_SUBSET before NETLIST or duplicated or with "before layout, ".
+    let mut swapped = line.clone();
+    swapped.rests_on.swap(0, 1);
+    swapped.resting = swapped
+        .rests_on
+        .iter()
+        .map(|r| r.words.as_str())
+        .collect::<Vec<_>>()
+        .join("; ");
+    assert!(!crate::gate::consistent(&table_of(&swapped)).is_empty());
+
+    // Distinct subsets per test (conditions vs Monte Carlo samples) name each test in resting.
+    after[0].postlayout_subsets[1] = PostlayoutSubset {
+        test: "test_offset".to_string(),
+        full_conditions: 1,
+        subset_conditions: 1,
+        samples: vec![SampleSubset {
+            measure: "offset".to_string(),
+            full_samples: 50,
+            subset_samples: 20,
+            ..Default::default()
+        }],
+        why: "50 extracted MC samples exceed the budget".to_string(),
+        ..Default::default()
+    };
+    let mixed = spec_line(&before, &after, &none(), true).unwrap();
+    assert_eq!(
+        mixed.sentences[0].words,
+        "Its expectation met before layout, and after it on the conditions and samples checked"
+    );
+    assert_eq!(
+        mixed.rests_on.last().unwrap().words,
+        "after layout, `slewing` 25 of 225 conditions, `offset` 20 of 50 Monte Carlo samples"
+    );
+    assert_eq!(
+        crate::gate::consistent(&table_of(&mixed)),
+        Vec::<String>::new()
+    );
+
+    // Sample-only subset qualifies the lead sentence by the samples checked.
+    after[0].postlayout_subsets.remove(0);
+    let sample_only = spec_line(&before, &after, &none(), true).unwrap();
+    assert_eq!(
+        sample_only.sentences[0].words,
+        "Its expectation met before layout, and after it on the samples checked"
+    );
+    assert_eq!(
+        crate::gate::consistent(&table_of(&sample_only)),
+        Vec::<String>::new()
+    );
+}

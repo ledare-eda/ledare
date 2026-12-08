@@ -214,7 +214,15 @@ and of the reports cited. Built so far across these pull requests:
   reproducer `third_party/ngspice/klu_refactor_rgrowth_repro.cir`) and recorded
   in `ledare/toolbox/ngspice/docs/decisions.md`.
 
-<!-- steps 17-18 land from their own branches. -->
+- **#353 (step 18):** fewer conditions or samples after layout than before. A
+  `.spec` test's
+  `after_layout(conditions = ..., samples = ..., pdks = [...], why = "...")`
+  runs a strict subset of its pre-layout conditions, or fewer Monte Carlo
+  samples, in the post-layout spec, validated on both checks and recorded in
+  `SpecReport.postlayout_subsets`. The sign-off table keeps `Spec` rated `OK`
+  with a post-layout subset clause after its rating, and the report, table and
+  views state the coverage left out. Step 17 (a per-test transient solver) was
+  dropped after step 16's measurements; see Not chosen.
 
 - **#347 (step 19):** cell-pin height overlap for paired `mirror_y` columns.
   `ledare/layout/stick/expansion/orders.rs`'s `facing_on` compares columns that
@@ -234,6 +242,7 @@ and of the reports cited. Built so far across these pull requests:
   `flush_cell_pins` in `ledare/tests/mirror_y_columns_test` passes DRC, LVS,
   matching, symmetry, and `columns_test` on both PDKs; no existing block layout
   golden moved.
+
 - **step 20:** KLU's escalation steps skip the marginal `0.1` tolerance
   (`tol_ladder` narrowed from `{0.1, 0.5, 1.0}` to `{0.5, 1.0}`, keeping
   `KLU_RGROWTH_FACTOR_TARGET = 1e-2`). Eliminates the marginal `tol = 0.1`
@@ -2707,7 +2716,236 @@ it, but the diagram's rows and tracks are fixed in its text.
       Adopted and recorded in
       [decisions/signoff.md](../internal/decisions/signoff.md#extraction).
 
-<!-- Steps 17-18 land from their own branches. -->
+<!-- Step 17 (per-test transient_solver) was dropped after step 16's
+     measurements — see Not chosen. -->
+
+18. **Fewer conditions or samples after layout than before.** Today a spec runs
+    every test at its full declared conditions and Monte Carlo sample counts
+    both before and after layout (`docs/internal/decisions/signoff.md`,
+    "Post-layout specs run the same spec on the extracted netlist").
+
+    - **How `fd_ota` reaches 900 transients per PDK.** In
+      `blocks/fd_ota/fd_ota.spec`:
+
+      - `pvt = corners() * temperatures(-40, 27, 125) * supplies(0.9, 1.0, 1.1)`
+        expands to 5 MOSFET corners (`tt`, `ff`, `ss`, `fs`, `sf`) × 3
+        temperatures × 3 supplies = 45 conditions (on `sky130A`, `supply_cap`
+        lowers `1.1` to `1.95 / 1.8 ≈ 1.0833`, still 3 distinct supplies; on
+        `gf180mcuD`, `1.1 × 3.3 = 3.63 V`, exact cap, 3 supplies).
+      - `passive_corners()` adds 5 passive corners (`tt`, `ll`, `hh`, `hl`,
+        `lh`), so `pvt * passive_corners()` = **225 conditions**.
+      - `slewing` (`fd_ota.spec:197–243`) runs 2 `SwitchedCapacitorStep`
+        measures (`step_up`, `step_down`) across all 225 conditions = **450
+        transients** (`tran 50 ps 225 ns`, 4.5 × `max_settling_time` of 50 ns).
+      - `common_mode_loop` (`fd_ota.spec:244–284`) runs 2
+        `SwitchedCapacitorStep` measures (`kick_down`, `kick_up`) across all 225
+        conditions = **450 transients** (same 225 ns).
+      - Together: **900 extracted transients per PDK**. On `sky130A`, even after
+        step 16's Magic pruning and tuned KLU steps bring each deck down to
+        about 43 s on KLU (faster than SPARSE's ~68 s), all 900 extracted
+        transients still take **~10.8 CPU-hours**; on `gf180mcuD` (~3.2 s each)
+        all 900 take **~0.80 CPU-hours** (~48 CPU-minutes). `fd_ota`'s other
+        tests are AC or DC operating points (`frequency_response` 225 AC,
+        `output_swing` 450 AC, `operating_point` 45 OP + 45 offset OP,
+        `output_range` 45 × 2 × 50 = 4,500 MC OP samples, `offset` 50 MC OP
+        samples, `area` 0 sims), all fast on KLU and kept at full coverage.
+
+    - **Existing decisions that bear on post-layout subsets.**
+
+      - `docs/internal/decisions/signoff.md` ("Post-layout specs run the same
+        spec on the extracted netlist") requires pre- and post-layout checks to
+        judge the same expectations; step 18 keeps expectations and limits
+        identical and narrows only which conditions (or Monte Carlo sample
+        count) execute on `EXTRACTED`, always explicitly stated and reported.
+      - `docs/internal/decisions/specs.md` (`unsimulated`) already rejected
+        silently dropping whole Monte Carlo or gradient tests: `unsimulated`
+        omits them both before and after layout, rates the Spec line `UNCHECKED`
+        and marks the block **unfinished** (no parent can depend on it; GDS
+        refuses to build). Step 18 differs in that pre-layout still verifies the
+        full 225-condition grid and post-layout still runs a non-empty stated
+        subset of each test.
+      - `docs/internal/decisions/specs.md` (`left_to_layout`) established
+        pre-/post-layout asymmetry in the opposite direction (skipping `area`
+        and `gradients` before layout without marking the block unfinished), but
+        the risk is asymmetric: skipping `area` before layout misses nothing,
+        whereas skipping corners after layout can miss a parasitic-induced
+        failure.
+      - `docs/internal/decisions/blocks.md` (`miller_ota`, "The Miller OTA's
+        `frequency_response`, `output_swing` and `slewing` run at
+        `pvt * passive_corners()`") rejected subsetting `miller_ota`'s passive
+        corners because `ll` or `hl` can ring after a future edit and all 225
+        transients only took ~33 CPU-minutes total on KLU (3.3 s each).
+        `miller_ota` stays full; `fd_ota` `sky130A` has 4× as many transients at
+        ~13× the time per transient (~10.8 CPU-hours vs 33 CPU-minutes), and
+        `fd_ota`'s post-layout AC tests (`frequency_response`, `output_swing`)
+        still check open-loop gain, unity-gain frequency and phase margin across
+        all 225 conditions (`pvt * passive_corners()`, including `ll`, `hl` and
+        `lh`).
+      - `docs/proposals/spec_reductions.md` sets the rule "what is implicit may
+        only make a check stricter, and what can weaken it is written". Any
+        post-layout subset weakens post-layout coverage and must be written out
+        with `why`.
+
+    - **Options compared for choosing the subset.**
+
+      1. *Chosen: an explicit stated subset of conditions (and optional reduced
+         Monte Carlo sample count) per `test(...)` in `.spec`, with mandatory
+         `why`.* Reuses `.spec`'s existing condition-set algebra (\`corners(...)
+         - temperatures(...) * supplies(...) * passive_corners(...) +
+           ...`, `points(...)`, and top-level condition formulas) — zero new condition language. Validated statically and after `supply_cap` resolution to be a **non-empty strict subset** of the test's full resolved conditions (no duplicates, no condition absent from pre-layout, and not equal to the full set). Preserves Bazel build parallelism (`postlayout_simulations`stays independent of the pre-layout`SpecReport`), keeps simulation caches stable across minor pre-layout margin shifts, is fully auditable by reading `.spec`, and lets the designer deliberately include corners sensitive to layout parasitics (such as fast/cold/high-supply/low-C ringing and `hl`/`lh\`
+           nulling-zero shifts) that were *not* worst before layout.
+      2. *Dynamic worst-K corners from the pre-layout report* (e.g.,
+         `worst_prelayout(count = 10)`). Rejected; see
+         [Not chosen](#not-chosen).
+      3. *Seeded random sampling of the condition grid ("nominal plus N sampled
+         conditions").* Rejected; see [Not chosen](#not-chosen).
+      4. *Spec-wide post-layout condition override.* Rejected; see
+         [Not chosen](#not-chosen).
+      5. *Monte Carlo after layout: fewer samples vs no Monte Carlo.* Note an
+         important statistical property of Ledare's specs
+         (`blocks/double_tail/double_tail.spec:250`): `mean(...)` and
+         `3 * sigma(...)` are judged at their **95% upper confidence bound**.
+         Reducing `samples` (e.g. from 100 to 30, using seeds `1..=N` so cached
+         seeds still align) actually makes the bound *wider* (stricter, harder
+         to pass unless margin is comfortable) while reducing simulation work.
+         Dropping a Monte Carlo test entirely after layout (`samples = 0` or
+         `omit`) leaves layout-induced mismatch and parasitic-amplified offset
+         completely unchecked (`UNCHECKED`). Chosen: allow reduced `samples`
+         (`2 <= N < prelayout_samples`) on `after_layout(...)`, and leave
+         complete post-layout omission (`samples = 0`) in
+         [Left for later](#left-for-later).
+
+    - **Chosen syntax (user decision 23; orchestrator choice on `samples`).**
+      One `after_layout(...)` on `test(...)` carries optional `conditions`,
+      optional `samples` (`2 <= N <` pre-layout samples; omitting Monte Carlo
+      with `samples = 0` is not allowed in this step and stays in
+      [Left for later](#left-for-later)), optional `pdks = [...]`, and required
+      `why`:
+
+      ```python
+      postlayout_transient = (
+          corners("tt") * temperatures(27) * supplies(1.0) * passive_corners("tt")
+          + corners("ss", "fs") * temperatures(-40, 125) * supplies(0.9) * passive_corners("hh", "hl", "lh")
+          + corners("ff", "sf") * temperatures(-40, 125) * supplies(1.1) * passive_corners("ll", "hl", "lh")
+      )
+      ```
+
+      ```python
+      "slewing": test(
+          conditions = pvt * passive_corners(),
+          measures = [up := bench().step_up, down := bench().step_down],
+          after_layout = after_layout(
+              conditions = postlayout_transient,
+              pdks = ["sky130A"],
+              why = """
+                  On sky130A's extracted netlist, full 225-condition transients
+                  exceed the post-layout budget. Post-layout checks nominal plus
+                  skewed extreme PVT and passive corners (including hl/lh for
+                  nulling-zero shifts) while frequency_response and output_swing
+                  check all 225 conditions in AC after layout.
+              """,
+          ),
+          expect = [...],
+      ),
+      ```
+
+      When `pdks` is given, the subset applies only to those PDKs (leaving
+      omitted PDKs such as `gf180mcuD` on all conditions), and
+      `spec_runner plan` validates every name in `pdks` against the block's
+      configured PDKs (`--block-pdk`) so typos fail at plan time. When `pdks` is
+      omitted, the subset applies to every PDK. Other syntax options (flat
+      `postlayout_*` keywords, `subset(...)` on `conditions`, per-measure
+      `monte_carlo(..., after_layout = N)`) are in [Not chosen](#not-chosen).
+
+    - **Implementation, validation and interaction with `spec_reductions.md`.**
+
+      - `ledare/spec/format/{format.proto, read.rs, structure.rs, check.rs, print.rs, walk.rs, formulas.rs}`:
+        add `AfterLayout` (`after_layout = 8`) on `Test`, require non-blank
+        `why`, require at least one of `conditions` or `samples`, refuse empty
+        or duplicate `pdks`, check `conditions` uses valid axes/formulas
+        (including `points(...)`), check `samples` only appears on tests with
+        `monte_carlo` and satisfies `2 <= samples < measure.samples` for every
+        Monte Carlo measure in the test, and refuse `after_layout` on
+        layout-only tests (`gradients` or `layout().area`/`width`).
+      - `ledare/spec/runner/{plan.rs, evaluation.rs, report.rs, main.rs}` and
+        `ledare/spec/simulation.bzl`: pass `--block-pdk` to `spec_runner plan`,
+        validate `pdks` against the block's PDKs, and validate the resolved
+        subset on **both** `SCHEMATIC` and `EXTRACTED` checks whenever `pdks`
+        matches (so a non-subset or typo fails fast before layout runs): every
+        resolved post-layout condition must belong to the resolved full set,
+        with no duplicates, `>= 1` condition, and strictly fewer than the full
+        set. On `EXTRACTED` (and matching PDK), plan and evaluate only the
+        subset conditions — preserving each condition's index in the full
+        resolved list as the call ID's `<index>` so `view/spec` joins curves,
+        returned fields, figures and samples directly — and seeds
+        `1..=subset_samples`. `evaluation.rs` reads each measure's effective
+        sample count.
+      - Interaction with `docs/proposals/spec_reductions.md`: when
+        cross-condition reductions (`over` / `per`, such as `peak_to_peak` over
+        temperature per corner and supply) land, `after_layout.conditions` must
+        keep the complete `over` slice for every `per` group it includes (it may
+        drop whole `per` points, never partial `over` points), or be refused at
+        plan time so a reduction is never silently understated.
+
+    - **Risk, report visibility, and rating policy (user decision 24).** A
+      post-layout subset can miss a failure at an omitted corner (for example, a
+      parasitic-induced pole shift or asymmetric coupling that trips only at an
+      intermediate supply, temperature or passive corner). Therefore no report,
+      table or view may make a subsetted post-layout pass look like a full-grid
+      pass, while keeping the block **finished** (GDS builds and parents can
+      depend on it):
+
+      - `SpecReport` (`ledare/spec/spec_report.proto`, leaving
+        `measurement.proto` untouched): add
+        `repeated PostlayoutSubset postlayout_subsets = 15;` recording `test`
+        (`"test_slewing"`), `full_conditions` (resolved count on this PDK after
+        `supply_cap`, e.g. 225), `subset_conditions` (e.g. 25),
+        `repeated SampleSubset samples` (`measure`, `full_samples`,
+        `subset_samples`), and `why`. `report.rs` computes both resolved counts
+        on `EXTRACTED` checks; `merges.rs` verifies all shards agree.
+      - Spec test summary (`ledare/spec/words.rs` / `reading.py`): prints the
+        subset counts on each affected expectation line (`25/225 conditions`)
+        and a dedicated summary line naming every subsetted test, its coverage
+        and `why`.
+      - Qualification table (`ledare/spec/datasheet.py`): renders
+        `25/225 conditions` (and `20/50 samples` where samples were reduced)
+        inside affected post-layout cells with a footnote mark (`†`) explaining
+        the column, omitted coverage and `why`.
+      - Sign-off table (`ledare/signoff/table/signoff_table.proto`, `spec.rs`,
+        `gate.rs`, `ledare/view/signoff/model.rs`): keeps `Spec` rated `OK`
+        (finished, no `Unfinishing`), adds a `Resting` clause of kind
+        `POSTLAYOUT_SUBSET` right after the rating (e.g.
+        `after layout, 25 of 225 conditions` — naming tests when they differ),
+        and adds a `parts` sentence giving the exact counts and `why`.
+      - Verification view
+        (`ledare/view/spec/{results.rs, fill.rs, js/context.mjs, js/model.mjs, js/conditions.mjs}`)
+        and sweep renderer (`ledare/sweep/render.rs`): render omitted
+        post-layout grid cells calmly as `"not run after layout"` / `—` (never
+        red error cells, never silently blank), exclude them from error counts
+        and `tightest_first`'s error group, skip omitted conditions in
+        `returned`/`samples`, and list the subset and `why` under "What the
+        results rest on" / sweep notes.
+
+    - **Expected `fd_ota` transient counts and CPU-hours (user decision 25).**
+      Using step 16's measured post-pruning / tuned-KLU runtimes (~43 s on KLU
+      for `sky130A`; ~3.2 s on `gf180mcuD`), across both `slewing` and
+      `common_mode_loop` (4 transients per condition):
+
+      | Post-layout set (per test) | Conditions / test | Total transients | `sky130A` KLU | `gf180mcuD` KLU |
+      | -- | -: | -: | -: | -: |
+      | Full grid (`pvt * passive_corners()`) | 225 | 900 | 10.8 CPU-h | 48.0 CPU-min |
+      | Nominal + 4 corners × extreme T/V × `{ll, hh}` | 33 | 132 | 1.58 CPU-h | 7.0 CPU-min |
+      | **Nominal + skewed extreme T/V × `{hh/ll, hl, lh}` (chosen)** | **25** | **100** | **1.19 CPU-h** | **5.3 CPU-min** |
+      | Nominal + 4 corners × extreme T/V × `{hh@0.9, ll@1.1}` | 17 | 68 | 0.81 CPU-h | 3.6 CPU-min |
+
+      Step 18's 25-condition subset on `pdks = ["sky130A"]` cuts `fd_ota`'s
+      `sky130A` post-layout transient compute by 9× (from ~10.8 CPU-hours to
+      ~1.2 CPU-hours), while `gf180mcuD` keeps all 900 transients (48
+      CPU-minutes total) with zero subset risk, and all 675 post-layout AC
+      simulations (`frequency_response`, `output_swing`) and all DC/MC OP
+      simulations continue to run at full coverage on both PDKs. Step 18's
+      framework PR lands without modifying `blocks/fd_ota`; `fd_ota` adopts its
+      `after_layout` in step 4b's PR.
 
 19. **Cell-pin height overlap for paired `mirror_y` columns.** While drawing
     `fd_ota`'s top-to-bottom layout (step 4a), pairing two columns with
@@ -2732,6 +2970,7 @@ it, but the diagram's rows and tracks are fixed in its text.
     `check_explicit_left_of_conflicts` refuses any deferred explicit `left_of`
     statement that contradicts emitted bound orders at the authored statement
     whether or not `mirror_y` is present.
+
 20. **KLU's escalation steps skip the marginal tolerance.** Drops the `0.1` step
     from `klu_escalate_factor`'s ladder in
     `third_party/ngspice/klu_refactor_rgrowth.patch` so escalation runs through
@@ -2929,6 +3168,19 @@ moves its Ledare pin. That is unverified until it does.
   metered-transient entry had kept open for when a deck showed the defect, with
   `fd_ota`'s post-layout evidence and the threshold and tolerance-ladder
   measurements.
+- `signoff.md`, `specs.md`, `blocks.md` and
+  [bench_format.md](../bench_format.md) (step 18): qualifies `signoff.md`'s
+  "Post-layout specs run the same spec on the extracted netlist" so a test may
+  declare
+  `after_layout(conditions = ..., samples = ..., pdks = [...], why = "...")` for
+  a strict non-empty post-layout subset of its pre-layout conditions and/or
+  reduced Monte Carlo sample count (`2 <= N <` pre-layout count), validated on
+  both pre- and post-layout checks and recorded in
+  `SpecReport.postlayout_subsets` so every report, table and view states the
+  omitted coverage while keeping `Spec` rated `OK` with a `Resting` clause
+  (`POSTLAYOUT_SUBSET`) and the block finished; leaves `miller_ota`'s full
+  225-condition decision unchanged and records the `over`/`per` preservation
+  rule for [spec_reductions.md](spec_reductions.md).
 - routing.md, Stick symmetry and column facing (step 19): `expansion/orders.rs`
   (`facing_on`) compares columns that meet only at pins of one `Def::Cells` row
   by their placed pin y-ranges (extended along each run's vertical direction),
@@ -2977,6 +3229,16 @@ over, as one frame is today.
   two. Step 3 moves the host's check of a foot (procedural/feet.rs) to the
   graph, where it holds both, and its comparisons hold a diagram to a script of
   the same rows.
+- **A post-layout subset can miss a failure (step 18).** Parasitic RC shifts,
+  coupling or layout asymmetry can cause a transient to fail or ring at an
+  omitted intermediate corner even when pre-layout passed all 225 conditions and
+  post-layout passed nominal plus extreme corners. Keeping fast post-layout AC
+  and OP tests (`frequency_response`, `output_swing`) at 100% coverage mitigates
+  linear stability blind spots on `fd_ota`, and surfacing the exact subset count
+  and `why` on every spec summary, qualification table, sign-off line and
+  verification view ensures reduced coverage is never mistaken for a full-grid
+  pass. For Monte Carlo tests, reducing `samples` widens Ledare's 95% confidence
+  bounds (making borderline blocks harder to pass) rather than loosening them.
 
 ## The user's decisions
 
@@ -3053,6 +3315,29 @@ Of 2026-12-08:
     `ledare/toolbox/ngspice/docs/decisions.md` had kept open for when a deck
     showed the defect, after `fd_ota`'s post-layout transients stalled on
     `gf180mcuD` and aborted on `sky130A`.
+22. **Drop per-test transient solver selection (step 17) and keep post-layout
+    subsets (step 18):** step 16's measurements showed that Magic's pruning plus
+    the tuned KLU steps make KLU faster than SPARSE for `fd_ota` (about 43 s
+    against 68 s per deck), so a per-test solver choice isn't needed
+    ([Not chosen](#not-chosen)); running all 900 extracted `slewing` and
+    `common_mode_loop` transients on `sky130A` still takes ~10.8 CPU-hours, so
+    step 18 stays.
+23. **One `after_layout(...)` on `test(...)` in `.spec`, with optional `pdks`
+    filter** (step 18, option 18-S1):
+    `after_layout = after_layout(conditions = ..., samples = ..., pdks = [...], why = "...")`
+    for post-layout subsets. The optional `pdks` filter (e.g.
+    `pdks = ["sky130A"]`) lets `gf180mcuD` keep all conditions. Orchestrator's
+    choice for `samples`: `after_layout(samples = N)` requires `2 <= N <` the
+    pre-layout count, leaving complete post-layout Monte Carlo omission
+    (`samples = 0`) for later ([Left for later](#left-for-later)).
+24. **Sign-off rates a post-layout subset `OK`, noting it** (step 18, policy
+    18-P1): a `Resting` clause (`POSTLAYOUT_SUBSET`) such as
+    `"after layout, 25 of 225 conditions"`, `25/225` in the qualification
+    tables, and the block stays finished.
+25. **`fd_ota`'s post-layout subset is 25 conditions on `sky130A`** (step 18):
+    nominal plus skewed extreme PVT and passive corners including `hl`/`lh` for
+    `slewing` and `common_mode_loop` on `sky130A`, applied in step 4b's PR
+    rather than step 18's framework PR.
 
 ## Open, to discuss
 
@@ -3230,6 +3515,55 @@ Of 2026-12-08:
   axis height") and fails when row implants or widths are asymmetric; wrapping
   those rows in a subcell records their exact `Geometry.twice_axis_y` before the
   parent places frames.
+- **Per-test matrix solver choice for transients (`transient_solver`, dropped
+  step 17).** Initially designed when `fd_ota`'s unpruned `sky130A` extracted
+  netlist (6,625 equations, 15,046 resistors) took ~425 s per 225 ns transient
+  on step 15's KLU patch against ~80 s on SPARSE. Dropped after step 16's
+  measurements showed that Magic's pruning plus the tuned KLU steps make KLU
+  faster than SPARSE for `fd_ota` (about 43 s against 68 s per deck), so a
+  per-test solver choice isn't needed (user decision 22). Automatic solver
+  heuristics and global/PDK-wide SPARSE in `.spiceinit` remain rejected as well
+  (`ledare/toolbox/ngspice/docs/decisions.md`).
+- **Dynamic "worst-K corners from pre-layout report" (`worst_prelayout`) for
+  post-layout subsets (step 18).** Making `<name>_<pdk>_postlayout_simulations`
+  depend on the pre-layout `SpecReport` serializes post-layout behind pre-layout
+  in Bazel, invalidates cached post-layout waveforms whenever near-tied
+  pre-layout margins swap order, misses corners that only degrade after layout
+  from parasitics (such as fast/cold/high-supply/low-C ringing, which had ample
+  pre-layout margin), leaves `.spec` unable to state which corners were checked,
+  and is ambiguous across multiple expectations in one test.
+- **Seeded random sampling of the condition grid ("nominal plus N sampled
+  conditions") (step 18).** Random grid sampling can miss known physical
+  extremes (`ss, 125 °C, 0.9, hh` or `ff, -40 °C, 1.1, ll`), reshuffles every
+  sampled corner and invalidates caches when the full grid changes, hides which
+  corners ran, and blurs condition grids with Monte Carlo device-mismatch
+  samples.
+- **Spec-wide post-layout condition override (step 18).** `fd_ota`'s AC and OP
+  tests (`frequency_response`, `output_swing`, `operating_point`,
+  `output_range`, `offset`) are fast after layout and should keep full 100%
+  coverage; only slow tests (`slewing`, `common_mode_loop`) should be narrowed,
+  sharing a top-level condition formula to avoid repetition.
+- **Silent post-layout subsets without `why` or omitted-count reporting (step
+  18).** Violates Ledare's explicitness rule (`decisions.md`,
+  [spec_reductions.md](spec_reductions.md)) and lets a 25-condition post-layout
+  pass masquerade as a 225-condition pass.
+- **Flat `postlayout_*` keywords, `subset(...)` on `conditions`, or per-measure
+  `monte_carlo(..., after_layout = N)` (options 18-S2, 18-S3).** Flat keywords
+  repeat the `postlayout_` prefix across coupled arguments; `subset(...)` splits
+  Monte Carlo `samples`, `pdks` and `why` away from `conditions`; per-measure
+  sample overrides split `why` and `pdks` away from `after_layout(...)`. One
+  `after_layout(...)` on `test(...)` keeps all post-layout settings, `pdks` and
+  `why` together (user decision 23).
+- **PDK-agnostic-only `after_layout` without `pdks` filter (step 18).** Would
+  force `gf180mcuD` onto a 25-condition subset even though all 900 `gf180mcuD`
+  transients run in 48 CPU-minutes on KLU; optional `pdks = ["sky130A"]` limits
+  the subset to the affected PDK (user decision 23).
+- **Rating a post-layout subset `UNCHECKED` or marking the block unfinished
+  (step 18, policies 18-P2a / 18-P2b).** Pre-layout still verified all 225
+  conditions and post-layout verified its stated extreme/nominal subset; rating
+  the `Spec` line `OK` with a `POSTLAYOUT_SUBSET` `Resting` clause and `25/225`
+  in tables makes the reduced coverage visible without blocking GDS or parent
+  blocks (user decision 24).
 
 ## Left for later
 
@@ -3267,3 +3601,7 @@ Of 2026-12-08:
   orthogonal `"x"` and `"y"` fingers (each direction checked as its own row,
   flagging the interior elbow edges) — inherited behavior matching `main`;
   generated layouts always record their rows and do not draw either shape.
+- Omitting Monte Carlo completely after layout (`samples = 0` / `omit`, step 18,
+  orchestrator choice): `after_layout(samples = N)` requires `2 <= N <` the
+  pre-layout count; whole-test omission remains on `unsimulated` (which marks
+  the block unfinished).

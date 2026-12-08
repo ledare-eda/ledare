@@ -40,6 +40,10 @@ const NO_SHORTFALLS_UNPLACED_HTML = fs.readFileSync(
   path.join(import.meta.dirname, "fixture_no_shortfalls_unplaced.html"),
   "utf8",
 );
+const POSTLAYOUT_SUBSET_HTML = fs.readFileSync(
+  path.join(import.meta.dirname, "fixture_postlayout_subset.html"),
+  "utf8",
+);
 
 async function tick(dom) {
   for (let i = 0; i < 3; i++) {
@@ -3734,6 +3738,53 @@ test("row strips are entered from their row's disclosure via ArrowRight rather t
   assert.equal(tipEl().style.display, "none");
   await press(sr.activeElement, "ArrowUp");
   assert.equal(sr.activeElement, disc);
+
+  assertCleanConsole(problems);
+  dom.window.close();
+});
+
+test("collapsed rows show post-layout subset clause beside rating and qualified Spec lead", async () => {
+  const { dom, problems } = await loadHtml(POSTLAYOUT_SUBSET_HTML);
+  const sr = shadowOf(dom);
+
+  const rows = Array.from(sr.querySelectorAll("table.lines tr.row"));
+  const rowByCheck = (name) =>
+    rows.find(
+      (tr) => tr.querySelector("td.check .cname")?.textContent === name,
+    );
+
+  const specRow = rowByCheck("Spec");
+  assert.ok(specRow, "Spec row rendered");
+  assert.equal(
+    specRow.classList.contains("open"),
+    false,
+    "Spec row starts collapsed",
+  );
+  assert.equal(specRow.querySelector("td.rate-cell .rate")?.textContent, "OK");
+  assert.equal(
+    specRow.querySelector("td.rate-cell .rate-sub")?.textContent,
+    "after layout, 2 of 15 conditions",
+  );
+  assert.equal(
+    specRow.querySelector("td.sharecell .words-line")?.textContent.trim(),
+    "Its expectation met before layout, and after it on the conditions checked",
+  );
+
+  const wiringRow = rowByCheck("Top metal for supply and ground");
+  assert.ok(wiringRow, "Top metal for supply and ground row rendered");
+  assert.equal(
+    wiringRow.classList.contains("open"),
+    false,
+    "guideline row starts collapsed",
+  );
+  assert.equal(
+    wiringRow.querySelector("td.rate-cell .rate")?.textContent,
+    "OK",
+  );
+  assert.equal(
+    wiringRow.querySelector("td.rate-cell .rate-sub")?.textContent,
+    "after layout, 2 of 15 conditions",
+  );
 
   assertCleanConsole(problems);
   dom.window.close();

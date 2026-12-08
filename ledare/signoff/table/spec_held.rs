@@ -31,15 +31,18 @@ use reading::words::{describe_condition, item};
 use signoff_rust_proto::ledare::SpecHeldGuideline;
 use signoff_table_rust_proto::ledare::signoff::table::{
     Acceptance, AcceptedItem, Basis, CheckedBy, EstimateNote, Family, Item, Line, Note, Rating,
-    Sentence, Source, estimate_note, note::Kind as NoteKind,
+    Resting, Sentence, Source, estimate_note, note::Kind as NoteKind,
 };
 use simulator_facts_rust_proto::ledare::SimulatorFacts;
 use spec_report_rust_proto::ledare::spec_report::Netlist;
-use spec_report_rust_proto::ledare::{ChosenMismatch, SpecReport};
+use spec_report_rust_proto::ledare::{ChosenMismatch, PostlayoutSubset, SpecReport};
 
 use crate::accepts::KNOWN_VIOLATION;
 use crate::inputs::Listed;
-use crate::spec::{faulted, known, merged, resting_clauses, unsimulated};
+use crate::spec::{
+    faulted, known, merged, postlayout_subset_groups, postlayout_subset_resting, resting_clauses,
+    unsimulated,
+};
 use crate::spec_listing::POSTLAYOUT;
 use crate::words::{and, code, line, purposes, sentence, single};
 
@@ -146,7 +149,40 @@ pub fn note_words(found: &Note, kind: Holds) -> Option<String> {
             )
         }
         NoteKind::NO_SPEC => NO_SPEC.to_string(),
+        NoteKind::POSTLAYOUT_SUBSET => {
+            let verb = if found.items.len() > 1 { "run" } else { "runs" };
+            let reason = if found.why.is_empty() {
+                String::new()
+            } else {
+                format!(": {}", found.why)
+            };
+            format!(
+                "After layout, {} {verb} a subset of {}{reason}",
+                codes(&found.items),
+                first(&found.of),
+            )
+        }
     })
+}
+
+/// Structured `POSTLAYOUT_SUBSET` notes for holding tests that ran a
+/// post-layout subset, verified word-for-word by `gate::consistent`.
+fn subset_notes(subsets: &[&PostlayoutSubset], kind: Holds) -> Vec<Sentence> {
+    postlayout_subset_groups(subsets)
+        .into_iter()
+        .map(|(items, scope, why)| {
+            typed(
+                Note {
+                    kind: NoteKind::POSTLAYOUT_SUBSET.into(),
+                    items,
+                    of: vec![scope],
+                    why,
+                    ..Note::default()
+                },
+                kind,
+            )
+        })
+        .collect()
 }
 
 /// The words of a decline on a line of the resistors' (`EstimateNote`'s
@@ -630,6 +666,17 @@ fn guideline_line(
     }
 }
 
+/// Post-layout subsets recorded on tests that hold a guideline (`held`).
+fn held_subsets<'a>(held: &BTreeSet<Key>, checked: &'a Checked) -> Vec<&'a PostlayoutSubset> {
+    let tests: HashSet<&str> = held.iter().map(|(test, _)| test.as_str()).collect();
+    checked
+        .iter()
+        .filter(|(when, _)| *when == AFTER)
+        .flat_map(|(_, report)| report.postlayout_subsets.iter())
+        .filter(|subset| tests.contains(subset.test.as_str()))
+        .collect()
+}
+
 /// "Resistor size for accuracy" (`_resistor_size_line`): of a block whose
 /// resistors are of `classes`, each with its cell, held by each limit of
 /// `checked` that states `holds=RESISTOR_SIZE` and whose test's samples
@@ -701,7 +748,11 @@ fn resistor_size_line(
             (holds_it || found.declined).then_some(found)
         })
         .collect();
-    let rests_on = resting_clauses(&resting_of);
+    let subsets = held_subsets(&held, checked);
+    let mut rests_on = resting_clauses(&resting_of);
+    if let Some(clause) = postlayout_subset_resting(&subsets) {
+        rests_on.push(clause);
+    }
     let resting = rests_on
         .iter()
         .map(|r| r.words.as_str())
@@ -715,8 +766,9 @@ fn resistor_size_line(
         items: items.clone(),
         ..made(line)
     };
-    let said: Vec<Sentence> = mixed.into_iter().chain(falls).chain(errors).collect();
+    let mut said: Vec<Sentence> = mixed.into_iter().chain(falls).chain(errors).collect();
     if !said.is_empty() {
+        said.extend(subset_notes(&subsets, kind));
         return Ok(rested(line(title, &by, said, Rating::NOT_FOLLOWED)));
     }
     let mut by_keys: Vec<(Vec<Key>, Vec<String>)> = Vec::new();
@@ -784,6 +836,7 @@ fn resistor_size_line(
         };
         parts.push(sentence(decline_words(&declined), declined));
     }
+    parts.extend(subset_notes(&subsets, kind));
     let rating = if !empty.is_empty() || !declined.is_empty() || !missing.is_empty() {
         Rating::UNCHECKED
     } else {
@@ -810,29 +863,41 @@ fn supply_wiring_line(
     let (held, mixed) = holding(kind, checked);
     let after: Vec<&(&'static str, SpecReport)> =
         checked.iter().filter(|(when, _)| *when == AFTER).collect();
-    let (errors, missing) = incomplete(&held, checked, &[AFTER], kind)?;
+    let (errors, mut missing) = incomplete(&held, checked, &[AFTER], kind)?;
     let (falls, items) = short(&held, &after, listed, kind)?;
+    let subsets = held_subsets(&held, checked);
+    let rests_on: Vec<Resting> = postlayout_subset_resting(&subsets).into_iter().collect();
+    let resting = rests_on
+        .iter()
+        .map(|r| r.words.as_str())
+        .collect::<Vec<_>>()
+        .join("; ");
     let made = |line: Line| Line {
+        resting: resting.clone(),
+        rests_on: rests_on.clone(),
         items: items.clone(),
         ..guideline_line(guideline, kind, purposes_of.clone(), line)
     };
-    let said: Vec<Sentence> = mixed.into_iter().chain(falls).chain(errors).collect();
+    let mut said: Vec<Sentence> = mixed.into_iter().chain(falls).chain(errors).collect();
     if !said.is_empty() {
+        said.extend(subset_notes(&subsets, kind));
         return Ok(made(line(title, &by, said, Rating::NOT_FOLLOWED)));
     }
     if !missing.is_empty() {
+        missing.extend(subset_notes(&subsets, kind));
         return Ok(made(line(title, &by, missing, Rating::UNCHECKED)));
     }
     if !held.is_empty() {
-        let said = typed(
+        let mut parts = vec![typed(
             Note {
                 kind: NoteKind::HELD_BY.into(),
                 items: named(&held),
                 ..Note::default()
             },
             kind,
-        );
-        return Ok(made(single(title, &by, said, Rating::OK)));
+        )];
+        parts.extend(subset_notes(&subsets, kind));
+        return Ok(made(line(title, &by, parts, Rating::OK)));
     }
     // A block without ports of supply or ground has no line.
     let said = typed(

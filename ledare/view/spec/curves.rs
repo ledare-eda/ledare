@@ -540,7 +540,22 @@ pub fn calls(
                 }
             }
         }
+        let test_lines: Vec<&proto::Line> = lines.iter().filter(|l| l.test == test.name).collect();
+        // Conditions omitted after layout via `after_layout` are never planned
+        // in the extracted pool; skip them so curves and operating points don't
+        // record bogus "no such call" errors.
+        let is_omitted = |i: usize| -> bool {
+            !test_lines.is_empty()
+                && test_lines.iter().all(|line| {
+                    line.cells.get(i).is_some_and(|cell| {
+                        !cell.measured && cell.error == crate::fill::NOT_RUN_AFTER_LAYOUT
+                    })
+                })
+        };
         for i in 0..conditions.len() {
+            if is_omitted(i) {
+                continue;
+            }
             for measure in &measures {
                 all.push(Call {
                     test: test.name.clone(),
@@ -550,7 +565,7 @@ pub fn calls(
                 });
             }
         }
-        for line in lines.iter().filter(|l| l.test == test.name) {
+        for line in &test_lines {
             let Some(expectation) = crate::results::line_expectation(test, line) else {
                 continue;
             };
@@ -558,6 +573,9 @@ pub fn calls(
                 .iter()
                 .find(|l| l.test == line.test && l.label == line.label);
             for index in kept_conditions(conditions, line, other) {
+                if is_omitted(index as usize) {
+                    continue;
+                }
                 for name in expectation.measures.iter().filter(|n| single(n)) {
                     first.insert(Call {
                         test: test.name.clone(),

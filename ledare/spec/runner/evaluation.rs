@@ -47,6 +47,7 @@ use spec_format::{Converted, Formulas, LAYOUT, Read, Statistic, Values};
 use crate::BlockUnderTest;
 use crate::conditions::{Condition, gradients};
 use crate::figures::Extracted;
+use crate::plan::{effective_samples, is_extracted};
 use crate::scope::{Crossing, Messages, Scope, placed, value_in};
 
 /// A value of an expression: a number, as a Python spec read a float, a
@@ -108,9 +109,19 @@ fn ids(
     index: usize,
     condition: &Condition,
     found: &spec_format::model::Measure,
+    block: &BlockUnderTest,
 ) -> Vec<String> {
+    let extracted = is_extracted(block);
+    let pdk_name = block
+        .pdk
+        .as_option()
+        .map(|p| p.name.as_str())
+        .unwrap_or_default();
     let count = match &found.population {
-        Some(measure::Population::MonteCarlo(population)) => population.samples as usize,
+        Some(measure::Population::MonteCarlo(population)) => {
+            effective_samples(test, found, extracted, pdk_name).unwrap_or(population.samples)
+                as usize
+        }
         Some(measure::Population::Gradients(_)) => gradients(condition).len(),
         None => 1,
     };
@@ -203,7 +214,7 @@ impl Evaluation<'_> {
         let mut recorded = Recorded::default();
         let empty_counts = vec![0; test.derived.len()];
         for found in &test.measures {
-            for id in ids(test, index, condition, found) {
+            for id in ids(test, index, condition, found, self.block) {
                 if let Some(why) = self.extracted.refusal(&id) {
                     recorded.error = Some(format!("{id}: {why}"));
                     return (recorded, empty_counts);
@@ -728,7 +739,13 @@ impl Reading<'_> {
             };
             let ids = match measure.population {
                 None => vec![format!("{}/{}/{root}/0", self.test.name, self.index)],
-                Some(_) => ids(self.test, self.index, self.condition, measure),
+                Some(_) => ids(
+                    self.test,
+                    self.index,
+                    self.condition,
+                    measure,
+                    self.evaluation.block,
+                ),
             };
             let mut crossing: Option<Crossing> = None;
             for id in &ids {
@@ -1278,7 +1295,13 @@ impl Reading<'_> {
         }
         let Statistic { name, .. } = read.statistic;
         let mut figures = Vec::new();
-        for id in ids(self.test, self.index, self.condition, found) {
+        for id in ids(
+            self.test,
+            self.index,
+            self.condition,
+            found,
+            self.evaluation.block,
+        ) {
             let mut values = values.clone();
             let mut numbers = numbers.clone();
             for (path, _) in &names {

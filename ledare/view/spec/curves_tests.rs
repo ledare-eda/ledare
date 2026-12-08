@@ -574,6 +574,22 @@ fn the_calls_with_curves_are_each_line_measures_at_each_condition_the_kept_first
     // The kept: the response's line's worst, and each axis value's.
     assert!(first.contains(&call("response", 1, "gain")));
     assert!(first.iter().all(|c| all.contains(c)));
+
+    // Conditions omitted after layout are excluded from both `all` and `first`.
+    let mut subset_lines = lines.clone();
+    for line in subset_lines.iter_mut().filter(|l| l.test == "response") {
+        for i in 0..3 {
+            line.cells[i].measured = false;
+            line.cells[i].error = crate::fill::NOT_RUN_AFTER_LAYOUT.into();
+        }
+        line.cells[3].measured = true;
+        line.cells[3].error.clear();
+        line.worst = 3;
+    }
+    let (sub_all, sub_first) = crate::curves::calls(&view, &subset_lines, lines);
+    let sub_named: Vec<String> = sub_all.iter().map(Call::id).collect();
+    assert_eq!(sub_named, ["response/3/gain/0", "nominal/0/open/0"]);
+    assert!(sub_first.iter().all(|c| sub_all.contains(c)));
 }
 
 #[test]
