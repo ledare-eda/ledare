@@ -412,7 +412,12 @@ class ThickOxideFixturesTest(unittest.TestCase):
         in every strip of a frame; of a strip whose frame has an axis (its
         `FillStrip.axis_x`, as the drawing records it), each layer's fill
         within the band that it spans about the axis its own image there."""
-        for name in ("fill_plain", "fill_mirrored", "fill_frames"):
+        expected_strips = {
+            "fill_plain": {"top1": False, "top2": False},
+            "fill_mirrored": {"top1": True, "top3": False},
+            "fill_frames": {"top1": True, "top2": True, "top3": True},
+        }
+        for name, expected in expected_strips.items():
             if name not in self.fixtures:
                 continue
             with self.subTest(fixture=name):
@@ -441,12 +446,12 @@ class ThickOxideFixturesTest(unittest.TestCase):
                 bands = boxes(_DUALGATE)
                 self.assertTrue(bands, name)
                 strips = self._strips(name)
-                self.assertTrue(strips, f"{name}: no strips recorded")
-                axes = [s for s in strips if s.HasField("axis_x")]
-                if name == "fill_plain":
-                    self.assertEqual(axes, [], name)
-                else:
-                    self.assertTrue(axes, f"{name}: no strip mirrored")
+                self.assertEqual(len(strips), len(expected), strips)
+                self.assertEqual(
+                    {s.frame: s.HasField("axis_x") for s in strips},
+                    expected,
+                    name,
+                )
                 for pair in (_DUMMY_COMP, _DUMMY_POLY):
                     dummies = boxes(pair)
                     for b in bands:
