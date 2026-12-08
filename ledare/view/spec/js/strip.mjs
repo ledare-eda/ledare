@@ -132,14 +132,18 @@ const STRIP_ENTER_HINT = "Right arrow enters the strip";
 // existing strip in place), keeping its pick read quietly so that a
 // selection redraws no strip.
 export function fillStrip(target, row) {
+  // A line of groups' dots are each a group's, which say themselves on
+  // hover and choose no condition.
+  const grouped = !!(row.c && row.c.groups);
   const description = {
     ...stripDescription(row),
-    keyboard: true,
+    keyboard: !grouped,
     tabStop: false,
     label: row.label || null,
   };
   const now = quiet();
-  const chosen = row.key === now.sel && row.c ? pickOf(row, now) : null;
+  const chosen =
+    !grouped && row.key === now.sel && row.c ? pickOf(row, now) : null;
   const existing = target.firstElementChild;
   let host;
   if (isStrip(existing)) {
@@ -169,7 +173,7 @@ export function markPick() {
   if (!results) return;
   const now = quiet();
   const row = rows().find((r) => r.key === now.sel) || null;
-  const chosen = row && row.c ? pickOf(row, now) : null;
+  const chosen = row && row.c && !row.c.groups ? pickOf(row, now) : null;
   for (const tr of results.querySelectorAll("tr.row")) {
     const host = tr.querySelector("td.stripcell > *");
     if (isStrip(host))

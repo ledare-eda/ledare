@@ -737,7 +737,8 @@ fn a_groups_expectation_says_its_reductions_back_in_words() {
         describe_group(&group, 1),
         [
             "of the whole test (1 group)",
-            "widest, the greatest over 2 points of corner"
+            "widest, the greatest over 2 points of corner, of spread, the peak-to-peak over 2 \
+             points of supply"
         ]
     );
     let kept = Group {

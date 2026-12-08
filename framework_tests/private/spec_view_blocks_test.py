@@ -91,13 +91,16 @@ class SpecViewBlocksTest(unittest.TestCase):
                     # A group's measurement, of a reduction over the test's
                     # conditions, told by its mark: a place of its own in
                     # its line, never a condition's cell.
+                    # Its place is found by the group's identity, its own
+                    # conditions by the runner's indices.
                     places = [
                         group
                         for group in line.groups
-                        if group.cell.margin == measurement.margin
-                        and group.cell.passed == measurement.passed
+                        if list(group.indices) == list(measurement.group.conditions)
                     ]
                     self.assertEqual(len(places), 1, f"{test}/{measurement.label}")
+                    self.assertEqual(places[0].cell.margin, measurement.margin)
+                    self.assertEqual(places[0].cell.passed, measurement.passed)
                     self.assertFalse(line.cells, f"{test}/{measurement.label}")
                     continue
                 found = [

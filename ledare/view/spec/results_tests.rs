@@ -1059,32 +1059,48 @@ mod join {
     }
 
     #[test]
-    fn a_groups_measurement_is_told_by_its_mark_and_has_a_place_of_its_own() {
+    fn a_line_of_groups_has_every_planned_group_a_place_of_its_own() {
         use buffa::EnumValue;
         use measurement_rust_proto::ledare::{
             ConditionMember, ConditionReduction, Group, ReductionKind,
         };
-        // A spread over the temperature at each corner: a measurement a
-        // group, its condition the corner and the supply alone, of the
-        // runner's conditions 0, 1 and 4 (tt, -40 °C stated twice) and 2
-        // and 3 (ss).
-        let at = |corner: &str, value: f64, conditions: &[&[i32]]| {
-            let mut m = measured("response", "gain", corner, -40.0, value, 30.0);
-            m.condition
-                .as_option_mut()
-                .expect("a condition")
-                .temperature = buffa::MessageField::none();
+        // A spread of the gain over the passive corners at each corner and
+        // temperature: four groups of two conditions each, of which the
+        // report measures three, the third the worst, and records the
+        // fourth's error at its condition. A group's condition, its passive
+        // corner collapsed, reads as one of the test's at the typical one,
+        // which no cell of a line of groups is.
+        let spec: &'static str = Box::leak(
+            crate::testing::SPEC
+                .replace(
+                    "conditions = pvt,",
+                    "conditions = pvt * passive_corners(\"tt\", \"hh\"),",
+                )
+                .replace(
+                    "at_least(gain.gain, r().min_gain, label = \"gain\", doc = \"In dB.\"),",
+                    "at_most(peak_to_peak(gain.gain, over = \"passive_corner\", per = [\"corner\", \"temperature\"]), q(\"3 dB\"), label = \"gain\"),",
+                )
+                .into_boxed_str(),
+        );
+        let at = |corner: &str, t: f64, value: f64, conditions: [i32; 2]| {
+            let mut m = measured("response", "gain", corner, t, value, 0.0);
+            m.limit = buffa::MessageField::some(measurement_rust_proto::ledare::Limit {
+                kind: Some(measurement_rust_proto::ledare::limit::Kind::AtMost(3.0)),
+                ..Default::default()
+            });
+            m.margin = 3.0 - value;
+            m.passed = value <= 3.0;
             m.group = buffa::MessageField::some(Group {
-                kept: vec!["corner".into()],
-                conditions: conditions.concat(),
+                kept: vec!["corner".into(), "temperature".into()],
+                conditions: conditions.to_vec(),
                 reductions: vec![ConditionReduction {
                     kind: EnumValue::from(ReductionKind::PEAK_TO_PEAK),
-                    over: vec!["temperature".into()],
-                    per: vec!["corner".into()],
+                    over: vec!["passive_corner".into()],
+                    per: vec!["corner".into(), "temperature".into()],
                     members: conditions
                         .iter()
                         .map(|c| ConditionMember {
-                            conditions: c.to_vec(),
+                            conditions: vec![*c],
                             ..Default::default()
                         })
                         .collect(),
@@ -1096,43 +1112,96 @@ mod join {
         };
         let mut report = shard(&[("tt", -40.0, 34.0)]);
         report.measurements = vec![
-            at("tt", 34.0, &[&[0, 4], &[1]]),
-            at("ss", 31.0, &[&[2], &[3]]),
+            at("tt", -40.0, 1.0, [0, 1]),
+            at("tt", 125.0, 2.0, [2, 3]),
+            at("ss", -40.0, 4.0, [4, 5]),
         ];
-        report.expectations[0].worst = buffa::MessageField::some(report.measurements[1].clone());
-        report.expectations[0].evaluations = 2;
-        let view = view_of(vec![report]).expect("a view: no group joins a condition");
-        let line = view
-            .schematic
-            .as_option()
-            .expect("results")
+        let summary = &mut report.expectations[0];
+        summary.worst = buffa::MessageField::some(report.measurements[2].clone());
+        summary.evaluations = 3;
+        summary.failures = 1;
+        summary.passed = false;
+        report.errors = vec![TestError {
+            test: "test_response".into(),
+            condition: buffa::MessageField::some(Recorded {
+                corner: "ss".into(),
+                temperature: buffa::MessageField::some(q(125.0, "degC")),
+                vdd: buffa::MessageField::some(q(1.8, "V")),
+                ..Default::default()
+            }),
+            message: "the type raised".into(),
+            ..Default::default()
+        }];
+        let mut found = check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0]);
+        found.reports = vec![report];
+        let view = made_of(spec, Some(found), None).expect("a view: no group joins a condition");
+        let results = view.schematic.as_option().expect("results");
+        let line = results
             .lines
             .iter()
             .find(|l| l.label == "gain")
             .expect("gain");
         assert!(line.cells.is_empty(), "{:?}", line.cells);
         assert_eq!(line.worst, -1);
-        assert_eq!(line.worst_group, 1);
-        let groups: Vec<(&str, &[u32], f64)> = line
+        assert_eq!(line.worst_group, Some(2));
+        let groups: Vec<(&str, &[u32], bool, &str)> = line
             .groups
             .iter()
-            .map(|g| (g.name.as_str(), g.conditions.as_slice(), g.cell.value))
+            .map(|g| {
+                (
+                    g.name.as_str(),
+                    g.indices.as_slice(),
+                    g.cell.measured,
+                    g.cell.error.as_str(),
+                )
+            })
             .collect();
         assert_eq!(
             groups,
             [
-                ("tt, over temperature", &[0, 1][..], 34.0),
-                ("ss, over temperature", &[2, 3][..], 31.0),
+                ("tt, -40 °C, over passive corner", &[0, 1][..], true, ""),
+                ("tt, 125 °C, over passive corner", &[2, 3][..], true, ""),
+                ("ss, -40 °C, over passive corner", &[4, 5][..], true, ""),
+                (
+                    "ss, 125 °C, over passive corner",
+                    &[6, 7][..],
+                    false,
+                    "the type raised"
+                ),
             ]
         );
-        assert_eq!((line.groups[0].cell.rank, line.groups[1].cell.rank), (2, 1));
+        assert_eq!(line.groups[0].conditions, [0, 1]);
         assert_eq!(
             line.reduced,
             [
-                "at each corner (2 groups)",
-                "the peak-to-peak over 2 points of temperature"
+                "at each corner and temperature (4 groups)",
+                "the peak-to-peak over 2 points of passive corner"
             ]
         );
+        // Its words, its worst group's, and a failed group's line in the
+        // ranking, ahead of the measured ones.
+        let words = crate::summary::render(&view);
+        assert!(
+            words.contains(
+                "response/gain: limit ≤ 3 dB; worst 4 dB at ss, -40 °C, over passive corner; \
+                 margin -1 dB; ERROR at ss, 125 °C, vdd 1.8 V: the type raised"
+            ),
+            "{words}"
+        );
+        let ranks = crate::results::tightest_first(results);
+        let at_line = results
+            .lines
+            .iter()
+            .position(|l| l.label == "gain")
+            .unwrap();
+        assert_eq!(ranks[at_line].1, 0);
+        // A line of conditions keeps its worst group unset.
+        let high = results
+            .lines
+            .iter()
+            .find(|l| l.label == "high")
+            .expect("high");
+        assert_eq!(high.worst_group, None);
     }
 
     #[test]

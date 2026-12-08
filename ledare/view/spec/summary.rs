@@ -454,12 +454,16 @@ fn results_text(view: &BenchView, results: &proto::Results) -> String {
             String::new()
         }
     );
-    if let Some(line) = tightest(results) {
-        let cell = &line.cells[line.worst as usize];
-        let at = conditions_of(view, &line.test)
-            .get(cell.condition as usize)
-            .map(short_condition)
-            .unwrap_or_default();
+    if let Some((line, (cell, group))) =
+        tightest(results).and_then(|line| Some((line, crate::results::worst_of(line)?)))
+    {
+        let at = match group {
+            Some(name) => name.to_string(),
+            None => conditions_of(view, &line.test)
+                .get(cell.condition as usize)
+                .map(short_condition)
+                .unwrap_or_default(),
+        };
         let equivalent = if cell.from_decibels {
             format!(" ({})", crate::results::decibel_percent(cell.tightness))
         } else {
@@ -485,11 +489,17 @@ fn results_text(view: &BenchView, results: &proto::Results) -> String {
         let _ = writeln!(out, "  Unsimulated: {sentence}");
     }
     for line in &results.lines {
-        let worst = (line.worst >= 0).then(|| &line.cells[line.worst as usize]);
-        let at = worst
-            .and_then(|cell| conditions_of(view, &line.test).get(cell.condition as usize))
-            .map(short_condition)
-            .unwrap_or_default();
+        // Its worst cell, a condition's or of a line of groups its worst
+        // group's, by the group's name.
+        let found = crate::results::worst_of(line);
+        let worst = found.map(|(cell, _)| cell);
+        let at = match found {
+            Some((_, Some(name))) => name.to_string(),
+            _ => worst
+                .and_then(|cell| conditions_of(view, &line.test).get(cell.condition as usize))
+                .map(short_condition)
+                .unwrap_or_default(),
+        };
         let value = worst
             .map(|cell| unit_text(&cell.text, &line.unit))
             .unwrap_or_else(|| "no value".to_string());

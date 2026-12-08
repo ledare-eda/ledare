@@ -226,6 +226,10 @@ export function component() {
       const tr = event.target.closest && event.target.closest("tr.row");
       const line = tr && tr.dataset.line ? tr.dataset.line : this.sel;
       if (line === null || line === undefined) return;
+      // A line of groups' dots are each a group's, which choose no
+      // condition: they say themselves on hover alone.
+      const picked = rows().find((r) => r.key === line);
+      if (picked && picked.c && picked.c.groups) return;
       const fromStrip = Boolean(
         event.target && sr && sr.activeElement === event.target,
       );

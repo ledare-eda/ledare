@@ -196,7 +196,10 @@ function groupStageOf(line) {
           groups.map((g) => g.cell),
           groups.map((_, i) => i),
         );
-  const error = line.uo || null;
+  // A group that the runner planned and no measurement is of says why, its
+  // test's error at its condition, which errs the line.
+  const failed = groups.find((g) => !measured(g.cell) && g.cell && g.cell.e);
+  const error = line.uo || (failed ? failed.name + ": " + failed.cell.e : null);
   const status = error
     ? "error"
     : !line.k

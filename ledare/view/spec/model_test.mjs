@@ -167,6 +167,40 @@ test("a line held at groups of its test's conditions shows its worst group and e
   assert.ok(said.includes(", of the calls at "), said);
 });
 
+test("a line of groups whose planned group failed errs, and its pane names the group and why", async () => {
+  const data = JSON.parse(JSON.stringify(FIGURES));
+  data.tests.response.e.spread = expectation(
+    ["gain"],
+    "at_most",
+    'peak_to_peak(gain.gain, over = "supply") at most 2 dB',
+  );
+  for (const k of ["s", "x"]) {
+    const lines = data.results[k].lines;
+    const gain = lines.find((l) => l.l === "gain");
+    // The whole test's one group, which no measurement is of.
+    lines.push({
+      ...gain,
+      l: "spread",
+      e: "spread",
+      rk: lines.length,
+      w: -1,
+      k: 0,
+      p: 0,
+      c: [],
+      gr: [{ n: "over supply", cs: [0, 1, 2, 3], c: { e: "the type raised" } }],
+      wg: -1,
+      rd: ["of the whole test (1 group)"],
+    });
+  }
+  const dom = await load(specView("a", "response/spread@0", false, data));
+  const root = viewOf(dom.window.document, "a");
+  const shown = cells(row(root, "response/spread")).map((c) => c.textContent);
+  assert.ok(shown.includes("✕ error"), shown.join(" | "));
+  const said = pane(root).querySelector(".repeats").textContent;
+  assert.ok(said.startsWith("Of the whole test (1 group)."), said);
+  assert.ok(said.includes("over supply: ✕ the type raised"), said);
+});
+
 // The report's order of nearest failing, as the page's data carries it
 // (each cell's `or`, results.rs's `worst_first`).
 unitView();

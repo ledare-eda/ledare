@@ -412,9 +412,10 @@ message Line {
   // `Measurement.group`): each group, a place of its own, in the report's
   // order, its cells then measuring none, as no condition is the group's.
   repeated GroupCell groups = 19;
-  // The group of the report's worst measurement, an index into `groups`;
-  // -1 where it has none, or of a line of no groups.
-  int32 worst_group = 20;
+  // Of a line of groups, the group of the report's worst measurement, an
+  // index into `groups`, -1 where it has none; unset of every other line,
+  // whose data keeps its bytes.
+  optional int32 worst_group = 20;
   // Of a line of groups, what it reduces, said back in words: the groups
   // that it keeps, then each reduction over conditions that it reads,
   // "at each corner (2 groups)", "spread, the peak-to-peak over 2 points of
@@ -430,12 +431,17 @@ message GroupCell {
   // reductions collapse, as its record says them, "ss, vdd 1.98 V, over
   // temperature", "over input" (reading::words, `describe_group_condition`).
   string name = 1;
-  // Its measurement, as a condition's cell's, its `condition` unset.
+  // Its measurement, as a condition's cell's, its `condition` unset; of a
+  // group that the runner planned and no measurement is of, why, its test's
+  // error at its condition.
   Cell cell = 2;
   // The test's conditions whose calls its reductions' members read,
   // directly or through earlier reductions, by their indices among the
   // test's (`Conditions.conditions`), in their order.
   repeated uint32 conditions = 3;
+  // Its own conditions, by the runner's indices (`Group.conditions`), in
+  // their order: its identity, by which a report's measurement is of it.
+  repeated uint32 indices = 4;
 }
 
 // A measurement at one of its test's conditions, or why there is none.

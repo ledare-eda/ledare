@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use estimates::Resting;
 use measurement_rust_proto::ledare::__buffa::oneof::limit::Kind;
 use measurement_rust_proto::ledare::{
-    CollectionReduction, Condition, Group, Limit, Measurement, ReductionKind,
+    CollectionReduction, Condition, ConditionReduction, Group, Limit, Measurement, ReductionKind,
 };
 use pdk_rust_proto::ledare::voltage_figures;
 use python_format::{format_g, format_general, format_percent, signed, splitlines};
@@ -304,10 +304,8 @@ pub fn describe_group(group: &Group, groups: i32) -> Vec<String> {
                 .flat_map(|m| m.reads.iter().copied())
         })
         .collect();
-    for (position, reduction) in group.reductions.iter().enumerate() {
-        if i32::try_from(position).is_ok_and(|position| read.contains(&position)) {
-            continue;
-        }
+    // A reduction in words, by its derived value's name where it gave one.
+    let said = |reduction: &ConditionReduction| -> String {
         let kind = match reduction.kind.as_known() {
             Some(ReductionKind::GREATEST) => "greatest",
             Some(ReductionKind::LEAST) => "least",
@@ -319,10 +317,27 @@ pub fn describe_group(group: &Group, groups: i32) -> Vec<String> {
             if points == 1 { "" } else { "s" },
             listed(&reduction.over)
         );
-        found.push(if reduction.derived.is_empty() {
+        if reduction.derived.is_empty() {
             said
         } else {
             format!("{}, {said}", reduction.derived)
+        }
+    };
+    for (position, reduction) in group.reductions.iter().enumerate() {
+        if i32::try_from(position).is_ok_and(|position| read.contains(&position)) {
+            continue;
+        }
+        // Of a reduction of earlier reductions, the earlier one too, of its
+        // first member's.
+        let earlier = reduction
+            .members
+            .first()
+            .and_then(|member| member.reads.first())
+            .and_then(|at| usize::try_from(*at).ok())
+            .and_then(|at| group.reductions.get(at));
+        found.push(match earlier {
+            Some(earlier) => format!("{}, of {}", said(reduction), said(earlier)),
+            None => said(reduction),
         });
     }
     found

@@ -1387,7 +1387,7 @@ fn line_json(
         let _ = write!(
             out,
             "],\"wg\":{},\"rd\":[{}]",
-            line.worst_group,
+            line.worst_group.unwrap_or(-1),
             reduced.join(",")
         );
     }

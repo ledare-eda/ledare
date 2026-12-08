@@ -501,9 +501,10 @@ pub fn fallback(view: &BenchView) -> Markup {
     match check {
         Some(results) => {
             for line in &results.lines {
-                let worst = usize::try_from(line.worst)
-                    .ok()
-                    .and_then(|w| line.cells.get(w))
+                // A condition's worst cell, or of a line of groups its
+                // worst group's.
+                let worst = crate::results::worst_of(line)
+                    .map(|(cell, _)| cell)
                     .filter(|c| c.measured);
                 // The unit in its own column, of a measured line or one whose
                 // limit is its expectation's own (results.rs,
