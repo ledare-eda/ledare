@@ -185,6 +185,7 @@ pub fn display_role(role: &str) -> &str {
         "mirror comparison" => "mirror comparison",
         "mismatch" => "mismatch",
         "comparison" => "comparison",
+        "coupling placement" => "coupling placement",
         "worst" => "layer worst",
         "over" => "also over",
         "state" => "DC state",

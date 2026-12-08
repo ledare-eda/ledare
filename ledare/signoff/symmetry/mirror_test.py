@@ -702,11 +702,18 @@ class SymmetryReportTest(unittest.TestCase):
         self.assertAlmostEqual(capacitance.value, 1.0)
         self.assertAlmostEqual(capacitance.mirror_value, 1.012)
         self.assertAlmostEqual(capacitance.limit, 0.01 + 0.01 * 1.012)
+        lines = _summary(report)
         self.assertEqual(
-            _summary(report)[-1],
+            lines[1],
             "  The nearest its limit, capacitance between o1 and vss: 1 fF, and "
             "capacitance between o2 and vss: 1.012 fF, 0.012 fF apart (limit "
             "0.0201 fF)",
+        )
+        self.assertEqual(
+            lines[2],
+            "  Coupling placement (diagnostic, 1 compared): worst port 0.5 ohm "
+            "(coupling placement of o1 to vss at M1.d: 50 ohm vs coupling "
+            "placement of o2 to vss at M2.d: 50.5 ohm, 1.01 fF)",
         )
 
     def test_nets_without_a_mirror_image(self) -> None:

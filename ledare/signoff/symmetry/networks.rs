@@ -316,6 +316,138 @@ pub fn resistances(
         .collect())
 }
 
+/// Resistance-weighted effective resistance `Σ_a w_a · R_eff(a, t)` for each
+/// coupling distribution `w` in `distributions` and each terminal subnode `t`
+/// in `terminals` on `net`'s resistor network, in ohms.
+///
+/// Grounds `terminals[0]` via [`grounded`]. Each distribution gives raw
+/// non-negative weights `(subnode, weight)`; only subnodes belonging to the
+/// grounded component contribute, normalized to sum to 1. Returns `None` for a
+/// distribution whose total weight on the grounded component is not positive.
+pub fn weighted_resistances(
+    net: &str,
+    resistors: &[Resistor],
+    terminals: &[&str],
+    distributions: &[Vec<(&str, f64)>],
+) -> Result<Vec<Option<Vec<f64>>>, Raised> {
+    if terminals.is_empty() || distributions.is_empty() {
+        return Ok(vec![Some(vec![0.0; terminals.len()]); distributions.len()]);
+    }
+    let ground = terminals[0];
+    let Some(Grounded {
+        index, factored, ..
+    }) = grounded(net, resistors, terminals)?
+    else {
+        return Ok(distributions
+            .iter()
+            .map(|dist| {
+                let total: f64 = dist
+                    .iter()
+                    .filter(|&&(node, w)| node == ground && w > 0.0)
+                    .map(|&(_, w)| w)
+                    .sum();
+                (total > 0.0).then(|| vec![0.0; terminals.len()])
+            })
+            .collect());
+    };
+    let size = index.len();
+    let term_at: Vec<Option<usize>> = terminals
+        .iter()
+        .map(|node| index.get(node).copied())
+        .collect();
+    let mut term_unknowns: Vec<usize> = term_at.iter().flatten().copied().collect();
+    term_unknowns.sort_unstable();
+    term_unknowns.dedup();
+
+    // Solve G * e_k for each unique terminal unknown k so we have both G[k, k]
+    // and G[k, a] for every node a in the network.
+    let mut term_cols: HashMap<usize, Vec<f64>> = HashMap::with_capacity(term_unknowns.len());
+    let mut diag: HashMap<usize, f64> = HashMap::with_capacity(term_unknowns.len());
+    for batch in term_unknowns.chunks(BATCH) {
+        let mut solved = vec![0.0; size * batch.len()];
+        for (c, &k) in batch.iter().enumerate() {
+            solved[c * size + k] = 1.0;
+        }
+        factored.solve(&mut solved, batch.len()).map_err(raised)?;
+        for (c, &k) in batch.iter().enumerate() {
+            let col = solved[c * size..(c + 1) * size].to_vec();
+            diag.insert(k, col[k]);
+            term_cols.insert(k, col);
+        }
+    }
+
+    // Collect every unique non-terminal attachment unknown whose diagonal G[a, a]
+    // is needed, and solve in batches.
+    let mut att_unknowns: Vec<usize> = Vec::new();
+    for dist in distributions {
+        for &(node, w) in dist {
+            if w > 0.0
+                && let Some(&k) = index.get(node)
+                && !diag.contains_key(&k)
+            {
+                att_unknowns.push(k);
+            }
+        }
+    }
+    att_unknowns.sort_unstable();
+    att_unknowns.dedup();
+    for batch in att_unknowns.chunks(BATCH) {
+        let mut solved = vec![0.0; size * batch.len()];
+        for (c, &k) in batch.iter().enumerate() {
+            solved[c * size + k] = 1.0;
+        }
+        factored.solve(&mut solved, batch.len()).map_err(raised)?;
+        for (c, &k) in batch.iter().enumerate() {
+            diag.insert(k, solved[c * size + k]);
+        }
+    }
+
+    let mut out = Vec::with_capacity(distributions.len());
+    for dist in distributions {
+        let mut kept: Vec<(Option<usize>, f64)> = Vec::new();
+        let mut total = 0.0;
+        for &(node, w) in dist {
+            if !(w > 0.0 && w.is_finite()) {
+                continue;
+            }
+            if node == ground {
+                kept.push((None, w));
+                total += w;
+            } else if let Some(&k) = index.get(node) {
+                kept.push((Some(k), w));
+                total += w;
+            }
+        }
+        if total <= 0.0 || !total.is_finite() {
+            out.push(None);
+            continue;
+        }
+        let mut weighted_g_aa = 0.0;
+        for &(k, w) in &kept {
+            if let Some(a) = k {
+                weighted_g_aa += (w / total) * diag[&a];
+            }
+        }
+        let mut values = Vec::with_capacity(terminals.len());
+        for &t in &term_at {
+            let (g_tt, gw_t) = match t {
+                None => (0.0, 0.0),
+                Some(tk) => {
+                    let col = &term_cols[&tk];
+                    let dot: f64 = kept
+                        .iter()
+                        .filter_map(|&(a, w)| a.map(|ak| (w / total) * col[ak]))
+                        .sum();
+                    (diag[&tk], dot)
+                }
+            };
+            values.push((weighted_g_aa + g_tt - 2.0 * gw_t).max(0.0));
+        }
+        out.push(Some(values));
+    }
+    Ok(out)
+}
+
 /// How many of G's columns `resistances` solves at a time, so that its
 /// workspace is the network's unknowns times this, not times its nodes.
 const BATCH: usize = 64;

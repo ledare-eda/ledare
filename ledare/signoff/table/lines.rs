@@ -58,7 +58,7 @@ use crate::resistor_currents::resistor_currents_line;
 use crate::signoff::{Section, signoff_line_with_inheritance_and_problems};
 use crate::spec::spec_line;
 use crate::spec_held::spec_held_lines;
-use crate::symmetry::symmetry_lines;
+use crate::symmetry::{coupling_placement_line, symmetry_lines};
 use crate::voltages::voltages_lines;
 use crate::words::{UNLISTED, and, capitalize, failing, note, purposes, single, title};
 
@@ -534,8 +534,8 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
         )? {
             found.push(Slot::line(line));
         }
-        let (symmetry, drops) =
-            symmetry_lines(need(&reports.symmetry, "symmetry")?, &inputs.listed)?;
+        let symmetry_report = need(&reports.symmetry, "symmetry")?;
+        let (symmetry, drops) = symmetry_lines(symmetry_report, &inputs.listed)?;
         found.push(Slot::line(symmetry));
         found.push(Slot::line(drops));
         if let Some(signoff) = &reports.signoff {
@@ -543,6 +543,7 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
             found.push(Slot::line(fill_removed_line(signoff)));
             found.push(Slot::line(fill_mirrored_line(signoff)));
         }
+        found.push(Slot::line(coupling_placement_line(symmetry_report)?));
     } else {
         found.push(Slot::line(layout_line()));
     }

@@ -109,9 +109,15 @@ pub fn named_nets(spice: &Spice, ext: &str, named_ext: &str) -> Result<Spice, Ra
             continue;
         }
         let weight = |node: &str| capacitance.get(node).copied().unwrap_or(0.0);
+        let max_weight = (nodes.iter())
+            .copied()
+            .map(weight)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let tied = max_weight - max_weight.abs() * 1e-12;
         let most = (nodes.iter())
             .copied()
-            .max_by(|a, b| weight(a).total_cmp(&weight(b)).then(a.cmp(b)));
+            .filter(|node| weight(node) >= tied)
+            .max();
         if let Some(most) = most {
             probed.insert(most, net);
         }

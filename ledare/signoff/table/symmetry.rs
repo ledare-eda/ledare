@@ -47,12 +47,12 @@ use signoff_table_rust_proto::ledare::signoff::table::{
     resting, sentence::Of as Says,
 };
 use symmetry_report_rust_proto::ledare::{
-    GroupParasitics, MemberComparison, ParasiticRule, SymmetryReport,
+    CouplingPlacement, GroupParasitics, MemberComparison, ParasiticRule, SymmetryReport,
 };
 
 use crate::accepts::{KNOWN_VIOLATION, listing, opted_out};
 use crate::inputs::Listed;
-use crate::words::{and, code, failing, line, note, sentence, single};
+use crate::words::{UNLISTED, and, code, failing, line, note, sentence, single};
 
 #[cfg(test)]
 #[path = "symmetry_tests.rs"]
@@ -75,6 +75,20 @@ pub const MISMATCH: &str = "mismatch";
 pub const GROUP: &str = "group";
 pub const RULE: &str = "rule";
 pub const COMPARISON: &str = "comparison";
+pub const COUPLING_PLACEMENT: &str = "coupling placement";
+pub const COUPLING_PLACEMENT_TITLE: &str = "Coupling placement";
+
+/// What checked the coupling-placement diagnostic line.
+const COUPLING_PLACEMENT_BY: &str = "The symmetry check's coupling-placement diagnostic, which \
+                                     compares the resistance-weighted effective resistance \
+                                     Σ (C_ab / C_tot) · R_eff(a, t) from each coupling \
+                                     capacitance's attachment subnodes to mirrored terminals \
+                                     (diagnostic only; no pass/fail)";
+
+/// Minimum difference in ohms above which a coupling-placement entry is listed
+/// individually in the sign-off table's items (in addition to the worst
+/// internal and worst port entries, which are always shown).
+const COUPLING_PLACEMENT_ITEM_MIN_OHM: f64 = 1e-4;
 
 /// Why the mirrored pairs leave a net uncompared, as the line says it.
 const NO_IMAGE: &str = "the pairs give them none";
@@ -585,6 +599,121 @@ pub fn symmetry_lines(report: &SymmetryReport, listed: &Listed) -> Result<(Line,
     Ok((symmetry, drops))
 }
 
+/// The coupling-placement diagnostic line of `report`
+/// (`SymmetryReport.coupling_placements`): rated `Note` (an ungraded
+/// observation left out of the heading's pass/fail tally — no pass/fail yet),
+/// summarizing the worst internal (port-less) and worst port placement
+/// differences and listing every asymmetric placement (`>= 0.1 mΩ`) plus the
+/// worst internal and worst port entries with their layout places. Unlisted
+/// where the symmetry report carries no coupling-placement entries.
+pub fn coupling_placement_line(report: &SymmetryReport) -> Result<Line, String> {
+    let keyed = |made: Line| Line {
+        family: Family::COUPLING_PLACEMENT.into(),
+        key: "coupling_placement".to_string(),
+        ..made
+    };
+    if report.coupling_placements.is_empty() {
+        return Ok(keyed(single(
+            COUPLING_PLACEMENT_TITLE,
+            "",
+            note(""),
+            UNLISTED,
+        )));
+    }
+    let named = |names: &[String]| !names.is_empty() && !names.iter().any(String::is_empty);
+    if let Some(bad) = report
+        .coupling_placements
+        .iter()
+        .find(|p| !named(&p.nets) || !named(&p.mirror_nets))
+    {
+        return Err(format!(
+            "the symmetry report's `{}` names no nets of it or of its mirror image",
+            bad.quantity
+        ));
+    }
+    let mut ranked: Vec<(usize, &CouplingPlacement, f64)> = report
+        .coupling_placements
+        .iter()
+        .enumerate()
+        .map(|(k, p)| (k, p, (p.value - p.mirror_value).abs()))
+        .collect();
+    ranked.sort_by(|a, b| {
+        b.2.total_cmp(&a.2)
+            .then_with(|| a.1.quantity.cmp(&b.1.quantity))
+    });
+
+    let worst_internal = ranked.iter().find(|(_, p, _)| !p.ported).copied();
+    let worst_port = ranked.iter().find(|(_, p, _)| p.ported).copied();
+    let describe_worst = |kind: &str, p: &CouplingPlacement, diff: f64| -> String {
+        format!(
+            "worst {kind} {} {} ({}, {} fF)",
+            format_general(diff, 3),
+            p.unit,
+            p.quantity,
+            format_general(p.capacitance.max(p.mirror_capacitance), 3),
+        )
+    };
+    let mut summary_parts = Vec::new();
+    if let Some((_, p, diff)) = worst_internal {
+        summary_parts.push(describe_worst("internal", p, diff));
+    }
+    if let Some((_, p, diff)) = worst_port {
+        summary_parts.push(describe_worst("port", p, diff));
+    }
+    let pairs = if report.coupling_placements.len() == 1 {
+        "1 mirrored terminal pair".to_string()
+    } else {
+        format!(
+            "{} mirrored terminal pairs",
+            report.coupling_placements.len()
+        )
+    };
+    let words = format!(
+        "Resistance-weighted coupling placement across {pairs} (diagnostic only; no pass/fail): {}",
+        summary_parts.join("; ")
+    );
+
+    let keep_idx = |idx: usize, diff: f64| -> bool {
+        diff >= COUPLING_PLACEMENT_ITEM_MIN_OHM
+            || worst_internal.is_some_and(|(k, _, _)| k == idx)
+            || worst_port.is_some_and(|(k, _, _)| k == idx)
+    };
+    let items: Vec<Item> = ranked
+        .into_iter()
+        .filter(|&(idx, _, diff)| keep_idx(idx, diff))
+        .map(|(_, p, diff)| Item {
+            item: p.quantity.clone(),
+            role: COUPLING_PLACEMENT.to_string(),
+            quantity: COUPLING_PLACEMENT.to_string(),
+            value: diff,
+            unit: p.unit.clone(),
+            places: mirror_places((&p.nets, &p.devices), (&p.mirror_nets, &p.mirror_devices)),
+            detail: format!(
+                "{} {} against its mirror image's, {}, {} {} ({} {} apart; {} fF; {})",
+                format_general(p.value, 4),
+                p.unit,
+                p.mirror,
+                format_general(p.mirror_value, 4),
+                p.unit,
+                format_general(diff, 3),
+                p.unit,
+                format_general(p.capacitance.max(p.mirror_capacitance), 3),
+                if p.ported { "port" } else { "internal" },
+            ),
+            ..Item::default()
+        })
+        .collect();
+    Ok(keyed(Line {
+        items,
+        ..line(
+            COUPLING_PLACEMENT_TITLE,
+            COUPLING_PLACEMENT_BY,
+            vec![note(words)],
+            Rating::NOTE,
+        )
+    }))
+}
+
 /// The symmetry line (`_symmetry_line`): what it compared, the mirrored
 /// pairs' parasitics and each rule but the drops of the groups that ask for
 /// it; Not OK where its test fails, `problems`; where it compared nothing,
@@ -855,6 +984,9 @@ fn group_of(item: &Item, drops: bool) -> Option<&str> {
 ///   and the state's of its structure.
 pub fn problems_of_line(line: &Line) -> Vec<String> {
     let family = line.family.as_known();
+    if family == Some(Family::COUPLING_PLACEMENT) {
+        return coupling_placement_problems(line);
+    }
     if family != Some(Family::SYMMETRY) && family != Some(Family::DROPS) {
         return Vec::new();
     }
@@ -866,6 +998,46 @@ pub fn problems_of_line(line: &Line) -> Vec<String> {
     order_problems(line, drops, &by, &mut found);
     clause_problems(line, drops, &mut found);
     by_problems(line, drops, &by, &mut found);
+    found
+}
+
+fn coupling_placement_problems(line: &Line) -> Vec<String> {
+    let mut found = Vec::new();
+    if line.rating.as_known() != Some(Rating::NOTE) {
+        found.push("coupling placement is diagnostic only and must be rated Note".to_string());
+    }
+    let bare = |place: &Place, role: &str| {
+        *place
+            == Place {
+                role: role.to_string(),
+                nets: place.nets.clone(),
+                devices: place.devices.clone(),
+                ..Place::default()
+            }
+            && !place.nets.is_empty()
+            && !place.nets.iter().any(String::is_empty)
+    };
+    for item in &line.items {
+        if item.role != COUPLING_PLACEMENT || item.quantity != COUPLING_PLACEMENT {
+            found.push(format!(
+                "its item `{}` isn't a coupling placement diagnostic",
+                item.item
+            ));
+        }
+        if item.held || item.over {
+            found.push(format!(
+                "its item `{}` is held or marked over, but coupling placement is diagnostic only",
+                item.item
+            ));
+        }
+        match item.places.as_slice() {
+            [parasitic, image] if bare(parasitic, PARASITIC) && bare(image, MIRROR_IMAGE) => {}
+            _ => found.push(format!(
+                "its coupling placement `{}` hasn't valid parasitic and mirror image places",
+                item.item
+            )),
+        }
+    }
     found
 }
 

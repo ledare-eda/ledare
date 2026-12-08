@@ -3019,16 +3019,19 @@ it, but the diagram's rows and tracks are fixed in its text.
     timepoints or risks false triggers on healthy switching edges). Regressed by
     `//third_party/ngspice:klu_refactor_rgrowth_test` and recorded in
     `ledare/toolbox/ngspice/docs/decisions.md`.
-21. **A net's coupling capacitance lumped on one node.** Investigation and
-    design prompted by step 16's run-4 verification (`extresist prune 1e-3` +
-    `sky130A` `resist ... 0`), where `blocks/strongarm` on `sky130A` moved its
-    worst-corner post-layout systematic-offset threshold from `+0.100 mV` to
-    `+0.644 mV` (limit `≤ 1.5 mV`; `threshold_lower` `-0.156 -> +0.075 mV`,
-    `offset_mean` `2.488 -> 1.776 mV`, `decision_time` `529.7 -> 547.1 ps`)
-    while **zero** resistors on `tail` changed (`19 -> 19` R, matching to 5+
-    digits), `strongarm_four_tracks` moved by `≤ 0.0017%` (`0` offset shift),
-    and `strongarm`'s symmetry report stayed `0 -> 0` mismatches
-    (`max C asym Δ = 2e-7 fF`). No production code changes yet.
+
+21. **A net's coupling capacitance lumped on one node.** Investigation, design,
+    implementation, and qualification prompted by step 16's run-4 verification
+    (`extresist prune 1e-3` + `sky130A` `resist ... 0`), where
+    `blocks/strongarm` on `sky130A` moved its worst-corner post-layout
+    systematic-offset threshold from `+0.100 mV` to `+0.644 mV` (limit
+    `≤ 1.5 mV`; `threshold_lower` `-0.156 -> +0.075 mV`, `offset_mean`
+    `2.488 -> 1.776 mV`, `decision_time` `529.7 -> 547.1 ps`) while **zero**
+    resistors on `tail` changed (`19 -> 19` R, matching to 5+ digits),
+    `strongarm_four_tracks` moved by `≤ 0.0017%` (`0` offset shift), and
+    `strongarm`'s symmetry report stayed `0 -> 0` mismatches
+    (`max C asym Δ = 2e-7 fF`). Implemented and qualified against `origin/main`
+    `d46cbbefe` (which carries step 16).
 
     - **The mechanism (Magic 8.3.703 and Ledare, identical on both PDKs).**
 
@@ -3310,72 +3313,175 @@ it, but the diagram's rows and tracks are fixed in its text.
            Magic's `ResSimple` creates asymmetric internal graphs (`0.32 Ω` on
            `double_tail` `tail1`, `~10–15 µV` on StrongARM `M1.d`/`M10.d`).
 
-    - **Recommendation and qualification.**
+    - **Implementation, weighting measurement, and qualification (baseline
+      `d46cbbefe`).**
 
-      - *Adopt Option C2 (unported electrical 1-median with near-tie splitting)
-        in Ledare's `extract.rs` between `small_resistors::join` and
-        `floating::eliminate`.* Guard it to act only on unported multi-node nets
-        whose inter-net and fill coupling all attach to a single subnode (so it
-        becomes a clean no-op if upstream Magic ever distributes coupling per
-        segment). Compare device-terminal weighting against pre-fill `C_sub`
-        weighting during implementation (device-terminal weighting beat
-        post-fill `C_sub` on `ota_low_offset` `sky130A`, `0.011 Ω` vs `0.585 Ω`,
-        and aligns with symmetry's paired devices, while pre-fill `C_sub` is
-        free of post-fill bias and handles wire-dominated unported nets).
-        Preserve exact total capacitance per pair and deterministic node naming
-        in `named.rs` when two tied median nodes receive equal capacitance.
-      - *Harden `ledare/signoff/symmetry/` (diagnostic first, then gate unported
-        nets).* Add an Elmore / resistance-weighted coupling-placement symmetry
-        check comparing `Σ_{a ∈ A, b ∈ B} (C_{ab} / C_tot) · R_eff(a, t)`
-        between mirrored terminals `t`, so whole-net capacitance summing can no
-        longer hide asymmetric lumping on either unported nets or off-axis
-        ported pins.
-      - *Leave ported-net and per-segment distribution for later.* Do not
-        distribute coupling across all subnodes of ported nets until a
-        bounded-hub (`k ≤ 2–4` spatial hubs per net) scheme or solver
-        improvement is shown not to regress `fd_ota` KLU fill-in.
-      - *Qualification plan:*
-        1. *Unit and synthetic extraction fixtures* (in
-           `ledare/toolbox/extraction/`): (a) odd-symmetry and even-symmetry
-           unported `tail` buses (verifying single-center selection and 50/50
-           tie-splitting under `±1%` perturbations and zero sensitivity to
-           `tap = 0` vs `tap = 1`), (b) floating-fill squares over a symmetric
-           unported net (verifying symmetric post-`floating::eliminate`
-           substrate cap), (c) exact capacitance conservation per net pair, and
-           (d) no-op behavior when coupling is already distributed across
-           multiple subnodes.
-        2. *Full-corpus extraction, symmetry, and post-layout spec diff* across
-           all `59` `origin/main` layouts (`//blocks:symmetry_tests` and
-           `//blocks:postlayout_tests`) plus `fd_ota` (both PDKs, `2 ns` and
-           full `225 ns` transients): verify `0` pass/fail regressions, `0` new
-           symmetry mismatches, and KLU `totnz` / single-CPU time parity
-           (especially `fd_ota`, `current_dac`, `ota_low_offset`, `strongarm`).
-        3. *Blocks expected to move:* `strongarm` (`sky130A`: `threshold_upper`
-           stabilizing near `+0.20–0.25 mV` independent of `tap = 0/1`,
-           `offset_mean` and `decision_time` moving accordingly; smaller move on
-           `gf180mcuD`), `dac_comparator` (contains `strongarm`), `double_tail`
-           and `double_tail_procedural` (`tail1`/`tail2` on both PDKs:
-           systematic offset and decision time), and minor AC/transient shifts
-           on `ota`, `ota_low_offset`, `fd_ota`, `miller_ota`, `folded_cascode`,
-           `preamp`, and `resistor_preamp`. Pure-DC blocks and blocks with only
-           ported nets (`inverter`, `buffer`, `cdac`, `power_switch`,
-           `voltage_divider`, `current_mirror`, `rc_lowpass`, `buck_stage`)
-           should stay bit-identical.
+      - *Weighting choice by measurement (raw pre-`floating::eliminate` netlists
+        on `d46cbbefe`).* Across all `20` symmetric layouts (`19` block layouts
+        plus `strongarm_sky130A` with `tap = 1`), all `67` port-less multi-node
+        resistive nets satisfied the single-attachment guard (`0` nets with
+        `attached != 1`, `0` with zero device terminals, `0` with zero pre-fill
+        `C_sub`). Comparing **device-terminal multiplicity** (`dev_mult`),
+        unique terminal subnodes (`dev_uniq`), **pre-fill `C_sub`** (`csub`),
+        and uniform node weights (`unif`) with `1%` near-tie splitting:
 
-    - **What remains unmeasured.** Only `strongarm` (`sky130A`, 3 worst corners)
-      and `fd_ota` (`sky130A`, `2 ns` `tt 27 °C`) were simulated here; full
-      post-layout spec deltas on `double_tail`, `ota`, `ota_low_offset`,
-      `miller_ota`, `folded_cascode`, `dac_comparator`, `strongarm`
-      (`gf180mcuD`, whose `+0.725 mV` baseline offset was not decomposed), and
-      `fd_ota` `225 ns` corners remain to be measured in qualification. Because
-      `fd_ota` has no layout on `origin/main` yet, its distributed-coupling
-      probes used `|A| + |B|` topological sparsity analogs on step 16's saved
-      `.binpb` rather than geometric nearest-`rnode` coordinates (geometric
-      locality could reduce LU fill-in somewhat relative to index-matched edges,
-      though `5,284–24,717` coupling caps remain two orders of magnitude above
-      baseline). Pre-fill `C_sub` vs device-terminal weighting on
-      `ota_low_offset` and `double_tail`, and bounded `k`-hub spatial coarsening
-      for ported nets, were not prototyped.
+        | Weighting | Self-mirror `Σ dR` (25 nets) | `preamp_gf180` `tail` `dR` | `resistor_preamp_sky130` `tail` `dR` | Mirrored-pair `\|M\|` mismatches (11 pairs) | Post-fill-elim `C` (20 layouts) |
+        | -- | -: | -: | -: | -: | -: |
+        | Baseline (Magic `capsnode`) | `30.38 Ω` | `0.0213 Ω` | `0.0105 Ω` | `0 / 11` | `4,895` (`1.00×`) |
+        | **`dev_mult` (chosen)** | **`0.804 Ω`** | **`0.0010 Ω`** | **`0.0042 Ω`** | **`0 / 11`** | **`5,438` (`+11.1%`)** |
+        | `dev_uniq` | `0.814 Ω` | `0.0106 Ω` | `0.0042 Ω` | `0 / 11` | — |
+        | `csub` (pre-fill `C_sub`) | `0.835 Ω` | `0.0106 Ω` | `0.0254 Ω` (worse than base) | `2 / 11` (`strongarm` `M1.d`/`M10.d`: `2` vs `1`) | `5,231` (`+6.9%`) |
+        | `unif` | `1.479 Ω` | `0.0213 Ω` | `0.0085 Ω` | `0 / 11` | — |
+
+        Device-terminal multiplicity (`dev_mult`) won cleanly: it gave strictly
+        better or equal self-mirror symmetry on every net (on
+        `resistor_preamp_sky130A` `tail`, asymmetric internal-tile substrate
+        capacitance `0.456` vs `0.684 fF` pulled `csub` off-axis to `2.4×` worse
+        than baseline), preserved `0/11` tie-set cardinality mismatches on
+        mirrored net pairs (`csub` split `strongarm` `M10.d` into 2 nodes while
+        leaving `M1.d` at 1), and directly optimizes `R_eff` to the active
+        device terminals (falling back to pre-fill `C_sub` and then uniform
+        weights if a net has zero device terminals).
+
+      - *Code changes.*
+
+        - `ledare/toolbox/extraction/coupling_center.rs` (wired in `extract.rs`
+          between `small_resistors::fold` and `floating::eliminate`): computes
+          each guarded port-less multi-node resistive component's electrical
+          1-median via in-place dense Cholesky on the grounded Laplacian,
+          relocates all inter-net and floating-fill coupling capacitors onto the
+          1-median set (splitting near-ties within `1%` equally, conserving
+          exact capacitance per net pair), and leaves ported nets, substrate
+          nets, intra-net caps, and already-distributed nets untouched.
+        - `ledare/toolbox/extraction/named.rs`: breaks near-tied maximum
+          capacitances within `1e-12` relative tolerance deterministically by
+          lexicographic node name so tied 1-medians with equal split coupling do
+          not depend on floating-point summation order.
+        - `ledare/signoff/symmetry/{symmetry_report.proto, networks.rs, compare.rs, report.rs}`,
+          `ledare/signoff/layout_reading.rs`,
+          `ledare/signoff/table/{signoff_table.proto, symmetry.rs, lines.rs}`,
+          and `ledare/view/signoff/model.rs`: adds the non-gating
+          coupling-placement diagnostic `Σ (C_ab / C_tot) · R_eff(a, t)` across
+          mirrored terminals `t` and `t'`, reported in
+          `SymmetryReport.coupling_placements`, `layout_reading::summary`, and
+          the sign-off table/view's `Coupling placement` line
+          (`Family::COUPLING_PLACEMENT`, `Rating::NOTE`, excluded from pass/fail
+          counts, unlisted when empty) so asymmetric lumping stays visible on
+          both port-less nets and off-axis ports.
+        - `framework_tests/private/python_baselines.txtpb`: re-recorded the 6
+          moved `*_symmetry_readings` SHA-256 hashes (`ota`, `voltage_divider`,
+          `double_tail` on both PDKs; all 6 verified `0.000 fF` max capacitance
+          shift, `0.000 Ω` max resistance shift, `0` mismatches; `cdac` stayed
+          bit-identical).
+
+      - *Qualification against `origin/main` `d46cbbefe` (step 16).*
+
+        - **Test suites:** `//blocks:symmetry_tests` `59/59` PASS,
+          `//blocks:postlayout_tests` `114/114` PASS, `//framework_tests/...`
+          `646/646` PASS, `//ledare/toolbox/extraction/...`,
+          `//ledare/signoff/...`, `//ledare/view/signoff/...` `193/193` PASS,
+          real-block sign-off table consistency tests (`strongarm`, `ota`,
+          `double_tail`) `3/3` PASS. **Zero pass/fail flips** (`0` expectation
+          flips, `0` measurement flips) and **zero new symmetry mismatches**
+          (two symmetric intra-net fill-induced self-capacitance comparisons
+          added on `|M| = 2` mirror pairs: `dac_comparator_sky130A`
+          `XXC.M1.d`/`XXC.M10.d` `0.789 aF` and `folded_cascode_gf180mcuD`
+          `p1`/`p2` `11.96 vs 11.89 aF`, both passing cleanly).
+
+        - **Single-CPU action timing (vs `d46cbbefe`):**
+
+          - `LedareExtract` (59 blocks): `32.0 s -> 31.9 s` (`-0.25%`, zero
+            extraction overhead).
+          - `LedareSymmetryReport` (59 blocks): `1.7 s -> 0.5 s`.
+          - `LedareSimulate` (full corpus, all `4,621` actions):
+            `11,448.5 s -> 10,677.0 s` (**`-771.5 s`, `-6.74%` faster**; on the
+            `3,527` re-simulated actions of moved blocks:
+            `9,836.0 s -> 9,064.4 s`, **`-7.84%` faster**).
+
+        - **`strongarm` `sky130A` `tap = 0` vs `tap = 1` invariance proof** (5
+          µV fine PWL sweep across 3 corners × 2 common-mode levels):
+
+          - `cm = 0.5`: `ss 125 °C 1.62 V = +22.50 µV`,
+            `tt 27 °C 1.8 V = +32.50 µV`, `ff -40 °C 1.98 V = +47.50 µV` —
+            **identical (`0.00 µV` difference)** between `tap = 0` and
+            `tap = 1`.
+          - `cm = 0.8`: `ss 125 °C 1.62 V = +177.50 µV`,
+            `tt 27 °C 1.8 V = +212.50 µV`, `ff -40 °C 1.98 V = +247.50 µV` —
+            **identical (`0.00 µV` difference)** between `tap = 0` and `tap = 1`
+            (compared with the `~635 µV` left/right flip before step 21).
+
+        - **Post-layout spec deltas (`57` blocks: `27` moved, `30`
+          bit-identical):**
+
+          - `strongarm_sky130A`: `threshold_upper` worst `+0.100 -> +0.281 mV`
+            (`limit <= 1.5 mV`, max corner shift `+0.300 mV` at
+            `tt -40 °C 1.8 V cm=0.8`, removing the `-0.3 mV` left-lump bias),
+            `threshold_lower` `-0.156 -> -0.006 mV`, `offset_mean` improved
+            `2.488 -> 2.186 mV` (`-0.302 mV`), `offset_3sigma` improved
+            `17.37 -> 16.98 mV`, `decision_time` `529.7 -> 533.2 ps` (`+0.55%`
+            of limit).
+          - `strongarm_gf180mcuD`: `threshold_upper` worst `0.725 -> 0.725 mV`
+            (max corner delta `+18.8 µV`), `threshold_lower` `0.131 -> 0.138 mV`
+            (`+25.0 µV`).
+          - `strongarm_four_tracks` (both PDKs): `threshold_upper/lower`
+            `≤ 25 µV` (`1.67%` of limit), `decision_time` `+0.36 ps`.
+          - `double_tail` / `double_tail_procedural` (both PDKs):
+            `systematic_offset` `+0.21–0.23 µV` (`0.01%` of limit), `kickback`
+            `-4.3 µV` (`0.43%` of limit on `sky130A`), `decision_time` `+2.6 ps`
+            (`0.34%` of limit), `offset_mean` `+25 µV` (`0.50%` of limit on
+            `double_tail_sky130A`).
+          - `resistor_preamp_sky130A`: `tail_voltage` `17.14 -> 17.80 mV`
+            (`+0.77 mV`, `0.05%` of limit, reflecting the centred bare `tail`
+            probe point).
+          - `current_dac` (`gf180mcuD` / `sky130A`): `settling` worst
+            `2.032 -> 2.032 ns` / `2.604 -> 2.604 ns` (max single-transition
+            delta `+0.68 / +1.20 ns` against `500 ns` limit, `≤ 0.24%` of
+            limit).
+          - `folded_cascode_gf180mcuD`, `miller_ota` (both PDKs): settling time
+            deltas `≤ 50 ps` (`0.10%` of `50 ns` limit).
+          - `ota`, `ota_fast`, `ota_low_offset`, `preamp`, `voltage_divider`
+            (with internal series nodes): all moves `≤ 0.01%` of limit (e.g.
+            `ota_low_offset_gf180mcuD` `systematic_offset` `-83.8 nV`).
+          - Bit-identical (`30` blocks): `buck_stage`, `buffer`, `inverter`,
+            `inverter_x3`, `cdac`, `current_mirror` (all 12 variants),
+            `mirror_bank`, `power_switch`, `rc_lowpass`, `voltage_divider` /
+            `voltage_divider_procedural` (`sky130A`).
+
+        - **Coupling-placement diagnostic values across all `23` symmetric
+          blocks (post-step-21, non-gating):**
+
+          | Block | Pairs | Worst internal `\|ΔR_cpl\|` (`C`, pair) | Worst port `\|ΔR_cpl\|` (`C`, pair) |
+          | -- | -: | -- | -- |
+          | `dac_comparator_gf180mcuD` | 445 | `0.0872 Ω` (`0.029 fF`, `XXC.M1.d`–`XXC.M10.d`) | `1.000 Ω` (`0.188 fF`, `vdd`–`XXC.M1.d`) |
+          | `dac_comparator_sky130A` | 480 | `0.610 Ω` (`0.027 fF`, `XXC.M1.d`–`XXC.M10.d`) | `0.964 Ω` (`0.458 fF`, `vdd`–`XXC.M1.d`) |
+          | `double_tail_gf180mcuD` | 209 | `0.0720 Ω` (`0.306 fF`, `tail1`–`clk`) | `1.464 Ω` (`1.43 fF`, `clkb`–`clk`) |
+          | `double_tail_procedural_gf180mcuD` | 209 | `0.0720 Ω` (`0.251 fF`, `tail1`–`clk`) | `1.464 Ω` (`1.54 fF`, `clkb`–`clk`) |
+          | `double_tail_procedural_sky130A` | 209 | `0.322 Ω` (`0.284 fF`, `tail1`–`clk`) | `0.594 Ω` (`1.44 fF`, `clkb`–`clk`) |
+          | `double_tail_sky130A` | 209 | `0.322 Ω` (`0.289 fF`, `tail1`–`clk`) | `1.098 Ω` (`1.57 fF`, `vss`–`clk`) |
+          | `folded_cascode_gf180mcuD` | 249 | `2.424 Ω` (`0.302 fF`, `bpc`–`bnc`) | `0.0315 Ω` (`0.128 fF`, `inn`–`bnc`) |
+          | `miller_ota_gf180mcuD` | 32 | `0 Ω` (`1.8e-15 Ω`, `tail`–`vss`) | `0.0353 Ω` (`0.615 fF`, `inn`–`ibias`) |
+          | `miller_ota_sky130A` | 36 | `0 Ω` (`1.4e-14 Ω`, `tail`–`ibias`) | `0.145 Ω` (`0.619 fF`, `inn`–`vss`) |
+          | `mirror_bank_gf180mcuD` | 24 | — | `0.0138 Ω` (`120 fF`, `vss`–`ibias`) |
+          | `mirror_bank_sky130A` | 24 | — | `0.00331 Ω` (`134 fF`, `vss`–`ibias`) |
+          | `ota_fast_gf180mcuD` | 21 | `0 Ω` (`3.6e-14 Ω`, `tail`–`ibias`) | `0.331 Ω` (`0.029 fF`, `vdd`–`ibias`) |
+          | `ota_fast_sky130A` | 21 | `0.000205 Ω` (`1.66 fF`, `tail`–`ibias`) | `0.425 Ω` (`0.148 fF`, `vdd`–`ibias`) |
+          | `ota_gf180mcuD` | 20 | `0 Ω` (`1.8e-15 Ω`, `tail`–`vss`) | `1.814 Ω` (`0.088 fF`, `vdd`–`inn`) |
+          | `ota_low_offset_gf180mcuD` | 21 | `9.59e-7 Ω` (`0.829 fF`, `tail`–`ibias`) | `0.268 Ω` (`0.056 fF`, `inn`–`ibias`) |
+          | `ota_low_offset_sky130A` | 21 | `0.0113 Ω` (`1.01 fF`, `tail`–`ibias`) | `1.872 Ω` (`30.1 fF`, `inn`–`vss`) |
+          | `ota_sky130A` | 21 | `0 Ω` (`2.8e-14 Ω`, `tail`–`ibias`) | `2.512 Ω` (`0.00022 fF`, `vdd`–`ibias`) |
+          | `preamp_gf180mcuD` | 54 | `0.000978 Ω` (`3.0 fF`, `tail`–`ibias`) | `0.379 Ω` (`1.11 fF`, `outn`–`vss`) |
+          | `resistor_preamp_sky130A` | 78 | `0.00423 Ω` (`2.75 fF`, `tail`–`ibias`) | `0.207 Ω` (`0.154 fF`, `inn`–`ibias`) |
+          | `strongarm_four_tracks_gf180mcuD` | 176 | `0.0872 Ω` (`0.029 fF`, `M1.d`–`M10.d`) | `1.246 Ω` (`0.198 fF`, `vdd`–`M1.d`) |
+          | `strongarm_four_tracks_sky130A` | 180 | `0.610 Ω` (`0.027 fF`, `M1.d`–`M10.d`) | `1.103 Ω` (`0.486 fF`, `vdd`–`M1.d`) |
+          | `strongarm_gf180mcuD` | 176 | `0.0872 Ω` (`0.029 fF`, `M1.d`–`M10.d`) | `1.252 Ω` (`0.186 fF`, `vdd`–`M1.d`) |
+          | `strongarm_sky130A` | 180 | `0.610 Ω` (`0.027 fF`, `M1.d`–`M10.d`) | `1.236 Ω` (`0.455 fF`, `vdd`–`M1.d`) |
+
+          Every centered `tail` bus now sits at `0–0.011 Ω` (with `double_tail`
+          `tail1` reduced `5.5×–7.5×` to `0.072–0.322 Ω`), while ported off-axis
+          pin lumping (`0.03–2.51 Ω` on `vdd`, `vss`, `clkb`, `inn`) remains
+          visibly surfaced in the report, table, and sign-off view. Adopted and
+          recorded in
+          [decisions/signoff.md](../internal/decisions/signoff.md#extraction).
 
 The downstream charge pump is expected to drop its three fill violations when it
 moves its Ledare pin. That is unverified until it does.
@@ -3547,6 +3653,19 @@ moves its Ledare pin. That is unverified until it does.
   overlap meets only at bracketed `Def::Cells` pin landings (without passing
   strictly through the row) to expansion while keeping `Bound::Columns`.
   `stick_format.md` updates "What the order binds" and "Each variant checks".
+- signoff.md, "Each net keeps the capacitance Magic extracts for it, spread over
+  its resistor network.", "A net that wire resistance splits has a node with its
+  name.", and "The symmetry report and sign-off table diagnose
+  coupling-placement asymmetry across mirrored terminals" (step 21):
+  `coupling_center.rs` moves single-attachment inter-net and floating-fill
+  coupling on port-less multi-node resistive nets to the
+  device-terminal-weighted electrical 1-median (1 % near-tie split) between
+  `small_resistors::fold` and `floating::eliminate` while keeping ported nets
+  lumped for now; `named.rs` breaks near-tied maximum capacitances within
+  `1e-12` deterministically by lexicographic node name; and the symmetry report,
+  `layout_reading::summary`, and sign-off table/view add a non-gating
+  `Coupling placement` (`Family::COUPLING_PLACEMENT`, `Rating::NOTE`) diagnostic
+  across mirrored terminals.
 
 It doesn't reopen the rejection of fill mirrored across the middle for every
 mirrored block, which cost the DAC comparator all its own fill on gf180mcuD and
@@ -3695,6 +3814,22 @@ Of 2026-12-08:
     nominal plus skewed extreme PVT and passive corners including `hl`/`lh` for
     `slewing` and `common_mode_loop` on `sky130A`, applied in step 4b's PR
     rather than step 18's framework PR.
+26. **Port-less electrical-centre coupling placement with single-attachment
+    guard** (step 21): adopt Option C2 in Rust (`ledare/toolbox/extraction/`)
+    between `small_resistors::fold` and `floating::eliminate`, moving inter-net
+    and floating-fill coupling on port-less multi-node resistive nets to their
+    electrical 1-median (splitting `~1%` near-ties equally), guarded to act only
+    when all non-substrate coupling sits on one subnode, with weighting chosen
+    by measurement (`device-terminal multiplicity` beat `pre-fill C_sub`),
+    capacitance conserved per net pair to the printed precision, and
+    deterministic `named.rs` tie-breaking; ports stay lumped for now (bounded
+    hubs `k ≤ 2–4` left for later).
+27. **Non-gating coupling-placement diagnostic in symmetry and sign-off
+    table/view** (step 21): add resistance-weighted
+    `Σ (C_ab / C_tot) · R_eff(a, t)` compared between mirrored terminals `t` and
+    `t'`, reported in the symmetry report and sign-off table/view
+    (`Rating::NOTE`) with no pass/fail gating yet so asymmetric lumping stays
+    visible on both port-less nets and off-axis ports.
 
 ## Open, to discuss
 
@@ -3921,6 +4056,22 @@ Of 2026-12-08:
   the `Spec` line `OK` with a `POSTLAYOUT_SUBSET` `Resting` clause and `25/225`
   in tables makes the reduced coverage visible without blocking GDS or parent
   blocks (user decision 24).
+- **Spreading coupling across all subnodes of all resistive nets (step 21,
+  Options A/B).** Even on unported nets alone, distributing coupling across all
+  subnodes multiplies coupling cards `2×–7.6×`, slows `strongarm` `1.36×–2.42×`,
+  and causes KLU/SPARSE fill-in blowup and timeouts on `fd_ota`.
+- **Deterministic tie-breaking on `max rn_area` (step 21, Option C1).** On
+  `strongarm`, `ota`, and `double_tail` `tail2`, the tied nodes are off-axis
+  mirror twins (any deterministic pick permanently biases one branch), and
+  float32 `rn_area` differs by `≥ 1` ULP across mirror nodes so exact-equality
+  tie-breaking does not stop flips.
+- **Pre-fill `C_sub` weighting for the electrical 1-median (step 21).** On raw
+  pre-`floating::eliminate` netlists, asymmetric internal-tile substrate
+  capacitance pulled `resistor_preamp_sky130A` `tail` off-axis (`0.0254 Ω`,
+  `2.4×` worse than baseline vs `0.0042 Ω` for device-terminal multiplicity),
+  degraded `preamp_gf180mcuD` `tail` `10×` (`0.0106` vs `0.0010 Ω`), and
+  produced `2/11` tie-set cardinality mismatches on mirrored pairs (`strongarm`
+  `M1.d`/`M10.d` `2` vs `1`).
 
 ## Left for later
 
@@ -3962,3 +4113,7 @@ Of 2026-12-08:
   orchestrator choice): `after_layout(samples = N)` requires `2 <= N <` the
   pre-layout count; whole-test omission remains on `unsimulated` (which marks
   the block unfinished).
+- Bounded spatial hubs (`k ≤ 2–4` hubs per ported net) to reduce off-axis
+  pin-lumping asymmetry on ported nets (`vdd`, `vss`, `clkb`, `inn`, etc.)
+  without regressing `fd_ota` KLU fill-in, and calibrating pass/fail gating for
+  the coupling-placement symmetry diagnostic (step 21).

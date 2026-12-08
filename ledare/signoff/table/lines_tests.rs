@@ -178,6 +178,7 @@ fn a_blocks_lines_in_order() {
             Family::SPEC,
             Family::SYMMETRY,
             Family::DROPS,
+            Family::COUPLING_PLACEMENT,
             Family::VOLTAGES,
             Family::ELECTROMIGRATION,
             Family::POLY_CURRENTS,
