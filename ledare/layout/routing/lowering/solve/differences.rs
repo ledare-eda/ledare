@@ -630,15 +630,13 @@ impl PathMap {
         }
     }
 
-    /// Builds a `PathMap` directly from the unique nodes reached by
-    /// [`reached_dijkstra`], skipping per-entry duplicate and load checks.
-    fn from_dijkstra(
+    /// Builds a `PathMap` directly from the unique nodes in `reached`,
+    /// computing each node's path length via `len_of`, skipping per-entry
+    /// duplicate and load checks.
+    fn from_reached(
         reached: &[usize],
-        dist: &[i128],
         total_nodes: usize,
-        pot_of: impl Fn(usize) -> i128,
-        p_start: i128,
-        forward: bool,
+        len_of: impl Fn(usize) -> i128,
         hash: PathHash,
     ) -> Self {
         let cap = Self::cap_for(reached.len());
@@ -649,13 +647,7 @@ impl PathMap {
             let mut vals = vec![0_i64; cap];
             let mut count = 0_usize;
             for (pos, &at) in reached.iter().enumerate() {
-                let d = dist[at];
-                let p_at = pot_of(at);
-                let length = if forward {
-                    (p_at - p_start) - d
-                } else {
-                    (p_start - p_at) - d
-                };
+                let length = len_of(at);
                 if let Ok(v64) = i64::try_from(length) {
                     let mut idx = hash.slot(at, shift);
                     while keys[idx] != u32::MAX {
@@ -676,14 +668,7 @@ impl PathMap {
                     wide.promote_to_wide();
                     wide.insert_wide_no_grow(at, length);
                     for &rest in &reached[pos + 1..] {
-                        let rd = dist[rest];
-                        let p_rest = pot_of(rest);
-                        let rlen = if forward {
-                            (p_rest - p_start) - rd
-                        } else {
-                            (p_start - p_rest) - rd
-                        };
-                        wide.insert_wide_no_grow(rest, rlen);
+                        wide.insert_wide_no_grow(rest, len_of(rest));
                     }
                     return wide;
                 }
@@ -699,14 +684,7 @@ impl PathMap {
         } else {
             let mut wide = Self::new_wide(cap, hash);
             for &at in reached {
-                let d = dist[at];
-                let p_at = pot_of(at);
-                let length = if forward {
-                    (p_at - p_start) - d
-                } else {
-                    (p_start - p_at) - d
-                };
-                wide.insert_wide_no_grow(at, length);
+                wide.insert_wide_no_grow(at, len_of(at));
             }
             wide
         }
@@ -797,6 +775,10 @@ struct IndexedGrowing {
     // leaves.
     from: Kept,
     to: Kept,
+    // Count of cached entries across `from` and `to` whose start node currently
+    // has `!pot_valid[at]`, kept in O(1) so disconnected growth never scans
+    // `from.kept` or `to.kept`.
+    unvalidated_kept: usize,
     // What a search keeps of each variable as it goes, by its index, left
     // empty between searches.
     scratch: Scratch,
@@ -912,8 +894,9 @@ impl Kept {
     }
 }
 
-/// Reusable generation-stamped scratch buffers for Dijkstra searches and
-/// potential updates, avoiding per-search O(V) array clearing.
+/// Reusable generation-stamped scratch buffers for Dijkstra searches,
+/// cold FIFO SPFA searches, and potential updates, avoiding per-search O(V)
+/// array clearing.
 #[derive(Clone, Debug, Default)]
 struct Scratch {
     dist: Vec<i128>,
@@ -921,6 +904,7 @@ struct Scratch {
     epoch: u32,
     reached: Vec<usize>,
     zero_stack: Vec<usize>,
+    queue: VecDeque<usize>,
     heap: BinaryHeap<Reverse<(i128, usize)>>,
 }
 
@@ -937,9 +921,103 @@ impl Scratch {
         self.epoch += 2;
         self.reached.clear();
         self.zero_stack.clear();
+        self.queue.clear();
         self.heap.clear();
         (self.epoch - 1, self.epoch)
     }
+
+    fn begin_spfa(&mut self, n: usize) -> (u32, u32, u32) {
+        if self.dist.len() < n {
+            self.dist.resize(n, 0);
+            self.state.resize(n, 0);
+        }
+        if self.epoch >= u32::MAX - 3 {
+            self.state.fill(0);
+            self.epoch = 0;
+        }
+        self.epoch += 3;
+        self.reached.clear();
+        self.zero_stack.clear();
+        self.queue.clear();
+        self.heap.clear();
+        (self.epoch - 2, self.epoch - 1, self.epoch)
+    }
+}
+
+enum DirectedSpfa {
+    /// SPFA converged cleanly; `scratch.reached` holds every unique node
+    /// reachable from `start`, `scratch.dist` holds exact longest paths, and
+    /// `scratch.state[v] >= first_queued` iff `v` was reached.
+    Done { first_queued: u32 },
+    /// Re-relaxation edges reached first-time edges; fall back to local
+    /// `component_potentials` + Dijkstra.
+    Fallback,
+    /// Budgeted `work` ran out.
+    Exhausted,
+}
+
+/// Runs direction-limited FIFO SPFA from `start` strictly along `edges`,
+/// bailing out to [`DirectedSpfa::Fallback`] once re-relaxation edge visits
+/// would exceed `first_edges.max(64)` so Phase 1 stays linear in `E_reach`
+/// while finishing DAGs and shallow relaxations in a single `1 * E_reach` pass.
+fn try_directed_spfa(
+    start: usize,
+    edges: &[Vec<(usize, i128)>],
+    scratch: &mut Scratch,
+    mut work: Option<&mut usize>,
+    #[cfg(test)] edge_visits: &mut usize,
+) -> DirectedSpfa {
+    let (first_queued, settled, requeued) = scratch.begin_spfa(edges.len());
+    let Scratch {
+        dist,
+        state,
+        reached,
+        queue,
+        ..
+    } = scratch;
+    state[start] = first_queued;
+    dist[start] = 0;
+    reached.push(start);
+    queue.push_back(start);
+    let mut first_edges = 0_usize;
+    let mut reopen_edges = 0_usize;
+    while let Some(u) = queue.pop_front() {
+        let is_reopen = state[u] == requeued;
+        state[u] = settled;
+        let base = dist[u];
+        for &(v, w) in &edges[u] {
+            if is_reopen {
+                if reopen_edges >= first_edges.max(64) {
+                    return DirectedSpfa::Fallback;
+                }
+                reopen_edges += 1;
+            } else {
+                first_edges += 1;
+            }
+            if !charge_edge(
+                &mut work,
+                #[cfg(test)]
+                edge_visits,
+            ) {
+                return DirectedSpfa::Exhausted;
+            }
+            let cand = base + w;
+            let sv = state[v];
+            if sv < first_queued {
+                state[v] = first_queued;
+                dist[v] = cand;
+                reached.push(v);
+                queue.push_back(v);
+            } else if cand > dist[v] {
+                dist[v] = cand;
+                if sv == settled {
+                    state[v] = requeued;
+                    queue.push_back(v);
+                }
+            }
+        }
+    }
+    DirectedSpfa::Done { first_queued }
 }
 
 /// Reusable O(|subgraph|)-cleared local node numbering for component and
@@ -1340,6 +1418,13 @@ fn component_potentials(
                 }
             }
             for (lu, lv, w) in inter {
+                if !charge_edge(
+                    &mut work,
+                    #[cfg(test)]
+                    edge_visits,
+                ) {
+                    return None;
+                }
                 let cand = comp_pot[lu] + w;
                 if comp_pot[lv] < cand {
                     comp_pot[lv] = cand;
@@ -1365,6 +1450,7 @@ impl IndexedGrowing {
             path_hash: PathHash::random(),
             from: Kept::default(),
             to: Kept::default(),
+            unvalidated_kept: 0,
             scratch: Scratch::default(),
             local: LocalScratch::default(),
             #[cfg(test)]
@@ -1387,6 +1473,7 @@ impl IndexedGrowing {
             path_hash: PathHash::random(),
             from: Kept::default(),
             to: Kept::default(),
+            unvalidated_kept: 0,
             scratch: Scratch::default(),
             local: LocalScratch::default(),
             #[cfg(test)]
@@ -1449,6 +1536,25 @@ impl IndexedGrowing {
     fn directed_reached(&mut self, start: usize, forward: bool) -> PathMap {
         let edges = if forward { &self.out } else { &self.into };
         let n = edges.len();
+        match try_directed_spfa(
+            start,
+            edges,
+            &mut self.scratch,
+            None,
+            #[cfg(test)]
+            &mut self.edge_visits,
+        ) {
+            DirectedSpfa::Done { .. } => {
+                return PathMap::from_reached(
+                    &self.scratch.reached,
+                    n,
+                    |at| self.scratch.dist[at],
+                    self.path_hash,
+                );
+            }
+            DirectedSpfa::Fallback => {}
+            DirectedSpfa::Exhausted => unreachable!("unbudgeted directed SPFA"),
+        }
         self.local.prepare(n);
         self.local.local_id[start] = 0;
         self.local.comp.push(start);
@@ -1506,6 +1612,23 @@ impl IndexedGrowing {
     ) -> Option<Option<i128>> {
         let edges = if forward { &self.out } else { &self.into };
         let n = edges.len();
+        match try_directed_spfa(
+            start,
+            edges,
+            &mut self.scratch,
+            Some(&mut *work),
+            #[cfg(test)]
+            &mut self.edge_visits,
+        ) {
+            DirectedSpfa::Done { first_queued } => {
+                return Some(
+                    (self.scratch.state[target] >= first_queued)
+                        .then_some(self.scratch.dist[target]),
+                );
+            }
+            DirectedSpfa::Exhausted => return None,
+            DirectedSpfa::Fallback => {}
+        }
         self.local.prepare(n);
         self.local.local_id[start] = 0;
         self.local.comp.push(start);
@@ -1577,6 +1700,7 @@ impl IndexedGrowing {
     /// one so the unqueried side does not need to be scanned.
     fn invalidate_valid_component(&mut self, root: usize, work: &mut usize) -> bool {
         debug_assert!(self.pot_valid[root]);
+        debug_assert_eq!(self.from.len() + self.to.len(), 0);
         let n = self.out.len();
         self.local.prepare(n);
         self.local.local_id[root] = 0;
@@ -1727,6 +1851,11 @@ impl IndexedGrowing {
             match computed {
                 Some(comp_pot) => {
                     for (local, &u) in self.local.comp.iter().enumerate() {
+                        if !self.pot_valid[u] {
+                            let cached = usize::from(self.from.get(u).is_some())
+                                + usize::from(self.to.get(u).is_some());
+                            self.unvalidated_kept -= cached;
+                        }
                         self.pot[u] = comp_pot[local];
                         self.pot_valid[u] = true;
                     }
@@ -1838,12 +1967,9 @@ impl IndexedGrowing {
         true
     }
 
+    #[inline]
     fn has_unvalidated_kept(&self) -> bool {
-        self.from
-            .kept
-            .iter()
-            .chain(&self.to.kept)
-            .any(|&at| !self.pot_valid[at])
+        self.unvalidated_kept > 0
     }
 
     fn lengthen_valid_grown(&mut self, grown: &[(usize, usize, i128)], work: &mut usize) -> bool {
@@ -1944,12 +2070,14 @@ impl IndexedGrowing {
                     return self.lengthen_valid_grown(&[(b, a, d)], work);
                 }
                 (true, false) if self.out[a].is_empty() && self.into[a].is_empty() => {
+                    debug_assert!(self.from.get(a).is_none() && self.to.get(a).is_none());
                     self.pot[a] = self.pot[b] + d;
                     self.pot_valid[a] = true;
                     self.insert_edge_raw(b, a, d);
                     return self.lengthen_valid_grown(&[(b, a, d)], work);
                 }
                 (false, true) if self.out[b].is_empty() && self.into[b].is_empty() => {
+                    debug_assert!(self.from.get(b).is_none() && self.to.get(b).is_none());
                     self.pot[b] = self.pot[a] - d;
                     self.pot_valid[b] = true;
                     self.insert_edge_raw(b, a, d);
@@ -2017,6 +2145,7 @@ impl IndexedGrowing {
                         batch_mode = true;
                     }
                     (true, false) if self.out[a].is_empty() && self.into[a].is_empty() => {
+                        debug_assert!(self.from.get(a).is_none() && self.to.get(a).is_none());
                         self.pot[a] = self.pot[b] + d;
                         self.pot_valid[a] = true;
                         self.insert_edge_raw(b, a, d);
@@ -2024,6 +2153,7 @@ impl IndexedGrowing {
                         continue;
                     }
                     (false, true) if self.out[b].is_empty() && self.into[b].is_empty() => {
+                        debug_assert!(self.from.get(b).is_none() && self.to.get(b).is_none());
                         self.pot[b] = self.pot[a] - d;
                         self.pot_valid[b] = true;
                         self.insert_edge_raw(b, a, d);
@@ -2115,6 +2245,9 @@ impl IndexedGrowing {
         } else {
             self.from.keep(start, found);
         }
+        if !self.pot_valid[start] {
+            self.unvalidated_kept += 1;
+        }
         result
     }
 
@@ -2177,6 +2310,7 @@ impl IndexedGrowing {
     fn forget(&mut self) {
         self.from.clear();
         self.to.clear();
+        self.unvalidated_kept = 0;
     }
 }
 
@@ -2346,6 +2480,7 @@ impl<K: Clone + Eq + Hash> Growing<K> {
         }
         self.inner.pot = witness;
         self.inner.pot_valid.fill(true);
+        self.inner.unvalidated_kept = 0;
         let mut grown: Vec<(usize, usize, i128)> = Vec::with_capacity(pending.len());
         for (b, a, d) in pending {
             if !self.inner.already_holds(b, a, d) {
@@ -2470,7 +2605,20 @@ fn reached_dijkstra(
         }
     }
     let p_start = pot_of(start);
-    PathMap::from_dijkstra(reached, dist, total_nodes, pot_of, p_start, forward, hash)
+    PathMap::from_reached(
+        reached,
+        total_nodes,
+        |at| {
+            let d = dist[at];
+            let p_at = pot_of(at);
+            if forward {
+                (p_at - p_start) - d
+            } else {
+                (p_start - p_at) - d
+            }
+        },
+        hash,
+    )
 }
 
 /// Single-target longest path from `start` to `target` along `edges` using

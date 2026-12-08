@@ -2020,3 +2020,243 @@ fn cold_queries_ignore_large_upstream_graph_in_same_weak_component() {
         rev_growing.inner.edge_visits
     );
 }
+
+#[test]
+fn cold_distance_once_completes_dense_zero_dag_within_default_budget() {
+    // 300-vertex complete zero-weight DAG (44,850 edges; default Tied budget is
+    // 64 * 300 + 65,536 = 84,736). Phase 1 direction-limited FIFO SPFA settles
+    // it in a single 44,850-edge pass (matching the merge base) instead of
+    // paying BFS + Tarjan + Dijkstra upfront.
+    let n = 300_usize;
+    let nodes: Vec<String> = (0..n).map(|i| format!("v{i}")).collect();
+    let expected_edges = n * (n - 1) / 2;
+    let mut edges: Vec<(String, String, i64)> = Vec::with_capacity(expected_edges);
+    for i in 0..n {
+        for j in (i + 1)..n {
+            edges.push((nodes[i].clone(), nodes[j].clone(), 0));
+        }
+    }
+    let last = nodes[n - 1].as_str();
+
+    let mut tied = Tied::new(&edges);
+    let before_work = tied.work;
+    assert_eq!(tied.distance_once("v0", last, false), Some(Some(0)));
+    assert_eq!(tied.classes.edge_visits, expected_edges);
+    assert_eq!(before_work - tied.work, expected_edges);
+
+    let mut rev_tied = Tied::new(&edges);
+    let rev_before = rev_tied.work;
+    assert_eq!(rev_tied.distance_once("v0", last, true), Some(Some(0)));
+    assert_eq!(rev_tied.classes.edge_visits, expected_edges);
+    assert_eq!(rev_before - rev_tied.work, expected_edges);
+
+    let mut growing = Growing::new(edges.iter().map(|(b, a, d)| (b, a, *d)));
+    assert_eq!(growing.distance("v0", last, false), Some(0));
+    assert_eq!(growing.inner.edge_visits, expected_edges);
+
+    // High-degree hub repeatedly reopened by a feeder chain: Phase 1 must bail
+    // out once reopen edge visits reach first-time edge visits so the hub's
+    // outgoing leaves are not scanned once per chain step.
+    let leaves = 1_000_usize;
+    let chain = 200_usize;
+    let mut hub_edges: Vec<(String, String, i64)> = Vec::with_capacity(leaves + 2 * chain + 2);
+    hub_edges.push(("start".into(), "hub".into(), 0));
+    for i in 0..leaves {
+        hub_edges.push(("hub".into(), format!("leaf{i}"), 0));
+    }
+    hub_edges.push(("start".into(), "c0".into(), 0));
+    for i in 0..chain {
+        hub_edges.push((format!("c{i}"), "hub".into(), (i + 1) as i64));
+        if i + 1 < chain {
+            hub_edges.push((format!("c{i}"), format!("c{}", i + 1), 0));
+        }
+    }
+    let mut hub_growing = Growing::new(hub_edges.iter().map(|(b, a, d)| (b, a, *d)));
+    assert_eq!(
+        hub_growing.distance("start", "leaf0", false),
+        Some(chain as i128)
+    );
+    assert!(
+        hub_growing.inner.edge_visits < 20_000,
+        "high-degree hub query visited {} edges (expected linear bailout)",
+        hub_growing.inner.edge_visits
+    );
+}
+
+#[test]
+fn unvalidated_kept_tracks_cache_state_in_constant_time() {
+    let assert_unvalidated_exact = |g: &Growing<String>| {
+        let actual = g
+            .inner
+            .from
+            .kept
+            .iter()
+            .chain(&g.inner.to.kept)
+            .filter(|&&at| !g.inner.pot_valid[at])
+            .count();
+        assert_eq!(g.inner.unvalidated_kept, actual);
+    };
+
+    // Part A: 2,048 validated cached starts + 2,048 disconnected unvalidated
+    // single-edge additions perform zero scans and keep `unvalidated_kept == 0`.
+    let k = 2_048_usize;
+    let mut names: Vec<String> = Vec::with_capacity(2 * k);
+    let mut init_edges: Vec<(usize, usize, i64)> = Vec::with_capacity(k);
+    for i in 0..k {
+        names.push(format!("s{i}"));
+        names.push(format!("t{i}"));
+        init_edges.push((2 * i, 2 * i + 1, 1));
+    }
+    let name_refs: Vec<&String> = names.iter().collect();
+    let pots = check_or_potentials(names.len(), &init_edges, 0).expect("feasible");
+    let mut g = Growing::from_indexed(&name_refs, &init_edges, &pots);
+    for i in 0..k {
+        assert_eq!(
+            g.distance(names[2 * i].as_str(), names[2 * i + 1].as_str(), false),
+            Some(1)
+        );
+    }
+    assert_eq!(g.inner.unvalidated_kept, 0);
+    g.inner.edge_visits = 0;
+    let work_before = g.work;
+    for i in 0..k {
+        let u = format!("u{i}");
+        let v = format!("v{i}");
+        g.grow([(&u, &v, 1_i64)]);
+    }
+    assert_eq!(g.inner.unvalidated_kept, 0);
+    assert_eq!(g.inner.edge_visits, 0);
+    assert_eq!(g.work, work_before);
+    assert_unvalidated_exact(&g);
+
+    // Part B: Verify counter across cold `from` + `to` caching on the same
+    // node, component repair (`repair_dirty_components`), `grow_indexed`, and
+    // `forget`.
+    let cold_edges = [
+        ("x".to_string(), "a".to_string(), 2_i64),
+        ("a".to_string(), "b".to_string(), 3_i64),
+    ];
+    let mut cold = Growing::new(cold_edges.iter().map(|(b, a, d)| (b, a, *d)));
+    assert_eq!(cold.inner.unvalidated_kept, 0);
+    assert_eq!(cold.distance("a", "b", false), Some(3));
+    assert_eq!(cold.inner.unvalidated_kept, 1);
+    assert_unvalidated_exact(&cold);
+    // Caching the same node `a` in `to` as well increments to 2.
+    assert_eq!(cold.distance("x", "a", true), Some(2));
+    assert_eq!(cold.inner.unvalidated_kept, 2);
+    assert_unvalidated_exact(&cold);
+
+    // Introduce a pre-validated component via `grow_indexed` and verify
+    // `unvalidated_kept` resets to 0.
+    let all_names = [
+        "x".to_string(),
+        "a".to_string(),
+        "b".to_string(),
+        "y".to_string(),
+    ];
+    let all_refs: Vec<&String> = all_names.iter().collect();
+    let witness_edges = [(0, 1, 2_i64), (1, 2, 3), (2, 3, 4)];
+    let witness = check_or_potentials(all_names.len(), &witness_edges, 0).expect("feasible");
+    cold.grow_indexed(&all_refs, &witness_edges, &witness);
+    assert_eq!(cold.inner.unvalidated_kept, 0);
+    assert_unvalidated_exact(&cold);
+
+    // Add a disconnected unvalidated component, cache both `from` and `to` on
+    // `p`, then bridge it into validated node `y` so `repair_dirty_components`
+    // validates the merged component and decrements `unvalidated_kept` by 2.
+    let p_in = "p_in".to_string();
+    let p = "p".to_string();
+    let p_out = "p_out".to_string();
+    cold.grow([(&p_in, &p, 1_i64), (&p, &p_out, 1_i64)]);
+    assert_eq!(cold.distance("p", "p_out", false), Some(1));
+    assert_eq!(cold.distance("p_in", "p", true), Some(1));
+    assert_eq!(cold.inner.unvalidated_kept, 2);
+    assert_unvalidated_exact(&cold);
+
+    let y = "y".to_string();
+    cold.grow([(&y, &p_in, 5_i64)]);
+    assert_eq!(cold.inner.unvalidated_kept, 0);
+    assert_unvalidated_exact(&cold);
+    assert_eq!(cold.distance("x", "p_out", false), Some(16));
+
+    // Verify `forget` clears `unvalidated_kept`.
+    let q = "q".to_string();
+    let r = "r".to_string();
+    cold.grow([(&q, &r, 1_i64)]);
+    assert_eq!(cold.distance("q", "r", false), Some(1));
+    assert_eq!(cold.inner.unvalidated_kept, 1);
+    cold.inner.forget();
+    assert_eq!(cold.inner.unvalidated_kept, 0);
+    assert_unvalidated_exact(&cold);
+}
+
+#[test]
+fn component_potentials_charges_cross_scc_inter_edges() {
+    // 2-node zero-weight SCC (`0 <-> 1`) feeding 10 outgoing cross-SCC `inter`
+    // edges (`0 -> 2..12` of weight +1). Every edge pass, including the final
+    // `inter` relaxation loop, must charge both `work` and `edge_visits`.
+    let sinks = 10_usize;
+    let total = 2 + sinks;
+    let comp: Vec<usize> = (0..total).collect();
+    let local_id: Vec<usize> = (0..total).collect();
+    let mut out: Vec<Vec<(usize, i128)>> = vec![Vec::new(); total];
+    out[0].push((1, 0));
+    out[1].push((0, 0));
+    for i in 0..sinks {
+        out[0].push((2 + i, 1));
+    }
+
+    // Exact visits: Tarjan (12) + SCC partition (12) + nonneg Tarjan (2) +
+    // nonneg sweep (2) + neg scan (0) + inter relaxation (10) = 38.
+    let mut unbudgeted_visits = 0_usize;
+    let mut fallbacks = 0_usize;
+    let pots = component_potentials(
+        &comp,
+        &local_id,
+        &out,
+        None,
+        &mut unbudgeted_visits,
+        &mut fallbacks,
+    )
+    .expect("unbudgeted component_potentials");
+    assert_eq!(unbudgeted_visits, 38);
+    assert_eq!(fallbacks, 0);
+    for (u, edges) in out.iter().enumerate() {
+        for &(v, w) in edges {
+            assert!(pots[v] - pots[u] >= w);
+        }
+    }
+
+    // One unit short of the 38 total visits must exhaust on the last `inter`
+    // edge and return `None`.
+    let mut tight = 37_usize;
+    let mut tight_visits = 0_usize;
+    assert!(
+        component_potentials(
+            &comp,
+            &local_id,
+            &out,
+            Some(&mut tight),
+            &mut tight_visits,
+            &mut fallbacks,
+        )
+        .is_none()
+    );
+    assert_eq!(tight, 0);
+
+    // Exact budget of 38 succeeds with 0 work left.
+    let mut exact = 38_usize;
+    let mut exact_visits = 0_usize;
+    let exact_pots = component_potentials(
+        &comp,
+        &local_id,
+        &out,
+        Some(&mut exact),
+        &mut exact_visits,
+        &mut fallbacks,
+    )
+    .expect("exact budget should cover all inter edges");
+    assert_eq!(exact, 0);
+    assert_eq!(exact_visits, 38);
+    assert_eq!(exact_pots, pots);
+}
