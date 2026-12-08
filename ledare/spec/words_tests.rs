@@ -992,3 +992,86 @@ fn a_groups_condition_is_said_by_its_record() {
         Ok("ss, vdd 1.62 V, iin=2e-05 A, over passive corner, temperature and code".to_owned())
     );
 }
+
+#[test]
+fn a_label_held_at_groups_counts_its_groups_in_every_line() {
+    use measurement_rust_proto::ledare::{ConditionReduction, Group};
+    use spec_report_rust_proto::ledare::PostlayoutSubset;
+    // The offset's spread over the temperature at each corner, after a
+    // layout whose subset runs ss's group alone, 2 of the test's 4
+    // conditions: one group, which falls short.
+    let mut rep = report(Netlist::EXTRACTED);
+    rep.errors.clear();
+    let mut spread = rep.expectations[1]
+        .worst
+        .as_option()
+        .expect("a worst")
+        .clone();
+    let mut kept = condition();
+    kept.temperature = MessageField::none();
+    spread.condition = MessageField::some(kept);
+    spread.group = MessageField::some(Group {
+        kept: vec!["corner".to_owned()],
+        conditions: vec![2, 3],
+        reductions: vec![ConditionReduction {
+            over: vec!["temperature".to_owned()],
+            per: vec!["corner".to_owned()],
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    rep.measurements = vec![spread.clone()];
+    rep.expectations[1].worst = MessageField::some(spread.clone());
+    rep.expectations[1].evaluations = 1;
+    rep.expectations[1].failures = 1;
+    rep.postlayout_subsets = vec![PostlayoutSubset {
+        test: "test_offset".to_owned(),
+        full_conditions: 4,
+        subset_conditions: 2,
+        why: "the slow corner alone after layout".to_owned(),
+        ..Default::default()
+    }];
+    let mut lines = Vec::new();
+    print_summary(&rep, &Listed::new(), &HashMap::new(), &mut |line| {
+        lines.push(line)
+    })
+    .unwrap();
+    // The subset's line says the conditions that it ran; the label's, its
+    // group, never a fraction of the conditions.
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("  test_offset ran a post-layout subset of 2 of 4 conditions")),
+        "{lines:?}"
+    );
+    let offset = lines
+        .iter()
+        .find(|l| l.contains("test_offset/offset"))
+        .expect("the offset's line");
+    assert!(offset.ends_with(" over 1 group"), "{offset}");
+    // A gain held at conditions keeps its words.
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("test_gain/gain") && l.ends_with(" over 1 conditions")),
+        "{lines:?}"
+    );
+    // Its shortfall, and an entry that lists a label that passes, in groups.
+    let found = problems(&rep, &Listed::new(), &[]).unwrap();
+    assert!(
+        found
+            .iter()
+            .any(|p| p.starts_with("offset: offset falls short at 1 of 1 group(s), which")),
+        "{found:?}"
+    );
+    rep.expectations[1].passed = true;
+    rep.expectations[1].failures = 0;
+    let found = problems(&rep, &listed(&[(("test_offset", "offset"), "why")]), &[]).unwrap();
+    assert!(
+        found
+            .iter()
+            .any(|p| p
+                .ends_with("which meets its limit at all its 1 group(s): remove it from the list")),
+        "{found:?}"
+    );
+}

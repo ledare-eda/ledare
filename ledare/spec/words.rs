@@ -1042,6 +1042,18 @@ pub fn item(test: &str, label: &str) -> String {
     format!("{}: {label}", test.strip_prefix("test_").unwrap_or(test))
 }
 
+/// What `summary`'s evaluations are of, the noun that counts them: of an
+/// expectation held at groups of its test's conditions, whose worst is a
+/// group's, as every evaluation of its label is (the checker holds a label
+/// to one kind), its groups; else its conditions.
+fn evaluated(summary: &ExpectationSummary) -> &'static str {
+    if summary.worst.group.is_set() {
+        "group"
+    } else {
+        "condition"
+    }
+}
+
 /// What fails `report`, a check's merged and summarized, by the
 /// expectations whose shortfalls its target accepts, `listed`, only of a
 /// report after layout: each failed measurement of an expectation that it
@@ -1082,11 +1094,12 @@ pub fn problems(
             .filter(|s| after && !s.passed && !listed.contains_key(&key(&s.test, &s.label)))
             .map(|s| {
                 format!(
-                    "{} falls short at {} of {} condition(s), which the target's exceptions file \
+                    "{} falls short at {} of {} {}(s), which the target's exceptions file \
                      doesn't list for {POSTLAYOUT} on {}",
                     item(&s.test, &s.label),
                     s.failures,
                     s.evaluations,
+                    evaluated(s),
                     report.pdk
                 )
             }),
@@ -1124,9 +1137,9 @@ pub fn problems(
                 ));
             }
             Some(summary) if summary.passed => found.push(format!(
-                "{lists}, which meets its limit at all its {} condition(s): remove it from the \
-                 list",
-                summary.evaluations
+                "{lists}, which meets its limit at all its {} {}(s): remove it from the list",
+                summary.evaluations,
+                evaluated(summary)
             )),
             Some(_) => {}
         }
@@ -1188,12 +1201,17 @@ pub fn print_summary(
             .get(&(summary.test.clone(), summary.label.clone()))
             .map(|why| format!("; known: {why}"))
             .unwrap_or_default();
-        let conditions = match subset_full.get(summary.test.as_str()) {
-            Some(&full) => format!("{}/{full}", summary.evaluations),
-            None => summary.evaluations.to_string(),
+        // Of a label held at groups, its groups, each whole after layout,
+        // as the subset's line says the conditions that it ran; else its
+        // conditions, of a subset of the conditions that it ran.
+        let counted = match (evaluated(summary), subset_full.get(summary.test.as_str())) {
+            ("group", _) if summary.evaluations == 1 => "1 group".to_owned(),
+            ("group", _) => format!("{} groups", summary.evaluations),
+            (_, Some(&full)) => format!("{}/{full} conditions", summary.evaluations),
+            (_, None) => format!("{} conditions", summary.evaluations),
         };
         out(format!(
-            "  {status} {}/{}: worst {} ({}, margin {}) over {conditions} conditions{known}",
+            "  {status} {}/{}: worst {} ({}, margin {}) over {counted}{known}",
             summary.test,
             summary.label,
             describe_value(worst),
