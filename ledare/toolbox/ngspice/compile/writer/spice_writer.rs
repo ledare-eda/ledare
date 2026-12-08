@@ -23,7 +23,7 @@ use circuit_rust_proto::ledare::{
 };
 use ledare_literals::quoted;
 use magic_netlist::Vocabulary;
-use pdk_rust_proto::ledare::{DiodeSpice, SourceDrain, SpiceGeometry};
+use pdk_rust_proto::ledare::{DiodeSpice, FlaredSourceDrain, SourceDrain, SpiceGeometry};
 
 use crate::body::{self, Body};
 use crate::gradient::{self, Gradient, Parameter, Place, Polarity, Shifted};
@@ -170,13 +170,72 @@ pub fn area(num: i128, den: i128, cards: &CardFormat) -> Result<String, String> 
 /// Area and perimeter (nm², nm) of drain (`"d"`) and source (`"s"`) junctions.
 pub type Junctions = [(&'static str, (i128, i128)); 2];
 
+/// Validates optional flared ("dog-bone") source/drain geometry: either unset
+/// or all-zero (no flare), or all four fields positive with `end_nm > neck_nm`
+/// and `shared_nm > 2 * neck_nm`.
+fn validated_flared(
+    flared: Option<&FlaredSourceDrain>,
+) -> Result<Option<(i128, i128, i128, i128)>, String> {
+    let Some(f) = flared else {
+        return Ok(None);
+    };
+    if f.width_nm == 0 && f.neck_nm == 0 && f.end_nm == 0 && f.shared_nm == 0 {
+        return Ok(None);
+    }
+    let width = i128::from(f.width_nm);
+    let neck = i128::from(f.neck_nm);
+    let end = i128::from(f.end_nm);
+    let shared = i128::from(f.shared_nm);
+    if width <= 0 || neck <= 0 || end <= 0 || shared <= 0 {
+        return Err(format!(
+            "invalid flared_source_drain (width_nm={}, neck_nm={}, end_nm={}, shared_nm={}): \
+             all four fields must be 0 or all four positive",
+            f.width_nm, f.neck_nm, f.end_nm, f.shared_nm
+        ));
+    }
+    if end <= neck {
+        return Err(format!(
+            "invalid flared_source_drain: end_nm ({}) must be greater than neck_nm ({})",
+            f.end_nm, f.neck_nm
+        ));
+    }
+    if shared <= 2 * neck {
+        return Err(format!(
+            "invalid flared_source_drain: shared_nm ({}) must be greater than 2 * neck_nm ({})",
+            f.shared_nm,
+            2 * neck
+        ));
+    }
+    Ok(Some((width, neck, end, shared)))
+}
+
+/// Resolves optional flared source/drain geometry for `m.cell` from the PDK's
+/// device classes.
+fn flared_for<'a>(m: &Mosfet, pdk: &'a Process) -> Option<&'a FlaredSourceDrain> {
+    if m.cell.is_empty() {
+        return None;
+    }
+    pdk.device_classes
+        .iter()
+        .find(|c| c.nmos.cell == m.cell || c.pmos.cell == m.cell)
+        .and_then(|c| c.flared_source_drain.as_option())
+}
+
 /// The area and perimeter (nm², nm) of the drain (`"d"`) and source (`"s"`)
 /// diffusion of all of `m`'s fingers and multipliers in one row, returned in
 /// Python dict insertion order: drain first, source second (`_source_drain`).
-pub fn source_drain(m: &Mosfet, geometry: &SourceDrain) -> Result<Junctions, String> {
+///
+/// When `flared` is present and non-zero and `m.finger_width_nm < flared.width_nm`,
+/// uses the default unbutted flared ("dog-bone") diffusion area and perimeter.
+pub fn source_drain(
+    m: &Mosfet,
+    geometry: &SourceDrain,
+    flared: Option<&FlaredSourceDrain>,
+) -> Result<Junctions, String> {
     if geometry.end_nm == 0 {
         return Err("the PDK has no source and drain geometry".to_string());
     }
+    let flared = validated_flared(flared)?;
     let shared = i128::from(geometry.shared_nm);
     let end = i128::from(geometry.end_nm);
     let width = i128::from(m.finger_width_nm);
@@ -190,11 +249,20 @@ pub fn source_drain(m: &Mosfet, geometry: &SourceDrain) -> Result<Junctions, Str
     } else {
         (gates / 2, 1, gates / 2, 1)
     };
-    let calc = |inner: i128, ends: i128| {
-        (
+    let calc = |inner: i128, ends: i128| match flared {
+        Some((pad_w, neck, flared_end, flared_shared)) if width < pad_w => {
+            let step = pad_w - width;
+            let shared_area = flared_shared * pad_w - 2 * neck * step;
+            let end_area = flared_end * pad_w - neck * step;
+            (
+                inner * shared_area + ends * end_area,
+                2 * inner * (pad_w + flared_shared) + 2 * ends * (pad_w + flared_end),
+            )
+        }
+        _ => (
             width * (shared * inner + end * ends),
             2 * inner * (width + shared) + 2 * ends * (width + end),
-        )
+        ),
     };
     Ok([("d", calc(d_inner, d_ends)), ("s", calc(s_inner, s_ends))])
 }
@@ -357,7 +425,8 @@ pub fn mosfet_line(
         length(width, cards)?,
         length(i128::from(m.length_nm), cards)?,
     );
-    for (terminal, (sd_area, sd_perimeter)) in source_drain(m, &pdk.source_drain)? {
+    let flared = flared_for(m, pdk);
+    for (terminal, (sd_area, sd_perimeter)) in source_drain(m, &pdk.source_drain, flared)? {
         let a = area(sd_area, share, cards)?;
         let p = length(round_half_to_even_i128(sd_perimeter, share), cards)?;
         line.push_str(&format!(" a{terminal}={a} p{terminal}={p}"));

@@ -95,6 +95,23 @@ message DeviceClass {
 
   MosfetCell nmos = 4;
   MosfetCell pmos = 5;
+  // Default unbutted flared ("dog-bone") geometry for fingers narrower than
+  // `width_nm` in this device class. Omitted (or all-zero) when the class has
+  // no qualified flared-contact row geometry (e.g., sky130A, or gf180mcuD
+  // thick_oxide while PL.5a_MV/PL.5b_MV row qualification is deferred).
+  FlaredSourceDrain flared_source_drain = 6;
+}
+
+// Default unbutted flared ("dog-bone") source/drain geometry for narrow
+// fingers (`finger_width_nm < width_nm`). Layout tests hold this equal to
+// `mos.flared_dimensions` on device classes with qualified flared rows.
+message FlaredSourceDrain {
+  // Either all four are 0 (no flare) or all four are positive with
+  // `end_nm > neck_nm` and `shared_nm > 2 * neck_nm`.
+  int64 width_nm = 1;
+  int64 neck_nm = 2;
+  int64 end_nm = 3;
+  int64 shared_nm = 4;
 }
 
 message MosfetCell {

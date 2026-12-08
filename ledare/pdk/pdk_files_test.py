@@ -183,6 +183,37 @@ def _layout_problems(message: pdk_pb2.Pdk, source: str) -> list[str]:
     return found
 
 
+def _flared_source_drain_problems(message: pdk_pb2.Pdk, source: str) -> list[str]:
+    """Device-class `flared_source_drain` invariants on `message`, naming `source`."""
+    found: list[str] = []
+    for index, device_class in enumerate(message.device_classes):
+        if not device_class.HasField("flared_source_drain"):
+            continue
+        flared = device_class.flared_source_drain
+        values = (
+            flared.width_nm,
+            flared.neck_nm,
+            flared.end_nm,
+            flared.shared_nm,
+        )
+        if all(value == 0 for value in values):
+            continue
+        prefix = f"{source}: device_classes[{index}].flared_source_drain"
+        if flared.width_nm <= 0:
+            found.append(f"{prefix}.width_nm must be positive")
+        if flared.neck_nm <= 0:
+            found.append(f"{prefix}.neck_nm must be positive")
+        if flared.end_nm <= 0:
+            found.append(f"{prefix}.end_nm must be positive")
+        elif flared.neck_nm > 0 and flared.end_nm <= flared.neck_nm:
+            found.append(f"{prefix}.end_nm must be greater than neck_nm")
+        if flared.shared_nm <= 0:
+            found.append(f"{prefix}.shared_nm must be positive")
+        elif flared.neck_nm > 0 and flared.shared_nm <= 2 * flared.neck_nm:
+            found.append(f"{prefix}.shared_nm must be greater than 2 * neck_nm")
+    return found
+
+
 def validate(message: Message, source: str) -> list[str]:
     """Every PDK-specific semantic problem in `message`, naming `source`."""
     problems: list[str] = []
@@ -192,6 +223,7 @@ def validate(message: Message, source: str) -> list[str]:
         problems.append(str(error))
     problems.extend(_missing_required(message, source))
     if isinstance(message, pdk_pb2.Pdk):
+        problems.extend(_flared_source_drain_problems(message, source))
         problems.extend(_layout_problems(message, source))
     return problems
 
@@ -526,6 +558,77 @@ class ValidatorTest(unittest.TestCase):
             pdk_pb2.Pdk(),
         )
         self.assertEqual(validate(valid, source), [])
+
+    def test_flared_source_drain_is_validated(self) -> None:
+        source = "pdks/toy/toy.txtpb"
+        for text in (
+            'device_classes { name: "core" }\n',
+            'device_classes { name: "core" flared_source_drain {} }\n',
+            (
+                'device_classes {\n  name: "core"\n'
+                "  flared_source_drain { width_nm: 360 neck_nm: 110 end_nm: 470 shared_nm: 580 }\n"
+                "}\n"
+            ),
+        ):
+            with self.subTest(valid=text):
+                self.assertEqual(
+                    validate(text_format.Parse(text, pdk_pb2.Pdk()), source), []
+                )
+
+        partial = text_format.Parse(
+            'device_classes { name: "core" flared_source_drain { width_nm: 360 } }\n',
+            pdk_pb2.Pdk(),
+        )
+        self.assertEqual(
+            validate(partial, source),
+            [
+                f"{source}: device_classes[0].flared_source_drain.neck_nm must be positive",
+                f"{source}: device_classes[0].flared_source_drain.end_nm must be positive",
+                f"{source}: device_classes[0].flared_source_drain.shared_nm must be positive",
+            ],
+        )
+
+        negative = text_format.Parse(
+            'device_classes {\n  name: "core"\n'
+            "  flared_source_drain { width_nm: -1 neck_nm: -10 end_nm: 470 shared_nm: 580 }\n"
+            "}\n",
+            pdk_pb2.Pdk(),
+        )
+        self.assertEqual(
+            validate(negative, source),
+            [
+                f"{source}: device_classes[0].flared_source_drain.width_nm must be positive",
+                f"{source}: device_classes[0].flared_source_drain.neck_nm must be positive",
+            ],
+        )
+
+        inconsistent_equal = text_format.Parse(
+            'device_classes {\n  name: "core"\n'
+            "  flared_source_drain { width_nm: 360 neck_nm: 110 end_nm: 110 shared_nm: 220 }\n"
+            "}\n",
+            pdk_pb2.Pdk(),
+        )
+        self.assertEqual(
+            validate(inconsistent_equal, source),
+            [
+                f"{source}: device_classes[0].flared_source_drain.end_nm must be greater than neck_nm",
+                f"{source}: device_classes[0].flared_source_drain.shared_nm must be greater than 2 * neck_nm",
+            ],
+        )
+
+        inconsistent_less = text_format.Parse(
+            'device_classes {\n  name: "core"\n'
+            "  flared_source_drain { width_nm: 360 neck_nm: 110 end_nm: 100 shared_nm: 200 }\n"
+            "}\n",
+            pdk_pb2.Pdk(),
+        )
+        self.assertEqual(
+            validate(inconsistent_less, source),
+            [
+                f"{source}: device_classes[0].flared_source_drain.end_nm must be greater than neck_nm",
+                f"{source}: device_classes[0].flared_source_drain.shared_nm must be greater than 2 * neck_nm",
+            ],
+        )
 
 
 if __name__ == "__main__":

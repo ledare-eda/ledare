@@ -20,7 +20,7 @@ use circuit_rust_proto::ledare::{
     PiecewiseLinear, Port, Pulse, Sine, SourceValue, Switch, Vccs, Vcvs, VoltageSource, device,
     module, piecewise_linear, port, source_value,
 };
-use pdk_rust_proto::ledare::{Pdk, SourceDrain};
+use pdk_rust_proto::ledare::{FlaredSourceDrain, Pdk, SourceDrain};
 use runfiles::Runfiles;
 use simulation_rust_proto::ledare::toolbox::ngspice::Simulation;
 
@@ -262,7 +262,7 @@ fn micrometers_length_area_and_source_drain() {
             )
         };
         assert_eq!(
-            source_drain(&m, &geom).unwrap(),
+            source_drain(&m, &geom, None).unwrap(),
             [("d", calc(counts[0])), ("s", calc(counts[1]))]
         );
     }
@@ -274,6 +274,7 @@ fn micrometers_length_area_and_source_drain() {
                 ..Default::default()
             },
             &SourceDrain::default(),
+            None,
         )
         .unwrap_err(),
         "the PDK has no source and drain geometry"
@@ -2182,4 +2183,389 @@ fn a_saved_node_that_ngspices_save_reads_as_a_keyword_is_refused() {
         "v(allvv)",
     ]);
     assert_eq!(saved_nets("bench", &saved), Ok(()));
+}
+
+#[test]
+fn flared_source_drain_exact_geometry_and_class_scoping() {
+    let gf = load_pdk("GF180MCUD_PDK");
+    let sky = load_pdk("SKY130A_PDK");
+    let gf_geom = &*gf.source_drain;
+    let gf_flared = FlaredSourceDrain {
+        width_nm: 360,
+        neck_nm: 110,
+        end_nm: 470,
+        shared_nm: 580,
+        ..Default::default()
+    };
+    let tight_flared = FlaredSourceDrain {
+        width_nm: 360,
+        neck_nm: 100,
+        end_nm: 460,
+        shared_nm: 560,
+        ..Default::default()
+    };
+
+    // Closed form verified against naive row walk for 0..=20 gates with flare.
+    for gates in 0..=20 {
+        let m = Mosfet {
+            finger_width_nm: 220,
+            fingers: gates,
+            multiplier: 1,
+            ..Default::default()
+        };
+        let mut counts = [[0i128; 2]; 2];
+        for idx in 0..=gates {
+            counts[usize::from(idx % 2 == 0)][usize::from(idx == 0 || idx == gates)] += 1;
+        }
+        let shared_area = 580i128 * 360 - 2 * 110 * (360 - 220);
+        let end_area = 470i128 * 360 - 110 * (360 - 220);
+        let shared_perim = 2 * (580i128 + 360);
+        let end_perim = 2 * (470i128 + 360);
+        let calc = |c: [i128; 2]| {
+            (
+                c[0] * shared_area + c[1] * end_area,
+                c[0] * shared_perim + c[1] * end_perim,
+            )
+        };
+        assert_eq!(
+            source_drain(&m, gf_geom, Some(&gf_flared)).unwrap(),
+            [("d", calc(counts[0])), ("s", calc(counts[1]))],
+            "gates={gates}"
+        );
+    }
+
+    // Step 0 analytical table entries (exact nm² and nm).
+    let mos = |cell: &str, w: i64, l: i64, f: i32, mult: i32, pol: circuit_pb::Polarity| Mosfet {
+        d: "d".into(),
+        g: "g".into(),
+        s: "s".into(),
+        b: "b".into(),
+        cell: cell.into(),
+        device_class: "core".into(),
+        polarity: EnumValue::Known(pol),
+        finger_width_nm: w,
+        length_nm: l,
+        fingers: f,
+        multiplier: mult,
+        ..Default::default()
+    };
+    let n220_f1 = mos("nfet_03v3", 220, 280, 1, 1, circuit_pb::Polarity::NMOS);
+    let n220_f2 = mos("nfet_03v3", 220, 280, 2, 1, circuit_pb::Polarity::NMOS);
+    let n220_f3 = mos("nfet_03v3", 220, 280, 3, 1, circuit_pb::Polarity::NMOS);
+    let n355_f2 = mos("nfet_03v3", 355, 280, 2, 1, circuit_pb::Polarity::NMOS);
+    let n360_f2 = mos("nfet_03v3", 360, 280, 2, 1, circuit_pb::Polarity::NMOS);
+    let p220_f2 = mos("pfet_03v3", 220, 280, 2, 1, circuit_pb::Polarity::PMOS);
+
+    assert_eq!(
+        source_drain(&n220_f1, gf_geom, Some(&gf_flared)).unwrap(),
+        [("d", (153_800, 1_660)), ("s", (153_800, 1_660))]
+    );
+    assert_eq!(
+        source_drain(&n220_f2, gf_geom, Some(&gf_flared)).unwrap(),
+        [("d", (178_000, 1_880)), ("s", (307_600, 3_320))]
+    );
+    assert_eq!(
+        source_drain(&n220_f3, gf_geom, Some(&gf_flared)).unwrap(),
+        [("d", (331_800, 3_540)), ("s", (331_800, 3_540))]
+    );
+    assert_eq!(
+        source_drain(&n220_f2, gf_geom, Some(&tight_flared)).unwrap(),
+        [("d", (173_600, 1_840)), ("s", (303_200, 3_280))]
+    );
+    assert_eq!(
+        source_drain(&n355_f2, gf_geom, Some(&gf_flared)).unwrap(),
+        [("d", (207_700, 1_880)), ("s", (337_300, 3_320))]
+    );
+
+    // `gates == 0` and `gates < 0` preserve allocation semantics with flare.
+    let zero_gates = mos("nfet_03v3", 220, 280, 0, 1, circuit_pb::Polarity::NMOS);
+    assert_eq!(
+        source_drain(&zero_gates, gf_geom, Some(&gf_flared)).unwrap(),
+        [("d", (0, 0)), ("s", (153_800, 1_660))]
+    );
+    let neg_gates = mos("nfet_03v3", 220, 280, -1, 1, circuit_pb::Polarity::NMOS);
+    assert_eq!(
+        source_drain(&neg_gates, gf_geom, Some(&gf_flared)).unwrap(),
+        [("d", (0, 0)), ("s", (0, 0))]
+    );
+
+    // Straight boundary (`width == 360 nm`) and all-zero `FlaredSourceDrain`
+    // match the straight formula bit-for-bit.
+    assert_eq!(
+        source_drain(&n360_f2, gf_geom, Some(&gf_flared)).unwrap(),
+        source_drain(&n360_f2, gf_geom, None).unwrap()
+    );
+    assert_eq!(
+        source_drain(&n360_f2, gf_geom, Some(&gf_flared)).unwrap(),
+        [("d", (187_200, 1_760)), ("s", (316_800, 3_200))]
+    );
+    assert_eq!(
+        source_drain(&n220_f2, gf_geom, Some(&FlaredSourceDrain::default())).unwrap(),
+        source_drain(&n220_f2, gf_geom, None).unwrap()
+    );
+
+    // `mosfet_line` resolves `m.cell` against `pdk.device_classes` for core
+    // NMOS and PMOS, including multiplier share normalization and straight
+    // boundary at 360 nm.
+    assert_eq!(
+        mosfet_line("XMN", "d g s b", &n220_f1, &gf, false, 1.0).unwrap(),
+        "XMN d g s b nfet_03v3 w=0.22u l=0.28u nf=1 m=1 ad=0.1538p pd=1.66u as=0.1538p ps=1.66u par=1"
+    );
+    assert_eq!(
+        mosfet_line("XMN", "d g s b", &n220_f2, &gf, false, 1.0).unwrap(),
+        "XMN d g s b nfet_03v3 w=0.44u l=0.28u nf=2 m=1 ad=0.178p pd=1.88u as=0.3076p ps=3.32u par=1"
+    );
+    assert_eq!(
+        mosfet_line("XMP", "d g s b", &p220_f2, &gf, false, 1.0).unwrap(),
+        "XMP d g s b pfet_03v3 w=0.44u l=0.28u nf=2 m=1 ad=0.178p pd=1.88u as=0.3076p ps=3.32u par=1"
+    );
+    assert_eq!(
+        mosfet_line("XMN", "d g s b", &n220_f3, &gf, false, 1.0).unwrap(),
+        "XMN d g s b nfet_03v3 w=0.66u l=0.28u nf=3 m=1 ad=0.3318p pd=3.54u as=0.3318p ps=3.54u par=1"
+    );
+    assert_eq!(
+        mosfet_line("XMN", "d g s b", &n355_f2, &gf, false, 1.0).unwrap(),
+        "XMN d g s b nfet_03v3 w=0.71u l=0.28u nf=2 m=1 ad=0.2077p pd=1.88u as=0.3373p ps=3.32u par=1"
+    );
+    assert_eq!(
+        mosfet_line("XMN", "d g s b", &n360_f2, &gf, false, 1.0).unwrap(),
+        "XMN d g s b nfet_03v3 w=0.72u l=0.28u nf=2 m=1 ad=0.1872p pd=1.76u as=0.3168p ps=3.2u par=1"
+    );
+
+    // Multiplier > 1: `gates = 2 * 2 = 4`, `share = 2`.
+    // Total d: 2 shared = (356_000, 3_760) -> per m: (178_000, 1_880).
+    // Total s: 1 shared + 2 ends = (485_600, 5_200) -> per m: (242_800, 2_600).
+    let n220_f2_m2 = mos("nfet_03v3", 220, 280, 2, 2, circuit_pb::Polarity::NMOS);
+    assert_eq!(
+        mosfet_line("XMN", "d g s b", &n220_f2_m2, &gf, false, 1.0).unwrap(),
+        "XMN d g s b nfet_03v3 w=0.44u l=0.28u nf=2 m=2 ad=0.178p pd=1.88u as=0.2428p ps=2.6u par=2"
+    );
+
+    // Non-positive share is still rejected for flared devices.
+    assert!(
+        mosfet_line("XMN", "d g s b", &zero_gates, &gf, true, 1.0)
+            .unwrap_err()
+            .contains("non-positive share")
+    );
+
+    // `finger_lines` splits flared junctions across `fingers * multiplier` shares.
+    let device = dev("MN", device::Kind::Mosfet(Box::new(n220_f2.clone())));
+    let nets = id_nets(&["d", "g", "s", "b"]);
+    let p0 = Place {
+        device: "MN".into(),
+        x: 0.0,
+        y: 0.0,
+        polarity: Polarity::Nmos,
+        instance: String::new(),
+    };
+    let p1 = Place {
+        device: "MN".into(),
+        x: 1.0,
+        y: 0.0,
+        polarity: Polarity::Nmos,
+        instance: String::new(),
+    };
+    let gradient = Gradient::new(Parameter::CurrentFactor, Polarity::Pmos, 1.0, 0.0, 10.0).unwrap();
+    let mut net_names = Names::new(["d", "g", "s", "b"]);
+    let mut inst_names = Names::default();
+    let lines = finger_lines(
+        &device,
+        &nets,
+        &gf,
+        &[&p0, &p1],
+        &gradient,
+        &mut net_names,
+        &mut inst_names,
+        None,
+        "MN",
+    )
+    .unwrap();
+    assert_eq!(
+        lines,
+        vec![
+            "XMN_f0 d g s b nfet_03v3 w=0.22u l=0.28u nf=1 m=1 ad=0.089p pd=0.94u as=0.1538p ps=1.66u par=1",
+            "XMN_f1 d g s b nfet_03v3 w=0.22u l=0.28u nf=1 m=1 ad=0.089p pd=0.94u as=0.1538p ps=1.66u par=1",
+        ]
+    );
+
+    // Narrow 300 nm `thick_oxide` devices (`nfet_06v0` and `pfet_06v0`) omit
+    // `flared_source_drain` on `gf180mcuD` and remain on straight `SourceDrain`.
+    let n300_hv = Mosfet {
+        device_class: "thick_oxide".into(),
+        ..mos("nfet_06v0", 300, 700, 2, 1, circuit_pb::Polarity::NMOS)
+    };
+    let p300_hv = Mosfet {
+        device_class: "thick_oxide".into(),
+        ..mos("pfet_06v0", 300, 550, 2, 1, circuit_pb::Polarity::PMOS)
+    };
+    assert_eq!(
+        mosfet_line("XMN", "d g s b", &n300_hv, &gf, false, 1.0).unwrap(),
+        "XMN d g s b nfet_06v0 w=0.6u l=0.7u nf=2 m=1 ad=0.156p pd=1.64u as=0.264p ps=2.96u par=1"
+    );
+    assert_eq!(
+        mosfet_line("XMP", "d g s b", &p300_hv, &gf, false, 1.0).unwrap(),
+        "XMP d g s b pfet_06v0 w=0.6u l=0.55u nf=2 m=1 ad=0.156p pd=1.64u as=0.264p ps=2.96u par=1"
+    );
+
+    // `sky130A` straight 420 nm regression (core NMOS and PMOS stay straight).
+    let sky_n420 = mos(
+        "sky130_fd_pr__nfet_01v8",
+        420,
+        150,
+        2,
+        1,
+        circuit_pb::Polarity::NMOS,
+    );
+    let sky_p420 = mos(
+        "sky130_fd_pr__pfet_01v8",
+        420,
+        150,
+        2,
+        1,
+        circuit_pb::Polarity::PMOS,
+    );
+    assert_eq!(
+        mosfet_line("XMN", "d g s b", &sky_n420, &sky, false, 1.0).unwrap(),
+        "XMN d g s b sky130_fd_pr__nfet_01v8 w=0.42 l=0.15 nf=1 m=2 ad=0.0588 pd=0.7 as=0.1113 ps=1.37 mult=2"
+    );
+    assert_eq!(
+        mosfet_line("XMP", "d g s b", &sky_p420, &sky, false, 1.0).unwrap(),
+        "XMP d g s b sky130_fd_pr__pfet_01v8 w=0.42 l=0.15 nf=1 m=2 ad=0.0588 pd=0.7 as=0.1113 ps=1.37 mult=2"
+    );
+}
+
+#[test]
+fn flared_source_drain_rejects_partial_and_inconsistent_geometry() {
+    let gf = load_pdk("GF180MCUD_PDK");
+    let gf_geom = &*gf.source_drain;
+    let m = Mosfet {
+        cell: "nfet_03v3".into(),
+        finger_width_nm: 220,
+        length_nm: 280,
+        fingers: 2,
+        multiplier: 1,
+        ..Default::default()
+    };
+    let wide = Mosfet {
+        finger_width_nm: 500,
+        ..m.clone()
+    };
+
+    let bad_cases = [
+        // Partial (missing fields).
+        (
+            FlaredSourceDrain {
+                width_nm: 360,
+                ..Default::default()
+            },
+            "all four fields must be 0 or all four positive",
+        ),
+        (
+            FlaredSourceDrain {
+                width_nm: 360,
+                neck_nm: 110,
+                end_nm: 470,
+                shared_nm: 0,
+                ..Default::default()
+            },
+            "all four fields must be 0 or all four positive",
+        ),
+        (
+            FlaredSourceDrain {
+                width_nm: 0,
+                neck_nm: 110,
+                end_nm: 470,
+                shared_nm: 580,
+                ..Default::default()
+            },
+            "all four fields must be 0 or all four positive",
+        ),
+        // Negative fields.
+        (
+            FlaredSourceDrain {
+                width_nm: -360,
+                neck_nm: 110,
+                end_nm: 470,
+                shared_nm: 580,
+                ..Default::default()
+            },
+            "all four fields must be 0 or all four positive",
+        ),
+        (
+            FlaredSourceDrain {
+                width_nm: 360,
+                neck_nm: -10,
+                end_nm: 470,
+                shared_nm: 580,
+                ..Default::default()
+            },
+            "all four fields must be 0 or all four positive",
+        ),
+        // Geometrically inconsistent `end_nm <= neck_nm`.
+        (
+            FlaredSourceDrain {
+                width_nm: 360,
+                neck_nm: 110,
+                end_nm: 110,
+                shared_nm: 580,
+                ..Default::default()
+            },
+            "end_nm (110) must be greater than neck_nm (110)",
+        ),
+        (
+            FlaredSourceDrain {
+                width_nm: 360,
+                neck_nm: 110,
+                end_nm: 100,
+                shared_nm: 580,
+                ..Default::default()
+            },
+            "end_nm (100) must be greater than neck_nm (110)",
+        ),
+        // Geometrically inconsistent `shared_nm <= 2 * neck_nm`.
+        (
+            FlaredSourceDrain {
+                width_nm: 360,
+                neck_nm: 110,
+                end_nm: 470,
+                shared_nm: 220,
+                ..Default::default()
+            },
+            "shared_nm (220) must be greater than 2 * neck_nm (220)",
+        ),
+        (
+            FlaredSourceDrain {
+                width_nm: 360,
+                neck_nm: 110,
+                end_nm: 470,
+                shared_nm: 200,
+                ..Default::default()
+            },
+            "shared_nm (200) must be greater than 2 * neck_nm (220)",
+        ),
+    ];
+
+    for (bad, want) in bad_cases {
+        for subject in [&m, &wide] {
+            let err = source_drain(subject, gf_geom, Some(&bad)).unwrap_err();
+            assert!(
+                err.contains(want),
+                "w={}: expected {want:?} in {err:?}",
+                subject.finger_width_nm
+            );
+        }
+        let mut bad_pdk = gf.clone();
+        bad_pdk
+            .descriptor
+            .device_classes
+            .iter_mut()
+            .find(|c| c.name == "core")
+            .unwrap()
+            .flared_source_drain = MessageField::some(bad);
+        let err = mosfet_line("XMN", "d g s b", &wide, &bad_pdk, false, 1.0).unwrap_err();
+        assert!(
+            err.contains(want),
+            "mosfet_line: expected {want:?} in {err:?}"
+        );
+    }
 }
