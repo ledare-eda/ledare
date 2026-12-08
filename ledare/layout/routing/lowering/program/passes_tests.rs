@@ -4135,62 +4135,92 @@ mod program_wiring {
 
     #[test]
     fn two_non_dominated_open_pairs_of_one_key_are_reported_once() {
-        // A stacked via (`m1` to `m3`, cut choices on both `via1` and `via2`)
-        // emits two m2 pad footprints near an unheld existing m2 shape (no
-        // object holder, so no open-order choice dominates either pair). Both
-        // open near pairs share one `SideKey` `("vp", "m2", "existing geometry")`
-        // and `sides_decided` must deduplicate them to a single reported side
-        // that replays identically when stated back.
+        // On stock gf180mcuD, `vp` (`m2->m3` on horizontal `m2` pin `p`,
+        // x <= -300) and non-choice via `vr` (`m2->m3` joining 900 nm
+        // stated-width `m2`/`m3` segments on net `y` from `r` [0, 1000], so
+        // `vr.x >= 450` and `widths::arrays` draws a 2x2 array of 4 separate
+        // `via2` cut footprints with no `CutChoice` wrapper) are proven apart
+        // horizontally at one cut (940 nm >= m2 920, m3 920, via2 880 nm), so
+        // `open_orders` emits no choice between them. Because `p` is wider than
+        // 2400 nm), `vp` takes two cuts along X (`Way::X`), growing its `via2`
+        // cut span horizontally into range of BOTH of `vr`'s left-column `via2`
+        // cut footprints (bottom-left and top-left, 1140 > 940 nm; the right-
+        // column cuts stay proven apart at 620 <= 940 nm), creating TWO active
+        // open `NearPair`s sharing the single `SideKey`
+        // `("vp", "via2", "vr", None)`. Stating that one key back silences both
+        // open pairs (`pad_sides` drops by 2), proving `sides_decided`
+        // deduplicates two active open pairs to one reported side and replays
+        // identically.
         use statements_rust_proto::ledare::{Sided, Statement, statement};
 
         let mut base = wire();
-        // Upgrade `vp` to a stacked m1->m3 via and move the segment to m3 so
-        // both `via1` and `via2` choose cuts and both emit an m2 pad footprint.
-        let graph = base.graph.get_or_insert_default();
-        for node in &mut graph.nodes {
-            if let Some(graph_rust_proto::ledare::routing::node::Kind::Via(v)) = &mut node.kind
-                && (v.name == "vp" || v.name == "vq")
-            {
-                v.top = "m3".into();
-            }
+        base.rules = buffa::MessageField::some(descriptor("gf180mcuD"));
+        let module = base
+            .circuit
+            .get_or_insert_default()
+            .module
+            .get_or_insert_default();
+        if let Some(circuit_rust_proto::ledare::module::Body::Netlist(netlist)) = &mut module.body {
+            netlist.nets.push("y".into());
         }
-        for seg in &mut graph.segments {
-            seg.layer = "m3".into();
-        }
-        // Enlarge `p`'s window so `vp`'s two m2 pads can stand on multiple
-        // sides of the unheld existing m2 obstacle.
-        base.pins[0].shape.get_or_insert_default().rect =
-            buffa::MessageField::some(rect(-2000, -1000, 0, 1000));
-        base.placed.get_or_insert_default().shapes.push(shape(
-            "m2",
-            "other",
-            rect(-1050, -100, -950, 100),
+        base.pins[0].shape =
+            buffa::MessageField::some(shape("m2", "x", rect(-3900, -2000, -300, 400)));
+        base.pins[1].shape =
+            buffa::MessageField::some(shape("m2", "x", rect(-5800, -1200, -5000, -400)));
+        base.pins.push(request_pin(
+            "r",
+            shape("m2", "y", rect(0, -1500, 1000, -100)),
         ));
+        base.pins.push(request_pin(
+            "s",
+            shape("m3", "y", rect(3600, -1500, 4600, -100)),
+        ));
+        let g = graph(&mut base);
+        g.nodes = vec![
+            pin("p", "p", NativeArea::OFF),
+            pin("q", "q", NativeArea::OFF),
+            via("vp", "m2", "m3", Some("p"), None),
+            via("vq", "m2", "m3", Some("q"), None),
+            pin("r", "r", NativeArea::OFF),
+            pin("s", "s", NativeArea::OFF),
+            via("vr", "m2", "m3", None, None),
+        ];
+        g.segments = vec![
+            segment("wire", "m3", "vq", "vp", RIGHT, 0, false),
+            segment("stub_y", "m2", "r", "vr", RIGHT, 0, false),
+            segment("wire_y", "m3", "vr", "s", RIGHT, 0, false),
+        ];
+        g.widths.push(graph::Width {
+            name: "wide_y".into(),
+            nets: vec!["y".into()],
+            nm: 900,
+            layers: vec!["m2".into(), "m3".into()],
+            ..Default::default()
+        });
 
+        let (_, open_before) = left_open(&base, Choosing);
         let d0 = drawn(&base);
-        let vp_cuts: std::collections::BTreeSet<&str> = d0
+        let vp_room = d0
             .choices
             .rooms
             .iter()
-            .flat_map(|r| &r.vias)
-            .filter(|v| v.via == "vp")
-            .flat_map(|v| v.cuts.iter().map(String::as_str))
-            .collect();
-        assert!(
-            vp_cuts.contains("via1") && vp_cuts.contains("via2"),
-            "vp must carry open cut choices on both via1 and via2 so two m2 pads share one key: {:?}",
-            vp_cuts
+            .find(|r| r.vias.iter().any(|v| v.via == "vp"))
+            .expect("vp must have a room choice");
+        assert_eq!(
+            vp_room.way.as_known(),
+            Some(lowering::cut_choice::Way::X),
+            "vp must take TwoX so both via2 near pairs against vr are active: {vp_room:?}"
         );
         let matching: Vec<_> = d0
             .choices
             .sides
             .iter()
-            .filter(|s| s.via == "vp" && s.layer == "m2" && s.other == "existing geometry")
+            .filter(|s| s.via == "vp" && s.layer == "via2" && s.other == "vr" && s.shape.is_none())
             .collect();
         assert_eq!(
             matching.len(),
             1,
-            "two open m2 pairs on stacked via vp must be deduplicated to one key: {:?}",
+            "two active open via2 pairs on (vp, vr) must be deduplicated to one key: {:?}",
             d0.choices.sides
         );
 
@@ -4205,6 +4235,15 @@ mod program_wiring {
             }))),
             ..Default::default()
         });
+        let (_, open_after) = left_open(&stated, Choosing);
+        assert_eq!(
+            open_before.pad_sides - open_after.pad_sides,
+            2,
+            "stating the single key (vp, via2, vr) must silence exactly 2 open near pairs \
+             (before={}, after={})",
+            open_before.pad_sides,
+            open_after.pad_sides
+        );
         let d1 = drawn(&stated);
         assert_eq!((&d1.points, &d1.shapes), (&d0.points, &d0.shapes));
     }
