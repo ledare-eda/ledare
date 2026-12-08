@@ -197,10 +197,10 @@ group properties' words.
 - **A device** is its kind's word, the part's name and its class, the PDK's by
   the name that its descriptor gives it (`"core"`, `"thick_oxide"`,
   `"poly_high"`, `"mim"`), always written: it chooses an oxide and a voltage
-  rating, so no class is a default. Schematics and benches accept any MOSFET
-  class that the PDK's descriptor defines, including `"thick_oxide"`, while
-  layout rows draw only `"core"` (thin-oxide) transistors today
-  ([layout.md, Rows](layout.md#rows);
+  rating, so no class is a default. Schematics can place, and pre-layout benches
+  can simulate, any MOSFET class that the PDK's descriptor defines, including
+  `"thick_oxide"`, while layout rows draw only `"core"` (thin-oxide) transistors
+  today ([layout.md, Rows](layout.md#rows);
   [layout_coverage.md, Isolation](layout_coverage.md#isolation)). Then its pins'
   nets and its size, by keyword. `w` and `l` are ints of nm, as `p()` reads a
   length. A MOSFET's `w` is its total width, which the PDK splits into its

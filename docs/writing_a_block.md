@@ -326,10 +326,10 @@ description
   holds each PMOS's n-well and each NMOS's and resistor's substrate (see
   [Checks](layout.md#checks)).
 - Devices come from a device class (`"core"`, `"thick_oxide"`) rather than a PDK
-  cell, so the schematic works on every PDK. Schematics and benches accept any
-  MOSFET class that a PDK's descriptor defines, including `"thick_oxide"`, but
-  layout rows draw only `"core"` (thin-oxide) transistors today
-  ([layout.md, Rows](layout.md#rows);
+  cell, so the schematic works on every PDK. Schematics can place, and
+  pre-layout benches can simulate, any MOSFET class that a PDK's descriptor
+  defines, including `"thick_oxide"`, but layout rows draw only `"core"`
+  (thin-oxide) transistors today ([layout.md, Rows](layout.md#rows);
   [layout_coverage.md, Isolation](layout_coverage.md#isolation)). `w` is the
   total width; `fingers` splits it into fingers, and `multiplier` puts that many
   copies in parallel; `size = p().input` takes the four from a
