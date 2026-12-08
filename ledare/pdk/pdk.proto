@@ -511,6 +511,13 @@ message LayoutRules {
   // seam between cells beyond the descriptor's own layer, cut, rule
   // and capacitor figures (ledare/layout/rows/seams.rs).
   repeated SeamSpace seam_spaces = 29;
+  // Marker layers that tell MOSFET classes apart, drawn over rows of
+  // MOSFETs, and the figures of LayoutRules that differ under each.
+  repeated MosMarker mos_markers = 32;
+  // The MOSFET classes that rows draw, and the markers that stand over
+  // each class's devices: none for the class that LayoutRules' own
+  // figures are for.
+  repeated MosClassLayout mos_classes = 33;
 }
 
 // The largest merged piece of `LayoutRules.fill_exclusion` allowed by the
@@ -758,6 +765,67 @@ message ButtedTapLayout {
   // The butting edge's least length, the diffusion's width there (GF180MCU's
   // DF.11); 0 where the PDK has no such rule.
   int64 edge_length_nm = 4;
+}
+
+// A layer that tells MOSFET devices apart, drawn over rows of MOSFETs:
+// how far it reaches past what stands under it, what it keeps away
+// outside it, and the figures of LayoutRules that differ under it. Its
+// least width and its space to another shape of its own layer are its
+// Layer's.
+message MosMarker {
+  // A layer of LayoutRules.layers with a GDS mapping whose layer and
+  // datatype no other layer has, a least space above 0, and no other
+  // use in the descriptor.
+  string layer = 1;
+  // How far it reaches past the diffusion and the well taps under it,
+  // and past their poly.
+  int64 diffusion_enclosure_nm = 2;
+  int64 poly_enclosure_nm = 3;
+  // The least space from the marker to a shape that stands outside it,
+  // by the shape's layer: diffusion, taps, poly, n-wells or another
+  // marker, and no other. Not a pair rule of LayoutRules.rules, which
+  // holds between any two shapes of a cell, the marker's own contents
+  // among them.
+  repeated MarkerSpace outside = 4;
+  // The width and space, under the marker, of a layer that the marker
+  // stands over (diffusion, taps, poly, n-wells), where they differ.
+  repeated MarkerLayer layers = 5;
+  // The space, enclosure and extension between two of those layers
+  // under the marker, where they differ; a field that is unset keeps
+  // LayoutRules.rules' figure. No other layer, pair or field.
+  repeated Rule rules = 6;
+  // The length of a region between two gates that the rows draw without
+  // a contact under the marker, where it differs from
+  // Pdk.source_drain.uncontacted_nm; 0 keeps the PDK's.
+  int64 uncontacted_nm = 7;
+  // Whether PMOS under the marker may share no n-well with PMOS outside
+  // it (GF180MCU's DV.9).
+  bool own_wells = 8;
+  // The foundry rules that ask the enclosures.
+  repeated string cites = 9;
+}
+
+message MarkerSpace {
+  string layer = 1;
+  int64 space_nm = 2;
+  // The foundry rule that asks it; empty where the figure is Ledare's.
+  string rule = 3;
+}
+
+message MarkerLayer {
+  string name = 1;
+  // 0 keeps the layer's own.
+  int64 min_width_nm = 2;
+  int64 min_space_nm = 3;
+}
+
+// A MOSFET class that rows draw, and the markers that stand over its
+// devices: none for the class that LayoutRules' own figures are for.
+// One entry a class; no two entries the same set of markers.
+message MosClassLayout {
+  string device_class = 1;
+  // MosMarker layers.
+  repeated string markers = 2;
 }
 
 // How a resistor cell (a ResistorClass's) is drawn. A resistor is a strip of

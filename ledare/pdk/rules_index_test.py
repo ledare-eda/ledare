@@ -332,6 +332,44 @@ class IndexTest(unittest.TestCase):
         prefixed = rules_index.drawable_classes(descriptor, "library__")
         self.assertEqual(prefixed, bare | {"library__" + name for name in bare})
 
+    def test_drawable_classes_uses_mos_classes_predicate(self) -> None:
+        _, _, descriptor, _, _, _ = _inputs()
+        bare = rules_index.drawable_classes(descriptor, "")
+        core = next(dc for dc in descriptor.device_classes if dc.name == "core")
+        thick = next(dc for dc in descriptor.device_classes if dc.name == "thick_oxide")
+        self.assertIn("core", bare)
+        self.assertIn(core.nmos.cell, bare)
+        self.assertIn(core.pmos.cell, bare)
+        # thick_oxide has no mos_classes entry yet so it is not drawable.
+        self.assertNotIn("thick_oxide", bare)
+        self.assertNotIn(thick.nmos.cell, bare)
+        self.assertNotIn(thick.pmos.cell, bare)
+
+        # Adding a marked mos_classes entry still does not make it drawable in step 1.
+        entry = descriptor.layout.mos_classes.add()
+        entry.device_class = "thick_oxide"
+        entry.markers.append("dualgate")
+        with_marked = rules_index.drawable_classes(descriptor, "")
+        self.assertNotIn("thick_oxide", with_marked)
+        self.assertNotIn(thick.nmos.cell, with_marked)
+
+        # Renaming the unmarked class away from "core" draws that class, not "core".
+        descriptor.layout.mos_classes.clear()
+        core.name = "thin"
+        descriptor.layout.mos_classes.add(device_class="thin")
+        renamed = rules_index.drawable_classes(descriptor, "")
+        self.assertIn("thin", renamed)
+        self.assertIn(core.nmos.cell, renamed)
+        self.assertNotIn("core", renamed)
+
+        # No mos_classes entry draws no MOSFET class (passives stay drawable).
+        descriptor.layout.mos_classes.clear()
+        none_mos = rules_index.drawable_classes(descriptor, "")
+        self.assertNotIn("thin", none_mos)
+        self.assertNotIn(core.nmos.cell, none_mos)
+        if descriptor.resistor_classes:
+            self.assertIn(descriptor.resistor_classes[0].name, none_mos)
+
     def test_flagged_rows_name_another_guidance_row(self) -> None:
         index, ledger, descriptor, steps, listing, root = _inputs()
         names = {layer.name.lower() for layer in descriptor.layout.layers}
@@ -425,7 +463,9 @@ class IndexTest(unittest.TestCase):
             and row.ledger_case.whole.WhichOneof("answer") == "absent"
             and row.ledger_case.whole.absent.classes
         )
-        descriptor.device_classes.add(name=row.ledger_case.whole.absent.classes[0])
+        added = row.ledger_case.whole.absent.classes[0]
+        descriptor.device_classes.add(name=added)
+        descriptor.layout.mos_classes.add(device_class=added)
         with self.assertRaisesRegex(ValueError, "absent class is drawable"):
             rules_index.validate(index, ledger, descriptor, steps, listing, root)
 
@@ -454,7 +494,9 @@ class IndexTest(unittest.TestCase):
             drawable.gds.datatype = layer.gds_datatype
             expected = "absent layer is drawable"
         else:
-            descriptor.device_classes.add(name=missing.classes[0])
+            added = missing.classes[0]
+            descriptor.device_classes.add(name=added)
+            descriptor.layout.mos_classes.add(device_class=added)
             expected = "absent class is drawable"
         with self.assertRaisesRegex(ValueError, expected):
             rules_index.validate(index, ledger, descriptor, steps, listing, root)

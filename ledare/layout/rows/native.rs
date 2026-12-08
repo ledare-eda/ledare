@@ -3610,8 +3610,14 @@ fn prepare_frame<'r>(
     let beside = !whole.is_empty();
     if !cells.is_empty() || whole.is_empty() {
         let owned_cells: Vec<CellRow> = cells.iter().map(|c| (*c).clone()).collect();
-        let problems =
-            checking::native_problems(&owned_cells, given.devices, given.grounds, &breaks, beside);
+        let problems = checking::native_problems(
+            tech,
+            &owned_cells,
+            given.devices,
+            given.grounds,
+            &breaks,
+            beside,
+        );
         if !problems.is_empty() {
             return Err(Failure::Problems {
                 problems,
@@ -3773,6 +3779,7 @@ fn prepare_frame<'r>(
         let (device_image, net_image) =
             mirroring::mirror_map(&owned_cells, given.devices).map_err(Error::Rows)?;
         let plan_given = planning::Given {
+            tech,
             devices: given.devices,
             net_image: &net_image.into_iter().collect(),
             device_image: &device_image.into_iter().collect(),

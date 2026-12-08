@@ -904,6 +904,8 @@ layout {
       edge_length_nm: 300
     }
   }
+  # The layout rules above are for the core (3.3 V) MOSFETs, with no marker.
+  mos_classes { device_class: "core" }
   metals: [ "m1", "m2", "m3", "m4", "m5" ]
   # NDMY over every MIM's bottom plate and the areas that a block states
   # fill-sensitive, PMNDMY over those areas alone: DM.8 keeps dummy metal

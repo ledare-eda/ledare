@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import copy
 import functools
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass
 from typing import Literal
 
@@ -85,6 +85,7 @@ class Tech:
         self.metals: tuple[str, ...] = tuple(self.rules.metals)
         # The messages that the rules name by their index.
         layers, cuts = tuple(self.rules.layers), tuple(self.rules.cuts)
+        self._layers = layers
         self._cuts = cuts
         # What the PDK alone decides, by name, as a call through the
         # extension cost more than Python's dicts did (`_Memo`).
@@ -104,6 +105,61 @@ class Tech:
         # given to each rule that reads it, as the rows' request gives it
         # beside the rules; its callers change it in place.
         self.least_rows: set[str] = set()
+
+    def _with_core(self, core: _core.Tech) -> Tech:
+        copied = copy.copy(self)
+        copied._core = core
+        copied.least_rows = set(self.least_rows)
+        if core.markers():
+            base_layers = self._layers
+
+            def _view_layer(name: str) -> pdk_pb2.Layer:
+                layer = pdk_pb2.Layer()
+                layer.CopyFrom(base_layers[core.layer(name)])
+                min_width, min_space = core.layer_dims(name)
+                layer.min_width_nm = min_width
+                layer.min_space_nm = min_space
+                return layer
+
+            copied._layer = _Memo(_view_layer)
+        else:
+            base_layers = self._layers
+            copied._layer = _Memo(lambda name: base_layers[core.layer(name)])
+        copied._wide = _Memo(
+            lambda layer: _Memo(functools.partial(core.wide_space, layer))
+        )
+        return copied
+
+    def under(self, markers: Iterable[str]) -> Tech:
+        """A view of these layout rules under `markers`."""
+        return self._with_core(self._core.under(list(markers)))
+
+    def of_class(self, device_class: str) -> Tech:
+        """A view of these layout rules for MOSFET class `device_class`."""
+        return self._with_core(self._core.of_class(device_class))
+
+    def marker_space(self, marker: str, layer: str) -> int:
+        """The least space from MOSFET `marker` to shapes on `layer` outside it."""
+        return self._core.marker_space(marker, layer)
+
+    @property
+    def markers(self) -> tuple[str, ...]:
+        """The MOSFET marker layers active in this view, sorted by name."""
+        return tuple(self._core.markers())
+
+    @property
+    def uncontacted_nm(self) -> int:
+        """The length of an uncontacted region between two gates under this view."""
+        return self._core.uncontacted_nm()
+
+    def draws_mos_class(self, device_class: str) -> bool:
+        """Whether the rows draw MOSFETs of `device_class`."""
+        return self._core.draws_mos_class(device_class)
+
+    @property
+    def drawable_mos_classes(self) -> tuple[str, ...]:
+        """The MOSFET classes that the rows draw, in descriptor order."""
+        return tuple(self._core.drawable_mos_classes())
 
     def with_least_rows(self, rows: Collection[str]) -> Tech:
         """These rules with the rows' figures that `rows` names at the PDK's

@@ -1120,6 +1120,65 @@ class DescriptorTest(unittest.TestCase):
                     self.assertLessEqual(low, typical)
                     self.assertLessEqual(typical, high)
 
+    def test_mos_marker_views_and_drawable_classes(self) -> None:
+        """Python Tech wraps under(), of_class(), marker_space(), uncontacted_nm,
+        and drawable_mos_classes on both shipped descriptors and a marker fixture."""
+        for name in _PDKS:
+            tech = Tech(pdk_testing.load(name))
+            self.assertEqual(tech.markers, ())
+            self.assertEqual(tech.drawable_mos_classes, ("core",))
+            self.assertTrue(tech.draws_mos_class("core"))
+            self.assertFalse(tech.draws_mos_class("thick_oxide"))
+            self.assertEqual(tech.of_class("core").markers, ())
+            with self.assertRaises(TechError):
+                tech.of_class("thick_oxide")
+
+        descriptor = pdk_pb2.Pdk()
+        descriptor.CopyFrom(pdk_testing.load("gf180mcuD").descriptor)
+        layer = descriptor.layout.layers.add()
+        layer.name = "dualgate"
+        layer.gds.layer = 55
+        layer.gds.datatype = 0
+        layer.min_width_nm = 700
+        layer.min_space_nm = 440
+        marker = descriptor.layout.mos_markers.add()
+        marker.layer = "dualgate"
+        marker.diffusion_enclosure_nm = 240
+        marker.poly_enclosure_nm = 400
+        for target in ("diff", "tap", "poly", "nwell"):
+            out = marker.outside.add()
+            out.layer = target
+            out.space_nm = 240
+        diff_override = marker.layers.add()
+        diff_override.name = "diff"
+        diff_override.min_width_nm = 300
+        diff_override.min_space_nm = 360
+        poly_diff = marker.rules.add()
+        poly_diff.layer = "poly"
+        poly_diff.other = "diff"
+        poly_diff.space_nm = 300
+        marker.uncontacted_nm = 400
+        entry = descriptor.layout.mos_classes.add()
+        entry.device_class = "thick_oxide"
+        entry.markers.append("dualgate")
+
+        tech = Tech(pdk_lib.Pdk(descriptor))
+        view = tech.of_class("thick_oxide")
+        self.assertEqual(view.markers, ("dualgate",))
+        self.assertEqual(view.width("diff"), 300)
+        self.assertEqual(view.layer("diff").min_width_nm, 300)
+        self.assertEqual(view.layer("diff").min_space_nm, 360)
+        self.assertEqual(view.space("poly", "diff"), 300)
+        self.assertEqual(view.drawn_space("poly", "diff"), 330)
+        self.assertEqual(view.uncontacted_nm, 400)
+        self.assertEqual(tech.uncontacted_nm, 260)
+        self.assertEqual(tech.marker_space("dualgate", "resistor"), 240)
+        self.assertEqual(tech.marker_space("dualgate", "dualgate"), 440)
+        self.assertEqual(tech.marker_space("dualgate", "m1"), 0)
+        # Step 1: marked classes are not drawable yet.
+        self.assertEqual(tech.drawable_mos_classes, ("core",))
+        self.assertFalse(tech.draws_mos_class("thick_oxide"))
+
 
 if __name__ == "__main__":
     unittest.main()

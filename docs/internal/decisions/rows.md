@@ -1722,9 +1722,16 @@ tall between tap rows 8 µm from it, placed again 2L − S further apart, measur
 two hold it together (it would be broken as placed, so that a lowering found no
 room).
 
-**Rows only draw core devices.** Thick-oxide devices need markers (GF180's
-Dualgate, SKY130's hvi) and their own rules; they can be added to `LayoutRules`
-when a block needs them.
+**Rows draw the MOSFET classes whose `LayoutRules.mos_classes` entry the
+descriptor supplies (Step 1: entries that name no marker).**
+`LayoutRules.mos_markers` and `LayoutRules.mos_classes` make the drawable MOSFET
+classes a matter of descriptor data rather than a hardcoded `"core"` check,
+shared by the rows' refusal (`tech::draws_mos_class_entry`) and the rules ledger
+(`drawable_classes`). Until Step 3 adds marker bands and per-class views in
+placement, only entries that name no marker are drawn (`core` on both shipped
+PDKs); a class with markers or without an entry is refused naming the PDK and
+its drawable classes. *Rejected:* keeping `"core"` implicit in rows code and the
+ledger.
 
 **Where the PDK keeps p+ implant off poly contacts, rows split that implant into
 full-width bands around every row's gate contacts and keep only bands with

@@ -25,12 +25,14 @@ from __future__ import annotations
 
 import os
 import unittest
+from collections.abc import Callable
 from pathlib import Path
 
 from google.protobuf import text_format
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
+from ledare.layout import _core
 from ledare.pdk import (
     cell_devices_pb2,
     estimates_pb2,
@@ -180,6 +182,9 @@ def _layout_problems(message: pdk_pb2.Pdk, source: str) -> list[str]:
                         f".forbidden_bottom_cuts[{cut_index}].rules[{rule_index}] "
                         "is blank"
                     )
+    mos_error = _core.validate_mos_markers_and_classes(message.SerializeToString())
+    if mos_error is not None:
+        found.append(f"{source}: {mos_error}")
     return found
 
 
@@ -629,6 +634,113 @@ class ValidatorTest(unittest.TestCase):
                 f"{source}: device_classes[0].flared_source_drain.shared_nm must be greater than 2 * neck_nm",
             ],
         )
+
+    def test_mos_markers_and_classes_are_validated(self) -> None:
+        source = "pdks/toy/toy.txtpb"
+        valid_text = (
+            'name: "toy"\n'
+            'device_classes { name: "core" }\n'
+            'device_classes { name: "hv" }\n'
+            "layout {\n"
+            '  layers { name: "diff" gds { layer: 22 datatype: 0 } min_width_nm: 220 min_space_nm: 280 }\n'
+            '  layers { name: "tap" gds { layer: 22 datatype: 0 } min_width_nm: 220 min_space_nm: 280 }\n'
+            '  layers { name: "poly" gds { layer: 30 datatype: 0 } min_width_nm: 180 min_space_nm: 240 }\n'
+            '  layers { name: "nwell" gds { layer: 21 datatype: 0 } min_width_nm: 860 min_space_nm: 1400 }\n'
+            '  layers { name: "dg" gds { layer: 55 datatype: 0 } min_width_nm: 700 min_space_nm: 440 }\n'
+            "  mos_markers {\n"
+            '    layer: "dg"\n'
+            "    diffusion_enclosure_nm: 240\n"
+            "    poly_enclosure_nm: 400\n"
+            '    outside { layer: "diff" space_nm: 240 rule: "DV.3" }\n'
+            '    outside { layer: "tap" space_nm: 240 rule: "DV.3" }\n'
+            '    outside { layer: "poly" space_nm: 240 }\n'
+            '    outside { layer: "nwell" space_nm: 240 }\n'
+            '    layers { name: "diff" min_width_nm: 300 }\n'
+            '    cites: [ "DV.6", "DV.8" ]\n'
+            "  }\n"
+            '  mos_classes { device_class: "core" }\n'
+            '  mos_classes { device_class: "hv" markers: [ "dg" ] }\n'
+            "}\n"
+        )
+        valid = text_format.Parse(valid_text, pdk_pb2.Pdk())
+        self.assertEqual(validate(valid, source), [])
+        _core.Tech(valid.SerializeToString(), ValueError)
+
+        def mutate(edit_fn: Callable[[pdk_pb2.Pdk], object]) -> pdk_pb2.Pdk:
+            copy = pdk_pb2.Pdk()
+            copy.CopyFrom(valid)
+            edit_fn(copy)
+            return copy
+
+        cases: list[tuple[str, pdk_pb2.Pdk, str]] = [
+            (
+                "missing_gds",
+                mutate(lambda p: p.layout.layers[4].ClearField("gds")),
+                "no GDS mapping",
+            ),
+            (
+                "gds_collision",
+                mutate(lambda p: setattr(p.layout.layers[4].gds, "layer", 30)),
+                "shares GDS",
+            ),
+            (
+                "zero_min_space",
+                mutate(lambda p: setattr(p.layout.layers[4], "min_space_nm", 0)),
+                "min_space_nm above 0",
+            ),
+            (
+                "missing_outside_coverage",
+                mutate(lambda p: p.layout.mos_markers[0].outside.pop(2)),
+                "outside space for poly",
+            ),
+            (
+                "forbidden_nwell_width",
+                mutate(
+                    lambda p: p.layout.mos_markers[0].layers.add(
+                        name="nwell", min_width_nm=1000
+                    )
+                ),
+                "nwell min_width_nm",
+            ),
+            (
+                "conflicting_reverse_space",
+                mutate(
+                    lambda p: (
+                        p.layout.mos_markers[0].rules.add(
+                            layer="tap", other="diff", space_nm=360
+                        ),
+                        p.layout.mos_markers[0].rules.add(
+                            layer="diff", other="tap", space_nm=380
+                        ),
+                    )
+                ),
+                "conflicting spaces",
+            ),
+            (
+                "duplicate_marker_set",
+                mutate(lambda p: p.layout.mos_classes[1].ClearField("markers")),
+                "same set of markers",
+            ),
+            (
+                "unknown_device_class",
+                mutate(
+                    lambda p: setattr(p.layout.mos_classes[0], "device_class", "nope")
+                ),
+                "unknown MOSFET class",
+            ),
+            (
+                "blank_cite",
+                mutate(lambda p: p.layout.mos_markers[0].cites.append(" ")),
+                "blank entry in cites",
+            ),
+        ]
+        for label, bad, fragment in cases:
+            with self.subTest(case=label):
+                problems = validate(bad, source)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(fragment, problems[0])
+                with self.assertRaises(ValueError):
+                    _core.Tech(bad.SerializeToString(), ValueError)
 
 
 if __name__ == "__main__":

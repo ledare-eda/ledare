@@ -672,11 +672,9 @@ pub fn images_of(pairs: Vec<(String, String)>) -> BTreeMap<String, String> {
     pairs.into_iter().collect()
 }
 
-/// `rows` planned as native placement plans them: each device's and net's
-/// image of the rows (`mirror_map`), the devices of `matched` matched and
-/// the groups of `current` turned for the same current direction; bottom
-/// up, with each net's image.
-pub fn plan_rows(
+/// `rows` planned on `tech` as native placement plans them.
+pub fn plan_rows_on(
+    tech: &Tech,
     rows: &[CellRow],
     devices: &Devices,
     matched: &[&str],
@@ -689,6 +687,7 @@ pub fn plan_rows(
     let planned = planning::plan(
         rows,
         &Given {
+            tech,
             devices,
             net_image: &net_image,
             device_image: &device_image,
@@ -698,6 +697,20 @@ pub fn plan_rows(
         },
     )?;
     Ok((planned, net_image))
+}
+
+/// `rows` planned as native placement plans them: each device's and net's
+/// image of the rows (`mirror_map`), the devices of `matched` matched and
+/// the groups of `current` turned for the same current direction; bottom
+/// up, with each net's image.
+pub fn plan_rows(
+    rows: &[CellRow],
+    devices: &Devices,
+    matched: &[&str],
+    current: &[Vec<String>],
+) -> planning::Result<(Vec<Row>, BTreeMap<String, String>)> {
+    let sky = tech("sky130A");
+    plan_rows_on(&sky, rows, devices, matched, current)
 }
 
 /// The rows of `picture`, bottom up, planned as native placement plans

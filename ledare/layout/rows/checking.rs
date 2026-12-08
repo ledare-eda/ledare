@@ -9,7 +9,7 @@
 //!
 //! The rules: at least one row of transistors, each naming at least one,
 //! and a mirrored row as many on each side, turned up or down, its dummies
-//! a whole number from 0; every name a core MOSFET of the schematic, a
+//! a whole number from 0; every name a drawable MOSFET of the schematic, a
 //! row's all NMOS or all PMOS; each device's fingers split evenly between
 //! its places, mirrored devices of one size and as many fingers per place,
 //! each mirrored to one device; each tap row the bulk of NMOS or of PMOS
@@ -29,7 +29,7 @@
 //! transistors are no problem: each of their tap rows is a substrate tie.
 //!
 //! The taps and bulks are checked only once every row names devices, a
-//! mirrored row as many on each side, all core MOSFETs of the schematic, a
+//! mirrored row as many on each side, all drawable MOSFETs of the schematic, a
 //! row's of one polarity. Then the tap rows' nets are checked first; once
 //! they are right, the well taps' wells and each row's bulk net; once those
 //! are, the bodies' nets; once those agree, the taps' reach, the butted
@@ -44,6 +44,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use circuit_rust_proto::ledare::{Module, Mosfet, Polarity};
 use ledare_literals::quoted;
 use python_format::format_g;
+use tech::Tech;
 
 use crate::declarations::{CellRow, InOrder, Taps, Transistors, is_sd, taps_repr};
 
@@ -169,6 +170,7 @@ fn once<'a>(names: impl Iterator<Item = &'a String>) -> Vec<&'a String> {
 /// transistors are no problem, and each tap row of theirs is checked as a
 /// tie (decisions/rows.md, "Taps are rows.").
 pub fn native_problems(
+    tech: &Tech,
     rows: &[CellRow],
     devices: &Devices,
     grounds: &Grounds,
@@ -192,7 +194,7 @@ pub fn native_problems(
         ));
     }
     // Whether every transistor row names some, as many on each side if it
-    // is mirrored, all core MOSFETs of the schematic and of one polarity.
+    // is mirrored, all drawable MOSFETs of the schematic and of one polarity.
     let mut drawable = true;
     for &(k, row) in &transistors {
         let path = path(k);
@@ -234,7 +236,7 @@ pub fn native_problems(
                  ends; 0 for none",
             ));
         }
-        let found = row_devices(row, devices);
+        let found = row_devices(tech, row, devices);
         if !found.is_empty() {
             problems.extend(
                 found
@@ -252,10 +254,49 @@ pub fn native_problems(
     problems
 }
 
+/// If the rows do not draw `device_class` on `tech`, returns `(wrong, valid)`
+/// explaining why and which MOSFET classes the PDK's rows draw.
+pub(crate) fn undrawable_class(
+    tech: &Tech,
+    name: &str,
+    device_class: &str,
+) -> Option<(String, String)> {
+    if tech.draws_mos_class(device_class) {
+        return None;
+    }
+    let drawable = tech.drawable_mos_classes();
+    let valid = if drawable.is_empty() {
+        "its rows draw no MOSFET class".to_string()
+    } else {
+        format!("its rows draw {}", and(&drawable))
+    };
+    let wrong = match tech.mos_class_layout(device_class) {
+        Some(entry) => {
+            let markers: Vec<&str> = entry.markers.iter().map(String::as_str).collect();
+            let noun = if markers.len() == 1 {
+                "marker"
+            } else {
+                "markers"
+            };
+            format!(
+                "{name} is a {device_class} device, whose layout on {} needs {noun} {}, which \
+                 rows do not draw yet",
+                tech.name(),
+                and(&markers)
+            )
+        }
+        None => format!(
+            "{name} is a {device_class} device, which {}'s layout rules give no layout",
+            tech.name()
+        ),
+    };
+    Some((wrong, valid))
+}
+
 /// What is wrong with the devices that `row` names, and what would be
-/// valid: names that aren't core MOSFETs of the schematic, and devices of
+/// valid: names that aren't drawable MOSFETs of the schematic, and devices of
 /// both polarities.
-fn row_devices(row: &Transistors, devices: &Devices) -> Vec<(String, String)> {
+fn row_devices(tech: &Tech, row: &Transistors, devices: &Devices) -> Vec<(String, String)> {
     let mut found = Vec::new();
     let names = once(row.names());
     for &name in &names {
@@ -269,11 +310,11 @@ fn row_devices(row: &Transistors, devices: &Devices) -> Vec<(String, String)> {
                 };
                 found.push((format!("{name} is not a MOSFET of the schematic"), mosfets));
             }
-            Some(mosfet) if mosfet.device_class != "core" => found.push((
-                format!("{name} is a {} device", mosfet.device_class),
-                "rows only draw core devices".to_string(),
-            )),
-            Some(_) => {}
+            Some(mosfet) => {
+                if let Some(problem) = undrawable_class(tech, name, &mosfet.device_class) {
+                    found.push(problem);
+                }
+            }
         }
     }
     let known: Vec<&String> = names

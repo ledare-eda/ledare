@@ -1323,6 +1323,74 @@ py_test(
         ":cells",
         "//ledare/layout/devices",
         "//ledare/pdk",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
+    ],
+)
+
+py_library(
+    name = "mos_markers_fixture",
+    testonly = True,
+    srcs = ["mos_markers_fixture.py"],
+    deps = [
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+    ],
+)
+
+py_test(
+    name = "mos_markers_ledger_test",
+    size = "small",
+    srcs = ["mos_markers_ledger_test.py"],
+    data = ["//third_party/drc/gf180mcuD:rules.txtpb"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":cells",
+        ":mos_markers_fixture",
+        "//ledare:runfiles",
+        "//ledare/layout/devices",
+        "//ledare/pdk",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
+        "//third_party/drc:rules_py_pb2",
+        "//third_party/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Every non-test Rust source of the layout crates, collected transitively for
+# marker_figures_inventory_test.
+rust_sources(
+    name = "layout_rust_sources",
+    testonly = True,
+    crates = [
+        ":core_extension_pyo3_shared",
+        "//ledare/layout/draw:check_placed_rows",
+        "//ledare/layout/draw:draw",
+        "//ledare/layout/draw:finish_placed",
+        "//ledare/layout/procedural:script_layout",
+        "//ledare/layout/routing/lowering/program:lower",
+        "//ledare/layout/rows:place_rows",
+        "//ledare/layout/stick/frontend:stick_frontend",
+    ],
+)
+
+py_test(
+    name = "marker_figures_inventory_test",
+    size = "small",
+    srcs = ["marker_figures_inventory_test.py"],
+    data = [":layout_rust_sources"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":cells",
+        ":mos_markers_fixture",
+        "//ledare/pdk",
+        "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:testing",
         "//pdks/gf180mcuD:gf180mcuD_descriptor",
         "//pdks/sky130A:sky130A_descriptor",

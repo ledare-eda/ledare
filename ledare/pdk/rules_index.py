@@ -10,6 +10,7 @@ import re
 from collections.abc import Sequence
 from pathlib import Path
 
+from ledare.layout import _core
 from ledare.pdk import list_pb2, pdk_pb2
 from ledare.pdk import rules_pb2 as ledare
 from third_party.drc import rules_pb2 as drc
@@ -100,20 +101,28 @@ def _require_check_key(
     _require(key in checks, f"{label}: unknown check key {key}")
 
 
+def drawable_mos_classes(descriptor: pdk_pb2.Pdk) -> set[str]:
+    """MOSFET classes that rows draw on `descriptor`, read from the single
+    predicate shared with the rows' refusal (`tech::draws_mos_class_entry`)."""
+    return set(_core.drawable_mos_classes(descriptor.SerializeToString()))
+
+
 def drawable_classes(descriptor: pdk_pb2.Pdk, library_prefix: str) -> set[str]:
     """Class roles and PDK cells for classes Ledare can lay out, each also
     with the device library's prefix, `library_prefix`, where it has one
     (`RulesIndex.library_prefix`)."""
+    mos_drawable = drawable_mos_classes(descriptor)
+    mosfets = [item for item in descriptor.device_classes if item.name in mos_drawable]
     classes = {
         item.name
         for item in (
-            *descriptor.device_classes,
+            *mosfets,
             *descriptor.resistor_classes,
             *descriptor.capacitor_classes,
             *descriptor.diode_classes,
         )
     }
-    for item in descriptor.device_classes:
+    for item in mosfets:
         classes.update((item.nmos.cell, item.pmos.cell))
     classes.update(
         item.cell
