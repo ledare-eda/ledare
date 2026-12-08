@@ -1175,6 +1175,39 @@ fn order_word(order: &SpatialOrder) -> Option<&'static str> {
     }
 }
 
+/// Non-room difference metadata retained for an open-order choice option
+/// (`order_differences_with`), so `sides::without_dominated` can drop near
+/// pairs whose separation is algebraically implied by every option of an
+/// open-order choice in both the decide and draw passes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OrderBound {
+    pub before: String,
+    pub after: String,
+    pub distance: i128,
+    /// The spacing `kept` added to `high.offset - low.offset` to produce
+    /// `distance`, so `distance - kept` recovers the exact edge-offset term.
+    pub kept: i128,
+    /// The Draw-stable spacing floor: `kept` computed without `first_faces` /
+    /// `second_faces` `wide_space` contributions (which can shrink in Draw when
+    /// a choice pad with one fixed wide span and one variable narrow span
+    /// resolves to a narrow rectangle).
+    pub base_kept: i128,
+    /// Whether an explicit object spacing of zero (`own_space == 0`) overrode
+    /// the layer and `wide_space` gap in `order_differences`.
+    pub zero_override: bool,
+    pub across: bool,
+    pub first_owner: String,
+    pub first_layer: String,
+    pub first_net: String,
+    pub first_edges: [Expr; 4],
+    pub first_faces: bool,
+    pub second_owner: String,
+    pub second_layer: String,
+    pub second_net: String,
+    pub second_edges: [Expr; 4],
+    pub second_faces: bool,
+}
+
 /// The differences that `order` states, as `Constraints::add` takes them
 /// (`order_differences`): every pair of its items' shapes, of a segment its
 /// own alone where the order is of its items' own (`order.own`), kept the
@@ -1188,6 +1221,29 @@ pub fn order_differences(
     spaces: &OrderSpaces,
     order: &SpatialOrder,
     label: &str,
+) -> Result<Vec<Wide>, Error> {
+    order_differences_into(spaces, order, label, None)
+}
+
+/// [`order_differences`] alongside the non-room [`OrderBound`]s that each
+/// pair of footprints states (`order_differences_with`), used by
+/// `open_orders` when building choices so `sides::without_dominated` can
+/// identify pairs already separated across every option of a choice.
+pub fn order_differences_with(
+    spaces: &OrderSpaces,
+    order: &SpatialOrder,
+    label: &str,
+) -> Result<(Vec<Wide>, Vec<OrderBound>), Error> {
+    let mut bounds = Vec::new();
+    let diffs = order_differences_into(spaces, order, label, Some(&mut bounds))?;
+    Ok((diffs, bounds))
+}
+
+fn order_differences_into(
+    spaces: &OrderSpaces,
+    order: &SpatialOrder,
+    label: &str,
+    mut bounds: Option<&mut Vec<OrderBound>>,
 ) -> Result<Vec<Wide>, Error> {
     let tech = spaces.tech;
     let wide_space = |f: &Footprint| -> Result<i64, Error> {
@@ -1339,6 +1395,7 @@ pub fn order_differences(
             let Some(mut gap) = gap else {
                 continue;
             };
+            let mut base_gap = gap;
             // A shape of its own layer keeps its wide metal's space from
             // what it faces there, an object that stands for the layer too;
             // an object keeps its own (`own_space`), which of a child's wide
@@ -1356,6 +1413,9 @@ pub fn order_differences(
             if own > gap || touching {
                 gap = own;
                 why = format!("{reason}, {} um apart on {of}", um(own.into()));
+            }
+            if own > base_gap || touching {
+                base_gap = own;
             }
             let (spacing_layer, least) = if !first.layer.is_empty() && !second.layer.is_empty() {
                 (
@@ -1383,21 +1443,25 @@ pub fn order_differences(
             } else {
                 ("", None)
             };
-            if let Some(least) = least
-                && least.distance > gap
-            {
-                gap = least.distance;
-                why = format!(
-                    "{reason}, {} um apart on {} by {}",
-                    um(gap.into()),
-                    spacing_layer,
-                    least.by
-                );
+            if let Some(least) = least {
+                if least.distance > gap {
+                    gap = least.distance;
+                    why = format!(
+                        "{reason}, {} um apart on {} by {}",
+                        um(gap.into()),
+                        spacing_layer,
+                        least.by
+                    );
+                }
+                if least.distance > base_gap {
+                    base_gap = least.distance;
+                }
             }
             // Exact from here, as the arrays' gap may pass 64 bits,
             // which the Constraints refuse where they hold the
             // difference.
             let mut gap = i128::from(gap);
+            let mut base_gap = i128::from(base_gap);
             let array = spaces
                 .clustered
                 .gap(first, second, &no_tight)
@@ -1415,20 +1479,62 @@ pub fn order_differences(
                     um(gap)
                 );
             }
+            if array > base_gap {
+                base_gap = array;
+            }
             let (high, low) = if x {
                 (&first.x1, &second.x0)
             } else {
                 (&first.y1, &second.y0)
             };
-            let kept = if !of.is_empty() && own == 0 {
+            let kept = if touching {
                 gap
             } else {
                 gap.max(tech.grid().into())
             };
+            let base_kept = if touching {
+                base_gap
+            } else {
+                base_gap.max(tech.grid().into())
+            };
+            let distance = high.offset - low.offset + kept;
+            if let Some(collected) = bounds.as_deref_mut()
+                && room.is_none()
+            {
+                collected.push(OrderBound {
+                    before: high.variable.clone(),
+                    after: low.variable.clone(),
+                    distance,
+                    kept,
+                    base_kept,
+                    zero_override: touching,
+                    across: x,
+                    first_owner: first.owner.clone(),
+                    first_layer: first.layer.clone(),
+                    first_net: first.net.clone(),
+                    first_edges: [
+                        first.x0.clone(),
+                        first.y0.clone(),
+                        first.x1.clone(),
+                        first.y1.clone(),
+                    ],
+                    first_faces,
+                    second_owner: second.owner.clone(),
+                    second_layer: second.layer.clone(),
+                    second_net: second.net.clone(),
+                    second_edges: [
+                        second.x0.clone(),
+                        second.y0.clone(),
+                        second.x1.clone(),
+                        second.y1.clone(),
+                    ],
+                    second_faces,
+                });
+            }
             out.push(Wide {
                 before: high.variable.clone(),
                 after: low.variable.clone(),
-                distance: high.offset - low.offset + kept,
+                distance,
                 reason: why,
                 names: vec![a.clone(), b.clone()],
             });

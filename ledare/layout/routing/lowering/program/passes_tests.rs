@@ -3984,6 +3984,156 @@ mod program_wiring {
     }
 
     #[test]
+    fn dominated_near_side_omits_choice_while_order_pinning_and_stated_sides_hold() {
+        // Place an m2 obstacle `m.near` inside `p`'s window (around (-1000, 0)),
+        // where `vp` (a choice via) can stand left, right, below, or above it.
+        // `open_orders` creates a multi-option order choice between `vp` and
+        // `m.near` on m2, which algebraically dominates `vp`'s near-side pair
+        // against `m.near`:
+        // 1. Decide -> Draw succeeds with no `sides` entry for (`vp`, `m.near`)
+        //    while deciding the order between them.
+        // 2. Pinning that decided `order(...)` keeps discovery-problem
+        //    invariance: identical points, shapes, and `sides`.
+        // 3. Stating `side('vp', 'm.near', ..., layer='m2')` is still enforced
+        //    and validated by `held_sides`: a matching side draws and reports
+        //    `vp` in `vias_found`, whereas a contradicting side fails with a
+        //    conflict naming the `side(...)` statement.
+        use ordered::Relation as R;
+        use statements_rust_proto::ledare::{Ordered as OrderedStmt, Sided, Statement, statement};
+
+        let mut base = wire();
+        // Enlarge `p`'s window so `vp` has room on multiple sides of `m.near`.
+        base.pins[0].shape.get_or_insert_default().rect =
+            buffa::MessageField::some(rect(-2000, -1000, 0, 1000));
+        let at = rect(-1050, -100, -950, 100);
+        base.placed
+            .get_or_insert_default()
+            .shapes
+            .push(shape("m2", "other", at.clone()));
+        let mut holder = object("m.near", at);
+        holder.net = "other".into();
+        holder.layers = vec!["m2".into()];
+        holder.role = placed::object::Role::METAL.into();
+        base.objects.get_or_insert_default().objects.push(holder);
+
+        let d0 = drawn(&base);
+        // The dominated (`vp`, `m.near`) near-side must not be emitted as a
+        // decided side choice, while the open-order choice on `m.near` is.
+        assert!(
+            !d0.choices
+                .sides
+                .iter()
+                .any(|s| s.via == "vp" && s.other == "m.near" && s.layer == "m2"),
+            "dominated (vp, m.near) side must be pruned: {:?}",
+            d0.choices.sides
+        );
+        let decided_order = d0
+            .orders
+            .iter()
+            .find(|o| o.items.contains(&"m.near".to_string()))
+            .expect("open_orders must decide an order involving m.near")
+            .clone();
+
+        // Pinning the decided order must preserve discovery-problem invariance.
+        let mut pinned_order = base.clone();
+        let (first, second, rel) = match decided_order.direction.as_known() {
+            Some(graph_rust_proto::ledare::routing::spatial_order::Direction::LEFT_TO_RIGHT) => (
+                decided_order.items[0].clone(),
+                decided_order.items[1].clone(),
+                R::LEFT_OF,
+            ),
+            Some(graph_rust_proto::ledare::routing::spatial_order::Direction::BOTTOM_TO_TOP) => (
+                decided_order.items[0].clone(),
+                decided_order.items[1].clone(),
+                R::BELOW,
+            ),
+            Some(graph_rust_proto::ledare::routing::spatial_order::Direction::TOP_TO_BOTTOM) => (
+                decided_order.items[0].clone(),
+                decided_order.items[1].clone(),
+                R::ABOVE,
+            ),
+            other => panic!("unexpected order direction: {other:?}"),
+        };
+        pinned_order.stated.push(Statement {
+            kind: Some(statement::Kind::Ordered(Box::new(OrderedStmt {
+                first,
+                second,
+                relation: rel.into(),
+                layers: decided_order.layers.clone(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+        let d_pin = drawn(&pinned_order);
+        assert_eq!(
+            (&d_pin.points, &d_pin.shapes, &d_pin.choices.sides),
+            (&d0.points, &d0.shapes, &d0.choices.sides),
+            "pinning the dominating order must leave points, shapes, and decided sides identical"
+        );
+
+        // Determine which side `vp` actually stands on relative to `m.near`,
+        // then check matching vs opposite `side(...)` statements.
+        let (vx0, vy0, vx1, vy1) = box_of(&d0, "vp", "m2");
+        let (matching, opposite) = if vx1 <= -1050 {
+            (R::LEFT_OF, R::RIGHT_OF)
+        } else if vx0 >= -950 {
+            (R::RIGHT_OF, R::LEFT_OF)
+        } else if vy1 <= -100 {
+            (R::BELOW, R::ABOVE)
+        } else {
+            assert!(vy0 >= 100, "vp must stand separated from m.near");
+            (R::ABOVE, R::BELOW)
+        };
+        let with_side = |relation: R| {
+            let mut m = base.clone();
+            m.stated.push(Statement {
+                kind: Some(statement::Kind::Sided(Box::new(Sided {
+                    via: "vp".into(),
+                    other: "m.near".into(),
+                    relation: relation.into(),
+                    layer: "m2".into(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            });
+            m
+        };
+        let d_match = drawn(&with_side(matching));
+        assert!(
+            d_match.vias_found.contains(&"vp".to_string()),
+            "stated matching side must still be validated and mark vp found"
+        );
+        // Pin the decided order and state the OPPOSITE side -> must conflict
+        // naming the `side(...)` statement.
+        let mut conflicting = pinned_order;
+        conflicting.stated.push(Statement {
+            kind: Some(statement::Kind::Sided(Box::new(Sided {
+                via: "vp".into(),
+                other: "m.near".into(),
+                relation: opposite.into(),
+                layer: "m2".into(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+        let Err(Stopped::Failed(f)) = first_of(&conflicting) else {
+            panic!("contradicting side statement must fail with a conflict");
+        };
+        let encoded = messages::failure_message(&f).expect("failure message");
+        let Some(lowering::__buffa::oneof::failure::Failure::Conflict(c)) = encoded.failure else {
+            panic!("expected conflict failure: {f:?}");
+        };
+        assert!(
+            c.conflict
+                .rows
+                .iter()
+                .any(|r| r.reason.starts_with("side('vp', 'm.near',")),
+            "conflict must name the stated side row: {:?}",
+            c.conflict.rows
+        );
+    }
+
+    #[test]
     fn a_side_that_the_lowering_cant_read_is_refused_at_its_statement() {
         // `near_obstacle`'s graph, each side refused in its statement's
         // words where the decide pass reads it: p, a pin, as the via; an

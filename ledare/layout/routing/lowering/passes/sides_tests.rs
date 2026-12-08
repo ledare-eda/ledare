@@ -482,3 +482,1593 @@ fn near_sides_handles_covered_via_with_way_dependent_holding_and_distance_cache(
         Some(&&BTreeSet::from([Way::X, Way::Y]))
     );
 }
+
+fn choice_pad_fp(owner: &str, layer: &str, net: &str) -> Footprint {
+    Footprint {
+        owner: owner.into(),
+        layer: layer.into(),
+        net: net.into(),
+        x0: Expr::new(&format!("$pad.{owner}.{layer}.x0"), 0),
+        y0: Expr::new(&format!("$pad.{owner}.{layer}.y0"), 0),
+        x1: Expr::new(&format!("$pad.{owner}.{layer}.x1"), 0),
+        y1: Expr::new(&format!("$pad.{owner}.{layer}.y1"), 0),
+        joins: BTreeSet::from([owner.into()]),
+        of: Vec::new(),
+    }
+}
+
+fn make_near_pair(
+    p: &Footprint,
+    q: &Footprint,
+    gap: i128,
+    grid: i128,
+    open_sides: &[usize],
+    base: Option<Shape>,
+) -> NearPair {
+    let sides = sides_of(p, q, gap, "test");
+    let open = open_sides
+        .iter()
+        .map(|&s| Open {
+            side: s,
+            before: sides[s].before.clone(),
+            after: sides[s].after.clone(),
+            units: -floor_div_wide(-sides[s].distance, grid),
+            least: None,
+        })
+        .collect();
+    NearPair {
+        via: p.owner.clone(),
+        layer: p.layer.clone(),
+        ways: BTreeSet::from([Way::X]),
+        sides,
+        open,
+        why: "test".into(),
+        other: Some(q.clone()),
+        base,
+        stated: false,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn make_order_bound(
+    before: &str,
+    after: &str,
+    distance: i128,
+    kept: i128,
+    zero_override: bool,
+    across: bool,
+    first: &Footprint,
+    first_faces: bool,
+    second: &Footprint,
+    second_faces: bool,
+) -> OrderBound {
+    OrderBound {
+        before: before.into(),
+        after: after.into(),
+        distance,
+        kept,
+        base_kept: kept,
+        zero_override,
+        across,
+        first_owner: first.owner.clone(),
+        first_layer: first.layer.clone(),
+        first_net: first.net.clone(),
+        first_edges: edges_of(first),
+        first_faces,
+        second_owner: second.owner.clone(),
+        second_layer: second.layer.clone(),
+        second_net: second.net.clone(),
+        second_edges: edges_of(second),
+        second_faces,
+    }
+}
+
+fn simple_ways(via: &str, layer: &str, net: &str, half: i64) -> Ordered<Way, Vec<Shape>> {
+    let mut of = Ordered::new();
+    of.insert(
+        Way::One,
+        vec![Shape::new(layer, Rect::new(-100, -100, 100, 100), net)],
+    );
+    of.insert(
+        Way::X,
+        vec![Shape::new(layer, Rect::new(-half, -half, half, half), net)],
+    );
+    let _ = via;
+    of
+}
+
+#[test]
+fn without_dominated_prunes_two_option_and_multi_option_dominated_pairs() {
+    let tech = Tech::new(request_testing::descriptor("gf180mcuD")).expect("the rules");
+    let (spaced, clustered, widths) = (
+        Asked::default(),
+        Clusters::default(),
+        PieceWidths::default(),
+    );
+    let spaces = Spaces {
+        tech: &tech,
+        spaced: &spaced,
+        clustered: &clustered,
+        widths: &widths,
+    };
+    let grid = i128::from(tech.grid());
+    let p = choice_pad_fp("v", "m1", "a");
+    let u = choice_pad_fp("u", "m1", "b");
+    let q_fixed = placing::fixed(
+        "obs",
+        &Shape::new("m1", Rect::new(500, 600, 900, 1000), "b"),
+    );
+    let q_pinned = Footprint {
+        owner: "obs_pin".into(),
+        layer: "m1".into(),
+        net: "b".into(),
+        x0: Expr::new("obs.x", -100),
+        y0: Expr::new("$zero", 600),
+        x1: Expr::new("obs.x", 100),
+        y1: Expr::new("$zero", 1000),
+        joins: BTreeSet::new(),
+        of: Vec::new(),
+    };
+
+    let mut ways = Ordered::new();
+    ways.insert("v".into(), simple_ways("v", "m1", "a", 200));
+    ways.insert("u".into(), simple_ways("u", "m1", "b", 200));
+
+    // (a) 2-option open-order choice (LeftOf + Below) covers both open sides.
+    let pair_2opt = make_near_pair(&p, &q_fixed, 230, grid, &[0, 2], None);
+    let choice_2opt = vec![
+        vec![make_order_bound(
+            &p.x1.variable,
+            &q_fixed.x0.variable,
+            p.x1.offset - q_fixed.x0.offset + 230,
+            230,
+            false,
+            true,
+            &p,
+            true,
+            &q_fixed,
+            true,
+        )],
+        vec![make_order_bound(
+            &p.y1.variable,
+            &q_fixed.y0.variable,
+            p.y1.offset - q_fixed.y0.offset + 250, // strictly larger clearance
+            250,
+            false,
+            false,
+            &p,
+            true,
+            &q_fixed,
+            true,
+        )],
+    ];
+    let kept = without_dominated(
+        vec![pair_2opt],
+        &[p.clone(), q_fixed.clone()],
+        &[choice_2opt],
+        &std::collections::BTreeMap::new(),
+        &spaces,
+        &ways,
+    )
+    .expect("pruned");
+    assert!(kept.is_empty(), "2-option choice must dominate the pair");
+
+    // (b) 3-option open-order choice (LeftOf + RightOf + Above) with a pinned
+    // variable on q_pinned (`obs.x == 1000`) whose unpinned distance equals the
+    // side's exact distance.
+    let pinned = std::collections::BTreeMap::from([("obs.x".to_string(), 1000_i64)]);
+    let pair_3opt = make_near_pair(&p, &q_pinned, 230, grid, &[0, 1, 3], None);
+    let choice_3opt = vec![
+        // LeftOf: $zero - $pad.v.m1.x1 >= 0 - 900 + 230 = -670 (via pinned obs.x=1000)
+        vec![make_order_bound(
+            &p.x1.variable,
+            "$zero",
+            -900 + 230,
+            230,
+            false,
+            true,
+            &p,
+            true,
+            &q_pinned,
+            true,
+        )],
+        // RightOf: $pad.v.m1.x0 - obs.x >= 100 + 230
+        vec![make_order_bound(
+            "obs.x",
+            &p.x0.variable,
+            100 + 230,
+            230,
+            false,
+            true,
+            &q_pinned,
+            true,
+            &p,
+            true,
+        )],
+        // Above: $pad.v.m1.y0 - $zero >= 1000 + 230
+        vec![make_order_bound(
+            "$zero",
+            &p.y0.variable,
+            1000 + 230,
+            230,
+            false,
+            false,
+            &q_pinned,
+            true,
+            &p,
+            true,
+        )],
+    ];
+    let kept = without_dominated(
+        vec![pair_3opt],
+        &[p.clone(), q_pinned],
+        &[choice_3opt],
+        &pinned,
+        &spaces,
+        &ways,
+    )
+    .expect("pruned");
+    assert!(
+        kept.is_empty(),
+        "3-option choice with pinned variable must dominate"
+    );
+
+    // (c) Choice-via-to-choice-via pair (`v` near `u`) where both ends match
+    // their exact choice-pad footprints.
+    let pair_c2c = make_near_pair(&p, &u, 230, grid, &[0, 1], None);
+    let choice_c2c = vec![
+        vec![make_order_bound(
+            &p.x1.variable,
+            &u.x0.variable,
+            230,
+            230,
+            false,
+            true,
+            &p,
+            true,
+            &u,
+            true,
+        )],
+        vec![make_order_bound(
+            &u.x1.variable,
+            &p.x0.variable,
+            230,
+            230,
+            false,
+            true,
+            &u,
+            true,
+            &p,
+            true,
+        )],
+    ];
+    let kept = without_dominated(
+        vec![pair_c2c],
+        &[p, u],
+        &[choice_c2c],
+        &std::collections::BTreeMap::new(),
+        &spaces,
+        &ways,
+    )
+    .expect("pruned");
+    assert!(
+        kept.is_empty(),
+        "choice-to-choice pair with matching pad boxes must dominate"
+    );
+}
+
+#[test]
+fn without_dominated_keeps_partial_insufficient_and_cross_layer_pairs() {
+    let tech = Tech::new(request_testing::descriptor("gf180mcuD")).expect("the rules");
+    let (spaced, clustered, widths) = (
+        Asked::default(),
+        Clusters::default(),
+        PieceWidths::default(),
+    );
+    let spaces = Spaces {
+        tech: &tech,
+        spaced: &spaced,
+        clustered: &clustered,
+        widths: &widths,
+    };
+    let grid = i128::from(tech.grid());
+    assert_eq!(grid, 5);
+    let p = choice_pad_fp("v", "m1", "a");
+    let q = placing::fixed("obs", &Shape::new("m1", Rect::new(0, 0, 200, 200), "b"));
+    let mut ways = Ordered::new();
+    ways.insert("v".into(), simple_ways("v", "m1", "a", 200));
+    let pinned = std::collections::BTreeMap::new();
+
+    // (a) Partial coverage: option 0 separates LeftOf (side 0, open), option 1
+    // only separates Above (side 3, NOT in pair.open).
+    let pair = make_near_pair(&p, &q, 230, grid, &[0, 2], None);
+    let partial = vec![
+        vec![make_order_bound(
+            &p.x1.variable,
+            &q.x0.variable,
+            230,
+            230,
+            false,
+            true,
+            &p,
+            true,
+            &q,
+            true,
+        )],
+        vec![make_order_bound(
+            &q.y1.variable,
+            &p.y0.variable,
+            200 + 230,
+            230,
+            false,
+            false,
+            &q,
+            true,
+            &p,
+            true,
+        )],
+    ];
+    let kept = without_dominated(
+        vec![pair.clone()],
+        &[p.clone(), q.clone()],
+        &[partial],
+        &pinned,
+        &spaces,
+        &ways,
+    )
+    .expect("kept");
+    assert_eq!(kept.len(), 1, "partial option coverage must not prune");
+
+    // (b) Subtle exact-i128-nm clearance vs 5 nm grid rounding:
+    // With `m1` space = 230 nm and `q_off` at (2, 2):
+    // dist_side = 0 - 2 + 230 = 228 nm -> ceil(228 / 5) = 46 grid units.
+    // dist_ord  = 0 - 4 + 230 = 226 nm -> ceil(226 / 5) = 46 grid units (same
+    // grid units, 2 nm short in exact nm!). Must NOT be pruned until
+    // dist_ord >= 228 nm.
+    let q_off = placing::fixed("obs", &Shape::new("m1", Rect::new(2, 2, 202, 202), "b"));
+    let q_short = placing::fixed("obs", &Shape::new("m1", Rect::new(4, 2, 204, 202), "b"));
+    let pair_nm = make_near_pair(&p, &q_off, 230, grid, &[0, 2], None);
+    assert_eq!(pair_nm.sides[0].distance, 228);
+    let short_nm = vec![
+        vec![make_order_bound(
+            &p.x1.variable,
+            &q_short.x0.variable,
+            226,
+            230,
+            false,
+            true,
+            &p,
+            true,
+            &q_short,
+            true,
+        )],
+        vec![make_order_bound(
+            &p.y1.variable,
+            &q_off.y0.variable,
+            228,
+            230,
+            false,
+            false,
+            &p,
+            true,
+            &q_off,
+            true,
+        )],
+    ];
+    let kept = without_dominated(
+        vec![pair_nm.clone()],
+        &[p.clone(), q_off.clone()],
+        &[short_nm],
+        &pinned,
+        &spaces,
+        &ways,
+    )
+    .expect("kept");
+    assert_eq!(
+        kept.len(),
+        1,
+        "2 nm shortfall with equal grid ceiling must not prune"
+    );
+    let exact_nm = vec![
+        vec![make_order_bound(
+            &p.x1.variable,
+            &q_off.x0.variable,
+            228,
+            230,
+            false,
+            true,
+            &p,
+            true,
+            &q_off,
+            true,
+        )],
+        vec![make_order_bound(
+            &p.y1.variable,
+            &q_off.y0.variable,
+            228,
+            230,
+            false,
+            false,
+            &p,
+            true,
+            &q_off,
+            true,
+        )],
+    ];
+    let kept = without_dominated(
+        vec![pair_nm],
+        &[p.clone(), q_off],
+        &[exact_nm],
+        &pinned,
+        &spaces,
+        &ways,
+    )
+    .expect("pruned");
+    assert!(kept.is_empty(), "exact nm equality must prune");
+
+    // (c) Cross-layer same-item pair: OrderBound separates on m2 while
+    // NearPair is on m1 (even with identical variable names).
+    let p_m2 = Footprint {
+        layer: "m2".into(),
+        ..p.clone()
+    };
+    let q_m2 = Footprint {
+        layer: "m2".into(),
+        ..q.clone()
+    };
+    let cross_layer = vec![
+        vec![make_order_bound(
+            &p.x1.variable,
+            &q.x0.variable,
+            500,
+            500,
+            false,
+            true,
+            &p_m2,
+            true,
+            &q_m2,
+            true,
+        )],
+        vec![make_order_bound(
+            &p.y1.variable,
+            &q.y0.variable,
+            500,
+            500,
+            false,
+            false,
+            &p_m2,
+            true,
+            &q_m2,
+            true,
+        )],
+    ];
+    let kept = without_dominated(
+        vec![pair.clone()],
+        &[p.clone(), q.clone()],
+        &[cross_layer],
+        &pinned,
+        &spaces,
+        &ways,
+    )
+    .expect("kept");
+    assert_eq!(kept.len(), 1, "cross-layer bound must not prune");
+
+    // (d) Wrong axis (`across = false` on a LeftOf x-side) must not prune.
+    let wrong_axis = vec![
+        vec![make_order_bound(
+            &p.x1.variable,
+            &q.x0.variable,
+            500,
+            500,
+            false,
+            false,
+            &p,
+            true,
+            &q,
+            true,
+        )],
+        vec![make_order_bound(
+            &p.y1.variable,
+            &q.y0.variable,
+            500,
+            500,
+            false,
+            false,
+            &p,
+            true,
+            &q,
+            true,
+        )],
+    ];
+    let kept = without_dominated(vec![pair], &[p, q], &[wrong_axis], &pinned, &spaces, &ways)
+        .expect("kept");
+    assert_eq!(kept.len(), 1, "mismatched axis must not prune");
+}
+
+#[test]
+fn without_dominated_guards_choice_pad_provenance_and_draw_pass_wide_space() {
+    let tech = Tech::new(request_testing::descriptor("gf180mcuD")).expect("the rules");
+    let (spaced, clustered, widths) = (
+        Asked::default(),
+        Clusters::default(),
+        PieceWidths::default(),
+    );
+    let spaces = Spaces {
+        tech: &tech,
+        spaced: &spaced,
+        clustered: &clustered,
+        widths: &widths,
+    };
+    let grid = i128::from(tech.grid());
+    let pinned = std::collections::BTreeMap::new();
+
+    // (a) Choice-pad provenance guard:
+    // - Non-choice `q_fixed` must NOT match an OrderBound whose `second` end
+    //   is a choice pad box in `choice_boxes` (whose edges get grid-rounded in
+    //   Decide vs fixed in Draw).
+    // - Choice via `u` (`q_is_choice = true`) must NOT match an OrderBound
+    //   referencing a non-pad footprint of `u` (different edges).
+    let p = choice_pad_fp("v", "m1", "a");
+    let u_pad = choice_pad_fp("u", "m1", "b");
+    let u_wire = Footprint {
+        owner: "u".into(),
+        layer: "m1".into(),
+        net: "b".into(),
+        x0: Expr::new("$pad.u.m1.x0", 0),
+        y0: Expr::new("$pad.u.m1.y0", 0),
+        x1: Expr::new("u.wire.x1", 0), // differs from u_pad.x1
+        y1: Expr::new("$pad.u.m1.y1", 0),
+        joins: BTreeSet::new(),
+        of: Vec::new(),
+    };
+    let q_non_choice = Footprint {
+        owner: "obs".into(),
+        layer: "m1".into(),
+        net: "b".into(),
+        x0: u_pad.x0.clone(),
+        y0: u_pad.y0.clone(),
+        x1: u_pad.x1.clone(),
+        y1: u_pad.y1.clone(),
+        joins: BTreeSet::new(),
+        of: Vec::new(),
+    };
+    let mut ways = Ordered::new();
+    ways.insert("v".into(), simple_ways("v", "m1", "a", 200));
+    ways.insert("u".into(), simple_ways("u", "m1", "b", 200));
+
+    let pair_non_choice = make_near_pair(&p, &q_non_choice, 230, grid, &[0], None);
+    let choice_via_u_pad = vec![vec![make_order_bound(
+        &p.x1.variable,
+        &u_pad.x0.variable,
+        230,
+        230,
+        false,
+        true,
+        &p,
+        true,
+        &u_pad,
+        true,
+    )]];
+    let kept = without_dominated(
+        vec![pair_non_choice],
+        &[p.clone(), u_pad.clone(), q_non_choice],
+        &[choice_via_u_pad],
+        &pinned,
+        &spaces,
+        &ways,
+    )
+    .expect("kept");
+    assert_eq!(
+        kept.len(),
+        1,
+        "non-choice q must not match a choice-pad box in OrderBound"
+    );
+
+    let pair_choice_u = make_near_pair(&p, &u_pad, 230, grid, &[0], None);
+    let choice_via_u_wire = vec![vec![make_order_bound(
+        &p.x1.variable,
+        &u_wire.x0.variable,
+        230,
+        230,
+        false,
+        true,
+        &p,
+        true,
+        &u_wire,
+        true,
+    )]];
+    let kept = without_dominated(
+        vec![pair_choice_u],
+        &[p, u_pad],
+        &[choice_via_u_wire],
+        &pinned,
+        &spaces,
+        &ways,
+    )
+    .expect("kept");
+    assert_eq!(
+        kept.len(),
+        1,
+        "choice via q must not match a non-pad footprint with different edges"
+    );
+
+    // (b) Draw-pass wide_space guard when `!p_ord.faces` on gf180mcuD m4
+    // (non-Whole layer where narrow space < wide space above 10 um).
+    assert_ne!(tech.wide_stubs("m4").expect("rules"), WideStubs::Whole);
+    let narrow_m4 = i128::from(tech.space("m4", None).expect("m4 space"));
+    let wide_m4 =
+        i128::from(placing::wide_space_of(&tech, "m4", 12_000, || "m4 wide".into()).expect("wide"));
+    assert!(
+        wide_m4 > narrow_m4,
+        "m4 must have a larger wide_space at 12 um"
+    );
+    let p_m4 = choice_pad_fp("v", "m4", "a");
+    let q_m4 = placing::fixed("obs", &Shape::new("m4", Rect::new(0, 0, 500, 500), "b"));
+    let mut ways_m4 = Ordered::new();
+    // Via `v` has a 12 um wide pad option in `ways` while Decide's variable
+    // footprint has narrow width 0 -> Draw could widen v's pad to 12 um.
+    ways_m4.insert("v".into(), simple_ways("v", "m4", "a", 6_000));
+    let pair_m4 = make_near_pair(&p_m4, &q_m4, narrow_m4, grid, &[0], None);
+    let unguarded = vec![vec![make_order_bound(
+        &p_m4.x1.variable,
+        &q_m4.x0.variable,
+        narrow_m4,
+        narrow_m4,
+        false,
+        true,
+        &p_m4,
+        false, // !p_ord.faces (e.g. layerless object in open_orders)
+        &q_m4,
+        false,
+    )]];
+    let kept = without_dominated(
+        vec![pair_m4.clone()],
+        &[p_m4.clone(), q_m4.clone()],
+        &[unguarded],
+        &pinned,
+        &spaces,
+        &ways_m4,
+    )
+    .expect("kept");
+    assert_eq!(
+        kept.len(),
+        1,
+        "!p_ord.faces without wide_space margin must not prune"
+    );
+    let with_margin = vec![vec![make_order_bound(
+        &p_m4.x1.variable,
+        &q_m4.x0.variable,
+        wide_m4,
+        wide_m4,
+        false,
+        true,
+        &p_m4,
+        false,
+        &q_m4,
+        false,
+    )]];
+    let kept = without_dominated(
+        vec![pair_m4.clone()],
+        &[p_m4.clone(), q_m4.clone()],
+        &[with_margin],
+        &pinned,
+        &spaces,
+        &ways_m4,
+    )
+    .expect("pruned");
+    assert!(
+        kept.is_empty(),
+        "!p_ord.faces with full wide_space margin must prune"
+    );
+    let facing_m4 = vec![vec![make_order_bound(
+        &p_m4.x1.variable,
+        &q_m4.x0.variable,
+        narrow_m4,
+        narrow_m4,
+        false,
+        true,
+        &p_m4,
+        true, // facing on non-Whole m4 with !zero_override and inset >= 0
+        &q_m4,
+        true,
+    )]];
+    let kept = without_dominated(
+        vec![pair_m4],
+        &[p_m4, q_m4],
+        &[facing_m4],
+        &pinned,
+        &spaces,
+        &ways_m4,
+    )
+    .expect("pruned");
+    assert!(
+        kept.is_empty(),
+        "facing bound on non-Whole layer with no override or protrusion needs no extra margin"
+    );
+
+    // (c) `WideStubs::Whole` guard on gf180mcuD m5: another choice via `w` on
+    // m5 has a 12 um pad that could merge with a non-choice routed `q` in Draw.
+    assert_eq!(tech.wide_stubs("m5").expect("rules"), WideStubs::Whole);
+    let narrow_m5 = i128::from(tech.space("m5", None).expect("m5 space"));
+    let wide_m5 =
+        i128::from(placing::wide_space_of(&tech, "m5", 12_000, || "m5 wide".into()).expect("wide"));
+    assert!(wide_m5 > narrow_m5, "m5 must have a larger wide_space");
+    let p_m5 = choice_pad_fp("v", "m5", "a");
+    let q_m5 = placing::fixed("wire_q", &Shape::new("m5", Rect::new(0, 0, 500, 500), "b"));
+    let q_m5_other_owner = Footprint {
+        owner: "run_head".into(), // q_ord.owner != q.owner on Whole layer
+        ..q_m5.clone()
+    };
+    let mut ways_m5 = Ordered::new();
+    ways_m5.insert("v".into(), simple_ways("v", "m5", "a", 250));
+    ways_m5.insert("w".into(), simple_ways("w", "m5", "b", 6_000));
+    let pair_m5 = make_near_pair(&p_m5, &q_m5, narrow_m5, grid, &[0], None);
+    let whole_short = vec![vec![make_order_bound(
+        &p_m5.x1.variable,
+        &q_m5.x0.variable,
+        narrow_m5,
+        narrow_m5,
+        false,
+        true,
+        &p_m5,
+        true,
+        &q_m5_other_owner,
+        true,
+    )]];
+    let kept = without_dominated(
+        vec![pair_m5.clone()],
+        &[p_m5.clone(), q_m5.clone()],
+        &[whole_short],
+        &pinned,
+        &spaces,
+        &ways_m5,
+    )
+    .expect("kept");
+    assert_eq!(
+        kept.len(),
+        1,
+        "WideStubs::Whole with q_ord.owner != q.owner without margin must not prune"
+    );
+    let whole_margin = vec![vec![make_order_bound(
+        &p_m5.x1.variable,
+        &q_m5.x0.variable,
+        wide_m5,
+        wide_m5,
+        false,
+        true,
+        &p_m5,
+        true,
+        &q_m5_other_owner,
+        true,
+    )]];
+    let kept = without_dominated(
+        vec![pair_m5],
+        &[p_m5, q_m5],
+        &[whole_margin],
+        &pinned,
+        &spaces,
+        &ways_m5,
+    )
+    .expect("pruned");
+    assert!(
+        kept.is_empty(),
+        "WideStubs::Whole with full wide_space margin must prune"
+    );
+}
+
+#[test]
+fn without_dominated_guards_zero_override_and_inset_on_draw_rebuild() {
+    use graph_rows::{OrderSpaces, order_differences, order_differences_with};
+    use graph_rust_proto::ledare::routing::SpatialOrder;
+    use graph_rust_proto::ledare::routing::spatial_order::Direction;
+    use lowered_rows::Object;
+
+    let tech = Tech::new(request_testing::descriptor("gf180mcuD")).expect("the rules");
+    let grid = i128::from(tech.grid());
+    let pinned = std::collections::BTreeMap::new();
+    let narrow_m4 = i128::from(tech.space("m4", None).expect("m4 space"));
+    let wide_m4 =
+        i128::from(placing::wide_space_of(&tech, "m4", 12_000, || "m4 wide".into()).expect("wide"));
+    assert!(
+        wide_m4 > narrow_m4,
+        "m4 wide_space at 12 um must exceed narrow space"
+    );
+
+    let p_decide = choice_pad_fp("v", "m4", "a");
+    let wide_pad_shape = Shape::new("m4", Rect::new(-6_000, -6_000, 6_000, 6_000), "a");
+    let p_draw = placing::at("v", "v", &wide_pad_shape, BTreeSet::new());
+    let mut ways = Ordered::new();
+    ways.insert("v".into(), simple_ways("v", "m4", "a", 6_000));
+
+    let order_v_obs = SpatialOrder {
+        direction: Direction::LEFT_TO_RIGHT.into(),
+        items: vec!["v".into(), "obs".into()],
+        ..Default::default()
+    };
+
+    let build_spaces = |obs_rect: Rect,
+                        obs_space: Option<i64>|
+     -> (Ordered<String, Object>, Ordered<String, String>, Asked) {
+        let mut obj = Object::of(obs_rect);
+        obj.layers = vec!["m4".into()];
+        if let Some(s) = obs_space {
+            obj.spaces.insert("m4".into(), s);
+        }
+        let mut objects = Ordered::new();
+        objects.insert("obs".into(), obj);
+        (objects, Ordered::new(), Asked::default())
+    };
+
+    // (a) Obstacle lists m4 (`first_faces == true`) with explicit own_space == 0
+    // (`zero_override == true`), and actual metal `q` is inset by Decide space S.
+    // Decide-pass dominance holds with equality (`dist_ord == dist_side == 0`),
+    // but rebuilding the order with the selected 12 um pad STILL emits gap 0
+    // (effective clearance S < W), so `without_dominated` must NOT prune.
+    let obs_rect = Rect::new(0, 0, 2_000, 2_000);
+    let obs_fp = placing::fixed("obs", &Shape::new("", obs_rect, ""));
+    let q_inset_s_shape = Shape::new(
+        "m4",
+        Rect::new(i64::try_from(narrow_m4).expect("i64"), 0, 2_000, 2_000),
+        "b",
+    );
+    let q_inset_s = placing::fixed("obs", &q_inset_s_shape);
+    let (objects_zero, widened, spaced) = build_spaces(obs_rect, Some(0));
+    let mut decide_extents = Ordered::new();
+    decide_extents.insert("v".into(), vec![p_decide.clone()]);
+    decide_extents.insert("obs".into(), vec![obs_fp.clone()]);
+    let decide_spaces = OrderSpaces {
+        tech: &tech,
+        extents: decide_extents,
+        own: Ordered::new(),
+        rooms: Ordered::new(),
+        objects: &objects_zero,
+        default_space: i64::try_from(narrow_m4).expect("i64"),
+        widened_by: &widened,
+        spaced: &spaced,
+        clustered: Clusters::default(),
+        widths: PieceWidths::default(),
+        gaps: Default::default(),
+        wide: Default::default(),
+    };
+    let (_, bounds_zero) =
+        order_differences_with(&decide_spaces, &order_v_obs, "o").expect("decide bounds");
+    assert_eq!(bounds_zero.len(), 1);
+    assert!(bounds_zero[0].first_faces);
+    assert!(bounds_zero[0].zero_override);
+    assert_eq!(bounds_zero[0].kept, 0);
+
+    let pair_inset_s = make_near_pair(
+        &p_decide,
+        &q_inset_s,
+        narrow_m4,
+        grid,
+        &[0],
+        Some(q_inset_s_shape),
+    );
+    assert_eq!(
+        bounds_zero[0].distance, pair_inset_s.sides[0].distance,
+        "zero-gap order against box must equal Decide side distance for inset-S metal"
+    );
+    let default_clustered = Clusters::default();
+    let default_widths = PieceWidths::default();
+    let side_spaces = Spaces {
+        tech: &tech,
+        spaced: &spaced,
+        clustered: &default_clustered,
+        widths: &default_widths,
+    };
+    let kept = without_dominated(
+        vec![pair_inset_s],
+        std::slice::from_ref(&p_decide),
+        &[vec![bounds_zero.clone()]],
+        &pinned,
+        &side_spaces,
+        &ways,
+    )
+    .expect("kept");
+    assert_eq!(
+        kept.len(),
+        1,
+        "zero own_space override with inset S < W must not be pruned"
+    );
+
+    // Rebuild the order with the selected wide pad geometry in Draw and verify
+    // that the rebuilt order falls short of Draw-pass `near_sides` (`wide_m4`).
+    let mut draw_extents = Ordered::new();
+    draw_extents.insert("v".into(), vec![p_draw.clone()]);
+    draw_extents.insert("obs".into(), vec![obs_fp.clone()]);
+    let draw_spaces = OrderSpaces {
+        tech: &tech,
+        extents: draw_extents,
+        own: Ordered::new(),
+        rooms: Ordered::new(),
+        objects: &objects_zero,
+        default_space: i64::try_from(narrow_m4).expect("i64"),
+        widened_by: &widened,
+        spaced: &spaced,
+        clustered: Clusters::default(),
+        widths: PieceWidths::default(),
+        gaps: Default::default(),
+        wide: Default::default(),
+    };
+    let draw_diffs = order_differences(&draw_spaces, &order_v_obs, "o").expect("draw diffs");
+    assert_eq!(draw_diffs.len(), 1);
+    let draw_gap = gap(
+        &tech,
+        &spaced,
+        &Clusters::default(),
+        &PieceWidths::default(),
+        &p_draw,
+        &q_inset_s,
+        true,
+    )
+    .expect("draw gap");
+    assert_eq!(draw_gap, wide_m4);
+    let draw_side = sides_of(&p_draw, &q_inset_s, draw_gap, "").swap_remove(0);
+    assert!(
+        draw_diffs[0].distance < draw_side.distance,
+        "rebuilt Draw order ({}) must fall short of Draw wide_space side ({})",
+        draw_diffs[0].distance,
+        draw_side.distance
+    );
+
+    // (b) When metal `q` is inset by the full Draw wide_space `W`, the zero-gap
+    // order guarantees clearance `W` in Draw too, so pruning IS sound.
+    let q_inset_w_shape = Shape::new(
+        "m4",
+        Rect::new(i64::try_from(wide_m4).expect("i64"), 0, 2_000, 2_000),
+        "b",
+    );
+    let q_inset_w = placing::fixed("obs", &q_inset_w_shape);
+    let pair_inset_w = make_near_pair(
+        &p_decide,
+        &q_inset_w,
+        narrow_m4,
+        grid,
+        &[0],
+        Some(q_inset_w_shape),
+    );
+    let kept = without_dominated(
+        vec![pair_inset_w],
+        std::slice::from_ref(&p_decide),
+        &[vec![bounds_zero]],
+        &pinned,
+        &side_spaces,
+        &ways,
+    )
+    .expect("pruned");
+    assert!(
+        kept.is_empty(),
+        "zero own_space override with inset >= W guarantees Draw clearance and must prune"
+    );
+    let draw_side_w = sides_of(&p_draw, &q_inset_w, wide_m4, "").swap_remove(0);
+    assert!(
+        draw_diffs[0].distance >= draw_side_w.distance,
+        "rebuilt Draw order ({}) must cover Draw wide_space side ({}) when inset >= W",
+        draw_diffs[0].distance,
+        draw_side_w.distance
+    );
+
+    // (c) Non-zero own_space (`zero_override == false`, `first_faces == true`),
+    // where metal `q` protrudes 100 nm left of the object box (`base_offset_ord
+    // < base_offset_side`): Decide passes with `own_space = narrow_m4 + 100`
+    // (effective clearance `narrow_m4`), but in Draw the rebuilt order still
+    // falls short of `wide_m4`, so pruning must NOT happen until `own_space >=
+    // wide_m4 + 100`.
+    let protrude_box = Rect::new(100, 0, 2_000, 2_000);
+    let protrude_fp = placing::fixed("obs", &Shape::new("", protrude_box, ""));
+    let q_protrude_shape = Shape::new("m4", Rect::new(0, 0, 2_000, 2_000), "b");
+    let q_protrude = placing::fixed("obs", &q_protrude_shape);
+    let pair_protrude = make_near_pair(
+        &p_decide,
+        &q_protrude,
+        narrow_m4,
+        grid,
+        &[0],
+        Some(q_protrude_shape),
+    );
+    for (own_val, expect_pruned) in [
+        (i64::try_from(narrow_m4 + 100).expect("i64"), false),
+        (i64::try_from(wide_m4 + 100).expect("i64"), true),
+    ] {
+        let (objects_p, widened_p, spaced_p) = build_spaces(protrude_box, Some(own_val));
+        let mut ext_d = Ordered::new();
+        ext_d.insert("v".into(), vec![p_decide.clone()]);
+        ext_d.insert("obs".into(), vec![protrude_fp.clone()]);
+        let sp_decide = OrderSpaces {
+            tech: &tech,
+            extents: ext_d,
+            own: Ordered::new(),
+            rooms: Ordered::new(),
+            objects: &objects_p,
+            default_space: i64::try_from(narrow_m4).expect("i64"),
+            widened_by: &widened_p,
+            spaced: &spaced_p,
+            clustered: Clusters::default(),
+            widths: PieceWidths::default(),
+            gaps: Default::default(),
+            wide: Default::default(),
+        };
+        let (_, b_p) = order_differences_with(&sp_decide, &order_v_obs, "o").expect("bounds");
+        assert!(b_p[0].first_faces && !b_p[0].zero_override);
+        let kept = without_dominated(
+            vec![pair_protrude.clone()],
+            std::slice::from_ref(&p_decide),
+            &[vec![b_p]],
+            &pinned,
+            &side_spaces,
+            &ways,
+        )
+        .expect("result");
+        assert_eq!(
+            kept.is_empty(),
+            expect_pruned,
+            "protruding metal own_space={own_val}"
+        );
+
+        let mut ext_draw = Ordered::new();
+        ext_draw.insert("v".into(), vec![p_draw.clone()]);
+        ext_draw.insert("obs".into(), vec![protrude_fp.clone()]);
+        let sp_draw = OrderSpaces {
+            tech: &tech,
+            extents: ext_draw,
+            own: Ordered::new(),
+            rooms: Ordered::new(),
+            objects: &objects_p,
+            default_space: i64::try_from(narrow_m4).expect("i64"),
+            widened_by: &widened_p,
+            spaced: &spaced_p,
+            clustered: Clusters::default(),
+            widths: PieceWidths::default(),
+            gaps: Default::default(),
+            wide: Default::default(),
+        };
+        let rebuilt = order_differences(&sp_draw, &order_v_obs, "o").expect("draw diffs");
+        let draw_side_p = sides_of(&p_draw, &q_protrude, wide_m4, "").swap_remove(0);
+        assert_eq!(
+            rebuilt[0].distance >= draw_side_p.distance,
+            expect_pruned,
+            "rebuilt Draw clearance must match pruning decision for own_space={own_val}"
+        );
+    }
+}
+
+#[test]
+fn without_dominated_handles_cut_cluster_untight_vs_tight_spacing() {
+    use graph_rows::{OrderSpaces, order_differences, order_differences_with};
+    use graph_rust_proto::ledare::routing::SpatialOrder;
+    use graph_rust_proto::ledare::routing::spatial_order::Direction;
+    use results::{Before, CutChoice};
+
+    let tech = Tech::new(request_testing::descriptor("gf180mcuD")).expect("the rules");
+    let grid = i128::from(tech.grid());
+    let pinned = std::collections::BTreeMap::new();
+    let space: i64 = 260;
+    let past: i128 = 500;
+
+    let p_decide = choice_pad_fp("v", "via1", "a");
+    let cut_draw_shape = Shape::new("via1", Rect::new(-130, -130, 130, 130), "a");
+    let p_draw = placing::at("v", "v", &cut_draw_shape, BTreeSet::new());
+    let q_routed = placing::fixed("u", &Shape::new("via1", Rect::new(0, 0, 260, 260), "b"));
+    let q_base_shape = Shape::new("via1", Rect::new(0, 0, 260, 260), "b");
+    let q_base = placing::fixed("cell_a", &q_base_shape);
+    let mut ways = Ordered::new();
+    ways.insert("v".into(), simple_ways("v", "via1", "a", 300));
+
+    let objects = Ordered::new();
+    let widened = Ordered::new();
+    let spaced = Asked::default();
+    let mut gaps = Ordered::new();
+    gaps.insert("via1".into(), (space, past));
+
+    let order_vu = SpatialOrder {
+        direction: Direction::LEFT_TO_RIGHT.into(),
+        items: vec!["v".into(), "u".into()],
+        layers: vec!["via1".into()],
+        ..Default::default()
+    };
+
+    // (a) Routed cut pair `(v, u)` in `Clusters::pairs`:
+    // - Untight in Decide: `near_sides` treats `v` as tight (`past = 500`),
+    //   while `order_differences_with` uses `&no_tight` (`space = 260`), so
+    //   `without_dominated` must NOT prune.
+    // - Already tight in Decide: both emit `past = 500`, so `without_dominated`
+    //   prunes and Draw-pass `Clusters::held` preserves `past = 500`.
+    let mut pairs = BTreeSet::new();
+    pairs.insert(("via1".into(), BTreeSet::from(["v".into(), "u".into()])));
+    let untight = Clusters {
+        pairs: pairs.clone(),
+        gaps: gaps.clone(),
+        tight: BTreeSet::new(),
+        before: Ordered::new(),
+    };
+    let tight = Clusters {
+        pairs,
+        gaps: gaps.clone(),
+        tight: BTreeSet::from([("v".into(), "via1".into())]),
+        before: Ordered::new(),
+    };
+
+    let draw_choice = CutChoice {
+        name: "v".into(),
+        members: vec![("v".into(), BTreeSet::from(["via1".into()]))],
+        options: vec![vec![("via1".into(), Way::X)]],
+        axis: None,
+        line: None,
+        left_out: BTreeSet::new(),
+        free: "v".into(),
+    };
+
+    for (clusters, expect_pruned) in [(untight, false), (tight, true)] {
+        let side_gap = gap(
+            &tech,
+            &spaced,
+            &clusters,
+            &PieceWidths::default(),
+            &p_decide,
+            &q_routed,
+            false,
+        )
+        .expect("side gap");
+        assert_eq!(side_gap, past, "near_sides always uses tight past gap");
+        let pair = make_near_pair(&p_decide, &q_routed, side_gap, grid, &[0], None);
+
+        let mut ext = Ordered::new();
+        ext.insert("v".into(), vec![p_decide.clone()]);
+        ext.insert("u".into(), vec![q_routed.clone()]);
+        let sp = OrderSpaces {
+            tech: &tech,
+            extents: ext,
+            own: Ordered::new(),
+            rooms: Ordered::new(),
+            objects: &objects,
+            default_space: space,
+            widened_by: &widened,
+            spaced: &spaced,
+            clustered: clusters.clone(),
+            widths: PieceWidths::default(),
+            gaps: Default::default(),
+            wide: Default::default(),
+        };
+        let (_, b) = order_differences_with(&sp, &order_vu, "o").expect("bounds");
+        assert_eq!(
+            b[0].kept,
+            if expect_pruned {
+                past
+            } else {
+                i128::from(space)
+            }
+        );
+        let side_widths = PieceWidths::default();
+        let side_spaces = Spaces {
+            tech: &tech,
+            spaced: &spaced,
+            clustered: &clusters,
+            widths: &side_widths,
+        };
+        let kept = without_dominated(
+            vec![pair],
+            &[p_decide.clone(), q_routed.clone()],
+            &[vec![b]],
+            &pinned,
+            &side_spaces,
+            &ways,
+        )
+        .expect("result");
+        assert_eq!(kept.is_empty(), expect_pruned);
+
+        // Verify Draw-pass transition via `Clusters::held`: once `v` picks
+        // `Way::X`, `clusters_draw` marks `(v, via1)` tight and emits `past`.
+        let clusters_draw = clusters.held(std::slice::from_ref(&draw_choice));
+        let mut ext_draw = Ordered::new();
+        ext_draw.insert("v".into(), vec![p_draw.clone()]);
+        ext_draw.insert("u".into(), vec![q_routed.clone()]);
+        let sp_draw = OrderSpaces {
+            tech: &tech,
+            extents: ext_draw,
+            own: Ordered::new(),
+            rooms: Ordered::new(),
+            objects: &objects,
+            default_space: space,
+            widened_by: &widened,
+            spaced: &spaced,
+            clustered: clusters_draw,
+            widths: PieceWidths::default(),
+            gaps: Default::default(),
+            wide: Default::default(),
+        };
+        let rebuilt = order_differences(&sp_draw, &order_vu, "o").expect("draw diffs");
+        let draw_side = sides_of(&p_draw, &q_routed, past, "").swap_remove(0);
+        assert_eq!(rebuilt[0].distance, draw_side.distance);
+    }
+
+    // (b) Cut drawn before routing (`Clusters::before`): untight & uncrowded
+    // emits `space` (not pruned); crowded emits `past` (pruned).
+    let order_v_base = SpatialOrder {
+        direction: Direction::LEFT_TO_RIGHT.into(),
+        items: vec!["v".into(), "cell_a".into()],
+        layers: vec!["via1".into()],
+        ..Default::default()
+    };
+    for (crowded, expect_pruned) in [(false, false), (true, true)] {
+        let mut before = Ordered::new();
+        before.insert(
+            ("v".into(), "via1".into()),
+            Before {
+                holders: BTreeSet::from(["cell_a".into()]),
+                crowded,
+            },
+        );
+        let clusters = Clusters {
+            pairs: BTreeSet::new(),
+            gaps: gaps.clone(),
+            tight: BTreeSet::new(),
+            before,
+        };
+        let side_gap = gap(
+            &tech,
+            &spaced,
+            &clusters,
+            &PieceWidths::default(),
+            &p_decide,
+            &q_base,
+            true,
+        )
+        .expect("before side gap");
+        assert_eq!(side_gap, past);
+        let pair = make_near_pair(
+            &p_decide,
+            &q_base,
+            side_gap,
+            grid,
+            &[0],
+            Some(q_base_shape.clone()),
+        );
+        let mut ext = Ordered::new();
+        ext.insert("v".into(), vec![p_decide.clone()]);
+        ext.insert("cell_a".into(), vec![q_base.clone()]);
+        let sp = OrderSpaces {
+            tech: &tech,
+            extents: ext,
+            own: Ordered::new(),
+            rooms: Ordered::new(),
+            objects: &objects,
+            default_space: space,
+            widened_by: &widened,
+            spaced: &spaced,
+            clustered: clusters.clone(),
+            widths: PieceWidths::default(),
+            gaps: Default::default(),
+            wide: Default::default(),
+        };
+        let (_, b) = order_differences_with(&sp, &order_v_base, "o").expect("bounds");
+        assert_eq!(
+            b[0].kept,
+            if expect_pruned {
+                past
+            } else {
+                i128::from(space)
+            }
+        );
+        let side_widths = PieceWidths::default();
+        let side_spaces = Spaces {
+            tech: &tech,
+            spaced: &spaced,
+            clustered: &clusters,
+            widths: &side_widths,
+        };
+        let kept = without_dominated(
+            vec![pair],
+            std::slice::from_ref(&p_decide),
+            &[vec![b]],
+            &pinned,
+            &side_spaces,
+            &ways,
+        )
+        .expect("result");
+        assert_eq!(kept.is_empty(), expect_pruned);
+    }
+}
+
+#[test]
+fn without_dominated_guards_shrinking_decide_wide_space_on_draw_rebuild() {
+    use graph_rows::{OrderSpaces, order_differences, order_differences_with};
+    use graph_rust_proto::ledare::routing::SpatialOrder;
+    use graph_rust_proto::ledare::routing::spatial_order::Direction;
+    use lowered_rows::Object;
+
+    let tech = Tech::new(request_testing::descriptor("gf180mcuD")).expect("the rules");
+    let grid = i128::from(tech.grid());
+    let pinned = std::collections::BTreeMap::new();
+    let narrow_m4 = i128::from(tech.space("m4", None).expect("m4 space"));
+    let wide_m4 =
+        i128::from(placing::wide_space_of(&tech, "m4", 12_000, || "m4 wide".into()).expect("wide"));
+    assert!(
+        wide_m4 > narrow_m4,
+        "gf180mcuD m4 wide_space at 12 um must exceed narrow space"
+    );
+
+    // Stacked via pad on m4 with a fixed 12 um horizontal span (from one cut
+    // layer) and a variable sub-1 um vertical span (from the other cut layer's
+    // choice): in Decide `static_width` sees only the fixed 12 um x-span
+    // (giving `wide_m4`), while in Draw both spans are fixed and `static_width`
+    // drops to 800 nm (giving `narrow_m4`).
+    let p_decide = Footprint {
+        owner: "v".into(),
+        layer: "m4".into(),
+        net: "a".into(),
+        x0: Expr::new("v.x", -6_000),
+        y0: Expr::new("$pad.v.m4.y0", 0),
+        x1: Expr::new("v.x", 6_000),
+        y1: Expr::new("$pad.v.m4.y1", 0),
+        joins: BTreeSet::new(),
+        of: Vec::new(),
+    };
+    assert_eq!(placing::static_width(&p_decide), 12_000);
+    let draw_pad_shape = Shape::new("m4", Rect::new(-6_000, -400, 6_000, 400), "a");
+    let p_draw = placing::at("v", "v", &draw_pad_shape, BTreeSet::new());
+    assert_eq!(placing::static_width(&p_draw), 800);
+
+    let mut via_ways = Ordered::new();
+    via_ways.insert(
+        Way::One,
+        vec![Shape::new("m4", Rect::new(-6_000, -200, 6_000, 200), "a")],
+    );
+    via_ways.insert(Way::Y, vec![draw_pad_shape]);
+    let mut ways = Ordered::new();
+    ways.insert("v".into(), via_ways);
+
+    let spaced = Asked::default();
+    let clustered = Clusters::default();
+    let widths = PieceWidths::default();
+    let side_spaces = Spaces {
+        tech: &tech,
+        spaced: &spaced,
+        clustered: &clustered,
+        widths: &widths,
+    };
+    let widened = Ordered::new();
+
+    // (a) Object box coincides with a 12 um wide m4 base shape and has no
+    // spacing override (`obs.layers = ["m4"]`). In Decide `p_decide`'s
+    // 12 um `static_width` lifts `kept` to `wide_m4`, matching Decide's side
+    // distance. In Draw `p_draw` is narrow (800 nm), so the rebuilt order
+    // against `obs` shrinks to `narrow_m4` while `q_wide` still requires
+    // `wide_m4` -> `without_dominated` must NOT prune.
+    let wide_rect = Rect::new(0, 0, 12_000, 12_000);
+    let obs_fp = placing::fixed("obs", &Shape::new("", wide_rect, ""));
+    let q_wide_shape = Shape::new("m4", wide_rect, "b");
+    let q_wide = placing::fixed("obs", &q_wide_shape);
+
+    let mut obs_no_override = Object::of(wide_rect);
+    obs_no_override.layers = vec!["m4".into()];
+    let mut objects_plain = Ordered::new();
+    objects_plain.insert("obs".into(), obs_no_override);
+
+    let order_v_below_obs = SpatialOrder {
+        direction: Direction::BOTTOM_TO_TOP.into(),
+        items: vec!["v".into(), "obs".into()],
+        ..Default::default()
+    };
+
+    let mut decide_ext = Ordered::new();
+    decide_ext.insert("v".into(), vec![p_decide.clone()]);
+    decide_ext.insert("obs".into(), vec![obs_fp.clone()]);
+    let decide_sp = OrderSpaces {
+        tech: &tech,
+        extents: decide_ext,
+        own: Ordered::new(),
+        rooms: Ordered::new(),
+        objects: &objects_plain,
+        default_space: i64::try_from(narrow_m4).expect("i64"),
+        widened_by: &widened,
+        spaced: &spaced,
+        clustered: Clusters::default(),
+        widths: PieceWidths::default(),
+        gaps: Default::default(),
+        wide: Default::default(),
+    };
+    let (_, bounds_shrink) =
+        order_differences_with(&decide_sp, &order_v_below_obs, "o").expect("decide bounds");
+    assert_eq!(bounds_shrink.len(), 1);
+    assert!(bounds_shrink[0].first_faces && !bounds_shrink[0].second_faces);
+    assert!(!bounds_shrink[0].zero_override);
+    assert_eq!(bounds_shrink[0].kept, wide_m4);
+    assert_eq!(bounds_shrink[0].base_kept, narrow_m4);
+
+    let pair_wide = make_near_pair(
+        &p_decide,
+        &q_wide,
+        wide_m4,
+        grid,
+        &[2],
+        Some(q_wide_shape.clone()),
+    );
+    assert_eq!(
+        bounds_shrink[0].distance, pair_wide.sides[2].distance,
+        "Decide order distance matches Decide side distance via shrinking static_width"
+    );
+    let kept = without_dominated(
+        vec![pair_wide.clone()],
+        std::slice::from_ref(&p_decide),
+        &[vec![bounds_shrink.clone()]],
+        &pinned,
+        &side_spaces,
+        &ways,
+    )
+    .expect("kept");
+    assert_eq!(
+        kept.len(),
+        1,
+        "shrinking Decide wide_space against object holding wide shape must not prune"
+    );
+
+    // Rebuild the order with the resolved narrow pad in Draw and confirm the
+    // rebuilt order shrinks to `narrow_m4` < Draw-pass `near_sides` (`wide_m4`).
+    let mut draw_ext = Ordered::new();
+    draw_ext.insert("v".into(), vec![p_draw.clone()]);
+    draw_ext.insert("obs".into(), vec![obs_fp.clone()]);
+    let draw_sp = OrderSpaces {
+        tech: &tech,
+        extents: draw_ext,
+        own: Ordered::new(),
+        rooms: Ordered::new(),
+        objects: &objects_plain,
+        default_space: i64::try_from(narrow_m4).expect("i64"),
+        widened_by: &widened,
+        spaced: &spaced,
+        clustered: Clusters::default(),
+        widths: PieceWidths::default(),
+        gaps: Default::default(),
+        wide: Default::default(),
+    };
+    let draw_diffs = order_differences(&draw_sp, &order_v_below_obs, "o").expect("draw diffs");
+    let draw_gap = gap(&tech, &spaced, &clustered, &widths, &p_draw, &q_wide, true).expect("gap");
+    assert_eq!(draw_gap, wide_m4);
+    let draw_side = sides_of(&p_draw, &q_wide, draw_gap, "").swap_remove(2);
+    assert!(
+        draw_diffs[0].distance < draw_side.distance,
+        "rebuilt Draw order ({}) shrank below Draw wide_space side ({})",
+        draw_diffs[0].distance,
+        draw_side.distance
+    );
+
+    // (b) When `obs` carries its own spacing `>= wide_m4`, `base_kept` is
+    // Draw-stable at `wide_m4`, so pruning IS sound and Draw holds `wide_m4`.
+    let mut obs_with_space = Object::of(wide_rect);
+    obs_with_space.layers = vec!["m4".into()];
+    obs_with_space
+        .spaces
+        .insert("m4".into(), i64::try_from(wide_m4).expect("i64"));
+    let mut objects_stable = Ordered::new();
+    objects_stable.insert("obs".into(), obs_with_space);
+    let mut decide_ext_s = Ordered::new();
+    decide_ext_s.insert("v".into(), vec![p_decide.clone()]);
+    decide_ext_s.insert("obs".into(), vec![obs_fp.clone()]);
+    let decide_sp_s = OrderSpaces {
+        tech: &tech,
+        extents: decide_ext_s,
+        own: Ordered::new(),
+        rooms: Ordered::new(),
+        objects: &objects_stable,
+        default_space: i64::try_from(narrow_m4).expect("i64"),
+        widened_by: &widened,
+        spaced: &spaced,
+        clustered: Clusters::default(),
+        widths: PieceWidths::default(),
+        gaps: Default::default(),
+        wide: Default::default(),
+    };
+    let (_, bounds_stable) =
+        order_differences_with(&decide_sp_s, &order_v_below_obs, "o").expect("stable bounds");
+    assert_eq!(bounds_stable[0].base_kept, wide_m4);
+    let kept = without_dominated(
+        vec![pair_wide],
+        std::slice::from_ref(&p_decide),
+        &[vec![bounds_stable]],
+        &pinned,
+        &side_spaces,
+        &ways,
+    )
+    .expect("pruned");
+    assert!(
+        kept.is_empty(),
+        "Draw-stable own_space == wide_m4 guarantees Draw clearance and must prune"
+    );
+
+    // (c) When the base shape inside `obs` is narrow, both Draw order and Draw
+    // `near_sides` drop to `narrow_m4`, so pruning IS sound.
+    let q_narrow_shape = Shape::new("m4", Rect::new(0, 0, 500, 500), "b");
+    let q_narrow = placing::fixed("obs", &q_narrow_shape);
+    let pair_narrow = make_near_pair(
+        &p_decide,
+        &q_narrow,
+        wide_m4, // Decide gap uses p_decide's 12 um static_width
+        grid,
+        &[2],
+        Some(q_narrow_shape),
+    );
+    let kept = without_dominated(
+        vec![pair_narrow],
+        std::slice::from_ref(&p_decide),
+        &[vec![bounds_shrink]],
+        &pinned,
+        &side_spaces,
+        &ways,
+    )
+    .expect("pruned");
+    assert!(
+        kept.is_empty(),
+        "narrow base shape requires only narrow_m4 in Draw and must prune"
+    );
+    let draw_side_narrow = sides_of(&p_draw, &q_narrow, narrow_m4, "").swap_remove(2);
+    assert_eq!(draw_diffs[0].distance, draw_side_narrow.distance);
+
+    // (d) When `q_ord` IS the wide routed shape itself (`q_ord.faces == true`,
+    // matching owner/layer/edges), Draw's rebuilt order preserves `wide_m4` via
+    // `q_wide` even after `p_draw` shrinks, so pruning IS sound.
+    let q_routed_wide = placing::fixed("wire_wide", &q_wide_shape);
+    let order_v_wire = SpatialOrder {
+        direction: Direction::BOTTOM_TO_TOP.into(),
+        items: vec!["v".into(), "wire_wide".into()],
+        layers: vec!["m4".into()],
+        ..Default::default()
+    };
+    let empty_objects = Ordered::new();
+    let mut ext_routed = Ordered::new();
+    ext_routed.insert("v".into(), vec![p_decide.clone()]);
+    ext_routed.insert("wire_wide".into(), vec![q_routed_wide.clone()]);
+    let sp_routed = OrderSpaces {
+        tech: &tech,
+        extents: ext_routed,
+        own: Ordered::new(),
+        rooms: Ordered::new(),
+        objects: &empty_objects,
+        default_space: i64::try_from(narrow_m4).expect("i64"),
+        widened_by: &widened,
+        spaced: &spaced,
+        clustered: Clusters::default(),
+        widths: PieceWidths::default(),
+        gaps: Default::default(),
+        wide: Default::default(),
+    };
+    let (_, bounds_routed) =
+        order_differences_with(&sp_routed, &order_v_wire, "o").expect("routed bounds");
+    assert_eq!(bounds_routed[0].kept, wide_m4);
+    assert_eq!(bounds_routed[0].base_kept, narrow_m4);
+    assert!(bounds_routed[0].second_faces);
+    let pair_routed = make_near_pair(&p_decide, &q_routed_wide, wide_m4, grid, &[2], None);
+    let kept = without_dominated(
+        vec![pair_routed],
+        &[p_decide, q_routed_wide.clone()],
+        &[vec![bounds_routed]],
+        &pinned,
+        &side_spaces,
+        &ways,
+    )
+    .expect("pruned");
+    assert!(
+        kept.is_empty(),
+        "facing wide routed shape preserves wide_m4 in Draw and must prune"
+    );
+    let mut ext_routed_draw = Ordered::new();
+    ext_routed_draw.insert("v".into(), vec![p_draw.clone()]);
+    ext_routed_draw.insert("wire_wide".into(), vec![q_routed_wide.clone()]);
+    let sp_routed_draw = OrderSpaces {
+        tech: &tech,
+        extents: ext_routed_draw,
+        own: Ordered::new(),
+        rooms: Ordered::new(),
+        objects: &empty_objects,
+        default_space: i64::try_from(narrow_m4).expect("i64"),
+        widened_by: &widened,
+        spaced: &spaced,
+        clustered: Clusters::default(),
+        widths: PieceWidths::default(),
+        gaps: Default::default(),
+        wide: Default::default(),
+    };
+    let rebuilt_routed = order_differences(&sp_routed_draw, &order_v_wire, "o").expect("draw");
+    let draw_side_routed = sides_of(&p_draw, &q_routed_wide, wide_m4, "").swap_remove(2);
+    assert_eq!(rebuilt_routed[0].distance, draw_side_routed.distance);
+}

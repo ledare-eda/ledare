@@ -13478,7 +13478,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "49225ea21b44129f450224b71fcdf5655ff5cbbeb44786762370cd2776696682"
+    sha256: "e890a63e35cddb22186087c4fcaaf59f7e5ce161a9e093fb625b9e1de5756aac"
     drawn { name: "M1" count: 1 }
     rows: "ground"
     rows: "m1"
@@ -13499,7 +13499,7 @@ cases {
     lowerings: 1
   }
   requests: "800ccfcb7ebf08c1b5baf8d0d9e426d0a839bc46ef6525ecabce19ac1a63d290"
-  requests: "fcfa7fdaf553b37d47b45585f62eaf767d93ccca4d06eae20c1a3146b78204de"
+  requests: "9aa51aa6180a152f902fb30645a8056fd2e593f4ba688de3adc589742d43117c"
 }
 cases {
   name: "__main__.LoweringTest.test_a_diagram_is_lowered_alike#0"
@@ -13579,7 +13579,7 @@ cases {
     last_line: "More room between the rows would let them all hold, at the least ground to m1 460 nm (placed 160): rows\' gaps=[460] nm, top to bottom."
   }
   requests: "800ccfcb7ebf08c1b5baf8d0d9e426d0a839bc46ef6525ecabce19ac1a63d290"
-  requests: "1e13a44f41ec2d27c2852386db2d94277b440f48fa37315ed673743add1d0ca2"
+  requests: "ac6e4c88dc1da6d6a655d8c3447450a335e1638b0b3eb75f60bbcf2718244c9f"
   requests: "8bc681c5cbc24fb0efddc3c61cd485d529e4b15f9733cad054b89ec8ad9c1e6c"
 }
 cases {
@@ -14403,7 +14403,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "b78bc0be45f027a8227fcba8e1fbe5abf16f2968e19c39028e1c911491f13ec6"
+    sha256: "b691b67e36a3b6ac351abaa23a7187efdc9eae887cf4ca8deb4516024bdecc1a"
     stated: 2
     drawn { name: "M1" count: 4 }
     drawn { name: "M2" count: 4 }
@@ -14426,14 +14426,14 @@ cases {
     lowerings: 1
   }
   requests: "3503274bb3c8caea2036388cd755b2d54d01317d8c33f4f22828b935d969e652"
-  requests: "8e6ceedc87239d5c9d161b722080b2436e63a937e2496243dd97560a7ce2837e"
+  requests: "3dbbe8506579c1bcbedda448c55a324eac840cfb237eaf33b7e25804932dc177"
 }
 cases {
   name: "__main__.LoweringTest.test_a_scripts_build_lines_are_drawn_alike_level_by_level#13"
   stdout {}
   stderr {}
   placed {
-    sha256: "0ecaba2c7fb91df544d84de7811b2e7e894498a59f792dd678fb341097be1cc7"
+    sha256: "45f4783919c5ffb6cd4d854926a4ea1f4e6f21544027c70e1da245826a9dbfe5"
     stated: 2
     drawn { name: "M1" count: 4 }
     drawn { name: "M2" count: 4 }
@@ -14481,14 +14481,14 @@ cases {
     terminal: "freeze"
   }
   requests: "3503274bb3c8caea2036388cd755b2d54d01317d8c33f4f22828b935d969e652"
-  requests: "8e6ceedc87239d5c9d161b722080b2436e63a937e2496243dd97560a7ce2837e"
+  requests: "3dbbe8506579c1bcbedda448c55a324eac840cfb237eaf33b7e25804932dc177"
 }
 cases {
   name: "__main__.LoweringTest.test_a_scripts_build_lines_are_drawn_alike_level_by_level#14"
   stdout {}
   stderr {}
   requests: "3503274bb3c8caea2036388cd755b2d54d01317d8c33f4f22828b935d969e652"
-  requests: "8e6ceedc87239d5c9d161b722080b2436e63a937e2496243dd97560a7ce2837e"
+  requests: "3dbbe8506579c1bcbedda448c55a324eac840cfb237eaf33b7e25804932dc177"
   written { flag: "--gds" left: NOTHING }
   written {
     flag: "--cells"
@@ -15851,7 +15851,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "6ecd6b0acf6dff88dbb5ccfc85ebf5a01ab09909f0472ea3881e1b4356efd59f"
+    sha256: "ea48b6f6833c96a3623e18243246e1485dd4555765d874115b626593b8c753b4"
     drawn { name: "M1" count: 1 }
     rows: "ground"
     rows: "m1"
@@ -15898,14 +15898,14 @@ cases {
     terminal: "freeze"
   }
   requests: "800ccfcb7ebf08c1b5baf8d0d9e426d0a839bc46ef6525ecabce19ac1a63d290"
-  requests: "1e13a44f41ec2d27c2852386db2d94277b440f48fa37315ed673743add1d0ca2"
+  requests: "ac6e4c88dc1da6d6a655d8c3447450a335e1638b0b3eb75f60bbcf2718244c9f"
 }
 cases {
   name: "__main__.LoweringTest.test_rows_placed_again_at_a_decision_are_drawn_on_alike#0"
   stdout {}
   stderr {}
   placed {
-    sha256: "242aaf461b08a2d07c639dbd84760b3977e4d76a920cf9bdcf5e805e9d7901d8"
+    sha256: "fd1b594e64bb4a70862fa0cc10302b7715cede707968d1be00bd49d344ad721d"
     drawn { name: "M1" count: 1 }
     rows: "ground"
     rows: "m1"
@@ -15926,7 +15926,7 @@ cases {
     lowerings: 1
   }
   requests: "800ccfcb7ebf08c1b5baf8d0d9e426d0a839bc46ef6525ecabce19ac1a63d290"
-  requests: "1e13a44f41ec2d27c2852386db2d94277b440f48fa37315ed673743add1d0ca2"
+  requests: "ac6e4c88dc1da6d6a655d8c3447450a335e1638b0b3eb75f60bbcf2718244c9f"
 }
 cases {
   name: "__main__.LoweringTest.test_single_cuts_stated_after_the_rows_place_them_again_alike#0"
@@ -16171,7 +16171,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "fb31c05dbf184223a5608c9adbb644556dd2856c94479304215bbe9850d05125"
+    sha256: "37d812f5114263c3e99c779a18b0f347f31da40b63c1976562a47f95ba29c451"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -16193,7 +16193,7 @@ cases {
     lowerings: 1
   }
   requests: "9f32974d244c0c967427a99a67696c66c0922186dd011dfd5f33deb88e78fb40"
-  requests: "973ca2c7f005e2c184e6ad0dc491fc4fdcf7dfe5b1c42329bcfaa38bd5c84ec7"
+  requests: "821fa3278fe86056d96bd9166cf39317aa422b8f7676a9b635bd6eab5711a3d8"
 }
 cases {
   name: "__main__.LoweringTest.test_the_files_are_written_alike#0"

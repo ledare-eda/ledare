@@ -688,6 +688,7 @@ rust_library(
     edition = RUST_EDITION,
     target_compatible_with = NATIVE,
     deps = [
+        ":graph_rows_rust",
         ":proofs_rust",
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:spacing_rust",
@@ -714,7 +715,10 @@ rust_test(
     env = REQUEST_TESTING_ENV,
     tags = ["manual"],
     target_compatible_with = NATIVE,
-    deps = REQUEST_TESTING_DEPS + ["//ledare/layout/routing/lowering/values:request_rust"],
+    deps = REQUEST_TESTING_DEPS + [
+        "//ledare/layout/routing/lowering/values:lowered_rows_rust",
+        "//ledare/layout/routing/lowering/values:request_rust",
+    ],
 )
 
 native_test(

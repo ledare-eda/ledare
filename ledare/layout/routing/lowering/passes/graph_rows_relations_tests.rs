@@ -4441,3 +4441,117 @@ fn a_held_landings_bound_of_what_the_request_lacks_is_refused() {
         );
     }
 }
+
+#[test]
+fn order_differences_with_omits_room_bounds_and_records_facing_metadata() {
+    // An end-pad room in `spaces.rooms` emits its own difference in `diffs`
+    // (identical to `order_differences`), but `order_differences_with` omits
+    // every `room.is_some()` pair from `bounds` so a room cannot falsely
+    // dominate a near_sides pair. `first_faces` / `second_faces` are true when
+    // facing a same-layer conductor and false against a layerless object.
+    let t = tech("gf180mcuD");
+    let none = Ordered::new();
+    let pad = at(
+        "v",
+        "v",
+        &shape("m1", (-130, -130, 130, 130), "a"),
+        BTreeSet::new(),
+    );
+    let room = at(
+        "v",
+        "v",
+        &shape("m1", (-250, -130, 250, 130), "a"),
+        BTreeSet::new(),
+    );
+    let wire = placing::fixed("w", &shape("m1", (0, 0, 200, 200), "b"));
+    let obj_fp = placing::fixed("obj", &shape("", (0, 0, 200, 200), ""));
+    let zero_obj_fp = placing::fixed("zero_obj", &shape("", (0, 0, 200, 200), ""));
+    let mut zero_obj = Object::of(Rect::new(0, 0, 200, 200));
+    zero_obj.layers = vec!["m1".into()];
+    zero_obj.spaces.insert("m1".into(), 0);
+    let objects = ordered(vec![
+        ("obj".to_string(), Object::of(Rect::new(0, 0, 200, 200))),
+        ("zero_obj".to_string(), zero_obj),
+    ]);
+    let spaces = OrderSpaces {
+        tech: &t,
+        extents: ordered(vec![
+            ("v".into(), vec![pad.clone()]),
+            ("w".into(), vec![wire.clone()]),
+            ("obj".into(), vec![obj_fp.clone()]),
+            ("zero_obj".into(), vec![zero_obj_fp.clone()]),
+        ]),
+        own: Ordered::new(),
+        rooms: ordered(vec![("v".into(), vec![room])]),
+        objects: &objects,
+        default_space: 230,
+        widened_by: &none,
+        spaced: &Asked::default(),
+        clustered: Clusters::default(),
+        widths: PieceWidths::default(),
+        gaps: Default::default(),
+        wide: Default::default(),
+    };
+    let vw = SpatialOrder {
+        direction: Towards::LEFT_TO_RIGHT.into(),
+        items: vec!["v".into(), "w".into()],
+        layers: vec!["m1".into()],
+        ..Default::default()
+    };
+    let plain = order_differences(&spaces, &vw, "o").expect("diffs");
+    let (diffs, bounds) = order_differences_with(&spaces, &vw, "o").expect("diffs+bounds");
+    assert_eq!(diffs, plain);
+    assert_eq!(
+        diffs.len(),
+        2,
+        "must emit both the pad difference and the room difference"
+    );
+    assert_eq!(
+        bounds.len(),
+        1,
+        "room difference must be omitted from OrderBounds"
+    );
+    assert!(bounds[0].across);
+    assert!(bounds[0].first_faces);
+    assert!(bounds[0].second_faces);
+    assert!(!bounds[0].zero_override);
+    assert_eq!(
+        bounds[0].kept,
+        i128::from(t.space("m1", None).expect("m1 space"))
+    );
+    assert_eq!(bounds[0].base_kept, bounds[0].kept);
+    assert_eq!(bounds[0].first_owner, "v");
+    assert_eq!(bounds[0].second_owner, "w");
+    assert_eq!(bounds[0].first_edges, [pad.x0, pad.y0, pad.x1, pad.y1]);
+    assert_eq!(bounds[0].second_edges, [wire.x0, wire.y0, wire.x1, wire.y1]);
+
+    // Against a layerless object (`layers = []`, `no_layers = false`),
+    // `layers_of` returns None so `first_faces` is false.
+    let v_obj = SpatialOrder {
+        direction: Towards::BOTTOM_TO_TOP.into(),
+        items: vec!["v".into(), "obj".into()],
+        ..Default::default()
+    };
+    let (diffs_obj, bounds_obj) =
+        order_differences_with(&spaces, &v_obj, "o").expect("diffs+bounds");
+    assert_eq!(diffs_obj.len(), 2);
+    assert_eq!(bounds_obj.len(), 1);
+    assert!(!bounds_obj[0].across);
+    assert!(!bounds_obj[0].first_faces);
+    assert!(!bounds_obj[0].second_faces);
+    assert!(!bounds_obj[0].zero_override);
+
+    // Against an object listing m1 with explicit own_space == 0: `first_faces`
+    // is true, but `zero_override` is true and `kept == 0`.
+    let v_zero = SpatialOrder {
+        direction: Towards::LEFT_TO_RIGHT.into(),
+        items: vec!["v".into(), "zero_obj".into()],
+        ..Default::default()
+    };
+    let (_, bounds_zero) = order_differences_with(&spaces, &v_zero, "o").expect("diffs+bounds");
+    assert_eq!(bounds_zero.len(), 1);
+    assert!(bounds_zero[0].first_faces);
+    assert!(bounds_zero[0].zero_override);
+    assert_eq!(bounds_zero[0].kept, 0);
+    assert_eq!(bounds_zero[0].base_kept, 0);
+}
