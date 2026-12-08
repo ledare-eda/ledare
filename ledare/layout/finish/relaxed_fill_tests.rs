@@ -783,4 +783,29 @@ fn wide_metal_stub_space_stops_a_pads_notch_fill() {
     let (fills, why) = fill_of(&wide_ok, &[pad], &ok);
     assert_eq!(why, "");
     assert_eq!(fills, vec![strip("m5", r(-980, 5_600, 0, 6_000), "p")]);
+
+    // In a multi-net fill proposal, `FILL_WIDE_STUB_SPACE` on an earlier-sorting
+    // net ("a") does not mask an ordinary `FILL_ROOM` blocker on a later net ("b").
+    let plate_a = s("m5", 0, 0, 12_000, 12_000, "a");
+    let upper_a = s("m5", -1_000, 6_000, 0, 6_500, "a");
+    let lower_a = s("m5", -1_000, 4_400, 0, 5_000, "a");
+    let q_tight_a = s("m5", -2_170, 5_650, -1_570, 5_950, "q");
+    let pad_a = s("m5", -980, 5_000, 0, 5_600, "a");
+    // Net "b" sits far away with a notch whose fill overlaps net "c" (FILL_ROOM).
+    let upper_b = s("m5", 20_000, 6_000, 21_000, 6_500, "b");
+    let lower_b = s("m5", 20_000, 4_400, 21_000, 5_000, "b");
+    let spine_b = s("m5", 20_500, 4_400, 21_000, 6_500, "b");
+    let blocker_c = s("m5", 19_800, 5_650, 20_200, 5_950, "c");
+    let pad_b = s("m5", 20_000, 5_000, 20_500, 5_600, "b");
+    let multi = vec![
+        plate_a, upper_a, lower_a, q_tight_a, upper_b, lower_b, spine_b, blocker_c,
+    ];
+    let multi_room = Room {
+        wide_metal: multi.clone().into(),
+        ..room(r(-5_000, -5_000, 25_000, 15_000))
+    };
+    assert_eq!(
+        fill_of(&multi_room, &[pad_a, pad_b], &multi),
+        (vec![], FILL_ROOM.to_string())
+    );
 }

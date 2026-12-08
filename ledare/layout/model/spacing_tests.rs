@@ -1487,20 +1487,49 @@ fn wide_zones_blocks_other_and_attached_on_whole_and_halo() {
     // sky130A's m3.3c deck (`other_metal_is_measured_outside_the_pdks_halo_as_the_deck_does`).
     assert!(!sz.blocks_other(&Rect::new(95, 390, 395, 1_390)));
     assert!(sz.blocks_other(&Rect::new(95, 390, 405, 1_390)));
+
+    // Exact 3.000 um plate has an empty pre-pass `pdk_halo`, but adding a 5 nm
+    // strip along its top edge activates the strict opening (`> 3.000 um`) and
+    // its `pdk_halo`, masking an island corner that `wide_stubs` passes.
+    let exact_plate = shape("m3", -4_000, -3_000, 0, 0, "p");
+    let exact_zones = wide_zones(&sky, &[exact_plate]).unwrap();
+    assert_eq!(exact_zones.len(), 1);
+    let widen_top = Rect::new(-4_000, 0, 125, 5);
+    let masked_island = Rect::new(300, 300, 600, 850);
+    assert_eq!(
+        wide_stubs(
+            &sky,
+            &[
+                exact_plate,
+                shape("m3", -4_000, 0, 125, 5, "p"),
+                shape("m3", 300, 300, 600, 850, "q"),
+            ],
+        )
+        .unwrap(),
+        []
+    );
+    assert!(!exact_zones[0].blocks_attached(&[widen_top], &[], &[masked_island]));
 }
 
 #[test]
-fn wide_stub_reports_carry_members_and_region() {
+fn wide_piece_reports_carry_members_region_and_all_edge_owners() {
     let gf = gf180(|_| {});
     let shapes = [
         shape("m5", 0, 0, 6_000, 12_000, "p"),
         shape("m5", 6_000, 0, 12_000, 12_000, "p"),
         shape("m5", 12_000, 5_500, 13_000, 6_500, "p"),
+        shape("m5", 12_200, 5_600, 13_000, 6_400, "p"),
         shape("m5", 13_520, 5_250, 14_120, 6_750, "q"),
     ];
-    let reports = wide_stub_reports(&gf, &shapes).unwrap();
+    let reports = wide_piece_reports(&gf, &shapes).unwrap();
     assert_eq!(reports.len(), 1);
-    assert_eq!((reports[0].stub, reports[0].other), (2, 3));
-    assert_eq!(reports[0].members, vec![0, 1, 2]);
+    assert_eq!(reports[0].members, vec![0, 1, 2, 3]);
     assert_eq!(reports[0].region, vec![Rect::new(0, 0, 12_000, 12_000)]);
+    assert!(reports[0].findings.iter().all(|f| f.other == 4));
+    // The shared violating tip edge reports both overlapping stubs regardless of order.
+    assert!(
+        reports[0].findings.iter().any(|f| f.stubs == vec![2, 3]),
+        "{:?}",
+        reports[0].findings
+    );
 }

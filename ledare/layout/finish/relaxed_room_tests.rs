@@ -2028,3 +2028,154 @@ fn wide_stub_breaks_attributes_direct_bridged_and_newly_wide_additions() {
     );
     assert_eq!(wide_stub_breaks(&gf, &pre_room, &[far_pad]), Ok(vec![]));
 }
+
+#[test]
+fn near_wide_stub_allows_sky130a_pdk_halo_activation_and_same_net_bridges() {
+    // 1. sky130A m3: widening an exact 3.000 um plate by 5 nm activates the
+    //    strict opening's pdk_halo; `near_wide_stub` matches `wide_stubs` (false).
+    let sky = tech("SKY130A");
+    let exact_plate = s("m3", -4_000, -3_000, 0, 0, "p");
+    let island = s("m3", 300, 300, 600, 850, "q");
+    let sky_room = wide_room(
+        r(-10_000, -10_000, 10_000, 10_000),
+        vec![exact_plate.clone(), island.clone()],
+    );
+    let sky_near = near(vec![exact_plate, island]);
+    let strip = s("m3", -4_000, 0, 125, 5, "p");
+    assert_eq!(
+        near_wide_stub(&sky, &sky_room, strip.metal(), &[strip.rect], &sky_near),
+        Ok(false)
+    );
+
+    // 2. gf180mcuD m5: a bridge joining a wide plate to a two-rectangle
+    //    same-net island (`r1` touches `r2`) touches `r1` and stands 520 nm
+    //    from `r2`; all four become one connected component so `near_wide_stub`
+    //    allows the bridge.
+    let gf = tech("GF180MCUD");
+    let plate = s("m5", 0, 0, 12_000, 12_000, "p");
+    let r1 = s("m5", 12_500, 5_000, 13_000, 6_000, "p");
+    let r2 = s("m5", 12_500, 6_000, 13_000, 7_000, "p");
+    let bridge = s("m5", 12_000, 5_000, 12_500, 5_480, "p");
+    let gf_room = wide_room(
+        r(-5_000, -5_000, 20_000, 20_000),
+        vec![plate.clone(), r1.clone(), r2.clone()],
+    );
+    let gf_near = near(vec![plate, r1, r2]);
+    assert_eq!(
+        near_wide_stub(&gf, &gf_room, bridge.metal(), &[bridge.rect], &gf_near),
+        Ok(false)
+    );
+}
+
+#[test]
+fn wide_stub_breaks_is_order_independent_mirror_invariant_and_scales() {
+    let gf = tech("GF180MCUD");
+    let plate = s("m5", 0, 0, 12_000, 12_000, "p");
+    let other = s("m5", 13_520, 5_250, 14_120, 6_750, "q");
+    let room = wide_room(
+        r(-5_000, -5_000, 20_000, 20_000),
+        vec![plate.clone(), other.clone()],
+    );
+
+    // 1. Order independence when two overlapping additions share a violating tip:
+    //    `a` extends the plate to x = 13000 and `b` lies inside `a` sharing x = 13000.
+    //    Both orders `[a, b]` and `[b, a]` blame both additions.
+    let a = Metal {
+        layer: "m5",
+        rect: r(12_000, 5_500, 13_000, 6_500),
+        net: "p",
+    };
+    let b = Metal {
+        layer: "m5",
+        rect: r(12_200, 5_600, 13_000, 6_400),
+        net: "p",
+    };
+    assert_eq!(wide_stub_breaks(&gf, &room, &[a, b]), Ok(vec![0, 1]));
+    assert_eq!(wide_stub_breaks(&gf, &room, &[b, a]), Ok(vec![0, 1]));
+
+    // 2. Mirror invariance when two symmetric paths reach a violating stub
+    //    through a shared connector: both paths and the connector are blamed
+    //    in both the original and horizontally reflected geometries.
+    let flip_x = |rect: Rect| r(-rect.x1, rect.y0, -rect.x0, rect.y1);
+    let sym_plate = r(-6_000, 0, 6_000, 12_000);
+    let sym_stub = r(-500, 13_000, 500, 13_500);
+    let sym_other = r(-500, 14_020, 500, 14_600);
+    let left_leg = r(-1_500, 12_000, -1_000, 12_500);
+    let right_leg = r(1_000, 12_000, 1_500, 12_500);
+    let connector = r(-1_500, 12_500, 1_500, 13_000);
+    for reflect in [false, true] {
+        let tx = |rect: Rect| if reflect { flip_x(rect) } else { rect };
+        let sym_room = wide_room(
+            r(-10_000, -5_000, 10_000, 20_000),
+            vec![
+                Kept {
+                    layer: "m5".into(),
+                    rect: tx(sym_plate),
+                    net: "p".into(),
+                    relaxed_strip: false,
+                },
+                Kept {
+                    layer: "m5".into(),
+                    rect: tx(sym_stub),
+                    net: "p".into(),
+                    relaxed_strip: false,
+                },
+                Kept {
+                    layer: "m5".into(),
+                    rect: tx(sym_other),
+                    net: "q".into(),
+                    relaxed_strip: false,
+                },
+            ],
+        );
+        let added = [
+            Metal {
+                layer: "m5",
+                rect: tx(left_leg),
+                net: "p",
+            },
+            Metal {
+                layer: "m5",
+                rect: tx(right_leg),
+                net: "p",
+            },
+            Metal {
+                layer: "m5",
+                rect: tx(connector),
+                net: "p",
+            },
+        ];
+        assert_eq!(
+            wide_stub_breaks(&gf, &sym_room, &added),
+            Ok(vec![0, 1, 2]),
+            "reflect={reflect}"
+        );
+    }
+
+    // 3. Scaling regression: a piece with 1,000 violating stubs activated by
+    //    one widening strip blames only that strip without quadratic per-finding
+    //    recomputation.
+    let mut many_base: Vec<Kept> = Vec::with_capacity(2_001);
+    // 9.98 um wide plate (just under 10.005 um) spanning y = 0..2,000,000 nm.
+    many_base.push(s("m5", 20, 0, 10_000, 2_000_000, "p"));
+    for k in 0..1_000 {
+        let y = k * 2_000;
+        many_base.push(s("m5", 10_000, y, 10_500, y + 600, "p"));
+        many_base.push(s("m5", 11_020, y, 11_500, y + 600, "q"));
+    }
+    let many_room = wide_room(r(-10_000, -10_000, 20_000, 2_010_000), many_base);
+    let widen_strip = Metal {
+        layer: "m5",
+        rect: r(-10, 0, 20, 2_000_000),
+        net: "p",
+    };
+    let bystander = Metal {
+        layer: "m5",
+        rect: r(-5_000, -5_000, -4_500, -4_500),
+        net: "r",
+    };
+    assert_eq!(
+        wide_stub_breaks(&gf, &many_room, &[bystander, widen_strip]),
+        Ok(vec![1])
+    );
+}

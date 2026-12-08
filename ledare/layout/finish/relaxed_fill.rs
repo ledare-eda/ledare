@@ -857,13 +857,25 @@ pub fn notch_fill(
     }
     if nets.len() > 1 {
         let mut each: Vec<Kept> = Vec::new();
+        let mut deferred_plate = false;
+        let mut deferred_wide = false;
         for shapes in nets.values() {
             let (fills, why) = notch_fill(tech, room, shapes, near, joined)?;
             if !why.is_empty() {
+                if why == FILL_PLATE_SPACE {
+                    deferred_plate = true;
+                    continue;
+                }
+                if why == FILL_WIDE_STUB_SPACE {
+                    deferred_wide = true;
+                    continue;
+                }
                 return Ok((Vec::new(), why));
             }
             each.extend(fills);
         }
+        let mut cross_plate = deferred_plate;
+        let mut cross_wide = deferred_wide;
         for fill in &each {
             if tech.mos_markers().is_empty() {
                 let mut others = Near::new();
@@ -882,18 +894,15 @@ pub fn notch_fill(
                     false,
                 )?;
                 if !why.is_empty() {
-                    let clause = if why == PLATE_SPACE {
-                        FILL_PLATE_SPACE
+                    if why == PLATE_SPACE {
+                        cross_plate = true;
                     } else if why == WIDE_STUB_SPACE {
-                        FILL_WIDE_STUB_SPACE
+                        cross_wide = true;
                     } else {
-                        FILL_ROOM
-                    };
-                    return Ok((Vec::new(), clause.into()));
+                        return Ok((Vec::new(), FILL_ROOM.into()));
+                    }
                 }
             } else {
-                let mut plate = false;
-                let mut wide_stub = false;
                 for s in new.iter().chain(&each) {
                     if s.net == fill.net {
                         continue;
@@ -902,21 +911,21 @@ pub fn notch_fill(
                         relaxed_room::pair_blocker(tech, room, fill.metal(), s.metal(), near)?;
                     if !why.is_empty() {
                         if why == PLATE_SPACE {
-                            plate = true;
+                            cross_plate = true;
                         } else if why == WIDE_STUB_SPACE {
-                            wide_stub = true;
+                            cross_wide = true;
                         } else {
                             return Ok((Vec::new(), FILL_ROOM.into()));
                         }
                     }
                 }
-                if plate {
-                    return Ok((Vec::new(), FILL_PLATE_SPACE.into()));
-                }
-                if wide_stub {
-                    return Ok((Vec::new(), FILL_WIDE_STUB_SPACE.into()));
-                }
             }
+        }
+        if cross_plate {
+            return Ok((Vec::new(), FILL_PLATE_SPACE.into()));
+        }
+        if cross_wide {
+            return Ok((Vec::new(), FILL_WIDE_STUB_SPACE.into()));
         }
         return Ok((each, String::new()));
     }

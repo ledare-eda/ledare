@@ -1260,15 +1260,16 @@ the wide metal's space (`Layer.wide_stubs`: `HALO` on sky130A's m1 to m4,
 `WHOLE` on gf180mcuD's m5), G13 keeps that space for every strip, pad and notch
 fill against pre-existing wide pieces, additions attached to wide pieces and
 other nets or disconnected same-net pieces alike. All wide-metal rule semantics
-stay in `spacing` (`WideZone`, `wide_zones`, `wide_stub_reports`, `wide_region`)
-so G13 stays PDK-agnostic: `room_of` stores the pass's pre-existing shapes on
-layers with `wide_stubs != Region` in `Room::wide_metal`, lazily indexed across
-x when `near_wide_stub` first asks (after `near_plate`, so every existing
-blocker keeps its words); and each pass verifies its finished geometry with
-`wide_stub_breaks` (calling `spacing::wide_stub_reports`, ignoring pre-existing
-violations and attributing transitive bridges or newly wide pieces by a
-deterministic shortest path, mirroring `plate_breaks`), withholding offending
-units or `tied_pads` with "the wide metal's space" (`WIDE_STUB_SPACE`, and
+stay in `spacing` (`WideZone`, `wide_zones`, `wide_piece_reports`,
+`wide_region`) so G13 stays PDK-agnostic: `room_of` stores the pass's
+pre-existing shapes on layers with `wide_stubs != Region` in `Room::wide_metal`,
+lazily indexed across x when `near_wide_stub` first asks (after `near_plate`, so
+every existing blocker keeps its words); and each pass verifies its finished
+geometry with `wide_stub_breaks` (calling `spacing::wide_piece_reports`,
+ignoring pre-existing violations and attributing every owner of each violating
+edge together with the union of all minimum-addition bridge paths via a
+per-piece 0-1 BFS, mirroring `plate_breaks`), withholding offending units or
+`tied_pads` with "the wide metal's space" (`WIDE_STUB_SPACE`, and
 `FILL_WIDE_STUB_SPACE` for notch fills). That prevents G13's corner enclosure
 pads on tight-pitch MIM capacitors (e.g. 34.5 µm and 34.6 µm on gf180mcuD, where
 a 30 nm pad overhang shrank the 625 nm gap to bot's widened m5 strip to 595 nm,

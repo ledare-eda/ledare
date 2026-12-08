@@ -1095,19 +1095,25 @@ pub fn wide_pieces(tech: &Tech, shapes: &[Shape<'_>]) -> Result<Vec<Option<WideP
     Ok(found)
 }
 
-/// A [`WideStub`] finding together with its wide piece's member indices and
-/// wide-region rectangles (`wide_stub_reports`), so callers can attribute a
-/// newly introduced wide-stub violation to the shapes added to a cell.
+/// A single violating `(edge, other)` pair on a wide piece (`WidePieceReport`),
+/// naming every member of the piece whose rectangle owns a violating stretch of
+/// that edge (independent of member order).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct WideStubReport {
-    pub stub: usize,
-    pub wide: usize,
+pub struct WideStubFinding {
+    pub stubs: Vec<usize>,
     pub other: usize,
     pub squared: u128,
-    pub space: i64,
-    pub reading: WideStubs,
+}
+
+/// One wide piece and all of its wide-stub violations (`wide_piece_reports`),
+/// sharing `members` and `region` once across all findings of the piece so
+/// callers can attribute many violations without repeating per-piece work.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WidePieceReport {
+    pub wide: usize,
     pub members: Vec<usize>,
     pub region: Vec<Rect>,
+    pub findings: Vec<WideStubFinding>,
 }
 
 /// The targets on `other` that a piece of wide metal's held edges are
@@ -1125,60 +1131,30 @@ fn other_targets(other: &Rect, reading: WideStubs, pdk_halo: &[Rect]) -> Vec<Rec
     }
 }
 
-/// The wide-stub pairs `(stub, other)` of `read` among `shapes`, calling
-/// `visit` with each `(stub, other, squared)`.
-fn visit_wide_stubs(
-    read: &Read,
-    space: i64,
-    reading: WideStubs,
-    shapes: &[Shape<'_>],
-    mut visit: impl FnMut(usize, usize, u128),
-) {
-    if read.held.is_empty() {
-        return;
+/// Precomputed x-interval index of shapes on each layer, so wide-stub scans
+/// inspect only shapes whose x-span stands within `space` of a piece's held
+/// edges.
+struct LayerShapeIndex {
+    indices: Vec<usize>,
+    xs: Intervals,
+}
+
+fn layer_shape_indices<'a>(shapes: &[Shape<'a>]) -> BTreeMap<&'a str, LayerShapeIndex> {
+    let mut by_layer: BTreeMap<&'a str, Vec<usize>> = BTreeMap::new();
+    for (i, s) in shapes.iter().enumerate() {
+        by_layer.entry(s.layer).or_default().push(i);
     }
-    let least_squared = u128::from(space.unsigned_abs()).pow(2);
-    let layer = shapes[read.wide].layer;
-    let held_bounds =
-        Rect::bounding(read.held.iter().map(Edge::rect)).expect("non-empty held edges have bounds");
-    for (j, other) in shapes.iter().enumerate() {
-        if other.layer != layer || read.members.binary_search(&j).is_ok() {
-            continue;
-        }
-        if held_bounds
-            .squared_distance(&other.rect)
-            .is_none_or(|sq| sq >= least_squared)
-        {
-            continue;
-        }
-        let theirs = other_targets(&other.rect, reading, &read.pdk_halo);
-        if theirs.is_empty() {
-            continue;
-        }
-        for edge in &read.held {
-            let along = edge.rect();
-            let Some(squared) = theirs
-                .iter()
-                .filter_map(|t| along.squared_distance(t))
-                .min()
-            else {
-                continue;
-            };
-            if squared == 0 || squared >= least_squared {
-                continue;
-            }
-            // The piece's shape whose rectangle the edge lies along.
-            let Some(&stub) = read
-                .members
-                .iter()
-                .filter(|&&i| shapes[i].rect.squared_distance(&along) == Some(0))
-                .min_by_key(|&&i| shapes[i].rect.squared_distance(&other.rect))
-            else {
-                continue;
-            };
-            visit(stub, j, squared);
-        }
-    }
+    by_layer
+        .into_iter()
+        .map(|(layer, indices)| {
+            let xs = Intervals::of(
+                indices
+                    .iter()
+                    .map(|&i| (shapes[i].rect.x0, shapes[i].rect.x1)),
+            );
+            (layer, LayerShapeIndex { indices, xs })
+        })
+        .collect()
 }
 
 /// A pre-existing piece of wide metal indexed for fast, PDK-agnostic queries
@@ -1187,6 +1163,7 @@ fn visit_wide_stubs(
 pub struct WideZone {
     layer: String,
     net: String,
+    least: i64,
     space: i64,
     reading: WideStubs,
     members: Vec<Rect>,
@@ -1331,22 +1308,65 @@ impl WideZone {
         }
         let mut after_rects = before_rects.clone();
         after_rects.extend_from_slice(attached);
-        let mut new_edges = edges_less(&edges(&after_rects), &edges(&before_rects));
-        if self.reading == WideStubs::Halo {
-            new_edges = new_edges
+        let raw_new_edges = edges_less(&edges(&after_rects), &edges(&before_rects));
+        if raw_new_edges.is_empty() {
+            return false;
+        }
+        let new_edges: Vec<Edge> = if self.reading == WideStubs::Halo {
+            raw_new_edges
                 .iter()
                 .flat_map(|e| clipped(e, &self.halo))
-                .collect();
-        }
+                .collect()
+        } else {
+            raw_new_edges.clone()
+        };
         if new_edges.is_empty() {
             return false;
         }
+        let mut hit = false;
         for other in others {
             let theirs = other_targets(other, self.reading, &self.pdk_halo);
             if theirs.is_empty() {
                 continue;
             }
             if new_edges.iter().any(|e| self.edge_blocks(e, &theirs)) {
+                hit = true;
+                break;
+            }
+        }
+        if !hit || self.reading != WideStubs::Halo {
+            return hit;
+        }
+        // On a `HALO` layer, `attached` may enlarge the piece's strict opening
+        // (`pdk_halo`) or wide region (`opening`), masking out `others` edges
+        // that the pre-pass `pdk_halo` did not cover (e.g. an exact
+        // `wide_width_nm` plate widened past strict opening). Re-verify using
+        // the candidate piece's own openings before rejecting.
+        let mut candidate: Vec<Rect> = self.members.clone();
+        candidate.extend_from_slice(extra_same_net);
+        candidate.extend_from_slice(attached);
+        let grown = |region: &[Rect]| -> Vec<Rect> {
+            region
+                .iter()
+                .filter_map(|r| r.grown(self.space, self.space).ok())
+                .collect()
+        };
+        let candidate_region = opening(&candidate, self.least);
+        let candidate_halo = grown(&candidate_region);
+        let candidate_pdk_halo = grown(&opened(&candidate, self.least / 2));
+        let candidate_edges: Vec<Edge> = edges_less(&raw_new_edges, &edges(&candidate_region))
+            .iter()
+            .flat_map(|e| clipped(e, &candidate_halo))
+            .collect();
+        if candidate_edges.is_empty() {
+            return false;
+        }
+        for other in others {
+            let theirs = other_targets(other, WideStubs::Halo, &candidate_pdk_halo);
+            if theirs.is_empty() {
+                continue;
+            }
+            if candidate_edges.iter().any(|e| self.edge_blocks(e, &theirs)) {
                 return true;
             }
         }
@@ -1361,6 +1381,7 @@ pub fn wide_zones(tech: &Tech, shapes: &[Shape<'_>]) -> Result<Vec<WideZone>, Er
     let mut zones = Vec::new();
     for (read, space, reading) in wide_reading(tech, shapes)? {
         let first = shapes[read.wide];
+        let least = tech.layer(first.layer)?.wide_width_nm;
         let members: Vec<Rect> = read.members.iter().map(|&i| shapes[i].rect).collect();
         let member_bounds =
             Rect::bounding(members.iter().copied()).expect("a wide piece has members");
@@ -1374,6 +1395,7 @@ pub fn wide_zones(tech: &Tech, shapes: &[Shape<'_>]) -> Result<Vec<WideZone>, Er
         zones.push(WideZone {
             layer: first.layer.to_string(),
             net: first.net.to_string(),
+            least,
             space,
             reading,
             members,
@@ -1421,50 +1443,221 @@ pub fn wide_region(tech: &Tech, layer: &str, rects: &[Rect]) -> Result<Vec<Rect>
 /// rule too. In the shapes' order, the stub's, then the other's, each pair
 /// once, at its least distance.
 pub fn wide_stubs(tech: &Tech, shapes: &[Shape<'_>]) -> Result<Vec<WideStub>, Error> {
+    let by_layer = layer_shape_indices(shapes);
     let mut found: BTreeMap<(usize, usize), WideStub> = BTreeMap::new();
     for (read, space, reading) in wide_reading(tech, shapes)? {
-        visit_wide_stubs(&read, space, reading, shapes, |stub, other, squared| {
-            let kept = found.entry((stub, other)).or_insert(WideStub {
-                stub,
-                wide: read.wide,
-                other,
-                squared,
-                space,
-                reading,
-            });
-            if squared < kept.squared {
-                kept.squared = squared;
+        if read.held.is_empty() {
+            continue;
+        }
+        let least_squared = u128::from(space.unsigned_abs()).pow(2);
+        let space_i128 = i128::from(space.unsigned_abs());
+        let layer = shapes[read.wide].layer;
+        let held_bounds = Rect::bounding(read.held.iter().map(Edge::rect))
+            .expect("non-empty held edges have bounds");
+        let member_xs = Intervals::of(
+            read.members
+                .iter()
+                .map(|&i| (shapes[i].rect.x0, shapes[i].rect.x1)),
+        );
+        let held_xs = Intervals::of(read.held.iter().map(|e| {
+            let r = e.rect();
+            (r.x0, r.x1)
+        }));
+        let Some(layer_idx) = by_layer.get(layer) else {
+            continue;
+        };
+        let mut other_candidates: Vec<usize> = Vec::new();
+        layer_idx.xs.within(
+            i128::from(held_bounds.x0) - space_i128,
+            i128::from(held_bounds.x1) + space_i128,
+            |k| other_candidates.push(layer_idx.indices[k]),
+        );
+        other_candidates.sort_unstable();
+        for j in other_candidates {
+            if read.members.binary_search(&j).is_ok() {
+                continue;
             }
-        });
+            let other = &shapes[j];
+            if held_bounds
+                .squared_distance(&other.rect)
+                .is_none_or(|sq| sq >= least_squared)
+            {
+                continue;
+            }
+            let theirs = other_targets(&other.rect, reading, &read.pdk_halo);
+            if theirs.is_empty() {
+                continue;
+            }
+            let mut edge_candidates: Vec<usize> = Vec::new();
+            held_xs.within(
+                i128::from(other.rect.x0) - space_i128,
+                i128::from(other.rect.x1) + space_i128,
+                |k| edge_candidates.push(k),
+            );
+            edge_candidates.sort_unstable();
+            for ek in edge_candidates {
+                let edge = &read.held[ek];
+                let along = edge.rect();
+                let Some(squared) = theirs
+                    .iter()
+                    .filter_map(|t| along.squared_distance(t))
+                    .min()
+                else {
+                    continue;
+                };
+                if squared == 0 || squared >= least_squared {
+                    continue;
+                }
+                let mut owners: Vec<usize> = Vec::new();
+                member_xs.within(i128::from(along.x0), i128::from(along.x1), |k| {
+                    let i = read.members[k];
+                    if shapes[i].rect.squared_distance(&along) == Some(0) {
+                        owners.push(i);
+                    }
+                });
+                owners.sort_unstable();
+                let Some(&stub) = owners
+                    .iter()
+                    .min_by_key(|&&i| shapes[i].rect.squared_distance(&other.rect))
+                else {
+                    continue;
+                };
+                let kept = found.entry((stub, j)).or_insert(WideStub {
+                    stub,
+                    wide: read.wide,
+                    other: j,
+                    squared,
+                    space,
+                    reading,
+                });
+                if squared < kept.squared {
+                    kept.squared = squared;
+                }
+            }
+        }
     }
     Ok(found.into_values().collect())
 }
 
-/// [`wide_stubs`], keeping each finding's wide piece's members and wide
-/// region (`WideStubReport`) so a caller can attribute newly introduced
-/// violations to the shapes that caused them.
-pub fn wide_stub_reports(tech: &Tech, shapes: &[Shape<'_>]) -> Result<Vec<WideStubReport>, Error> {
-    let mut found: BTreeMap<(usize, usize), WideStubReport> = BTreeMap::new();
+/// [`wide_stubs`], grouped by wide piece (`WidePieceReport`) and listing
+/// every member of the piece whose rectangle owns a violating stretch of each
+/// violating edge (independent of member order), so callers can attribute
+/// violations accurately and without duplicating per-piece geometry.
+pub fn wide_piece_reports(
+    tech: &Tech,
+    shapes: &[Shape<'_>],
+) -> Result<Vec<WidePieceReport>, Error> {
+    let by_layer = layer_shape_indices(shapes);
+    let mut reports = Vec::new();
     for (read, space, reading) in wide_reading(tech, shapes)? {
-        visit_wide_stubs(&read, space, reading, shapes, |stub, other, squared| {
-            let kept = found
-                .entry((stub, other))
-                .or_insert_with(|| WideStubReport {
-                    stub,
-                    wide: read.wide,
-                    other,
-                    squared,
-                    space,
-                    reading,
-                    members: read.members.clone(),
-                    region: read.region.clone(),
-                });
-            if squared < kept.squared {
-                kept.squared = squared;
+        if read.held.is_empty() {
+            continue;
+        }
+        let least_squared = u128::from(space.unsigned_abs()).pow(2);
+        let space_i128 = i128::from(space.unsigned_abs());
+        let layer = shapes[read.wide].layer;
+        let held_bounds = Rect::bounding(read.held.iter().map(Edge::rect))
+            .expect("non-empty held edges have bounds");
+        let member_xs = Intervals::of(
+            read.members
+                .iter()
+                .map(|&i| (shapes[i].rect.x0, shapes[i].rect.x1)),
+        );
+        let held_xs = Intervals::of(read.held.iter().map(|e| {
+            let r = e.rect();
+            (r.x0, r.x1)
+        }));
+        let Some(layer_idx) = by_layer.get(layer) else {
+            continue;
+        };
+        let mut other_candidates: Vec<usize> = Vec::new();
+        layer_idx.xs.within(
+            i128::from(held_bounds.x0) - space_i128,
+            i128::from(held_bounds.x1) + space_i128,
+            |k| other_candidates.push(layer_idx.indices[k]),
+        );
+        other_candidates.sort_unstable();
+        let mut findings = Vec::new();
+        for j in other_candidates {
+            if read.members.binary_search(&j).is_ok() {
+                continue;
             }
-        });
+            let other = &shapes[j];
+            if held_bounds
+                .squared_distance(&other.rect)
+                .is_none_or(|sq| sq >= least_squared)
+            {
+                continue;
+            }
+            let theirs = other_targets(&other.rect, reading, &read.pdk_halo);
+            if theirs.is_empty() {
+                continue;
+            }
+            let mut edge_candidates: Vec<usize> = Vec::new();
+            held_xs.within(
+                i128::from(other.rect.x0) - space_i128,
+                i128::from(other.rect.x1) + space_i128,
+                |k| edge_candidates.push(k),
+            );
+            edge_candidates.sort_unstable();
+            for ek in edge_candidates {
+                let edge = &read.held[ek];
+                let along = edge.rect();
+                let Some(squared) = theirs
+                    .iter()
+                    .filter_map(|t| along.squared_distance(t))
+                    .min()
+                else {
+                    continue;
+                };
+                if squared == 0 || squared >= least_squared {
+                    continue;
+                }
+                let mut stubs: Vec<usize> = Vec::new();
+                member_xs.within(i128::from(along.x0), i128::from(along.x1), |k| {
+                    let i = read.members[k];
+                    let owned = clipped(edge, &[shapes[i].rect]);
+                    if owned.iter().any(|sub| {
+                        let sr = sub.rect();
+                        theirs
+                            .iter()
+                            .filter_map(|t| sr.squared_distance(t))
+                            .min()
+                            .is_some_and(|sq| sq > 0 && sq < least_squared)
+                    }) {
+                        stubs.push(i);
+                    }
+                });
+                if stubs.is_empty() {
+                    member_xs.within(i128::from(along.x0), i128::from(along.x1), |k| {
+                        let i = read.members[k];
+                        if shapes[i].rect.squared_distance(&along) == Some(0) {
+                            stubs.push(i);
+                        }
+                    });
+                }
+                if stubs.is_empty() {
+                    continue;
+                }
+                stubs.sort_unstable();
+                stubs.dedup();
+                findings.push(WideStubFinding {
+                    stubs,
+                    other: j,
+                    squared,
+                });
+            }
+        }
+        if !findings.is_empty() {
+            reports.push(WidePieceReport {
+                wide: read.wide,
+                members: read.members,
+                region: read.region,
+                findings,
+            });
+        }
     }
-    Ok(found.into_values().collect())
+    Ok(reports)
 }
 
 /// Of `members`, indices of `shapes` on one layer, each one's piece, by its

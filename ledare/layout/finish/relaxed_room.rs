@@ -20,7 +20,7 @@
 //! `Rect` or the rules raised there (`Failure`).
 
 use std::cell::OnceCell;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
 use geometry::{Empty, Intervals, Rect, Side};
 use statements::Relaxation;
@@ -1978,6 +1978,15 @@ pub fn near_wide_stub(
         }
         let zone = &layer_wide.zones[k];
         if strips.iter().any(|s| zone.blocks_other(s)) {
+            if zone.net() == line.net
+                && !line.net.is_empty()
+                && same_net_reaches_zone(near, line.layer, line.net, strips, zone, &[])
+            {
+                attached_zones.push(k);
+                attached_zones.sort_unstable();
+                attached_zones.dedup();
+                continue;
+            }
             return Ok(true);
         }
     }
@@ -1996,6 +2005,7 @@ pub fn near_wide_stub(
         let attached_bbox =
             Rect::bounding(attached.iter().copied()).expect("attached is non-empty");
         let mut extra_same: Vec<Rect> = Vec::new();
+        let mut same_net_others: Vec<Rect> = Vec::new();
         let mut others: Vec<Rect> = Vec::new();
         for s in near.near(&[line.layer], &attached_bbox, zone.space()) {
             if s.net == zone.net() {
@@ -2009,10 +2019,43 @@ pub fn near_wide_stub(
                     continue;
                 }
                 if attached.iter().any(|a| a.touches(&s.rect)) {
+                    extra_same.push(s.rect);
                     continue;
                 }
+                same_net_others.push(s.rect);
+                continue;
             }
             others.push(s.rect);
+        }
+        // Only when a same-net candidate falls within `zone.space()` of
+        // `attached`, resolve transitive connectivity through touching same-net
+        // shapes in `near` so a bridge does not reject spacing to metal it just
+        // joined to `zone`.
+        if !same_net_others.is_empty() {
+            let mut known: HashMap<Rect, bool> = HashMap::new();
+            for candidate in same_net_others {
+                let connected = if let Some(&cached) = known.get(&candidate) {
+                    cached
+                } else {
+                    let mut seen: Vec<Rect> = vec![candidate];
+                    let hit = same_net_reaches_zone_collect(
+                        near,
+                        line.layer,
+                        zone.net(),
+                        &[candidate],
+                        zone,
+                        &attached,
+                        &mut seen,
+                    );
+                    for r in seen {
+                        known.insert(r, hit);
+                    }
+                    hit
+                };
+                if !connected {
+                    others.push(candidate);
+                }
+            }
         }
         if zone.blocks_attached(&attached, &extra_same, &others) {
             return Ok(true);
@@ -2062,6 +2105,18 @@ pub fn near_wide_stub(
                 .map(|s| s.rect)
                 .collect();
             if zone.blocks_attached(&[other.rect], &extra_same, strips) {
+                if other.net == line.net
+                    && same_net_reaches_zone(
+                        near,
+                        line.layer,
+                        line.net,
+                        strips,
+                        zone,
+                        &[other.rect],
+                    )
+                {
+                    continue;
+                }
                 return Ok(true);
             }
         }
@@ -2069,83 +2124,106 @@ pub fn near_wide_stub(
     Ok(false)
 }
 
-/// The minimal set of additions on any touching path in `pool` from a seed
-/// (`seeds[i] == true`) to `target`, ranked by set size then sorted
-/// `(layer, x0, y0, x1, y1)` so the attribution never depends on input order
-/// (analogous to `grow`).
-fn shortest_bridge<'p>(
-    pool: &[(Rect, Option<usize>)],
-    seeds: &[bool],
-    target: usize,
-    place: impl Fn(usize) -> (&'p str, Rect),
-) -> Option<BTreeSet<usize>> {
-    type Rank<'p> = (usize, Vec<(&'p str, i64, i64, i64, i64)>);
-    let rank = |owed: &BTreeSet<usize>| -> Rank<'p> {
-        let mut places: Vec<(&str, i64, i64, i64, i64)> = owed
-            .iter()
-            .map(|&i| {
-                let (layer, r) = place(i);
-                (layer, r.x0, r.y0, r.x1, r.y1)
-            })
-            .collect();
-        places.sort();
-        (owed.len(), places)
-    };
-    let mut order: Vec<usize> = (0..pool.len()).collect();
-    order.sort_by_key(|&k| pool[k].0.x0);
-    let mut beside: Vec<Vec<usize>> = vec![Vec::new(); pool.len()];
+/// Whether any shape in `starts` reaches `zone` or `targets` through touching
+/// shapes of `net` on `layer` in `near`.
+fn same_net_reaches_zone(
+    near: &Near,
+    layer: &str,
+    net: &str,
+    starts: &[Rect],
+    zone: &spacing::WideZone,
+    targets: &[Rect],
+) -> bool {
+    let mut seen: Vec<Rect> = Vec::new();
+    same_net_reaches_zone_collect(near, layer, net, starts, zone, targets, &mut seen)
+}
+
+fn same_net_reaches_zone_collect(
+    near: &Near,
+    layer: &str,
+    net: &str,
+    starts: &[Rect],
+    zone: &spacing::WideZone,
+    targets: &[Rect],
+    seen: &mut Vec<Rect>,
+) -> bool {
+    let mut visited: HashSet<Rect> = starts.iter().copied().collect();
+    let mut queue: VecDeque<Rect> = starts.iter().copied().collect();
+    while let Some(cur) = queue.pop_front() {
+        for n in near.near(&[layer], &cur, 0) {
+            if n.net != net || !n.rect.touches(&cur) {
+                continue;
+            }
+            if zone.has_member(&n.rect)
+                || zone.touches(&n.rect)
+                || targets.iter().any(|t| t.touches(&n.rect))
+            {
+                return true;
+            }
+            if visited.insert(n.rect) {
+                seen.push(n.rect);
+                queue.push_back(n.rect);
+            }
+        }
+    }
+    false
+}
+
+/// Touching adjacency list for `rects`, built by an x-sweep.
+fn touching_graph(rects: &[Rect]) -> Vec<Vec<usize>> {
+    let mut order: Vec<usize> = (0..rects.len()).collect();
+    order.sort_by_key(|&k| rects[k].x0);
+    let mut beside: Vec<Vec<usize>> = vec![Vec::new(); rects.len()];
     for (n, &a) in order.iter().enumerate() {
         for &b in &order[n + 1..] {
-            if pool[b].0.x0 > pool[a].0.x1 {
+            if rects[b].x0 > rects[a].x1 {
                 break;
             }
-            if pool[a].0.touches(&pool[b].0) {
+            if rects[a].touches(&rects[b]) {
                 beside[a].push(b);
                 beside[b].push(a);
             }
         }
     }
-    let mut owed: Vec<Option<BTreeSet<usize>>> = vec![None; pool.len()];
-    let mut changed = true;
-    while changed {
-        changed = false;
-        for (i, (_, owner)) in pool.iter().enumerate() {
-            let mut paths: Vec<BTreeSet<usize>> = Vec::new();
-            if seeds[i] {
-                paths.push(BTreeSet::new());
-            }
-            paths.extend(beside[i].iter().filter_map(|&j| owed[j].clone()));
-            let mut best: Option<(Rank<'p>, BTreeSet<usize>)> = None;
-            for path in paths {
-                let ranked = rank(&path);
-                if best.as_ref().is_none_or(|(b, _)| ranked < *b) {
-                    best = Some((ranked, path));
+    beside
+}
+
+/// 0-1 BFS distances (minimum number of added shapes, where `is_added[i]`
+/// costs 1 and pre-existing shapes cost 0) from `seeds` across `beside`.
+fn bridge_distances(beside: &[Vec<usize>], is_added: &[bool], seeds: &[bool]) -> Vec<usize> {
+    let mut dist: Vec<usize> = vec![usize::MAX; beside.len()];
+    let mut queue: VecDeque<usize> = VecDeque::new();
+    for (i, &seed) in seeds.iter().enumerate() {
+        if seed {
+            dist[i] = 0;
+            queue.push_front(i);
+        }
+    }
+    while let Some(u) = queue.pop_front() {
+        let du = dist[u];
+        for &v in &beside[u] {
+            let step = usize::from(is_added[v]);
+            let cand = du + step;
+            if cand < dist[v] {
+                dist[v] = cand;
+                if step == 0 {
+                    queue.push_front(v);
+                } else {
+                    queue.push_back(v);
                 }
-            }
-            let Some((_, mut best)) = best else {
-                continue;
-            };
-            if let Some(owner) = owner {
-                best.insert(*owner);
-            }
-            let better = match &owed[i] {
-                None => true,
-                Some(known) => rank(&best) < rank(known),
-            };
-            if better {
-                owed[i] = Some(best);
-                changed = true;
             }
         }
     }
-    owed[target].clone()
+    dist
 }
 
 /// The additions, by their place in `added`, that introduce a violation of
 /// `spacing::wide_stubs` on the geometry that G13 leaves (`Room::wide_metal`
 /// together with `added`), in ascending order, ignoring pairs that already
-/// violated the rule at the same or a smaller distance before G13, and
-/// expanding each blamed addition to every addition of the same layer,
+/// violated the rule at the same or a smaller distance before G13, attributing
+/// all owners of each violating edge and the union of all minimum-addition
+/// bridge paths (so withdrawal is both order-independent and mirror-invariant),
+/// and expanding each blamed addition to every addition of the same layer,
 /// rectangle and net (analogous to `plate_breaks`).
 pub fn wide_stub_breaks(
     tech: &Tech,
@@ -2187,7 +2265,7 @@ pub fn wide_stub_breaks(
             });
         }
     }
-    let after = spacing::wide_stub_reports(tech, &combined)?;
+    let after = spacing::wide_piece_reports(tech, &combined)?;
     if after.is_empty() {
         return Ok(Vec::new());
     }
@@ -2195,74 +2273,125 @@ pub fn wide_stub_breaks(
         HashMap::new()
     } else {
         let mut map: HashMap<(usize, usize), u128> = HashMap::new();
-        for r in spacing::wide_stub_reports(tech, &base)? {
-            map.entry((r.stub, r.other))
-                .and_modify(|sq| *sq = (*sq).min(r.squared))
-                .or_insert(r.squared);
+        for piece in spacing::wide_piece_reports(tech, &base)? {
+            for f in piece.findings {
+                for s in f.stubs {
+                    map.entry((s, f.other))
+                        .and_modify(|sq| *sq = (*sq).min(f.squared))
+                        .or_insert(f.squared);
+                }
+            }
         }
         map
     };
     let mut broken: BTreeSet<usize> = BTreeSet::new();
-    for report in &after {
-        if report.stub < base_len
-            && report.other < base_len
-            && before
-                .get(&(report.stub, report.other))
-                .is_some_and(|&sq| sq <= report.squared)
-        {
+    for piece in &after {
+        let new_findings: Vec<&spacing::WideStubFinding> = piece
+            .findings
+            .iter()
+            .filter(|f| {
+                !(f.other < base_len
+                    && f.stubs.iter().any(|&s| {
+                        s < base_len && before.get(&(s, f.other)).is_some_and(|&sq| sq <= f.squared)
+                    }))
+            })
+            .collect();
+        if new_findings.is_empty() {
             continue;
         }
-        let mut involved: BTreeSet<usize> = BTreeSet::new();
-        if report.other >= base_len {
-            involved.insert(active_added[report.other - base_len]);
-        }
-        if report.stub >= base_len {
-            involved.insert(active_added[report.stub - base_len]);
-        }
-        let layer = combined[report.wide].layer;
-        let base_rects: Vec<Rect> = report
+        let layer = combined[piece.wide].layer;
+        let base_rects: Vec<Rect> = piece
             .members
             .iter()
             .filter(|&&m| m < base_len)
             .map(|&m| combined[m].rect)
             .collect();
         let base_region = spacing::wide_region(tech, layer, &base_rects)?;
-        if !base_region.is_empty() {
-            let pool: Vec<(Rect, Option<usize>)> = report
-                .members
-                .iter()
-                .map(|&m| {
-                    let owner = (m >= base_len).then(|| active_added[m - base_len]);
-                    (combined[m].rect, owner)
-                })
-                .collect();
-            let seeds: Vec<bool> = report
+        let n = piece.members.len();
+        let mut pos_of: HashMap<usize, usize> = HashMap::with_capacity(n);
+        let mut member_rects: Vec<Rect> = Vec::with_capacity(n);
+        let mut is_added: Vec<bool> = Vec::with_capacity(n);
+        for (pos, &m) in piece.members.iter().enumerate() {
+            pos_of.insert(m, pos);
+            member_rects.push(combined[m].rect);
+            is_added.push(m >= base_len);
+        }
+        let (beside, dist) = if !base_region.is_empty() {
+            let beside = touching_graph(&member_rects);
+            let seeds: Vec<bool> = piece
                 .members
                 .iter()
                 .map(|&m| m < base_len && base_region.iter().any(|r| combined[m].rect.overlaps(r)))
                 .collect();
-            if let Some(stub_pos) = report.members.iter().position(|&m| m == report.stub)
-                && let Some(owed) =
-                    shortest_bridge(&pool, &seeds, stub_pos, |i| (added[i].layer, added[i].rect))
-            {
-                involved.extend(owed);
+            let dist = bridge_distances(&beside, &is_added, &seeds);
+            (beside, dist)
+        } else {
+            (Vec::new(), Vec::new())
+        };
+        let mut visited: Vec<bool> = vec![false; n];
+        let mut back_queue: Vec<usize> = Vec::new();
+        let mut needs_region_blame = false;
+        for f in new_findings {
+            let mut blamed_this = false;
+            if f.other >= base_len {
+                broken.insert(active_added[f.other - base_len]);
+                blamed_this = true;
+            }
+            for &s in &f.stubs {
+                if s >= base_len {
+                    broken.insert(active_added[s - base_len]);
+                    blamed_this = true;
+                }
+                if !dist.is_empty()
+                    && let Some(&pos) = pos_of.get(&s)
+                    && dist[pos] > 0
+                    && dist[pos] < usize::MAX
+                {
+                    if !visited[pos] {
+                        visited[pos] = true;
+                        back_queue.push(pos);
+                    }
+                    blamed_this = true;
+                }
+            }
+            if !blamed_this {
+                needs_region_blame = true;
             }
         }
-        if involved.is_empty() {
-            for &m in &report.members {
-                if m >= base_len && report.region.iter().any(|r| combined[m].rect.overlaps(r)) {
-                    involved.insert(active_added[m - base_len]);
+        // Trace back along every minimum-addition path from all flagged stubs
+        // in O(V + E) total for the piece (order-independent and mirror-invariant).
+        while let Some(v) = back_queue.pop() {
+            let step = usize::from(is_added[v]);
+            if is_added[v] {
+                broken.insert(active_added[piece.members[v] - base_len]);
+            }
+            if dist[v] == 0 {
+                continue;
+            }
+            let want = dist[v] - step;
+            for &u in &beside[v] {
+                if dist[u] == want && !visited[u] {
+                    visited[u] = true;
+                    back_queue.push(u);
                 }
             }
         }
-        if involved.is_empty() {
-            for &m in &report.members {
-                if m >= base_len {
-                    involved.insert(active_added[m - base_len]);
+        if needs_region_blame {
+            let mut region_blamed = false;
+            for &m in &piece.members {
+                if m >= base_len && piece.region.iter().any(|r| combined[m].rect.overlaps(r)) {
+                    broken.insert(active_added[m - base_len]);
+                    region_blamed = true;
+                }
+            }
+            if !region_blamed {
+                for &m in &piece.members {
+                    if m >= base_len {
+                        broken.insert(active_added[m - base_len]);
+                    }
                 }
             }
         }
-        broken.extend(involved);
     }
     let mut result: BTreeSet<usize> = BTreeSet::new();
     for &i in &broken {
