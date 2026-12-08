@@ -1374,6 +1374,346 @@ it, but the diagram's rows and tracks are fixed in its text.
       `capacitor_pairs_test/one_frame.stk` unchanged, placing the drawn two-PDK
       fixture in its own target (`ledare/tests/mirror_y_columns_test`).
 
+<!-- Step 10 (`mirror_y(columns = {a: b})`) lands from its own branch. -->
+
+11. **Aligning frames at their top-to-bottom axes.** Frames side by side can
+    stand with their horizontal (`mirror_y`) axes at one height, including an
+    axis that a frame takes from the subcell it holds (`Geometry.twice_axis_y`,
+    step 7), a self-image rail (even where two frames' axis rails are of
+    different nets), or a self-image passive row (`DeclaredFrame.images` with
+    `a == b`: a row of a capacitor or of capacitor units). This lets a block
+    mirrored top to bottom be cut into subcells — one per frame, side by side,
+    each standing on one shared horizontal axis — with mirrored wiring between
+    them (step 10's `mirror_y(columns = {a: b})` pairs differential columns in
+    the gap between frames), unblocking both `fd_ota`'s top-to-bottom layout
+    with subcells and the downstream comparator whose 80 paired transistors
+    could not be cut into subcells because frames holding only subcells had no
+    rail on the axis to strap.
+    - **Relation to `composition.md`'s decision 6 ("One axis across frames").**
+      This step is separate from `composition.md`'s decision 6
+      ([Symmetry within and across frames](done/composition.md#symmetry-within-and-across-frames)).
+      Decision 6 is about left-to-right (`mirror_x`) symmetry of two distinct
+      frames placed as mirror images of each other about a third frame's
+      vertical `x` axis (`place_frames(..., mirrored=("left", "right"))`), with
+      equal frame gaps, cross-frame pair checking, cross-frame `mirror_x`
+      routing, and strips mirrored across that central vertical axis. Step 11 is
+      vertical alignment of frames' horizontal (`mirror_y`) axes at one height
+      `y`: each frame still owns its own pairs, states its own `mirror_y`, and
+      mirrors its own fill strip about that shared `y`, with no frame reflected
+      left to right onto another. Decision 6 stays in
+      [Left for later](#left-for-later), clarified as one vertical axis across
+      frames.
+    - **Syntax and meaning.**
+      - *Stick diagrams (`.stk`).* One spelling (the user's decision 18): add a
+        layout statement in `layout(statements = [...])`, with no
+        `layout(align = "axis")` shorthand:
+
+        ```python
+        align_axes(*items: Ref<Frame | Rail>) -> Statement  # with when and why
+        ```
+
+        Each `Frame` argument names a frame whose whole-frame `mirror_y`
+        (without `within`) supplies a single-row placement-time axis source
+        (below); each `Rail` argument names a tap row (or a resistor or diode
+        row's `body` rail) whose middle stands level with the named frames'
+        axes, so an unmirrored frame such as `fd_ota`'s `bias` can stand its
+        `vss` rail on the shared axis without a strap when its neighbours' rails
+        live inside subcells. `align_axes` takes at least two items from
+        distinct frames. It carries `when` and `why` like every Stick statement,
+        so conditional frames (`frame(..., when = ...)`, as in `miller_ota.stk`)
+        stay aligned by variant: multiple `align_axes` statements that share a
+        frame merge into one shared axis group (for example,
+        `align_axes(left, right)` with `align_axes(left, extra, when = gf180)`),
+        while disjoint `align_axes` groups with no shared frame are refused so a
+        layout has one shared horizontal axis.
+
+        - *Combining with `align`, unmirrored frames, and `straps`.* Where
+          `align_axes` covers every frame of the variant, `layout(align = ...)`
+          must be omitted (writing `"top"` or `"bottom"` beside it is refused as
+          redundant and contradictory); any `layout(straps = [...])` straps
+          between frames still route electrically as today (just as straps work
+          beside `align = "top"`). Where some frames are not in `align_axes` (an
+          unmirrored `bias` frame, or the downstream comparator's frame of
+          unpaired devices and a child cell), either
+          `layout(align = "top" | "bottom")` places those frames and anchors the
+          `align_axes` group at that edge, or `layout(align = ...)` is omitted
+          and `layout(straps = [...])` links the remaining frames' rails to the
+          `align_axes` group as one spanning tree without a conflicting cycle on
+          different rows of the same frames. When no `align_axes` statement is
+          active in the variant, `align` and rail-strap alignment behave
+          unchanged.
+
+      - *Procedural scripts (`.stk.star`).* One mechanism (the user's decision
+        20): widen the existing per-frame tuple
+        `place_rows(..., align = (r_0, r_1, ...))` only, with no
+        `align = "axis"` and no `align_axes = [...]`. Every entry in the tuple
+        stays strictly a row name (so rails named `"top"` or `"bottom"`, as in
+        `frames_mirror_y.stk.star`, never collide with edge keywords), and
+        beside a tap rail or resistor/diode body rail an entry may now also name
+        a single-subcell `cells` row (aligning at its subcell's recorded
+        `Geometry.twice_axis_y`) or a self-image passive row in the frame's
+        `images` (`a == b`). An unmirrored frame beside axis-aligned subcell
+        frames stands level at one of its rails (for example,
+        `align = ("stage1", "stage2", "ground_b")`).
+
+      - *Single-row axis sources only (the user's decision 19).* A frame's
+        alignment anchor is always one row, read from the single-row
+        placement-time sources that step 2 and step 7 already define for
+        top-to-bottom fill:
+
+        1. a self-image tap rail (`s.judged.lines` contains `(r, r)` for a
+           `Rail` that is not a resistor/diode body rail, or a rail row named in
+           a script's `align = (...)`) -> `(rail.y0 + rail.y1) / 2`;
+        2. a single-subcell `cells` row (Stick's `mirror_y(..., axis = row)`, or
+           a `cells` row named in a script's `align = (...)`) ->
+           `Geometry.twice_axis_y` transformed by the subcell's placement (not
+           turned 90°/270°);
+        3. a self-image passive row (`DeclaredFrame.images` with `a == b`:
+           `capacitors` or `capacitor_units`) -> the midpoint of its netted
+           shapes `(netted.y0 + netted.y1) / 2`.
+
+        Where a frame has both a single-row source (such as a middle rail) and
+        paired passive rows (as in `capacitors_beside.stk`), the single-row
+        source anchors the frame in placement and lowering, while
+        `draw/strips.rs` continues to check that every source of the frame's
+        `mirror_y` agrees after lowering. Two kinds of source have no single
+        placement-time row anchor and are refused for axis alignment:
+
+        - *A pair of passive rows with no single-row source*
+          (`DeclaredFrame.images` with `a != b`: two `capacitors`,
+          `capacitor_units`, or step 8 `resistors` rows, and no middle rail or
+          subcell): its midpoint depends on two rows whose gap can widen during
+          lowering. Refuse it with the remedy: add a rail on the axis, or wrap
+          the frame in a subcell (whose own layout records
+          `Geometry.twice_axis_y`). Two-row midpoint anchors wait in
+          [Left for later](#left-for-later).
+        - *Correspondences* — both free (`Axis::Y` in `Correspondence.free`,
+          decided only by the lowering) and pin-anchored (whose `about` pins are
+          chosen only when expansion builds the routing graph, after
+          `place_frames`): not known at placement time. Refuse them with the
+          same remedy: add a rail on the axis or wrap the rows in a subcell.
+    - **Where it acts: `place_frames`, preserved through lowering and
+      `place_again`.** Alignment must act in the rows engine's `place_frames`
+      (`ledare/layout/rows/native.rs`) and be preserved by the lowering and
+      `place_again`, rather than acting only in the lowering: `place_frames`
+      computes cross-frame DRC clearances at the frames' placed heights,
+      expansion reads placed pin and contact coordinates before lowering, a
+      layout with pinned gaps (or after `stick_pin`) runs with no free row
+      movement, `placed::centroids` checks matched-group centroids before
+      lowering, and `draw/lowering.rs::place_again` re-runs `place_frames` with
+      the decided gaps (`at`, `apart`) and expects every row offset to match the
+      lowering's `$row.<name>` ("decided is drawn"). Because every anchor is a
+      single row, every alignment relation stays a plain 2-variable row offset
+      equality `$row.a - $row.b == const`.
+      - *Proto and IR (`declarations.proto`, `placed.proto`, `rows/placed.rs`).*
+        Keep `Declarations.align` (`Value`) and `placed.proto`'s `Align.side`
+        (`TOP`/`BOTTOM`) and `Align.rows` (`Named`) unchanged so every existing
+        layout produces identical bytes, descriptions, and golden hashes.
+        - When every frame stands on one shared horizontal level (every script
+          `place_rows(..., align = (...))` call and every Stick layout whose
+          `align_axes` covers all frames), `Declarations.align` already carries
+          the per-frame row-name tuple and `placed::Align::Named` already holds
+          the one aligned row per frame — requiring no lowering, room,
+          `apart_in_solve`, or centroid changes for that case.
+        - For mixed Stick layouts (where `align_axes` aligns a subset of frames
+          while unmirrored frames align by `layout(align = "top" | "bottom")` or
+          rail straps on another row), add a typed single-row link tree:
+          - `declarations.proto`: `AlignAnchor` (`TOP`, `BOTTOM`, or `ROW` with
+            one `string row`), `AlignLink` (`frame` index `1..n-1`, `reference`
+            parent index in a spanning tree rooted at frame `0`, `anchor`,
+            `ref_anchor`), and `repeated AlignLink align_links = 7` on
+            `Declarations`.
+          - `placed.proto` & `rows/placed.rs`: add `Align::Links(Vec<Link>)`
+            where each `Link` is two single rows
+            `(frame, reference, row, ref_row)` forming a spanning tree rooted at
+            frame `0` (`row` in `frames[frame]`, `ref_row` in
+            `frames[reference]`), validated acyclic and yielded in topological
+            order (parent before child) by `placed::align_links`.
+          - How the `n - 1` link tree is built for a shared axis group `S`
+            (first frame `s_0`) and fallback edge `E` (`TOP` or `BOTTOM`): if
+            `s_0 == 0`, each other `k` in `S` links `(k, row_k)` to `(0, row_0)`
+            and each `k` not in `S` links `(k, E)` to `(0, E)`; if `s_0 > 0` (an
+            unmirrored frame stands first, as in `[bias, left, right]`), `s_0`
+            links `(s_0, E)` to `(0, E)`, each later `k` in `S` links
+            `(k, row_k)` to `(s_0, row_{s_0})`, and each other uncovered `k`
+            links `(k, E)` to `(0, E)`. When combined with inter-frame rail
+            straps instead of an edge, union-find builds one undirected spanning
+            tree (deduplicating identical rail links and refusing cycles on
+            different rows or unreached frames) and BFS from frame `0` orients
+            the `n - 1` links in topological order — handling non-monotone trees
+            like `[bias (0), left (1), right (2)]` with
+            `align_axes(left, right)` and a strap between `bias` and `right`.
+      - *Row placement (`ledare/layout/rows/native.rs`, `rows/messages.rs`).*
+        `place_frames_linked` validates `align_links` as a spanning tree rooted
+        at frame `0`, resolves each single-row anchor in topological order from
+        frame `0` (computing every frame's vertical offset `dy_by_frame` before
+        the left-to-right horizontal facing loop), and handles `TOP`, `BOTTOM`,
+        rails, single-subcell `cells` rows
+        (`(high - low) * twice_axis_y + 2 * low` from `Row.placements` and
+        `given.children.cells`), and self-image passive rows
+        (`netted.y0 + netted.y1` from `native.owners` and `native.shapes` where
+        `a == b` in `frame.images`). For each link, `place_frames` checks grid
+        parity `(twice_ref - twice_own).rem_euclid(2 * tech.grid()) == 0`,
+        shifts frame `k` by `dy = (twice_ref - twice_own) / 2`, keeps `merged`'s
+        rail description unchanged when every named row has a rail, and
+        describes non-rail rows and `Align::Links` accurately.
+      - *Lowering, room reporting, `place_again`, centroids, and logical view.*
+        - `routing/lowering/passes/row_places.rs::frame_rows`: for each link in
+          `Align::Links`, emit the same 2-variable equality as `Named` —
+          `$row.row - $row.ref_row == offset_row - offset_ref_row` via
+          `constraints.add` (no `Constraints::summed`).
+        - `draw/lowering.rs::place_again`: copy `original.align_links` and each
+          frame's `original.frames[i].images` alongside `original.align`,
+          `meets`, and `fill_groups` (today `place_again` omits `frame.images`,
+          which self-image passive row validation needs on re-placement).
+        - `routing/lowering/passes/least_gaps.rs`: for `Align::Links`, pin only
+          frame `0`'s anchor row and add the `n - 1` 2-variable link equalities
+          in `lowest_room`, so widening a gap inside an intermediate frame
+          carries its linked subtree cleanly without artificially pinning
+          intermediate rows.
+        - `routing/lowering/passes/graph_rows.rs::apart_in_solve`: treat two
+          rows as held at fixed vertical separation where they lie in the same
+          connected component of the `n - 1` single-row links in `Align::Links`.
+        - `routing/lowering/values/` (`lowered_rows.rs`, `messages.rs`,
+          `rows_messages.rs`): decode and validate every link's frame indices
+          (forming a cycle-free spanning tree rooted at frame `0`) and row names
+          (belonging to their frame).
+        - `rows/centroids.rs` (plus `stick/expansion/symmetry.rs` and
+          `procedural/centroids.rs`): widening a gap `g = (upper, lower)` in
+          frame `f` splits the `n - 1` single-row link tree into two rigid
+          components (every row moves by `0` or `1`, keeping today's exact
+          integer share test): walk the link tree from frame `0`'s root so any
+          frames attached to `f` on the side of `g` away from the root move with
+          those rows of `f`. For `Top`, `Bottom`, and `Named`, this reduces
+          identically to today's calculation.
+        - `view/layout/logical/mod.rs` and `layout/core_extension.rs`: decode
+          `Align::Links` for the logical layout view and Python rows API.
+      - *Stick front end and expansion.* `stick/frontend/` (`document.rs`,
+        `read.rs`, `print.rs`, `evaluate.rs`, `resolve.rs`, `variant.rs`,
+        `checks.rs`) add `StatementKind::AlignAxes` (and `edit.rs` preserves it
+        through `print.rs`). `resolve.rs` checks argument count (>= 2), distinct
+        frames, and item kinds (`Frame` or `Rail`), and merges shared-frame
+        groups; `expansion/declarations.rs` resolves each frame's single-row
+        placement-time axis source from its whole-frame `mirror_y`, combines
+        with `variant.align` and `variant.straps`, and emits
+        `Declarations.align` (when all frames stand on one level) or
+        `Declarations.align_links` (for mixed layouts).
+    - **Refusals and messages.**
+      - *Syntax and frame checks (Stick front end / `declarations.rs`,
+        procedural `frames.rs`):*
+        - fewer than two items in `align_axes`, a repeated frame/item, or two
+          items from the same frame;
+        - two `align_axes` statements with no shared frame (disjoint axis
+          groups);
+        - a frame named in `align_axes` that has no whole-frame `mirror_y`,
+          telling the author to add `mirror_y(...)`, drop the frame from
+          `align_axes` and align it with `align = "top" | "bottom"`, or name a
+          rail of the frame if it stands on the axis;
+        - a frame whose only placement-time axis source is a pair of passive
+          rows (`DeclaredFrame.images` with `a != b`, no middle rail or
+          subcell), explaining that axis alignment anchors a single row per
+          frame and giving the remedy: draw a rail on the axis, or wrap the
+          frame in a subcell (`mirror_y(..., axis = row)`);
+        - a frame whose `mirror_y` establishes its axis only from a
+          correspondence (free or pin-anchored), explaining that frames align
+          before routing where a correspondence's height is not yet known, and
+          giving the same remedy: draw a rail on the axis or wrap the frame in a
+          subcell;
+        - `layout(align = "top" | "bottom")` written when `align_axes` already
+          covers every frame, or omitted when an uncovered frame has no strap
+          joining its rail across frames;
+        - rail straps and `align_axes` forming a cycle on different rows of the
+          same frames (over-constraining two frames at two heights);
+        - in scripts: a row name in `align = (...)` that is neither a rail, a
+          single-subcell `cells` row, nor a self-image passive row in `images`
+          (`a == b`).
+      - *Placement checks (`rows/native.rs::place_frames`):*
+        - a `ROW` anchor naming a `cells` row that places no subcell or places
+          multiple cells;
+        - a subcell turned 90° or 270° (laying its horizontal axis vertical,
+          matching step 7's wording);
+        - a subcell whose drawn cell records no `Geometry.twice_axis_y`, quoting
+          `Geometry.axis_unsettled` where set or explaining that the subcell's
+          layout recorded no top-to-bottom axis;
+        - grid parity mismatch where
+          `(twice_ref - twice_own).rem_euclid(2 * tech.grid()) != 0`: name both
+          frames, their anchors, their axis heights (using `halved`), the PDK's
+          grid step, and the concrete fix by anchor kind — adjust a tap row's
+          `width` / `rail_width` or a subcell's middle rail or symmetric middle
+          gap by one grid step (`tech.grid()` nm) so both axes share grid
+          parity.
+    - **Documentation.**
+      - [stick_format.md](../stick_format.md#subcells) ("Subcells",
+        [The layout and its frames](../stick_format.md#the-layout-and-its-frames),
+        and [Other statements](../stick_format.md#other-statements)): document
+        `align_axes(*items)` and explain how to cut a block mirrored top to
+        bottom — one subcell per frame, side by side, each mirrored top to
+        bottom, aligned at their shared horizontal axis with `align_axes`, with
+        any unmirrored frame placed by `align = "top" | "bottom"` (or its rail
+        in `align_axes`), and cross-reference step 10's
+        `mirror_y(columns = {a: b})` for pairing differential columns in the gap
+        between frames.
+      - [layout.md](../layout.md#subcells) ("Subcells" and
+        [Frames side by side](../layout.md#frames-side-by-side)): replace step
+        7's statement that a frame holding only cells aligns only at a tap row
+        or its top/bottom, and explain cutting a top-to-bottom mirrored block
+        into subcells side by side aligned at their axes.
+      - [procedural_layouts.md](../procedural_layouts.md#the-rows) ("The rows"
+        and [Subcells](../procedural_layouts.md#subcells)): document that
+        `place_rows(..., align = (...))` accepts single-subcell `cells` rows and
+        self-image passive rows beside rails.
+    - **Fixtures** (in `ledare/tests/frame_fill_test` or a sibling package, on
+      both `sky130A` and `gf180mcuD`, checked through DRC, LVS, the symmetry
+      test, and the fill strips' check; no fixture today covers a cut of a block
+      mirrored about a horizontal axis):
+      - a block mirrored top to bottom with `parasitic_symmetry()` cut into two
+        subcells, each owning pairs, with deliberately different distances from
+        bottom to axis and from top to axis (so neither `"top"` nor `"bottom"`
+        would align their axes), in frames side by side aligned by `align_axes`,
+        with mirrored wires between the frames (using step 10's
+        `mirror_y(columns = {a: b})` for differential gap columns once step 10
+        has landed; `mirror_y`-only subcells without `|` once step 9 has landed,
+        and dual-axis `|` + `mirror_y` subcells before then) and a matching
+        `.stk.star` procedural script
+        (`place_rows(..., align = ("stage1", "stage2"))`), verifying
+        `Cell.strips` records one shared `twice_axis_y`;
+      - a third unmirrored frame holding unpaired rows (and/or a child block)
+        beside the two axis-aligned subcell frames, exercising both Stick's
+        `align = "bottom"` + `align_axes(left, right)` and aligning an
+        unmirrored frame's rail with the shared axis
+        (`align_axes(left, right, ground_b)`, and the script equivalent
+        `align = ("stage1", "stage2", "ground_b")`), plus fixtures aligning two
+        `mirror_y` frames whose axis rails are of different nets and a
+        self-image passive row (`a == b`) beside a subcell or rail frame;
+      - refusal unit tests and fixture refusals covering every refusal above:
+        grid parity mismatch between two subcells (and between a subcell and a
+        rail), passive-row-pair-only frame (`a != b`, no middle rail or
+        subcell), correspondence-only `mirror_y` frame, unsettled subcell axis,
+        quarter-turned subcell, `align` written beside full-coverage
+        `align_axes`, uncovered frame with no `align` or strap, disjoint
+        `align_axes` groups, conflicting strap/axis cycle, and script invalid
+        `align = (...)` row entries.
+    - **Dependencies and landing order.**
+      - Hard dependency on **step 7** (`place_frames` supporting `cells` and
+        subcells, `Geometry.twice_axis_y` / `axis_unsettled`, Stick's
+        `mirror_y(..., axis = row)`, and scripts' `frame(..., axis = row)`).
+      - **Step 8** (top-to-bottom resistor row images) is orthogonal: paired
+        resistor rows (`a != b`) are not single-row anchors directly, and
+        wrapping a step-8 resistor pair in a step-9 subcell gives a single-row
+        `cells` anchor.
+      - **Step 9** (`mirror_y`-only subcells owning pairs without `|`) is
+        required for the `mirror_y`-only paired-subcell fixture and for
+        `fd_ota`'s top-to-bottom layout (step 4a).
+      - **Step 10** (`mirror_y(columns = {a: b})`) is independent of step 11's
+        implementation; landing step 10 before or alongside step 11 lets the
+        mirrored-gap-wire fixture pair its differential gap columns explicitly.
+      - Recommended landing order: step 7 -> step 8 -> step 9 -> step 10 -> step
+        11 -> step 4a (`fd_ota`). If step 11 lands right after step 7 in
+        parallel with steps 9 and 10, its implementation, refusals,
+        rail/self-image fixtures, and dual-axis (`|` + `mirror_y`) subcell
+        fixture can land first, and the `mirror_y`-only (no `|`) paired-subcell
+        fixture lands once steps 9 and 11 are on `main`.
+
 The downstream charge pump is expected to drop its three fill violations when it
 moves its Ledare pin. That is unverified until it does.
 
@@ -1474,6 +1814,20 @@ moves its Ledare pin. That is unverified until it does.
   the image band, while single self-image columns keep today's exemption.
   stick_format.md updates Symmetry, its listed-points section and "Each variant
   checks".
+- rows.md and routing.md (step 11): frames side by side can align vertically at
+  single-row anchors — rails of distinct nets, single-subcell `cells` rows
+  (`Geometry.twice_axis_y`), or self-image passive rows (`DeclaredFrame.images`
+  with `a == b`) — directly in `Declarations.align` / `placed::Align::Named`
+  when all frames share one level, or via a single-row alignment link tree
+  (`Declarations.align_links`, `placed::Align::Links`) when mixed with
+  `"top"`/`"bottom"` or rail straps for unmirrored frames, preserved through
+  `row_places.rs`, `least_gaps.rs`, `graph_rows.rs`, `centroids.rs`, and
+  `place_again`. Stick adds `align_axes(*items)` (taking `Frame` and `Rail`
+  references) in `layout(statements = [...])`, procedural `place_rows` widens
+  `align = (...)` to accept single-subcell `cells` rows and self-image passive
+  rows beside rails, and `stick_format.md`, `layout.md`, and
+  `procedural_layouts.md` document cutting a top-to-bottom mirrored block into
+  subcells side by side aligned at their axes.
 
 It doesn't reopen the rejection of fill mirrored across the middle for every
 mirrored block, which cost the DAC comparator all its own fill on gf180mcuD and
@@ -1499,10 +1853,15 @@ over, as one frame is today.
   `second`, and a generator run's frame and the images beside it set its
   lattice, so its fill can move away from that edge too. Step 2 measures it and
   re-runs its specs. Downstream users re-run theirs.
-- **The block's shared axis.** Frames align at rails on their axes only where
-  the rails are of one net, which the downstream project has reported. The fill
-  no longer needs the axes to coincide, but mirrored wiring between frames does.
-  `fd_ota` puts a vss rail on the axis in every frame for that reason.
+- **The block's shared axis.** Before step 11, frames aligned at rails on their
+  axes only where the rails shared one net and could be strapped, and frames
+  holding only subcells had no rail on the axis to strap. Step 11 removes both
+  limits through `align_axes` / `Align::Links` for single-row placement-time
+  axis sources (rails of any net, subcells' `Geometry.twice_axis_y`, and
+  self-image passive rows). Frames whose axis comes only from a correspondence
+  or from a pair of passive rows without a middle rail still need a rail on the
+  axis or a subcell wrapper, and aligned axes must share grid parity modulo
+  `2 * tech.grid()`.
 - **The feet's rules in two places.** The expansion writes what a script writes
   by hand, so the rules for a foot's stub, via and order must agree between the
   two. Step 3 moves the host's check of a foot (procedural/feet.rs) to the
@@ -1568,6 +1927,14 @@ Of 2026-12-07:
     4b's simpler flat diagram exceeded the lowering's limits too. Resistor rows
     as top-to-bottom images are released to unblock step 4a, and the lowering's
     scale stays left for later.
+18. **Stick's `align_axes(...)` takes frames and rails, with no shorthand**
+    (step 11): one spelling, with no `layout(align = "axis")`.
+19. **Axis-alignment anchors are single-row only** (step 11): a rail, a
+    subcell's recorded axis, or a self-image passive row; two-row passive
+    midpoints (`a != b`) are left for later and refused with a rail or subcell
+    remedy.
+20. **Procedural scripts widen `place_rows(..., align = (...))` only** (step
+    11): one mechanism, with no `align = "axis"` or `align_axes = [...]`.
 
 ## Open, to discuss
 
@@ -1696,13 +2063,64 @@ Of 2026-12-07:
   differing sides of distinct bands in `resolve` would falsely reject legal
   unequal-width bands because `resolve` knows no band widths, so expansion's
   `ends_as_placed` judges them on the placed rows instead.
+- **Per-layout `layout(align = "axis")` shorthand in Stick (step 11).** As the
+  sole syntax it fails mixed layouts with unmirrored frames (`fd_ota`'s `bias`,
+  the downstream comparator's unpaired frame) unless it silently defaults them
+  to `"top"` or `"bottom"`, violating Ledare's explicit-alignment rule ("none is
+  the natural one"). As a shorthand beside `align_axes(...)` it adds a second
+  spelling that has to be rewritten as soon as an unmirrored frame is added;
+  Stick keeps one spelling, `align_axes(...)` (decision 18).
+- **`align = "axis"` and `align_axes = [...]` in procedural scripts (step 11).**
+  `place_rows` already has one mechanism for per-frame vertical alignment, the
+  row-name tuple `align = (r_0, r_1, ...)`. Adding `align = "axis"` or a
+  separate `align_axes` keyword would duplicate it; widening the tuple entries
+  to accept single-subcell `cells` rows and self-image passive rows beside rails
+  keeps one mechanism (decision 20).
+- **Per-frame `align = ...` on `frame(...)` (step 11).** Alignment is a relation
+  between frames, not a property of one frame. Putting `"top"` on one frame and
+  `"bottom"` on another has no clear meaning without a layout-level rule saying
+  what each aligns against, splits vertical alignment across two places
+  (`layout` and `frame` in Stick; `place_rows` and `frame` in scripts), and
+  allows meaningless alignment on a single-frame layout.
+- **A positional list or dict in Stick's `layout(align = ...)` (step 11).** A
+  positional list `align = [...]` breaks with Stick's conditional frames
+  (`frame(..., when = ...)`), whose count varies by variant (as in
+  `miller_ota.stk`); a dict `{frame: ...}` has no per-entry `when`, breaks
+  Stick's convention that dicts only pair items of one kind (`nets`, `columns`),
+  and still allows contradictory `"top"` and `"bottom"` entries.
+- **Special string keywords `"top"`, `"bottom"`, or `"axis"` inside procedural
+  `place_rows(..., align = (...))` tuples (step 11).** Layouts regularly name
+  their top and bottom rails `"top"` and `"bottom"` (as in
+  `frames_mirror_y.stk.star`); interpreting those strings as frame edges inside
+  a row-name tuple would collide with existing rail names. Keeping strings in
+  `align = (...)` strictly row names avoids all collisions.
+- **Aligning frames only in the lowering, without `place_frames` (step 11).**
+  `place_frames` computes cross-frame DRC clearances at the frames' initial
+  heights, expansion reads placed coordinates before lowering, layouts with
+  pinned gaps (`stick_pin`) have no free row movement, `centroids` runs before
+  lowering, and `draw/lowering.rs::place_again` re-calls `place_frames` and
+  requires its offsets to match the lowering's `$row.<name>` ("decided is
+  drawn"). Lowering-only alignment would break all five; acting in
+  `place_frames` and preserving the alignment links in lowering and
+  `place_again` keeps them consistent and cleanly bounds which axis sources can
+  be used.
+- **Guessing a correspondence-only frame's axis from row envelopes in
+  `place_frames` (step 11).** A frame with an even number of transistor rows and
+  no middle rail has no placement-time axis (its correspondence's `about` pins
+  are chosen only during expansion, and a free correspondence's centre only
+  during lowering). Guessing from envelopes breaks user decision 6 ("No guessed
+  axis height") and fails when row implants or widths are asymmetric; wrapping
+  those rows in a subcell records their exact `Geometry.twice_axis_y` before the
+  parent places frames.
 
 ## Left for later
 
 - `within` bands and `half_turn` statements marking their bands' fill.
-- One axis across frames (composition.md's decision 6,
+- One vertical axis across frames (composition.md's decision 6,
   [Symmetry within and across frames](done/composition.md#symmetry-within-and-across-frames)):
-  frames mirrored about a third's axis would mirror their strips about it.
+  two frames placed as mirror images left to right about a third frame's
+  vertical axis would mirror their strips about it (separate from step 11's
+  shared horizontal axis).
 - The lowering proving neighbouring frames' tracks and columns apart cheaply, so
   that a flat layout of frames side by side scales: complementary to step 7's
   subcells (the user's decision 16): step 4b's measurements showed two of
@@ -1714,3 +2132,13 @@ Of 2026-12-07:
 - `diodes(..., tap = "down" | "up")` and top-to-bottom paired diode rows, with a
   junction-polarity check analogous to `plates` and both-PDK ring-tap and
   well-tap fixtures, once a block needs paired diodes.
+- Two-row midpoint anchors (`MIDPOINT(upper, lower)`) for aligning a frame whose
+  only placement-time axis source is a pair of passive rows (`a != b` in
+  `DeclaredFrame.images`, with no middle rail or subcell), which would add 3-
+  and 4-variable `Constraints::summed` equalities in `row_places.rs` and
+  `least_gaps.rs`, even-grid-step gap constraints, and half-weight propagation
+  in `centroids.rs` (decision 19).
+- Mixed edge-and-axis alignment in procedural scripts for an unmirrored frame
+  that has no rail to name in `place_rows(..., align = (...))` (today a script
+  names a rail of the unmirrored frame in the tuple, while Stick supports
+  `align = "top" | "bottom"` beside `align_axes`; decision 20).
