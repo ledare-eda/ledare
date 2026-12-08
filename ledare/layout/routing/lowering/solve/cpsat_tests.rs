@@ -1199,6 +1199,38 @@ fn repeated_tightening_on_a_high_degree_column_stays_bounded() {
 }
 
 #[test]
+fn propagation_cutoff_allows_later_locked_lead_to_settle_queued_chain() {
+    // Exhaust pre-lead propagation on 4,000 high-degree rows `x - y >= 1..=n`
+    // while an independent 7-row binary chain `y0 >= y1 >= ... >= y6 >= z` is
+    // still queued behind them. Clearing `in_queue_` when discarding rows at
+    // the cutoff ensures that locking Lead 0 (`min -z`, setting `z = 1`) under
+    // `AddRow`'s renewed budget propagates all the way to `y0 = 1`, skipping
+    // Lead 1 (`min y0`) in 0 extra CP-SAT solves (longer than BuildForSolve's
+    // 4 substitution passes, so the chain cannot fold inside BuildForSolve).
+    let n: i64 = 4_000;
+    let mut owned: Vec<OwnedRow> = Vec::with_capacity(n as usize + 7);
+    for k in 1..=n {
+        owned.push((vec![(0, 1), (1, -1)], Some(k), None));
+    }
+    // Columns: 0 = x in [0, n], 1 = y in [0, 1], 2..=8 = y0..=y6, 9 = z.
+    for col in 2..9_i32 {
+        owned.push((vec![(col, 1), (col + 1, -1)], Some(0), None));
+    }
+    let refs: Vec<Row<'_>> = owned
+        .iter()
+        .map(|(t, lo, hi)| (t.as_slice(), *lo, *hi))
+        .collect();
+    let mut arrays = rows(&refs, 10, 9);
+    arrays.column_lower[0] = 0;
+    arrays.column_upper[0] = n;
+    let result = solved(&arrays, &[&[(9, -1)], &[(2, 1)]], &[], &[], 20.0).unwrap();
+    assert_eq!(result.outcome, Outcome::Optimal);
+    assert_eq!(result.optima, [-1, 1]);
+    assert_eq!(result.solves, 1);
+    assert_eq!(result.point, [n, 0, 1, 1, 1, 1, 1, 1, 1, 1]);
+}
+
+#[test]
 fn opposite_sign_inequalities_merge_into_equality_or_infeasibility() {
     // Contradiction: x - y >= 5 and y - x >= -3 (i.e. x - y <= 3) merge to
     // 5 <= x - y <= 3, proven infeasible before invoking CP-SAT.
@@ -1458,6 +1490,69 @@ fn affine_elimination_objective_cancellation_overflow_fallback_and_unanchored_al
     assert_eq!(found_obj.optima, [1]);
     assert_eq!(found_obj.point, [base, 0, 1]);
 
+    // Exact OR-Tools validator boundary (2^62 vs 2^62 - 1): x in [3, 4],
+    // b in [0, 1], x - b = 3, minimize 2^60 * b. The original objective has
+    // activity 2^60 <= 2^62 - 1, while eliminating b produces 2^60 * x whose
+    // positive activity reaches exactly 4 * 2^60 = 2^62 and fails CP-SAT
+    // validation. The validator-compatible activity guard falls back cleanly.
+    let mut exact_obj_boundary = rows(&[(&[(0, 1), (1, -1)], Some(3), Some(3))], 2, 1);
+    exact_obj_boundary.column_lower[0] = 3;
+    exact_obj_boundary.column_upper[0] = 4;
+    let found_exact_obj = solved(&exact_obj_boundary, &[&[(1, big)]], &[0, 1], &[], 20.0).unwrap();
+    assert_eq!(found_exact_obj.outcome, Outcome::Optimal);
+    assert_eq!(found_exact_obj.optima, [0]);
+    assert_eq!(found_exact_obj.point, [3, 0]);
+
+    // Same exact 2^62 boundary on a surviving row: x in [3, 4], b, c in [0, 1],
+    // x - b = 3, (2^60 - 1) * b + 4 * c >= 4. Substituting b = x - 3 yields
+    // (2^60 - 1) * x + 4 * c >= 3 * 2^60 + 1 with positive activity exactly
+    // 4 * (2^60 - 1) + 4 = 2^62, which must also fall back without elimination.
+    let mut exact_row_boundary = rows(
+        &[
+            (&[(0, 1), (1, -1)], Some(3), Some(3)),
+            (&[(1, big - 1), (2, 4)], Some(4), None),
+        ],
+        3,
+        2,
+    );
+    exact_row_boundary.column_lower[0] = 3;
+    exact_row_boundary.column_upper[0] = 4;
+    let found_exact_row = solved(
+        &exact_row_boundary,
+        &[&[(1, 1), (2, 1)]],
+        &[0, 1, 2],
+        &[],
+        20.0,
+    )
+    .unwrap();
+    assert_eq!(found_exact_row.outcome, Outcome::Optimal);
+    assert_eq!(found_exact_row.optima, [1]);
+    assert_eq!(found_exact_row.point, [3, 0, 1]);
+
+    // Opposite-sign terms with combined unsigned magnitude 2^62 (2^61 * x -
+    // 2^61 * y on binaries) stay within OR-Tools's separate [-2^62 + 1,
+    // 2^62 - 1] positive/negative activity limits and must remain accepted.
+    let half_max: i64 = 1_i64 << 61;
+    let balanced_signs = rows(
+        &[
+            (&[(0, 1), (1, 1)], Some(1), None),
+            (&[(0, half_max), (1, -half_max)], Some(0), None),
+        ],
+        2,
+        2,
+    );
+    let found_balanced = solved(
+        &balanced_signs,
+        &[&[(0, half_max), (1, -half_max)]],
+        &[0, 1],
+        &[],
+        20.0,
+    )
+    .unwrap();
+    assert_eq!(found_balanced.outcome, Outcome::Optimal);
+    assert_eq!(found_balanced.optima, [0]);
+    assert_eq!(found_balanced.point, [1, 1]);
+
     // Unanchored detection on an eliminated alias (both +1 shift and -1
     // reflection): only the eliminated column y (col 1) is in ties.
     for (sign, rhs) in [(-1, 5), (1, 5)] {
@@ -1615,10 +1710,26 @@ fn compact_binary_tie_batching_matches_sequential_lexicographic_order() {
         .collect();
     let arrays = rows(&refs, 32, 32);
 
-    // Test both orderings of the 3-way group (8, 9, 10) vs (10, 9, 8) so at
-    // least one run starts with its leading binary at 1 and its middle binary
-    // at 0 (forcing a 0 -> 1 flip inside the batch).
-    for triple in [[8, 9, 10], [10, 9, 8]] {
+    // Test all three choices of leading binary for the 3-way group (8, 9, 10)
+    // and verify that Lead 0's witness starts at [1, 0, 0] for one ordering,
+    // guaranteeing the case where dropping the leading binary 1 -> 0 forces
+    // lexicographic choice between two later open binaries starting at 0.
+    let triples = [[8, 9, 10], [9, 10, 8], [10, 8, 9]];
+    let lead0 = solved(&arrays, &[&[]], &[], &[], 20.0).unwrap();
+    assert_eq!(lead0.outcome, Outcome::Optimal);
+    assert!(
+        triples.iter().any(|t| {
+            [
+                lead0.point[t[0] as usize],
+                lead0.point[t[1] as usize],
+                lead0.point[t[2] as usize],
+            ] == [1, 0, 0]
+        }),
+        "Lead 0 witness {:?} did not start at [1, 0, 0] for any triple ordering",
+        &lead0.point[8..=10]
+    );
+
+    for triple in triples {
         let mut ties: Vec<i32> = (0..8).collect();
         ties.extend_from_slice(&triple);
         // Fixed binaries and duplicates of `triple` interleaved before the pairs.

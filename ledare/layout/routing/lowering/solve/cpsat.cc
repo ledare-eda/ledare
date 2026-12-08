@@ -782,14 +782,14 @@ class Settled {
     }
     const uint64_t term_count = static_cast<uint64_t>(terms.size());
     if (expand_budget) {
+      const uint64_t base = std::max(step_limit_, steps_);
       const uint64_t add_units = 1 + term_count;
-      const uint64_t max_add =
-          (std::numeric_limits<uint64_t>::max() - step_limit_) /
-          kPropagationStepsPerUnit;
+      const uint64_t max_add = (std::numeric_limits<uint64_t>::max() - base) /
+                               kPropagationStepsPerUnit;
       if (add_units >= max_add) {
         step_limit_ = std::numeric_limits<uint64_t>::max();
       } else {
-        step_limit_ += add_units * kPropagationStepsPerUnit;
+        step_limit_ = base + add_units * kPropagationStepsPerUnit;
       }
     } else if (total_terms != nullptr) {
       *total_terms += term_count;
@@ -797,6 +797,13 @@ class Settled {
     rows_.push_back(CanonicalRow{std::move(terms), lower, upper});
     in_queue_.push_back(false);
     return true;
+  }
+
+  void ClearQueue() {
+    for (const int row_index : queue_) {
+      in_queue_[row_index] = false;
+    }
+    queue_.clear();
   }
 
   void Enqueue(int row_index) {
@@ -876,7 +883,7 @@ class Settled {
     std::vector<int32_t> newly_fixed;
     while (!queue_.empty()) {
       if (infeasible_ || steps_ >= step_limit_) {
-        queue_.clear();
+        ClearQueue();
         break;
       }
       const int row_index = queue_.front();
@@ -904,7 +911,7 @@ class Settled {
       if ((row.lower != kNoLower && max_act < absl::int128{row.lower}) ||
           (row.upper != kNoUpper && min_act > absl::int128{row.upper})) {
         infeasible_ = true;
-        queue_.clear();
+        ClearQueue();
         return absl::OkStatus();
       }
 
@@ -930,7 +937,7 @@ class Settled {
             const absl::int128 next = CeilDiv(rem, a);
             if (next > upper_[c]) {
               infeasible_ = true;
-              queue_.clear();
+              ClearQueue();
               return absl::OkStatus();
             }
             if (next > lower_[c]) {
@@ -946,7 +953,7 @@ class Settled {
             const absl::int128 next = FloorDiv(rem, pos_a);
             if (next < lower_[c]) {
               infeasible_ = true;
-              queue_.clear();
+              ClearQueue();
               return absl::OkStatus();
             }
             if (next < upper_[c]) {
@@ -961,7 +968,7 @@ class Settled {
 
       if (row.upper != kNoUpper && min_act > absl::int128{row.upper}) {
         infeasible_ = true;
-        queue_.clear();
+        ClearQueue();
         return absl::OkStatus();
       }
 
@@ -978,7 +985,7 @@ class Settled {
             const absl::int128 next = FloorDiv(rem, a);
             if (next < lower_[c]) {
               infeasible_ = true;
-              queue_.clear();
+              ClearQueue();
               return absl::OkStatus();
             }
             if (next < upper_[c]) {
@@ -992,7 +999,7 @@ class Settled {
             const absl::int128 next = CeilDiv(rem, pos_a);
             if (next > upper_[c]) {
               infeasible_ = true;
-              queue_.clear();
+              ClearQueue();
               return absl::OkStatus();
             }
             if (next > lower_[c]) {
@@ -1006,6 +1013,7 @@ class Settled {
       if (!newly_fixed.empty()) {
         if (absl::Status status = MarkFixedFromBounds(newly_fixed, point);
             !status.ok()) {
+          ClearQueue();
           return status;
         }
       }
@@ -1071,6 +1079,41 @@ bool CoalesceExactTerms(std::vector<ExactTerm>& terms) {
   terms.resize(out);
   std::erase_if(terms, [](const ExactTerm& t) { return t.coeff == 0; });
   return true;
+}
+
+// Exact per-side activity ceiling accepted by OR-Tools `ValidateCpModel`
+// (`LinearOverflowChecker` in `cp_model_checker.cc`: `kint64max / 2 == 2^62 -
+// 1`).
+constexpr int64_t kMaxValidatorActivity =
+    std::numeric_limits<int64_t>::max() / 2;
+
+// Matches OR-Tools `LinearOverflowChecker` in exact 128-bit arithmetic: each
+// coefficient must fit in `[-int64_max, int64_max]` (rejecting `INT64_MIN`),
+// and the separate negative and positive corner activity sums must stay within
+// `[-kMaxValidatorActivity, kMaxValidatorActivity]`.
+bool ExceedsValidatorActivity(absl::Span<const ExactTerm> terms,
+                              absl::Span<const int64_t> dom_lo,
+                              absl::Span<const int64_t> dom_hi) {
+  constexpr absl::int128 kMax = kMaxValidatorActivity;
+  constexpr absl::uint128 kMaxCoeff =
+      static_cast<absl::uint128>(std::numeric_limits<int64_t>::max());
+  absl::int128 sum_min = 0;
+  absl::int128 sum_max = 0;
+  for (const ExactTerm& term : terms) {
+    if (AbsU128(term.coeff) > kMaxCoeff) return true;
+    const int64_t lo = dom_lo[term.col];
+    const int64_t hi = dom_hi[term.col];
+    if (MulExceedsSafe128(term.coeff, lo) ||
+        MulExceedsSafe128(term.coeff, hi)) {
+      return true;
+    }
+    const absl::int128 prod1 = term.coeff * absl::int128{lo};
+    const absl::int128 prod2 = term.coeff * absl::int128{hi};
+    sum_min += std::min<absl::int128>(0, std::min(prod1, prod2));
+    sum_max += std::max<absl::int128>(0, std::max(prod1, prod2));
+    if (sum_min < -kMax || sum_max > kMax) return true;
+  }
+  return false;
 }
 
 // Tightens `[dom_lo[col], dom_hi[col]]` from `coeff * x_col in [lo, hi]`.
@@ -1458,29 +1501,14 @@ SolveBuilt BuildForSolve(absl::Span<const Row> rows, const Rows& bounds,
     built.overflow = true;
     return built;
   }
-  absl::int128 obj_most = 0;
-  for (const ExactTerm& term : obj_terms) {
-    const absl::uint128 abs_a = AbsU128(term.coeff);
-    if (abs_a > static_cast<absl::uint128>(kMostActivity)) {
-      built.overflow = true;
-      return built;
-    }
-    const absl::int128 reach = std::max(Magnitude(built.dom_lo[term.col]),
-                                        Magnitude(built.dom_hi[term.col]));
-    if (MulExceedsSafe128(term.coeff, reach)) {
-      built.overflow = true;
-      return built;
-    }
-    obj_most += static_cast<absl::int128>(abs_a) * reach;
-    if (obj_most > kMostActivity) {
-      built.overflow = true;
-      return built;
-    }
+  if (ExceedsValidatorActivity(obj_terms, built.dom_lo, built.dom_hi)) {
+    built.overflow = true;
+    return built;
   }
   built.obj_constant = obj_const;
 
   // Stage 5: Prune algebraically redundant bounds/rows and verify the
-  // kMostActivity / int64 safety guard on every surviving constraint.
+  // validator activity guard on every surviving constraint.
   std::vector<ExactRow> surviving;
   surviving.reserve(current.size());
   for (ExactRow& row : current) {
@@ -1514,22 +1542,10 @@ SolveBuilt BuildForSolve(absl::Span<const Row> rows, const Rows& bounds,
     }
     absl::int128 min_act = 0;
     absl::int128 max_act = 0;
-    absl::int128 most = 0;
     for (const ExactTerm& term : open_terms) {
       const int32_t r = term.col;
-      const absl::uint128 abs_a = AbsU128(term.coeff);
-      if (abs_a > static_cast<absl::uint128>(kMostActivity)) {
-        built.overflow = true;
-        return built;
-      }
-      const absl::int128 reach =
-          std::max(Magnitude(built.dom_lo[r]), Magnitude(built.dom_hi[r]));
-      if (MulExceedsSafe128(term.coeff, reach)) {
-        built.overflow = true;
-        return built;
-      }
-      most += static_cast<absl::int128>(abs_a) * reach;
-      if (most > kMostActivity) {
+      if (MulExceedsSafe128(term.coeff, built.dom_lo[r]) ||
+          MulExceedsSafe128(term.coeff, built.dom_hi[r])) {
         built.overflow = true;
         return built;
       }
@@ -1540,6 +1556,11 @@ SolveBuilt BuildForSolve(absl::Span<const Row> rows, const Rows& bounds,
         min_act += term.coeff * absl::int128{built.dom_hi[r]};
         max_act += term.coeff * absl::int128{built.dom_lo[r]};
       }
+      if (AbsU128(min_act) > kSafeInt128Limit ||
+          AbsU128(max_act) > kSafeInt128Limit) {
+        built.overflow = true;
+        return built;
+      }
     }
     if ((row.has_lower && lo > max_act) || (row.has_upper && hi < min_act)) {
       built.infeasible = true;
@@ -1548,6 +1569,10 @@ SolveBuilt BuildForSolve(absl::Span<const Row> rows, const Rows& bounds,
     const bool keep_lo = row.has_lower && lo > min_act;
     const bool keep_hi = row.has_upper && hi < max_act;
     if (!keep_lo && !keep_hi) continue;
+    if (ExceedsValidatorActivity(open_terms, built.dom_lo, built.dom_hi)) {
+      built.overflow = true;
+      return built;
+    }
     surviving.push_back({std::move(open_terms), keep_lo, lo, keep_hi, hi});
   }
 
@@ -1629,64 +1654,65 @@ absl::StatusOr<Minimized> MinimizeRowsForSolve(
     absl::Span<const Row> rows, const Rows& bounds, const Objective& objective,
     const Settled& settled, absl::Span<const int64_t> point, bool hinted,
     const SolveLimits& limit, const SolveLimits& limits, bool parallel) {
-  SolveBuilt built = BuildForSolve(rows, bounds, objective, settled, point,
-                                   hinted, /*allow_elim=*/true);
-  if (built.overflow) {
-    built = BuildForSolve(rows, bounds, objective, settled, point, hinted,
-                          /*allow_elim=*/false);
-    if (built.overflow) {
-      return absl::InternalError(
-          "simplified model exceeded activity bounds without elimination");
-    }
-  }
+  SolveBuilt built;
   Minimized minimized;
-  if (built.infeasible) {
-    minimized.outcome = Outcome::kInfeasible;
-    return minimized;
-  }
-  if (hinted && built.model.objective().vars_size() == 0) {
-    const absl::int128 value = Value(objective.columns, objective.costs, point);
-    if (value != built.obj_constant) {
+  for (const bool allow_elim : {true, false}) {
+    built = BuildForSolve(rows, bounds, objective, settled, point, hinted,
+                          allow_elim);
+    if (built.overflow) {
+      if (allow_elim) continue;
       return absl::InternalError(
-          "simplified objective constant disagrees with the feasible point");
+          "simplified model exceeded CP-SAT activity bounds without "
+          "elimination");
     }
-    minimized.outcome = Outcome::kOptimal;
-    minimized.objective = static_cast<int64_t>(value);
-    minimized.point.assign(point.begin(), point.end());
-    return minimized;
-  }
-  if (!hinted && built.all_singleton_fixed) {
-    std::vector<int64_t> reconstructed(bounds.num_columns(), 0);
-    for (int c = 0; c < bounds.num_columns(); ++c) {
-      const int32_t r = built.root_of[c];
-      const absl::int128 val =
-          absl::int128{built.sign_of[c]} * absl::int128{built.dom_lo[r]} +
-          built.offset_of[c];
-      if (val < ColumnLower(bounds, c) || val > ColumnUpper(bounds, c)) {
-        return absl::InternalError(absl::StrCat("reconstructed column ", c,
-                                                " lies outside its bounds"));
+    if (built.infeasible) {
+      minimized.outcome = Outcome::kInfeasible;
+      return minimized;
+    }
+    if (hinted && built.model.objective().vars_size() == 0) {
+      const absl::int128 value =
+          Value(objective.columns, objective.costs, point);
+      if (value != built.obj_constant) {
+        return absl::InternalError(
+            "simplified objective constant disagrees with the feasible point");
       }
-      reconstructed[c] = static_cast<int64_t>(val);
+      minimized.outcome = Outcome::kOptimal;
+      minimized.objective = static_cast<int64_t>(value);
+      minimized.point.assign(point.begin(), point.end());
+      return minimized;
     }
-    if (const int broken = Broken(rows, reconstructed); broken >= 0) {
-      return absl::InternalError(
-          absl::StrCat("simplified point breaks row ", broken));
+    if (!hinted && built.all_singleton_fixed) {
+      std::vector<int64_t> reconstructed(bounds.num_columns(), 0);
+      for (int c = 0; c < bounds.num_columns(); ++c) {
+        const int32_t r = built.root_of[c];
+        const absl::int128 val =
+            absl::int128{built.sign_of[c]} * absl::int128{built.dom_lo[r]} +
+            built.offset_of[c];
+        if (val < ColumnLower(bounds, c) || val > ColumnUpper(bounds, c)) {
+          return absl::InternalError(absl::StrCat("reconstructed column ", c,
+                                                  " lies outside its bounds"));
+        }
+        reconstructed[c] = static_cast<int64_t>(val);
+      }
+      if (const int broken = Broken(rows, reconstructed); broken >= 0) {
+        return absl::InternalError(
+            absl::StrCat("simplified point breaks row ", broken));
+      }
+      const absl::int128 value =
+          Value(objective.columns, objective.costs, reconstructed);
+      if (value != built.obj_constant) {
+        return absl::InternalError(
+            "simplified objective constant disagrees with the singleton point");
+      }
+      minimized.outcome = Outcome::kOptimal;
+      minimized.objective = static_cast<int64_t>(value);
+      minimized.point = std::move(reconstructed);
+      return minimized;
     }
-    const absl::int128 value =
-        Value(objective.columns, objective.costs, reconstructed);
-    if (value != built.obj_constant) {
-      return absl::InternalError(
-          "simplified objective constant disagrees with the singleton point");
-    }
-    minimized.outcome = Outcome::kOptimal;
-    minimized.objective = static_cast<int64_t>(value);
-    minimized.point = std::move(reconstructed);
-    return minimized;
-  }
-
-  if (const std::string invalid =
-          operations_research::sat::ValidateCpModel(built.model);
-      !invalid.empty()) {
+    const std::string invalid =
+        operations_research::sat::ValidateCpModel(built.model);
+    if (invalid.empty()) break;
+    if (allow_elim) continue;
     return absl::InternalError(absl::StrCat("an invalid model: ", invalid));
   }
   const bool use_workers = parallel && limit.workers > 1 &&

@@ -4383,7 +4383,7 @@ bound already equals the feasible point's value skip CP-SAT, and builds each
 deterministic row deduplication (merging opposite-sign inequalities into
 equalities), exact 128-bit 2-variable unit affine elimination (`x = ±r + d` via
 deterministic weighted union-find with domain intersection, divisibility/parity
-checks, and a `kMostActivity`/`int64` overflow fallback to non-eliminated
+checks, and a validator-activity/validation fallback to non-eliminated
 simplification), and algebraically redundant bound/row pruning, reconstructing
 every eliminated alias and checking `Broken` and original bounds on the full
 point. A run of binary ties, up to 24 unfixed unique binaries (cpsat.cc's
