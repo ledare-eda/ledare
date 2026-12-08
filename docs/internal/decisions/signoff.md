@@ -297,27 +297,28 @@ leaves out is filled from Ledare's estimate ..."). A block's own figure for its
 devices' transients reaches the block's sweep too, never a check's action ("A
 block may hold its devices' transients to a figure of its own, ..."; specs.md,
 "A sweep has two sign-off columns, ..."). For checks that support parent-child
-inheritance (`redundant_cuts`, `well_bias`, and `matched_cuts`, step 2 of
-proposals/inherited_shortfalls.md), each laid-out target's
-`<name>_<pdk>_child_baselines` delivers its children's measured reports and
-reason-free `EffectiveInputs` (`--self-inputs`, `--child-inputs`,
-`--child-report`) to the sign-off judge, sign-off table, and sign-off view
-alone, never to a check's measuring action and never reading a child's listing.
-All three readers call the same comparison (`answers_reading::inheritance`), so
-a parent's own verdict is provisional whenever it inherits from a child (the
-judge prints which children's verdicts it takes as given), and
-`<name>_<pdk>_signoff_tree` (manual) judges every distinct target in the
-effective hierarchy once. *Rejected:* the listing in the action (each edit would
-rerun the check, an activity's minutes, and step 2d would rerun every check);
-simulating every block with and without each estimate, so that a decline reached
-the tests alone (twice the Monte Carlo work for what few blocks decline); the
-reasons of a decline or an override in the planning's arguments (an edit of a
-reason would rerun every Monte Carlo sample whose plan changed); an action that
-judges and writes its verdict in the report (the report would say what the block
-lists rather than what the layout is; the sign-off table reads the listing from
-the block's LedareBlockInfo beside it); the electromigration test importing the
-block's spec to judge its declarations (a test that reads a report would need
-the block's code, and an edit of it would rerun the test).
+inheritance (`redundant_cuts`, `well_bias`, `matched_cuts`, `tap_contacts`,
+`contact_coverage`, `routing_over_resistors`, `mos_capacitor_area`, and
+`speed_critical_fanout`, steps 2 and 3 of proposals/inherited_shortfalls.md),
+each laid-out target's `<name>_<pdk>_child_baselines` delivers its children's
+measured reports and reason-free `EffectiveInputs` (`--self-inputs`,
+`--child-inputs`, `--child-report`) to the sign-off judge, sign-off table, and
+sign-off view alone, never to a check's measuring action and never reading a
+child's listing. All three readers call the same comparison
+(`answers_reading::inheritance`), so a parent's own verdict is provisional
+whenever it inherits from a child (the judge prints which children's verdicts it
+takes as given), and `<name>_<pdk>_signoff_tree` (manual) judges every distinct
+target in the effective hierarchy once. *Rejected:* the listing in the action
+(each edit would rerun the check, an activity's minutes, and step 2d would rerun
+every check); simulating every block with and without each estimate, so that a
+decline reached the tests alone (twice the Monte Carlo work for what few blocks
+decline); the reasons of a decline or an override in the planning's arguments
+(an edit of a reason would rerun every Monte Carlo sample whose plan changed);
+an action that judges and writes its verdict in the report (the report would say
+what the block lists rather than what the layout is; the sign-off table reads
+the listing from the block's LedareBlockInfo beside it); the electromigration
+test importing the block's spec to judge its declarations (a test that reads a
+report would need the block's code, and an edit of it would rerun the test).
 
 **No action's program contains a test's judging code.** The tests of a layout's
 checks run the tests' Rust programs: signoff/answers_tests for those whose
@@ -9371,22 +9372,33 @@ hazard's extracted exceptions binary under its key:
   matched cuts, fingers that can't be recognised, as the matching report's do;
   of the well bias, a module of SPICE text.
 
-For `redundant_cuts`, `well_bias`, and `matched_cuts` (step 2 of
-proposals/inherited_shortfalls.md), a finding in a directly placed tested
-child's cell (`SignoffReport.tested_children`) is inherited from that child
-rather than listed by the parent when the child's own sign-off measures the same
-finding under matching `EffectiveInputs` at a value no better, computed once in
-`answers_reading::inheritance` for the judge, sign-off table, and sign-off view;
-any other check (`tap_distance`, `tap_contacts`, `contact_coverage`, etc.) still
-has the parent list shortfalls in its children's cells as its own until later
-proposal steps land, because taps and wells beside a child's rows can change the
-figure in the parent. A child's cell placed inside an intermediate cell of the
-parent's own code is not a verified direct `TestedChild`, so every shortfall
-inside it counts against the parent. *Rejected:* the check in the layout action,
-or in `finish` (a figure falls short where a block may accept it, which only a
-test judges; and the layout would fail where its other checks could run); a
-program per block, as the matching check's (it imports no block's code); a
-child's own listing read by its parent (`--listed-child`), as the
+For `redundant_cuts`, `well_bias`, `matched_cuts`, `tap_contacts`,
+`contact_coverage`, `routing_over_resistors`, `mos_capacitor_area`, and
+`speed_critical_fanout` (steps 2 and 3 of proposals/inherited_shortfalls.md), a
+finding in a directly placed tested child's cell
+(`SignoffReport.tested_children`) is inherited from that child rather than
+listed by the parent when the child's own sign-off measures the same finding
+under matching `EffectiveInputs` at a value no better, computed once in
+`answers_reading::inheritance` for the judge, sign-off table, and sign-off view.
+`matched_cuts` and `contact_coverage` split multi-part items per measured part
+when a parent shares an item with a child (for example a port net on `diff` or a
+conductor), reconstructing the parent's residual and inherited parts cleanly;
+every other Step 2–3 check inherits whole findings only. Where a parent's
+finding matches a verified child's measured atoms/key under matching
+`EffectiveInputs` at a strictly worse value, it stays parent-owned and records
+`WorseThanChild` quoting the child's own figure. A placement whose fill the
+parent pruned (`SignoffReport.removed_fill`) keeps its baseline for checks that
+read no fill (all Step 2 and Step 3 checks; rule 2). Among the remaining checks,
+`guard_rings` already inspects only the block's own cells (`tree.geometry(0)`),
+`narrow_poly` reads `PolyCurrentsReport` (a pool check deferred to step 4), and
+`tap_distance` (a foundry-rejecting rule whose violations mark a block
+unfinished) stays parent-owned. A child's cell placed inside an intermediate
+cell of the parent's own code is not a verified direct `TestedChild`, so every
+shortfall inside it counts against the parent. *Rejected:* the check in the
+layout action, or in `finish` (a figure falls short where a block may accept it,
+which only a test judges; and the layout would fail where its other checks could
+run); a program per block, as the matching check's (it imports no block's code);
+a child's own listing read by its parent (`--listed-child`), as the
 electromigration test reads it (the shared rule compares measured reports under
 matching effective inputs rather than trusting a child's listing); the device by
 its run's place in the cell (an author lists what the failure names and knows:
@@ -10841,15 +10853,18 @@ action:
   check holds both alike, the stricter reading.
 - It reads the circuit, flat, as the well bias does ("The well bias is held on
   the circuit, flat, ..."): a child's capacitors count in every parent that
-  places it, which lists their total as its own. With them, the dummies that
-  each module's cell draws (`Geometry.dummies`), each on its module's nets with
-  its gate on its bulk, which the action reads from the library that it is
-  given: a dummy whose source and drain are on another net than its bulk is a
-  capacitor in the silicon, though no netlist has it. A `schematic_only` sweep,
-  which draws no cell, runs it on the netlists' devices alone. The blocks'
-  sign-off tables put each block's total at 3.6 µm² at most, of 10,000:
-  resistor_preamp's on sky130A, two dummies; the rest are dummy switches
-  (2026-11-05).
+  places it; when every counted MOS capacitor and dummy lies wholly in a single
+  verified direct tested child under matching effective inputs with total gate
+  area no larger than the child's own, the parent inherits that finding from the
+  child, and otherwise lists the combined total as its own. With them, the
+  dummies that each module's cell draws (`Geometry.dummies`), each on its
+  module's nets with its gate on its bulk, which the action reads from the
+  library that it is given: a dummy whose source and drain are on another net
+  than its bulk is a capacitor in the silicon, though no netlist has it. A
+  `schematic_only` sweep, which draws no cell, runs it on the netlists' devices
+  alone. The blocks' sign-off tables put each block's total at 3.6 µm² at most,
+  of 10,000: resistor_preamp's on sky130A, two dummies; the rest are dummy
+  switches (2026-11-05).
 - Its figure is 10,000 µm² on both PDKs, Ledare's rough estimate
   (`estimated_mos_capacitor_area`): a gate oxide's defect density of 0.1 a cm²,
   which a thesis gives as present-day devices' requirement (Bearda, KU Leuven
@@ -10901,11 +10916,12 @@ speed_critical_fanout/speed_critical_fanout.rs, in the sign-off checks' action:
   the devices whose gates are on the port's net within it, at every level, so
   that a net that drives its children's inputs counts them, as the driver sees
   them. A placed block's own statement is held within it, named by its path,
-  `X1/clk`, as its own check holds it: a child's intents stay its own
-  (schematics.md, "Coupling classifications use the typed intents API ..."), so
-  a parent that drives the same net harder states its own net. It reads the
-  circuit, as the well bias and the MOS capacitors do, and takes a module of
-  SPICE text for its error.
+  `X1/clk`, as its own check holds it (and inherited from a verified direct
+  tested child when its driven devices and fanout are no worse under matching
+  effective inputs): a child's intents stay its own (schematics.md, "Coupling
+  classifications use the typed intents API ..."), so a parent that drives the
+  same net harder states its own net. It reads the circuit, as the well bias and
+  the MOS capacitors do, and takes a module of SPICE text for its error.
 - Its figure is the PDK's, read from its sign-off file
   (`SpeedCriticalFanout.limits.at_most`), 10, GF180MCU's "(>10)": 10 meets it
   and 11 falls short. SkyWater gives no guideline on fanout nor on hot carriers,
@@ -10978,13 +10994,15 @@ no figure, and any of a body under another net's wire is the routing that it
 asks to avoid, where the matching test's no unrelated conductors accepts 1 % of
 a matched device's area, a tolerance of its own. The finding is a guideline's,
 which a block declines with why (`guideline_decline` in its exceptions file), as
-a trade-off. GF180MCU's MP.10 and 5.4 item 3 ask it of matched resistors alone,
-which the matching test holds by the schematic's groups, so gf180mcuD answers it
-unchecked with that reason. On today's blocks no strip of either PDK has another
-net's conductor over or under it. What the check leaves, a body's coupling to
-what stands beside it, stays unmodelled, as no sky130A block's spec shows a
-need: the voltage divider's specs are DC; the low-pass filter's resistor and the
-Miller OTA's RZ each meet a capacitor of 0.8 or 0.77 pF; and the resistor-load
+a trade-off, or inherits from a verified direct tested child when the resistor
+body, its crossings, and its covered fraction are no worse in the parent.
+GF180MCU's MP.10 and 5.4 item 3 ask it of matched resistors alone, which the
+matching test holds by the schematic's groups, so gf180mcuD answers it unchecked
+with that reason. On today's blocks no strip of either PDK has another net's
+conductor over or under it. What the check leaves, a body's coupling to what
+stands beside it, stays unmodelled, as no sky130A block's spec shows a need: the
+voltage divider's specs are DC; the low-pass filter's resistor and the Miller
+OTA's RZ each meet a capacitor of 0.8 or 0.77 pF; and the resistor-load
 preamplifier's two loads face each other along one strip's 5.38 µm, 0.48 µm
 apart, at most about 0.2 fF by Magic's poly sidewall figure, where 1.9 fF more
 between its outputs cost 2 % of a bandwidth that has 6.5 % to spare. A basis

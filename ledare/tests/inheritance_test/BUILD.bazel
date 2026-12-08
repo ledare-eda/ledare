@@ -21,7 +21,10 @@ package(
 proto_library(
     name = "inheritance_proto",
     srcs = ["inheritance.proto"],
-    deps = ["//ledare:units_proto"],
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare:units_proto",
+    ],
 )
 
 py_proto_library(
@@ -50,6 +53,14 @@ py_proto_library(
         ("mc_leaf", "MatchedLeafParameters"),
         ("mc_middle", "MatchedMiddleParameters"),
         ("mc_top", "MatchedTopParameters"),
+        ("tc_leaf", "TapLeafParameters"),
+        ("tc_parent", "TapParentParameters"),
+        ("cc_leaf", "CoverageLeafParameters"),
+        ("cc_parent", "CoverageParentParameters"),
+        ("cap_fan_leaf", "CapFanLeafParameters"),
+        ("cap_fan_parent", "CapFanParentParameters"),
+        ("rr_leaf", "ResistorLeafParameters"),
+        ("rr_parent", "ResistorParentParameters"),
     ]
 ]
 
@@ -80,10 +91,44 @@ ledare_layout_edit(
     deps = _EDIT_DEPS,
 )
 
+ledare_layout_edit(
+    name = "tc_parent_edit",
+    srcs = ["tc_parent_edit.py"],
+    deps = _EDIT_DEPS,
+)
+
+ledare_layout_edit(
+    name = "cc_leaf_edit",
+    srcs = ["cc_leaf_edit.py"],
+    deps = _EDIT_DEPS,
+)
+
+ledare_layout_edit(
+    name = "cc_parent_edit",
+    srcs = ["cc_parent_edit.py"],
+    deps = _EDIT_DEPS,
+)
+
+ledare_layout_edit(
+    name = "rr_leaf_edit",
+    srcs = ["rr_leaf_edit.py"],
+    deps = _EDIT_DEPS,
+)
+
+ledare_layout_edit(
+    name = "rr_parent_edit",
+    srcs = ["rr_parent_edit.py"],
+    deps = _EDIT_DEPS,
+)
+
 ledare_exceptions(
     name = "shared_exceptions",
     src = "exceptions.txtpb",
     targets = [
+        ":cap_fan_leaf",
+        ":cap_fan_parent",
+        ":cc_leaf",
+        ":cc_parent",
         ":leaf_cut",
         ":mc_leaf",
         ":mc_middle_agree",
@@ -91,6 +136,10 @@ ledare_exceptions(
         ":mc_top",
         ":mixed_parent",
         ":parent_adds_second_cut",
+        ":rr_leaf",
+        ":rr_parent",
+        ":tc_leaf",
+        ":tc_parent",
         ":two_child_stated",
         ":wb_child",
         ":wb_parent",
@@ -101,12 +150,20 @@ ledare_exceptions(
     name = "negative_exceptions",
     src = "negative_exceptions.txtpb",
     targets = [
+        ":cap_fan_parent_mismatch_override",
+        ":cap_fan_parent_restates",
+        ":cc_parent_mixed_unlisted",
+        ":cc_parent_restates",
         ":leaf_unlisted",
         ":mc_middle_unlisted",
         ":mc_parent_disagree",
         ":mc_top_of_unlisted",
         ":mixed_parent_overpinned",
         ":parent_of_unlisted",
+        ":rr_parent_adds_crossing",
+        ":rr_parent_restates",
+        ":tc_parent_joined_unlisted",
+        ":tc_parent_restates",
         ":two_child_restates_child",
         ":two_child_unstated",
         ":two_child_unstated_listed",
@@ -446,6 +503,225 @@ cells_file(
 )
 
 # ---------------------------------------------------------------------------
+# Step 3 Fixture Group A: tap_contacts (joined vs separate n-well, mirrored
+# placement, and parent-pruned fill `SignoffReport.removed_fill`).
+# ---------------------------------------------------------------------------
+
+fixture_block(
+    name = "tc_leaf",
+    exceptions = ":shared_exceptions",
+    layout = "tc_leaf.stk",
+    parameters = {"gf180mcuD": {
+        "fingers": 24,
+        "l": {"um": 0.28},
+        "w": {"um": 384},
+    }},
+    parameters_message = "ledare.tests.inheritance_test.TapLeafParameters",
+    schematic = "tc_leaf.schi.star",
+    verification = ":tc_leaf_verification",
+    deps = [":inheritance_py_pb2"],
+)
+
+fixture_block(
+    name = "tc_parent",
+    children = {"leaf": ":tc_leaf"},
+    exceptions = ":shared_exceptions",
+    layout = "tc_parent.stk",
+    layout_edit = ":tc_parent_edit",
+    parameters = {"gf180mcuD": {
+        "fingers": 24,
+        "join_x1_well": True,
+        "l": {"um": 0.28},
+        "pins": [{
+            "at": {"nm": 9000},
+            "port": "d2",
+        }],
+        "w": {"um": 384},
+    }},
+    parameters_message = "ledare.tests.inheritance_test.TapParentParameters",
+    schematic = "tc_parent.schi.star",
+    verification = ":tc_parent_verification",
+    deps = [":inheritance_py_pb2"],
+)
+
+cells_file(
+    name = "tc_parent_gf180_cells_file",
+    gds = ":tc_parent_gf180mcuD_gds",
+)
+
+filegroup(
+    name = "tc_parent_gf180_signoff_report_file",
+    srcs = [":tc_parent_gf180mcuD_signoff_reports"],
+    output_group = "tap_contacts",
+)
+
+rules_for_tests.manual_tests_variant(
+    name = "tc_parent_restates",
+    block = ":tc_parent",
+    exceptions = ":negative_exceptions",
+    processes = ["gf180mcuD"],
+)
+
+rules_for_tests.manual_tests_variant(
+    name = "tc_parent_joined_unlisted",
+    block = ":tc_parent",
+    exceptions = ":negative_exceptions",
+    processes = ["gf180mcuD"],
+)
+
+# ---------------------------------------------------------------------------
+# Step 3 Fixture Group B: contact_coverage (wholly inherited + mixed port net).
+# ---------------------------------------------------------------------------
+
+fixture_block(
+    name = "cc_leaf",
+    exceptions = ":shared_exceptions",
+    layout = "cc_leaf.stk",
+    layout_edit = ":cc_leaf_edit",
+    parameters = {"gf180mcuD": {
+        "l": {"um": 0.28},
+        "w": {"um": 2.0},
+    }},
+    parameters_message = "ledare.tests.inheritance_test.CoverageLeafParameters",
+    schematic = "cc_leaf.schi.star",
+    verification = ":cc_leaf_verification",
+    deps = [":inheritance_py_pb2"],
+)
+
+fixture_block(
+    name = "cc_parent",
+    children = {"leaf": ":cc_leaf"},
+    exceptions = ":shared_exceptions",
+    layout = "cc_parent.stk",
+    layout_edit = ":cc_parent_edit",
+    parameters = {"gf180mcuD": {
+        "l": {"um": 0.28},
+        "w": {"um": 1.6},
+    }},
+    parameters_message = "ledare.tests.inheritance_test.CoverageParentParameters",
+    schematic = "cc_parent.schi.star",
+    verification = ":cc_parent_verification",
+    deps = [":inheritance_py_pb2"],
+)
+
+rules_for_tests.manual_tests_variant(
+    name = "cc_parent_restates",
+    block = ":cc_parent",
+    exceptions = ":negative_exceptions",
+    processes = ["gf180mcuD"],
+)
+
+rules_for_tests.manual_tests_variant(
+    name = "cc_parent_mixed_unlisted",
+    block = ":cc_parent",
+    exceptions = ":negative_exceptions",
+    processes = ["gf180mcuD"],
+)
+
+# ---------------------------------------------------------------------------
+# Step 3 Fixture Group C: mos_capacitor_area (under matching estimate_override)
+# and speed_critical_fanout.
+# ---------------------------------------------------------------------------
+
+fixture_block(
+    name = "cap_fan_leaf",
+    exceptions = ":shared_exceptions",
+    layout = "cap_fan_leaf.stk",
+    parameters = {"gf180mcuD": {
+        "cap_l": {"um": 1.0},
+        "cap_w": {"um": 2.0},
+        "gate_l": {"um": 0.28},
+        "gate_w": {"um": 0.86},
+    }},
+    parameters_message = "ledare.tests.inheritance_test.CapFanLeafParameters",
+    schematic = "cap_fan_leaf.schi.star",
+    verification = ":cap_fan_leaf_verification",
+    deps = [":inheritance_py_pb2"],
+)
+
+fixture_block(
+    name = "cap_fan_parent",
+    children = {"leaf": ":cap_fan_leaf"},
+    exceptions = ":shared_exceptions",
+    layout = "cap_fan_parent.stk",
+    parameters = {"gf180mcuD": {}},
+    parameters_message = "ledare.tests.inheritance_test.CapFanParentParameters",
+    schematic = "cap_fan_parent.schi.star",
+    verification = ":cap_fan_parent_verification",
+    deps = [":inheritance_py_pb2"],
+)
+
+rules_for_tests.manual_tests_variant(
+    name = "cap_fan_parent_restates",
+    block = ":cap_fan_parent",
+    exceptions = ":negative_exceptions",
+    processes = ["gf180mcuD"],
+)
+
+rules_for_tests.manual_tests_variant(
+    name = "cap_fan_parent_mismatch_override",
+    block = ":cap_fan_parent",
+    exceptions = ":negative_exceptions",
+    processes = ["gf180mcuD"],
+)
+
+# ---------------------------------------------------------------------------
+# Step 3 Fixture Group D: routing_over_resistors on sky130A.
+# ---------------------------------------------------------------------------
+
+fixture_block(
+    name = "rr_leaf",
+    exceptions = ":shared_exceptions",
+    layout = "rr_leaf.stk",
+    layout_edit = ":rr_leaf_edit",
+    parameters = {"sky130A": {
+        "l": {"um": 0.15},
+        "w": {"um": 1.0},
+    }},
+    parameters_message = "ledare.tests.inheritance_test.ResistorLeafParameters",
+    schematic = "rr_leaf.schi.star",
+    verification = ":rr_leaf_verification",
+    deps = [":inheritance_py_pb2"],
+)
+
+fixture_block(
+    name = "rr_parent",
+    children = {"leaf": ":rr_leaf"},
+    exceptions = ":shared_exceptions",
+    layout = "rr_parent.stk",
+    layout_edit = ":rr_parent_edit",
+    parameters = {"sky130A": {
+        "l": {"um": 0.15},
+        "w": {"um": 1.0},
+    }},
+    parameters_message = "ledare.tests.inheritance_test.ResistorParentParameters",
+    schematic = "rr_parent.schi.star",
+    verification = ":rr_parent_verification",
+    deps = [":inheritance_py_pb2"],
+)
+
+ledare_values(
+    name = "rr_parent_crossing_values",
+    block = ":rr_parent",
+    kind = "parameters",
+    values = {"sky130A": '{"add_parent_crossing": true}'},
+)
+
+rules_for_tests.manual_tests_variant(
+    name = "rr_parent_restates",
+    block = ":rr_parent",
+    exceptions = ":negative_exceptions",
+    processes = ["sky130A"],
+)
+
+rules_for_tests.manual_tests_variant(
+    name = "rr_parent_adds_crossing",
+    block = ":rr_parent",
+    exceptions = ":negative_exceptions",
+    parameters_files = {"sky130A": ":rr_parent_crossing_values_sky130A"},
+)
+
+# ---------------------------------------------------------------------------
 # End-to-end verification across judge, tree, table data, and view (Scenarios 1-8).
 # ---------------------------------------------------------------------------
 
@@ -495,8 +771,52 @@ py_test(
         "--wb-parent-gf180-view=$(rlocationpath :wb_parent_gf180mcuD_signoff_view)",
         "--wb-parent-sky130-view=$(rlocationpath :wb_parent_sky130A_signoff_view)",
         "--mc-top-view=$(rlocationpath :mc_top_gf180mcuD_signoff_view)",
+        "--tc-parent-args=$(rlocationpath :tc_parent_gf180mcuD_signoff_arguments)",
+        "--tc-parent-tree-args=$(rlocationpath :tc_parent_gf180mcuD_signoff_tree_arguments)",
+        "--tc-parent-cells=$(rlocationpath :tc_parent_gf180_cells_file)",
+        "--tc-parent-report=$(rlocationpath :tc_parent_gf180_signoff_report_file)",
+        "--tc-parent-table=$(rlocationpath :tc_parent_signoff_table)",
+        "--tc-parent-table-args=$(rlocationpath :tc_parent_signoff_table_arguments)",
+        "--tc-parent-view=$(rlocationpath :tc_parent_gf180mcuD_signoff_view)",
+        "--tc-parent-restates-args=$(rlocationpath :tc_parent_restates_gf180mcuD_signoff_arguments)",
+        "--tc-parent-joined-unlisted-args=$(rlocationpath :tc_parent_joined_unlisted_gf180mcuD_signoff_arguments)",
+        "--cc-parent-args=$(rlocationpath :cc_parent_gf180mcuD_signoff_arguments)",
+        "--cc-parent-tree-args=$(rlocationpath :cc_parent_gf180mcuD_signoff_tree_arguments)",
+        "--cc-parent-table=$(rlocationpath :cc_parent_signoff_table)",
+        "--cc-parent-table-args=$(rlocationpath :cc_parent_signoff_table_arguments)",
+        "--cc-parent-view=$(rlocationpath :cc_parent_gf180mcuD_signoff_view)",
+        "--cc-parent-restates-args=$(rlocationpath :cc_parent_restates_gf180mcuD_signoff_arguments)",
+        "--cc-parent-mixed-unlisted-args=$(rlocationpath :cc_parent_mixed_unlisted_gf180mcuD_signoff_arguments)",
+        "--cap-fan-parent-args=$(rlocationpath :cap_fan_parent_gf180mcuD_signoff_arguments)",
+        "--cap-fan-parent-tree-args=$(rlocationpath :cap_fan_parent_gf180mcuD_signoff_tree_arguments)",
+        "--cap-fan-parent-table=$(rlocationpath :cap_fan_parent_signoff_table)",
+        "--cap-fan-parent-table-args=$(rlocationpath :cap_fan_parent_signoff_table_arguments)",
+        "--cap-fan-parent-view=$(rlocationpath :cap_fan_parent_gf180mcuD_signoff_view)",
+        "--cap-fan-parent-restates-args=$(rlocationpath :cap_fan_parent_restates_gf180mcuD_signoff_arguments)",
+        "--cap-fan-parent-mismatch-override-args=$(rlocationpath :cap_fan_parent_mismatch_override_gf180mcuD_signoff_arguments)",
+        "--rr-parent-args=$(rlocationpath :rr_parent_sky130A_signoff_arguments)",
+        "--rr-parent-tree-args=$(rlocationpath :rr_parent_sky130A_signoff_tree_arguments)",
+        "--rr-parent-table=$(rlocationpath :rr_parent_signoff_table)",
+        "--rr-parent-table-args=$(rlocationpath :rr_parent_signoff_table_arguments)",
+        "--rr-parent-view=$(rlocationpath :rr_parent_sky130A_signoff_view)",
+        "--rr-parent-restates-args=$(rlocationpath :rr_parent_restates_sky130A_signoff_arguments)",
+        "--rr-parent-adds-crossing-args=$(rlocationpath :rr_parent_adds_crossing_sky130A_signoff_arguments)",
     ],
     data = [
+        ":cap_fan_parent_gf180mcuD_signoff_arguments",
+        ":cap_fan_parent_gf180mcuD_signoff_tree_arguments",
+        ":cap_fan_parent_gf180mcuD_signoff_view",
+        ":cap_fan_parent_mismatch_override_gf180mcuD_signoff_arguments",
+        ":cap_fan_parent_restates_gf180mcuD_signoff_arguments",
+        ":cap_fan_parent_signoff_table",
+        ":cap_fan_parent_signoff_table_arguments",
+        ":cc_parent_gf180mcuD_signoff_arguments",
+        ":cc_parent_gf180mcuD_signoff_tree_arguments",
+        ":cc_parent_gf180mcuD_signoff_view",
+        ":cc_parent_mixed_unlisted_gf180mcuD_signoff_arguments",
+        ":cc_parent_restates_gf180mcuD_signoff_arguments",
+        ":cc_parent_signoff_table",
+        ":cc_parent_signoff_table_arguments",
         ":leaf_unlisted_gf180mcuD_signoff_arguments",
         ":mc_middle_agree_gf180mcuD_signoff_arguments",
         ":mc_middle_unlisted_gf180mcuD_signoff_arguments",
@@ -520,6 +840,22 @@ py_test(
         ":parent_adds_second_cut_gf180mcuD_signoff_arguments",
         ":parent_of_unlisted_gf180mcuD_signoff_arguments",
         ":parent_of_unlisted_gf180mcuD_signoff_tree_arguments",
+        ":rr_parent_adds_crossing_sky130A_signoff_arguments",
+        ":rr_parent_restates_sky130A_signoff_arguments",
+        ":rr_parent_signoff_table",
+        ":rr_parent_signoff_table_arguments",
+        ":rr_parent_sky130A_signoff_arguments",
+        ":rr_parent_sky130A_signoff_tree_arguments",
+        ":rr_parent_sky130A_signoff_view",
+        ":tc_parent_gf180_cells_file",
+        ":tc_parent_gf180_signoff_report_file",
+        ":tc_parent_gf180mcuD_signoff_arguments",
+        ":tc_parent_gf180mcuD_signoff_tree_arguments",
+        ":tc_parent_gf180mcuD_signoff_view",
+        ":tc_parent_joined_unlisted_gf180mcuD_signoff_arguments",
+        ":tc_parent_restates_gf180mcuD_signoff_arguments",
+        ":tc_parent_signoff_table",
+        ":tc_parent_signoff_table_arguments",
         ":two_child_restates_child_gf180mcuD_signoff_arguments",
         ":two_child_stated_gf180mcuD_signoff_arguments",
         ":two_child_stated_gf180mcuD_signoff_tree_arguments",
@@ -542,6 +878,7 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         "//ledare/layout:cell_py_pb2",
+        "//ledare/signoff:report_py_pb2",
         "@rules_python//python/runfiles",
     ],
 )

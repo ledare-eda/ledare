@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Wide PMOS row with a single top vdd tap rail and wide m3 pin columns on d, g, and vdd so parents
+    land two via3 cuts everywhere while pruning m4 fill when routing over the cell.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(vdd_rail, p1),
+                d_col := column("d", width = 1000, to = ["top", "bottom"], pin = True),
+                g_col := column("g", width = 1000, to = "bottom", pin = "bottom"),
+                right_end(vdd_rail, p1),
+                vdd_col := column("vdd", width = 1000, to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                vdd_rail := rail("vdd", contacts(p1, "vdd"), vdd_col),
+                t_d := track(wire("d", contacts(p1, "d"), d_col)),
+                p1 := row("MP1", sd = "up"),
+                t_g := track(wire("g", gate(p1, "g"), g_col)),
+            ],
+        ),
+    ],
+)

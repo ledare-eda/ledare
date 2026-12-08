@@ -3336,3 +3336,370 @@ fn gate_rejects_failing_line_with_orphaned_inherited_item() {
         "expected orphaned inherited item error on failing line: {found:?}"
     );
 }
+
+#[test]
+fn inherited_step_3_cell_geometry_checks_pass_table_and_gate() {
+    use answers_reading::inheritance::{ChildBaseline, InheritanceInputs};
+    use buffa::MessageField;
+    use cell_rust_proto::ledare::Rect;
+    use exceptions_rust_proto::ledare::EffectiveInputs;
+    use report_rust_proto::ledare::{
+        CellTransform, ContactCoveragePart, FindingPart, LayerRect, MosCapacitorPart,
+        ResistorRoutingPart, SpeedCriticalFanoutPart, TapContactsPart, TestedChild,
+        finding_part::Detail,
+    };
+
+    let r = |x0, y0, x1, y1| Rect {
+        x0,
+        y0,
+        x1,
+        y1,
+        ..Rect::default()
+    };
+    let empty = EffectiveInputs::default();
+    let mut blk = block();
+    blk.label = "//blocks/top:top".into();
+
+    let check_line = |pdk: &str,
+                      hazard: &str,
+                      parent_rep: &SignoffReport,
+                      child_rep: &SignoffReport,
+                      known: &[&str]|
+     -> Line {
+        let (_, source, guideline, _) = answer(pdk, hazard);
+        let inh = InheritanceInputs {
+            self_inputs: Some(&empty),
+            children: vec![ChildBaseline {
+                field: "c",
+                target: "//blocks/child:child",
+                inputs: &empty,
+                report: child_rep,
+            }],
+        };
+        let mut l = signoff_line_with_inheritance(
+            hazard,
+            &source,
+            guideline,
+            &sections(pdk, hazard),
+            parent_rep,
+            &listed(known, false, Taken::default()),
+            &blk,
+            &inh,
+        )
+        .expect("line");
+        if guideline {
+            l = as_guideline(hazard, &signoff_tool(pdk), l).expect("guideline");
+        }
+        let composed = match Slot::line(l).composed {
+            Composed::Listed(line) => *line,
+            other => panic!("expected listed line for {hazard}, got {other:?}"),
+        };
+        assert!(
+            problems(&composed).is_empty(),
+            "{hazard} problems: {:?}",
+            problems(&composed)
+        );
+        assert!(
+            crate::gate::consistent_line(&composed).is_empty(),
+            "{hazard} gate: {:?}",
+            crate::gate::consistent_line(&composed)
+        );
+        composed
+    };
+
+    let tc = vec![TestedChild {
+        instance: "X1".into(),
+        field: "c".into(),
+        target: "//blocks/child:child".into(),
+        ..TestedChild::default()
+    }];
+
+    // 1. tap_contacts (substrate without x_um/y_um + n-well with point, gf180mcuD rule -> Not OK).
+    let tap_c = r(10, 10, 230, 230);
+    let mut tap_child = report("gf180mcuD", &["tap_contacts"]);
+    tap_child.findings = vec![SignoffFinding {
+        hazard: "tap_contacts".into(),
+        item: "substrate".into(),
+        value: 2.5,
+        limit: 3.0,
+        ratio: 3.0 / 2.5,
+        unit: "%".into(),
+        at_least: true,
+        parts: vec![FindingPart {
+            local_item: "substrate".into(),
+            detail: Some(Detail::TapContacts(Box::new(TapContactsPart {
+                devices: vec!["MN1".into()],
+                contacts: vec![tap_c.clone()],
+                tap_contact_area_nm2: "250".into(),
+                channel_area_nm2: "10000".into(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }];
+    let mut tap_parent = report("gf180mcuD", &["tap_contacts"]);
+    tap_parent.tested_children = tc.clone();
+    tap_parent.findings = vec![SignoffFinding {
+        parts: vec![FindingPart {
+            instance: "X1".into(),
+            field: "c".into(),
+            child: "//blocks/child:child".into(),
+            transform: MessageField::some(CellTransform::default()),
+            ..tap_child.findings[0].parts[0].clone()
+        }],
+        ..tap_child.findings[0].clone()
+    }];
+    let tap_line = check_line("gf180mcuD", "tap_contacts", &tap_parent, &tap_child, &[]);
+    assert_eq!(tap_line.rating.as_known(), Some(Rating::NOT_FOLLOWED));
+    assert!(
+        tap_line.result.contains("Inherits from"),
+        "{}",
+        tap_line.result
+    );
+
+    // 2. contact_coverage mixed item (`vdd: diff`: own accepted run + inherited child run).
+    let seg_child = r(0, 0, 200, 500);
+    let seg_own = r(3000, 0, 3200, 400);
+    let mut cc_child = report("gf180mcuD", &["contact_coverage"]);
+    cc_child.findings = vec![SignoffFinding {
+        hazard: "contact_coverage".into(),
+        item: "vdd: diff".into(),
+        x_um: Some(0.1),
+        y_um: Some(0.25),
+        value: 0.5,
+        limit: 0.305,
+        ratio: 0.5 / 0.305,
+        unit: "um".into(),
+        guideline: true,
+        parts: vec![FindingPart {
+            local_item: "vdd: diff".into(),
+            detail: Some(Detail::ContactCoverage(Box::new(ContactCoveragePart {
+                layer: "diff".into(),
+                shapes: vec![seg_child.clone()],
+                segments: vec![seg_child.clone()],
+                span_half_nm: 1000,
+                limit_half_nm: 610,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }];
+    let mut cc_parent = report("gf180mcuD", &["contact_coverage"]);
+    cc_parent.tested_children = tc.clone();
+    cc_parent.findings = vec![SignoffFinding {
+        hazard: "contact_coverage".into(),
+        item: "vdd: diff".into(),
+        x_um: Some(1.1),
+        y_um: Some(0.25),
+        value: 0.5,
+        limit: 0.305,
+        ratio: 0.5 / 0.305,
+        unit: "um".into(),
+        guideline: true,
+        parts: vec![
+            FindingPart {
+                instance: "X1".into(),
+                field: "c".into(),
+                child: "//blocks/child:child".into(),
+                local_item: "vdd: diff".into(),
+                transform: MessageField::some(CellTransform {
+                    x: 1000,
+                    ..Default::default()
+                }),
+                detail: Some(Detail::ContactCoverage(Box::new(ContactCoveragePart {
+                    layer: "diff".into(),
+                    shapes: vec![seg_child.clone()],
+                    segments: vec![seg_child],
+                    span_half_nm: 1000,
+                    limit_half_nm: 610,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            FindingPart {
+                local_item: "vdd: diff".into(),
+                detail: Some(Detail::ContactCoverage(Box::new(ContactCoveragePart {
+                    layer: "diff".into(),
+                    shapes: vec![seg_own.clone()],
+                    segments: vec![seg_own],
+                    span_half_nm: 800,
+                    limit_half_nm: 610,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    }];
+    let cc_line = check_line(
+        "gf180mcuD",
+        "contact_coverage",
+        &cc_parent,
+        &cc_child,
+        &["contact_coverage|vdd: diff|1.4|parent's own diffusion"],
+    );
+    assert_eq!(cc_line.rating.as_known(), Some(Rating::NOT_FOLLOWED));
+    assert_eq!(cc_line.items.len(), 2);
+
+    // 3. routing_over_resistors on sky130A.
+    let body = r(0, 0, 100, 1000);
+    let cross = r(0, 100, 100, 350);
+    let mut rr_child = report("sky130A", &["routing_over_resistors"]);
+    rr_child.findings = vec![SignoffFinding {
+        hazard: "routing_over_resistors".into(),
+        item: "R1".into(),
+        guideline: true,
+        devices: vec!["R1".into()],
+        x_um: Some(0.05),
+        y_um: Some(0.5),
+        parts: vec![FindingPart {
+            local_item: "R1".into(),
+            detail: Some(Detail::ResistorRouting(Box::new(ResistorRoutingPart {
+                body: MessageField::some(body.clone()),
+                body_area_nm2: "100000".into(),
+                covered_area_nm2: "25000".into(),
+                crossings: vec![LayerRect {
+                    layer: "m1".into(),
+                    rect: MessageField::some(cross.clone()),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }];
+    let mut rr_parent = report("sky130A", &["routing_over_resistors"]);
+    rr_parent.tested_children = tc.clone();
+    rr_parent.findings = vec![SignoffFinding {
+        item: "X1:R1".into(),
+        devices: vec!["X1:R1".into()],
+        parts: vec![FindingPart {
+            instance: "X1".into(),
+            field: "c".into(),
+            child: "//blocks/child:child".into(),
+            transform: MessageField::some(CellTransform::default()),
+            ..rr_child.findings[0].parts[0].clone()
+        }],
+        ..rr_child.findings[0].clone()
+    }];
+    let rr_line = check_line(
+        "sky130A",
+        "routing_over_resistors",
+        &rr_parent,
+        &rr_child,
+        &[],
+    );
+    assert_eq!(rr_line.rating.as_known(), Some(Rating::NOT_FOLLOWED));
+    assert!(
+        rr_line.result.contains("Inherits from"),
+        "{}",
+        rr_line.result
+    );
+
+    // 4. mos_capacitor_area (dummies-only finding with empty `devices`).
+    let mut mos_child = report("gf180mcuD", &["mos_capacitor_area"]);
+    mos_child.findings = vec![SignoffFinding {
+        hazard: "mos_capacitor_area".into(),
+        item: "MOS capacitors".into(),
+        value: 12_000.0,
+        limit: 10_000.0,
+        ratio: 1.2,
+        unit: "um^2".into(),
+        guideline: true,
+        context: "1 MOSFET wired as a capacitor, D1, 12000 um^2".into(),
+        parts: vec![FindingPart {
+            local_item: "MOS capacitors".into(),
+            detail: Some(Detail::MosCapacitor(Box::new(MosCapacitorPart {
+                dummies: vec!["D1".into()],
+                total_area_nm2: "12000000000".into(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }];
+    let mut mos_parent = report("gf180mcuD", &["mos_capacitor_area"]);
+    mos_parent.tested_children = tc.clone();
+    mos_parent.findings = vec![SignoffFinding {
+        context: "1 MOSFET wired as a capacitor, X1:D1, 12000 um^2".into(),
+        parts: vec![FindingPart {
+            instance: "X1".into(),
+            field: "c".into(),
+            child: "//blocks/child:child".into(),
+            ..mos_child.findings[0].parts[0].clone()
+        }],
+        ..mos_child.findings[0].clone()
+    }];
+    let mos_line = check_line(
+        "gf180mcuD",
+        "mos_capacitor_area",
+        &mos_parent,
+        &mos_child,
+        &[],
+    );
+    assert_eq!(mos_line.rating.as_known(), Some(Rating::NOT_FOLLOWED));
+    assert!(
+        mos_line.result.contains("Inherits from"),
+        "{}",
+        mos_line.result
+    );
+
+    // 5. speed_critical_fanout.
+    let devs: Vec<String> = (1..=11).map(|i| format!("M{i}")).collect();
+    let xdevs: Vec<String> = (1..=11).map(|i| format!("X1:M{i}")).collect();
+    let mut sf_child = report("gf180mcuD", &["speed_critical_fanout"]);
+    sf_child.findings = vec![SignoffFinding {
+        hazard: "speed_critical_fanout".into(),
+        item: "clk".into(),
+        value: 11.0,
+        limit: 10.0,
+        ratio: 1.1,
+        unit: "devices".into(),
+        guideline: true,
+        nets: vec!["clk".into()],
+        devices: devs.clone(),
+        parts: vec![FindingPart {
+            local_item: "clk".into(),
+            detail: Some(Detail::SpeedCriticalFanout(Box::new(
+                SpeedCriticalFanoutPart {
+                    devices: devs,
+                    fanout: 11,
+                    limit: 10,
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }];
+    let mut sf_parent = report("gf180mcuD", &["speed_critical_fanout"]);
+    sf_parent.tested_children = tc;
+    sf_parent.findings = vec![SignoffFinding {
+        item: "X1/clk".into(),
+        nets: vec!["X1/clk".into()],
+        devices: xdevs,
+        parts: vec![FindingPart {
+            instance: "X1".into(),
+            field: "c".into(),
+            child: "//blocks/child:child".into(),
+            ..sf_child.findings[0].parts[0].clone()
+        }],
+        ..sf_child.findings[0].clone()
+    }];
+    let sf_line = check_line(
+        "gf180mcuD",
+        "speed_critical_fanout",
+        &sf_parent,
+        &sf_child,
+        &[],
+    );
+    assert_eq!(sf_line.rating.as_known(), Some(Rating::NOT_FOLLOWED));
+    assert!(
+        sf_line.result.contains("Inherits from"),
+        "{}",
+        sf_line.result
+    );
+}

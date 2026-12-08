@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Places X1 (`rr_leaf`) mirrored and passes its pins straight through with no parent metal over
+    X1:R1 unless `rr_parent_edit` adds a crossing on `m4`.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(x1),
+                right_end(x1),
+            ],
+            rows = [
+                x1 := cells("X1", mirrored = ["X1"]),
+            ],
+        ),
+    ],
+    statements = [
+        pass_through(x1),
+    ],
+)

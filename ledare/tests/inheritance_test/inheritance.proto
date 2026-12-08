@@ -5,6 +5,7 @@ syntax = "proto3";
 
 package ledare.tests.inheritance_test;
 
+import "ledare/parameters.proto";
 import "ledare/units.proto";
 
 message LeafCutParameters {
@@ -48,4 +49,53 @@ message MatchedMiddleParameters {
 
 message MatchedTopParameters {
   MatchedMiddleParameters mid = 1;
+}
+
+message TapLeafParameters {
+  ledare.Length w = 1;
+  ledare.Length l = 2;
+  int32 fingers = 3;
+}
+
+message TapParentParameters {
+  TapLeafParameters leaf = 1;
+  ledare.Length w = 2;
+  ledare.Length l = 3;
+  int32 fingers = 4;
+  bool join_x1_well = 5;
+  repeated ledare.EdgePin pins = 6;
+}
+
+message CoverageLeafParameters {
+  ledare.Length w = 1;
+  ledare.Length l = 2;
+}
+
+message CoverageParentParameters {
+  CoverageLeafParameters leaf = 1;
+  ledare.Length w = 2;
+  ledare.Length l = 3;
+}
+
+message CapFanLeafParameters {
+  ledare.Length cap_w = 1;
+  ledare.Length cap_l = 2;
+  ledare.Length gate_w = 3;
+  ledare.Length gate_l = 4;
+}
+
+message CapFanParentParameters {
+  CapFanLeafParameters leaf = 1;
+}
+
+message ResistorLeafParameters {
+  ledare.Length w = 1;
+  ledare.Length l = 2;
+}
+
+message ResistorParentParameters {
+  ResistorLeafParameters leaf = 1;
+  ledare.Length w = 2;
+  ledare.Length l = 3;
+  bool add_parent_crossing = 4;
 }

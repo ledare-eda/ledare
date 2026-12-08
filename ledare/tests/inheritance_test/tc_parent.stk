@@ -1,0 +1,82 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Two side-by-side frames: the left frame stacks MP_TOP directly above X1 (so tc_parent_edit can
+    join MP_TOP's n-well to X1's n-well), while the right frame places X2 mirrored and separate; m4
+    tracks over both X1 and X2 prune their m4 fill (`SignoffReport.removed_fill`).
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(vdd_top, p_top, x1),
+                d_top_col := column("d_top", width = 1000, to = "top", pin = "top"),
+                d1_col := column("d1", width = 1000, to = "bottom", pin = "bottom"),
+                right_end(vdd_top, p_top, x1),
+                vdd_col := column("vdd", width = 1000, to = ["top", "bottom"], pin = True),
+                g_col := column("g", width = 1000, to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                vdd_top := rail("vdd", contacts(p_top, "vdd"), vdd_top_via := via(vdd_col)),
+                t_d_top := track(wire("d_top", contacts(p_top, "d_top"), d_top_col)),
+                p_top := row("MP_TOP", sd = "up"),
+                t_g_top := track(wire("g", gate(p_top, "g"), g_top_via := via(g_col))),
+                x1 := cells(
+                    "X1",
+                    above = [
+                        t_x1_vdd := track(
+                            wire(
+                                "vdd",
+                                contacts(x1, "vdd"),
+                                vdd_x1_via := via(vdd_col),
+                                layer = "m4",
+                            ),
+                        ),
+                        t_x1_d1 := track(wire("d1", d1_col, contacts(x1, "d1"), layer = "m4")),
+                        t_x1_g := track(
+                            wire("g", contacts(x1, "g"), g_x1_via := via(g_col), layer = "m4"),
+                        ),
+                    ],
+                ),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(x2),
+                right_end(x2),
+            ],
+            rows = [
+                x2 := cells(
+                    "X2",
+                    mirrored = ["X2"],
+                    above = [
+                        t_x2_vdd := track(
+                            wire(
+                                "vdd",
+                                vdd_x2_via := via(vdd_col),
+                                contacts(x2, "vdd"),
+                                layer = "m4",
+                            ),
+                        ),
+                        t_x2_d2 := track(
+                            wire("d2", contacts(x2, "d2"), layer = "m4", to = "right", pin = True),
+                        ),
+                        t_x2_g := track(
+                            wire("g", g_x2_via := via(g_col), contacts(x2, "g"), layer = "m4"),
+                        ),
+                    ],
+                ),
+            ],
+        ),
+    ],
+    align = "bottom",
+    statements = [
+        above(vdd_top_via, vdd_x1_via),
+        above(vdd_x1_via, vdd_x2_via),
+        above(g_top_via, g_x1_via),
+        above(g_x1_via, g_x2_via),
+        pins_at(p().pins),
+    ],
+)

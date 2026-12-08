@@ -344,8 +344,8 @@ fn items(
             }
         })
         .collect();
-    // Inherited findings (well_bias and matched_cuts): carry the child target
-    // and direct instance on `Place`, marked accepted by `INHERITED`.
+    // Inherited findings: carry the child target and direct instance on `Place`,
+    // marked accepted by `INHERITED`.
     for entry in inherited {
         if let InheritedEntry::Finding {
             instance,
@@ -745,6 +745,7 @@ pub fn signoff_line_with_inheritance_and_problems(
         } else {
             Vec::new()
         },
+        removed_fill: report.removed_fill.clone(),
         tested_children: report.tested_children.clone(),
         ..SignoffReport::default()
     };

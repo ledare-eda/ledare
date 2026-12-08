@@ -1,0 +1,49 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    sky130A resistor R1 beside sig_col and M1: sig_col sits immediately to the right of R1 on m3 so
+    rr_leaf_edit extends an m3 stub on `sig` straight across R1's body without crossing any other m3
+    column.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(r, body),
+                right_end(r, body),
+                sig_col := column("sig", width = 1000, to = ["top", "bottom"], pin = True),
+                body_col := column("vss"),
+                a_col := column("a", width = 1000, to = ["top", "bottom"], pin = True),
+                b_col := column("b", width = 1000, to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                t_vss := track(wire("vss", body_col, vss_r := via(vss_col))),
+                r := resistors("R1", body := rail("vss", body_col), tap = "down"),
+            ],
+            straps = [
+                strap("a", contacts(r, "a"), a_r := via(a_col)),
+                strap("b", contacts(r, "b"), b_col),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(vss_rail, m1),
+                right_end(vss_rail, m1),
+                vss_col := column("vss", width = 1000, to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                vss_rail := rail("vss", contacts(m1, "vss"), vss_m := via(vss_col)),
+                t_sig := track(wire("sig", sig_col, contacts(m1, "sig"))),
+                m1 := row("M1", sd = "up"),
+                t_a := track(wire("a", a_m := via(a_col), gate(m1, "a"))),
+            ],
+        ),
+    ],
+    align = "bottom",
+    statements = [
+        above(a_r, a_m),
+        above(vss_r, vss_m),
+    ],
+)

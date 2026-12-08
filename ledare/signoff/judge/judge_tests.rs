@@ -3860,3 +3860,246 @@ fn judge_three_level_matched_cuts_worse_in_middle_and_tree_verdict() {
     let (status, stdout, stderr) = ws.run_judge(&[format!("@{tree_pass}")], None, None);
     assert_eq!(status, 0, "stdout={stdout}\nstderr={stderr}");
 }
+
+#[test]
+fn judge_step_3_tap_contacts_inherited_with_pruned_fill_stale_and_worse() {
+    use buffa::MessageField;
+    use cell_rust_proto::ledare::Rect;
+    use exceptions_rust_proto::ledare::{CheckExceptions, EffectiveInputs, ExtractedItem};
+    use report_rust_proto::ledare::{
+        CellTransform, FindingPart, RemovedFill, RemovedLayer, SignoffFinding, SignoffReport,
+        TapContactsPart, TestedChild, finding_part,
+    };
+
+    let mut ws = Workspace::new("judge_step_3_tap_contacts");
+    let list_rloc = ws.write_proto(
+        "_main/list.binpb",
+        &PdkList {
+            name: "toy".into(),
+            checks: vec![CheckEntry {
+                key: "tap_contacts".into(),
+                basis: CheckBasis::CHECK_BASIS_RULE.into(),
+                shortfall_uses_figure: true,
+                kind: Some(CheckKind::Tool(Box::new(CheckTool {
+                    shape: CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF.into(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let empty_inputs = ws.write_proto("_main/empty.binpb", &EffectiveInputs::default());
+    let contact = Rect {
+        x0: 100,
+        y0: 200,
+        x1: 320,
+        y1: 420,
+        ..Default::default()
+    };
+    let child_report = ws.write_proto(
+        "_main/child.binpb",
+        &SignoffReport {
+            cell: "child".into(),
+            pdk: "toy".into(),
+            checked: vec!["tap_contacts".into()],
+            findings: vec![SignoffFinding {
+                hazard: "tap_contacts".into(),
+                item: "n-well of M1".into(),
+                value: 2.5,
+                limit: 3.0,
+                ratio: 3.0 / 2.5,
+                unit: "%".into(),
+                at_least: true,
+                parts: vec![FindingPart {
+                    local_item: "n-well of M1".into(),
+                    detail: Some(finding_part::Detail::TapContacts(Box::new(
+                        TapContactsPart {
+                            devices: vec!["M1".into()],
+                            contacts: vec![contact.clone()],
+                            tap_contact_area_nm2: "250".into(),
+                            channel_area_nm2: "10000".into(),
+                            ..Default::default()
+                        },
+                    ))),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let parent_ok = ws.write_proto(
+        "_main/parent_ok.binpb",
+        &SignoffReport {
+            cell: "parent".into(),
+            pdk: "toy".into(),
+            checked: vec!["tap_contacts".into()],
+            tested_children: vec![TestedChild {
+                instance: "X1".into(),
+                field: "x1".into(),
+                target: "//b:child".into(),
+                ..Default::default()
+            }],
+            removed_fill: vec![RemovedFill {
+                path: "X1".into(),
+                layers: vec![RemovedLayer {
+                    layer: "m2".into(),
+                    polygons: 6,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            findings: vec![SignoffFinding {
+                hazard: "tap_contacts".into(),
+                item: "n-well of X1:M1".into(),
+                value: 2.5,
+                limit: 3.0,
+                ratio: 3.0 / 2.5,
+                unit: "%".into(),
+                at_least: true,
+                parts: vec![FindingPart {
+                    instance: "X1".into(),
+                    field: "x1".into(),
+                    child: "//b:child".into(),
+                    local_item: "n-well of M1".into(),
+                    transform: MessageField::some(CellTransform {
+                        x: 1000,
+                        y: 0,
+                        rotation: 0,
+                        mirror: true,
+                        ..Default::default()
+                    }),
+                    detail: Some(finding_part::Detail::TapContacts(Box::new(
+                        TapContactsPart {
+                            devices: vec!["M1".into()],
+                            contacts: vec![contact.clone()],
+                            tap_contact_area_nm2: "250".into(),
+                            channel_area_nm2: "10000".into(),
+                            ..Default::default()
+                        },
+                    ))),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+
+    // 1. Parent with removed_fill on X1 still inherits tap_contacts cleanly.
+    let (status, stdout, stderr) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_rloc}"),
+            "--block=//b:parent".into(),
+            format!("--self-inputs={empty_inputs}"),
+            format!("--child-inputs=x1|//b:child|{empty_inputs}"),
+            "--entry=tap_contacts".into(),
+            format!("--report={parent_ok}"),
+            format!("--child-report=x1|{child_report}"),
+        ],
+        None,
+        None,
+    );
+    assert_eq!(status, 0, "stdout={stdout}\nstderr={stderr}");
+    assert!(
+        stdout.contains("tap_contacts: takes `//b:child` (X1) as its own sign-off judges it"),
+        "stdout={stdout}"
+    );
+
+    // 2. Restating the inherited region fails StaleListing naming //b:child.
+    let restated = ws.write_proto(
+        "_main/restated.binpb",
+        &CheckExceptions {
+            check: "tap_contacts".into(),
+            items: vec![ExtractedItem {
+                name: "n-well of X1:M1".into(),
+                at_most: Some(1.25),
+                why: "restated".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let (status, stdout, _) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_rloc}"),
+            "--block=//b:parent".into(),
+            format!("--self-inputs={empty_inputs}"),
+            format!("--child-inputs=x1|//b:child|{empty_inputs}"),
+            "--entry=tap_contacts".into(),
+            format!("--report={parent_ok}"),
+            format!("--listed=tap_contacts|{restated}"),
+            format!("--child-report=x1|{child_report}"),
+        ],
+        None,
+        None,
+    );
+    assert_eq!(status, 1, "stdout={stdout}");
+    assert!(
+        stdout.contains("is `//b:child`'s, as its own sign-off finds it; remove it"),
+        "stdout={stdout}"
+    );
+
+    // 3. Strictly worse ratio in parent fails quoting child's 2.5 % figure.
+    let parent_worse = ws.write_proto(
+        "_main/parent_worse.binpb",
+        &SignoffReport {
+            cell: "parent".into(),
+            pdk: "toy".into(),
+            checked: vec!["tap_contacts".into()],
+            tested_children: vec![TestedChild {
+                instance: "X1".into(),
+                field: "x1".into(),
+                target: "//b:child".into(),
+                ..Default::default()
+            }],
+            findings: vec![SignoffFinding {
+                hazard: "tap_contacts".into(),
+                item: "n-well of X1:M1".into(),
+                value: 2.0,
+                limit: 3.0,
+                ratio: 1.5,
+                unit: "%".into(),
+                at_least: true,
+                parts: vec![FindingPart {
+                    instance: "X1".into(),
+                    field: "x1".into(),
+                    child: "//b:child".into(),
+                    local_item: "n-well of M1".into(),
+                    transform: MessageField::some(CellTransform::default()),
+                    detail: Some(finding_part::Detail::TapContacts(Box::new(
+                        TapContactsPart {
+                            devices: vec!["M1".into()],
+                            contacts: vec![contact],
+                            tap_contact_area_nm2: "200".into(),
+                            channel_area_nm2: "10000".into(),
+                            ..Default::default()
+                        },
+                    ))),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let (status, stdout, _) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_rloc}"),
+            "--block=//b:parent".into(),
+            format!("--self-inputs={empty_inputs}"),
+            format!("--child-inputs=x1|//b:child|{empty_inputs}"),
+            "--entry=tap_contacts".into(),
+            format!("--report={parent_worse}"),
+            format!("--child-report=x1|{child_report}"),
+        ],
+        None,
+        None,
+    );
+    assert_eq!(status, 1, "stdout={stdout}");
+    assert!(
+        stdout.contains("worse than `//b:child`'s own sign-off, which measures 2.5 %"),
+        "stdout={stdout}"
+    );
+}

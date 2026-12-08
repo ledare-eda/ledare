@@ -1,0 +1,47 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Mirrored X1 and unmirrored X2 side by side above M_OWN: d_shared ties X1.d to M_OWN.d (mixed
+    contact_coverage item), while d_only ties solely to X2.d (wholly inherited).
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                d_shared_col := column("d_shared", width = 1000, to = "top", pin = "top"),
+                left_end(row_x, vss_rail, m_own),
+                right_end(row_x, vss_rail, m_own),
+                d_only_col := column("d_only", width = 1000, to = "top", pin = "top"),
+                g_col := column("g", width = 1000, to = "bottom", pin = "bottom"),
+                vss_col := column("vss", width = 1000, to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                row_x := cells(
+                    "X1 X2",
+                    mirrored = ["X1"],
+                    above = [
+                        t_ds := track(
+                            wire(
+                                "d_shared",
+                                d_shared_col,
+                                contacts(row_x, "d_shared"),
+                                layer = "m4",
+                            ),
+                        ),
+                        t_do := track(
+                            wire("d_only", contacts(row_x, "d_only"), d_only_col, layer = "m4"),
+                        ),
+                        t_xv := track(wire("vss", contacts(row_x, "vss"), vss_col, layer = "m4")),
+                        t_xg := track(wire("g", contacts(row_x, "g"), g_col, layer = "m4")),
+                    ],
+                ),
+                vss_rail := rail("vss", contacts(m_own, "vss"), vss_col),
+                t_d := track(wire("d_shared", d_shared_col, contacts(m_own, "d_shared"))),
+                m_own := row("M_OWN", sd = "up"),
+                t_g := track(wire("g", gate(m_own, "g"), g_col)),
+            ],
+        ),
+    ],
+)

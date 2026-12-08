@@ -87,6 +87,7 @@ rust_library(
         "//ledare:exceptions_rust_proto",
         "//ledare:literals_rust",
         ":configs_rust",
+        ":exact_rust",
         ":items_rust",
         ":report_rust_proto",
         "//ledare:listing_rust",
@@ -102,6 +103,8 @@ rust_library(
         # The hazards' messages, by which its tests write a configuration.
         "//ledare/pdk:signoff_rust_proto",
         "@crates//:buffa",
+        "@crates//:num-bigint",
+        "@crates//:num-traits",
     ],
 )
 
