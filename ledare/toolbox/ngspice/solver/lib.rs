@@ -1,30 +1,42 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The solver kernel: a session's instructions and models in, its
-//! directory of results out (proposals/done/arrow_waveforms.md, "Results"). Every
-//! solver action runs it alone (ledare/spec/simulation.bzl), so its binary
-//! and its runfiles are in every solver action's key, and a change to a
-//! byte of it reruns every simulation of every block
+//! The solver kernel, the ngspice simulator's solve program: a session's
+//! request and models in, its directory of results out
+//! (proposals/done/pdk_packages.md, "The solver's contract"). Every solver
+//! action runs it alone (ledare/spec/simulation.bzl), so its binary and its
+//! runfiles are in every solver action's key, and a change to a byte of it
+//! reruns every simulation of every block
 //! (//ledare/toolbox/ngspice:kernel_closure_test pins its closure). Keep it
 //! independent of circuits, benches, specs and waveform analysis.
 //!
-//! A session's directory holds its protobuf, `session.binpb` ([`SESSION`]):
-//! the request's digest and its text outputs; and an Arrow file of each of
-//! its plots, the output's name with `.raw` replaced by `.arrow`
-//! ([`plot_file`]), which the crate `waveforms_write` writes a batch of
-//! points at a time from ngspice's raw plot, so that the kernel holds about
-//! two batches of a plot and never a whole one. It links the writer and no
-//! reader (decisions/netlists_and_simulation.md, "ngspice's raw plots are
-//! read ..."). It checks a plot's header as the Python kernel did, and
-//! fails with its words (kernel_test.py), reading the header's fields with
-//! Python's `int`, `repr` and `splitlines` semantics. Prost encodes the
-//! protobuf deterministically, with no maps or packed fields and each
-//! message's fields in number order.
+//! Its request is the ngspice simulator's own (ledare/toolbox/ngspice/
+//! request.proto): the session's deck, its `.spiceinit`, its outputs, the
+//! tables of Ledare's names of each plot role, the devices that its
+//! captures' listings show, and what its read-backs are held to. A session's
+//! directory holds its protobuf, `session.binpb` ([`SESSION`]), a
+//! `ledare.sim.SessionResult`: the request's digest, each listing's devices
+//! and each read-back's record; and an Arrow file of each of its plots,
+//! named as its output's `result` says, which the crate `waveforms_write`
+//! writes a batch of points at a time from ngspice's raw plot, each column
+//! named by Ledare's name of its vector that its role's table gives
+//! (the crate `ngspice_convert`), so that the kernel holds about two batches
+//! of a plot and never a whole one. It links the writer and no reader
+//! (decisions/netlists_and_simulation.md, "ngspice's raw plots are read
+//! ..."). It checks a plot's header as the Python kernel did, and fails with
+//! its words (kernel_test.py), reading the header's fields with Python's
+//! `int`, `repr` and `splitlines` semantics; a vector that its role's table
+//! doesn't name, a listed device that the request doesn't name, a read-back
+//! that is absent or isn't UTF-8 fail the session. Buffa encodes the
+//! protobuf deterministically.
 //!
-//! It returns UTF-8 text unchanged (`Output.text`) and fails a session if
-//! ngspice printed an error, even if ngspice exited 0 and wrote its outputs
-//! (`reported_error`).
+//! It fails a session if ngspice printed an error, even if ngspice exited 0
+//! and wrote its outputs (`reported_error`), and if ngspice didn't complete
+//! an analysis, or interrupted or resumed one, which Ledare's decks never
+//! do, whatever it exited with, as the pinned ngspice states it on its error
+//! stream, where the kernel has it state how each analysis ended
+//! (`STATUS`), naming the analysis by the plots that ngspice wrote before
+//! and after it (`incomplete`).
 
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::{OsStr, OsString};
@@ -41,21 +53,23 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use prost::Message;
-use session_proto::ledare::sim::{SessionRequest, SessionResult, Waveform};
+use buffa::Message;
+use request_rust_proto::ledare::toolbox::ngspice::{Output, SessionRequest, output};
+use session_buffa_proto::ledare::sim::SessionResult;
 use sha2::{Digest, Sha256};
 use waveforms_write::{Plot, Vector, write_points};
 
+pub mod commands;
 #[cfg(test)]
 mod tests;
 
-/// The placeholder for the models' directory in a deck (`kernel.MODELS` in
-/// ledare/sim/kernel.py).
-pub const MODELS: &str = "@LEDARE_MODELS@";
+/// The placeholder for the models' directory in a deck (`MODELS` in
+/// ledare/sim/session_testing.py, which replays a request's deck).
+pub const MODELS: &str = deck_words::MODELS;
 
 /// The placeholder for the directory that a deck writes its outputs to
-/// (`kernel.OUTPUT`).
-pub const OUTPUT: &str = "@LEDARE_OUTPUT@";
+/// (`OUTPUT` in ledare/sim/session_testing.py).
+pub const OUTPUT: &str = deck_words::OUTPUT;
 
 /// What the kernel puts in `OUTPUT`'s place: the session's directory, in
 /// which ngspice runs, as a relative path, as ngspice lower-cases the path
@@ -73,19 +87,21 @@ const NO_SUCH_COMMAND: &str = "no such command available in ngspice";
 /// and its text outputs, a `SessionResult`.
 pub const SESSION: &str = "session.binpb";
 
-/// The end of a plot output's name, which its file's name replaces with
-/// [`ARROW`].
+/// The end of the name of a plot output of a deck's, which ngspice writes.
 const RAW: &str = ".raw";
 
-/// The end of a plot's file's name.
+/// The end of a plot's file's name in a session's directory.
 const ARROW: &str = ".arrow";
 
-/// The name of the file of the plot output `name` in its session's
-/// directory: `name` with `.raw` replaced by `.arrow`, `m0_7_0.arrow` of
-/// `m0_7_0.raw`; none where it doesn't end with `.raw`, which no plot output's
-/// name does.
-pub fn plot_file(name: &str) -> Option<String> {
-    name.strip_suffix(RAW).map(|stem| format!("{stem}{ARROW}"))
+/// The name of the file of the plot output `output` in its session's
+/// directory: its `result`, `m0_7_0.arrow` of a deck's `m0_7_0.raw`, where
+/// that is a basename ending with `.arrow`; none of any other output.
+pub fn plot_file(output: &Output) -> Option<&str> {
+    (output.kind.as_known() == Some(output::Kind::PLOT)
+        && output.result.len() > ARROW.len()
+        && output.result.ends_with(ARROW)
+        && basename(&output.result))
+    .then_some(output.result.as_str())
 }
 
 /// Why a session failed, which the kernel prints.
@@ -102,11 +118,13 @@ pub enum Error {
     /// it wrote (`OSError`, as the Python kernel raised, which no cache keeps:
     /// neither session_cache, which Ledare's tests share, nor Bazel's).
     Io(String),
-    /// The files that its caller gave it to write aren't the request's: a
-    /// plot file of no plot output, or a plot output without its file, or a
-    /// plot's file outside the session's directory. The template that
-    /// declares a session's files and the kernel disagree, which no session
-    /// is the cause of.
+    /// Its caller's mistake, refused before ngspice runs, which no session
+    /// is the cause of: the request isn't one that the kernel simulates, as
+    /// its compile program got it wrong ([`refused`]); or the files that its
+    /// caller gave it to write aren't the request's: a plot file of no plot
+    /// output, or a plot output without its file, or a plot's file outside
+    /// the session's directory, where the template that declares a
+    /// session's files and the kernel disagree.
     Usage(String),
 }
 
@@ -131,10 +149,12 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// The digest that names `request` (`kernel.digest`): SHA-256 of its
-/// deterministic encoding, in lowercase hex.
-pub fn digest(request: &SessionRequest) -> String {
-    hex(&Sha256::digest(request.encode_to_vec()))
+/// The digest that names a request of `bytes`, its file's bytes as the
+/// compile program wrote them: their SHA-256, in lowercase hex, which names
+/// its session (proposals/done/pdk_packages.md, "The compile program's batch
+/// interface").
+pub fn digest(bytes: &[u8]) -> String {
+    hex(&Sha256::digest(bytes))
 }
 
 /// Whether Python's `str.isprintable` holds for non-ASCII `c`, for the
@@ -610,9 +630,12 @@ impl Header {
                     if words.begun < 2 {
                         self.unnamed = true;
                     } else {
+                        // ngspice states no unit: the renaming gives each
+                        // vector its kind's (`convert`).
                         self.vectors.push(Vector {
                             name: String::from_utf8_lossy(&words.name).to_ascii_lowercase(),
                             kind: String::from_utf8_lossy(&words.kind).into_owned(),
+                            unit: String::new(),
                         });
                     }
                 }
@@ -748,16 +771,20 @@ pub fn parsed_header(data: &[u8]) -> Option<Header> {
 }
 
 /// Checks the binary raw plot at `path` (`Header::plot`), whose name begins
-/// with `prefix`, and writes its Arrow file into the file that `output`
-/// creates, the plot's of the session's directory as the kernel writes it
-/// ([`Session::create_file`]), a batch of its points at a time
-/// (`waveforms_write::write_points`), holding what it keeps of its header,
-/// the batch that it reads and the batch that it writes. A plot that doesn't
-/// check fails the session, in the Python kernel's words; what the file
-/// system fails to give or take is the kernel's.
+/// with `described`'s plot prefix, renames its plot by its role and each of
+/// its vectors by its role's table of `tables` (`ngspice_convert`), each
+/// column keeping its place, its values and its part, and writes its Arrow
+/// file into the file that `output` creates, the plot's of the session's
+/// directory as the kernel writes it ([`Session::create_file`]), a batch of
+/// its points at a time (`waveforms_write::write_points`), holding what it
+/// keeps of its header, the batch that it reads and the batch that it
+/// writes. A plot that doesn't check, or a vector that its role's table
+/// doesn't name, fails the session, in the Python kernel's words or the
+/// conversion's; what the file system fails to give or take is the kernel's.
 fn convert(
     path: &Path,
-    prefix: &str,
+    described: &Output,
+    tables: &[request_rust_proto::ledare::toolbox::ngspice::Table],
     output: impl FnOnce() -> Result<File, Error>,
 ) -> Result<(), PlotError> {
     let file = File::open(path).map_err(PlotError::Io)?;
@@ -767,7 +794,30 @@ fn convert(
         .map_err(PlotError::Io)?
         .ok_or_else(|| PlotError::Failed("ngspice did not write a binary raw plot".to_string()))?;
     let payload = length.saturating_sub(header.length + BINARY.len() as u64);
-    let (plot, points) = header.plot(payload, prefix).map_err(PlotError::Failed)?;
+    let (raw, points) = header
+        .plot(payload, &described.plot_prefix)
+        .map_err(PlotError::Failed)?;
+    let renamed = ngspice_convert::rename_output_plot(
+        tables,
+        described,
+        &raw.name,
+        raw.complex,
+        raw.vectors.iter().map(|vector| vector.name.as_str()),
+    )
+    .map_err(|error| PlotError::Failed(error.0))?;
+    let plot = Plot {
+        name: renamed.name().to_string(),
+        complex: renamed.complex,
+        vectors: renamed
+            .vectors
+            .into_iter()
+            .map(|vector| Vector {
+                name: vector.label,
+                kind: vector.kind,
+                unit: vector.unit,
+            })
+            .collect(),
+    };
     let output = output().map_err(PlotError::Kernel)?;
     write_points(&plot, points, input.take(payload), output)
         .map(drop)
@@ -1081,12 +1131,12 @@ impl Files {
         Path::new(OsStr::from_bytes(directory))
     }
 
-    /// The files of the request's plots, by their outputs' names, where the
+    /// The files of the request's plots, by their files' names, where the
     /// paths given are exactly, byte for byte, those that the kernel derives:
     /// the protobuf's, a session's directory's path, one separator and
     /// [`SESSION`]; and the plots', that directory's path, one separator and
-    /// each plot output's name with `.raw` replaced by `.arrow`, each once,
-    /// and no other. The directory's path is spelled once: not empty, of
+    /// each plot output's file's name (`plot_file`), each once, and no
+    /// other. The directory's path is spelled once: not empty, of
     /// names, none `.` or `..`, separated by one separator, a leading one
     /// aside. So that what the kernel writes is at the very paths given; and,
     /// for a message where the plots' names would be one file where case is
@@ -1109,15 +1159,13 @@ impl Files {
                 self.session.display()
             )));
         }
-        // Each plot's path that the kernel derives, by its output's name.
+        // Each plot's path that the kernel derives, by its file's name.
         let mut derived: BTreeMap<Vec<u8>, String> = BTreeMap::new();
         for name in plots {
-            if let Some(file) = plot_file(name) {
-                let mut path = directory.to_vec();
-                path.push(b'/');
-                path.extend_from_slice(file.as_bytes());
-                derived.insert(path, name.to_string());
-            }
+            let mut path = directory.to_vec();
+            path.push(b'/');
+            path.extend_from_slice(name.as_bytes());
+            derived.insert(path, name.to_string());
         }
         let listed = |paths: &mut dyn Iterator<Item = &Vec<u8>>| {
             paths
@@ -1143,10 +1191,9 @@ impl Files {
             }
         }
         if given.len() != derived.len() {
-            let file = |name: &str| plot_file(name).unwrap_or_default();
-            let mut found: Vec<String> = given.keys().map(|name| file(name)).collect();
+            let mut found: Vec<String> = given.keys().cloned().collect();
             found.sort();
-            let wanted: Vec<String> = derived.values().map(|name| file(name)).collect();
+            let wanted: Vec<String> = derived.values().cloned().collect();
             return Err(Error::Usage(format!(
                 "the plots' files given, [{}], aren't the request's, [{}]",
                 found.join(", "),
@@ -1207,8 +1254,344 @@ fn tail(log: &str) -> String {
 /// initial transient solution's, which begins with a node's name, as
 /// "error" or "error_amp" can.
 pub fn reported_error(log: &str) -> Option<&str> {
-    log.lines()
-        .find(|line| error_message(line.trim_start()) || line.trim_end().ends_with(NO_SUCH_COMMAND))
+    log.lines().find(|line| error_line(line))
+}
+
+/// Whether `line` is one by which ngspice reported an error
+/// ([`reported_error`]).
+fn error_line(line: &str) -> bool {
+    error_message(line.trim_start()) || line.trim_end().ends_with(NO_SUCH_COMMAND)
+}
+
+/// The variable of ngspice's environment by which the kernel has the
+/// pinned ngspice state how each analysis ended ([`STATUS`]).
+const STATUS_VARIABLE: &str = "LEDARE_STATUS";
+
+/// The beginning of each line by which the pinned ngspice states, on its
+/// error stream, where its environment sets [`STATUS_VARIABLE`]
+/// (//third_party/ngspice:analysis_status.patch): how an analysis that a
+/// command ran started, as the command's first statement, `ledare-status:
+/// tran started`, and how it ended, `ledare-status: tran aborted`; that a
+/// `resume` started, `ledare-status: resume started`, and how it ended,
+/// where it ends as ngspice expects; and each file that `write` wrote a
+/// plot to, `ledare-status: write ./12_0.raw`. A
+/// deck's title, `echo` and `print` go to ngspice's output stream, and
+/// ngspice's own messages to its error stream each begin with words of their
+/// own, so that neither a deck that Ledare's compiler wrote nor the pinned
+/// models print one, as each may print ngspice's words of an analysis that
+/// didn't complete, `tran simulation(s) aborted`. A deck that writes to the
+/// error stream itself, an `echo` sent to /dev/stderr or a `shell` command,
+/// or a model whose warning holds a line of its own could print one: the
+/// kernel trusts the decks that Ledare writes and the models that it pins.
+const STATUS: &str = "ledare-status: ";
+
+/// How ngspice states that an analysis, or a `resume` of one, ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Outcome {
+    /// The command's first statement, before any check that may return:
+    /// it states an outcome where it runs as it expects to.
+    Started,
+    Completed,
+    /// Paused, by a breakpoint (`stop`) or an interrupt, which Ledare's
+    /// decks never do.
+    Interrupted,
+    Aborted,
+    NotStarted,
+}
+
+/// What a line of ngspice's error stream states ([`STATUS`]).
+#[derive(Debug, PartialEq, Eq)]
+enum Stated<'a> {
+    /// `write` wrote a plot to the file, whose path is the deck's, less the
+    /// session's directory ([`WRITTEN_TO`]).
+    Wrote(&'a str),
+    /// An analysis that a command ran ended so, or, `resumed`, a `resume`
+    /// of one that ngspice interrupted.
+    Ended { resumed: bool, outcome: Outcome },
+}
+
+/// What `line` states, where it is the whole of one of the lines that
+/// [`STATUS`] begins; none of any other line.
+fn stated(line: &str) -> Option<Stated<'_>> {
+    let rest = line.strip_prefix(STATUS)?;
+    if let Some(path) = rest.strip_prefix("write ") {
+        return (!path.is_empty()).then(|| {
+            Stated::Wrote(
+                path.strip_prefix(WRITTEN_TO)
+                    .and_then(|rest| rest.strip_prefix('/'))
+                    .unwrap_or(path),
+            )
+        });
+    }
+    let (command, outcome) = rest.split_once(' ')?;
+    let outcome = match outcome {
+        "started" => Outcome::Started,
+        "completed" => Outcome::Completed,
+        "interrupted" => Outcome::Interrupted,
+        "aborted" => Outcome::Aborted,
+        "not-started" => Outcome::NotStarted,
+        _ => return None,
+    };
+    let command = !command.is_empty() && command.bytes().all(|byte| byte.is_ascii_alphanumeric());
+    command.then_some(Stated::Ended {
+        resumed: rest.starts_with("resume "),
+        outcome,
+    })
+}
+
+/// The beginning of the line by which ngspice 47 gives the reason that an
+/// analysis didn't complete (`ft_sperror(err, "doAnalyses")`,
+/// src/frontend/spiceif.c): `doAnalyses: TRAN:  Timestep too small; time =
+/// 1.625e-07, ...`.
+const REASON: &str = "doAnalyses:";
+
+/// The ends of the lines by which ngspice 47 says in its own words that it
+/// didn't complete an analysis, after the command's name and a space or
+/// alone: `dosim` (src/frontend/runcoms.c) prints `<command> simulation(s)
+/// aborted`, `<command> simulation interrupted` or `<command> simulation
+/// not started`, and `com_resume` (runcoms2.c) `simulation aborted` or
+/// `simulation interrupted`. The kernel quotes them; what it goes by is
+/// what ngspice states ([`STATUS`]).
+const UNFINISHED: [&str; 4] = [
+    "simulation(s) aborted",
+    "simulation aborted",
+    "simulation interrupted",
+    "simulation not started",
+];
+
+/// Whether `line` is one of ngspice's words that it didn't complete an
+/// analysis: one of [`UNFINISHED`], alone or after a space.
+fn unfinished(line: &str) -> bool {
+    let line = line.trim();
+    UNFINISHED.iter().any(|end| {
+        line.strip_suffix(end)
+            .is_some_and(|before| before.is_empty() || before.ends_with(' '))
+    })
+}
+
+/// Whether `line` is one of ngspice's warnings: one that begins, after its
+/// indentation, with "warning", in any case, then a colon or a space and a
+/// word ("Warning: singular matrix:  check node n", "Warning from
+/// checkvalid: ..."), which no line of a table of nodes does, as it pads a
+/// name with spaces before its value ([`error_message`]).
+fn warning_line(line: &str) -> bool {
+    let line = line.trim_start();
+    line.get(..7)
+        .filter(|word| word.eq_ignore_ascii_case("warning"))
+        .map(|_| &line[7..])
+        .is_some_and(|rest| {
+            rest.starts_with(':')
+                || rest
+                    .strip_prefix(' ')
+                    .is_some_and(|after| after.starts_with(|c: char| c.is_ascii_alphabetic()))
+        })
+}
+
+/// What fails the session of an analysis, as ngspice states it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Failing {
+    /// ngspice aborted it, or didn't start it, or stated that it started
+    /// and no outcome of it.
+    Unfinished,
+    /// ngspice interrupted it, which a deck has it do by a breakpoint
+    /// (`stop`) and an interrupt does too.
+    Interrupted,
+    /// A `resume` started, though ngspice stated no interruption before it:
+    /// of an analysis whose messages went to a file, or of none, where it
+    /// runs the circuit's analyses instead.
+    Resumed,
+}
+
+/// An analysis that fails the session, as ngspice's error stream states:
+/// what fails it; the plots that ngspice wrote last before it and next
+/// after it, where it wrote any; and what ngspice said of it since the last
+/// that it stated before it, each line by which it reported an error
+/// ([`error_line`]) or warned ([`warning_line`]), as the singular matrix's
+/// that names a node of a failed operating point, its reason ([`REASON`])
+/// and its words that it didn't complete it ([`unfinished`]), each once,
+/// where it first said it: ngspice repeats a warning at each step of its
+/// search for an operating point.
+struct Unfinished<'a> {
+    failing: Failing,
+    after: Option<&'a str>,
+    before: Option<&'a str>,
+    said: Vec<&'a str>,
+}
+
+/// Why the session fails where an analysis that ngspice ran didn't complete
+/// or was paused, as its error stream, `errors`, states it ([`STATUS`]), in
+/// the order that it ran them: each such analysis, by the plots that ngspice
+/// wrote before and after it, with what it said of it ([`Unfinished`]);
+/// none where it completed every analysis that it started and started no
+/// `resume`. An analysis that ngspice aborted, or didn't start, is one, and
+/// so is one that it stated that it started and no outcome of, as where the
+/// command returned before it ran it. So is one that it interrupted, which
+/// leaves `sim_status` 0, whatever follows, and every `resume`, by its first
+/// statement alone, which ngspice makes before any check that may return,
+/// whether it goes on with an interrupted analysis, runs the circuit's
+/// analyses where there is none or fails: Ledare's decks never pause an
+/// analysis nor resume one, and a `resume` that completes it leaves what the
+/// deck wrote of it while it stood interrupted cut short. A `resume` after
+/// an interruption that ngspice stated, before another analysis, is that
+/// analysis's, which fails already, and adds what ngspice said of it until
+/// its next statement, each line once. A
+/// Monte Carlo session's deck writes each seed's analyses in turn,
+/// `<seed>_<index>.raw` after each, so that the plot that ngspice wrote after
+/// an analysis that it didn't complete names its seed and its analysis.
+/// ngspice goes on to the deck's next line, and exits by its last
+/// analysis's `sim_status` alone, so that this is the one word of an
+/// analysis cut short where a later one completes: a transient whose step
+/// fell too small prints no error.
+fn incomplete(errors: &str) -> Option<String> {
+    let mut found: Vec<Unfinished> = Vec::new();
+    // Of `found`, the first that has no plot after it yet.
+    let mut open = 0;
+    // Of `found`, the analysis that ngspice interrupted last, until another
+    // starts.
+    let mut interrupted: Option<usize> = None;
+    // The analysis that ngspice stated that it started, until it states its
+    // outcome.
+    let mut running: Option<Unfinished> = None;
+    // Of `found`, the analysis whose `resume` ngspice stated that it started,
+    // which what ngspice says until its next statement adds to.
+    let mut resuming: Option<usize> = None;
+    let mut after = None;
+    let mut said: Vec<&str> = Vec::new();
+    for line in errors.lines() {
+        let Some(statement) = stated(line) else {
+            let of_it = error_line(line)
+                || warning_line(line)
+                || line.trim_start().starts_with(REASON)
+                || unfinished(line);
+            if of_it && !said.contains(&line) {
+                said.push(line);
+            }
+            continue;
+        };
+        if let Some(index) = resuming.take() {
+            add(&mut found[index].said, std::mem::take(&mut said));
+        }
+        let outcome_of_running = matches!(
+            statement,
+            Stated::Ended { resumed: false, outcome } if outcome != Outcome::Started
+        );
+        if !outcome_of_running && let Some(mut unfinished) = running.take() {
+            add(&mut unfinished.said, std::mem::take(&mut said));
+            found.push(unfinished);
+        }
+        match statement {
+            Stated::Wrote(plot) => {
+                for unfinished in &mut found[open..] {
+                    unfinished.before = Some(plot);
+                }
+                open = found.len();
+                after = Some(plot);
+                said.clear();
+            }
+            Stated::Ended {
+                resumed: true,
+                outcome: Outcome::Started,
+            } => {
+                said.clear();
+                resuming = Some(interrupted.unwrap_or_else(|| {
+                    found.push(Unfinished {
+                        failing: Failing::Resumed,
+                        after,
+                        before: None,
+                        said: Vec::new(),
+                    });
+                    found.len() - 1
+                }));
+            }
+            // Where it ends as ngspice expects, which the statement that it
+            // started has failed the session of already.
+            Stated::Ended { resumed: true, .. } => said.clear(),
+            Stated::Ended {
+                resumed: false,
+                outcome: Outcome::Started,
+            } => {
+                interrupted = None;
+                said.clear();
+                running = Some(Unfinished {
+                    failing: Failing::Unfinished,
+                    after,
+                    before: None,
+                    said: Vec::new(),
+                });
+            }
+            Stated::Ended {
+                resumed: false,
+                outcome,
+            } => {
+                interrupted = None;
+                let mut unfinished = running.take().unwrap_or(Unfinished {
+                    failing: Failing::Unfinished,
+                    after,
+                    before: None,
+                    said: Vec::new(),
+                });
+                add(&mut unfinished.said, std::mem::take(&mut said));
+                match outcome {
+                    Outcome::Completed | Outcome::Started => {}
+                    Outcome::Interrupted => {
+                        unfinished.failing = Failing::Interrupted;
+                        interrupted = Some(found.len());
+                        found.push(unfinished);
+                    }
+                    Outcome::Aborted | Outcome::NotStarted => found.push(unfinished),
+                }
+            }
+        }
+    }
+    if let Some(index) = resuming {
+        add(&mut found[index].said, std::mem::take(&mut said));
+    }
+    if let Some(mut unfinished) = running {
+        add(&mut unfinished.said, said);
+        found.push(unfinished);
+    }
+    let place = |unfinished: &Unfinished| match (unfinished.after, unfinished.before) {
+        (Some(after), Some(before)) => {
+            format!(" after writing {after} and before writing {before}")
+        }
+        (None, Some(before)) => format!(" before writing {before}"),
+        (Some(after), None) => format!(" after writing {after}"),
+        (None, None) => String::new(),
+    };
+    let ran = |unfinished: &Unfinished| match place(unfinished) {
+        place if place.is_empty() => place,
+        place => format!(" that it ran{place}"),
+    };
+    let sentence = |unfinished: &Unfinished| {
+        let what = match unfinished.failing {
+            Failing::Unfinished => {
+                format!("ngspice didn't complete an analysis{}", ran(unfinished))
+            }
+            Failing::Interrupted => format!(
+                "ngspice interrupted an analysis{}; Ledare's decks don't pause or resume analyses",
+                ran(unfinished)
+            ),
+            Failing::Resumed => format!(
+                "ngspice ran a `resume`{}; Ledare's decks don't pause or resume analyses",
+                place(unfinished)
+            ),
+        };
+        std::iter::once(format!("{what}:"))
+            .chain(unfinished.said.iter().map(|line| line.to_string()))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    (!found.is_empty()).then(|| found.iter().map(sentence).collect::<Vec<_>>().join("\n"))
+}
+
+/// Adds each of `more` to `said` where it isn't there, keeping each line
+/// where it was first said.
+fn add<'a>(said: &mut Vec<&'a str>, more: Vec<&'a str>) {
+    for line in more {
+        if !said.contains(&line) {
+            said.push(line);
+        }
+    }
 }
 
 /// Whether `line` begins as one of ngspice 47's messages of an error does,
@@ -1420,7 +1803,8 @@ fn wait(child: &mut Child, end: Option<Instant>) -> io::Result<Option<ExitStatus
 /// given a deadline, until then at most, as Python's `subprocess.run` with
 /// a timeout did: past it, ngspice is killed and waited for, and the run
 /// returns what it read by then, waiting for no process that holds the
-/// pipes, which ngspice's end doesn't close.
+/// pipes, which ngspice's end doesn't close. Its environment has it state
+/// how each analysis ended, on its error stream ([`STATUS_VARIABLE`]).
 fn run(solver: &Solver, deck: &Path, directory: &Path) -> io::Result<Ran> {
     // ngspice stays in the kernel's process group, which Bazel kills when it
     // cancels the action.
@@ -1431,6 +1815,7 @@ fn run(solver: &Solver, deck: &Path, directory: &Path) -> io::Result<Ran> {
         .env_clear()
         .envs(solver.environment.iter().map(|(key, value)| (key, value)))
         .env("HOME", directory)
+        .env(STATUS_VARIABLE, "1")
         .stdin(Stdio::inherit())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -1448,21 +1833,27 @@ fn run(solver: &Solver, deck: &Path, directory: &Path) -> io::Result<Ran> {
     })
 }
 
-/// Simulates `request` with the models in `model_root`, and writes its
-/// session's directory where `files` says: each plot output's Arrow file,
-/// its raw plot checked (`Header::plot`), a batch of its points at a time
-/// (`convert`), and the protobuf of its digest and its text outputs, in a
-/// directory of its own beside the session's, which it renames to the
-/// session's once every one is written ([`Session`]): so that the session's
-/// directory holds one run's whole outputs, or is left absent or as it was.
-pub fn execute(
-    request: &SessionRequest,
-    model_root: &Path,
-    solver: &Solver,
-    files: &Files,
-) -> Result<(), Error> {
+/// Why `request` isn't a request that the kernel simulates, a fault of its
+/// compile program's, which the kernel refuses as its caller's mistake
+/// before ngspice runs (exit 2), the whole request checked first: no
+/// output; a deck or a `.spiceinit` of a command that Ledare's deck
+/// compiler doesn't write (`commands::refused`); an output's name that
+/// isn't a unique basename, or of no kind; a plot's that doesn't end with
+/// `.raw`, whose file isn't a unique basename
+/// ending with `.arrow`, or whose role's table doesn't read; a listing or a
+/// read-back with a plot prefix or without its result's name; the devices
+/// of a request with a listing that don't read; read-backs without what
+/// they are held to, or that without read-backs, or declared otherwise
+/// wrongly (`ngspice_convert::check_read_backs`: an empty name, a seed's
+/// read-backs of two seeds or without its own, a negated seed 0, what they
+/// are held to malformed); and a result's name that two outputs publish, a
+/// listing's devices and another listing's or a read-back's record.
+fn refused(request: &SessionRequest) -> Option<String> {
     if request.outputs.is_empty() {
-        return failed("a simulation must request at least one output");
+        return Some("a simulation must request at least one output".to_string());
+    }
+    if let Some(refusal) = commands::refused(&request.deck, &request.spiceinit) {
+        return Some(refusal);
     }
     let names: Vec<&str> = request
         .outputs
@@ -1473,34 +1864,135 @@ pub fn execute(
     unique.sort_unstable();
     unique.dedup();
     if unique.len() != names.len() || !names.iter().all(|name| basename(name)) {
-        return failed("simulation output names must be unique basenames");
+        return Some("simulation output names must be unique basenames".to_string());
     }
-    if let Some(output) = request
+    let mut files: Vec<&str> = Vec::new();
+    for output in &request.outputs {
+        match output.kind.as_known() {
+            Some(output::Kind::PLOT) => {
+                if !output.name.ends_with(RAW) {
+                    return Some(format!(
+                        "{} is a plot, whose output's name ends with .raw",
+                        output.name
+                    ));
+                }
+                let Some(file) = plot_file(output) else {
+                    return Some(format!(
+                        "{}: its plot's file {:?} isn't a basename ending with .arrow",
+                        output.name, output.result
+                    ));
+                };
+                files.push(file);
+                let Some(table) = request.tables.get(output.table as usize) else {
+                    return Some(format!(
+                        "{}: its table {} is past the request's {}",
+                        output.name,
+                        output.table,
+                        request.tables.len()
+                    ));
+                };
+                if let Err(error) = ngspice_convert::CompiledTable::from_proto(&output.role, table)
+                {
+                    return Some(format!("{}: {}", output.name, error.0));
+                }
+            }
+            Some(output::Kind::LISTING | output::Kind::READ_BACK) => {
+                if !output.plot_prefix.is_empty() {
+                    return Some(format!(
+                        "{} is a text output, which has no plot prefix",
+                        output.name
+                    ));
+                }
+                if output.result.is_empty() {
+                    return Some(format!("{} names no result", output.name));
+                }
+            }
+            Some(output::Kind::KIND_UNSPECIFIED) | None => {
+                return Some(format!("{} is an output of no kind", output.name));
+            }
+        }
+    }
+    let mut unique_files = files.clone();
+    unique_files.sort_unstable();
+    unique_files.dedup();
+    if unique_files.len() != files.len() {
+        return Some("the plots' files must be unique".to_string());
+    }
+    let listing = request
         .outputs
         .iter()
-        .find(|output| output.text && !output.plot_prefix.is_empty())
+        .any(|output| output.kind.as_known() == Some(output::Kind::LISTING));
+    if listing && let Err(error) = ngspice_convert::DeviceTable::from_proto(&request.devices) {
+        return Some(error.0);
+    }
+    let read_back = request
+        .outputs
+        .iter()
+        .any(|output| output.kind.as_known() == Some(output::Kind::READ_BACK));
+    if read_back != request.read_back.is_set() {
+        return Some(if read_back {
+            "the request reads back without what its read-backs are held to".to_string()
+        } else {
+            "the request holds read-backs to what it reads nothing back of".to_string()
+        });
+    }
+    if let Err(error) =
+        ngspice_convert::check_read_backs(request.read_back.as_option(), &request.outputs)
     {
-        return failed(format!(
-            "{} is a text output, which has no plot prefix",
-            output.name
-        ));
+        return Some(error.0);
     }
-    let plots: Vec<&str> = request
-        .outputs
-        .iter()
-        .filter(|output| !output.text)
-        .map(|output| output.name.as_str())
-        .collect();
-    if let Some(name) = plots.iter().find(|name| plot_file(name).is_none()) {
-        return failed(format!(
-            "{name} is a plot, whose output's name ends with .raw"
-        ));
+    // Each result that the session publishes by its name once: a listing's
+    // devices, and a read-back's record, the whole netlist's or a seed's.
+    let mut published =
+        ngspice_convert::read_back_names(request.read_back.as_option(), &request.outputs);
+    for output in &request.outputs {
+        if output.kind.as_known() == Some(output::Kind::LISTING) {
+            if published.contains(&output.result) {
+                return Some(format!(
+                    "{}: its result {:?} is another output's too",
+                    output.name, output.result
+                ));
+            }
+            published.push(output.result.clone());
+        }
     }
+    None
+}
+
+/// Simulates the request whose file's bytes are `bytes` with the models in
+/// `model_root`, and writes its session's directory where `files` says:
+/// each plot output's Arrow file, its raw plot checked (`Header::plot`) and
+/// renamed by its role's table, a batch of its points at a time
+/// (`convert`), and the protobuf of its digest, its listings' devices and
+/// its read-backs' records, in a directory of its own beside the session's,
+/// which it renames to the session's once every one is written
+/// ([`Session`]): so that the session's directory holds one run's whole
+/// outputs, or is left absent or as it was.
+pub fn execute(
+    bytes: &[u8],
+    model_root: &Path,
+    solver: &Solver,
+    files: &Files,
+) -> Result<(), Error> {
+    let request = SessionRequest::decode_from_slice(bytes)
+        .map_err(|error| Error::Usage(format!("the request doesn't read: {error}")))?;
+    if let Some(why) = refused(&request) {
+        return Err(Error::Usage(why));
+    }
+    let plots: Vec<&str> = request.outputs.iter().filter_map(plot_file).collect();
     let targets = files.of(&plots)?;
     Session::destination(files.directory())?;
     let scratch = Scratch::create("ledare-sim-")
         .map_err(|cause| Error::Io(format!("can't create a directory: {cause}")))?;
-    let simulated = simulated(request, model_root, solver, &targets, &scratch.0, files);
+    let simulated = simulated(
+        &request,
+        &digest(bytes),
+        model_root,
+        solver,
+        &targets,
+        &scratch.0,
+        files,
+    );
     // The kernel's last act before it succeeds is to check what it
     // published (`opened`): every cleanup that it does comes first, and
     // nothing that touches the filesystem after, so that the check sees what
@@ -1516,9 +2008,10 @@ pub fn execute(
 /// Runs ngspice on `request`'s deck with the models in `model_root` in
 /// `directory`, the kernel's own, and publishes the session's directory
 /// where `files` says, its plots' files at `targets` ([`Session`]); or why
-/// the session fails.
+/// the session fails. `digest` names the request.
 fn simulated(
     request: &SessionRequest,
+    digest: &str,
     model_root: &Path,
     solver: &Solver,
     targets: &HashMap<String, PathBuf>,
@@ -1556,6 +2049,11 @@ fn simulated(
     };
     let written = text(&ran.stdout) + &text(&ran.stderr);
     let log = tail(&written);
+    // Before its exit status, which is its last analysis's alone, and its
+    // errors, which an analysis cut short needn't print.
+    if let Some(said) = incomplete(&text(&ran.stderr)) {
+        return failed(format!("{said}\n{log}"));
+    }
     if !status.success() {
         return failed(format!("ngspice failed:\n{log}"));
     }
@@ -1563,7 +2061,7 @@ fn simulated(
         return failed(format!("ngspice reported an error: {line}\n{log}"));
     }
     let session = Session::create(files.directory())?;
-    let result = outputs(request, directory, targets, &log, &session)?;
+    let result = outputs(request, digest, directory, targets, &log, &session)?;
     published(session, &result)
 }
 
@@ -1611,51 +2109,83 @@ fn opened(files: &Files, open: impl Fn(&Path) -> io::Result<File>) -> Result<(),
     Ok(())
 }
 
+/// The text output `output` of the session, which ngspice wrote in
+/// `directory`: its bytes, which are UTF-8; or why the session fails, `log`
+/// the end of what ngspice printed.
+fn text_output(output: &Output, directory: &Path, log: &str) -> Result<String, Error> {
+    let path = directory.join(&output.name);
+    if !path.is_file() {
+        return failed(format!("missing {}:\n{log}", output.name));
+    }
+    let data = fs::read(&path).map_err(|cause| Error::Io(format!("{}: {cause}", output.name)))?;
+    String::from_utf8(data)
+        .or_else(|_| failed(format!("{} is not UTF-8 text:\n{log}", output.name)))
+}
+
 /// The session's protobuf of `request`'s outputs in `directory`, where
-/// ngspice wrote them, in the request's order: each text output's bytes,
-/// where they are UTF-8, and each plot's Arrow file, of its target in
-/// `targets`, written in the directory that `session` writes; or why the
+/// ngspice wrote them, in the request's order: each plot's Arrow file, of
+/// its target in `targets`, written in the directory that `session` writes;
+/// each listing's devices, named by the request's devices; and the records
+/// of its read-backs, held to what the request says, the whole netlist's
+/// and then each seed's (`ngspice_convert::convert_read_backs`); or why the
 /// session fails, `log` the end of what ngspice printed.
 fn outputs(
     request: &SessionRequest,
+    digest: &str,
     directory: &Path,
     targets: &HashMap<String, PathBuf>,
     log: &str,
     session: &Session,
 ) -> Result<SessionResult, Error> {
     let mut result = SessionResult {
-        request_digest: digest(request),
-        waveforms: Vec::new(),
+        request_digest: digest.to_string(),
+        ..Default::default()
     };
+    let mut texts: BTreeMap<String, String> = BTreeMap::new();
     for output in &request.outputs {
-        let path = directory.join(&output.name);
-        if !path.is_file() {
-            return failed(format!("missing {}:\n{log}", output.name));
-        }
-        let io = |cause: io::Error| Error::Io(format!("{}: {cause}", output.name));
-        if output.text {
-            let data = fs::read(&path).map_err(io)?;
-            if std::str::from_utf8(&data).is_err() {
-                return failed(format!("{} is not UTF-8 text:\n{log}", output.name));
-            }
-            result.waveforms.push(Waveform {
-                name: output.name.clone(),
-                raw: data,
-            });
-            continue;
-        }
-        let target = &targets[&output.name];
-        let name = target.file_name().unwrap_or_default();
-        convert(&path, &output.plot_prefix, || session.create_file(name)).map_err(|error| {
-            match error {
-                PlotError::Failed(error) => {
-                    Error::Failed(format!("{}: {error}\n{log}", output.name))
+        match output.kind.as_known() {
+            Some(output::Kind::PLOT) => {
+                let path = directory.join(&output.name);
+                if !path.is_file() {
+                    return failed(format!("missing {}:\n{log}", output.name));
                 }
-                PlotError::Io(cause) => io(cause),
-                PlotError::Kernel(error) => error,
+                let file = plot_file(output).unwrap_or_default();
+                let target = &targets[file];
+                let name = target.file_name().unwrap_or_default();
+                convert(&path, output, &request.tables, || session.create_file(name)).map_err(
+                    |error| match error {
+                        PlotError::Failed(error) => {
+                            Error::Failed(format!("{}: {error}\n{log}", output.name))
+                        }
+                        PlotError::Io(cause) => Error::Io(format!("{}: {cause}", output.name)),
+                        PlotError::Kernel(error) => error,
+                    },
+                )?;
             }
-        })?;
+            Some(output::Kind::LISTING) => {
+                let listing = text_output(output, directory, log)?;
+                let devices =
+                    ngspice_convert::convert_listing(&output.result, &listing, &request.devices)
+                        .map_err(|error| {
+                            Error::Failed(format!("{}: {}\n{log}", output.name, error.0))
+                        })?;
+                result.devices.push(devices);
+            }
+            Some(output::Kind::READ_BACK) => {
+                texts.insert(output.name.clone(), text_output(output, directory, log)?);
+            }
+            Some(output::Kind::KIND_UNSPECIFIED) | None => {
+                return failed(format!("{} is an output of no kind", output.name));
+            }
+        }
     }
+    let read: BTreeMap<String, &str> = texts
+        .iter()
+        .map(|(name, text)| (name.clone(), text.as_str()))
+        .collect();
+    result.records =
+        ngspice_convert::convert_read_backs(request.read_back.as_option(), &request.outputs, &read)
+            .map_err(|error| Error::Failed(format!("{}\n{log}", error.0)))?;
     Ok(result)
 }
 
@@ -1671,7 +2201,7 @@ fn outputs(
 /// one `/` but the first, which a leading `/` may come before; the
 /// directory is absent or empty. Each `--plot` is the Arrow file of one of
 /// the request's plot outputs: byte for byte, the directory's path, then
-/// one `/`, then the output's name with `.raw` replaced by `.arrow`; each
+/// one `/`, then the plot's file's name, its output's `result`; each
 /// once, every such path given, and no other; and no two of the session's
 /// files' names, the protobuf's among them, equal ignoring ASCII case
 /// ([`Files`]). Each flag but `--plot` and `--env` is given at most once,
@@ -1682,7 +2212,7 @@ fn outputs(
 /// publishing nothing ([`Session::create_file`]).
 ///
 /// The command line is an interface of the kernel's two callers, the
-/// solver's action and `kernel.execute`. What the kernel promises of any
+/// solver's action and `kernel.solve` (ledare/sim/kernel.py). What the kernel promises of any
 /// command line is what it checks itself before it exits 0: the session's
 /// directory appears whole, by one rename of the directory that it wrote,
 /// which it checked, by identity, not to be the session's directory
@@ -1695,7 +2225,7 @@ fn outputs(
 /// directory that the kernel's cleanup removes. A solver action
 /// gives these and the models alone, each path a file that its template
 /// declares, and the kernel runs the ngspice of its runfiles with their
-/// environment; an in-process caller (`kernel.execute`) gives its ngspice
+/// environment; an in-process caller (`kernel.solve`) gives its ngspice
 /// and environment, and a deadline.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Arguments {

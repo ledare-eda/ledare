@@ -15,14 +15,57 @@ to select entries and follow references.
 
 ## PDKs
 
-**A removed PDK descriptor field reserves its number, not its name.** Protobuf's
-C++ text-format reader silently skips reserved names, so reserving one would
-hide a stale descriptor field instead of rejecting it. pdk.proto's removed
-`max_tap_distance_nm`, `electromigration` and `Verification`'s DRC deck fields
-reserve numbers alone. *Rejected:* reserving their names too (silently loses the
-stale values in a C++ reader). Block layout-choice parameters follow their
-separate deletion rule in blocks.md, "A parameter that no layout of the block
-draws is deleted from its proto, with no `reserved` entry".
+**A removed PDK descriptor field reserves its number and its name.** Early
+removed fields in `pdk.proto` (`max_tap_distance_nm`, `electromigration` and
+`Verification`'s DRC/extraction/LVS fields) reserved numbers alone because raw
+C++ `TextFormat` silently skipped reserved names; `binary_proto` now strips
+`reserved_name` entries before text-format parsing (`ForgetReservedNames` in
+`tools/proto/binary_proto.cc`) so stale reserved field names fail to compile, as
+Python's `text_format.Parse` also rejects them. Newly removed fields
+(`Pdk.klayout_layer_properties`, `DeckRules.deck`) reserve both number and name
+so neither can be reused silently or reappear in stale textprotos. *Rejected:*
+reserving numbers alone on newly removed fields (allows the old name to be
+reused later for an incompatible field); omitting `reserved` (breaks wire
+compatibility). Block layout-choice parameters follow their separate deletion
+rule in blocks.md, "A parameter that no layout of the block draws is deleted
+from its proto, with no `reserved` entry".
+
+**`pdk.proto` names no tool: `DeckRules` names a deck by its configuration ID
+(`id`), `DrcDeck.Deck` lives in `drc_report.proto`, and layout views take their
+`.lyp` file from `PdkInfo.layer_properties_file`.** `ledare/pdk/pdk.proto`
+defines the tool-agnostic PDK descriptor format (proposals/done/pdk_packages.md,
+"Acceptance"):
+
+- `Pdk.klayout_layer_properties` (field 10) is removed and reserved by number
+  and name; `_layout_view_impl` (`ledare/layout/layout.bzl`) passes
+  `PdkInfo.layer_properties_file` directly via `--layer-properties`, matching
+  `render` (`ledare/ledare.bzl`), and `layout_view` / `gds_view` drop
+  `--pdk-root`.
+- `DeckRules` removes `enum Deck` and `Deck deck = 1` (reserving both `1` and
+  `"deck"`) and adds `string id = 3`, naming the deck by its ID in the DRC tool
+  configuration (`drc.Deck.id`, such as `"klayout_drc"` or `"own"`).
+- `enum Deck` (`DECK_UNSPECIFIED`, `MAGIC_DRC`, `KLAYOUT_DRC`, `MAGIC_ANTENNA`,
+  `OWN`) moves into `DrcDeck` in `ledare/signoff/drc/drc_report.proto`, which
+  already owns Ledare's DRC report format and drops its import of `pdk.proto`
+  (and `ledare/toolbox/drc:adapter_rust` drops its dependency on
+  `pdk_rust_proto`). `signoff_configs` (`ledare/signoff/configs.rs`) maps
+  between `DeckRules.id` and `DrcDeck.Deck`. Keeping `DrcDeck.kind = 1` as the
+  same enum preserves wire compatibility and keeps all compiled `DrcReport`
+  binaries byte-identical.
+- Comments in `pdk.proto` refer neutrally to "the extraction tool", "the LVS
+  tool", and "the simulator". `SpiceGeometry` and `DiodeSpice` stay because
+  SPICE is a netlist format, not a tool. *Rejected:* moving `enum Deck` into a
+  proto under `ledare/toolbox/drc` (violates `ledare/lint/pdk_names.bzl`, which
+  forbids non-test targets outside `ledare/toolbox/` from transitively depending
+  on `//ledare/toolbox/...`, and `pdk.proto`, `signoff.proto`,
+  `drc_report.proto`, `judge_config.proto`, `signoff/configs`, `judge`, and
+  `table` are all framework targets); moving `DeckRules` with its tool-naming
+  enum into another framework proto imported by `pdk.proto` (pulls DRC report
+  types into `pdk_proto` and leaves `DeckRules` closed to `third_party/drc`'s
+  runner set); replacing `DrcDeck.kind` in `drc_report.proto` with a string
+  field too (breaks wire compatibility and rewrites every `*_drc_report.binpb`
+  without removing any tool name from `pdk.proto`); reusing field number `1` on
+  `DeckRules` with type `string` (invalid protobuf wire-type change).
 
 **A descriptor holds the PDK's figures as the PDK states them; Ledare's own
 figures are derived from them in `Tech`, never written into it.** A
@@ -55,7 +98,7 @@ still not from a leg).
 
 **Seam-spacing extras, MIM bottom-plate forbidden cuts and latch-up rule
 citations live in the PDK descriptor, never in production Rust tables or
-diagnostic strings (proposals/pdk_packages.md, step 1 part 4).** Beyond
+diagnostic strings (proposals/done/pdk_packages.md, step 1 part 4).** Beyond
 `LayoutRules.rules`, layer and cut figures, a PDK states cross-seam spacing
 rules in `LayoutRules.seam_spaces` (with optional `when` marker layers and rule
 citations, read by `ledare/layout/rows/seams.rs`), cuts refused on metal merged
@@ -73,6 +116,46 @@ and has no `when` marker scope, so merging them would alter layouts); keying
 tables on `pdk.name` in Rust (silently drops rules for any renamed or new PDK
 and violates the rule that non-test `ledare/` code names no PDK).
 
+**A PDK's descriptor gives the length of a region between two gates that the
+rows draw without a contact, `source_drain.uncontacted_nm`, and, where the PDK
+publishes one, the widest source or drain without a contact,
+`source_drain.widest_uncontacted_nm`: gf180mcuD's PL.3b, 260 nm, and no width;
+sky130A's poly.2, 210 nm, and licon.12's 5.7 µm (step 2 of
+proposals/done/uncontacted_stacks.md).** The rows draw such a region at the
+length or as their heads need more (rows.md, "A row draws the shared regions
+that its plan names without a contact, ..."), and the rule of which regions they
+draw so keeps a region wider than the published width contacted (the proposal's
+rule 7, its step 4's), so both are figures that a program which draws reads,
+which the descriptor holds ("A sign-off answer is in a file that only its
+readers load, ..." below); the placement's request carries the descriptor and
+never the sign-off tool's configuration. gf180mcuD's length is PL.3b's "Poly2
+Space on COMP for low active sheet resistivity", 0.26 µm for the 3.3 V devices
+that the rows draw, a guideline that the package's deck checks (step 1 drew 0.24
+µm and its DRC test failed on `PL.3b_LV`), rather than PL.2's 0.24 µm; sky130A's
+is poly's space. sky130A's width is licon.12's "Max SD width without licon",
+which its sign-off tool's configuration answers the contact coverage with too
+(`diffusion_without_contact_nm`), the descriptor's copy and the configuration's
+held equal by `signoff_tool_agreement_test`, which holds the PDK's own file's
+figure, 0 where it answers unchecked, to the descriptor's, 0 where it gives
+none; so gf180mcuD's estimate of 0.305 µm, which fills its configuration's
+answer afterward, isn't held, and isn't in its descriptor, which holds only the
+PDK's figures ("A descriptor holds the PDK's figures as the PDK states them;
+..."). A descriptor without the length draws every region contacted, as every
+descriptor did before it. No netlist reads either figure: the estimate before
+layout gives two transistors in series an end region each, contacted or not (the
+proposal's "LVS, parasitics and estimates"). Adding them reruns every block's
+layout and its checks once, though nothing drawn changes
+(proposals/framework_feedback.md, "An edit to a PDK's descriptor reruns every
+block's layout checks"). *Rejected:* the rows reading the width from the
+sign-off tool's configuration (no program that draws loads it, by the entry
+cited); PL.2's 0.24 µm on gf180mcuD (20 nm less a node, against a guideline that
+the deck enforces and whose cost below it nothing models); the width in the
+descriptor alone (the contact coverage would read the descriptor, which every
+layout and check reruns on); gf180mcuD's estimate as its descriptor's width (not
+the PDK's figure, and the rows don't hold the contact coverage's estimate, whose
+subject is a contacted region's feed: signoff.md, "Where the sources' and
+drains' figure is Ledare's estimate, ...").
+
 **Devices by role.** Blocks ask the PDK for a device class (`core`,
 `thick_oxide`, ...; `pdk.device_class`) instead of naming its cells, so that one
 generator serves every PDK. Escape hatch: a block may use a PDK-specific cell by
@@ -86,13 +169,13 @@ would check one PDK only).
 
 **A PDK is a `ledare_pdk` target in `pdks/<pdk>` (under Apache-2.0) returning
 `PdkInfo`; blocks receive their project's PDK table via `pdks = PDKS` and keep
-short names everywhere else (proposals/pdk_packages.md, step 1).** Each PDK
+short names everywhere else (proposals/done/pdk_packages.md, step 1).** Each PDK
 exposes its compiled descriptor, sign-off file, models, answers, estimates,
 installed tree, and guideline check/matching-rule lists through `PdkInfo`
 (`ledare/pdk.bzl`). `pdk_name` must match `[A-Za-z][A-Za-z0-9_-]*` — allowing
 hyphens such as `ihp-sg13g2` while refusing path segments, leading digits or
-hyphens, spaces, and `|` separators (`proposals/pdk_packages.md`, decision 28,
-2026-12-04) — enforced at analysis in `ledare/pdk.bzl` and at execution in
+hyphens, spaces, and `|` separators (`proposals/done/pdk_packages.md`, decision
+28, 2026-12-04) — enforced at analysis in `ledare/pdk.bzl` and at execution in
 `ledare/pdk/validate_pdk_name.rs`. A validation action (`LedareValidatePdkName`,
 wired into `_validation` and forwarded through `_facts` and `_block`) holds
 `pdk_name` equal to the descriptor's own `name` field. A block's `ledare_block`
@@ -129,9 +212,9 @@ analysis. *Rejected:* keying dicts by Bazel labels (breaks target naming and
 (`ledare/pdk/manifest.proto`) written from `PdkInfo`, never by looking up a PDK
 by name in runfiles; standalone programs are bound to a PDK in its package, and
 tests load real PDKs through the `testonly` helper `//ledare/pdk:testing`
-(proposals/pdk_packages.md, step 1 part 2).** `ledare_pdk` compiles two binary
-manifests from `PdkInfo`: `PdkInfo.manifest` (`EXEC_PATH`, holding Bazel exec
-paths) for build actions (`LedareBlockUnderTest`, `LedareMatchingOrigins`,
+(proposals/done/pdk_packages.md, step 1 part 2).** `ledare_pdk` compiles two
+binary manifests from `PdkInfo`: `PdkInfo.manifest` (`EXEC_PATH`, holding Bazel
+exec paths) for build actions (`LedareBlockUnderTest`, `LedareMatchingOrigins`,
 `LedareLayoutRender`, `LedareFill`, `LedareFillMirrored`, `LedareSignoff`,
 `LedareCircuitSignoff`, `LedareLvs`, `LedareExtract`), and
 `PdkInfo.runfiles_manifest` (`RLOCATION_PATH`, holding Bazel rlocation paths)
@@ -163,64 +246,65 @@ found. `PdkManifest` records the PDK's `layer_properties` (`.lyp`) path from
 forms, and `render.py` resolves it through the manifest
 (`pdk.layer_properties_path`) rather than beside `PDK_ROOT`, so the PNG
 renderer, the block's `_render` and the bound one, finds no `.lyp` file relative
-to the root marker. The GDS view (`_layout_view_impl` in
-`ledare/layout/layout.bzl`) still takes the marker with the layer properties
-until it reads the manifest too. `ledare_pdk`'s `DefaultInfo` carries only the
-compiled descriptor in its `files` and `default_runfiles` (keeping installed
-trees and models out of default runfiles), while `OutputGroupInfo` exposes
-`descriptor`, `manifest`, and `runfiles_manifest` (`//pdks/<pdk>:descriptor`,
-`:manifest`, `:runfiles_manifest`). Each manifest records file paths alone—never
-file contents—so editing one PDK file neither rewrites the manifest nor
-invalidates actions that do not declare that file as an input; every rule
-declares only the `PdkInfo` files its action reads. As a step-1 departure from
-the proposal's per-block-and-PDK manifest, `ledare_pdk` writes one manifest per
-PDK because the check list, check configurations and tools do not move onto
-`PdkInfo` until steps 2 to 4; block-specific files (such as answers compiled for
-a variant's chosen estimates) stay separate explicit arguments rather than
-fields on `PdkManifest` (so `PdkManifest` intentionally has no `answers` map
-that could mislead a reader about variant-specific estimates), and a
-per-block-and-PDK manifest arrives in step 2. `pdk.load(name)` and by-name path
-construction are removed from production Python and Rust (`pdk.py`,
-`signoff.py`, `estimates.py`, `stress_estimates.py`, `model_bins.py`,
-`compile_rust.py`, `answers_reading`, `fill_program`, `fill_mirrored_program`,
-`extract_program`, `lvs_program`, `signoff`), Python CLI parsers moved to
-`--pdk-manifest` set `allow_abbrev=False` so a stale `--pdk=<name>` fails as
-unrecognized, and `_spec_check_report`'s `block_under_test` no longer calls
-`estimates_of` at loading time—it reads mismatch and stress estimates from
-`PdkInfo` at analysis. Tests that exercise real PDKs call
-`ledare.pdk.testing.load(name)` (`//ledare/pdk:testing`, `testonly = True`),
-which resolves the PDK's `runfiles_manifest` through a generated `PdkCatalog`
-built from `PdkInfo`; each `pdks/<pdk>:test_library` stays minimal
-(`:descriptor` and `:runfiles_manifest` only) so lightweight tests do not pull
-in models or installed trees. *Rejected:* using `EXEC_PATH` manifests under
-`bazel run` or finding the execution root from the manifest's canonicalized
-location (via a `manifest_exec_path` field, a `"bazel-out"` search, or
-`BUILD_WORKING_DIRECTORY`): inside a sandbox, canonicalizing the manifest
-follows its input link out to the real execution root and reads undeclared
-inputs (failing remotely or leaving cached outputs stale), and outside a build
-action the execution root's symlinks to external repositories do not survive
-subsequent `bazel run` builds that do not depend on them; embedding file
-contents in the manifest (would invalidate unrelated actions on any PDK edit);
-keeping `pdk.load(name)` in production code (couples `ledare/` to
-`ledare/pdk/<name>.*` paths); carrying PDK-level `answers` in `PdkManifest`
-(variants can decline or override estimates differently, so answers are
-block-specific and passed directly); bundling every PDK file into `test_library`
-(bloats lightweight unit tests and breaks minimal-sandbox tests like
-`compile_extension_no_cell_devices_test`); carrying every file named by
-`PdkManifest` in `ledare_pdk_render`'s runfiles (copies simulator model trees
-and runs model-bin extraction for a layout-only command); resolving `.lyp`
-relative to `PDK_ROOT` in `render.py` (fails under `RUNFILES_MANIFEST_FILE` when
-a PDK's `PDK_ROOT` marker is generated under `bazel-out` while its `.lyp` is a
-checked-in source file in another directory).
+to the root marker. The layout views (`_layout_view_impl` in
+`ledare/layout/layout.bzl`) likewise take `PdkInfo.layer_properties_file`
+directly via `--layer-properties` rather than `PDK_ROOT` and a descriptor field.
+`ledare_pdk`'s `DefaultInfo` carries only the compiled descriptor in its `files`
+and `default_runfiles` (keeping installed trees and models out of default
+runfiles), while `OutputGroupInfo` exposes `descriptor`, `manifest`, and
+`runfiles_manifest` (`//pdks/<pdk>:descriptor`, `:manifest`,
+`:runfiles_manifest`). Each manifest records file paths alone—never file
+contents—so editing one PDK file neither rewrites the manifest nor invalidates
+actions that do not declare that file as an input; every rule declares only the
+`PdkInfo` files its action reads. As a step-1 departure from the proposal's
+per-block-and-PDK manifest, `ledare_pdk` writes one manifest per PDK because the
+check list, check configurations and tools do not move onto `PdkInfo` until
+steps 2 to 4; block-specific files (such as answers compiled for a variant's
+chosen estimates) stay separate explicit arguments rather than fields on
+`PdkManifest` (so `PdkManifest` intentionally has no `answers` map that could
+mislead a reader about variant-specific estimates), and a per-block-and-PDK
+manifest arrives in step 2. `pdk.load(name)` and by-name path construction are
+removed from production Python and Rust (`pdk.py`, `signoff.py`, `estimates.py`,
+`stress_estimates.py`, `model_bins.py`, `compile_rust.py`, `answers_reading`,
+`fill_program`, `fill_mirrored_program`, `extract_program`, `lvs_program`,
+`signoff`), Python CLI parsers moved to `--pdk-manifest` set
+`allow_abbrev=False` so a stale `--pdk=<name>` fails as unrecognized, and
+`_spec_check_report`'s `block_under_test` no longer calls `estimates_of` at
+loading time—it reads mismatch and stress estimates from `PdkInfo` at analysis.
+Tests that exercise real PDKs call `ledare.pdk.testing.load(name)`
+(`//ledare/pdk:testing`, `testonly = True`), which resolves the PDK's
+`runfiles_manifest` through a generated `PdkCatalog` built from `PdkInfo`; each
+`pdks/<pdk>:test_library` stays minimal (`:descriptor` and `:runfiles_manifest`
+only) so lightweight tests do not pull in models or installed trees. *Rejected:*
+using `EXEC_PATH` manifests under `bazel run` or finding the execution root from
+the manifest's canonicalized location (via a `manifest_exec_path` field, a
+`"bazel-out"` search, or `BUILD_WORKING_DIRECTORY`): inside a sandbox,
+canonicalizing the manifest follows its input link out to the real execution
+root and reads undeclared inputs (failing remotely or leaving cached outputs
+stale), and outside a build action the execution root's symlinks to external
+repositories do not survive subsequent `bazel run` builds that do not depend on
+them; embedding file contents in the manifest (would invalidate unrelated
+actions on any PDK edit); keeping `pdk.load(name)` in production code (couples
+`ledare/` to `ledare/pdk/<name>.*` paths); carrying PDK-level `answers` in
+`PdkManifest` (variants can decline or override estimates differently, so
+answers are block-specific and passed directly); bundling every PDK file into
+`test_library` (bloats lightweight unit tests and breaks minimal-sandbox tests,
+as the deck compiler's extension's test that it carried no cells' devices was
+until step 6); carrying every file named by `PdkManifest` in
+`ledare_pdk_render`'s runfiles (copies simulator model trees and runs model-bin
+extraction for a layout-only command); resolving `.lyp` relative to `PDK_ROOT`
+in `render.py` (fails under `RUNFILES_MANIFEST_FILE` when a PDK's `PDK_ROOT`
+marker is generated under `bazel-out` while its `.lyp` is a checked-in source
+file in another directory).
 
 **Ledare's non-test code names no PDK or PDK package, and only `testonly`
 targets of `ledare` may depend on a PDK package, or, outside `ledare/toolbox`,
 on the toolbox (approved by the user, 2026-11-05; extended in
-proposals/pdk_packages.md, step 1 parts 3 and 4, and step 2's 2.13).** Each PDK
-is a package of its own under `pdks/<pdk>/` (Apache-2.0) holding its descriptor,
-sign-off catalogue, cell devices, estimates, model copies, model bins, answers,
-rules index, and `ledare_pdk` target; `ledare/pdk/` holds only shared protos,
-readers, and rules, and `ledare/pdk/pdks.bzl` is removed. Neither
+proposals/done/pdk_packages.md, step 1 parts 3 and 4, and step 2's 2.13).** Each
+PDK is a package of its own under `pdks/<pdk>/` (Apache-2.0) holding its
+descriptor, sign-off catalogue, cell devices, estimates, model copies, model
+bins, answers, rules index, and `ledare_pdk` target; `ledare/pdk/` holds only
+shared protos, readers, and rules, and `ledare/pdk/pdks.bzl` is removed. Neither
 `ledare/listing.bzl` nor `ledare/pdk/answers.bzl` lists PDK names or builds
 labels from a PDK's name (`pdk_answers` takes `ledare_estimate` targets and
 computes its inputs at analysis time). A PDK's facts are in its descriptor,
@@ -324,13 +408,13 @@ keeps full-repo analysis bounded without skipping propagation); putting
 `//ledare/lint:pdk_descriptors`).
 
 The toolbox, `ledare/toolbox`, holds the tools that a PDK may use
-(proposals/pdk_packages.md, the user's decision 15), and the framework depends
-on none of them: no target of `ledare` outside `ledare/toolbox` that isn't
-`testonly` reaches one, so that a PDK chooses its tools and the framework takes
-them from `PdkInfo`. The `pdk_names` aspect holds it in the same pass as the PDK
-rule: beside the PDK targets it carries the toolbox's targets that each target
-reaches (`toolbox_deps`), through every edge and every target, those outside
-`ledare`, external repositories' and a PDK's among them, whatever the
+(proposals/done/pdk_packages.md, the user's decision 15), and the framework
+depends on none of them: no target of `ledare` outside `ledare/toolbox` that
+isn't `testonly` reaches one, so that a PDK chooses its tools and the framework
+takes them from `PdkInfo`. The `pdk_names` aspect holds it in the same pass as
+the PDK rule: beside the PDK targets it carries the toolbox's targets that each
+target reaches (`toolbox_deps`), through every edge and every target, those
+outside `ledare`, external repositories' and a PDK's among them, whatever the
 descriptors' flag, and fails the analysis of a non-test target of `ledare`
 outside `ledare/toolbox` that reaches one ("in the toolbox; only testonly
 targets of ledare outside ledare/toolbox may depend on the toolbox"). A target
@@ -365,53 +449,52 @@ planned estimate that no pool names, whose decline by a block would otherwise
 fail the block's answers action, which loads no such estimate. LVS's and the
 extraction's Python fronts, `//ledare/layout:verified` and `:extraction_check`,
 which run the toolbox's programs, are `testonly`, as only tests use them. So is
-the kernel's in-process adapter, `//ledare/sim:kernel_lib`, which runs the
-ngspice simulator's solve program (`//ledare/toolbox/ngspice/solver:kernel`),
-with its framework users `//ledare/sim:readback`, `//ledare/spec:preparation`
-and `//ledare/spec/measurements/framework:sessions` (step 4.2): only tests and
-other `testonly` targets use them, so they need no exception. Step 4.3a moved
-the deck compiler, the merge and the models' rules into the toolbox's ngspice
-package (ledare/toolbox/ngspice/docs/decisions.md, "The deck compiler is the
-crate `sim_compile`, ..."), and made `testonly` what of the framework used them
-and only tests use: the in-process compiler's wrapper,
+the in-process adapter of a PDK's two programs, `//ledare/sim:kernel_lib`, which
+runs the compile program and the solve program that the PDK's manifest names
+(proposals/done/pdk_packages.md, "In-process callers"), with its framework users
+`//ledare/sim:readback`, `//ledare/spec:preparation` and
+`//ledare/spec/measurements/framework:sessions` (step 4.2): only tests and other
+`testonly` targets use them, so they need no exception. Step 4.3a moved the deck
+compiler, the merge and the models' rules into the toolbox's ngspice package
+(ledare/toolbox/ngspice/docs/decisions.md, "The deck compiler is the crate
+`sim_compile`, ..."), and made `testonly` what of the framework used them and
+only tests use: the wrapper that compiles a type's plans in process, with the
+PDK's compile program since step 6,
 `//ledare/spec/measurements/framework:compile_rust_library`; the reference
 netlist that LVS compares a layout with, written in a test's process,
 `//ledare/layout:reference_netlist`, split from `//ledare/layout:dummies`, whose
 drawing the block under test loads, so that the block under test links no
 compiler; and the manual solver-gate tool, `//ledare/spec/gate:pool_gate` with
-its library, which merges a session's members again and step 6 rewrites, and
-which `bazel run` still runs. The planning tool, `preparation_plan`, which
-copies a round whose work is done, stays the framework's in a crate of its own
+its library, which lists a pool's stages of the format before step 6 and of its
+own, and resolves members' decks with the merge's library, and which `bazel run`
+still runs. The planning tool, `preparation_plan`, which copies a round whose
+work is done, stays the framework's in a crate of its own
 (netlists_and_simulation.md, "A planning round whose previous plan has every
-invocation complete ..."). The rule has one exception, until step 6 of
-proposals/pdk_packages.md gives the planners the PDK's compile program: the
-symmetry calibration, framework code whose planner and readings compile each
-stage with the ngspice simulator's deck compiler, which
-`//ledare/signoff/measure:prepared_rust` links. `_TOOLBOX_EXCEPTIONS`
-(ledare/lint/pdk_names.bzl) lists it and the targets that reach it,
-`symmetry_measure_rust`, `//ledare/signoff/symmetry:plan_rust` and `read_rust`,
-each allowed to reach `ledare/toolbox/ngspice/compile` and nothing else of the
-toolbox; a target that depends on one of them is held to the rule
-(`//ledare/lint:pdk_names_refuses_toolbox_dep_through_exception_test`). The
-spec's conditions need none: they read the simulator's configuration,
-`ledare.Simulation`, a framework format until step 6 ("`Simulation` is a file of
-its own, ..."). A reader can run the rule's query:
+invocation complete ..."). The rule has no exception since step 6 of
+proposals/done/pdk_packages.md, which gave the planners the PDK's compile
+program: until then the symmetry calibration, framework code whose planner and
+readings compiled each stage with the ngspice simulator's deck compiler, linked
+it through `//ledare/signoff/measure:prepared_rust`, which `_TOOLBOX_EXCEPTIONS`
+(ledare/lint/pdk_names.bzl) allowed, with the targets that reached it, to reach
+`ledare/toolbox/ngspice/compile` and nothing else of the toolbox; every planner
+now writes its stage's file of simulations, which the stage's compile action
+compiles, and the list and its test are gone. The spec's conditions read the
+simulator's facts (`SimulatorFacts`). A reader can run the rule's query:
 `attr(testonly, 0, kind(rule, //ledare/... - //ledare/toolbox/...)) intersect rdeps(//ledare/..., //ledare/toolbox/...)`,
-which gives the exception's four targets and `manual` fixtures that fail to
-build by design. *Rejected:* the framework's private defaults of the pools'
-programs kept beside the pool entry's (the entry's programs would be unused, and
-the framework would depend on the toolbox); a test that runs the query (a second
-pass over the graph, apart from the build, which the aspect already walks in
-every build of this repository); an exception by target alone (it would let the
-symmetry calibration reach any of the toolbox unseen), or by the toolbox's
-package alone (any framework target could link the compiler), or one that
-exempts the targets that depend on its own (the symmetry pool's rounds are in
-the blocks' packages, which the rule exempts already, and a framework target
-that wraps the planner would pass unseen); the symmetry calibration made
-`testonly` or moved into the toolbox (it is the framework's sign-off of
-symmetry, which every block's pool runs, and step 6 gives it the PDK's compile
-program instead); the pool gate given an exception (a manual tool that only
-checks the build).
+which gives `manual` fixtures that fail to build by design and nothing else.
+*Rejected:* the framework's private defaults of the pools' programs kept beside
+the pool entry's (the entry's programs would be unused, and the framework would
+depend on the toolbox); a test that runs the query (a second pass over the
+graph, apart from the build, which the aspect already walks in every build of
+this repository); an exception by target alone (it would let the symmetry
+calibration reach any of the toolbox unseen), or by the toolbox's package alone
+(any framework target could link the compiler), or one that exempts the targets
+that depend on its own (the symmetry pool's rounds are in the blocks' packages,
+which the rule exempts already, and a framework target that wraps the planner
+would pass unseen); the symmetry calibration made `testonly` or moved into the
+toolbox (it is the framework's sign-off of symmetry, which every block's pool
+runs, and step 6 gives it the PDK's compile program instead); the pool gate
+given an exception (a manual tool that only checks the build).
 
 **SKY130 and GF180MCU from the start.** Two PDKs keep the framework honest.
 GF180MCU uses the same tools but differs in voltages, metal stacks and model
@@ -558,8 +641,8 @@ pin to select a primitive revision (also moves open_pdks and other upstream
 inputs).
 
 **A PDK names its layout tools: extraction, LVS and fill are `PdkInfo` fields,
-each a configured tool of a closed kind (proposals/pdk_packages.md, step 3.1).**
-`ledare_layout_tool` and `PdkLayoutToolInfo` (`ledare/pdk_tools.bzl`,
+each a configured tool of a closed kind (proposals/done/pdk_packages.md, step
+3.1).** `ledare_layout_tool` and `PdkLayoutToolInfo` (`ledare/pdk_tools.bzl`,
 re-exported from `ledare/pdk.bzl`) declare a layout tool closed by `kind`
 (`extraction`, `lvs`, or `fill`), carrying `program` (plus
 `reference_netlist_program` for `lvs` and `mirrored_program` for `fill`),
@@ -601,7 +684,7 @@ the extraction check's and LVS check's last readers of the descriptor's files
 read the tools' configurations (`extraction_check.py`, `lvs_check.py`).
 *Rejected:* keeping private fixed tool attributes on the layout rules (couples
 the framework to toolbox targets and prevents a PDK from naming its own tools);
-Bazel toolchain resolution (`proposals/pdk_packages.md`, decision 1:
+Bazel toolchain resolution (`proposals/done/pdk_packages.md`, decision 1:
 `ledare_pdk` returning `PdkInfo` supports per-target multi-PDK builds without
 global flags); defining an open layout-tool CLI interface in step 3.1 (today's
 three programs have distinct command lines, and keeping them unchanged avoids
@@ -611,7 +694,7 @@ mixed-fleet mismatch where an explicit refusal costs no reruns).
 
 **A PDK names its simulator: a closed kind whose compile, merge and solve
 programs and model sets the pool rules take from `PdkInfo`
-(proposals/pdk_packages.md, step 4.1).** `ledare_simulator` and
+(proposals/done/pdk_packages.md, step 4.1).** `ledare_simulator` and
 `PdkSimulatorInfo` (`ledare/pdk_simulator.bzl`, re-exported from
 `ledare/pdk.bzl`) declare a circuit simulator closed by `kind` (`ngspice`),
 carrying `compile`, `merge`, and `solve` executables (`cfg = "exec"`), ordinary
@@ -624,18 +707,22 @@ of it, since step 6.2: "What Ledare's planning reads of a simulator is
 targets (`estimates`, refusing `"signoff"` estimates and duplicates).
 `ledare_pdk` takes an optional `simulator` attribute (`PdkInfo.simulator`) in
 place of its removed `models`, `mismatch_models`, and `cell_devices` attributes:
-it fills `PdkInfo.models`, `PdkInfo.mismatch_models`, `PdkInfo.cell_devices`,
+it filled `PdkInfo.models`, `PdkInfo.mismatch_models`, `PdkInfo.cell_devices`,
 and `PdkInfo.stress_coefficients` from the simulator so existing readers need
-not change, gathers `simulator.estimates` with `ledare_pdk.estimates` in
-sorted-name order while refusing duplicates across the two, and keeps
-`PdkInfo.installed`, the compiled list file, and both manifests byte-identical.
-The toolbox package `ledare/toolbox/ngspice` provides the `ngspice_simulator`
-macro (`defs.bzl`) and public aliases `:compile`, `:merge`, and `:kernel`
-pointing at today's targets so executable paths, command lines, inputs, outputs,
-and `actionKey`s remain unchanged (until step 4.2 moved the kernel to the
-toolbox's own `//ledare/toolbox/ngspice/solver:kernel`, rerunning every solver
-action once; ledare/toolbox/ngspice/docs/decisions.md, "A solver action runs the
-kernel alone, ..."; and step 4.3a the compile and merge programs to its own
+not change, until step 6 replaced the two models with the simulator's sets
+(`PdkInfo.simulator.model_sets`; ledare/toolbox/ngspice/docs/decisions.md, "A
+PDK's sets of models are the ones its simulator lists, ...") and its merge
+program with its compile program's batch, gathers `simulator.estimates` with
+`ledare_pdk.estimates` in sorted-name order while refusing duplicates across the
+two, and keeps `PdkInfo.installed`, the compiled list file, and both manifests
+byte-identical. The toolbox package `ledare/toolbox/ngspice` provides the
+`ngspice_simulator` macro (`defs.bzl`) and public aliases `:compile` and
+`:kernel` (and `:merge` until step 6) pointing at today's targets so executable
+paths, command lines, inputs, outputs, and `actionKey`s remain unchanged (until
+step 4.2 moved the kernel to the toolbox's own
+`//ledare/toolbox/ngspice/solver:kernel`, rerunning every solver action once;
+ledare/toolbox/ngspice/docs/decisions.md, "A solver action runs the kernel
+alone, ..."; and step 4.3a the compile and merge programs to its own
 `//ledare/toolbox/ngspice/compile:compile_rust` and
 `//ledare/toolbox/ngspice/merge:preparation_merge`, and the models' rules,
 `pdk_models` and `pdk_model_bins`, to `//ledare/toolbox/ngspice/models`,
@@ -649,82 +736,60 @@ naming the PDK (while unlisted layout pools still declare zero actions), and
 `:ngspice` target so downstream custom PDKs can reuse it. *Rejected:* keeping
 private fixed simulator attributes on the pool rules (couples the framework to
 toolbox targets and prevents a PDK from naming its own simulator); Bazel
-toolchain resolution (`proposals/pdk_packages.md`, decision 1: `ledare_pdk`
+toolchain resolution (`proposals/done/pdk_packages.md`, decision 1: `ledare_pdk`
 returning `PdkInfo` supports per-target multi-PDK builds without global flags);
 defining an open simulator interface in step 4.1 (keeping today's closed
 `ngspice` interface and command lines avoids simulation reruns while the
 framework switches onto `PdkInfo.simulator` ahead of moving the programs in
 steps 4.2 and 4.3a).
 
-**`Simulation` is a file of its own, the ngspice simulator's configuration, in a
-framework format until step 6 splits it (proposals/pdk_packages.md, step
-4.3b).** The message leaves the descriptor as it was, its fields' numbers and
-its package kept, in `ledare/pdk/simulation.proto`, which pdk.proto doesn't
-import; the descriptor reserves its field 7. Each PDK's package states it in
-`pdks/<pdk>/<pdk>_simulation.txtpb`, which `binary_proto` compiles and
-`ngspice_simulator(config = ...)` takes as `PdkInfo.simulator.config`, and the
-PDK's manifest names it (`PdkManifest.simulation`). The facts of how the PDK's
-devices are written as cards, the netlists' unit of length among them, were in
-it, which the extraction and LVS tools took themselves, until step 6.3 gave them
-a configuration of the toolbox's that the simulator and those tools share ("The
-cards' facts that extraction, LVS and a SPICE simulator share are a toolbox
-configuration of their own"), which the simulator's macro fills into the
-compiled configuration. Since step 6.2 the framework's planning reads the
-simulator's facts of it, `SimulatorFacts`, and no longer the file ("What
-Ledare's planning reads of a simulator is `SimulatorFacts`, ..."), and the
-extraction gives each passive's size in nanometres on its typed result, so that
-no reader of an extracted netlist reads its unit of length either
-(netlists_and_simulation.md, "Code that reads an extracted netlist reads its
-typed result, ..."). It holds what the descriptor's `Simulation` stated and
-nothing else: no model text, which stays in the PDK's tree and Ledare's copies
-of it. Three facts about the models that any simulator's reader may need are the
-PDK's, not the simulator's, and move to the descriptor's top level:
-`nominal_temperature`, `diffusion_stress` and `diffusion_sheet_resistance` (the
-section "How the descriptor is tied to ngspice" of the proposal). Its readers
-read the file, each passed it by the rule that runs it: the deck compiler, an
-input of its own (`--simulation`), not a part of `CompileInputs.pdk`, so that
-the compile's inputs stay the framework's; the block under test, which carries
-it to the runner's compile (`BlockUnderTest.simulation`); the spec view
-(`fill.rs`'s cards), by `--simulation`; the block under test's mismatch scales,
-by its unit of length (dut.py, which passes it to `estimates.py`'s `dealt`, so
-that the estimates, which the answers program and the configuration fillers
-link, link no `Simulation`); and the layout and symmetry pools, whose identities
-bind its bytes beside the descriptor's (`PoolIdentity.simulation`, and the
-calibration's `identity_digest`). In a program's own process, Python reads it by
-ledare/pdk/simulation.py (`simulation_of`, `with_simulation`), which only its
-readers link: since step 6.3 the PDK loader (pdk.py) doesn't read it, so that a
-program that reads none of it, block code and planning among them, links none of
-its format. Until step 6.2 the spec's conditions and the places of a block's
-fingers (`conditions.py`, `places.py`), the runner's report of the added
-mismatch (`record_chosen`) and the sign-off table's drawn mismatch
-(`spec_held.rs`) read it too, and until step 6.3 the estimates' resting words
-(`estimates.rs`), the runner's lookup of an extracted MOSFET card's parameters,
-the grammar of external SPICE and the extraction's and LVS's reading of sizes;
-they read the simulator's facts, typed cards and the cards' facts now. A spec
-pool's identity is the hash of its first round's calls and compile inputs, which
-no longer carry it; the plan names the sessions that the compile writes with it
-by their digests. The drawing, DRC and fill, which read the descriptor, no
-longer read it, so that an edit of it reruns none of them; the extraction and
-LVS, which read its unit of length, rerun with what simulates. A tool of the
-toolbox's reads it through its own `simulation` and not `PdkInfo.simulator`, as
-reaching the simulator made a layout-only PDK's extraction and LVS fail at
-analysis (the review of the change found it). The same change stripped
-`Verification`'s tool fields, which the tools' configurations replaced in step 3
-("A PDK names its layout tools: ..."). *Rejected:* a format of the toolbox's,
-`ledare/toolbox/ngspice` owning the message (the framework reads seven of its
-facts until step 6 gives each a neutral form, the conditions' corners and
-samples per session, the DUT's places, the estimates' cells, the spec view's
-cards, the table's drawn mismatch and the extraction's and LVS's unit of length,
-each an exception to "Ledare's non-test code names no PDK or PDK package, ...");
-keeping it in the descriptor until step 6 (every edit of a simulator's setting
-would keep rerunning every layout and sign-off of the PDK, and step 6 would
-rerun them all again to move it); the extraction and LVS reading it through
-`PdkInfo.simulator.config` (a PDK of layouts alone would need a simulator to
-extract and check them); a file of each tool's own, `length_unit_m` copied (two
-statements of one unit that could disagree with the simulator's).
+**`Simulation` is the ngspice simulator's own format, which only its compile
+program and its tools read (proposals/done/pdk_packages.md, steps 4.3b and
+6.6).** The message left the descriptor in step 4.3b, its fields' numbers kept,
+as a file of its own, and step 6.6 moved it into the toolbox,
+`ledare.toolbox.ngspice.Simulation` (ledare/toolbox/ngspice/simulation.proto),
+as the ngspice simulator's own configuration: the files and sections of the
+PDK's models that a deck includes at each corner, its startup lines, the samples
+that it simulates a session, the parameters that turn on Monte Carlo variation,
+and how Ledare's copies of the models deal their mismatch and write its estimate
+of the stress. Each PDK's package states it in
+`pdks/<pdk>/<pdk>_simulation.txtpb`, which `binary_proto` compiles. It holds
+none of the facts of how the PDK's devices are written as cards, whose fields it
+reserves: those are the PDK's cards' facts ("The cards' facts that extraction,
+LVS and a SPICE simulator share are a toolbox configuration of their own"),
+which the compile program reads itself, beside it.
+`ngspice_simulator(config = ..., spice_card_format = ...)` gives both to its
+compile program as its own files (`ledare_simulator.compile_files`,
+`--simulation` and `--spice-card-format`), which the framework passes on, by
+their flags, and names nothing of; the PDK's manifest lists them among the
+compile program's files for an in-process caller (`PdkManifest.compile_files`),
+its former `simulation` field reserved. Its readers are the compile program, the
+action that writes what Ledare's planning reads of it, `SimulatorFacts` ("What
+Ledare's planning reads of a simulator is `SimulatorFacts`, ..."), which the
+framework keeps alone, and the model copies' tools (`LedareModels`,
+`LedareModelBins`), which take the cards' facts beside it. In a test's own
+process it is read by ledare/toolbox/ngspice/simulation.py (`simulation_of`,
+`cards_of`, `with_simulation`), a test-only library of the toolbox's. So no
+framework module links it, and the test that the framework doesn't depend on the
+toolbox holds with no exception. It holds no model text, which stays in the
+PDK's tree and Ledare's copies of it; the facts about the models that any
+simulator's reader may need, `nominal_temperature`, `diffusion_stress` and
+`diffusion_sheet_resistance`, are the PDK's, in its descriptor. The drawing, DRC
+and fill don't read it, and neither do the extraction and LVS, which read the
+cards' facts, so that an edit of it reruns none of them. *Rejected:* leaving it
+in `ledare/pdk` until a later step (moving it changes the solve program's
+closure, which reruns every simulation, as step 6.6 did anyway); the simulator's
+macro filling the cards' facts into the compiled configuration, as step 6.3 had
+it (two statements of each fact, and a proto3 field without presence read an
+explicit `fingers_as_devices: false` as absent and filled it); the framework's
+rule compiling it, as `ledare_simulator(config = ...)` did (a framework rule
+would name a toolbox format); keeping it in the descriptor (every edit of a
+simulator's setting would rerun every layout and sign-off of the PDK); the
+extraction and LVS reading it (a PDK of layouts alone would need a simulator to
+extract and check them).
 
 **The cards' facts that extraction, LVS and a SPICE simulator share are a
-toolbox configuration of their own (proposals/pdk_packages.md, step 6.3).**
+toolbox configuration of their own (proposals/done/pdk_packages.md, step 6.3).**
 `ledare.toolbox.spice.CardFormat` (ledare/toolbox/spice/card_format.proto) holds
 how a PDK's devices are written as SPICE cards: its MOSFETs' form, the netlists'
 unit of length, fingers written as devices, the parameter that counts devices in
@@ -736,72 +801,65 @@ package states it once, `pdks/<pdk>/<pdk>_spice_card_format.txtpb`, compiled to
 `netgen_lvs(spice_card_format = ...)`, required of those kinds and refused of
 `fill`), their programs as `--spice-card-format`, so that a PDK that runs no
 simulation still extracts and checks its layouts; and which its ngspice
-simulator takes (`ngspice_simulator`), whose compiled configuration is filled
-from it (`ngspice_config`, ledare/toolbox/ngspice/config, which refuses a
-configuration that states any of those fields), so that the deck compiler reads
-them where it did, of `ledare.Simulation`, the same bytes. The simulator's
-cards' facts are the file that `ngspice_config` filled its configuration from,
-which its facts' rule gives the simulator (`<name>_spice_card_format`), refusing
-a `spice_card_format` given beside it that names another, and a file given
-beside a configuration that states the facts itself, which nothing would hold to
-it. `ledare_pdk` keeps step 4.3b's refusal, by the file's identity: a PDK whose
-simulator and tools take different cards' facts is refused, as the extraction
-reads the netlists that the simulator writes by them, and so is a simulator
-without a file of them, whose configuration states them itself, beside tools
-that take one, rather than taken for a PDK without a simulator. A PDK without a
-simulator names its tools' file in its manifest
-(`PdkManifest.spice_card_format`). Only Ledare's own tests give a simulator a
-configuration that states the facts itself, and none beside layout tools, so the
-refusal costs no PDK anything; an action that held such a configuration's facts
-equal to the tools' file would let one state them twice. *Rejected:* the
-extraction and LVS reading the ngspice simulator's configuration, as they did
-(two layout tools would read a simulator's format, and a PDK with another SPICE
-simulator would have to write ngspice's configuration for its extraction); the
-PDK loader, or any framework module, linking the message (the framework reads
-none of its fields since 6.2's typed sizes and 6.3's typed cards, and would
-depend on the toolbox); each tool a copy of its own (statements of one unit that
-could disagree); the facts in the extraction's and LVS's configurations
-(`ExtractionConfig`, `LvsConfig`; two statements again, and the simulator's
-would be a third).
+simulator takes (`ngspice_simulator(spice_card_format = ...)`, required) and
+gives its compile program beside its configuration (`--spice-card-format`),
+whose deck compiler reads them there, and its model copies' tools likewise,
+since step 6.6 ("`Simulation` is the ngspice simulator's own format"); until
+then its macro filled them into the compiled configuration. `ledare_pdk` keeps
+step 4.3b's refusal, by the file's identity: a PDK whose simulator and tools
+take different cards' facts is refused, as the extraction reads the netlists
+that the simulator writes by them, and so is a simulator that takes no file of
+them beside tools that take one, rather than taken for a PDK without a
+simulator. A PDK without a simulator names its tools' file in its manifest
+(`PdkManifest.spice_card_format`). *Rejected:* the extraction and LVS reading
+the ngspice simulator's configuration, as they did (two layout tools would read
+a simulator's format, and a PDK with another SPICE simulator would have to write
+ngspice's configuration for its extraction); the PDK loader, or any framework
+module, linking the message (the framework reads none of its fields since 6.2's
+typed sizes and 6.3's typed cards, and would depend on the toolbox); each tool a
+copy of its own (statements of one unit that could disagree); the facts in the
+extraction's and LVS's configurations (`ExtractionConfig`, `LvsConfig`; two
+statements again, and the simulator's would be a third).
 
 **What Ledare's planning reads of a simulator is `SimulatorFacts`, which the
-simulator's package writes from its configuration (proposals/pdk_packages.md,
-step 6.2).** `ledare.SimulatorFacts` (ledare/pdk/simulator_facts.proto, a
-framework format) holds how many Monte Carlo samples the simulator simulates in
-a session (`samples`, 1 where it batches none), its corners with their passive
-corners, the cells whose mismatch its models add with the coefficient that they
-deal (`added`), and the cells whose mismatch its models draw, add or restore
-(`mismatch_cells`); its messages are nested, as `ledare.AddedMismatch` is the
-ngspice configuration's. `ledare_simulator` takes it as `facts` (`.txtpb`
-compiled, or `.binpb`; required of `kind = "ngspice"`), `PdkSimulatorInfo.facts`
-carries it and both of the PDK's manifests name it
-(`PdkManifest.simulator_facts`), so that `pdk.simulator_facts_of` loads it as
-`simulation_of` loads the configuration. The ngspice simulator's macro,
-`ngspice_simulator`, declares `<name>_facts` beside the simulator: an action
-(`LedareSimulatorFacts`) of a program in Rust,
+simulator's package writes from its configuration
+(proposals/done/pdk_packages.md, step 6.2).** `ledare.SimulatorFacts`
+(ledare/pdk/simulator_facts.proto, a framework format) holds how many Monte
+Carlo samples the simulator simulates in a session (`samples`, 1 where it
+batches none), its corners with their passive corners, the cells whose mismatch
+its models add with the coefficient that they deal (`added`), and the cells
+whose mismatch its models draw, add or restore (`mismatch_cells`); its messages
+are nested, as `ledare.AddedMismatch` is the ngspice configuration's.
+`ledare_simulator` takes it as `facts` (`.txtpb` compiled, or `.binpb`; required
+of `kind = "ngspice"`), `PdkSimulatorInfo.facts` carries it and both of the
+PDK's manifests name it (`PdkManifest.simulator_facts`), so that
+`pdk.simulator_facts_of` loads it as `simulation_of` loads the configuration.
+The ngspice simulator's macro, `ngspice_simulator`, declares `<name>_facts`
+beside the simulator: an action (`LedareSimulatorFacts`) of a program in Rust,
 `//ledare/toolbox/ngspice/facts:simulator_facts`, that writes the facts of the
 configuration, `monte_carlo_session` or 1, the corners' names, the added cells'
 coefficients and every mismatch cell, each in the configuration's order. Its
 readers that don't compile read it: the spec's conditions (`conditions.py`'s
-session size), the block under test's places (`places.py`'s `varying`), the
-runner's report of the added mismatch (`record_chosen`, of
-`BlockUnderTest.facts`, which dut.py writes beside `simulation`) and the
-sign-off table's spec-held line of drawn mismatch (`spec_held.rs`'s `drawn`,
-`--simulator-facts`), and, since step 6.3, the words in which a passive unit
-rests on the PDK's documented matching (`estimates.rs`'s `resting_of_cell`, of
-`added`, which estimates.py passes it). The readers that compile in their
-process keep `ledare.Simulation` until the planners write simulations (step
-6.6): the symmetry calibration, which gives `resting_of_cell` the added cells of
-its configuration as the facts' program writes them (symmetry_plan.rs's
-`added_mismatch`), and the layout pools' planner. *Rejected:* the facts as
-`ledare_simulator` attributes, which the proposal sketched (each would be stated
-twice, in the BUILD file and in the configuration, and could disagree with what
-the simulator reads); the framework reading the ngspice configuration for them,
-as it did (the framework would read a format that step 6 moves into the toolbox,
-and a simulator of another kind would have to write ngspice's configuration);
-the facts derived in `ledare_simulator`'s own rule (the framework would run a
-program of the ngspice simulator's of its own choosing, which "Ledare's non-test
-code names no PDK or PDK package, ..." forbids).
+session size), the block under test's places
+(`ledare/spec/dut/places/places.rs`), the runner's report of the added mismatch
+(`record_chosen`, of `BlockUnderTest.facts`, which
+`//ledare/spec/dut:block_under_test` writes) and the sign-off table's spec-held
+line of drawn mismatch (`spec_held.rs`'s `drawn`, `--simulator-facts`), and,
+since step 6.3, the words in which a passive unit rests on the PDK's documented
+matching (`estimates.rs`'s `resting_of_cell`, of `added`, which estimates.py
+passes it). The readers that compile in their process keep `ledare.Simulation`
+until the planners write simulations (step 6.6): the symmetry calibration, which
+gives `resting_of_cell` the added cells of its configuration as the facts'
+program writes them (symmetry_plan.rs's `added_mismatch`), and the layout pools'
+planner. *Rejected:* the facts as `ledare_simulator` attributes, which the
+proposal sketched (each would be stated twice, in the BUILD file and in the
+configuration, and could disagree with what the simulator reads); the framework
+reading the ngspice configuration for them, as it did (the framework would read
+a format that step 6 moves into the toolbox, and a simulator of another kind
+would have to write ngspice's configuration); the facts derived in
+`ledare_simulator`'s own rule (the framework would run a program of the ngspice
+simulator's of its own choosing, which "Ledare's non-test code names no PDK or
+PDK package, ..." forbids).
 
 **DRC, LVS and extraction depend on the PDK's files that their tools read, not
 on the PDK's whole tree, nor on Ledare's copies of its models.** DRC reads the
@@ -1132,7 +1190,7 @@ tools' files don't meet; `LedareElectromigrationConfig`), fills it from the
 estimates that the pool's planning reads, its entry's, as the block takes them,
 then from the tool's own `estimates`, sky130A's licon figures, writing
 `ledare.ElectromigrationConfig`, so that its run keeps compiling one of each
-block's (proposals/pdk_packages.md, "Step 2's toolbox split", 2.16);
+block's (proposals/done/pdk_packages.md, "Step 2's toolbox split", 2.16);
 `ledare_check_tool` holds a `block_filler` to a `pool_check` that plans its pool
 and its `estimates` to fill `"signoff"`, answer its `readings` and plan nothing;
 with `voltages_config` filling a PDK's `ledare.Voltages` file from its
@@ -1202,10 +1260,11 @@ hazards inside step 2 (mixes table-content changes with structural migration).
 that runs it: by a deck and its rules in the DRC tool's judge configuration, by
 the figures that Ledare's check reads, each with its source, in the check's
 tool's configuration, or as unimplemented in the list, with a reason. Ledare
-never presents a figure that it chose as the PDK's (proposals/pdk_packages.md,
-"Step 2's toolbox split", 2.18).** A hazard is something that sign-off checks
-and that a block's own layout or circuit can break. Its answer is a message of
-its own, in signoff.proto, whose oneof `answer` is, in this order of preference:
+never presents a figure that it chose as the PDK's
+(proposals/done/pdk_packages.md, "Step 2's toolbox split", 2.18).** A hazard is
+something that sign-off checks and that a block's own layout or circuit can
+break. Its answer is a message of its own, in signoff.proto, whose oneof
+`answer` is, in this order of preference:
 
 - `deck`: one of drc's configured decks, which DRC's action runs, and the rules
   of it that report the hazard, by the names that the DRC report gives them
@@ -1284,23 +1343,23 @@ catalogue (layout actions must not contain its judging code).
 
 **A sign-off answer is in a file that only its readers load, as a report is, and
 its message in a proto that only they import, its tool's configuration since
-step 2 of proposals/pdk_packages.md: a PDK's descriptor holds the answers that a
-program which draws or simulates reads, and each tool's configuration every
-other, so that an edit of an answer reruns its own check's actions and tests
-alone (decided by the user, 2026-10-30, editing 2a's `Pdk.signoff`; each answer
-in its tool's file since proposals/pdk_packages.md's step 2, the catalogue
-deleted in 2.18).** The descriptor's `signoff` is a `DescriptorSignoff`
-(pdk.proto), whose fields, `IN_DESCRIPTOR` (pdk.py), are the descriptor's
-hazards, each by its reader: the tap distance and, since step 8c, the matched
-cuts, by which the rows draw (`Tech.tap_distance`, `Tech.matched_enclosure`);
-the voltage figures, by which `Conditions.resolve` caps every supply that a test
-states (`supply_cap`), in every program that resolves a condition: the spec
-checks', the symmetry and electromigration checks' planning, the children's
-tests; and the electromigration limits, which the pool's planner reads
-(`conditions_of`, which plans nothing for a use whose temperature they don't
-cover), and so every check of the pool. Every other answer is in the
-configuration of the tool that checks it, compiled where the PDK's package
-declares the tool, and given to its runs as their `config`
+step 2 of proposals/done/pdk_packages.md: a PDK's descriptor holds the answers
+that a program which draws or simulates reads, and each tool's configuration
+every other, so that an edit of an answer reruns its own check's actions and
+tests alone (decided by the user, 2026-10-30, editing 2a's `Pdk.signoff`; each
+answer in its tool's file since proposals/done/pdk_packages.md's step 2, the
+catalogue deleted in 2.18).** The descriptor's `signoff` is a
+`DescriptorSignoff` (pdk.proto), whose fields, `IN_DESCRIPTOR` (pdk.py), are the
+descriptor's hazards, each by its reader: the tap distance and, since step 8c,
+the matched cuts, by which the rows draw (`Tech.tap_distance`,
+`Tech.matched_enclosure`); the voltage figures, by which `Conditions.resolve`
+caps every supply that a test states (`supply_cap`), in every program that
+resolves a condition: the spec checks', the symmetry and electromigration
+checks' planning, the children's tests; and the electromigration limits, which
+the pool's planner reads (`conditions_of`, which plans nothing for a use whose
+temperature they don't cover), and so every check of the pool. Every other
+answer is in the configuration of the tool that checks it, compiled where the
+PDK's package declares the tool, and given to its runs as their `config`
 (`ledare_check_tool`): the sign-off tool's fourteen (`SignoffToolConfig`, "The
 sign-off program reads its tool's own configuration, ...", below), each pool
 check's own, the DRC tool's judge configuration, which its runs don't read and
@@ -1318,7 +1377,7 @@ answers each check that its list names, ...", above), and `ledare_pdk` writes no
 `PdkManifest.signoff` since. The field stayed in manifest.proto until a change
 that rebuilt every program that links the manifest anyway, as dropping it reruns
 their actions, every LVS, extraction and layout among them: step 6.3 of
-proposals/pdk_packages.md, whose body of cards reran them, removed it, its
+proposals/done/pdk_packages.md, whose body of cards reran them, removed it, its
 number (4) and name reserved. `ledare.pdk.signoff` (ledare/pdk/signoff.py), a
 test-only library, reads the files of a bundled PDK that Ledare's tests read
 through `//pdks/<pdk>:<pdk>_signoff`, and gathers each hazard's answer of them
@@ -1380,8 +1439,8 @@ of each PDK's, `pdks/<pdk>/<pdk>_signoff_tool.txtpb`, filled from the PDK
 package's estimates into the tool's `config`, in place of the catalogue filled;
 the catalogue and the descriptor keep their copies of what it holds until step
 2's 2.18, held equal by a test, and its report keeps its bytes and its name
-(proposals/pdk_packages.md, "Step 2's toolbox split", 2.17).** The message is
-the framework's (ledare/pdk/signoff_tool.proto), as the sign-off table reads
+(proposals/done/pdk_packages.md, "Step 2's toolbox split", 2.17).** The message
+is the framework's (ledare/pdk/signoff_tool.proto), as the sign-off table reads
 each run's configuration from 2.18. It holds the fourteen hazards that the
 program checks, each of the catalogue's message of its name, in the catalogue's
 order, by which the report records the estimates that the checks held:
@@ -1447,7 +1506,7 @@ a claim that nothing else checks: that the rules it names catch the hazard.
 `ledare/signoff/conformance_test.py`, which each PDK's package declares for the
 checks that its list names (`hazard_conformance_test` of
 ledare/signoff/conformance.bzl, `//pdks/<pdk>:conformance_test`, since step 2's
-2.18 of proposals/pdk_packages.md, a target for each PDK of pdks.bzl in
+2.18 of proposals/done/pdk_packages.md, a target for each PDK of pdks.bzl in
 ledare/signoff before), with the tools that the layout tests get, checks each
 fixture of `hazard_fixtures.FIXTURES` of a check that the list has an entry of,
 whichever its kind, as the PDK answers its hazard, and skips the others, so that
@@ -2027,15 +2086,15 @@ on `ledare_pdk` (`matching_left_out` and `matching_left_out_guidelines`,
 line; and a guideline that only a block's spec holds is an entry of the list of
 its own kind, held by the block's spec, with no tool (`ledare_check`'s
 `spec_held`, `SpecHeldCheck`), which the table gives a line of the Guidelines
-heading (proposals/pdk_packages.md, "Step 2's toolbox split", 2.18; the user's
-choice 4 of the step's plan).** Neither is a hazard, as nothing checks it.
-`ledare_check` and `ledare_pdk` require a what and a why of each omission, the
-table writing each as a sentence, its what the subject ("Density isn't checked:
-its rules are a die's, ..."). gf180mcuD leaves out its deck's density rules,
-which `decks=all,-density` drops, as a die's, which fill brings up to their
-coverage and a block alone can't be held to; and says how far the matching rules
-hold its matched-pair guidelines (10.6.2), its BUILD file naming the rule that
-holds each: MP.3, MP.4, MP.7, MP.8 and MP.10, which state no threshold, to
+heading (proposals/done/pdk_packages.md, "Step 2's toolbox split", 2.18; the
+user's choice 4 of the step's plan).** Neither is a hazard, as nothing checks
+it. `ledare_check` and `ledare_pdk` require a what and a why of each omission,
+the table writing each as a sentence, its what the subject ("Density isn't
+checked: its rules are a die's, ..."). gf180mcuD leaves out its deck's density
+rules, which `decks=all,-density` drops, as a die's, which fill brings up to
+their coverage and a block alone can't be held to; and says how far the matching
+rules hold its matched-pair guidelines (10.6.2), its BUILD file naming the rule
+that holds each: MP.3, MP.4, MP.7, MP.8 and MP.10, which state no threshold, to
 tolerances of Ledare's own, the reach of a strip's or a plate's dummies and no
 unrelated conductors among them; MP.6 and MP.12 in part (the same wiring
 compares the wiring's resistance, the symmetry test its capacitance where
@@ -2173,15 +2232,15 @@ on `ledare_pdk.estimates`, apart from the PDK's descriptor and sign-off file,
 which hold the PDK's answers alone; every gap with any basis gets an estimate,
 on by default, and the PDK's own figure always wins (decided by the user,
 2026-10-31: proposals/done/estimates.md; moved to `ledare_estimate` and
-`PdkList.estimates` in proposals/pdk_packages.md, step 2 PR 2.12).** The user:
-"Ledare shouldn't make up PDK numbers to go along with actual PDK data, but
-Ledare could provide the tooling for the missing PDK data", and "I think a named
-rough estimate beats a silent zero": an agent that designs sees a rough estimate
-and makes a call, where it wouldn't consider a gap at all. An estimate fills
-only what the PDK leaves out, a figure that it answers unchecked or data that
-its models lack; the estimates' test fails one of what the PDK gives, and the
-copy of the models fails to build where the models come to draw a mismatch of a
-cell that the simulator's configuration doesn't list
+`PdkList.estimates` in proposals/done/pdk_packages.md, step 2 PR 2.12).** The
+user: "Ledare shouldn't make up PDK numbers to go along with actual PDK data,
+but Ledare could provide the tooling for the missing PDK data", and "I think a
+named rough estimate beats a silent zero": an agent that designs sees a rough
+estimate and makes a call, where it wouldn't consider a gap at all. An estimate
+fills only what the PDK leaves out, a figure that it answers unchecked or data
+that its models lack; the estimates' test fails one of what the PDK gives, and
+the copy of the models fails to build where the models come to draw a mismatch
+of a cell that the simulator's configuration doesn't list
 (ledare/toolbox/ngspice/docs/decisions.md, "A cell whose models draw no mismatch
 gets one from the PDK's documented matching, or, where it documents none, from
 Ledare's estimate"), so that the change that brings the PDK's figure into its
@@ -2209,7 +2268,7 @@ cell draws G13's wider metal lines and cut end pads by default ...").
 *Rejected:* each estimate in the descriptor or the sign-off file, marked as
 Ledare's (the user's words; a mark is easier to miss than a file of its own, and
 an edit of the descriptor reruns every program of both PDKs); estimates in
-`blocks`, as `blocks/process.py` states the gradients (Ledare's copy of the
+`blocks`, as `blocks/process.txtpb` states the gradients (Ledare's copy of the
 models and its checks read an estimate, and ledare never depends on blocks; the
 gradients are a budget of the design, where an estimate is of the PDK); one file
 for every PDK (an estimate fills one PDK's gap, which that PDK's update
@@ -2243,39 +2302,40 @@ package's estimate", a measured figure of a like device within its range, or
 "the PDK package's rough estimate", anything else; and it pins the figures of
 the PDKs that Ledare pins that it rests on or that its choice weighed (decided
 by the user: proposals/done/estimates.md, decisions 8 and 9; wording shifted
-from "Ledare's" to "the PDK package's" in proposals/pdk_packages.md, step 2 PR
-2.12).** A `PdkEstimate` (estimates.proto) gives its name, `estimated_<what>`,
-by which results name it, its `phrase` ("resistor mismatch"), `missing`,
-`basis`, `firmness`, `source`, `citations`, `derivation`, `spread`, the facts of
-what the candidates span, its `pins` (its basis where a pinned PDK's figure is,
-as SKY130's `body_pelgrom`, and the same PDK's figures that its choice weighed,
-as GF's `par_r`) and what it fills, a `mismatch`, a `stress`, or a check's
-figures, `signoff`, a catalogue of the hazards' answers with only what the PDK
-leaves out ("A check's figure that the PDK leaves out is filled from Ledare's
-estimate ...", below). Each PDK declares its estimates as `ledare_estimate`
-targets (`ledare/pdk_checks.bzl`, re-exported from `ledare/pdk.bzl`) listed in
-`ledare_pdk.estimates`, stating what each fills, its `readers` (`["simulator"]`
-or the check keys / `"matching"`), of a check's figures the field of the
-catalogue whose answer it fills (`answers`), its figures' names where it has
-several (`figures`, "core: pmos", by which an override gives each), their unit
-(none of a rule's, as the well bias's, which takes no override), and whether a
-pool's planning reads it (`plans`). `ledare_pdk` compiles those entries into
-`PdkList.estimates` (`PdkInfo.list`), replacing the former `ESTIMATES`,
-`ESTIMATE_READERS`, and `ESTIMATE_REASON_READERS` tables in `ledare/listing.bzl`
-(the exceptions extraction's reason readers are `signoff`, `spec`, and `table`).
-The estimates' test (ledare/pdk/estimates_test.py) fails an estimate without any
-of them, or whose name isn't `estimated_<what>`; "MEASURED" firmness of another
-basis than the same PDK's figure, another PDK's or a published measurement; a
-`mismatch` of a cell that no class names, that `mismatch_cells` lists, or whose
-definitions draw a random number; a check's figures that the PDK gives, that
-fill another field than its `ledare_estimate` entry names, other figures than it
-names, or a figure by which drawing reads, the tap distance's or the matched
-cuts'; a pinned figure that a pinned PDK's file no longer gives as the estimate
-states it, so that an update that changes one shows in the estimate that rests
-on it; an estimate of a voltage figure that its derivation gives as a
-descriptor's, SKY130's V_GS figures or res_high_po's voltage, and that differs
-from the descriptor's (commit 180a69aa2), or as one figure for every class and
-polarity, gf180mcuD's forward bias, and that isn't that figure for each of the
+from "Ledare's" to "the PDK package's" in proposals/done/pdk_packages.md, step 2
+PR 2.12).** A `PdkEstimate` (estimates.proto) gives its name,
+`estimated_<what>`, by which results name it, its `phrase` ("resistor
+mismatch"), `missing`, `basis`, `firmness`, `source`, `citations`, `derivation`,
+`spread`, the facts of what the candidates span, its `pins` (its basis where a
+pinned PDK's figure is, as SKY130's `body_pelgrom`, and the same PDK's figures
+that its choice weighed, as GF's `par_r`) and what it fills, a `mismatch`, a
+`stress`, or a check's figures, `signoff`, a catalogue of the hazards' answers
+with only what the PDK leaves out ("A check's figure that the PDK leaves out is
+filled from Ledare's estimate ...", below). Each PDK declares its estimates as
+`ledare_estimate` targets (`ledare/pdk_checks.bzl`, re-exported from
+`ledare/pdk.bzl`) listed in `ledare_pdk.estimates`, stating what each fills, its
+`readers` (`["simulator"]` or the check keys / `"matching"`), of a check's
+figures the field of the catalogue whose answer it fills (`answers`), its
+figures' names where it has several (`figures`, "core: pmos", by which an
+override gives each), their unit (none of a rule's, as the well bias's, which
+takes no override), and whether a pool's planning reads it (`plans`).
+`ledare_pdk` compiles those entries into `PdkList.estimates` (`PdkInfo.list`),
+replacing the former `ESTIMATES`, `ESTIMATE_READERS`, and
+`ESTIMATE_REASON_READERS` tables in `ledare/listing.bzl` (the exceptions
+extraction's reason readers are `signoff`, `spec`, and `table`). The estimates'
+test (ledare/pdk/estimates_test.py) fails an estimate without any of them, or
+whose name isn't `estimated_<what>`; "MEASURED" firmness of another basis than
+the same PDK's figure, another PDK's or a published measurement; a `mismatch` of
+a cell that no class names, that `mismatch_cells` lists, or whose definitions
+draw a random number; a check's figures that the PDK gives, that fill another
+field than its `ledare_estimate` entry names, other figures than it names, or a
+figure by which drawing reads, the tap distance's or the matched cuts'; a pinned
+figure that a pinned PDK's file no longer gives as the estimate states it, so
+that an update that changes one shows in the estimate that rests on it; an
+estimate of a voltage figure that its derivation gives as a descriptor's,
+SKY130's V_GS figures or res_high_po's voltage, and that differs from the
+descriptor's (commit 180a69aa2), or as one figure for every class and polarity,
+gf180mcuD's forward bias, and that isn't that figure for each of the
 descriptor's MOSFET classes; and a PDK whose estimates file doesn't match
 `PdkList.estimates`. The results quote the firmness, the basis's kind and its
 source: "the PDK package's estimated resistor mismatch, 3.47 % µm (another PDK's
@@ -2409,7 +2469,7 @@ mismatches' measured in commit a333586f9, a new check's figure's in commit
 
 **An estimate's figures are a message of their own, `HazardAnswers`
 (signoff.proto), a hazard's answer under the hazard's field, which holds no
-PDK's file (proposals/pdk_packages.md, 2.18, chosen on 2026-12-05, and step
+PDK's file (proposals/done/pdk_packages.md, 2.18, chosen on 2026-12-05, and step
 6.3).** Each estimate gives a hazard's figures in the hazard's message under the
 hazard's field of `HazardAnswers` (`PdkEstimate.signoff`), which
 `check_estimates.filled`, the tools' fillers and the analysis-time check of an

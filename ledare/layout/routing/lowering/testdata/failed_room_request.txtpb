@@ -223,8 +223,7 @@ request {
         reading: "GF180MCU\'s fill scripts"
       }
     }
-    source_drain { shared_nm: 520 end_nm: 440 }
-    klayout_layer_properties: "gf180mcuD/libs.tech/klayout/tech/gf180mcu.lyp"
+    source_drain { shared_nm: 520 end_nm: 440 uncontacted_nm: 260 }
     layout {
       layers {
         name: "cap_mk"

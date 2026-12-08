@@ -2,12 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 
 load("@rules_python//python:py_binary.bzl", "py_binary")
-load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "BLOCK_TEST_CHECKS")
 load("//ledare/tables:tables.bzl", "ledare_table")
 load("//LICENSES:lint.bzl", "license_check")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
 load(":users.bzl", "USERS")
 
 package(
@@ -25,9 +25,17 @@ package_group(
 # What the blocks' specs assume about the process beyond what its PDK
 # publishes: the gradients across the die, which every spec's gradient
 # test reads.
-py_library(
-    name = "process",
-    srcs = ["process.py"],
+exports_files(
+    ["process.txtpb"],
+    visibility = [":users"],
+)
+
+binary_proto(
+    name = "process_binpb",
+    src = "process.txtpb",
+    out = "process.binpb",
+    message = "ledare.spec.ProcessGradients",
+    proto = "//ledare/spec:process_proto",
 )
 
 # The layouts whose measured areas the area table renders, in the order of

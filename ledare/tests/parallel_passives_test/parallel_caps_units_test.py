@@ -6,7 +6,7 @@ MIM capacitors its nets join in parallel, deals the exact same mismatch unit
 identities from its real Magic-extracted netlist as before layout on each PDK,
 and that its matching report passes cleanly with no error.
 
-    parallel_caps_units_test <pdk>|<circuit>|<extracted>|<extraction>|<matching> ...
+    parallel_caps_units_test <pdk>|<circuit>|<cells>|<extraction>|<lvs>|<matching> ...
 """
 
 from __future__ import annotations
@@ -18,12 +18,13 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2, extraction_pb2
-from ledare.layout import extracted as extracted_lib
-from ledare.layout import places
-from ledare.pdk import simulation as simulation_lib
+from ledare.parameters_pb2 import NoParameters, NoRequirements
 from ledare.pdk import testing as pdk_testing
 from ledare.schematic.schematic import Block, Netlist, ground
+from ledare.signoff.lvs import lvs_report_pb2
 from ledare.signoff.matching import matching_report_pb2
+from ledare.spec.dut import program
+from ledare.toolbox.ngspice import simulation as simulation_lib
 from ledare.toolbox.ngspice.compile import netlister_testing
 
 _PDKS = ("gf180mcuD", "sky130A")
@@ -43,7 +44,14 @@ class ParallelCapsUnitsTest(unittest.TestCase):
     ) -> None:
         seen: list[str] = []
         for argument in sys.argv[1:]:
-            pdk_name, circuit_loc, extraction_loc, matching_loc = argument.split("|")
+            (
+                pdk_name,
+                circuit_loc,
+                cells_loc,
+                extraction_loc,
+                lvs_loc,
+                matching_loc,
+            ) = argument.split("|")
             seen.append(pdk_name)
             with self.subTest(pdk=pdk_name):
                 pdk = pdk_testing.load(pdk_name)
@@ -67,19 +75,26 @@ class ParallelCapsUnitsTest(unittest.TestCase):
                     )
                     for unit in draw
                 }
-                # The sizes that the extraction measured of each passive, by
-                # its card, its typed result's (`Device.size`).
                 extraction = extraction_pb2.Extraction.FromString(
                     _runfile(extraction_loc).read_bytes()
                 )
-                parsed = extracted_lib.cards_of(extraction)
-                sizes = {
-                    card.name: (card.device.size.width_nm, card.device.size.length_nm)
-                    for card in extraction.cards
-                    if card.WhichOneof("element") == "device"
-                    and card.device.HasField("size")
-                }
-                dealt = places.units(parsed, package, pdk, (), (), sizes)
+                lvs = lvs_report_pb2.LvsReport.FromString(
+                    _runfile(lvs_loc).read_bytes()
+                )
+                built = program.block_under_test(
+                    label="//ledare/tests/parallel_passives_test:parallel_caps",
+                    parameters=NoParameters(),
+                    requirements=NoRequirements(),
+                    pdk=pdk,
+                    schematic=package,
+                    extraction=extraction,
+                    lvs=lvs,
+                    cells=_runfile(cells_loc),
+                    area=False,
+                    coupling=False,
+                    cases=False,
+                )
+                dealt = built.dut.annotated[0].units.units
                 self.assertEqual(len(dealt), 4)
                 self.assertEqual(len({u.instance for u in dealt}), 4)
                 self.assertEqual(

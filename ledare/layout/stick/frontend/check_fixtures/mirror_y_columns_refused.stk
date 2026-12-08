@@ -1,0 +1,97 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                sh_a := column("tail", to = "top"),
+                left_end(upper, ground, lower),
+                mid := column("vss", to = ["top", "bottom"]),
+                right_end(upper, ground, lower),
+                sh_b := column("tail", to = "bottom"),
+                ov_a := column("outn", to = ["top", "bottom"]),
+                ov_b := column("outp", to = "bottom"),
+                ch_a := column("outn", to = "top"),
+                mid_r := column("vss", to = ["top", "bottom"]),
+                ch_b := column("outp", to = "bottom"),
+                lo_a := column("outn", to = "top"),
+                lo_b := column("outp", to = "bottom"),
+                w_a := column("outn", width = 600, to = "top"),
+                w_b := column("outp", to = "bottom"),
+                end_col := column("outp", to = "bottom"),
+                end_other := column("outn", to = "top"),
+                x_a := column("vss", to = "top"),
+            ],
+            rows = [
+                t_up := track(
+                    wire(
+                        "outn",
+                        contacts(upper, "outn"),
+                        ov_a,
+                        ch_a,
+                        lo_a,
+                        w_a_via := via(w_a, cuts = "two_y"),
+                    ),
+                    wire("outn", end_other, to = "right"),
+                ),
+                t_end_u := track(wire("tail", sh_a, to = "left"), wire("outn", w_a, end())),
+                upper := row("M1", sd = "up"),
+                ground := rail("vss", mid, mid_r, x_a),
+                lower := row("M2", sd = "down"),
+                t_end_l := track(wire("tail", sh_b, to = "left"), wire("outp", w_b, end_col)),
+                t_dn := track(wire("outp", contacts(lower, "outp"), ov_b, ch_b, lo_b, w_b)),
+            ],
+            symmetry = [
+                mirror_y(
+                    nets = schematic(),
+                    columns = {
+                        sh_a: sh_b,
+                        ov_a: ov_b,
+                        ch_a: ch_b,
+                        lo_a: lo_b,
+                        w_a: w_b,
+                        end_col: end_other,
+                        x_a: other_c,
+                    },
+                ),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(load_n, load_p),
+                right_end(load_n, load_p),
+                vdd_c := column("vdd", to = ["top", "bottom"]),
+                ab_a := column("outn", to = "top"),
+                ab_a_aux := column("outn", to = "top"),
+                ab_b := column("outp", to = "bottom"),
+                tr_a := column("vdd"),
+                tr_mid := column("vdd"),
+                tr_c := column("vdd"),
+                other_c := column("vss", to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                load_n := row("M3", sd = "down"),
+                t_tr_a := track(wire("vdd", vdd_c, tr_a)),
+                t_tr_b := track(wire("vdd", vdd_c, tr_mid)),
+                t_tr_c := track(wire("vdd", vdd_c, tr_c)),
+                t_mid := track(
+                    wire("vdd", contacts(load_n, "vdd"), contacts(load_p, "vdd"), vdd_c),
+                    wire("outn", ab_a, ab_a_aux),
+                    wire("outp", ab_b, to = "right"),
+                ),
+                load_p := row("M4", sd = "up"),
+            ],
+            symmetry = [
+                mirror_y(nets = {"outn": "outp"}, columns = {ab_a: ab_b}, about = t_mid),
+                mirror_y(columns = {tr_a: tr_mid}, within = [t_tr_a, t_tr_b]),
+                mirror_y(columns = {tr_mid: tr_c}, within = [t_tr_b, t_tr_c]),
+            ],
+        ),
+    ],
+    statements = [
+        left_of(lo_a, lo_b),
+        left_of(tr_a, tr_c),
+        no_end_pads(layers = ["m2"], at = [w_a_via], why = "upper join alone"),
+    ],
+)

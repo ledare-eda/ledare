@@ -109,6 +109,30 @@ rust_test(
     edition = RUST_EDITION,
 )
 
+# Whole nanometres formatted in micrometres without losing precision or leaving
+# trailing fractional zeros (format_um.rs, `places.py`'s `_um`). Shared by the
+# block under test and sign-off's symmetry check; pure `std` with no deps.
+rust_library(
+    name = "format_um_rust",
+    srcs = [
+        "format_um.rs",
+        "format_um_tests.rs",
+    ],
+    crate_name = "format_um",
+    crate_root = "format_um.rs",
+    edition = RUST_EDITION,
+)
+
+rust_test(
+    name = "format_um_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":format_um_rust",
+    edition = RUST_EDITION,
+)
+
 # Expressions of quantities read from Python's expression syntax: Ruff's
 # tree of one, as a reader of a Starlark-like file parses it, made the
 # evaluator's tree, each node at its line and column. A crate of its own, so
@@ -184,7 +208,10 @@ proto_library(
 py_proto_library(
     name = "quantity_test_py_pb2",
     testonly = True,
-    visibility = ["//ledare:__pkg__"],
+    visibility = [
+        "//ledare:__pkg__",
+        "//ledare/spec/measurements:__pkg__",
+    ],
     deps = [":quantity_test_proto"],
 )
 

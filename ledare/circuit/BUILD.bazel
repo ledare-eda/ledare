@@ -106,7 +106,7 @@ py_test(
 # by, and the text of it that the extraction's typed result records line for
 # line, which the symmetry check's readings record too
 # (proposals/done/layout_in_rust.md, step 11b; step 6 of
-# proposals/pdk_packages.md, which took SPICE text out of the circuit).
+# proposals/done/pdk_packages.md, which took SPICE text out of the circuit).
 rust_library(
     name = "magic_netlist_rust",
     srcs = [
@@ -150,9 +150,12 @@ rust_library(
     crate_name = "net_names",
     crate_root = "net_names.rs",
     edition = RUST_EDITION,
-    # Its readers alone: the symmetry check and the toolbox's extraction.
+    # Its readers alone: the symmetry check, the toolbox's extraction, and the
+    # block under test.
     visibility = [
         "//ledare/signoff/symmetry:__pkg__",
+        "//ledare/spec/dut:__pkg__",
+        "//ledare/spec/dut/places:__pkg__",
         "//ledare/toolbox/extraction:__pkg__",
     ],
     deps = [
@@ -173,9 +176,43 @@ rust_test(
     edition = RUST_EDITION,
 )
 
+# Extracted wiring capacitance by unordered pair of resolved nets
+# (capacitances.rs), as ledare/layout/parasitics.py's `capacitances` computes
+# it: shared by sign-off's symmetry check and the block under test. A crate of
+# its own beside `net_names` so editing it does not rebuild extraction.
+rust_library(
+    name = "capacitances_rust",
+    srcs = [
+        "capacitances.rs",
+        "capacitances_tests.rs",
+    ],
+    crate_name = "capacitances",
+    crate_root = "capacitances.rs",
+    edition = RUST_EDITION,
+    visibility = [
+        "//ledare/signoff/symmetry:__pkg__",
+        "//ledare/spec/dut:__pkg__",
+    ],
+    deps = [
+        ":circuit_rust_proto",
+        ":net_names_rust",
+    ],
+)
+
+rust_test(
+    name = "capacitances_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":capacitances_rust",
+    edition = RUST_EDITION,
+    deps = [":magic_netlist_rust"],
+)
+
 # The typed result of a layout's extraction (extraction.proto), a format of
 # the framework's, as the framework's code reads it: the block under test,
-# the deck compiler and the symmetry check (proposals/pdk_packages.md, step
+# the deck compiler and the symmetry check (proposals/done/pdk_packages.md, step
 # 3; decisions/signoff.md, "The extraction writes a typed result, ...").
 proto_library(
     name = "extraction_proto",
@@ -393,6 +430,32 @@ buffa_rust_library(
     proto = ":net_images_proto",
 )
 
+# The names that validation takes (names.rs), the crate `circuit_names`, which
+# `circuit` gives as its `names`: a crate of its own, of no other, so that the
+# solver kernel, which links it to read the nets that a deck saves as the deck
+# compiler writes them (//ledare/toolbox/ngspice/words), links nothing else
+# of the circuit's, whose edits would rerun every simulation.
+rust_library(
+    name = "names_rust",
+    srcs = [
+        "names.rs",
+        "names_tests.rs",
+    ],
+    crate_name = "circuit_names",
+    crate_root = "names.rs",
+    edition = RUST_EDITION,
+)
+
+rust_test(
+    name = "names_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":names_rust",
+    edition = RUST_EDITION,
+)
+
 # The circuit's library in Rust, the crate `circuit`: what the finish of a
 # schematic script calls of the Python above, function by function, which
 # the circuit parity test (ledare/circuit/parity) holds to it
@@ -418,8 +481,6 @@ rust_library(
         "intents_tests.rs",
         "modules.rs",
         "modules_tests.rs",
-        "names.rs",
-        "names_tests.rs",
         "symmetry.rs",
         "symmetry_tests.rs",
         "validate.rs",
@@ -429,6 +490,7 @@ rust_library(
     edition = RUST_EDITION,
     deps = [
         ":circuit_rust_proto",
+        ":names_rust",
         ":net_images_rust_proto",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",

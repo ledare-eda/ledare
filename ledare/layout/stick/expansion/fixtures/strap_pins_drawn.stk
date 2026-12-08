@@ -22,7 +22,7 @@ layout(
             ],
             rows = [
                 cc := capacitors("C1", contacts = "left"),
-                chain := resistors("R1", body := rail("vss", vc)),
+                chain := resistors("R1", body := rail("vss", vc), tap = "down"),
                 diode_row := row("MD", sd = "down"),
                 ground := rail("vss", contacts(diode_row, "vss"), vc),
             ],

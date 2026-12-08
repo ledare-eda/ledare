@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use schematic_words::{Name, Net};
+use schematic_words::{Name, Net, extracted_device_name};
 use symbol_rust_proto::ledare::schematic as symbol_proto;
 
 use crate::coords::{Direction, GridBox, GridPoint, Transform, Turn};
@@ -653,6 +653,29 @@ fn resolve_statements(
                     format!(
                         "net `{net_name}` differs from net `{earlier}` only in case, which SPICE does not distinguish: name them apart"
                     ),
+                ));
+            }
+
+            // Nets that begin with a name that the extraction gives a
+            // device (decisions/schematics.md, "A manufacturable module's
+            // net doesn't begin with a name that the extraction gives a
+            // device"), at its port, label or wire, or else its first pin.
+            for &net_name in &all_known_nets {
+                let Some(why) = extracted_device_name(net_name) else {
+                    continue;
+                };
+                let (entry, src) = if let Some(&idx) = port_index.get(net_name) {
+                    (EntryKind::Port(idx), ports[idx].source)
+                } else if let Some(&stated) = mentioned_nets.get(net_name) {
+                    stated
+                } else {
+                    let p_idx = net_pins_with_idx[net_name][0].2;
+                    (EntryKind::Part(p_idx), parts[p_idx].source)
+                };
+                errors.push(GeometryError::new(
+                    entry,
+                    src,
+                    format!("net `{net_name}` {why}; rename it"),
                 ));
             }
 

@@ -25,6 +25,7 @@ from unittest import mock
 from python.runfiles import runfiles
 
 from ledare.layout.stick.pin import pin
+from ledare.layout.stick.pin.timing_out import timing_out
 
 _SOURCE = "ledare/tests/subcell_test/cut.stk"
 
@@ -59,12 +60,17 @@ def _pinned(text: str, *words: str) -> tuple[int, str, str]:
 class PinTest(unittest.TestCase):
     def test_a_childs_drawing_past_the_deadline_is_stopped(self) -> None:
         # The block's child, drawn first at the build's limits, holds to the
-        # run's deadline as the block's own drawings do.
+        # run's deadline as the block's own drawings do: its first process,
+        # Stick's front end, times out at it.
         text = _diagram()
-        code, said, after = _pinned(text, "--deadline=0.001")
+        with timing_out(
+            lambda argv: Path(argv[0]).name == "stick_declarations"
+        ) as given:
+            code, said, after = _pinned(text, "--deadline=900")
+        self.assertEqual(given, [900.0])
         self.assertEqual(code, 1, said)
         self.assertIn("A child's drawing was stopped, so nothing is pinned", said)
-        self.assertIn("was stopped at its deadline, 0.001 s of wall-clock time", said)
+        self.assertIn("was stopped at its deadline, 900 s of wall-clock time", said)
         self.assertEqual(after, text)
 
     def test_each_scope_is_pinned_by_its_own_lowering(self) -> None:

@@ -28,6 +28,7 @@ from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from types import MappingProxyType
 
 from ledare.circuit import circuit_pb2
+from ledare.circuit.devices import terminals
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Shape
 from ledare.layout.rows import declarations_pb2
@@ -578,14 +579,24 @@ def module(
     capacitors: Mapping[str, circuit_pb2.PdkCapacitor] = MappingProxyType({}),
     instances: Sequence[circuit_pb2.Instance] = (),
     grounds: Collection[str] = (),
+    ports: Collection[str] = (),
+    groups: Sequence[Collection[str]] = (),
 ) -> circuit_pb2.Module:
     """A module of the devices given by name, and of ``instances``, as a
     request holds a schematic's, with a ground port on each net of
     ``grounds``, which a tap row of no transistor's bulk may tie the
-    substrate to."""
+    substrate to, a signal port on each of ``ports``, which the rows
+    never draw without a contact, and a matched group of each of
+    ``groups``' members, which the rows keep contacted alike
+    (rows/uncontacted.rs). Its nets are those of its ports, its devices'
+    terminals and its instances' connections, each once, in the order
+    first named, as a schematic lists them, which a tap row's net is one of
+    (rows/checking.rs's `unknown_nets`)."""
     module = circuit_pb2.Module()
     for net in grounds:
         module.ports.add(name=net, role=circuit_pb2.Port.GROUND)
+    for net in ports:
+        module.ports.add(name=net, role=circuit_pb2.Port.SIGNAL)
     found = module.netlist.devices
     for name, mosfet in devices.items():
         found.add(name=name, mosfet=mosfet)
@@ -594,6 +605,12 @@ def module(
     for name, capacitor in capacitors.items():
         found.add(name=name, pdk_capacitor=capacitor)
     module.netlist.instances.extend(instances)
+    for members in groups:
+        module.netlist.intents.add().match.members.extend(sorted(members))
+    named = [p.name for p in module.ports]
+    named += [net for device in found for _, net in terminals(device)]
+    named += [c.net for i in instances for c in i.connections]
+    module.netlist.nets.extend(list(dict.fromkeys(n for n in named if n)))
     return module
 
 
@@ -621,11 +638,14 @@ def place(
     meets: Sequence[declarations_pb2.Meet] = (),
     fill_groups: Sequence[declarations_pb2.FillGroup] = (),
     grounds: Collection[str] = (),
+    ports: Collection[str] = (),
+    groups: Sequence[Collection[str]] = (),
 ) -> NativeRows:
     """``rows`` placed as `Layout.place_rows` places a layout's, from the
     top down, of the schematic's ``devices`` given by name, its ground ports
-    on ``grounds``, with minimum adjacent gaps in nm, through the
-    placement's request (`request`). A
+    on ``grounds``, its other ports on ``ports`` and its matched groups
+    ``groups``, each by its members, with minimum adjacent
+    gaps in nm, through the placement's request (`request`). A
     row of cells places the schematic's ``instances`` as ``cells``, their
     blocks' Libraries, of ``modules``, their blocks' modules, ``meets``
     join rows of cells' pins, as a stick diagram's do, and the cells of each
@@ -652,7 +672,7 @@ def place(
     single cuts (`Layout.single_cuts`), one (mos.rs's `mos_row`)."""
     found = request(
         tech,
-        module(devices, resistors, capacitors, instances, grounds),
+        module(devices, resistors, capacitors, instances, grounds, ports, groups),
         rows=rows,
         gaps=gaps if stated is None else stated,
         rail_widths=rail_widths,

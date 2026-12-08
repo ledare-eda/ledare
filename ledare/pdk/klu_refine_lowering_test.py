@@ -28,8 +28,10 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import pdk_pb2, section_files, simulation_pb2, testing
-from ledare.pdk import simulation as simulation_lib
+from ledare.pdk import pdk_pb2, section_files, testing
+from ledare.toolbox.ngspice import simulation as simulation_lib
+from ledare.toolbox.ngspice import simulation_pb2
+from ledare.toolbox.spice import card_format_pb2
 
 _KV_RE = re.compile(r"([a-zA-Z0-9_]+)=([^\s]+)")
 _ABORT_RE = re.compile(r"simulation\(s\)\s+aborted", re.IGNORECASE)
@@ -73,9 +75,12 @@ def _format_length(nm: int, unit_m: float) -> str:
 
 
 def _build_drawable_cells_deck(
-    descriptor: pdk_pb2.Pdk, sim: simulation_pb2.Simulation, models_root: Path
+    descriptor: pdk_pb2.Pdk,
+    sim: simulation_pb2.Simulation,
+    cards: card_format_pb2.CardFormat,
+    models_root: Path,
 ) -> tuple[str, set[str]]:
-    unit_m = sim.length_unit_m or 1.0
+    unit_m = cards.length_unit_m or 1.0
     lines: list[str] = [
         f"* All drawable cells of {descriptor.name} under klu_refine=apply",
         ".options klu klu_refine=apply klu_refine_debug",
@@ -114,9 +119,7 @@ def _build_drawable_cells_deck(
     instantiated: set[str] = set()
     idx = 0
     mos_prefix = (
-        "X"
-        if sim.mosfet_form == simulation_pb2.Simulation.MosfetForm.SUBCIRCUIT
-        else "M"
+        "X" if cards.mosfet_form == card_format_pb2.CardFormat.SUBCIRCUIT else "M"
     )
     for dc in descriptor.device_classes:
         for polarity, cell_msg in (("n", dc.nmos), ("p", dc.pmos)):
@@ -215,7 +218,10 @@ class KluRefineLoweringTest(unittest.TestCase):
                 models_root = pdk_lib.models_root(loaded)
 
                 deck, instantiated = _build_drawable_cells_deck(
-                    descriptor, simulation, models_root
+                    descriptor,
+                    simulation,
+                    simulation_lib.cards_of(loaded),
+                    models_root,
                 )
                 expected_cells = _declared_drawable_cells(descriptor)
                 self.assertTrue(expected_cells, f"{variant}: empty drawable cell set")

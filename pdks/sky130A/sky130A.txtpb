@@ -131,8 +131,17 @@ diode_classes {
 # The lengths of Ledare's rows of transistors (mos.dimensions in
 # ledare/layout): between two gates, a contact and licon.11 to each; at an
 # end, licon.11, a contact and licon.5a. Layout tests check them against the
-# rows and against Magic's extraction.
-source_drain { shared_nm: 280 end_nm: 265 }
+# rows and against Magic's extraction. A region between two gates without a
+# contact: poly.2, poly's space, 0.21 um. The widest source or drain without
+# a contact: licon.12, "Max SD width without licon", 5.7 um, a guideline of
+# SkyWater's periphery rules, which sky130A_signoff_tool.txtpb's contact
+# coverage holds too.
+source_drain {
+  shared_nm: 280
+  end_nm: 265
+  uncontacted_nm: 210
+  widest_uncontacted_nm: 5700
+}
 
 # The facts about the models that stay the PDK's, whichever simulator
 # reads them. The simulator's own configuration, the files and sections
@@ -284,8 +293,6 @@ verification {
     }
   }
 }
-
-klayout_layer_properties: "sky130A/libs.tech/klayout/tech/sky130A.lyp"
 
 # The rules of Magic's drc(full) style (the PDK's signoff deck) that Ledare's
 # layout primitives need, for 1.8 V devices ("core"), with the rule names of

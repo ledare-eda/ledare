@@ -279,6 +279,7 @@ impl Walker<'_, '_> {
                     if self.exists(&row.entry) {
                         self.formula(&row.pattern);
                         self.rail(&row.body.thing);
+                        self.formula(&row.tap);
                         self.turned(&row.turned);
                     }
                 }
@@ -307,6 +308,14 @@ impl Walker<'_, '_> {
                     if self.exists(&row.entry) {
                         self.formula(&row.pattern);
                         self.formula(&row.contacts);
+                        self.turned(&row.turned);
+                    }
+                }
+                RowsEntry::CapacitorUnits(row) => {
+                    let row = &row.thing;
+                    if self.exists(&row.entry) {
+                        self.formula(&row.pattern);
+                        self.formula(&row.legs);
                         self.turned(&row.turned);
                     }
                 }
@@ -363,7 +372,10 @@ impl Walker<'_, '_> {
                 RailJoin::Column(_) => {}
                 RailJoin::Via(via) => self.optional(&via.thing.cuts),
                 RailJoin::Contacts(contacts) => self.optional(&contacts.cuts),
-                RailJoin::Gate(gate) => self.optional(&gate.cuts),
+                RailJoin::Gate(gate) => {
+                    self.optional(&gate.cuts);
+                    self.optional(&gate.head_cuts);
+                }
             }
         }
         self.optional(&rail.contact_rows);
@@ -397,6 +409,7 @@ impl Walker<'_, '_> {
                         }
                         Join::Gate(gate) => {
                             self.optional(&gate.cuts);
+                            self.optional(&gate.head_cuts);
                             self.parts(&gate.parts);
                         }
                     }
@@ -423,7 +436,10 @@ impl Walker<'_, '_> {
                     StrapJoin::Name(_) => {}
                     StrapJoin::Via(via) => self.optional(&via.thing.cuts),
                     StrapJoin::Contacts(contacts) => self.optional(&contacts.cuts),
-                    StrapJoin::Gate(gate) => self.optional(&gate.cuts),
+                    StrapJoin::Gate(gate) => {
+                        self.optional(&gate.cuts);
+                        self.optional(&gate.head_cuts);
+                    }
                 }
             }
         }
@@ -490,7 +506,8 @@ impl Walker<'_, '_> {
             // Whole sets and rows, which have no counts and no formulas.
             StatementKind::Meet { .. }
             | StatementKind::PassThrough { .. }
-            | StatementKind::ExcludeFill { .. } => {}
+            | StatementKind::ExcludeFill { .. }
+            | StatementKind::AlignAxes { .. } => {}
         }
     }
 }
@@ -533,6 +550,7 @@ fn walk_whens(layout: &Layout, visit: &mut impl FnMut(&When)) {
                     entry(&row.thing.body.thing.entry);
                 }
                 RowsEntry::Capacitors(row) => entry(&row.thing.entry),
+                RowsEntry::CapacitorUnits(row) => entry(&row.thing.entry),
                 RowsEntry::Cells(row) => {
                     entry(&row.thing.entry);
                     for t in row.thing.above.iter().chain(&row.thing.below) {

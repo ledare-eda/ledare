@@ -35,7 +35,7 @@ fn whole() -> PoolIdentity {
                 ..Default::default()
             },
         ],
-        extracted: Some("* netlist".to_string()),
+        extraction: Some(b"cards".to_vec()),
         ..Default::default()
     }
 }
@@ -99,10 +99,10 @@ fn every_input_changes_the_identity() {
             Box::new(|i| i.overrides[1].name = "d".to_string()),
         ),
         (
-            "extracted",
-            Box::new(|i| i.extracted = Some("* other".to_string())),
+            "extraction",
+            Box::new(|i| i.extraction = Some(b"other cards".to_vec())),
         ),
-        ("extracted absent", Box::new(|i| i.extracted = None)),
+        ("extraction absent", Box::new(|i| i.extraction = None)),
     ];
     let base = digest(&whole());
     let mut seen = vec![base.clone()];

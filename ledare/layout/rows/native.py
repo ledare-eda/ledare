@@ -82,6 +82,7 @@ from ledare.layout.rows.facing import Edges
 from ledare.layout.rows.facing import Facing as Facing
 from ledare.layout.rows.placed import (
     Align,
+    AlignLink,
     Apart,
     AtLeast,
     Gap,
@@ -125,6 +126,7 @@ class Resistors(_Statement):
     left: tuple[str, ...]
     right: tuple[str, ...] | None
     name: str
+    tap: Literal["down", "up"]
     flipped: tuple[str, ...] = ()
     turned: tuple[tuple[str, int], ...] = ()
 
@@ -144,6 +146,7 @@ def resistors(
     names: str,
     *,
     name: str,
+    tap: Literal["down", "up"],
     flipped: Collection[str] = (),
     turned: Mapping[str, int] | None = None,
 ) -> Resistors:
@@ -151,20 +154,23 @@ def resistors(
     item among its rows: ``names``, left to right, separated by spaces,
     with ``|``, the axis, between the halves of a mirrored row, which name
     as many each, the resistors at mirrored places mirror images; each
-    resistor named once. ``flipped`` names those drawn with terminal b at
-    the top, and ``turned`` those turned a quarter, by name, 90 or 270,
-    lying across: resistors("R1 | R2", name="loads"), resistors("R0 R1 R2",
-    name="chain", flipped=("R1",)), resistors("R1 R2", name="across",
+    resistor named once. ``tap`` is "down" (substrate tap below the
+    resistors) or "up" (above them). ``flipped`` names those drawn with
+    terminal b at the top, and ``turned`` those turned a quarter, by name,
+    90 or 270, lying across: resistors("R1 | R2", name="loads",
+    tap="down"), resistors("R0 R1 R2", name="chain", tap="down",
+    flipped=("R1",)), resistors("R1 R2", name="across", tap="up",
     turned={"R1": 90, "R2": 270}). A row string that isn't one, a name
-    twice, a flipped or turned name that isn't the row's, a turn other than
-    a quarter, and a mirrored pair turned unalike, are a RowsError, after
-    this call's line."""
+    twice, an invalid tap side, a flipped or turned name that isn't the
+    row's, a turn other than a quarter, and a mirrored pair turned
+    unalike, are a RowsError, after this call's line."""
     source = _caller()
-    left, right = crate.resistors(names, name, flipped, source)
+    left, right = crate.resistors(names, name, flipped, tap, source)
     return Resistors(
         tuple(left),
         None if right is None else tuple(right),
         name,
+        tap,
         tuple(flipped),
         tuple((turned or {}).items()),
         source=source,
@@ -444,6 +450,10 @@ class MosRow:
     # groups, or none, which is no mark anywhere; a mirrored row's right
     # half's are the same, between its images.
     marks: tuple[str, ...] = ()
+    # The joins between the groups, each by the left one's index, with
+    # their images, whose shared regions the row draws without a contact
+    # (mos.rs's `RowOptions.uncontacted`), sorted.
+    uncontacted: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -967,7 +977,7 @@ def _error(
     ``declarations``, the rows placed, as `DeclarationError.invalid_native`
     says them, or the failure's error with its words (none for an
     assertion or a `StopIteration` of none)."""
-    if problems.problems:
+    if problems.problems or problems.frames:
         return DeclarationError.invalid_native(problems, declarations)
     failure = problems.failure
     raised = _RAISED[failure.kind]
@@ -1040,6 +1050,7 @@ def _view(
                 dummies=p.dummies,
                 butted=p.butted,
                 marks=tuple(p.marks),
+                uncontacted=tuple(p.uncontacted),
             )
         distance = None
         if extra.HasField("tap_distance"):
@@ -1073,8 +1084,14 @@ def _view(
     align: Align | None = None
     if rows.HasField("align"):
         a = rows.align
-        if a.WhichOneof("align") == "rows":
+        which = a.WhichOneof("align")
+        if which == "rows":
             align = tuple(a.rows.rows)
+        elif which == "links":
+            align = tuple(
+                AlignLink(link.frame, link.reference, link.row, link.ref_row)
+                for link in a.links.links
+            )
         else:
             align = "top" if a.side == placed_pb2.Align.TOP else "bottom"
     return NativeRows(

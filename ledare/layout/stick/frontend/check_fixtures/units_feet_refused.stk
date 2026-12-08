@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    A row of capacitor units' feet, which a wire of a track in the channel on the legs' side alone
+    takes, taken by a track on the other side, a rail, a strap and a column's `over`; and its pads
+    taken by a wire of its own frame, which a strap takes.
+"""
+
+above_plate = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                xa_col := column("xa", to = "top", pin = True),
+                outa_col := column("outa", to = "top", pin = True),
+                left_end(cc, ground),
+                over_col := column("outb", over = contact_set(right(cc), "outb"), to = "top"),
+                right_end(cc, ground),
+                outb_col := column("outb", to = "top", pin = True),
+                xb_col := column("xb", to = "top", pin = True),
+            ],
+            rows = [
+                wrong_side := track(
+                    wire("outa", outa_col, contacts(cc, "outa"), layer = above_plate),
+                ),
+                cc := capacitor_units("CCa CCa | CCb CCb", legs = "down"),
+                feet := track(
+                    wire("outb", contacts(cc, "outb"), outb_col, layer = above_plate),
+                    wire("xb", contacts(right(cc), "xb"), xb_col, layer = above_plate),
+                ),
+                ground := rail("outa", contacts(left(cc), "outa")),
+            ],
+            straps = [
+                strap("outb", contacts(right(cc), "outb"), outb_col, layer = above_plate),
+                strap("xa", xa_col, contacts(left(cc), "xa"), layer = above_plate),
+            ],
+        ),
+    ],
+)

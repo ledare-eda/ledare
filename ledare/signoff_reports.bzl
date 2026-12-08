@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """A block's sign-off reports on a PDK, one target whose actions are the runs
-of the tools that the PDK's list names (docs/proposals/pdk_packages.md, "The
+of the tools that the PDK's list names (docs/proposals/done/pdk_packages.md, "The
 block's sign-off on a PDK").
 
 `_signoff_reports` reads the PDK's list from `PdkInfo.checks` at analysis,
@@ -15,12 +15,12 @@ cache hit (decisions/signoff.md, "Every check of a layout is a build action
 that writes its report, ..."). The sign-off program's runs read the sign-off
 tool's own configuration since 2.17, and the pool checks' runs their tools'
 own since 2.14 to 2.16, the electromigration check's filled for each block
-by its tool's filler, under the same output names (proposals/pdk_packages.md,
+by its tool's filler, under the same output names (proposals/done/pdk_packages.md,
 "Step 2's toolbox split").
 """
 
 load("//ledare/layout:layout.bzl", "LedareCircuitInfo", "LedareLayoutInfo", "drc_actions")
-load("//ledare/spec:simulation.bzl", "drawn_or_circuit")
+load("//ledare/spec:simulation.bzl", "declared_sets", "drawn_or_circuit", "result_directories")
 load(":block_info.bzl", "LedareBlockInfo", "check_process")
 load(":internal.bzl", "INTERNAL")
 load(":single_cpu.bzl", "single_cpu_action")
@@ -33,9 +33,10 @@ LedareReadingsInfo = provider(
         "files": "Each check's file of its readings (ledare/signoff/readings.proto), by its key in `_POOL_CHECKS`.",
         "results": """The results directories whose plots the readings' periods
 name (readings.proto's `Stored`), as the readings action took them, each in
-its order: a struct of `pool`, the electromigration check's pool's of each
-stage, `mismatch`, its stages' of the models that deal mismatch, and
-`channels`, the hot carrier check's pool of channels', Files.""",
+its order: a struct of `pool`, the electromigration check's pool's, and
+`channels`, the hot carrier check's pool of channels', each a list of
+`struct(set, directories)` by the simulator's sets (`SimulationsInfo.results`),
+whose positions `result_directories` gives.""",
     },
 )
 
@@ -44,7 +45,7 @@ LedareSignoffReportsInfo = provider(
 the tools of the PDK's list: what the tables, the tests' arguments and a
 sweep's entries read of them.""",
     fields = {
-        "circuit_only": "Whether the runs are of a circuit alone, a sweep's variant that draws no layout.",
+        "circuit_only": "Whether the runs are of a circuit alone, of a target without a layout.",
         "entries": """Dict from each key of the PDK's list, in its order, to a
 struct of `status`, `title`, `reason` and `run`: `status` is "run" for an
 entry whose tool ran, with its run; "unimplemented" (with the PDK's
@@ -79,7 +80,7 @@ def _fault(ctx, outputs, message):
 
     A fault that the rule finds in one entry fails that run's outputs alone,
     and what reads them, in place of failing the target's analysis, so that
-    the target's other runs and their readers build (docs/proposals/
+    the target's other runs and their readers build (docs/proposals/done/
     pdk_packages.md, "Each failure's scope").
     """
     ctx.actions.run_shell(
@@ -142,7 +143,7 @@ def _signoff_run(ctx, tool, drawn, stem, circuit_only):
     `circuit_signoff`'s of a circuit alone, writing `<stem>report.binpb`, of
     the tool's configuration, its one file, the sign-off tool's filled
     (`signoff_tool` of ledare/toolbox/signoff/tools.bzl), which the program
-    reads in place of the catalogue filled (proposals/pdk_packages.md,
+    reads in place of the catalogue filled (proposals/done/pdk_packages.md,
     "Step 2's toolbox split", 2.17).
     """
     pdk_info = drawn.pdk_info
@@ -213,7 +214,7 @@ def _block_config(ctx, tool, info, pdk, pdk_info, family, stem):
     that the tool plans reads, its entry's, as the block takes them, which
     its extraction's file of them gives, then from the tool's own
     `estimates`, each in their names' order, as the electromigration check's
-    answers file was compiled for each block before (proposals/pdk_packages.md,
+    answers file was compiled for each block before (proposals/done/pdk_packages.md,
     "Step 2's toolbox split", 2.16). Why not, in words, where the PDK lists no
     pool of the tool's kind.
     """
@@ -301,12 +302,16 @@ def _pool_check_run(ctx, tool, family, info, found, pdk, stem):
     # in place of them, and, of a check whose readings hold the activities'
     # periods, the results directories whose plots they name, every stage's,
     # in the order that the readings action took them.
+    # The sets that the simulator declares, by which the check refuses a
+    # directory of another.
     named = []
+    declared = []
     if tool.reads_periods:
-        named += [("--simulation-results", result) for result in given.results.pool]
-        named += [("--simulation-mismatch-results", result) for result in given.results.mismatch]
+        named += [("--simulation-results=" + name, result) for name, result in result_directories(given.results.pool)]
+        declared.append(given.results.pool)
     if "channel" in tool.reads_pools:
-        named += [("--channel-results", result) for result in given.results.channels]
+        named += [("--channel-results=" + name, result) for name, result in result_directories(given.results.channels)]
+        declared.append(given.results.channels)
 
     # The PDK's descriptor, which a Rust program is given, as it carries no
     # PDK's files.
@@ -322,7 +327,7 @@ def _pool_check_run(ctx, tool, family, info, found, pdk, stem):
                ["--config=" + f.path for f in config_files] + [
             "--readings=" + readings.path,
             "--report=" + report.path,
-        ] + ["%s=%s" % (flag, result.path) for flag, result in named],
+        ] + ["%s=%s" % (flag, result.path) for flag, result in named] + declared_sets(*declared),
         inputs = cells + [drawn.circuit, readings] + pool_answers + config_files +
                  [pdk_info.descriptor] + [result for _, result in named],
         outputs = [report],
@@ -369,8 +374,8 @@ def signoff_runs(pdk_info, circuit_only):
 
     Args:
       pdk_info: The PDK's PdkInfo.
-      circuit_only: Whether the runs are of a circuit alone, a sweep's
-        variant that draws no layout, which a tool runs only where it and
+      circuit_only: Whether the runs are of a circuit alone, of a target
+        without a layout, which a tool runs only where it and
         the entry have a circuit's mode.
 
     Returns:
@@ -504,7 +509,7 @@ def _signoff_reports_impl(ctx):
     ]
 
 # A block's sign-off reports on a PDK, `<block>_<pdk>_signoff_reports`, or of
-# a sweep's variant that draws no layout `<variant>_<pdk>_circuit_signoff_reports`:
+# a target without a layout `<target>_<pdk>_circuit_signoff_reports`:
 # an action, or a few, of each run of a tool that the PDK's list names, each
 # writing its report whether or not the block passes, without what the block
 # lists, which the tests read. An output group of each key of the list that
@@ -516,7 +521,7 @@ signoff_reports = rule(
     attrs = {
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         # The block's `name_<pdk>_schematic_circuit`, in the place of
-        # `layout`, of a sweep's variant that draws no layout.
+        # `layout`, of a target without a layout.
         "circuit": attr.label(providers = [LedareCircuitInfo]),
         # The block's `name_<pdk>_layout`, or with `circuit` none.
         "layout": attr.label(providers = [LedareLayoutInfo]),

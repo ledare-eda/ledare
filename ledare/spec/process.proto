@@ -1,0 +1,28 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The gradients across the die that a verification's spec assumes, per PDK:
+// of threshold voltage, in V/m, and of current factor, in %/mm, which a
+// spec's expressions read as `process().threshold_gradient` and
+// `process().current_factor_gradient`
+// (docs/proposals/done/block_under_test_in_rust.md).
+
+syntax = "proto3";
+
+package ledare.spec;
+
+import "ledare/quantity/quantity.proto";
+
+// The gradients across the die that a verification's spec assumes, keyed by
+// each PDK's name.
+message ProcessGradients {
+  map<string, PdkGradients> pdks = 1;
+}
+
+// The assumed gradients across the die on one PDK.
+message PdkGradients {
+  // Threshold voltage gradient across the die (e.g. 10 V/m = 10 mV/mm).
+  ledare.Quantity threshold_gradient = 1 [(ledare.dimension) = "V/m"];
+  // Current factor gradient across the die (e.g. 1 %/mm).
+  ledare.Quantity current_factor_gradient = 2 [(ledare.dimension) = "%/mm"];
+}

@@ -19,7 +19,9 @@ pub mod expansion_e2;
 pub mod expansion_e3;
 pub mod expansion_e4;
 pub mod expansion_e5;
+pub mod joints;
 pub mod most_gap_joins;
+pub mod reaching;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ffi::OsString;
@@ -32,7 +34,7 @@ use cell_rust_proto::ledare::{
 };
 use circuit_rust_proto::ledare::{Package, Port, port};
 use declarations_rust_proto::ledare::procedural::{
-    DeclaredIntent, DeclaredPort, Net, Pair, declared_intent,
+    DeclaredIntent, DeclaredPort, Group as DeclaredGroup, Net, Pair, declared_intent,
 };
 use draw_inputs::Inputs;
 use draw_lowering::Said;
@@ -160,6 +162,7 @@ pub fn pairs_of(fixture: &str) -> &'static [(&'static str, &'static str)] {
     match fixture {
         "gates_facing_mirrored" => &[("MA", "MB"), ("MC", "MD")],
         "frames_mirrored" => &[("MA", "MB")],
+        "passive_mirror" => &[("R1", "R2")],
         _ => &[],
     }
 }
@@ -242,6 +245,16 @@ fn cap_pins(a: &str, b: &str) -> BTreeMap<String, Connected> {
 /// MA..MD, R1, R2, C1, with `Mirrored(("M1", "M2"))` when `mirrored` and any
 /// extra `pairs`.
 pub fn block(desc: PdkDescriptor, mirrored: bool, pairs: &[(&str, &str)]) -> Package {
+    block_grouped(desc, mirrored, pairs, &[])
+}
+
+/// [`block`], with each of `groups` a matched group of the same well.
+pub fn block_grouped(
+    desc: PdkDescriptor,
+    mirrored: bool,
+    pairs: &[(&str, &str)],
+    groups: &[&[&str]],
+) -> Package {
     let classes = Pdk::new(desc).expect("pdk classes");
     let core = classes.device_class("core").expect("core");
     let nmos = core
@@ -327,6 +340,18 @@ pub fn block(desc: PdkDescriptor, mirrored: bool, pairs: &[(&str, &str)]) -> Pac
         let expanded = procedural_finish::intents::expand(&mirrored_intent(a, b)).expect("pair");
         netlist.add_intents(&expanded);
     }
+    for members in groups {
+        let group = DeclaredIntent {
+            intent: Some(declared_intent::Intent::Group(Box::new(DeclaredGroup {
+                kind: "same_well".into(),
+                members: members.iter().map(|m| (*m).to_string()).collect(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        let expanded = procedural_finish::intents::expand(&group).expect("group");
+        netlist.add_intents(&expanded);
+    }
     netlist
         .build(
             "stick_lowered",
@@ -354,6 +379,31 @@ pub fn block(desc: PdkDescriptor, mirrored: bool, pairs: &[(&str, &str)]) -> Pac
 /// matched device's, whose pads the lowering holds and the descriptor's
 /// least pad doesn't give.
 pub fn gates_block(desc: PdkDescriptor, spacers: &[(&str, i64)], critical: bool) -> Package {
+    let marks = if critical {
+        Marks::Critical(&["MG0", "MG1", "MG2", "MH0", "MH1"])
+    } else {
+        Marks::None
+    };
+    gates_block_marked(desc, spacers, &marks)
+}
+
+/// Which of `gates_block_marked`'s devices the rows enclose as a matched
+/// device's, and by what intent.
+pub enum Marks<'a> {
+    /// None of them: every device's drain is on "tail".
+    None,
+    /// Those named, each diode-connected on its gate's net, which is
+    /// stated resistance-critical; the others' drains on "tail", so that
+    /// they carry no resistance-critical net.
+    Critical(&'a [&'a str]),
+    /// Each list a matched group of the same well, whose members the
+    /// rows enclose as a matched device's but those that a
+    /// `no_matched_enclosures` statement names; every drain on "tail".
+    Groups(&'a [&'a [&'a str]]),
+}
+
+/// `gates_block`'s devices, marked as `marks` says.
+pub fn gates_block_marked(desc: PdkDescriptor, spacers: &[(&str, i64)], marks: &Marks) -> Package {
     let classes = Pdk::new(desc).expect("pdk classes");
     let core = classes.device_class("core").expect("core");
     let nmos = |length_nm: i64| {
@@ -365,17 +415,25 @@ pub fn gates_block(desc: PdkDescriptor, spacers: &[(&str, i64)], critical: bool)
         })
         .expect("nmos 1um")
     };
+    let critical: &[&str] = match marks {
+        Marks::Critical(devices) => devices,
+        Marks::None | Marks::Groups(_) => &[],
+    };
     let mut netlist = Netlist::default();
     for (gate, devices) in [("g", &["MG0", "MG1", "MG2"][..]), ("h", &["MH0", "MH1"])] {
-        // A resistance-critical net carries a source or drain: its devices
-        // are diode-connected there.
-        let drain = if critical { gate } else { "tail" };
+        // A resistance-critical net carries a source or drain: its marked
+        // devices are diode-connected there.
         for &name in devices {
+            let drain = if critical.contains(&name) {
+                gate
+            } else {
+                "tail"
+            };
             netlist
                 .place_device(name, nmos(500), &mos_pins(drain, gate, "vss", "vss"))
                 .expect(name);
         }
-        if critical {
+        if devices.iter().any(|d| critical.contains(d)) {
             let critical = DeclaredIntent {
                 intent: Some(declared_intent::Intent::ResistanceCritical(Box::new(Net {
                     net: gate.into(),
@@ -384,6 +442,20 @@ pub fn gates_block(desc: PdkDescriptor, spacers: &[(&str, i64)], critical: bool)
                 ..Default::default()
             };
             let expanded = procedural_finish::intents::expand(&critical).expect(gate);
+            netlist.add_intents(&expanded);
+        }
+    }
+    if let Marks::Groups(groups) = marks {
+        for members in *groups {
+            let group = DeclaredIntent {
+                intent: Some(declared_intent::Intent::Group(Box::new(DeclaredGroup {
+                    kind: "same_well".into(),
+                    members: members.iter().map(|m| (*m).to_string()).collect(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            };
+            let expanded = procedural_finish::intents::expand(&group).expect("group");
             netlist.add_intents(&expanded);
         }
     }
@@ -404,6 +476,59 @@ pub fn gates_block(desc: PdkDescriptor, spacers: &[(&str, i64)], critical: bool)
             ],
         )
         .expect("stick_gates")
+}
+
+/// A block of two NMOS, MD0 and MD1, whose drains are the net "d", each
+/// beside a device of its own, its spacer, in `spacers`, each a name and a
+/// gate length in nm, whose drains are "x": the spacers' lengths place two
+/// rows' contacts of "d" at different places across where a diagram writes
+/// each spacer before its drain's device in a row, as `gates_block` places
+/// two rows' gate straps. A third, MD2, of MD0's size, whose drain is "x",
+/// which a group may take with one of the two, so that one row's alone is
+/// marked. Every gate is "bias" and every source "vss". Each of `groups` a
+/// matched group of the same well, whose members the rows enclose as a
+/// matched device's (`Contact.matched`).
+pub fn contacts_block(desc: PdkDescriptor, spacers: &[(&str, i64)], groups: &[&[&str]]) -> Package {
+    let classes = Pdk::new(desc).expect("pdk classes");
+    let core = classes.device_class("core").expect("core");
+    let nmos = |length_nm: i64| {
+        core.nmos(MosfetSize {
+            width_nm: 1000.into(),
+            length_nm,
+            fingers: 1,
+            multiplier: 1,
+        })
+        .expect("nmos 1um")
+    };
+    let mut netlist = Netlist::default();
+    for (name, drain) in [("MD0", "d"), ("MD1", "d"), ("MD2", "x")] {
+        netlist
+            .place_device(name, nmos(500), &mos_pins(drain, "bias", "vss", "vss"))
+            .expect(name);
+    }
+    for &(name, length) in spacers {
+        netlist
+            .place_device(name, nmos(length), &mos_pins("x", "bias", "vss", "vss"))
+            .expect(name);
+    }
+    for members in groups {
+        let group = DeclaredIntent {
+            intent: Some(declared_intent::Intent::Group(Box::new(DeclaredGroup {
+                kind: "same_well".into(),
+                members: members.iter().map(|m| (*m).to_string()).collect(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        let expanded = procedural_finish::intents::expand(&group).expect("group");
+        netlist.add_intents(&expanded);
+    }
+    netlist
+        .build(
+            "stick_contacts",
+            &[bias("bias"), output("d"), output("x"), ground("vss")],
+        )
+        .expect("stick_contacts")
 }
 
 /// The cells block of `lowered_test.py::cells_block` and its children's module
@@ -1006,6 +1131,29 @@ impl PlacedFixture {
         children: Vec<(String, Vec<u8>)>,
         diagram_path: PathBuf,
     ) -> PlacedFixture {
+        Self::place_stated(
+            fixture,
+            pdk_name,
+            desc,
+            package,
+            children,
+            diagram_path,
+            &[],
+        )
+    }
+
+    /// [`PlacedFixture::place_with`], with `stated` stated after the
+    /// diagram's statements, as the framework states a block's parameters'
+    /// statements (`no_matched_enclosures`) before the rows are placed.
+    pub fn place_stated(
+        fixture: &str,
+        pdk_name: &str,
+        desc: &PdkDescriptor,
+        package: &Package,
+        children: Vec<(String, Vec<u8>)>,
+        diagram_path: PathBuf,
+        stated: &[Stated],
+    ) -> PlacedFixture {
         let work = WorkDir::new(fixture);
         let variant_flag = write_variant(&work.0, pdk_name, desc, package);
 
@@ -1022,6 +1170,10 @@ impl PlacedFixture {
             &children,
             None,
         );
+        inputs
+            .statements
+            .statements
+            .extend(stated.iter().map(statements::to_message));
         let child_libs: Vec<Library> = inputs
             .children
             .iter()

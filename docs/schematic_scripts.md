@@ -302,6 +302,12 @@ and an intent call it.
 - **No two nets, and no two parts, differ only in case,** as `en` and `eN` do:
   SPICE reads them as one. The error stands at the later spelling, a port's word
   or the first pin on the net, and names the earlier one.
+- **No net's first name, all of it before its first `.`, is `x` or `X` and a
+  number without a leading zero,** as `x2`'s and `X1.outn`'s are (`x2a`, `x01`
+  and `xx1` pass): the extraction names its devices `X0`, `X1`, ..., and ngspice
+  would read the extracted nodes of a net `x2`, `x2.t0`, ..., as nodes inside
+  the device `X2`. The error stands at a port's word or the first pin on the
+  net. A part named `X1` leaves a pin open with `no_connect("spare")`.
 
 A gate left open still fails the floating gates' check.
 

@@ -457,6 +457,31 @@ fn a_shield_is_a_supply_or_ground_and_shields_a_net_once() {
 }
 
 #[test]
+fn a_shield_and_the_net_that_it_shields_are_the_schematics() {
+    // Each of the two that the module hasn't, in the words of every step
+    // that finds such a net, before whether the shield is a supply or a
+    // ground; one of its nets that is no supply nor ground keeps those
+    // words (a_shield_is_a_supply_or_ground_and_shields_a_net_once).
+    let (package, tech) = (block(intents()), sky130());
+    let placed = rows();
+    let at = layout(&package, &tech, Some(&placed));
+    for (statement, words) in [
+        (shield("zz", "vss"), "blk has no net 'zz'"),
+        (shield("o1", "vsx"), "blk has no net 'vsx'"),
+        (
+            shield("zz", "vsx"),
+            "blk has no net 'zz'; blk has no net 'vsx'",
+        ),
+    ] {
+        assert_eq!(
+            problem(&at, &[], std::slice::from_ref(&statement)),
+            format!("blk: {statement}: {words}")
+        );
+    }
+    assert_eq!(problem(&at, &[], &[shield("o1", "vss")]), "");
+}
+
+#[test]
 fn rows_kept_clear_are_next_to_each_other_and_hold_transistors() {
     let (package, tech) = (block(intents()), sky130());
     let placed = rows();
@@ -586,7 +611,7 @@ fn widths_spacings_shields_and_the_same_metal_are_checked_against_the_others() {
     let unknown = width(&["zz"], 400, &[]);
     assert_eq!(
         problem(&at, &[], std::slice::from_ref(&unknown)),
-        format!("blk: {unknown}: zz is not a net of blk")
+        format!("blk: {unknown}: blk has no net 'zz'")
     );
     let wider = width(&["o1"], 600, &[]);
     assert_eq!(
@@ -609,11 +634,11 @@ fn widths_spacings_shields_and_the_same_metal_are_checked_against_the_others() {
         )
     );
     for (a, b, words) in [
-        (&["zz"][..], &["o1"][..], "zz is not a net of blk"),
+        (&["zz"][..], &["o1"][..], "blk has no net 'zz'"),
         (
             &["zz", "yy"][..],
             &["o1"][..],
-            "yy and zz are not nets of blk",
+            "blk has no net 'yy'; blk has no net 'zz'",
         ),
     ] {
         let statement = spacing(a, b);
@@ -665,8 +690,11 @@ fn single_cuts_name_nets_of_the_block_and_each_net_or_via_once() {
         problem(&at, before, std::slice::from_ref(statement))
     };
     for (nets, words) in [
-        (&["zz"][..], "zz is not a net of blk"),
-        (&["zz", "yy", "t"][..], "yy and zz are not nets of blk"),
+        (&["zz"][..], "blk has no net 'zz'"),
+        (
+            &["zz", "yy", "t"][..],
+            "blk has no net 'yy'; blk has no net 'zz'",
+        ),
     ] {
         let statement = single(nets, &[]);
         assert_eq!(check(&[], &statement), format!("blk: {statement}: {words}"));
@@ -1017,7 +1045,7 @@ fn relaxations_name_nets_and_layers_and_cover_each_line_once() {
     for (statement, words) in [
         (
             relaxed(Relaxed::LeastWidths, &["zz", "t", "yy"], &[], "w"),
-            "unknown nets yy, zz",
+            "blk has no net 'yy'; blk has no net 'zz'",
         ),
         (
             relaxed(Relaxed::LeastWidths, &[], &["poly", "via1"], "w"),
@@ -1313,7 +1341,7 @@ fn stating_adds_each_statement_of_the_call_not_stated_already() {
     let unknown = single(&["zz"], &[]);
     assert_eq!(
         stated(vec![first.clone()], vec![unknown.clone()]),
-        Err(format!("blk: {unknown}: zz is not a net of blk"))
+        Err(format!("blk: {unknown}: blk has no net 'zz'"))
     );
 }
 

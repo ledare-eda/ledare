@@ -303,7 +303,7 @@ and `ledare_pool` holds a pool entry's `planner` and `readings_program` to: a
 planner of one kind of pool given another's would plan the wrong measurements,
 and the framework's rounds and readings action, which take their programs from
 the PDK's pool entry, keep no default of their own to hold it to
-(proposals/pdk_packages.md, "Step 2's toolbox split", 2.13).""",
+(proposals/done/pdk_packages.md, "Step 2's toolbox split", 2.13).""",
     fields = {
         "plans": "Of a planner, the pool kind (one of `POOL_KINDS`) whose rounds it plans; empty string of the readings' program.",
         "reads": "Of the readings' program, the pool kinds whose results its action reads; empty list of a planner.",
@@ -330,7 +330,7 @@ PdkCheckInfo = provider(
     doc = "One check entry in a PDK's list, returned by `ledare_check`.",
     fields = {
         "basis": "Default basis for this check's items: `\"rule\"` or `\"guideline\"`.",
-        "circuit_mode": "Whether this entry is answered in circuit-only mode (no-layout sweeps).",
+        "circuit_mode": "Whether this entry is answered in circuit-only mode, the circuit-only sign-off of a target without a layout.",
         "item_basis": "Dict mapping specific item name to `\"rule\"` or `\"guideline\"`.",
         "key": "Exceptions key by which blocks name this check (defaults to target name).",
         "kind": "Entry kind: `\"tool\"`, `\"unimplemented\"`, or `\"spec_held\"`.",
@@ -594,7 +594,7 @@ def _ledare_check_tool_impl(ctx):
         # `exec_program`; a program that states none, as a PDK's own wrapper,
         # is held at its run alone, where every pool family's program
         # refuses a readings file whose kind is missing or another's
-        # (`PoolReadings.kind`; proposals/pdk_packages.md, "Step 2's toolbox
+        # (`PoolReadings.kind`; proposals/done/pdk_packages.md, "Step 2's toolbox
         # split", What is left to decide, 2).
         program = ctx.attr.program
         if PdkCheckProgramInfo in program:
@@ -605,7 +605,7 @@ def _ledare_check_tool_impl(ctx):
 
     # A configuration filled for each block, with the estimates of the pool
     # that the tool plans as the block takes them, and then the tool's own:
-    # the electromigration check's (proposals/pdk_packages.md, "Step 2's
+    # the electromigration check's (proposals/done/pdk_packages.md, "Step 2's
     # toolbox split", 2.16).
     estimates = [target[PdkEstimateInfo] for target in ctx.attr.estimates]
     if ctx.attr.block_filler != None:
@@ -792,7 +792,7 @@ shapes: `drc`, `signoff`, and `pool_check`.
         ),
         "circuit_mode": attr.bool(
             default = False,
-            doc = "Whether this tool can run on a schematic circuit alone (for no-layout sweeps).",
+            doc = "Whether this tool can run on a schematic circuit alone, for the circuit-only sign-off of a target without a layout.",
         ),
         "circuit_progress_message": attr.string(
             doc = "Bazel progress message for circuit-only mode (`shape = \"signoff\"` with `circuit_mode = True`).",
@@ -1190,7 +1190,7 @@ one of:
         ),
         "circuit_mode": attr.bool(
             default = False,
-            doc = "Whether this entry is answered in circuit-only mode (no-layout sweeps); requires `tool` with `circuit_mode = True`.",
+            doc = "Whether this entry is answered in circuit-only mode, the circuit-only sign-off of a target without a layout; requires `tool` with `circuit_mode = True`.",
         ),
         "item_basis": attr.string_dict(
             doc = "Per-item basis overrides mapping item name to `rule` or `guideline`.",
@@ -1216,7 +1216,7 @@ one of:
         ),
         "reads_layout": attr.bool(
             default = True,
-            doc = "Whether this check reads a layout (so a block without a layout lists none of it).",
+            doc = "Whether this check reads a layout (so a target without a layout lists none of it, unless it runs on a circuit alone, `circuit_mode`, in that target's circuit-only sign-off).",
         ),
         "reads_spec": attr.bool(
             default = False,

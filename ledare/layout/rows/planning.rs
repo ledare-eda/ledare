@@ -29,7 +29,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use circuit_rust_proto::ledare::Mosfet;
-use devices::mos::{self, Group, MARKS, NMOS, SHARE};
+use devices::mos::{self, Group, MARKS, NMOS, SHARE, sharing};
 
 use crate::checking::{Devices, Grounds, in_well, substrate_tie};
 use crate::declarations::{CellRow, InOrder, Source, Transistors, located, tap_item};
@@ -53,6 +53,13 @@ pub struct MosRow {
     pub butted: bool,
     /// The marks between the groups, one fewer than the groups, or none.
     pub marks: Vec<String>,
+    /// The joins between neighbouring groups, each by the left one's index,
+    /// of its left half's where it is mirrored, with their images, whose
+    /// shared region the row draws without a contact, sorted
+    /// (`mos::RowOptions::uncontacted`): none where it draws every region
+    /// contacted, as planning leaves it; the placement sets them where its
+    /// declarations name them (native.rs, `uncontacted_of`).
+    pub uncontacted: Vec<usize>,
 }
 
 impl MosRow {
@@ -270,7 +277,7 @@ pub fn flips(
                 };
                 let (previous, current) = (&options[i - 1][j], &options[i][k]);
                 let mark = *between.get(i - 1).ok_or_else(out_of_range)?;
-                if mark == SHARE && previous.last()? != current.first()? {
+                if sharing(mark) && previous.last()? != current.first()? {
                     continue;
                 }
                 let shares = shares + i64::from(mos::shares(previous, current, mark)?);
@@ -340,7 +347,7 @@ pub fn score(
     let between = between(marks, turned.len());
     let mut shares = 0;
     for (a, b, mark) in pairs(turned, &between)? {
-        if mark == SHARE && a.last()? != b.first()? {
+        if sharing(mark) && a.last()? != b.first()? {
             return Ok(None);
         }
         shares += i64::from(mos::shares(a, b, mark)?);
@@ -458,13 +465,13 @@ fn images(row: &Transistors, groups: &[Group], of: &Images<'_>) -> Result<Vec<Gr
     for (k, mark) in row.marks.iter().enumerate() {
         let left = images.get(k).ok_or_else(out_of_range)?;
         let right = images.get(k + 1).ok_or_else(out_of_range)?;
-        if mark == SHARE && left.last()? != right.first()? {
+        if sharing(mark) && left.last()? != right.first()? {
             let (a, b) = (&groups[k].device, &groups[k + 1].device);
             let (l, r) = (&left.device, &right.device);
             return Err(Error::Rows(located(
                 &row.source,
                 &format!(
-                    "{r} {SHARE} {l}, the image of {a} {SHARE} {b}: turned as {a} and {b} are, \
+                    "{r} {mark} {l}, the image of {a} {mark} {b}: turned as {a} and {b} are, \
                      {r}'s end beside {l} is on {}, and {l}'s beside {r} on {}, so they can't \
                      share diffusion there: {r}'s source and drain are the other way round from \
                      {b}'s, or {l}'s from {a}'s",
@@ -1021,6 +1028,7 @@ pub fn plan(rows: &[CellRow], given: &Given<'_>) -> Result<Vec<Row>> {
             dummies,
             butted,
             marks: marks.clone(),
+            uncontacted: Vec::new(),
         }));
     }
     parallel(&mut planned, &ways, given.current);
@@ -1122,14 +1130,15 @@ fn kinds(planned: &mut [Row], given: &Given<'_>) -> Result<()> {
     Ok(())
 }
 
-/// Why the sharing mark before `groups[index]` can't be met: the two
-/// groups' nets, or, where they alone could be turned to meet it, the
-/// marks before it, which pin the turning of the group before it to end on
-/// `facing`.
+/// Why the sharing mark before `groups[index]`, `~` or `.`, can't be met:
+/// the two groups' nets, or, where they alone could be turned to meet it,
+/// the sharing marks before it, which pin the turning of the group before
+/// it to end on `facing`.
 fn unshared(groups: &[Group], marks: &[String], index: usize, facing: &[String]) -> Result<String> {
     let (a, b) = (&groups[index - 1], &groups[index]);
+    let mark = marks.get(index - 1).map_or(SHARE, String::as_str);
     let head = format!(
-        "{a} {SHARE} {b}: no way of turning the row's devices puts one net between {a} and {b}, \
+        "{a} {mark} {b}: no way of turning the row's devices puts one net between {a} and {b}, \
          so they can't share diffusion there: ",
         a = a.device,
         b = b.device
@@ -1147,16 +1156,18 @@ fn unshared(groups: &[Group], marks: &[String], index: usize, facing: &[String])
         ));
     }
     let mut first = index - 1;
-    while first > 0 && marks[first - 1] == SHARE {
+    while first > 0 && sharing(&marks[first - 1]) {
         first -= 1;
     }
-    let chain: Vec<&str> = groups[first..index]
-        .iter()
-        .map(|g| g.device.as_str())
-        .collect();
+    // The chain as the row's string writes it, each sharing mark between
+    // its neighbours.
+    let mut chain = groups[first].device.clone();
+    for k in first + 1..index {
+        chain.push_str(&format!(" {} {}", marks[k - 1], groups[k].device));
+    }
     Ok(format!(
         "{head}{} puts {}'s end beside {} on {}, and {}'s ends are on {}",
-        chain.join(&format!(" {SHARE} ")),
+        chain,
         a.device,
         b.device,
         facing.join(" or "),

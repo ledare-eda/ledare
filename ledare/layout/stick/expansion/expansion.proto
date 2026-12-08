@@ -69,10 +69,25 @@ message Expanded {
   // middle row as well as across its axis, copied to `Cell.top_to_bottom` once
   // the graph is lowered (ledare/toolbox/fill/fill.rs, mirrored.rs): set where
   // a stick diagram of one frame has a `mirror_y` without `within`, or where a
-  // procedural script calls `top_to_bottom()`. Suits a drawing that is its own
-  // image top to bottom or by a half turn; nothing checks the drawing against
-  // it (decisions/layout_library.md, "A block carries its own fill, ...").
+  // procedural script of one frame calls `top_to_bottom()`. Suits a drawing
+  // that is its own image top to bottom or by a half turn; nothing checks the
+  // drawing against it (decisions/layout_library.md, "A block carries its own
+  // fill, ..."). Never set of a layout of several frames, which says what it
+  // asks of each frame's fill in `frame_fills`.
   bool top_to_bottom = 8;
+  // Of a layout of several frames, what each frame's statements ask of its
+  // fill, frames left to right, each frame once: which the drawing program
+  // reads, with the rows' pairs, the placed rows and what the lowering drew,
+  // to write the cell's strips (`Cell.strips`; draw/strips.rs;
+  // proposals/frame_fill.md). None of a layout of one frame.
+  repeated FrameFill frame_fills = 15;
+  // Of a layout of one frame that asks for its fill mirrored top to bottom
+  // (`top_to_bottom`), each statement that asks it, in the order of the text,
+  // with what establishes the height about which, as `FrameFill.top_to_bottom`
+  // holds a frame's among several: a subcell's own drawing records that height
+  // in its cell (`Cell.twice_axis_y`), on which a frame of its placer's may rely
+  // (proposals/frame_fill.md, step 7). None of a layout of several frames.
+  repeated AxisHeight top_to_bottom_axes = 17;
   // The layers that the cell left open for what placed it, which the
   // caller stated as a statement that went (decisions/layout_library.md,
   // "A block carries its own fill, ...").
@@ -113,6 +128,91 @@ message Expanded {
   // share one via, ..."). In the order of the runs, then of the row
   // below's joins.
   repeated ApartJoins apart = 14;
+  // Of each strap that lands on a rail's end beyond which the rail's metal 1
+  // is taken on to columns that the strap doesn't list, which the front end
+  // lets through where the lowering may part what the strap leaves unjoined
+  // there, the names on each side and what to write: the caller says it
+  // after a failure that names one of each (decisions/routing.md, "A strap
+  // that lands on a rail's end, where the rail's metal 1 is taken on beyond
+  // that end to a column that the strap doesn't list, ..."). In the order of
+  // the straps, then of their landings.
+  repeated RunOnUnder run_on = 16;
+}
+
+// A strap's landing on a rail's end beyond which the rail is taken on to
+// columns that the strap doesn't list (`Expanded.run_on`).
+message RunOnUnder {
+  // The rail's side: its metal taken on beyond that end, by the prefix of
+  // its pieces' names in the graph, and the columns' landings on it, by
+  // their stations' names.
+  repeated string rail_prefixes = 1;
+  repeated string rail_names = 4;
+  // The strap's side: its own pieces and landings and each other rail's
+  // that it lands on, by the prefixes of their names in the graph and the
+  // placed rows, and the columns that it joins, by their stations' names
+  // on its line.
+  repeated string strap_prefixes = 2;
+  repeated string strap_names = 5;
+  // What a failure that names one of each says of them, in the diagram's
+  // words: what the strap leaves unjoined, and what to write instead.
+  string words = 3;
+}
+
+// What a frame among several asks of its fill (`Expanded.frame_fills`).
+message FrameFill {
+  // The frame, by its name in the rows' declarations (`DeclaredFrame.name`),
+  // which the placed rows' frames give too.
+  string frame = 1;
+  // Whether its statements state its wiring mirrored left to right about its
+  // axis, a diagram's `mirror_x` without `within`, which asks for its strip's
+  // fill mirrored so though it holds no pair of the schematic's (the user's
+  // decision 7 of proposals/frame_fill.md). A pair that the rows' pairs check
+  // finds mirrored about its axis asks the same, which the drawing finds.
+  bool left_to_right = 2;
+  // Each of its statements that asks for its strip's fill mirrored top to
+  // bottom, in the order of the text, with what establishes its axis height:
+  // a diagram's `mirror_y` without `within`, or a script's
+  // `frame(..., top_to_bottom = True)`. None where nothing asks it.
+  repeated AxisHeight top_to_bottom = 3;
+}
+
+// A statement that asks for its frame's fill mirrored top to bottom, and the
+// sources of its axis height, which the drawing reads where the rows finally
+// stand and the lowering drew, and holds to one height (proposals/frame_fill.md,
+// "A frame's axis height").
+message AxisHeight {
+  // The statement in the diagram's or the script's words, which a refusal
+  // names: a diagram's statement's text after its frame's name, as its
+  // correspondence is named; a script's frame's `top_to_bottom`.
+  string statement = 1;
+  // Its text range, in bytes of the diagram's or the script's file, whose
+  // line a refusal names.
+  uint32 start = 2;
+  uint32 end = 3;
+  // The correspondence that it is mirrored about, by its name in the graph:
+  // the midpoint of its `about` pins' windows, or, where its centre is free
+  // across the lines, the height about which the lowering placed its pairs;
+  // "" where it writes none.
+  string correspondence = 4;
+  // The rails, tap rows, that it makes its own images, by their names in
+  // the placed rows: the centre of each one's window.
+  repeated string rails = 5;
+  // Its own pairs of rows of a capacitor that it makes each other's images:
+  // the midpoint of each pair's netted shapes as placed.
+  repeated RowPair images = 6;
+  // The rows of cells that it states it relies on, by their names in the placed
+  // rows, each placing a subcell that is its own image top to bottom: the
+  // height that the subcell's cell records (`Cell.twice_axis_y`), where the
+  // row places it, which a quarter turn lays across (a diagram's `mirror_y`'s
+  // `axis`, a script's frame's `axis`; proposals/frame_fill.md, step 7).
+  repeated string cells = 7;
+}
+
+// Two rows that a statement makes each other's images top to bottom, by
+// their names in the placed rows, the upper first.
+message RowPair {
+  string upper = 1;
+  string lower = 2;
 }
 
 // Two rows' joins on one wire that take a via each, where their windows

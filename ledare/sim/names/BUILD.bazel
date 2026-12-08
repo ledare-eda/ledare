@@ -28,7 +28,7 @@ rust_library(
 
 # Ledare's simulator-independent vector identities, card-component rule,
 # escaped label function, and vocabulary-free probe walk
-# (proposals/pdk_packages.md, "Ledare's names";
+# (proposals/done/pdk_packages.md, "Ledare's names";
 # decisions/netlists_and_simulation.md). Reads no PDK vocabulary.
 rust_library(
     name = "names",

@@ -4,69 +4,24 @@
 """Tests of the spec test, which reads a check's shards' reports together
 and fails, naming each failure (reading.main), on reports written as the
 runner writes them (ledare/spec/runner, `spec_runner report`): each
-shard's measurements and errors, summarized; and of the cases that a
-check's program runs of the block's code beside its spec's tests, which
-its report records (ledare/spec/dut/block.py): a generator that isn't
-deterministic, fingers that a gradient can't place, and the names that an
-error's message gives files and objects by (`portable`), so that the
-report is deterministic.
+shard's measurements and errors, summarized.
 """
 
 from __future__ import annotations
 
 import contextlib
-import dataclasses
 import io
-import itertools
 import os
 import tempfile
 import unittest
 from pathlib import Path
-from typing import cast
 
 from google.protobuf import text_format
-from google.protobuf.message import Message
 
-from ledare import exceptions_pb2, units
-from ledare.layout import places
-from ledare.parameters_pb2 import NoParameters
-from ledare.pdk import pdk as pdk_lib
+from ledare import exceptions_pb2
 from ledare.pdk import testing as pdk_testing
-from ledare.schematic.procedural.testing import schematic_script
-from ledare.schematic.schematic import Block, Generator
-from ledare.sim.gradient import Place, Places
 from ledare.spec import measurement_pb2, reading, reports, spec_report_pb2
 from ledare.spec.conditions import SUPPLY_CLASS, supply_cap
-from ledare.spec.dut import block as dut_block
-
-resistor = schematic_script(
-    "resistor",
-    """
-    ports([inp("a"), out("y"), ground("vss")])
-    resistor("R1", "poly_high", a = "a", b = "y", body = "vss", l = 10000)
-    """,
-    module=__name__,
-)
-
-
-# How many times `drifting` has been built.
-_BUILDS = itertools.count()
-
-
-@schematic_script
-def drifting(p: NoParameters, pdk: pdk_lib.Pdk) -> str:
-    """A resistor longer each time it is built: not deterministic."""
-    del p, pdk
-    length = units.length_nm(units.um(10 + next(_BUILDS)))
-    return f"""
-        ports([inp("a"), out("y"), ground("vss")])
-        resistor("R1", "poly_high", a = "a", b = "y", body = "vss", l = {length})
-    """
-
-
-# The generators as a check's program reads one, of any message.
-_RESISTOR = cast(Generator[Message], resistor)
-_DRIFTING = cast(Generator[Message], drifting)
 
 
 def _condition(corner: str = "tt", vdd: float = 1.8) -> measurement_pb2.Condition:
@@ -177,101 +132,12 @@ def _written(*written: spec_report_pb2.SpecReport) -> list[str]:
     return paths
 
 
-def _unplaceable() -> Block:
-    """The resistor, as an extracted netlist whose device a gradient can't
-    place, as `places.attach` makes it."""
-
-    def find() -> list[Place]:
-        raise places.PlacesError(
-            "resistor", ["X1 (a resistor) at (1, 1) um is in no channel"]
-        )
-
-    block = resistor(NoParameters(), pdk_testing.load("sky130A"))
-    return dataclasses.replace(block, places=Places(find))
-
-
 def _test(*args: str) -> tuple[int, str]:
     """The spec test's exit code and what it prints, reading `args`."""
     printed = io.StringIO()
     with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(printed):
         code = reading.main(list(args))
     return code, printed.getvalue()
-
-
-class BlockCasesTest(unittest.TestCase):
-    """What a check's program records of the block's code beside the spec's
-    tests (ledare/spec/dut/block.py)."""
-
-    def test_a_generator_that_isnt_deterministic_is_an_error(self) -> None:
-        pdk = pdk_testing.load("sky130A")
-        report = spec_report_pb2.SpecReport()
-        built = drifting(NoParameters(), pdk)
-        dut_block.run_cases(
-            [
-                dut_block.determinism_case(
-                    f"{__name__}:drifting",
-                    _DRIFTING,
-                    NoParameters(),
-                    pdk,
-                    built,
-                    report,
-                )
-            ],
-            report,
-        )
-        (error,) = report.errors
-        self.assertEqual(error.test, "determinism")
-        self.assertFalse(error.HasField("condition"))
-        self.assertIn(f"{__name__}:drifting is not deterministic", error.message)
-        # And a deterministic one is no error.
-        report = spec_report_pb2.SpecReport()
-        built = resistor(NoParameters(), pdk)
-        dut_block.run_cases(
-            [
-                dut_block.determinism_case(
-                    f"{__name__}:resistor",
-                    _RESISTOR,
-                    NoParameters(),
-                    pdk,
-                    built,
-                    report,
-                )
-            ],
-            report,
-        )
-        self.assertEqual(list(report.errors), [])
-
-    def test_fingers_that_cant_be_placed_are_an_error(self) -> None:
-        report = spec_report_pb2.SpecReport()
-        dut_block.run_cases([dut_block.places_case(_unplaceable(), report)], report)
-        (error,) = report.errors
-        self.assertEqual(error.test, "places")
-        self.assertIn("X1 (a resistor) at (1, 1) um is in no channel", error.message)
-
-    def test_portable_names_no_address(self) -> None:
-        self.assertEqual(
-            dut_block.portable("ValueError: <Bench object at 0x7f3a2c1b9d50> failed"),
-            "ValueError: <Bench object at 0x...> failed",
-        )
-
-    def test_portable_names_files_by_their_paths_in_the_runfiles(self) -> None:
-        traceback = (
-            'File "/home/u/.cache/bazel/_bazel_u/1f/sandbox/linux-sandbox/42/'
-            "execroot/_main/bazel-out/k8-opt-exec-ST-1/bin/blocks/x/"
-            'x_sky130A_block_under_test.runfiles/_main/blocks/x/x.py", '
-            "line 3\n"
-            'File "/b/x.runfiles/rules_python++python+python_3_12/lib/re.py"\n'
-            'File "/home/u/.cache/bazel/_bazel_u/1f/execroot/_main/external/'
-            'python_3_12/lib/python3.12/argparse.py"\n'
-            f'File "{os.getcwd()}/bazel-out/k8-fastbuild/bin/x.py"'
-        )
-        self.assertEqual(
-            dut_block.portable(traceback),
-            'File "_main/blocks/x/x.py", line 3\n'
-            'File "rules_python++python+python_3_12/lib/re.py"\n'
-            'File "external/python_3_12/lib/python3.12/argparse.py"\n'
-            'File "bazel-out/k8-fastbuild/bin/x.py"',
-        )
 
 
 class SpecTestTest(unittest.TestCase):
@@ -372,36 +238,25 @@ class SpecTestTest(unittest.TestCase):
         self,
     ) -> None:
         """`--test` judges the selected methods and the check's own errors,
-        which are of no method: a generator that isn't deterministic, and
-        fingers that a gradient can't place."""
+        which are of no method: fingers that a gradient can't place."""
         report = _passing()
-        pdk = pdk_testing.load("sky130A")
-        built = drifting(NoParameters(), pdk)
-        dut_block.run_cases(
-            [
-                dut_block.determinism_case(
-                    f"{__name__}:drifting",
-                    _DRIFTING,
-                    NoParameters(),
-                    pdk,
-                    built,
-                    report,
-                ),
-                dut_block.places_case(_unplaceable(), report),
-            ],
-            report,
+        report.errors.add(
+            test="places",
+            message=(
+                "a gradient can't place the fingers of resistor: "
+                "X1 (a resistor) at (1, 1) um is in no channel"
+            ),
         )
         (path,) = _written(report)
         code, printed = _test(path, "--test=test_threshold")
         self.assertEqual(code, 1)
         self.assertIn("PASS test_threshold/threshold", printed)
-        self.assertIn("2 failure(s):", printed)
-        self.assertIn("determinism: ", printed)
+        self.assertIn("1 failure(s):", printed)
         self.assertIn("places: a gradient can't place the fingers of", printed)
-        # They are no method of the spec's to select.
-        code, printed = _test(path, "--test=determinism")
+        # It is no method of the spec's to select.
+        code, printed = _test(path, "--test=places")
         self.assertEqual(code, 1)
-        self.assertIn("the reports have no test determinism", printed)
+        self.assertIn("the reports have no test places", printed)
 
 
 if __name__ == "__main__":

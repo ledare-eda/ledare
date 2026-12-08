@@ -330,6 +330,7 @@ fn the_rooms_solve_answers_its_conflicts_and_ends_at_any_other_failure() {
         stopped: String::new(),
         off_grid: false,
         chooses: false,
+        parts: Vec::new(),
     };
     let none = |framed: bool, conflict: Option<Conflict>, undetermined: Option<Undetermined>| {
         Ok(Some(Room {
@@ -613,6 +614,7 @@ mod rooms {
             stopped: String::new(),
             off_grid: false,
             chooses: false,
+            parts: Vec::new(),
         }
     }
 
@@ -1152,5 +1154,87 @@ mod rooms {
             gaps(&searched(&c, &native, false, &[vec![0, 1]])),
             [340, 340]
         );
+    }
+
+    #[test]
+    fn linked_frames_widen_an_intermediate_frame_gap_and_carry_its_linked_neighbour() {
+        // Three frames: f0 (r0), f1 (upper1 over lower1), f2 (r2).
+        // Align::Links ties f1.lower1 to f0.r0 (bottom edge) and f2.r2 to f1.upper1 (axis).
+        // When a constraint pushes upper1 above lower1 by 500 nm (vs placed 300 nm),
+        // the room must widen f1's gap to 500 nm without pinning upper1 against f0.
+        let mut native = frames_rows();
+        native.shapes.clear();
+        native.owners.clear();
+        native.rows.clear();
+        native.frames.clear();
+        let make_row = |name: &str, frame: &str, x: i64, offset: i64| placed::Row {
+            name: name.into(),
+            frame: frame.into(),
+            offset,
+            envelope: buffa::MessageField::some(rect(x, offset - 50, x + 100, offset + 50)),
+            ..Default::default()
+        };
+        let make_frame = |name: &str, rows: Vec<&str>, x: i64, y0: i64, y1: i64| placed::Frame {
+            name: name.into(),
+            rows: rows.into_iter().map(String::from).collect(),
+            offset: x,
+            envelope: buffa::MessageField::some(rect(x, y0, x + 100, y1)),
+            extent: buffa::MessageField::some(rect(x, y0, x + 100, y1)),
+            ..Default::default()
+        };
+        native.rows.push(make_row("r0", "f0", 0, 0));
+        native.rows.push(make_row("upper1", "f1", 1000, 300));
+        native.rows.push(make_row("lower1", "f1", 1000, 0));
+        native.rows.push(make_row("r2", "f2", 2000, 300));
+        native.frames.push(make_frame("f0", vec!["r0"], 0, -50, 50));
+        native
+            .frames
+            .push(make_frame("f1", vec!["upper1", "lower1"], 1000, -50, 350));
+        native
+            .frames
+            .push(make_frame("f2", vec!["r2"], 2000, 250, 350));
+        native.least = vec![300];
+        native.stated = vec![placed::Gap {
+            gap: Some(Gap::AtLeast(200)),
+            ..Default::default()
+        }];
+        native.frame_gaps = vec![
+            placed::Gap {
+                gap: Some(Gap::AtLeast(0)),
+                ..Default::default()
+            };
+            2
+        ];
+        native.align = buffa::MessageField::some(placed::Align {
+            align: Some(placed::__buffa::oneof::align::Align::Links(Box::new(
+                placed::align::Links {
+                    links: vec![
+                        placed::align::Link {
+                            frame: 1,
+                            reference: 0,
+                            row: "lower1".into(),
+                            ref_row: "r0".into(),
+                            ..Default::default()
+                        },
+                        placed::align::Link {
+                            frame: 2,
+                            reference: 1,
+                            row: "r2".into(),
+                            ref_row: "upper1".into(),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        });
+        let rows = decoded(native);
+        let mut c = constraints(&rows);
+        // Push r2 at least 500 nm above r0 (since r2 == upper1 and lower1 == r0,
+        // this forces upper1 - lower1 >= 500 nm, i.e., gap >= 400 nm).
+        difference(&mut c, "$row.r0", "$row.r2", 500, "r2 needs room above r0");
+        let room = searched(&c, &rows, true, &[]);
+        assert_eq!(gaps(&room), [400]);
     }
 }

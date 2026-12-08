@@ -5,6 +5,8 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_python//python:py_info.bzl", "PyInfo")
+load("//ledare/spec:simulation.bzl", "spec_data_of")
+load(":block_info.bzl", "LedareBlockInfo")
 load(":internal.bzl", "INTERNAL")
 load(":verification.bzl", "LedareVerificationInfo")
 
@@ -17,14 +19,12 @@ def _verification_info_test_impl(ctx):
     env = analysistest.begin(ctx)
     info = analysistest.target_under_test(env)[LedareVerificationInfo]
 
-    # The gradients' module, from `process` as the BUILD file wrote it, and
-    # the library that it resolves to.
-    asserts.equals(env, ctx.attr.process_module or None, info.process, "the module of `process`, as its label names it")
+    # The compiled gradients data of `process` (if given).
     asserts.equals(
         env,
-        ctx.attr.process_library or None,
-        str(info.process_library.label) if info.process_library else None,
-        "the library of `process`",
+        ctx.attr.process or None,
+        info.process.short_path if info.process else None,
+        "the compiled gradients data of `process`",
     )
 
     # Its two sets of Python, apart: what reads the spec gets no
@@ -40,20 +40,59 @@ def _verification_info_test_impl(ctx):
     return analysistest.end(env)
 
 # Tests that `target_under_test`, a `ledare_verification`'s `name`, gives
-# the module of its `process` as the BUILD file named it, and its two sets
-# of Python apart.
+# its compiled `process` data and its two sets of Python apart.
 verification_info_test = analysistest.make(
     _verification_info_test_impl,
     attrs = {
         # Short paths that the measurement types' libraries carry, and what
         # reads the spec doesn't.
         "measurement_sources": attr.string_list(),
-        # The label of the library of `process`, as `str` gives it.
-        "process_library": attr.string(),
-        # The module of `process`, as the spec's checks are given it.
-        "process_module": attr.string(),
+        # Expected short path of `info.process`, or empty for None.
+        "process": attr.string(),
         # Short paths that what reads the spec carries, and the measurement
         # types' libraries don't.
         "spec_sources": attr.string_list(),
+    },
+)
+
+def _verification_failure_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    asserts.expect_failure(env, ctx.attr.message)
+    return analysistest.end(env)
+
+# Tests that an invalid `ledare_verification` fails analysis with `message`.
+verification_failure_test = analysistest.make(
+    _verification_failure_test_impl,
+    expect_failure = True,
+    attrs = {
+        "message": attr.string(mandatory = True),
+    },
+)
+
+def _block_process_data_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    info = target[LedareBlockInfo]
+    of_data = spec_data_of(info)
+    asserts.equals(
+        env,
+        ctx.attr.process or None,
+        info.process.short_path if info.process else None,
+        "LedareBlockInfo.process",
+    )
+    asserts.true(env, of_data != None, "%s has spec_data_of(info)" % target.label)
+    if of_data:
+        asserts.equals(env, info.process, of_data.process, "spec_data_of(info).process")
+    if info.process:
+        runfiles = [file.short_path for file in target[DefaultInfo].default_runfiles.files.to_list()]
+        asserts.false(env, info.process.short_path in runfiles, "%s's runfiles have %s" % (target.label, info.process.short_path))
+    return analysistest.end(env)
+
+# Tests that a block or variant carries `process` on `LedareBlockInfo` and
+# `spec_data_of(info)`, without leaking it into the block's runfiles.
+block_process_data_test = analysistest.make(
+    _block_process_data_test_impl,
+    attrs = {
+        "process": attr.string(),
     },
 )

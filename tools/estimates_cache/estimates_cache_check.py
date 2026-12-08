@@ -85,11 +85,16 @@ _EXCEPTIONS = re.compile(r'^    exceptions = "([^"]+\.txtpb)",\n', re.MULTILINE)
 # The mnemonics of the checks that read the electromigration check's pool,
 # whose reports read the compiled answers (`_POOL_CHECKS` in
 # ledare/ledare.bzl, ledare/toolbox/signoff/tools.bzl), and of the
-# electromigration check's answers, each a run of the block's sign-off
-# reports, which are DRC's and the sign-off checks' runs too.
+# electromigration check's answers and its configuration, which its filler
+# writes of the block's planned estimates (`--taken-estimates`, of
+# `<block>_exceptions_extract/<pdk>/planned_estimates.binpb`), each a run of
+# the block's sign-off reports, which are DRC's and the sign-off checks' runs
+# too. Only a planned estimate's steps allow them (a comment's and a reason's
+# edits change no planned value).
 _POOL_MNEMONICS = (
     "LedarePoolAnswers",
     "LedareDiodeBiasReport",
+    "LedareElectromigrationConfig",
     "LedareElectromigrationReport",
     "LedareHighVoltageWellsReport",
     "LedareHotCarriersReport",
@@ -407,7 +412,11 @@ def main(argv: Sequence[str]) -> int:
                 "an override of a mismatch",
                 override(args.mismatch, "2.5", "the check's mismatch"),
                 allowed=of(args.mismatch[0], _SPEC + "|" + _SYMMETRY),
-                required=("LedareBlockUnderTest", "LedareSymmetryReadings"),
+                required=(
+                    "LedareBlockUnderTest",
+                    "LedareCompile",
+                    "LedareSymmetryReadings",
+                ),
             ),
             Step(
                 "its reason",
@@ -443,7 +452,7 @@ def main(argv: Sequence[str]) -> int:
                 "an override of a stress",
                 override(args.stress, "0.5", "the check's stress"),
                 allowed=of(args.stress[0], _SPEC),
-                required=("LedareBlockUnderTest",),
+                required=("LedareBlockUnderTest", "LedareCompile"),
             )
         )
     print(f"{len(targets)} targets of {args.block}")

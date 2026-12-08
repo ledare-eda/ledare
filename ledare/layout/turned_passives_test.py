@@ -45,13 +45,13 @@ from ledare.layout.geometry import Rect
 from ledare.layout.rows import placed_pb2
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic.schematic import Block, Netlist, ground, inout
 from ledare.signoff.lvs import lvs_report_pb2
 from ledare.toolbox.drc import drc_check
 from ledare.toolbox.lvs import lvs_check
+from ledare.toolbox.ngspice import simulation as simulation_lib
 
 _PDK, _MAGIC, _NETGEN = sys.argv[1:4]
 _CASES_DESCRIPTORS = own_path("ledare/layout/stick/cases/cases_descriptors.binpb")
@@ -192,7 +192,7 @@ class TurnedPassivesTest(unittest.TestCase):
                     cell = _draw_direct(
                         block,
                         self.pdk,
-                        [f'resistors("r", "R1"{turned})'],
+                        [f'resistors("r", "R1", tap = "down"{turned})'],
                         [("a", "r"), ("b", "r")],
                         rail_row="r",
                     )
@@ -235,7 +235,7 @@ class TurnedPassivesTest(unittest.TestCase):
             self.pdk,
             [
                 f'capacitors("c", "C1", contacts = "right"{turned})',
-                'resistors("r", "R1")',
+                'resistors("r", "R1", tap = "down")',
             ],
             [("a", "c"), ("b", "c"), ("c", "r"), ("d", "r")],
             rail_row="r",
@@ -317,7 +317,9 @@ class TurnedPassivesTest(unittest.TestCase):
         an m3 column for b on the right, and R1's terminals exported directly,
         drawn and finished through `script_layout` + `draw`."""
         top_name, bot_name = names
-        listed = "".join(f"        {row},\n" for row in (*rows, 'resistors("r", "R1")'))
+        listed = "".join(
+            f"        {row},\n" for row in (*rows, 'resistors("r", "R1", tap = "down")')
+        )
         if not as_units:
             body = (
                 'top = "m5" if pdk() == "gf180mcuD" else "m4"\n'
@@ -407,7 +409,7 @@ def layout():
         mim = self.pdk.capacitor_class("mim")
         spice = mim.descriptor.spice
         cell_name = mim.descriptor.extracted_cell or mim.descriptor.cell
-        unit_m = simulation_lib.simulation_of(self.pdk).length_unit_m
+        unit_m = simulation_lib.cards_of(self.pdk).length_unit_m
         for c2 in ((6, 9), (8, 5)):
             with self.subTest(c2=c2):
                 netlist = Netlist()
@@ -551,7 +553,9 @@ def layout():
                 cell = _draw_direct(
                     block,
                     self.pdk,
-                    [f'resistors("row", "{names}", turned = {{{turns}}})'],
+                    [
+                        f'resistors("row", "{names}", tap = "down", turned = {{{turns}}})'
+                    ],
                     [(p, "row") for p in ports],
                     rail_row="row",
                 )

@@ -491,9 +491,9 @@ class NetsTest(unittest.TestCase):
         circuit holds no mark of it: in a testbench, which the rule leaves
         out, it builds the module that the net stated plainly builds."""
         ports = [inp("in"), ground("vss")]
-        for left, net in [(no_connect(), "X1.d"), (no_connect("spare"), "spare")]:
+        for left, net in [(no_connect(), "XC.d"), (no_connect("spare"), "spare")]:
             netlist = Netlist()
-            netlist.place("X1", _leaf(), {"d": left, "g": "in", "vss": "vss"})
+            netlist.place("XC", _leaf(), {"d": left, "g": "in", "vss": "vss"})
             (instance,) = netlist.build("parent", ports).module.netlist.instances
             self.assertEqual(
                 {
@@ -503,9 +503,9 @@ class NetsTest(unittest.TestCase):
                 {"d": net, "g": "in", "vss": "vss"},
             )
             stated = Netlist(kind=circuit_pb2.Module.TESTBENCH)
-            stated.place("X1", _leaf(), {"d": left, "g": "in", "vss": "vss"})
+            stated.place("XC", _leaf(), {"d": left, "g": "in", "vss": "vss"})
             plain = Netlist(kind=circuit_pb2.Module.TESTBENCH)
-            plain.place("X1", _leaf(), {"d": net, "g": "in", "vss": "vss"})
+            plain.place("XC", _leaf(), {"d": net, "g": "in", "vss": "vss"})
             self.assertEqual(
                 stated.build("bench", ports).package,
                 plain.build("bench", ports).package,

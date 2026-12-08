@@ -16,6 +16,44 @@ package(
     default_testonly = True,
 )
 
+# The scripts and the diagrams that Stick's procedural_comparisons_test
+# holds to each other (diagram_*.stk; proposals/frame_fill.md, step 3).
+exports_files(
+    [
+        "diagram_pair_single.stk",
+        "diagram_two_bit.stk",
+        "pair_units.stk.star",
+        "units.stk.star",
+    ],
+    visibility = ["//ledare/layout/stick:__pkg__"],
+)
+
+# What Stick's tests read of fixtures here, as a block's own targets of them
+# are private to this package: of the scripts' fixtures, `pair_single` and
+# `two_bit`, which procedural_comparisons_test reads, and of
+# `diagram_facing_feet` and `pair_centroid`, on whose circuits
+# units_feet_cases_test writes its diagrams, each one's circuit, its nets'
+# images and its parameters on each PDK, and its parameters' descriptors.
+[
+    filegroup(
+        name = "%s_%s_%s_for_comparisons" % (fixture, pdk, output),
+        srcs = [":%s_%s_%s.binpb" % (fixture, pdk, output)],
+        visibility = ["//ledare/layout/stick:__pkg__"],
+    )
+    for fixture in ("pair_single", "two_bit", "diagram_facing_feet", "pair_centroid")
+    for pdk in ("gf180mcuD", "sky130A")
+    for output in ("schematic_circuit", "net_images", "parameters")
+]
+
+[
+    filegroup(
+        name = "%s_parameters_descriptors_for_comparisons" % fixture,
+        srcs = [":%s_parameters_descriptors" % fixture],
+        visibility = ["//ledare/layout/stick:__pkg__"],
+    )
+    for fixture in ("pair_single", "two_bit", "diagram_facing_feet", "pair_centroid")
+]
+
 # Ledare's fixtures of rows of capacitor units drawn by a script
 # (docs/proposals/done/expressivity_gaps.md, step 3): units.stk.star draws two
 # rows of units over a tie, a channel below each, on both PDKs, through DRC,
@@ -364,7 +402,7 @@ py_test(
     srcs = ["pair_symmetry_test.py"],
     args = [
         "--%s=%s_%s|$(rlocationpath :%s_%s%s)" % (flag, fixture, pdk, fixture, pdk, suffix)
-        for fixture in ("pair_single", "pair_double", "pair_centroid")
+        for fixture in ("pair_single", "pair_double", "pair_centroid", "diagram_pair_single")
         for pdk in _PAIR_PDKS
         for flag, suffix in (
             ("circuit", "_schematic_circuit.binpb"),
@@ -373,7 +411,7 @@ py_test(
     ],
     data = [
         ":%s_%s%s" % (fixture, pdk, suffix)
-        for fixture in ("pair_single", "pair_double", "pair_centroid")
+        for fixture in ("pair_single", "pair_double", "pair_centroid", "diagram_pair_single")
         for pdk in _PAIR_PDKS
         for suffix in ("_schematic_circuit.binpb", "_symmetry_report")
     ],
@@ -502,7 +540,7 @@ py_test(
     srcs = ["imaged_symmetry_test.py"],
     args = [
         "--%s=%s_%s|$(rlocationpath :%s_%s%s)" % (flag, fixture, pdk, fixture, pdk, suffix)
-        for fixture in ("pair_imaged_single", "pair_imaged", "pair_half_turn")
+        for fixture in ("pair_imaged_single", "pair_imaged", "pair_half_turn", "diagram_pair_imaged")
         for pdk in _PAIR_PDKS
         for flag, suffix in (
             ("circuit", "_schematic_circuit.binpb"),
@@ -511,7 +549,7 @@ py_test(
     ],
     data = [
         ":%s_%s%s" % (fixture, pdk, suffix)
-        for fixture in ("pair_imaged_single", "pair_imaged", "pair_half_turn")
+        for fixture in ("pair_imaged_single", "pair_imaged", "pair_half_turn", "diagram_pair_imaged")
         for pdk in _PAIR_PDKS
         for suffix in ("_schematic_circuit.binpb", "_symmetry_report")
     ],
@@ -606,7 +644,8 @@ py_test(
 
 # Acceptance tests for row-named `exclude_fill` on gf180mcuD
 # (docs/proposals/done/parallel_passives.md, step 2b): split capacitor keeping DE.4's
-# 20 um, interleaved/unnamed-block/side-by-side-frame refusals naming both,
+# 20 um, interleaved/unnamed-block refusals naming both, a statement across
+# frames side by side refused at placement,
 # rail-between/block-with-passive/spaced-blocks accepted cases through DRC and
 # LVS, and diagram-vs-script exclusion parity (fill_exclusion_rows_test.py).
 # Small (short timeout), in ten shards (one test each): each shard runs at
@@ -668,5 +707,162 @@ py_test(
         "@rules_python//python/runfiles",
     ],
 )
+
+# Rows of capacitor units drawn from stick diagrams (proposals/frame_fill.md,
+# step 3): `pair_single` and `two_bit` as diagrams, which Stick's
+# procedural_comparisons_test holds to their scripts, and a pair of rows of
+# one unit each whose legs leave opposite ways, which a `mirror_y` makes
+# each other's images, through DRC, LVS, matching and symmetry on both PDKs.
+ledare_exceptions(
+    name = "diagram_shared_exceptions",
+    src = "diagram_exceptions.txtpb",
+    targets = [
+        ":diagram_pair_single",
+        ":diagram_pair_imaged",
+    ],
+)
+
+fixture_block(
+    name = "diagram_pair_single",
+    exceptions = ":diagram_shared_exceptions",
+    layout = "diagram_pair_single.stk",
+    parameters = {pdk: {
+        "unit_length": {"um": 5},
+        "unit_width": {"um": 5},
+        "upper": "C1 | C2",
+    } for pdk in _PAIR_PDKS},
+    parameters_message = "ledare.tests.capacitor_units_test.UnitsParameters",
+    schematic = "pair_units.schi.star",
+    deps = [":units_py_pb2"],
+)
+
+fixture_block(
+    name = "diagram_pair_imaged",
+    exceptions = ":diagram_shared_exceptions",
+    layout = "diagram_pair_imaged.stk",
+    parameters = {pdk: {
+        "lower": "C2",
+        "unit_length": {"um": 5},
+        "unit_width": {"um": 5},
+        "upper": "C1",
+    } for pdk in _PAIR_PDKS},
+    parameters_message = "ledare.tests.capacitor_units_test.UnitsParameters",
+    schematic = "pair_units.schi.star",
+    deps = [":units_py_pb2"],
+)
+
+# C1 and CD's units over C0 and C1's, in unequal shares, the channel between
+# the rows pinned as `two_bit`'s, which the centroid guard asks
+# (two_bit.schi.star).
+fixture_block(
+    name = "diagram_two_bit",
+    exceptions = "diagram_two_bit_exceptions.txtpb",
+    layout = "diagram_two_bit.stk",
+    parameters = {
+        "gf180mcuD": {
+            "channel": {"nm": 4800},
+            "lower": "C0 C1",
+            "unit_length": {"um": 5},
+            "unit_width": {"um": 5},
+            "upper": "C1 CD",
+        },
+        "sky130A": {
+            "channel": {"nm": 3460},
+            "lower": "C0 C1",
+            "unit_length": {"um": 5},
+            "unit_width": {"um": 5},
+            "upper": "C1 CD",
+        },
+    },
+    parameters_message = "ledare.tests.capacitor_units_test.UnitsParameters",
+    schematic = "two_bit.schi.star",
+    deps = [":units_py_pb2"],
+)
+
+# Two regressions of the feet's vias, drawn through DRC, LVS, matching and
+# symmetry: `two_bit`'s rows with their legs into one channel between them,
+# whose one wire takes the facing feet of C1's units, one in each row at one
+# place, which share one via (diagram_facing_feet.stk), on both PDKs; and
+# `diagram_two_bit` with b1's column on m5, joined by two cuts one over the
+# other at the exact channel, a via whose stack doesn't take the plates'
+# metal and so keeps no order against the row's bound, on sky130A alone, as
+# gf180mcuD's m5 is its plates' metal's neighbour and its top metal
+# (diagram_tall_join.stk).
+fixture_block(
+    name = "diagram_facing_feet",
+    exceptions = "diagram_facing_feet_exceptions.txtpb",
+    layout = "diagram_facing_feet.stk",
+    parameters = {
+        "gf180mcuD": {
+            "channel": {"nm": 8000},
+            "lower": "C1 C0",
+            "unit_length": {"um": 5},
+            "unit_width": {"um": 5},
+            "upper": "C1 CD",
+        },
+        "sky130A": {
+            "channel": {"nm": 6000},
+            "lower": "C1 C0",
+            "unit_length": {"um": 5},
+            "unit_width": {"um": 5},
+            "upper": "C1 CD",
+        },
+    },
+    parameters_message = "ledare.tests.capacitor_units_test.UnitsParameters",
+    schematic = "two_bit.schi.star",
+    deps = [":units_py_pb2"],
+)
+
+fixture_block(
+    name = "diagram_tall_join",
+    exceptions = "diagram_tall_join_exceptions.txtpb",
+    layout = "diagram_tall_join.stk",
+    parameters = {
+        "sky130A": {
+            "channel": {"nm": 3460},
+            "lower": "C0 C1",
+            "unit_length": {"um": 5},
+            "unit_width": {"um": 5},
+            "upper": "C1 CD",
+        },
+    },
+    parameters_message = "ledare.tests.capacitor_units_test.UnitsParameters",
+    schematic = "two_bit.schi.star",
+    deps = [":units_py_pb2"],
+)
+
+# Two regressions of facing feet and a column in brackets (round 3 of the
+# review of step 3), on sky130A alone, as b1's column lands on the feet's
+# wire on m4 from m5, gf180mcuD's top metal next to its plates' m4:
+# `diagram_facing_feet`'s rows with b1's column in brackets with the upper
+# row's foot of b1 alone, the lower row's C1 at its right end, so each foot
+# takes a via of its own, the upper's left of the lower's
+# (diagram_bracket_staggered.stk); and both rows' feet of b1 in brackets
+# with the column, facing each other, which share one via
+# (diagram_bracket_both.stk). Stick's units_feet_cases_test holds a table of
+# such diagrams, the refused among them, to what the expansion makes of them.
+[
+    fixture_block(
+        name = "diagram_bracket_%s" % case,
+        exceptions = "diagram_bracket_%s_exceptions.txtpb" % case,
+        layout = "diagram_bracket_%s.stk" % case,
+        parameters = {
+            "sky130A": {
+                "channel": {"nm": 6000},
+                "lower": lower,
+                "unit_length": {"um": 5},
+                "unit_width": {"um": 5},
+                "upper": "C1 CD",
+            },
+        },
+        parameters_message = "ledare.tests.capacitor_units_test.UnitsParameters",
+        schematic = "two_bit.schi.star",
+        deps = [":units_py_pb2"],
+    )
+    for case, lower in (
+        ("both", "C1 C0"),
+        ("staggered", "C0 C1"),
+    )
+]
 
 license_check(name = "license_query")

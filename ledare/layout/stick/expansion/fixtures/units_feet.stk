@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    A row of capacitor units, C1 | C2, its legs down into a channel whose track's wire takes its
+    feet, on vss, to a column right of the rows: each foot leaves by a stub on the bottom plates'
+    metal to a via onto the wire's layer, which an order of two items holds below the row's bound,
+    beside the channel's order of the track. The pads over the top plates are strapped out to a
+    column on each side.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                p_col := column("outp", to = "top", pin = "top"),
+                left_end(units, tie),
+                right_end(units, tie),
+                n_col := column("outn", to = "top", pin = "top"),
+                vss_col := column("vss"),
+            ],
+            rows = [
+                units := capacitor_units("C1 | C2", legs = "down"),
+                feet := track(wire("vss", contacts(units, "vss"), vss_col, layer = "m5")),
+                tie := rail("vss", vss_col),
+            ],
+            straps = [
+                strap("outp", p_col, contacts(units, "outp"), layer = "m5"),
+                strap("outn", contacts(units, "outn"), n_col, layer = "m5"),
+            ],
+        ),
+    ],
+)

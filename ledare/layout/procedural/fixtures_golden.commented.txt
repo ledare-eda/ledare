@@ -82,6 +82,11 @@ cells_contact_set_not_cells.stk.star:9:5: `ground` is a row of taps and no row o
     contact_set("ground", "vss")
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== cells_contact_set_unknown_net.stk.star on sky130A
+cells_contact_set_unknown_net.stk.star:11:5: dac has no net 'typo'
+    contact_set(right("arrays"), "typo")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == cells_correspondence.stk.star on sky130A
 declarations:
   frame ""
@@ -214,9 +219,9 @@ cells_export_twice.stk.star:15:5: `export` passes the cell's pin `comparator.XC.
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_frames.stk.star on sky130A
-cells_frames.stk.star:10:5: place_frames: frame 'left' holds a row of cells, which frames side by side don't place yet, as how near they stand reads the rows' shapes, of which the cells' are none: place a row of cells in one frame's rows (place_rows)
-    place_rows([left, right], align = "top")
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+cells_frames.stk.star:13:5: `meet` names `arrays`, which stands in another frame than `comparator`: `meet`'s rows are next to each other in one frame's list, as frames side by side stand as far apart as the rules between their shapes ask, their cells' among them
+    meet(contact_set("comparator", "topp"), contact_set(left("arrays"), "topp"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_gate.stk.star on sky130A
 cells_gate.stk.star:13:5: `comparator` is a row of cells, which has no gates: its cells' pins are its contacts, `contacts(row, net)`
@@ -666,6 +671,11 @@ provenance:
   row.pair: contacts_reuse_terminal.stk.star:12:9: the bound of the row `pair`, as the rows place it
   row.tail: contacts_reuse_terminal.stk.star:13:9: the bound of the row `tail`, as the rows place it
   row.ground: contacts_reuse_terminal.stk.star:14:9: the bound of the row `ground`, as the rows place it
+
+== contacts_unknown_net.stk.star
+contacts_unknown_net.stk.star:16:5: fixture has no net 'typo'
+    contacts("pair", "typo")
+    ^^^^^^^^^^^^^^^^^^^^^^^^
 
 == correspondence.stk.star
 declarations:
@@ -1271,7 +1281,7 @@ declarations:
     row("M1 | M2", sd="up", name="pair") at every_keyword.stk.star:15
     row("M0", sd="up", name="tail") at every_keyword.stk.star:16
     tap("vss", name="ground", contact_rows=2) at every_keyword.stk.star:17
-    resistors('R0 R1', name='divider', flipped=('R0',)) at every_keyword.stk.star:18
+    resistors('R0 R1', name='divider', tap='down', flipped=('R0',)) at every_keyword.stk.star:18
     gaps at_least(0), at_least(300), 200, at_least(0), at_least(0)
 rows' statements:
   single cuts [bias]: the bias divider's current is well within one cut's
@@ -1324,6 +1334,11 @@ provenance:
 export_run_of_terminal.stk.star:15:5: `run` exports the whole straight run that a segment is in, and `ground_pin` is a terminal
     export("vss", terminal("ground_pin", source = "ground.rail"), run = True)
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== export_unknown_net.stk.star
+export_unknown_net.stk.star:16:5: fixture has no net 'typo'
+    export("typo", terminal("ground_pin", source = "ground.rail"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == facing.stk.star
 declarations:
@@ -1487,7 +1502,7 @@ provenance:
   $frame.right: frames.stk.star:13:13: the offset of the frame `right`, as the rows place it
 
 == frames_align_left_out.stk.star
-frames_align_left_out.stk.star:9:5: `place_rows` takes `align = ` of frames, which is left out: "top", "bottom", or a tuple of rows' names, one of each frame, left to right, whose rails the frames stand level at, as frames side by side stand level
+frames_align_left_out.stk.star:9:5: `place_rows` takes `align = ` of frames, which is left out: "top", "bottom", or a tuple of rows' names, one of each frame, left to right, standing level at each row's rail, single-subcell horizontal axis, or self-image middle, as frames side by side stand level
     place_rows([left, right])
     ^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -1535,6 +1550,161 @@ gaps_holds_other.stk.star:7:5: `gaps` holds a row: a list of gaps, each of `leas
 gate_of_passive.stk.star:15:5: `divider` is a row of resistors, which has no gates
     gate("divider", "bias")
     ^^^^^^^^^^^^^^^^^^^^^^^
+
+== gate_unknown_net.stk.star
+gate_unknown_net.stk.star:16:5: fixture has no net 'typo'
+    gate("pair", "typo")
+    ^^^^^^^^^^^^^^^^^^^^
+
+== head_correspondence_alike.stk.star
+declarations:
+  frame ""
+    tap("vdd", name="top") at head_correspondence_alike.stk.star:11
+    row("M3 M4", sd="down", name="loads") at head_correspondence_alike.stk.star:12
+    row("M1 M2", sd="up", name="pair") at head_correspondence_alike.stk.star:13
+    row("M0", sd="up", name="tail") at head_correspondence_alike.stk.star:14
+    tap("vss", name="ground") at head_correspondence_alike.stk.star:15
+rows' statements:
+  single cuts [inn, inp] at [pair.inn.gate.0, pair.inp.gate.1]: the input heads
+rows:
+  row "top" offset 6680 envelope -2220 6670 2220 7050
+  row "loads" offset 5995 envelope -2220 4775 2220 6465
+  row "pair" offset 3135 envelope -2270 2455 2270 4355
+  row "tail" offset 1045 envelope -1200 575 1200 2265
+  row "ground" offset 0 envelope -2220 -10 2220 370
+pins:
+  top.rail vdd on m1 at -2220 6670 2220 7050
+  loads.outn.gate.0 outn on m1 at -1135 6155 -905 6415
+  loads.outp.gate.1 outp on m1 at 905 6155 1135 6415
+  loads.outn.sd.2 outn on m1 at -1135 5090 -905 5900
+  loads.outp.sd.3 outp on m1 at 905 5090 1135 5900
+  loads.vdd.sd.4 vdd on m1 at -2155 5090 -1925 5900
+  loads.vdd.sd.5 vdd on m1 at -115 5090 115 5900
+  loads.vdd.sd.6 vdd on m1 at 1925 5090 2155 5900
+  pair.inn.gate.0 inn on m1 at 905 2455 1135 2915
+  pair.inp.gate.1 inp on m1 at -1135 2455 -905 2915
+  pair.outn.sd.2 outn on m1 at -1135 3170 -905 4100
+  pair.outp.sd.3 outp on m1 at 905 3170 1135 4100
+  pair.tail.sd.4 tail on m1 at -2155 3170 -1925 4100
+  pair.tail.sd.5 tail on m1 at -115 3170 115 4100
+  pair.tail.sd.6 tail on m1 at 1925 3170 2155 4100
+  tail.bias.gate.0 bias on m1 at -115 625 115 885
+  tail.tail.sd.1 tail on m1 at -115 1140 115 1950
+  tail.vss.sd.2 vss on m1 at -1135 1140 -905 1950
+  tail.vss.sd.3 vss on m1 at 905 1140 1135 1950
+  ground.rail vss on m1 at -2220 -10 2220 370
+nodes:
+  pin pair.inp.gate.1 source pair.inp.gate.1 native_area auto
+  pin pair.inn.gate.0 source pair.inn.gate.0 native_area auto
+  via inp_up m1 to m2 at pair.inp.gate.1
+  via inn_up m1 to m2 at pair.inn.gate.0
+segments:
+accesses:
+correspondences:
+  inputs: mirror_x about pair.inp.gate.1, pair.inn.gate.0
+    pair.inp.gate.1 ~ pair.inn.gate.0
+head pairs:
+  inputs:
+    pair.inp.gate.1 ~ pair.inn.gate.0
+provenance:
+  pair.inp.gate.1: head_correspondence_alike.stk.star:18:13: one of the gate straps of `pair` on "inp"
+  pair.inn.gate.0: head_correspondence_alike.stk.star:19:13: one of the gate straps of `pair` on "inn"
+  inp_up: head_correspondence_alike.stk.star:20:5: the via `inp_up`, m1 to m2, at `pair.inp.gate.1`
+  inn_up: head_correspondence_alike.stk.star:21:5: the via `inn_up`, m1 to m2, at `pair.inn.gate.0`
+  inputs: head_correspondence_alike.stk.star:22:5: the correspondence `inputs`, mirror_x of 1 pair
+  row.top: head_correspondence_alike.stk.star:11:9: the bound of the row `top`, as the rows place it
+  row.loads: head_correspondence_alike.stk.star:12:9: the bound of the row `loads`, as the rows place it
+  row.pair: head_correspondence_alike.stk.star:13:9: the bound of the row `pair`, as the rows place it
+  row.tail: head_correspondence_alike.stk.star:14:9: the bound of the row `tail`, as the rows place it
+  row.ground: head_correspondence_alike.stk.star:15:9: the bound of the row `ground`, as the rows place it
+
+== head_correspondence_unalike.stk.star
+head_correspondence_unalike.stk.star:19:5: it pairs `pair.inp.gate.1` and `pair.inn.gate.0`, at the heads `pair.inp.gate.1` and `pair.inn.gate.0`, of which the layout's single cuts keep `pair.inp.gate.1` at one cut and not `pair.inn.gate.0`: name both heads in the parameters' `single_cuts` `at`, or neither, as mirror images keep their cuts alike
+    correspondence("inputs", [(inp, inn)], kind = "mirror_x", about = (inp, inn))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== head_image_about.stk.star
+declarations:
+  frame ""
+    tap("vdd", name="top") at head_image_about.stk.star:12
+    row("M3 M4", sd="down", name="loads") at head_image_about.stk.star:13
+    row("M1 M2", sd="up", name="pair") at head_image_about.stk.star:14
+    row("M0", sd="up", name="tail") at head_image_about.stk.star:15
+    tap("vss", name="ground") at head_image_about.stk.star:16
+rows' statements:
+  single cuts [inp] at [pair.inp.gate.1]: the inp head alone
+rows:
+  row "top" offset 6680 envelope -2220 6670 2220 7050
+  row "loads" offset 5995 envelope -2220 4775 2220 6465
+  row "pair" offset 3135 envelope -2270 2455 2270 4355
+  row "tail" offset 1045 envelope -1200 575 1200 2265
+  row "ground" offset 0 envelope -2220 -10 2220 370
+pins:
+  top.rail vdd on m1 at -2220 6670 2220 7050
+  loads.outn.gate.0 outn on m1 at -1135 6155 -905 6415
+  loads.outp.gate.1 outp on m1 at 905 6155 1135 6415
+  loads.outn.sd.2 outn on m1 at -1135 5090 -905 5900
+  loads.outp.sd.3 outp on m1 at 905 5090 1135 5900
+  loads.vdd.sd.4 vdd on m1 at -2155 5090 -1925 5900
+  loads.vdd.sd.5 vdd on m1 at -115 5090 115 5900
+  loads.vdd.sd.6 vdd on m1 at 1925 5090 2155 5900
+  pair.inn.gate.0 inn on m1 at 905 2455 1135 2915
+  pair.inp.gate.1 inp on m1 at -1135 2455 -905 2915
+  pair.outn.sd.2 outn on m1 at -1135 3170 -905 4100
+  pair.outp.sd.3 outp on m1 at 905 3170 1135 4100
+  pair.tail.sd.4 tail on m1 at -2155 3170 -1925 4100
+  pair.tail.sd.5 tail on m1 at -115 3170 115 4100
+  pair.tail.sd.6 tail on m1 at 1925 3170 2155 4100
+  tail.bias.gate.0 bias on m1 at -115 625 115 885
+  tail.tail.sd.1 tail on m1 at -115 1140 115 1950
+  tail.vss.sd.2 vss on m1 at -1135 1140 -905 1950
+  tail.vss.sd.3 vss on m1 at 905 1140 1135 1950
+  ground.rail vss on m1 at -2220 -10 2220 370
+nodes:
+  pin pair.inp.gate.1 source pair.inp.gate.1 native_area auto
+  pin pair.inn.gate.0 source pair.inn.gate.0 native_area auto
+  via inp_up m1 to m2 at pair.inp.gate.1
+  via inn_up m1 to m2 at pair.inn.gate.0
+  junction joint on m2
+  junction copy.joint on m2
+segments:
+accesses:
+correspondences:
+  copy: mirror_x about pair.inp.gate.1, pair.inn.gate.0
+    joint ~ copy.joint
+provenance:
+  pair.inp.gate.1: head_image_about.stk.star:19:13: one of the gate straps of `pair` on "inp"
+  pair.inn.gate.0: head_image_about.stk.star:20:13: one of the gate straps of `pair` on "inn"
+  inp_up: head_image_about.stk.star:21:5: the via `inp_up`, m1 to m2, at `pair.inp.gate.1`
+  inn_up: head_image_about.stk.star:22:5: the via `inn_up`, m1 to m2, at `pair.inn.gate.0`
+  joint: head_image_about.stk.star:25:10: the junction `joint` on m2
+  copy.joint: head_image_about.stk.star:23:5: the image of the junction `joint` under the image `copy`
+  copy: head_image_about.stk.star:23:5: the image `copy`, mirror_x of 1 thing
+  row.top: head_image_about.stk.star:12:9: the bound of the row `top`, as the rows place it
+  row.loads: head_image_about.stk.star:13:9: the bound of the row `loads`, as the rows place it
+  row.pair: head_image_about.stk.star:14:9: the bound of the row `pair`, as the rows place it
+  row.tail: head_image_about.stk.star:15:9: the bound of the row `tail`, as the rows place it
+  row.ground: head_image_about.stk.star:16:9: the bound of the row `ground`, as the rows place it
+
+== head_image_unalike.stk.star
+head_image_unalike.stk.star:21:5: it pairs `lift` and `other.lift`, at the heads `pair.inp.gate.1` and `pair.inn.gate.0`, of which the layout's single cuts keep `pair.inp.gate.1` at one cut and not `pair.inn.gate.0`: name both heads in the parameters' `single_cuts` `at`, or neither, as mirror images keep their cuts alike
+    image(
+    ^^^^^^
+
+== head_named_by_a_via.stk.star
+head_named_by_a_via.stk.star:19:5: the via's name `tail.bias.gate.0` is the pin of a head of the placed rows, on `bias`, which the parameters' `single_cuts` name the head by in `at`: name the via otherwise
+    via("tail.bias.gate.0", bottom = "m1", top = "m2", at = bias)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== head_named_by_a_via_before_rows.stk.star
+head_named_by_a_via_before_rows.stk.star:10:5: the via's name `tail.bias.gate.0` is the pin of a head of the placed rows, on `bias`, which the parameters' `single_cuts` name the head by in `at`: name the via otherwise
+    via("tail.bias.gate.0", bottom = "m1", top = "m2", at = joint)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== head_named_by_an_image_copy.stk.star
+head_named_by_an_image_copy.stk.star:24:5: the via's name `pair.inn.gate.0` is the pin of a head of the placed rows, on `inn`, which the parameters' `single_cuts` name the head by in `at`: name the via otherwise
+    image("pair.inn", [lift], kind = "mirror_x", attach = {}, about = (left, right))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == holds.stk.star
 declarations:
@@ -2787,6 +2957,11 @@ provenance:
   row.tail: matched_nets_terminals.stk.star:34:9: the bound of the row `tail`, as the rows place it
   row.ground: matched_nets_terminals.stk.star:35:9: the bound of the row `ground`, as the rows place it
 
+== matched_nets_unknown_net.stk.star
+matched_nets_unknown_net.stk.star:9:5: fixture has no net 'typo'
+    matched_nets("typo")
+    ^^^^^^^^^^^^^^^^^^^^
+
 == most_gap.stk.star
 declarations:
   frame ""
@@ -3263,7 +3438,7 @@ declarations:
     row("M1 M2", sd="up", name="pair") at none_is_left_out.stk.star:15
     row("M0", sd="up", name="tail") at none_is_left_out.stk.star:16
     tap("vss", name="ground") at none_is_left_out.stk.star:17
-    resistors('R0 R1', name='divider') at none_is_left_out.stk.star:18
+    resistors('R0 R1', name='divider', tap='down') at none_is_left_out.stk.star:18
     capacitors('C0', name='cap', contacts='left') at none_is_left_out.stk.star:19
 rows' statements:
   single cuts [bias]: the bias divider's current is well within one cut's
@@ -3469,6 +3644,78 @@ rail_contact_rows_refused.stk.star:8:5: tap("vss", name="ground", contact_rows=0
     rail("ground", "vss", contact_rows = 0)
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== reach.stk.star
+declarations:
+  frame ""
+    tap("vdd", name="top") at reach.stk.star:14
+    row("M3 M4", sd="down", name="loads") at reach.stk.star:15
+    row("M2 M1", sd="up", name="pair") at reach.stk.star:16
+    row("M0", sd="up", name="tail") at reach.stk.star:17
+    tap("vss", name="ground") at reach.stk.star:18
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "top" offset 6520 envelope -2220 6510 2220 6890
+  row "loads" offset 5835 envelope -2220 4615 2220 6305
+  row "pair" offset 2975 envelope -2220 2505 2220 4195
+  row "tail" offset 1045 envelope -1200 575 1200 2265
+  row "ground" offset 0 envelope -2220 -10 2220 370
+pins:
+  top.rail vdd on m1 at -2220 6510 2220 6890
+  loads.outn.gate.0 outn on m1 at -1135 5995 -905 6255
+  loads.outp.gate.1 outp on m1 at 905 5995 1135 6255
+  loads.outn.sd.2 outn on m1 at -1135 4930 -905 5740
+  loads.outp.sd.3 outp on m1 at 905 4930 1135 5740
+  loads.vdd.sd.4 vdd on m1 at -2155 4930 -1925 5740
+  loads.vdd.sd.5 vdd on m1 at -115 4930 115 5740
+  loads.vdd.sd.6 vdd on m1 at 1925 4930 2155 5740
+  pair.inn.gate.0 inn on m1 at -1135 2555 -905 2815
+  pair.inp.gate.1 inp on m1 at 905 2555 1135 2815
+  pair.outn.sd.2 outn on m1 at 905 3070 1135 3880
+  pair.outp.sd.3 outp on m1 at -1135 3070 -905 3880
+  pair.tail.sd.4 tail on m1 at -2155 3070 -1925 3880
+  pair.tail.sd.5 tail on m1 at -115 3070 115 3880
+  pair.tail.sd.6 tail on m1 at 1925 3070 2155 3880
+  tail.bias.gate.0 bias on m1 at -115 625 115 885
+  tail.tail.sd.1 tail on m1 at -115 1140 115 1950
+  tail.vss.sd.2 vss on m1 at -1135 1140 -905 1950
+  tail.vss.sd.3 vss on m1 at 905 1140 1135 1950
+  ground.rail vss on m1 at -2220 -10 2220 370
+nodes:
+  pin loads.outn.sd.2 source loads.outn.sd.2 native_area auto
+  pin pair.outn.sd.2 source pair.outn.sd.2 native_area auto
+  via kept.via m1 to m2
+  junction reached.turn on m1 joint
+  via lift m2 to m3 on kept.via kept.via
+  boundary top_edge on m3 side TOP
+segments:
+  kept.escape on m1: loads.outn.sd.2 down to kept.via
+  reached.escape on m1: pair.outn.sd.2 up to reached.turn
+  reached.piece on m1: reached.turn left to kept.via
+  column on m3: lift up to top_edge
+accesses:
+  kept of loads.outn.sd.2 at kept.via down, envelope []
+exports:
+  outn at column
+provenance:
+  loads.outn.sd.2: reach.stk.star:20:15: one of the contacts of `loads` on "outn"
+  pair.outn.sd.2: reach.stk.star:21:15: one of the contacts of `pair` on "outn"
+  kept.via: reach.stk.star:22:12: the via `kept.via`, the landing of the access `kept`
+  reached.turn: reach.stk.star:23:5: the junction `reached.turn` on m1, the turn of the reach `reached`, whose region joins its escape, its piece and the via's pad
+  lift: reach.stk.star:24:12: the via `lift`, m2 to m3, landing on the track of `kept.via` alone
+  top_edge: reach.stk.star:25:11: the boundary `top_edge` on m3, at the cell's top edge
+  kept.escape: reach.stk.star:22:12: the segment `kept.escape`, the escape of the access `kept`
+  reached.escape: reach.stk.star:23:5: the segment `reached.escape`, the escape of the reach `reached`
+  reached.piece: reach.stk.star:23:5: the segment `reached.piece`, the piece of the reach `reached` along the track to the via `kept.via`
+  column: reach.stk.star:26:20: the segment `column` on m3, from `lift` up to `top_edge`
+  kept: reach.stk.star:22:12: the access `kept` of `loads.outn.sd.2`, down to m2
+  row.top: reach.stk.star:14:9: the bound of the row `top`, as the rows place it
+  row.loads: reach.stk.star:15:9: the bound of the row `loads`, as the rows place it
+  row.pair: reach.stk.star:16:9: the bound of the row `pair`, as the rows place it
+  row.tail: reach.stk.star:17:9: the bound of the row `tail`, as the rows place it
+  row.ground: reach.stk.star:18:9: the bound of the row `ground`, as the rows place it
+
 == reading.stk.star
 declarations:
   frame ""
@@ -3520,13 +3767,13 @@ provenance:
 
 == resistors_turned_angle.stk.star
 resistors_turned_angle.stk.star:7:5: `resistors`' `turned` turns R0 45 degrees; a turn is counterclockwise, 90, 180 or 270
-    resistors("divider", "R0 R1", turned = {"R0": 45})
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    resistors("divider", "R0 R1", tap = "down", turned = {"R0": 45})
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == resistors_turned_dict.stk.star
 declarations:
   frame ""
-    resistors('R0 R1', name='divider', flipped=('R1', 'R0')) at resistors_turned_dict.stk.star:8
+    resistors('R0 R1', name='divider', tap='down', flipped=('R1', 'R0')) at resistors_turned_dict.stk.star:8
 rows' statements:
   single cuts [bias]: the bias divider's current is well within one cut's
   no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
@@ -3546,33 +3793,33 @@ provenance:
 
 == resistors_turned_key_not_str.stk.star
 resistors_turned_key_not_str.stk.star:7:5: `turned` holds the key 1, an int: each key is a unit, a str
-    resistors("divider", "R0 R1", turned = {"R0": 180, 1: 180})
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    resistors("divider", "R0 R1", tap = "down", turned = {"R0": 180, 1: 180})
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == resistors_turned_not_int.stk.star
 resistors_turned_not_int.stk.star:7:5: `turned["R0"]` is a str: R0's counterclockwise turn, an int, 90, 180 or 270
-    resistors("divider", "R0 R1", turned = {"R0": "half"})
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    resistors("divider", "R0 R1", tap = "down", turned = {"R0": "half"})
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == resistors_turned_quarter.stk.star
-resistors_turned_quarter.stk.star:7:5: resistors('R0 | R1', name='divider', turned={'R0': 90}): turns R0 a quarter, but not R1, its mirror image; turn both of a pair alike
-    resistors("divider", "R0 | R1", turned = {"R0": 90})
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+resistors_turned_quarter.stk.star:7:5: resistors('R0 | R1', name='divider', tap='down', turned={'R0': 90}): turns R0 a quarter, but not R1, its mirror image; turn both of a pair alike
+    resistors("divider", "R0 | R1", tap = "down", turned = {"R0": 90})
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == resistors_turned_twice.stk.star
 resistors_turned_twice.stk.star:7:5: `resistors`' `turned` turns R1 twice; name each unit once
-    resistors("divider", "R0 R1", turned = ["R1", "R0", "R1"])
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    resistors("divider", "R0 R1", tap = "down", turned = ["R1", "R0", "R1"])
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == resistors_turned_unnamed.stk.star
-resistors_turned_unnamed.stk.star:7:5: resistors('R0 R1', name='divider', flipped=('R5',)): flips R5, which it doesn't name
-    resistors("divider", "R0 R1", turned = ["R5"])
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+resistors_turned_unnamed.stk.star:7:5: resistors('R0 R1', name='divider', tap='down', flipped=('R5',)): flips R5, which it doesn't name
+    resistors("divider", "R0 R1", tap = "down", turned = ["R5"])
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == resistors_two_sizes.stk.star
-resistors_two_sizes.stk.star:8:5: resistors_two_sizes.stk.star:8: resistors('R1 R2', name='divider'): R2 and R1 differ in size; resistors in a row must be of one size
-    place_rows([resistors("divider", "R1 R2")])
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+resistors_two_sizes.stk.star:8:5: resistors_two_sizes.stk.star:8: resistors('R1 R2', name='divider', tap='down'): R2 and R1 differ in size; resistors in a row must be of one size
+    place_rows([resistors("divider", "R1 R2", tap = "down")])
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == ring.stk.star
 declarations:
@@ -4052,9 +4299,19 @@ segment_width_below_zero.stk.star:16:5: `width` is -10: a segment's width is a w
     segment("s", a, junction("b", layer = "m2"), layer = "m2", direction = "right", width = -10)
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== shield_by_unknown_net.stk.star
+shield_by_unknown_net.stk.star:16:5: fixture: shield("bias", by="vsx"): fixture has no net 'vsx'
+    shield("bias", by = "vsx")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == shield_twice.stk.star
 shield_twice.stk.star:17:5: fixture: shield("bias", by="vdd"): bias is already shielded by vss
     shield("bias", by = "vdd")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== shield_unknown_net.stk.star
+shield_unknown_net.stk.star:16:5: fixture: shield("typo", by="vss"): fixture has no net 'typo'
+    shield("typo", by = "vss")
     ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == side_twice.stk.star
@@ -4083,7 +4340,7 @@ spacing_side_empty.stk.star:15:5: spacing((), "outn", times=2): name a net, or n
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == spacing_unknown_net.stk.star
-spacing_unknown_net.stk.star:16:5: fixture: spacing("typo", "vss", times=2): typo is not a net of fixture
+spacing_unknown_net.stk.star:16:5: fixture: spacing("typo", "vss", times=2): fixture has no net 'typo'
     spacing(["typo"], ["vss"], times = 2)
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -4454,7 +4711,7 @@ level 1: slice(2): devices ["R2"], instances [], subcells ["unit(2,bias,vss)"], 
 -- the subcell unit(0,vdd,bias)
 declarations:
   frame ""
-    resistors('R0', name='r') at subcells_nested_calls.stk.star:24
+    resistors('R0', name='r', tap='down') at subcells_nested_calls.stk.star:24
 rows' statements:
   single cuts [bias]: the bias divider's current is well within one cut's
   no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
@@ -4482,7 +4739,7 @@ provenance:
 -- the subcell unit(1,bias,vss)
 declarations:
   frame ""
-    resistors('R1', name='r') at subcells_nested_calls.stk.star:24
+    resistors('R1', name='r', tap='down') at subcells_nested_calls.stk.star:24
 rows' statements:
   single cuts [bias]: the bias divider's current is well within one cut's
   no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
@@ -4510,7 +4767,7 @@ provenance:
 -- the subcell unit(2,bias,vss)
 declarations:
   frame ""
-    resistors('R2', name='r') at subcells_nested_calls.stk.star:24
+    resistors('R2', name='r', tap='down') at subcells_nested_calls.stk.star:24
 rows' statements:
   single cuts [bias]: the bias divider's current is well within one cut's
   no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
@@ -4626,7 +4883,7 @@ level 1: unit(2,bias,vss): devices ["R2"], instances [], subcells [], ports ["bi
 -- the subcell unit(0,vdd,bias)
 declarations:
   frame ""
-    resistors('R0', name='r') at subcells_row.stk.star:19
+    resistors('R0', name='r', tap='down') at subcells_row.stk.star:19
 rows' statements:
   single cuts [bias]: the bias divider's current is well within one cut's
   no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
@@ -4654,7 +4911,7 @@ provenance:
 -- the subcell unit(1,bias,vss)
 declarations:
   frame ""
-    resistors('R1', name='r') at subcells_row.stk.star:19
+    resistors('R1', name='r', tap='down') at subcells_row.stk.star:19
 rows' statements:
   single cuts [bias]: the bias divider's current is well within one cut's
   no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
@@ -4682,7 +4939,7 @@ provenance:
 -- the subcell unit(2,bias,vss)
 declarations:
   frame ""
-    resistors('R2', name='r') at subcells_row.stk.star:19
+    resistors('R2', name='r', tap='down') at subcells_row.stk.star:19
 rows' statements:
   single cuts [bias]: the bias divider's current is well within one cut's
   no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures

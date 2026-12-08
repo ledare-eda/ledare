@@ -77,6 +77,43 @@ pub struct PoolRequest<'a> {
     /// When `Some(pdk)`, verifies `report.pdk == pdk` before judging
     /// (`signoff_judge`). `None` preserves today's per-check test behavior.
     pub expected_pdk: Option<&'a str>,
+    /// Whether the report is of a target without a layout, of its circuit
+    /// alone (`signoff_judge --circuit-only`), whose checks need no opt-out
+    /// where nothing declares a DC state or an activity (`circuit_opt_out`).
+    pub circuit_only: bool,
+}
+
+/// The opt-out that a check of a target without a layout reads, `no_check`,
+/// its target's, or, where it lists none and nothing declares a DC state or
+/// an activity, why it has nothing to read: the checks that read the pool
+/// follow the electromigration check's opt-out, which a target with a layout
+/// needs there, as that check holds the conductors that every layout has
+/// (decisions/signoff.md, "The checks that read the electromigration
+/// check's pool, ..."), and a target without a layout has none, so that its
+/// spec's own reasons, or its want of a spec, say it (decisions/signoff.md,
+/// "A target without a layout has a circuit-only sign-off, ..."). Not of a
+/// report that the PDK answers unchecked (`unanswered`), whose failure, where
+/// the target lists no opt-out, is the judge's (`fail_unanswered`).
+fn circuit_opt_out(
+    req: &PoolRequest<'_>,
+    no_check: String,
+    declared: &[String],
+    no_operating_point: &str,
+    no_activity: &str,
+    unanswered: bool,
+) -> String {
+    if !req.circuit_only || unanswered || !no_check.is_empty() || !declared.is_empty() {
+        return no_check;
+    }
+    let why = if no_operating_point.is_empty() && no_activity.is_empty() {
+        "no spec, which would declare its DC states and activities".to_owned()
+    } else {
+        format!(
+            "a spec that declares no DC state ({no_operating_point}) and no activity \
+             ({no_activity})"
+        )
+    };
+    format!("it has no layout, whose conductors the electromigration check holds, and {why}")
 }
 
 fn check_report_pdk(req: &PoolRequest<'_>, actual_pdk: &str) -> Result<(), Raised> {
@@ -472,6 +509,7 @@ fn run_pool_command(
         output_filename: &filename,
         fail_unanswered: false,
         expected_pdk: None,
+        circuit_only: false,
     };
     let verdict = judge_pool(&req, |pdk, _| taken(args, pdk), outputs, out)?;
     Ok(verdict.problems.is_empty())
@@ -522,6 +560,14 @@ fn judge_poly_currents(
         .collect();
     let taken = resolve_taken(&report.pdk, &estimated)?;
     let (entries, no_check) = pool_read_from(req.listed, req.key)?;
+    let no_check = circuit_opt_out(
+        req,
+        no_check,
+        &report.declared,
+        &report.no_operating_point,
+        &report.no_activity,
+        report.unanswered,
+    );
     let mut events = Vec::new();
     let problems = poly::judge(
         &mut report,
@@ -580,6 +626,14 @@ fn judge_hot_carriers(
     )?;
     check_report_pdk(req, &report.pdk)?;
     let (entries, no_check) = pool_read_from(req.listed, req.key)?;
+    let no_check = circuit_opt_out(
+        req,
+        no_check,
+        &report.declared,
+        &report.no_operating_point,
+        &report.no_activity,
+        report.unanswered,
+    );
     let known = known(&entries);
     let estimated: Vec<&str> = report
         .estimated
@@ -660,6 +714,14 @@ fn judge_voltages(
     )?;
     check_report_pdk(req, &measured.pdk)?;
     let (entries, no_check) = pool_read_from(req.listed, req.key)?;
+    let no_check = circuit_opt_out(
+        req,
+        no_check,
+        &measured.declared,
+        &measured.no_operating_point,
+        &measured.no_activity,
+        measured.unanswered,
+    );
     let estimated: Vec<&str> = measured
         .estimated
         .iter()
@@ -758,6 +820,14 @@ fn judge_resistor_currents(
     )?;
     check_report_pdk(req, &report.pdk)?;
     let (entries, no_check) = pool_read_from(req.listed, req.key)?;
+    let no_check = circuit_opt_out(
+        req,
+        no_check,
+        &report.declared,
+        &report.no_operating_point,
+        &report.no_activity,
+        report.unanswered,
+    );
     let (problems, marks) =
         resistors::judge(&report, req.block, &no_check, &known(&entries), req.kind)
             .expect("a resistor current check, by the command's name");
@@ -812,6 +882,14 @@ fn judge_high_voltage_wells(
     )?;
     check_report_pdk(req, &report.pdk)?;
     let (entries, no_check) = pool_read_from(req.listed, req.key)?;
+    let no_check = circuit_opt_out(
+        req,
+        no_check,
+        &report.declared,
+        &report.no_operating_point,
+        &report.no_activity,
+        report.unanswered,
+    );
     let (problems, marks) = wells::judge(&report, req.block, &no_check, &known(&entries));
     wells::apply_marks(&mut report, &marks).map_err(|raised| python_raised(raised.python()))?;
     write_report(
@@ -863,6 +941,14 @@ fn judge_diode_bias(
     )?;
     check_report_pdk(req, &report.pdk)?;
     let (entries, no_check) = pool_read_from(req.listed, req.key)?;
+    let no_check = circuit_opt_out(
+        req,
+        no_check,
+        &report.declared,
+        &report.no_operating_point,
+        &report.no_activity,
+        report.unanswered,
+    );
     let estimated: Vec<&str> = report
         .estimated
         .iter()

@@ -1,0 +1,53 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/sim/simulations.proto
+# proto-message: ledare.sim.StageSimulations
+
+# An operating point of a divider of its own, `early`'s, at gf180mcuD's
+# typical corner and 27 degC (check.sh edits the drive's DC value of the
+# early stage's).
+fixtures {
+  testbench {
+    top: "early_divider"
+    modules {
+      name: "early_divider"
+      kind: TESTBENCH
+      ports { name: "gnd" direction: INOUT role: GROUND }
+      netlist {
+        nets: "gnd"
+        nets: "in"
+        nets: "out"
+        devices {
+          name: "VIN"
+          voltage_source {
+            p: "in"
+            n: "gnd"
+            value { dc: 1.0 }
+          }
+        }
+        devices {
+          name: "R1"
+          ideal_resistor { a: "in" b: "out" ohms: 1000 }
+        }
+        devices {
+          name: "R2"
+          ideal_resistor { a: "out" b: "gnd" ohms: 1000 }
+        }
+      }
+    }
+  }
+}
+simulations {
+  invocation: "early"
+  position: 0
+  fixture: 0
+  condition {
+    corner: "tt"
+    passive_corner: "tt"
+    temperature { value: 27 unit: "degC" }
+    supply_scale { value: 1 unit: "1" }
+    supply_class: "core"
+  }
+  simulation { analyses { op {} } }
+}

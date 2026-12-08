@@ -369,11 +369,27 @@ follower = fixture(
     samples, how it is measured, and where its limit comes from, down to the
     requirements and parameters that it reads. With the check after layout,
     either check gives the dots and the detail, the other a thin range beneath
-    them. Their `summary` gives each line's limit, worst value, condition and
-    margin, then a table of the lines by conditions. It builds the check's pool
-    and reports. The views' program, `@ledare//ledare/view/spec:bench_view`,
-    takes `--fragment`, `--saved-curves` (keep saved simulator vectors beside a
-    type's figure, which are omitted by default), `--all-curves` (lift the 2 MB
+    them. On a layoutless variant that states `child_forms`, the stage stays
+    "before layout" (the parent's own layout isn't read), and the page adds four
+    things (omitted on targets that carry no forms): a `"Children"` toggle in
+    the top row with a compact tally by form (such as `"2 extracted"` or
+    `"1 schematic, 2 extracted"`, growing with distinct forms rather than the
+    number of children), closed at first and opening an in-place box directly
+    under the top row; that box listing each child by its field with its form,
+    its target, that its LVS passes (with its cell and GDS digest) for an
+    extracted child, its own nested children for a schematic child that carries
+    forms, that it wasn't placed on this process for an unplaced field, and
+    underneath what isn't drawn (the wiring between the parent's children); the
+    report's resting lines in "What the results rest on", counted with the rest;
+    and a form badge (`"extracted"` or `"schematic"`) on each child instance in
+    a line's embedded schematic (including nested levels). Whatever a click
+    opens out of sight is scrolled into view. Their `summary` starts with the
+    same child-forms tree when `child_forms` is present (and stays unchanged
+    otherwise), then gives each line's limit, worst value, condition and margin,
+    then a table of the lines by conditions. It builds the check's pool and
+    reports. The views' program, `@ledare//ledare/view/spec:bench_view`, takes
+    `--fragment`, `--saved-curves` (keep saved simulator vectors beside a type's
+    figure, which are omitted by default), `--all-curves` (lift the 2 MB
     per-check trimming threshold so every condition keeps its curves, figures,
     operating points and per-member samples; independent of and combinable with
     `--saved-curves`), `--id`, `--height` (a fixed height in pixels, in which
@@ -775,7 +791,9 @@ spec(
   statistic, `3 * sigma(offsets.offset)`, `abs(mean(offsets.offset))`,
   `threshold_sensitivity(cases.offset)`; and the framework's `layout().area`,
   `layout().width`, `process().threshold_gradient` and
-  `process().current_factor_gradient`.
+  `process().current_factor_gradient`. A limit's bound reads what an
+  expectation's value reads, a measure's figure by its fields, keys and
+  positions among them, but no statistic of Monte Carlo samples.
 - `layout().area` and `layout().width` are the size of the cell that the block's
   layout draws, which only the check after layout reads: the check before layout
   leaves a test that reads either out whole, Unchecked, as it does a test that
@@ -785,12 +803,12 @@ spec(
   `"area": test(expect = [at_most(layout().area, r().max_area, label = "area")])`.
 - The layout's coupling into a sensitive net of the block's schematic, a bias
   port's too, is `layout().coupling["ibias"]`, a map by aggressor of the
-  capacitance in F that the extracted block's wiring couples into it: a mirrored
-  net's less its image's, 0 of each aggressor before layout. A value of several
-  reads across it, by its aggressors sorted, `each(layout().coupling["ibias"])`,
-  and an expectation reads one aggressor's,
-  `layout().coupling["ibias"]["outa"]`; the run refuses a net that isn't
-  sensitive.
+  capacitance that the extracted block's wiring couples into it (generated in F;
+  a check uses the unit that the block under test states): a mirrored net's less
+  its image's, 0 of each aggressor before layout. A value of several reads
+  across it, by its aggressors sorted, `each(layout().coupling["ibias"])`, and
+  an expectation reads one aggressor's, `layout().coupling["ibias"]["outa"]`;
+  the run refuses a net that isn't sensitive.
 - Several figures are `each(...)`, `every(...)` or `sum(...)`, the expectation's
   whole value: `each` holds each key's figure to the limit as a measurement of
   its own, labelled by its key in the label's `{}`; `every` holds every one to
@@ -869,7 +887,62 @@ spec(
   a measurement in its limit's unit: state a limit in the unit of its dimension
   that the report should record,
   `to(budget / process().threshold_gradient, "m")` rather than `V/(V/m)`. A
-  requirement read alone keeps its file's unit.
+  measure's quantity figure is in the exact unit string stated by its result
+  field's `(ledare.dimension)`
+  ([measurement_types.md](measurement_types.md#a-type)), and literals,
+  constants, numbers (including numeric fields, `condition().supply_scale`, and
+  `schematic().mosfets[...].multiplier`), `condition()`'s own figures, tables
+  whose cases are all fixed in one unit, and `to(..., "<unit>")` have fixed
+  units. An expression has a statically exact unit only when every leaf outside
+  `to(..., "<unit>")` is one of those (for example `to(r().x, "dB") + q("0 dB")`
+  or `2 * to(r().x, "V")`). Where a limit's bounds are all exact, the checker
+  refuses mismatched units before anything simulates — a range's bounds in two
+  units (`between`), a tolerance not in its target's differences' unit
+  (`within`, including `mW` about `dBm` or `dBV` about `dBV`, while accepting
+  `dB` about `dBV`/`dBm` and a matching linear tolerance about a linear target),
+  or a relative tolerance about a level or `degC` (`within_relative`). The
+  checker also refuses a statistic (`sigma`, `mean`, `threshold_sensitivity`,
+  `current_factor_sensitivity`) whose samples have an exact unit with no
+  normative unit: for an unspecified ratio level (`dB`, `dB/Hz`, `dB/Hz^(1/2)`)
+  it recommends the matching linear conversion keeping any density denominator
+  (`to(..., "V/V")` / `to(..., "W/W")`, `to(..., "(V/V)/Hz")` /
+  `to(..., "(W/W)/Hz")`, or `to(..., "(V/V)/Hz^(1/2)")` /
+  `to(..., "(W/W)/Hz^(1/2)")`), and for a unit whose normative spelling exceeds
+  the unit grammar's bounds (such as `g^34`) it states that without suggesting a
+  respelling. Where an expression or limit bound reads any unfixed operand
+  outside `to(...)` (a requirement, parameter or PDK quantity, an exact length,
+  a `layout()` figure, a `process()` gradient, a swept axis, a multi-unit or
+  unfixed table, or a statistic), the checker applies only dimension checks, and
+  refuses a relative tolerance about a target that it types as a level or in
+  `degC` (the checker first types a swept axis in its first stated unit, then
+  checks the other swept units in combination), leaving exact-unit checks to
+  planning and run time. A requirement, parameter or PDK quantity read alone
+  keeps its file's unit. When the target's checks are planned, a `between`,
+  `within` or `within_relative` (including over `each`, `every` or `sum`) whose
+  required operands have exact scalar units fixed by the target's files (`p()`,
+  `r()`, `pdk()`, `process()`, `layout()` from the target's `BlockUnderTest`,
+  and `schematic()`), its planned sweeps (`condition()["<axis>"]`),
+  non-population measures' declared fields (typed from each field's declared
+  unit, or `nm` for `ledare.Length`) and plain value formulas of those is
+  checked before anything simulates — both bounds for `between`, target and
+  tolerance for `within`, and target alone for `within_relative` (so
+  `within_relative` with a scalar target and a crossing fraction such as
+  `each(...)` is still checked). The exclusions — tables, keyed dicts, crossing
+  bounds, statistics and unset file fields — apply only to the operands each
+  rule needs. A plan refusal establishes a mismatch in those resolved bound
+  units before simulating (even if a run would have stopped earlier for another
+  reason before reaching that expectation), naming the source of any file,
+  sweep, layout or declared-field unit in parentheses (such as
+  `(r().min_dc_gain is in dB)`); under `each(...)`, a plan refusal names the
+  label as written (its template) rather than expanding `{}`. The same plan-time
+  refusal applies where bench tests and characterization scripts plan a spec's
+  tests in process (`data_run.calls`, through `runner_extension.rs`). Whenever a
+  run records cleanly, planning accepts. Every unit check that neither the
+  static checker nor planning makes — including required operands that read a
+  table, keyed dict, crossing bound, statistic or unset file field, `at_least`
+  and `at_most` runtime unit checks, and one-unit-per-label checks across
+  expectations or conditions — is deferred to recording after simulating, where
+  it is checked if the expectation is reached.
 
 ## Axes of the block's own
 
@@ -981,7 +1054,7 @@ ledare_verification(
     measurements = _TYPES,
     parameters_message = "blocks.ota.OtaParameters",
     requirements_message = "blocks.ota.OtaLowOffsetRequirements",
-    process = "//blocks:process",
+    process = "//blocks:process.txtpb",
     deps = [":ota_proto"],
 )
 
@@ -998,14 +1071,14 @@ read, whose descriptors, with the condition's
 (`@ledare//ledare/spec:measurement_proto`), the verification gathers in
 `name_descriptors`; the messages are named in full, as a spec of data declares
 none, the parameters message too, which must be the block's, as the verification
-can't depend on the block that names it; and `process` is the module of the
-gradients that every spec assumes, for a spec that reads `process()`, whose
-module is its label's package and name as the BUILD file writes it, so that an
-alias named for the module names it. A bench held to two specs is two
-verifications, as the OTA's and the low-offset OTA's are; blocks that share both
-name one, as the voltage divider's two do. The values of the requirements stay
-each block's and variant's, in its `requirements_files`. A verification stands
-without a block too, as the sign-off checks' fixtures' specs do.
+can't depend on the block that names it; and `process` is the
+`ledare.spec.ProcessGradients` textproto (`.txtpb`, compiled to binary as
+`name_process.binpb`) or `.binpb` of the gradients that every spec assumes, for
+a spec that reads `process()`. A bench held to two specs is two verifications,
+as the OTA's and the low-offset OTA's are; blocks that share both name one, as
+the voltage divider's two do. The values of the requirements stay each block's
+and variant's, in its `requirements_files`. A verification stands without a
+block too, as the sign-off checks' fixtures' specs do.
 
 The block's spec checks are then the runner's (`name_<pdk>`,
 `name_<pdk>_report`, ...), and so are its variants'. The verification's files in
@@ -1014,8 +1087,8 @@ one, `name_data_spec`, are the spec's class that the block's sweep imports
 class that the checks that read its DC states and activities, the requirements'
 tool and the children test import, each file an input of what reads it alone, so
 that an edit of a test or a `doc` reruns no layout and no check of a hook. Of
-its Python, what imports the spec as a class, with `process` (`name_spec_deps`),
-reaches the programs that read the spec, and the measurement types' libraries
+its Python, what imports the spec as a class (`name_spec_deps`) reaches the
+programs that read the spec, and the measurement types' libraries
 (`name_measurement_types`) the sweep and a variant's alone, which the block's
 `name_measurement_types` forwards.
 
@@ -1024,8 +1097,10 @@ reaches the programs that read the spec, and the measurement types' libraries
 The checker reads a bench and a spec with the descriptors of the block's
 parameters and requirements and of the condition, each type's description, which
 `ledare_measurement` makes (its messages' full names and descriptors and its
-roles), and the block's ports. Each error stands at its place, with what to
-write instead:
+roles), and the block's ports, typing each measure's quantity figures in the
+exact units their result fields state so that mismatched units in `between` and
+`within` limits are refused before any simulation runs. Each error stands at its
+place, with what to write instead:
 
 ```text
 ota.bench:97:22: CL is a capacitor of follower, where source binds a voltage source of the fixture, by its element's name: of its elements, VDD and VIN are

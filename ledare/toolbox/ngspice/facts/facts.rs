@@ -8,8 +8,8 @@
 //! no setting of ngspice's (decisions/pdks_and_tools.md, "What Ledare's
 //! planning reads of a simulator is `SimulatorFacts`, ...").
 
-use simulation_rust_proto::ledare::Simulation;
-use simulation_rust_proto::ledare::mismatch_cell::Form;
+use simulation_rust_proto::ledare::toolbox::ngspice::Simulation;
+use simulation_rust_proto::ledare::toolbox::ngspice::mismatch_cell::Form;
 use simulator_facts_rust_proto::ledare::SimulatorFacts;
 use simulator_facts_rust_proto::ledare::simulator_facts::{Added, Corner};
 

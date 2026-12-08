@@ -172,7 +172,7 @@ def _sweep_impl(ctx):
         sweep_problem("s", {"values_x_sky130A": "{}", "x": "{}"}, "sky130A"),
     )
 
-    # Of a block without a layout, or of a sweep that draws none, the names
+    # Of a sweep without layout, of a block with one or without, the names
     # of the targets and outputs that it then declares: no layout's,
     # `x_gf180mcuD_gds`, nor its file, `x_gf180mcuD.gds`.
     for target in ("x_gf180mcuD_gds", "x_gf180mcuD.gds"):
@@ -182,7 +182,6 @@ def _sweep_impl(ctx):
             "s: the variant `x` and the variant `%s` would both declare `s_%s`: name the variant otherwise" % (target, target),
             sweep_problem("s", variants, "gf180mcuD"),
         )
-        asserts.equals(env, None, sweep_problem("s", variants, "gf180mcuD", has_layout = False))
         asserts.equals(env, None, sweep_problem("s", variants, "gf180mcuD", layout = False))
     return unittest.end(env)
 

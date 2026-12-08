@@ -20,6 +20,7 @@ fn junction(routing: &mut Routing, name: &str) -> Arc<Thing> {
         Kind::Junction {
             layer: "m1".to_string(),
             reaching: false,
+            joint: false,
         },
     )
 }

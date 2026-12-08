@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import re
 import subprocess
 import sys
 import tempfile
@@ -59,7 +60,7 @@ from ledare.layout.drawers import (
 )
 from ledare.layout.drawers.diagram_edits import TestEdits
 from ledare.layout.errors import LayoutError
-from ledare.layout.geometry import Rect, Transform
+from ledare.layout.geometry import Rect, Transform, regions
 from ledare.layout.layout_test_pb2 import Pinned, Stated, TwicePinned
 from ledare.layout.procedural import script_fixtures as scripts
 from ledare.layout.procedural import script_layout
@@ -74,8 +75,10 @@ from ledare.layout.stick import diagram
 from ledare.layout.stick import drawer_fixtures as diagrams
 from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import EdgePin, NoParameters, SingleCuts
+from ledare.pdk import pdk_pb2
 from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
+from ledare.schematic.intents import Symmetric
 from ledare.schematic.schematic import Block, Generator, Netlist, ground, inp, out
 from ledare.tests.stick_block_test.drawn_pb2 import DrawnParameters
 from ledare.units import nm, um
@@ -194,6 +197,46 @@ class DiagramDrawerTest(unittest.TestCase):
             '                t_g := track(wire("g", gate(m1, "g"), d_col, g_col)),\n'
             "                                                      ^^^^^",
         )
+
+    def test_a_rail_on_no_net_of_the_schematic_is_refused_by_the_front_end(
+        self,
+    ) -> None:
+        """A tap row's net is one of the schematic's (decisions/rows.md, "A
+        tap row's net is one of the schematic's, ..."): Stick's front end
+        refuses a diagram's rail on a net that the schematic doesn't name at
+        the rail's net, as it refuses every net that a diagram names, on
+        both PDKs alike, before the rows, which would refuse it too, are
+        placed, in the words in which the rows and the drawing refuse such
+        a net, "<module> has no net '<net>'" (decisions/routing.md, "A net
+        that the schematic hasn't is refused in one wording, ..."); as
+        written, the diagram draws its tap on s on both."""
+        both = ("gf180mcuD", "sky130A")
+        text = _Files.fixtures["transistor"].read_text()
+        rail = 'ground := rail("s", contacts(m1, "s"), s_col),'
+        self.assertEqual(text.count(rail), 1)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "transistor.stk"
+            path.write_text(text.replace(rail, rail.replace('rail("s"', 'rail("sx"')))
+            edited = diagram_drawer.DiagramLayout(
+                drawn,
+                diagram.Diagram(path, _Files.parameters, both, _BLOCK),
+                _Files.programs,
+            )
+            for name in both:
+                with self.subTest(pdk=name):
+                    pdk = pdk_testing.load(name)
+                    with self.assertRaises(diagram.DiagramError) as raised:
+                        edited.drawn(_SIZED[name], pdk)
+                    self.assertEqual(raised.exception.stage, "declarations")
+                    self.assertRegex(
+                        str(raised.exception),
+                        rf"transistor\.stk:15:32: drawn_[0-9a-f]+ has no net 'sx' "
+                        rf"\(in drawn on {name}\)",
+                    )
+                    plain = _diagram("transistor", pdks=both).drawn(_SIZED[name], pdk)
+                    self.assertEqual(
+                        {s.net for s in plain.cell.shapes if s.layer == "tap"}, {"s"}
+                    )
 
     def test_an_expansion_refusal_is_reported_at_its_place(self) -> None:
         with self.assertRaises(diagram.DiagramError) as raised:
@@ -383,6 +426,40 @@ class DiagramDrawerTest(unittest.TestCase):
                 ]
                 self.assertEqual(geometry.top_to_bottom, marked)
                 self.assertEqual(from_library(library).top_to_bottom, marked)
+
+    def test_mirrored_rows_heads_keep_their_cuts_alike_whatever_routes_them(
+        self,
+    ) -> None:
+        """`mirrored`'s rows with the upper gate join stating `head_cuts` and
+        the lower gate wire run from a column of its own on the left, so that
+        the two rows' gate wires leave unlike, and are no images, while the
+        rows' own gate straps, which `mirror_y` pairs, stand at each other's
+        mirror places: the expansion records the two heads as paired from the
+        rows' sets, whatever their joins, and the drawing step refuses them,
+        the whole frame mirrored (fixtures/mirrored_head_routes.stk) or its
+        rows alone (fixtures/mirrored_head_routes_within.stk); and where the
+        drains' and sources' routes, unlike too, leave the whole frame's
+        `mirror_y` no node of the routing to pair, so that it makes no
+        correspondence, asking for mirrored fill alone
+        (fixtures/mirrored_head_pairs_only.stk): its heads are still
+        recorded and compared."""
+        for name in (
+            "mirrored_head_routes",
+            "mirrored_head_routes_within",
+            "mirrored_head_pairs_only",
+        ):
+            with (
+                self.subTest(name),
+                self.assertRaisesRegex(
+                    LayoutError,
+                    r"`mirror_y\(.*\)` pairs the heads "
+                    r"`(upper\.g\.gate\.0` and `lower\.g\.gate\.0|"
+                    r"lower\.g\.gate\.0` and `upper\.g\.gate\.0)` as mirror images: "
+                    r"`upper\.g\.gate\.0` keeps "
+                    r"one cut, as .* names it, and `lower\.g\.gate\.0` two",
+                ),
+            ):
+                _diagram(name, diagrams.mirrored).draw(Stated(), _gf180())
 
     def test_a_parent_is_refused_without_its_childrens_cells(self) -> None:
         pdk = _gf180()
@@ -591,6 +668,548 @@ class DiagramDrawerTest(unittest.TestCase):
         )
 
 
+def _script_on_both(name: str, schematic: Generator[Any]) -> script_drawer.ScriptLayout:
+    """The script drawing/`name`.stk.star, as `_script`, on both PDKs."""
+    return script_drawer.ScriptLayout(
+        schematic,
+        diagram.Diagram(
+            _Files.scripts[name],
+            _Files.stated,
+            ("gf180mcuD", "sky130A"),
+            scripts.BLOCK,
+            script=True,
+        ),
+        _Files.host,
+        draw_program=_Files.programs.draw,
+    )
+
+
+def _edited_script(
+    name: str, schematic: Generator[Any], *edits: tuple[str, str]
+) -> script_drawer.ScriptLayout:
+    """The script drawing/`name`.stk.star with each of `edits`, an old text
+    that it holds once and its new, written apart, on both PDKs."""
+    text = _Files.scripts[name].read_text()
+    for old, new in edits:
+        assert text.count(old) == 1, (name, old)
+        text = text.replace(old, new)
+    path = Path(tempfile.mkdtemp()) / f"{name}.stk.star"
+    path.write_text(text)
+    return script_drawer.ScriptLayout(
+        schematic,
+        diagram.Diagram(
+            path, _Files.stated, ("gf180mcuD", "sky130A"), scripts.BLOCK, script=True
+        ),
+        _Files.host,
+        draw_program=_Files.programs.draw,
+    )
+
+
+def _union_area(rects: Sequence[Rect]) -> int:
+    """The area of the union of `rects`, each point once: the cells of the
+    grid of their edges that one of them covers, summed."""
+    xs = sorted({x for r in rects for x in (r.x0, r.x1)})
+    ys = sorted({y for r in rects for y in (r.y0, r.y1)})
+    return sum(
+        (x1 - x0) * (y1 - y0)
+        for x0, x1 in zip(xs, xs[1:])
+        for y0, y1 in zip(ys, ys[1:])
+        if any(r.x0 <= x0 and x1 <= r.x1 and r.y0 <= y0 and y1 <= r.y1 for r in rects)
+    )
+
+
+# The area of the m1 pad of one contact of the cut fixtures' fingers, as the
+# rows draw it where nothing grows it, in nm^2.
+_BARE_PAD = {"gf180mcuD": 88_400, "sky130A": 75_400}
+
+
+class UncontactedScriptTest(unittest.TestCase):
+    """A script's series pair, M1 and M2 sharing d, which nothing else
+    joins (script_fixtures.py's `untaken`), on both PDKs: d's region drawn
+    without a contact, recorded with the row's plan; a `contacts` on d
+    refused in the script's words; and with `.` between the two
+    (untaken.stk.star), d's contact kept and the mark recorded."""
+
+    def test_a_series_node_without_a_contact_and_a_join_on_it(self) -> None:
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                pdk = pdk_testing.load(name)
+                drawn = _script_on_both("uncontacted", scripts.untaken).drawn(
+                    Stated(), pdk
+                )
+                ((row, marks),) = [
+                    (tuple(r.uncontacted), tuple(r.marks))
+                    for r in drawn.cell.transistor_rows
+                ]
+                self.assertEqual((row, marks), ((0,), ()))
+                self.assertEqual(
+                    [
+                        s
+                        for s in drawn.cell.shapes
+                        if s.net == "d" and s.layer != "diff"
+                    ],
+                    [],
+                )
+                with self.assertRaises(script_layout.ScriptError) as raised:
+                    _script_on_both("uncontacted_joined", scripts.untaken).drawn(
+                        Stated(), pdk
+                    )
+                self.assertIn(
+                    'the contacts of `m1` on "d" are none: d is drawn without a contact, '
+                    "between M1 and M2 in the row `m1`, as nothing but those two "
+                    "transistors joins it, so this join finds no contact of it: drop "
+                    'this join, or write "." between M1 and M2 in the row\'s string to '
+                    "keep its contact",
+                    str(raised.exception),
+                )
+                kept = _script_on_both("untaken", scripts.untaken).drawn(Stated(), pdk)
+                ((row, marks),) = [
+                    (tuple(r.uncontacted), tuple(r.marks))
+                    for r in kept.cell.transistor_rows
+                ]
+                self.assertEqual((row, marks), ((), (".",)))
+
+    def test_a_bare_regions_contact_named_by_its_placed_name_is_refused(self) -> None:
+        # A script names d's contact by its placed name, `m1.d.sd.2`, as a
+        # terminal's source and as a support's pin. The rows draw d's region
+        # without a contact, so they place no such pin, and each lookup
+        # refuses in the region's words; with `.` between the two, the
+        # terminal draws its route and the support stands.
+        mark = ('"M1 M2"', '"M1 . M2"')
+        anchor = '    [g] = gate("m1", "g")\n'
+        terminal = (
+            anchor,
+            '    d = terminal("d_named", source = "m1.d.sd.2")\n'
+            '    reach_d = access("d_reach", d, layer = "m4", side = "up")\n'
+            '    d_end = boundary("d_end", layer = "m4", side = "top")\n'
+            '    segment("d_wire", reach_d.landing, d_end, layer = "m4", direction = "up")\n'
+            + anchor,
+        )
+        support = (anchor, '    support("m1.d.sd.2")\n' + anchor)
+        region = (
+            "d is drawn without a contact, between M1 and M2 in the row `m1`, as "
+            "nothing but those two transistors joins it, so this {by} finds no contact "
+            'of it: drop this {by}, or write "." between M1 and M2 in the row\'s string '
+            "to keep its contact"
+        )
+        for name in ("gf180mcuD", "sky130A"):
+            pdk = pdk_testing.load(name)
+            for edit, key, by in (
+                (terminal, "source", "terminal"),
+                (support, "pin", "support"),
+            ):
+                with self.subTest(pdk=name, by=by):
+                    with self.assertRaises(script_layout.ScriptError) as raised:
+                        _edited_script("uncontacted", scripts.untaken, edit).drawn(
+                            Stated(), pdk
+                        )
+                    self.assertIn(
+                        f'`{key}` is "m1.d.sd.2", which is no pin of the placed rows: '
+                        + region.format(by=by),
+                        str(raised.exception),
+                    )
+                    marked = _edited_script("uncontacted", scripts.untaken, edit, mark)
+                    drawn = marked.drawn(Stated(), pdk)
+                    self.assertEqual(
+                        [tuple(r.uncontacted) for r in drawn.cell.transistor_rows], [()]
+                    )
+
+
+class TapNetScriptTest(unittest.TestCase):
+    """A tap row's net is one of the schematic's (decisions/rows.md, "A tap
+    row's net is one of the schematic's, ..."), on both PDKs: a script's
+    rail, its ring's and its second ring's on a net that the schematic
+    doesn't name are refused as the rows are placed, at the rail's word, in
+    the drawing's words for a shape on such a net, "<module> has no net
+    '<net>'", and a subcell's rail too, of its block's module; on the
+    schematic's nets, each draws. A diagram's rail on such a net its front
+    end refuses first, in these words too (DiagramDrawerTest)."""
+
+    # The rows' words of a tap row on `net`, which the module named by the
+    # schematic's function and a hash hasn't.
+    _REFUSED = (
+        "{tap}: {schematic}_[0-9a-f]+ has no net '{net}'; a tap row is on one of "
+        "the schematic's nets: name it as the schematic does"
+    )
+
+    def _refused(self, layout: script_drawer.ScriptLayout, pdk: Pdk) -> str:
+        with self.assertRaises(script_layout.ScriptError) as raised:
+            layout.drawn(Stated(), pdk)
+        return str(raised.exception)
+
+    def _taps(self, drawn: Any) -> set[str]:
+        return {s.net for s in drawn.cell.shapes if s.layer == "tap"}
+
+    def test_a_rail_on_no_net_of_the_schematic_is_refused(self) -> None:
+        typo = ('rail("ground", "s")', 'rail("ground", "sx")')
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                pdk = pdk_testing.load(name)
+                words = self._refused(
+                    _edited_script("uncontacted", scripts.untaken, typo), pdk
+                )
+                self.assertRegex(
+                    words,
+                    r"uncontacted\.stk\.star:11: "
+                    + self._REFUSED.format(
+                        tap=re.escape('tap("sx", name="ground")'),
+                        schematic="untaken",
+                        net="sx",
+                    ),
+                )
+                self.assertNotIn("bulk of no transistor", words)
+                drawn = _script_on_both("uncontacted", scripts.untaken).drawn(
+                    Stated(), pdk
+                )
+                self.assertEqual(self._taps(drawn), {"s"})
+
+    def test_a_ring_and_a_second_ring_on_no_net_of_the_schematic_are_refused(
+        self,
+    ) -> None:
+        # MP in a ring of vdd and a second ring of the substrate's taps on
+        # s; each ring's two rails written on another net.
+        for ring, net, edits, lines in (
+            (
+                "the second ring",
+                "sx",
+                (
+                    ('rail("outer", "s")', 'rail("outer", "sx")'),
+                    ('rail("outer_bottom", "s",', 'rail("outer_bottom", "sx",'),
+                    (
+                        '    export("s", terminal("s_rail", source = "outer.rail"))\n',
+                        "",
+                    ),
+                ),
+                (
+                    (12, 'tap("sx", name="outer", ring="outer", around="top")'),
+                    (16, 'tap("sx", name="outer_bottom", ring="outer", around="top")'),
+                ),
+            ),
+            (
+                "the ring",
+                "vddx",
+                (
+                    ('rail("top", "vdd")', 'rail("top", "vddx")'),
+                    ('rail("bottom", "vdd",', 'rail("bottom", "vddx",'),
+                ),
+                (
+                    (13, 'tap("vddx", name="top", ring="top")'),
+                    (15, 'tap("vddx", name="bottom", ring="top")'),
+                ),
+            ),
+        ):
+            for name in ("gf180mcuD", "sky130A"):
+                with self.subTest(ring=ring, pdk=name):
+                    pdk = pdk_testing.load(name)
+                    words = self._refused(
+                        _edited_script("ringed", scripts.ringed, *edits), pdk
+                    )
+                    for line, tap in lines:
+                        self.assertRegex(
+                            words,
+                            rf"ringed\.stk\.star:{line}: "
+                            + self._REFUSED.format(
+                                tap=re.escape(tap), schematic="ringed", net=net
+                            ),
+                        )
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                drawn = _script_on_both("ringed", scripts.ringed).drawn(
+                    Stated(), pdk_testing.load(name)
+                )
+                self.assertEqual(self._taps(drawn), {"s", "vdd"})
+
+    def test_the_reviews_second_rings_are_refused_alike_on_both_pdks(self) -> None:
+        # The review's rings: in two frames beside the pair's, MP and MQ
+        # each in a ring of vdd and a second ring of "d is in other", which
+        # the schematic doesn't name. Placed, as they were, gf180mcuD's
+        # `finish` refused a G13 pad on it, sky130A's an open of it and a
+        # short through the substrate; the rows now refuse them on both, at
+        # the first frame that holds them.
+        frames = (
+            '    place_rows([\n        rail("ground", "s"),\n        row("m1", "M1 M2", sd = "up"),\n    ])\n',
+            "    place_rows([\n"
+            '        frame("left", [rail("ground", "s"), row("m1", "M1 M2", sd = "up")]),\n'
+            + "".join(
+                f'        frame("{side}", [\n'
+                f'            rail("otop{k}", "d is in other"),\n'
+                f'            rail("rtop{k}", "vdd"),\n'
+                f'            row("p{k}", "{device}", sd = "up"),\n'
+                f'            rail("rbot{k}", "vdd", ring = "rtop{k}"),\n'
+                f'            rail("obot{k}", "d is in other", ring = "otop{k}"),\n'
+                "        ]),\n"
+                for side, k, device in (("middle", 1, "MP"), ("right", 2, "MQ"))
+            )
+            + '    ], align = "top")\n',
+        )
+        vdd = (
+            '    export("s", rail_pin)\n',
+            '    export("s", rail_pin)\n    export("vdd", terminal("vdd_rail", source = "rtop1.rail"))\n',
+        )
+        layout = _edited_script("uncontacted", scripts.untaken_beside, frames, vdd)
+        found = {}
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                words = self._refused(layout, pdk_testing.load(name))
+                for k, tap in ((13, "otop1"), (17, "obot1")):
+                    self.assertRegex(
+                        words,
+                        rf"uncontacted\.stk\.star:{k}: "
+                        + self._REFUSED.format(
+                            tap=re.escape(
+                                f'tap("d is in other", name="{tap}", ring="otop1", '
+                                'around="rtop1")'
+                            ),
+                            schematic="untaken_beside",
+                            net="d is in other",
+                        ),
+                    )
+                self.assertIn("Rows of frame('middle', ...):", words)
+                self.assertNotIn("otop2", words)
+                found[name] = re.sub(
+                    r"untaken_beside_[0-9a-f]+", "untaken_beside", words
+                )
+        self.assertEqual(found.get("gf180mcuD"), found.get("sky130A"))
+
+    def test_a_subcells_rail_on_no_net_of_its_blocks_schematic_is_refused(
+        self,
+    ) -> None:
+        # `half`'s rail, of the subcell that cut_untaken.stk.star places,
+        # on a net that the block's module hasn't: refused in the subcell's
+        # run, of the block's module, as the subcell's rows read it.
+        typo = ('rail("ground", "s")', 'rail("ground", "sx")')
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                pdk = pdk_testing.load(name)
+                words = self._refused(
+                    _edited_script("cut_untaken", scripts.cut_untaken, typo), pdk
+                )
+                self.assertRegex(
+                    words,
+                    r"cut_untaken\.stk\.star:13: "
+                    + self._REFUSED.format(
+                        tap=re.escape('tap("sx", name="ground")'),
+                        schematic="cut_untaken",
+                        net="sx",
+                    ),
+                )
+                drawn = _script_on_both("cut_untaken", scripts.cut_untaken).drawn(
+                    Stated(), pdk
+                )
+                taps = {
+                    s.net
+                    for c in drawn.library.cells
+                    for s in c.geometry.shapes
+                    if s.layer == "tap"
+                }
+                self.assertEqual(taps, {"s"})
+
+
+class ShieldNetScriptTest(unittest.TestCase):
+    """A script's shield and the net that it shields are the schematic's
+    (decisions/routing.md, "A net that the schematic hasn't is refused in
+    one wording, ..."), on both PDKs: a shield of a net that the schematic
+    doesn't name, or by one, is refused at its call, in the words of every
+    step that finds such a net, as Stick's front end refuses a diagram's;
+    a shield of d, a net of the schematic's that no column of m3 or above
+    carries, passes the call and is refused by the drawing, which finds no
+    column of it, as before."""
+
+    # The script's last line, after which each case writes its shield.
+    _LAST = '    export("s", rail_pin)\n'
+
+    def _shielded(self, shield: str) -> script_drawer.ScriptLayout:
+        return _edited_script(
+            "uncontacted", scripts.untaken, (self._LAST, f"{self._LAST}    {shield}\n")
+        )
+
+    def test_a_shield_of_or_by_no_net_of_the_schematic_is_refused_at_its_call(
+        self,
+    ) -> None:
+        for shield, net in (
+            ('shield("review_missing_net", by = "s")', "review_missing_net"),
+            ('shield("d", by = "sx")', "sx"),
+        ):
+            for name in ("gf180mcuD", "sky130A"):
+                with self.subTest(shield=shield, pdk=name):
+                    with self.assertRaises(script_layout.ScriptError) as raised:
+                        self._shielded(shield).drawn(Stated(), pdk_testing.load(name))
+                    written = re.escape(shield.replace(" = ", "="))
+                    self.assertRegex(
+                        str(raised.exception),
+                        rf"uncontacted\.stk\.star:29:5: untaken_[0-9a-f]+: {written}: "
+                        rf"untaken_[0-9a-f]+ has no net '{net}'",
+                    )
+                    self.assertNotIn("has no column", str(raised.exception))
+                    self.assertNotIn("supply or ground", str(raised.exception))
+
+    def test_a_shield_of_a_net_without_a_column_is_refused_by_the_drawing(
+        self,
+    ) -> None:
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
+                    self._shielded('shield("d", by = "s")').drawn(
+                        Stated(), pdk_testing.load(name)
+                    )
+                self.assertIn(
+                    'shield("d", by="s"): d has no column, a vertical strip of its '
+                    "metal on m3 or ",
+                    str(raised.exception),
+                )
+                self.assertNotIn("has no net", str(raised.exception))
+
+
+class UntakenScriptTest(unittest.TestCase):
+    """A script's contacts that no routing takes: their pads drawn at the
+    least area of m1 within their regions, whose placement, the drawing's
+    last where the lowering moves no row, the drawer places again by its
+    request (`--placed-again`); a contact that an export names alone, which
+    draws no metal, as untaken; and the refusal where a region holds no
+    such pad, in a script's words."""
+
+    def _d_metal(self, drawn: Any) -> int:
+        return sum(
+            s.rect.area for s in drawn.cell.shapes if s.layer == "m1" and s.net == "d"
+        )
+
+    def test_a_series_pairs_shared_drain_holds_its_area_on_both_pdks(self) -> None:
+        layout = _script_on_both("untaken", scripts.untaken)
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                pdk = pdk_testing.load(name)
+                drawn = layout.drawn(Stated(), pdk)
+                self.assertGreaterEqual(self._d_metal(drawn), Tech(pdk).area("m1"))
+
+    def test_a_drain_that_an_export_names_alone_holds_its_area(self) -> None:
+        layout = _script_on_both("exported", scripts.exported)
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                pdk = pdk_testing.load(name)
+                drawn = layout.drawn(Stated(), pdk)
+                self.assertGreaterEqual(self._d_metal(drawn), Tech(pdk).area("m1"))
+
+    def test_a_subcells_contact_on_a_net_that_crosses_its_cut_grows_in_the_subcell(
+        self,
+    ) -> None:
+        # e crosses the subcell's cut, exported at its contact alone: the
+        # subcell's own drawing grows its pad, which the block passes through
+        # as its pin, so that the block holds e's pad at its area.
+        layout = _script_on_both("cut_untaken", scripts.cut_untaken)
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                pdk = pdk_testing.load(name)
+                drawn = layout.drawn(Stated(), pdk)
+                metal = [
+                    s.rect
+                    for s in drawn.cell.shapes
+                    if s.layer == "m1" and s.net == "e"
+                ]
+                # The grown pad, among the finishing's pieces within it.
+                self.assertGreaterEqual(
+                    max(r.area for r in metal), Tech(pdk).area("m1"), metal
+                )
+
+    def test_a_cell_lands_no_via_on_a_subcells_pad_of_one_contact(self) -> None:
+        # The block lands on m4 on e's pin, the subcell's contact's window,
+        # 0.34 um tall on gf180mcuD and 0.305 um on sky130A as the pad grew,
+        # shorter than the m1 that a via lands on it, 0.38 and 0.32 um: the
+        # lowering refuses it.
+        layout = _script_on_both("cut_landed", scripts.cut_untaken)
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
+                    layout.drawn(Stated(), pdk_testing.load(name))
+                self.assertIn("core.half.e", str(raised.exception))
+                self.assertIn("is taller than the window", str(raised.exception))
+
+    def test_a_cell_runs_m1_from_a_subcells_grown_pad(self) -> None:
+        # The block runs e on m1 from the subcell's pin, the pad that the
+        # subcell grew, to its right edge: one piece of m1, which the
+        # block's `finish` measures and passes.
+        layout = _script_on_both("cut_exported_m1", scripts.cut_untaken)
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                pdk = pdk_testing.load(name)
+                drawn = layout.drawn(Stated(), pdk)
+                least = Tech(pdk).area("m1")
+                metal = [
+                    s.rect
+                    for s in drawn.cell.shapes
+                    if s.layer == "m1" and s.net == "e"
+                ]
+                self.assertGreaterEqual(_union_area(metal), least, metal)
+                # The subcell grew the pad before the block ran on from it:
+                # none of e's m1 is a pad of one contact's metal, as drawn
+                # without the growth.
+                self.assertNotIn(_BARE_PAD[name], [r.area for r in metal], metal)
+
+    def test_a_cell_lands_no_via_on_a_subcells_other_pad_of_a_taken_net(
+        self,
+    ) -> None:
+        # The subcell takes one of d's contacts and exports the other at its
+        # contact alone: d is taken in the row, so the other pad keeps its one
+        # contact's metal, and the block, which would join it on m4, lands no
+        # via on its window: refused.
+        layout = _script_on_both("cut_shared", scripts.cut_shared)
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
+                    layout.drawn(Stated(), pdk_testing.load(name))
+                self.assertIn("core.half.d", str(raised.exception))
+                self.assertIn("is taller than the window", str(raised.exception))
+
+    def test_a_cell_runs_m1_from_a_subcells_other_pad_of_a_taken_net(
+        self,
+    ) -> None:
+        # The same pad, of one contact's metal, which the block runs on m1
+        # to a via up to m3 and on to the other drain's column: the block's
+        # m1 and the pad are one piece, which holds m1's least area, and the
+        # block's `finish` passes it.
+        layout = _script_on_both("cut_shared_m1", scripts.cut_shared)
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                pdk = pdk_testing.load(name)
+                drawn = layout.drawn(Stated(), pdk)
+                least = Tech(pdk).area("m1")
+                metal = [
+                    s.rect
+                    for s in drawn.cell.shapes
+                    if s.layer == "m1" and s.net == "d"
+                ]
+                self.assertTrue(metal)
+                for piece in regions(metal):
+                    rects = [metal[k] for k in piece]
+                    self.assertGreaterEqual(_union_area(rects), least, rects)
+                # The subcell grew neither of d's pads, as its routing takes
+                # one of them: both are of one contact's metal, under the
+                # least, which only the block's run brings the other to.
+                self.assertLess(_BARE_PAD[name], least)
+                self.assertEqual(
+                    [r.area for r in metal].count(_BARE_PAD[name]), 2, metal
+                )
+
+    def test_a_scripts_refusal_says_how_a_script_takes_the_contact(self) -> None:
+        # m1's least area raised past what d's region holds on gf180mcuD.
+        descriptor = pdk_pb2.Pdk()
+        descriptor.CopyFrom(_gf180().descriptor)
+        for layer in descriptor.layout.layers:
+            if layer.name == "m1":
+                layer.min_area_nm2 = 200_000
+        with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
+            _script_on_both("untaken", scripts.untaken).drawn(Stated(), Pdk(descriptor))
+        self.assertIn(
+            'row("M1 . M2", sd="up", name="m1"): its contact on M2.d, which no wire, rail '
+            "or strap takes, has m1 of 0.0884 um^2 over it, under m1's least area, 0.2 um^2",
+            str(raised.exception),
+        )
+        self.assertIn(
+            "or take it by routing of its own, a segment or an access from "
+            '`contacts("m1", "M2.d")`',
+            str(raised.exception),
+        )
+
+
 class ScriptDrawerTest(unittest.TestCase):
     def test_the_block_draws_from_its_script(self) -> None:
         layout = _script("transistor").draw(Stated(), _gf180())
@@ -632,6 +1251,195 @@ class ScriptDrawerTest(unittest.TestCase):
             [(list(s.nets), s.why) for s in layout.cell.single_cuts],
             [(["d"], "narrow")],
         )
+
+    def test_a_head_that_the_parameters_name_keeps_one_cut(self) -> None:
+        """A script's block names a head in its parameters' `single_cuts`
+        `at` by its gate terminal's pin, as `place_rows`' pins name it,
+        `m1.g.gate.0`: the rows draw it with one cut, where it holds two by
+        default, one below the other, and the cell records its cut by that
+        name, which the statement covers; the routing's vias of g keep their
+        room for two."""
+        named = Stated(
+            single_cuts=[SingleCuts(nets=["g"], at=["m1.g.gate.0"], why="narrow")]
+        )
+        stated = _script("transistor").draw(named, _gf180()).cell
+        plain = _script("transistor").draw(Stated(), _gf180()).cell
+
+        def contacts(cell: Cell) -> int:
+            return sum(1 for s in cell.shapes if s.layer == "contact" and s.net == "g")
+
+        self.assertEqual((contacts(stated), contacts(plain)), (1, 2))
+        self.assertEqual(
+            [(n.via, n.cut.layer, n.head) for n in stated.named_cuts if n.head],
+            [("m1.g.gate.0", "contact", True)],
+        )
+        self.assertEqual(
+            [(list(s.nets), list(s.at)) for s in stated.single_cuts],
+            [(["g"], ["m1.g.gate.0"])],
+        )
+
+    def test_a_head_of_another_net_than_its_statements_is_refused(self) -> None:
+        """A head named in the `at` of a statement of other nets, as a via
+        of another net is refused by the lowering, is refused by the
+        layout's finish."""
+        named = Stated(
+            single_cuts=[SingleCuts(nets=["d"], at=["m1.g.gate.0"], why="narrow")]
+        )
+        with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
+            _script("transistor").draw(named, _gf180())
+        self.assertIn(
+            "m1.g.gate.0 is a head of g, not of the statement's nets",
+            str(raised.exception),
+        )
+
+    def test_a_correspondence_pairs_no_heads_that_it_doesnt_pair(self) -> None:
+        """The facing rows' gap pinned apart and a half turn about the two
+        heads, free across, that pairs the shared via with itself alone: the
+        heads stand where the rows put them, no images of each other, and
+        the correspondence pairs neither, so the upper head named alone
+        draws, one cut on it and two on the lower one. The escapes that meet
+        the via from above and below, and the centre's terminals, pair no
+        heads (draw/lowering.rs, `heads_paired`)."""
+        layout = _edited_script(
+            "facing",
+            scripts.facing,
+            (
+                '        rail("ground", "vss"),\n    ])',
+                '        rail("ground", "vss"),\n    ], gaps = [exact_gap("upper", "lower", 2400)])',
+            ),
+            (
+                '        "axis",\n'
+                "        [(shared.landing, shared.landing), (lift, lift)],\n"
+                '        kind = "mirror_x",\n'
+                "        about = (upper, upper),\n",
+                '        "turn",\n'
+                "        [(shared.landing, shared.landing)],\n"
+                '        kind = "half_turn",\n'
+                "        about = (upper, lower),\n"
+                '        free = ["y"],\n',
+            ),
+        )
+        named = Stated(
+            single_cuts=[
+                SingleCuts(
+                    nets=["bias"], at=["upper.bias.gate.0"], why="the upper alone"
+                )
+            ]
+        )
+        drawn = layout.drawn(named, _gf180())
+        self.assertEqual(len(drawn.expanded.graph.correspondences), 1)
+        self.assertEqual(list(drawn.expanded.graph.head_pairs), [])
+        self.assertEqual(
+            sorted({n.via for n in drawn.cell.named_cuts if n.head}),
+            ["upper.bias.gate.0"],
+        )
+
+    def test_a_subcells_head_on_a_net_that_it_exports_is_named_by_its_path_nowhere(
+        self,
+    ) -> None:
+        """A head of a subcell's on a net that the subcell exports a pin of, in
+        whatever form, a terminal at the head, a column that it reaches or an
+        m1 segment from it, which the layout that places the subcell may pair
+        with another subcell's pin: the parameters name it by its path, which
+        the subcell's run refuses at the export of its net, as nothing would
+        hold the other subcell's head alike."""
+        refusal = (
+            "`export` makes a pin of `{net}`, the net of the head `{head}`, which the "
+            "parameters' `single_cuts` name by its path, `{path}/{head}`: a "
+            "correspondence of the layout that places the subcell may pair a pin of the "
+            "net with another subcell's, and the cut choices of two distinct subcells "
+            "that a layout pairs are compared nowhere, a net stated whole, a via's `cuts` "
+            "or a head"
+        )
+        advice = (
+            "state `{net}` whole: that covers `{net}` in every drawing that draws it, but "
+            "a net of another subcell that the layout pairs with `{net}` must be stated "
+            "alike, as nothing compares the two"
+        )
+        exported = _edited_script(
+            "cut_exported_m1",
+            scripts.cut_untaken,
+            (
+                '    for net in ("g", "h"):\n',
+                '    [g] = gate("m", "g")\n    export("g", g)\n    for net in ("h",):\n',
+            ),
+        )
+        reached = _script_on_both("cut_exported_m1", scripts.cut_untaken)
+        paired = _script_on_both("cut_paired_heads", scripts.two_gates)
+        cases = (
+            # Its terminal at the head exported.
+            (exported, "g", "half", "m.g.gate.0"),
+            # A column from the head's access exported.
+            (reached, "h", "half", "m.h.gate.1"),
+            # An m1 segment from the head exported, the two subcells' gate
+            # pins paired by the block's correspondence.
+            (paired, "g1", "half(M1,d1,g1,s)", "m.g1.gate.0"),
+        )
+        for layout, net, path, head in cases:
+            with self.subTest(head=f"{path}/{head}"):
+                named = Stated(
+                    single_cuts=[
+                        SingleCuts(nets=[net], at=[f"{path}/{head}"], why="narrow")
+                    ]
+                )
+                with self.assertRaises(script_layout.ScriptError) as raised:
+                    layout.drawn(named, _gf180())
+                said = " ".join(str(raised.exception).split())
+                self.assertIn(refusal.format(net=net, head=head, path=path), said)
+                self.assertIn(advice.format(net=net), said)
+
+    def test_a_subcells_refusal_of_a_named_head_is_at_its_nets_own_export(
+        self,
+    ) -> None:
+        """A helper that exports both a nested cell's d2 pin and the subcell's
+        g1 head, one `export` called from two places: the refusal of the head
+        named by its path is at the helper's `export`, called for g1, as that
+        call recorded it, and at no other export."""
+        layout = script_drawer.ScriptLayout(
+            scripts.two_gates,
+            diagram.Diagram(
+                _Files.scripts["cut_head_helper"],
+                _Files.stated,
+                ("gf180mcuD",),
+                scripts.BLOCK,
+                script=True,
+            ),
+            _Files.host,
+            draw_program=_Files.programs.draw,
+            subcell_depth=2,
+        )
+        named = Stated(
+            single_cuts=[
+                SingleCuts(nets=["g1"], at=["outer/m.g1.gate.0"], why="narrow")
+            ]
+        )
+        with self.assertRaises(script_layout.ScriptError) as raised:
+            layout.drawn(named, _gf180())
+        said = str(raised.exception)
+        self.assertIn(
+            "`export` makes a pin of `g1`, the net of the head `m.g1.gate.0`", said
+        )
+        self.assertIn('emit("g1", g)', said)
+        self.assertNotIn('export("d1", d)', said)
+
+    def test_a_subcells_head_on_a_net_of_its_own_is_named_by_its_path(self) -> None:
+        """A head of a subcell's on k, a net that it exports nothing of, which
+        no correspondence of the layout that places it reaches: named by its
+        path, it draws with one contact where it draws two unnamed."""
+        layout = _script("cut_internal_head", scripts.internal_gate)
+
+        def contacts(drawn: diagram_drawer.DrawnLayout) -> int:
+            return sum(
+                1
+                for s in drawn.cell.shapes
+                if s.scope == "pair" and s.layer == "contact" and s.net == "k"
+            )
+
+        named = Stated(
+            single_cuts=[SingleCuts(nets=["k"], at=["pair/m.k.gate.1"], why="narrow")]
+        )
+        plain = contacts(layout.drawn(Stated(), _gf180()))
+        self.assertEqual(contacts(layout.drawn(named, _gf180())), plain - 1)
 
     def test_a_refusal_of_the_hosts_is_reported_at_its_place(self) -> None:
         with self.assertRaises(script_layout.ScriptError) as raised:
@@ -1233,6 +2041,27 @@ def _pass_through(pdk: Pdk) -> Block:
     )
 
 
+def _half_turned_heads(pdk: Pdk) -> Block:
+    """NMOS on vss: MA from outp and MB from outn, their gates on bias, of
+    four fingers, a finger in each of their rows' groups; and ME from outp
+    and MF from outn, off, their gates on vss, of two, which part each
+    half's bias heads; MA and MB mirror images, ME and MF too: each net a
+    port."""
+    netlist = Netlist()
+    core = pdk.device_class("core")
+    four = core.nmos(w=units.um(4), l=units.nm(500), fingers=4)
+    two = core.nmos(w=units.um(2), l=units.nm(500), fingers=2)
+    netlist.add("MA", four, d="outp", g="bias", s="vss", b="vss")
+    netlist.add("MB", four, d="outn", g="bias", s="vss", b="vss")
+    netlist.add("ME", two, d="outp", g="vss", s="vss", b="vss")
+    netlist.add("MF", two, d="outn", g="vss", s="vss", b="vss")
+    netlist.add_intents(Symmetric(("MA", "MB")), Symmetric(("ME", "MF")))
+    return netlist.build(
+        "head_cuts_half_turn_drawn",
+        [out("outp"), out("outn"), inp("bias"), ground("vss")],
+    )
+
+
 def _fixture_drawn(
     name: str, block: Block, pdk_name: str, children: ChildCells | None = None
 ) -> diagram_drawer.DrawnLayout:
@@ -1262,9 +2091,12 @@ class FixturesDrawnTest(unittest.TestCase):
     expansion's fixtures, to `finish`, which holds every net to one piece
     and each pin on its net's metal (moved from stick/expansion at 7c-2b, as
     it may not depend on the program): straps that are pins
-    (fixtures/strap_pins_drawn.stk), and a column that passes a net through
+    (fixtures/strap_pins_drawn.stk), a column that passes a net through
     its cell, with its pin (fixtures/pass_through_drawn.stk) and without
-    (fixtures/pass_through_unpinned.stk)."""
+    (fixtures/pass_through_unpinned.stk), and two rows' heads that a
+    half_turn about two contacts pairs, whose cuts the diagram states unalike
+    (fixtures/head_cuts_half_turn_drawn.stk), which the drawing step
+    refuses."""
 
     def test_straps_that_are_pins_are_the_blocks_pins_through_finish(self) -> None:
         # A capacitor's bottom terminal, on gf180mcuD, whose metal holds a
@@ -1323,6 +2155,34 @@ class FixturesDrawnTest(unittest.TestCase):
             ):
                 _fixture_drawn(
                     "pass_through_unpinned", _pass_through(pdk_testing.load(name)), name
+                )
+
+    def test_heads_that_a_half_turn_about_contacts_pairs_keep_their_cuts_alike(
+        self,
+    ) -> None:
+        # The upper row's outer gate parts state `head_cuts`, the lower's
+        # don't, and a half_turn about two contacts pairs each upper head
+        # with the lower head at its mirror place, which the text can't see
+        # (a point off the axis), so that neither the front end nor the
+        # expansion compares their parts: the drawing step refuses the pair
+        # among the correspondences that reach it, naming where each side's
+        # choice comes from.
+        for name in ("gf180mcuD", "sky130A"):
+            with (
+                self.subTest(pdk=name),
+                self.assertRaisesRegex(
+                    LayoutError,
+                    r"`half_turn\(.*\)` pairs the heads "
+                    r"`upper\.bias\.gate\.0` and `lower\.bias\.gate\.2` as mirror images: "
+                    r"`upper\.bias\.gate\.0` keeps one cut, as .* names it, and "
+                    r"`lower\.bias\.gate\.2` two, as no statement of single cuts names it "
+                    r"or states its net whole; mirror images keep their cuts alike",
+                ),
+            ):
+                _fixture_drawn(
+                    "head_cuts_half_turn_drawn",
+                    _half_turned_heads(pdk_testing.load(name)),
+                    name,
                 )
 
 

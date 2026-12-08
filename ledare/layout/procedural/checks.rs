@@ -71,6 +71,67 @@ fn unheld_distance(recorder: &Recorder, item: &str, of: &str) -> Option<String> 
     })
 }
 
+/// Of a subcell's run, whose path is `path`, each head of its placed rows
+/// that the parameters' single cuts name by its path (`at`,
+/// `<path>/<pin>`) on a net that the subcell exports, refused at the first
+/// `export` of that net: any pin of the net, a terminal, a segment, a part,
+/// a cell's pin passed through, whatever reaches the head, is one that a
+/// correspondence of the layout that places the subcell may pair with
+/// another subcell's pin, whose head nothing holds alike, as each
+/// subcell's drawing states its own entries alone and the drawing step
+/// compares the heads of its own rows. A head on a net that the subcell
+/// exports nothing of is no pin's, which no correspondence of the layout
+/// that places it reaches. Each refusal is at its export's own call, as
+/// recorded there (`Recorder::exports`), its callers with it. Its advice
+/// tells one net that reaches several drawings, which a statement of the net
+/// whole covers in each, from two nets of distinct subcells that the placing
+/// layout pairs, which no check compares for any cut choice, so that a
+/// statement of one net whole must be matched by one of the other.
+pub(crate) fn exported_heads(recorder: &Recorder, path: &str) -> Vec<Diagnostic> {
+    let Some(placed) = &recorder.placed else {
+        return Vec::new();
+    };
+    let heads = placed.heads();
+    let mut named: Vec<(&str, &str)> = Vec::new();
+    for statement in &recorder.statements {
+        let Stated::SingleCuts(cuts) = statement else {
+            continue;
+        };
+        for entry in &cuts.at {
+            if let Some((head, net)) = heads.get_key_value(entry.as_str())
+                && !named.iter().any(|(h, _)| h == head)
+            {
+                named.push((head, net));
+            }
+        }
+    }
+    let mut found = Vec::new();
+    for (head, net) in named {
+        let Some((_, place)) = recorder
+            .exports
+            .iter()
+            .find(|(exported, _)| exported == net)
+        else {
+            continue;
+        };
+        found.push(Diagnostic::at(
+            place,
+            format!(
+                "`export` makes a pin of `{net}`, the net of the head `{head}`, which the \
+                 parameters' `single_cuts` name by its path, `{path}/{head}`: a correspondence \
+                 of the layout that places the subcell may pair a pin of the net with another \
+                 subcell's, and the cut choices of two distinct subcells that a layout pairs are \
+                 compared nowhere, a net stated whole, a via's `cuts` or a head, so a head on a \
+                 net that its subcell exports isn't named by its path. Name it in no entry, or \
+                 state `{net}` whole: that covers `{net}` in every drawing that draws it, but a \
+                 net of another subcell that the layout pairs with `{net}` must be stated alike, \
+                 as nothing compares the two"
+            ),
+        ));
+    }
+    found
+}
+
 /// Every failure of the checks after a run of the script of `inputs` that
 /// recorded `recorder`, in the order of the text; one at no place after
 /// them.
@@ -196,6 +257,29 @@ pub(crate) fn check(inputs: &Inputs, recorder: &Recorder) -> Vec<Diagnostic> {
                 (unheld_ordered(recorder, item, &of), &stating.place)
             {
                 fail(place, words);
+            }
+        }
+    }
+    // Every via named as a head of the placed rows, by its gate terminal's
+    // pin, which the parameters' `single_cuts` name the head by in `at`,
+    // whatever its `cuts` and wherever the script made it, before the rows
+    // or as an image's copy: refused where it was made, so that a name in
+    // `at` is a head's or a via's alone.
+    if let Some(placed) = &recorder.placed {
+        let heads = placed.heads();
+        for thing in &recorder.routing.things {
+            if matches!(thing.kind, Kind::Via(_))
+                && let Some(net) = heads.get(thing.name.as_str())
+            {
+                fail(
+                    &thing.place,
+                    format!(
+                        "the via's name `{}` is the pin of a head of the placed rows, on `{net}`, \
+                         which the parameters' `single_cuts` name the head by in `at`: name the \
+                         via otherwise",
+                        thing.name
+                    ),
+                );
             }
         }
     }

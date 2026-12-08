@@ -6,21 +6,21 @@
 == body_net.stk
 passes on: 
 body_net.stk:12:58: a row of resistors' body is the row's own tap, which it draws on its resistors' body, "vss", as the schematic gives it: write the rail on "vss", not "vdd" (in gf180mcuD, sky130A)
-                chain := resistors("R1 R2", body := rail("vdd")),
+                chain := resistors("R1 R2", body := rail("vdd"), tap = "down"),
                                                          ^^^^^
 
 == body_options.stk
 passes on: 
-body_options.stk:13:87: a row of resistors' body is the row's own tap, which takes no `ring`: it takes joins, `cuts`, `to` and `pin` as any rail does (in gf180mcuD, sky130A)
-                one := resistors("R1", body1 := rail("vss", width = p().width, ring = top)),
-                                                                                      ^^^
-body_options.stk:14:76: a row of resistors' body is the row's own tap, which takes no `contact_rows`: it takes joins, `cuts`, `to` and `pin` as any rail does (in gf180mcuD, sky130A)
-                two := resistors("R2", body2 := rail("vss", contact_rows = 2, width = 2000)),
-                                                                           ^
-body_options.stk:14:87: a row of resistors' body is the row's own tap, which takes no `width`: it takes joins, `cuts`, `to` and `pin` as any rail does (in gf180mcuD, sky130A)
-                two := resistors("R2", body2 := rail("vss", contact_rows = 2, width = 2000)),
-                                                                                      ^^^^
-body_options.stk:15:46: `body2` is a row of resistors' body, its own tap, which tops no ring: a ring's rails are rows of taps (in gf180mcuD, sky130A)
+body_options.stk:15:68: a row of resistors' body is the row's own tap, which takes no `ring`: it takes joins, `cuts`, `to` and `pin` as any rail does (in gf180mcuD, sky130A)
+                    body1 := rail("vss", width = p().width, ring = top),
+                                                                   ^^^
+body_options.stk:20:57: a row of resistors' body is the row's own tap, which takes no `contact_rows`: it takes joins, `cuts`, `to` and `pin` as any rail does (in gf180mcuD, sky130A)
+                    body2 := rail("vss", contact_rows = 2, width = 2000),
+                                                        ^
+body_options.stk:20:68: a row of resistors' body is the row's own tap, which takes no `width`: it takes joins, `cuts`, `to` and `pin` as any rail does (in gf180mcuD, sky130A)
+                    body2 := rail("vss", contact_rows = 2, width = 2000),
+                                                                   ^^^^
+body_options.stk:23:46: `body2` is a row of resistors' body, its own tap, which tops no ring: a ring's rails are rows of taps (in gf180mcuD, sky130A)
                 bottom := rail("vss", ring = body2),
                                              ^^^^^
 
@@ -74,9 +74,9 @@ cells_layers.stk:33:9: a list of this `spacing` has no metal from m2 up in the d
 
 == cells_meet_frames_refused.stk
 passes on: 
-cells_meet_frames_refused.stk:28:9: a `meet` in a layout of 2 frames: the rows' placement doesn't place rows of cells in frames side by side, so a meet stands in a layout of one frame (in gf180mcuD, sky130A)
-        meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp")),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+cells_meet_frames_refused.stk:29:9: `arrays` and `stages` stand in two frames, and a `meet` joins two rows of one frame: frames side by side stand as far apart as the rules between their shapes ask, their cells' among them, so join the two by the routing, or draw both rows in one frame (in gf180mcuD, sky130A)
+        meet(contact_set(arrays, "vss"), contact_set(stages, "vss")),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_meet_gap_refused.stk
 passes on: 
@@ -720,11 +720,11 @@ declarations.stk:16:29: a row's pattern "M0|M0": "M0|M0" isn't a device's name; 
                 tail := row("M0|M0", sd = "up"),
                             ^^^^^^^
 declarations.stk:17:36: a row of resistors' pattern "R1 R1": names R1 more than once; a resistor row draws each resistor once, each multiplier a strip of its own (in gf180mcuD, sky130A)
-                chain := resistors("R1 R1", body := rail("vss"), turned = ["R2"]),
+                chain := resistors("R1 R1", body := rail("vss"), tap = "down", turned = ["R2"]),
                                    ^^^^^^^
-declarations.stk:17:75: a row of resistors' pattern "R1 R1": flips R2, which it doesn't name (in gf180mcuD, sky130A)
-                chain := resistors("R1 R1", body := rail("vss"), turned = ["R2"]),
-                                                                          ^^^^^^
+declarations.stk:17:89: a row of resistors' pattern "R1 R1": flips R2, which it doesn't name (in gf180mcuD, sky130A)
+                chain := resistors("R1 R1", body := rail("vss"), tap = "down", turned = ["R2"]),
+                                                                                        ^^^^^^
 declarations.stk:18:35: a row of capacitors' pattern "": it names no capacitor; a row names one (in gf180mcuD, sky130A)
                 cap := capacitors("", contacts = "left"),
                                   ^^
@@ -900,7 +900,7 @@ existence.stk:17:41: `extra` names a column that doesn't exist in this variant (
                 top := rail("vss", vss, extra),
                                         ^^^^^
 existence.stk:18:45: a row of resistors' body doesn't exist in this variant, where its row does (in gf180mcuD, sky130A)
-                chain := resistors("R1 R2", body := rail("vss", when = doubled)),
+                chain := resistors("R1 R2", body := rail("vss", when = doubled), tap = "down"),
                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 existence.stk:24:15: `spare` names a rail that doesn't exist in this variant (in gf180mcuD, sky130A)
         clear(spare),
@@ -1056,6 +1056,39 @@ half_turn_track_nets.stk:23:17: this half_turn pairs none of the 2 points that i
                 half_turn(
                 ^^^^^^^^^^
 
+== head_cuts_images.stk
+passes on: 
+head_cuts_images.stk:24:42: this join states head_cuts = "one" of the whole set, where its image under mirror_x, "inn" at `pair`'s gate straps of "inn" in its right half on `t_in`, states no `head_cuts`: a head and its image say the same, and a set's image is joined alike (in gf180mcuD, sky130A)
+                    wire("inp", inp_col, gate(left(pair), "inp", head_cuts = "one")),
+                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== head_cuts_parts.stk
+passes on: 
+head_cuts_parts.stk:19:25: this join states head_cuts = "one" of the part `inner(S, 1)`, where its image under mirror_x, "outn" at `load`'s gate straps of "outn" in its right half on `t_g`, whose join of the part `inner(S, 1)` states no `head_cuts`: a head and its image say the same, and a part's image is the image set's part of the same words and counts (in gf180mcuD, sky130A)
+                        inner(gate(left(load), "outn", head_cuts = "one")),
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== head_cuts_single.stk
+passes on: 
+head_cuts_single.stk:24:42: "inp" keeps single cuts by `single_cuts`, its heads among them, so its gate joins state no `head_cuts` (in gf180mcuD, sky130A)
+                    wire("inp", inp_col, gate(left(pair), "inp", head_cuts = "one")),
+                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+head_cuts_single.stk:26:33: "inn" keeps single cuts by `single_cuts`, its heads among them, so its gate joins state no `head_cuts` (in gf180mcuD, sky130A)
+                    wire("inn", gate(right(pair), "inn", head_cuts = "one"), inn_col),
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== head_cuts_strap_diode.stk
+passes on: 
+head_cuts_strap_diode.stk:16:56: this join states head_cuts = "one" of the whole set, where its image under mirror_y, `lower`'s gate straps of "outn", states no `head_cuts`: a head and its image say the same, and a set's image is joined alike (in gf180mcuD, sky130A)
+                strap("outn", contacts(upper, "outn"), gate(upper, "outn", head_cuts = "one")),
+                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== head_cuts_strap_vertical.stk
+passes on: 
+head_cuts_strap_vertical.stk:18:21: this join states head_cuts = "one" of the whole set, where its image under mirror_y, `lower`'s gate straps of "outn", states no `head_cuts`: a head and its image say the same, and a set's image is joined alike (in gf180mcuD, sky130A)
+                    gate(upper, "outn", head_cuts = "one"),
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == landing_cuts.stk
 passes on: 
 landing_cuts.stk:21:17: this join states cuts = "one", where its image under mirror_x, "vss" at `ground`'s right end, states no `cuts`: a via and its image say the same (in gf180mcuD, sky130A)
@@ -1136,6 +1169,147 @@ listed: listed_kinds.stk:17:17: `pair`'s contacts of "outn" in its left half has
 listed: listed_kinds.stk:17:17: `pair`'s contacts of "outp" in its right half has no image under the symmetry statement at line 25 that compares it (in gf180mcuD, sky130A)
                 pair := row("M1 | M2", sd = "up"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== mirror_y_columns.stk
+passes on: gf180mcuD, sky130A
+listed: mirror_y_columns.stk:22:31: "tail" at the right edge on `t_u1` has no image under the symmetry statement at line 46 that compares it (in gf180mcuD, sky130A)
+                t_u1 := track(wire("tail", p_u, to = "right")),
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: mirror_y_columns.stk:22:44: "tail" at `p_u` on `t_u1` has no image under the symmetry statement at line 46 that compares it (in gf180mcuD, sky130A)
+                t_u1 := track(wire("tail", p_u, to = "right")),
+                                           ^^^
+listed: mirror_y_columns.stk:28:17: `upper`'s contacts of "tail" has no image under the symmetry statement at line 46 that compares it (in gf180mcuD, sky130A)
+                upper := row("M1", sd = "up"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: mirror_y_columns.stk:30:37: "tail" at the left edge on `t_u2_extra` has no image under the symmetry statement at line 46 that compares it (in gf180mcuD, sky130A)
+                t_u2_extra := track(wire("tail", contacts(upper, "tail"), to = "left")),
+                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: mirror_y_columns.stk:30:50: "tail" at `upper`'s contacts of "tail" on `t_u2_extra` has no image under the symmetry statement at line 46 that compares it (in gf180mcuD, sky130A)
+                t_u2_extra := track(wire("tail", contacts(upper, "tail"), to = "left")),
+                                                 ^^^^^^^^^^^^^^^^^^^^^^^
+listed: mirror_y_columns.stk:34:45: "tail" at `lower`'s contacts of "tail" on `t_l2b` has no image under the symmetry statement at line 46 that compares it (in gf180mcuD, sky130A)
+                t_l2b := track(wire("tail", contacts(lower, "tail"), p_l)),
+                                            ^^^^^^^^^^^^^^^^^^^^^^^
+listed: mirror_y_columns.stk:34:70: "tail" at `p_l` on `t_l2b` has no image under the symmetry statement at line 46 that compares it (in gf180mcuD, sky130A)
+                t_l2b := track(wire("tail", contacts(lower, "tail"), p_l)),
+                                                                     ^^^
+listed: mirror_y_columns.stk:36:17: `lower`'s contacts of "tail" has no image under the symmetry statement at line 46 that compares it (in gf180mcuD, sky130A)
+                lower := row("M2", sd = "down"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: mirror_y_columns.stk:42:37: "tail" at the left edge on `t_l1_extra` has no image under the symmetry statement at line 46 that compares it (in gf180mcuD, sky130A)
+                t_l1_extra := track(wire("tail", contacts(lower, "tail"), to = "left")),
+                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: mirror_y_columns.stk:42:50: "tail" at `lower`'s contacts of "tail" on `t_l1_extra` has no image under the symmetry statement at line 46 that compares it (in gf180mcuD, sky130A)
+                t_l1_extra := track(wire("tail", contacts(lower, "tail"), to = "left")),
+                                                 ^^^^^^^^^^^^^^^^^^^^^^^
+listed: mirror_y_columns.stk:62:44: "outn" at `load_n`'s contacts of "outn" on `t_w1` has no image under the symmetry statement at line 70 that compares it (in gf180mcuD, sky130A)
+                t_w1 := track(wire("outn", contacts(load_n, "outn"), a_c)),
+                                           ^^^^^^^^^^^^^^^^^^^^^^^^
+listed: mirror_y_columns.stk:64:33: "vdd" at `load_n`'s contacts of "vdd" on `t_mid` has no image under the symmetry statement at line 70 that compares it (in gf180mcuD, sky130A)
+                    wire("vdd", contacts(load_n, "vdd"), contacts(load_p, "vdd"), vdd_c),
+                                ^^^^^^^^^^^^^^^^^^^^^^^
+listed: mirror_y_columns.stk:64:58: "vdd" at `load_p`'s contacts of "vdd" on `t_mid` has no image under the symmetry statement at line 70 that compares it (in gf180mcuD, sky130A)
+                    wire("vdd", contacts(load_n, "vdd"), contacts(load_p, "vdd"), vdd_c),
+                                                         ^^^^^^^^^^^^^^^^^^^^^^^
+listed: mirror_y_columns.stk:66:44: "outp" at `load_p`'s contacts of "outp" on `t_w2` has no image under the symmetry statement at line 70 that compares it (in gf180mcuD, sky130A)
+                t_w2 := track(wire("outp", contacts(load_p, "outp"), b_c)),
+                                           ^^^^^^^^^^^^^^^^^^^^^^^^
+
+== mirror_y_columns_hint.stk
+passes on: gf180mcuD, sky130A
+listed: mirror_y_columns_hint.stk:11:17: `on_c`'s end at the top edge has no image under the symmetry statement at line 38 that compares it; pair `on_c` and `op_c` in `mirror_y`'s `columns = {on_c: op_c}` (in gf180mcuD, sky130A)
+                on_c := column("outn", to = "top"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: mirror_y_columns_hint.stk:12:17: `op_c`'s end at the bottom edge has no image under the symmetry statement at line 38 that compares it; pair `op_c` and `on_c` in `mirror_y`'s `columns = {op_c: on_c}` (in gf180mcuD, sky130A)
+                op_c := column("outp", to = "bottom"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: mirror_y_columns_hint.stk:13:17: `wide_u`'s end at the top edge has no image under the symmetry statement at line 38 that compares it (in gf180mcuD, sky130A)
+                wide_u := column("tail", width = 900, to = "top"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: mirror_y_columns_hint.stk:14:17: `wide_l`'s end at the bottom edge has no image under the symmetry statement at line 38 that compares it (in gf180mcuD, sky130A)
+                wide_l := column("tail", to = "bottom"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: mirror_y_columns_hint.stk:22:59: "outn" at `on_c` on `t_outn` has no image under the symmetry statement at line 38 that compares it; pair `on_c` and `op_c` in `mirror_y`'s `columns = {on_c: op_c}` (in gf180mcuD, sky130A)
+                    wire("outn", contacts(upper, "outn"), on_c),
+                                                          ^^^^
+listed: mirror_y_columns_hint.stk:23:34: "tail" at `wide_u` on `t_outn` has no image under the symmetry statement at line 38 that compares it (in gf180mcuD, sky130A)
+                    wire("tail", wide_u, to = "right"),
+                                 ^^^^^^
+listed: mirror_y_columns_hint.stk:28:52: "vss" at `tr_c` on `t_tr_c` has no image under the symmetry statements at lines 38, 40 that compare it (in gf180mcuD, sky130A)
+                t_tr_c := track(wire("vss", vss_c, tr_c)),
+                                                   ^^^^
+listed: mirror_y_columns_hint.stk:32:59: "outp" at `op_c` on `t_outp` has no image under the symmetry statement at line 38 that compares it; pair `op_c` and `on_c` in `mirror_y`'s `columns = {op_c: on_c}` (in gf180mcuD, sky130A)
+                    wire("outp", contacts(lower, "outp"), op_c),
+                                                          ^^^^
+listed: mirror_y_columns_hint.stk:33:34: "tail" at `wide_l` on `t_outp` has no image under the symmetry statement at line 38 that compares it (in gf180mcuD, sky130A)
+                    wire("tail", wide_l, to = "right"),
+                                 ^^^^^^
+
+== mirror_y_columns_over_parts_refused.stk
+passes on: 
+mirror_y_columns_over_parts_refused.stk:12:28: `a` and `b` are images under this mirror_y, which keeps each part on its own side of the frame's axis, but stand over different parts: a part's image is the image set's part of the same word and count (in gf180mcuD, sky130A)
+                    over = outer(contact_set(left(lower), "outn"), 1),
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== mirror_y_columns_pairs_none_hint.stk
+passes on: 
+mirror_y_columns_pairs_none_hint.stk:22:17: this mirror_y pairs none of the 4 points that it compares, so it would hold nothing: none has an image, a point of the partner net at its mirror place, on the same layers, with metal leaving it in the mirrored directions (a mirror_y turns up into down: metal that leaves a point downward leaves its image upward); state it over points that are each other's images, or drop it; pair its mirror columns in `columns = {on_c1: op_c1, on_c2: op_c2}` (in gf180mcuD, sky130A)
+                mirror_y(nets = {"outn": "outp"}, within = [t_up, t_dn]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== mirror_y_columns_refused.stk
+passes on: 
+mirror_y_columns_refused.stk:20:17: `w_a` is 600 nm wide, where its image under mirror_y, `w_b`, is 300 nm wide: a column and its image are as wide as each other (in gf180mcuD, sky130A)
+                w_a := column("outn", width = 600, to = "top"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+mirror_y_columns_refused.stk:34:25: `no_end_pads` releases this join's vias on m2, where its image under mirror_y, "outp" at `w_b` on `t_dn`, whose vias no `no_end_pads` names: G13 pads a via and its image alike, so a `no_end_pads` that names one names the other, on the same layers (in gf180mcuD, sky130A)
+                        w_a_via := via(w_a, cuts = "two_y"),
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+mirror_y_columns_refused.stk:34:25: this join states cuts = "two_y", where its image under mirror_y, "outp" at `w_b` on `t_dn`, states no `cuts`: a via and its image say the same (in gf180mcuD, sky130A)
+                        w_a_via := via(w_a, cuts = "two_y"),
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+mirror_y_columns_refused.stk:38:85: the free end of a wire on "outn" on `t_end_u` has no image under a symmetry statement, where a free end, which has no place of its own, needs one (in gf180mcuD, sky130A)
+                t_end_u := track(wire("tail", sh_a, to = "left"), wire("outn", w_a, end())),
+                                                                                    ^^^^^
+mirror_y_columns_refused.stk:46:17: `ch_a` and `ch_b` are paired by this `mirror_y`, which holds them at one x, but the bound order forces `ch_a` left of `ch_b` (in gf180mcuD, sky130A)
+                mirror_y(
+                ^^^^^^^^^
+mirror_y_columns_refused.stk:46:17: `lo_a` and `lo_b` are paired by this `mirror_y`, which holds them at one x, but a `left_of` statement orders `lo_a` left of `lo_b` (in gf180mcuD, sky130A)
+                mirror_y(
+                ^^^^^^^^^
+mirror_y_columns_refused.stk:46:17: `other_c` is a column of another frame than this statement's, which speaks of its own (in gf180mcuD, sky130A)
+                mirror_y(
+                ^^^^^^^^^
+mirror_y_columns_refused.stk:46:17: `ov_a` and `ov_b` are paired by this `mirror_y`, which holds them at one x, but their metal on m3 overlaps in height, so `columns` orders `ov_a` left of `ov_b` (in gf180mcuD, sky130A)
+                mirror_y(
+                ^^^^^^^^^
+mirror_y_columns_refused.stk:46:17: `sh_a` and `sh_b` are paired by this `mirror_y`, which holds them at one x, but the bound order forces `sh_a` left of `sh_b` (in gf180mcuD, sky130A)
+                mirror_y(
+                ^^^^^^^^^
+mirror_y_columns_refused.stk:86:17: `ab_a` and `ab_b` are paired by this `mirror_y`, which holds them at one x, but their metal on m3, m2 overlaps in height, so `columns` orders `ab_a` left of `ab_b` (in gf180mcuD, sky130A)
+                mirror_y(nets = {"outn": "outp"}, columns = {ab_a: ab_b}, about = t_mid),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+mirror_y_columns_refused.stk:88:17: `tr_a` and `tr_c` are held at one x by `mirror_y` statements (`tr_a`, `tr_mid`, `tr_c`), but a `left_of` statement orders `tr_a` left of `tr_c` (in gf180mcuD, sky130A)
+                mirror_y(columns = {tr_mid: tr_c}, within = [t_tr_b, t_tr_c]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+mirror_y_columns_refused.stk:95:9: "outn"'s image under the schematic's pairs, "outp", needs the same `no_end_pads` on the same layers (in gf180mcuD, sky130A)
+        no_end_pads(layers = ["m2"], at = [w_a_via], why = "upper join alone"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== mirror_y_columns_self_refused.stk
+passes on: 
+mirror_y_columns_self_refused.stk:23:57: `vss_c` is paired with itself in this `mirror_y`'s `columns`: under `mirror_y` every unwritten column is already its own image, and holding a column on the frame's vertical axis is `mirror_x(columns = {vss_c: vss_c})` (in gf180mcuD, sky130A)
+                mirror_y(nets = schematic(), columns = {vss_c: vss_c, on_c: op_c, extra: on_c}),
+                                                        ^^^^^
+mirror_y_columns_self_refused.stk:23:90: `on_c` is in two pairs of this statement's `columns`, where a column is in at most one (in gf180mcuD, sky130A)
+                mirror_y(nets = schematic(), columns = {vss_c: vss_c, on_c: op_c, extra: on_c}),
+                                                                                         ^^^^
+
+== mirror_y_columns_unordered_refused.stk
+passes on: 
+mirror_y_columns_unordered_refused.stk:10:17: `on_c` is unordered against `upper`, but under mirror_y `op_c` isn't unordered against `lower`, the band's image: a column and its image are unordered against each other's bands' images, as the correspondence carries one's order to the other (in gf180mcuD, sky130A)
+                on_c := column("outn", unordered = [upper], to = "top"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == mirror_y_ends.stk
 passes on: gf180mcuD, sky130A
@@ -1600,7 +1774,7 @@ rows.stk:33:39: this join is of "inp", where its wire, rail or strap is on "vss"
 
 == schematic.stk
 passes on: 
-schematic.stk:9:37: "nowhere" is no net of the schematic (in gf180mcuD, sky130A)
+schematic.stk:9:37: fixture has no net 'nowhere' (in gf180mcuD, sky130A)
                 elsewhere := column("nowhere"),
                                     ^^^^^^^^^
 schematic.stk:14:29: "R1" in a row's pattern "M1 R1 | M2" is a resistor, where the row's devices are MOSFETs (in gf180mcuD, sky130A)
@@ -1616,21 +1790,21 @@ schematic.stk:15:30: a row's pattern "M3 | M4 | M9": it has 2 axes; a row has at
                 loads := row("M3 | M4 | M9", sd = "down"),
                              ^^^^^^^^^^^^^^
 schematic.stk:16:36: "M0" in a row of resistors' pattern "R1 M0" is a MOSFET, where the row's devices are resistors (in gf180mcuD, sky130A)
-                chain := resistors("R1 M0", body := rail("vss"), turned = ["R9"]),
+                chain := resistors("R1 M0", body := rail("vss"), tap = "down", turned = ["R9"]),
                                    ^^^^^^^
-schematic.stk:16:75: "R9" is no device of the schematic (in gf180mcuD, sky130A)
-                chain := resistors("R1 M0", body := rail("vss"), turned = ["R9"]),
-                                                                          ^^^^^^
-schematic.stk:16:75: a row of resistors' pattern "R1 M0": flips R9, which it doesn't name (in gf180mcuD, sky130A)
-                chain := resistors("R1 M0", body := rail("vss"), turned = ["R9"]),
-                                                                          ^^^^^^
+schematic.stk:16:89: "R9" is no device of the schematic (in gf180mcuD, sky130A)
+                chain := resistors("R1 M0", body := rail("vss"), tap = "down", turned = ["R9"]),
+                                                                                        ^^^^^^
+schematic.stk:16:89: a row of resistors' pattern "R1 M0": flips R9, which it doesn't name (in gf180mcuD, sky130A)
+                chain := resistors("R1 M0", body := rail("vss"), tap = "down", turned = ["R9"]),
+                                                                                        ^^^^^^
 schematic.stk:17:35: a row of capacitors' pattern "C1 | C1": a row draws one capacitor, so it has no axis, "|" (in gf180mcuD, sky130A)
                 cap := capacitors("C1 | C1", contacts = "right"),
                                   ^^^^^^^^^
 schematic.stk:22:9: "Q7" is no device of the schematic (in gf180mcuD, sky130A)
         same_metal(["M1", "Q7"], coverage = "none"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-schematic.stk:23:9: "nowhere" is no net of the schematic (in gf180mcuD, sky130A)
+schematic.stk:23:9: fixture has no net 'nowhere' (in gf180mcuD, sky130A)
         spacing(["nowhere"], ["vss"], times = 2),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -1690,6 +1864,24 @@ spacings.stk:27:9: "vss" shields "outn", within room for another wire of it, whi
 spacings.stk:28:9: "vss" shields "outn", within room for another wire of it, which a spacing of the two contradicts: state one or the other (in gf180mcuD, sky130A)
         spacing(["outn"], ["vss"], times = 2),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== strap_end_run_on.stk
+passes on: 
+strap_end_run_on.stk:41:9: this strap lands on `g2`'s left end, where `g2`'s metal 1 runs on beyond that end to `u` and `v`, which the strap doesn't join: the landings of `u` and `v` would have metal on the strap's layer, m2, on its line, which its metal would meet, so that they would stand past the strap's other rail's end, and `g2`'s metal 1 would run through it, of one net but joined only through the strap, which no order parts: list `u` and `v` among the strap's joins rather than `g2`'s, `strap("vss", ..., u, v, g2)`, or don't take `g2` on to them (in gf180mcuD, sky130A)
+        strap("vss", g1, g2, layer = "m2"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+strap_end_run_on.stk:42:9: this strap lands on `g2`'s right end, where `g2`'s metal 1 runs on beyond that end to `w`, which the strap doesn't join: the landing of `w` would have metal on the strap's layer, m2, on its line, which its metal would meet, so that it would stand past the strap's other rail's end, and `g2`'s metal 1 would run through it, of one net but joined only through the strap, which no order parts: list `w` among the strap's joins rather than `g2`'s, `strap("vss", g2, w, ...)`, or don't take `g2` on to it (in gf180mcuD, sky130A)
+        strap("vss", g2, g3, layer = "m2"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== strap_end_run_on_listed.stk
+passes on: gf180mcuD, sky130A
+
+== strap_end_run_on_partable.stk
+passes on: gf180mcuD, sky130A
+
+== strap_end_run_on_wide.stk
+passes on: gf180mcuD, sky130A
 
 == strap_ends.stk
 passes on: 
@@ -1778,6 +1970,30 @@ strap_width_refused.stk:30:17: this strap is a diode, 400 nm wide: its pieces ar
 == subcells.stk
 passes on: gf180mcuD, sky130A
 
+== subcells_axis_refused.stk
+passes on: 
+subcells_axis_refused.stk:65:17: `loads` turns its subcell `load` by 90, which lays the subcell's own axis across, where no height can stand on it: turn it 180, or not at all, or establish the frame's axis height otherwise (in gf180mcuD, sky130A)
+                mirror_y(axis = loads),
+                ^^^^^^^^^^^^^^^^^^^^^^
+subcells_axis_refused.stk:78:17: this `mirror_y` relies on `tails`'s subcell's own axis height, but its lines pair `tails` with `tie`: the subcell's axis stands on the frame's where the statement makes its row its own image, the middle band of an odd number of its lines (in gf180mcuD, sky130A)
+                mirror_y(axis = tails),
+                ^^^^^^^^^^^^^^^^^^^^^^
+subcells_axis_refused.stk:78:17: this mirror_y pairs none of the 1 point that it compares, so it would hold nothing: none has an image, a point of the partner net at its mirror place, on the same layers, with metal leaving it in the mirrored directions (a mirror_y turns up into down: metal that leaves a point downward leaves its image upward); state it over points that are each other's images, or drop it (in gf180mcuD, sky130A)
+                mirror_y(axis = tails),
+                ^^^^^^^^^^^^^^^^^^^^^^
+subcells_axis_refused.stk:79:17: `loads` is a row of another frame than this statement's, which speaks of its own (in gf180mcuD, sky130A)
+                mirror_y(axis = loads),
+                ^^^^^^^^^^^^^^^^^^^^^^
+subcells_axis_refused.stk:79:17: this mirror_y pairs none of the 1 point that it compares, so it would hold nothing: none has an image, a point of the partner net at its mirror place, on the same layers, with metal leaving it in the mirrored directions (a mirror_y turns up into down: metal that leaves a point downward leaves its image upward); state it over points that are each other's images, or drop it (in gf180mcuD, sky130A)
+                mirror_y(axis = loads),
+                ^^^^^^^^^^^^^^^^^^^^^^
+subcells_axis_refused.stk:80:17: this `mirror_y` has `within`, which asks nothing of its frame's fill, and `axis`, `tails`, which gives the height that its frame's fill is mirrored about: drop one (in gf180mcuD, sky130A)
+                mirror_y(within = [tails, tie], axis = tails),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_axis_refused.stk:80:17: this mirror_y pairs none of the 1 point that it compares, so it would hold nothing: none has an image, a point of the partner net at its mirror place, on the same layers, with metal leaving it in the mirrored directions (a mirror_y turns up into down: metal that leaves a point downward leaves its image upward); state it over points that are each other's images, or drop it (in gf180mcuD, sky130A)
+                mirror_y(within = [tails, tie], axis = tails),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == subcells_axis_turned.stk
 passes on: gf180mcuD, sky130A
 
@@ -1849,10 +2065,10 @@ passes on: gf180mcuD, sky130A
 
 == subcells_passives_turned_refused.stk
 passes on: 
-subcells_passives_turned_refused.stk:23:34: `resistors`' `turned` turns R1 a quarter, but not R2, its mirror image; turn both of a pair alike (in gf180mcuD, sky130A)
+subcells_passives_turned_refused.stk:24:34: `resistors`' `turned` turns R1 a quarter, but not R2, its mirror image; turn both of a pair alike (in gf180mcuD, sky130A)
                         turned = {"R1": 90, "R2": 45},
                                  ^^^^^^^^^^^^^^^^^^^^
-subcells_passives_turned_refused.stk:23:51: `resistors`' `turned` turns R2 45 degrees; a turn is counterclockwise, 90, 180 or 270 (in gf180mcuD, sky130A)
+subcells_passives_turned_refused.stk:24:51: `resistors`' `turned` turns R2 45 degrees; a turn is counterclockwise, 90, 180 or 270 (in gf180mcuD, sky130A)
                         turned = {"R1": 90, "R2": 45},
                                                   ^^
 
@@ -1975,33 +2191,96 @@ passes on: gf180mcuD, sky130A
 
 == turned_refused.stk
 passes on: 
-turned_refused.stk:15:30: `resistors`' `turned` turns R1 a quarter, but not R2, its mirror image; turn both of a pair alike (in gf180mcuD, sky130A)
+turned_refused.stk:16:30: `resistors`' `turned` turns R1 a quarter, but not R2, its mirror image; turn both of a pair alike (in gf180mcuD, sky130A)
                     turned = {"R1": 90, "R2": 45 if p().doubled else 360},
                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-turned_refused.stk:15:47: `resistors`' `turned` turns R2 360 degrees; a turn is counterclockwise, 90, 180 or 270 (in gf180mcuD, sky130A)
+turned_refused.stk:16:47: `resistors`' `turned` turns R2 360 degrees; a turn is counterclockwise, 90, 180 or 270 (in gf180mcuD, sky130A)
                     turned = {"R1": 90, "R2": 45 if p().doubled else 360},
                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^
-turned_refused.stk:17:69: `capacitors`' `turned` turns C9, which it doesn't name (in gf180mcuD, sky130A)
+turned_refused.stk:18:69: `capacitors`' `turned` turns C9, which it doesn't name (in gf180mcuD, sky130A)
                 cap := capacitors("C1", contacts = "left", turned = {"C1": 45, "C9": 90}),
                                                                     ^^^^^^^^^^^^^^^^^^^^
-turned_refused.stk:17:76: `capacitors`' `turned` turns C1 45 degrees; a turn is counterclockwise, 90, 180 or 270 (in gf180mcuD, sky130A)
+turned_refused.stk:18:76: `capacitors`' `turned` turns C1 45 degrees; a turn is counterclockwise, 90, 180 or 270 (in gf180mcuD, sky130A)
                 cap := capacitors("C1", contacts = "left", turned = {"C1": 45, "C9": 90}),
                                                                            ^^
-turned_refused.stk:17:80: "C9" is no device of the schematic (in gf180mcuD, sky130A)
+turned_refused.stk:18:80: "C9" is no device of the schematic (in gf180mcuD, sky130A)
                 cap := capacitors("C1", contacts = "left", turned = {"C1": 45, "C9": 90}),
                                                                                ^^^^
 
 == turned_twice.stk
 passes on: 
-turned_twice.stk:15:30: `resistors`' `turned` names "R2" twice: it turns each name once (in gf180mcuD, sky130A)
+turned_twice.stk:16:30: `resistors`' `turned` names "R2" twice: it turns each name once (in gf180mcuD, sky130A)
                     turned = ["R1"] if p().doubled else ["R2", "R1", "R2"],
                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == turned_wrong_row.stk
 passes on: 
-turned_wrong_row.stk:14:73: `resistors`' `turned` turns R2, which it doesn't name (in gf180mcuD, sky130A)
-                first := resistors("R1", body1 := rail("vss"), turned = {"R2": 90}),
-                                                                        ^^^^^^^^^^
+turned_wrong_row.stk:14:87: `resistors`' `turned` turns R2, which it doesn't name (in gf180mcuD, sky130A)
+                first := resistors("R1", body1 := rail("vss"), tap = "down", turned = {"R2": 90}),
+                                                                                      ^^^^^^^^^^
+
+== units_feet_refused.stk
+passes on: 
+units_feet_refused.stk:19:17: `over_col` joins nothing: no wire, rail or strap lists it, and such a column is drawn only from one edge to the other, with both in `to`, as its net's pin, so nothing of it is drawn (in gf180mcuD, sky130A)
+                over_col := column("outb", over = contact_set(right(cc), "outb"), to = "top"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+units_feet_refused.stk:19:51: a column's `over` takes `cc`'s feet of "outb", which a wire of a track in the channel on the row's legs' side alone takes: a foot leaves by a stub on the plates' metal to a via beyond the row's bound, which the channel's track holds, where a strap stands at its terminals' height, within the bound, and a via on a foot within the plate's space of its own plate (in gf180mcuD, sky130A)
+                over_col := column("outb", over = contact_set(right(cc), "outb"), to = "top"),
+                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+units_feet_refused.stk:19:51: no wire or strap lists `over_col` in brackets with the contacts that its `over` names, so nothing places it on them (in gf180mcuD, sky130A)
+                over_col := column("outb", over = contact_set(right(cc), "outb"), to = "top"),
+                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+units_feet_refused.stk:26:44: `wrong_side` takes `cc`'s feet of "outa", but stands on the row's other side: a row of capacitor units' feet are taken by a wire of a track in `rows` in the channel on the row's legs' side, its legs leaving down, so below it with only tracks between, where each foot's stub reaches a via beyond the row's bound (in gf180mcuD, sky130A)
+                    wire("outa", outa_col, contacts(cc, "outa"), layer = above_plate),
+                                           ^^^^^^^^^^^^^^^^^^^^
+units_feet_refused.stk:31:32: `feet` names `cc`, a passive row of its own frame: straps join a passive row's terminals, and a wire lists them only from a neighbouring frame (in gf180mcuD, sky130A)
+                    wire("xb", contacts(right(cc), "xb"), xb_col, layer = above_plate),
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^
+units_feet_refused.stk:33:40: a rail takes `cc`'s feet of "outa", which a wire of a track in the channel on the row's legs' side alone takes: a foot leaves by a stub on the plates' metal to a via beyond the row's bound, which the channel's track holds, where a strap stands at its terminals' height, within the bound, and a via on a foot within the plate's space of its own plate (in gf180mcuD, sky130A)
+                ground := rail("outa", contacts(left(cc), "outa")),
+                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^
+units_feet_refused.stk:36:31: a strap takes `cc`'s feet of "outb", which a wire of a track in the channel on the row's legs' side alone takes: a foot leaves by a stub on the plates' metal to a via beyond the row's bound, which the channel's track holds, where a strap stands at its terminals' height, within the bound, and a via on a foot within the plate's space of its own plate (in gf180mcuD, sky130A)
+                strap("outb", contacts(right(cc), "outb"), outb_col, layer = above_plate),
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== units_images_refused.stk
+passes on: 
+units_images_refused.stk:22:17: this `mirror_y` makes `upper` and `lower` each other's images, whose legs both leave down, where a turn top to bottom sends one row's legs to the other side: write the one's `legs` the other way (in gf180mcuD, sky130A)
+                mirror_y(),
+                ^^^^^^^^^^
+units_images_refused.stk:36:17: this `mirror_y` makes `middle` its own image, whose legs, which leave it on one side, would leave it on both (in gf180mcuD, sky130A)
+                mirror_y(),
+                ^^^^^^^^^^
+
+== units_passes.stk
+passes on: gf180mcuD, sky130A
+
+== units_patterns_refused.stk
+passes on: 
+units_patterns_refused.stk:18:43: a row of capacitor units' pattern "CCa | CCb CCb": it has 1 place left of the axis and 2 right of it; a mirrored row has as many places on each side, each the mirror image of the one at the mirrored place (in gf180mcuD, sky130A)
+                halves := capacitor_units("CCa | CCb CCb", legs = "down"),
+                                          ^^^^^^^^^^^^^^^
+units_patterns_refused.stk:19:45: a row of capacitor units' pattern "CCa - | CCb CCb": CCb stands opposite an empty place, "-"; in a mirrored row of units an empty place mirrors an empty place (in gf180mcuD, sky130A)
+                opposite := capacitor_units("CCa - | CCb CCb", legs = "down"),
+                                            ^^^^^^^^^^^^^^^^^
+units_patterns_refused.stk:20:41: "R1" in a row of capacitor units' pattern "R1" is a resistor, where the row's units are capacitors' (in gf180mcuD, sky130A)
+                kind := capacitor_units("R1", legs = "up"),
+                                        ^^^^
+units_patterns_refused.stk:21:42: a row of capacitor units' pattern "CCa | CCb | CCa": it has 2 axes; a row has at most one "|" (in gf180mcuD, sky130A)
+                twice := capacitor_units("CCa | CCb | CCa", legs = "down"),
+                                         ^^^^^^^^^^^^^^^^^
+units_patterns_refused.stk:22:25: "outa" is the net of pads and of feet in this row of capacitor units: a row's terminals of a net are its units' pads over their top plates, a, or their legs' feet, b, not both, as the two are joined apart, the pads by straps and the feet by a wire in the channel on the legs' side, and may stand at one x; draw the units that join it otherwise in a row of their own (in gf180mcuD, sky130A)
+                both := capacitor_units("CCa CS", legs = "down"),
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+units_patterns_refused.stk:23:79: `capacitor_units`' `turned` turns CCa a quarter, but not CCb, its mirror image; turn both of a pair alike (in gf180mcuD, sky130A)
+                turns := capacitor_units("CCa | CCb", legs = "down", turned = {"CCa": 90}),
+                                                                              ^^^^^^^^^^^
+
+== units_subcells_refused.stk
+passes on: 
+units_subcells_refused.stk:25:21: this `mirror_y` makes the rows of capacitor units `upper` and `lower` each other's images in a subcell, which can't picture a pair of them yet: a subcell's cut carries one axis, across at its x = 0, which its parent credits with every pair that it owns, not each pair's top to bottom; draw the two rows in the block's own layout, or the pair in a row of units with an axis (`|`) (in gf180mcuD, sky130A)
+                    mirror_y(),
+                    ^^^^^^^^^^
 
 == unordered.stk
 passes on: gf180mcuD, sky130A

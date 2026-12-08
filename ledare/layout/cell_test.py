@@ -31,6 +31,7 @@ from ledare.layout.cell import (
     CellError,
     Edge,
     EndPadOutcome,
+    FillStripRecord,
     G13Line,
     G13Outcome,
     GapsAlikeStatement,
@@ -1712,6 +1713,49 @@ class ProtoTest(unittest.TestCase):
         self.assertEqual(made.abutting, {"top", "right"})
         self.assertEqual(made.library("sky130A"), cell.library("sky130A"))
 
+    def test_strips_round_trip_through_a_placing_cell(self) -> None:
+        """A cell of a layout of several frames records its strips in their
+        order, each axis only where it has one, zero among them; a parent
+        that places it, read back from its library and written again, keeps
+        them, as a parent's fill reads a placed block's strips from the
+        parent's library (ledare/toolbox/fill/fill.rs); and its fingerprint
+        tells them apart."""
+        strips = [
+            FillStripRecord("core", -2000, 1500, axis_x=0, twice_axis_y=0),
+            FillStripRecord("second", 1500, 4000),
+            FillStripRecord("caps", 4000, 9000, twice_axis_y=-2005),
+        ]
+        child = Cell("framed")
+        child.add("m1", Rect(-2000, -1000, 9000, 1000), "y")
+        child.strips = list(strips)
+        child.freeze()
+        written = child.proto().geometry.strips
+        self.assertEqual([s.frame for s in written], ["core", "second", "caps"])
+        self.assertTrue(written[0].HasField("axis_x"))
+        self.assertTrue(written[0].HasField("twice_axis_y"))
+        self.assertFalse(written[1].HasField("axis_x"))
+        self.assertFalse(written[1].HasField("twice_axis_y"))
+        parent = Cell("parent")
+        parent.place("X1", child).orient(180).move(5000, 0)
+        parent.freeze()
+        library = parent.library("sky130A")
+        made = from_library(library)
+        placed = made.instances[0].cell
+        self.assertEqual(placed.strips, strips)
+        self.assertEqual(placed.fingerprint(), child.fingerprint())
+        self.assertEqual(made.library("sky130A"), library)
+        for changed in (
+            strips[:2],
+            [strips[1], strips[0], strips[2]],
+            [*strips[:2], FillStripRecord("caps", 4000, 9000, twice_axis_y=-2000)],
+        ):
+            with self.subTest(changed=changed):
+                other = Cell("framed")
+                other.add("m1", Rect(-2000, -1000, 9000, 1000), "y")
+                other.strips = changed
+                other.freeze()
+                self.assertNotEqual(other.fingerprint(), child.fingerprint())
+
     def test_an_unspecified_abutting_edge_is_refused(self) -> None:
         library = _leaf("leaf").library("sky130A")
         library.cells[0].geometry.abutting.append(circuit_pb2.Port.EDGE_UNSPECIFIED)
@@ -1785,6 +1829,8 @@ def _reference_fingerprint(cell: Cell) -> str:
         turned = sorted(geometry.turned, key=key)
         abutting = list(geometry.abutting)
         top_to_bottom = geometry.top_to_bottom
+        # In their order, their frames' left to right.
+        strips = list(geometry.strips)
         geometry.Clear()
         geometry.shapes.extend(shapes)
         geometry.placements.extend(placements)
@@ -1793,6 +1839,7 @@ def _reference_fingerprint(cell: Cell) -> str:
         geometry.turned.extend(turned)
         geometry.abutting.extend(abutting)
         geometry.top_to_bottom = top_to_bottom
+        geometry.strips.extend(strips)
     digest = hashlib.sha256(message.SerializeToString(deterministic=True))
     for instance in sorted(cell.instances, key=lambda i: i.name):
         digest.update(_reference_fingerprint(instance.cell).encode())
@@ -1891,6 +1938,16 @@ def _random_cell(rng: random.Random, name: str, children: list[Cell]) -> Cell:
             TurnedDeviceRecord(f"C{i}", rng.choice([90, 270]), rng.random() < 0.5)
             for i in range(rng.randrange(3))
         ]
+        cell.strips = [
+            FillStripRecord(
+                rng.choice(texts),
+                1000 * i,
+                1000 * (i + 1),
+                rng.choice([None, 1000 * i + 500]),
+                rng.choice([None, 0, -(2**40), 2**40 + 1]),
+            )
+            for i in range(rng.randrange(3))
+        ]
     cell.freeze()
     return cell
 
@@ -1968,11 +2025,13 @@ _READ: _Fields = {
     "top_to_bottom": (16, _F.TYPE_BOOL, False, None),
     "abutting": (21, _F.TYPE_ENUM, True, "ledare.Port.Edge"),
     "turned": (22, _F.TYPE_MESSAGE, True, "ledare.TurnedDevice"),
+    "strips": (27, _F.TYPE_MESSAGE, True, "ledare.FillStrip"),
 }
 
-# The messages whose bytes the fingerprint sorts as they are, never reading
-# into them, as the Python sorted their serialized bytes.
-_OPAQUE = {"ledare.Device", "ledare.TurnedDevice"}
+# The messages whose bytes the fingerprint sorts, or keeps in their order, as
+# they are, never reading into them, as the Python sorted their serialized
+# bytes.
+_OPAQUE = {"ledare.Device", "ledare.TurnedDevice", "ledare.FillStrip"}
 
 # The enums whose values the extension gives a meaning, all of them: a
 # shape's source, which the library's merge ranks. `Port.Edge`'s values it
@@ -2192,6 +2251,16 @@ def _reference_from_library(library: cell_pb2.Library) -> Cell:
             ]
             cell.least_rows = [_relaxation_record(s) for s in proto.geometry.least_rows]
             cell.top_to_bottom = proto.geometry.top_to_bottom
+            cell.strips = [
+                FillStripRecord(
+                    s.frame,
+                    s.x0,
+                    s.x1,
+                    s.axis_x if s.HasField("axis_x") else None,
+                    s.twice_axis_y if s.HasField("twice_axis_y") else None,
+                )
+                for s in proto.geometry.strips
+            ]
             cell.abutting = _abutting(name, proto.geometry.abutting)
             cell.g13_lines = [
                 G13Line(
@@ -2348,7 +2417,8 @@ class LibraryTest(unittest.TestCase):
         # fingerprint reads, moved after the other records; the drawing
         # numbered after them; a shape's rectangle another message, alike
         # but for an `x0` that protobuf writes as a zigzag; a source that the
-        # merge doesn't rank.
+        # merge doesn't rank. The moved fields take numbers far past
+        # Geometry's own, which a new field would otherwise collide with.
         def optional_scope(file: Any) -> None:
             (shape,) = [m for m in file.message_type if m.name == "Shape"]
             (scope,) = [f for f in shape.field if f.name == "scope"]
@@ -2359,12 +2429,12 @@ class LibraryTest(unittest.TestCase):
         def moved_dummies(file: Any) -> None:
             (geometry,) = [m for m in file.message_type if m.name == "Geometry"]
             (dummies,) = [f for f in geometry.field if f.name == "dummies"]
-            dummies.number = 30
+            dummies.number = 1000
 
         def drawn_after(file: Any) -> None:
             (geometry,) = [m for m in file.message_type if m.name == "Geometry"]
             (pins,) = [f for f in geometry.field if f.name == "pins"]
-            pins.number = 31
+            pins.number = 1001
 
         def zigzag_rect(file: Any) -> None:
             (rect,) = [m for m in file.message_type if m.name == "Rect"]
@@ -2387,8 +2457,8 @@ class LibraryTest(unittest.TestCase):
                 optional_scope,
                 "Shape.scope has presence, which the encoder never writes",
             ),
-            (moved_dummies, "Geometry.dummies is numbered 30, not 4"),
-            (drawn_after, "Geometry.pins is numbered 31, not 3"),
+            (moved_dummies, "Geometry.dummies is numbered 1000, not 4"),
+            (drawn_after, "Geometry.pins is numbered 1001, not 3"),
             (zigzag_rect, "Shape.rect is a ledare.ZigzagRect, not a ledare.Rect"),
             (
                 grown_source,
@@ -2415,6 +2485,7 @@ class LibraryTest(unittest.TestCase):
                 twin.pins = list(leaves[0].pins)
                 twin.abutting = leaves[0].abutting
                 twin.top_to_bottom = leaves[0].top_to_bottom
+                twin.strips = list(leaves[0].strips)
                 twin.turned = list(leaves[0].turned)
                 twin.freeze()
                 middle = _random_cell(rng, "middle", [leaves[1], twin, leaves[1]])
@@ -2928,19 +2999,28 @@ class CellsTest(unittest.TestCase):
         self.assertEqual(leaf(at_top).fingerprint(), leaf(at_top).fingerprint())
 
     def test_cells_of_one_name_filled_differently_are_an_error(self) -> None:
-        """Fill reads whether a placed cell is drawn top to bottom in its
-        library, so two cells of one name and drawing that differ in it are
-        two cells, whichever the parent places first."""
+        """Fill reads whether a placed cell is drawn top to bottom, and its
+        strips, in its library, so two cells of one name and drawing that
+        differ in either are two cells, whichever the parent places first."""
 
-        def leaf(top_to_bottom: bool = False) -> Cell:
+        def leaf(
+            top_to_bottom: bool = False, strips: tuple[FillStripRecord, ...] = ()
+        ) -> Cell:
             cell = Cell("leaf")
             cell.add("m1", Rect(0, 0, 100, 50), "a")
             cell.top_to_bottom = top_to_bottom
+            cell.strips = list(strips)
             cell.freeze()
             return cell
 
+        halves = (FillStripRecord("a", 0, 60), FillStripRecord("b", 60, 100))
         pairs = {
             "top to bottom": (leaf(), leaf(top_to_bottom=True)),
+            "strips": (leaf(), leaf(strips=halves)),
+            "a strip's axis": (
+                leaf(strips=halves),
+                leaf(strips=(FillStripRecord("a", 0, 60, axis_x=30), halves[1])),
+            ),
         }
         for what, (one, other) in pairs.items():
             for first, second in ((one, other), (other, one)):

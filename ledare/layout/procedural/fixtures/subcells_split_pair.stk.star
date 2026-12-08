@@ -17,6 +17,6 @@ def layout():
         row("pair", "M2", sd = "up"),
         cells("halves", half),
         row("tail", "M0", sd = "up"),
-        resistors("bias", "R0 R1 R2"),
+        resistors("bias", "R0 R1 R2", tap = "down"),
         capacitors("cap", "C0", contacts = "left"),
     ])

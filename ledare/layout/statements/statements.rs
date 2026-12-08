@@ -2573,15 +2573,15 @@ pub fn least_spacing(tech: &Tech, layer: &str, times: i64) -> Result<i64, Error>
 }
 
 /// Why `statement` isn't stated with `stated`, which includes it, in block
-/// `name`, whose nets are `nets`, on `tech`: a layer that isn't a metal
-/// from "m2" up, a net that isn't one of them, or one that another width
-/// statement sizes otherwise; None if it can be stated
-/// (`block_width_problem`).
+/// `name`, whose schematic's module is `module`, on `tech`: a layer that
+/// isn't a metal from "m2" up, a net that the module hasn't
+/// ([`nets_problem`]), or one that another width statement sizes
+/// otherwise; None if it can be stated (`block_width_problem`).
 pub fn block_width_problem(
     tech: &Tech,
     statement: &Widened,
     stated: &[Stated],
-    nets: &BTreeSet<&str>,
+    module: &Module,
     name: &str,
 ) -> Option<String> {
     let same = |k: usize| {
@@ -2590,7 +2590,7 @@ pub fn block_width_problem(
         )
     };
     sure(block_width_problem_by(
-        tech, statement, stated, nets, name, same,
+        tech, statement, stated, module, name, same,
     ))
 }
 
@@ -2601,27 +2601,16 @@ pub fn block_width_problem_by<E>(
     tech: &Tech,
     statement: &Widened,
     stated: &[Stated],
-    nets: &BTreeSet<&str>,
+    module: &Module,
     name: &str,
     mut same_layers: impl FnMut(usize) -> Result<bool, E>,
 ) -> Result<Option<String>, E> {
     if let Some(wrong) = layers_problem(tech, statement) {
         return Ok(Some(wrong));
     }
-    let unknown: Vec<String> = side(&statement.nets)
-        .into_iter()
-        .filter(|n| !nets.contains(n.as_str()))
-        .collect();
-    if !unknown.is_empty() {
-        let are = if unknown.len() == 1 {
-            "is not a net"
-        } else {
-            "are not nets"
-        };
-        return Ok(Some(format!(
-            "{statement}: {} {are} of {name}",
-            unknown.join(" and ")
-        )));
+    let named = side(&statement.nets);
+    if let Some(wrong) = nets_problem(module, name, named.iter().map(String::as_str)) {
+        return Ok(Some(format!("{statement}: {wrong}")));
     }
     for (k, other) in stated.iter().enumerate() {
         let Stated::Widened(other) = other else {
@@ -2985,13 +2974,12 @@ pub fn routed_width_problem(
     }
     let mut all = stated.to_vec();
     all.push(Stated::Widened(statement.clone()));
-    let nets: BTreeSet<&str> = netlist(module).nets.iter().map(String::as_str).collect();
-    block_width_problem(tech, statement, &all, &nets, name)
+    block_width_problem(tech, statement, &all, module, name)
 }
 
 /// Why `shape` can't be drawn as routing in block `name`'s layout, whose
 /// schematic's module is `module`, on `tech`: a layer that the PDK hasn't,
-/// or a net that the schematic hasn't; None if it can
+/// or a net that the schematic hasn't ([`net_problem`]); None if it can
 /// (`generated_problem`).
 pub fn generated_problem(
     tech: &Tech,
@@ -3006,10 +2994,44 @@ pub fn generated_problem(
             quoted(shape.layer)
         ));
     }
-    if !shape.net.is_empty() && !netlist(module).nets.iter().any(|n| n == shape.net) {
-        return Some(format!("{name} has no net {}", quoted(shape.net)));
+    // A shape of no net, as a well is, is drawable.
+    if shape.net.is_empty() {
+        return None;
     }
-    None
+    net_problem(module, name, shape.net)
+}
+
+/// Why block `name`'s layout, whose schematic's module is `module`, can't
+/// draw on `net`: a net that the schematic hasn't, "blk has no net 'zz'",
+/// no net, "", among them, of which [`generated_problem`] spares a shape;
+/// None for one of its nets. The test of [`generated_problem`], which the
+/// rows' placement makes of each tap row's net as it places the rows
+/// (rows/checking.rs's `unknown_nets`), a statement's checks of the nets
+/// that it names ([`nets_problem`]) and Stick's front end of each net that
+/// a diagram names (`Facts::net_problem`), so that a net that the
+/// schematic hasn't is refused in these words at whichever step finds it
+/// first (decisions/routing.md, "A net that the schematic hasn't is
+/// refused in one wording, ...").
+pub fn net_problem(module: &Module, name: &str, net: &str) -> Option<String> {
+    if netlist(module).nets.iter().any(|n| n == net) {
+        return None;
+    }
+    Some(format!("{name} has no net {}", quoted(net)))
+}
+
+/// Why block `name`'s layout, whose schematic's module is `module`, can't
+/// name `nets`, a statement's: [`net_problem`] of each that the module
+/// hasn't, in their order, joined by "; ", "blk has no net 'yy'; blk has
+/// no net 'zz'"; None where it has every one.
+pub fn nets_problem<'a>(
+    module: &Module,
+    name: &str,
+    nets: impl IntoIterator<Item = &'a str>,
+) -> Option<String> {
+    let wrong: Vec<String> = (nets.into_iter())
+        .filter_map(|net| net_problem(module, name, net))
+        .collect();
+    (!wrong.is_empty()).then(|| wrong.join("; "))
 }
 
 /// The gates of `statement`'s members, each its fingers' channels among a

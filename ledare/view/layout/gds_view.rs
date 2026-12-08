@@ -6,9 +6,8 @@
 //! to embed (`ledare/view/layout`).
 //!
 //! Usage: gds_view <file.gds> --output=<page.html>
-//! [--layer-properties=<file.lyp>] [--pdk-descriptor=<pdk.binpb>
-//! [--pdk-root=<dir>]] [--fragment] [--id=<id>] [--height=<px>]
-//! [--style=klayout]
+//! [--layer-properties=<file.lyp>] [--pdk-descriptor=<pdk.binpb>] [--fragment]
+//! [--id=<id>] [--height=<px>] [--style=klayout]
 //!
 //! Relative paths are relative to where `bazel run` was invoked.
 
@@ -51,27 +50,7 @@ fn main() -> ExitCode {
             }
         },
     };
-    let pdk = match pdk_bytes.as_deref() {
-        None => None,
-        Some(bytes) => match gds_view::PdkLayers::read(bytes) {
-            Ok(pdk) => Some(pdk),
-            Err(error) => {
-                eprintln!("gds_view: {error}");
-                return ExitCode::FAILURE;
-            }
-        },
-    };
-    // The .lyp given, or the one that the descriptor names under the
-    // PDK's root, as the render reads it.
-    let lyp_path = arguments
-        .layer_properties
-        .as_deref()
-        .map(resolve)
-        .or_else(|| {
-            let root = arguments.pdk_root.as_deref()?;
-            let pdk = pdk.as_ref()?;
-            Some(resolve(root).join(&pdk.layer_properties))
-        });
+    let lyp_path = arguments.layer_properties.as_deref().map(resolve);
     let layer_properties = match lyp_path {
         None => None,
         Some(path) => match std::fs::read_to_string(&path) {

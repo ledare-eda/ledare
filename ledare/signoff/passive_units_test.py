@@ -121,7 +121,10 @@ class DrawnTest(unittest.TestCase):
                 row = passives.matched_heads(
                     tech,
                     passives.resistors(
-                        tech, [(n, devices[n]) for n in ("R1", "R2")], ("R2",)
+                        tech,
+                        [(n, devices[n]) for n in ("R1", "R2")],
+                        ("R2",),
+                        tap="down",
                     ),
                 )
                 found = _units(block, drawn(block, row), pdk)

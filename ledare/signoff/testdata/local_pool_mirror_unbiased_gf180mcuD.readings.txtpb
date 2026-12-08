@@ -10,7 +10,7 @@
 # proposals/done/measurement_api.md deleted them: don't edit it, record it again
 # (ledare/signoff/record_python.py).
 # Its netlist's head and its cards' lines were edited at step 6.3 of
-# proposals/pdk_packages.md, when the mirror's netlist became a typed
+# proposals/done/pdk_packages.md, when the mirror's netlist became a typed
 # extraction: the head holds the two marks that the card writer writes of
 # every extraction, its GDS hash empty, and each card's line follows them.
 spec: true

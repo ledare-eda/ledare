@@ -18,21 +18,27 @@ use circuit_rust_proto::ledare::{
 use compile_rust_proto::ledare::sim as compile;
 use pdk_rust_proto::ledare::Pdk;
 use quantity_rust_proto::ledare::Quantity;
-use simulation_rust_proto::ledare::Simulation as SimulationFile;
+use simulation_rust_proto::ledare::toolbox::ngspice::Simulation as SimulationFile;
 
 use crate::adapt::{
     Analysis, Condition, Drive, IntegrationMethod, MatrixSolver, NOISE_MAX_HZ, NOISE_MIN_HZ,
-    Simulation, condition_of, driven, extract_fixture, simulation_of,
+    Simulation, analysis_of, condition_of, driven, extract_fixture, simulation_of,
 };
 use crate::gradient::{Gradient, Parameter, Place, Polarity};
 use crate::mismatch::{Estimated, Unit};
 use crate::process::Process;
 
 /// The PDK whose descriptor the variable `env_var` names, `<PDK>_PDK`,
-/// with its simulator's configuration, which `<PDK>_SIMULATION` names.
+/// with its simulator's configuration, which `<PDK>_SIMULATION` names, and
+/// its cards' facts, which `<PDK>_SPICE_CARD_FORMAT` names.
 fn load_pdk(env_var: &str) -> Process {
     let simulation = env_var.replace("_PDK", "_SIMULATION");
-    Process::new(load_descriptor(env_var), load_simulation(&simulation))
+    let cards = env_var.replace("_PDK", "_SPICE_CARD_FORMAT");
+    Process::new(
+        load_descriptor(env_var),
+        load_simulation(&simulation),
+        crate::process::cards_of(&cards),
+    )
 }
 
 fn load_simulation(env_var: &str) -> SimulationFile {
@@ -208,34 +214,6 @@ fn condition_of_converts_quantities_swept_gradients_and_estimate_presence() {
         )))),
         ..Default::default()
     });
-    // Three estimates: active non-zero, active explicit 0.0, and declined (None).
-    msg.estimated = vec![
-        compile::Estimate {
-            name: "res_est".to_string(),
-            cell: "ppolyf_u_1k".to_string(),
-            parameter: "rsh".to_string(),
-            parallel: "par".to_string(),
-            scale: Some(3.47e-8),
-            ..Default::default()
-        },
-        compile::Estimate {
-            name: "zero_est".to_string(),
-            cell: "ppolyf_u_2k".to_string(),
-            parameter: "rsh".to_string(),
-            parallel: "par".to_string(),
-            scale: Some(0.0),
-            ..Default::default()
-        },
-        compile::Estimate {
-            name: "declined_est".to_string(),
-            cell: "cap_mim".to_string(),
-            parameter: "c".to_string(),
-            parallel: "m".to_string(),
-            scale: None,
-            ..Default::default()
-        },
-    ];
-
     let cond = condition_of(&msg).expect("valid condition");
     assert_eq!(cond.corner, "ss");
     assert_eq!(cond.passive_corner, "hl");
@@ -256,33 +234,8 @@ fn condition_of_converts_quantities_swept_gradients_and_estimate_presence() {
     assert_eq!(grad.polarity, Polarity::Nmos);
     assert!((grad.size - 10.0).abs() < 1e-12);
 
-    // Crucial: explicit presence distinguishes Some(0.0) from None.
-    assert_eq!(
-        cond.estimated,
-        vec![
-            Estimated {
-                name: "res_est".to_string(),
-                cell: "ppolyf_u_1k".to_string(),
-                parameter: "rsh".to_string(),
-                parallel: "par".to_string(),
-                scale: Some(3.47e-8),
-            },
-            Estimated {
-                name: "zero_est".to_string(),
-                cell: "ppolyf_u_2k".to_string(),
-                parameter: "rsh".to_string(),
-                parallel: "par".to_string(),
-                scale: Some(0.0),
-            },
-            Estimated {
-                name: "declined_est".to_string(),
-                cell: "cap_mim".to_string(),
-                parameter: "c".to_string(),
-                parallel: "m".to_string(),
-                scale: None,
-            },
-        ]
-    );
+    // A sample's estimates are the batch's to deal, not the condition's.
+    assert!(cond.estimated.is_empty());
 }
 
 #[test]
@@ -1367,7 +1320,7 @@ fn simulation_of_converts_all_analyses_and_refuses_invalid() {
     // A simulation that saves its devices' currents is the same one, saving
     // them.
     let saving = simulation_of(&compile::Simulation {
-        device_currents: true,
+        kept: vec![Default::default()],
         ..sim_proto.clone()
     })
     .expect("valid simulation saving currents");
@@ -1631,4 +1584,65 @@ fn driven_top_schematic_drop_uncovers_child_schematic() {
     .unwrap();
     assert_eq!(updated.schematics.len(), 1);
     assert_eq!(updated.schematics.get("child"), Some(&child_schem));
+}
+
+/// A DC sweep's source is one that the deck names as it sweeps it
+/// (`deck_words::swept`, `is_swept`): a device of the top module's, `VIN`,
+/// or the flat name of a source inside instances without its letter, as
+/// ngspice names it there, `.xdut.vvin`, in any case; the compiler refuses
+/// any other,
+/// naming it, so that it writes no sweep that the kernel doesn't run.
+#[test]
+fn a_dc_sweeps_source_is_a_top_devices_or_one_inside_instances_by_its_flat_name() {
+    let dc = |source: &str| compile::Analysis {
+        kind: Some(compile::analysis::Kind::Dc(Box::new(compile::Dc {
+            source: source.to_string(),
+            start: MessageField::some(qty(0.0, "V")),
+            stop: MessageField::some(qty(1.0, "V")),
+            step: MessageField::some(qty(0.5, "V")),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    // In any case, as ngspice folds a name's case.
+    for source in [
+        "VIN",
+        "_in",
+        ".xdut.vvin",
+        ".xdut.xcore.vvin",
+        ".XDUT.VVIN",
+        ".xDut.xCore.vVin",
+    ] {
+        assert!(
+            matches!(analysis_of(&dc(source)), Ok(Analysis::Dc { .. })),
+            "{source:?}"
+        );
+    }
+    for source in [
+        "",
+        "VIN extra",
+        "VIN;",
+        "VIN\n",
+        "1VIN",
+        ".xdut",
+        ".xdut.rr1",
+        ".dut.vvin",
+        ".DUT.VVIN",
+        ".XDUT.RR1",
+        // A trailing space, which no name of the circuit's holds, and the
+        // Kelvin sign, which Unicode folds to `k` and ngspice doesn't.
+        "ViN ",
+        ".xDu\u{212A}.VvIn",
+    ] {
+        assert_eq!(
+            analysis_of(&dc(source)).unwrap_err(),
+            format!(
+                "invalid DC sweep source name {}: a sweep's source is a voltage source of the \
+                 top module by its device's name, of the circuit's names (VIN), or one inside \
+                 instances by ngspice's flat name of it without its letter (.xdut.vvin)",
+                ledare_literals::quoted(source)
+            ),
+            "{source:?}"
+        );
+    }
 }

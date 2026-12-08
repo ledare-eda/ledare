@@ -431,6 +431,7 @@ fn frame(frame: &Frame) -> P {
             RowsEntry::Row(row) => labelled(&row.label, self::row(&row.thing)),
             RowsEntry::Resistors(row) => labelled(&row.label, resistors(&row.thing)),
             RowsEntry::Capacitors(row) => labelled(&row.label, capacitors(&row.thing)),
+            RowsEntry::CapacitorUnits(row) => labelled(&row.label, capacitor_units(&row.thing)),
             RowsEntry::Diodes(row) => labelled(&row.label, diodes(&row.thing)),
             RowsEntry::Cells(row) => labelled(&row.label, cells(&row.thing)),
             RowsEntry::Rail(rail) => labelled(&rail.label, self::rail(&rail.thing)),
@@ -508,6 +509,7 @@ fn resistors(row: &Resistors) -> P {
             labelled(&row.body.label, rail(&row.body.thing)),
         ],
         Keywords::new()
+            .required("tap", &row.tap)
             .p("turned", row.turned.as_ref().map(turned))
             .entry(&row.entry),
     )
@@ -532,6 +534,17 @@ fn capacitors(row: &Capacitors) -> P {
         vec![P::Formula(row.pattern.node.clone())],
         Keywords::new()
             .required("contacts", &row.contacts)
+            .p("turned", row.turned.as_ref().map(turned))
+            .entry(&row.entry),
+    )
+}
+
+fn capacitor_units(row: &CapacitorUnits) -> P {
+    call(
+        "capacitor_units",
+        vec![P::Formula(row.pattern.node.clone())],
+        Keywords::new()
+            .required("legs", &row.legs)
             .p("turned", row.turned.as_ref().map(turned))
             .entry(&row.entry),
     )
@@ -619,7 +632,10 @@ fn gate(gate: &Gate) -> P {
             call(
                 "gate",
                 vec![of(&gate.of), string(&gate.net)],
-                Keywords::new().formula("cuts", &gate.cuts).done(),
+                Keywords::new()
+                    .formula("cuts", &gate.cuts)
+                    .formula("head_cuts", &gate.head_cuts)
+                    .done(),
             ),
             &gate.parts,
         ),
@@ -794,14 +810,18 @@ fn symmetry(symmetry: &Symmetry) -> P {
         ),
         SymmetryKind::MirrorY {
             nets,
+            columns,
             within,
             about,
+            axis,
         } => (
             "mirror_y",
             Keywords::new()
                 .p("nets", self::nets(nets))
+                .p("columns", self::columns(columns))
                 .p("within", self::within(within))
-                .p("about", about.as_ref().map(name)),
+                .p("about", about.as_ref().map(name))
+                .p("axis", axis.as_ref().map(name)),
         ),
         SymmetryKind::HalfTurn {
             nets,
@@ -915,6 +935,7 @@ fn statement(statement: &Statement) -> P {
         StatementKind::Meet { a, b } => ("meet", vec![contact_set(a), contact_set(b)], k),
         StatementKind::PassThrough { rows } => ("pass_through", rows.iter().map(name).collect(), k),
         StatementKind::ExcludeFill { rows } => ("exclude_fill", rows.iter().map(name).collect(), k),
+        StatementKind::AlignAxes { items } => ("align_axes", items.iter().map(name).collect(), k),
     };
     call(word, args, keywords.entry(&statement.entry))
 }

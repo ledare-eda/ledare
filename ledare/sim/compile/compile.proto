@@ -13,6 +13,7 @@ package ledare.sim;
 
 import "ledare/circuit/circuit.proto";
 import "ledare/quantity/quantity.proto";
+import "ledare/sim/kept.proto";
 
 // What a type plans of its instance's fixture, at its call's condition.
 message Simulation {
@@ -23,13 +24,20 @@ message Simulation {
   // Sources of the fixture that this simulation drives otherwise, each
   // source once.
   repeated Drive drives = 3;
-  // Whether the deck saves every BSIM4 device's currents too, as the hot
-  // carrier check asks (signoff/measure/channels_plan.rs) and reads them
-  // (extract.rs's `channels_of`): `.options savecurrents_bsim4`, the line
-  // before the deck's control section. Such a simulation shares no session.
-  // Sign-off's own measurements' (proposals/done/measurement_api.md,
-  // "Sign-off's own measurements"); a spec's calls leave it unset.
-  bool device_currents = 5;
+  // Was whether the deck saved every BSIM4 device's currents too, an
+  // option of ngspice's, which step 6 of proposals/done/pdk_packages.md
+  // replaces with what the simulation asks by name (`kept`).
+  reserved 5;
+  reserved "device_currents";
+  // The quantities of devices that it keeps at each point of its analyses,
+  // as the hot carrier check asks each metered MOSFET's static drain
+  // current (signoff/measure/channels_plan.rs) and reads it by the vectors
+  // that the compile program binds (`Bindings.kept`). Sign-off's own
+  // measurements' (proposals/done/measurement_api.md, "Sign-off's own
+  // measurements"); a spec's calls keep none. The ngspice simulator saves
+  // them with `.options savecurrents_bsim4` and shares no session of such
+  // a simulation.
+  repeated Kept kept = 6;
 }
 
 message Analysis {
@@ -145,7 +153,7 @@ message Annotated {
   ledare.Package schematic = 5;
   // Was the extraction's typed result of a block extracted from its layout,
   // whose cards the netlister wrote of a module of SPICE text, until step 6
-  // of proposals/pdk_packages.md: the module holds the cards
+  // of proposals/done/pdk_packages.md: the module holds the cards
   // (circuit.proto's `Cards`; decisions/netlists_and_simulation.md, "Code
   // that reads an extracted netlist reads its typed result, ...").
   reserved 6;
@@ -208,9 +216,13 @@ message Condition {
   repeated Swept swept = 9;
   // A gradient across the block under test; unset where there is none.
   Gradient gradient = 10;
-  // Ledare's estimates of a mismatch that the PDK's models don't draw,
-  // which a sample that deals mismatch deals too (`Condition.estimated`).
-  repeated Estimate estimated = 11;
+  // Was Ledare's estimates of a mismatch that a sample dealt, in the deck
+  // compiler's terms; a sample deals the block's choices of the simulator's
+  // estimates in physical units since step 6 of proposals/done/pdk_packages.md
+  // (`StageSimulations.estimates`), which the compile program refuses
+  // beside a condition that carries this field (exit 2).
+  reserved 11;
+  reserved "estimated";
   // For a Monte Carlo sample, the seeds of the session that simulates it,
   // in their order, `sample` among them, each once and above 0, as whoever
   // plans resolves them: the symmetry calibration's chunks, of at least 32

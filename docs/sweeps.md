@@ -188,10 +188,9 @@ where any other variant outside its block's package may set only the fields that
 the block exposes, `[(ledare.variant) = true]` on its parameters message's
 fields: `{"l": {"um": 0.5}}` sweeps the inverter's length too, which it doesn't
 expose. Every variant keeps the block's requirements: a sweep varies the
-parameters only. `has_layout = False` sweeps a block without a layout, and
-`simulation_stages` states its block's schedule where it isn't Ledare's default,
-as a variant states each: a variant's analysis fails where it isn't the block's,
-naming the sweep and the argument to state.
+parameters only. `simulation_stages` states its block's schedule where it isn't
+Ledare's default, as a variant states it: a variant's analysis fails where it
+isn't the block's, naming the sweep and the argument to state.
 
 A sweep takes besides:
 
@@ -380,15 +379,16 @@ Under `--keep_going`, how far a failure reaches depends on what failed:
 
 ## Without layout
 
-`layout = False` sweeps a block that has a layout without drawing it, for quick
-screening: no variant has a layout, fill, DRC, LVS, extraction or spec check
-after layout, and nothing of it draws. Each variant's spec check before layout
-reads none of the layout, as every block's does, so it leaves a test that needs
-the drawn layout, as the inverter's `test_area`, which reads `layout().area`, or
-a test of `gradients(...)`, out: the variant has no check after layout to judge
-them, so the table names them below it, Unchecked, and no column holds their
-figures. Keep the layout to judge them. Each variant has a circuit-only sign-off
-of its circuit from its schematic, the runs of
+`layout = False` sweeps a block without drawing a layout: a block without a
+layout, whose sweep states it, as a variant of it does, or one with a layout,
+for quick screening. No variant has a layout, fill, DRC, LVS, extraction or spec
+check after layout, and nothing of it draws. Each variant's spec check before
+layout reads none of the layout, as every block's does, so it leaves a test that
+needs the drawn layout, as the inverter's `test_area`, which reads
+`layout().area`, or a test of `gradients(...)`, out: the variant has no check
+after layout to judge them, so the table names them below it, Unchecked, and no
+column holds their figures. Keep the layout to judge them. Each variant has a
+circuit-only sign-off of its circuit from its schematic, the runs of
 `<name>_<variant>_<pdk>_circuit_signoff_reports` (judged by
 `<name>_<variant>_<pdk>_circuit_signoff`): the circuit's sign-off, the well
 bias, the device sizes, the MOS capacitors' gate area and the speed-critical
@@ -429,11 +429,10 @@ children test finds no cell undeclared. The table lists each variant's child
 variants under it, and the record's `children` names them.
 `child_simulation_stages` states a child's schedule, `{"load": "3"}`, a count as
 a string, as no attribute holds a dict of ints, which each of its variants
-states. A child's variant has a layout, as its block has, whatever the swept
-block has, as a block without a layout may place a child with one: list in
-`children_without_layout` each field whose child has none, which its variant
-then states (`has_layout = False`). In a sweep with `layout = False`, no variant
-draws a layout, its child's neither.
+states. A child's variant has a layout where its sweep has one, as a parent with
+a layout places its children's cells, so each child must have one; in a sweep
+with `layout = False`, no variant draws a layout, its child's neither, whatever
+the child has.
 
 ```python
 # The buffer's second stage's NMOS widened, a field of its child, which the

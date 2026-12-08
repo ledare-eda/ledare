@@ -22,7 +22,11 @@ around the drawing program, its steps' refusals at their places and what it
 reads back of the program's drawing among it, draw/'s drawers_test's, which
 may take the program (7c-2b of proposals/done/layout_in_rust.md);
 - the parameters decode by the descriptor set of their protos, as the
-  actions decode them, and a parameters file's header names its message.
+  actions decode them, and a parameters file's header names its message;
+- a program whose deadline passes as it exits is stopped, though its
+  group, of exited processes alone, refuses the signal; where a group
+  that refuses it holds a process on, the refusal is raised, after a
+  bounded wait, and nothing waits for that process.
 
     diagram_test --stick-declarations=<rlocation> --stick-expand=<rlocation>
         --pdk-descriptors=<rlocation> --parameters-descriptors=<rlocation>
@@ -33,10 +37,14 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import errno
+import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Callable
 from pathlib import Path
+from unittest import mock
 
 from python.runfiles import runfiles
 
@@ -357,6 +365,92 @@ class LocatedTest(unittest.TestCase):
         error = Unanchored(["nowhere.x"])
         self.assertIs(diagram.located(error, self.fixture, self.expanded), error)
         self.assertEqual(diagram.placed(error, self.fixture, self.expanded), ())
+
+
+class BoundedTest(unittest.TestCase):
+    """A program past its deadline whose group refuses the signal, as
+    Darwin's does (EPERM): `bounded` closes the pipes, unread, and stops it
+    where it has exited, waited for, and its group is then gone, else
+    raises the refusal after a bounded wait, nothing waiting for it."""
+
+    def _run(
+        self, program: str, gone: Callable[[subprocess.Popen[str]], bool]
+    ) -> tuple[BaseException, subprocess.Popen[str], int]:
+        """What `bounded` raises at a deadline that the program, `-c
+        program`, meets at once; its process; and how many times its pipes
+        were read after. Its group refuses the kill, and a probe of it, a
+        signal of none, finds it gone where `gone` holds of the process,
+        else is refused too. A wait for a program that exits at once waits
+        however long, so that none races its exit."""
+        started: list[subprocess.Popen[str]] = []
+        read: list[subprocess.Popen[str]] = []
+        communicate = subprocess.Popen.communicate
+        wait = subprocess.Popen.wait
+
+        def late(
+            process: subprocess.Popen[str],
+            input: str | None = None,
+            timeout: float | None = None,
+        ) -> tuple[str, str]:
+            if timeout is not None:
+                started.append(process)
+                raise subprocess.TimeoutExpired(process.args, timeout)
+            read.append(process)
+            return communicate(process, input, timeout)
+
+        def waiting(
+            process: subprocess.Popen[str], timeout: float | None = None
+        ) -> int:
+            return wait(process, timeout if program else None)
+
+        def killing(group: int, number: int) -> None:
+            if number == 0 and gone(started[0]):
+                raise ProcessLookupError(errno.ESRCH, "No such process")
+            raise PermissionError(errno.EPERM, "Operation not permitted")
+
+        with (
+            mock.patch.object(subprocess.Popen, "communicate", late),
+            mock.patch.object(subprocess.Popen, "wait", waiting),
+            mock.patch.object(diagram.os, "killpg", killing),
+            mock.patch.object(diagram, "_GONE", 0.1),
+            self.assertRaises(BaseException) as caught,
+        ):
+            diagram.bounded([sys.executable, "-c", program], 5.0, "the program")
+        process = started[0]
+        assert process.stdout is not None and process.stderr is not None
+        self.assertTrue(process.stdout.closed and process.stderr.closed)
+        return caught.exception, process, len(read)
+
+    def test_a_group_of_exited_processes_alone_is_stopped(self) -> None:
+        # The deadline met as the program exits: the kill refused, the
+        # group gone once the program is waited for, and not before.
+        raised, process, read = self._run("", lambda p: p.returncode is not None)
+        assert isinstance(raised, diagram.Stopped), raised
+        self.assertEqual(raised.deadline, 5.0)
+        self.assertEqual(process.returncode, 0)
+        self.assertEqual(read, 0)
+
+    def test_a_group_that_holds_on_after_the_program_exits_is_raised(self) -> None:
+        # A process of the group that the signal can't reach outlives the
+        # program, which has exited: the probe is refused to the end.
+        raised, process, read = self._run("", lambda _: False)
+        self.assertIsInstance(raised, PermissionError)
+        self.assertEqual(process.returncode, 0)
+        self.assertEqual(read, 0)
+
+    def test_a_program_that_runs_on_is_raised_without_waiting_for_it(
+        self,
+    ) -> None:
+        raised, process, read = self._run(
+            "import signal; signal.pause()", lambda _: False
+        )
+        try:
+            self.assertIsInstance(raised, PermissionError)
+            self.assertIsNone(process.poll())
+            self.assertEqual(read, 0)
+        finally:
+            process.kill()
+            process.wait()
 
 
 class SubcellsTest(unittest.TestCase):

@@ -14,7 +14,9 @@
 //! half is mirrored (x to -x): the halves' shapes are mirror images, with
 //! each half's own nets. Where the halves' diffusion doesn't meet at the
 //! axis, their straps nearest it keep [`axis_clearance`] from it. A row's
-//! dummies stand at its outer ends.
+//! dummies stand at its outer ends. A mirrored row's regions drawn without
+//! a contact and their images take one length, and its heads beside them
+//! are placed as one problem over both halves.
 //!
 //! Every answer is Python's: the shapes, terminals and fingers in the order
 //! that the Python building that this replaced made them, its divisions rounded down as Python's `//`
@@ -82,9 +84,10 @@ fn unique(shapes: Vec<Shape>) -> Vec<Shape> {
 }
 
 /// What a row asks of its widths besides its groups: the groups' sorted
-/// unique widths, which says the narrowest first when checking whether a
-/// finger width fits its contacts (`RowOptions::widths`), of a row's
-/// groups and of its images.
+/// unique widths (`RowOptions::widths`), of a row's groups and of its
+/// images, used to size gate-head clearance and as the low-level contact
+/// guard (placement checks all rows' finger widths up front and lists
+/// every offending device).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Widths {
     pub groups: Vec<i64>,
@@ -112,22 +115,27 @@ impl Widths {
 /// Each of `rows` drawn in its own coordinates: transistor rows centred on
 /// x = 0 with their sources and drains up ([`build_mos`]), their heads on
 /// the nets of `single` one cut, and tap rows 1 um wide from x = 0. Each
-/// transistor row's widths are `widths`', in its order among them.
+/// transistor row's widths are `widths`', in its order among them, and the
+/// nets whose contacts in it nothing takes `untaken`'s at its index among
+/// `rows`, none where `untaken` stops short of it.
 pub fn upright(
     tech: &Tech,
     least: LeastRows,
     rows: &[Row],
     single: &[String],
     widths: &[Widths],
+    untaken: &[Vec<String>],
 ) -> Result<Vec<mos::Row>> {
     let mut widths = widths.iter();
     rows.iter()
-        .map(|row| match row {
+        .enumerate()
+        .map(|(k, row)| match row {
             Row::Mos(row) => {
                 let found = widths
                     .next()
                     .ok_or_else(|| Error::value("a transistor row's widths"))?;
-                build_mos(tech, least, row, single, found)
+                let nets = untaken.get(k).map_or(&[][..], Vec::as_slice);
+                build_mos(tech, least, row, single, found, nets)
             }
             Row::Tap(row) => Ok(mos::tap_row(
                 tech,
@@ -148,14 +156,40 @@ pub fn upright(
 }
 
 /// A transistor row, centred on x = 0, sources and drains up, its heads on
-/// the nets of `single` one cut (`mos::mos_row`). A dummy group that it was
-/// given stands by its index among the row's groups and then its images.
+/// the nets of `single` one cut, the top straps of the regions on the nets
+/// of `untaken`, whose contacts nothing takes, at their least area where
+/// their regions hold it (`mos::mos_row`), and the regions of its plan's
+/// joins `uncontacted` without a contact, its heads beside them placed as
+/// one problem over the row, a mirrored row's over both halves, each
+/// half's in its own frame (`mos::placed_halves`): a region and its image
+/// both without a contact, of one length, where both share diffusion at one
+/// width, and both with one otherwise. A dummy group that it was given
+/// stands by its index among the row's groups and then its images.
 pub fn build_mos(
     tech: &Tech,
     least: LeastRows,
     row: &MosRow,
     single: &[String],
     widths: &Widths,
+    untaken: &[String],
+) -> Result<mos::Row> {
+    build_mos_with(tech, least, row, single, widths, untaken, &[])
+}
+
+/// [`build_mos`], `heads` too drawn with one cut, each by its gate net and
+/// its place among the row's gate terminals of that net, left to right from
+/// 0, as the rows number them where they name the row's pins: of a mirrored
+/// row, each half draws those of its own heads that are named, a head
+/// joined across the axis by both, so the row is drawn once for its
+/// terminals and again with them ([`half_heads`]).
+pub fn build_mos_with(
+    tech: &Tech,
+    least: LeastRows,
+    row: &MosRow,
+    single: &[String],
+    widths: &Widths,
+    untaken: &[String],
+    heads: &[(String, usize)],
 ) -> Result<mos::Row> {
     let options = |widths: &[i64]| RowOptions {
         axis: None,
@@ -163,15 +197,76 @@ pub fn build_mos(
         clearance: 0,
         dummies: row.dummies,
         single: single.to_vec(),
+        heads: Vec::new(),
         marks: row.marks.clone(),
         butted: row.butted,
         widths: widths.to_vec(),
+        untaken: untaken.to_vec(),
+        uncontacted: row.uncontacted.clone(),
+        placed: None,
     };
     if !row.symmetric {
-        let built = mos::mos_row(tech, least, &row.groups, &options(&widths.groups))?;
+        let mut asked = options(&widths.groups);
+        asked.heads = heads.to_vec();
+        let built = mos::mos_row(tech, least, &row.groups, &asked)?;
         let shift = -tech.snap_down(floor(built.active.x0 + built.active.x1, 2)?)?;
         return Ok(shifted(&built, shift, 0));
     }
+    let (built, places) = build_halves(tech, least, row, widths, &options, [&[], &[]])?;
+    if heads.is_empty() {
+        return Ok(built);
+    }
+    let named = half_heads(&built, &places, heads);
+    Ok(build_halves(tech, least, row, widths, &options, [&named[0], &named[1]])?.0)
+}
+
+/// Each head of a half among a mirrored row's gate terminals: its net, its
+/// place among the half's heads of that net with a terminal, left to right
+/// in the half's own frame, and its terminal's strap's x0 and x1 in the
+/// row's ([`build_halves`]).
+type HalfPlaces = [Vec<(String, usize, (i64, i64))>; 2];
+
+/// Of `heads`, places among `built`'s gate terminals of their nets, left to
+/// right ([`build_mos_with`]), each half's own, by its place among its
+/// heads ([`HalfPlaces`]): a head that both halves draw, joined across the
+/// axis, is both's.
+fn half_heads(
+    built: &mos::Row,
+    places: &HalfPlaces,
+    heads: &[(String, usize)],
+) -> [Vec<(String, usize)>; 2] {
+    // The row's gate terminals of `net`, left to right, by x0 and x1.
+    let row_of = |net: &str| -> Vec<(i64, i64)> {
+        let mut found: Vec<(i64, i64)> = (built.terminals.iter())
+            .filter(|t| t.side == "gate" && t.net == net)
+            .map(|t| (t.strap.x0, t.strap.x1))
+            .collect();
+        found.sort_by_key(|&(x0, x1)| x0 + x1);
+        found
+    };
+    places.clone().map(|half| {
+        half.into_iter()
+            .filter(|(net, _, strap)| {
+                let place = row_of(net).iter().position(|s| s == strap);
+                place.is_some_and(|at| heads.iter().any(|(n, k)| n == net && *k == at))
+            })
+            .map(|(net, k, _)| (net, k))
+            .collect()
+    })
+}
+
+/// A mirrored row ([`build_mos`]), each half drawing `heads[i]`, its own
+/// heads that keep one cut, by their places among its own
+/// (`RowOptions::heads`); and its halves' heads among its gate terminals
+/// ([`HalfPlaces`]).
+fn build_halves(
+    tech: &Tech,
+    least: LeastRows,
+    row: &MosRow,
+    widths: &Widths,
+    options: &dyn Fn(&[i64]) -> RowOptions,
+    heads: [&[(String, usize)]; 2],
+) -> Result<(mos::Row, HalfPlaces)> {
     // Each half from its own devices, the right one mirrored: the halves'
     // shapes are mirror images, with each half's own nets, where they share
     // diffusion alike (they may not where nets have no image). Across the
@@ -195,13 +290,37 @@ pub fn build_mos(
     let join = last.g == image_last.g
         && head_run(&row.groups, &row.marks)? == head_run(&row.images, &row.marks)?;
     let clearance = axis_clearance(tech, least, last.matched || image_last.matched)?;
-    let mut halves = Vec::with_capacity(2);
-    for (groups, widths) in [(&row.groups, &widths.groups), (&row.images, &widths.images)] {
+    let asked = |widths: &[i64], heads: &[(String, usize)]| {
         let mut asked = options(widths);
         asked.axis = Some(axis.to_string());
         asked.join = join;
         asked.clearance = clearance;
-        let half = mos::mos_row(tech, least, groups, &asked)?;
+        asked.heads = heads.to_vec();
+        asked
+    };
+    let mut asked = [
+        asked(&widths.groups, heads[0]),
+        asked(&widths.images, heads[1]),
+    ];
+    // The halves' heads beside their regions without a contact, placed as
+    // one problem over both, each half's in its own frame.
+    if let Some((left, right)) = mos::placed_halves(
+        tech,
+        least,
+        (&row.groups, &asked[0]),
+        (&row.images, &asked[1]),
+    )? {
+        for (asked, placed) in asked.iter_mut().zip([left, right]) {
+            asked.uncontacted = placed.lengths.iter().map(|&(join, _)| join).collect();
+            asked.placed = Some(placed);
+        }
+    } else {
+        asked[0].uncontacted.clear();
+        asked[1].uncontacted.clear();
+    }
+    let mut halves = Vec::with_capacity(2);
+    for (groups, asked) in [&row.groups, &row.images].into_iter().zip(&asked) {
+        let half = mos::mos_row(tech, least, groups, asked)?;
         let end = half.end;
         halves.push(shifted(&half, -end, 0));
     }
@@ -277,7 +396,48 @@ pub fn build_mos(
     for r in &right.butts {
         butts.push(mirrored_rect(r)?);
     }
-    Ok(mos::Row {
+    // Each half's records, the right half's mirrored, once where the
+    // halves' shapes are one, as `unique` keeps them.
+    let mut sized = left.sized.clone();
+    for record in &right.sized {
+        let mirrored = record.at(mirrored_rect(&record.cut.rect)?);
+        if !sized.iter().any(|s| s.cut == mirrored.cut) {
+            sized.push(mirrored);
+        }
+    }
+    let mut named = left.heads.clone();
+    for record in &right.heads {
+        let mirrored = record.moved(mirrored_rect)?;
+        if !named.iter().any(|h| h.cut == mirrored.cut) {
+            named.push(mirrored);
+        }
+    }
+    // Each half's heads with a terminal, in the order that it drew them,
+    // left to right in its own frame, numbered by net.
+    let places = [(&left, false), (&right, true)].map(|(half, image)| {
+        let mut counted: Vec<(String, usize)> = Vec::new();
+        let mut found = Vec::new();
+        for t in half.terminals.iter().filter(|t| t.side == "gate") {
+            let k = match counted.iter_mut().find(|(net, _)| *net == t.net) {
+                Some((_, seen)) => {
+                    *seen += 1;
+                    *seen - 1
+                }
+                None => {
+                    counted.push((t.net.clone(), 1));
+                    0
+                }
+            };
+            let strap = if image {
+                (-t.strap.x1, -t.strap.x0)
+            } else {
+                (t.strap.x0, t.strap.x1)
+            };
+            found.push((t.net.clone(), k, strap));
+        }
+        found
+    });
+    let built = mos::Row {
         shapes,
         terminals,
         bottom,
@@ -291,7 +451,10 @@ pub fn build_mos(
         dummies,
         end: 0,
         butts,
-    })
+        sized,
+        heads: named,
+    };
+    Ok((built, places))
 }
 
 /// How many groups at the end of a row share the last one's head: as
@@ -357,6 +520,16 @@ pub fn checked_shifted(row: &mos::Row, dx: i64, dy: i64) -> Result<mos::Row> {
         rail: row.rail.as_ref().map(moved).transpose()?,
         end: sum(row.end, dx)?,
         butts: row.butts.iter().map(moved).collect::<Result<_>>()?,
+        sized: row
+            .sized
+            .iter()
+            .map(|s| Ok(s.at(moved(&s.cut.rect)?)))
+            .collect::<Result<_>>()?,
+        heads: row
+            .heads
+            .iter()
+            .map(|h| h.moved(moved))
+            .collect::<Result<_>>()?,
         ..row.clone()
     })
 }
@@ -391,6 +564,16 @@ pub fn turned(row: &mos::Row) -> Result<mos::Row> {
         active: flipped_rect(&row.active)?,
         rail: row.rail.as_ref().map(flipped_rect).transpose()?,
         butts: row.butts.iter().map(flipped_rect).collect::<Result<_>>()?,
+        sized: row
+            .sized
+            .iter()
+            .map(|s| Ok(s.at(flipped_rect(&s.cut.rect)?)))
+            .collect::<Result<_>>()?,
+        heads: row
+            .heads
+            .iter()
+            .map(|h| h.moved(flipped_rect))
+            .collect::<Result<_>>()?,
         ..row.clone()
     })
 }
@@ -422,7 +605,9 @@ pub fn redrawn(
     (x0, y0): (i64, i64),
 ) -> Result<mos::Row> {
     let widths = Widths::of(row);
-    let mut built = build_mos(tech, least, row, single, &widths)?;
+    // A row that a cell records is drawn again for its diffusion and its
+    // taps, which the pads of its contacts don't change.
+    let mut built = build_mos(tech, least, row, single, &widths, &[])?;
     if !row.up {
         built = turned(&built)?;
     }

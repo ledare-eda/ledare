@@ -34,7 +34,7 @@
 //! the cells' statements of single cuts, and the cuts that their named vias
 //! drew, as the redundant cuts' Python's `_stated` walked them.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -44,7 +44,9 @@ use circuit_rust_proto::ledare::{Mosfet, Package};
 use fingers::Found;
 use geometry::{Empty, Rect};
 use pdk_rust_proto::ledare::{Pdk, tap_distance as tap_answer};
-use report_rust_proto::ledare::{SignoffFinding, StatedSingleCuts};
+use report_rust_proto::ledare::{
+    CutEdit, FindingNet, FindingVia, SignoffFinding, StatedSingleCuts,
+};
 use signoff_rust_proto::ledare::{ButtedTaps, ContactCoverage, RedundantCuts, TapContacts};
 use taps::{Distances, Drawing};
 use tech::{TapError, Tech};
@@ -483,47 +485,74 @@ impl Cells {
         Ok(tap_contacts_of(&fingers, &contacts, hazard, every))
     }
 
-    /// The fingers as the butted taps read them, and the top's own taps by
-    /// their nets, as butted_taps.py's `_fingers` and `_taps` gave them.
+    /// The fingers as the butted taps read them, the top's own taps by their
+    /// nets, the top's own recorded transistor rows in the top's frame, and
+    /// the top's own drawn `"diff"` shapes by drawing scope.
     fn butted_inputs(&self) -> Result<ButtedInputs, Failure> {
-        let fingers = butted_fingers(self.found()?);
-        Ok((fingers, own_taps(&self.tree)))
+        let fingers = butted_fingers(&self.tree, self.found()?);
+        let recorded = own_transistor_rows(&self.tree)?;
+        Ok((
+            fingers,
+            own_taps(&self.tree),
+            recorded,
+            own_active_shapes(&self.tree),
+        ))
     }
 
-    /// The butted taps' findings (`butted_taps::findings`) by `hazard`.
-    pub fn butted_taps(&self, hazard: &ButtedTaps) -> Result<Vec<SignoffFinding>, Failure> {
+    /// The butted taps' findings and how many devices the check holds
+    /// (`butted_taps::measure`) by `hazard`: skips measuring rows when the
+    /// PDK leaves the hazard unchecked.
+    pub fn butted_measured(
+        &self,
+        hazard: &ButtedTaps,
+    ) -> Result<(Vec<SignoffFinding>, usize), Failure> {
         if !matches!(
             hazard.answer,
             Some(signoff_rust_proto::ledare::butted_taps::Answer::Limits(_))
         ) {
-            return Ok(Vec::new());
+            return Ok((Vec::new(), 0));
         }
-        let (fingers, taps) = self.butted_inputs()?;
-        butted_taps::findings(&fingers, self.package()?, &taps, hazard).map_err(butted_error)
+        let (fingers, taps, recorded, active) = self.butted_inputs()?;
+        butted_taps::measure(&fingers, self.package()?, &taps, &recorded, &active, hazard)
+            .map_err(butted_error)
+    }
+
+    /// The butted taps' findings (`butted_taps::findings`) by `hazard`.
+    pub fn butted_taps(&self, hazard: &ButtedTaps) -> Result<Vec<SignoffFinding>, Failure> {
+        Ok(self.butted_measured(hazard)?.0)
     }
 
     /// How many devices of the block the butted taps hold
     /// (`butted_taps::held`).
     pub fn butted_held(&self) -> Result<usize, Failure> {
-        let (fingers, taps) = self.butted_inputs()?;
-        butted_taps::held(&fingers, self.package()?, &taps).map_err(butted_error)
+        let (fingers, taps, recorded, active) = self.butted_inputs()?;
+        butted_taps::held(&fingers, self.package()?, &taps, &recorded, &active)
+            .map_err(butted_error)
     }
 
     /// The rows' outer ends that the butted taps hold (`butted_taps::ends`),
     /// each with whether a tap butts it, which the check's tests read.
     pub fn butted_ends(&self) -> Result<Vec<butted_taps::End>, Failure> {
-        let (fingers, taps) = self.butted_inputs()?;
-        butted_taps::ends(&fingers, self.package()?, &taps).map_err(butted_error)
+        let (fingers, taps, recorded, active) = self.butted_inputs()?;
+        butted_taps::ends(&fingers, self.package()?, &taps, &recorded, &active)
+            .map_err(butted_error)
     }
 }
 
-/// The fingers as the butted taps read them, and the top's own taps by
-/// their nets.
-type ButtedInputs = (Vec<butted_taps::Finger>, Vec<(String, Rect)>);
+/// The fingers as the butted taps read them, the top's own taps by their
+/// nets, the top's own recorded transistor rows, and the top's own drawn
+/// `"diff"` shapes by drawing scope.
+type ButtedInputs = (
+    Vec<butted_taps::Finger>,
+    Vec<(String, Rect)>,
+    Vec<butted_taps::RecordedRow>,
+    Vec<(String, Rect)>,
+);
 
 fn butted_error(e: butted_taps::Error) -> Failure {
     match e {
         butted_taps::Error::Missing(name) => Failure::NoModule(name),
+        butted_taps::Error::Ambiguous(message) => Failure::Rebuild(message),
     }
 }
 
@@ -555,16 +584,38 @@ pub fn within_word(within: geometry::Within) -> &'static str {
     }
 }
 
-/// `found` as the butted taps read them.
-fn butted_fingers(found: &[Found]) -> Vec<butted_taps::Finger> {
+/// `found` as the butted taps read them, with each own finger's drawing
+/// scope from its channel shape in `tree`'s top cell.
+fn butted_fingers(tree: &Tree, found: &[Found]) -> Vec<butted_taps::Finger> {
+    let geometry = tree.geometry(0);
+    let mut own_channels: Vec<(Rect, &str)> = geometry
+        .shapes
+        .iter()
+        .zip(&tree.cells()[0].rects)
+        .filter(|(s, _)| s.layer == "diff" && s.net.is_empty())
+        .map(|(s, &r)| (r, s.scope.as_str()))
+        .collect();
+    own_channels.sort_by_key(|(r, _)| (r.y0, r.x0));
+    let mut own_at = 0usize;
     found
         .iter()
-        .map(|f| butted_taps::Finger {
-            path: f.path.clone(),
-            device: f.device.clone(),
-            direction: direction_word(f.direction).to_string(),
-            channel: f.channel,
-            diffusion: f.diffusion,
+        .map(|f| {
+            let scope = if f.path.is_empty() {
+                let matched = own_channels.get(own_at).filter(|(r, _)| *r == f.channel);
+                debug_assert!(matched.is_some(), "own finger channel order matches tree");
+                own_at += 1;
+                matched.map_or("", |&(_, s)| s).to_string()
+            } else {
+                String::new()
+            };
+            butted_taps::Finger {
+                path: f.path.clone(),
+                scope,
+                device: f.device.clone(),
+                direction: direction_word(f.direction).to_string(),
+                channel: f.channel,
+                diffusion: f.diffusion,
+            }
         })
         .collect()
 }
@@ -578,6 +629,87 @@ fn own_taps(tree: &Tree) -> Vec<(String, Rect)> {
         .filter(|(s, _)| s.layer == "tap")
         .map(|(s, r)| (s.net.clone(), *r))
         .collect()
+}
+
+/// The top's own drawn active (`"diff"`) shapes, each with its drawing scope.
+fn own_active_shapes(tree: &Tree) -> Vec<(String, Rect)> {
+    tree.geometry(0)
+        .shapes
+        .iter()
+        .zip(&tree.cells()[0].rects)
+        .filter(|(s, _)| s.layer == "diff")
+        .map(|(s, r)| (s.scope.clone(), *r))
+        .collect()
+}
+
+fn recorded_row(
+    scope: String,
+    active: Rect,
+    direction: &'static str,
+    row: &cell_rust_proto::ledare::TransistorRow,
+) -> butted_taps::RecordedRow {
+    let mut devices: Vec<String> = Vec::new();
+    let mut seen: HashSet<&str> = HashSet::new();
+    for g in row.groups.iter().chain(&row.images) {
+        if seen.insert(g.device.as_str()) {
+            devices.push(g.device.clone());
+        }
+    }
+    let has_dummies = (!devices.is_empty()).then_some(row.dummies > 0);
+    butted_taps::RecordedRow {
+        scope,
+        active,
+        direction: Some(direction),
+        devices,
+        has_dummies,
+    }
+}
+
+/// The top cell's own recorded transistor rows, its own and its flattened
+/// subcells', each placed in the top cell's frame with its drawing scope,
+/// direction, and plan (keeping the last entry per subcell path in
+/// first-seen order, as `sources::parts_of` reads them).
+fn own_transistor_rows(tree: &Tree) -> Result<Vec<butted_taps::RecordedRow>, Failure> {
+    let geometry = tree.geometry(0);
+    let mut rows: Vec<butted_taps::RecordedRow> = geometry
+        .transistor_rows
+        .iter()
+        .map(|row| {
+            recorded_row(
+                String::new(),
+                cell_tree::rect(row.active.as_option()),
+                "y",
+                row,
+            )
+        })
+        .collect();
+    let mut by_path: HashMap<&str, usize> = HashMap::new();
+    let mut order: Vec<&str> = Vec::new();
+    for (k, scope) in geometry.subcells.iter().enumerate() {
+        if by_path.insert(&scope.path, k).is_none() {
+            order.push(&scope.path);
+        }
+    }
+    for path in order {
+        let scope = &geometry.subcells[by_path[path]];
+        let placement = geometry::Transform {
+            x: scope.x,
+            y: scope.y,
+            rotation: scope.rotation,
+            mirror: scope.mirror,
+        };
+        let direction = if scope.rotation.rem_euclid(180) == 90 {
+            "x"
+        } else {
+            "y"
+        };
+        for row in &scope.transistor_rows {
+            let active = cell_tree::rect(row.active.as_option());
+            let placed = placement.checked_rect(&active).ok_or(Failure::Overflow)?;
+            rows.push(recorded_row(scope.path.clone(), placed, direction, row));
+        }
+    }
+    Ok(rows)
 }
 
 /// `run`'s tap distance, of a transistor of `class`, against what `tech`'s
@@ -763,13 +895,15 @@ thread_local! {
 }
 
 /// A shape of the cell flat, as `Cell.flat` gives it: its path, its cell's
-/// place among the cells made and its shape's among the cell's, and its
-/// rectangle where it is.
+/// place among the cells made and its shape's among the cell's, its
+/// rectangle where it is, and the placement that it is in, by the walk's
+/// count of its entries (`cell_tree::Flat::serial`).
 struct Placed {
     path: Arc<str>,
     cell: usize,
     shape: usize,
     rect: Rect,
+    serial: u64,
 }
 
 impl Placed {
@@ -871,6 +1005,7 @@ impl Reading<'_> {
                     let message = shape.message(self.tree);
                     redundant_cuts::Cut {
                         path: shape.path.to_string(),
+                        cell: self.tree.message(shape.cell).name.clone(),
                         scope: message.scope.clone(),
                         rect: shape.rect,
                         net: message.net.clone(),
@@ -920,6 +1055,7 @@ impl Cells {
                 cell: shape.cell,
                 shape: shape.shape,
                 rect: shape.rect,
+                serial: shape.serial,
             });
         }
         #[cfg(test)]
@@ -943,11 +1079,20 @@ impl Cells {
     /// The contact coverage's findings (the contact coverage's Python's `findings`)
     /// by `hazard`, on the descriptor's cuts: of the sources and drains,
     /// then of each conductor that the figures name; of every item with
-    /// `every`.
+    /// `every`. With `recorded`, where the sources' and drains' figure is
+    /// Ledare's estimate, whose subject is how a contacted region is fed
+    /// along its width, the regions that the rows record as drawn without
+    /// a contact are left out before the shapes are read by net, each
+    /// shape of a region's net within its area among its own placement's
+    /// shapes of its scope, however the cell tiles it (`uncontacted_regions`), as no
+    /// contact feeds them: a region drawn without a contact that no record
+    /// lists, another cell's shape over a recorded region among them, is read
+    /// as any other.
     pub fn contact_coverage(
         &self,
         hazard: &ContactCoverage,
         every: bool,
+        recorded: bool,
     ) -> Result<Vec<SignoffFinding>, Failure> {
         use signoff_rust_proto::ledare::contact_coverage::Answer;
         let Some(Answer::Limits(rules)) = &hazard.answer else {
@@ -966,11 +1111,36 @@ impl Cells {
             }
         }
         layers.extend(rules.conductors.iter().map(|c| c.layer.as_str()));
+        let skipped = if recorded {
+            self.uncontacted_regions()?
+        } else {
+            Vec::new()
+        };
         let reading = self.reading(Some(&layers))?;
         let mut found = Vec::new();
         let diff = reading.on("diff");
         let net_of = |k: usize| reading.shape(k).message(&self.tree).net.is_empty();
-        let sources: Vec<usize> = diff.iter().copied().filter(|&k| !net_of(k)).collect();
+        // A shape of a recorded region's own placement of its cell and its
+        // scope, of its net, within its area, however the cell tiles the
+        // region, is of the region; a shape of another cell, of another
+        // placement of the same cell or of another scope never is, whatever
+        // its net's name.
+        let recorded_region = |k: usize| {
+            let shape = reading.shape(k);
+            let message = shape.message(&self.tree);
+            skipped.iter().any(|r| {
+                r.serial == shape.serial
+                    && r.cell == shape.cell
+                    && r.scope == message.scope
+                    && r.net == message.net
+                    && r.area.contains(&shape.rect)
+            })
+        };
+        let sources: Vec<usize> = diff
+            .iter()
+            .copied()
+            .filter(|&k| !net_of(k) && !recorded_region(k))
+            .collect();
         if !sources.is_empty() {
             let channels: Vec<Rect> = diff
                 .iter()
@@ -1109,7 +1279,13 @@ impl Cells {
             rotation: 0,
             mirror: false,
         };
-        let mut drawings = vec![("", &geometry.single_cuts, &geometry.named_cuts, identity)];
+        let mut drawings = vec![(
+            "",
+            &geometry.single_cuts,
+            &geometry.named_cuts,
+            &geometry.sized_cuts,
+            identity,
+        )];
         for scope in &geometry.subcells {
             // The tree refused every turn of none of the four.
             let frame = geometry::Transform::checked(
@@ -1119,12 +1295,78 @@ impl Cells {
                 scope.mirror,
             )
             .unwrap_or(identity);
-            drawings.push((&scope.path, &scope.single_cuts, &scope.named_cuts, frame));
+            drawings.push((
+                &scope.path,
+                &scope.single_cuts,
+                &scope.named_cuts,
+                &scope.sized_cuts,
+                frame,
+            ));
         }
         let mut path: Option<String> = None;
         let mut path_of =
             |cells: &Cells| -> String { path.get_or_insert_with(|| cells.path_of(frames)).clone() };
-        for (scope, statements, cuts, frame) in drawings {
+        // The cell's source layout, its drawings' statements of single cuts
+        // with each named via's net where the drawing records its cut, read
+        // once a cell.
+        let name = self.tree.message(visit.cell).name.clone();
+        if !said.sources.contains_key(&name) {
+            let mut source = redundant_cuts::Source {
+                procedural: geometry.procedural,
+                ..Default::default()
+            };
+            for (scope, statements, cuts, _, _) in &drawings {
+                // The rows' heads that the drawing names by their pins: a
+                // name of `at` that one is, is the head's, whatever via the
+                // routing names alike, which a script's host refuses.
+                let heads: HashSet<&str> = cuts
+                    .iter()
+                    .filter(|c| c.head)
+                    .map(|c| c.via.as_str())
+                    .collect();
+                // Each name's net, a head's of its head's records alone.
+                let nets: HashMap<&str, &str> = cuts
+                    .iter()
+                    .filter(|c| c.head || !heads.contains(c.via.as_str()))
+                    .filter_map(|c| {
+                        c.cut
+                            .as_option()
+                            .map(|cut| (c.via.as_str(), cut.net.as_str()))
+                    })
+                    .collect();
+                for stated in statements.iter() {
+                    source.statements.push(redundant_cuts::Recorded {
+                        subcell: scope.to_string(),
+                        nets: stated.nets.clone(),
+                        why: stated.why.clone().unwrap_or_default(),
+                        at: stated
+                            .at
+                            .iter()
+                            .map(|v| (v.clone(), nets.get(v.as_str()).map(|n| n.to_string())))
+                            .collect(),
+                        heads: (stated.at.iter())
+                            .filter(|v| heads.contains(v.as_str()))
+                            .cloned()
+                            .collect(),
+                    });
+                }
+            }
+            said.sources.insert(name.clone(), source);
+        }
+        // Where each record's cut is in the top, moved by its drawing's frame
+        // and then by each placement from its own cell's up.
+        let placed = |frame: &geometry::Transform,
+                      cut: Option<&cell_rust_proto::ledare::Shape>|
+         -> Result<(String, Rect), Failure> {
+            let mut at = frame
+                .checked_rect(&cell_tree::rect(cut.and_then(|c| c.rect.as_option())))
+                .ok_or(Failure::Overflow)?;
+            for placed in frames.iter().rev().filter_map(|f| f.transform) {
+                at = placed.checked_rect(&at).ok_or(Failure::Overflow)?;
+            }
+            Ok((cut.map_or("", |c| c.layer.as_str()).to_string(), at))
+        };
+        for (scope, statements, cuts, sized, frame) in drawings {
             let mut whole: HashMap<String, String> = HashMap::new();
             for stated in statements.iter().filter(|s| s.at.is_empty()) {
                 for net in &stated.nets {
@@ -1149,26 +1391,96 @@ impl Cells {
                     why.insert(via, stated.why.as_deref().unwrap_or(""));
                 }
             }
+            // A name of `at` that names a head names its records alone: a
+            // via's cut recorded under it isn't covered, as a statement names
+            // a head or a via, never both by one name.
+            let heads: HashSet<&str> = cuts
+                .iter()
+                .filter(|c| c.head)
+                .map(|c| c.via.as_str())
+                .collect();
             for named in cuts {
-                let Some(reason) = why.get(named.via.as_str()) else {
-                    continue;
-                };
-                let cut = named.cut.as_option();
-                let mut at = frame
-                    .checked_rect(&cell_tree::rect(cut.and_then(|c| c.rect.as_option())))
-                    .ok_or(Failure::Overflow)?;
-                for placed in frames.iter().rev().filter_map(|f| f.transform) {
-                    at = placed.checked_rect(&at).ok_or(Failure::Overflow)?;
-                }
-                let layer = cut.map_or("", |c| c.layer.as_str());
+                let (layer, at) = placed(&frame, named.cut.as_option())?;
                 let shown = if scope.is_empty() {
                     named.via.clone()
                 } else {
                     format!("{scope}/{}", named.via)
                 };
+                let key = (path_of(self), scope.to_string(), layer, at);
+                let net = named
+                    .cut
+                    .as_option()
+                    .map_or(String::new(), |c| c.net.clone());
+                let covered = named.head || !heads.contains(named.via.as_str());
+                let Some(reason) = why.get(named.via.as_str()).filter(|_| covered) else {
+                    // A via that no statement names, which a finding names
+                    // by its own name, with its drawing apart: the placed
+                    // block's path and the subcell's.
+                    let via = redundant_cuts::Via {
+                        name: named.via.clone(),
+                        block: key.0.clone(),
+                        subcell: scope.to_string(),
+                        net,
+                        cell: name.clone(),
+                    };
+                    said.vias.entry(key).or_insert(via);
+                    continue;
+                };
                 said.named
-                    .entry((path_of(self), scope.to_string(), layer.to_string(), at))
+                    .entry(key)
                     .or_insert((shown, (*reason).to_string()));
+            }
+            for record in sized {
+                let (layer, at) = placed(&frame, record.cut.as_option())?;
+                let path = path_of(self);
+                let device = if path.is_empty() || record.device.is_empty() {
+                    record.device.clone()
+                } else {
+                    format!("{path}:{}", record.device)
+                };
+                said.sized
+                    .entry((path, scope.to_string(), layer, at))
+                    .or_insert(redundant_cuts::Sized {
+                        device,
+                        terminal: record.terminal.clone(),
+                    });
+            }
+        }
+        Ok(())
+    }
+
+    /// Into `sources`, each source layout that `found` names, the mirror
+    /// images of its nets under its module's symmetry, as `Layout.state`
+    /// reads them (`symmetry::partial`), each net whose image is another;
+    /// none where the circuit has no such module, or its symmetry is none.
+    fn images(
+        &self,
+        found: &[redundant_cuts::Finding],
+        sources: &mut BTreeMap<String, redundant_cuts::Source>,
+    ) -> Result<(), Failure> {
+        let cells: BTreeSet<String> = found
+            .iter()
+            .flat_map(|f| {
+                f.vias
+                    .iter()
+                    .map(|v| v.cell.clone())
+                    .chain(f.unnamed.iter().map(|u| u.cell.clone()))
+            })
+            .collect();
+        if cells.is_empty() {
+            return Ok(());
+        }
+        let package = self.package()?;
+        let modules = circuit::modules::Modules::of(package);
+        for cell in cells {
+            let Some(source) = sources.get_mut(&cell) else {
+                continue;
+            };
+            if let Ok(images) = circuit::symmetry::partial(&modules, &cell) {
+                source.images = images
+                    .into_iter()
+                    .filter(|(net, image)| net != image)
+                    .collect();
             }
         }
         Ok(())
@@ -1229,9 +1541,12 @@ impl Cells {
                 }
             }
             let reading = self.reading(Some(&layers))?;
-            let stated = self.statements()?;
+            let mut stated = self.statements()?;
             let layers = reading.cut_layers(&self.tech, &limits.cuts)?;
-            redundant_cuts::findings(&layers, &stated)
+            let (mut found, answers) = redundant_cuts::findings(&layers, &stated);
+            self.images(&found, &mut stated.sources)?;
+            redundant_cuts::advise(&mut found, &stated.sources);
+            (found, answers)
         };
         for f in found {
             finding(SignoffFinding {
@@ -1242,6 +1557,35 @@ impl Cells {
                 source: hazard.source.clone(),
                 guideline: hazard.guideline,
                 context: f.context,
+                vias: f
+                    .vias
+                    .into_iter()
+                    .map(|v| FindingVia {
+                        name: v.name,
+                        block: v.block,
+                        subcell: v.subcell,
+                        net: v.net,
+                        cell: v.cell,
+                        ..Default::default()
+                    })
+                    .collect(),
+                unnamed: f
+                    .unnamed
+                    .into_iter()
+                    .map(|u| {
+                        Ok(FindingNet {
+                            net: u.net,
+                            block: u.block,
+                            subcell: u.subcell,
+                            cuts: i32::try_from(u.cuts).map_err(|_| {
+                                Failure::Unread(format!("Value out of range: {}", u.cuts))
+                            })?,
+                            cell: u.cell,
+                            ..Default::default()
+                        })
+                    })
+                    .collect::<Result<_, Failure>>()?,
+                edits: f.edits.into_iter().map(cut_edit).collect(),
                 ..Default::default()
             });
         }
@@ -1258,5 +1602,76 @@ impl Cells {
             });
         }
         Ok(())
+    }
+}
+
+/// An edit of the redundant cuts' advice as report.proto's `CutEdit`.
+fn cut_edit(edit: redundant_cuts::Edit) -> CutEdit {
+    use report_rust_proto::ledare::cut_edit::Edit as Kind;
+    use report_rust_proto::ledare::{AloneVias, CutConflict, EntryEdit, WholeNets};
+    let (cell, subcell, procedural, kind) = match edit {
+        redundant_cuts::Edit::Whole(w) => (
+            w.cell,
+            w.subcell,
+            w.procedural,
+            Kind::Whole(Box::new(WholeNets {
+                nets: w.nets,
+                mirrored: w.mirrored.iter().map(|(net, _)| net.clone()).collect(),
+                images: w.mirrored.into_iter().map(|(_, image)| image).collect(),
+                items: w.items,
+                dropped: w.dropped,
+                dropped_heads: w.dropped_heads,
+                entries: w
+                    .entries
+                    .into_iter()
+                    .map(|e| EntryEdit {
+                        nets: e.nets,
+                        why: e.why,
+                        at: e.at,
+                        remove_nets: e.remove_nets,
+                        remove_at: e.remove_at,
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            })),
+        ),
+        redundant_cuts::Edit::Alone(a) => (
+            a.cell,
+            a.subcell,
+            a.procedural,
+            Kind::Alone(Box::new(AloneVias {
+                vias: a
+                    .vias
+                    .into_iter()
+                    .map(|v| FindingVia {
+                        name: v.name,
+                        block: v.block,
+                        subcell: v.subcell,
+                        net: v.net,
+                        cell: v.cell,
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            })),
+        ),
+        redundant_cuts::Edit::Conflict(c) => (
+            c.cell,
+            c.subcell,
+            c.procedural,
+            Kind::Conflict(Box::new(CutConflict {
+                nets: c.nets,
+                words: c.words,
+                ..Default::default()
+            })),
+        ),
+    };
+    CutEdit {
+        cell,
+        subcell,
+        procedural,
+        edit: Some(kind),
+        ..Default::default()
     }
 }

@@ -564,7 +564,7 @@ fn row_marks_format_as_quoted_pairs() {
     assert_eq!(
         mos::mos_row(&t, least_rows(), &[group.clone(), group], &options),
         Err(Error::Mos(
-            "a row of 2 groups has 1 marks between them, each one of ('', '~', '/'), not ('x',)"
+            "a row of 2 groups has 1 marks between them, each one of ('', '~', '/', '.'), not ('x',)"
                 .to_string()
         ))
     );
@@ -1786,6 +1786,8 @@ mod mirrored_cases {
             dummies: Vec::new(),
             end: 0,
             butts,
+            sized: Vec::new(),
+            heads: Vec::new(),
         }
     }
 
@@ -1837,6 +1839,7 @@ mod mirrored_cases {
             terminals: Vec::new(),
             turnable: false,
             clearance: 0,
+            sized: Vec::new(),
         }
     }
 
@@ -1889,4 +1892,970 @@ mod mirrored_cases {
         }
         anchored("devices::passives::Drawing::bbox", cases.into_iter());
     }
+}
+
+/// An untaken contact's pad grows across within its region of diffusion,
+/// each side alike where it can, then taller and narrower; where its space
+/// rules out the first that holds the area, the search goes on to the next,
+/// and finds none only where none of the region's rectangles that hold the
+/// pad and the area keeps it.
+#[test]
+fn an_untaken_pad_grows_to_the_first_rectangle_that_keeps_its_space() {
+    let pad = Rect::new(-130, 760, 130, 1100);
+    let region = Rect::new(-260, 750, 260, 1110);
+    let any = |_: &Rect| Ok(true);
+    // gf180mcuD's m1, 0.1444 um^2: 425 nm across at 340 nm, 430 to grow
+    // alike, 85 nm a side.
+    assert_eq!(
+        mos::untaken_pad(&pad, &region, 144_400, 5, any),
+        Ok(Some(Rect::new(-215, 760, 215, 1100)))
+    );
+    // A region that stops the left side at -200 nm: the even width, its
+    // left side there.
+    let stopped = Rect::new(-200, 750, 400, 1110);
+    assert_eq!(
+        mos::untaken_pad(&pad, &stopped, 144_400, 5, any),
+        Ok(Some(Rect::new(-200, 760, 230, 1100)))
+    );
+    // Something 10 nm too near either side of the 430 nm pad: no rectangle
+    // of 340 nm keeps it, and at 345 nm the area asks 420 nm, which does.
+    let inside = |r: &Rect| Ok(r.x0 >= -210 && r.x1 <= 210);
+    assert_eq!(
+        mos::untaken_pad(&pad, &region, 144_400, 5, inside),
+        Ok(Some(Rect::new(-210, 755, 210, 1100)))
+    );
+    // Something above the pad's top: it grows down alone.
+    let below = |r: &Rect| Ok(r.y1 <= 1100);
+    let found = mos::untaken_pad(&pad, &region, 180_000, 5, below).unwrap();
+    assert_eq!(found, Some(Rect::new(-260, 750, 260, 1100)));
+    // 0.18 um^2 asks 530 nm across at 340 nm, past the region's 520: at the
+    // whole width, 350 nm along, 5 nm a side.
+    assert_eq!(
+        mos::untaken_pad(&pad, &region, 180_000, 5, any),
+        Ok(Some(Rect::new(-260, 755, 260, 1105)))
+    );
+    // 0.2 um^2 asks 385 nm along at the whole width, past its 360; and
+    // where nothing keeps its space, none.
+    assert_eq!(mos::untaken_pad(&pad, &region, 200_000, 5, any), Ok(None));
+    let none = |_: &Rect| Ok(false);
+    assert_eq!(mos::untaken_pad(&pad, &region, 144_400, 5, none), Ok(None));
+}
+
+/// The narrowest NMOS in series that hold a contact, MNA from vss to x and
+/// MNB from x to y, sharing x's region, drawn with x untaken and not.
+fn series(t: &Tech, untaken: &[&str], reversed: bool) -> mos::Row {
+    let width =
+        t.cut("contact").unwrap().size_nm + 2 * t.enclosure("diff", "contact").unwrap().ends;
+    let width = width.max(match t.name() {
+        "sky130A" => 420,
+        _ => 0,
+    });
+    let length = t.pdk().device_classes[0].nmos.min_length_nm;
+    let group = |device: &str, s: &str, d: &str, g: &str| Group {
+        device: device.to_string(),
+        d: d.to_string(),
+        g: g.to_string(),
+        s: s.to_string(),
+        b: "vss".to_string(),
+        polarity: mos::NMOS,
+        width,
+        length,
+        fingers: 1,
+        flipped: reversed,
+        ..Group::default()
+    };
+    let mut groups = vec![group("MNA", "vss", "x", "a"), group("MNB", "x", "y", "b")];
+    if reversed {
+        groups.reverse();
+    }
+    let options = RowOptions {
+        widths: vec![width],
+        untaken: untaken.iter().map(|n| n.to_string()).collect(),
+        ..RowOptions::default()
+    };
+    mos::mos_row(t, least_rows(), &groups, &options).unwrap()
+}
+
+/// The `m1` of `net` in `row`.
+fn m1_of(row: &mos::Row, net: &str) -> Vec<Rect> {
+    row.shapes
+        .iter()
+        .filter(|s| s.layer == "m1" && s.net == net)
+        .map(|s| s.rect)
+        .collect()
+}
+
+/// On each PDK, x's pad of one contact, under m1's least area, grows to it
+/// along its fingers where its region holds that, else across its region,
+/// off the gates and centred on its column, where x is
+/// untaken; every other shape, the taken nets' pads among them, is drawn as
+/// it is where nothing is untaken; and a row drawn the other way round
+/// draws x's pad as its mirror image.
+#[test]
+fn an_untaken_nets_pad_holds_its_area_and_the_rest_is_drawn_alike() {
+    for name in PDKS {
+        let t = tech(name);
+        let least = t.area("m1").unwrap();
+        let plain = series(&t, &[], false);
+        let drawn = series(&t, &["x"], false);
+        let (before, after) = (m1_of(&plain, "x"), m1_of(&drawn, "x"));
+        assert_eq!((before.len(), after.len()), (1, 1), "{name}");
+        let (before, after) = (before[0], after[0]);
+        assert!(before.area() < least, "{name}: {before}");
+        assert!(after.area() >= least, "{name}: {after}");
+        assert!(after.contains(&before), "{name}");
+        let region = drawn
+            .shapes
+            .iter()
+            .find(|s| s.layer == "diff" && s.net == "x")
+            .expect("x's region")
+            .rect;
+        if (after.x0, after.x1) == (before.x0, before.x1) {
+            // Along the fingers, where the region holds it: sky130A's 0.42
+            // um fingers, 0.26 by 0.32 um, within the diffusion.
+            assert!(
+                region.y0 <= after.y0 && after.y1 <= region.y1,
+                "{name}: {after}"
+            );
+            assert_eq!(name, "sky130A");
+        } else {
+            // Across, where it doesn't: gf180mcuD's 0.36 um fingers, 0.43 by
+            // 0.34 um, centred on the column within the region.
+            assert_eq!((after.y0, after.y1), (before.y0, before.y1), "{name}");
+            assert_eq!(before.x0 - after.x0, after.x1 - before.x1, "{name}");
+            assert!(region.x0 <= after.x0 && after.x1 <= region.x1, "{name}");
+            assert_eq!(name, "gf180mcuD");
+        }
+        let others = |row: &mos::Row| -> Vec<Shape> {
+            row.shapes
+                .iter()
+                .filter(|s| !(s.layer == "m1" && s.net == "x"))
+                .cloned()
+                .collect()
+        };
+        assert_eq!(others(&drawn), others(&plain), "{name}");
+        // Only a net that is named untaken grows: y's pad is under the
+        // least too, and stays.
+        assert_eq!(m1_of(&drawn, "y"), m1_of(&plain, "y"), "{name}");
+        // The row drawn right to left: x's pad the mirror image of its own
+        // about the middle of the diffusion.
+        let reversed = series(&t, &["x"], true);
+        let mirrored = m1_of(&reversed, "x")[0];
+        let (a, b) = (drawn.active, reversed.active);
+        assert_eq!(
+            (after.x0 - a.x0, a.x1 - after.x1),
+            (b.x1 - mirrored.x1, mirrored.x0 - b.x0),
+            "{name}"
+        );
+    }
+}
+
+/// A row of one narrow NMOS with a dummy at each end, its source and drain
+/// untaken: the regions that are only the dummies' keep their pads, which
+/// the strap across their tops joins to the end regions', and an end
+/// region's pad, whose piece that strap brings to the least, stays as it
+/// was drawn: every shape of the two nets' metal is the one drawn without
+/// the growth.
+#[test]
+fn a_dummys_pads_and_a_pad_joined_to_them_stay_as_drawn() {
+    for name in PDKS {
+        let t = tech(name);
+        let width =
+            t.cut("contact").unwrap().size_nm + 2 * t.enclosure("diff", "contact").unwrap().ends;
+        let width = width.max(if name == "sky130A" { 420 } else { 0 });
+        let group = Group {
+            device: "M1".to_string(),
+            d: "y".to_string(),
+            g: "g".to_string(),
+            s: "x".to_string(),
+            b: "vss".to_string(),
+            polarity: mos::NMOS,
+            width,
+            length: t.pdk().device_classes[0].nmos.min_length_nm,
+            fingers: 1,
+            ..Group::default()
+        };
+        let draw = |untaken: &[&str]| {
+            let options = RowOptions {
+                widths: vec![width],
+                dummies: 1,
+                untaken: untaken.iter().map(|n| n.to_string()).collect(),
+                ..RowOptions::default()
+            };
+            mos::mos_row(&t, least_rows(), std::slice::from_ref(&group), &options).unwrap()
+        };
+        let (plain, drawn) = (draw(&[]), draw(&["x", "y"]));
+        let least = t.area("m1").unwrap();
+        for net in ["x", "y"] {
+            let (before, after) = (m1_of(&plain, net), m1_of(&drawn, net));
+            assert_eq!(before, after, "{name} {net}");
+            // The piece of the net's metal holds the least as drawn.
+            let piece = geometry::union_area(&after).unwrap();
+            assert!(piece >= i128::from(least), "{name} {net}: {piece}");
+        }
+    }
+}
+
+/// The narrow series pair of `series` with a dummy at each end, x untaken:
+/// x's pad, which no dummy's strap joins, grows to the least, and every
+/// other shape of the row, the dummies' among them, stays as drawn.
+#[test]
+fn a_pad_between_a_rows_dummies_grows_and_theirs_stay() {
+    for name in PDKS {
+        let t = tech(name);
+        let plain = series(&t, &[], false);
+        let width = plain.active.height();
+        let length = t.pdk().device_classes[0].nmos.min_length_nm;
+        let group = |device: &str, s: &str, d: &str, g: &str| Group {
+            device: device.to_string(),
+            d: d.to_string(),
+            g: g.to_string(),
+            s: s.to_string(),
+            b: "vss".to_string(),
+            polarity: mos::NMOS,
+            width,
+            length,
+            fingers: 1,
+            ..Group::default()
+        };
+        let groups = [group("MNA", "vss", "x", "a"), group("MNB", "x", "y", "b")];
+        let draw = |untaken: &[&str]| {
+            let options = RowOptions {
+                widths: vec![width],
+                dummies: 1,
+                untaken: untaken.iter().map(|n| n.to_string()).collect(),
+                ..RowOptions::default()
+            };
+            mos::mos_row(&t, least_rows(), &groups, &options).unwrap()
+        };
+        let (plain, drawn) = (draw(&[]), draw(&["x"]));
+        let least = t.area("m1").unwrap();
+        let (before, after) = (m1_of(&plain, "x"), m1_of(&drawn, "x"));
+        assert_eq!((before.len(), after.len()), (1, 1), "{name}");
+        assert!(before[0].area() < least, "{name}: {before:?}");
+        assert!(
+            after[0].area() >= least && after[0].contains(&before[0]),
+            "{name}: {after:?}"
+        );
+        let others = |row: &mos::Row| -> Vec<_> {
+            row.shapes
+                .iter()
+                .filter(|s| s.net != "x")
+                .cloned()
+                .collect()
+        };
+        assert_eq!(others(&drawn), others(&plain), "{name}");
+    }
+}
+
+/// Three narrow NMOS in series, x1 and x2 their inner regions, both
+/// untaken, on gf180mcuD with m1 drawn 70 % past its least space, 0.39 um:
+/// x1's pad grows first, and x2's keeps the drawn space from x1's as it
+/// grew, not as it was drawn; every two nets' m1 of the row keeps it.
+#[test]
+fn two_untaken_pads_of_one_half_keep_the_drawn_space_from_each_other() {
+    let mut pdk = descriptor("gf180mcuD");
+    pdk.layout.get_or_insert_default().relaxed_space_percent = Some(70);
+    let t = Tech::new(pdk).expect("the descriptor has layout rules");
+    let drawn = t.drawn_space("m1", None, least_rows()).unwrap();
+    let width =
+        t.cut("contact").unwrap().size_nm + 2 * t.enclosure("diff", "contact").unwrap().ends;
+    let length = t.pdk().device_classes[0].nmos.min_length_nm;
+    let group = |device: &str, s: &str, d: &str| Group {
+        device: device.to_string(),
+        d: d.to_string(),
+        g: format!("g{device}"),
+        s: s.to_string(),
+        b: "vss".to_string(),
+        polarity: mos::NMOS,
+        width,
+        length,
+        fingers: 1,
+        ..Group::default()
+    };
+    let groups = [
+        group("MA", "vss", "x1"),
+        group("MB", "x1", "x2"),
+        group("MC", "x2", "y"),
+    ];
+    let options = RowOptions {
+        widths: vec![width],
+        untaken: vec!["x1".to_string(), "x2".to_string()],
+        ..RowOptions::default()
+    };
+    let row = mos::mos_row(&t, least_rows(), &groups, &options).unwrap();
+    let least = t.area("m1").unwrap();
+    let metal: Vec<&Shape> = row.shapes.iter().filter(|s| s.layer == "m1").collect();
+    for net in ["x1", "x2"] {
+        let pads: Vec<Rect> = metal
+            .iter()
+            .filter(|s| s.net == net)
+            .map(|s| s.rect)
+            .collect();
+        assert_eq!(pads.len(), 1, "{net}");
+        assert!(pads[0].area() >= least, "{net}: {:?}", pads[0]);
+    }
+    for (i, a) in metal.iter().enumerate() {
+        for b in &metal[i + 1..] {
+            if a.net == b.net {
+                continue;
+            }
+            let (gx, gy) = a.rect.gaps(&b.rect);
+            let squared = u128::from(gx).pow(2) + u128::from(gy).pow(2);
+            assert!(
+                squared >= u128::from(drawn.unsigned_abs()).pow(2)
+                    || !["x1", "x2"].contains(&a.net.as_str())
+                        && !["x1", "x2"].contains(&b.net.as_str()),
+                "{} {:?} and {} {:?} stand {gx}, {gy} nm apart, under {drawn}",
+                a.net,
+                a.rect,
+                b.net,
+                b.rect
+            );
+        }
+    }
+}
+
+/// A pad keeps its own net's metal at the space and touches it nowhere,
+/// so that it can leave no notch or neck there; and the search, whose test
+/// then holds of every rectangle within one that it holds of, finds a
+/// taller, narrower pad where the widest stands too near, and none where
+/// only reaching the metal would join it (the review's flush join).
+#[test]
+fn a_pad_keeps_its_own_nets_metal_at_the_space_and_never_joins_it() {
+    let space = 230;
+    let pad = Rect::new(-130, 760, 130, 1100);
+    let region = Rect::new(-260, 750, 260, 1110);
+    // Its own net's metal to the right, at 440 nm: the centred 430 nm pad
+    // stands 225 nm from it; the same pad 5 nm to the left, 230.
+    let at = |x0: i64| Rect::new(x0, 760, x0 + 230, 1100);
+    assert!(!mos::keeps(
+        &Rect::new(-215, 760, 215, 1100),
+        &at(440),
+        space
+    ));
+    assert!(mos::keeps(
+        &Rect::new(-220, 760, 210, 1100),
+        &at(440),
+        space
+    ));
+    let clear = |r: &Rect| Ok(mos::keeps(r, &at(440), space));
+    assert_eq!(
+        mos::untaken_pad(&pad, &region, 144_400, 5, clear),
+        Ok(Some(Rect::new(-220, 760, 210, 1100)))
+    );
+    // At 220 nm, 5 nm past the centred pad: a pad that reached it would
+    // join it, which none does, and none that stands apart holds the area.
+    assert!(!mos::keeps(
+        &Rect::new(-220, 760, 220, 1100),
+        &at(220),
+        space
+    ));
+    let flush = |r: &Rect| Ok(mos::keeps(r, &at(220), space));
+    assert_eq!(mos::untaken_pad(&pad, &region, 144_400, 5, flush), Ok(None));
+}
+
+/// A pad that grew is found where it stands now, though the index holds it
+/// as it was: indexed at (1.7, 0)-(1.99, 0.3) um, in the index's first
+/// square of 2 um alone, grown 110 nm to the right, into the next; a
+/// candidate 300 nm right of it as it grew, under a reach of 395 nm, queries
+/// the next square alone at that reach, and both at that reach and the
+/// 110 nm that pads have grown.
+#[test]
+fn a_grown_pad_is_found_where_it_stands_beyond_its_indexed_square() {
+    let indexed = Rect::new(1700, 0, 1990, 300);
+    let grown = Rect::new(1700, 0, 2100, 300);
+    let index = cut_connections::Index::new(&[indexed]);
+    let candidate = Rect::new(2400, 0, 2600, 300);
+    assert!(!mos::keeps(&candidate, &grown, 395));
+    assert_eq!(mos::near_grown(&index, &candidate, 395, 0), Ok(vec![]));
+    assert_eq!(mos::near_grown(&index, &candidate, 395, 110), Ok(vec![0]));
+}
+
+/// Two untaken pads of one half where the first grows past the square of
+/// 2 um that indexes it as first drawn: gf180mcuD's m1 drawn 70 % past its
+/// least space, MA's gate long enough that x1's pad ends just short of 2 um
+/// from the row's start and grows across that line, and x2's pad beyond it.
+/// x2's grown pad keeps the drawn space from x1's as x1's grew, which a
+/// query of the index at the drawn space alone, from x2's pad, misses
+/// (`near_grown`'s slack).
+#[test]
+fn a_pad_keeps_its_space_from_one_grown_past_its_indexed_square() {
+    let mut pdk = descriptor("gf180mcuD");
+    pdk.layout.get_or_insert_default().relaxed_space_percent = Some(70);
+    let t = Tech::new(pdk).expect("the descriptor has layout rules");
+    let drawn = t.drawn_space("m1", None, least_rows()).unwrap();
+    let mut straddled = 0;
+    for length in (1080..1200).step_by(5) {
+        let group = |device: &str, s: &str, d: &str, length: i64| Group {
+            device: device.to_string(),
+            d: d.to_string(),
+            g: format!("g{device}"),
+            s: s.to_string(),
+            b: "vss".to_string(),
+            polarity: mos::NMOS,
+            width: 360,
+            length,
+            fingers: 1,
+            ..Group::default()
+        };
+        let groups = [
+            group("MA", "vss", "x1", length),
+            group("MB", "x1", "x2", 280),
+            group("MC", "x2", "y", 280),
+        ];
+        let draw = |untaken: &[&str]| {
+            let options = RowOptions {
+                widths: vec![360],
+                untaken: untaken.iter().map(|n| n.to_string()).collect(),
+                ..RowOptions::default()
+            };
+            mos::mos_row(&t, least_rows(), &groups, &options).unwrap()
+        };
+        let (plain, row) = (draw(&[]), draw(&["x1", "x2"]));
+        let (indexed, first, second) = (
+            m1_of(&plain, "x1")[0],
+            m1_of(&row, "x1")[0],
+            m1_of(&row, "x2")[0],
+        );
+        let square = |v: i64| v.div_euclid(cut_connections::BUCKET_NM);
+        if square(indexed.x1) < square(first.x1) {
+            straddled += 1;
+        }
+        let (gx, gy) = first.gaps(&second);
+        assert!(
+            u128::from(gx).pow(2) + u128::from(gy).pow(2)
+                >= u128::from(drawn.unsigned_abs()).pow(2),
+            "MA {length} nm: x1 {first:?} and x2 {second:?} stand {gx}, {gy} nm apart"
+        );
+    }
+    assert!(straddled > 0, "no x1 grew past its indexed square");
+}
+
+/// The cuts that stand alone on their layer of a stack whose count the size
+/// of what it contacts sets, each with what holds it: a narrow finger's
+/// source's and drain's contacts and the cuts of their straps, which the
+/// rows record among their shapes; none of a wide finger's, nor of a head,
+/// whose two cuts the rows make room for.
+#[test]
+fn a_narrow_finger_s_lone_cuts_are_recorded_by_its_size() {
+    let t = tech("sky130A");
+    let narrow = Group {
+        width: 500,
+        ..matched_group("MD3", ("s", "d", "g"), 1, 150, false)
+    };
+    let options = |width: i64| RowOptions {
+        widths: vec![width],
+        ..RowOptions::default()
+    };
+    let drawn = mos::mos_row(&t, least_rows(), &[narrow], &options(500)).unwrap();
+    assert!(!drawn.sized.is_empty());
+    let mut held: Vec<(String, String, String, String)> = drawn
+        .sized
+        .iter()
+        .map(|s| {
+            (
+                s.device.clone(),
+                s.terminal.clone(),
+                s.cut.net.clone(),
+                s.cut.layer.clone(),
+            )
+        })
+        .collect();
+    held.sort();
+    held.dedup();
+    let layers: Vec<&str> = held.iter().map(|h| h.3.as_str()).collect();
+    assert!(layers.contains(&"mcon"), "{held:?}");
+    for (device, terminal, net, _) in &held {
+        assert_eq!(device, "MD3");
+        let expected = if net == "s" { "source" } else { "drain" };
+        assert_eq!(terminal, expected, "{held:?}");
+    }
+    for record in &drawn.sized {
+        assert!(drawn.shapes.contains(&record.cut), "{record:?}");
+        let alike = drawn
+            .shapes
+            .iter()
+            .filter(|s| {
+                s.layer == record.cut.layer
+                    && s.net == record.cut.net
+                    && s.rect.overlaps(&grown(&record.cut.rect, 400, 400).unwrap())
+            })
+            .count();
+        assert_eq!(alike, 1, "{record:?}");
+    }
+    let wide = matched_group("MD3", ("s", "d", "g"), 1, 150, false);
+    let drawn = mos::mos_row(&t, least_rows(), &[wide], &options(1000)).unwrap();
+    assert_eq!(drawn.sized, []);
+}
+
+/// A dummy's region of no device is a dummy's, and one that it shares with
+/// its group is the group's.
+#[test]
+fn a_dummy_s_lone_cuts_are_a_dummy_s() {
+    let t = tech("sky130A");
+    let narrow = Group {
+        width: 500,
+        ..matched_group("MD3", ("s", "d", "g"), 1, 150, false)
+    };
+    let options = RowOptions {
+        widths: vec![500],
+        dummies: 1,
+        ..RowOptions::default()
+    };
+    let drawn = mos::mos_row(&t, least_rows(), &[narrow], &options).unwrap();
+    let mut owners: Vec<(String, String)> = drawn
+        .sized
+        .iter()
+        .map(|s| (s.device.clone(), s.terminal.clone()))
+        .collect();
+    owners.sort();
+    owners.dedup();
+    assert_eq!(
+        owners,
+        [
+            (String::new(), "dummy".to_string()),
+            ("MD3".to_string(), "drain".to_string()),
+            ("MD3".to_string(), "source".to_string()),
+        ]
+    );
+}
+
+/// A resistor's head holds one contact across a strip too narrow for two,
+/// gf180mcuD's ppolyf_u at its least width, 0.8 um, which the drawing
+/// records as its head's, "a" or "b", each strip's; and its row's tap's
+/// cuts, which its caller names.
+#[test]
+fn a_narrow_resistor_s_heads_are_recorded_by_its_size() {
+    let t = tech("gf180mcuD");
+    let device = passives::Resistor {
+        a: "in".into(),
+        b: "out".into(),
+        body: "vss".into(),
+        cell: "ppolyf_u".into(),
+        width: 800,
+        length: 4000,
+        multiplier: 2,
+    };
+    let drawing = passives::resistors(
+        &t,
+        least_rows(),
+        &[("R1".into(), device)],
+        &[],
+        &[],
+        &[],
+        "down",
+    )
+    .unwrap();
+    let heads: Vec<(&str, &str, &str)> = drawing
+        .sized
+        .iter()
+        .filter(|s| s.terminal != "tap")
+        .map(|s| (s.device.as_str(), s.terminal.as_str(), s.cut.layer.as_str()))
+        .collect();
+    assert_eq!(
+        heads,
+        [
+            ("R1", "a", "contact"),
+            ("R1", "b", "contact"),
+            ("R1", "a", "contact"),
+            ("R1", "b", "contact"),
+        ]
+    );
+    for record in &drawing.sized {
+        assert!(drawing.shapes.contains(&record.cut), "{record:?}");
+    }
+    let mut taps = drawing.sized.clone();
+    crate::named(&mut taps, "rows_r");
+    assert!(
+        taps.iter()
+            .filter(|s| s.terminal == "tap")
+            .all(|s| s.device == "rows_r")
+    );
+}
+
+/// `tap = "up"` draws the exact top-to-bottom reflection of `tap = "down"`
+/// on shapes, terminals and sized cuts, while keeping `a` at the top of an
+/// unturned unit, `b` at the top of a flipped one, and `a` on the left (90)
+/// or right (270) of a quarter-turned one.
+#[test]
+fn resistor_tap_up_reflects_down_and_keeps_terminal_orientation() {
+    for pdk in ["sky130A", "gf180mcuD"] {
+        let t = tech(pdk);
+        let rules = &t.pdk().layout.resistors[0];
+        let class = &t.pdk().resistor_classes[0];
+        let width = if class.fixed_width_nm != 0 {
+            class.fixed_width_nm
+        } else {
+            class.min_width_nm
+        };
+        let make = |a: &str, b: &str| passives::Resistor {
+            a: a.into(),
+            b: b.into(),
+            body: "vss".into(),
+            cell: rules.cell.clone(),
+            width,
+            length: 5 * class.min_length_nm,
+            multiplier: 2,
+        };
+        let devices = vec![
+            ("R1".to_string(), make("a1", "b1")),
+            ("R2".to_string(), make("a2", "b2")),
+            ("R3".to_string(), make("a3", "b3")),
+        ];
+        let turned = vec![("R2".to_string(), 90), ("R3".to_string(), 270)];
+        let matched = vec!["R1".to_string(), "R2".to_string()];
+        let down = passives::resistors(&t, least_rows(), &devices, &[], &turned, &matched, "down")
+            .unwrap();
+        let up = passives::resistors(
+            &t,
+            least_rows(),
+            &devices,
+            &["R1".to_string()],
+            &turned,
+            &matched,
+            "up",
+        )
+        .unwrap();
+        let reflect = |r: crate::Rect| crate::Rect::new(r.x0, -r.y1, r.x1, -r.y0);
+        // Flipping R1 in `up` draws the exact reflection of unturned `down`,
+        // with every shape's box and every sized cut reflected across y = 0.
+        let down_shapes: std::collections::BTreeSet<(String, crate::Rect)> = down
+            .shapes
+            .iter()
+            .map(|s| (s.layer.clone(), reflect(s.rect)))
+            .collect();
+        let up_shapes: std::collections::BTreeSet<(String, crate::Rect)> = up
+            .shapes
+            .iter()
+            .map(|s| (s.layer.clone(), s.rect))
+            .collect();
+        assert_eq!(down_shapes, up_shapes, "{pdk}");
+        assert_eq!(up.sized.len(), down.sized.len(), "{pdk}");
+        for (d, u) in down.sized.iter().zip(&up.sized) {
+            assert_eq!(u.cut.rect, reflect(d.cut.rect), "{pdk}");
+            assert!(up.shapes.contains(&u.cut), "{pdk}");
+        }
+        // In `up` with R1 unturned, `a` is still at the top, `b` at the
+        // bottom, and the tap is above the heads; R2 (90) still has `a`
+        // left and `b` right, and R3 (270) `a` right and `b` left.
+        let unturned_up =
+            passives::resistors(&t, least_rows(), &devices, &[], &turned, &matched, "up").unwrap();
+        fn term<'a>(d: &'a passives::Drawing, dev: &str, name: &str) -> &'a passives::Terminal {
+            d.terminals
+                .iter()
+                .find(|t| t.device == dev && t.name == name)
+                .unwrap()
+        }
+        assert!(
+            term(&unturned_up, "R1", "a").shape.rect.cy()
+                > term(&unturned_up, "R1", "b").shape.rect.cy()
+        );
+        assert!(
+            term(&unturned_up, "R1", "body").shape.rect.y0
+                > term(&unturned_up, "R1", "a").shape.rect.y1
+        );
+        assert!(
+            term(&unturned_up, "R2", "a").shape.rect.cx()
+                < term(&unturned_up, "R2", "b").shape.rect.cx()
+        );
+        assert!(
+            term(&unturned_up, "R3", "a").shape.rect.cx()
+                > term(&unturned_up, "R3", "b").shape.rect.cx()
+        );
+        assert!(term(&unturned_up, "R1", "a").matched);
+        assert!(term(&unturned_up, "R2", "a").matched);
+        assert!(!term(&unturned_up, "R3", "a").matched);
+
+        let err = passives::resistors(&t, least_rows(), &devices[..1], &[], &[], &[], "left")
+            .unwrap_err();
+        assert!(err.to_string().contains("down or up"), "{err}");
+    }
+}
+
+#[test]
+fn resistors_as_image_mirrors_half_turn_odd_width_cuts_and_ownership() {
+    let t = tech("gf180mcuD");
+    // Exercise both `ppolyf_u_1k` at 1,005 nm (2-contact head array off
+    // midpoint) and `ppolyf_u` at 805 nm (1 lone contact per head off
+    // midpoint, populating `Drawing.sized` for head cut ownership).
+    for (cell, width, expect_head_sized) in [("ppolyf_u_1k", 1005, false), ("ppolyf_u", 805, true)]
+    {
+        let make = |a: &str, b: &str| passives::Resistor {
+            a: a.into(),
+            b: b.into(),
+            body: "vss".into(),
+            cell: cell.to_string(),
+            width,
+            length: 5005,
+            multiplier: 2,
+        };
+        let upper_devices = vec![
+            ("R1".to_string(), make("a1", "b1")),
+            ("R2".to_string(), make("a2", "b2")),
+            ("R3".to_string(), make("a3", "b3")),
+        ];
+        let lower_devices = vec![
+            ("R4".to_string(), make("a4", "b4")),
+            ("R5".to_string(), make("a5", "b5")),
+            ("R6".to_string(), make("a6", "b6")),
+        ];
+        let upper_turned = vec![("R2".to_string(), 90), ("R3".to_string(), 270)];
+        // Under half_turn, R4 mirrors R3 (270 -> 90), R5 mirrors R2 (90 -> 270),
+        // R6 mirrors R1 (upright -> flipped upright).
+        let lower_turned = vec![("R4".to_string(), 90), ("R5".to_string(), 270)];
+        let partner_turned = vec![("R4".to_string(), 270), ("R5".to_string(), 90)];
+        let upper_matched = vec!["R1".to_string(), "R2".to_string()];
+        let lower_matched = vec!["R5".to_string(), "R6".to_string()];
+        let rotate180 = |r: crate::Rect| crate::Rect::new(-r.x1, -r.y1, -r.x0, -r.y0);
+        fn term<'a>(d: &'a passives::Drawing, dev: &str, name: &str) -> &'a passives::Terminal {
+            d.terminals
+                .iter()
+                .find(|t| t.device == dev && t.name == name)
+                .unwrap()
+        }
+
+        for (upper_tap, lower_tap) in [("down", "up"), ("up", "down")] {
+            let upper = passives::resistors(
+                &t,
+                least_rows(),
+                &upper_devices,
+                &[],
+                &upper_turned,
+                &upper_matched,
+                upper_tap,
+            )
+            .unwrap();
+            let lower = passives::resistors_as_image(
+                &t,
+                least_rows(),
+                &lower_devices,
+                &["R6".to_string()],
+                &lower_turned,
+                &lower_matched,
+                lower_tap,
+                &partner_turned,
+                true,
+            )
+            .unwrap();
+            let upper_shapes: std::collections::BTreeSet<(String, crate::Rect)> = upper
+                .shapes
+                .iter()
+                .map(|s| (s.layer.clone(), rotate180(s.rect)))
+                .collect();
+            let lower_shapes: std::collections::BTreeSet<(String, crate::Rect)> = lower
+                .shapes
+                .iter()
+                .map(|s| (s.layer.clone(), s.rect))
+                .collect();
+            assert_eq!(upper_shapes, lower_shapes, "{cell} {upper_tap}/{lower_tap}");
+
+            // Terminals stand left-to-right (R4, R5, R6), with R4's `a` left (90),
+            // R5's `a` right (270), R6's `a` at the bottom (flipped), and tap on
+            // the declared side.
+            assert!(
+                term(&lower, "R4", "a").shape.rect.cx() < term(&lower, "R4", "b").shape.rect.cx()
+            );
+            assert!(
+                term(&lower, "R5", "a").shape.rect.cx() > term(&lower, "R5", "b").shape.rect.cx()
+            );
+            assert!(
+                term(&lower, "R6", "a").shape.rect.cy() < term(&lower, "R6", "b").shape.rect.cy()
+            );
+            assert!(
+                term(&lower, "R4", "a").shape.rect.cx() < term(&lower, "R5", "a").shape.rect.cx()
+            );
+            assert!(
+                term(&lower, "R5", "b").shape.rect.cx() < term(&lower, "R6", "a").shape.rect.cx()
+            );
+            assert!(!term(&lower, "R4", "a").matched);
+            assert!(term(&lower, "R5", "a").matched);
+            assert!(term(&lower, "R6", "a").matched);
+            assert_eq!(term(&lower, "R4", "a").shape.net, "a4");
+            assert_eq!(term(&lower, "R5", "b").shape.net, "b5");
+            assert_eq!(term(&lower, "R6", "a").shape.net, "a6");
+            let rail = term(&lower, "R4", "body").shape.rect;
+            if lower_tap == "up" {
+                assert!(rail.y0 > term(&lower, "R6", "b").shape.rect.y1);
+            } else {
+                assert!(rail.y1 < term(&lower, "R6", "a").shape.rect.y0);
+            }
+
+            // Every sized cut reflects 180 degrees and keeps lower's ownership.
+            assert_eq!(
+                lower.sized.len(),
+                upper.sized.len(),
+                "{cell} {upper_tap}/{lower_tap}"
+            );
+            if expect_head_sized {
+                assert!(
+                    !lower.sized.is_empty(),
+                    "{cell} {upper_tap}/{lower_tap}: expected lone head cuts in sized"
+                );
+            }
+            let upper_cuts: std::collections::BTreeSet<(String, crate::Rect)> = upper
+                .sized
+                .iter()
+                .map(|s| (s.cut.layer.clone(), rotate180(s.cut.rect)))
+                .collect();
+            let lower_cuts: std::collections::BTreeSet<(String, crate::Rect)> = lower
+                .sized
+                .iter()
+                .map(|s| (s.cut.layer.clone(), s.cut.rect))
+                .collect();
+            assert_eq!(upper_cuts, lower_cuts, "{cell} {upper_tap}/{lower_tap}");
+            for s in &lower.sized {
+                assert!(lower.shapes.contains(&s.cut), "{s:?}");
+                assert!(
+                    matches!(s.device.as_str(), "" | "R4" | "R5" | "R6"),
+                    "unexpected owner: {s:?}"
+                );
+                if s.device.is_empty() {
+                    assert_eq!(s.terminal, "");
+                    assert_eq!(s.cut.net, "vss");
+                } else {
+                    let expected = term(&lower, &s.device, &s.terminal);
+                    assert_eq!(s.cut.net, expected.shape.net);
+                    assert!(expected.shape.rect.contains(&s.cut.rect), "{s:?}");
+                }
+            }
+        }
+    }
+}
+
+/// A region that two groups share, stepped from a narrow group to a wider
+/// one, holds as many cuts as the wider's width does: its lone cuts are the
+/// wider's, which widening the narrower alone wouldn't add to.
+#[test]
+fn a_shared_region_s_lone_cuts_are_the_wider_group_s() {
+    let t = tech("sky130A");
+    let narrow = Group {
+        width: 400,
+        ..matched_group("MA", ("a", "x", "g1"), 1, 150, false)
+    };
+    let wide = Group {
+        width: 500,
+        ..matched_group("MB", ("x", "b", "g2"), 1, 150, false)
+    };
+    let options = RowOptions {
+        widths: vec![400, 500],
+        marks: vec![mos::SHARE.to_string()],
+        ..RowOptions::default()
+    };
+    let drawn = mos::mos_row(&t, least_rows(), &[narrow, wide], &options).unwrap();
+    let mut owners: Vec<(String, String, String)> = drawn
+        .sized
+        .iter()
+        .map(|s| (s.cut.net.clone(), s.device.clone(), s.terminal.clone()))
+        .collect();
+    owners.sort();
+    owners.dedup();
+    assert_eq!(
+        owners,
+        [
+            ("a".to_string(), "MA".to_string(), "source".to_string()),
+            ("b".to_string(), "MB".to_string(), "drain".to_string()),
+            ("x".to_string(), "MB".to_string(), "source".to_string()),
+        ]
+    );
+}
+
+/// `mos::narrow_fingers` enforces the butted tap's own contact-enclosure and
+/// edge-length limits at the butted ends, the butted diffusion-run limit on
+/// shared neighbours in a butted run, and the ordinary contact limit on
+/// runs separated by `/`.
+#[test]
+fn narrow_fingers_checks_butted_tap_enclosure_and_edge_limits_at_ends() {
+    let mk = |device: &str, s: &str, d: &str, width: i64| Group {
+        device: device.into(),
+        d: d.into(),
+        g: "g".into(),
+        s: s.into(),
+        b: "vss".into(),
+        cell: "nfet_03v3".into(),
+        device_class: "core".into(),
+        polarity: mos::NMOS,
+        width,
+        length: 280,
+        fingers: 1,
+        flipped: false,
+        dummy: false,
+        matched: false,
+    };
+
+    // Case 1: tap-over-contact enclosure (150 nm -> 520 nm) exceeds the
+    // butted diffusion-run limit (420 nm).
+    let mut pdk = descriptor("gf180mcuD");
+    for rule in &mut pdk.layout.get_or_insert_default().rules {
+        if rule.layer == "tap" && rule.other == "contact" {
+            rule.enclosure_nm = Some(150);
+            rule.end_enclosure_nm = Some(150);
+        }
+    }
+    let t_tap = Tech::new(pdk).unwrap();
+    // M1 (480 nm, left end on vss) ~ M2 (400 nm, same butted run) / M3 (360 nm, middle) / M4 (480 nm, right end on vss)
+    let groups = [
+        mk("M1", "vss", "n1", 480),
+        mk("M2", "n1", "n2", 400),
+        mk("M3", "n3", "n4", 360),
+        mk("M4", "n5", "vss", 480),
+    ];
+    let marks = vec![mos::SHARE.into(), mos::BREAK.into(), mos::BREAK.into()];
+    let found = mos::narrow_fingers(&t_tap, &groups, &marks, true, false).unwrap();
+    assert_eq!(
+        found,
+        vec![
+            mos::NarrowFinger {
+                group: 0,
+                device: "M1".into(),
+                width: 480,
+                least: 520,
+                reason: "too narrow for a butted tap's contacts on gf180mcuD (at least 520 nm)"
+                    .into(),
+            },
+            mos::NarrowFinger {
+                group: 1,
+                device: "M2".into(),
+                width: 400,
+                least: 420,
+                reason: "too narrow for the contacts of a butted run of diffusion on gf180mcuD, \
+                         each within it by 100 nm (at least 420 nm)"
+                    .into(),
+            },
+            mos::NarrowFinger {
+                group: 3,
+                device: "M4".into(),
+                width: 480,
+                least: 520,
+                reason: "too narrow for a butted tap's contacts on gf180mcuD (at least 520 nm)"
+                    .into(),
+            },
+        ]
+    );
+
+    // Case 2: butted edge_length_nm (560 nm) exceeds both butted-run (420 nm)
+    // and tap-contact (420 nm) limits at the butted end.
+    let mut pdk = descriptor("gf180mcuD");
+    pdk.layout
+        .get_or_insert_default()
+        .mos
+        .get_or_insert_default()
+        .butted
+        .get_or_insert_default()
+        .edge_length_nm = 560;
+    let t_edge = Tech::new(pdk).unwrap();
+    let end_groups = [mk("M1", "vss", "n1", 500), mk("M2", "n1", "n2", 420)];
+    let found =
+        mos::narrow_fingers(&t_edge, &end_groups, &[mos::SHARE.into()], true, false).unwrap();
+    assert_eq!(
+        found,
+        vec![mos::NarrowFinger {
+            group: 0,
+            device: "M1".into(),
+            width: 500,
+            least: 560,
+            reason: "too narrow to butt a tap on gf180mcuD (a butting edge is at least 560 nm)"
+                .into(),
+        }]
+    );
 }

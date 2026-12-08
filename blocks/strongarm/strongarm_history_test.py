@@ -32,17 +32,16 @@ from python.runfiles import runfiles
 from blocks.strongarm import bench_calls
 from blocks.strongarm.strongarm_pb2 import StrongArmParameters, StrongArmRequirements
 from ledare import block as block_lib
+from ledare.circuit import extraction_pb2
 from ledare.layout import extracted
 from ledare.pdk import stress_estimates
 from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.runfiles import own_path
-from ledare.schematic.schematic import Block
 from ledare.signoff.lvs import lvs_report_pb2
 from ledare.spec import data_run, data_spec
 from ledare.spec.conditions import Condition
-from ledare.spec.dut import block as dut_block
 from ledare.spec.measurements.library.comparator_cycles import ComparatorCycles
 from ledare.spec.measurements.library.comparator_cycles_pb2 import (
     ComparatorCycle,
@@ -73,9 +72,9 @@ def _runfile(path: str) -> Path:
 
 def _load(
     variant: str, pdk: Pdk, directory: Path
-) -> tuple[Block, lvs_report_pb2.LvsReport, StrongArmRequirements]:
+) -> tuple[extraction_pb2.Extraction, lvs_report_pb2.LvsReport, StrongArmRequirements]:
     """Read production build outputs, with their own merged target values:
-    the extracted block, its LVS report and its requirements."""
+    the verified extraction, its LVS report and its requirements."""
     described = {
         "strongarm": STRONGARM,
         "strongarm_four_tracks": STRONGARM_FOUR_TRACKS,
@@ -95,17 +94,16 @@ def _load(
     for name, source in sources.items():
         (directory / name).write_bytes(source.read_bytes())
     lvs = lvs_report_pb2.LvsReport.FromString((directory / "lvs.binpb").read_bytes())
-    dut = extracted.from_files(
+    extracted.from_files(
         strongarm(parameters, pdk),
         directory / "extraction.binpb",
         directory / "layout.gds",
         lvs,
-    ).block
-    # Normal policy: SKY130 has native BSIM4 stress, so load() returns no
-    # Ledare stress estimate and with_stress leaves its extracted SA/SB alone.
-    # No stress-off edit, diagnostic netlist intervention or custom scale.
-    dut = dut_block.with_stress(dut, pdk, stress_estimates.load(pdk))
-    return dut, lvs, requirements
+    )
+    extraction = extraction_pb2.Extraction.FromString(
+        (directory / "extraction.binpb").read_bytes()
+    )
+    return extraction, lvs, requirements
 
 
 class HistoryTest(unittest.TestCase):
@@ -113,13 +111,21 @@ class HistoryTest(unittest.TestCase):
         output = Path(os.environ["TEST_UNDECLARED_OUTPUTS_DIR"]) / self._testMethodName
         output.mkdir(parents=True)
         pdk = pdk_testing.load("sky130A")
-        dut, lvs, required = _load(variant, pdk, output / "inputs")
+        extraction, lvs, required = _load(variant, pdk, output / "inputs")
         described = {
             "strongarm": STRONGARM,
             "strongarm_four_tracks": STRONGARM_FOUR_TRACKS,
         }
         params = described[variant].parameters(pdk.name, StrongArmParameters)
-        block = bench_calls.under_test(params, pdk, dut, lvs=lvs)
+        # Normal policy: SKY130 has native BSIM4 stress, so load() returns no
+        # Ledare stress estimate and leaves its extracted SA/SB alone.
+        block = bench_calls.under_test(
+            params,
+            pdk,
+            extraction=extraction,
+            lvs=lvs,
+            stress_estimates=[e.name for e in stress_estimates.load(pdk)],
+        )
         condition = Condition(
             pdk, corner="fs", temperature_c=27.0, values=(("common_mode", 0.8, "1"),)
         )

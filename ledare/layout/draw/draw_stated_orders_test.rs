@@ -154,6 +154,7 @@ fn lowered(stated: Statement, after: bool, tag: &str) -> (Drawing, Inputs) {
                 row: Some(declared_row::Row::Resistors(Box::new(Resistors {
                     left: vec!["R0".into(), "R1".into()],
                     name: str_value("res"),
+                    tap: str_value("down"),
                     ..Default::default()
                 }))),
                 ..Default::default()

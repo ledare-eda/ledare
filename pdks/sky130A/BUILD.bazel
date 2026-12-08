@@ -25,7 +25,6 @@ load("//ledare/toolbox/extraction:defs.bzl", "magic_extraction")
 load("//ledare/toolbox/fill:defs.bzl", "pdk_fill")
 load("//ledare/toolbox/lvs:defs.bzl", "netgen_lvs")
 load("//ledare/toolbox/ngspice:defs.bzl", "ngspice_simulator")
-load("//ledare/toolbox/ngspice/config:config.bzl", "ngspice_config")
 load("//ledare/toolbox/ngspice/models:model_bins.bzl", "pdk_model_bins")
 load("//ledare/toolbox/ngspice/models:models.bzl", "pdk_models")
 load(
@@ -130,16 +129,18 @@ binary_proto(
     proto = "//ledare/toolbox/spice:card_format_proto",
 )
 
-# The ngspice simulator's configuration (ledare/pdk/simulation.proto), which
-# the descriptor held until step 4 of proposals/pdk_packages.md, so that an
-# edit of it reruns no layout drawing (decisions/pdks_and_tools.md,
-# "`Simulation` is a file of its own, ..."), compiled and filled from the
-# cards' facts, which it states none of.
-ngspice_config(
+# The ngspice simulator's own configuration
+# (ledare/toolbox/ngspice/simulation.proto), which the descriptor held until
+# step 4 of proposals/done/pdk_packages.md, so that an edit of it reruns no layout
+# drawing, and which states none of the cards' facts, the compile program
+# reading them beside it (decisions/pdks_and_tools.md, "`Simulation` is the
+# ngspice simulator's own format").
+binary_proto(
     name = "sky130A_simulation_binpb",
     src = "sky130A_simulation.txtpb",
     out = "sky130A_simulation.binpb",
-    spice_card_format = ":sky130A_spice_card_format_binpb",
+    message = "ledare.toolbox.ngspice.Simulation",
+    proto = "//ledare/toolbox/ngspice:simulation_proto",
 )
 
 binary_proto(
@@ -348,6 +349,7 @@ _SIGNOFF_ESTIMATE_TARGETS = [
         models = "@sky130//:sky130A_simulation",
         root = "@sky130//:PDK_ROOT",
         simulation = ":sky130A_simulation_binpb",
+        spice_card_format = ":sky130A_spice_card_format_binpb",
         stress = [
             ":sky130A_" + name + "_coefficients.binpb"
             for name in _STRESS_ESTIMATES
@@ -366,6 +368,7 @@ pdk_model_bins(
     descriptor = ":sky130A_descriptor_binpb",
     models = ":sky130A_models",
     simulation = ":sky130A_simulation_binpb",
+    spice_card_format = ":sky130A_spice_card_format_binpb",
 )
 
 ngspice_simulator(
@@ -479,7 +482,7 @@ drc_tool(
 # `matched_cuts` copies of the descriptor's, which drawing reads, the hazards
 # that the PDK lists as unimplemented, which every report begins with, and the
 # package's matched-cut guidelines, which `signoff_tool` compiles and fills
-# from the PDK package's estimates (proposals/pdk_packages.md, "Step 2's
+# from the PDK package's estimates (proposals/done/pdk_packages.md, "Step 2's
 # toolbox split", 2.17).
 signoff_tool(
     name = "signoff_tool",
@@ -492,7 +495,7 @@ signoff_tool(
 # keeps its own, as the pool's planning reads them and a pool's identity
 # hashes the descriptor; the tool fills them for each block, from the
 # estimates that the pool's planning reads, as the block takes them, and then
-# from its own (proposals/pdk_packages.md, "Step 2's toolbox split", 2.16).
+# from its own (proposals/done/pdk_packages.md, "Step 2's toolbox split", 2.16).
 electromigration_config(
     name = "sky130A_electromigration_config",
     src = "sky130A_electromigration.txtpb",
@@ -1080,6 +1083,9 @@ py_library(
     data = [
         ":sky130A_mismatch_models",
         ":sky130A_models",
+        # Its simulator's files and programs, which a test that simulates in
+        # process runs (ledare/sim/kernel.py).
+        ":ngspice",
     ],
     deps = [
         ":sky130A_fill",

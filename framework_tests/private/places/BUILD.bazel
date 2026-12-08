@@ -1,0 +1,84 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@rules_rust//rust:defs.bzl", "rust_test")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
+load("//ledare/spec/dut/places:cells_file_testing.bzl", "cells_file", "circuit_file")
+load("//ledare/tests:pdks.bzl", "PDK_TARGETS")
+load("//LICENSES:lint.bzl", "license_check")
+
+# Live real-block test of `dut_places` on `//blocks/ota:ota_low_offset`
+# (both PDKs), before layout.
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+    default_visibility = ["//visibility:private"],
+)
+
+_PDKS = [
+    "gf180mcuD",
+    "sky130A",
+]
+
+[
+    cells_file(
+        name = "ota_low_offset_%s_cells" % pdk,
+        gds = "//blocks/ota:ota_low_offset_%s_gds" % pdk,
+    )
+    for pdk in _PDKS
+]
+
+[
+    circuit_file(
+        name = "ota_low_offset_%s_circuit" % pdk,
+        circuit = "//blocks/ota:ota_low_offset_%s_schematic_circuit" % pdk,
+    )
+    for pdk in _PDKS
+]
+
+rust_test(
+    name = "ota_places_test",
+    size = "small",
+    srcs = ["ota_places_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        ":ota_low_offset_%s_cells" % pdk
+        for pdk in _PDKS
+    ] + [
+        ":ota_low_offset_%s_circuit" % pdk
+        for pdk in _PDKS
+    ] + [
+        PDK_TARGETS[pdk].descriptor_binpb
+        for pdk in _PDKS
+    ] + [
+        "//pdks/%s:ngspice_facts" % pdk
+        for pdk in _PDKS
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "CELLS_%s" % pdk: "$(rlocationpath :ota_low_offset_%s_cells)" % pdk
+        for pdk in _PDKS
+    } | {
+        "CIRCUIT_%s" % pdk: "$(rlocationpath :ota_low_offset_%s_circuit)" % pdk
+        for pdk in _PDKS
+    } | {
+        "PDK_%s" % pdk: "$(rlocationpath %s)" % PDK_TARGETS[pdk].descriptor_binpb
+        for pdk in _PDKS
+    } | {
+        "FACTS_%s" % pdk: "$(rlocationpath //pdks/%s:ngspice_facts)" % pdk
+        for pdk in _PDKS
+    },
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:simulator_facts_rust_proto",
+        "//ledare/spec/dut/places:places_rust",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+license_check(name = "license_query")

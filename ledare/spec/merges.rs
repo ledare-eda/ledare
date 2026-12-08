@@ -161,6 +161,11 @@ pub fn merge(reports: &[SpecReport]) -> Result<Vec<SpecReport>, Error> {
                         .to_owned(),
                 ));
             }
+            if target.child_forms != report.child_forms {
+                return Err(Error(
+                    "cannot combine shards with different child forms".to_owned(),
+                ));
+            }
             target
                 .measurements
                 .extend(report.measurements.iter().cloned());

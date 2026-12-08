@@ -25,7 +25,7 @@
 hazards {
   key: "antenna"
   deck {
-    deck: KLAYOUT_DRC
+    id: "klayout_drc"
     rules: [
       "ANT.1",
       "ANT.8",

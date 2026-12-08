@@ -38,6 +38,9 @@ fn run(raw: &str, prefix: &str) -> Result<(), String> {
                 .map(|variable| Vector {
                     name: variable.name.clone(),
                     kind: variable.kind.clone(),
+                    // A raw file states no unit, and this tool holds the
+                    // format's layout and values, not Ledare's names.
+                    unit: String::new(),
                 })
                 .collect(),
         };

@@ -32,9 +32,12 @@ sections' (section `a.b` of `lib.spice` and section `b` of
 `lib.spice.a`), or if a section or an include that the descriptor names,
 of every corner or of a MOSFET corner or of a passive corner with it,
 isn't in the copy, if the subcircuits aren't as the descriptor states
-them (stress_models.py), or if a card sets an option but those that it
+them (stress_models.py), if a card sets an option but those that it
 knows to change nothing of what ngspice stores of a transient stored from a
-later time, or measures a simulation (ledare/toolbox/ngspice/compile/stored.rs).
+later time, or measures a simulation (ledare/toolbox/ngspice/compile/stored.rs),
+or if a `.subckt` card defines a subcircuit whose name begins with
+`ledare_cards__` (ignoring case), which the deck compiler reserves for cloned
+modules of cards under Monte Carlo (ledare/toolbox/ngspice/compile/netlister.rs).
 
     models --descriptor=<pdk>.binpb --simulation=<pdk>_simulation.binpb
         --root=<PDK_ROOT's directory> --variant=<pdk> --output=<directory>
@@ -45,17 +48,20 @@ later time, or measures a simulation (ledare/toolbox/ngspice/compile/stored.rs).
 from __future__ import annotations
 
 import argparse
+import os
 import posixpath
 import re
 import shutil
 import sys
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from pathlib import Path
 
-from ledare.pdk import estimate_part_pb2, pdk_pb2, section_files, simulation_pb2
+from ledare.pdk import estimate_part_pb2, pdk_pb2, section_files
+from ledare.toolbox.ngspice import simulation_pb2
 from ledare.toolbox.ngspice.models import model_cards, sections
 from ledare.toolbox.ngspice.models.mismatch_models import Dealing
 from ledare.toolbox.ngspice.models.stress_models import Stressing
+from ledare.toolbox.spice import card_format_pb2
 
 
 class ModelsError(ValueError):
@@ -121,6 +127,39 @@ def _refuse_options(reading: model_cards.Reading, name: str) -> None:
                     "what ngspice stores of a transient; Ledare's model copies "
                     f"take {', '.join(sorted(_OPTIONS))}"
                 )
+
+
+# Subcircuit prefix reserved by the deck compiler for cloned multi-placed
+# `Body::Cards` modules under Monte Carlo
+# (ledare/toolbox/ngspice/compile/netlister.rs, `per_instance`). Enforced here
+# so no PDK model file can define a subcircuit that collides with a generated
+# Cards clone without giving `LedareCompile` access to the model files.
+_RESERVED_SUBCIRCUIT_PREFIX = "ledare_cards__"
+
+
+def _refuse_reserved_subcircuits(
+    cards: Sequence[model_cards.Card], copied: Collection[Path]
+) -> None:
+    """Refuses any `.subckt` card in `cards` whose name starts with
+    `_RESERVED_SUBCIRCUIT_PREFIX` (ignoring ASCII case), and any `.lib...` card
+    in an included file outside `copied` (which `sections.split` did not
+    validate or expand)."""
+    for card in cards:
+        if card.command.startswith(".lib") and card.file not in copied:
+            raise ModelsError(
+                f"{card.file}: {card.text.strip()} is a library directive in an "
+                "included file outside the copied models, which Ledare's model "
+                "copies don't allow"
+            )
+        if card.command != ".subckt":
+            continue
+        words = card.text.split()
+        if len(words) > 1 and words[1].lower().startswith(_RESERVED_SUBCIRCUIT_PREFIX):
+            raise ModelsError(
+                f"{card.file}: subcircuit {words[1]} uses the reserved prefix "
+                f"{_RESERVED_SUBCIRCUIT_PREFIX!r}, which Ledare reserves for "
+                "cloned modules of cards"
+            )
 
 
 def copy(
@@ -236,14 +275,35 @@ def copy(
             raise ModelsError(
                 f"the descriptor includes {include}, which isn't a model file"
             )
+    if names:
+        # Read every copied model file with `own=False` after section splits and
+        # reference checks so `.subckt` definitions reached through relative or
+        # absolute `.include` directives (even outside `model_files()`) are
+        # checked too, and any unvalidated `.lib` directive in an external
+        # included helper is refused.
+        copied = {
+            Path(os.path.normpath(str((output / name).absolute()))) for name in written
+        }
+        _refuse_reserved_subcircuits(
+            model_cards.read(
+                [output / name for name in names],
+                behaviour,
+                kinds=(".subckt", ".lib"),
+                own=False,
+            ),
+            copied,
+        )
 
 
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--descriptor", required=True)
-    # The simulator's configuration (ledare/pdk/simulation.proto), which
+    # The simulator's configuration (ledare/toolbox/ngspice/simulation.proto), which
     # names the libraries' sections and includes that the copy holds.
     parser.add_argument("--simulation", required=True)
+    # The PDK's cards' facts (ledare/toolbox/spice/card_format.proto), whose
+    # unit of length the copy's mismatch and stress are written in.
+    parser.add_argument("--spice-card-format", required=True)
     parser.add_argument("--root", required=True)
     parser.add_argument("--variant", required=True)
     parser.add_argument("--output", required=True)
@@ -270,6 +330,9 @@ def main(argv: Sequence[str]) -> int:
     simulation = simulation_pb2.Simulation.FromString(
         Path(args.simulation).read_bytes()
     )
+    unit = card_format_pb2.CardFormat.FromString(
+        Path(args.spice_card_format).read_bytes()
+    ).length_unit_m
     named = [
         (library.file, library.section)
         for library in [
@@ -288,10 +351,12 @@ def main(argv: Sequence[str]) -> int:
         Path(args.root),
         args.variant,
         Path(args.output),
-        Dealing.of(descriptor, simulation, estimated) if args.mismatch else None,
+        Dealing.of(descriptor, simulation, estimated, length_unit_m=unit)
+        if args.mismatch
+        else None,
         named,
         list(simulation.includes),
-        Stressing.of(descriptor, simulation, stressed),
+        Stressing.of(descriptor, simulation, stressed, unit),
         model_cards.ngbehavior(simulation.spiceinit),
     )
     return 0

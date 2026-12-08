@@ -4,7 +4,7 @@
 //! Every PDK's DRC tool's judge configuration held to the decks that the DRC
 //! package runs on it (third_party/drc/<pdk>/decks.txtpb), as
 //! `pdk_catalogues_test` held the catalogue's deck answers until step 2's
-//! 2.18 of proposals/pdk_packages.md:
+//! 2.18 of proposals/done/pdk_packages.md:
 //!
 //! - each hazard that it answers by a deck, by a deck that the package runs,
 //!   with the rules that report the hazard, none of a deck of the hazard
@@ -25,7 +25,7 @@ use std::collections::HashSet;
 use buffa::Message;
 use decks_rust_proto::drc::Decks;
 use judge_config_rust_proto::ledare::DrcJudgeConfig;
-use signoff_configs::{DECKS, UNNAMED, WHOLE, decked};
+use signoff_configs::{UNNAMED, WHOLE, deck_kind, decked};
 
 /// The value of the environment's `variable`, which BUILD.bazel's `env`
 /// gives.
@@ -56,16 +56,16 @@ fn unanswered(decks: &Decks, judge: &DrcJudgeConfig) -> Vec<String> {
     let runs: HashSet<&str> = decks.decks.iter().map(|deck| deck.id.as_str()).collect();
     let answered = decked(judge);
     for (at, (name, answer)) in answered.iter().enumerate() {
-        let kind = answer.deck.to_i32();
-        let id = DECKS.iter().find(|(d, _)| *d == kind).map(|(_, id)| *id);
-        if id.is_none_or(|id| !runs.contains(id)) {
+        let id = answer.id.as_str();
+        let kind = deck_kind(id);
+        if kind.is_none() || !runs.contains(id) {
             found.push(format!("{name}: a deck that the package doesn't run"));
         }
-        if WHOLE.contains(&kind) {
+        if kind.is_some_and(|k| WHOLE.contains(&k)) {
             if !answer.rules.is_empty() {
                 found.push(format!("{name}: rules of a deck that checks it alone"));
             }
-        } else if UNNAMED.contains(&kind) {
+        } else if kind.is_some_and(|k| UNNAMED.contains(&k)) {
             found.push(format!(
                 "{name}: a deck whose rules have no names to answer by"
             ));
@@ -73,10 +73,10 @@ fn unanswered(decks: &Decks, judge: &DrcJudgeConfig) -> Vec<String> {
             found.push(format!("{name}: a deck without the rules that report it"));
         }
         for (other, earlier) in &answered[..at] {
-            if earlier.deck.to_i32() != kind {
+            if earlier.id != id {
                 continue;
             }
-            let mut shared: Vec<&str> = if WHOLE.contains(&kind) {
+            let mut shared: Vec<&str> = if kind.is_some_and(|k| WHOLE.contains(&k)) {
                 vec!["every rule"]
             } else {
                 answer

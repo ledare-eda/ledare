@@ -72,6 +72,7 @@ import os
 import signal
 import subprocess
 import sys
+import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
@@ -271,35 +272,80 @@ def bounded(
     it where `deadline` is None; else in a session of its own, so that at
     the deadline, in seconds of wall-clock time, or where this process is
     interrupted, it is stopped with every process that it started
-    (`_stop`), at the deadline a `Stopped` that names it as `what`."""
+    (`_stop`), at the deadline a `Stopped` that names it as `what`. No
+    `with` holds the process, whose exit waits for it however long: where
+    its group refuses the signal and doesn't go within `_stop`'s bounded
+    waits, `_stop` raises, and nothing waits for it after."""
     if deadline is None:
         return subprocess.run(argv, capture_output=True, text=True, check=False)
-    with subprocess.Popen(
+    process = subprocess.Popen(
         argv,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
         start_new_session=True,
-    ) as process:
-        try:
-            out, said = process.communicate(timeout=deadline)
-        except subprocess.TimeoutExpired:
-            _stop(process)
-            raise Stopped(deadline, what) from None
-        except BaseException:
-            _stop(process)
-            raise
+    )
+    try:
+        out, said = process.communicate(timeout=deadline)
+    except subprocess.TimeoutExpired:
+        _stop(process)
+        raise Stopped(deadline, what) from None
+    except BaseException:
+        _stop(process)
+        raise
     return subprocess.CompletedProcess(argv, process.returncode, out, said)
+
+
+# How long a stop whose signal its group refused waits for the program to
+# exit, and then for its group to be gone, in seconds (`_gone`).
+_GONE = 1.0
 
 
 def _stop(process: subprocess.Popen[str]) -> None:
     """`process`, which leads a session of its own, killed with every
-    process of its group, and waited for."""
+    process of its group, and waited for, its output read to its end. A
+    group that is gone has nothing left to kill. A group that refuses the
+    signal (EPERM) has its pipes closed, unread, as a process that the
+    signal didn't reach, of the group or one of its own, may hold them
+    open. Darwin refuses to signal a group whose processes have all
+    exited, unwaited for, as where the deadline passes as the program
+    exits: such a group is gone once the program is waited for (`_gone`).
+    The refusal of any other group is raised, so that no wait on a process
+    that the signal can't reach holds the run."""
     try:
         os.killpg(process.pid, signal.SIGKILL)
     except ProcessLookupError:
         pass
+    except PermissionError:
+        for pipe in (process.stdout, process.stderr):
+            if pipe is not None:
+                pipe.close()
+        if _gone(process):
+            return
+        raise
     process.communicate()
+
+
+def _gone(process: subprocess.Popen[str]) -> bool:
+    """Whether `process` exits within `_GONE` seconds, waited for, and its
+    group is then gone within `_GONE` seconds more: a probe of the group,
+    a signal of none (0), finds no process in it. Until the system waits
+    for a group's other exited processes, the probe is refused too."""
+    try:
+        process.wait(timeout=_GONE)
+    except subprocess.TimeoutExpired:
+        return False
+    end = time.monotonic() + _GONE
+    while True:
+        try:
+            os.killpg(process.pid, 0)
+        except ProcessLookupError:
+            return True
+        except PermissionError:
+            pass
+        if time.monotonic() >= end:
+            return False
+        time.sleep(0.01)
 
 
 def _run(

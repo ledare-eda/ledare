@@ -4,4 +4,4 @@
 """A row of resistors, one turned over, and a row of the capacitor."""
 
 def layout():
-    place_rows([rail("top", "vdd"), row("loads", "M3 M4", sd = "down"), row("pair", "M1 M2", sd = "up"), row("tail", "M0", sd = "up"), rail("ground", "vss"), resistors("divider", "R0 R1", turned = ["R0"]), capacitors("cap", "C0", contacts = "left")])
+    place_rows([rail("top", "vdd"), row("loads", "M3 M4", sd = "down"), row("pair", "M1 M2", sd = "up"), row("tail", "M0", sd = "up"), rail("ground", "vss"), resistors("divider", "R0 R1", tap = "down", turned = ["R0"]), capacitors("cap", "C0", contacts = "left")])

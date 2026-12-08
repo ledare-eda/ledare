@@ -19,6 +19,9 @@
 //! - [`centroids`]: whether the gaps that a lowering derives could move a
 //!   matched group's centroids apart, which Stick's expansion and the
 //!   procedural layouts' host both refuse.
+//! - [`cell_rules`]: the rules that a placed cell's shapes keep from what
+//!   they face, which the rows' placement keeps between cells and rows and
+//!   the frames' facing between frames whose rows of cells face.
 //! - [`facing`]: which shapes of frames side by side face each other, and
 //!   the space that placement keeps between them across.
 //! - [`window`]: a pin's landing window on a row's metal.
@@ -28,6 +31,7 @@
 
 use std::fmt;
 
+pub mod cell_rules;
 pub mod centroids;
 pub mod facing;
 pub mod window;
@@ -162,18 +166,33 @@ pub type Edge = (String, i64);
 /// A shape's bottom and top ([`Edge`]).
 pub type Edges = (Edge, Edge);
 
+/// One single-row vertical alignment link between two frames
+/// (placed.proto's `Align.Link`): frame `frame` (1..n-1)'s row `row` stays
+/// at its placed vertical offset from frame `reference` (its parent in a
+/// spanning tree rooted at frame 0)'s `ref_row`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AlignLink {
+    pub frame: usize,
+    pub reference: usize,
+    pub row: String,
+    pub ref_row: String,
+}
+
 /// Where frames side by side are aligned: their top rows' tops, their
-/// bottom rows' bottoms, or the middles of the rails of the rows named,
-/// one in each frame, left to right; none where one frame is placed.
+/// bottom rows' bottoms, one named row per frame standing level (rails,
+/// single-subcell rows of cells, or self-image passive rows), or a tree of
+/// single-row links between frames; none where one frame is placed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Align {
     Top,
     Bottom,
     Named(Vec<String>),
+    Links(Vec<AlignLink>),
 }
 
-/// Why [`aligned`] has no answer: Python's errors where its rows don't
-/// hold what it reads.
+/// Why [`aligned`] or [`align_links`] has no answer: Python's errors where its
+/// rows don't hold what it reads, or a descriptive message for an invalid
+/// `Align::Links` spanning tree.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unaligned {
     /// Python's `KeyError` of a frame that holds no row.
@@ -184,6 +203,9 @@ pub enum Unaligned {
     /// Python's `RuntimeError` where a frame holds no row that `align`
     /// names, as `next` raised `StopIteration` in a generator.
     Unnamed,
+    /// An invalid `Align::Links` spanning tree, with its descriptive reason
+    /// (shared across `placed`, `LoweredRows`, and Python's `Rows.aligned`).
+    InvalidLinks(String),
 }
 
 impl fmt::Display for Unaligned {
@@ -192,6 +214,7 @@ impl fmt::Display for Unaligned {
             Unaligned::NoRows(frame) => f.write_str(&ledare_literals::quoted(frame)),
             Unaligned::Index => f.write_str("tuple index out of range"),
             Unaligned::Unnamed => f.write_str("generator raised StopIteration"),
+            Unaligned::InvalidLinks(words) => f.write_str(words),
         }
     }
 }
@@ -200,34 +223,39 @@ impl fmt::Display for Unaligned {
 /// among the rows, whose frames are `row_frames` and whose names
 /// `row_names`, for the frames `frames`, left to right: its top row for
 /// frames aligned at their tops, its bottom row for those aligned at their
-/// bottoms, else the row of it that `align` names. Empty where one frame
-/// is placed (placed.py's `aligned`).
+/// bottoms, the row of it that `align` names for `Named`, or for `Links`
+/// each frame `k >= 1`'s linked row and frame `0`'s first referenced row (or
+/// bottom row). Empty where one frame is placed (placed.py's `aligned`).
 pub fn aligned(
     frames: &[impl AsRef<str>],
     row_frames: &[impl AsRef<str>],
     row_names: &[impl AsRef<str>],
     align: Option<&Align>,
 ) -> Result<Vec<usize>, Unaligned> {
-    let mut own: Vec<(&str, Vec<usize>)> = Vec::new();
-    for (i, frame) in row_frames.iter().enumerate() {
-        let frame = frame.as_ref();
-        match own.iter_mut().find(|(f, _)| *f == frame) {
-            Some((_, rows)) => rows.push(i),
-            None => own.push((frame, vec![i])),
+    if let Some(Align::Links(_)) = align {
+        let links = align_links(frames, row_frames, row_names, align)?;
+        if frames.is_empty() {
+            return Ok(Vec::new());
         }
+        let own = frame_rows_map(frames, row_frames)?;
+        let first = links
+            .iter()
+            .find(|&&(_, reference, _, _)| reference == 0)
+            .map(|&(_, _, _, ref_row)| ref_row)
+            .unwrap_or_else(|| *own[0].last().expect("frame 0 has a row"));
+        let mut found = vec![first; frames.len()];
+        for (frame, _, row, _) in links {
+            found[frame] = row;
+        }
+        return Ok(found);
     }
+    let own = frame_rows_map(frames, row_frames)?;
     let named: &[String] = match align {
         Some(Align::Named(names)) => names,
         _ => &[],
     };
     let mut found = Vec::with_capacity(frames.len());
-    for (k, frame) in frames.iter().enumerate() {
-        let frame = frame.as_ref();
-        let rows = own
-            .iter()
-            .find(|(f, _)| *f == frame)
-            .map(|(_, rows)| rows)
-            .ok_or_else(|| Unaligned::NoRows(frame.to_string()))?;
+    for (k, rows) in own.iter().enumerate() {
         found.push(match align {
             Some(Align::Top) => rows[0],
             Some(Align::Bottom) => rows[rows.len() - 1],
@@ -239,6 +267,143 @@ pub fn aligned(
                     .ok_or(Unaligned::Unnamed)?
             }
         });
+    }
+    Ok(found)
+}
+
+/// The `n - 1` single-row vertical alignment links between `frames`, each
+/// `(frame, reference, row_idx, ref_row_idx)` forming a spanning tree rooted
+/// at frame `0`, returned in topological order (parent before child), unifying
+/// `Top`, `Bottom`, `Named` (each linking frame `k >= 1` to frame `0`), and
+/// `Links`. Empty where fewer than two frames are placed.
+pub fn align_links(
+    frames: &[impl AsRef<str>],
+    row_frames: &[impl AsRef<str>],
+    row_names: &[impl AsRef<str>],
+    align: Option<&Align>,
+) -> Result<Vec<(usize, usize, usize, usize)>, Unaligned> {
+    if frames.is_empty() {
+        return Ok(Vec::new());
+    }
+    match align {
+        Some(Align::Links(links)) => {
+            let why = "where each frame's rows are aligned with another frame's";
+            let own = frame_rows_map(frames, row_frames).map_err(|err| match err {
+                Unaligned::NoRows(frame) => {
+                    Unaligned::InvalidLinks(format!("frame {frame} holds no row, {why}"))
+                }
+                other => other,
+            })?;
+            if links.len() + 1 != frames.len() {
+                return Err(Unaligned::InvalidLinks(format!(
+                    "the frames' alignment gives {} links for {} frames, {why}",
+                    links.len(),
+                    frames.len()
+                )));
+            }
+            let mut by_frame: Vec<Option<(usize, usize, usize)>> = vec![None; frames.len()];
+            for (k, link) in links.iter().enumerate() {
+                if link.frame == 0
+                    || link.frame >= frames.len()
+                    || link.reference >= frames.len()
+                    || link.reference == link.frame
+                {
+                    return Err(Unaligned::InvalidLinks(format!(
+                        "align.links[{k}] links frame {} to frame {} out of range, {why}",
+                        link.frame, link.reference
+                    )));
+                }
+                if by_frame[link.frame].is_some() {
+                    return Err(Unaligned::InvalidLinks(format!(
+                        "frame {}: the frames' alignment links it more than once, {why}",
+                        frames[link.frame].as_ref()
+                    )));
+                }
+                let row = *own[link.frame]
+                    .iter()
+                    .find(|&&i| row_names[i].as_ref() == link.row)
+                    .ok_or_else(|| {
+                        Unaligned::InvalidLinks(format!(
+                            "frame {}: the frames' alignment names {}, which is no row of it, \
+                             {why}",
+                            frames[link.frame].as_ref(),
+                            link.row
+                        ))
+                    })?;
+                let ref_row = *own[link.reference]
+                    .iter()
+                    .find(|&&i| row_names[i].as_ref() == link.ref_row)
+                    .ok_or_else(|| {
+                        Unaligned::InvalidLinks(format!(
+                            "frame {}: the frames' alignment names {}, which is no row of it, \
+                             {why}",
+                            frames[link.reference].as_ref(),
+                            link.ref_row
+                        ))
+                    })?;
+                by_frame[link.frame] = Some((link.reference, row, ref_row));
+            }
+            // Topological order from root 0: guarantees every link forms a
+            // spanning tree rooted at 0 (no cycles).
+            let mut children: Vec<Vec<usize>> = vec![Vec::new(); frames.len()];
+            for (frame, entry) in by_frame.iter().enumerate().skip(1) {
+                let (reference, _, _) = entry.expect("every frame 1..n linked");
+                children[reference].push(frame);
+            }
+            let mut visited = vec![false; frames.len()];
+            visited[0] = true;
+            let mut resolved = Vec::with_capacity(links.len());
+            let mut queue = std::collections::VecDeque::from([0usize]);
+            while let Some(parent) = queue.pop_front() {
+                for &child in &children[parent] {
+                    let (reference, row, ref_row) = by_frame[child].expect("child linked");
+                    visited[child] = true;
+                    resolved.push((child, reference, row, ref_row));
+                    queue.push_back(child);
+                }
+            }
+            if resolved.len() != links.len() {
+                let cycle_frame = (1..frames.len())
+                    .find(|&f| !visited[f])
+                    .expect("unvisited frame in cycle");
+                return Err(Unaligned::InvalidLinks(format!(
+                    "frame {}: the frames' alignment links form a cycle, {why}",
+                    frames[cycle_frame].as_ref()
+                )));
+            }
+            Ok(resolved)
+        }
+        _ => {
+            let held = aligned(frames, row_frames, row_names, align)?;
+            Ok((1..frames.len())
+                .map(|k| (k, 0, held[k], held[0]))
+                .collect())
+        }
+    }
+}
+
+/// Each frame's row indices among `row_frames`, in `frames`' order.
+fn frame_rows_map(
+    frames: &[impl AsRef<str>],
+    row_frames: &[impl AsRef<str>],
+) -> Result<Vec<Vec<usize>>, Unaligned> {
+    let mut own: Vec<(&str, Vec<usize>)> = Vec::new();
+    for (i, frame) in row_frames.iter().enumerate() {
+        let frame = frame.as_ref();
+        match own.iter_mut().find(|(f, _)| *f == frame) {
+            Some((_, rows)) => rows.push(i),
+            None => own.push((frame, vec![i])),
+        }
+    }
+    let mut found = Vec::with_capacity(frames.len());
+    for frame in frames {
+        let frame = frame.as_ref();
+        let rows = own
+            .iter()
+            .find(|(f, _)| *f == frame)
+            .map(|(_, rows)| rows.clone())
+            .ok_or_else(|| Unaligned::NoRows(frame.to_string()))?;
+        found.push(rows);
     }
     Ok(found)
 }

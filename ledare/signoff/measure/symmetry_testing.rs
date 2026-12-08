@@ -24,8 +24,10 @@ use raw_plot::Plot;
 use signoff_measure::extract::Analysis;
 use signoff_measure::hooks::{DeclaredSpec, HooksSource, Period, State};
 
+use card_format_rust_proto::ledare::toolbox::spice::CardFormat;
 use signoff_prepared::{Fault, Measurement, Next, Process, Start};
-use simulation_rust_proto::ledare::Simulation as SimulatorConfig;
+use simulation_rust_proto::ledare::toolbox::ngspice::Simulation as SimulatorConfig;
+use simulator_facts_rust_proto::ledare::SimulatorFacts;
 
 use crate::symmetry_plan::Given;
 
@@ -37,22 +39,37 @@ pub fn runfile(variable: &str) -> Vec<u8> {
     std::fs::read(found).expect("the runfile's bytes")
 }
 
-/// The PDK `name`, "gf180mcuD" or "sky130A": its descriptor with its
-/// simulator's configuration.
+/// The PDK `name`, "gf180mcuD" or "sky130A": its descriptor with what
+/// Ledare's planning reads of its simulator.
 pub fn pdk(name: &str) -> Process {
     let descriptor = format!("{}_DESCRIPTOR", name.to_uppercase());
-    let simulation = format!("{}_SIMULATION", name.to_uppercase());
+    let facts = format!("{}_FACTS", name.to_uppercase());
     Process::new(
         Pdk::decode_from_slice(&runfile(&descriptor)).expect("the descriptor"),
-        SimulatorConfig::decode_from_slice(&runfile(&simulation)).expect("the configuration"),
+        SimulatorFacts::decode_from_slice(&runfile(&facts)).expect("the facts"),
     )
 }
 
+/// The ngspice simulator's configuration of the PDK `name`, which its
+/// compile program reads.
+pub fn config(name: &str) -> SimulatorConfig {
+    let simulation = format!("{}_SIMULATION", name.to_uppercase());
+    SimulatorConfig::decode_from_slice(&runfile(&simulation)).expect("the configuration")
+}
+
+/// The cards' facts of the PDK `name`, which its compile program reads beside
+/// its configuration, and of which the tests' extractions read the
+/// vocabulary of its cards.
+pub fn cards(name: &str) -> CardFormat {
+    let cards = format!("{}_SPICE_CARD_FORMAT", name.to_uppercase());
+    CardFormat::decode_from_slice(&runfile(&cards)).expect("the cards' facts")
+}
+
 /// `pdk` with each Monte Carlo sample in a session of its own, as a
-/// simulator's configuration that sets no `monte_carlo_session` has them.
+/// simulator that batches none has them (`SimulatorFacts.samples`, 1).
 pub fn a_sample_a_session(pdk: &Process) -> Process {
     let mut found = pdk.clone();
-    found.simulation.monte_carlo_session = 0;
+    found.facts.samples = 1;
     found
 }
 
@@ -336,39 +353,46 @@ pub fn chain(pdk: &Pdk) -> (Package, String) {
 /// (extraction_testing.rs); of no text, an extraction of the module's ports
 /// and no card.
 pub fn extraction(pdk: &Process, package: &Package, spice: &str) -> Extraction {
-    let vocabulary = magic_netlist::vocabulary(Some((
-        &pdk.descriptor,
-        &pdk.simulation.mosfet_parameters[..],
-    )))
-    .expect("the PDK's vocabulary");
+    let cards = cards(&pdk.descriptor.name);
+    let vocabulary =
+        magic_netlist::vocabulary(Some((&pdk.descriptor, &cards.mosfet_parameters[..])))
+            .expect("the PDK's vocabulary");
     let ports: Vec<String> = (package.modules.iter())
         .find(|module| module.name == package.top)
         .map(|module| module.ports.iter().map(|port| port.name.clone()).collect())
         .unwrap_or_default();
-    let bare = format!(".subckt {} {}\n.ends\n", package.top, ports.join(" "));
+    // Its header's words, of a module of no port too, one blank between
+    // each, as the grammar takes them.
+    let header: Vec<&str> = [".subckt", package.top.as_str()]
+        .into_iter()
+        .chain(ports.iter().map(String::as_str))
+        .collect();
+    let bare = format!("{}\n.ends\n", header.join(" "));
     let spice = if spice.is_empty() { &bare } else { spice };
     extraction_testing::extraction(spice, &vocabulary, Some(&ports))
         .expect("a netlist of the grammar")
 }
 
-/// The card writer's text of the extraction of `spice` (`extraction`), which
-/// a calibration of it binds into its pool's identity (symmetry_plan.rs's
-/// `validated_cards`).
-pub fn bound_text(pdk: &Process, package: &Package, spice: &str) -> String {
-    extraction_cards::text(&extraction(pdk, package, spice)).expect("the card writer's text")
+/// The bytes of the extraction of `spice` (`extraction`), which a
+/// calibration of it binds into its pool's identity (symmetry_plan.rs's
+/// `identity_digest`), as `given` gives them.
+pub fn bound_extraction(pdk: &Process, package: &Package, spice: &str) -> Vec<u8> {
+    extraction(pdk, package, spice).encode_to_vec()
 }
 
 /// What a pool of `package`, extracted as `spice`, on the PDK `pdk` is of,
 /// without a spec, and of Ledare's estimates `estimates`, each a part's
-/// bytes: the extraction's typed result of `spice`, whose card writer's
-/// text the pool's identity binds.
+/// bytes: the extraction's typed result of `spice`, whose bytes the pool's
+/// identity binds.
 pub fn given(pdk: &Process, package: &Package, spice: &str, estimates: Vec<Vec<u8>>) -> Given {
+    let found = extraction(pdk, package, spice);
     Given {
         block: format!("//tests:{}", package.top),
         pdk: pdk.descriptor.encode_to_vec(),
-        simulation: pdk.simulation.encode_to_vec(),
+        facts: pdk.facts.encode_to_vec(),
         circuit: package.encode_to_vec(),
-        extraction: extraction(pdk, package, spice),
+        extraction_bytes: found.encode_to_vec(),
+        extraction: found,
         estimates,
         ..Default::default()
     }
@@ -452,28 +476,6 @@ impl HooksSource for Hooks {
     }
 }
 
-/// A binary raw file of one plot, `name`, of the real `vectors`, each a
-/// name and its values, point by point, as ngspice writes it.
-pub fn raw(name: &str, vectors: &[(&str, &[f64])]) -> Vec<u8> {
-    let points = vectors.first().map_or(0, |(_, values)| values.len());
-    let mut header = format!(
-        "Title: * test\nDate: now\nPlotname: {name}\nFlags: real\nNo. Variables: {}\n\
-         No. Points: {points}\nVariables:\n",
-        vectors.len()
-    );
-    for (index, (vector, _)) in vectors.iter().enumerate() {
-        header.push_str(&format!("\t{index}\t{vector}\tvoltage\n"));
-    }
-    header.push_str("Binary:\n");
-    let mut bytes = header.into_bytes();
-    for point in 0..points {
-        for (_, values) in vectors {
-            bytes.extend_from_slice(&values[point].to_le_bytes());
-        }
-    }
-    bytes
-}
-
 /// The lower 95 % bound of the spread of `values`, of `unit`, as spec.py's
 /// `sigma` gives it.
 pub fn lower(values: &[f64], unit: &str) -> f64 {
@@ -491,11 +493,48 @@ pub fn lower(values: &[f64], unit: &str) -> f64 {
         .lower
 }
 
-/// The analysis of an operating point's plot of `vectors`.
+/// The analysis of an operating point's plot of `vectors`, each its label
+/// and its values, each `v(<net>)` the voltage of the testbench's own net
+/// and each `i(<source>)` the current of its own voltage source that its
+/// binding names.
 pub fn operating_point(vectors: &[(&str, &[f64])]) -> Analysis {
-    let mut plots: Vec<Plot> =
-        raw_plot::read(&raw("Operating Point", vectors)).expect("a raw plot");
-    Analysis::of(plots.remove(0))
+    let points = vectors.first().map_or(0, |(_, values)| values.len());
+    let mut values = Vec::new();
+    for point in 0..points {
+        for (_, given) in vectors {
+            values.push(given[point]);
+        }
+    }
+    let variables = vectors
+        .iter()
+        .map(|(label, _)| raw_plot::Variable {
+            name: label.to_string(),
+            kind: "voltage".to_string(),
+        })
+        .collect();
+    let mut bindings = index_rust_proto::ledare::sim::Bindings::default();
+    let bound = |name: &str| index_rust_proto::ledare::sim::Bound {
+        name: vec![name.to_string()],
+        path: vec![name.to_string()],
+        ..Default::default()
+    };
+    for (label, _) in vectors {
+        if let Some(net) = label
+            .strip_prefix("v(")
+            .and_then(|rest| rest.strip_suffix(')'))
+        {
+            bindings.nets.push(bound(net));
+        } else if let Some(source) = label
+            .strip_prefix("i(")
+            .and_then(|rest| rest.strip_suffix(')'))
+        {
+            bindings.sources.push(bound(source));
+        }
+    }
+    Analysis::of(
+        Plot::new("op".to_string(), false, variables, points, values),
+        signoff_measure::extract::Names::bound(&bindings, &[]).expect("the names"),
+    )
 }
 
 /// `fault`'s class, by its name, and its words.

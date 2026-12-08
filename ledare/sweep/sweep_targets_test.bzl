@@ -81,9 +81,8 @@ def _sweep_targets_test_impl(name, visibility, sweep, placements):
     # The sweep's arguments, as its own targets state them, which its macro
     # gave them: its variants and process, of its manifest; the checks of
     # its entries; its child variants, its layout and its own estimates, of
-    # its table; and whether a variant or a child has a layout, of its
-    # parameters' merge, each an attribute that the rule states only where
-    # it is set. A finalizer, which runs after the package's other macros,
+    # its table, each an attribute that the rule states only where it is
+    # set. A finalizer, which runs after the package's other macros,
     # sees every target that they declared.
     rules = native.existing_rules()
     manifest = rules.get(sweep + "_manifest")
@@ -101,12 +100,9 @@ def _sweep_targets_test_impl(name, visibility, sweep, placements):
             # (`sweep_entry_name`).
             (keys if "+" in label.rpartition(":")[2] else checks)[check] = None
     children = {}
-    without = {}
     for found in table.get("children", []):
-        variant, field, child = found.split("|")
+        variant, field, _ = found.split("|")
         children.setdefault(variant, []).append(field)
-        if rules["%s_%s_parameters" % (child.rpartition(":")[2], pdk)].get("layoutless"):
-            without[field] = None
 
     # The number of stages that its variants state, and each child's
     # variants, of their `name`s, `_sweep_block`'s `stages`, 0 for
@@ -122,10 +118,8 @@ def _sweep_targets_test_impl(name, visibility, sweep, placements):
         pdk,
         list(checks),
         keys = list(keys),
-        has_layout = not rules["%s_%s_%s_parameters" % (sweep, variants[0], pdk)].get("layoutless"),
         layout = table.get("layout", True),
         children = children,
-        children_without_layout = list(without),
         exceptions = table.get("estimates") != None,
         placements = placements,
         stages = stages,

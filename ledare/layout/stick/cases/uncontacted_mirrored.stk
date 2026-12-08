@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                casc_pin := column("casc", to = "top", pin = "top"),
+                left_end(nmos, taps),
+                outl_pin := column("outl", to = "bottom", pin = "bottom"),
+                inp_pin := column("inp", to = "top", pin = "top"),
+                tail_pin := column("tail", to = "bottom", pin = "bottom"),
+                inn_pin := column("inn", to = "top", pin = "top"),
+                outr_pin := column("outr", to = "bottom", pin = "bottom"),
+                right_end(nmos, taps),
+            ],
+            rows = [
+                t_casc := track(wire("casc", casc_pin, gate(nmos, "casc"))),
+                t_in := track(
+                    wire("inp", inp_pin, gate(nmos, "inp")),
+                    wire("inn", gate(nmos, "inn"), inn_pin),
+                ),
+                nmos := row("MCL MIL | MIR MCR", sd = "down"),
+                t_out := track(
+                    wire("outl", [contacts(nmos, "outl"), outl_pin]),
+                    wire("outr", [contacts(nmos, "outr"), outr_pin]),
+                ),
+                t_tail := track(wire("tail", [contacts(nmos, "tail"), tail_pin])),
+                taps := rail("vss", pin = True),
+            ],
+        ),
+    ],
+)

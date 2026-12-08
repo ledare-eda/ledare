@@ -2,21 +2,18 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """That a real block's Monte Carlo samples deal the same units before and
-after layout (ledare/toolbox/ngspice/compile/mismatch.rs): the identities that the
-deck compiler's netlist of the schematic deals, by the devices' paths of
-instances, are those that the units of its drawn fingers have
-(`places.units`), by the paths
-that the drawn cell names them by, so that a sample before and after
-layout shares its values. The buffer places the inverters as blocks, drawn
-from the inverter's stick diagram, and the preamplifier draws its devices
-of several fingers as quads, from its stick diagram, which the test's
-arguments give, a block's each.
+after layout (ledare/toolbox/ngspice/compile/mismatch.rs): the identities that
+the deck compiler's netlist of the schematic deals, by the devices' paths of
+instances, are those that `//ledare/spec/dut:block_under_test` deals from the
+block's drawn cell and extracted netlist (`Annotated.units`), by the paths that
+the drawn cell names them by, so that a sample before and after layout shares
+its values. The buffer places the inverters as blocks, drawn from the
+inverter's stick diagram, and the preamplifier draws its devices of several
+fingers as quads, from its stick diagram.
 
     mismatch_units_test
-        --diagram=inverter:<diagram rlocation>:<descriptors rlocation>
-        --diagram=preamp:<diagram rlocation>:<descriptors rlocation>
-        --stick-declarations=<rlocation> --stick-expand=<rlocation>
-        --pdk-descriptors=<rlocation> --draw=<rlocation>
+        --block=buffer:<circuit rlocation>:<cells rlocation>:<extraction rlocation>:<lvs rlocation>
+        --block=preamp:<circuit rlocation>:<cells rlocation>:<extraction rlocation>:<lvs rlocation>
 """
 
 from __future__ import annotations
@@ -24,32 +21,23 @@ from __future__ import annotations
 import argparse
 import sys
 import unittest
-from collections.abc import Sequence
 from pathlib import Path
 
-from google.protobuf.message import Message
 from python.runfiles import runfiles
 
-from blocks.buffer.buffer_pb2 import BufferParameters
-from blocks.preamp.preamp_pb2 import PreampParameters
-from ledare import block as block_lib
-from ledare.circuit import circuit_pb2
-from ledare.layout import child_cells, places
-from ledare.layout.child_cells import Drawer
-from ledare.layout.drawers import diagram_drawer
-from ledare.layout.stick import diagram
-from ledare.pdk import simulation as simulation_lib
+from ledare.circuit import circuit_pb2, extraction_pb2
+from ledare.parameters_pb2 import NoParameters, NoRequirements
 from ledare.pdk import testing as pdk_testing
-from ledare.schematic.schematic import Netlist, ground
+from ledare.schematic.schematic import Block, Netlist, ground
+from ledare.signoff.lvs import lvs_report_pb2
+from ledare.spec.dut import program
+from ledare.toolbox.ngspice import simulation as simulation_lib
 from ledare.toolbox.ngspice.compile import netlister_testing
 
-BUFFER = block_lib.load("//blocks/buffer:buffer")
-PREAMP = block_lib.load("//blocks/preamp:preamp")
-buffer = BUFFER.generator
-inverter = block_lib.load("//blocks/inverter:inverter").generator
-preamp = PREAMP.generator
-
 _PDK = "gf180mcuD"
+
+# Each block's `(circuit, cells, extraction, lvs)` paths from the test's arguments.
+_BLOCKS: dict[str, tuple[Path, Path, Path, Path]] = {}
 
 
 def _runfile(rlocation: str) -> Path:
@@ -60,25 +48,14 @@ def _runfile(rlocation: str) -> Path:
     return Path(located)
 
 
-class _Files:
-    """What draws the buffer, the inverter and the preamplifier from their
-    diagrams, from the test's arguments."""
-
-    buffer: diagram_drawer.DiagramLayout
-    inverter: diagram_drawer.DiagramLayout
-    preamp: diagram_drawer.DiagramLayout
-
-
-def _identities(
-    layout: diagram_drawer.DiagramLayout,
-    p: Message,
-    children: Sequence[Drawer] = (),
-) -> tuple[set[str], set[str]]:
-    """The unit identities that the schematic's netlist deals, and those of
-    the drawn cell's fingers, of the block under test as DUT, the blocks
-    that it places drawn first by `children`."""
+def _identities(name: str) -> tuple[set[str], set[str]]:
+    """The unit identities that the schematic's netlist deals, and those that
+    `block_under_test` deals from the block's drawn cell and extracted
+    netlist, of the block under test as DUT."""
     pdk = pdk_testing.load(_PDK)
-    schematic = layout.schematic(p, pdk)
+    circuit_path, cells_path, extraction_path, lvs_path = _BLOCKS[name]
+    package = circuit_pb2.Package.FromString(circuit_path.read_bytes())
+    schematic = Block(package)
     bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
     grounds = {
         port.name
@@ -100,8 +77,21 @@ def _identities(
         )
         for unit in draw
     }
-    cell = child_cells.draw(layout, p, pdk, children).cell
-    fingers = places.drawn(cell, schematic.package)
+    extraction = extraction_pb2.Extraction.FromString(extraction_path.read_bytes())
+    lvs = lvs_report_pb2.LvsReport.FromString(lvs_path.read_bytes())
+    built = program.block_under_test(
+        label=f"//blocks/{name}:{name}",
+        parameters=NoParameters(),
+        requirements=NoRequirements(),
+        pdk=pdk,
+        schematic=package,
+        extraction=extraction,
+        lvs=lvs,
+        cells=cells_path,
+        area=False,
+        coupling=False,
+        cases=False,
+    )
     parameters = {
         c.cell: [*c.parameters, *([c.added.parameter] if c.HasField("added") else [])]
         for c in simulation_lib.simulation_of(pdk).mismatch_cells
@@ -110,12 +100,7 @@ def _identities(
         # A unit's identity, as mismatch.rs's `unit` names it: the device's
         # path of instances, its index and the parameter.
         f"DUT/{u.device}#{u.index}:{parameter}"
-        for u in places.units(
-            circuit_pb2.Cards(),
-            schematic.package,
-            pdk,
-            fingers,
-        )
+        for u in built.dut.annotated[0].units.units
         for parameter in parameters[u.cell]
     }
     return before, after
@@ -127,76 +112,29 @@ class MismatchUnitsTest(unittest.TestCase):
         self.assertEqual(before, after)
 
     def test_the_buffers_inverters(self) -> None:
-        self._check(
-            *_identities(
-                _Files.buffer,
-                BUFFER.parameters(_PDK, BufferParameters),
-                [_Files.inverter],
-            )
-        )
+        self._check(*_identities("buffer"))
 
     def test_the_preamplifiers_quads(self) -> None:
-        self._check(
-            *_identities(_Files.preamp, PREAMP.parameters(_PDK, PreampParameters))
-        )
+        self._check(*_identities("preamp"))
 
 
 def main(argv: list[str]) -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument(
-        "--diagram",
+        "--block",
         action="append",
         required=True,
-        help="<block>:<diagram rlocation>:<code descriptors rlocation>",
+        help="<block>:<circuit rlocation>:<cells rlocation>:<extraction rlocation>:<lvs rlocation>",
     )
-    parser.add_argument("--stick-declarations", required=True)
-    parser.add_argument("--stick-expand", required=True)
-    parser.add_argument("--pdk-descriptors", required=True)
-    parser.add_argument("--draw", required=True)
     args, rest = parser.parse_known_args(argv[1:])
-    diagrams = dict(
-        (block, (path, descriptors))
-        for block, path, descriptors in (given.split(":") for given in args.diagram)
-    )
-    programs = diagram.Programs(
-        _runfile(args.stick_declarations),
-        _runfile(args.stick_expand),
-        _runfile(args.pdk_descriptors),
-        _runfile(args.draw),
-    )
-    path, descriptors = diagrams["buffer"]
-    _Files.buffer = diagram_drawer.DiagramLayout(
-        buffer,
-        diagram.Diagram(
-            _runfile(path),
-            _runfile(descriptors),
-            ("gf180mcuD", "sky130A"),
-            "//blocks/buffer:buffer",
-        ),
-        programs,
-    )
-    path, descriptors = diagrams["inverter"]
-    _Files.inverter = diagram_drawer.DiagramLayout(
-        inverter,
-        diagram.Diagram(
-            _runfile(path),
-            _runfile(descriptors),
-            ("gf180mcuD", "sky130A"),
-            "//blocks/inverter:inverter",
-        ),
-        programs,
-    )
-    path, descriptors = diagrams["preamp"]
-    _Files.preamp = diagram_drawer.DiagramLayout(
-        preamp,
-        diagram.Diagram(
-            _runfile(path),
-            _runfile(descriptors),
-            (_PDK,),
-            "//blocks/preamp:preamp",
-        ),
-        programs,
-    )
+    for given in args.block:
+        name, circuit_loc, cells_loc, extraction_loc, lvs_loc = given.split(":")
+        _BLOCKS[name] = (
+            _runfile(circuit_loc),
+            _runfile(cells_loc),
+            _runfile(extraction_loc),
+            _runfile(lvs_loc),
+        )
     unittest.main(argv=[argv[0], *rest])
 
 

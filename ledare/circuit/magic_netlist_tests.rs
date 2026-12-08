@@ -95,8 +95,12 @@ fn a_text_outside_the_grammar_is_refused_in_the_pythons_words() {
     assert!(parse("m", ".subckt top a\nR1 a n# 1\n.ends\n", &cells(), true).is_ok());
     assert_eq!(
         refused(".subckt top a\nX1 a x1.d nfet\n.ends\n", false),
-        "m: the node x1.d is named as a node inside X1, line 2, which ngspice would join it to"
+        "m: the node x1.d is named as a node inside X1, line 2, which ngspice would join it to; \
+         rename the net"
     );
+    // A node of the instance's name alone is no node inside it, which
+    // ledare/sim/cards_ngspice_test.py holds to ngspice.
+    assert!(parse("m", ".subckt top a\nX1 a x1 nfet\n.ends\n", &cells(), false).is_ok());
     assert_eq!(
         refused(".subckt top a a\n.ends\n", false),
         "m: the subcircuit has the pin a twice"
@@ -110,6 +114,37 @@ fn a_text_outside_the_grammar_is_refused_in_the_pythons_words() {
         refused("* nothing\n", false),
         "m: the text holds no subcircuit from .subckt to .ends"
     );
+}
+
+#[test]
+fn magics_own_text_may_have_a_resistance_under_the_least_and_nothing_else_outside() {
+    // Under the least, of the forms that Magic's `%g` writes it in, and
+    // nought: the extraction joins each such resistor's two nodes.
+    let text = ".subckt top a\nR1 a n# 0.0001\nR2 a.t0 a.t1 9.33333e-05\nR3 a a.t1 0\n.ends\n";
+    let spice = parse_extracted("m", text, &cells()).expect("parsed");
+    assert_eq!(spice.text(), text);
+    assert_eq!(
+        parse("m", text, &cells(), true).expect_err("refused").0,
+        "m: line 2 has a resistance below 0.001 ohm, the least that the grammar has: 'R1 a n# \
+         0.0001'"
+    );
+    // The rest of the grammar holds as it does of a generated text.
+    for (text, refusal) in [
+        (
+            ".subckt top a\nR1 a b 1m\n.ends\n",
+            "m: line 2 has a value whose scale's suffix the grammar doesn't have on an R card \
+             (none): 1m: 'R1 a b 1m'",
+        ),
+        (
+            ".subckt top a\nR1 a b -1\n.ends\n",
+            "m: line 2 has a value that isn't a number of the grammar: -1: 'R1 a b -1'",
+        ),
+    ] {
+        assert_eq!(
+            parse_extracted("m", text, &cells()).expect_err("refused").0,
+            refusal
+        );
+    }
 }
 
 #[test]

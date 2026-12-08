@@ -21,8 +21,8 @@ e2_test!(
     run_facing_contacts_lower_on_their_shared_vias
 );
 e2_test!(
-    contacts_too_near_for_a_via_each_on_one_track_are_refused,
-    run_contacts_too_near_for_a_via_each_on_one_track_are_refused
+    contacts_too_near_for_a_via_each_on_one_track_reach_unless_excepted,
+    run_contacts_too_near_for_a_via_each_on_one_track_reach_unless_excepted
 );
 e2_test!(
     a_shared_track_lowers_between_its_rows,
@@ -161,8 +161,8 @@ e2_test!(
     run_a_rows_own_track_lowers_above_the_band_beyond_its_row
 );
 e2_test!(
-    gate_straps_placed_to_overlap_too_little_are_refused_at_both_joins,
-    run_gate_straps_placed_to_overlap_too_little_are_refused_at_both_joins
+    gate_straps_placed_to_overlap_too_little_reach_one_via,
+    run_gate_straps_placed_to_overlap_too_little_reach_one_via
 );
 e2_test!(
     gate_straps_apart_whose_matched_pads_the_lowering_cant_keep_apart_are_said,

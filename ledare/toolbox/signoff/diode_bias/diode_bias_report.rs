@@ -9,8 +9,8 @@
 //!         --pool-answers=<path> --config=<diode_bias.binpb>
 //!         --config=<voltages_config.binpb> --report=<path>
 //!         [--pool-part=deferred | --pool=<path>] [--pool-error=<path>]
-//!         [--simulation-results=<path> ...]
-//!         [--simulation-mismatch-results=<path> ...]
+//!         [--simulation-results=<set>=<path> ...]
+//!         [--model-set=<set> ...]
 //!         [--unrecorded=<k> [--unrecorded-error=<k>:<path>]]... [--in-process]
 //!
 //! An activity's period that names its plot's rows (readings.proto's

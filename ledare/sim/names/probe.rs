@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The probe walk resolving a probe to a node by circuit path, without
-//! ngspice's naming or any PDK vocabulary (proposals/pdk_packages.md,
+//! ngspice's naming or any PDK vocabulary (proposals/done/pdk_packages.md,
 //! "Ledare's names", user's decision 26).
 
 use std::collections::{HashMap, HashSet};

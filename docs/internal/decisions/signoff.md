@@ -46,8 +46,8 @@ share with the layout pools (`signoff_measure`, `signoff_prepared`), so that no
 framework target depends on the toolbox (pdks_and_tools.md, "Ledare's non-test
 code names no PDK or PDK package, ..."). A report program still in
 `ledare/signoff` moves there with the PR that configures it from its tool
-(proposals/pdk_packages.md, "Step 2's toolbox split"). A module that draws as
-well as checks, or that drawing imports, stays in layout without being split:
+(proposals/done/pdk_packages.md, "Step 2's toolbox split"). A module that draws
+as well as checks, or that drawing imports, stays in layout without being split:
 `layout/finish`'s `latchup` crate draws the markers and checks the rings in
 `finish`. Only the non-test layout library `extracted` depends on signoff,
 through `signoff/lvs`, as the test-only `verified` does too: extraction runs LVS
@@ -87,7 +87,7 @@ The checks that a PDK lists are actions of one target of the block's on the PDK,
 its sign-off reports, `name_<pdk>_signoff_reports` (`signoff_reports`,
 ledare/signoff_reports.bzl), which reads the PDK's list (`PdkInfo.checks`) at
 analysis and groups its entries into runs, one for each configured tool target
-that they name (proposals/pdk_packages.md, the user's decisions 12 and 21):
+that they name (proposals/done/pdk_packages.md, the user's decisions 12 and 21):
 DRC's run is its two actions and answers `drc` and `antenna`, the sign-off
 program's answers its fourteen hazards, and each pool check's its own. Each
 run's actions are those that the per-check targets declared, the same command
@@ -131,13 +131,14 @@ of, a memory that no action may reserve of a tool of any shape, negative ones
 among them, which the tool's own analysis leaves to the rule, declares that
 run's outputs from an action that fails with the message (`LedareSignoffFault`),
 naming the run's keys, in place of failing the target's analysis, so that the
-other runs and their readers build. A sweep's variant that draws no layout has
-its circuit-only sign-off reports, `name_<pdk>_circuit_signoff_reports`, the
-runs of the tools that have a circuit's mode. A report family that the list
-answers by no tool, as gf180mcuD's unimplemented high-voltage wells and
-preferred resistor currents, has no run and no report: from step 2's 2.7 to its
-2.10, while the per-check tests and the sweeps' per-report entries read every
-family's report, such a family was a transitional run of the toolbox's own tool
+other runs and their readers build. A target without a layout has its
+circuit-only sign-off reports, `name_<pdk>_circuit_signoff_reports`, the runs of
+the tools that have a circuit's mode ("A target without a layout has a
+circuit-only sign-off, ...", below). A report family that the list answers by no
+tool, as gf180mcuD's unimplemented high-voltage wells and preferred resistor
+currents, has no run and no report: from step 2's 2.7 to its 2.10, while the
+per-check tests and the sweeps' per-report entries read every family's report,
+such a family was a transitional run of the toolbox's own tool
 (`transitional_<family>_tool`), which went with them. *Rejected:* a target per
 run, declared when BUILD files load (the PDK's list is read at analysis, and a
 target per check is what the folding saves: −2,825 targets); one action for
@@ -159,8 +160,8 @@ per-check test families (`drc`, `electromigration`, `voltages`,
 `resistor_currents`, `preferred_resistor_currents`, `high_voltage_wells`,
 `poly_currents`, `narrow_poly`, `hot_carriers`, `diode_bias`) and their argument
 rules and suites are folded into one small test per block and PDK,
-`name_<pdk>_signoff` (and `name_<pdk>_circuit_signoff` for no-layout sweep
-variants), running `//ledare/signoff/judge` over `signoff_arguments`
+`name_<pdk>_signoff` (and `name_<pdk>_circuit_signoff` of a target without a
+layout), running `//ledare/signoff/judge` over `signoff_arguments`
 (`ledare/signoff_test.bzl`), which reads `LedareSignoffReportsInfo`,
 `PdkInfo.list`, listed exceptions, estimate reasons (emitting explicit
 `--owns-estimate` ownership for shared `estimates_signoff.binpb`, including
@@ -193,6 +194,59 @@ binary, as programs read them; people read the test's); keeping a per-check test
 target for each PDK-listed check (about 7,400 targets across tests, arguments
 and suites, and tied to loading-time check lists).
 
+**A target without a layout has a circuit-only sign-off, the checks of the PDK's
+list that run on a circuit alone, of its circuit from its schematic, whose
+shortfalls and opt-outs its exceptions file lists (the user's decision of
+2026-12-06).** A block without `layout`, a variant with `layout = False`, of a
+block with a layout or without, and a sweep's variant of a sweep without layout
+have it, with a spec or without: `_block_checks` declares `_circuit_checks` for
+every target without a layout, the runs of `name_<pdk>_circuit_signoff_reports`
+of the tools that have a circuit's mode (`circuit_mode` of the list's entry and
+its tool), judged by `name_<pdk>_circuit_signoff` (`--circuit-only`): the
+circuit's sign-off, the well bias, the device sizes, the MOS capacitors' gate
+area and the speed-critical fanout, and the checks that read the
+electromigration check's pool and no drawn cells, the pool planned from the
+circuit at the DC states and activities that its spec declares, as a sweep's
+variant without layout had them first (specs.md, "A sweep of Bazel targets
+without layout, ..."). A spec that declares no DC state and no activity, and a
+target without a spec, plan nothing and need no opt-out: the checks that read
+the pool follow the electromigration check's opt-out, which a target with a
+layout states there, as that check holds the conductors that every layout has
+("The checks that read the electromigration check's pool, ..."), and a target
+without a layout has none, so that its judge reads the spec's reasons, or its
+want of a spec, in the opt-out's place (`circuit_opt_out` in
+ledare/signoff/reading_tests/checks.rs, of the judge's `--circuit-only`). A use
+that states no lifetime, of a spec that declares a DC state or an activity,
+fails the voltage check, as it fails a target with a layout's electromigration
+check, so that such a target states its use's lifetime. Its exceptions file's
+extraction (`ledare/exceptions/validate.rs`) takes of a target without a layout
+the entries of a check that runs on a circuit alone (`CheckSpec::circuit`,
+refusing those of a check that reads a layout's cells, `needs_layout`), the
+opt-out of a pool that such a check reads (`PdkChecks::circuit_pool_opt_outs`),
+a transient's figure where its voltage check runs so, and a decline or an
+override of a check's figure that such a check reads (`EstimateEntry.readers`).
+Its sign-off table and views are a block's without a layout and read no
+circuit-only report, as a sweep's variant's don't: the test judges them. The
+cost is the pool before layout, which a screening sweep paid first, for the
+inverter 15 sessions, 0.3 to about 1.3 s a variant on gf180mcuD and 2.3 s to
+between 7 and 9.5 s on sky130A (proposals/done/signoff.md, step 9). Of Ledare's
+own fixtures without a layout, three simulate for it, the bench geometry's two
+inverters and the gate driver's NAND, which state a use's lifetime and list what
+their benches' ideal edges put over the voltage figures; the others state
+`no_dc_state` and `no_activity`, or have no spec. *Rejected:* the opt-out
+required of a target without a layout where nothing declares a DC state or an
+activity, as of one with a layout (49 of Ledare's fixtures would list it, of a
+check that they don't have, and a variant that inherits its block's estimates,
+which names no exceptions file, couldn't); the circuit-only sign-off of a
+sweep's variant alone, as it was (one attribute, `layout`, chooses a target's
+targets when BUILD files load, which can't tell a variant without a layout of a
+laid-out block from one of a block without one; and a block without a layout met
+the voltage figures only after layout, which decision 8 rejects of a screening
+sweep); an attribute of the BUILD file that turns it off (an opt-out is the
+exceptions file's, "A check's accepted shortfalls and opt-outs live in the
+target's exceptions file; ...", and a spec's `no_dc_state` and `no_activity`
+already simulate nothing).
+
 **A check's action measures, and its test judges by what the block lists.** What
 the block lists, and what its children list (in their exceptions files), reaches
 the tests alone, as extracted per-check binary files (`--listed`,
@@ -209,49 +263,48 @@ which records what the spec declares and refuses (`declared`,
 circuit; and the symmetry test holds the drops' opt-out to its report's
 `typical_state` and `no_operating_point` (`drops_opt_out_problem`), which its
 action records from the spec's hooks, as its readings give it
-(`check.report_of`; signoff/symmetry:read_rust). The action measures what the
-spec declares, as the pool has simulated it, also where the steered states are
-wrong, which fails the test alone. An action does take what isn't a listing but
-a fact of the build: which cells blocks' own tests check and whose code each
-module is (the matching action's `--tested`, and `--other` of its origins'
-action), and a parent's children (the electromigration action's `--child`, by
-which it names the child whose cell holds a wire over its limit,
-`WireCurrent.child`, which the test marks `inner` where that child lists it).
-What a block takes of Ledare's estimates of a model's data, or of a figure that
-planning reads, is no check's listing (blocks.md, "A block declines one of
-Ledare's estimates ..."), and reaches the spec checks' planning and reports, as
-`unsimulated`'s kinds do (below), or, of a column of the electromigration limits
-above the PDK's hottest, which the pool's planning reads, that planning and the
-actions of the checks that read the pool, which find the use's temperature
-covered by it: the names that it declines and the figures that it gives in their
-place, its extraction's file of them per process and kind (`TakenEstimates`,
-`--taken-estimates`), which holds nothing else, as the samples must deal them
-so, or the pool's conditions and the check's limits follow them; their reasons
-reach the tests, the tables and `name_<pdk>_signoff_data` alone, from files of
-the extraction's own (`EstimateReasons`, `--estimates`), so that an edit of a
-reason changes no byte of what an action reads (proposals/done/estimates.md, "A
-model's data" and "A check's figure"; proposals/done/symbolic_block_macros.md,
-"Exceptions"). What a block takes of Ledare's estimates of a check's figure is a
-listing as any other: the names, the reasons and the block's own figures reach
-the check's test, the table and `name_<pdk>_signoff_data` alone (`--estimates`,
-its extraction's file of what the check reads), as the action measured against
-every estimate and its report keeps each item's value where an estimate holds
-it, so that a decline or an override reruns no check (pdks_and_tools.md, "A
-check's figure that the PDK leaves out is filled from Ledare's estimate ..."). A
-block's own figure for its devices' transients reaches the block's sweep too,
-never a check's action ("A block may hold its devices' transients to a figure of
-its own, ..."; specs.md, "A sweep has two sign-off columns, ..."). *Rejected:*
-the listing in the action (each edit would rerun the check, an activity's
-minutes, and step 2d would rerun every check); simulating every block with and
-without each estimate, so that a decline reached the tests alone (twice the
-Monte Carlo work for what few blocks decline); the reasons of a decline or an
-override in the planning's arguments (an edit of a reason would rerun every
-Monte Carlo sample whose plan changed); an action that judges and writes its
-verdict in the report (the report would say what the block lists rather than
-what the layout is; the sign-off table reads the listing from the block's
-LedareBlockInfo beside it); the electromigration test importing the block's spec
-to judge its declarations (a test that reads a report would need the block's
-code, and an edit of it would rerun the test).
+(`check.report_of`; signoff/symmetry:read). The action measures what the spec
+declares, as the pool has simulated it, also where the steered states are wrong,
+which fails the test alone. An action does take what isn't a listing but a fact
+of the build: which cells blocks' own tests check and whose code each module is
+(the matching action's `--tested`, and `--other` of its origins' action), and a
+parent's children (the electromigration action's `--child`, by which it names
+the child whose cell holds a wire over its limit, `WireCurrent.child`, which the
+test marks `inner` where that child lists it). What a block takes of Ledare's
+estimates of a model's data, or of a figure that planning reads, is no check's
+listing (blocks.md, "A block declines one of Ledare's estimates ..."), and
+reaches the spec checks' planning and reports, as `unsimulated`'s kinds do
+(below), or, of a column of the electromigration limits above the PDK's hottest,
+which the pool's planning reads, that planning and the actions of the checks
+that read the pool, which find the use's temperature covered by it: the names
+that it declines and the figures that it gives in their place, its extraction's
+file of them per process and kind (`TakenEstimates`, `--taken-estimates`), which
+holds nothing else, as the samples must deal them so, or the pool's conditions
+and the check's limits follow them; their reasons reach the tests, the tables
+and `name_<pdk>_signoff_data` alone, from files of the extraction's own
+(`EstimateReasons`, `--estimates`), so that an edit of a reason changes no byte
+of what an action reads (proposals/done/estimates.md, "A model's data" and "A
+check's figure"; proposals/done/symbolic_block_macros.md, "Exceptions"). What a
+block takes of Ledare's estimates of a check's figure is a listing as any other:
+the names, the reasons and the block's own figures reach the check's test, the
+table and `name_<pdk>_signoff_data` alone (`--estimates`, its extraction's file
+of what the check reads), as the action measured against every estimate and its
+report keeps each item's value where an estimate holds it, so that a decline or
+an override reruns no check (pdks_and_tools.md, "A check's figure that the PDK
+leaves out is filled from Ledare's estimate ..."). A block's own figure for its
+devices' transients reaches the block's sweep too, never a check's action ("A
+block may hold its devices' transients to a figure of its own, ..."; specs.md,
+"A sweep has two sign-off columns, ..."). *Rejected:* the listing in the action
+(each edit would rerun the check, an activity's minutes, and step 2d would rerun
+every check); simulating every block with and without each estimate, so that a
+decline reached the tests alone (twice the Monte Carlo work for what few blocks
+decline); the reasons of a decline or an override in the planning's arguments
+(an edit of a reason would rerun every Monte Carlo sample whose plan changed);
+an action that judges and writes its verdict in the report (the report would say
+what the block lists rather than what the layout is; the sign-off table reads
+the listing from the block's LedareBlockInfo beside it); the electromigration
+test importing the block's spec to judge its declarations (a test that reads a
+report would need the block's code, and an edit of it would rerun the test).
 
 **No action's program contains a test's judging code.** The tests of a layout's
 checks run the tests' Rust programs: signoff/answers_tests for those whose
@@ -297,7 +350,7 @@ proposals/done/signoff.md), a library of its own, brings it into no layout's;
 and on the DRC tool's judge configuration, by which it tells a hazard's rules,
 which the DRC run doesn't read (pdks_and_tools.md, "A sign-off answer is in a
 file that only its readers load, ..."). Until step 2's 2.18 of
-proposals/pdk_packages.md it read them from the PDK's sign-off catalogue
+proposals/done/pdk_packages.md it read them from the PDK's sign-off catalogue
 (`catalogue.claims`, `//ledare/signoff:catalogue`). A library that holds a
 test's judging code, as a check's test's reader, the sign-off table's crate
 (`signoff_table`), `//ledare:listing` or the spec test's with its Rust, is
@@ -405,7 +458,9 @@ The runner judges the program's output against what a package expects, so it is
 tagged `judges` and listed in //ledare:judges. The program's test holds the
 whole reports of the conformance fixtures, which run every check
 (toolbox/signoff/program/program_test.py). A test of the sign-off test's
-verdict, which stays Python, reads a fixture's report, without drawing or
+verdict, a Rust test of the check's package, runs the sign-off judge on a
+fixture's report by a PDK's real list and its sign-off tool's configuration
+(signoff/judge/verdict_test.bzl, `signoff_verdict_test`), without drawing or
 measuring. A fixture is a build's output: a change of the drawing, or of the
 program, writes it again, and no file goes stale unseen. The generator is an
 action's program, so it may contain no judging code, which
@@ -537,13 +592,15 @@ pools in process did.
 have a program of their own, which the other tests' doesn't contain.** The DRC
 test tells a hazard's rules from DRC's own by the DRC tool's judge configuration
 (`claims` of the crate `signoff_configs`), and the sign-off test prints the
-hazards' sources of the sign-off tool's configuration: their program is the
-answers program (signoff/answers_tests), given each run's configuration
-(`--config`). The other twelve tests' program, the tests' program
-(signoff/reading_tests), judges their reports alone, by no PDK's answers, and
-links none of signoff.proto's code nor the configurations' crate
-(`//ledare/signoff:reading_signoff_crates_test` holds it of the crates): nor
-signoff/matching/matching_report.rs's, which reads the non-minimum size's
+hazards' sources of the sign-off tool's configuration: their judging is the
+answers program's (signoff/answers_tests), given each run's configuration
+(`--config`), the DRC test's its command `drc` and the sign-off test's the
+`judge_report` that the sign-off judge calls of each hazard (below, "The answers
+program judges no whole sign-off report, ..."). The other twelve tests' program,
+the tests' program (signoff/reading_tests), judges their reports alone, by no
+PDK's answers, and links none of signoff.proto's code nor the configurations'
+crate (`//ledare/signoff:reading_signoff_crates_test` holds it of the crates):
+nor signoff/matching/matching_report.rs's, which reads the non-minimum size's
 multiple of `matching.sizes` and poly's resistance from the PDK's matching
 configuration (`--config`, `ledare_matching_config`), as the matching test's
 verdict takes the check's rules and the names of its groups from
@@ -568,6 +625,78 @@ tests, for its report's message (its verdict reads no answer, and it parted the
 four pool checks' tests, which share one verdict's shape); the rule's fields
 copied into the high-voltage wells' report, so that it imports no sign-off
 message (two schemas of one answer); a test program per check (above).
+
+**The answers program judges no whole sign-off report: the sign-off judge judges
+each hazard by the PDK's list.** The answers program's `signoff` command judged
+a whole `SignoffReport` by the sign-off tool's configuration alone, with no PDK
+list, and no build action, block test or sweep ran it: a block's
+`name_<pdk>_signoff` runs the sign-off judge (`//ledare/signoff/judge`), which
+judges each sign-off entry of the PDK's list through `judge_report`
+(signoff/answers_tests/signoff.rs), and a sweep reads the program's `counts`.
+The command is deleted, and the program keeps `drc` and `counts`. Its users
+moved to the judge. Each check's test of the sign-off test's verdict is a Rust
+test of its package that runs the judge in its process on a fixture's report, by
+the PDK's real list and its sign-off tool's filled configuration, judging the
+entries that it names and skipping the list's others by its filter
+(signoff/judge/verdicts.rs, the crate `signoff_verdicts`; verdict_test.bzl,
+`signoff_verdict_test`). The recorded conformance reports keep their verdicts
+per entry (signoff/judge/recorded_parity_test.rs, `RECORDED_SIGNOFF_FAILURES`),
+the failing hazards that the mode gave each before it went, whose every problem
+the judge printed too; the test refuses a report of which a hazard that can
+fail, a block's statements' among them, or an expected failure, has no sign-off
+tool entry of its declared list that the judge runs, so that none is skipped
+unseen, as an unimplemented entry is, and one that doesn't mark each judged
+check `checked`, so that an expected failure is the check's and not the judge's
+of a check that never ran, whose error of measuring the judge would take for a
+run. It takes each case's expectation once; refuses a report whose payload
+repeats another's byte for byte, one of another PDK than its name's suffix, and
+one whose errors of measuring aren't exactly those that its expectation pins
+(`RECORDED_ERRORS`, none today); and holds how many problems of each kind each
+failing entry's failure names, and the redundant cuts' stated single cuts, each
+item with its count (`RECORDED_STATED_CUTS`). A sign-off problem carries its
+kind, given where it is built (`answers_reading::Problem` and `ProblemKind`),
+and a stated cut's its item and its count summed over its statements:
+`signoff_problems`' (an unlisted finding, one beyond its pin, a count's pin, a
+stale listing, a stated single cut and its pin, a stale matched-cuts statement,
+an error of measuring), `as_taken`'s of what the target takes of the estimates
+(a stale decline or override, an override of the estimate's own figure), the
+entry to paste, which `judge_report` adds, and the judge's own lines of a check
+that the report doesn't hold, marks unchecked, has no report of or ran though
+the target opted out. The judge carries a sign-off entry's typed problems
+through its verdict into its result (`EntryVerdict::SignoffFailed`,
+`CaseOutcome::Failed`'s `signoff`), and renders their words alone into what it
+prints and its JUnit failure, as before; the callers that want words alone take
+each problem's text, which is the words that the failure prints, unchanged. The
+test runs the judge in its process (`judge_list`) and counts the kinds and reads
+the stated cuts of the problems in the judge's own result, whose words it holds
+to be the failure's message and details, so that no problem's words, a line
+break or another kind's words among them, nor a copy of a failure in a report's
+name, can make it count twice or as another, nor a kind change in the judge's
+result pass behind unchanged words, and a failing entry's problems can't shrink
+or grow, nor one kind stand for another (an error for a finding, a stated cut
+for a shortfall, a stale statement for a finding), unseen. Two cases whose
+expectations are all alike may still swap payloads under their names, a
+near-copy that changes no verdict, count of a kind, stated cut or error passes,
+as does a failing finding swapped for another of its kind in its entry, and a
+passing entry's findings may still change within their figures: holding those
+would pin the reports' words and places, which the conformance golden rewrites
+with the sign-off program's output. `judge_report` requires the list's entry, so
+an item's part of the exceptions file is the list's alone ("A sign-off check's
+failure names the part of the exceptions file that the PDK's list gives its
+item"). *Why:* the mode was the one judge that guessed an item's part of the
+exceptions file from the configuration's `guideline`, which says how a source is
+worded, and that judged hazards that a PDK's list may not name, so its tests
+held a verdict that no block's test gives; a test of the judge holds the block's
+own. Its Python tests ran it as a process, where Rust tests read the same
+fixtures through `signoff_fixtures`. *Rejected:* keeping the mode for tests (two
+judgements of one report, one of which no block runs); the mode reading a PDK
+list (a second judge of the same entries); the Python tests running the judge as
+a process (Python kept in the check's tests to drive a Rust judge); the recorded
+reports held to the mode's words, recorded as text (the judge printed each of
+them, and its entries' outcomes hold the verdicts); a test of a check judging
+the report's every hazard, as the mode did (each check's test then lists the
+other checks' shortfalls, as the guard rings' did, and breaks when one of them
+changes).
 
 **A report action has no deadline of its own, and keeps to one CPU by its
 environment.** As a pool's actions and a spec check's report actions have none
@@ -623,67 +752,70 @@ DRC's says each deck that drc configures, with the options that it runs with and
 what it found (`DrcDeck`), as the sign-off table's line does ("KLayout's
 `sky130A_mr.drc` with `feol`, ...; the package's `own.drc`"). The optional Magic
 runner retains its antenna figure and place (`AntennaViolation`) for older
-reports. A deck's kind is `DeckRules.Deck` of pdk.proto, mapped to the package's
-deck ids, by which a hazard's answer names the deck that checks it. The
-package's `own` deck answers SKY130's antenna hazard. Each rule has its name in
-the deck's report (`DrcRule.name`, a KLayout category, "ANT.1"; Magic names its
-rules by description alone), as the answer's `rules` name them. A deck's rule
-also carries where its violations are, so that the sign-off view can show a
-failing rule on the layout (the owner's decision of 2026-11-28): every place of
-them that has geometry, a KLayout marker's bounds or Magic's rectangle, in nm in
-its cell's frame, without the marker's string (`DrcRule.places`); a rule's item
-in the sign-off table keeps the first 100 (`RULE_PLACES`, signoff/table/drc.rs),
-as a deck can report thousands, and its words count them all; where it leaves
-some out, it says how many places it has in all (`Item.places_in_all`), as
-places can outnumber violations, so the words' count doesn't tell whether all
-are shown (the owner's decision of 2026-11-28). DRC stays hierarchical, and a
-marker that a deck reports in a variant of a cell is shown at the one placement
-of the variant that the package's report lists (the owner's decision of
-2026-11-28): a hierarchical run, as both PDKs' decks run, reports a marker
-inside a cell that the layout places at several orientations, as dac_comparator
-places cdac, in a variant of the cell, which the package's report names
-(`Place.variant`) with one placement of it (`Place.first_placement`) and not the
-others. The table places such a marker's box at that placement, in the top
-cell's frame, and its place names the cell and the variant (`Place.variant_cell`
-and `Place.variant` of signoff_table.proto), so that a view says that it is at
-one placement of a variant that may be placed elsewhere too, where the marker
-holds as well (`deck_place`); one whose report lists no placement has no box,
-and its item counts it without placing it. A marker in a cell with no variant is
-framed in that cell, which a view shows at each of its placements. Counts are
-the hierarchical run's: a violation in a child's cell counts once for each
-variant that the deck reports it in, and a marker that the parent's shapes cause
-near a child may count twice, in the top and in the child's variant, as
-`gf180mcu.drc` writes one (third_party/drc/docs/decisions.md, "A KLayout place
-names the GDS cell of its marker's frame ..."). *Rejected:* checking flattened,
-so that every marker is in the top cell at each placement where it applies (it
-checks a cell once per placement and reports its markers per placement, giving
-up the work that the hierarchy saves at scale; it changes what a violation
-counts; and it defeats a deck's selection of cells by name, a sky130A fuse cell
-having no `791_m1.4` finding deep and four flattened in a review's probe;
-"Hierarchical DRC is really not a bad thing, it can avoid a lot of work", the
-owner); a flat run as a fallback for placing alone, where a report has a marker
-in a variant (machinery for a case that hasn't occurred: no layout's report has
-one); no box, with words alone (a failing rule with no place on the layout,
-where the report gives one); the box framed in the variant's base cell (a view
-would show it at the placements of the cell's other variants, where nothing is
-wrong). The sign-off table, the conformance suite and step 2d match a hazard to
-the rules of the deck that ran it exactly. The electromigration report says the
-spec's reasons for declaring no DC state or no activity (`no_operating_point`,
-`no_activity`), and the symmetry report the typical DC state at which it took
-the groups' drops, or the spec's reason for declaring none (`typical_state`,
-`no_operating_point`). The decks' string (`deck`) stays as it was, for people.
-Of the decks' files, the action keeps KLayout's native reports
-(`<name>_drc_files/drc.lyrdb` for the PDK's deck, `own.lyrdb` for the
-package's), the GDS named by its file's name and each deck by its configured
-path, so that they are the same wherever they ran; the logs, which name the
-run's paths and time, print where a deck fails. *Rejected:* a deck's tool as a
-string ("klayout"), which a reader would map to an answer's deck by a table of
-its own; an enum of the report's own, mirroring `DeckRules.Deck` (two lists of
-decks to keep in step, as step 4 adds `MAGIC_ANTENNA`;
-signoff/drc/drc_report.proto imports pdk.proto instead, which every reader of a
-report loads already); rules by description alone (a hazard's rules would be
-found by their descriptions' prefixes); the decks' whole directory (its logs and
-Magic's script differ from run to run).
+reports. A deck's kind is `DrcDeck.Deck` of
+`ledare/signoff/drc/drc_report.proto`, mapped to the package's deck ids, by
+which a hazard's answer (`DeckRules.id` in `pdk.proto`) names the deck that
+checks it. The package's `own` deck answers SKY130's antenna hazard. Each rule
+has its name in the deck's report (`DrcRule.name`, a KLayout category, "ANT.1";
+Magic names its rules by description alone), as the answer's `rules` name them.
+A deck's rule also carries where its violations are, so that the sign-off view
+can show a failing rule on the layout (the owner's decision of 2026-11-28):
+every place of them that has geometry, a KLayout marker's bounds or Magic's
+rectangle, in nm in its cell's frame, without the marker's string
+(`DrcRule.places`); a rule's item in the sign-off table keeps the first 100
+(`RULE_PLACES`, signoff/table/drc.rs), as a deck can report thousands, and its
+words count them all; where it leaves some out, it says how many places it has
+in all (`Item.places_in_all`), as places can outnumber violations, so the words'
+count doesn't tell whether all are shown (the owner's decision of 2026-11-28).
+DRC stays hierarchical, and a marker that a deck reports in a variant of a cell
+is shown at the one placement of the variant that the package's report lists
+(the owner's decision of 2026-11-28): a hierarchical run, as both PDKs' decks
+run, reports a marker inside a cell that the layout places at several
+orientations, as dac_comparator places cdac, in a variant of the cell, which the
+package's report names (`Place.variant`) with one placement of it
+(`Place.first_placement`) and not the others. The table places such a marker's
+box at that placement, in the top cell's frame, and its place names the cell and
+the variant (`Place.variant_cell` and `Place.variant` of signoff_table.proto),
+so that a view says that it is at one placement of a variant that may be placed
+elsewhere too, where the marker holds as well (`deck_place`); one whose report
+lists no placement has no box, and its item counts it without placing it. A
+marker in a cell with no variant is framed in that cell, which a view shows at
+each of its placements. Counts are the hierarchical run's: a violation in a
+child's cell counts once for each variant that the deck reports it in, and a
+marker that the parent's shapes cause near a child may count twice, in the top
+and in the child's variant, as `gf180mcu.drc` writes one
+(third_party/drc/docs/decisions.md, "A KLayout place names the GDS cell of its
+marker's frame ..."). *Rejected:* checking flattened, so that every marker is in
+the top cell at each placement where it applies (it checks a cell once per
+placement and reports its markers per placement, giving up the work that the
+hierarchy saves at scale; it changes what a violation counts; and it defeats a
+deck's selection of cells by name, a sky130A fuse cell having no `791_m1.4`
+finding deep and four flattened in a review's probe; "Hierarchical DRC is really
+not a bad thing, it can avoid a lot of work", the owner); a flat run as a
+fallback for placing alone, where a report has a marker in a variant (machinery
+for a case that hasn't occurred: no layout's report has one); no box, with words
+alone (a failing rule with no place on the layout, where the report gives one);
+the box framed in the variant's base cell (a view would show it at the
+placements of the cell's other variants, where nothing is wrong). The sign-off
+table, the conformance suite and step 2d match a hazard to the rules of the deck
+that ran it exactly. The electromigration report says the spec's reasons for
+declaring no DC state or no activity (`no_operating_point`, `no_activity`), and
+the symmetry report the typical DC state at which it took the groups' drops, or
+the spec's reason for declaring none (`typical_state`, `no_operating_point`).
+The decks' string (`deck`) stays as it was, for people. Of the decks' files, the
+action keeps KLayout's native reports (`<name>_drc_files/drc.lyrdb` for the
+PDK's deck, `own.lyrdb` for the package's), the GDS named by its file's name and
+each deck by its configured path, so that they are the same wherever they ran;
+the logs, which name the run's paths and time, print where a deck fails.
+*Rejected:* a deck's tool as a string ("klayout"), which a reader would map to
+an answer's deck by a table of its own; an enum in `pdk.proto` (originally
+`DeckRules.Deck` lived in `pdk.proto` and `drc_report.proto` imported it, but
+naming tool-specific runners in `pdk.proto` violated "pdk.proto names no tool",
+so `DeckRules` now holds the deck's configuration ID string `id` and
+`DrcDeck.Deck` lives in `drc_report.proto`, mapped by `signoff_configs`, with
+`drc_report.proto` no longer importing `pdk.proto`); rules by description alone
+(a hazard's rules would be found by their descriptions' prefixes); the decks'
+whole directory (its logs and Magic's script differ from run to run).
 
 **A report is in a file that only its readers load.** Each check's report is in
 a file of its own, which its check's program and the readers of reports load:
@@ -896,14 +1028,17 @@ where the block has what it holds and the PDK answers the hazard. The
 electromigration check holds the conductors that carry the block's current,
 which every layout has, and every PDK gives its limits, so it asks nothing of
 the kind: its test requires the entry wherever nothing declares a DC state or an
-activity, and refuses it elsewhere, by the same verdict. *Rejected:* the opt-out
-required wherever the spec declares nothing, whatever the block has, as it was
-(a block of a resistor and a capacitor named the hot carrier check, a check of
-MOSFETs, in its BUILD.bazel, and the capacitor DAC six checks of what it doesn't
-have, which the user found noise); an opt-out refused where the PDK answers the
-hazard unchecked, as on a PDK that answers it (the electromigration check, whose
-limits every PDK gives, needs it there all the same); the n-wells that a tap
-ties alone, so that a fixture that draws a well on no net on gf180mcuD alone, to
+activity, and refuses it elsewhere, by the same verdict. A target without a
+layout has no conductors, so that the checks that follow need no opt-out there:
+the spec's reasons, or its want of a spec, stand in its place ("A target without
+a layout has a circuit-only sign-off, ..."). *Rejected:* the opt-out required
+wherever the spec declares nothing, whatever the block has, as it was (a block
+of a resistor and a capacitor named the hot carrier check, a check of MOSFETs,
+in its BUILD.bazel, and the capacitor DAC six checks of what it doesn't have,
+which the user found noise); an opt-out refused where the PDK answers the hazard
+unchecked, as on a PDK that answers it (the electromigration check, whose limits
+every PDK gives, needs it there all the same); the n-wells that a tap ties
+alone, so that a fixture that draws a well on no net on gf180mcuD alone, to
 break the tap distance's rule, is without one on both PDKs (a cell whose only
 well no tap ties passed as one without a well, where the check reports its
 error, as the rule's independent review found: what the checks validate isn't to
@@ -960,11 +1095,11 @@ wells', the resistor currents' and their guideline's, the poly currents' and
 narrow poly's, the hot carriers' and the electromigration check's, refuses
 another kind right after it decodes the file, a ValueError that fails its action
 and writes no report (`held_kind` in toolbox/signoff/pool_config.rs;
-//ledare/toolbox/signoff:kind_refusal_test) (proposals/pdk_packages.md, "Step
-2's toolbox split", What is left to decide, 2, the user's choice of the review's
-recommendation, landed with 2.16). A program given another check's readings, of
-the same message, would find nothing in them and pass with nothing checked; a
-`pool_check` tool's `readings`, held to what the program states
+//ledare/toolbox/signoff:kind_refusal_test) (proposals/done/pdk_packages.md,
+"Step 2's toolbox split", What is left to decide, 2, the user's choice of the
+review's recommendation, landed with 2.16). A program given another check's
+readings, of the same message, would find nothing in them and pass with nothing
+checked; a `pool_check` tool's `readings`, held to what the program states
 (`PdkCheckProgramInfo`), can't catch a wrapper of the program that states
 nothing, which the file's kind does, wherever the program runs. What stands in
 for the readings action states the kind of the check that it runs:
@@ -982,23 +1117,23 @@ sign-off pools' planning (the symmetry, electromigration and channel pools',
 2,512 plans at 2.16's gate), the readings, the symmetry and matching reports,
 the resolved readings and the sweep tables among them, which simulated nothing
 and kept every report's bytes, as every plan's requests kept theirs
-(proposals/pdk_packages.md, The user's decisions, 06). The spec and post-layout
-pools' planner links no readings format, so their plans (1,231 at the gate's
-first run) didn't rerun. *Rejected:* a field that neither format declares, which
-a message of the toolbox's would decode, written family by family (the readings
-would rerun in three more PRs, and the framework's format would carry a number
-that it doesn't own, which a reader that decodes and encodes it again keeps or
-drops as its library does, and which a later field could take unless the format
-reserved it, changing its code as this does); the tool's `readings` alone, by a
-map of Ledare's programs (`_LEDARE_POOL_PROGRAMS`, ledare/pdk_checks.bzl, which
-held the unmoved programs' readings until 2.16), which a wrapper of a program
-hides; a message of each check's readings (every reader and test of them would
-change, for a guard that one field gives); the readings program's stating no
-kind of a check whose file is its own message, the hot carrier check's (a
-program of another family would still refuse it only where the messages' wire
-types collide); and the resolved readings keeping the kind (their 119 actions'
-outputs and every test that holds them to a recording would change for a field
-that no reader of them reads).
+(proposals/done/pdk_packages.md, The user's decisions, 06). The spec and
+post-layout pools' planner links no readings format, so their plans (1,231 at
+the gate's first run) didn't rerun. *Rejected:* a field that neither format
+declares, which a message of the toolbox's would decode, written family by
+family (the readings would rerun in three more PRs, and the framework's format
+would carry a number that it doesn't own, which a reader that decodes and
+encodes it again keeps or drops as its library does, and which a later field
+could take unless the format reserved it, changing its code as this does); the
+tool's `readings` alone, by a map of Ledare's programs (`_LEDARE_POOL_PROGRAMS`,
+ledare/pdk_checks.bzl, which held the unmoved programs' readings until 2.16),
+which a wrapper of a program hides; a message of each check's readings (every
+reader and test of them would change, for a guard that one field gives); the
+readings program's stating no kind of a check whose file is its own message, the
+hot carrier check's (a program of another family would still refuse it only
+where the messages' wire types collide); and the resolved readings keeping the
+kind (their 119 actions' outputs and every test that holds them to a recording
+would change for a field that no reader of them reads).
 
 **The sign-off pool reader spools its three readings sequences of the
 activities' periods to anonymous temporary files beside its declared outputs so
@@ -1496,21 +1631,23 @@ an item's `target` narrows its entry's).
   check takes none or its absence where it does, a rule's item in
   `guideline_decline` or a guideline's in `known_violation` (including per-item
   `item_basis` overrides and `PdkList.guideline_matching_rules`), duplicate
-  items for one target/PDK/check, a check of a layout in a block without one,
-  `postlayout` in a block without a spec, an `unchecked` entry of a check that
-  follows another's opt-out, a check both listed and unchecked, or listed beside
-  the opt-out that it follows, a malformed or duplicate `transient_figure`
-  (missing layout, unknown process, invalid device class, peak not above 1, duty
-  not strictly between 0 and 1, blank or multi-line `why`, or beside an
-  `unchecked` entry for `electromigration`), an unknown target or PDK, or a
-  mismatch with the target's `unfinished` attribute. Because each check and each
-  process's transient figures get their own binary output, editing one entry's
-  reason changes only that check's file (and those of the checks that follow its
-  opt-out) or that process's `transient_figures.binpb`, and reruns only its
-  readers (tests, tables, sweeps, and any `name_<pdk>_signoff_data` that someone
-  builds), never simulations or report actions. Its program contains no test's
-  judging code and no check's measuring code, and no other action's program
-  contains it.
+  items for one target/PDK/check, a check that reads a layout's cells in a
+  target without a layout (one that runs on a circuit alone it takes, "A target
+  without a layout has a circuit-only sign-off, ..."), `postlayout` in a block
+  without a spec, an `unchecked` entry of a check that follows another's
+  opt-out, a check both listed and unchecked, or listed beside the opt-out that
+  it follows, a malformed or duplicate `transient_figure` (of a target without a
+  layout on a process whose voltage check runs of a layout alone, unknown
+  process, invalid device class, peak not above 1, duty not strictly between 0
+  and 1, blank or multi-line `why`, or beside an `unchecked` entry for
+  `electromigration`), an unknown target or PDK, or a mismatch with the target's
+  `unfinished` attribute. Because each check and each process's transient
+  figures get their own binary output, editing one entry's reason changes only
+  that check's file (and those of the checks that follow its opt-out) or that
+  process's `transient_figures.binpb`, and reruns only its readers (tests,
+  tables, sweeps, and any `name_<pdk>_signoff_data` that someone builds), never
+  simulations or report actions. Its program contains no test's judging code and
+  no check's measuring code, and no other action's program contains it.
 - One mechanism serves every check: a PDK declares its checks and pools on its
   `ledare_pdk` target (`ledare_check` and `ledare_pool`, compiled into
   `PdkInfo.list`), with each check's `basis` (and optional `item_basis`),
@@ -1553,20 +1690,20 @@ the process, else `known_violations` (`known_violation`). The item's basis is
 its own where the list gives one (`CheckEntry.item_basis`), else its check's
 (`basis`), which is what the exceptions' validation reads
 (`ledare/exceptions/validate.rs`, `is_guideline_item`). The judge and the
-sign-off table read it from the list (`answers_reading::Section::listed`). The
-answers program's whole-report `signoff` mode reads no list and falls back to
-whether the tool's configuration states a guideline. Only tests run that mode.
-The configuration's `guideline` describes how the hazard's source is worded,
-which may differ from the list's basis, so no test that reads a list takes it
-from there. *Why:* a block copies a check's failure into its exceptions file
-("each item as the check's failure names it"), and a failure that names the
-wrong part sends it a round of the build that the extraction refuses.
-Gf180mcuD's `well_bias` and `source_tap_distance` are guidelines that the test
-named `known_violations`, as it named `guideline_declines` of `redundant_cuts`
-alone by its key. *Rejected:* a check's part by its key (it differs between PDKs
-and between items); the configuration's `guideline` (it says how a source is
-worded, and it has no item's basis); the finding's `guideline` (the
-configuration's, copied).
+sign-off table read it from the list (`answers_reading::Section::listed`); the
+judge gives `judge_report` the list's entry, which it requires. Nothing takes it
+from the tool's configuration, whose `guideline` describes how the hazard's
+source is worded and may differ from the list's basis; the answers program's
+whole-report `signoff` mode, which read no list and fell back to it, is gone
+("The answers program judges no whole sign-off report, ..."). *Why:* a block
+copies a check's failure into its exceptions file ("each item as the check's
+failure names it"), and a failure that names the wrong part sends it a round of
+the build that the extraction refuses. Gf180mcuD's `well_bias` and
+`source_tap_distance` are guidelines that the test named `known_violations`, as
+it named `guideline_declines` of `redundant_cuts` alone by its key. *Rejected:*
+a check's part by its key (it differs between PDKs and between items); the
+configuration's `guideline` (it says how a source is worded, and it has no
+item's basis); the finding's `guideline` (the configuration's, copied).
 
 The judge's failure of a check also ends with one entry to paste that declines
 every item that falls short, that the target doesn't list and that the list
@@ -1580,33 +1717,36 @@ hundredths where that parses to the ratio, else the hundredth above, so that
 pasting it can't fail, and `<at_most>` where the ratio isn't a finite number
 above 1, which the validation refuses; of a counted check
 (`answers_reading::COUNTED`), the exact count; of any other, none. A rule's
-items get no entry, and the redundant cuts' findings get none either: a block
-accepts a single cut only by stating that its net keeps it, and the stated cuts'
-own problem already gives their entry with its count, while an unstated cut has
-no count for a pin ("The redundant cuts hold every connection to two cuts ...").
-Only the judge prints it: the answers program's whole-report mode reads no PDK
-list, and the sign-off table, which reads the list's entry for each item's
-statement, prints none. The user decided on 2026-12-06 the guidelines alone, the
-rounded-up figure, the placeholder and one entry per check. The sign-off table
-names the entry that accepts a sign-off check's listed item by the same part:
-its `Item.accepted_by` and its acceptance's statement are `guideline_decline` of
-an item that the list gives a guideline's basis, else `known_violation`
-(`accepts::accepts_as`, a sentence each statement and reason). The gate holds
-each item to its acceptance's statement, each such acceptance to naming its
-items and counting none, and takes a bound and its words of a sign-off check's
-finding's decline (`accepts::bounds`, `of_entries`), so that a guideline's item
-declined with an `at_most` passes and the view reads it "declined". G13's and a
-guideline deck's declines still count their findings and bound none, and the
-other families still name every entry of the file `known_violation`. *Why:* the
-failure is what a block copies into its file, and a whole entry with a bound
-that holds saves a round of the build per item; the table and the view say the
-part that the block's file lists the item in. *Rejected:* an entry of
-`known_violations` too (a rule's shortfall is read and fixed, not pasted); the
-ratio as the failure prints it, to the nearest hundredth (pasted below the
-ratio, it fails); a placeholder for every bound (each needs a look-up); an entry
-of each item (one `why` is written over the check's items); `known_violation` of
-every sign-off item (the view read a guideline's decline as a known violation);
-the check's basis for the table's statement (an item's own basis may differ).
+items get no entry, and the redundant cuts' findings get none either: a single
+cut that no statement covers has no count for a pin, and a listing accepts none
+of it. The redundant cuts' entry declines instead the stated single cuts that
+the file doesn't, a statement's or a size's (`SignoffReport.stated`), each item
+with its exact count, summed over its reasons, which the stated cuts' problem
+asks for and names the reasons of without an entry of its own, so that one entry
+covers the check (the user's decision of 2026-12-06; "The redundant cuts hold
+every connection to two cuts ..."). Only the judge prints it: the sign-off
+table, which reads the list's entry for each item's statement, prints none. The
+user decided on 2026-12-06 the guidelines alone, the rounded-up figure, the
+placeholder and one entry per check. The sign-off table names the entry that
+accepts a sign-off check's listed item by the same part: its `Item.accepted_by`
+and its acceptance's statement are `guideline_decline` of an item that the list
+gives a guideline's basis, else `known_violation` (`accepts::accepts_as`, a
+sentence each statement and reason). The gate holds each item to its
+acceptance's statement, each such acceptance to naming its items and counting
+none, and takes a bound and its words of a sign-off check's finding's decline
+(`accepts::bounds`, `of_entries`), so that a guideline's item declined with an
+`at_most` passes and the view reads it "declined". G13's and a guideline deck's
+declines still count their findings and bound none, and the other families still
+name every entry of the file `known_violation`. *Why:* the failure is what a
+block copies into its file, and a whole entry with a bound that holds saves a
+round of the build per item; the table and the view say the part that the
+block's file lists the item in. *Rejected:* an entry of `known_violations` too
+(a rule's shortfall is read and fixed, not pasted); the ratio as the failure
+prints it, to the nearest hundredth (pasted below the ratio, it fails); a
+placeholder for every bound (each needs a look-up); an entry of each item (one
+`why` is written over the check's items); `known_violation` of every sign-off
+item (the view read a guideline's decline as a known violation); the check's
+basis for the table's statement (an item's own basis may differ).
 
 **A block that lists what a foundry or its use rejects is unfinished: no other
 block and no chip can use it.** A listed shortfall of `postlayout` (an
@@ -1696,7 +1836,7 @@ files those decks read; `drc_tool` (`ledare/toolbox/drc/defs.bzl`) passes it in
 `decks` to the PDK-independent runner (`//third_party/drc:check` via
 `//ledare/toolbox/drc:drc_program`). What the decks' rules mean to Ledare's
 judging is the tool's judge configuration, of its own since step 2's 2.18 of
-proposals/pdk_packages.md: `drc_tool(judge = "<pdk>_drc_judge.txtpb")`, a
+proposals/done/pdk_packages.md: `drc_tool(judge = "<pdk>_drc_judge.txtpb")`, a
 `DrcJudgeConfig` (ledare/signoff/drc/judge_config.proto) that `<name>_judge`
 (`drc_judge_config`) compiles itself, so that a PDK package outside Ledare needs
 none of Ledare's internal schema targets, and that the tool carries as its
@@ -1774,43 +1914,43 @@ after another deck's output.
 key, which it tells by the PDK's answer, from the DRC tool's judge configuration
 (proposals/done/signoff.md, "Exceptions and opt-outs"; the descriptor's until
 2026-10-30, the sign-off catalogue's until step 2's 2.18 of
-proposals/pdk_packages.md).** DRC's action runs every deck that the package
+proposals/done/pdk_packages.md).** DRC's action runs every deck that the package
 configures, and a hazard that a deck answers (`antenna`) is a check of its own,
 which the sign-off table gives a line of its own. So a rule that fails is the
 hazard's whose answer claims it (`claims` of the crate `signoff_configs`: a rule
 that the answer names, by its name in the deck's report, of the deck that it
-names, or any of a deck of the hazard alone, `MAGIC_ANTENNA`), and `drc`'s
-otherwise: on gf180mcuD, the `ANT` rules that its answer names are `antenna`'s;
-on sky130A, the named Table Ig outputs of the own deck. Each has its key in
-`CHECKS` (`deck`), which a test holds to the judge configurations: every key
-marked so is a hazard that every PDK answers by a deck, and every hazard that a
-deck answers has one (ledare/signoff's `judge_configs_test`, which gets the keys
-by its environment, as Starlark can't read a configuration); a deck answer names
-a deck that the package runs, with the rules that report its hazard; and no two
-answers claim one rule. An item is a rule as the test prints it: its name in its
-deck's report, a KLayout deck's category ("M1.1", "ANT.16_i_ANT.2"), or Magic's
-description, as Magic names its rules by description alone ("Antenna violation
-detected at plane metal1"). The test (the answers program's DRC test,
-signoff/answers_tests/drc.rs, by the crate `answers_reading`'s `drc_problems`,
-whose failures are by the key that they fail, which the sign-off table's lines
-read too) reads the PDK's answers of the DRC tool's judge configuration, which
-the run's entries give it (`--config`) beside the decks that the run read
-(`--decks`) and which no action's program reads (pdks_and_tools.md, "A sign-off
-answer is in a file that only its readers load, ..."), and gets what the block
-lists for `drc` and for each hazard that `CHECKS` marks `deck`, as every test
-does ("A check's accepted shortfalls and opt-outs live in the target's
-exceptions file; ..."). It is strict both ways: it fails on a rule that fails
-and isn't listed under its key, and, where the block lists it under another,
-says under which; and on a listed one that doesn't fail, which no longer fails
-where its deck lists it among the rules that it checked (a KLayout deck's
-categories, in `drc.lyrdb`), names no rule of the decks where none does and
-every deck that ran names its rules, or either, where Magic's ran, which reports
-only the rules that fail; and on an entry of a hazard that the PDK answers by no
-deck. A listed shortfall of `drc` or of a hazard that a deck answers marks the
-block unfinished ("A block that lists what a foundry or its use rejects is
-unfinished, ..."). The test prints, beside each rule, its key where it is a
-hazard's and why the block accepts it; the report that it writes to its outputs
-isn't marked, as no field of `DrcRule` holds it: one in
+names, or any of a deck of the hazard alone, `"magic_antenna"` /
+`DrcDeck.MAGIC_ANTENNA`), and `drc`'s otherwise: on gf180mcuD, the `ANT` rules
+that its answer names are `antenna`'s; on sky130A, the named Table Ig outputs of
+the own deck. Each has its key in `CHECKS` (`deck`), which a test holds to the
+judge configurations: every key marked so is a hazard that every PDK answers by
+a deck, and every hazard that a deck answers has one (ledare/signoff's
+`judge_configs_test`, which gets the keys by its environment, as Starlark can't
+read a configuration); a deck answer names a deck that the package runs, with
+the rules that report its hazard; and no two answers claim one rule. An item is
+a rule as the test prints it: its name in its deck's report, a KLayout deck's
+category ("M1.1", "ANT.16_i_ANT.2"), or Magic's description, as Magic names its
+rules by description alone ("Antenna violation detected at plane metal1"). The
+test (the answers program's DRC test, signoff/answers_tests/drc.rs, by the crate
+`answers_reading`'s `drc_problems`, whose failures are by the key that they
+fail, which the sign-off table's lines read too) reads the PDK's answers of the
+DRC tool's judge configuration, which the run's entries give it (`--config`)
+beside the decks that the run read (`--decks`) and which no action's program
+reads (pdks_and_tools.md, "A sign-off answer is in a file that only its readers
+load, ..."), and gets what the block lists for `drc` and for each hazard that
+`CHECKS` marks `deck`, as every test does ("A check's accepted shortfalls and
+opt-outs live in the target's exceptions file; ..."). It is strict both ways: it
+fails on a rule that fails and isn't listed under its key, and, where the block
+lists it under another, says under which; and on a listed one that doesn't fail,
+which no longer fails where its deck lists it among the rules that it checked (a
+KLayout deck's categories, in `drc.lyrdb`), names no rule of the decks where
+none does and every deck that ran names its rules, or either, where Magic's ran,
+which reports only the rules that fail; and on an entry of a hazard that the PDK
+answers by no deck. A listed shortfall of `drc` or of a hazard that a deck
+answers marks the block unfinished ("A block that lists what a foundry or its
+use rejects is unfinished, ..."). The test prints, beside each rule, its key
+where it is a hazard's and why the block accepts it; the report that it writes
+to its outputs isn't marked, as no field of `DrcRule` holds it: one in
 signoff/drc/drc_report.proto would rerun every layout's DRC adapting step
 (`LedareDrcAdapt`, "DRC of a layout is two actions: ...") for a mark that only
 the test's outputs carry. The unfinished block of
@@ -1823,7 +1963,8 @@ ledare/tests/known_failure_test lists gf180mcuD's `M1.1` and `ANT.16_i_ANT.2`
   measures, and its test judges by what the block lists"; and an edit of how
   rules are split, `claims`, or of an answer would rerun every layout's DRC,
   where the run reads its decks alone and an edit of the DRC tool's judge
-  configuration reruns none, since step 2's 2.18 of proposals/pdk_packages.md);
+  configuration reruns none, since step 2's 2.18 of
+  proposals/done/pdk_packages.md);
 - one key, `drc`, for every rule of DRC's decks (the sign-off table's antenna
   line couldn't say what the block accepts of it, and an antenna, which is often
   the block's wiring's, would read as a gap in Ledare's rules);
@@ -1845,14 +1986,14 @@ turns a quarter, ..."). Magic's rc file and netgen's setup file come from the
 LVS tool's own configuration (`<pdk>_lvs.txtpb`, compiled as
 `ledare.toolbox.lvs.LvsConfig` in `ledare/toolbox/lvs/config.proto`, paths
 relative to `--pdk-root`, refusing absolute paths and `..`), rather than from
-`Pdk.verification`, whose fields for them step 4.3b of proposals/pdk_packages.md
-removed (pdks_and_tools.md, "A PDK names its layout tools: ..."); `layout_lvs`
-passes `--descriptor`, `--simulation` (the simulator's configuration, whose unit
-of length the capacitors' sizes are read in), `--pdk-root` (requiring
-`ledare_pdk`'s `root` marker), and `--config`, and a test harness that invokes
-`lvs_check.py` without an explicit `config` takes its PDK's
-`PdkInfo.lvs.config`. The reference netlist that LVS compares the layout with is
-written in `layout_lvs`'s own run (`LedareReferenceNetlist`,
+`Pdk.verification`, whose fields for them step 4.3b of
+proposals/done/pdk_packages.md removed (pdks_and_tools.md, "A PDK names its
+layout tools: ..."); `layout_lvs` passes `--descriptor`, `--simulation` (the
+simulator's configuration, whose unit of length the capacitors' sizes are read
+in), `--pdk-root` (requiring `ledare_pdk`'s `root` marker), and `--config`, and
+a test harness that invokes `lvs_check.py` without an explicit `config` takes
+its PDK's `PdkInfo.lvs.config`. The reference netlist that LVS compares the
+layout with is written in `layout_lvs`'s own run (`LedareReferenceNetlist`,
 `//ledare/toolbox/lvs:reference_netlist`) as the first of LVS's two actions,
 reading the drawn circuit exposed on `LedareLayoutInfo`, rather than in
 `block_layout`. *Rejected:* keeping `LedareReferenceNetlist` in `block_layout`
@@ -1968,44 +2109,44 @@ its requirement files on the process and the symmetry test's schedule
 whose LedareLayoutInfo gives the circuit and the process, and
 `name_<pdk>_extraction`, whose LedareExtractionInfo gives the extracted netlist
 and the layout that it is of. It fails to build if the layout is another
-block's, or the extraction another layout's. Its planner,
-signoff/symmetry:plan_rust, and the program of its readings,
-`name_<pdk>_symmetry_readings` (`_symmetry_readings`),
-signoff/symmetry:read_rust, are Rust programs, each one for every block and PDK,
-which carry none of the block's code (proposals/done/measurement_api.md, step
-7): the rules give them the PDK's descriptor, Ledare's estimates of a mismatch
-on the process, the coefficients of its estimates of each finger's stress,
-against which they hold what each session read back, and the spec's hooks' file,
-whose hooks they build with the runner's crate `spec_fixtures` (specs.md, "The
-checks read a spec of data's DC states and activities ..."). The readings'
-program reads the extracted netlist, the spec and the pool, refuses a netlist
-that doesn't name its nets as the schematic does, and writes what the report
-reads (SymmetryReadings in signoff/symmetry/symmetry_readings.proto;
-proposals/done/layout_in_rust.md, step 16c): the netlist parsed with the PDK's
-vocabulary, what the spec says of its typical DC state, and the calibration
-reduced (symmetry_readings.rs's `reduce` in ledare/signoff/measure); the report,
-`name_<pdk>_symmetry_report`, takes the check's Rust program,
-signoff/symmetry:symmetry_report, one for every block and PDK, which the action
-gives the PDK's descriptor, which reads the readings and the circuit, the
-netlist as the readings' cards, and carries none of the block's code, the
-calibration's benches nor a Python SPICE parser (`report_program_imports_test`),
-so that Bazel keys it on its readings' bytes (proposals/done/layout_in_rust.md,
-step 16h); and, since step 6.2 of proposals/pdk_packages.md, the extraction's
-typed result (`--extraction`), of which it reads the passives' sizes in
-nanometres alone, which the readings' cards, the netlist's words, don't hold
-("The symmetry test's drops attribute each extracted card ..."), so that a
-layout's edit that leaves the readings as they were reruns the report too, where
-the readings recording the sizes would have changed every readings file of a
-block with passives (netlists_and_simulation.md, "Code that reads an extracted
-netlist reads its typed result, ..."). The planner links the crate
-`signoff_symmetry`, the report's, whose comparison of the matched groups finds
-which simulations its comparisons will ask for ("The symmetry calibration is
-planned by the group comparison itself, ..."), so that an edit of the crate
-reruns every block's symmetry planning, as of no other check's. The
-electromigration check's pool and the hot carrier check's
-(`electromigration_simulations` and `channel_simulations`) are planned alike,
-from the same provider and the layout's circuit, by their checks' planners, Rust
-programs, one for every block and PDK, which the PDK's pool entries name
+block's, or the extraction another layout's. Its planner, signoff/symmetry:plan,
+and the program of its readings, `name_<pdk>_symmetry_readings`
+(`_symmetry_readings`), signoff/symmetry:read, are Rust programs, each one for
+every block and PDK, which carry none of the block's code
+(proposals/done/measurement_api.md, step 7): the rules give them the PDK's
+descriptor, Ledare's estimates of a mismatch on the process, the coefficients of
+its estimates of each finger's stress, against which they hold what each session
+read back, and the spec's hooks' file, whose hooks they build with the runner's
+crate `spec_fixtures` (specs.md, "The checks read a spec of data's DC states and
+activities ..."). The readings' program reads the extracted netlist, the spec
+and the pool, refuses a netlist that doesn't name its nets as the schematic
+does, and writes what the report reads (SymmetryReadings in
+signoff/symmetry/symmetry_readings.proto; proposals/done/layout_in_rust.md, step
+16c): the netlist parsed with the PDK's vocabulary, what the spec says of its
+typical DC state, and the calibration reduced (symmetry_readings.rs's `reduce`
+in ledare/signoff/measure); the report, `name_<pdk>_symmetry_report`, takes the
+check's Rust program, signoff/symmetry:symmetry_report, one for every block and
+PDK, which the action gives the PDK's descriptor, which reads the readings and
+the circuit, the netlist as the readings' cards, and carries none of the block's
+code, the calibration's benches nor a Python SPICE parser
+(`report_program_imports_test`), so that Bazel keys it on its readings' bytes
+(proposals/done/layout_in_rust.md, step 16h); and, since step 6.2 of
+proposals/done/pdk_packages.md, the extraction's typed result (`--extraction`),
+of which it reads the passives' sizes in nanometres alone, which the readings'
+cards, the netlist's words, don't hold ("The symmetry test's drops attribute
+each extracted card ..."), so that a layout's edit that leaves the readings as
+they were reruns the report too, where the readings recording the sizes would
+have changed every readings file of a block with passives
+(netlists_and_simulation.md, "Code that reads an extracted netlist reads its
+typed result, ..."). The planner links the crate `signoff_symmetry`, the
+report's, whose comparison of the matched groups finds which simulations its
+comparisons will ask for ("The symmetry calibration is planned by the group
+comparison itself, ..."), so that an edit of the crate reruns every block's
+symmetry planning, as of no other check's. The electromigration check's pool and
+the hot carrier check's (`electromigration_simulations` and
+`channel_simulations`) are planned alike, from the same provider and the
+layout's circuit, by their checks' planners, Rust programs, one for every block
+and PDK, which the PDK's pool entries name
 (`//ledare/toolbox/signoff:electromigration_planner` and `:channel_planner`;
 toolbox/signoff/pools/em_plan.rs and channels_plan.rs) and which the rules give
 the PDK's descriptor, the block's spec's hooks' file (`--spec-file`) and the
@@ -2203,27 +2344,27 @@ through a floating node still keep their two pins on a card. A chain of floating
 nodes divides a coupling at each, and the reduction wrote `2.36293353e-100f` in
 the five-bit current DAC's specimen on sky130A, and 8.5e-252 fF of a chain of
 125 nodes, past the exponent of two digits that the SPICE grammar reads ("Ledare
-writes the external SPICE that ngspice reads, ..." in
-netlists_and_simulation.md). The substrate's node, which Magic's `.ext` names,
-is kept. On a fixture of two m1 wires with a row of squares between them
-(`fill_extraction_test`, both PDKs), the coupling with the squares floating lies
-between the squares grounded and the most that a floating conductor can add. The
-netlist's header says how many squares were taken out and how many areas the
-block states (`* ledare: own fill ...`), and the Spec line says after layout
-that the results include the block's own fill, the PDK's generator's, extracted
-floating and taken out exactly, and, where the descriptor gives it, its reading
-of the exclusion (sky130A's waffle drops). Neither names a layer left open, as
-no block leaves one (layout_library.md, "A block carries its own fill, ..."):
-until proposals/done/fill_under_parents.md's step 3 the extraction read the
-layers whose marks were missing over the top cell and both named them, and a
-block with none wrote the same header and Spec line as now, so no other block's
-netlist changed with them. *Rejected:* grounding the fill (it turns its
-couplings into capacitance to ground and hides what it adds); keeping the nodes
-with a large shunt to ground for a DC path, ngspice's `rshunt` (a node a square,
-and a corner frequency for every test to stay above); keeping every zero-valued
-`Cf` card (grows quadratically with nets bordering fill and costs 6 to 7x in
-ngspice with zero electrical effect); a capacitance threshold above 1e-21 F
-below which nonzero couplings are dropped (no threshold stands in for
+writes the SPICE that ngspice reads of an extracted block from the block's typed
+cards, ..." in netlists_and_simulation.md). The substrate's node, which Magic's
+`.ext` names, is kept. On a fixture of two m1 wires with a row of squares
+between them (`fill_extraction_test`, both PDKs), the coupling with the squares
+floating lies between the squares grounded and the most that a floating
+conductor can add. The netlist's header says how many squares were taken out and
+how many areas the block states (`* ledare: own fill ...`), and the Spec line
+says after layout that the results include the block's own fill, the PDK's
+generator's, extracted floating and taken out exactly, and, where the descriptor
+gives it, its reading of the exclusion (sky130A's waffle drops). Neither names a
+layer left open, as no block leaves one (layout_library.md, "A block carries its
+own fill, ..."): until proposals/done/fill_under_parents.md's step 3 the
+extraction read the layers whose marks were missing over the top cell and both
+named them, and a block with none wrote the same header and Spec line as now, so
+no other block's netlist changed with them. *Rejected:* grounding the fill (it
+turns its couplings into capacitance to ground and hides what it adds); keeping
+the nodes with a large shunt to ground for a DC path, ngspice's `rshunt` (a node
+a square, and a corner frequency for every test to stay above); keeping every
+zero-valued `Cf` card (grows quadratically with nets bordering fill and costs 6
+to 7x in ngspice with zero electrical effect); a capacitance threshold above
+1e-21 F below which nonzero couplings are dropped (no threshold stands in for
 simulation; on the SAR logic block a 1 aF threshold gave only another 1.3x while
 shifting edges by up to 0.63 ps); the SPICE grammar widened to the exponents
 that the reduction can write (ngspice reads a C card's value past a double's
@@ -2275,7 +2416,7 @@ Extraction is a build action, so its result is cached and can be looked at
 (`bazel-bin/.../name_<pdk>_extraction.binpb`, a `ledare.Extraction`).
 
 **The extraction writes a typed result, `<name>_extraction.binpb`, of which the
-card writer writes the SPICE text where a reader needs it (proposals/
+card writer writes the SPICE text where a reader needs it (proposals/done/
 pdk_packages.md, steps 3 and 6).** The result is a `ledare.Extraction`
 (ledare/circuit/extraction.proto), a format of the framework's, as the
 framework's code reads it: the block under test, the deck compiler and the
@@ -2312,16 +2453,16 @@ ledare/layout/extraction and kept an unrun copy of the steps and of the marks'
 writers until the symmetry check read the message and no longer linked it: LLD
 keeps the exception tables of the functions that `--gc-sections` drops, so an
 edit of any function of a crate that a program links, one that it never calls
-included, changes the program's bytes (editing extract.rs alone moved
-`plan_rust`'s `.gcc_except_table` by 92 bytes), which reran every block's
-symmetry planning and readings. Then the crate moved to the toolbox, the copy
-and the writers went, and only the extraction's program, its tests and probes
-link it. *Rejected:* a message of the typed fields alone, the text's frame left
-to the text (the symmetry check's readings record the parsed netlist whole, its
-head, lines and end comments, so a reader of the message couldn't keep their
-bytes); the message parsed back from the text (the text would be its source, not
-its copy); reading Magic's `.ext` files into the message, past its SPICE (a port
-of Magic's reader and ext2spice, where Ledare writes its own message over the
+included, changes the program's bytes (editing extract.rs alone moved `plan`'s
+`.gcc_except_table` by 92 bytes), which reran every block's symmetry planning
+and readings. Then the crate moved to the toolbox, the copy and the writers
+went, and only the extraction's program, its tests and probes link it.
+*Rejected:* a message of the typed fields alone, the text's frame left to the
+text (the symmetry check's readings record the parsed netlist whole, its head,
+lines and end comments, so a reader of the message couldn't keep their bytes);
+the message parsed back from the text (the text would be its source, not its
+copy); reading Magic's `.ext` files into the message, past its SPICE (a port of
+Magic's reader and ext2spice, where Ledare writes its own message over the
 grammar that it reads Magic's netlist by); the format in `ledare/toolbox`
 (framework code reads it, as DrcReport stays the framework's); a node's name
 read as the schematic's path (the proposal's decision 26); values as floats (a
@@ -2337,7 +2478,8 @@ fields. `layout/extracted_marks.py` owns the comment prefixes' readers of the
 text, `extracted_from`, `naming_error`, `device_points`, `estimated_squares` and
 `own_fill`, for a block made of text, a script's, a test's or a fixture's, and
 the symmetry check's fixtures read the names check's lines by
-`calibration_files::naming_error`. `extracted.py` and `places.py` read them
+`calibration_files::naming_error`. `extracted.py` and the Rust block-under-test
+program (`//ledare/spec/dut:block_under_test`) read the extraction message
 without importing eda.py, so an edit of how DRC, LVS or extraction runs doesn't
 rerun the spec checks' planning and reports when the extracted netlist and LVS
 report stay the same. `//ledare/spec:extracted_marks_imports_test` holds that
@@ -2422,6 +2564,63 @@ times its squares, within 5 %, between a pin and a transistor. *Rejected:*
 accepting the new 1 % pruning default with a version bump (it would combine tool
 qualification with a new accuracy policy); assuming exact DC reduction also
 preserves a distributed RC network's transients.
+
+**Extraction joins the two nodes of a resistor that Magic leaves under 1 mΩ.**
+Ledare's netlists hold no resistor under 1 mΩ (netlists_and_simulation.md,
+"Ledare writes the SPICE that ngspice reads of an extracted block from the
+block's typed cards, ..."): rounding can make the matrix of a wire that `gmin`
+holds one that KLU can't factor, where `gmin` is under a rounding step of the
+wire's conductance, which proposals/done/klu_floating_net_refinement.md ("A
+rounded matrix that KLU cannot factor") finds it above for wires of 1 mΩ or
+more. Magic's `minres` (`ResScrunchNet`) folds a resistor under it by adding its
+value to its smallest neighbour's, where it can: its source calls it pruning
+"when possible". It leaves a net's last resistor, which has no neighbour, a
+resistor between two ports, whose names one node can't keep, and the parallel
+resistors that its exact node elimination combines after folding, which it runs
+last on purpose. A series node of one contact between two transistors is one
+resistor between their terminals, of about 0.5 mΩ·µm over the fingers' width on
+both PDKs: a downstream NOR's at 1.2 µm and a latch's at 2.0 µm failed
+extraction on the grammar's least. The extraction
+(ledare/toolbox/extraction/small_resistors.rs) joins the two nodes of each
+resistor under 1 mΩ into one, after the readers that match Magic's own names in
+its other files (the transistors' points, the plates') and before the floating
+fill and the nets' names. The node that keeps its name is a pin, else the one
+that the netlist names first; a resistor whose two nodes are then one is left
+out, as is a capacitor's, and capacitors that then stand between the same two
+nodes are one card of their sum, as Magic writes one a pair. Joining the nodes
+of a resistor R changes the resistance between any two nodes left by at most R
+(Thomson's principle: a unit current carries at most 1 A through R), wherever it
+stands, hubs too, where Magic's folding is poor. Resistors that join two pins
+are refused, as joining them would lose one. A netlist without such a resistor
+is unchanged, byte for byte. `//ledare/layout/stick/cases:untaken_check_test_*`
+extracts the untaken contacts' series pair at fingers 2 µm wide (0.26 mΩ on
+gf180mcuD, 0.195 mΩ on sky130A, Magic's figures; 0.76 and 0.70 mΩ with its
+reader's half milliohm, below), its inner node one node. *Rejected:* lowering
+the grammar's least (Magic writes any value above 0, and by the refinement's
+figure `gmin` falls under the rounding step of a wire's conductance near 0.2
+mΩ); patching Magic to fold a net's last resistor (its method has none to fold
+it into, the other two cases stay, and upstream is unlikely to take a fold that
+its design leaves out); reading `minres` as a guarantee, which the grammar did
+until a downstream block failed on it.
+
+**Extracted resistors are written at Magic's figures, without its reader's half
+milliohm.** `extresist` writes a network's resistors in its `.res.ext` file, in
+ohms, and `ext2spice` reads them through `EFread.c`, which built each of
+`0.5 + 1000 × ohms` milliohms: the 0.5 rounded the value while it was an
+integer, and since it became a float (2019) it only adds 0.5 mΩ to each
+resistor, which shows where the six significant digits that `ext2spice` writes
+reach a milliohm: 26.2306 Ω written as 26.2311, a series node's 0.433 mΩ as
+0.933, while 7873.31 Ω is written alike either way. It moves a contact or a long
+wire by a few parts per million, but a wide strap's or a mesh's milliohm
+segments by tens of percent. Ledare's Magic is patched
+(`third_party/magic/efread_resistance_offset.patch`): the resistor is the value
+read, scaled. Resistors that the bias held over 1 mΩ may now fall under it, and
+the extraction joins their nodes (above): the untaken contacts' series pair's
+inner node on sky130A at its narrowest fingers, the 0.42 µm that hold a contact,
+1.43 mΩ with the bias, is 0.93 mΩ. A test feeds `ext2spice` a `.ext` file of its
+own and reads each resistor at its record's value. *Rejected:* subtracting 0.5
+mΩ in Ledare after `ext2spice` (it would undo Magic's bug from outside where a
+patch removes it, and depend on the reader's rounding staying as it is).
 
 **Each net keeps the capacitance Magic extracts for it, spread over its resistor
 network.** Older `extresist` spread coupling as substrate capacitance, omitted
@@ -2834,18 +3033,19 @@ could lack it. A test that loads a changed copy of the rc file, as check_test's
 scaled technology does, gives the program the copy by its own path, `--magicrc`,
 in place of a configuration, which no extraction's action passes
 (`unfinished_extraction_test` holds it absent). The descriptor named it too
-(`Verification.extraction_magicrc`) until step 4.3b of proposals/pdk_packages.md
-removed it with the descriptor's other tools' fields, in the one rerun of every
-reader of the descriptor that moving `Simulation` out took (pdks_and_tools.md,
-"`Simulation` is a file of its own, ..."); the tests' harnesses that run Magic
-themselves, or the program without a configuration, read the PDK's extraction
-configuration (magic_testing.py's `extraction_config`, which extraction_check.py
-passes the program). A patch may change a figure or a reading of the pinned file
-only where: an upstream finding of the DRC package's names the PDK's own figure
-or rule that the pinned file contradicts, and the patch as its `workaround`; a
-fixture of `extraction_rules_test` shows the patched extraction holding it; and
-the patch goes when upstream fixes the file. So SKY130's copy gives diffusion 1
-mohm a square, its resistance the models' through each transistor's nrs and nrd
+(`Verification.extraction_magicrc`) until step 4.3b of
+proposals/done/pdk_packages.md removed it with the descriptor's other tools'
+fields, in the one rerun of every reader of the descriptor that moving
+`Simulation` out took (pdks_and_tools.md, "`Simulation` is a file of its own,
+..."); the tests' harnesses that run Magic themselves, or the program without a
+configuration, read the PDK's extraction configuration (magic_testing.py's
+`extraction_config`, which extraction_check.py passes the program). A patch may
+change a figure or a reading of the pinned file only where: an upstream finding
+of the DRC package's names the PDK's own figure or rule that the pinned file
+contradicts, and the patch as its `workaround`; a fixture of
+`extraction_rules_test` shows the patched extraction holding it; and the patch
+goes when upstream fixes the file. So SKY130's copy gives diffusion 1 mohm a
+square, its resistance the models' through each transistor's nrs and nrd
 (SR.diff.1, SR.diff.2), its contacts the models' figures (CT.licon.1,
 CT.licon.3), li and the metals the models' width biases (SR.X; "A wire's
 resistance a square is of its width as made, ...", below), li no fringe to a
@@ -3134,26 +3334,32 @@ of a layout's needs off the whole nm).
 
 ## Net names
 
-**Layouts label every net with its schematic name.** Magic names a net without a
+**Layouts name their nets with their schematic names: a pin's net by its pin's
+label, and a net without a pin by one label only where it has metal or
+diffusion, on its metal or else on its diffusion.** Magic names a net without a
 label after a corner of it (`a_n2645_2430`), which changes when the layout does,
 so benches couldn't probe internal nets after layout, and reports and netlists
 were hard to read. Every shape of a cell has its net, so the GDS writer labels
-each of a cell's nets once, on one of its shapes on the lowest metal it is on,
-and names each reference after its instance (GDS property 61, which Magic reads
-as the instance's name). The nets of pins have only their pins' labels: Magic
-joins the pieces of a net that have one name, so a second label, at a device,
-would hide a break between it and the pin from LVS. The labels are on the
-metal's own layer (SKY130 `met1` 68/20, GF180MCU `Metal1` 34/0), which Magic
-reads as a net's name; only labels on pin shapes become pins. Each carries GDS
-property 1, `net`, which Magic ignores, so that extraction tells them from pins.
-A flat copy for naming leaves out the pin shapes of the blocks it places, on the
-PDK's pin layers, so that a parent's label on a block's pin doesn't make a pin
-of it. DRC and LVS pass as before on both PDKs. *Rejected:* recovering the names
-from netgen's matching after LVS (a translation after the fact, which depends on
-how netgen reports what it matched); a side file of labels next to the GDS (the
-GDS and LVS's netlists would still have Magic's names); telling pins from net
-labels by their geometry, as labels centred on a square (a via can be such a
-square, and a GDS not made by `Layout` would lose its pins).
+each of a cell's nets without a pin once, on one of its shapes on the lowest
+metal it is on, or, of a net without metal, on its diffusion (below, "A net
+without metal is labelled on its diffusion, ..."); a net only of poly or of a
+well has no label, and no cell of a layout target that builds has such a net
+without a pin (2026-12-07). It names each reference after its instance (GDS
+property 61, which Magic reads as the instance's name). The nets of pins have
+only their pins' labels: Magic joins the pieces of a net that have one name, so
+a second label, at a device, would hide a break between it and the pin from LVS.
+Metal net labels are on the metal's own layer (SKY130 `met1` 68/20, GF180MCU
+`Metal1` 34/0), which Magic reads as a net's name; only labels on pin shapes
+become pins. Each carries GDS property 1, `net`, which Magic ignores, so that
+extraction tells them from pins. A flat copy for naming leaves out the pin
+shapes of the blocks it places, on the PDK's pin layers, so that a parent's
+label on a block's pin doesn't make a pin of it. DRC and LVS pass as before on
+both PDKs. *Rejected:* recovering the names from netgen's matching after LVS (a
+translation after the fact, which depends on how netgen reports what it
+matched); a side file of labels next to the GDS (the GDS and LVS's netlists
+would still have Magic's names); telling pins from net labels by their geometry,
+as labels centred on a square (a via can be such a square, and a GDS not made by
+`Layout` would lose its pins).
 
 **Extraction checks the labels against the schematic.** A label is a claim that
 a wire is on a net, and LVS doesn't check it: it compares connections, not
@@ -3196,6 +3402,74 @@ stayed the same, to the last digit, for the inverter, the buffer and the
 StrongARM on both PDKs, and a test checks that a layout's net labels change none
 of its resistors and capacitors. *Rejected:* extracting with the labels (above);
 one label per net, at a chosen place (it would still move the networks).
+
+**A net without metal is labelled on its diffusion, on the diffusion's drawing
+layer, and the extraction names its node by where it is, as it names every
+net.** A region of diffusion that the rows draw without a contact, between two
+transistors in series that nothing else joins (rows.md, "A row draws the shared
+regions that its plan names without a contact, ..."), has no metal, so a label
+on metal gave it none, and Magic named it after a corner (`a_n21_156`): the
+names check found its two transistors on a net that the schematic hasn't, and
+post-layout verification refused the extraction (ledare/layout/extracted.py).
+The GDS writer labels a net without a pin and without metal at a grid point
+strictly inside a grid-shrunk rectangle of its diffusion and off the cell's
+poly, on the PDK's drawing layer of the rows' diffusion layer, `diff`
+(gf180mcuD's COMP 22/0, sky130A's diff 65/20), with property 1, as every net's
+label (cell_gds.rs's `on_diffusion`). Of the net's shapes on `diff`, lowest-left
+first, it takes the first whose rectangle, its lower edges snapped up to the
+grid and its upper edges down, holds its own centre snapped down strictly inside
+it, that point neither inside nor on any of the cell's `poly` rectangles; it
+refuses a net that no shape passes, naming the cell and the net. The
+precondition is the rows': they draw such a region as one rectangle on the grid
+between two gates, its net its own, the channels under the gates carrying none.
+The shrinking and the poly guard what the writer is given otherwise: Magic
+rounds an edge off the grid to it, and diffusion under a gate is a channel,
+which Magic doesn't read as the node. The metal's labels keep their rule, a
+lowest-left shape's centre snapped down. Step 1 of
+proposals/done/uncontacted_stacks.md found that Magic names the node by such a
+label under both of each PDK's setups, LVS's and the extraction's, with DRC and
+LVS unchanged; Magic reads a PMOS's diffusion, in an n-well, by rules of its
+own, and step 3's test holds a PMOS pair's node named on both PDKs, at the least
+contactable width and 2 µm. A net with metal is labelled on its metal as before,
+a net's diffusion read only where it has none, and no other layer is read, so a
+well's net, on no diffusion, has no label as before. So the rule changes no net
+that a block draws: every net on diffusion but such a region's has metal in its
+cell, its contacts' up to metal 1 (a source's or drain's straps, a diode's), as
+the cells of every layout target that builds showed, and every block's GDS is
+the same, byte for byte (2026-12-07). The extraction then names the node as it
+names every net, by where Magic puts it, from the copy with every label (above),
+not by what it connects: two identical stacks side by side, of the same outer
+nets and gates, have inner nodes that no connectivity tells apart, and each gets
+its own name, which the netlist that simulation reads has, so that a bench's
+probe of it resolves (`DUT.x`). The middle transistor of a chain of three has no
+port on its source or drain, so only their labels name them, though the gates
+beside each, a and b, and b and c, would tell them apart. A block placed in a
+parent has the node named with its instance in the parent's flat extraction
+(`XX1.x`, below), as the flat copy carries the child's labels whatever their
+layer (flat.rs's `inside`). A region that a layout cuts in two has the label on
+one piece, and the other keeps Magic's name, on which the names check finds a
+transistor's source or drain ("... a net without a label, or one that is two
+pieces in the layout"), a naming problem that post-layout verification refuses;
+LVS finds the break too. The renaming doesn't refuse it: the unlabelled piece
+keeps its name in both copies, so no two nets take one name.
+`//ledare/layout/stick/cases:uncontacted_names_test_<pdk>` holds each of these
+on step 2's cases, a PMOS pair and two stacks side by side, and the series
+pair's region tiled three ways: with a square of one grid step at its corner,
+the union unchanged; that square grown a nanometre off the grid; and with a
+strip across the left gate's channel first, the union unchanged. *Rejected:* the
+label datatypes (gf180mcuD's COMP_Label 22/10, which Magic's cifin doesn't read,
+and sky130A's 65/6, with which Magic left the NMOS pair's terminals on a node
+named after a corner); naming the node by its two terminals (no connectivity
+tells two identical stacks' inner nodes apart); a label on each piece of a net's
+diffusion (Magic joins pieces of one name, which would hide a break from LVS,
+above); labelling a net's diffusion where it has metal too (a label more in
+every block's GDS, which names nothing that the metal's doesn't); the
+lowest-left rectangle's centre whatever its room, as on metal, and the first
+rectangle that holds its centre strictly inside it as drawn (Magic left x
+unnamed by a label at the region's corner and at a tile's corner off the grid on
+sky130A, and under a gate on both PDKs); a point found inside the union of a
+net's diffusion where no one rectangle has room (a search of its own for a
+tiling that no row draws).
 
 **Nets inside blocks are named as ngspice names them in the schematic.** In a
 flat extraction, net `mid` of instance X1 is `XX1.mid`: the netlister writes X1
@@ -3736,57 +4010,58 @@ the extraction's typed result, `Device.size`, which the extraction measured in
 its own unit of length, a `sky130A` fixed-width resistor's width its class's,
 and which the symmetry report's action gives its program as `--extraction`, and
 the calibration's planner and readings take of the block's extraction, since
-step 6.2 of proposals/pdk_packages.md: netlists_and_simulation.md, "Code that
-reads an extracted netlist reads its typed result, ...") scopes this attribution
-strictly to PDK resistors and PDK capacitors; MOSFETs and diodes keep the prior
-equal-share allocation unchanged. For parallel passives (`A+B`),
+step 6.2 of proposals/done/pdk_packages.md: netlists_and_simulation.md, "Code
+that reads an extracted netlist reads its typed result, ...") scopes this
+attribution strictly to PDK resistors and PDK capacitors; MOSFETs and diodes
+keep the prior equal-share allocation unchanged. For parallel passives (`A+B`),
 `allocate_cards` seeds validation from the schematic's parallel passive groups
 on the flat nets (using the same pool keys as `net_names::matched`), partitions
 each group's schematic members into sub-pools by whole-nanometer
 `(width, length)` and, for capacitors, ordered flat `(top, bottom)` plate nets,
 verifies that each sub-pool's extracted card count equals the sum of its
-members' schematic multipliers (as `ledare/layout/places.py` does), and injects
-each sub-pool's own simulated operating-point current across its own extracted
-cards with direct `amperes / copies` division, preserving bit-identical reports
-for uniform-unit layouts. Dimensions are required for parallel passive sets
-(`A+B`), whatever the schematic's sizes (unsized cards are accepted only for a
-singleton passive card or for all-unsized cards of a single schematic passive;
-until step 6.2 they were accepted, too, for parallel passives of uniform or
-unset sizes where the report was given no unit of length, which #178 closed by
-requiring `--simulation`, and a report given no typed result now refuses them as
-unsized). Unattributable or missing passives (cards without a size, of a netlist
-without a typed result, or whose parameters gave the extraction none of at least
-1 nm, on parallel passives; mixed sized and unsized cards on any multi-card
-passive; cards whose size or plate order matches no schematic sub-pool; a
-parallel sub-pool whose extracted card count disagrees with the sum of its
-members' schematic multipliers; a schematic parallel passive group with zero
-extracted cards; or multiple cards of a single schematic passive whose extracted
-sizes differ) are refused via `MirrorError` when drops solve a net they sit on,
-rather than guessed with a simplified model or silently dropped. *Rejected:*
-equal shares across all extracted cards of an `A+B` passive group, as before
-(wrong drops whenever parallel resistors or leaking MIM capacitors carry unequal
-DC currents); model-based splitting (such as `W/L` conductance or `W*L` area
-weights) across unequal cards of one device or across parallel members (ignores
-resistor end and contact resistance, diode perimeter and tunnelling terms, and
-MOSFET short-channel behavior, bakes PDK-specific model assumptions into the
-check, and discards each member's simulated operating-point current); changing
-MOSFET or diode allocation alongside passives (kept unchanged); omitting the
-sub-pool card-count check against schematic multipliers or seeding validation
-only from matched extracted cards (silently mis-scales shares if extraction
-drops or merges a parallel unit, or drops the group's entire current if all of
-its cards are missing); modifying `ledare/circuit/net_names.rs` to carry card
-geometry (its crate is linked by extraction, which would rerun every block's
-extraction); silent fallback to equal shares on missing or mismatched card sizes
-(hides attribution bugs as plausible drops); and pooling passives in parallel
-through the remaining sign-off checks at the same time (left for later by the
-user's decision of 2026-12-05 in `proposals/done/parallel_passives.md`).
+members' schematic multipliers (as `ledare/spec/dut/places/places.rs` does), and
+injects each sub-pool's own simulated operating-point current across its own
+extracted cards with direct `amperes / copies` division, preserving
+bit-identical reports for uniform-unit layouts. Dimensions are required for
+parallel passive sets (`A+B`), whatever the schematic's sizes (unsized cards are
+accepted only for a singleton passive card or for all-unsized cards of a single
+schematic passive; until step 6.2 they were accepted, too, for parallel passives
+of uniform or unset sizes where the report was given no unit of length, which
+#178 closed by requiring `--simulation`, and a report given no typed result now
+refuses them as unsized). Unattributable or missing passives (cards without a
+size, of a netlist without a typed result, or whose parameters gave the
+extraction none of at least 1 nm, on parallel passives; mixed sized and unsized
+cards on any multi-card passive; cards whose size or plate order matches no
+schematic sub-pool; a parallel sub-pool whose extracted card count disagrees
+with the sum of its members' schematic multipliers; a schematic parallel passive
+group with zero extracted cards; or multiple cards of a single schematic passive
+whose extracted sizes differ) are refused via `MirrorError` when drops solve a
+net they sit on, rather than guessed with a simplified model or silently
+dropped. *Rejected:* equal shares across all extracted cards of an `A+B` passive
+group, as before (wrong drops whenever parallel resistors or leaking MIM
+capacitors carry unequal DC currents); model-based splitting (such as `W/L`
+conductance or `W*L` area weights) across unequal cards of one device or across
+parallel members (ignores resistor end and contact resistance, diode perimeter
+and tunnelling terms, and MOSFET short-channel behavior, bakes PDK-specific
+model assumptions into the check, and discards each member's simulated
+operating-point current); changing MOSFET or diode allocation alongside passives
+(kept unchanged); omitting the sub-pool card-count check against schematic
+multipliers or seeding validation only from matched extracted cards (silently
+mis-scales shares if extraction drops or merges a parallel unit, or drops the
+group's entire current if all of its cards are missing); modifying
+`ledare/circuit/net_names.rs` to carry card geometry (its crate is linked by
+extraction, which would rerun every block's extraction); silent fallback to
+equal shares on missing or mismatched card sizes (hides attribution bugs as
+plausible drops); and pooling passives in parallel through the remaining
+sign-off checks at the same time (left for later by the user's decision of
+2026-12-05 in `proposals/done/parallel_passives.md`).
 
 **The symmetry calibration is planned by the group comparison itself, the
 check's own, which its planner links and asks in one pass, and reduced only from
 complete populations.** Which units and currents per finger need a sigma
 (above), and which units of resistors and capacitors a spread, is found by the
 crate `signoff_symmetry`'s comparison of the matched groups, which the pool's
-planner, signoff/symmetry:plan_rust, links (`report::plan_calibrations`), at the
+planner, signoff/symmetry:plan, links (`report::plan_calibrations`), at the
 operating point's currents: one call collects every request that the comparison
 makes of the calibration, each once, in the order that it asks them, each
 answered with a placeholder (the crate's calibration.rs, `Collecting`;
@@ -3802,12 +4077,12 @@ spread that the groups ask for and the report says why the pairs can't be
 compared (symmetry_plan_tests.rs's `what_the_pairs_refuse_is_the_reports`). An
 edit of the crate reruns every block's symmetry planning, which writes the same
 requests where the edit leaves them. The readings' program,
-signoff/symmetry:read_rust, checks that the plan is bound to this PDK, circuit
-and extracted netlist and that every sample of every request is there, once,
-before computing each sigma from all of them in sample order
-(symmetry_readings.rs's `reduce`). *Rejected:* a second group selector (it can
-drift from the comparison); combining partial deviations or omitting samples
-(changes the limits); the comparison in Python (signoff/symmetry/mirror.py's
+signoff/symmetry:read, checks that the plan is bound to this PDK, circuit and
+extracted netlist and that every sample of every request is there, once, before
+computing each sigma from all of them in sample order (symmetry_readings.rs's
+`reduce`). *Rejected:* a second group selector (it can drift from the
+comparison); combining partial deviations or omitting samples (changes the
+limits); the comparison in Python (signoff/symmetry/mirror.py's
 `compare_groups`, the planner's until 16j's symmetry groups' second MR: two
 implementations of one thing, which only a gate run by hand held alike); the
 check's program run by a Python planner, its comparison alone (`--plan`), its
@@ -6548,10 +6823,12 @@ past the estimate's figure; the class's other items it holds. A figure is
 refused by the voltage test where no item of its class is over its DC figure
 over the periods, or where none that it holds meets it, as nothing in the block
 rests on it; `name_exceptions_extract` fails to build on a figure in a target
-without a layout, on a process that the target lacks, beside an `unchecked`
-entry for `electromigration` (whose opt-out `voltages` follows), on an invalid
-device class name, on a peak not above 1 or a duty not strictly between 0 and 1,
-on a blank or multi-line `why`, or on a duplicate `(target, pdk, device_class)`.
+without a layout on whose processes the voltage check runs of a layout alone (a
+target without a layout's circuit-only sign-off runs it where it has a circuit's
+mode), on a process that the target lacks, beside an `unchecked` entry for
+`electromigration` (whose opt-out `voltages` follows), on an invalid device
+class name, on a peak not above 1 or a duty not strictly between 0 and 1, on a
+blank or multi-line `why`, or on a duplicate `(target, pdk, device_class)`.
 Because `exceptions_extract` reads no PDK descriptors, an unknown device class
 name continues to be refused by the voltage test against the report. Where the
 test fails, it prints the least figure for each class that would hold every one
@@ -7609,24 +7886,24 @@ checks, line order, titles, basis, `guideline_matching_rules`, DRC and matching
 omissions, unimplemented checks with their reasons, and spec-held guidelines,
 dropping any catalogue hazard the list leaves out while keeping full deck
 ownership during DRC classification so omitted decked hazards do not fall back
-onto the DRC row; per decision 27 of `proposals/pdk_packages.md` (2026-12-04),
-no unimplemented entry ever renders as a row among a block's findings, whatever
-legacy reports or exceptions exist — whether or not its key has a counterpart in
-the legacy catalogue — and neither does another family's row keyed by its key,
-such as a DRC guideline deck's output whose guideline ID is that key; its title
-and reason are plain text in the Markdown disclosure. Instead, each applicable
-unimplemented entry on `PdkList` (skipping `reads_layout` entries on a block
-without a layout) is carried apart from `Part.lines` in
-`ProcessTable.unimplemented` (`UnimplementedEntry`) and shown only in a closed
-`<details>` block ("Unchecked by the PDK") at the bottom of the rendered
-Markdown table and inside the closed bottom `details.left-out` disclosure of the
-sign-off view), from `ESTIMATES` and `ESTIMATE_READERS` (each estimate of a
-check's figures and its readers) and from every report that its checks' actions
-wrote: DRC's, with the KLayout report among its files, LVS's, the sign-off
-checks', the matching, symmetry and electromigration checks', the voltage,
-resistor current, high-voltage wells', poly and hot carrier checks', and the
-spec's before and after layout, compiled to binary; and the circuit that the
-layout drew, by which the guidelines that only a spec's limit holds find the
+onto the DRC row; per decision 27 of `proposals/done/pdk_packages.md`
+(2026-12-04), no unimplemented entry ever renders as a row among a block's
+findings, whatever legacy reports or exceptions exist — whether or not its key
+has a counterpart in the legacy catalogue — and neither does another family's
+row keyed by its key, such as a DRC guideline deck's output whose guideline ID
+is that key; its title and reason are plain text in the Markdown disclosure.
+Instead, each applicable unimplemented entry on `PdkList` (skipping
+`reads_layout` entries on a block without a layout) is carried apart from
+`Part.lines` in `ProcessTable.unimplemented` (`UnimplementedEntry`) and shown
+only in a closed `<details>` block ("Unchecked by the PDK") at the bottom of the
+rendered Markdown table and inside the closed bottom `details.left-out`
+disclosure of the sign-off view), from `ESTIMATES` and `ESTIMATE_READERS` (each
+estimate of a check's figures and its readers) and from every report that its
+checks' actions wrote: DRC's, with the KLayout report among its files, LVS's,
+the sign-off checks', the matching, symmetry and electromigration checks', the
+voltage, resistor current, high-voltage wells', poly and hot carrier checks',
+and the spec's before and after layout, compiled to binary; and the circuit that
+the layout drew, by which the guidelines that only a spec's limit holds find the
 blocks that they are of ("A guideline of the PDK's that only a limit of the
 block's spec can hold ..."). It reads each process's whole catalogue as the
 table's set of answers fills it (pdks_and_tools.md, "A check's figure that the
@@ -7780,10 +8057,10 @@ The user's decisions of 2026-11-27, on its first builds:
   page has a short legend of its own, opened by a button in the bar beside the
   order toggle ("to save screen real estate. It is precious given this will live
   in a chat GUI"), and what isn't listed is said with what the passing checks
-  left out — and, from 2026-12-04 (decision 27 of `proposals/pdk_packages.md`),
-  the PDK's unimplemented entries (`ProcessTable.unimplemented`) under
-  "Unchecked by the PDK" — in one closed panel below the table ("more topically
-  coherent");
+  left out — and, from 2026-12-04 (decision 27 of
+  `proposals/done/pdk_packages.md`), the PDK's unimplemented entries
+  (`ProcessTable.unimplemented`) under "Unchecked by the PDK" — in one closed
+  panel below the table ("more topically coherent");
 - its rows are the verification view's: the margin around the chevron, the group
   rows' text centred, an opened row's detail on the page's background, and the
   bar at a row's left edge on an open row always and on a closed one only while
@@ -8610,62 +8887,80 @@ counts in the Spec line (the fill isn't the spec's); the counts by layout alone
 layout that places no block, or whose blocks' fill gave nothing up, would carry
 a line that says nothing).
 
-**A layout whose top cell's fill is mirrored across its drawn box's middle row
-has an ungraded `Note` line of Rules after "Fill under the parent's metal",
-"Fill mirrored across the middle": `Note` where the top cell's fill is mirrored
-across the middle (left out of the Rules heading's counts), and Unlisted where
-it isn't.** A separate counting action (`LedareFillMirrored`,
-`<layout>_fill_mirrored.binpb`; layout_library.md, "`Cell.top_to_bottom` asks
-for fill mirrored across the drawn box's middle row ...") compares the top
-cell's own fill polygons (excluding placed children's fill) against mirroring
-across the axis alone, leaving `LedareFill` and the filled GDS untouched. When
-the comparison's generator starts and exits with a non-zero exit code (not
-killed by a signal), genuinely writes no output GDS (`try_exists` returning
-`Ok(false)`), or writes an invalid fill GDS, or the axis-only mirrored fill
-refuses the layout, `LedareFillMirrored` still exits 0 and records the top
-cell's actual counts beside a fixed, deterministic `comparison_error` sentence
-(printing tool logs and any workdir cleanup error to stderr, with no paths,
-timestamps, PIDs or log text in the record), so neither `LedareSignoff` nor
-`<block>_<pdk>_drc` (which reads `SignoffReport` in its runfiles) is blocked by
-a comparison failure; setup, missing-tool, signalled-tool, unreadable-output,
-input, tech-file and I/O faults stay fatal and can still block a flagged
-layout's DRC test through its report (while leaving the filled GDS untouched).
-The sign-off report action copies the counts (and any `comparison_error`) into
-`SignoffReport.mirrored_fill` only when `across_middle` is true (so unflagged
-layouts' sign-off reports keep identical bytes), and `fill_mirrored_line`
-(ledare/signoff/table/fill.rs, `Family::FILL_MIRRORED`, key `"fill_mirrored"`)
-formats the top cell's own totals and every fill layer where either run placed
-squares — for example
+**A layout whose top cell's fill is mirrored across its drawn box's middle row,
+or in strips about their frames' axis heights, has an ungraded `Note` line of
+Rules after "Fill under the parent's metal", "Fill mirrored across the middle":
+`Note` where the top cell's fill is mirrored top to bottom (left out of the
+Rules heading's counts), and Unlisted where it isn't.** A separate counting
+action (`LedareFillMirrored`, `<layout>_fill_mirrored.binpb`; layout_library.md,
+"`Cell.top_to_bottom` asks for fill mirrored across the drawn box's middle row
+...") compares the top cell's own fill polygons (excluding placed children's
+fill) against mirroring across the axis alone, leaving `LedareFill` and the
+filled GDS untouched. When the comparison's generator starts and exits with a
+non-zero exit code (not killed by a signal), genuinely writes no output GDS
+(`try_exists` returning `Ok(false)`), or writes an invalid fill GDS, or the
+axis-only mirrored fill refuses the layout, `LedareFillMirrored` still exits 0
+and records the top cell's actual counts beside a fixed, deterministic
+`comparison_error` sentence (printing tool logs and any workdir cleanup error to
+stderr, with no paths, timestamps, PIDs or log text in the record), so neither
+`LedareSignoff` nor `<block>_<pdk>_drc` (which reads `SignoffReport` in its
+runfiles) is blocked by a comparison failure; setup, missing-tool,
+signalled-tool, unreadable-output, input, tech-file and I/O faults stay fatal
+and can still block a flagged layout's DRC test through its report (while
+leaving the filled GDS untouched). The sign-off report action copies the counts
+(and any `comparison_error`) into `SignoffReport.mirrored_fill` only when
+`across_middle` is true (so unflagged layouts' sign-off reports keep identical
+bytes), and `fill_mirrored_line` (ledare/signoff/table/fill.rs,
+`Family::FILL_MIRRORED`, key `"fill_mirrored"`) formats the top cell's own
+totals and every fill layer where either run placed squares — for example
 `"72 squares of the top cell's own fill mirrored across the middle, against 78 across the axis alone: 44 on m4 (against 46) and 28 on m5 (against 32)"`,
 `"0 squares of the top cell's own fill mirrored across the middle, against 0 across the axis alone"`
 when both runs place none, or
 `"the top cell's own fill mirrored across the middle: 72 squares; the count with the fill mirrored across its axis alone couldn't be made: <why>"`
 when the comparison run failed — so a reviewer sees immediately if the flag
 wiped out the top cell's fill (as on the OTA on `sky130A`, 0 against 18) or if
-the comparison count failed. Because the line judges no rule or threshold,
-rating it `OK` ("no issue found") and counting it in the Rules pass tally would
-make a wiped-out fill look like a passed rule; therefore `Rating::NOTE`
-(`signoff_table.proto`, rendered as `"Note"` in the markdown table and in muted
-`.rate.quiet` ink in the sign-off view, with a conditional `NOTE_INTRO`
-paragraph in Markdown and a Rust-rendered Legend entry in `html.rs` emitted only
-when `model.has_notes` is true so unflagged HTML pages stay byte-identical)
-models ungraded observations that `heading::summary` leaves out of
-`Part.summary` and `Part.counts`. The neighbouring line "Fill under the parent's
-metal" (`fill_removed_line`) predates `Rating::NOTE` and remains `OK` per its
-own decision above; moving it to `Note` is a separate choice. *Rejected:* rating
-"Fill mirrored across the middle" `OK` (turns a 0-against-18 measurement into a
-passed rule and inflates the Rules `OK` tally); adding a separate `Notes` part /
-`Basis` (splits a layout fill note away from the Rules fill context and requires
-every table consumer to learn a third `Basis`); omitting flagged layouts where
-both runs place 0 squares (the reviewer couldn't tell that the top cell had
-`across_middle` set); omitting the top-cell-only qualifier (a flagged parent
-with 0 own squares can still hold many squares in its placed children, and an
-unflagged parent with a flagged child has no line); listing only layers where
-the two counts differ (hides unchanged fill layers that confirm fill survived);
-making comparison-run failures fatal in `LedareFillMirrored` (blocks
-`LedareSignoff` and `<block>_<pdk>_drc`, violating the rule that a measurement
-must never block a check); embedding a live `x-if="hasNotes"` template and JS
-flag in every sign-off HTML page (changes unflagged pages' bytes).
+the comparison count failed. Of a layout of several frames whose strips are
+mirrored top to bottom (`Cell.strips`; layout_library.md, "A cell of a layout of
+several frames lists its frames' strips, ..."), the action compares the top
+cell's own squares as drawn against a complete fill with every one of its
+strips' mirrors top to bottom dropped, their mirrors left to right kept and its
+placed children's plans unchanged, and records the frames whose strips are so
+mirrored, left to right (`FillMirrored.frames`, copied to
+`MirroredFill.frames`); the line keeps its key, its title and its place, and
+names them, as
+`"42 squares of the top cell's own fill with the strips of the frames input and output mirrored top to bottom, against 48 with no strip mirrored top to bottom: 40 on m4 (against 46) and 2 on m5 (against 2)"`,
+or, where the count failed,
+`"the top cell's own fill with the strip of the frame input mirrored top to bottom: 40 squares; the count with no strip mirrored top to bottom couldn't be made: <why>"`,
+with its own "checked by" naming `Cell.strips`. A layout of one frame names no
+frame, so its record, its report and its line stay the same, to the byte.
+Because the line judges no rule or threshold, rating it `OK` ("no issue found")
+and counting it in the Rules pass tally would make a wiped-out fill look like a
+passed rule; therefore `Rating::NOTE` (`signoff_table.proto`, rendered as
+`"Note"` in the markdown table and in muted `.rate.quiet` ink in the sign-off
+view, with a conditional `NOTE_INTRO` paragraph in Markdown and a Rust-rendered
+Legend entry in `html.rs` emitted only when `model.has_notes` is true so
+unflagged HTML pages stay byte-identical) models ungraded observations that
+`heading::summary` leaves out of `Part.summary` and `Part.counts`. The
+neighbouring line "Fill under the parent's metal" (`fill_removed_line`) predates
+`Rating::NOTE` and remains `OK` per its own decision above; moving it to `Note`
+is a separate choice. *Rejected:* rating "Fill mirrored across the middle" `OK`
+(turns a 0-against-18 measurement into a passed rule and inflates the Rules `OK`
+tally); adding a separate `Notes` part / `Basis` (splits a layout fill note away
+from the Rules fill context and requires every table consumer to learn a third
+`Basis`); omitting flagged layouts where both runs place 0 squares (the reviewer
+couldn't tell that the top cell had `across_middle` set); omitting the
+top-cell-only qualifier (a flagged parent with 0 own squares can still hold many
+squares in its placed children, and an unflagged parent with a flagged child has
+no line); listing only layers where the two counts differ (hides unchanged fill
+layers that confirm fill survived); making comparison-run failures fatal in
+`LedareFillMirrored` (blocks `LedareSignoff` and `<block>_<pdk>_drc`, violating
+the rule that a measurement must never block a check); embedding a live
+`x-if="hasNotes"` template and JS flag in every sign-off HTML page (changes
+unflagged pages' bytes); a line of its own for a layout of several frames (two
+lines of one count, one of them always Unlisted); renaming
+`FillMirrored.across_middle` and its counts' fields for strips (they now read as
+mirrored top to bottom and as drawn, and every record and reader would move for
+a word).
 
 ## The tap distance
 
@@ -8782,10 +9077,10 @@ in their order (`HAZARDS`), which the tool's agreement test holds to
 `SignoffToolConfig` and the crate `signoff_configs`, which the tests' answers
 program links, reads alike (the crate `catalogue`, signoff/catalogue.rs, found
 them by reflection on the catalogue until step 2's 2.18 of
-proposals/pdk_packages.md). The test, the answers program's sign-off test
-(signoff/answers_tests/signoff.rs, by the crate `answers_reading`'s
-`signoff_problems`), reads each hazard's extracted exceptions binary under its
-key:
+proposals/done/pdk_packages.md). The test, the sign-off judge's entry of each
+hazard (signoff/judge/signoff.rs, through signoff/answers_tests/signoff.rs's
+`judge_report` and the crate `answers_reading`'s `signoff_problems`), reads each
+hazard's extracted exceptions binary under its key:
 
 - an item of the tap distance or the well bias is a device as the failure prints
   it, in the form of every item that names a device ("A check's accepted
@@ -8856,9 +9151,10 @@ are one action a layout, ..."):
   substrate's, whatever stands on it, and a block of resistors alone, as a
   voltage divider is, has no NMOS whose body would say where its substrate is.
   The dummies that a cell reports, which the circuit lacks, stand in rows whose
-  devices' well or substrate they share. As the action is a layout's, a block
-  without a layout has no test of it: its bodies are held where a parent places
-  it.
+  devices' well or substrate they share. As the check reads the circuit alone, a
+  target without a layout has a test of it, its circuit-only sign-off's ("A
+  target without a layout has a circuit-only sign-off, ..."), and its bodies are
+  held again, flat, where a parent places it.
 - Flat: the block's module and the modules that it places, each body on its net
   as the block's own module connects it. A child's body on its own `vdd` is held
   where its parent joins that port, so a parent that feeds a child's supply port
@@ -8893,11 +9189,11 @@ are one action a layout, ..."):
   module connects it, a child's ring on its own port where its parent joins it
   (`second_rings`). Its item is the ring by the path of its cell ("X1:second"),
   and its finding a rule's, as the I/O rules are, whatever LU.9's answer says,
-  so a listed one marks the block unfinished. well_bias_test holds a second ring
-  on a signal, on the other role's port and on no port, and a child's on its
-  supply that its parent joins to a signal. *Rejected:* the net's simulated
-  voltage, from the voltage check's pool, against the highest supply's (the
-  ports' roles state the potentials that the rules name, as below for the
+  so a listed one marks the block unfinished. well_bias_fixtures_test.rs holds a
+  second ring on a signal, on the other role's port and on no port, and a
+  child's on its supply that its parent joins to a signal. *Rejected:* the net's
+  simulated voltage, from the voltage check's pool, against the highest supply's
+  (the ports' roles state the potentials that the rules name, as below for the
   bodies, and that check reads no cell, so it would need an action of its own
   reading both, for a rule that a port's role answers); a net that is some
   transistor's bulk, as the rows' checks read a tap (`checking` allows a second
@@ -9118,37 +9414,97 @@ the rest of it as far from one); the old KLayout deck's licon.12, every
 diffusion wider than 5.7 µm beside a gate whatever its contacts (sky130A.lydrc,
 which reads no contact, and isn't the deck that Ledare runs).
 
+**Where the sources' and drains' figure is Ledare's estimate, the contact
+coverage leaves out the regions that the cell's rows record as drawn without a
+contact; a PDK's published figure reads them as any other (step 2 of
+proposals/done/uncontacted_stacks.md).** gf180mcuD publishes no figure, and
+Ledare's estimate, 0.305 µm in DMF.4's form (pdks_and_tools.md, "gf180mcuD's
+contact coverage is Ledare's rough estimate in DMF.4's form, ..."), is of how a
+contacted region is fed along its width from its column of contacts, as DMF.4
+ranks a column across a region best and a corner contact worst, and DFM.10 is a
+corner contact's drain resistance. A region that no contact feeds has no such
+spread: a series node's current crosses it from one channel to the next, along
+its length, alike across its width. So where an estimate fills the figure, the
+whole answer or its `diffusion_without_contact_nm` (the program's
+`filled_field`), the check takes out, before it reads the shapes by net, each
+region that the cell, a block that it places or a subcell that its drawing
+flattened records as drawn without a contact (cell.proto's
+`TransistorRow.uncontacted`): its row drawn again from its record as the
+source's distance to its taps draws it, held to the cell's diffusion and
+contacts exactly, and its diffusion with a net that no contact reaches, where it
+stands in the top (signoff/cells/sources.rs, `uncontacted_regions`), each shape
+of the region's net within that area, however the cell tiles it, as the hold
+reads the diffusion's area and not its rectangles, but only of the cell, a
+placed block's or the top's, of the one placement of it, told by the count of
+the placements that the cells' walk enters, depth first, the top 0, which the
+flat shapes carry and the drawing again counts alike
+(`cell_tree::Flat::serial`), not by its path, and of the subcell's scope, whose
+row records it: another cell's shape over it, as the top's over a placed block's
+region, or another placement's of the same cell, as one placement's over
+another's, of a net of the same name, which is another net, is read as any
+other. A row so drawn again that isn't the cell's is the check's error, naming
+the row, and a region drawn without a contact that no record lists is read as
+any other, a finding where it exceeds the figure; a cell that records none reads
+nothing more than before. sky130A's licon.12 is the PDK's own, which states no
+exception for a series stack, and the rows' rule keeps a wider region's contact,
+so its check reads such a region as today, within 5.7 µm. *Rejected:* leaving
+the regions out on every PDK (a published figure is the PDK's, and licon.12
+states no purpose that exempts them); leaving out every region that no cut
+reaches (one that no record lists, drawn otherwise than by the rows, would
+escape the check); placing a recorded join's region by arithmetic on the record,
+without drawing the row again (the region's geometry is the rows', which the
+source's distance to its taps already draws again and holds to the cell);
+matching the cell's shapes to the region's rectangles exactly (the hold passes a
+region that the cell tiles otherwise, two abutting rectangles of its net, which
+the skip then left in, a finding of 0.360 of 0.305 µm in the review's probe);
+matching a flattened rectangle and a net's name alone (a placed block's recorded
+region `X1/x` left out the top's own shape of `x` over it, in the second
+review's probe); matching the cell, its scope, the net and the area alone (two
+placements of one cell share them, and X1's recorded region left out X2's
+unrecorded shape of `x` over it, in the third review's probe); telling a
+placement by its path, the names of its instances joined by "/" (an instance's
+name may hold a "/" or be "" below the top, so that an instance named `A/B` and
+`B` placed by `A` have one path, `A/B`, and one's recorded region would leave
+out the other's shapes); leaving the region in wherever a path may be another's,
+as the redundant cuts' walk marks one (`Visit.shared`; it would count recorded
+regions under such names for an ambiguity that the walk's count of its entries
+doesn't have).
+
 **The redundant cuts hold every connection to two cuts: a connection by one cut
 breaks the rule whether or not a second would fit, and on a net that the block
-states keeps single cuts (`single_cuts`), or drawn by a via of the routing that
-its statement names (`at`), it is a shortfall that the block accepts only with a
+states keeps single cuts (`single_cuts`), drawn by a via of the routing that its
+statement names (`at`), or drawn by the rows where the size of what it contacts
+holds one, it is a shortfall that the block accepts only with a
 `guideline_decline` entry in its exceptions file for each net and layer, pinned
-to its exact count. The report lists it apart; the sign-off table rates Not
-followed, naming it with its reason, the statement's, or for a block on a stick
-diagram its entry's, and its vias (two cuts by default, with a stated opt-out,
-decided by the user, 2026-10-31, proposals/done/signoff.md's decision 19; Not
-followed since 2026-11-22, proposals/done/exceptions_file.md, decisions 4 and 5,
-replacing decision 9's Not OK for guidelines; the statement's name and form, the
-author's calls, pending the user's review; the vias by name agreed with the
-user, 2026-11-01, and their cuts recorded in the cell, the author's call,
-pending the user's review).** x.18, flagged RR, "Recommended rule at any IP
-level", reads: "Use redundant mcon, via, via2, via3 and via4"; "Locations where
-additional vias/contacts can be added to existing single vias/contacts will be
-identified by this rule"; "Single via under areaid.core and areaid.standarc are
-excluded from the single via check", markers that Ledare draws neither of.
-GF180MCU's contact and via pages advise the same without a rule, 7.12's note 2,
-"For better yield and reliability try to avoid single contacts on any layer",
-and 7.14's note 3, of vias. Neither states a figure; each PDK's answer names the
-cuts that it holds (pdks_and_tools.md, "A PDK's redundant cuts are the cuts that
-it names, ..."). The user held every connection to two by default, on both PDKs:
-"'trying to avoid single contacts' is likely to not actually happen if the
-framework happily lets you do a single via with no complaint anywhere. The
-framework can still allow single vias for space constrained blocks, if you use
-an opt-out and a suitable technique/routing annotation." So the lowering and the
-rows' gate heads draw two cuts by default (routing.md, "The lowering makes room
-for a second cut at every via ..."; rows.md, "A gate's head holds two cuts at
-least, ..."), and the statement is the opt-out, made in the open where space or
-a spec forbids the second cut (lowering.md, "Single cuts").
+to its exact count, which no listing without one of those stands in for. The
+report lists it apart; the sign-off table rates Not followed, naming it with its
+reason, the statement's, or for a block on a stick diagram its entry's, or the
+size's, and its vias (two cuts by default, with a stated opt-out, decided by the
+user, 2026-10-31, proposals/done/signoff.md's decision 19; Not followed since
+2026-11-22, proposals/done/exceptions_file.md, decisions 4 and 5, replacing
+decision 9's Not OK for guidelines; the statement's name and form, the author's
+calls, pending the user's review; the vias by name agreed with the user,
+2026-11-01, and their cuts recorded in the cell, the author's call, pending the
+user's review; the size's cuts accepted without a statement, a listing that no
+statement covers refused and the failures' words, decided by the user,
+2026-12-06).** x.18, flagged RR, "Recommended rule at any IP level", reads: "Use
+redundant mcon, via, via2, via3 and via4"; "Locations where additional
+vias/contacts can be added to existing single vias/contacts will be identified
+by this rule"; "Single via under areaid.core and areaid.standarc are excluded
+from the single via check", markers that Ledare draws neither of. GF180MCU's
+contact and via pages advise the same without a rule, 7.12's note 2, "For better
+yield and reliability try to avoid single contacts on any layer", and 7.14's
+note 3, of vias. Neither states a figure; each PDK's answer names the cuts that
+it holds (pdks_and_tools.md, "A PDK's redundant cuts are the cuts that it names,
+..."). The user held every connection to two by default, on both PDKs: "'trying
+to avoid single contacts' is likely to not actually happen if the framework
+happily lets you do a single via with no complaint anywhere. The framework can
+still allow single vias for space constrained blocks, if you use an opt-out and
+a suitable technique/routing annotation." So the lowering and the rows' gate
+heads draw two cuts by default (routing.md, "The lowering makes room for a
+second cut at every via ..."; rows.md, "A gate's head holds two cuts at least,
+..."), and the statement is the opt-out, made in the open where space or a spec
+forbids the second cut (lowering.md, "Single cuts").
 ledare/signoff/redundant_cuts/redundant_cuts.rs, in the sign-off checks' action,
 reads the cell flat:
 
@@ -9180,7 +9536,36 @@ reads the cell flat:
   (`Cell.named_cuts`), and the check, which reads the cell and not the routing,
   accepts those alone, the report listing the vias (`StatedSingleCuts.at`) and
   the table naming each, "Accepts `f1: via2` (1, at `via.E.sink1+3`), ...: ...",
-  where any other single cut on the statement's nets breaks the rule;
+  where any other single cut on the statement's nets breaks the rule; a
+  statement that names a row's gate head by its pin, `pmos.clkb.gate.3`, which a
+  diagram's `head_cuts` or a script's parameters state, is read alike: the rows
+  record each cut of the head in the cell under the pin's name, marked a head's
+  (`NamedCut.head`), and the check accepts its single cuts by the statement, its
+  item a cut's, `clkb: contact`, and no via's cut recorded under a name that
+  names a head, which a script's host refuses, so that a via never takes a
+  head's waiver by its name (rows.md, "A head keeps one cut where a statement
+  names it by its pin, ...");
+- a single cut that the rows drew alone on its layer of a stack whose count the
+  size of what it contacts sets is accepted by that size, without a statement:
+  the rows record each such cut, with what holds it, in the cell that they draw
+  it in (`Geometry.sized_cuts`, and a subcell's in its scope,
+  `SubcellScope.sized_cuts`, which the flatten carries, as `named_cuts`), and
+  the check gives it a reason that names what holds it and how to make room,
+  "MD3's source holds one mcon at its width: widen it for a second", which the
+  report lists apart as a statement's and the exceptions file pins likewise; a
+  statement whose nets cover it gives its own reason instead, so that the
+  StrongARM's `vdd` on gf180mcuD reads as before;
+- every other single cut breaks the rule, whether or not the exceptions file
+  lists it: the judge fails a listed one (`ProblemKind::UnstatedCuts`), and says
+  of it and of an unlisted one how to state it, naming the routing's vias that
+  drew its cuts (`SignoffFinding.vias`), as the lowering records each cut that a
+  via drew alone on its layer in the cell (its `Drawn.single_vias`, apart from
+  the named vias' cuts that G13 reads, written to `Cell.named_cuts`), by the
+  name that the block's choices give it with its join's place and its text with
+  `cuts = "one"` (`:<block>_<pdk>_choices`), a subcell's under its def's name,
+  or, where a procedural layout drew the cell (`Geometry.procedural`), by the
+  entry that its parameters' `single_cuts` `at` takes, its subcell's path, `/`
+  and its name (procedural/plan.rs, `owner_of`);
 - a statement's report gives each of its single cuts' rects, in nm in the top
   cell's frame (`StatedSingleCuts.singles`), and the table's item a box of each,
   so that the sign-off view shows where they are (the user's decision of
@@ -9189,7 +9574,96 @@ reads the cell flat:
 - an item is a net and the cut's layer, "vdd: mcon", as the contact coverage
   names its items, at its first such connection from the bottom left, with how
   many it has; a finding has no value, as the rule states no figure, and a
-  listed one is a trade-off, as both are recommendations.
+  listing accepts none of it: the judge fails a listed one, and the sign-off
+  table's item of it names no acceptance (`Item.accepted_by` empty, no
+  `at_most`), so that the sign-off view counts it among the failures, the
+  entry's exact pin being its item's stated cuts' alone. Each finding names the
+  routing's vias that drew its cuts, each with its drawing, its net as that
+  drawing names it and the cell that the drawing is of (`FindingVia`), and how
+  many cuts no via drew, by drawing and net likewise (`SignoffFinding.unnamed`).
+- what the findings ask of the layouts' statements is one decision, made by the
+  check for every finding of a report at once (redundant_cuts/advice.rs,
+  `advise`), and written into each finding as structured edits
+  (`SignoffFinding.edits`), which the judge says in words. It decides what the
+  flat report can see: each source layout, the cell that every placement of a
+  block's layout places; its nets with their mirror images under the schematic's
+  symmetry, as `Layout.state` computes them (`symmetry::partial`); and every
+  statement of single cuts that its drawings record, a procedural layout's
+  parameters' entries given back from its drawings' records by their nets and
+  reason. A statement of a net whole reaches a stick diagram's drawing, and
+  every drawing of a procedural layout, whose parameters state a net whole in
+  each (procedural/plan.rs, `own_statements`). Where a cut that no via drew
+  stands on a net there, on any cut layer and at any placement, the net is
+  stated whole with its schematic mirror image, and so is a net whose image is
+  stated whole already, as `Layout.state` refuses a net whole whose image keeps
+  two cuts or is stated by its vias. The statement covers those nets' vias,
+  which state nothing of their own, and every recorded statement that names one
+  is edited, as `single_cuts` refuses a net stated both whole and at its vias: a
+  stick diagram's statement of the via goes, and of a head that it names by its
+  pin, its gate joins' `head_cuts` (`WholeNets.dropped_heads`, as the cell marks
+  a head's cuts), which Stick refuses on a net of `single_cuts`; and out of each
+  parameters' entry go the nets that the reach states whole and their vias and
+  heads, reckoned against all of them at once, so that two nets' statements give
+  one entry the same edit, and the entry goes where it names no via then.
+  Entries of the same nets and reason, which the records can't tell apart, are
+  edited alike. Every other via is stated alone, each via of a source layout in
+  one edit, however many findings, placements and cut layers it drew single cuts
+  at, which a finding gives only where one of its own vias is in it, so that a
+  procedural layout's parameters name it once: at its join, a subcell's found in
+  the choices under its def's name, or in one entry of the parameters' `at`,
+  path and name, with its net. A statement's via whose net the cell records no
+  cut of is a conflict in words with its rule, which prescribes nothing.
+- what the flat report can't see the advice states as rules, worded where they
+  apply, and the layout's own validation, whose words name what it refuses, is
+  the final check of them: of every statement of nets whole, that a statement of
+  two cuts on those nets goes too, a stick diagram's on a join or on the wire,
+  rail or strap that the join inherits its `cuts` from, a procedural layout's on
+  the words of its script that make the vias, each said in its own layout's
+  terms, as a net whole leaves the lowering no cut to choose (the cell records
+  no statement of two cuts, so the advice can't name each); of a stick
+  diagram's, that the nets' partners under its symmetry statements (`mirror_x`,
+  `mirror_y`, `half_turn`) go into `single_cuts` too, as Stick refuses a net
+  there whose partner keeps two cuts (stick/frontend/checks.rs), a rule of the
+  diagram's frames apart from the schematic's pairs that `Layout.state` holds
+  and the advice closes over; of a dropped `cuts`, that it may be a wire's,
+  rail's or strap's that the join inherits (a rail's bare landing takes its
+  strap's, stick/frontend/resolve.rs), which the cell doesn't tell; and of every
+  via stated alone, that its mirror images are stated with it, at their joins or
+  in `at`, as Stick requires a via and its image to say the same and the
+  lowering refuses a via named without the mirror images that it takes alike
+  (rules/via_choices.rs), which a parent's extra cut can keep out of the flat
+  findings.
+- the test (signoff/cells' advice_validation_tests.rs) applies the edits of each
+  scenario that review raised, a renamed child net, across cut layers, existing
+  statements of vias, a head stated beside a via, a procedural layout across
+  subcells, its `at` paths, mirrored nets, an entry of several nets, two entries
+  alike, two nets of one entry stated whole, a via of several findings, and two
+  placements of one layout, to the statements that its cells record, states them
+  through `Layout.state`'s own checks (`stating`, `images_problem`) and checks
+  the cells again, which then hold no single cut; the judge's tests hold that
+  each rule above is said where it applies. It doesn't reach Stick's own checks
+  of a diagram's statements, the procedural host's split of `at` among drawings,
+  which it makes alike, the lowering's via choices, or what a drawing would draw
+  of the edited statements. *Rejected:* the net as the top cell names it (a
+  parent's statement doesn't cover a placed block's cuts, which the block's own
+  layout states); the count alone, "state that its net keeps single cuts" (it
+  named neither the drawing nor the net, as review found); words decided one
+  finding at a time, or one placement at a time (findings are by net, cut layer
+  and placement, so one could ask for a via's `cuts` and another for its net
+  whole, which refuse each other, as review found in three rounds); one group's
+  statement reckoning an entry's edit alone (two nets of one entry gave it two
+  edits, the second finding it changed, as review found); a via's alone
+  statement made per finding (a via of two findings was named twice, as review
+  found); both forms of statement offered at once (the cell says which kind of
+  layout drew it, `Geometry.procedural`, and a procedural layout's subcell's via
+  needs its path in `at`); a net stated whole without its mirror image
+  (`Layout.state` refuses it); removing a via from a procedural entry's `at`
+  alone (the entry still names its net, which `single_cuts` refuses beside the
+  net whole); modelling the diagram's symmetry statements, mirror vias and
+  inherited `cuts` in the report (none of them is in the cell, and each is the
+  layout's to refuse in its own words); recording each statement of two cuts in
+  the cell now (a record as large as the routing vias', which waits for a later
+  change).
 
 A statement takes no maximum count: its single cuts are counted where the
 exceptions file's `guideline_decline` accepts them, whose `at_most` the sign-off
@@ -9199,25 +9673,59 @@ new single cut on a stated net is a change of the exceptions file that review
 reads, and the rendered table shows where the cuts are; a count in the statement
 would be one more figure per PDK and variant, as the statement is the layout's,
 which draws both. What the stricter reading cost each layout, with the nets that
-each block states, is in commit 725557e22. *Rejected:* "a second cut fits", each
-connection by one cut held where its shapes have room for two, as the check read
-from commit ff33bfa9e to commit 5e67809eb (a block's single vias drew no
-complaint wherever the routing left no room, which was 2,523 of the layouts'
-cuts, almost every routing via: the user's argument above); "fits" redefined,
-the pads grown into free space with nothing moved (it would still pass every via
-whose neighbours leave no free space, the same complaint unmade, where making
-room moves what the lowering may move); direct drawing doubled by default (its
-author draws it to control every shape, so the API makes two cuts one argument
-and the check holds the result, as the user decided); a maximum count in the
-statement (above); listing the single cuts in the exceptions file alone (the
-lowering and the rows would still make room on the listed nets, which the
-statement tells them not to). For the record of the named vias' cuts: an owner
-on every shape of the cell (a field of every shape for one check); a via's point
-and layers, the check finding its cuts there (another via's cut may stand within
-its pads); a marker layer or a label in the GDS (what DRC, LVS and the golden
-hashes read, for what the check can read from the cell's data); the check
-reading the routing (no check's action reads it, and the cell is what the
-sign-off judges).
+each block states, is in commit 725557e22.
+
+The user decided on 2026-12-06 that the rows' cuts whose count a size sets are
+accepted by that size, unstated, and that a listing that no statement covers
+fails. Those are a source's and a drain's contacts, as many as the width holds,
+and their strap stack's cuts up to "m1", as many as its pads hold (sky130A's
+mcon over a terminal 0.5 um wide, as the double tail's MD3 and MD4 hold); a tap
+row's contacts and its stack's, as many as its length holds; a butted tap's, as
+many as its finger's width holds; and a resistor's head's contacts and its
+stack's, as many as its width holds, which can be one: gf180mcuD's square
+contacts, one across a strip narrower than about 0.83 um, where sky130A's one
+licon slot, which x.18 doesn't hold, has several mcons over it. A finger too
+narrow for two contacts is a size that the block chose (rows.md, "A gate's head
+holds two cuts at least, ..."), so a statement of its single cut says nothing
+that the size doesn't, and asking for one only made blocks state whole nets and
+so drop the routing's second cuts with them. A gate's head isn't one: the rows
+make room for its two cuts, and a statement at the head drops the second
+(rows.md, "A head keeps one cut where a statement names it by its pin, ...").
+Nothing that the routing or the lowering draws is one either. The rows record
+only the cuts that stand alone on their layer of their stack, so that a cell
+whose rows hold none records none, and the lowering records each cut that a via
+drew alone, which most cells hold: their records change, and nothing else, the
+GDS and the extraction of every block staying as they were. Before, the judge's
+comparison accepted a listed single cut that no statement covered, its ratio
+within any bound, so that a listing alone bypassed the statement that the user's
+rule asks for. *Rejected:* a statement that names a row's contact,
+`single_cuts(at = [contact refs])` in a diagram (a choice about one thing is
+written on that thing, stick_format.md's "Stating a choice", and it would put in
+the diagram a statement of records alone, which tells the drawing nothing);
+`cuts` on a `contacts` join covering the row's contact too (a source's or a
+drain's count of contacts isn't a layout choice); restating the double tail's
+`fn` and `fp` whole on sky130A (it drops their second cuts at 16 vias and reruns
+its post-layout simulations); recording every cut of the rows (every cell's
+records would change).
+
+*Rejected:* "a second cut fits", each connection by one cut held where its
+shapes have room for two, as the check read from commit ff33bfa9e to commit
+5e67809eb (a block's single vias drew no complaint wherever the routing left no
+room, which was 2,523 of the layouts' cuts, almost every routing via: the user's
+argument above); "fits" redefined, the pads grown into free space with nothing
+moved (it would still pass every via whose neighbours leave no free space, the
+same complaint unmade, where making room moves what the lowering may move);
+direct drawing doubled by default (its author draws it to control every shape,
+so the API makes two cuts one argument and the check holds the result, as the
+user decided); a maximum count in the statement (above); listing the single cuts
+in the exceptions file alone (the lowering and the rows would still make room on
+the listed nets, which the statement tells them not to). For the record of the
+named vias' cuts: an owner on every shape of the cell (a field of every shape
+for one check); a via's point and layers, the check finding its cuts there
+(another via's cut may stand within its pads); a marker layer or a label in the
+GDS (what DRC, LVS and the golden hashes read, for what the check can read from
+the cell's data); the check reading the routing (no check's action reads it, and
+the cell is what the sign-off judges).
 
 **The matched cuts hold each matched device's contacts, the cuts of the straps
 over them up to "m1", and its first vias, every cut on the "m1" of its net that
@@ -9443,37 +9951,97 @@ possible", and its 14.3.4 item 3, "Use butted source and substrate contacts as
 much as possible", are guidelines that its deck doesn't code (drm_16), without a
 figure. The crate ledare/signoff/butted_taps/butted_taps.rs, in the sign-off
 checks' action, reads "wherever possible" as wherever the rows can butt a tap
-(rows.md, "A row states its butted taps, ..."): at a row's outer ends, a row
-being the block's own fingers whose channels overlap across it. It holds the
-device nearest each outer end, past any dummies, whose source, by the circuit,
-is on its body's net, whichever of its terminals stands there now, as the rows
-turn a butted row to put its sources at its outer ends: a mirrored row's devices
-of one finger, whose sources the rows share at the axis unbutted, are held at
-its outer ends, where butting turns them. A source between gates, or at a
-mirrored row's axis, the rows can't butt, and the check holds none there. Frames
-side by side in one band are read as one row, their inner ends not held. A
-device falls short where no tap on its body's net abuts the row's diffusion at
-its end; its finding names the device and its ends, with value, limit and ratio
-0, as the well bias's does, and the block declines it in its exceptions file
-(`guideline_decline`) with its own reason, as any guideline's. It holds the
-block's own fingers, not its placed blocks', whose rows their own layouts draw
-and their own sign-off holds, as a child's layout never depends on its parent.
-Each finding's point (`x_um`, `y_um`) is the middle of the outer edge of its
-device's first unbutted end, where a butted tap would stand, and its `devices`
-the device, so that the sign-off view can show where it is (the user's decision
-of 2026-11-28). `finish` holds the rows' taps to their statements
-(`techniques::unbutted`), each outside its end region's outer edge, so a device
-in a row stated butted never falls short here. gf180mcuD answers the hazard by
-its rule (`ButtedTaps.limits`), sky130A unchecked, as SkyWater's latch-up rules
-are under NDA; a rough estimate of GF180MCU's rule, as its LU.7's is on sky130A,
-would be no figure to hold, and the rows draw butted taps there all the same. G3
-measured each block on gf180mcuD: the Miller OTA's load and driver, which
-butting cost nothing at the block's sizes, it butts; the others its blocks
-decline in their exceptions files, each device with what butting cost where it
-drew, the cell's area or a matched group's rule (the double tail's latch, the
-preamplifier's load), or what stands in its way, a neighbouring row of its
-implant, a picture's shared columns, or the OTA's layout at one more finger of
-its load. *Rejected:* holding every source on its body at an end of a run of
+(rows.md, "A row states its butted taps, ..."): at each row's outer ends. The
+block's own fingers (including those of its flattened subcells) are partitioned
+within each finger's drawing scope by that drawing's recorded transistor rows
+(`Geometry.transistor_rows` for the top cell's own drawing and each flattened
+subcell's `SubcellScope.transistor_rows`, transformed into the top cell, per
+layout_library.md's scope rule), filtering planned fingers by device and
+direction before spatial candidate matching so densely overlapping planned rows
+stay sub-quadratic, using each row's plan (`groups`, `images`, `dummies` and
+placed gate direction) to disambiguate overlapping `active` boxes within a
+scope, and recording unresolved ambiguity (with record boxes sorted by
+coordinates) as a `butted_taps` sign-off error where the check runs (while
+skipping row measurement where the PDK leaves `butted_taps` unchecked) rather
+than picking by record order or aborting unrelated checks. Fingers outside any
+recorded row in their scope (hand-drawn cells or cells without row records) are
+clustered by connected diffusion built from that scope's drawn active (`"diff"`)
+shapes together with its fingers' diffusion runs — using a removal-based
+traversal matching `Rect::touches` so overlapping runs of varying width never
+degenerate quadratically — and accepted as a row only when the component's
+fingers form one clean row (strictly ordered along the row, sharing a common
+band across it, with no diffusion rectangle crossing any channel outside its
+across-band); continuous hand-drawn diffusion across width steps or narrower
+necks stays one row, rows in separate frames or scopes stay apart, and branched
+unrecorded diffusion components (such as parallel rows joined by a vertical or
+stepped drain bridge) report `butted_taps` ambiguity naming their devices rather
+than guessing. Each frame's row stands as its own row, so its outer ends facing
+a frame gap are held alongside those at the cell's outer edges, and a row in one
+frame never chains with rows in another frame through a bridging band across it.
+It holds the device nearest each outer end, past any dummies, whose source, by
+the circuit, is on its body's net, whichever of its terminals stands there now,
+as the rows turn a butted row to put its sources at its outer ends: a mirrored
+row's devices of one finger, whose sources the rows share at the axis unbutted,
+are held at its outer ends, where butting turns them. A source between gates, or
+at a mirrored row's axis, the rows can't butt, and the check holds none there. A
+device falls short where no tap on its body's net abuts the outer end's
+connected diffusion run — following connected diffusion within the row through
+any leading outer dummies (including a narrower hand-drawn outer dummy whose
+width step clips the live device's own `diffusion` run, while ignoring any
+disconnected dummy) and keeping the live device as the finding's owner — at its
+end; its finding names the device and its ends, with value, limit and ratio 0,
+as the well bias's does, and the block declines it in its exceptions file
+(`guideline_decline`) with its own reason, as any guideline's. *Known limitation
+for hand-drawn cells (inherited from `main`):* end checking reads each end
+finger's clipped `Finger.diffusion` run (extended through any connected outer
+dummies), so a narrower stepped terminal extension beyond the outermost finger's
+full-width run with no outer dummy is tested at the clipped run's edge rather
+than at the extension's outer edge, and an L-shaped drain elbow joining
+orthogonal `"x"` and `"y"` fingers treats each direction as its own row and
+flags the interior elbow edges; Ledare's generated layouts always record their
+rows and do not draw either shape. It holds the block's own fingers, not its
+placed blocks', whose rows their own layouts draw and their own sign-off holds,
+as a child's layout never depends on its parent. Each finding's point (`x_um`,
+`y_um`) is the middle of the outer edge of its device's first unbutted end,
+where a butted tap would stand, and its `devices` the device, so that the
+sign-off view can show where it is (the user's decision of 2026-11-28). `finish`
+holds the rows' taps to their statements (`techniques::unbutted`), each outside
+its end region's outer edge, so a device in a row stated butted never falls
+short here. gf180mcuD answers the hazard by its rule (`ButtedTaps.limits`),
+sky130A unchecked, as SkyWater's latch-up rules are under NDA; a rough estimate
+of GF180MCU's rule, as its LU.7's is on sky130A, would be no figure to hold, and
+the rows draw butted taps there all the same. G3 measured each block on
+gf180mcuD: the Miller OTA's load and driver, which butting cost nothing at the
+block's sizes, it butts; the others its blocks decline in their exceptions
+files, each device with what butting cost where it drew, the cell's area or a
+matched group's rule (the double tail's latch, the preamplifier's load), or what
+stands in its way, a neighbouring row of its implant, a picture's shared
+columns, or the OTA's layout at one more finger of its load. *Rejected:*
+clustering every own finger by transitive 1D overlap across the row, as it first
+did (in frames side by side, a row in one frame bridged two rows of another
+frame at different heights into one cluster, swallowed interior frames' row
+ends, and let an outer dummy of a bridged row supply the wrong diffusion box to
+`ends`); matching channels against recorded rows across all scopes by first
+containing `active` box (a parent's split row whose bounding box encloses a
+subcell's row in its gap swallowed the subcell's ends depending on record
+order); propagating row ambiguity out of the sign-off program or measuring
+`butted_held` where the PDK leaves `butted_taps` unchecked (an ambiguous
+overlapping row pair aborted unrelated sign-off checks even on sky130A);
+clustering unrecorded fingers from their clipped `Finger.diffusion` boxes alone
+(a narrower diffusion neck between two wider hand-drawn fingers split one
+continuous row into false interior ends); splitting branched unrecorded
+diffusion components by 1D across-row channel overlap (still hid an exposed
+source when a stepped drain bridge allowed parallel channels' across-projections
+to overlap while the upper narrow drain crossed over the lower gate; reporting
+ambiguity whenever an unrecorded diffusion component does not form one clean row
+avoids ever more geometry heuristics for hand-drawn cells); reading
+`end.diffusion` alone without following connected diffusion through outer
+dummies (a narrower connected outer dummy clipped the live finger's run at the
+width step and hid the tap abutting the dummy's outer edge); clustering by
+connected diffusion alone without the recorded transistor rows (a mirrored row
+whose drains face its axis, or a row with a `/` break, splits its diffusion
+inside the row and would falsely hold inner ends at the axis or break that the
+rows can't butt); holding every source on its body at an end of a run of
 diffusion, as it first did (a mirrored row's sources shared at the axis, which
 butting would turn outwards, went unheld, and a source at the axis, which the
 rows can't butt, was held); holding every source on its body, at an end or not
@@ -9523,55 +10091,58 @@ as:
   finally stand (cell.proto's `TransistorRow`) whose diffusion holds its
   channel, each recorded row's fingers its own, as the rows draw it from its
   plan (`building::redrawn`), its groups, flips, marks, dummies and butted taps,
-  turned as it stands, its heads on the nets that keep single cuts one cut; and
-  the tap, as the rows draw it where it stands in its cell: a tap row that the
-  cell records of the rows' tap rows (`TapRow`), of its length (`mos::tap_row`),
-  of its rows of contacts and its rail's height, as a block may state a rail
-  taller or a matched group's net ask one; a guard ring's column, as the rows
-  draw a ring's columns between its net's tap rows that the cell records
-  (`rings::recorded`); or a butted tap, as its transistor row draws it from the
-  plan that the cell records; a placed block's tap drawn again in the block's
-  own cell, held to its drawing there, and placed in the top's by the block's
-  placement. A butted tap of the source's own row stands where the rows butt it,
-  against the row's diffusion, its least none; one of another row, a placed
-  block's or across a passive row, stands as the rows stack its row, and on from
-  that row's diffusion edge as far as the row draws it. Turned so that the tap
-  stands above the row: across it where the tap stands beside the source's
-  region, beyond its end along it where it stands beside its end, across it
-  where it stands at a corner. Each row and tap so drawn again is held to what
-  the cell drew there: the row's diffusion, with every rectangle of diffusion
-  that the cell draws joined to it, along an edge alone too, so that no
-  diffusion drawn against the row escapes, its contacts within their bound, and
-  the tap's diffusion, exactly; and every other shape of either, on every layer
-  that the stacking reads, its poly, heads' pads, straps, rails and the tap's
-  contacts among them, within what the cell drew on its layer, as a shape larger
-  than the cell's could only raise the limit, and a smaller one errs towards a
-  finding, the safe side. Routing adds metal to the rows' and takes none away,
-  so the rows' metal lies within the cell's, as it does on every block. The
-  containment is of the cell's drawing on a layer as a whole, whoever drew it,
-  and so can't tell a rebuilt shape's metal from routing's: a rail recorded
-  taller than the rows drew it would pass where routing on its net covers the
-  extra, which only a corrupted record or a recording bug could make, as the
-  rows record what they draw and no builder records otherwise. Where a row or a
-  tap isn't so held, the check reports that it can't measure the cell, naming
-  the row or the tap (`RebuildError`), never a limit of another geometry's; so
-  too a held finger whose channel no recorded row holds, and a nearest tap that
-  no recorded row drew, which the check can't draw again: an error that no
-  decline lifts, so a block whose held source stands nearest such a tap can't
-  pass this guideline. On from the row's diffusion edge to the source as far as
-  the source stands within the row as drawn again, so that a narrower finger's
-  limit is as much further as its source is. The distance alone is measured of
-  the cell, diffusion to diffusion, which routing doesn't draw. Every block's
-  held sources on both PDKs stand at their least or beyond it, those that the
-  rows stack beside a tap row at exactly it, and every row and tap that the
-  check draws again is held to the cell's. A source further than that falls
-  short: a stated gap between the row and its taps, a routing channel, another
-  row or a passive row between them, or its nearest tap beyond its row's end,
-  whatever routing joins the row to the tap or widens the metal of either. The
-  finding is the device's, by its worst finger, with the distance as its value,
-  that source's least as its limit and their ratio, at the middle of that
-  source's diffusion where it has a tap, and of the device (`devices`) also
-  where it has none, so that the sign-off view shows it, declined in its
+  its regions drawn without a contact as the record lists them, their heads
+  placed by the rows' rule (rows.md, "A row draws the shared regions that its
+  plan names without a contact, ..."), every region contacted where it lists
+  none, turned as it stands, its heads on the nets that keep single cuts one
+  cut; and the tap, as the rows draw it where it stands in its cell: a tap row
+  that the cell records of the rows' tap rows (`TapRow`), of its length
+  (`mos::tap_row`), of its rows of contacts and its rail's height, as a block
+  may state a rail taller or a matched group's net ask one; a guard ring's
+  column, as the rows draw a ring's columns between its net's tap rows that the
+  cell records (`rings::recorded`); or a butted tap, as its transistor row draws
+  it from the plan that the cell records; a placed block's tap drawn again in
+  the block's own cell, held to its drawing there, and placed in the top's by
+  the block's placement. A butted tap of the source's own row stands where the
+  rows butt it, against the row's diffusion, its least none; one of another row,
+  a placed block's or across a passive row, stands as the rows stack its row,
+  and on from that row's diffusion edge as far as the row draws it. Turned so
+  that the tap stands above the row: across it where the tap stands beside the
+  source's region, beyond its end along it where it stands beside its end,
+  across it where it stands at a corner. Each row and tap so drawn again is held
+  to what the cell drew there: the row's diffusion, with every rectangle of
+  diffusion that the cell draws joined to it, along an edge alone too, so that
+  no diffusion drawn against the row escapes, its contacts within their bound,
+  and the tap's diffusion, exactly; and every other shape of either, on every
+  layer that the stacking reads, its poly, heads' pads, straps, rails and the
+  tap's contacts among them, within what the cell drew on its layer, as a shape
+  larger than the cell's could only raise the limit, and a smaller one errs
+  towards a finding, the safe side. Routing adds metal to the rows' and takes
+  none away, so the rows' metal lies within the cell's, as it does on every
+  block. The containment is of the cell's drawing on a layer as a whole, whoever
+  drew it, and so can't tell a rebuilt shape's metal from routing's: a rail
+  recorded taller than the rows drew it would pass where routing on its net
+  covers the extra, which only a corrupted record or a recording bug could make,
+  as the rows record what they draw and no builder records otherwise. Where a
+  row or a tap isn't so held, the check reports that it can't measure the cell,
+  naming the row or the tap (`RebuildError`), never a limit of another
+  geometry's; so too a held finger whose channel no recorded row holds, and a
+  nearest tap that no recorded row drew, which the check can't draw again: an
+  error that no decline lifts, so a block whose held source stands nearest such
+  a tap can't pass this guideline. On from the row's diffusion edge to the
+  source as far as the source stands within the row as drawn again, so that a
+  narrower finger's limit is as much further as its source is. The distance
+  alone is measured of the cell, diffusion to diffusion, which routing doesn't
+  draw. Every block's held sources on both PDKs stand at their least or beyond
+  it, those that the rows stack beside a tap row at exactly it, and every row
+  and tap that the check draws again is held to the cell's. A source further
+  than that falls short: a stated gap between the row and its taps, a routing
+  channel, another row or a passive row between them, or its nearest tap beyond
+  its row's end, whatever routing joins the row to the tap or widens the metal
+  of either. The finding is the device's, by its worst finger, with the distance
+  as its value, that source's least as its limit and their ratio, at the middle
+  of that source's diffusion where it has a tap, and of the device (`devices`)
+  also where it has none, so that the sign-off view shows it, declined in its
   exceptions file (`guideline_decline`) with the block's reason. So the check
   holds what the rows can draw and the block chose, as the tap distance shares
   the rows' module of taps (layout/rows/taps/taps.rs): the tests' NMOS and PMOS,
@@ -9898,20 +10469,20 @@ the circuit and which no view of the layout's devices knows, and the middle of
 its first U's floor, so that the sign-off view shows it. It holds the block's
 own shapes, as a placed block's are its own layout's. A deep U is the deck's
 finding too, which a block declines by its output's count; the check names its
-devices, which the count doesn't. u_shaped_diffusion_test's dummy switch between
-two switches, "M1 ~ MD1 ~ M2", draws a U 0.5 um deep on both PDKs, turned up and
-down, a step between two widths, a ring and an L draw none, a ring with a notch
-in its outline one, and a second U under a declined item fails the decline.
-sky130A answers it unchecked: no rule or guideline of SkyWater's names it.
-*Rejected:* the shallow Us alone (a deep U would be declined by the deck's count
-alone, without the devices on it); a depth or a mouth of Ledare's below which a
-U passes (SH.6's X and Y say where a U is worst, and bound none); reading the Us
-from the rows' marks (a U of `Layout.add` would go unheld, and the sign-off
-action reads the cell and the circuit alone); refusing the marks that draw a U
-(a dummy switch between two switches on its node needs them, rows.md); skipping
-a piece with a hole (the Us of a ring's outline would go unheld); an item's
-finding without its count (a decline of one U would accept any more under its
-item).
+devices, which the count doesn't. u_shaped_diffusion_fixtures_test.rs's dummy
+switch between two switches, "M1 ~ MD1 ~ M2", draws a U 0.5 um deep on both
+PDKs, turned up and down, a step between two widths, a ring and an L draw none,
+a ring with a notch in its outline one; and a second U under a declined item
+fails the decline (u_shaped_diffusion_verdicts_test.rs). sky130A answers it
+unchecked: no rule or guideline of SkyWater's names it. *Rejected:* the shallow
+Us alone (a deep U would be declined by the deck's count alone, without the
+devices on it); a depth or a mouth of Ledare's below which a U passes (SH.6's X
+and Y say where a U is worst, and bound none); reading the Us from the rows'
+marks (a U of `Layout.add` would go unheld, and the sign-off action reads the
+cell and the circuit alone); refusing the marks that draw a U (a dummy switch
+between two switches on its node needs them, rows.md); skipping a piece with a
+hole (the Us of a ring's outline would go unheld); an item's finding without its
+count (a decline of one U would accept any more under its item).
 
 ## The MOS capacitors' gate area
 

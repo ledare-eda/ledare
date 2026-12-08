@@ -12,7 +12,7 @@
 nodes { pin { name: "a" source: "M1.d" native_area: OFF } }
 nodes { pin { name: "b" source: "M2.d" native_area: REQUIRED } }
 nodes { pin { name: "c" source: "M3.g" native_area: AUTO } }
-nodes { junction { name: "turn" layer: "m2" } }
+nodes { junction { name: "turn" layer: "m2" joint: true } }
 nodes { junction { name: "far" layer: "m2" reaching: true } }
 nodes { via { name: "v" bottom: "m1" top: "m2" } }
 nodes { via { name: "w" bottom: "m1" top: "m2" at: "a" } }
@@ -132,3 +132,8 @@ distances {
   label: "most_gap(a, b, 0)"
 }
 distances { name: "level" first: "turn" second: "s1" most: 120 across_y: true }
+head_pairs {
+  name: "mirror"
+  heads { first: "pair.a.gate.0" second: "pair.b.gate.1" }
+}
+head_pairs { name: "fill_only" }

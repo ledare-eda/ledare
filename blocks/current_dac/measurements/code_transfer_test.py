@@ -28,7 +28,6 @@ from ledare.spec.measurements.figure_pb2 import CurveKind
 from ledare.spec.measurements.measurement_type import (
     Fixture,
     Op,
-    Result,
     Results,
     RoleError,
 )
@@ -36,9 +35,11 @@ from ledare.spec.measurements.roles_pb2 import Net, Source
 from ledare.spec.measurements.testing.testing import (
     Block,
     Netlist,
+    analysis_result,
     fixture,
     ground,
     parts,
+    results_of,
 )
 
 _REFERENCE_A = 5e-6
@@ -197,32 +198,26 @@ def _results(
 ) -> Results:
     """One operating point per code with the ammeter, supply and input
     vectors that `CodeTransfer.extract` and `show` read."""
-    sessions = []
-    for outp, outn, vin, isup in zip(
-        outp_a, outn_a, input_voltage_v, supply_current_a, strict=True
-    ):
-        analysis_result = protocol_pb2.AnalysisResult(
-            sweep=protocol_pb2.Series(real=[0.0]),
-            voltages=[
-                protocol_pb2.Named(
-                    name="ibias", values=protocol_pb2.Series(real=[float(vin)])
+    simulations = [
+        protocol_pb2.SimulationResult(
+            analyses=[
+                analysis_result(
+                    ground="gnd",
+                    sweep=[0.0],
+                    voltages={"ibias": [float(vin)]},
+                    currents={
+                        "AP": [float(outp)],
+                        "AN": [float(outn)],
+                        "VDD": [float(-isup)],
+                    },
                 )
-            ],
-            currents=[
-                protocol_pb2.Named(
-                    name="AP", values=protocol_pb2.Series(real=[float(outp)])
-                ),
-                protocol_pb2.Named(
-                    name="AN", values=protocol_pb2.Series(real=[float(outn)])
-                ),
-                protocol_pb2.Named(
-                    name="VDD", values=protocol_pb2.Series(real=[float(-isup)])
-                ),
-            ],
-            ground="gnd",
+            ]
         )
-        sessions.append((Result(analysis_result),))
-    return Results(sessions=tuple(sessions))
+        for outp, outn, vin, isup in zip(
+            outp_a, outn_a, input_voltage_v, supply_current_a, strict=True
+        )
+    ]
+    return results_of(simulations)
 
 
 class ShowTest(unittest.TestCase):

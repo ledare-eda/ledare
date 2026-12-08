@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Simulates one solver session (`solver_kernel::execute`) for
-//! `LedareSimulate` (ledare/spec/simulation.bzl) and `kernel.execute`
+//! `LedareSimulate` (ledare/spec/simulation.bzl) and `kernel.solve`
 //! (ledare/sim/kernel.py). See `solver_kernel::Arguments` for the command
-//! line. It reads a SessionRequest and writes the session's files: a
-//! SessionResult of its digest and text outputs, and each plot's Arrow file.
+//! line. It reads the ngspice simulator's SessionRequest and writes the
+//! session's files: a SessionResult of its digest, its listings' devices and
+//! its read-backs' records, and each plot's Arrow file.
 //!
 //! On failure it prints the reason to stderr. Its exit status lets
-//! `kernel.execute` raise `SimulationError` (1) for a failed session,
+//! `kernel.solve` raise `SimulationError` (1) for a failed session,
 //! `SimulationTimeout` (3) for an ngspice deadline, or `OSError` (4) if
 //! the kernel could not create the session, write files, start ngspice, or
 //! find it in the runfiles, where two of the session's files are one file
@@ -23,8 +24,6 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use prost::Message;
-use session_proto::ledare::sim::SessionRequest;
 use solver_kernel::{Error, Solver};
 
 /// //third_party/ngspice's launcher, in the kernel's runfiles.
@@ -83,11 +82,7 @@ fn run() -> Result<(), (Error, u8)> {
     };
     let bytes = std::fs::read(&given.request)
         .map_err(|cause| io(format!("can't read {}: {cause}", given.request.display())))?;
-    let request = SessionRequest::decode(bytes.as_slice()).map_err(|cause| {
-        let message = format!("can't decode {}: {cause}", given.request.display());
-        (Error::Failed(message), FAILED)
-    })?;
-    solver_kernel::execute(&request, &given.model_root, &solver, &given.files).map_err(|error| {
+    solver_kernel::execute(&bytes, &given.model_root, &solver, &given.files).map_err(|error| {
         let status = match error {
             Error::Failed(_) => FAILED,
             Error::Timeout(_) => TIMEOUT,

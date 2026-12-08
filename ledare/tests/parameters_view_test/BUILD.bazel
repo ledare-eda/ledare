@@ -157,6 +157,13 @@ alias(
     visibility = ["//ledare:__pkg__"],
 )
 
+alias(
+    name = "leaf_alias_block_under_test_files",
+    actual = ":aliased_leaf_block_under_test_files",
+    tags = ["manual"],
+    visibility = ["//ledare:__pkg__"],
+)
+
 ledare_block(
     name = "aliased_parent",
     children = {"leaf": ":leaf_alias"},
@@ -170,7 +177,7 @@ ledare_block(
 ledare_variant(
     name = "aliased_leaf_wide",
     block = ":aliased_leaf",
-    has_layout = False,
+    layout = False,
     parameters_files = {"sky130A": "aliased_leaf_wide.txtpb"},
 )
 

@@ -43,8 +43,8 @@ use devices::passives::{self, Capacitor, Diode, Drawing, Resistor};
 use devices::{Rect, Shape, mos, primitives};
 use ledare_literals::quoted;
 use placed::{
-    Align, Apart, Edges, Gap, MatchedGroup, MatchedMember, PlacedChannels, Reach, StepReach,
-    Stepped,
+    Align, AlignLink, Apart, Edges, Gap, MatchedGroup, MatchedMember, PlacedChannels, Reach,
+    StepReach, Stepped,
 };
 use python_format::{format_fixed, format_g, true_divide};
 use tech::{LeastRows, Tech};
@@ -60,7 +60,7 @@ use crate::planning::{self, MosRow};
 use crate::stacking::{self, Second, Setter, Stacked};
 use crate::taps::{self as row_taps, Held, Hold, Limits};
 use crate::text::{Value, tuple};
-use crate::{Error, Result, building, mirroring, rings, seams, units};
+use crate::{Error, Result, building, mirroring, rings, seams, uncontacted, units};
 
 /// A native row's declaration: transistors or taps, resistors, a
 /// capacitor, capacitor units, a diode, a row of cells, or any other item given
@@ -217,6 +217,29 @@ pub struct Frame {
     pub images: Vec<RowImage>,
 }
 
+/// One end of a vertical alignment link between frames
+/// (`declarations.proto`'s `AlignAnchor`): a frame's top row's top, its
+/// bottom row's bottom, or the horizontal axis (or rail middle) of one
+/// named row of it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DeclaredAlignAnchor {
+    Top,
+    Bottom,
+    Row(String),
+}
+
+/// One vertical alignment link between two frames (`declarations.proto`'s
+/// `AlignLink`): frame `frame` (`1..n-1`)'s `anchor` aligns with frame
+/// `reference` (its parent in a spanning tree rooted at frame `0`)'s
+/// `ref_anchor`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeclaredAlignLink {
+    pub frame: usize,
+    pub reference: usize,
+    pub anchor: DeclaredAlignAnchor,
+    pub ref_anchor: DeclaredAlignAnchor,
+}
+
 /// The members and passive rows of one `exclude_fill` group
 /// (`Declarations.fill_groups`): rows of cells' instances, whose cells'
 /// fill markers keep no space from each other's (`instances::drawn_in`),
@@ -236,6 +259,7 @@ pub struct FillGroup {
 /// devices whose cuts the rows enclose as a matched device's; its matched
 /// groups that ask for the same current direction; and the nets that keep
 /// single cuts.
+#[derive(Clone, Copy)]
 pub struct Given<'a> {
     pub tech: &'a Tech,
     pub least: LeastRows,
@@ -251,6 +275,23 @@ pub struct Given<'a> {
     pub matched: &'a BTreeSet<String>,
     pub current: &'a [Vec<String>],
     pub single: &'a [String],
+    /// Every name that the layout's statements of single cuts name (`at`),
+    /// of which the rows draw each that names one of their heads, by its
+    /// gate terminal's pin, with one cut (`PlaceRequest.single_at`).
+    pub single_at: &'a [String],
+    /// By row, the nets whose sources' and drains' contacts in it no wire,
+    /// rail or strap takes, whose pads the row draws at their least area
+    /// (`PlaceRequest.untaken`, `mos::RowOptions::untaken`).
+    pub untaken: &'a BTreeMap<String, Vec<String>>,
+    /// What the rows' rule reads of the block's module: its series nodes,
+    /// by net, each with its two MOSFETs, of which it draws a shared region
+    /// without a contact where a row's groups meet so
+    /// ([`uncontacted::joins`]), and its matched groups, which it keeps
+    /// contacted alike ([`uncontacted::alike`]).
+    pub uncontacted: &'a uncontacted::Circuit,
+    /// Whether the layout is a procedural layout, whose words the refusal
+    /// of an untaken contact uses (`PlaceRequest.script`).
+    pub script: bool,
     /// A digest of what the rows are placed of but their gaps, which the
     /// least placement's measures are kept by ([`MEASURED`]): of the
     /// request, its gaps and the gaps found left out
@@ -269,10 +310,21 @@ pub struct Given<'a> {
     pub units: &'a BTreeMap<String, i64>,
 }
 
+/// One frame's structured row problems, with the frame's name ("" where one
+/// frame is placed) and its index among the frames.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FrameProblems {
+    pub problems: Vec<Problem>,
+    pub frame: String,
+    pub index: usize,
+}
+
 /// Why the rows can't be placed: the rows' own problems of one frame's
-/// rows of transistors and taps (`checking::native_problems`), with the
-/// frame's name, "" where one frame is placed, and its index; or an error
-/// of the stages', a `RowsError` among them.
+/// rows of transistors and taps (`checking::native_problems` or planned
+/// finger-width checks), with the frame's name, "" where one frame is
+/// placed, and its index; multiple frames' problems when more than one
+/// frame of `place_frames` fails together; or an error of the stages', a
+/// `RowsError` among them.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Failure {
     Problems {
@@ -280,6 +332,7 @@ pub enum Failure {
         frame: String,
         index: usize,
     },
+    FramesProblems(Vec<FrameProblems>),
     Error(Error),
     /// Another of Python's errors, by its class's name, with its words.
     Raised(&'static str, String),
@@ -440,6 +493,16 @@ pub struct PlacedFrame {
     pub envelope: Rect,
     pub extent: Rect,
     pub shapes: Vec<Shape>,
+    /// The fill markers of its rows of cells' cells of an `exclude_fill`
+    /// group, each within its cell's stated areas, its stated areas among
+    /// them, with the group ([`CellShape::group`]): one group's shapes in
+    /// two frames keep the fill exclusion's space, which a lowering reads
+    /// too.
+    pub markers: Vec<(Shape, usize)>,
+    /// The fill exclusions that its groups' statements draw over boxes of
+    /// its cells' stated areas ([`Bridge`]), which a lowering keeps the
+    /// other frames' from too.
+    pub bridges: Vec<Bridge>,
 }
 
 /// A guard ring as placed (native.py's `NativeRing`).
@@ -627,10 +690,66 @@ pub struct Placement {
     /// the lowering keeps (placed.proto's `Rows.beyond`,
     /// `stacking::least_apart`); none where no such bound raises a row.
     pub beyond: Vec<Apart>,
+    /// The cuts among `shapes` that stand alone on their layer of a stack
+    /// whose count its device's size sets, each with what holds it
+    /// (`devices::Sized`; placement.proto's `Placed.sized_cuts`).
+    pub sized: Vec<devices::Sized>,
+    /// The cuts of each head that `Given::single_at` names, which the rows
+    /// drew with one cut, each by the head's pin (placement.proto's
+    /// `Placed.head_cuts`).
+    pub head_cuts: Vec<(String, Shape)>,
+    /// The shapes of the cells that the rows of cells place, every one at
+    /// every depth, on the layout's nets, where the rows put them, as the
+    /// stacking reads them (`stacking::Cells`): none of `shapes`, which the
+    /// drawing step draws, as it places the cells instead. Frames side by
+    /// side keep them from each other's shapes, each owned by its row
+    /// ([`facing_frame`]).
+    pub cell_shapes: Vec<CellShape>,
+}
+
+/// A shape of a cell that a row of cells places, where the rows put it
+/// ([`Placement::cell_shapes`]): the shape, its row of cells, and of a fill
+/// marker of a cell of an `exclude_fill` group within its cell's stated
+/// areas, its stated areas among them, its group (`instances::fill_tags`),
+/// whose areas in two rows of the frame the facing keeps as a band across
+/// (`placed::facing`, `facing_bands`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct CellShape {
+    pub shape: Shape,
+    pub row: String,
+    pub group: Option<usize>,
+}
+
+/// The fill exclusion that an `exclude_fill` group's statement draws over
+/// the box of a frame's cells' stated areas that stand near each other
+/// (`placed::cell_rules::bridges`), moving with the row of the area that
+/// stands furthest right in it ([`held_bridges`]): the PDK's fill exclusion,
+/// the box, its group and that row. Frames side by side keep another
+/// frame's fill exclusion its space from it, and the group's shapes in
+/// another frame the fill exclusion's space, as cells side by side keep
+/// theirs from the box that the cells before them form
+/// (`instances::beside_cells`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Bridge {
+    pub layer: String,
+    pub rect: Rect,
+    pub group: usize,
+    pub row: String,
 }
 
 fn moved(shape: &Shape, dx: i64, dy: i64) -> Shape {
     Shape::new(&shape.layer, shape.rect.moved(dx, dy), &shape.net)
+}
+
+/// `sized`, size records, each moved as [`moved`] moves its cut.
+fn moved_sized(sized: &[devices::Sized], dx: i64, dy: i64) -> Vec<devices::Sized> {
+    sized
+        .iter()
+        .map(|s| devices::Sized {
+            cut: moved(&s.cut, dx, dy),
+            ..s.clone()
+        })
+        .collect()
 }
 
 /// Python's `re.fullmatch(r"[A-Za-z0-9_]+", name)`.
@@ -751,7 +870,8 @@ fn rail_width(tech: &Tech, stated: i64, matched: bool, least: i64) -> Result<i64
 /// The tap row of `declaration` from x0 to x1, in place of `placeholder`:
 /// as many rows of contacts as it states, its rail as tall as it states,
 /// or the legacy `rail_widths` does, else the least, but on a `matched`
-/// group's net as tall as [`rail_width`] asks (native.py's `_tap_row`).
+/// group's net as tall as [`rail_width`] asks (native.py's `_tap_row`); its
+/// size records name it (`devices::named`).
 fn tap_row(
     given: &Given<'_>,
     placeholder: &mos::Row,
@@ -791,18 +911,21 @@ fn tap_row(
         width => width.whole().unwrap_or(0),
     };
     let width = rail_width(tech, stated, matched, rail.height())?;
-    if width == 0 {
-        return Ok(least);
-    }
-    Ok(mos::tap_row(
-        tech,
-        given.least,
-        &placeholder.kind,
-        &placeholder.net,
-        x0,
-        x1,
-        options(width),
-    )?)
+    let mut drawn = if width == 0 {
+        least
+    } else {
+        mos::tap_row(
+            tech,
+            given.least,
+            &placeholder.kind,
+            &placeholder.net,
+            x0,
+            x1,
+            options(width),
+        )?
+    };
+    devices::named(&mut drawn.sized, &declaration.name);
+    Ok(drawn)
 }
 
 /// A `RowsError` for a ring of an n-well's taps around a ring of the
@@ -1053,6 +1176,130 @@ fn placed_rings(
     Ok(out)
 }
 
+/// What a row drawn with the untaken nets `nets`, row `name`, lacks of
+/// them, in words that say how to give it room or take it, a diagram's
+/// words, or a script's where `script`; None where it lacks nothing. Of each
+/// net, in turn: a shape of its contacts' top strap, `m1`, that stands
+/// nearer another net's `m1` of the whole row than Ledare's drawn space,
+/// which the rows draw all of their metal at (`least`'s, as a block's
+/// `least_spaces` states it of the rows' poly and diffusion, never of their
+/// metal), or nearer another of its own net's, which it doesn't touch, than
+/// the layer's space, as a half row's growth can't see across its axis,
+/// which the placement and the lowering then take as drawn; and a piece of
+/// the net's `m1`, merged, under the layer's least area, as its region held
+/// no pad that kept those spaces within the half row
+/// (`mos::RowOptions::untaken`). The row's other metal is found through an
+/// index, each untaken shape against those near it alone.
+fn untaken_room(
+    tech: &Tech,
+    least: LeastRows,
+    built: &mos::Row,
+    nets: &[String],
+    name: &str,
+    script: bool,
+) -> Placing<Option<String>> {
+    let layer = "m1";
+    let area_least = tech.area(layer).map_err(Error::from)?;
+    if area_least <= 0 || nets.is_empty() {
+        return Ok(None);
+    }
+    let space = tech.space(layer, None).map_err(Error::from)?;
+    let drawn = tech.drawn_space(layer, None, least).map_err(Error::from)?;
+    let take = |net: &str| {
+        if script {
+            format!(
+                "or take it by routing of its own, a segment or an access from \
+                 `contacts(\"{name}\", \"{net}\")`"
+            )
+        } else {
+            format!(
+                "or take it by a wire of its own, \
+                 `track(wire(\"{net}\", contacts({name}, \"{net}\")))`"
+            )
+        }
+    };
+    let metal: Vec<&Shape> = built.shapes.iter().filter(|s| s.layer == layer).collect();
+    let rects: Vec<Rect> = metal.iter().map(|s| s.rect).collect();
+    let index = cut_connections::Index::new(&rects);
+    let reach = drawn.max(space);
+    let um = |nm: i64| format_g(true_divide(nm, 1000));
+    let mut by_net: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (k, shape) in metal.iter().enumerate() {
+        by_net.entry(shape.net.as_str()).or_default().push(k);
+    }
+    for net in nets {
+        let own = by_net
+            .get(net.as_str())
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        for &k in own {
+            let shape = metal[k];
+            let near = index.near(&shape.rect.grown(reach, reach).map_err(Failure::from)?);
+            for j in near {
+                let other = metal[j];
+                let same = other.net == *net;
+                if j == k || (same && shape.rect.touches(&other.rect)) {
+                    continue;
+                }
+                let by = if same { space } else { drawn };
+                let (gx, gy) = shape.rect.gaps(&other.rect);
+                let squared = u128::from(gx) * u128::from(gx) + u128::from(gy) * u128::from(gy);
+                if !shape.rect.touches(&other.rect)
+                    && squared >= u128::from(by.unsigned_abs()).pow(2)
+                {
+                    continue;
+                }
+                let (figure, whose) = if same {
+                    (format!("{layer}'s space"), format!("more of {net}'s"))
+                } else {
+                    (
+                        "the space at which the rows draw it".to_string(),
+                        format!("{}'s", other.net),
+                    )
+                };
+                return Ok(Some(format!(
+                    "its contact on {net}, which no wire, rail or strap takes, has {layer} \
+                     that stands {} um from {whose}, under {figure}, {} um, where its pad grew \
+                     to {layer}'s least area: give it room, with wider fingers or apart from \
+                     that metal, {}",
+                    format_g(true_divide((squared as f64).sqrt().round() as i64, 1000)),
+                    um(by),
+                    take(net),
+                )));
+            }
+        }
+        let piece_rects: Vec<Rect> = own.iter().map(|&k| rects[k]).collect();
+        for group in geometry::regions(&piece_rects) {
+            let piece: Vec<Rect> = group.iter().map(|&k| piece_rects[k]).collect();
+            let area = geometry::union_area(&piece).unwrap_or(i128::MAX);
+            if area >= i128::from(area_least) {
+                continue;
+            }
+            return Ok(Some(format!(
+                "its contact on {net}, which no wire, rail or strap takes, has {layer} of {} \
+                 over it, under {layer}'s least area, {}, and its region of diffusion holds \
+                 none that keeps its space from the row's other {layer}: give it room, with \
+                 wider fingers, {}",
+                um2(area),
+                um2(i128::from(area_least)),
+                take(net),
+            )));
+        }
+    }
+    Ok(None)
+}
+
+/// An area in nm^2 in um^2, exactly: its whole um^2 and, where there are
+/// any, its decimals without the zeros that end them.
+fn um2(nm2: i128) -> String {
+    let (whole, part) = (nm2 / 1_000_000, (nm2 % 1_000_000).abs());
+    if part == 0 {
+        return format!("{whole} um^2");
+    }
+    let decimals = format!("{part:06}");
+    format!("{whole}.{} um^2", decimals.trim_end_matches('0'))
+}
+
 fn cell_name(row: &CellRow) -> String {
     match row {
         CellRow::Taps(t) => t.name.clone(),
@@ -1123,13 +1370,138 @@ fn moved_drawing(drawing: &Drawing, dy: i64) -> Drawing {
             .collect(),
         turnable: drawing.turnable,
         clearance: drawing.clearance,
+        sized: moved_sized(&drawing.sized, 0, dy),
     }
+}
+
+/// How a resistor row paired by `DeclaredFrame.images` is drawn as the mirror
+/// image of its partner row so grid-snapped contact arrays, tap cuts and pads
+/// reflect identically onto the PDK's grid.
+struct ResistorImage {
+    across: bool,
+    partner_turned: Vec<(String, i64)>,
+}
+
+/// For each resistor row `rows[image.b]` paired with another resistor row
+/// `rows[image.a]` in `images` (opposite tap sides, matching device count,
+/// sizes, multipliers, matched status and upright/quarter-turned status at
+/// paired places), the partner's quarter turns keyed by `rows[image.b]`'s
+/// device names and whether the image reflects across x (`half_turn`).
+///
+/// Leaves out invalid or mismatched pairs so `resistor_row` and `check_images`
+/// report their own refusals unchanged.
+fn resistor_image_partners(
+    given: &Given<'_>,
+    rows: &[Native],
+    images: &[RowImage],
+) -> BTreeMap<String, ResistorImage> {
+    let mut uses: BTreeMap<usize, usize> = BTreeMap::new();
+    for image in images {
+        *uses.entry(image.a).or_default() += 1;
+        if image.b != image.a {
+            *uses.entry(image.b).or_default() += 1;
+        }
+    }
+    let valid_row = |row: &Resistors| -> bool {
+        let names = row.names();
+        if names.is_empty() {
+            return false;
+        }
+        let Some(first) = given.resistors.get(&names[0]) else {
+            return false;
+        };
+        if !names.iter().all(|n| {
+            given.resistors.get(n).is_some_and(|r| {
+                r.cell == first.cell
+                    && r.width == first.width
+                    && r.length == first.length
+                    && r.body == first.body
+            })
+        }) {
+            return false;
+        }
+        row.turned.iter().all(|(name, angle)| {
+            (*angle == 90 || *angle == 270) && !row.flipped_names.contains(name)
+        })
+    };
+    let mut partners: BTreeMap<String, ResistorImage> = BTreeMap::new();
+    for image in images {
+        if image.a == image.b
+            || uses.get(&image.a).copied().unwrap_or(0) != 1
+            || uses.get(&image.b).copied().unwrap_or(0) != 1
+        {
+            continue;
+        }
+        let (Some(a), Some(b)) = (rows.get(image.a), rows.get(image.b)) else {
+            continue;
+        };
+        let (Native::Resistors(ra), Native::Resistors(rb)) = (a, b) else {
+            continue;
+        };
+        let opposite_taps = matches!(
+            (ra.tap.str(), rb.tap.str()),
+            (Some("down"), Some("up")) | (Some("up"), Some("down"))
+        );
+        if !opposite_taps || !valid_row(ra) || !valid_row(rb) {
+            continue;
+        }
+        let (na, nb) = (ra.names(), rb.names());
+        if na.len() != nb.len() {
+            continue;
+        }
+        let mut partner_turned: Vec<(String, i64)> = Vec::new();
+        let mut matched_all = true;
+        for (i, a_name) in na.iter().enumerate() {
+            let j = if image.across { nb.len() - 1 - i } else { i };
+            let b_name = &nb[j];
+            let (dev_a, dev_b) = (&given.resistors[a_name], &given.resistors[b_name]);
+            if (
+                dev_a.cell.as_str(),
+                dev_a.width,
+                dev_a.length,
+                dev_a.multiplier,
+            ) != (
+                dev_b.cell.as_str(),
+                dev_b.width,
+                dev_b.length,
+                dev_b.multiplier,
+            ) || given.matched.contains(a_name) != given.matched.contains(b_name)
+            {
+                matched_all = false;
+                break;
+            }
+            let a_angle = ra.turned.iter().find(|(n, _)| n == a_name).map(|(_, a)| *a);
+            let b_angle = rb.turned.iter().find(|(n, _)| n == b_name).map(|(_, a)| *a);
+            match (a_angle, b_angle) {
+                (Some(angle), Some(_)) => partner_turned.push((b_name.clone(), angle)),
+                (None, None) => {}
+                _ => {
+                    matched_all = false;
+                    break;
+                }
+            }
+        }
+        if matched_all {
+            partners.insert(
+                b.name(),
+                ResistorImage {
+                    across: image.across,
+                    partner_turned,
+                },
+            );
+        }
+    }
+    partners
 }
 
 /// A row of resistors as matched resistors are drawn, centred on the axis,
 /// each terminal's "m1" at least a via's pad either way, a mirrored row's
 /// halves checked to be mirror images (native.py's `_resistor_row`).
-fn resistor_row(given: &Given<'_>, declaration: &Resistors) -> Placing<Drawing> {
+fn resistor_row(
+    given: &Given<'_>,
+    declaration: &Resistors,
+    image: Option<&ResistorImage>,
+) -> Placing<Drawing> {
     let tech = given.tech;
     let names = declaration.names();
     // Each refusal after the row's source and its code.
@@ -1166,14 +1538,29 @@ fn resistor_row(given: &Given<'_>, declaration: &Resistors) -> Placing<Drawing> 
         .map(|n| (n.clone(), given.resistors[n].clone()))
         .collect();
     let matched: Vec<String> = given.matched.iter().cloned().collect();
-    let drawing = passives::resistors(
-        tech,
-        given.least,
-        &devices,
-        &declaration.flipped_names,
-        &declaration.turned,
-        &matched,
-    )
+    let tap = declaration.tap.str().unwrap_or("down");
+    let drawing = match image {
+        Some(partner) => passives::resistors_as_image(
+            tech,
+            given.least,
+            &devices,
+            &declaration.flipped_names,
+            &declaration.turned,
+            &matched,
+            tap,
+            &partner.partner_turned,
+            partner.across,
+        ),
+        None => passives::resistors(
+            tech,
+            given.least,
+            &devices,
+            &declaration.flipped_names,
+            &declaration.turned,
+            &matched,
+            tap,
+        ),
+    }
     .map_err(|e| match e {
         devices::Error::Passives(words) => Error::Rows(format!("{code}: {words}")),
         e => e.into(),
@@ -1204,7 +1591,14 @@ fn resistor_row(given: &Given<'_>, declaration: &Resistors) -> Placing<Drawing> 
             tech.grid()
         ));
     }
-    let dx = -tech.snap_down(devices::floor(twice, 2)?)?;
+    let dx = if image.is_some_and(|partner| partner.across) {
+        // Mirror the partner's `-snap_down(floor(twice_a, 2))` across x = 0,
+        // where `twice == -twice_a`, so odd-grid horizontal spans reflect
+        // onto `x -> -x` without a 1-grid shift.
+        tech.snap_down(devices::floor(-twice, 2)?)?
+    } else {
+        -tech.snap_down(devices::floor(twice, 2)?)?
+    };
     let shapes: Vec<Shape> = drawing.shapes.iter().map(|s| moved(s, dx, 0)).collect();
     let terminals: Vec<passives::Terminal> = drawing
         .terminals
@@ -1222,6 +1616,7 @@ fn resistor_row(given: &Given<'_>, declaration: &Resistors) -> Placing<Drawing> 
         terminals,
         turnable: drawing.turnable,
         clearance: drawing.clearance,
+        sized: moved_sized(&drawing.sized, dx, 0),
     })
 }
 
@@ -1249,9 +1644,17 @@ fn check_mirrored(
             [r.a.clone(), r.b.clone()]
         })
         .collect();
+    let tap_up = declaration.tap.str() == Some("up");
     let resistor: Vec<&Shape> = shapes
         .iter()
-        .filter(|s| (s.layer == body || nets.contains(&s.net)) && s.rect.y0 > rail.y1)
+        .filter(|s| {
+            (s.layer == body || nets.contains(&s.net))
+                && if tap_up {
+                    s.rect.y1 < rail.y0
+                } else {
+                    s.rect.y0 > rail.y1
+                }
+        })
         .collect();
     let drawn: BTreeSet<(String, Rect)> =
         resistor.iter().map(|s| (s.layer.clone(), s.rect)).collect();
@@ -1276,22 +1679,23 @@ fn check_mirrored(
 
 /// That each two of the frame's `rows` that a symmetry statement of it
 /// makes each other's images, `images` (declarations.proto's
-/// `DeclaredFrame.images`), are rows of a capacitor or of capacitor units
-/// and mirror images as drawn, of `drawings`, each passive row's drawing by
-/// its name in its own coordinates: the one's shapes that have a net, its
-/// conductors and cuts, turned top to bottom about the middle of their box,
-/// and across x about the axis, x = 0, where the pair is `across`, are the
-/// other's, by layer and box, each row's box taken where it stands top to
-/// bottom. The markers, which have no net, aren't compared, as gf180mcuD's
-/// `mim_l_mk` stands at y = 0 of every row of a capacitor's drawing, so
-/// that two rows of one `contacts` side are images under `mirror_y`
-/// (decisions/routing.md, "A row of a capacitor is drawn as
-/// `passives.capacitor` draws one, ..."); and the nets are the rows' pairs'
-/// check's (`rows_inputs::check_pairs_among`), as a mirrored row of
+/// `DeclaredFrame.images`), are rows of a capacitor, of capacitor units or
+/// of resistors, and mirror images as drawn, of `drawings`, each passive
+/// row's drawing by its name in its own coordinates: the one's shapes that
+/// have a net, its conductors and cuts, turned top to bottom about the
+/// middle of their box, and across x about the axis, x = 0, where the pair
+/// is `across`, are the other's, by layer and box, each row's box taken
+/// where it stands top to bottom. The markers, which have no net, aren't
+/// compared, as gf180mcuD's `mim_l_mk` stands at y = 0 of every row of a
+/// capacitor's drawing, so that two rows of one `contacts` side are images
+/// under `mirror_y` (decisions/routing.md, "A row of a capacitor is drawn
+/// as `passives.capacitor` draws one, ..."); and the nets are the rows'
+/// pairs' check's (`rows_inputs::check_pairs_among`), as a mirrored row of
 /// resistors' are ([`check_mirrored`]). Refused after the upper row's
 /// source and its code, saying on which layers the two differ; a pair of
-/// rows that are no capacitor's, or that the frame hasn't, after `what`,
-/// the frame's call, as only a message written by hand holds one.
+/// rows that aren't alike among capacitors/units or resistors, a row of
+/// resistors paired with itself, or an index that the frame hasn't, after
+/// `what`, the frame's call, as only a message written by hand holds one.
 fn check_images(
     given: &Given<'_>,
     rows: &[Native],
@@ -1299,7 +1703,6 @@ fn check_images(
     drawings: &[(String, Drawing)],
     what: &str,
 ) -> Placing<()> {
-    let capacitor = |row: &Native| matches!(row, Native::Capacitors(_) | Native::CapacitorUnits(_));
     for image in images {
         let (Some(a), Some(b)) = (rows.get(image.a), rows.get(image.b)) else {
             return refused(format!(
@@ -1311,19 +1714,80 @@ fn check_images(
             ));
         };
         let source = |row: &Native| row.source().map(str::to_string);
-        if !capacitor(a) || !capacitor(b) {
+        let alike = matches!(
+            (a, b),
+            (
+                Native::Capacitors(_) | Native::CapacitorUnits(_),
+                Native::Capacitors(_) | Native::CapacitorUnits(_),
+            ) | (Native::Resistors(_), Native::Resistors(_))
+        );
+        if !alike {
             return refused(located(
                 &source(a),
                 &format!(
                     "{} and {}: {what}'s rows are made each other's images by a symmetry \
-                     statement only where both are rows of a capacitor or of capacitor units",
+                     statement only where both are rows of a capacitor or of capacitor units, or \
+                     both are rows of resistors",
                     a.code(),
                     b.code()
                 ),
             ));
         }
-        // A row's shapes that have a net, by layer and box, with the box
-        // of them all.
+        if image.a == image.b
+            && let Native::Resistors(r) = a
+        {
+            return refused(located(
+                &source(a),
+                &format!(
+                    "{} is its own image under a symmetry statement of its frame, but a row of \
+                     resistors' tap stands on one side ({}), so it can't be its own \
+                     top-to-bottom image",
+                    a.code(),
+                    r.tap.str().unwrap_or("down")
+                ),
+            ));
+        }
+        // Two rows of resistors of different cells can share netted shapes
+        // (heads and tap) while differing in marker or body layer; refuse
+        // mismatched cells before comparing shapes.
+        if let (Native::Resistors(ra), Native::Resistors(rb)) = (a, b)
+            && let (Some(fa), Some(fb)) = (
+                ra.left.first().and_then(|n| given.resistors.get(n)),
+                rb.left.first().and_then(|n| given.resistors.get(n)),
+            )
+            && fa.cell != fb.cell
+        {
+            return refused(located(
+                &source(a),
+                &format!(
+                    "{} and {}: a symmetry statement of {} makes them each other's images, \
+                     but {} draws {} and {} draws {}, so their rows can't be images",
+                    a.code(),
+                    b.code(),
+                    what,
+                    a.name(),
+                    fa.cell,
+                    b.name(),
+                    fb.cell
+                ),
+            ));
+        }
+        let body_layer = |row: &Native| -> Option<&str> {
+            let Native::Resistors(r) = row else {
+                return None;
+            };
+            let first = given.resistors.get(r.left.first()?)?;
+            given
+                .tech
+                .pdk()
+                .layout
+                .resistors
+                .iter()
+                .find(|rule| rule.cell == first.cell)
+                .map(|rule| rule.body.as_str())
+        };
+        // A row's shapes that have a net (plus the resistor body layer for a
+        // row of resistors), by layer and box, with the box of them all.
         let netted = |row: &Native| -> Placing<(Vec<(String, Rect)>, Rect)> {
             let name = row.name();
             let drawing = drawings
@@ -1331,10 +1795,11 @@ fn check_images(
                 .find(|(n, _)| *n == name)
                 .map(|(_, d)| d)
                 .expect("a passive row's drawing");
+            let body = body_layer(row);
             let shapes: Vec<(String, Rect)> = drawing
                 .shapes
                 .iter()
-                .filter(|s| !s.net.is_empty())
+                .filter(|s| !s.net.is_empty() || body == Some(s.layer.as_str()))
                 .map(|s| (s.layer.clone(), s.rect))
                 .collect();
             let bound = devices::bounding(shapes.iter().map(|(_, r)| *r))?;
@@ -1439,6 +1904,75 @@ fn check_images(
                 w1, l1, w2, l2
             )
         });
+        let resistor_words = match (a, b) {
+            (Native::Resistors(ra), Native::Resistors(rb)) => {
+                let (na, nb) = (ra.names(), rb.names());
+                if ra.tap == rb.tap {
+                    let tap = ra.tap.str().unwrap_or("down");
+                    let (upper, lower) = if image.a <= image.b {
+                        (a.name(), b.name())
+                    } else {
+                        (b.name(), a.name())
+                    };
+                    let (other, inward, outward) = if tap == "down" {
+                        ("up", lower, upper)
+                    } else {
+                        ("down", upper, lower)
+                    };
+                    Some(format!(
+                        "; their taps both stand {tap}: write `tap = \"{other}\"` on {inward} \
+                         (taps inward) or on {outward} (taps outward)"
+                    ))
+                } else if na.len() != nb.len() {
+                    Some(format!(
+                        "; {} draws {} {} and {} draws {}, so their rows can't be images",
+                        a.name(),
+                        na.len(),
+                        if na.len() == 1 {
+                            "resistor"
+                        } else {
+                            "resistors"
+                        },
+                        b.name(),
+                        nb.len()
+                    ))
+                } else {
+                    na.iter().enumerate().find_map(|(i, x)| {
+                        let j = if image.across { nb.len() - 1 - i } else { i };
+                        let y = &nb[j];
+                        let (rx, ry) = (given.resistors.get(x)?, given.resistors.get(y)?);
+                        let s1 = (&rx.cell, rx.width, rx.length, rx.multiplier);
+                        let s2 = (&ry.cell, ry.width, ry.length, ry.multiplier);
+                        (s1 != s2).then(|| {
+                            format!(
+                                "; {x} ({}, {} by {} nm, {} {}) and {y} ({}, {} by {} nm, {} {}) \
+                                 differ, so their rows can't be images",
+                                rx.cell,
+                                rx.width,
+                                rx.length,
+                                rx.multiplier,
+                                if rx.multiplier == 1 {
+                                    "strip"
+                                } else {
+                                    "strips"
+                                },
+                                ry.cell,
+                                ry.width,
+                                ry.length,
+                                ry.multiplier,
+                                if ry.multiplier == 1 {
+                                    "strip"
+                                } else {
+                                    "strips"
+                                }
+                            )
+                        })
+                    })
+                }
+            }
+            _ => None,
+        };
+        let size_words = size_words.or(resistor_words);
         let hint = match (a, b, oriented) {
             _ if size_words.is_some() => "",
             (_, _, Some(true)) => {
@@ -1459,6 +1993,12 @@ fn check_images(
                  sides and their units stand at mirrored places, alike in size, each turned as \
                  its image's turn mirrored, and their plates' middles and arrays of cuts \
                  reflect onto the grid"
+            }
+            (Native::Resistors(_), Native::Resistors(_), _) => {
+                "; two rows of resistors are images where their taps stand on opposite sides and \
+                 their resistors stand at mirrored places, alike in size and strip count, each \
+                 pair both upright or both quarter-turned, with the mirrored terminals' nets \
+                 deciding the angles"
             }
             _ => "",
         };
@@ -1557,6 +2097,16 @@ fn capacitor_row(given: &Given<'_>, declaration: &Capacitors) -> Placing<(Drawin
             .collect::<Placing<_>>()?,
         turnable: drawing.turnable,
         clearance: drawing.clearance,
+        sized: drawing
+            .sized
+            .iter()
+            .map(|r| {
+                Ok(devices::Sized {
+                    cut: moved(&turn(&r.cut)?, dx, dy),
+                    ..r.clone()
+                })
+            })
+            .collect::<Placing<_>>()?,
     };
     Ok((drawn, rules.bottom.clone()))
 }
@@ -1627,6 +2177,7 @@ fn diode_row(given: &Given<'_>, declaration: &Diodes) -> Placing<Drawing> {
             .collect(),
         turnable: drawing.turnable,
         clearance: drawing.clearance,
+        sized: moved_sized(&drawing.sized, dx, 0),
     })
 }
 
@@ -2629,6 +3180,110 @@ pub(crate) fn wrong_frame_gap(left: &str, right: &str, gap: &StatedGap) -> Strin
     )
 }
 
+/// The nets of `rows`' tap rows, a ring's among them.
+fn tap_nets<'r>(rows: impl IntoIterator<Item = &'r Native>) -> impl Iterator<Item = &'r str> {
+    rows.into_iter().filter_map(|row| match row {
+        Native::Cell(CellRow::Taps(tap)) => Some(tap.net.as_str()),
+        _ => None,
+    })
+}
+
+/// A frame whose declarations have been validated and whose transistor and
+/// tap rows have been planned, ready for width checking and drawing.
+struct PreparedFrame<'r> {
+    rows: &'r [Native],
+    cells: Vec<&'r CellRow>,
+    passive: Vec<&'r Native>,
+    rising: BTreeSet<usize>,
+    words: Vec<(String, String)>,
+    rail_widths: Vec<(String, i64)>,
+    actual: Vec<i64>,
+    stated_words: Vec<String>,
+    stated: Vec<Gap>,
+    instance_rows: Vec<Named<'r>>,
+    pairs: Vec<cells::Pairs>,
+    drawings: Vec<(String, Drawing)>,
+    spaces: Vec<(String, Vec<(String, i64)>)>,
+    planned: Vec<planning::Row>,
+    meets: &'r [Meet],
+    frame: String,
+    index: usize,
+}
+
+/// Check every planned transistor row in `prepared` for fingers too narrow
+/// for their contacts or butted taps on `tech`, returning structured
+/// [`Problem`]s in declaration row order and left-to-right first-appearance
+/// order within each row (upgrading a repeated device's problem to its
+/// strictest limit in that row).
+fn check_frame_widths(tech: &Tech, prepared: &PreparedFrame<'_>) -> Result<Vec<Problem>> {
+    let mut problems: Vec<Problem> = Vec::new();
+    // `prepared.planned` stands in reverse order of `prepared.cells` (bottom up).
+    for (cell_index, row) in prepared.planned.iter().rev().enumerate() {
+        let planning::Row::Mos(plan) = row else {
+            continue;
+        };
+        // Record every device's first appearance in left-to-right declaration
+        // order across the full planned row so repeated devices keep their
+        // declaration order even when an earlier occurrence passes and a
+        // later one fails.
+        let mut order: Vec<String> = Vec::new();
+        let mut first_seen: BTreeSet<String> = BTreeSet::new();
+        let mut note = |device: &str| {
+            if first_seen.insert(device.to_string()) {
+                order.push(device.to_string());
+            }
+        };
+        if plan.symmetric {
+            for g in &plan.groups {
+                note(&g.device);
+            }
+            for g in plan.images.iter().rev() {
+                note(&g.device);
+            }
+        } else {
+            for g in &plan.groups {
+                note(&g.device);
+            }
+        }
+        let mut strictest: BTreeMap<String, mos::NarrowFinger> = BTreeMap::new();
+        let mut record = |found: mos::NarrowFinger| match strictest.get_mut(&found.device) {
+            Some(existing) if found.least > existing.least => *existing = found,
+            Some(_) => {}
+            None => {
+                strictest.insert(found.device.clone(), found);
+            }
+        };
+        if plan.symmetric {
+            for found in mos::narrow_fingers(tech, &plan.groups, &plan.marks, plan.butted, true)? {
+                record(found);
+            }
+            for found in mos::narrow_fingers(tech, &plan.images, &plan.marks, plan.butted, true)?
+                .into_iter()
+                .rev()
+            {
+                record(found);
+            }
+        } else {
+            for found in mos::narrow_fingers(tech, &plan.groups, &plan.marks, plan.butted, false)? {
+                record(found);
+            }
+        }
+        for device in order {
+            if let Some(found) = strictest.remove(&device) {
+                problems.push(Problem {
+                    path: format!("rows[{cell_index}]"),
+                    wrong: format!(
+                        "{} has fingers {} nm wide, {}",
+                        found.device, found.width, found.reason
+                    ),
+                    valid: format!("widen its fingers to at least {} nm", found.least),
+                });
+            }
+        }
+    }
+    Ok(problems)
+}
+
 /// Validate and place one frame's rows (native.py's `_place`), with the
 /// meets between its rows of cells, and its rows that its symmetry
 /// statements make each other's images held to be mirror images as drawn
@@ -2646,6 +3301,44 @@ fn place_frame(
     frame: &str,
     index: usize,
 ) -> Placing<Placement> {
+    let prepared = prepare_frame(
+        given,
+        rows,
+        gaps,
+        stated,
+        rail_widths,
+        meets,
+        images,
+        what,
+        frame,
+        index,
+    )?;
+    let problems = check_frame_widths(given.tech, &prepared)?;
+    if !problems.is_empty() {
+        return Err(Failure::Problems {
+            problems,
+            frame: prepared.frame,
+            index: prepared.index,
+        });
+    }
+    finish_frame(given, prepared)
+}
+
+/// Validate one frame's declarations, draw its passive and instance rows,
+/// and plan its transistor and tap rows.
+#[allow(clippy::too_many_arguments)]
+fn prepare_frame<'r>(
+    given: &Given<'_>,
+    rows: &'r [Native],
+    gaps: &[StatedGap],
+    stated: Option<&[StatedGap]>,
+    rail_widths: &[(String, Value)],
+    meets: &'r [Meet],
+    images: &[RowImage],
+    what: &str,
+    frame: &str,
+    index: usize,
+) -> Placing<PreparedFrame<'r>> {
     let tech = given.tech;
     let mut names: BTreeSet<String> = BTreeSet::new();
     for row in rows {
@@ -2877,16 +3570,22 @@ fn place_frame(
     neighbours(rows, meets, &stated, &stated_words)?;
     // Each passive row's drawing, in its own coordinates, and of a row of a
     // capacitor or of its units, its bound's spaces of its own.
+    let resistor_partners = resistor_image_partners(given, rows, images);
     let mut drawings: Vec<(String, Drawing)> = Vec::new();
     let mut spaces: Vec<(String, Vec<(String, i64)>)> = Vec::new();
     for r in &passive {
         let (drawing, bottom) = match r {
             Native::Resistors(declaration) => {
-                drawings.push((r.name(), resistor_row(given, declaration)?));
+                let mut drawing =
+                    resistor_row(given, declaration, resistor_partners.get(&r.name()))?;
+                devices::named(&mut drawing.sized, &r.name());
+                drawings.push((r.name(), drawing));
                 continue;
             }
             Native::Diodes(declaration) => {
-                drawings.push((r.name(), diode_row(given, declaration)?));
+                let mut drawing = diode_row(given, declaration)?;
+                devices::named(&mut drawing.sized, &r.name());
+                drawings.push((r.name(), drawing));
                 continue;
             }
             Native::Capacitors(declaration) => capacitor_row(given, declaration)?,
@@ -2905,11 +3604,7 @@ fn place_frame(
     }
     units_counted(given, &unit_rows, what)?;
     check_images(given, rows, images, &drawings, what)?;
-    let mut planned: Vec<planning::Row> = Vec::new();
-    let mut built_cells: Vec<mos::Row> = Vec::new();
-    let mut plans: Vec<(String, MosRow)> = Vec::new();
-    let columns: Vec<(String, rings::Columns)>;
-    if !cells.is_empty() {
+    let planned: Vec<planning::Row> = if !cells.is_empty() {
         let owned_cells: Vec<CellRow> = cells.iter().map(|c| (*c).clone()).collect();
         let (device_image, net_image) =
             mirroring::mirror_map(&owned_cells, given.devices).map_err(Error::Rows)?;
@@ -2921,8 +3616,86 @@ fn place_frame(
             current: given.current,
             grounds: given.grounds,
         };
-        planned = planning::plan(&owned_cells, &plan_given).map_err(planning_failure)?;
+        let planned = planning::plan(&owned_cells, &plan_given).map_err(planning_failure)?;
+        // Reject forbidden nested n-well guard rings and ineligible butted
+        // rows before aggregating finger-width problems, so neither is hidden
+        // behind a widening hint that leaves the frame unplaceable.
         holes(tech, &planned)?;
+        for row in planned.iter().rev() {
+            if let planning::Row::Mos(plan) = row
+                && plan.butted
+            {
+                mos::check_butted_row(tech, &plan.groups, plan.dummies, plan.symmetric)?;
+                if plan.symmetric {
+                    mos::check_butted_row(tech, &plan.images, plan.dummies, true)?;
+                }
+            }
+        }
+        planned
+    } else {
+        Vec::new()
+    };
+    Ok(PreparedFrame {
+        rows,
+        cells,
+        passive,
+        rising,
+        words,
+        rail_widths,
+        actual,
+        stated_words,
+        stated,
+        instance_rows,
+        pairs,
+        drawings,
+        spaces,
+        planned,
+        meets,
+        frame: frame.to_string(),
+        index,
+    })
+}
+
+/// Build, stack, and finish one prepared frame's rows.
+fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Placement> {
+    let tech = given.tech;
+    let PreparedFrame {
+        rows,
+        cells,
+        passive,
+        rising,
+        words,
+        rail_widths,
+        actual,
+        stated_words,
+        stated,
+        instance_rows,
+        pairs,
+        drawings,
+        spaces,
+        mut planned,
+        meets,
+        frame,
+        index,
+    } = prepared;
+    let frame = frame.as_str();
+    let mut built_cells: Vec<mos::Row> = Vec::new();
+    let mut plans: Vec<(String, MosRow)> = Vec::new();
+    let columns: Vec<(String, rings::Columns)>;
+    if !cells.is_empty() {
+        // Each transistor row's regions without a contact, once its groups
+        // are planned: by rules 1 to 7, of the block's series nodes that no
+        // tap row takes, then kept where a matched group would stand
+        // contacted unalike (rule 8).
+        let series = uncontacted::untapped(&given.uncontacted.series, tap_nets(rows));
+        let mut judged: Vec<&mut MosRow> = Vec::new();
+        for plan in planned.iter_mut() {
+            if let planning::Row::Mos(plan) = plan {
+                plan.uncontacted = uncontacted::joins(tech, plan, &series)?;
+                judged.push(plan);
+            }
+        }
+        uncontacted::alike(&mut judged, &given.uncontacted.matched)?;
         let widths: Vec<building::Widths> = planned
             .iter()
             .filter_map(|r| match r {
@@ -2930,7 +3703,82 @@ fn place_frame(
                 planning::Row::Tap(_) => None,
             })
             .collect();
-        let upright = building::upright(tech, given.least, &planned, given.single, &widths)?;
+        // Each planned row's untaken nets, by its name, as the plans and the
+        // declarations stand in reverse.
+        let untaken: Vec<Vec<String>> = cells
+            .iter()
+            .rev()
+            .map(|c| {
+                given
+                    .untaken
+                    .get(&cell_name(c))
+                    .cloned()
+                    .unwrap_or_default()
+            })
+            .collect();
+        let mut upright =
+            building::upright(tech, given.least, &planned, given.single, &widths, &untaken)?;
+        // The heads that the statements of single cuts name by their pins,
+        // each row that has one drawn again with them one cut.
+        let declared: Vec<&CellRow> = cells.iter().rev().copied().collect();
+        let names: Vec<String> = declared.iter().map(|c| cell_name(c)).collect();
+        let heads = named_heads(
+            &upright,
+            &planned,
+            &names,
+            given.single_at,
+            given.single,
+            |k, words| {
+                let source = match declared[k] {
+                    CellRow::Taps(t) => t.source.clone(),
+                    CellRow::Transistors(t) => t.source.clone(),
+                };
+                Failure::Error(Error::Rows(located(
+                    &source,
+                    &format!("{}: {words}", declared[k].code()),
+                )))
+            },
+        )?;
+        let mut transistor_rows = 0;
+        for (k, plan) in planned.iter().enumerate() {
+            let planning::Row::Mos(plan) = plan else {
+                continue;
+            };
+            let row_widths = &widths[transistor_rows];
+            transistor_rows += 1;
+            if heads[k].is_empty() {
+                continue;
+            }
+            let nets = untaken.get(k).map_or(&[][..], Vec::as_slice);
+            upright[k] = building::build_mos_with(
+                tech,
+                given.least,
+                plan,
+                given.single,
+                row_widths,
+                nets,
+                &heads[k],
+            )?;
+        }
+        for ((built, nets), declaration) in upright.iter().zip(&untaken).zip(cells.iter().rev()) {
+            if let Some(words) = untaken_room(
+                tech,
+                given.least,
+                built,
+                nets,
+                &cell_name(declaration),
+                given.script,
+            )? {
+                let source = match declaration {
+                    CellRow::Taps(t) => t.source.clone(),
+                    CellRow::Transistors(t) => t.source.clone(),
+                };
+                return refused(located(
+                    &source,
+                    &format!("{}: {words}", declaration.code()),
+                ));
+            }
+        }
         let turning = building::facing(&planned, upright.len())?;
         let mut built: Vec<mos::Row> = Vec::with_capacity(upright.len());
         for (row, turn) in upright.into_iter().zip(turning) {
@@ -3105,6 +3953,8 @@ fn place_frame(
         .collect();
     let mut records = Records::default();
     let mut native: Vec<Row> = Vec::with_capacity(rows.len());
+    let mut head_cuts: Vec<(String, Shape)> = Vec::new();
+    let mut cell_shapes: Vec<CellShape> = Vec::new();
     for ((declaration, drawn), &offset) in rows
         .iter()
         .zip(placed.iter().rev())
@@ -3117,6 +3967,18 @@ fn place_frame(
                 .find(|r| r.name == name)
                 .map(|r| r.drawn.moved(0, offset))
                 .expect("a row of cells as placed");
+            let groups = cells::fill_tags(tech, &cells::refs(&drawn.cells));
+            cell_shapes.extend(
+                drawn
+                    .shapes()
+                    .into_iter()
+                    .zip(groups)
+                    .map(|(shape, group)| CellShape {
+                        shape,
+                        row: name.clone(),
+                        group,
+                    }),
+            );
             native.push(instance_row(
                 tech,
                 declaration,
@@ -3149,13 +4011,22 @@ fn place_frame(
         for s in &drawn.shapes {
             records.owners.insert(s, name.clone());
         }
-        let mut terminals: Vec<&mos::Terminal> = drawn.terminals.iter().collect();
-        terminals
-            .sort_by(|a, b| (a.side, &a.net, a.strap.cx()).cmp(&(b.side, &b.net, b.strap.cx())));
-        let mut contacts = Vec::with_capacity(terminals.len());
+        let mut contacts = Vec::with_capacity(drawn.terminals.len());
         let shapes = spacing_shapes(&drawn.shapes);
-        for (i, terminal) in terminals.into_iter().enumerate() {
-            let key = format!("{name}.{}.{}.{i}", terminal.net, terminal.side);
+        for (key, terminal) in pin_names(&name, &drawn.terminals) {
+            // The cuts of a head that a statement names by this pin, which
+            // the row drew with one cut, under the pin's name.
+            if terminal.side == "gate" {
+                head_cuts.extend(
+                    (drawn.heads.iter())
+                        .filter(|h| {
+                            h.cut.net == terminal.net
+                                && (h.strap.x0, h.strap.x1)
+                                    == (terminal.strap.x0, terminal.strap.x1)
+                        })
+                        .map(|h| (key.clone(), h.cut.clone())),
+                );
+            }
             let strap = spacing::Shape {
                 layer: "m1",
                 rect: terminal.strap,
@@ -3309,11 +4180,18 @@ fn place_frame(
     // The rows' shapes, bottom up: a row of cells' none, its cells' shapes
     // being the instances' that the drawing step places.
     let mut shapes: Vec<Shape> = Vec::new();
+    let mut sized: Vec<devices::Sized> = Vec::new();
     for r in &placed {
         match r {
-            Stacked::Row(r) => shapes.extend(r.shapes.iter().cloned()),
+            Stacked::Row(r) => {
+                shapes.extend(r.shapes.iter().cloned());
+                sized.extend(r.sized.iter().cloned());
+            }
             Stacked::Cells(_) => {}
-            Stacked::Drawing(d) => shapes.extend(d.shapes.iter().cloned()),
+            Stacked::Drawing(d) => {
+                shapes.extend(d.shapes.iter().cloned());
+                sized.extend(d.sized.iter().cloned());
+            }
         }
     }
     let mut ring_shapes = Vec::with_capacity(rings.len());
@@ -3491,10 +4369,83 @@ fn place_frame(
         edges,
         stepped,
         beyond,
+        sized,
+        head_cuts,
+        cell_shapes,
     })
 }
 
-/// Refuse an instance that two of `rows`, rows of cells, place: an
+/// The pins of `terminals`, a transistor row's named `name`, as the rows
+/// name them: each `<name>.<net>.<side>.<i>`, `i` its place among them all
+/// from 0, sorted by side, net and its strap's centre across, so that a
+/// head's pin is "pair.inp.gate.0", and a row's gate terminals of a net
+/// stand left to right.
+fn pin_names<'t>(name: &str, terminals: &'t [mos::Terminal]) -> Vec<(String, &'t mos::Terminal)> {
+    let mut sorted: Vec<&mos::Terminal> = terminals.iter().collect();
+    sorted.sort_by(|a, b| (a.side, &a.net, a.strap.cx()).cmp(&(b.side, &b.net, b.strap.cx())));
+    sorted
+        .into_iter()
+        .enumerate()
+        .map(|(i, t)| (format!("{name}.{}.{}.{i}", t.net, t.side), t))
+        .collect()
+}
+
+/// Of each of `upright`'s rows, `rows` in turn (each a transistor row's
+/// plan or a tap row's) and named as `names` gives, the heads that
+/// `single_at` names by their pins ([`pin_names`]), which the row draws with
+/// one cut: each by its gate net and its place among the row's gate
+/// terminals of that net, left to right (`building::build_mos_with`); none
+/// of a tap row. A mirrored row's named head whose image across its axis,
+/// the gate terminal at the mirrored place, is neither named nor on a net
+/// of `single`, is refused at the row's declaration, as the halves of a
+/// mirrored row are drawn alike: each problem in `refused`'s words.
+fn named_heads(
+    upright: &[mos::Row],
+    rows: &[planning::Row],
+    names: &[String],
+    single_at: &[String],
+    single: &[String],
+    refused: impl Fn(usize, String) -> Failure,
+) -> Placing<Vec<Vec<(String, usize)>>> {
+    let mut found = Vec::with_capacity(upright.len());
+    for (k, (row, plan)) in upright.iter().zip(rows).enumerate() {
+        let planning::Row::Mos(plan) = plan else {
+            found.push(Vec::new());
+            continue;
+        };
+        let pins: Vec<(String, &mos::Terminal)> = pin_names(&names[k], &row.terminals)
+            .into_iter()
+            .filter(|(_, t)| t.side == "gate")
+            .collect();
+        let named = |pin: &str| single_at.iter().any(|n| n == pin);
+        let mut heads = Vec::new();
+        for (pin, terminal) in pins.iter().filter(|(pin, _)| named(pin)) {
+            if plan.symmetric
+                && let Some((image, held)) = pins.iter().find(|(_, t)| {
+                    (t.strap.x0, t.strap.x1) == (-terminal.strap.x1, -terminal.strap.x0)
+                })
+                && !named(image)
+                && !single.contains(&held.net)
+            {
+                return Err(refused(
+                    k,
+                    format!(
+                        "the layout's single cuts name its head {pin} but not that head's \
+                         image across the row's axis, {image}: name it too, as a mirrored \
+                         row's halves are drawn alike"
+                    ),
+                ));
+            }
+            let place = (pins.iter())
+                .filter(|(_, t)| t.net == terminal.net)
+                .position(|(p, _)| p == pin)
+                .expect("a pin of its own net");
+            heads.push((terminal.net.clone(), place));
+        }
+        found.push(heads);
+    }
+    Ok(found)
+}
 /// instance is one cell, placed once, as a device is drawn once.
 fn placed_once(rows: &[Native], what: &str) -> Placing<()> {
     let mut seen: BTreeSet<String> = BTreeSet::new();
@@ -3929,8 +4880,10 @@ fn planning_failure(error: planning::Error) -> Failure {
 /// shapes allow, but at least the gap stated from the one before. Placed
 /// again, `at` are each frame's gaps between its rows, and `apart` the gaps
 /// between the frames. A frame of `frames` that is None is an item given
-/// among them that is no frame. A meet among `meets` is refused, as frames
-/// side by side place no rows of cells yet.
+/// among them that is no frame. A frame's rows of cells stand among its
+/// rows as in one frame's, their cells' shapes among those that keep the
+/// frames apart; each meet of `meets` is the frame's whose two rows it
+/// joins, and one that joins rows of two frames is refused.
 #[allow(clippy::too_many_arguments)]
 pub fn place_frames(
     given: &Given<'_>,
@@ -3942,11 +4895,39 @@ pub fn place_frames(
     apart: Option<&[i64]>,
     meets: &[Meet],
 ) -> Placing<Placement> {
+    place_frames_linked(
+        given,
+        frames,
+        gaps,
+        align,
+        &[],
+        rail_widths,
+        at,
+        apart,
+        meets,
+    )
+}
+
+/// Like [`place_frames`], with an optional tree of per-frame vertical
+/// alignment links (`Declarations.align_links`) in place of `align`.
+#[allow(clippy::too_many_arguments)]
+pub fn place_frames_linked(
+    given: &Given<'_>,
+    frames: &[Option<Frame>],
+    gaps: &[StatedGap],
+    align: &Value,
+    align_links: &[DeclaredAlignLink],
+    rail_widths: &[(String, Value)],
+    at: Option<&[Vec<i64>]>,
+    apart: Option<&[i64]>,
+    meets: &[Meet],
+) -> Placing<Placement> {
     owned(frames_placed(
         given,
         frames,
         gaps,
         align,
+        align_links,
         rail_widths,
         at,
         apart,
@@ -3955,13 +4936,14 @@ pub fn place_frames(
 }
 
 /// Validate and place frames side by side (native.py's `_place_frames`),
-/// refusing a meet, which joins rows of cells, which they don't place yet.
+/// refusing a meet that joins rows of two frames.
 #[allow(clippy::too_many_arguments)]
 fn frames_placed(
     given: &Given<'_>,
     frames: &[Option<Frame>],
     gaps: &[StatedGap],
     align: &Value,
+    align_links: &[DeclaredAlignLink],
     rail_widths: &[(String, Value)],
     at: Option<&[Vec<i64>]>,
     apart: Option<&[i64]>,
@@ -3986,28 +4968,42 @@ fn frames_placed(
     if let Some(first) = twice.iter().next() {
         return refused(format!("place_frames repeats frame name {}", quoted(first)));
     }
-    // The frames' facing, here and in a lowering that places them again,
-    // reads the rows' shapes, of which a row of cells has none; and a meet
-    // joins rows of cells.
-    if let Some(meet) = meets.first() {
-        return refused(format!(
-            "{}: frames side by side don't place a meet yet, as they don't place rows of cells: \
-             place the rows of cells that it joins in one frame's rows (place_rows)",
-            located(&meet.source, &meet_repr(meet))
-        ));
-    }
-    if let Some(f) = frames
-        .iter()
-        .find(|f| f.rows.iter().any(|r| matches!(r, Native::Instances(_))))
-    {
-        return refused(format!(
-            "place_frames: frame {} holds a row of cells, which frames side by side don't \
-             place yet, as how near they stand reads the rows' shapes, of which the cells' are \
-             none: place a row of cells in one frame's rows (place_rows)",
-            quoted(&f.name)
-        ));
+    // Each meet joins two rows of one frame, edge to edge across a gap
+    // pinned at 0, and is that frame's; frames side by side stand by the
+    // rules between their shapes, their rows of cells' cells' among them,
+    // so that no row meets another frame's, nor does a cell abut another
+    // frame's cell. A meet that names no frame's row is the first frame's,
+    // whose placement refuses it.
+    let frame_of = |row: &str| {
+        frames
+            .iter()
+            .position(|f| f.rows.iter().any(|r| r.name_value().str() == Some(row)))
+    };
+    let mut own_meets: Vec<Vec<Meet>> = vec![Vec::new(); frames.len()];
+    for meet in meets {
+        let (a, b) = (frame_of(&meet.a.row), frame_of(&meet.b.row));
+        if let (Some(a), Some(b)) = (a, b)
+            && a != b
+        {
+            return refused(format!(
+                "{}: it joins row {} of frame {} to row {} of frame {}, but a meet joins two \
+                 rows of one frame: frames side by side stand as far apart as the rules \
+                 between their shapes ask, their cells' among them, so that no cell abuts \
+                 another frame's; join the two by the routing, or place both rows in one frame",
+                located(&meet.source, &meet_repr(meet)),
+                quoted(&meet.a.row),
+                quoted(&frames[a].name),
+                quoted(&meet.b.row),
+                quoted(&frames[b].name)
+            ));
+        }
+        own_meets[a.or(b).unwrap_or(0)].push(meet.clone());
     }
     unique_rows(&frames)?;
+    // An instance is one cell, placed once across the frames too.
+    let every_row: Vec<Native> = frames.iter().flat_map(|f| f.rows.iter().cloned()).collect();
+    placed_once(&every_row, "place_frames")?;
+    one_frame_each(given.fill_groups, &frames)?;
     let stated: Vec<StatedGap> = if gaps.is_empty() {
         vec![StatedGap::AtLeast(0); frames.len() - 1]
     } else {
@@ -4027,7 +5023,19 @@ fn frames_placed(
             return refused(wrong_frame_gap(pair[0], pair[1], gap));
         }
     }
-    let named = named_rows(&frames, align)?;
+    if !align_links.is_empty() && !matches!(align, Value::None) {
+        return refused("place_frames: specify either align or align_links, not both");
+    }
+    let ordered_links = if align_links.is_empty() {
+        Vec::new()
+    } else {
+        validate_align_links(&frames, align_links)?
+    };
+    let named = if ordered_links.is_empty() {
+        named_rows(&frames, align)?
+    } else {
+        Vec::new()
+    };
     let taps: Vec<(String, String)> = frames
         .iter()
         .flat_map(|f| {
@@ -4068,7 +5076,21 @@ fn frames_placed(
     // The units that no frame's rows draw, of the whole layout's count.
     let every: Vec<&Native> = frames.iter().flat_map(|f| &f.rows).collect();
     units_missing(given, &every, "place_frames")?;
-    let mut placed: Vec<Placement> = Vec::with_capacity(frames.len());
+    // The series nodes that no frame's tap row takes, which every frame's
+    // rows judge, as a tap row in one frame is a third thing on its net in
+    // all of them (rows/uncontacted.rs's `untapped`, rule 2).
+    let narrowed = uncontacted::Circuit {
+        series: uncontacted::untapped(&given.uncontacted.series, tap_nets(every.iter().copied())),
+        matched: given.uncontacted.matched.clone(),
+    };
+    let given = &Given {
+        uncontacted: &narrowed,
+        ..*given
+    };
+    // Validate and plan every frame before aggregating finger-width problems
+    // across all frames, so declaration and planning errors are never hidden
+    // by a geometry failure in an earlier frame.
+    let mut prepared: Vec<PreparedFrame<'_>> = Vec::with_capacity(frames.len());
     for (k, f) in frames.iter().enumerate() {
         let own: Vec<(String, Value)> = rail_widths
             .iter()
@@ -4083,44 +5105,130 @@ fn frames_placed(
         let found = match at {
             Some(at) => {
                 let gaps: Vec<StatedGap> = at[k].iter().map(|&nm| StatedGap::Nm(nm)).collect();
-                place_frame(
+                prepare_frame(
                     given,
                     &f.rows,
                     &gaps,
                     Some(&defaulted),
                     &own,
-                    &[],
+                    &own_meets[k],
                     &f.images,
                     &format!("frame {}", quoted(&f.name)),
                     &f.name,
                     k,
                 )
             }
-            None => place_frame(
+            None => prepare_frame(
                 given,
                 &f.rows,
                 &f.gaps,
                 None,
                 &own,
-                &[],
+                &own_meets[k],
                 &f.images,
                 &format!("frame {}", quoted(&f.name)),
                 &f.name,
                 k,
             ),
         };
-        placed.push(found?);
+        prepared.push(found?);
+    }
+    let mut width_problems: Vec<FrameProblems> = Vec::new();
+    for p in &prepared {
+        let problems = check_frame_widths(tech, p)?;
+        if !problems.is_empty() {
+            width_problems.push(FrameProblems {
+                problems,
+                frame: p.frame.clone(),
+                index: p.index,
+            });
+        }
+    }
+    if !width_problems.is_empty() {
+        if width_problems.len() == 1 {
+            let one = width_problems.pop().expect("one frame with problems");
+            return Err(Failure::Problems {
+                problems: one.problems,
+                frame: one.frame,
+                index: one.index,
+            });
+        }
+        return Err(Failure::FramesProblems(width_problems));
+    }
+    let mut placed: Vec<Placement> = Vec::with_capacity(frames.len());
+    for p in prepared {
+        placed.push(finish_frame(given, p)?);
     }
     let least: Vec<i64> = stated.iter().map(StatedGap::nm).collect();
     let first = placed[0].clone();
     let mut moved: Vec<Placement> = vec![first.clone()];
     let mut offsets = vec![0];
-    let middles = rail_middles(tech, &frames, &placed, &named, align)?;
+    let named_twice = named_anchors(given, &frames, &placed, &named, align)?;
     let side = align.str();
+    let step = 2 * i128::from(tech.grid());
+    let mut dy_by_frame = vec![0i64; placed.len()];
+    let mut resolved_links: Vec<AlignLink> = Vec::with_capacity(ordered_links.len());
+    if !ordered_links.is_empty() {
+        for link in &ordered_links {
+            let own = resolve_anchor(
+                given,
+                &frames[link.frame],
+                &placed[link.frame],
+                &link.anchor,
+                "place_frames",
+            )?;
+            let target = resolve_anchor(
+                given,
+                &frames[link.reference],
+                &placed[link.reference],
+                &link.ref_anchor,
+                "place_frames",
+            )?;
+            let target_twice = target.twice_y + 2 * i128::from(dy_by_frame[link.reference]);
+            let diff = target_twice - own.twice_y;
+            if !(own.is_edge && target.is_edge) && diff.rem_euclid(step) != 0 {
+                if own.is_rail && target.is_rail {
+                    return refused(format!(
+                        "place_frames: frame {}'s rail and frame {}'s rail can't stand level on \
+                         the {} nm grid, the rails being {} and {} tall: make a tap row's a grid \
+                         step taller or shorter (rail_width)",
+                        quoted(&frames[link.reference].name),
+                        quoted(&frames[link.frame].name),
+                        tech.grid(),
+                        target.detail,
+                        own.detail,
+                    ));
+                }
+                return refused(format!(
+                    "place_frames: frame {}'s {} (at y = {} nm) and frame {}'s {} (at y = {} nm) \
+                     can't stand level on the {} nm grid (their axes differ by {} nm, which is \
+                     not a multiple of the grid): adjust a gap between mirrored rows inside one \
+                     of the frames or its subcell by a grid step so both axes share grid parity",
+                    quoted(&frames[link.reference].name),
+                    target.detail,
+                    halved(target_twice),
+                    quoted(&frames[link.frame].name),
+                    own.detail,
+                    halved(own.twice_y),
+                    tech.grid(),
+                    halved(diff),
+                ));
+            }
+            dy_by_frame[link.frame] = stacking::reached(diff / 2, "a frame")?;
+            resolved_links.push(AlignLink {
+                frame: link.frame,
+                reference: link.reference,
+                row: own.row,
+                ref_row: target.row,
+            });
+        }
+    }
     for k in 1..placed.len() {
         let native = &placed[k];
-        let dy = if !middles.is_empty() {
-            devices::floor(middles[0] - middles[k], 2)?
+        let dy = if !ordered_links.is_empty() {
+            dy_by_frame[k]
+        } else if !named_twice.is_empty() {
+            stacking::reached((named_twice[0] - named_twice[k]) / 2, "a frame")?
         } else if side == Some("bottom") {
             first.rows[first.rows.len() - 1].envelope.y0
                 - native.rows[native.rows.len() - 1].envelope.y0
@@ -4159,7 +5267,10 @@ fn frames_placed(
         moved.push(shifted(native, dx, dy));
         offsets.push(dx);
     }
-    let aligned = if !named.is_empty() {
+    let bridges: Vec<Vec<Bridge>> = moved.iter().map(|p| held_bridges(tech, p)).collect();
+    let aligned = if !resolved_links.is_empty() {
+        Align::Links(resolved_links)
+    } else if !named.is_empty() {
         Align::Named(named)
     } else if side == Some("top") {
         Align::Top
@@ -4170,7 +5281,49 @@ fn frames_placed(
         .iter()
         .map(|(n, w)| (n.clone(), w.repr()))
         .collect();
-    merged(&frames, moved, &offsets, &stated, aligned, &words)
+    merged(&frames, moved, bridges, &offsets, &stated, aligned, &words)
+}
+
+/// Refuse an `exclude_fill` group of `groups` whose members, rows of cells'
+/// instances and passive rows, stand in two of `frames` or more: the fill
+/// exclusion that its statement draws over them, one box over every member
+/// where it names a passive row, would join the frames across the gaps
+/// between them, which a lowering moves, and cover whatever stands there
+/// (decisions/layout_library.md, "Frames side by side keep each
+/// `exclude_fill`'s members in one frame, ...").
+fn one_frame_each(groups: &[FillGroup], frames: &[Frame]) -> Placing<()> {
+    for group in groups {
+        let holds = |f: &Frame| {
+            f.rows.iter().any(|r| match r {
+                Native::Instances(i) => (i.left.iter())
+                    .chain(i.right.iter().flatten())
+                    .any(|n| group.instances.contains(n)),
+                other => other
+                    .name_value()
+                    .str()
+                    .is_some_and(|n| group.rows.iter().any(|g| g == n)),
+            })
+        };
+        let found: Vec<String> = (frames.iter())
+            .filter(|f| holds(f))
+            .map(|f| quoted(&f.name))
+            .collect();
+        if found.len() > 1 {
+            let members: Vec<String> = (group.instances.iter())
+                .chain(&group.rows)
+                .map(|m| quoted(m))
+                .collect();
+            return refused(format!(
+                "place_frames: an `exclude_fill` of {} has members in frames {}, but a \
+                 statement's members stand in one frame of frames side by side: the fill \
+                 exclusion that it draws over them would join the frames across their gaps, \
+                 which the routing moves; state one `exclude_fill` for each frame",
+                members.join(", "),
+                found.join(" and ")
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Refuse a row's name or a passive device in two of `frames` (native.py's
@@ -4265,59 +5418,348 @@ fn named_rows(frames: &[Frame], align: &Value) -> Placing<Vec<String>> {
     Ok(names)
 }
 
-/// Twice the middle of each frame's named row's rail across y, as placed
-/// alone, left to right; none where the frames align at their top or
-/// bottom rows (native.py's `_rail_middles`).
-fn rail_middles(
-    tech: &Tech,
+/// Half of `twice`, as a height in nm, ".5" where it is odd.
+fn halved(twice: i128) -> String {
+    let sign = if twice < 0 { "-" } else { "" };
+    let whole = twice.unsigned_abs();
+    let half = if whole % 2 == 1 { ".5" } else { "" };
+    format!("{sign}{}{half}", whole / 2)
+}
+
+/// Validate `links` for `frames`: `n - 1` links covering frames `1..n` once
+/// each and forming a spanning tree rooted at frame `0`, with every named row
+/// present in its frame, returned in topological order (parent before child).
+fn validate_align_links(
+    frames: &[Frame],
+    links: &[DeclaredAlignLink],
+) -> Placing<Vec<DeclaredAlignLink>> {
+    if links.len() + 1 != frames.len() {
+        return refused(format!(
+            "place_frames align_links needs {} links for {} frames, not {}",
+            frames.len() - 1,
+            frames.len(),
+            links.len()
+        ));
+    }
+    let mut by_frame: Vec<Option<DeclaredAlignLink>> = vec![None; frames.len()];
+    let check_anchor = |f_idx: usize, anchor: &DeclaredAlignAnchor| -> Placing<()> {
+        let DeclaredAlignAnchor::Row(name) = anchor else {
+            return Ok(());
+        };
+        let f = &frames[f_idx];
+        let rows: Vec<Value> = f.rows.iter().map(Native::name_value).collect();
+        if !rows.iter().any(|r| r.str() == Some(name.as_str())) {
+            let listed: Vec<String> = rows
+                .iter()
+                .map(|r| match r {
+                    Value::Str(s) => s.clone(),
+                    other => other.repr(),
+                })
+                .collect();
+            return refused(format!(
+                "place_frames align_links: frame {} has no row {} (its rows are {})",
+                quoted(&f.name),
+                quoted(name),
+                listed.join(", ")
+            ));
+        }
+        Ok(())
+    };
+    for link in links {
+        if link.frame == 0
+            || link.frame >= frames.len()
+            || link.reference >= frames.len()
+            || link.reference == link.frame
+        {
+            return refused(format!(
+                "place_frames align_links links frame {} to frame {}: expected distinct frames in \
+                 0..{} with frame >= 1",
+                link.frame,
+                link.reference,
+                frames.len()
+            ));
+        }
+        if by_frame[link.frame].is_some() {
+            return refused(format!(
+                "place_frames align_links links frame {} ({}) more than once",
+                link.frame,
+                quoted(&frames[link.frame].name)
+            ));
+        }
+        check_anchor(link.frame, &link.anchor)?;
+        check_anchor(link.reference, &link.ref_anchor)?;
+        by_frame[link.frame] = Some(link.clone());
+    }
+    let mut children: Vec<Vec<usize>> = vec![Vec::new(); frames.len()];
+    for (frame, link) in by_frame.iter().enumerate().skip(1) {
+        let link = link.as_ref().expect("every frame 1..n linked");
+        children[link.reference].push(frame);
+    }
+    let mut ordered = Vec::with_capacity(links.len());
+    let mut queue = std::collections::VecDeque::from([0usize]);
+    while let Some(parent) = queue.pop_front() {
+        for &child in &children[parent] {
+            ordered.push(by_frame[child].clone().expect("child linked"));
+            queue.push_back(child);
+        }
+    }
+    if ordered.len() != links.len() {
+        return refused(
+            "place_frames align_links forms a cycle instead of a tree rooted at frame 0",
+        );
+    }
+    Ok(ordered)
+}
+
+/// One resolved alignment anchor in a placed frame: its row name, twice its
+/// vertical coordinate (`2 * y`), whether it is a rail or a frame edge, and
+/// a short label for parity refusal messages.
+struct ResolvedAnchor {
+    row: String,
+    twice_y: i128,
+    is_rail: bool,
+    is_edge: bool,
+    detail: String,
+}
+
+/// Resolve `anchor` in `frame`'s placed `native` rows.
+fn resolve_anchor(
+    given: &Given<'_>,
+    frame: &Frame,
+    native: &Placement,
+    anchor: &DeclaredAlignAnchor,
+    context: &str,
+) -> Placing<ResolvedAnchor> {
+    match anchor {
+        DeclaredAlignAnchor::Top => {
+            let row = &native.rows[0];
+            Ok(ResolvedAnchor {
+                row: row.name.clone(),
+                twice_y: 2 * i128::from(row.envelope.y1),
+                is_rail: false,
+                is_edge: true,
+                detail: format!("top of row {}", quoted(&row.name)),
+            })
+        }
+        DeclaredAlignAnchor::Bottom => {
+            let row = &native.rows[native.rows.len() - 1];
+            Ok(ResolvedAnchor {
+                row: row.name.clone(),
+                twice_y: 2 * i128::from(row.envelope.y0),
+                is_rail: false,
+                is_edge: true,
+                detail: format!("bottom of row {}", quoted(&row.name)),
+            })
+        }
+        DeclaredAlignAnchor::Row(name) => {
+            let found: Vec<(usize, &Row)> = native
+                .rows
+                .iter()
+                .enumerate()
+                .filter(|(_, r)| r.name == *name)
+                .collect();
+            let [(row_idx, row)] = found.as_slice() else {
+                return Err(Failure::Error(Error::value(format!(
+                    "{} values to unpack (expected 1{})",
+                    if found.is_empty() {
+                        "not enough"
+                    } else {
+                        "too many"
+                    },
+                    if found.is_empty() { ", got 0" } else { "" }
+                ))));
+            };
+            if let Some(rail) = &row.rail {
+                let rect = rail.shape.rect;
+                return Ok(ResolvedAnchor {
+                    row: name.clone(),
+                    twice_y: i128::from(rect.y0) + i128::from(rect.y1),
+                    is_rail: true,
+                    is_edge: false,
+                    detail: format!("{name}'s {} nm", rect.height()),
+                });
+            }
+            if matches!(row.declaration, Native::Instances(_)) {
+                let [cell] = row.placements.as_slice() else {
+                    return refused(format!(
+                        "{context}: row {} of frame {} has no rail and places no subcell alone; \
+                         frames align at named rows' rails, single-subcell rows of cells with a \
+                         recorded horizontal axis, or self-image passive rows",
+                        quoted(name),
+                        quoted(&frame.name)
+                    ));
+                };
+                if !given.children.subcells.contains_key(&cell.name) {
+                    return refused(format!(
+                        "{context}: row {} of frame {} has no rail and places no subcell alone; \
+                         frames align at named rows' rails, single-subcell rows of cells with a \
+                         recorded horizontal axis, or self-image passive rows",
+                        quoted(name),
+                        quoted(&frame.name)
+                    ));
+                }
+                if cell.transform.rotation.rem_euclid(180) == 90 {
+                    return refused(format!(
+                        "{context}: row {} of frame {} turns subcell `{}` by {}, which lays its \
+                         horizontal axis across, where no height can stand on it",
+                        quoted(name),
+                        quoted(&frame.name),
+                        cell.name,
+                        cell.transform.rotation
+                    ));
+                }
+                let geometry = given.children.cells.get(&cell.cell).and_then(|lib| {
+                    lib.cells.iter().find_map(|c| match &c.body {
+                        Some(cell_rust_proto::ledare::cell::Body::Geometry(g))
+                            if c.name == lib.top =>
+                        {
+                            Some(g)
+                        }
+                        _ => None,
+                    })
+                });
+                let Some(own) = geometry.and_then(|g| g.twice_axis_y) else {
+                    let unsettled = geometry.map(|g| g.axis_unsettled.as_str()).unwrap_or("");
+                    let why = if unsettled.is_empty() {
+                        "its layout says of no height that it is its own image about it: a \
+                         diagram's `mirror_y` without `within` in its one frame, or a script's \
+                         `top_to_bottom(axis = ...)`, says it"
+                    } else {
+                        unsettled
+                    };
+                    return refused(format!(
+                        "{context}: row {} of frame {} places subcell `{}`, whose own drawing \
+                         records no horizontal axis: {why}",
+                        quoted(name),
+                        quoted(&frame.name),
+                        cell.name
+                    ));
+                };
+                let beyond = || {
+                    Failure::Error(Error::Overflow(format!(
+                        "{context}: subcell `{}` in row {} of frame {} moves its axis past 128 \
+                         bits",
+                        cell.name,
+                        quoted(name),
+                        quoted(&frame.name)
+                    )))
+                };
+                let (_, low) = cell.transform.wide_point(0, 0).ok_or_else(beyond)?;
+                let (_, high) = cell.transform.wide_point(0, 1).ok_or_else(beyond)?;
+                let twice_y = (high - low) * i128::from(own) + 2 * low;
+                return Ok(ResolvedAnchor {
+                    row: name.clone(),
+                    twice_y,
+                    is_rail: false,
+                    is_edge: false,
+                    detail: format!("subcell `{}` in row {}", cell.name, quoted(name)),
+                });
+            }
+            if frame
+                .images
+                .iter()
+                .any(|img| img.a == img.b && img.a == *row_idx)
+            {
+                let bounds = devices::bounding(
+                    native
+                        .owners
+                        .entries
+                        .iter()
+                        .filter(|(shape, owner)| owner == name && !shape.net.is_empty())
+                        .map(|(shape, _)| shape.rect),
+                )?;
+                let twice_y = i128::from(bounds.y0) + i128::from(bounds.y1);
+                return Ok(ResolvedAnchor {
+                    row: name.clone(),
+                    twice_y,
+                    is_rail: false,
+                    is_edge: false,
+                    detail: format!("self-image row {}", quoted(name)),
+                });
+            }
+            if frame
+                .images
+                .iter()
+                .any(|img| img.a != img.b && (img.a == *row_idx || img.b == *row_idx))
+            {
+                return refused(format!(
+                    "{context}: row {} of frame {} is paired with another passive row rather than \
+                     its own image; aligning frames at a horizontal axis anchors a single row (a \
+                     rail, a single-subcell row of cells, or a self-image passive row): add a \
+                     rail on the axis or wrap the frame in a subcell",
+                    quoted(name),
+                    quoted(&frame.name)
+                ));
+            }
+            refused(format!(
+                "{context}: row {} of frame {} has no rail; frames align at named rows' rails, a \
+                 tap row's or a resistor or diode row's tap's, a single-subcell row of cells with \
+                 a recorded horizontal axis, or a self-image passive row",
+                quoted(name),
+                quoted(&frame.name)
+            ))
+        }
+    }
+}
+
+/// Twice the vertical anchor coordinate of each frame's named row, as placed
+/// alone, left to right; empty where the frames align at their top or bottom
+/// rows or via `align_links`.
+fn named_anchors(
+    given: &Given<'_>,
     frames: &[Frame],
     placed: &[Placement],
     named: &[String],
     align: &Value,
-) -> Placing<Vec<i64>> {
-    let mut middles = Vec::new();
-    let mut heights = Vec::new();
-    for ((name, f), native) in named.iter().zip(frames).zip(placed) {
-        let found: Vec<&Row> = native.rows.iter().filter(|r| r.name == *name).collect();
-        let [row] = found.as_slice() else {
-            return Err(Failure::Error(Error::value(format!(
-                "{} values to unpack (expected 1{})",
-                if found.is_empty() {
-                    "not enough"
-                } else {
-                    "too many"
-                },
-                if found.is_empty() { ", got 0" } else { "" }
-            ))));
-        };
-        let Some(rail) = &row.rail else {
-            return refused(format!(
-                "place_frames align={}: row {} of frame {} has no rail; frames align at named \
-                 rows' rails, a tap row's or a resistor row's tap's",
-                align.repr(),
-                quoted(name),
-                quoted(&f.name)
-            ));
-        };
-        let rail = rail.shape.rect;
-        middles.push(rail.y0 + rail.y1);
-        heights.push(format!("{name}'s {} nm", rail.height()));
+) -> Placing<Vec<i128>> {
+    if named.is_empty() {
+        return Ok(Vec::new());
     }
-    let step = 2 * tech.grid();
-    if middles
+    let context = format!("place_frames align={}", align.repr());
+    let mut anchors = Vec::with_capacity(named.len());
+    for ((name, f), native) in named.iter().zip(frames).zip(placed) {
+        anchors.push(resolve_anchor(
+            given,
+            f,
+            native,
+            &DeclaredAlignAnchor::Row(name.clone()),
+            &context,
+        )?);
+    }
+    let step = 2 * i128::from(given.tech.grid());
+    let all_rails = anchors.iter().all(|a| a.is_rail);
+    if let Some((k, bad)) = anchors
         .iter()
-        .any(|m| (m - middles[0]).rem_euclid(step) != 0)
+        .enumerate()
+        .skip(1)
+        .find(|(_, a)| (a.twice_y - anchors[0].twice_y).rem_euclid(step) != 0)
     {
+        if all_rails {
+            let heights: Vec<&str> = anchors.iter().map(|a| a.detail.as_str()).collect();
+            return refused(format!(
+                "{context}: the rails' middles can't stand level on the {} nm grid, the rails \
+                 being {} tall: make a tap row's a grid step taller or shorter (rail_width)",
+                given.tech.grid(),
+                heights.join(", ")
+            ));
+        }
+        let diff = anchors[0].twice_y - bad.twice_y;
         return refused(format!(
-            "place_frames align={}: the rails' middles can't stand level on the {} nm grid, \
-             the rails being {} tall: make a tap row's a grid step taller or shorter \
-             (rail_width)",
-            align.repr(),
-            tech.grid(),
-            heights.join(", ")
+            "{context}: frame {}'s {} (at y = {} nm) and frame {}'s {} (at y = {} nm) can't \
+             stand level on the {} nm grid (their axes differ by {} nm, which is not a multiple \
+             of the grid): adjust a gap between mirrored rows inside one of the frames or its \
+             subcell by a grid step so both axes share grid parity",
+            quoted(&frames[0].name),
+            anchors[0].detail,
+            halved(anchors[0].twice_y),
+            quoted(&frames[k].name),
+            bad.detail,
+            halved(bad.twice_y),
+            given.tech.grid(),
+            halved(diff),
         ));
     }
-    Ok(middles)
+    Ok(anchors.into_iter().map(|a| a.twice_y).collect())
 }
 
 /// The box of `rows`' envelopes.
@@ -4325,8 +5767,27 @@ fn envelope(rows: &[Row]) -> Result<Rect> {
     Ok(devices::bounding(rows.iter().map(|r| r.envelope))?)
 }
 
-/// A frame's rows as the facing reads them.
-fn facing_frame(native: &Placement) -> placed::facing::Frame<'_> {
+/// A frame's rows as the facing reads them: the rows' own shapes, then
+/// the shapes of the cells that its rows of cells place, at every depth, as
+/// the stacking reads them (`stacking::Cells`), each owned by its row of
+/// cells, so that it moves with the row, with each fill marker's
+/// `exclude_fill` group; the facing keeps them as cells side by side and a
+/// row of cells stacked with other rows keep theirs (`placed::cell_rules`;
+/// decisions/routing.md, "Frames of rows stand side by side, ..."). Then
+/// the boxes that its groups' statements draw over its cells' stated areas
+/// (`bridges`), each owned by its row, with its group: the facing keeps the
+/// other frames' fill exclusions their space from them, and from the band
+/// across of a group's areas in two rows (layout_library.md, "Frames side by
+/// side keep each `exclude_fill`'s members in one frame, ...").
+fn facing_frame<'a>(native: &'a Placement, bridges: &'a [Bridge]) -> placed::facing::Frame<'a> {
+    fn spaced(s: &Shape) -> spacing::Shape<'_> {
+        spacing::Shape {
+            layer: &s.layer,
+            rect: s.rect,
+            net: &s.net,
+        }
+    }
+    let cells = &native.cell_shapes;
     placed::facing::Frame {
         rows: native
             .rows
@@ -4336,27 +5797,46 @@ fn facing_frame(native: &Placement) -> placed::facing::Frame<'_> {
                 offset: r.offset,
                 envelope: r.envelope,
                 clearance: r.clearance,
+                cells: matches!(r.declaration, Native::Instances(_)),
             })
             .collect(),
-        shapes: spacing_shapes(&native.shapes),
-        owners: native
-            .shapes
-            .iter()
-            .map(|s| native.owners.get(s).map(String::as_str))
+        shapes: (native.shapes.iter())
+            .chain(cells.iter().map(|c| &c.shape))
+            .map(spaced)
+            .chain(bridges.iter().map(|b| spacing::Shape {
+                layer: &b.layer,
+                rect: b.rect,
+                net: "",
+            }))
             .collect(),
-        edges: native
-            .shapes
-            .iter()
+        owners: (native.shapes.iter())
+            .map(|s| native.owners.get(s).map(String::as_str))
+            .chain(cells.iter().map(|c| Some(c.row.as_str())))
+            .chain(bridges.iter().map(|b| Some(b.row.as_str())))
+            .collect(),
+        edges: (native.shapes.iter())
             .map(|s| native.edges.get(s).cloned())
+            .chain(cells.iter().map(|_| None))
+            .chain(bridges.iter().map(|_| None))
+            .collect(),
+        groups: (native.shapes.iter())
+            .map(|_| None)
+            .chain(cells.iter().map(|c| c.group))
+            .chain(bridges.iter().map(|b| Some(b.group)))
             .collect(),
     }
 }
 
 /// How far the frame `right` must move right to keep the rules from the
-/// frames `left` of it (`placed::facing::clearance`).
+/// frames `left` of it (`placed::facing::clearance`), each holding the
+/// boxes that its groups' statements draw within it ([`held_bridges`]).
 fn clearance(given: &Given<'_>, left: &[Placement], right: &Placement) -> Placing<i64> {
-    let views: Vec<_> = left.iter().map(facing_frame).collect();
-    placed::facing::clearance(given.tech, given.least, &views, &facing_frame(right)).map_err(
+    let held: Vec<Vec<Bridge>> = left.iter().map(|p| held_bridges(given.tech, p)).collect();
+    let own = held_bridges(given.tech, right);
+    let views: Vec<_> = (left.iter().zip(&held))
+        .map(|(p, b)| facing_frame(p, b))
+        .collect();
+    placed::facing::clearance(given.tech, given.least, &views, &facing_frame(right, &own)).map_err(
         |failure| match failure {
             placed::facing::Error::Tech(e) => Failure::from(e),
             placed::facing::Error::Unowned { frame, shape } => Failure::Error(Error::Assertion(
@@ -4368,10 +5848,51 @@ fn clearance(given: &Given<'_>, left: &[Placement], right: &Placement) -> Placin
     )
 }
 
+/// The boxes that the `exclude_fill` groups' statements draw over the
+/// stated areas of `frame`'s cells, as they stand (`placed::cell_rules::bridges`),
+/// of each group whose areas stand in one row of cells, each owned by that
+/// row ([`Bridge`]): as a row's cells stand at one place among each other,
+/// the box moves with the row, wherever a lowering moves it. A group's
+/// areas in two rows or more are a band across, which the facing derives
+/// from them (`placed::facing`'s `facing_bands`), as their box grows as the
+/// lowering moves the rows apart. A frame's alone: a statement's members
+/// stand in one frame ([`frames_placed`]).
+fn held_bridges(tech: &Tech, frame: &Placement) -> Vec<Bridge> {
+    let Some((exclusion, stated, _)) = placed::cell_rules::fill_exclusion(tech) else {
+        return Vec::new();
+    };
+    let areas: Vec<(usize, Rect, &str)> = (frame.cell_shapes.iter())
+        .filter(|c| c.shape.layer == stated)
+        .filter_map(|c| c.group.map(|g| (g, c.shape.rect, c.row.as_str())))
+        .collect();
+    // Each group's rows, of which those of one row alone are held.
+    let mut rows: BTreeMap<usize, BTreeSet<&str>> = BTreeMap::new();
+    for &(g, _, row) in &areas {
+        rows.entry(g).or_default().insert(row);
+    }
+    let plain: Vec<(usize, Rect)> = (areas.iter())
+        .filter(|(g, _, _)| rows.get(g).is_some_and(|r| r.len() == 1))
+        .map(|&(g, r, _)| (g, r))
+        .collect();
+    let mut held = Vec::new();
+    for (group, rect) in placed::cell_rules::bridges(tech, &plain) {
+        if let Some(row) = rows.get(&group).and_then(|r| r.first()) {
+            held.push(Bridge {
+                layer: exclusion.to_string(),
+                rect,
+                group,
+                row: row.to_string(),
+            });
+        }
+    }
+    held
+}
+
 /// Refuse the frame `native`, placed again where a lowering's solve put
 /// it, where its gap from the frame before it breaks the gap stated
 /// between them or the rules between its shapes and those of the frames
-/// `before` it (native.py's `_checked_apart`).
+/// `before` it (native.py's `_checked_apart`), which the first placement
+/// and the lowering read alike.
 fn checked_apart(
     given: &Given<'_>,
     before: &[Placement],
@@ -4460,15 +5981,29 @@ fn shifted(native: &Placement, dx: i64, dy: i64) -> Placement {
         owners: native.owners.mapped(|s| moved(s, dx, dy)),
         rings: native.rings.iter().map(|r| r.moved(dx, dy)).collect(),
         edges: native.edges.mapped(|s| moved(s, dx, dy)),
+        sized: moved_sized(&native.sized, dx, dy),
+        head_cuts: (native.head_cuts.iter())
+            .map(|(name, cut)| (name.clone(), moved(cut, dx, dy)))
+            .collect(),
+        cell_shapes: native
+            .cell_shapes
+            .iter()
+            .map(|c| CellShape {
+                shape: moved(&c.shape, dx, dy),
+                ..c.clone()
+            })
+            .collect(),
         ..native.clone()
     }
 }
 
 /// The frames `placed` side by side, moved right by `offsets`, as one
-/// placement (native.py's `_merged`).
+/// placement (native.py's `_merged`), each frame with the fill exclusions
+/// that it holds, `bridges`.
 fn merged(
     frames: &[Frame],
     placed: Vec<Placement>,
+    bridges: Vec<Vec<Bridge>>,
     offsets: &[i64],
     stated: &[StatedGap],
     align: Align,
@@ -4523,7 +6058,35 @@ fn merged(
     let place = match &align {
         Align::Top => "their top rows' tops".to_string(),
         Align::Bottom => "their bottom rows' bottoms".to_string(),
-        Align::Named(names) => format!("the middles of rows {}'s rails", names.join(", ")),
+        Align::Named(names) => {
+            let all_rails = names.iter().zip(&placed).all(|(name, native)| {
+                native
+                    .rows
+                    .iter()
+                    .find(|r| r.name == *name)
+                    .is_some_and(|r| r.rail.is_some())
+            });
+            if all_rails {
+                format!("the middles of rows {}'s rails", names.join(", "))
+            } else {
+                format!("the horizontal axes of rows {}", names.join(", "))
+            }
+        }
+        Align::Links(links) => {
+            let parts: Vec<String> = links
+                .iter()
+                .map(|link| {
+                    format!(
+                        "{}:{} to {}:{}",
+                        frames[link.frame].name,
+                        link.row,
+                        frames[link.reference].name,
+                        link.ref_row
+                    )
+                })
+                .collect();
+            format!("linked rows ({})", parts.join(", "))
+        }
     };
     let mut lines = vec![format!(
         "Native frames, left to right, aligned at {place}; gaps between them (nm): {}, stated \
@@ -4532,7 +6095,7 @@ fn merged(
         tuple(stated.iter().map(StatedGap::repr).collect())
     )];
     let mut placed_frames = Vec::new();
-    for ((f, native), &dx) in frames.iter().zip(&placed).zip(offsets) {
+    for (((f, native), &dx), held) in frames.iter().zip(&placed).zip(offsets).zip(bridges) {
         lines.push(format!(
             "frame {}, its axis at x = {} um:",
             quoted(&f.name),
@@ -4550,8 +6113,17 @@ fn merged(
             rows: native.rows.iter().map(|r| r.name.clone()).collect(),
             offset: dx,
             envelope: envelope(&native.rows)?,
-            extent: devices::bounding(native.shapes.iter().map(|s| s.rect))?,
+            // Every shape that it draws, its rows of cells' cells' too.
+            extent: devices::bounding(
+                (native.shapes.iter())
+                    .chain(native.cell_shapes.iter().map(|c| &c.shape))
+                    .map(|s| s.rect),
+            )?,
             shapes: native.shapes.clone(),
+            markers: (native.cell_shapes.iter())
+                .filter_map(|c| c.group.map(|g| (c.shape.clone(), g)))
+                .collect(),
+            bridges: held,
         });
     }
     let (matched_groups, placed_channels) = sorted_records(matched_groups, placed_channels);
@@ -4617,6 +6189,18 @@ fn merged(
         beyond: placed
             .iter()
             .flat_map(|n| n.beyond.iter().cloned())
+            .collect(),
+        sized: placed
+            .iter()
+            .flat_map(|n| n.sized.iter().cloned())
+            .collect(),
+        head_cuts: placed
+            .iter()
+            .flat_map(|n| n.head_cuts.iter().cloned())
+            .collect(),
+        cell_shapes: placed
+            .iter()
+            .flat_map(|n| n.cell_shapes.iter().cloned())
             .collect(),
     })
 }

@@ -8,9 +8,10 @@
 //! into the `Preparation` and the requests that a sign-off pool's
 //! `plan_stage` writes too (signoff/measure/prepared.rs), which the merge,
 //! round copy and solver actions take alike; and after the last, each call's
-//! extraction from its last stage's results. Every result reaches an
-//! advance or an extraction after what ngspice read back of each finger's
-//! stress is held to the estimate (readback.rs), as `data_of` holds it.
+//! extraction from its last stage's results, each stage's found through
+//! its index (spec_decode's `stages`). Every result reaches an advance or
+//! an extraction after what its session read back of each finger's stress
+//! is found to be what its netlist states, as `data_of` finds it.
 //!
 //! A call is named by its id, `<test>/<index>/<measure>/<sample>`, its
 //! plan's invocation's; the first round's calls (`Requests`) hold each call's
@@ -20,17 +21,20 @@
 
 use std::collections::BTreeMap;
 
+use std::collections::HashMap;
+
 use buffa::{Message, MessageField};
-use pdk_rust_proto::ledare::Pdk;
-use preparation_rust_proto::ledare::spec::{Preparation, PreparedInvocation};
+use preparation_rust_proto::ledare::spec::{Preparation, PreparedInvocation, Simulated};
 use sha2::{Digest, Sha256};
+use simulations_rust_proto::ledare::sim::StageSimulations;
 use spec_format::MeasurementType;
 
 use crate::compile;
-use crate::lookup::{LookupCache, StagePlans};
+use crate::lookup::LookupCache;
 use crate::protocol::{self, request::Call, response::Outcome};
-use crate::readback::{self, Coefficients};
-use crate::results::{Results, Unread, simulation_result};
+use crate::readback;
+use crate::results::Unread;
+use crate::stages::{self, Stages, decoded, read_back};
 
 /// The error that the last round gives where a measurement isn't done or a
 /// stage is planned, as the Python pools' planning gave it (preparation.py,
@@ -159,73 +163,84 @@ impl First {
         Ok(())
     }
 
-    /// Call `id`'s type name, fixture name, fixture message and PDK, from its
-    /// first round's compile inputs.
-    fn fixture(&self, id: &str) -> Result<(&str, &str, &compile::Fixture, Option<&Pdk>), String> {
+    /// Call `id`'s fixture and condition, and its block's choices of the
+    /// simulator's estimates, from its first round's compile inputs.
+    fn compiled(
+        &self,
+        id: &str,
+    ) -> Result<
+        (
+            &compile::Fixture,
+            &compile::Condition,
+            &[simulations_rust_proto::ledare::sim::TakenEstimate],
+        ),
+        String,
+    > {
         let (name, request) = self.call(id)?;
         let inputs = &self.compile_inputs[name];
         let fixture = inputs
             .fixtures
             .get(&request.fixture)
             .ok_or_else(|| format!("{id}'s fixture {} isn't among its calls'", request.fixture))?;
-        Ok((name, &request.fixture, fixture, inputs.pdk.as_option()))
+        let condition = inputs
+            .calls
+            .iter()
+            .find(|call| call.id == id)
+            .and_then(|call| call.condition.as_option())
+            .ok_or_else(|| format!("{id} has no condition among its compile inputs"))?;
+        Ok((fixture, condition, &inputs.estimates))
+    }
+
+    /// Call `id`'s type name, fixture name and fixture message, from its
+    /// first round's compile inputs.
+    fn fixture(&self, id: &str) -> Result<(&str, &str, &compile::Fixture), String> {
+        let (name, request) = self.call(id)?;
+        let inputs = &self.compile_inputs[name];
+        let fixture = inputs
+            .fixtures
+            .get(&request.fixture)
+            .ok_or_else(|| format!("{id}'s fixture {} isn't among its calls'", request.fixture))?;
+        Ok((name, &request.fixture, fixture))
     }
 }
 
-/// The decoded results of `invocation`'s last stage's sessions, each held
-/// first to what it read back of each finger's stress, by `cells`, as
-/// `data_of` holds them, and each plot opened of its Arrow file and decoded
-/// using the simulation's fixture and planned probes (`plans`), naming the
-/// plot and each series' vector's position there; or why they can't be
-/// given, in `data_of`'s words: the data's, or the machine's, which no
-/// call's refusal may hold.
+/// The decoded results of `invocation`'s last stage's simulations, as its
+/// history names them in `stages`, each refused first where what its
+/// session read back of each finger's stress isn't what its netlist states
+/// (`stages::read_back`), and each plot opened of its Arrow file and named
+/// by the labels that its bindings give its fixture's names and its planned
+/// probes (`stages::decoded`), naming the plot and each series' vector's
+/// position there; or why they can't be given: the data's, or the
+/// machine's, which no call's refusal may hold.
 pub fn stage_results(
     invocation: &PreparedInvocation,
     first: &First,
-    plans: &StagePlans,
-    results: &mut Results,
-    cells: &BTreeMap<String, Coefficients>,
+    stages: &Stages,
     lookups: &mut LookupCache,
 ) -> Result<Vec<protocol::SimulationResult>, Unread> {
-    let (type_name, fixture_name, fixture, _) =
-        first.fixture(&invocation.id).map_err(Unread::Data)?;
-    let sim_probes = plans
-        .probes_for(&invocation.id, invocation.stages, invocation.sessions.len())
-        .map_err(Unread::Data)?;
-    let mut found = Vec::with_capacity(invocation.sessions.len());
-    for (session, probes) in invocation.sessions.iter().zip(sim_probes) {
-        let result = results.result(&session.digest, session.mismatch_models)?;
-        if !session.read_back.is_empty() {
-            let scales: Vec<f64> = invocation
-                .stressed
-                .iter()
-                .filter(|stressed| {
-                    stressed.digest == session.digest
-                        && stressed.mismatch_models == session.mismatch_models
-                })
-                .flat_map(|stressed| &stressed.modules)
-                .flat_map(|module| module.scales.iter().copied())
-                .collect();
-            let checked = readback::checked(
-                &result.texts(),
-                &session.read_back,
-                &[session.seed],
-                session.mismatch_models,
-                &scales,
-                cells,
-                Some(session.mosfets),
-                Some(session.fingers),
-            )
-            .map_err(Unread::Data)?;
-            let label = format!("{}: session {}", invocation.id, session.digest);
-            if let Some(why) = readback::problems(&checked, &label) {
-                return Err(Unread::Data(why));
-            }
+    let (type_name, fixture_name, fixture) = first.fixture(&invocation.id).map_err(Unread::Data)?;
+    let last = invocation
+        .history
+        .last()
+        .ok_or_else(|| Unread::Data(format!("{} simulated no stage", invocation.id)))?;
+    let simulated = stages.each(last.stage, &last.simulations)?;
+    let mut found = Vec::with_capacity(simulated.len());
+    for simulation in &simulated {
+        let session = stages.session(simulation.member, false)?;
+        let problems = read_back(simulation, &session)?;
+        let label = format!("{}: session {}", invocation.id, simulation.member.key);
+        if let Some(why) = readback::refusal(&problems, &label) {
+            return Err(Unread::Data(why));
         }
         let lookup = lookups
-            .lookup(type_name, fixture_name, fixture, probes)
+            .lookup(
+                type_name,
+                fixture_name,
+                fixture,
+                &simulation.simulation.probes,
+            )
             .map_err(Unread::Data)?;
-        found.push(simulation_result(session, &result, &lookup)?);
+        found.push(decoded(simulation, &session, &lookup)?);
     }
     Ok(found)
 }
@@ -239,16 +254,14 @@ pub fn stage_results(
 pub fn advances(
     previous: &Preparation,
     first: &First,
-    plans: &StagePlans,
-    results: &mut Results,
-    cells: &BTreeMap<String, Coefficients>,
+    stages: &Stages,
 ) -> Result<BTreeMap<String, protocol::Requests>, String> {
     let mut calls = BTreeMap::new();
     let mut lookups = LookupCache::new();
     for invocation in previous.invocations.iter().filter(|i| !i.complete) {
         let advance = protocol::Advance {
             state: invocation.state.clone(),
-            results: stage_results(invocation, first, plans, results, cells, &mut lookups)
+            results: stage_results(invocation, first, stages, &mut lookups)
                 .map_err(|why| why.to_string())?,
             stage: invocation.stages,
             ..Default::default()
@@ -258,59 +271,50 @@ pub fn advances(
     Ok(calls)
 }
 
-/// A round's plan and the requests that it writes, by their digests, each
-/// its deterministic bytes.
+/// A round's plan and its stage's simulations, which the PDK's compile
+/// program compiles.
 #[derive(Debug)]
 pub struct Round {
     pub plan: Preparation,
-    pub requests: BTreeMap<String, Vec<u8>>,
+    pub simulations: StageSimulations,
 }
 
-/// The round's plan after `previous`, the merged plan of the round before,
-/// or None for the first, from its calls' responses, `responses` by their
-/// ids, of `types`, as `plan_stage` writes it: each call's invocation, the
-/// first round's each plan's, a search's not complete, its stage 1; a
-/// later round's each complete invocation as it was, and each other's
-/// advance, done with its state, or its next stage, held to its type's
-/// `max_stages`; each new simulation's session and stress, and its request
-/// where no earlier round simulated it; the invocations by their ids, the
-/// identity of `first`, and the earlier rounds' requests and sessions of
-/// several, carried on. With `last`, the pool's last round, it refuses a
-/// measurement that isn't done and a request planned. Fails with every
-/// call's error, as a Python pool's planning fails.
+/// The round's plan after `previous`, the plan of the round before, or None
+/// for the first, of stage `stage`, from its calls' responses, `responses`
+/// by their ids, the types' programs' plans, of `types`, as `plan_stage`
+/// writes it: each call's invocation, the first round's each plan's, a
+/// search's not complete, its stage 1; a later round's each complete
+/// invocation as it was, and each other's advance, done with its state, or
+/// its next stage, held to its type's `max_stages`; and the stage's
+/// simulations, of each invocation that simulates the stage, in the
+/// invocations' order, each with its call's fixture and condition from the
+/// first round's compile inputs, its Monte Carlo samples dealing every
+/// choice of the block's of the simulator's estimates (`StageSimulations`),
+/// each invocation's history given the stage and its simulations' positions.
+/// The invocations are sorted by their ids, and the identity of `first`
+/// carried on. With `last`, the pool's last round, it refuses a measurement
+/// that isn't done and a simulation planned. Fails with every call's error,
+/// as a Python pool's planning fails.
 pub fn gathered(
     previous: Option<&Preparation>,
     first: &First,
     types: &[MeasurementType],
     responses: &BTreeMap<String, protocol::Response>,
     last: bool,
+    stage: u32,
 ) -> Result<Round, Vec<String>> {
     let mut errors = Vec::new();
     let mut plan = Preparation {
         identity: first.identity(),
         ..Default::default()
     };
-    let mut seen: [Vec<String>; 2] = Default::default();
-    if let Some(previous) = previous {
-        if previous.identity != plan.identity {
-            return Err(vec![
-                "the previous plan is another pool's, of other calls".to_string(),
-            ]);
-        }
-        let sorted = |digests: &[String]| {
-            let mut found = digests.to_vec();
-            found.sort();
-            found.dedup();
-            found
-        };
-        seen = [
-            sorted(&previous.seen_requests),
-            sorted(&previous.seen_mismatch_requests),
-        ];
-        plan.combined = previous.combined.clone();
+    if let Some(previous) = previous
+        && previous.identity != plan.identity
+    {
+        return Err(vec![
+            "the previous plan is another pool's, of other calls".to_string(),
+        ]);
     }
-    plan.seen_requests = seen[0].clone();
-    plan.seen_mismatch_requests = seen[1].clone();
     let max_stages = |id: &str| -> Result<(bool, u32), String> {
         let (name, _) = first.call(id)?;
         let found = types
@@ -321,8 +325,7 @@ pub fn gathered(
     };
     // Each invocation, and its stage's simulations where the round plans
     // one.
-    let mut invocations: Vec<(PreparedInvocation, Option<Vec<protocol::PlannedSimulation>>)> =
-        Vec::new();
+    let mut invocations: Vec<(PreparedInvocation, Option<Vec<compile::Simulation>>)> = Vec::new();
     let answered = |id: &str| -> Result<&protocol::Response, String> {
         responses
             .get(id)
@@ -368,7 +371,7 @@ pub fn gathered(
                     stages: 1,
                     ..Default::default()
                 };
-                invocations.push((invocation, Some(outcome.simulations.clone())));
+                invocations.push((invocation, Some(outcome.plans.clone())));
             }
         }
         Some(previous) => {
@@ -409,8 +412,7 @@ pub fn gathered(
                         }
                         invocation.stages += 1;
                         invocation.state = next.state.clone();
-                        invocation.sessions.clear();
-                        invocations.push((invocation, Some(next.simulations.clone())));
+                        invocations.push((invocation, Some(next.plans.clone())));
                     }
                     Some(Outcome::Error(why)) => errors.push(format!("{id}: {why}")),
                     _ => errors.push(format!("{id}'s advance gave no next stage or end")),
@@ -418,57 +420,86 @@ pub fn gathered(
             }
         }
     }
-    let mut requests = BTreeMap::new();
-    for (invocation, simulations) in &mut invocations {
-        let Some(simulations) = simulations else {
+    invocations.sort_by(|a, b| a.0.id.cmp(&b.0.id));
+    let mut simulations = StageSimulations::default();
+    // The block's choices, one list of the pool's, which its first
+    // simulating invocation gives.
+    let mut chosen: Option<&[simulations_rust_proto::ledare::sim::TakenEstimate]> = None;
+    // Each fixture once, by its bytes, in the order of its first simulation.
+    let mut fixtures: HashMap<Vec<u8>, u32> = HashMap::new();
+    for (invocation, planned) in &mut invocations {
+        let Some(planned) = planned else {
             continue;
         };
-        if simulations.is_empty() {
+        if planned.is_empty() {
             errors.push(format!(
                 "{}: a measurement step must request simulations",
                 invocation.id
             ));
             continue;
         }
-        for simulation in simulations.iter() {
-            let (Some(request), Some(session)) = (
-                simulation.request.as_option(),
-                simulation.session.as_option(),
-            ) else {
+        let (fixture, condition, estimates) = match first.compiled(&invocation.id) {
+            Ok(found) => found,
+            Err(why) => {
+                errors.push(why);
+                continue;
+            }
+        };
+        // Every invocation's choices are its block's, one list of the
+        // pool's.
+        match chosen {
+            None => {
+                chosen = Some(estimates);
+                simulations.estimates = estimates.to_vec();
+            }
+            Some(found) if found != estimates => {
                 errors.push(format!(
-                    "{}: a simulation without its request or its session",
+                    "{}: its block's choices of the simulator's estimates aren't its pool's",
                     invocation.id
                 ));
                 continue;
-            };
-            let bytes = request.encode_to_vec();
-            let digest: String = Sha256::digest(&bytes)
-                .iter()
-                .map(|byte| format!("{byte:02x}"))
-                .collect();
-            if digest != session.digest {
-                errors.push(format!(
-                    "{}: its request's digest is {digest}, and its session names {}",
-                    invocation.id, session.digest
-                ));
-                continue;
             }
-            if !seen[usize::from(session.mismatch_models)].contains(&digest) {
-                requests.insert(digest, bytes);
-            }
-            invocation.sessions.push(session.clone());
-            if let Some(stressed) = simulation.stressed.as_option() {
-                invocation.stressed.push(stressed.clone());
-            }
+            Some(_) => {}
         }
+        let key = fixture.encode_to_vec();
+        let at = match fixtures.get(&key) {
+            Some(&found) => found,
+            None => {
+                let found = u32::try_from(simulations.fixtures.len())
+                    .expect("a stage's fixtures fit in u32");
+                simulations.fixtures.push(fixture.clone());
+                fixtures.insert(key, found);
+                found
+            }
+        };
+        let mut positions = Vec::with_capacity(planned.len());
+        for (position, simulation) in planned.iter().enumerate() {
+            positions.push(
+                u32::try_from(simulations.simulations.len())
+                    .expect("a stage's simulations fit in u32"),
+            );
+            simulations.simulations.push(stages::planned(
+                &invocation.id,
+                u32::try_from(position).expect("a stage's simulations fit in u32"),
+                at,
+                condition,
+                simulation,
+                estimates.len(),
+            ));
+        }
+        invocation.history.push(Simulated {
+            stage,
+            simulations: positions,
+            ..Default::default()
+        });
     }
     plan.invocations = invocations.into_iter().map(|(found, _)| found).collect();
-    plan.invocations.sort_by(|a, b| a.id.cmp(&b.id));
-    if last && (plan.invocations.iter().any(|i| !i.complete) || !requests.is_empty()) {
+    if last && (plan.invocations.iter().any(|i| !i.complete) || !simulations.simulations.is_empty())
+    {
         errors.push(EXCEEDED.to_string());
     }
     if errors.is_empty() {
-        Ok(Round { plan, requests })
+        Ok(Round { plan, simulations })
     } else {
         Err(errors)
     }
@@ -496,9 +527,7 @@ fn planned<'r>(
 pub fn extractions(
     plan: &Preparation,
     first: &First,
-    plans: &StagePlans,
-    results: &mut Results,
-    cells: &BTreeMap<String, Coefficients>,
+    stages: &Stages,
 ) -> Result<(BTreeMap<String, protocol::Requests>, protocol::Responses), String> {
     let mut calls = BTreeMap::new();
     let mut refused = protocol::Responses::default();
@@ -507,7 +536,7 @@ pub fn extractions(
         if !invocation.complete {
             return Err(format!("{}: {EXCEEDED}", invocation.id));
         }
-        match stage_results(invocation, first, plans, results, cells, &mut lookups) {
+        match stage_results(invocation, first, stages, &mut lookups) {
             Ok(found) => {
                 let state = MessageField::from(
                     invocation

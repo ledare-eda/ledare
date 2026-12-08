@@ -20,10 +20,10 @@ from __future__ import annotations
 from ledare.spec import _reports, measurement_pb2, spec_report_pb2
 
 # The errors that a check records of itself, by the test that they name,
-# rather than of one of the spec's methods: that the generator isn't
-# deterministic, and that a gradient can't place the extracted netlist's
-# fingers. The spec test judges them whichever methods it selects.
-CHECKS = ("determinism", "places")
+# rather than of one of the spec's methods: that a gradient can't place the
+# extracted netlist's fingers. The spec test judges them whichever methods it
+# selects.
+CHECKS = ("places",)
 
 
 def relative_margin(measurement: measurement_pb2.Measurement) -> float | None:

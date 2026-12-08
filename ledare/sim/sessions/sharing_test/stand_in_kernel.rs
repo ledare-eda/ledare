@@ -3,10 +3,11 @@
 
 //! Portable stand-in for the solver kernel in `//ledare/sim/sessions/sharing_test`.
 //!
-//! In `--write-requests <requests_dir> <dealt_dir> <plots_dir> [content ...]`,
-//! creates the directories, writes each content string to
+//! In `--write-requests <plots_dir> <set>=<requests_dir>... -- <set>:<content> ...`,
+//! creates the directories, writes each content string to its set's
 //! `<requests_dir>/<sha256>.binpb`, and marks one plot of each,
-//! `<plots_dir>/<sha256>/0_0.raw`, as the merge marks a session's plots.
+//! `<plots_dir>/<sha256>/0_0.arrow`, as the PDK's compile program marks a
+//! session's plots.
 //!
 //! Otherwise, acts as the solver kernel: writes, as the session's protobuf
 //! (`--output`) and each plot's file (`--plot`), what a session's cache key is
@@ -36,20 +37,28 @@ fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 fn write_requests(args: &[String]) -> Result<(), String> {
-    if args.len() < 3 {
-        return Err(
-            "usage: stand_in_kernel --write-requests <requests_dir> <dealt_dir> <plots_dir> \
-             [content ...]"
-                .to_string(),
-        );
+    let usage = || {
+        "usage: stand_in_kernel --write-requests <plots_dir> <set>=<requests_dir>... -- \
+         <set>:<content> ..."
+            .to_string()
+    };
+    let (plots_dir, rest) = args.split_first().ok_or_else(usage)?;
+    let at = rest.iter().position(|arg| arg == "--").ok_or_else(usage)?;
+    let plots_dir = Path::new(plots_dir);
+    let mut sets: Vec<(&str, &Path)> = Vec::new();
+    for named in &rest[..at] {
+        let (set, dir) = named.split_once('=').ok_or_else(usage)?;
+        sets.push((set, Path::new(dir)));
     }
-    let requests_dir = Path::new(&args[0]);
-    let dealt_dir = Path::new(&args[1]);
-    let plots_dir = Path::new(&args[2]);
-    for dir in [requests_dir, dealt_dir, plots_dir] {
+    for dir in std::iter::once(plots_dir).chain(sets.iter().map(|(_, dir)| *dir)) {
         fs::create_dir_all(dir).map_err(|err| format!("can't create {}: {err}", dir.display()))?;
     }
-    for content in &args[3..] {
+    for given in &rest[at + 1..] {
+        let (set, content) = given.split_once(':').ok_or_else(usage)?;
+        let (_, requests_dir) = sets
+            .iter()
+            .find(|(name, _)| *name == set)
+            .ok_or_else(|| format!("no set {set} of {given}"))?;
         let digest = sha256_hex(content.as_bytes());
         let path = requests_dir.join(format!("{digest}.binpb"));
         fs::write(&path, content.as_bytes())
@@ -57,7 +66,7 @@ fn write_requests(args: &[String]) -> Result<(), String> {
         let marked = plots_dir.join(&digest);
         fs::create_dir_all(&marked)
             .map_err(|err| format!("can't create {}: {err}", marked.display()))?;
-        let marker = marked.join("0_0.raw");
+        let marker = marked.join("0_0.arrow");
         fs::write(&marker, b"")
             .map_err(|err| format!("can't write {}: {err}", marker.display()))?;
     }

@@ -1,0 +1,110 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Refusal fixture for step 11: a subcell with no `mirror_y` (so its own drawing records no
+    `twice_axis_y`) placed in a frame whose `mirror_y(axis = stage)` is named in `align_axes`,
+    refused at placement time because the subcell records no horizontal axis.
+"""
+
+pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
+
+
+def quad_unmirrored():
+    """The two pairs, without `mirror_y`, so no horizontal axis is recorded."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    vl := column("vss", width = pin_width, to = ["top", "bottom"], pin = True),
+                    left_end(top, upper, tie, lower, bottom),
+                    right_end(top, upper, tie, lower, bottom),
+                    vr := column("vss", width = pin_width, to = ["top", "bottom"], pin = True),
+                ],
+                rows = [
+                    top := rail("vss", contacts(upper, "vss"), vl, vr),
+                    t_drains1 := track(
+                        wire("outn1", contacts(upper, "outn1"), to = "left", pin = True),
+                        wire("outp1", contacts(upper, "outp1"), to = "right", pin = True),
+                    ),
+                    upper := row("M1 | M2", sd = "up"),
+                    t_gates1 := track(
+                        wire("inp1", gate(upper, "inp1"), to = "left", pin = True),
+                        wire("inn1", gate(upper, "inn1"), to = "right", pin = True),
+                    ),
+                    tie := rail("vss", vl, vr),
+                    t_gates2 := track(
+                        wire("inp2", gate(lower, "inp2"), to = "left", pin = True),
+                        wire("inn2", gate(lower, "inn2"), to = "right", pin = True),
+                    ),
+                    lower := row("M3 | M4", sd = "down"),
+                    t_drains2 := track(
+                        wire("outn2", contacts(lower, "outn2"), to = "left", pin = True),
+                        wire("outp2", contacts(lower, "outp2"), to = "right", pin = True),
+                    ),
+                    bottom := rail("vss", contacts(lower, "vss"), vl, vr),
+                ],
+                symmetry = [
+                    mirror_x(
+                        nets = {"inp1": "inn1", "outn1": "outp1", "inp2": "inn2", "outn2": "outp2"},
+                        columns = {vl: vr},
+                    ),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        left := frame(
+            columns = [
+                left_end(stage),
+                right_end(stage),
+                vss_l := column("vss"),
+            ],
+            rows = [
+                stage := cells(
+                    quad_unmirrored(),
+                    above = [
+                        t_v := track(
+                            wire(
+                                "vss",
+                                contacts(stage, "vss"),
+                                vss_top := via(vss_l),
+                                layer = "m4",
+                            ),
+                        ),
+                    ],
+                ),
+            ],
+            symmetry = [
+                mirror_y(axis = stage),
+            ],
+        ),
+        bias := frame(
+            columns = [
+                left_end(bias_row, ground_c),
+                bias_col := column("bias", to = "top", pin = "top"),
+                right_end(bias_row, ground_c),
+            ],
+            rows = [
+                t_bias := track(wire("bias", [gate(bias_row, "bias"), bias_col])),
+                bias_row := row("M5", sd = "down"),
+                ground_c := rail("vss", contacts(bias_row, "vss")),
+            ],
+            straps = [
+                strap("bias", contacts(bias_row, "bias"), gate(bias_row, "bias")),
+            ],
+        ),
+    ],
+    straps = [
+        strap("vss", vss_ground := via(vss_l), ground_c, layer = "m2"),
+    ],
+    statements = [
+        align_axes(left, ground_c),
+        above(vss_top, vss_ground),
+        least_gap(left, bias, 6000),
+        pass_through(stage),
+    ],
+)

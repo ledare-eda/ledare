@@ -839,6 +839,10 @@ pub struct Drawn {
     pub cuts_kept: Vec<(String, String)>,
     pub vias_found: BTreeSet<String>,
     pub named_cuts: Vec<NamedCut>,
+    /// The cuts that its vias drew alone on their cut layers, each with its
+    /// via, sorted by via and layer (`via_choices::drew`), which the cell
+    /// records so that the redundant cuts' check names a single cut's via.
+    pub single_vias: Vec<NamedCut>,
     pub orders_found: Vec<Order>,
     /// The rooms of the end pads that it kept, each with its via, which it
     /// draws none of (decisions/routing.md, "The lowering keeps

@@ -3,12 +3,11 @@
 
 //! Resolving per-simulation [`Bindings`] (`probes`, `nets`, `sources`, `kept`,
 //! `parts`, and `part_nets`) and `Kept` device quantities from a simulation's
-//! own fixture and its lowered [`DeckModel`] (`proposals/pdk_packages.md`,
+//! own fixture and its lowered [`DeckModel`] (`proposals/done/pdk_packages.md`,
 //! "The index" and "Ledare's names").
 
 use std::collections::{HashMap, HashSet};
 
-use buffa::UnknownFieldData;
 use circuit_rust_proto::ledare::{Module, Netlist, Package, Polarity, device, module, port};
 use compile_rust_proto::ledare::sim as compile;
 use index_rust_proto::ledare::sim::{Bindings, Bound, Vectors};
@@ -25,39 +24,22 @@ use vector_rust_proto::ledare::sim::Vector;
 
 use crate::deck_tables::{DeckCard, DeckModel, DeckScope, pdk_cell_classes};
 
-/// Field number of `repeated Kept kept = 6` on `ledare.sim.Simulation`.
-///
-/// Until step 6.6 adds field 6 to `ledare/sim/compile/compile.proto`, the
-/// batch compile program decodes it from buffa's preserved unknown fields so
-/// `compile.proto` and all existing compile actions stay untouched.
-pub const SIMULATION_KEPT_FIELD: u32 = 6;
-
-/// Decodes `repeated Kept kept = 6` from `sim.__buffa_unknown_fields`.
+/// The quantities of devices that `sim` keeps (`Simulation.kept`), in
+/// order.
 ///
 /// # Errors
 ///
-/// Returns an error if `sim` carries any unknown field other than field 6, if
-/// field 6 has a non-length-delimited wire type, or if its bytes fail to
-/// decode as `ledare.sim.Kept`.
+/// Returns an error if `sim` carries a field that `ledare.sim.Simulation`
+/// doesn't have, as one of a later format would be dropped without a word,
+/// such as the reserved `device_currents`.
 pub fn decode_kept(sim: &compile::Simulation) -> Result<Vec<Kept>, String> {
-    let mut kept = Vec::new();
-    for field in sim.__buffa_unknown_fields.iter() {
-        if field.number != SIMULATION_KEPT_FIELD {
-            return Err(format!(
-                "Simulation carries unexpected unknown field {}",
-                field.number
-            ));
-        }
-        let UnknownFieldData::LengthDelimited(bytes) = &field.data else {
-            return Err(format!(
-                "Simulation field {SIMULATION_KEPT_FIELD} (kept) must be length-delimited"
-            ));
-        };
-        let item = build_decode::decode::<Kept>(bytes)
-            .map_err(|err| format!("decode Simulation.kept: {err}"))?;
-        kept.push(item);
+    if let Some(field) = sim.__buffa_unknown_fields.iter().next() {
+        return Err(format!(
+            "Simulation carries unexpected unknown field {}",
+            field.number
+        ));
     }
-    Ok(kept)
+    Ok(sim.kept.clone())
 }
 
 /// Validates every [`Kept`] entry against `fixture` before deck lowering:
@@ -356,7 +338,7 @@ fn descend_instance<'a>(
     scope: &DeckScope,
     instance_name: &str,
 ) -> Result<(String, &'a DeckScope), String> {
-    let spice_inst = format!("X{instance_name}");
+    let spice_inst = deck_words::instance_card(instance_name);
     let card = scope.find_card(&spice_inst).ok_or_else(|| {
         format!(
             "scope {:?} of deck has no instance card {spice_inst:?}",
@@ -561,7 +543,7 @@ fn netlist_device_cards<'a>(
 ) -> Result<HashMap<String, Vec<&'a DeckCard>>, String> {
     let mut used_instances = Vec::with_capacity(netlist.instances.len() + netlist.devices.len());
     for inst in &netlist.instances {
-        used_instances.push(format!("X{}", inst.name));
+        used_instances.push(deck_words::instance_card(&inst.name));
     }
     let mut spice_names = Vec::with_capacity(netlist.devices.len());
     for dev in &netlist.devices {
@@ -695,37 +677,51 @@ fn collect_parts_and_nets(
             Ok(())
         }
         Some(module::Body::Cards(_)) => {
-            // After layout: bind the unique non-empty card names that this
-            // module's places and units name (matching `Join::extracted` in
-            // `ledare/view/spec/op.rs`).
-            let mut seen_cards: HashSet<String> = HashSet::new();
-            let mut card_names_in_order: Vec<&str> = Vec::new();
+            // After layout: bind each card that this module's places and
+            // units name to the schematic device that they name, its
+            // instances and then its own name (`X1.MN`, `X1` and `MN`), so
+            // that the views join a card by Ledare's identity of the
+            // device, several cards of one device among them: a place's
+            // device, the last place of a card's, before a unit's, as the
+            // views joined them before step 6 (`Join::extracted`). Cards in
+            // the order that the places and then the units first name them.
+            let mut order: Vec<&str> = Vec::new();
+            let mut devices: HashMap<String, &str> = HashMap::new();
             if let Some((_, places)) = fixture.places.iter().find(|(m, _)| m == &module.name) {
-                for place in places {
-                    if !place.instance.is_empty()
-                        && seen_cards.insert(place.instance.to_ascii_lowercase())
-                    {
-                        card_names_in_order.push(place.instance.as_str());
+                for place in places.iter().filter(|place| !place.instance.is_empty()) {
+                    let card = place.instance.to_ascii_lowercase();
+                    if !devices.contains_key(&card) {
+                        order.push(place.instance.as_str());
                     }
+                    devices.insert(card, place.device.as_str());
                 }
             }
             if let Some(units) = fixture.units.get(&module.name) {
-                for unit in units {
-                    if !unit.instance.is_empty()
-                        && seen_cards.insert(unit.instance.to_ascii_lowercase())
-                    {
-                        card_names_in_order.push(unit.instance.as_str());
+                for unit in units.iter().filter(|unit| !unit.instance.is_empty()) {
+                    let card = unit.instance.to_ascii_lowercase();
+                    if let std::collections::hash_map::Entry::Vacant(vacant) = devices.entry(card) {
+                        order.push(unit.instance.as_str());
+                        vacant.insert(unit.device.as_str());
                     }
                 }
             }
-            for card_name in card_names_in_order {
+            for card_name in order {
                 if let Some(card) = scope.find_card(card_name) {
                     let comp = scope
                         .card_names
                         .get(&card.name)
                         .ok_or_else(|| format!("missing card component for {:?}", card.name))?;
+                    let device = devices[&card_name.to_ascii_lowercase()];
+                    if device.is_empty() || device.split('.').any(str::is_empty) {
+                        return Err(format!(
+                            "the card {} of {} names no schematic device ({})",
+                            quoted(card_name),
+                            quoted(&module.name),
+                            quoted(device)
+                        ));
+                    }
                     let mut name = name_prefix.to_vec();
-                    name.push(card_name.to_string());
+                    name.extend(device.split('.').map(str::to_string));
                     let mut path = path_prefix.to_vec();
                     path.push(comp.to_string());
                     parts.push(Bound {
@@ -808,7 +804,11 @@ fn collect_extracted_schematic_nets(
                 return Err(format!("KeyError: {}", quoted(&inst.module)));
             };
             schem_insts.push(inst.name.clone());
-            let next_prefix = format!("{spice_prefix}X{}.", inst.name);
+            let next_prefix = format!(
+                "{spice_prefix}{}{}",
+                deck_words::instance_card(&inst.name),
+                deck_words::HIERARCHY
+            );
             walk_schem(
                 child,
                 schem_modules,

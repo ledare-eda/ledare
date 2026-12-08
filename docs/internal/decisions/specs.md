@@ -448,7 +448,12 @@ two may define one name, its imports from the tree and from the pinned
 protobuf's descriptor.proto and well-known types. So a proto of a `manual`
 target, or of none, is checked too, and a new one as it is added, with no list
 to keep: a field states `"any"` where its dimension differs from record to
-record, never nothing by omission. A field is exempt only where `_EXEMPT` in
+record, never nothing by omission. On a measurement type's result message, the
+same option also states the exact unit string that the type returns for that
+field (enforced both by `quantity.check_result` in `program.py` and at the
+runner's extraction boundary in `ledare/spec/runner/figures.rs`), while fields
+of requirements, parameters and PDK files keep the dimension meaning above (any
+unit of that dimension). A field is exempt only where `_EXEMPT` in
 ledare/lint/quantity_dimensions.bzl names it, quantity_test.proto's
 `Undeclared.load` and `LevelDimension.power`, which show `check`'s refusals; an
 exemption of a field that needs none fails too, so `every_proto` passing shows
@@ -918,61 +923,130 @@ quantity (a compatibility layer, which would stay; proposals/done/units.md,
 "Rejected"); a functional check as a quantity in `1` (every report of one would
 change, and a condition has no unit).
 
-**A measurement gives its figures as quantities, in the unit in which its bench
-computes them, as the framework gives a layout's size, and declares its result's
-type, which every reading of the result checks; a spec makes a quantity only of
-what it computes itself.** A figure's unit is stated where the figure is
-computed, the bench's code, which knows it, rather than where the spec holds it
-to a limit, where nothing checked it against the bench and every spec that read
-the figure restated it. A measurement type's result is a message whose figures
-are quantities, of its block's proto, as the double tail's `Cycles` was before
-its port: a list a repeated field, a dict a map, and arrays that it computes
-with stay numbers, a message's repeated doubles, their unit in the field's
-comment. A type declares its result's class (`MeasurementType.result`), and its
-program checks each result that the type extracts before it answers
-(ledare/spec/measurements/program.py, `_checked`): a message of the class, whose
-every quantity has its value and its unit, of its field's dimension
-(`quantity.check`), a figure that the type can't find left unset. A result that
-isn't what its type declares is refused, a ProtocolError naming the type, which
-fails the test's case at that condition before the test runs, where it failed at
-`expect`, after its pool, or passed where a limit shared the wrong dimension. A
-check costs about 1 us a quantity and 5 us a message, against simulations of
-seconds. Python benches declared their results alike until step 8 of
-proposals/done/measurement_api.md deleted them: `@measurement` required
-`result=`, a message class or `dimension("V")`, a `Quantity` of a dimension,
-which `MeasurementCall.read` checked as it read each result (`ResultError`). The
-sign-off's own measurements, whose results are waveforms and per-device figures
-that a check computes with rather than figures that a spec holds, declare
-messages too: of the package that owns the measurement, as
-signoff/channels.proto's `ActivityChannels`, or the state message of its last
-stage where that holds the result, as the electromigration check's
-`DcTerminalsState` and the symmetry check's `CalibrationState`, which their
-readings programs read in Rust (ledare/signoff/measure). When those readings
-were Python, converting a period's arrays to repeated doubles and back cost
-about 20 ns a double each way under upb, filled from `tolist()` and read by
-`np.fromiter`: reading one of the double tail's activities at a condition, 120
-waveforms of 419 times, took 3.1 rather than 1.9 ms, about half a second of its
-electromigration check's 12 s and its voltage check's 5 s, at 75 conditions. A
-spec's expressions read results as they are, and a limit that it computes is an
-expression, whose units the format combines, `0.95 * condition().vdd`, where a
-Python spec made a quantity of it by hand; the format's checker reads a result's
-schema. *Rejected:* the unit at the expectation (proposals/done/units.md's
-interim, which left each spec to restate it); dataclass results, with a
-dimension in each field's metadata (a second schema beside the proto's, which ty
-and the data format can't read); `result` optional, with a test that scans the
-source tree's Python for the measurements that omit it (a view of every .py file
-that reruns on any edit, a test that passes whatever it finds, and an omission
-that reads as no one's choice); a declaration that checks nothing, `UNDECLARED`,
-kept for the sign-off's results that no spec reads (each reading of them would
-go unchecked, and a type that only the Python states is one that a bench as data
-can't give); the sign-off's arrays as bytes of packed doubles (a schema that
-doesn't say what they are, for a cost that repeated doubles keep small); the
-sign-off's devices as a repeated entry each, in the order in which the reader
-found them (a list of what is a dict by name, for an order that no reader
-needs); declarations of a list of quantities or a dict of messages (forms that a
-message's repeated fields and maps hold); the check where the core reads a
-figure (only what a test reads, after it starts); the check in the Python
-check's catalog alone (a bench's tests read through the bench).
+**A measurement type returns each figure of its result as a quantity in the
+exact unit string by which the figure's field states its dimension
+(`(ledare.dimension)`), as the framework gives a layout's size, and declares its
+result's type, which every extraction checks; a spec makes a quantity only of
+what it computes itself.** A figure's unit is stated in its result's schema and
+held to it when the type returns, rather than restated by every spec or left
+unknown to the spec checker until after every simulation runs. A measurement
+type's result is a message whose figures are quantities, of its block's proto,
+as the double tail's `Cycles` was before its port: a list a repeated field, a
+dict a map, and arrays that it computes with stay numbers, a message's repeated
+doubles, their unit in the field's comment. A type declares its result's class
+(`MeasurementType.result`), and the rule is enforced in two places: in the
+type's program (ledare/spec/measurements/program.py, `_checked`, calling
+`quantity.check_result`) both before `extract` answers — giving the type's
+author the diagnostic right at extraction in the program's own terms — and
+before `show` runs, keeping `program.py` self-consistent for direct protocol
+callers; and at the runner's shared extraction boundary before any decoded
+result reaches evaluation, verification `show` requests, or the spec view
+(ledare/spec/runner/figures.rs, `Extracted::new` / `decode_result`, shared with
+ledare/view/spec/figure_requests.rs and ledare/view/spec/results.rs), so that
+custom protocol executables supplied through `LedareMeasurementInfo` without
+`program.py` and replayed `--extracted` files are held to the call's declared
+result message (`Description.result`) and to every field's exact unit alike.
+Both checks enforce the same contract on every visited message: the result is of
+the declared message type, decodes cleanly, and reaches no message with an
+extension range; every declared `ledare.Quantity` field (singular, repeated, or
+map value — including unset fields and empty collections) has a valid
+`(ledare.dimension)` option; and every present quantity (across singular fields,
+nested messages, repeated fields, and maps recursively) has both its value and
+its unit, with its unit string equal to its field's `(ledare.dimension)` by
+plain string equality (matching how `recording.rs` and the checker compare
+units; a field of `"any"` still takes any valid unit, levels included, and no
+check can type it; a figure that the type can't find is left unset). Calls whose
+extraction fails validation never produce a `Show` request in
+`figure_requests.rs`, and `results.rs` keeps a figure only for a call that has a
+matching, successfully decoded extraction (dropping figures when an extraction
+is refused or missing, and refusing duplicate extraction IDs with the same
+`"{id} is extracted twice"` error as `Extracted::new`), leaving valid sibling
+calls unaffected. Because `quantity::check_dimension` forbids levels as a
+dimension, no result field that states a dimension returns a level; a spec that
+holds a figure as a level states its limit in the level, into which the
+expectation converts the value. Requirements, parameters and PDK files keep the
+ordinary dimension rule (`quantity.check`). A result that isn't what its type
+declares, or has a quantity in another unit than its field states (even of the
+same dimension), is refused with a `ProtocolError` or `QuantityError` (or a
+per-call refusal at the runner's boundary, where the first failed extraction is
+recorded as the test case's error): a result of another message type naming both
+types, and a quantity naming the measure or the type and the field's path and,
+where its unit is one of the field's dimension, both units and what to change
+(return it in the stated unit, or state the returned unit as the field's
+`(ledare.dimension)`; for a level, return the field's linear unit and state the
+limit in the level), which fails the test's case at that condition before the
+test runs, where it failed at `expect`, after its pool, or passed where a limit
+shared the wrong dimension. Downstream types that returned another unit of their
+field's dimension now fail at extraction and at the runner's boundary with that
+message; in this repository, only `gain.proto`'s `phase_margin` differed
+(`"rad"` vs returned `"deg"`, updated to `"deg"`). A check costs about 1 us a
+quantity and 5 us a message, against simulations of seconds. Python benches
+declared their results alike until step 8 of proposals/done/measurement_api.md
+deleted them: `@measurement` required `result=`, a message class or
+`dimension("V")`, a `Quantity` of a dimension, which `MeasurementCall.read`
+checked as it read each result (`ResultError`). The sign-off's own measurements,
+whose results are waveforms and per-device figures that a check computes with
+rather than figures that a spec holds, declare messages too: of the package that
+owns the measurement, as signoff/channels.proto's `ActivityChannels`, or the
+state message of its last stage where that holds the result, as the
+electromigration check's `DcTerminalsState` and the symmetry check's
+`CalibrationState`, which their readings programs read in Rust
+(ledare/signoff/measure). When those readings were Python, converting a period's
+arrays to repeated doubles and back cost about 20 ns a double each way under
+upb, filled from `tolist()` and read by `np.fromiter`: reading one of the double
+tail's activities at a condition, 120 waveforms of 419 times, took 3.1 rather
+than 1.9 ms, about half a second of its electromigration check's 12 s and its
+voltage check's 5 s, at 75 conditions. A spec's expressions read results as they
+are, and a limit that it computes is an expression, whose units the format
+combines, `0.95 * condition().vdd`, where a Python spec made a quantity of it by
+hand; the format's checker reads a result's schema and types each quantity
+figure in its exact stated unit. *Rejected:* a second option, `(ledare.unit)`,
+beside `(ledare.dimension)` (every type in the repository already returns one
+fixed unit per field and all but one already returned the stated one, a level's
+dimension can't be read from its unit because `dB` is of any ratio, and every
+reader of the option would learn a second one); the unit carried in the type's
+`Description`, found by running the type (a description is made before anything
+simulates); the unit at the expectation (proposals/done/units.md's interim,
+which left each spec to restate it); dataclass results, with a dimension in each
+field's metadata (a second schema beside the proto's, which ty and the data
+format can't read); `result` optional, with a test that scans the source tree's
+Python for the measurements that omit it (a view of every .py file that reruns
+on any edit, a test that passes whatever it finds, and an omission that reads as
+no one's choice); a declaration that checks nothing, `UNDECLARED`, kept for the
+sign-off's results that no spec reads (each reading of them would go unchecked,
+and a type that only the Python states is one that a bench as data can't give);
+the sign-off's arrays as bytes of packed doubles (a schema that doesn't say what
+they are, for a cost that repeated doubles keep small); the sign-off's devices
+as a repeated entry each, in the order in which the reader found them (a list of
+what is a dict by name, for an order that no reader needs); declarations of a
+list of quantities or a dict of messages (forms that a message's repeated fields
+and maps hold); the check where the core reads a figure (only what a test reads,
+after it starts); the check in the Python check's catalog alone (a bench's tests
+read through the bench).
+
+**A measurement type's result has no extensions.** Neither the result message
+nor any message reachable through its fields (singular, repeated, or map values)
+may declare an extension range; state every figure as a field of the result's
+message. No measurement result in the repository declares or uses extensions,
+and specs, reports, sweeps, and `Returned` have no syntax or representation to
+read protobuf extensions on a result. Forbidding extension ranges on result
+schemas keeps the unit contract complete over every declared field without
+needing every `Description` to bundle extension descriptors or requiring
+producers and runners to share identical extension registries, while leaving
+ordinary unknown wire fields untouched. Parameters, requirements, and PDK
+messages are unaffected: they keep their extensions and `quantity.check` keeps
+visiting them. The rule is enforced in three places: in `program.py`
+(`describe`, at `--describe` build time, and `_checked`, on `extract` and
+`show`, leaving parameters free to declare extension ranges); in `spec_format`
+(`MeasurementType::from_description` and `Schema::new`, via
+`check_result_no_extension_ranges`) before anything simulates; and in the
+runner's shared extraction decoder (`ledare/spec/runner/figures.rs`,
+`decode_result`, cached per `MessageIndex` and shared with `figure_requests.rs`
+and `results.rs`), covering custom protocol executables and replayed
+`--extracted` files. *Rejected:* carrying extension descriptors into every
+measurement description and refusing unresolved fields that fall in an extension
+range (extra descriptor plumbing and cross-pool fragility for a feature no
+measurement result uses and no spec consumer can read).
 
 **A spec reads a result's map in an order that it states, never in the map's
 own, wherever the order reaches a report.** A dict of figures becomes a `map` of
@@ -1140,17 +1214,18 @@ estimate of a mismatch that the PDK's models don't draw (pdks_and_tools.md,
 from the PDK's documented matching, as the MIM capacitor's there
 (ledare/toolbox/ngspice/docs/decisions.md, "A cell whose models draw no mismatch
 gets one from the PDK's documented matching, or, ..."). The netlist's dealer
-keeps which it dealt units of, and the planning records them of each session
-(`PreparedSession.estimates` and `added`), so that each shard's report reads
-them from the whole plan, alike, as the cap's (the runner's `record_chosen`,
-ledare/spec/runner/report.rs). `SpecReport.chosen` gives each, an estimate with
-its phrase, its firmness and its basis's kind in the results' words, its source
-and what the PDK publishes of it, and each with its class, its cell, its
-coefficient and the tests whose samples dealt a unit of it. The spec test's
-summary, the qualification table and a sweep's table say each in a sentence
-(`describe_chosen` in ledare/spec/reading.py): "On gf180mcuD, the Monte Carlo
-tests' samples vary `poly_high` by Ledare's estimated resistor mismatch, 3.47 %
-µm (another PDK's figure: SKY130's res_high_po and res_xhigh_po), as <what
+keeps which it dealt units of, and the compile program records them of each
+simulation in its stage's index (`Located.estimates` and `added`), so that each
+shard's report reads them from the whole plan, alike, as the cap's (the runner's
+`record_chosen`, ledare/spec/runner/report.rs). `SpecReport.chosen` gives each,
+an estimate with its phrase, its firmness and its basis's kind in the results'
+words, its source and what the PDK publishes of it, and each with its class, its
+cell, its coefficient and the tests whose samples dealt a unit of it. The spec
+test's summary, the qualification table and a sweep's table say each in a
+sentence (`describe_chosen` in ledare/spec/reading.py): "On gf180mcuD, the Monte
+Carlo tests' samples vary `poly_high` by Ledare's estimated resistor mismatch,
+3.47 % µm (another PDK's figure: SKY130's res_high_po and res_xhigh_po), as
+<what
 the PDK publishes of it>: offset." The qualification table marks each row of
 such a test, "offset†", the sentence its note after the table; the sign-off
 table's spec line says it after its rating, "Spec: OK, with Ledare's estimated
@@ -1360,24 +1435,22 @@ API's own dataclasses in `measurement_type.py` (`Op`, `Dc`, `Ac`, `Tran` or
 `Noise`, where `Op` has no `sources` parameter: a type drives sources through
 `drives`, and an analysis of another class, as one named `Op` of another module,
 is refused), made again of its fields as plain floats, ints or strings, its
-probes plain strings and its drives' values; the ngspice simulator's Rust deck
-compiler (`//ledare/toolbox/ngspice/compile:compile_rust`, `compile_main.rs`,
-and its PyO3 extension `:compile_extension` / `compile_rust.py` for sweeps and
-`measured.py`, sharing `compile_protocol.rs` on the crate `sim_compile`) then
-compiles those plans from the runner's separate `CompileInputs` (holding the
-full fixtures, PDK and per-call conditions, which no type sees), so that a view
-kept from one call to another, a change undone before the plan returns, or a
-field whose value changes as it is read, as a float subclass's, moves no
-request, and an array or a subclass of str in a field is refused
-(ledare/spec/measurements/program_test.py, framework/compile_rust_test.py,
-framework/compile_extension_test.py). `extract` reads no condition, as a bench's
-reader reads none ("A bench holds its fixtures, ..."): what it needs beside its
-results is a parameter, or a role's value in its fixture. *Rejected:* a base
-class with shared helpers (behaviour by inheritance, which the user's decision
-rules out); an `interface` attribute of roles, as the proposal first sketched
-it, `Interface(nets=...)` (the roles are fields of the parameters, below); a
-check that a call left its fixture as it was (it can't see a view that a type
-keeps and changes in a later call, nor a change undone before it checks);
+probes plain strings and its drives' values; the runner then writes those plans
+into each stage's file of simulations, of its separate `CompileInputs` (holding
+the full fixtures, the per-call conditions and the block's choices of the
+simulator's estimates, which no type sees), which the PDK's compile program
+compiles, in a pool's stage and in process alike, so that a view kept from one
+call to another, a change undone before the plan returns, or a field whose value
+changes as it is read, as a float subclass's, moves no request, and an array or
+a subclass of str in a field is refused
+(ledare/spec/measurements/program_test.py). `extract` reads no condition, as a
+bench's reader reads none ("A bench holds its fixtures, ..."): what it needs
+beside its results is a parameter, or a role's value in its fixture. *Rejected:*
+a base class with shared helpers (behaviour by inheritance, which the user's
+decision rules out); an `interface` attribute of roles, as the proposal first
+sketched it, `Interface(nets=...)` (the roles are fields of the parameters,
+below); a check that a call left its fixture as it was (it can't see a view that
+a type keeps and changes in a later call, nor a change undone before it checks);
 analyses of any class, their commands called once (a command is a call into the
 type, and the API's five are all that the benches plan); a copy of an analysis's
 fields as they are (a field may hold an object of the type's, which a later
@@ -1420,10 +1493,16 @@ of what is measured, and a switch in the type that each kind of feedback grows);
 a result message of each type's own (the same three figures of a gain, which one
 function fills, as two messages that nothing holds alike).
 
-**A library type gives each figure in one unit, whichever unit its users'
-benches computed it in, and a ratio in its linear unit, never its level: a spec
+**Every measurement type — library and block-specific alike — gives each figure
+in one unit, the exact unit string stated by its result field's
+`(ledare.dimension)`, and a ratio in its linear unit, never its level: a spec
 that holds the figure in another unit of its dimension states its limit in that
-unit, into which an expectation converts the value and records it there.** So
+unit, into which an expectation converts the value and records it there.**
+Originally established for library types and now enforced on every measurement
+type's stated-dimension fields both by `program.py`'s `_checked`
+(`quantity.check_result`) and at the runner's extraction boundary
+(`ledare/spec/runner/figures.rs`), this lets the spec checker type every
+measured quantity figure in its exact unit before any simulation runs. So
 LowPassResponse gives its gain as the response's magnitude in V/V, as the
 preamplifiers' Python benches computed it, where the RC low-pass's computed it
 in dB, 20 log10 of it; the RC low-pass's spec holds it within 0.05 dB of 0 dB,
@@ -1897,40 +1976,29 @@ top-module nets, ground, voltage sources and resolved probes) that the requests'
 file holds once each, as a Monte Carlo population's samples measure on one; its
 response holds what the type planned as data (`Planned.plans`, each a
 `Simulation` of analyses, probes and drives) and of a search its state,
-compiling nothing. A separate Rust program, the deck compiler, the ngspice
-simulator's compile program (`ledare/toolbox/ngspice/compile/compile_main.rs`,
-`//ledare/toolbox/ngspice/compile:compile_rust`, built on the crate
-`sim_compile`), compiles each type's round's plans (`--plans`) against the
-runner's separate `CompileInputs` file (`--inputs`, holding the PDK's
-descriptor, full `Fixture`s and per-call `(id, fixture, condition)` entries —
-never passed to any type's program) into `PlannedSimulation`s (the
-`SessionRequest` that planning makes, its `PreparedSession`, and a netlist of
-SPICE text's `StressedSession`, passing `done` and `error` responses through
-unchanged and isolating per-call compilation errors in `Response.error` as clean
-Rust messages), streaming each `Response` directly to `--responses`, taking
-`--read-back` and the PDK's compiled `<pdk>_cell_devices.binpb` explicitly
-rather than reading them from process globals or runfiles (and carrying neither
-`//ledare/pdk:cell_devices` nor `//third_party/ngspice` in its runfiles, which
-`compile_rust_cell_devices_test` holds), so that solver actions and merging run
-as they do and deck compilation is cached apart from each type
-(proposals/done/measurement_api.md, steps 1, 3 and 4). In-process callers
+compiling nothing. The runner gathers each type's round's plans, each call's
+against its separate `CompileInputs` file (holding full `Fixture`s, per-call
+`(id, fixture, condition)` entries and the block's choices of the simulator's
+estimates — never passed to any type's program), into the stage's file of
+simulations, passing `done` and `error` responses through, which the stage's
+compile action compiles with the PDK's compile program, so that solver actions
+run as they do and compilation is cached apart from each type's calls
+(proposals/done/measurement_api.md, steps 1, 3 and 4;
+proposals/done/pdk_packages.md, step 6); a simulation that doesn't compile fails
+the round in the compile program's words, naming its call
+(ledare/toolbox/ngspice/docs/decisions.md, "The compile program compiles a
+stage's file of simulations, ..."). In-process callers
 (`ledare/spec/data_run.py` and `ledare/spec/measurements/framework/measured.py`)
-call the same shared Rust crate (`compile_protocol.rs`) through the byte-in /
-byte-out PyO3 extension `:compile_extension` (`_compile`,
-`compile_extension.rs`) and its thin Python wrapper `:compile_rust_library`
-(`compile_rust.py`), which resolves `<pdk>_cell_devices.binpb` lazily from
-runfiles only when `cell_devices` is omitted and
-`_compile.needs_cell_devices(plans)` finds a `Noise` analysis (keeping
-`//ledare/pdk:cell_devices` and `//third_party/ngspice` out of `:compile_rust`,
-`:compile_extension` and `:compile_rust_library`, held by
-`compile_rust_cell_devices_test` and `compile_extension_no_cell_devices_test`).
+compile a type's plans with the same program, each call's simulations alone, a
+simulation that doesn't compile its call's `Response.error` (`compile_rust.py`'s
+`compile_responses`, on `kernel.py`'s bindings of the driver of the PDK's two
+programs, `sim_driver`; proposals/done/pdk_packages.md, "In-process callers").
 An advance's, extraction's or show's request holds the last stage's decoded
 results (`AnalysisResult` of `sweep`, `voltages`, `currents`, `probes`,
 `output_noise`, `input_noise` and required `ground`), which the runner decodes
-from each analysis's plot, its Arrow file in the session's result, given the
-fixture's nets, ground, voltage sources and the stage's planned probes
-(`spec_decode::results::simulation_result`), the plot named by the seed and
-index that the planned session names, finding each vector's position in the plot
+from each analysis's plot, its Arrow file in the session's result, found through
+the stage's index by the labels of the simulation's bindings
+(`spec_decode::stages`' `decoded`), finding each vector's position in the plot
 and reading no value, of every caller alike: an extraction's, an advance's or a
 show's (which the spec view's `figure_requests` writes), and the framework's
 (its decode extension, for the in-process callers and the test facade, "A
@@ -1940,199 +2008,289 @@ array lazily on read (requiring `ground` with no fallback); the program checks
 the result as a bench's reading is checked: a message of the type's result type
 whose quantities are of their fields' dimensions. Each series names its vector
 (`Series.vector`, its position, from 0, as `waveforms_read` numbers them) in the
-plot that its `AnalysisResult` names (`Plot`: whether its session simulated with
-the models that deal mismatch, the session's directory's name, of a member of a
-session of several the session's, the plot's file's name there, as
-`SessionFiles::plot_file` resolves it, and its points), every series of the
-analysis alike, and no path (*rejected:* a path in the request, whose bytes
-would then depend on where the action ran); or, of a result that a test builds
-by hand, holds its values, until those tests name plots of their own and the
-values' fields go (that entry). The program reads `<dir>/<session>/<file>` of
-the first of its results' directories of the session's models (`--results`,
-`--mismatch-results`, each repeatable, as the runner's commands take them) that
-holds the session, its `session.binpb`, which it doesn't read, as
-`Results::session` finds a session: a directory that holds no session of the
-name, or isn't there, is passed over, as the runner passes it over, and a
-session whose directory there lacks the plot is refused, so that a plot that a
-stale result left without its session in an earlier directory is never read in
-place of the session's (*rejected:* the first directory that has the plot's
-file, which read such an orphan of the same points silently, where results'
-directories may hold stale entries, ledare/spec/stale_results). It opens the
-plot when the type first reads a value of the result, once for that result,
-holding its file to the points that the result states, which give the series'
-lengths until then, so that `repr` and the ground's zeros trust them and open no
-file, and reads the vectors that the type asks for alone, through the API's own
-extension, `_plots` (ledare/spec/measurements/plots_extension.rs, on the crate
-`measurement_plots`, plots.rs, and `waveforms_read`), each vector's values as
-bytes that `Result` makes the NumPy arrays of, a complex vector's
-`real + 1j * imag` as of values held, to the bit (`plots_test`); `Result`,
-`results_of` and `respond` take the reader as an interface,
-`measurement_type.PlotReader`, of which `_plots.Plots`, of files, is one, and
-`_plots.MemoryPlots`, of memory, which a caller in the type's own process gives,
-the other ("A request of a type's calls has one form of a result, ..."); two
-results that name one plot each open it (*rejected:* a cache of opened plots for
-the program's run, which would keep a map of every plot that its calls read,
-many thousands of a pool's, until it exits). A result is equal to another where
-the messages that hold their values would be, whichever form each is in, as two
-that hold their values are where their messages are: what the messages compare
-but the values, their ground, each series' presence and the names and order of
-their nets, sources and probes, then each series' values bit for bit, as
-protobuf (upb) compares doubles, NaNs of the same bits equal and zeros of other
-signs not, which `plots_test` holds to protobuf's own comparison
-(`measurement_type._equal`); two that name one plot of equal readers with alike
-messages are equal without a read where their plots keep their values
-(`in_place`: of directories whose files are kept as they are, as a program's
-are, or of one reader of memory, which never replaces what it holds; two results
-of directories read by copies may have copied a file that changed between them,
-and are compared by their values, as are two of other readers), and otherwise a
-named result's values are read of its plot, which raises what a read raises.
-*Rejected:* equality by how a result is given, its message and its directories
-(a type that compares results, or `Results`, whose dataclass compares them,
-would pick another extraction or plan another stage once the runner named plots,
-where two analyses' plots hold the same values in two files). A request whose
-results hold their values needs no directories, and the two forms stay until the
-tests that build results that hold their values by hand name plots of their own
-("A request of a type's calls has one form of a result, ..."), and such a
-result's length is its sweep's as it is when read, as before. A request holds a
-plot's name rather than its values because a request of a type's calls is one
-protobuf, which can't pass 2 GiB, and a downstream block's long transients
-passed it after every simulation had run; and its values, copied, were a second
-copy of the plots in the disk cache, where a series of numbers that a program
-reads a part of is an Arrow IPC file, which a protobuf names
-([decisions.md](../decisions.md#language-and-formats), "Protobuf for Ledare's
-own data formats."). A plot read through a map of its file in place is sound
-only while nothing modifies or truncates the file, and a name in a directory may
-be a link to a file elsewhere, as every input of a Bazel action is in its
-sandbox, so `_plots`' `Plots` reads each plot of a private copy of its file
-(`waveforms_read::private_copy`, which the runner's `SessionFiles::copying`
-makes too) but where its caller says, by `in_place`, that no file reached
-through its directories, whatever links lead to it, is modified or truncated
-while it reads them, and maps it in place; `serve` alone says it, of the
-directories of the program's command line, whose caller the program's contract
-holds to that promise, which a Bazel action's inputs meet, links and all, and a
-caller that isn't an action meets with directories that it made and keeps, or
-copies; `Plots` says why where it calls the unsafe constructor, as a Rust
-program's `main` does; and `_plots` is private to the API, which a type's code
-may not import or name as an attribute, of `measurement_type` or of a `Result`
-(its purity test, "A type's modules are block code, ...", below, which detects
-mistakes and is no boundary: reflection gets past it, and so does Python that it
-doesn't check, as it gets past the decode extension's `in_place`; the promise
-rests on `serve` being the reader's one caller that says it). What a result
-names wrongly, a name that isn't one directory entry's (refused before anything
-is read), a vector past the plot's, a file of other points or of no bytes, or a
-session that no directory holds or whose directory lacks the plot, is the call's
-error (a `ValueError`), in words that name the session and the file as the
-request gives them and no path of the machine's; what the filesystem fails to
-give, or anything but a regular file where a plot's is, which it refuses before
-it opens it, and again of what it opened, opening without waiting
+plot that its `AnalysisResult` names (`Plot`: the set of models that its session
+simulated with, the session's directory's name, of a member of a session of
+several the session's, the plot's file's name there, as the stage's index names
+it, and its points), every series of the analysis alike, and no path
+(*rejected:* a path in the request, whose bytes would then depend on where the
+action ran), and holds no value, as a result has one form ("A request of a
+type's calls has one form of a result, ...", below). The program reads
+`<dir>/<session>/<file>` of the first of its results' directories of the
+session's set (`--results=<set>=<dir>`, repeatable, as the runner's commands
+take them) that holds the session, its `session.binpb`, which it doesn't read: a
+directory that holds no session of the name, or isn't there, is passed over, and
+a session whose directory there lacks the plot is refused (a stage's directory
+of a set holds the sessions of that stage's requests, each its request's result,
+so that two that hold a session hold one result, which the runner finds by its
+member's stage), so that a plot that a stale result left without its session in
+an earlier directory is never read in place of the session's (*rejected:* the
+first directory that has the plot's file, which read such an orphan of the same
+points silently, where results' directories may hold stale entries,
+ledare/spec/stale_results). It opens the plot when the type first reads a value
+of the result, once for that result, holding its file to the points that the
+result states, which give the series' lengths until then, so that `repr` and the
+ground's zeros trust them and open no file, and reads the vectors that the type
+asks for alone, through the API's own extension, `_plots`
+(ledare/spec/measurements/plots_extension.rs, on the crate `measurement_plots`,
+plots.rs, and `waveforms_read`), each vector's values as bytes that `Result`
+makes the NumPy arrays of, a complex vector's `real + 1j * imag`, to the bit of
+the tests' own reader of raw plots (`plots_test`); `Result`, `results_of` and
+`respond` take the reader as an interface, `measurement_type.PlotReader`, of
+which `_plots.Plots`, of files, is one, and `_plots.MemoryPlots`, of memory,
+which a caller in the type's own process gives, the other ("A request of a
+type's calls has one form of a result, ..."); two results that name one plot
+each open it (*rejected:* a cache of opened plots for the program's run, which
+would keep a map of every plot that its calls read, many thousands of a pool's,
+until it exits). A result is equal to another where their shapes and their
+values are: what their messages hold but their plots and their series' vectors,
+their ground, each series' presence, the names and order of their nets, sources
+and probes and a series' fields that this program doesn't know, as protobuf
+compares them, then each series' values bit for bit, NaNs of the same bits equal
+and zeros of other signs not, as protobuf (upb) compared the doubles of a result
+that held its values (`measurement_type._equal`, `plots_test`); two that name
+one plot of equal readers with alike messages are equal without a read where
+their plots keep their values (`in_place`: of directories whose files are kept
+as they are, as a program's are, or of one reader of memory, which never
+replaces what it holds; two results of directories read by copies may have
+copied a file that changed between them, and are compared by their values, as
+are two of other readers), and otherwise a result's values are read of its plot,
+which raises what a read raises. *Rejected:* equality by how a result is given,
+its message and its directories (a type that compares results, or `Results`,
+whose dataclass compares them, would pick another extraction or plan another
+stage once the runner named plots, where two analyses' plots hold the same
+values in two files). A request holds a plot's name rather than its values
+because a request of a type's calls is one protobuf, which can't pass 2 GiB, and
+a downstream block's long transients passed it after every simulation had run;
+and its values, copied, were a second copy of the plots in the disk cache, where
+a series of numbers that a program reads a part of is an Arrow IPC file, which a
+protobuf names ([decisions.md](../decisions.md#language-and-formats), "Protobuf
+for Ledare's own data formats."). A plot read through a map of its file in place
+is sound only while nothing modifies or truncates the file, and a name in a
+directory may be a link to a file elsewhere, as every input of a Bazel action is
+in its sandbox, so `_plots`' `Plots` reads each plot of a private copy of its
+file (`waveforms_read::private_copy`, which the runner's `Stages::session` makes
+too where it reads copies) but where its caller says, by `in_place`, that no
+file reached through its directories, whatever links lead to it, is modified or
+truncated while it reads them, and maps it in place; `serve` alone says it, of
+the directories of the program's command line, whose caller the program's
+contract holds to that promise, which a Bazel action's inputs meet, links and
+all, and a caller that isn't an action meets with directories that it made and
+keeps, or copies; `Plots` says why where it calls the unsafe constructor, as a
+Rust program's `main` does; and `_plots` is private to the API, which a type's
+code may not import or name as an attribute, of `measurement_type` or of a
+`Result` (its purity test, "A type's modules are block code, ...", below, which
+detects mistakes and is no boundary: reflection gets past it, and so does Python
+that it doesn't check, as it gets past the decode extension's `in_place`; the
+promise rests on `serve` being the reader's one caller that says it). What a
+result names wrongly, a name that isn't one directory entry's (refused before
+anything is read), a vector past the plot's, a file of other points or of no
+bytes, or a session that no directory holds or whose directory lacks the plot,
+is the call's error (a `ValueError`), in words that name the session and the
+file as the request gives them and no path of the machine's; what the filesystem
+fails to give, or anything but a regular file where a plot's is, which it
+refuses before it opens it, and again of what it opened, opening without waiting
 (`O_NONBLOCK`), so that a FIFO blocks no program, is an `OSError`, which `Plots`
 keeps, so that the program fails of it, writing no responses, whether the type
 let it go, raised another error on it or swallowed it, as `is_transient` follows
 an error's context as well as its cause. What ngspice read back of Ledare's
-estimate of each finger's stress (`PreparedSession.read_back`) the runner holds
-to the estimate before it decodes and gives an advance or extraction its
-results: a type's program reads neither a PDK's coefficients nor ngspice's raw
-plots, and of the solver's Arrow plots, the vectors that its results name alone.
-An error names files by their paths in the runfiles, as a report's does, and an
-OSError or a MemoryError fails the program, so that a response is the same
-wherever it runs and Bazel caches no fault of a machine. A search's advance
-names the stage that its results are of, from 1, and the program refuses one
-from past the type's `max_stages`, or one that plans a stage past it, naming the
-type, the request and the stages; the runner holds a search to its `max_stages`
-too, apart from the pools' capacity, as a sign-off planner holds a measurement
-to its own and to the stages that a pool allocates
-(ledare/signoff/measure/prepared.rs). The macro makes `name_program`, the
-program, of the type's module, which ends with `program.serve(TheType())`;
-`name_library`, which tests import; `name_py_pb2`; and the description and the
-purity test (below). A type is tested as its program, which harness.py launches
-and reads responses from without the runner (tests and standalone callers build
-views and decode solver results through `framework/decode.py` and compile plans
-through `framework/compile_rust.py`'s `compile_responses` on `_compile` before
-giving `harness.py` requests), and a type that a bench's measurement is ported
-to is held to the bench's requests to the byte and its readers' figures to the
-bit, or the port's MR names what moved. Until measurement_api.md's step 1, this
-entry rejected: the type's analyses as the response, which the runner lowers (a
-program of the netlister's own beside the types', until it is ported).
-*Rejected:* Python embedded in the runner through PyO3 (the proposal's); a run
-per instance (a Python's start and its imports each); compiling decks inside
-each type's program (couples every type's action cache to the netlister and
-keeps deck compilation inside every type's closure); the session's whole result
-given to an extraction (a Monte Carlo session's holds every seed's, of which the
-plan's session names the instance's, and a test that gives a type a bench's
-results gives the plots that it reads, as the AC analysis of the OTA's loop
-without its operating point); `google.protobuf.Any` for the parameters and the
-result (`Packed` holds the same, a type's name and its bytes, as a plan's
-`WorkflowState` does).
+estimate of each finger's stress, which the solve program records of each
+session (`SessionResult.records`), the runner holds to what the netlist states
+before it decodes and gives an advance or extraction its results: a type's
+program reads neither a PDK's coefficients nor ngspice's raw plots, and of the
+solve program's Arrow plots, the vectors that its results name alone. An error
+names files by their paths in the runfiles, as a report's does, and an OSError
+or a MemoryError fails the program, so that a response is the same wherever it
+runs and Bazel caches no fault of a machine. A search's advance names the stage
+that its results are of, from 1, and the program refuses one from past the
+type's `max_stages`, or one that plans a stage past it, naming the type, the
+request and the stages; the runner holds a search to its `max_stages` too, apart
+from the pools' capacity, as a sign-off planner holds a measurement to its own
+and to the stages that a pool allocates (ledare/signoff/measure/prepared.rs).
+The macro makes `name_program`, the program, of the type's module, which ends
+with `program.serve(TheType())`; `name_library`, which tests import;
+`name_py_pb2`; and the description and the purity test (below). A type is tested
+as its program, which harness.py launches and reads responses from without the
+runner (tests and standalone callers build views and decode solver results
+through `framework/decode.py` and compile plans through
+`framework/compile_rust.py`'s `compile_responses`, with the PDK's compile
+program, before giving `harness.py` requests), and a type that a bench's
+measurement is ported to is held to the bench's requests to the byte and its
+readers' figures to the bit, or the port's MR names what moved. Until
+measurement_api.md's step 1, this entry rejected: the type's analyses as the
+response, which the runner lowers (a program of the netlister's own beside the
+types', until it is ported). *Rejected:* Python embedded in the runner through
+PyO3 (the proposal's); a run per instance (a Python's start and its imports
+each); compiling decks inside each type's program (couples every type's action
+cache to the netlister and keeps deck compilation inside every type's closure);
+the session's whole result given to an extraction (a Monte Carlo session's holds
+every seed's, of which the plan's session names the instance's, and a test that
+gives a type a bench's results gives the plots that it reads, as the AC analysis
+of the OTA's loop without its operating point); `google.protobuf.Any` for the
+parameters and the result (`Packed` holds the same, a type's name and its bytes,
+as a plan's `WorkflowState` does).
 
 **A request of a type's calls has one form of a result, which names each
 analysis's plot and holds none of its values, whoever makes it: what a caller in
 the type's own process must hold of the values it holds behind the plots'
 reader, in memory, and a caller whose results cross into a program's request
-keeps their files where the program reads them.** `Result` reads a result that
-names its plot through a reader, `measurement_type.PlotReader`, a
-`typing.Protocol` of what it asks of one:
-`plot(mismatch_models, session, file, points)`, a plot of `points` whose
-`vector(index)` gives a vector's parts' bytes, `in_place`, whether two plots of
-one reference hold the same values, and `failure()`, the machine's failure that
-a read met, which fails a program; `results_of` and `program.respond` take one.
-The API's extension has two: `_plots.Plots`, of a program's results' directories
-("A measurement type is a program of its own, ..."), and `_plots.MemoryPlots`,
-which holds, of each plot that its results name, the vectors that they name,
-each its parts' bytes as `Plots` gives them, refused as it is made where they
-aren't the bytes of the plot's points, gives them as they are, copying none, and
-refuses what it doesn't hold in `Plots`' words, a vector that the results didn't
-name as one that the plot doesn't read (the crate's `Memory`, plots.rs); what it
-holds is never replaced, a vector given twice of other bytes refused, so that
-two results that name one plot of one reader of memory are equal without a read,
-as two of directories read in place are and two of directories read by copies
-aren't, and no read of it fails of the machine. A result that names its plot
-reads a copy of its message taken as it is made, which holds no value, so that a
-change to the caller's message after changes neither what it reads, of the plot
-that it took, nor what it compares; one that holds its values reads its message
-as it is, as it did. Both are `_plots`', which a type's code may not name, but a
+keeps their files where the program reads them.** `Result` reads the plot that a
+result names through a reader, `measurement_type.PlotReader`, a
+`typing.Protocol` of what it asks of one: `plot(set, session, file, points)`, a
+plot of `points` whose `vector(index)` gives a vector's parts' bytes,
+`in_place`, whether two plots of one reference hold the same values, and
+`failure()`, the machine's failure that a read met, which fails a program;
+`results_of` and `program.respond` take one. The API's extension has two:
+`_plots.Plots`, of a program's results' directories ("A measurement type is a
+program of its own, ..."), and `_plots.MemoryPlots`, which holds, of each plot
+that its results name, the vectors that they name, each its parts' bytes as
+`Plots` gives them, refused as it is made where they aren't the bytes of the
+plot's points, gives them as they are, copying none, and refuses what it doesn't
+hold in `Plots`' words, a vector that the results didn't name as one that the
+plot doesn't read (the crate's `Memory`, plots.rs); what it holds is never
+replaced, a vector given twice of other bytes refused, so that two results that
+name one plot of one reader of memory are equal without a read, as two of
+directories read in place are and two of directories read by copies aren't, and
+no read of it fails of the machine. A result reads a copy of its message taken
+as it is made, which holds no value, so that a change to the caller's message
+after changes neither what it reads, of the plot that it took, nor what it
+compares. Both readers are `_plots`', which a type's code may not name, but a
 type has no use for a reader of memory, which reads no file. The in-process
 callers, `data_run.answered_alone` and measured.py's `simulated` and `analysed`,
-and so the blocks' bench tests and characterization scripts, simulate each
-session into a directory of their own named by its request's digest, which the
-framework's decode extension decodes as `spec_runner extract` does, and of which
-it reads the vectors that the results name, of the very plot that the decoder
-opened and found their positions in, once, as a program reads a plot
-(`waveforms_read`), before the directory is removed as before (`_decode.held`,
-`results::simulation_result_reading`, decode.py's `held`, sessions.py's
-`simulated`); a stage's reader serves its advance, and each call's last stage's,
-joined, sharing their bytes (`MemoryPlots.joined`), the extractions, so that it
-holds what the values in the requests did, a stage's until its advance and each
-call's last until the extractions, and no more, and what a type reads in process
-is what its program would read of the files. The measurement API's test facade
-(`testing.simulate`, `simulate_plans`, `call`, `executed`, `measured` and
-`shown`), measured.py's `measured` and `shown`, and the library's tests, whose
-results cross into a program's request, simulate into directories that the
-framework keeps for as long as the process lives, the process's one, made once
-under a lock at its first use (decode.py's `Kept` and `kept_results`), each
-simulation's session in a directory of its own, named by its request's digest
-and apart from every other (`tempfile.mkdtemp` in its models' directory), beside
-its `session.binpb`, which the kernel writes once and nothing writes again, and
-which every call gives its program (`harness.run`'s `results` and
-`mismatch_results`): nothing that a program maps is modified or truncated while
-the process lives, the promise of `serve` that a caller that isn't an action
-keeps with directories that it made; and nothing is reused, so that every
-simulation runs, and is held to its read-back where its caller holds it, as
-before. The facade's `results_of` reads them in the test's process, of private
-copies. Its limits: it lives until the process exits, every session simulated
-staying on disk until then; the process that made it alone removes it as it
-exits, so that a hard exit leaves it behind, and a child forked of that process
-that outlives it loses it; and the results that `simulate`, `simulate_plans` and
-`executed` give are readable in that process alone, through the facade's
-`results_of` or by a program that its `call` runs, so that they can't be saved,
-or given to `harness.run` without its directories, as results that held their
-values could. So no request that Ledare makes holds a value, and a test that
-builds a result by hand is the value fields' last user, until a helper builds
-its results as plots, a reader of memory for a test that reads them in its
-process and files of a `Kept` for one that sends them to a program, and the
-fields and `Result`'s reading of them go. The reading is the extension's, in
-Rust, and the Python that the change added is the reader's interface, the glue
-that gives a reader where values went, and the facade's directories. At the
-change, on one machine: the OTA's and the StrongARM's sky130A pools and
+and so the blocks' bench tests and characterization scripts, have a call's stage
+compiled and solved by the PDK's two programs in a directory of their own
+(`kernel.execute`), which the framework's decode extension reads through the
+stage's index as `spec_runner extract` does, and of which it reads the vectors
+that the results name, of the very plot that the reader opened and found their
+positions in, once, as a program reads a plot (`waveforms_read`), before the
+directory is removed as before (`_decode.simulation_results` with `hold`,
+`stages::decoded_reading`, sessions.py's `simulated`); a stage's reader serves
+its advance, and each call's last stage's, joined, sharing their bytes
+(`MemoryPlots.joined`), the extractions, so that it holds what the values in the
+requests did, a stage's until its advance and each call's last until the
+extractions, and no more, and what a type reads in process is what its program
+would read of the files. The measurement API's test facade (`testing.simulate`,
+`simulate_plans`, `call`, `executed`, `measured` and `shown`), measured.py's
+`measured` and `shown`, and the library's tests, whose results cross into a
+program's request, simulate into directories that the framework keeps for as
+long as the process lives, the process's one, made once under a lock at its
+first use (decode.py's `Kept` and `kept_results`), each simulation's session
+moved whole into a directory of its own in its set's, named by its request's
+digest and apart from every other (`tempfile.mkdtemp` in its set's directory,
+`Kept.keep`, each plot then named by that directory), beside its
+`session.binpb`, which the solve program writes once and nothing writes again,
+and which every call gives its program (`harness.run`'s `results`, each a set's
+directory): nothing that a program maps is modified or truncated while the
+process lives, the promise of `serve` that a caller that isn't an action keeps
+with directories that it made; and nothing is reused, so that every simulation
+runs, and is held to its read-back where its caller holds it, as before. The
+facade's `results_of` and `plot_reader` read them in the test's process, of
+private copies, and `results_directories` (`ResultDirectories`) exposes the kept
+directories as read-only paths for tests that call `harness.run` directly (the
+program maps their files in place, so callers must not modify or truncate them).
+For synthetic results built from arrays without simulating, the facade provides
+a single public helper, `testing.analysis_result`, which writes an Arrow IPC
+plot and its `session.binpb` directly into the same `Kept` directories through a
+small `testonly` Rust PyO3 binding (`//ledare/sim/waveforms:writer_extension`,
+`ledare.sim.waveforms._writer`, wrapping `waveforms_write::write_columns` with
+`File::create_new` so it refuses existing destinations and can never truncate a
+mapped file) and returns the named `AnalysisResult` (naming `0_0.arrow` and
+`Series.vector` positions). The returned protobuf is constructed and validated
+(including UTF-8 serialization) before touching disk, and each synthetic session
+is staged in a directory outside `kept.results` and published into place
+atomically with `os.replace` once both `0_0.arrow` and `session.binpb` are
+written, so no reader can observe a half-written fixture and any failed call
+(including invalid UTF-8 strings such as lone surrogates or I/O errors) leaves
+nothing published or behind in the kept directories. Plot metadata follows
+ngspice's conventions for the plot's name, the sweep's vector at index 0, a
+net's `v(<net>)`, a source's `i(v<source>)` and a noise analysis's spectra, and
+no others: the vectors after the sweep are in the order that the test gives
+them, not the order in which ngspice would save the same circuit's, and a net
+named as one of ngspice's own vectors, as `time`, is `v(time)` too, which no
+reader minds, as the returned result names each vector by its position
+(`testing_test` holds the names and kinds to real ngspice plots', and the
+sweep's place and the spectra's order alone of their order). By analysis kind:
+`DC transfer characteristic` with sweep `v(v-sweep)` of kind `voltage`, refusing
+a net named `v-sweep`; `Noise Spectral Density Curves` with `inoise_spectrum`
+before `onoise_spectrum`, both of kind `voltage-density`; `AC Analysis` complex
+as a whole; `Transient Analysis` with `time`; except that a synthetic `"op"`
+plot keeps a 1-point `v-sweep` vector at index 0 whereas ngspice has no separate
+sweep on an operating point (putting its first saved voltage at index 0), so
+`Result.x` and zero-net operating point fixtures work uniformly. A synthetic
+plot is real or complex as a whole (an AC plot stores every vector complex, the
+sweep included, with `+0.0` imaginary parts for real inputs, as ngspice writes
+it); probe keys are `(*inside, net)` tuples of at least two strings so dotted
+net names are unambiguous; case-insensitive duplicate names and
+ground/voltage/probe collisions are refused; NumPy inputs must be 1-D, unmasked,
+and of a real integer (`i`/`u`), real floating (`f`), or (for complex analyses)
+complex floating (`c`) dtype (refusing `timedelta64`, `datetime64`, masked
+arrays, booleans, and object/structured arrays whose meaning would change
+silently); and raw native float64 bytes are passed straight to
+`waveforms_write::write_columns` so float64 parts are stored bit for bit in the
+Arrow file (real plots read back bit for bit through `Result`, while complex
+plots apply `Result`'s existing `real + 1j * imag` arithmetic identically in the
+test's process and in a program subprocess, matching ngspice plots).
+Deliberately, the helper cannot express malformed shapes that a result that held
+its values could — a sweep of a different length from its series (such as a
+sweep shorter than its series), mixed real and complex series in one analysis,
+or one noise spectrum without the other — because none of those corresponds to a
+valid solver plot. The returned `AnalysisResult` reads identically in the test's
+process (`testing.results_of`, `Result(..., plots=testing.plot_reader())`) and
+in a program subprocess (`testing.call`, `harness.run` with
+`testing.results_directories()`). Its limits: it lives until the process exits,
+every session simulated or built staying on disk until then; the process that
+made it alone removes it as it exits, so that a hard exit leaves it behind, and
+a child forked of that process that outlives it loses it; and the results that
+`simulate`, `simulate_plans`, `executed` and `analysis_result` give are readable
+in that process alone, through the facade's `results_of`, `plot_reader`, `call`,
+or `harness.run` with `results_directories()`, so that they can't be saved and
+read in another process. The fields that held a series' values, `Series.real`
+and `imaginary`, went once nothing filled them: every request that Ledare makes,
+its in-process callers' and the test facade's among them, named plots, and every
+test that built a result by hand built it with `analysis_result`; the message
+was a store for waveforms that nothing used, which every reader still handled
+and every test held alike. Their numbers and names are reserved
+(protocol.proto), never to be reused, and `Result`'s branch that read them went
+with them, its checks of a result that held its values and the parts of its
+equality that compared one form to the other, as did `results_of`'s and
+`respond`'s results that needed no reader: a result without a reader is an
+error, refused after what its message holds wrongly, and a request that gives no
+analysis result needs none. A result names its plot (`AnalysisResult.plot`,
+which `Result` requires) and each series its vector, whose explicit presence
+`Series.vector` keeps, so that a series that names none is told from one of the
+plot's first vector and the first vector is written, as every request has
+written it, so that no request's bytes moved. A message that an older Ledare
+wrote holding values reaches this one with them as fields of `Series` that it
+doesn't know: `Result` refuses a series that carries a field that `Series`
+reserves, whatever else it holds or names, a vector among it, as the older
+Ledare refused a series that held values and named a vector, so that such a
+message is never read as a result of no values or as its plot's; it names the
+first series that carries one, in the order in which it checks them, the sweep,
+the nets, the probes, the sources and the noise spectra, before any other of the
+faults that `Result` finds of the message itself before it asks its reader for
+anything, no ground, no plot, a series that names no vector, and then no reader,
+saying what it carries and that an older Ledare held a series' values there,
+which Ledare no longer reads (`plots_test`, packed and unpacked, in process and
+by a type's program); what only the reader refuses, as a plot's session's name
+that isn't one entry's, comes after those, so that a result without a reader
+says so first. Scanning every series costs a few hundred nanoseconds a series,
+about 230 ns measured on the pinned protobuf runtime (23 ms for 100,000 series),
+whatever the series' lengths, as it reads no value. What the tests of the form
+that held values protected, they hold of named results alone (`plots_test`):
+each reader's values, in place, of copies and of memory, bit for bit to the
+tests' own reader of raw plots (raw_testing.py), of a plot that repeats a name,
+a complex plot and a noise analysis's, signed zeros, infinities and NaNs among
+them; equality by shape and by bits, of pairs of results of two sessions of
+plots of the same values, the second's each a place on, so that their series
+name other vectors, and of two plots of one value at swapped positions, where a
+vector's position that reached the shape would make them unequal; a series'
+field that this program doesn't know; a program's reading of the mismatch
+models' sessions of their own directories; and a call answered in process
+through memory as its program answers through files. The runner's decode tests
+hold what a type reads to the plot's values through values of their own,
+compared by their bits. The reading and plot-writing are Rust extensions, and
+the Python added is the reader's interface, the glue that gives a reader where
+values went, and the test-only facade; the fields' removal took Python away. At
+the change, on one machine: the OTA's and the StrongARM's sky130A pools and
 verification views, reports, extraction, advance and show requests and responses
 and view outputs, 3,031 files, were the same bytes; the in-process responses of
 the StrongARM's systematic offset's search, the OTA's AC frequency response's
@@ -2140,31 +2298,58 @@ two calls and the mirror bank's and the double tail's transients were the same
 bytes; and the in-process path's peak resident memory beyond its set-up, the
 median of three runs, went from 19.9 MiB to 8.4 MiB of the StrongARM's search,
 21.3 MiB to 7.3 MiB of the double tail's offset, 4.8 MiB to 2.8 MiB of the
-mirror bank's output step and stayed 2.5 MiB of the OTA's AC calls. *Rejected:*
-the value fields kept for the in-process callers (the message would stay a store
-for waveforms that no build uses, two forms that every reader handles and every
-test holds alike, and the runner a second decoder, `Form::Values`, for them
-alone); the callers' temporary directories kept until the extractions, for a
-reader of files (every session of a batch, a search's every stage's, on disk at
-once, where the vectors that the results name are what is read); a reader of
-memory for the test facade (its results cross a process boundary inside a
-request, which a program reads of files alone); the reader of memory in Python
-(the same lines in the language that the repository moves away from, and the
-file reader's refusals' words a second time); one reader of memory for all of a
-call's stages (a search's earlier stages' vectors held until its extraction); a
-kept session reused by its request's digest (the digest that a plan records
-holds neither the models' root nor the deck as it is simulated: one deck
-simulated with two models' roots, of a source of 1 V and of 2 V, read 1 V of
-both, and a deck changed to text that ngspice refuses under its plan's digest
-read the old result, where each fails or reads its own simulated afresh; and the
-read-back was held only of the first), and so a session written in a directory
-of its own and moved into place, of which a second write of the request was
-dropped; the kept directories made once of each first use (`functools.cache`,
-which two first uses at once each run, so that one simulated into directories
-that the other's reader wasn't given); the vectors read of the plot opened again
-after the decoder had found their positions (of directories read by copies, a
-plot replaced between of the same points and reordered vectors gave another
-vector silently).
+mirror bank's output step and stayed 2.5 MiB of the OTA's AC calls. At the value
+fields' removal, on one machine: the same pools', reports' and views' outputs,
+before layout and after it, 3,089 files, were the same bytes, no simulation
+running again; and the in-process responses of the StrongARM's systematic
+offset's search and the OTA's frequency response's two AC calls were the same
+bytes. *Rejected:* the value fields kept for the in-process callers (the reader
+of memory serves them, holding the vectors that their results name as the values
+in the requests did; the fields would have kept the message a store for
+waveforms that no build uses, two forms that every reader handles and every test
+holds alike, and the runner a second decoder, `Form::Values`, for them alone);
+the value fields kept for tests that build results by hand (`analysis_result`
+serves them, of plots that a type's program reads as it reads a simulation's, in
+the test's process and in a program alike); the value fields deleted with their
+numbers free to reuse (a message that an older Ledare wrote would read its
+values as whatever field took their numbers); a series that carries a reserved
+field beside its vector accepted, the field refused only where the vector is
+missing, as no Ledare wrote both (it would read the plot's values in place of
+the ones that it carries, and compare unequal to a result of the same values
+that carries none); `Series.vector` of implicit presence (a request's bytes
+would lose the first vector's number, and a series that names none would read as
+one of the first vector); the callers' temporary directories kept until the
+extractions, for a reader of files (every session of a batch, a search's every
+stage's, on disk at once, where the vectors that the results name are what is
+read); a reader of memory for the test facade (its results cross a process
+boundary inside a request, which a program reads of files alone); a separate
+`MemoryPlots`-based synthetic helper alongside a file-based one for subprocess
+tests (two public APIs for a type's author to choose between, where the single
+Rust-writer-backed `analysis_result` serves both in-process and subprocess tests
+identically at negligible cost); writing synthetic plots via
+`session_testing.write_session` and `waveforms_from_raw` (spawns a subprocess
+per plot, adding avoidable wall time to tests that construct dozens of synthetic
+transients, and round-trips through ngspice raw format); dotted probe path
+strings on `analysis_result` (ambiguous between a nested instance
+`("DUT", "X1", "mid")` and a dotted net name `("DUT", "X1.mid")`); writing
+synthetic plot files directly into `<kept>/<session>/` without staging (leaves a
+window where a concurrent reader or failed write could expose an incomplete
+session); the reader of memory in Python (the same lines in the language that
+the repository moves away from, and the file reader's refusals' words a second
+time); one reader of memory for all of a call's stages (a search's earlier
+stages' vectors held until its extraction); a kept session reused by its
+request's digest (the digest that a plan records holds neither the models' root
+nor the deck as it is simulated: one deck simulated with two models' roots, of a
+source of 1 V and of 2 V, read 1 V of both, and a deck changed to text that
+ngspice refuses under its plan's digest read the old result, where each fails or
+reads its own simulated afresh; and the read-back was held only of the first),
+and so a session written in a directory of its own and moved into place, of
+which a second write of the request was dropped; the kept directories made once
+of each first use (`functools.cache`, which two first uses at once each run, so
+that one simulated into directories that the other's reader wasn't given); the
+vectors read of the plot opened again after the decoder had found their
+positions (of directories read by copies, a plot replaced between of the same
+points and reordered vectors gave another vector silently).
 
 **The measurement API is the package `ledare/spec/measurements`, self-contained
 and public: its Python uses nothing of Ledare's but generated messages, the
@@ -2303,14 +2488,14 @@ no independent source, is the call's error in deck compilation; the measurement
 API's `Op` constructor has no `sources` parameter so a type can only drive
 sources through `drives`. Each simulation's copy is its own, so that two of one
 stage, and two instances on one fixture in one file, are as each would be alone
-(ledare/spec/measurements/program_test.py, framework/compile_rust_test.py); the
-deck compiler reads the base fixture from the runner's separate `CompileInputs`,
-which no type sees. Until measurement_api.md's step 1, this entry rejected: the
-drives in the protocol, for the runner to apply (the netlister, which applies
-them, is in the type's program until it is ported). *Rejected:* a type that
-changes its fixture's sources (a stage's simulations are compiled after its plan
-returns, so every one would see the last change; the deck compiler compiles from
-the requests' fixture, which no type sees, above); `Op(sources=...)` and other
+(ledare/spec/measurements/program_test.py); the runner writes the base fixture
+into the stage's file of simulations from its separate `CompileInputs`, which no
+type sees. Until measurement_api.md's step 1, this entry rejected: the drives in
+the protocol, for the runner to apply (the netlister, which applies them, is in
+the type's program until it is ported). *Rejected:* a type that changes its
+fixture's sources (a stage's simulations are compiled after its plan returns, so
+every one would see the last change; the deck compiler compiles from the
+requests' fixture, which no type sees, above); `Op(sources=...)` and other
 commands that set a source in the deck (a waveform isn't a DC value, and a
 simulation's drives already give each its whole value); a fixture for each stage
 (a bench would declare the search's stages, which only its advance knows);
@@ -2587,22 +2772,28 @@ read only where it parenthesizes itself).
 **A computed value is in the unit that its operators give, and an expression
 that must be in another unit of its dimension states it, `to(expr, "m")`, the
 quantity crate's node, which refuses a unit of another dimension; no unit is
-normalized implicitly; and the checker types each name in its field's dimension,
-which the runner types again in the unit that its file states.** The expectation
-core records a measurement in its limit's unit, so a limit's unit is its
-report's: the low-offset OTA's limit on its offset per threshold gradient,
+normalized implicitly; and the checker types each file field (`r()`, `p()`,
+`pdk()`) in its field's dimension — which the runner types again in the unit
+that its file states — while typing each quantity figure of a measure's result
+in the exact unit its result field states.** The expectation core records a
+measurement in its limit's unit, so a limit's unit is its report's: the
+low-offset OTA's limit on its offset per threshold gradient,
 `0.1 * f * (condition().vdd / 2) / process().threshold_gradient`, is in
 `V/(V/m)`, which its Python spec stated in `m`, by a factor of exactly 1, so the
 spec writes `to(..., "m")`. A requirement read alone, `r().min_dc_gain`, is a
 limit in the unit that its file states, `dB`, which the runner's check of the
-expression keeps, as the checker reads no file's values. `to` is a node of the
-evaluator's tree rather than the format's, so that the runner evaluates it as
-the checker types it. *Rejected:* units normalized to each dimension's normative
-unit (a gain stated in dB would be recorded in V/V, a phase margin in deg in
-rad); a unit field of an expectation (only a whole value or limit could state
-one, in a syntax beside the expression's); the checker typing names in a file's
-units (a variant's or a sweep's file may state another unit of the dimension,
-which the schema allows).
+expression keeps, as the checker reads no file's values; a measure's quantity
+figure is always returned in its field's stated `(ledare.dimension)` unit
+(enforced by `quantity.check_result` in `program.py` and at the runner's
+extraction boundary in `figures.rs`), so the checker knows its runtime unit
+directly. `to` is a node of the evaluator's tree rather than the format's, so
+that the runner evaluates it as the checker types it. *Rejected:* units
+normalized to each dimension's normative unit (a gain stated in dB would be
+recorded in V/V, a phase margin in deg in rad); a unit field of an expectation
+(only a whole value or limit could state one, in a syntax beside the
+expression's); the checker typing file fields in a file's units (a variant's or
+a sweep's file may state another unit of the dimension, which the schema
+allows).
 
 **An expression of a Monte Carlo statistic is the estimate's arithmetic, as
 spec.py's `Estimate` takes Python's numbers and quantities, and `to(x, "unit")`
@@ -3205,48 +3396,164 @@ of its kind; every expectation's value and limit of one dimension, a tolerance
 of its value's differences and a relative one a number, and, where it knows a
 limit's units as the run gives them, a range's bounds in one unit, a tolerance
 in its target's differences' unit itself and a relative one about no level or
-degC, as the expectation core holds them; and every hook answered either way,
-one DC state typical.** A name resolves to a requirement's or a parameter's
-field's dimension, a number's `1`, a fixture's parameter's dimension, a
-measure's result's field's, and a statistic's figure's, a sensitivity's over its
-gradient's, and `pi()` is the constant, a number; so a limit's unit is the run's
-where it reads no name but constants, numbers and the condition's own figures,
-which the runner gives in their fields' dimensions, vdd in V, or where
-`to(..., "<unit>")` states it, itself or through a formula, which keeps the unit
-that its expression has in place, and `within(gain, q("0 V/V"), q("0.05 dB"))`
-and `within(v, condition().vdd / 2, q("10 mV"))` are refused in the run's words,
-where a limit that reads a file's field or a measure's figure, whose unit its
-file or its type states, is held to its dimension, and `within_relative` about a
-field of degC is refused, as every unit of that dimension is an absolute
-temperature (ledare/spec/recording.rs); each error says what exists instead, and
-a name of an earlier version of the format, `parameters.x`, what to write now.
-An integer argument is a number, and a constant one, which the checker
-evaluates, is whole and within its field's width and signedness (`Integer`), and
-within 2^53 - 1 either way, beyond which a double may be another integer than
-the one written; the runner holds every value that it binds to the same
-(`Integer::refusal`). A repeated role left out binds nothing, as `[]` does, so
-that a spec's key of its map is refused. Before any of it, the checker holds the
-model to the reader's rules of structure (structure.rs, in the reader's words,
-names.rs): each name of its kind and once among its siblings, a bench's fixtures
-and measurements of one namespace, a file's formulas bound once, beside a
-bench's fixtures, and none named as a fixture's parameter or a test's measure,
-each doc none or not blank, each keyword once, of a type's parameters and of
-every use of a fixture, an instance's, a DC state's and an activity's, through
-one path, each oneof set, each count and reason one that a file could write, and
-each temperature and supply of a condition, an axis's or an override's, finite;
-a GUI edits the proto without a file, so the checker trusts no reader, and of a
-name given twice it reads the first. It doesn't check yet what needs the runner
-or the types' programs: that a type's analyses suit its fixture, a statistic's
-arithmetic by kind (step 3's fifth slice), a whole number's value where it isn't
-constant, a map's key where no role keys it, a label given twice, or whether the
-block has a differential pair, which its schematic says. *Rejected:* the checks
-in the runner alone (an error would show after planning, one at a time); the
-types' schemas compiled into the checker (the types are programs of any package,
-which a bench's `deps` name); a limit's exact unit of the dimension that a name
+degC, as the expectation core holds them, and refuses any statistic whose
+samples' exact unit has no normative unit (such as `dB`, `dB/Hz`, `dB/Hz^(1/2)`,
+or `g^34`); and every hook answered either way, one DC state typical.** A name
+resolves to a requirement's or a parameter's field's dimension, a number's `1`,
+a fixture's parameter's dimension, a measure's result's field's exact unit
+(since both `program.py`'s `_checked` and the runner's extraction boundary in
+`figures.rs` hold every result's quantity to its field's stated
+`(ledare.dimension)`), and a statistic's figure's, a sensitivity's over its
+gradient's, and `pi()` is the constant, a number; so a limit's unit is known
+statically (`fixed: true`, propagated by `expression_exact` strictly when every
+leaf outside `to(..., "<unit>")` is exact — never extrapolating from a
+representative unit of an unfixed operand) from literals, constants, numbers
+(including numeric fields, `condition().supply_scale`, and
+`schematic().mosfets[...].multiplier`), the condition's own figures (which the
+runner gives in their fields' dimensions, `vdd` in `V`), tables whose cases are
+all fixed in one unit, and a measure's result's quantity figures (never an exact
+length `ledare.Length` or PDK `*_nm`, which stay typed in `m` and unfixed, nor
+`layout()` figures, which are file-backed in `BlockUnderTest`, nor a statistic),
+or where `to(..., "<unit>")` fixes it, itself or through a formula, which keeps
+the exactness that its expression has in place. Typing exact lengths in `nm`
+statically was tried and removed because changing lengths' static spelling
+ripples into table-choice combinations, unit grammar-length bounds (including
+sensitivity quotients), and fallback diagnostics on unfixed expressions. The
+runner reads exact lengths in `nm`. When preparing an expectation for recording,
+`between` requires identical evaluated bound units, and `within` requires the
+evaluated tolerance unit to match the target's difference unit. Where an
+expression or limit bound reads any non-exact operand outside `to(...)`, the
+checker makes no new refusal and runs only its dimension checks, and, as before,
+`within_relative`'s check of its target's zero, which refuses a target that it
+types as a level or in `degC`; the checker first types a swept axis in its first
+stated unit, then checks the other swept units in combination. Thus
+`within(gain, q("0 V/V"), q("0.05 dB"))`,
+`within(v, condition().vdd / 2, q("10 mV"))`,
+`within(m.gain, m.gain, q("10 dB"))`, `between(m.gain, m.gain, q("100 dB"))`,
+`between(each(m.levels), each(m.levels), q("5000 mV"))`,
+`within(response.dc_gain, to(r().min_gain, "dB") + q("0 dB"), q("1 V/V"))`,
+`within(q("0 dBm"), q("0 dBm"), q("1 mW"))`, and
+`within(q("1 dBV"), q("2 dBV"), q("1 dBV"))` are all refused at check time in
+the run's words (while exact `within` about a level target accepts `dB`, and
+exact `within` about a linear target accepts a matching linear tolerance even
+for a level value), whereas a limit reading a file's quantity field (`r()`,
+`p()`, `pdk()`), an exact length, a `layout()` figure, a `process()` gradient, a
+swept axis, a multi-unit or unfixed table, or a statistic is held to its
+dimension (ledare/spec/recording.rs). Because every `.spec` statistic (`sigma`,
+`mean`, `threshold_sensitivity`, `current_factor_sensitivity`) calls the core
+with `unit = None`, samples whose exact unit has no normative unit are refused
+at check time, and samples of any unit that establish no normative unit at run
+time (`ledare/spec/runner/evaluation.rs`), in a statistic's own name
+(`threshold_sensitivity`, not the core's `gradient_sensitivities`), with shared
+`spec_format::no_normative_unit` wording: for unspecified ratio levels (`dB`,
+`dB/Hz`, `dB/Hz^(1/2)`), it derives only converting linear suggestions keeping
+any density denominator (`{stat}(to(..., "V/V"))` or `{stat}(to(..., "W/W"))`,
+`(V/V)/Hz` or `(W/W)/Hz`, `(V/V)/Hz^(1/2)` or `(W/W)/Hz^(1/2)`), and for units
+whose normative spelling exceeds the unit grammar's bounds (such as `g^34`), it
+states that without suggesting a respelling, while `ledare/spec/statistics.rs`
+keeps its `unit=` guidance for direct core API callers outside `.spec` files;
+each error says what exists instead, and a name of an earlier version of the
+format, `parameters.x`, what to write now. An integer argument is a number, and
+a constant one, which the checker evaluates, is whole and within its field's
+width and signedness (`Integer`), and within 2^53 - 1 either way, beyond which a
+double may be another integer than the one written; the runner holds every value
+that it binds to the same (`Integer::refusal`). A repeated role left out binds
+nothing, as `[]` does, so that a spec's key of its map is refused. Before any of
+it, the checker holds the model to the reader's rules of structure
+(structure.rs, in the reader's words, names.rs): each name of its kind and once
+among its siblings, a bench's fixtures and measurements of one namespace, a
+file's formulas bound once, beside a bench's fixtures, and none named as a
+fixture's parameter or a test's measure, each doc none or not blank, each
+keyword once, of a type's parameters and of every use of a fixture, an
+instance's, a DC state's and an activity's, through one path, each oneof set,
+each count and reason one that a file could write, and each temperature and
+supply of a condition, an axis's or an override's, finite; a GUI edits the proto
+without a file, so the checker trusts no reader, and of a name given twice it
+reads the first. It doesn't check yet what needs the runner or the types'
+programs: that a type's analyses suit its fixture, a statistic's arithmetic by
+kind (step 3's fifth slice), a whole number's value where it isn't constant, a
+map's key where no role keys it, a label given twice, or whether the block has a
+differential pair, which its schematic says. *Rejected:* the checks in the
+runner alone (an error would show after planning, one at a time); the types'
+schemas compiled into the checker (the types are programs of any package, which
+a bench's `deps` name); a limit's exact unit of the dimension that a file field
 is typed in (a tolerance of `q("10 mV")` about a requirement that its file
-states in mV would be refused, which the run takes); a limit's dimension alone,
-as the checker held it before (`within(gain, q("0 V/V"), q("0.05 dB"))` passed
-it and failed the run).
+states in mV would be refused, which the run takes); the checker refusing every
+bound whose unit it can't know and requiring `to(..., "unit")` in specs (it
+refuses working specs — `blocks/fd_ota/fd_ota.spec`,
+`blocks/mirror_bank/mirror_bank.spec`, and the many limits that read `r()` —
+whose units already agree); the expectation core converting a tolerance or a
+bound into the target's unit (a tolerance in dB about a target in V/V has no
+conversion — 0 dB would be 1 V/V — and "A measurement's figures reach the core
+as quantities ..." already rejects a tolerance in any unit of its target's
+differences' dimension other than its own); a limit's dimension alone, as the
+checker held it before (`within(gain, q("0 V/V"), q("0.05 dB"))` passed it and
+failed the run).
+
+**When a target's checks are planned (`spec_runner::plan::plan`),
+`ledare/spec/runner/limit_units.rs` checks every `between`, `within` and
+`within_relative` expectation (including values wrapped in `each`, `every` or
+`sum`) whose required operands have exact scalar units fixed by the target's
+files, its planned sweeps, non-population measures' declared fields and plain
+value formulas of those, calling the three shared bound predicates in
+`ledare/spec/recording.rs` (`check_between_units`, `check_within_units`,
+`check_within_relative_target_unit`), and refuses a resolved bound-unit mismatch
+before anything simulates (even if a run might stop earlier for another reason
+before reaching that expectation); every unit check that neither the static
+checker nor planning makes is deferred to recording after simulating, where it
+runs if the expectation is reached.** The check runs once in `plan::plan` before
+any request is built (including in-process callers such as `data_run.calls`
+through `runner_extension.rs`), over the tests and resolved conditions that
+planning selects (`checked(spec, unsimulated, defers_layout)?.run`,
+`spec_formulas.expanded`, `resolve(&expanded, pdk)`), deduplicating each test's
+conditions by the unit tuple of only the swept axes read by that test's
+3-predicate limits so large sweeps pay once per distinct relevant axis-unit
+tuple. When any limit is refused, `plan::plan` returns the limit refusals alone
+before per-measure planning. An operand is eligible iff it is not a crossing
+bound (`!each`), converts with `spec_format::tree(bound, true)` with no
+statistics and every literal formula (including aliases of earlier literal
+formulas) substituted in place (matching `Formulas::in_place`; inside a formula
+definition itself, only earlier literal formulas bound above it are substituted,
+matching `Formulas::new`), every name resolves to an exact unit — a
+non-population measure's non-crossed figure is typed from its declared unit via
+`spec_format::read_path(..., Across::Never)` where that unit is not `"any"`
+(with `reading.length` resolved to `"nm"`, matching `scope::length_of`,
+independent of how the static checker types exact lengths), a plain value
+formula (`formula::Value::Expression` / `Held::Value`) resolved iteratively in
+written order (`0..spec.formulas.len()`, with no recursion across formulas,
+sparse caching of reached axis-independent formulas across the spec, and one
+reused sparse working map cleared per distinct axis signature for reached
+axis-dependent formulas so memory stays linear in the formulas read rather than
+`formulas × signatures`; `Held::Table`, `Held::Keyed`, `Held::Conditions`,
+`Held::Unset` and anything that reaches one are treated as `Unknown`), or a
+framework name (`p()`, `r()`, `pdk()`, `condition()`, `condition()["<axis>"]`,
+`layout()`, `process()`, `schematic()`) read through `Scope::named` on the same
+`Messages` and `BlockUnderTest` the run reads (unset or unreadable file fields
+are `Unknown`, never an error; `layout()` figures carry provenance since a
+`BlockUnderTest` can state them in units such as `um`) — and
+`quantity::evaluator::check(&tree, &units)` succeeds (a `check` error is
+`Unknown`). Eligibility applies only to the operands each rule needs: `between`
+requires both bounds known, `within` requires target and tolerance known, and
+`within_relative` requires target alone known (so `within_relative` with an
+eligible scalar target and a crossing fraction is still decided at plan);
+everything else is `Unknown` and deferred to recording if reached. Refusals
+report in spec order (test order, then expectation order, then first refusing
+condition order) with the spec's location (`expectation.place`), the shared
+predicate's exact message (naming the written label template under `each(...)`
+rather than expanding `{}`), and a parenthesized provenance note (such as
+`(r().min_dc_gain is in dB)`) for non-fixed sources, deduplicated across
+conditions. Nothing else is checked at plan time: no `at_least`/`at_most`, no
+label inventory, no one-unit-per-label pass, no collision detection, and no
+imitation of table/keyed selection, staging, aggregation or naming, so by
+construction — and verified by `plan_accepts_every_cleanly_recorded_run` in
+`ledare/spec/runner/report_tests.rs` — whenever the run records cleanly,
+planning accepts. *Rejected:* the re-typing pass of PR #305 (imitated the run's
+selection, staging, aggregation and naming; ten disagreements in two reviews);
+running `evaluation.rs` on fabricated results (results are not representative of
+extractions, value-dependent errors are not separable from unit refusals, and
+placeholder values can decide a unit outcome); leaving all of it to the run (34
+of 34 statically undecided `between`/`within`/`within_relative` limits in the
+repository are decidable at plan time by this narrow check).
 
 **An expectation states the guideline of the PDK's that its limit holds as
 `holds = "<name>"`, after its `label`, the name of a value of `ledare.Holds`
@@ -3335,10 +3642,11 @@ schematic beside its netlist, the protocol's `Annotated`, and a role kind of a
 schematic's device, for what one word reads).
 
 **A spec's expressions read the layout's coupling into a sensitive net,
-`layout().coupling["ibias"]`, a map by aggressor of the capacitance in F that
-the extracted block's wiring couples into the net, as dut's `coupling` gives it;
-and an expectation's value of the sum of several figures is `sum(...)` of one
-path across a collection, one measurement,
+`layout().coupling["ibias"]`, a map by aggressor of the capacitance that the
+extracted block's wiring couples into the net, as dut's `coupling` gives it
+(generated in F; a check uses the unit that the block under test states); and an
+expectation's value of the sum of several figures is `sum(...)` of one path
+across a collection, one measurement,
 `at_most(sum(abs(layout().coupling["ibias"])), r().max_ibias_coupling, label = "ibias_coupling")`.**
 The mirror bank's spec bounds the coupling into its bias input from every
 aggressor, its Python's `sum(abs(c) for c in self.coupling("ibias").values())`.
@@ -4023,10 +4331,10 @@ switch's values held to the circuit's bounds where its testbench is built.** A
 fixture holds a neighbour of the block that is driven for part of a transient
 and left to itself for the rest, a sampler that opens, or the DAC and the
 comparator of a loop around a logic block
-([fixture_switches.md](../../proposals/fixture_switches.md), "Why" and "The loop
-around a logic block"), which a resistor of two values only stood in for. The
-model holds a switch as format.proto's `Switch`, of four expressions, and both
-controlled sources as `Controlled`, of one, as the three passives share
+([fixture_switches.md](../../proposals/done/fixture_switches.md), "Why" and "The
+loop around a logic block"), which a resistor of two values only stood in for.
+The model holds a switch as format.proto's `Switch`, of four expressions, and
+both controlled sources as `Controlled`, of one, as the three passives share
 `Passive`; the runner writes each figure into its field of the circuit's device,
 in its unit, and holds a switch's to validate.py's bounds through validate.rs's
 `switch_problems`, in its words, as it holds a passive's to its rule
@@ -4069,25 +4377,25 @@ noise, is measured where it is placed, in the parent's bench. The linearisation
 holds the control's transconductance, `v(a, b)` times the conductance's slope,
 as ngspice's AC analysis of the behavioural source returns it (9.830 µS at the
 middle of a band of 0.1 V with 1 V across a switch of 1 kΩ and 1 TΩ,
-[fixture_switches.md](../../proposals/fixture_switches.md), "What"), and the
-conductance from `a` to `b` that the control gives, apart. The transconductance
-is 0 outside the band and where no voltage is across the switch; the conductance
-is the law's wherever the control stands, so a switch held on or off is a
-resistor of `on` or `off`, and one at its band's middle with no voltage across
-it a resistor of their geometric mean, about 31.6 MΩ of 1 kΩ and 1 TΩ. In a
-noise analysis that conductance still shapes how the other elements' noise
-reaches an output. It contributes none of its own because a behavioural source
-has no noise to give, and a fixture that wants its on resistance's states it
-with a `resistor` in series and a small `on`, where a noise of its own would be
-a second resistance that the bench doesn't write. It has no mismatch as no ideal
-element has, as a `resistor` of a fixture has none. *Rejected:* the on
-resistance's thermal noise (a `B` source has none, and a series resistor states
-it where a fixture wants it); a state, so that the switch has hysteresis or
-holds a decision (a model of one neighbour's latch, which the parent measures
-with the real one); a charge, injected at its edges or coupled from its control
-(the real switch's, which depends on its devices, sized in the parent); mismatch
-of its values (no other ideal element has any, and a Monte Carlo sample would
-move the fixture as well as the block).
+[fixture_switches.md](../../proposals/done/fixture_switches.md), "What"), and
+the conductance from `a` to `b` that the control gives, apart. The
+transconductance is 0 outside the band and where no voltage is across the
+switch; the conductance is the law's wherever the control stands, so a switch
+held on or off is a resistor of `on` or `off`, and one at its band's middle with
+no voltage across it a resistor of their geometric mean, about 31.6 MΩ of 1 kΩ
+and 1 TΩ. In a noise analysis that conductance still shapes how the other
+elements' noise reaches an output. It contributes none of its own because a
+behavioural source has no noise to give, and a fixture that wants its on
+resistance's states it with a `resistor` in series and a small `on`, where a
+noise of its own would be a second resistance that the bench doesn't write. It
+has no mismatch as no ideal element has, as a `resistor` of a fixture has none.
+*Rejected:* the on resistance's thermal noise (a `B` source has none, and a
+series resistor states it where a fixture wants it); a state, so that the switch
+has hysteresis or holds a decision (a model of one neighbour's latch, which the
+parent measures with the real one); a charge, injected at its edges or coupled
+from its control (the real switch's, which depends on its devices, sized in the
+parent); mismatch of its values (no other ideal element has any, and a Monte
+Carlo sample would move the fixture as well as the block).
 
 **A fixture has no behavioural element, an expression of its node voltages or of
 time: a neighbour that switches or decides is drawn of `switch`, `vcvs` and
@@ -4230,10 +4538,10 @@ LedareBlockInfo's `spec` is the hooks' reference,
 `spec_data` the files, which the runner's actions read, each an input of what
 reads it alone ("A spec of data reaches only the actions that read it, ...");
 its code, `name_code` and `name_schematic_code`, carries neither
-`//ledare/spec:data_spec` nor the gradients' module, which the programs that
-read the spec depend on through its LedareBlockInfo, so that every program that
-imports a spec by its reference imports it unchanged; and the types' libraries
-are apart, the verification's `name_measurement_types`, which the block's
+`//ledare/spec:data_spec`, which the programs that read the spec depend on
+through its LedareBlockInfo, so that every program that imports a spec by its
+reference imports it unchanged; and the types' libraries are apart, the
+verification's `name_measurement_types`, which the block's
 `name_measurement_types` forwards and the sweep alone carries, as a check calls
 each type's program. *Rejected:* `spec_of_data(...)`, a struct that the block's
 `spec` took (a struct that a function returns into an attribute, which a
@@ -4255,23 +4563,22 @@ generated module, which the descriptors name).
 **A spec of data reaches only the actions that read it, each as an input of its
 own, and so do the libraries that import it as a spec's class, never through the
 block's code: the runner's actions its bench, spec, descriptors and types'
-descriptions; the sweep, and a block's tests that run its tests, its whole file,
-`name_data_spec`; every other program that reads its hooks, the requirements'
-tool, the checks that read its hooks, the children test and a parameters
-library, its hooks, `name_hooks_spec`, which an action writes of the whole file
-with what the class reads alone; and those of them that import its class, the
-class's libraries, `//ledare/spec:data_spec` and the gradients' module, which
-the block's LedareBlockInfo names (`spec_libraries`), of which a spec check's
-`dut` program takes the gradients' module alone (`process_library`), and a
-children test, whatever its block's spec, what makes a class of a child's spec
-of data, where the Rust programs of the electromigration check's pool, which
-build its hooks with the runner's crate, take none.** The verification
-(`ledare_verification`) makes the two sets of Python as two targets,
-`name_spec_deps`, what imports the spec as a class with the gradients' module,
-and `name_measurement_types`, the types' libraries, which its `name` gives the
-block apart in LedareVerificationInfo, so that a program that reads the spec
-gets no measurement's code; a block's `name_measurement_types` forwards the
-second, as a variant names its block's by a label that it derives and BUILD
+descriptions; the block under test's action its compiled gradients data,
+`name_process.binpb`; the sweep, and a block's tests that run its tests, its
+whole file, `name_data_spec`; every other program that reads its hooks, the
+requirements' tool, the checks that read its hooks, the children test and a
+parameters library, its hooks, `name_hooks_spec`, which an action writes of the
+whole file with what the class reads alone; and those of them that import its
+class, the class's libraries, `//ledare/spec:data_spec`, which the block's
+LedareBlockInfo names (`spec_libraries`), and a children test, whatever its
+block's spec, what makes a class of a child's spec of data, where the Rust
+programs of the electromigration check's pool, which build its hooks with the
+runner's crate, take none.** The verification (`ledare_verification`) makes the
+two sets of Python as two targets, `name_spec_deps`, what imports the spec as a
+class, and `name_measurement_types`, the types' libraries, which its `name`
+gives the block apart in LedareVerificationInfo, so that a program that reads
+the spec gets no measurement's code; a block's `name_measurement_types` forwards
+the second, as a variant names its block's by a label that it derives and BUILD
 files name it (*rejected:* one library of both, or one provider that merged
 them, which every program that reads the spec would carry). The hooks' file
 (ledare/spec/runner/hooks_spec.rs) holds the spec's DC states and activities
@@ -4325,46 +4632,48 @@ files a type — its calls (`Requests`, carrying each fixture's `FixtureView` on
 by testbench name on `Requests.views`: top-module nets, ground, voltage sources,
 and the resolved `ledare.Probe` roles bound by that type's calls, refusing
 invalid probes before any type runs, plus condition-free `Plan` requests) and
-its separate compilation inputs (`CompileInputs`, carrying the PDK's descriptor,
-each full `Fixture` once by testbench name, and each call's
-`(id, fixture, condition)` entry); each type's program answers its calls with
-its plans in an action of its own (`LedareMeasurementCalls`), and the
-framework's deck compiler compiles each type's round's plans against round 0's
-`CompileInputs` into `PlannedSimulation`s in an action of its own
-(`LedareMeasurementCompile`, requiring exact 1:1 call-id pairing in round 0 and
-exact unique-id subset matching via `--subset` in later rounds); and a call is
-named `<test>/<index>/<measure>/<sample>`, as the Python check named its
-entries, at each condition of the test, as conditions.py resolves them, each
-sample or case of a population, and at its instance's own condition where it
-states one.** So a type's plans and its deck compilations are cached apart from
-another's and from each other, and a type's program and the deck compiler start
-once per type and round, skipping empty rounds through `answer`, as its decision
-says ("A measurement type is a program of its own, ..."); a type's extractions
-and a search's advances, whose requests name their plots in the pool's results,
-are answered in an action of the type's own too, but keyed on results'
-directories of the pool, an extraction's on every stage's and an advance's on
-those of the stages before its round, so that a change to any session of those
-reruns each type's answer, which gives the same bytes where its own sessions
-didn't change ("A spec check's extractions, a search's advances and a spec
-view's show calls name each analysis's plot ...", below); and a call is planned
-at the condition at which the Python check planned its entry, so that each
-request of a port was the Python's, but the loop's
-(proposals/done/measurements.md, step 5). Each expression is typed again in the
-units of its names' values, the files' (`scope.rs`), a formula's value its
-expression's at the call's condition (`spec_format::Values`), and evaluated by
-the quantity crate, so that a value was the double that the Python bench
-computed; an unset number of a block's message reads its declared default, which
-buffa's reflection doesn't give. An instance's own condition sets its corner,
-its temperature and its supply as stated, which no cap lowers, as a Python
-bench's `replace` set them. A search whose `max_stages` is more than the block's
-schedule allocates is refused at planning, as a sign-off planner refuses it.
-*Rejected:* the types' programs run inside the runner's action (one action whose
-key holds every type, so that an edit of one reruns every type's calls); an
-action an instance or a condition (a Python start each, where one serves every
-call of a type); each call with its fixture (a population of 100 samples would
-repeat one testbench 100 times); the runner's own resolution of conditions,
-other than conditions.py's (a test would plan at other conditions than its
-Python form, whose reports the runner's were held to).
+its separate compilation inputs (`CompileInputs`, carrying each full `Fixture`
+once by testbench name, each call's `(id, fixture, condition)` entry and the
+block's choices of the simulator's estimates, and no PDK); each type's program
+answers its calls with its plans in an action of its own
+(`LedareMeasurementCalls`); the runner gathers every type's plans of a round,
+each call's against round 0's `CompileInputs`, into the stage's file of
+simulations in Ledare's format, each simulation by its call and its position
+among the call's (`gathered`, `spec_decode::stages`' `planned`), which the
+stage's compile action compiles with the PDK's compile program (`LedareCompile`;
+ledare/toolbox/ngspice/docs/decisions.md, "The compile program compiles a
+stage's file of simulations, ..."); and a call is named
+`<test>/<index>/<measure>/<sample>`, as the Python check named its entries, at
+each condition of the test, as conditions.py resolves them, each sample or case
+of a population, and at its instance's own condition where it states one.** So a
+type's calls are cached apart from another's, and a type's program starts once
+per type and round, skipping empty rounds through `answer`, as its decision says
+("A measurement type is a program of its own, ..."); a type's extractions and a
+search's advances, whose requests name their plots in the pool's results, are
+answered in an action of the type's own too, but keyed on results' directories
+of the pool, an extraction's on every stage's and an advance's on those of the
+stages before its round, so that a change to any session of those reruns each
+type's answer, which gives the same bytes where its own sessions didn't change
+("A spec check's extractions, a search's advances and a spec view's show calls
+name each analysis's plot ...", below); and a call is planned at the condition
+at which the Python check planned its entry, so that each request of a port was
+the Python's, but the loop's (proposals/done/measurements.md, step 5). Each
+expression is typed again in the units of its names' values, the files'
+(`scope.rs`), a formula's value its expression's at the call's condition
+(`spec_format::Values`), and evaluated by the quantity crate, so that a value
+was the double that the Python bench computed; an unset number of a block's
+message reads its declared default, which buffa's reflection doesn't give. An
+instance's own condition sets its corner, its temperature and its supply as
+stated, which no cap lowers, as a Python bench's `replace` set them. A search
+whose `max_stages` is more than the block's schedule allocates is refused at
+planning, as a sign-off planner refuses it. *Rejected:* the types' programs run
+inside the runner's action (one action whose key holds every type, so that an
+edit of one reruns every type's calls); an action an instance or a condition (a
+Python start each, where one serves every call of a type); each call with its
+fixture (a population of 100 samples would repeat one testbench 100 times); the
+runner's own resolution of conditions, other than conditions.py's (a test would
+plan at other conditions than its Python form, whose reports the runner's were
+held to).
 
 **A spec of data that measures nothing, whose bench instantiates no type, plans
 no simulation and is checked and reported as any other: its planning checks the
@@ -4394,41 +4703,163 @@ planning would rerun, for an output that only a spec that measures nothing
 needs); no planning for such a spec (its files would go unchecked until its
 report).
 
-**What only Python builds of a spec check's block, a program of the framework's
-writes for the runner, one action a check (`ledare/spec/dut`, `BlockUnderTest`
-of dut.proto): the block under test, from its generator or extracted from its
-layout, with its fingers' places, its units and its scale of the stress, as a
-fixture of it alone; its parameters and its use's requirements in binary; the
-PDK's descriptor; the estimates of a mismatch that its samples deal, of the
-block's choices; the coefficients of its estimates of a finger's stress, by
-cell, which what ngspice read back is held to; what the check's report records
-that only Python makes of the block; and the figures beside its messages that a
-spec's expressions read, its layout's area and width and the gradients that
-every spec assumes.** It builds the block through the helpers of its own
-package, ledare/spec/dut/block.py, `with_places` and `with_stress`, which the
-Python check imported until it went, so that it was the block that the Python
-check simulated, and a sweep's variant's is built alike; and it records through
-them what its netlist rests on, the estimates of a finger's stress that its
-fingers take, and whether its generator is deterministic and its extracted
-fingers can be placed (`record_resting`, `record_stressed`, `determinism_case`,
-`places_case`), each of a block and a PDK. Of each estimate of a mismatch, it
-writes the record that the runner's report holds (`record_chosen`), but the
-device class and the tests, which the runner adds; `//ledare/spec/dut:dut_test`
-holds it to the records that the Python check made, written down when it went. A
-spec of data declares no requirements' message, as a Python spec's class does,
-so its verification names it (`ledare_verification`'s `requirements_message`),
-and the module of the gradients too (`process`, which blocks/process.py is), as
-the framework doesn't read blocks. *Rejected:* the extraction's reader and the
-places ported to Rust now (much of the layout's Python, for what no type needs
-but as a testbench's block); requirements read by the runner from their text
-(buffa's reflection reads no text format); the PDK's descriptor from
-//ledare/pdk (private to its package, and the program loads the PDK anyway); the
-helpers left in runner.py while the Python check lived, which the block under
-test's program would carry with its planning, its pool and its reports' code,
-for a dozen functions of its own (an edit of the Python check reran every block
-under test's action until they moved); the gradients in the PDK's descriptor (as
-"Every spec assumes the gradients that `blocks/process.py` states, ..." rejects)
-or in the runner (the framework's, which doesn't make the assumption).
+**A shared Rust program builds a spec check's block under test, one action a
+check (`//ledare/spec/dut:block_under_test`, `BlockUnderTest` of `dut.proto`):
+the block under test, from its built schematic circuit
+(`<name>_<pdk>_schematic_circuit.binpb`) or extracted from its layout, with its
+fingers' places, its units and its scale of the stress, as a fixture of it
+alone; its parameters and its use's requirements in binary, checked against the
+verification's descriptors; the PDK's descriptor and simulator facts; the
+estimates of a mismatch that its samples deal, of the block's choices; the
+coefficients of its estimates of a finger's stress, by cell, which what ngspice
+read back is held to; what the check's report records of the block (what its
+netlist rests on, the estimates of a finger's stress that its fingers take, and
+the `places` case); and the figures beside its messages that a spec's
+expressions read, its layout's area, width and wiring coupling and the gradients
+that every spec assumes (`ledare.spec.ProcessGradients`, compiled from
+`ledare_verification`'s `process`).** Every ordinary spec check runs this one
+Rust binary (`LedareBlockUnderTest`), declaring no per-check `py_binary` and
+starting no Python (step 2 of `docs/proposals/done/block_under_test_in_rust.md`,
+after step 1 held it byte-for-byte equal to `dut.py` on all 588 runnable checks
+of this repository). The determinism case was dropped at the switch: the program
+reads the built circuit from Ledare's deterministic Rust front ends rather than
+running a Python generator, and writes no `"determinism"` case in `cases`; only
+the `"places"` case stays. A test declaring a custom `dut_module` through
+`rules_for_tests.spec_check_report` receives the same `circuit` and
+`--process-data` flags and invokes `//ledare/spec/dut:block_under_test` as a
+subprocess from runfiles via `//ledare/spec/dut:program` (step 3 of
+`docs/proposals/done/block_under_test_in_rust.md`). A spec of data declares no
+requirements' message, as a Python spec's class did, so its verification names
+`parameters_message` and `requirements_message`, and the gradients data file
+(`process`, e.g. `//blocks:process.txtpb`), as the framework doesn't read
+`blocks`. *Rejected:* keeping a per-check Python `dut.py` binary (593
+`py_binary` targets, Python startup in every check, and duplicated Rust/ Python
+logic); keeping Python as a wrapper of a Rust library (still a `py_binary` and
+Python startup per check); folding it into `spec_runner plan` (an edit of the
+runner would rebuild every block under test, whereas keeping it a separate
+action lets unchanged `BlockUnderTest` outputs stay cached); the gradients in
+the PDK's descriptor (as "Every spec assumes the gradients that
+`blocks/process.txtpb` states, ..." rejects) or in the runner (the framework's,
+which doesn't make the assumption).
+
+**A block's `BlockUnderTest` files reach its parents through
+`name_block_under_test_files`, a `testonly`, `manual` target per block and
+variant with the block's visibility that returns
+`LedareBlockUnderTestFilesInfo`.** Each block (`ledare_block`) and variant
+(`ledare_variant`, and a sweep's variant via `_VARIANT_TARGETS` in
+`ledare/sweep/sweep_parts.bzl`) declares `<name>_block_under_test_files` in
+`_block_checks` (and an unfinished or spec-less block's `_library()` exposes the
+matching `manual`, `testonly` alias `<name>_library_block_under_test_files` at
+library visibility). The rule reads `RunnerPoolInfo.block_under_test` from each
+process's `name_<pdk>_simulations` (when the target has a spec) and
+`name_<pdk>_postlayout_simulations` (when it has both a spec and a layout),
+returning `LedareBlockUnderTestFilesInfo` (`ledare/block_info.bzl`) with
+`block`, `label` (the repository-qualified `Label` carried on both
+`LedareBlockInfo` and `LedareBlockUnderTestFilesInfo` so child alias matching
+cannot confuse two blocks sharing `//package:name` across repositories or a
+variant with its same-owner base block), `processes`, `has_spec`, `has_layout`,
+`carries_forms`, `schematic`, `extracted`, and `children`, and exposing only the
+target's own `block_under_test.binpb` files in `DefaultInfo` and in
+`OutputGroupInfo` (`schematic` and `extracted`, forwarding `_validation` from
+the block when present). Because Bazel builds only the actions that produce the
+requested artifacts, depending on a pool target for
+`RunnerPoolInfo.block_under_test` executes only layout, extraction, LVS, and
+`LedareBlockUnderTest` — zero `LedareSimulate`, `LedareCompile`, or
+`LedareRunnerPlan` actions — and leaves every existing check byte-for-byte
+unchanged. Each target also propagates its effective children's
+`LedareBlockUnderTestFilesInfo` (a block from its `children`, a variant merging
+its `children` overrides over its `base` block's
+`<base>_block_under_test_files`), so a variant that inherits children from a
+base block in another package still reaches their `testonly` `BlockUnderTest`
+files without widening their visibility or creating cycles; and a child named
+through an alias needs a sibling `<alias>_block_under_test_files` alias, as for
+`<alias>_cells` and `<alias>_schematic_circuits` (whose mismatch is refused at
+analysis by checking each child provider's repository-qualified `label` against
+`LedareBlockInfo.children`). A spec-less block still declares the target (with
+empty `schematic` and `extracted` dicts and its children's providers) and a
+layoutless block or variant carries an empty `extracted` dict, so parents and
+variants can inspect them uniformly and emit targeted analysis-time refusals
+(step 3 of `docs/proposals/child_forms.md`). *Rejected:* placing
+`BlockUnderTest` files on `LedareBlockInfo` (the block's `name` is not
+`testonly`, whereas its spec pools are); duplicating `LedareBlockUnderTest`
+actions outside the spec pools (would run the same work twice and risk drifting
+from the child's own check); having a parent depend directly on a child's
+private `name_<pdk>_postlayout_simulations` target (exposes internal pool
+targets across packages and breaks for variants that inherit children from a
+base block in another package).
+
+**A layoutless variant carrying `child_forms` splices its stated children's
+`BlockUnderTest` files in a separate pure-Rust pool action (`LedareSplice`,
+`//ledare/spec/dut:splice`) after `LedareBlockUnderTest`, keeping targets
+without `child_forms` byte-for-byte unchanged.** In
+`ledare/spec/simulation.bzl`, when `LedareBlockInfo.carries_forms` is false the
+pool runs only `LedareBlockUnderTest` into `block_under_test.binpb` as before
+(with no `splice` executable dependency on plain or post-layout pools); when
+true, `LedareBlockUnderTest` writes `block_under_test_schematic.binpb` and
+`LedareSplice` combines it with the parent's `<name>_<pdk>_declarations.binpb`
+(carried on `LedareCircuitInfo.declarations`) and each stated child's
+`LedareBlockUnderTestFilesInfo` file — `extracted[pdk]` for `"extracted"` or
+`schematic[pdk]` (the child's own spliced `BlockUnderTest`) for `"schematic"` on
+a form-carrying child — passing `--child=<field>|<form>|<target>|<path>` (with a
+repository-qualified label when outside the main repository) into
+`block_under_test.binpb` (exposed as `RunnerPoolInfo.block_under_test` and fed
+to `spec_runner`). `LedareSplice` validates each `"extracted"` child as
+`EXTRACTED` with passing LVS and each `"schematic"` child as `SCHEMATIC` with
+non-empty `report.child_forms` (no LVS required on the intermediate schematic
+child, since its extracted grandchildren passed LVS when it was spliced). It
+swaps only top-module instances whose `Declarations` field (`Instance.child`)
+matches a stated field (recording unplaced fields as `unplaced: true`), verifies
+each swapped instance's module matches the child's `schematic.top` and port set,
+recursively collects all modules reachable from each placed child's `dut.top`
+(including grandchildren brought by `"schematic"` children) and their
+`Annotated` entries (including `places` so `bench_view::op::snapshot` joins
+extracted cards to schematic devices), drops unreachable modules and
+annotations, enforces one-name-one-module equality on both `Module` and
+`Annotated` across retained parent sub-modules and all placed children (so
+identical extracted modules brought by two children — such as a `"schematic"`
+child and an `"extracted"` sibling — deduplicate cleanly while differing
+definitions fail), clears the spliced top's `intents` (so axis-mounted extracted
+children and mixed-form pairs pass `validate`, while floating-gate checks remain
+on the source schematic), checks cycles and ASCII case clashes, re-hashes and
+renames only the spliced top (`<base>_<12-hex>`), and canonicalizes the package.
+For stress estimates on PDKs such as `gf180mcuD`, it checks the
+`Annotated.stress_scale` actually emitted onto every reachable `Cards` module
+containing PDK device-class MOSFET `X` cards across all placed children
+(matching `writer/stress.rs::apply_stress`, so a MOSFET-bearing child or
+grandchild with zero eligible fingers still enforces scale agreement while
+passive-only children are ignored), compares `ChosenStress` by effective numeric
+scale (so default 1 and explicit 1 match, normalizing merged `own_scale` to
+`0.0` when default 1 is present), aggregates placement-weighted `fingers` and
+sorted unique `ChosenStress.children` (preserving leaf extracted children's
+targets from `chosen.children` on `"schematic"` children rather than collapsing
+to intermediate schematic parents), and merges `StressCoefficients`. The spliced
+`SpecReport` keeps `netlist == SCHEMATIC` (no own LVS), records each stated
+field in `SpecReport.child_forms` (`ChildForm`: field, target, form, module,
+passing LVS cell and GDS SHA-256 for `"extracted"`, child resting lines, nested
+`children` from `child_report.child_forms`, and unplaced status) and populates
+`SpecReport.resting` with the child-forms headline (naming extracted and/or
+form-carrying schematic children and any unplaced fields) and `<field>: ...`
+child lines (retaining the parent's unprefixed schematic `"without ..."` resting
+lines only when the parent's own top module or unswapped sub-modules still
+contain schematic MOSFETs, avoiding duplication of schematic MOSFETs already
+reported under a `"schematic"` child). Shard merges refuse differing
+`child_forms` (`ledare/spec/merges.rs`); `ledare/spec/words.rs` attributes
+child-owned `ChosenStress` entries to the leaf children's exceptions files
+(skipping parent-exception zero-finger and `own_scale == 1.0` checks in
+`estimate_problems` while keeping every netlisted and read-back check), prints
+indented `resting` lines in `print_summary` when
+`!report.child_forms.is_empty()` (leaving plain targets unchanged), and
+`ledare/signoff/table/spec.rs` recursively normalizes `<field>: ...` resting
+lines and child-owned stress sentences (steps 4 and 6 of
+`docs/proposals/child_forms.md`). *Rejected:* splicing inside
+`LedareBlockUnderTest` or Python (would change actions for targets without forms
+and add Python startup/protobuf overhead to every pool); swapping every instance
+of a child's module transitively across sub-modules (would silently change
+grandchildren a child target never stated and prevent two fields of one circuit
+from taking different forms); marking the spliced report `EXTRACTED` (readers
+branch on `EXTRACTED` for targets that passed their own LVS); keeping the parent
+top's `intents` on the spliced top (breaks `validate` on axis-mounted extracted
+children and mixed-form pairs).
 
 **A fixture's testbench is built as `Netlist.build` builds a drawn testbench, so
 that its request is the Python bench's: a module of kind TESTBENCH whose one
@@ -5630,58 +6061,89 @@ outside-click handlers on the host page); views querying `.dot` elements or
 view-specific `data-*` attributes inside a strip (couples callers to internal
 DOM and breaks opaque ids for other views).
 
+**A spliced variant's verification view shows its `child_forms` via a top-row
+`"Children"` toggle with a compact per-form tally, an in-place recursive box,
+schematic instance badges, `"What the results rest on"`, and a matching tree at
+the start of the plain-text summary, leaving targets without forms unchanged.**
+When `SpecReport.child_forms` is non-empty (`ledare/view/spec/child_forms.rs`,
+`js/children.mjs`), the stage word stays `"before layout"` (the parent's own
+layout isn't read); the top row adds a one-button `.seg.children-seg` toggle
+patterned after the sign-off view's Legend button, showing `"Children"` and a
+tally by distinct form (`"2 extracted"`, `"1 schematic, 2 extracted"`,
+`"1 extracted, 1 unplaced"`) so the top row stays compact regardless of child
+count. Closed at first, clicking opens an in-place sliding `.children-box`
+directly under `.rtop` (and a closed static `<details class="children-panel">`
+in `fallback`) listing each child by parameter field: its form, target, LVS pass
+with cell and 12-character GDS SHA-256 prefix (full digest in hover text),
+recursive nested children for schematic children carrying forms (ready for Step
+6), unplaced status on the active PDK, and underneath the undrawn-wiring note
+(`"the wiring between <base>'s children isn't drawn"`). Spliced `report.resting`
+lines flow into `Results.notes` and `"What the results rest on"` and are counted
+with the rest. On drawn `.schi` blocks carrying `child_forms`, `fill.rs` records
+per-level `block_child_fields` (`instance -> field`) from `block_levels`, and
+`tab_schematic.mjs` / `embedded.mjs` annotate each placed child instance at root
+and nested levels (including fixture `DUT` drill-down without a solved operating
+point) using the contrast-tested `value` / `value strong` tag classes
+(`"schematic"` / `"extracted"`). Clicking any disclosure out of sight (line
+detail, Children box, test facts, `"more"`, or `<details>` such as
+`"What the results rest on"`) scrolls it into view via `revealElement`
+(`detail.mjs`, `IntersectionObserver` with bounding-rect fallback).
+`summary::render` prints the same recursive tree right after the header before
+`Results before layout`. When `child_forms` is empty, `Results.child_forms`,
+`child_forms_unwired`, `block_child_fields`, JSON `cf` / `bcf`, fallback markup,
+and summary text are omitted so plain targets emit identical data, fallback, and
+summary output. *Rejected:* listing children as chips in the top row (doesn't
+scale to converters with many children); putting `child_field` into
+`schematic_view`'s shared JSON for all blocks (would perturb plain blocks' views
+and leak spec-level state into `schematic_view`); adding a separate stage name
+besides `"before layout"` (would obscure that the parent's own layout is
+unread); a dedicated CSS tag color outside `schematic_view`'s contrast-verified
+`.note.value` states.
+
 **What the verification view defers: a bench shown on its own, all of a block's
 fixtures without going through a line, which the owner deferred.** A bench shown
 on its own, all of a block's fixtures without going through a line, is not
 there: the owner deferred it.
 
-**The runner's pool is the Python pool's rounds, on the Python pool's merge,
-round copy and solver actions: each round, the runner writes each type's calls,
-the first round's plans and later a search's advances, each type answers with
-its plans in its action (`LedareMeasurementCalls`), the framework's deck
-compiler compiles each type's round's plans in its action
-(`LedareMeasurementCompile`), and the runner gathers the deck compiler's
-compiled simulations into the round's plan and requests (`rounds.rs`, `gather`),
-through the planning tool, which copies a complete round; then the stage's merge
-and its solver actions, `_merged_stage` and the solver target of simulation.bzl;
-and after the last round, each call's extraction, kept by its id
-(`extracted.binpb`, a `Responses`).** So a request of the runner's was the
-Python check's to the byte, and a session's group, which the merge makes of a
-stage's requests, too, but the loop's; the sign-off checks' pools are the same
-rounds, merge and solver actions. A plan's identity is the hash of the first
-round's calls and compilation inputs (`Requests` and `CompileInputs` for each
-type, so fixtures, the PDK and conditions remain covered even though types see
-only `Requests`), as a sign-off check's plan's is its catalog's, and a round
-whose type has no calls answers both the type's action (`answer --requests=...`)
-and its deck compilation (`answer --plans=...`, invoking the Rust deck compiler
-`//ledare/toolbox/ngspice/compile:compile_rust` on round 0's `CompileInputs` and
-the round's plans) without starting the compiler (`answer`), as the planning
-tool copies a complete round. The runner holds a search to its type's
-`max_stages`, from its description, where its advance plans a stage past them,
-apart from the pool's stages and the program's own guard. When it was made, a
-solver action's key held its pool's paths, so another pool's actions couldn't
-share it: the runner's pool is the Python pool's rule, `spec_simulations`, under
-its name, `<check>_simulations`, and with its directories (`stage_<n>_plan`,
-`requests_<n>`, `results_<n>`), so that its solver actions' keys were the
-Python's for the same requests, and the switch reran only the sessions whose
-requests changed, the loop's 15 of each OTA check. Since step 2 of
-proposals/done/bazel_sweeps.md, every pool's sessions are the solver target's,
-under paths that name no pool and no stage, so that a session's key is its
-request's bytes, the models', the kernel's closure and the action's environment,
-which every pool, stage, block and branch that asks for it shares
-(netlists_and_simulation.md, "A solver session is keyed by its request, ...");
-the pool keeps its name and its directories but its results', which are the
-solver target's. An extraction's, an advance's and a spec view's show calls name
-each analysis's plot in those results, and their answering actions take the
-directories that the action that wrote them read ("A spec check's extractions, a
-search's advances and a spec view's show calls name each analysis's plot ...",
-below). *Rejected:* the runner's pool simulating every session under its own
-name (each of the OTA's twelve checks' sessions again, for no figure); the types
-called inside the runner's action (an edit of one type would rerun every type's
-calls, and each type's plans, which read no result, are cached apart from
-another's and the runner's, as for planning); merging or copying a round in the
-runner (the merge's bytes are in every solver action's key, which one
-implementation keeps).
+**The runner's pool is the Python pool's rounds, on the planning tool's round
+copy, a compile action and solver actions a stage: each round, the runner writes
+each type's calls, the first round's plans and later a search's advances, each
+type answers with its plans in its action (`LedareMeasurementCalls`), and the
+runner gathers every type's plans into the round's plan and the stage's file of
+simulations (`rounds.rs`, `gathered`), through the planning tool, which copies a
+complete round; then the stage's compile action and its solver actions,
+`_compiled_stage` and the solver target of simulation.bzl; and after the last
+round, each call's extraction, kept by its id (`extracted.binpb`, a
+`Responses`).** So a request of the runner's was the Python check's to the byte,
+and a session's group, which the merge made of a stage's requests and the
+compile program makes since step 6, too, but the loop's; the sign-off checks'
+pools are the same rounds, compile and solver actions. A plan's identity is the
+hash of the first round's calls and compilation inputs (`Requests` and
+`CompileInputs` for each type, so fixtures, conditions and the block's choices
+of estimates remain covered even though types see only `Requests`), as a
+sign-off check's plan's is its catalog's, and a round whose type has no calls
+answers the type's action (`answer --requests=...`) without starting its
+program, as the planning tool copies a complete round. The runner holds a search
+to its type's `max_stages`, from its description, where its advance plans a
+stage past them, apart from the pool's stages and the program's own guard. When
+it was made, a solver action's key held its pool's paths, so another pool's
+actions couldn't share it: the runner's pool is the Python pool's rule,
+`spec_simulations`, under its name, `<check>_simulations`, and with its
+directories, so that its solver actions' keys were the Python's for the same
+requests, and the switch reran only the sessions whose requests changed, the
+loop's 15 of each OTA check. Since step 2 of proposals/done/bazel_sweeps.md,
+every pool's sessions are the solver target's, under paths that name no pool and
+no stage, so that a session's key is its request's bytes, the models', the solve
+program's closure and the action's environment, which every pool, stage, block
+and branch that asks for it shares (netlists_and_simulation.md, "A solver
+session is keyed by its request, ..."); the pool keeps its name and its
+directories but its results', which are the solver target's. *Rejected:* the
+runner's pool simulating every session under its own name (each of the OTA's
+twelve checks' sessions again, for no figure); the types called inside the
+runner's action (their calls cached apart from each other's and the runner's, as
+for planning); compiling or copying a round in the runner (the compile program's
+bytes are in every solver action's key, and the simulator's deck would be the
+framework's).
 
 **A spec check's extractions, a search's advances and a spec view's show calls
 name each analysis's plot in the pool's results, and each series its vector
@@ -5698,22 +6160,24 @@ they refused, in the same words: a result missing or of another request, a plot
 that isn't there, of no bytes, of another analysis or that the reader refuses,
 and a vector that the fixture needs that the plot lacks (`stage_results`); but
 each series is the position of the vector whose values they gave, the last of
-its name, of the sweep the last of the first vector's name
-(`results::name_analysis`), and each analysis names its plot: its session's
-models, its session's directory's name, of a member of a session of several its
-session's, its file's name there (`SessionFiles::plot_file`) and its points
-(`simulation_result`). There is one form, every caller's: `extract`, `advance`
-and `figure_requests` name plots, and so does the framework's decode extension,
-for the in-process callers, which read the vectors that a result names of
-memory, and for the test facade, which keeps the files for its process's life
-("A request of a type's calls has one form of a result, ..."). A type's program
-finds a session as the runner found it, in the first of its models' directories
-that holds it, so `answered_calls` (ledare/spec/simulation.bzl, shared by the
-pool's `LedareMeasurementCalls` and the view's `LedareMeasurementShow` in
-`ledare/ledare.bzl`'s `_view_figures`) gives it the same lists, through the same
-`read_results_args`, as declared inputs: on the pool's actions with their stale
-results' stamps (`round.stale`), which order them after their removal as the
-advance is, and the extraction is through the last round's plan; on the view's
+its label, of the sweep the last of the first vector's label
+(`stages::decode_analysis`), and each analysis names its plot: its member's set
+of models, its session's directory's name, of a member of a session of several
+its session's, its file's name there, as the stage's index names it, and its
+points (`stages::decoded`). There is one form, every caller's: `extract`,
+`advance` and `figure_requests` name plots, and so does the framework's decode
+extension, for the in-process callers, which read the vectors that a result
+names of memory, and for the test facade, which keeps the files for its
+process's life ("A request of a type's calls has one form of a result, ..."). A
+type's program finds a session in the first of its set's directories that holds
+it, which holds the result that the runner read, so `answered_calls`
+(ledare/spec/simulation.bzl, shared by the pool's `LedareMeasurementCalls` and
+the view's `LedareMeasurementShow` in `ledare/ledare.bzl`'s `_view_figures`)
+gives it the same arguments, `--results=<set>=<directory>` in the reader's order
+(`reading_arguments`' and `pool_files`' `results`), and the same directories as
+declared inputs: on the pool's actions with their stale results' stamps
+(`round.stale`), which order them after their removal as the advance is, and the
+extraction is through the last round's plan; on the view's
 `LedareMeasurementShow` actions, stale-results removal already precedes both
 `LedareFigureRequests` (through `simulations.manifest`, the final round's merged
 plan, and `runner.extracted`) and `LedareMeasurementShow` (through its requests
@@ -5726,72 +6190,71 @@ the answering tool, which is in every answering action's key, forwards them
 unchanged (`//ledare/spec/runner:answer_forwarding_test` holds it of the built
 tool). Every file that the runner's command line and `figure_requests` write of
 a message whose size the data decides, a type's calls (plan, advance, extract
-and show) and its compile inputs, a round's plan, the refused calls and the
-extractions, is encoded through buffa's `try_encode_to_vec`, so that one that
-would pass 2 GiB fails its action, naming it, a type's calls by the type, and
-its whole encoded size, where `encode_to_vec` panicked (`spec_runner::encode`,
-`calls_bytes`, `encoded`): buffa's own count, which is exact to 4 GiB and stops
-there, so that a larger message is said to be at least that, but a type's calls,
-whose requests and views' entries are counted apart past it, held to what buffa
-encodes (`//ledare/spec/runner:runner_test`). What the runner encodes again of
-what it read keeps `encode_to_vec`: each solver request that `gather` names by
-its digest (rounds.rs), a message of strings, booleans and repeated records that
-encodes no larger than the bytes it was decoded of; and the first round's calls
-and compile inputs of a pool's identity, which are the files that `plan` wrote
-through the checked encoder, so that they encode again to the same bytes (a file
-of another writer's could encode larger than it was read, as a map's entry
-written without its key does, which no action of a pool gives the runner). A
-request of a type's calls is one protobuf, which can't pass 2 GiB: a downstream
-block's long transients passed it, and the runner panicked after every
-simulation had run; and the values were a second copy of the plots in the disk
-cache, about 8.6 GiB of extraction requests, 1.6 GiB of advances' and 0.4 GiB of
-show requests on one machine. The cost is the answers' caching: an extraction's
-or a show's answering action is keyed on every stage's results' directories of
-the pool, and an advance's on those of the stages before its round, so that a
-change to any of those sessions reruns every type's answers, where a type's
-answers were keyed on its own results alone; an answer whose own sessions didn't
-change gives the same bytes, so that on its account the rerun stops there, one
-action deep, and an answer whose bytes changed reruns what reads it, its deck
-compilation, its pool's collection and reports, or its view, as any change to
-its results did (note that `LedareBenchView` also takes the pool's ordinary
-results directories directly for saved curves and operating points,
-`simulations.results`, so a changed saved vector reruns the view even when every
-extraction and show response is unchanged); and each answering action stages the
-directories in its sandbox, an empty file of calls too, which starts no program,
-and on remote workers each takes them as inputs, as the action that wrote its
-calls does. At the change for extractions and advances, on one machine, one CPU
-an action: the reports of the OTA's, the StrongARM's, the double tail's and the
-current DAC's checks on sky130A, before and after layout, each pool's
-`extracted.binpb` and every round's plans, plan requests, merged plans and
-request directories were the same bytes, of 23,062 files of the pools' those of
-38 extraction and advance calls alone not, and no solver, merge or deck compiler
-action ran; the eight pools' extraction requests went from 1,472,218,956 bytes
-to 3,847,020 and their advances' from 330,254,202 to 185,626, the double tail's
-`comparator_offset` extraction from 535,705,775 to 80,697; and, the median of
-three Bazel runs that the actions were made to execute, `LedareRunnerExtract` of
-the double tail on sky130A before layout went from 3.40 s and 1,058 MiB at its
-peak to 0.06 s and 9.0 MiB, and of the StrongARM from 0.55 s and 185 MiB to 0.04
-s and 6.8 MiB; `LedareRunnerAdvance` of the StrongARM's three rounds from 0.29 s
-to 0.48 s and 51 MiB to 160 MiB to 0.01 s and 6.5 MiB; `LedareMeasurementCalls`
-answering the double tail's `comparator_offset` extractions from 1.57 s and
-1,075 MiB to 0.63 s and 46 MiB, the StrongARM's `decision_threshold` extractions
-from 0.21 s and 89 MiB to 0.14 s and 43 MiB, and its three rounds' advances from
-0.28 s to 0.60 s and 89 MiB to 198 MiB to 0.19 s to 0.28 s and 44 MiB to 46 MiB;
-and an answering action's sandbox's set-up, about 3 ms before, to 36 ms of the
-double tail's `comparator_offset` extractions, whose eight results' directories
-hold 740 files of 573 MB, 17 ms of the StrongARM's `decision_threshold`
-extractions and about 20 ms of an empty file of calls. At the change for show
-calls, on the same machine, one CPU an action: on the OTA's, StrongARM's and
-double tail's `sky130A` verification views (covering both schematic and
-post-layout checks, 26 show response files and 9 view outputs `.html`, `.binpb`,
-`_summary.txt`), every show response file and every view output was
-byte-identical and no upstream action or `LedareBenchView` ran; the 26 show
-request files went from 159,002,352 bytes to 2,410,782 bytes (66.0x smaller),
-with the double tail's `comparator_cycles` from 31,126,240 to 151,240 bytes
-each, its `comparator_offset` from 9,030,269 to 2,872 bytes each, the
-StrongARM's `decision_threshold` from 23,474,576 / 23,474,548 to 24,836 / 24,808
-bytes, and the OTA's `amplifier_swing` from 5,286,995 to 966,335 bytes each;
-and, the median of three Bazel runs forced to execute `LedareFigureRequests` and
+and show) and its compile inputs, a round's plan, its stage's simulations, the
+refused calls and the extractions, is encoded through buffa's
+`try_encode_to_vec`, so that one that would pass 2 GiB fails its action, naming
+it, a type's calls by the type, and its whole encoded size, where
+`encode_to_vec` panicked (`spec_runner::encode`, `calls_bytes`, `encoded`):
+buffa's own count, which is exact to 4 GiB and stops there, so that a larger
+message is said to be at least that, but a type's calls, whose requests and
+views' entries are counted apart past it, held to what buffa encodes
+(`//ledare/spec/runner:runner_test`). What the runner encodes again of what it
+read keeps `encode_to_vec`: the first round's calls and compile inputs of a
+pool's identity, which are the files that `plan` wrote through the checked
+encoder, so that they encode again to the same bytes (a file of another writer's
+could encode larger than it was read, as a map's entry written without its key
+does, which no action of a pool gives the runner). A request of a type's calls
+is one protobuf, which can't pass 2 GiB: a downstream block's long transients
+passed it, and the runner panicked after every simulation had run; and the
+values were a second copy of the plots in the disk cache, about 8.6 GiB of
+extraction requests, 1.6 GiB of advances' and 0.4 GiB of show requests on one
+machine. The cost is the answers' caching: an extraction's or a show's answering
+action is keyed on every stage's results' directories of the pool, and an
+advance's on those of the stages before its round, so that a change to any of
+those sessions reruns every type's answers, where a type's answers were keyed on
+its own results alone; an answer whose own sessions didn't change gives the same
+bytes, so that on its account the rerun stops there, one action deep, and an
+answer whose bytes changed reruns what reads it, its stage's compile action, its
+pool's collection and reports, or its view, as any change to its results did
+(note that `LedareBenchView` also takes the pool's ordinary results directories
+directly for saved curves and operating points, `simulations.results`, so a
+changed saved vector reruns the view even when every extraction and show
+response is unchanged); and each answering action stages the directories in its
+sandbox, an empty file of calls too, which starts no program, and on remote
+workers each takes them as inputs, as the action that wrote its calls does. At
+the change for extractions and advances, on one machine, one CPU an action: the
+reports of the OTA's, the StrongARM's, the double tail's and the current DAC's
+checks on sky130A, before and after layout, each pool's `extracted.binpb` and
+every round's plans, plan requests, merged plans and request directories were
+the same bytes, of 23,062 files of the pools' those of 38 extraction and advance
+calls alone not, and no solver, merge or deck compiler action ran; the eight
+pools' extraction requests went from 1,472,218,956 bytes to 3,847,020 and their
+advances' from 330,254,202 to 185,626, the double tail's `comparator_offset`
+extraction from 535,705,775 to 80,697; and, the median of three Bazel runs that
+the actions were made to execute, `LedareRunnerExtract` of the double tail on
+sky130A before layout went from 3.40 s and 1,058 MiB at its peak to 0.06 s and
+9.0 MiB, and of the StrongARM from 0.55 s and 185 MiB to 0.04 s and 6.8 MiB;
+`LedareRunnerAdvance` of the StrongARM's three rounds from 0.29 s to 0.48 s and
+51 MiB to 160 MiB to 0.01 s and 6.5 MiB; `LedareMeasurementCalls` answering the
+double tail's `comparator_offset` extractions from 1.57 s and 1,075 MiB to 0.63
+s and 46 MiB, the StrongARM's `decision_threshold` extractions from 0.21 s and
+89 MiB to 0.14 s and 43 MiB, and its three rounds' advances from 0.28 s to 0.60
+s and 89 MiB to 198 MiB to 0.19 s to 0.28 s and 44 MiB to 46 MiB; and an
+answering action's sandbox's set-up, about 3 ms before, to 36 ms of the double
+tail's `comparator_offset` extractions, whose eight results' directories hold
+740 files of 573 MB, 17 ms of the StrongARM's `decision_threshold` extractions
+and about 20 ms of an empty file of calls. At the change for show calls, on the
+same machine, one CPU an action: on the OTA's, StrongARM's and double tail's
+`sky130A` verification views (covering both schematic and post-layout checks, 26
+show response files and 9 view outputs `.html`, `.binpb`, `_summary.txt`), every
+show response file and every view output was byte-identical and no upstream
+action or `LedareBenchView` ran; the 26 show request files went from 159,002,352
+bytes to 2,410,782 bytes (66.0x smaller), with the double tail's
+`comparator_cycles` from 31,126,240 to 151,240 bytes each, its
+`comparator_offset` from 9,030,269 to 2,872 bytes each, the StrongARM's
+`decision_threshold` from 23,474,576 / 23,474,548 to 24,836 / 24,808 bytes, and
+the OTA's `amplifier_swing` from 5,286,995 to 966,335 bytes each; and, the
+median of three Bazel runs forced to execute `LedareFigureRequests` and
 `LedareMeasurementShow`, `LedareFigureRequests` went from 0.103 s and 104.5 MiB
 peak to 0.020 s and 7.4 MiB on the double tail schematic (0.106 s / 110.5 MiB to
 0.036 s / 13.7 MiB post-layout), from 0.082 s and 81.8 MiB to 0.017 s and 5.2
@@ -5815,33 +6278,25 @@ artifact, of which Bazel gives an action the whole); the program finding a plot
 by a path in its request (the request's bytes would depend on where the action
 ran: "A measurement type is a program of its own, ...").
 
-**Deck compilation stays in its own per-type action (`LedareMeasurementCompile`)
-rather than folding into `spec_runner gather`.** On one machine, single-CPU,
-each compiler on the same inputs (proposals/done/measurement_api.md, Decided 3
-and steps 4h and 4j), Rust `:compile_rust` cuts `LedareMeasurementCompile` Bazel
-execution wall time from 1.33–1.98 s to 0.07–0.28 s on `ota` and `strongarm`
-(6–9 non-empty actions on `sky130A`, prelayout and postlayout), from 5.18 s to
-1.12 s on `current_dac_sky130A`, from 9.27 s to 3.13 s on
-`current_dac_gf180mcuD_postlayout` (peak RSS 953.6 MiB -> 15.0 MiB), and from
-46.54 s to 21.02 s on `current_dac_sky130A_postlayout` (1.24 GiB output; peak
-RSS 6,588.6 MiB -> 42.4 MiB, 155x smaller), while `LedarePlan`
-(`spec_runner gather`) reads back all 1.24 GiB in 3.12 s (0.02–0.06 s on `ota`
-and `strongarm`). Rust compile actions averaged 5–14 ms of execution wall time
-on the measured OTA and StrongARM pools, compilation included, and streaming
-keeps peak RSS bounded. Separate actions let Bazel reuse unchanged types'
-compiled responses when one type's plan changes, and compile independent types
-in parallel: on `current_dac_sky130A_postlayout`, the compiler takes 19.05 s
-standalone for `code_transfer`'s 3,088 simulations and 1.97 s for
-`code_transition`'s, and both `LedarePlan` actions together 3.12 s, including
-writing the final plans and requests (19.05 s includes serializing and writing
-the 1.12 GiB response, which an in-process `gather` might partly avoid, so it
-bounds the recompilation cost whenever another type's plan changes rather than
-isolating it). *Rejected:* folding deck compilation into `spec_runner gather`.
-Folding could speed up a cold single-CPU build by eliminating the intermediate
-response files, but it would couple `spec_runner` to the deck compiler,
-serialize measurement types that otherwise compile in parallel across CPUs, and
-forfeit per-type caching: changing `code_transition`'s plan would also recompile
-`code_transfer`'s 3,088 simulations.
+**Compilation is one action a stage, the PDK's compile program's
+(`LedareCompile`), of the file of simulations that the runner gathers of every
+type's plans; until step 6 of proposals/done/pdk_packages.md it was the deck
+compiler's action a type and round (`LedareMeasurementCompile`), whose responses
+the runner gathered into requests that the merge then merged.** The compile
+action is keyed by the stage's whole file, so a change of one type's plans
+compiles the stage's every simulation again; its solver actions don't feel it,
+as each is keyed by its request's bytes, which change only where a simulation's
+do. The per-type action, Rust since step 4 of proposals/done/measurement_api.md
+(Decided 3, steps 4h and 4j), had cut its execution from seconds to milliseconds
+on the OTA's and the StrongARM's pools, and from 46.54 s to 21.02 s on
+`current_dac_sky130A_postlayout`, whose `code_transfer` compiled 3,088
+simulations in 19.05 s standalone, most of it serializing a 1.12 GiB response,
+which a stage's compile action doesn't write, as its requests are each
+session's, merged as they are compiled. *Rejected:* the per-type action kept
+beside the stage's compile (the requests that it wrote were the merge's input,
+which the compile program replaced with its own, and the framework linked the
+simulator's deck compiler to run it); compiling in `spec_runner gather` (the
+simulator's deck in the framework's program, which the dependency test refuses).
 
 **Every session's result reaches a search's advance or an extraction after what
 it read back of each finger's stress is held to the estimate, by the
@@ -5878,54 +6333,66 @@ netlist's stress didn't give).
 **The runner writes each shard's report of a spec check as the Python check
 wrote it, in an action of its own after the extractions (`spec_runner report`),
 the check's cases dealt round-robin among its shards by their sorted names, the
-block's Determinism and Places cases among them: the records that `dut` wrote;
-the supply's cap, its kind and sources, and the tests that state a supply above
-it; the mismatches of Ledare's choosing, by its plan's sessions; what its
-sessions simulated and read back of a finger's stress, each distinct session
-once; each test's measurements at each condition, the tests in their names'
-order, each named `test_<name>`, and so in the chosen mismatches' tests, where
-the plan's ids name the spec's tests without the prefix; and the summaries and
-text of the crate `reports`.** So a sharded check's report, its shards' merged
-in their indices' order by the merge that the reading has (`reading.merge`), was
-the Python check's, the errors', the summaries' and which of the worst cases
-that tie is kept among them, which no global order of the measurements would
-keep (`//ledare/spec/runner:runner_test`). Each expectation is evaluated
-natively (`evaluation.rs`): its value, then its limit, each an expression typed
-in the units of its names' values and evaluated by the quantity crate, a
-measure's figures read from its call's extraction by its id, and a statistic of
-a population from its samples' or cases' figures in their order: `sigma` and
+block's Places case among them (the Determinism case was dropped with the move
+to `//ledare/spec/dut:block_under_test`, steps 2 and 3 of
+`docs/proposals/done/block_under_test_in_rust.md`): the records that the
+block-under-test action wrote; the supply's cap, its kind and sources, and the
+tests that state a supply above it; the mismatches of Ledare's choosing, by its
+plan's sessions; what its sessions simulated and read back of a finger's stress,
+each distinct session once; each test's measurements at each condition, the
+tests in their names' order, each named `test_<name>`, and so in the chosen
+mismatches' tests, where the plan's ids name the spec's tests without the
+prefix; and the summaries and text of the crate `reports`.** So a sharded
+check's report, its shards' merged in their indices' order by the merge that the
+reading has (`reading.merge`), was the Python check's, the errors', the
+summaries' and which of the worst cases that tie is kept among them, which no
+global order of the measurements would keep
+(`//ledare/spec/runner:runner_test`). Each expectation is evaluated natively
+(`evaluation.rs`): its value, then its limit, each an expression typed in the
+units of its names' values and evaluated by the quantity crate, a measure's
+figures read from its call's extraction by its id, and a statistic of a
+population from its samples' or cases' figures in their order: `sigma` and
 `mean` as the crate's estimates, with the estimate's arithmetic ("An expression
 of a Monte Carlo statistic is the estimate's arithmetic, ..."), and a
 sensitivity to a gradient as the worst over the direction, a quantity; then
-stated, made and recorded by the crate `expectations`. A call of a test at a
-condition that has no extraction fails the condition before any expectation, as
-the Python catalog's read failed a case; an expectation that can't be evaluated
-or recorded records the test's error at its place in the spec after the
-measurements before it, as a test method's exception did; and a condition that
-records nothing and fails nothing records "made no expectations". A figure that
-a type left unset is so an expectation's error, after the measurements before
-it, where a Python reader that raised failed its case before its method ran,
-recording none (proposals/done/measurements.md, step 5, MR (c)'s "What the plan
-didn't say"). An error's words are the runner's, not Python's: a refused call
-records its id and its extraction's error, the type's own or the runner's
-refusal of its results, where Python recorded the traceback of the reader that
-raised; an expectation's error, its place in the spec and why, where Python
-recorded the traceback of the method; and a block without a layout says
-"<module> has no layout cells, ..." of a test that reads the layout, where
-Python's traceback ended in a RuntimeError, while a check before layout of a
-block with one, a `layout = False` sweep's too, leaves that test out ("A spec
-check before layout reads none of the block's layout, ..."). So a report that
-recorded an error wasn't the Python's to the byte; one that recorded none was,
-as the OTA's twelve reports were at the switch (proposals/done/measurements.md,
-step 5), and `//ledare/spec/runner:runner_test` holds the chosen mismatches of
-the same plan to the records that the Python check's `record_chosen` made,
-written down when it went (`//ledare/spec/dut:chosen_records` writes the plans).
-*Rejected:* the report written in Python from the runner's figures (the
-expectation core's crates are the runner's, so that both runners share one
-implementation); the report written by the pool's last action, `collect` (the
-pool would read the spec, so that an edit of a limit reruns its actions); each
-expectation reading its calls as it needs them, a refused one failing it alone
-(a Python case failed before its method ran).
+stated, made and recorded by the crate `expectations`. Every expression of an
+expectation — its value and every bound of its limit, `within_relative`'s
+fraction among them — converts in the test's scope
+(`spec_format::tree(..., true)`), as the checker converts every expression in
+`Scope::Test`, so a limit reads a measure's figure by its fields, keys and
+positions and `layout().coupling` alike, while refusing a statistic of Monte
+Carlo samples by its type (`Checker::limit` before simulation, and
+`Figure::quantity` or the relative tolerance's number check at evaluation)
+rather than by turning off the converter's expectation paths, which also refused
+subscripted figures in limits. A call of a test at a condition that has no
+extraction fails the condition before any expectation, as the Python catalog's
+read failed a case; an expectation that can't be evaluated or recorded records
+the test's error at its place in the spec after the measurements before it, as a
+test method's exception did; and a condition that records nothing and fails
+nothing records "made no expectations". A figure that a type left unset is so an
+expectation's error, after the measurements before it, where a Python reader
+that raised failed its case before its method ran, recording none
+(proposals/done/measurements.md, step 5, MR (c)'s "What the plan didn't say").
+An error's words are the runner's, not Python's: a refused call records its id
+and its extraction's error, the type's own or the runner's refusal of its
+results, where Python recorded the traceback of the reader that raised; an
+expectation's error, its place in the spec and why, where Python recorded the
+traceback of the method; and a block without a layout said "<module> has no
+layout cells, ..." of a test that reads the layout, where Python's traceback
+ended in a RuntimeError, where every check before layout, also of a target
+without a layout, now leaves that test out ("A spec check before layout reads
+none of the block's layout, ..."). So a report that recorded an error wasn't the
+Python's to the byte; one that recorded none was, as the OTA's twelve reports
+were at the switch (proposals/done/measurements.md, step 5), and
+`//ledare/spec/runner:runner_test` holds the chosen mismatches of the same plan
+to the records that the Python check's `record_chosen` made, written down when
+it went (`//ledare/spec/dut:chosen_records` writes the plans). *Rejected:* the
+report written in Python from the runner's figures (the expectation core's
+crates are the runner's, so that both runners share one implementation); the
+report written by the pool's last action, `collect` (the pool would read the
+spec, so that an edit of a limit reruns its actions); each expectation reading
+its calls as it needs them, a refused one failing it alone (a Python case failed
+before its method ran).
 
 **The checks read a spec of data's DC states and activities through the runner's
 crate `spec_fixtures`, which builds each hook's testbench from the bench's
@@ -6001,11 +6468,11 @@ parameters writes; it went with that sweep, whose variants are now the block's
 own targets'. Its other callers, which ran a spec on a circuit of their own, are
 spec checks of their own: `rules_for_tests.spec_check_report` takes a test's own
 program of the block under test, `dut_module` with its library in `dut_deps`,
-which takes the arguments of ledare/spec/dut/dut.py's `main` and writes the
-block under test of a circuit that the test derives, as the OTA's plain pair,
-its fingers dealt to the members by their side of the axis
-(blocks/ota/plain_pair_dut.py), and the Miller OTA's sensitivity circuit, its
-extraction without the MIM's overlap
+which takes the arguments of `//ledare/spec/dut:block_under_test`, invokes it as
+a subprocess via `//ledare/spec/dut:program`, and writes the block under test of
+a circuit that the test derives, as the OTA's plain pair, its fingers dealt to
+the members by their side of the axis (blocks/ota/plain_pair_dut.py), and the
+Miller OTA's sensitivity circuit, its extraction without the MIM's overlap
 (blocks/miller_ota/sky130_overlap_sensitivity.py). Its pool plans and simulates
 as a check's does, and its rounds are targets that a test reads, as the overlap
 check's plan test reads its first round's merged plan without a simulation. A
@@ -6023,27 +6490,29 @@ instances as its spec's tests call them, `data_run.calls`, at the conditions
 that it picks and with the parameters that it changes, each call answered alone
 by its type, `data_run.answered_alone`: no testbench of its own.** `calls` gives
 each type's `PlannedCalls(requests, compile_inputs)` of a test's first round, as
-the runner makes them, on the block under test that `dut.block_under_test`
-builds, its schematic, its extracted netlist or a copy of either that a
-diagnostic changes: each instance's parameters resolved at each condition, and
-the fixtures that place the block. `answered_alone` plans each with a fresh
-instance of the type's class, compiles its plans through `compile_bytes`,
-simulates each of its simulations alone through the kernel (`kernel.execute`),
-with the models that its session takes, holds each session to what ngspice read
-back of Ledare's estimate of each finger's stress, by the PDK's coefficients, as
-the pool holds it before a measurement reads it, through the pool's own check
-(`preparation.check_read_back`), of every seed that the session simulated,
-decodes each simulation's plots, the session's files that the kernel wrote in a
-directory of the call's own, through `decode.held` (the runner's Rust decoder,
-given the call's fixture and planned probes), each result naming its plot, and
-holds the vectors that they name in memory, read of the files before the
-directory is removed ("A request of a type's calls has one form of a result,
-..."), the one way that a call is simulated in process, which Ledare's tests
-share (ledare/spec/measurements/framework/sessions.py), and extracts its result
-with another, given the vectors of each call's last stage, or gives the error
-that the type, deck compiler or decoder gives; of a search, each stage after its
+the runner makes them, on the block under test that
+`ledare/spec/dut/program.py`'s `block_under_test` builds (by invoking
+`//ledare/spec/dut:block_under_test` as a subprocess from runfiles), its
+schematic, its extracted netlist or a copy of either that a diagnostic changes:
+each instance's parameters resolved at each condition, and the fixtures that
+place the block. `answered_alone` plans each with a fresh instance of the type's
+class, compiles its plans with the PDK's compile program, each call's
+simulations alone (`compile_rust.py`'s `compile_responses`), has each stage's
+simulations compiled and solved in process by the PDK's two programs
+(`kernel.execute`), holds each session to what its read-backs found of what its
+netlist states, of every seed that the session simulated, as the pool holds it
+before a measurement reads it, reads each simulation's plots, the sessions that
+the solve program wrote in a directory of the call's own, through the stage's
+index (`_decode.simulation_results`, the runner's Rust reader, by the labels of
+the simulation's bindings), each result naming its plot, and holds the vectors
+that they name in memory, read of the files before the directory is removed ("A
+request of a type's calls has one form of a result, ..."), the one way that a
+call is simulated in process, which Ledare's tests share
+(ledare/spec/measurements/framework/sessions.py), and extracts its result with
+another, given the vectors of each call's last stage, or gives the error that
+the type, compile program or reader gives; of a search, each stage after its
 plan's is an advance of the one before, from its results and its state, by
-another fresh instance, compiled through `compile_bytes`, at the plan's
+another fresh instance, compiled by the PDK's compile program, at the plan's
 condition, until an advance ends it, as the runner advances it, and its result
 is extracted from its last stage's results and its end's state, so that a script
 finds a search's result at one condition as a check finds it at each. `call`
@@ -6287,8 +6756,8 @@ temperature, and no spec's test reads it, so that a use's temperature moves the
 pool's results alone. The test, not the message, requires the field, of every
 use that it measures on any PDK, naming the target, the PDK and the field, so
 that one rule holds for every block; a target whose `unchecked` names
-`electromigration`, and `voltages` with it, states none. *Rejected:* a fixed
-field name (a misspelt one would turn the check off without a word); an
+`electromigration`, whose opt-out `voltages` follows, states none. *Rejected:* a
+fixed field name (a misspelt one would turn the check off without a word); an
 attribute of `ledare_block` and `ledare_variant` (a use's requirements in two
 places, away from the files that comment each value's source); a fixed 125 °C in
 the check (every use held as if its chip ran there for life); `pvt`'s 0.9 to 1.1
@@ -6324,9 +6793,11 @@ still states its own. A use that has no electromigration check states no
 lifetime and is exempt, and so is every child of a parent that has none: one
 whose exceptions file's `unchecked` names `electromigration`, as decided, and,
 decided on step 6 of proposals/done/electromigration.md (commit 81ad717a1), one
-without a layout, whose wires nothing holds to the limits and which can't list
-the opt-out. The children test reads each child's use from BUILD
-(`--child-use=<field>|<spec>|<requirements>`, beside its `--child`, the
+without a layout, whose wires nothing holds to the limits: its circuit-only
+sign-off reads its use's lifetime where its spec declares a DC state or an
+activity, but holds no wire at it (signoff.md, "A target without a layout has a
+circuit-only sign-off, ..."). The children test reads each child's use from
+BUILD (`--child-use=<field>|<spec>|<requirements>`, beside its `--child`, the
 requirements empty when the parent has no layout or no spec, or for a child
 without a layout), its spec and its requirements on the process, which the
 children's structs of the parent's LedareBlockInfo carry; the parent's and
@@ -6350,8 +6821,9 @@ longer say what its own suite checks); the check in the parent's
 electromigration test (the children test already reads every child target, and
 which targets a parent may use is its question); supplies checked between every
 child and parent (a child on another domain needn't share its parent's range); a
-use without a layout required to state a lifetime that nothing reads, or allowed
-the opt-out (it opts out of no check).
+use without a layout required to state a lifetime wherever it is a child (only
+its circuit-only sign-off reads one, of a spec that declares a DC state or an
+activity, which then requires it).
 
 ## Qualification tables
 
@@ -6431,49 +6903,49 @@ the reason for a choice, it stays, as above).
 the block's own targets (proposals/done/bazel_sweeps.md, the lead's decision 1
 and its steps 0 to 3).** A sweep ([sweeps.md](../../sweeps.md)) checks variants
 of a block's parameters with the spec's tests at all their conditions, before
-and after layout, with DRC, LVS and the sign-off checks (next entry); a sweep of
-a block without a layout stops before layout, as the block's checks do. Each
-report is its variant's check's, named, its block, PDK, module and netlist,
-before its records. Exploring the StrongARM by hand showed why each part
-matters: five hand-picked conditions missed the real worst one, so a change
-predicted to reach 1.28 ns reached 1.34 ns (with the extraction of the time);
-and without LVS, an extraction can look right and be wrong (signoff.md,
-"Post-layout results need a layout that passes LVS"). Its variants' Monte Carlo
-samples deal Ledare's estimates, as the block's checks' do, with the block's
-declines and overrides, which they inherit (`inherit_estimates`), and the
-sweep's own over them, which an exceptions file of its own states, each with a
-reason, to measure what an estimate costs the block or how it fares at another
-figure, and its legend and record say whose each is (decided by the user:
-proposals/done/estimates.md, decision 2, and the proposal's step 1): nothing
-that it finds reaches the block without the block's exceptions file's decline or
-override and its reason, which review reads, and a variant copied from it meets
-the block's own in its tests. A sweep's entries of the sign-off project each
-key's run's report from the variant's sign-off reports target
-(`<variant>_<pdk>_signoff_reports`), with a status entry (which is no report)
-for a key the PDK doesn't list or lists as unimplemented, and a reader that
-depends on no `PdkInfo` ("A sweep's entries of the sign-off are one for each key
-...", below). Under `--keep_going`, each failure's scope follows what failed: a
-failing run action, or a fault that the sign-off rule finds in one check
-(`LedareSignoffFault`, in place of `fail()`), fails that run's keys' entries
-alone (both keys of a run that answers two, such as `drc` and `antenna`),
-leaving the variant's other reports intact; a failure of a prerequisite, such as
-a simulation pool's planning or solving or an input of a pool, fails every check
-that reads it; a failure in the variant's exceptions extraction fails its
-sign-off whole (and where no report of the variant built, its status and
-parameters entries being no reports, the reader records one failure of the whole
-variant); and an analysis failure of `ledare_pdk` or one of a PDK's tool targets
-fails every report on the PDK, while the reader still builds and renders the
-table with each failed sign-off key named by itself (`entry of <key>`).
-`framework_tests/private/sweeps/attribution/check.sh` holds all five cases on a
-real `--keep_going` build. A variant's values merge over the block's parameters,
-after the fields that it clears, so a sweep states only what changes; every
-variant keeps the block's requirements (see "What a use requires of a block is
-data"). A variant that changes a child's fields places a variant of the child
-that the sweep makes (`children`), so that no cell is undeclared (blocks.md, "A
-variant may put its own children and verification in place of its block's,
-..."). Bazel caches and schedules the variants' checks, as many at once as
-`--jobs` allows, one CPU each, and a solver session is keyed by its request, so
-that a variant simulates only the sessions that no variant, block or build
+and after layout, with DRC, LVS and the sign-off checks (next entry); a sweep
+without layout, of a block with one or without, draws none ("A sweep of Bazel
+targets without layout, ...", below). Each report is its variant's check's,
+named, its block, PDK, module and netlist, before its records. Exploring the
+StrongARM by hand showed why each part matters: five hand-picked conditions
+missed the real worst one, so a change predicted to reach 1.28 ns reached 1.34
+ns (with the extraction of the time); and without LVS, an extraction can look
+right and be wrong (signoff.md, "Post-layout results need a layout that passes
+LVS"). Its variants' Monte Carlo samples deal Ledare's estimates, as the block's
+checks' do, with the block's declines and overrides, which they inherit
+(`inherit_estimates`), and the sweep's own over them, which an exceptions file
+of its own states, each with a reason, to measure what an estimate costs the
+block or how it fares at another figure, and its legend and record say whose
+each is (decided by the user: proposals/done/estimates.md, decision 2, and the
+proposal's step 1): nothing that it finds reaches the block without the block's
+exceptions file's decline or override and its reason, which review reads, and a
+variant copied from it meets the block's own in its tests. A sweep's entries of
+the sign-off project each key's run's report from the variant's sign-off reports
+target (`<variant>_<pdk>_signoff_reports`), with a status entry (which is no
+report) for a key the PDK doesn't list or lists as unimplemented, and a reader
+that depends on no `PdkInfo` ("A sweep's entries of the sign-off are one for
+each key ...", below). Under `--keep_going`, each failure's scope follows what
+failed: a failing run action, or a fault that the sign-off rule finds in one
+check (`LedareSignoffFault`, in place of `fail()`), fails that run's keys'
+entries alone (both keys of a run that answers two, such as `drc` and
+`antenna`), leaving the variant's other reports intact; a failure of a
+prerequisite, such as a simulation pool's planning or solving or an input of a
+pool, fails every check that reads it; a failure in the variant's exceptions
+extraction fails its sign-off whole (and where no report of the variant built,
+its status and parameters entries being no reports, the reader records one
+failure of the whole variant); and an analysis failure of `ledare_pdk` or one of
+a PDK's tool targets fails every report on the PDK, while the reader still
+builds and renders the table with each failed sign-off key named by itself
+(`entry of <key>`). `framework_tests/private/sweeps/attribution/check.sh` holds
+all five cases on a real `--keep_going` build. A variant's values merge over the
+block's parameters, after the fields that it clears, so a sweep states only what
+changes; every variant keeps the block's requirements (see "What a use requires
+of a block is data"). A variant that changes a child's fields places a variant
+of the child that the sweep makes (`children`), so that no cell is undeclared
+(blocks.md, "A variant may put its own children and verification in place of its
+block's, ..."). Bazel caches and schedules the variants' checks, as many at once
+as `--jobs` allows, one CPU each, and a solver session is keyed by its request,
+so that a variant simulates only the sessions that no variant, block or build
 simulated before (netlists_and_simulation.md, "A solver session is keyed by its
 request, ..."). A variant's layout is held to the electromigration limits as the
 block's test holds it, and its `em` column counts the nets' layers over their
@@ -6582,59 +7054,64 @@ simulating the pool again where it failed (each of them would wait out a hung
 session's timeout, an hour); a list of the checks in the sweep (a check that
 joins `_POOL_CHECKS` would have to join it too).
 
-**A sweep of Bazel targets without layout, `ledare_sweep`'s `layout = False`,
-draws none of its variants' layouts: their spec checks before layout, as every
-block's, read none of the layout, and each has a circuit-only sign-off of the
-circuit from its schematic (the lead's decision 11 on
-proposals/done/bazel_sweeps.md; its step 1).** It took the place of the
-in-process sweep file's `schematic_only`, which went at the proposal's step 3
-(sweeps.md, "Without layout"). `_sweep_variant`'s `layout` reaches
-`_block_checks` as `drawn`, which only a sweep's variant may set False: its
-variant of a block with a layout has none of the layout's targets nor those
-after it, so that no build of it draws, a wildcard's included, which builds a
-sweep's targets that aren't manual. Its spec check before layout is every
-block's, which reads none of the layout and leaves a test that needs the drawn
-layout, as one that reads `layout().area` or `.width`, to a check after layout
-("A spec check before layout reads none of the block's layout, ..."), which such
-a variant doesn't have: the table names those tests below it, where
-`schematic_only` drew the layout for them, and, until the owner's decision of
-2026-12-05, a check `without_cells`, of these variants alone, made them the
-runner's errors, which the table listed under "Spec errors". The circuit-only
-sign-off reads the circuit from the schematic, `name_<pdk>_schematic_circuit`,
-which returns `LedareCircuitInfo` (ledare/layout/layout.bzl), whose block,
-process and circuit are LedareLayoutInfo's fields of the same names: the runs of
-the variant's circuit-only sign-off reports,
-`name_<pdk>_circuit_signoff_reports` (`signoff_reports` of a circuit,
-ledare/signoff_reports.bzl), the circuit's sign-off (the sign-off program's
-`circuit`, as `schematic_only`'s `circuit_signoff` ran it), and each tool of a
-circuit's mode that reads the electromigration check's pool, the checks of
-`_POOL_CHECKS` whose traits state `cells = False` (`_circuit_checks`), with the
-electromigration check's pool and the hot carrier check's pool of channels
-planned from that circuit and their readings, as `_layout_checks` makes them of
-the circuit that a layout drew, which is the schematic's too. Those rules and a
-pool check's test's arguments take the circuit in the place of `layout`
-(`circuit`, `drawn_or_circuit` in ledare/spec/simulation.bzl), and a tool that
-reads cells has no run of a circuit alone. Each such attribute is set only where
-it applies, so that every other target's attributes and actions are as they
-were, which the pool gate and `aquery` of the inverter's and the buffer's
-targets showed. The sweep's entries are the spec check before layout and one of
-each key that a circuit alone may answer, whose runs' reports are the circuit's
-sign-off, as its `signoff`, and each of those checks ("A sweep's entries of the
-sign-off are one for each key ..."); its table, given `--no-layout`, has no
-column of a layout's checks, and those checks alone count in `volts`. A
-variant's own sign-off table and views read no circuit-only report, as they are
-a layout's; their arguments take `drawn` too (`_signoff_table_arguments`), so
-that a variant that draws none states no `--layout` and its table is a block's
-without a layout, rather than asking for the DRC report that it has none of,
-which failed each such variant's manual `signoff_table_consistency_test` until
-step 3; every other block's and variant's arguments, of `drawn` True, are as
-they were. *Rejected:* the layout's sign-off report alone (decision 6's other
-option), which draws the layout; the variant's `has_layout = False`, which its
-parameters refuse of a block with a layout, and which would run no sign-off; a
-LedareLayoutInfo without cells in the place of the circuit, on which a rule that
-reads cells would fail on a None, where `circuit` names what it is; a table's
-column dropped where no variant has its report, which a drawn sweep whose every
-DRC report failed to build would lose with its `error`.
+**A sweep of Bazel targets without layout, `ledare_sweep`'s `layout = False`, of
+a block with a layout or without, draws none of its variants' layouts: their
+spec checks before layout, as every block's, read none of the layout, and each
+has a circuit-only sign-off of the circuit from its schematic (the lead's
+decision 11 on proposals/done/bazel_sweeps.md; its step 1; the user's decision
+of 2026-12-06).** It took the place of the in-process sweep file's
+`schematic_only`, which went at the proposal's step 3 (sweeps.md, "Without
+layout"). Its variants, and their child variants, are variants without a layout
+(`ledare_variant`'s `layout = False`; blocks.md, "A variant is made from its
+block's target, ..."), whose LedareBlockInfo has none and whose targets are a
+target's without a layout (signoff.md, "A target without a layout has a
+circuit-only sign-off, ..."): none of the layout's targets nor those after it,
+so that no build of it draws, a wildcard's included, which builds a sweep's
+targets that aren't manual. Its spec check before layout is every block's, which
+reads none of the layout and leaves a test that needs the drawn layout, as one
+that reads `layout().area` or `.width`, to a check after layout ("A spec check
+before layout reads none of the block's layout, ..."), which such a variant
+doesn't have: the table names those tests below it, where `schematic_only` drew
+the layout for them, and, until the owner's decision of 2026-12-05, a check
+`without_cells`, of these variants alone, made them the runner's errors, which
+the table listed under "Spec errors". The circuit-only sign-off reads the
+circuit from the schematic, `name_<pdk>_schematic_circuit`, which returns
+`LedareCircuitInfo` (ledare/layout/layout.bzl), whose block, process and circuit
+are LedareLayoutInfo's fields of the same names: the runs of the variant's
+circuit-only sign-off reports, `name_<pdk>_circuit_signoff_reports`
+(`signoff_reports` of a circuit, ledare/signoff_reports.bzl), the circuit's
+sign-off (the sign-off program's `circuit`, as `schematic_only`'s
+`circuit_signoff` ran it), and each tool of a circuit's mode that reads the
+electromigration check's pool, the checks of `_POOL_CHECKS` whose traits state
+`cells = False` (`_circuit_checks`), with the electromigration check's pool and
+the hot carrier check's pool of channels planned from that circuit and their
+readings, as `_layout_checks` makes them of the circuit that a layout drew,
+which is the schematic's too. Those rules and a pool check's test's arguments
+take the circuit in the place of `layout` (`circuit`, `drawn_or_circuit` in
+ledare/spec/simulation.bzl), and a tool that reads cells has no run of a circuit
+alone. Each such attribute is set only where it applies, so that every other
+target's attributes and actions are as they were, which the pool gate and
+`aquery` of the inverter's and the buffer's targets showed. The sweep's entries
+are the spec check before layout and one of each key that a circuit alone may
+answer, whose runs' reports are the circuit's sign-off, as its `signoff`, and
+each of those checks ("A sweep's entries of the sign-off are one for each key
+..."); its table, given `--no-layout`, has no column of a layout's checks, and
+those checks alone count in `volts`. A variant's own sign-off table and views
+read no circuit-only report, as they are a layout's: its LedareBlockInfo has no
+layout, so that its table's arguments state no `--layout`
+(`_signoff_table_arguments`) and its table is a block's without a layout, rather
+than asking for the DRC report that it has none of, which failed each such
+variant's manual `signoff_table_consistency_test` until step 3. *Rejected:* the
+layout's sign-off report alone (decision 6's other option), which draws the
+layout; a sweep's variant of a block with a layout that keeps the block's layout
+in its LedareBlockInfo and draws none (`drawn`), and the sweep's `has_layout`,
+whether its block has a layout, beside `layout`, as they were until the user's
+decision of 2026-12-06 (two attributes of one choice of targets, and a parent's
+rules took such a variant for one with a layout); a LedareLayoutInfo without
+cells in the place of the circuit, on which a rule that reads cells would fail
+on a None, where `circuit` names what it is; a table's column dropped where no
+variant has its report, which a drawn sweep whose every DRC report failed to
+build would lose with its `error`.
 
 **A sweep of Bazel targets checks the spec's tests that its `tests` names alone,
 `test_<name>`, by the runner's `--test`, which its variants' spec checks' pools
@@ -6727,8 +7204,8 @@ bytes are what a tool is given).
 **A sweep's entries of the sign-off are one for each key of the PDK's list that
 it tabulates, each projecting the report of the run that answers it or saying
 the key's status, beside one entry of its PDK, so that its reader depends on no
-`PdkInfo` (proposals/pdk_packages.md, "Sweeps"; step 2's 2.10).** The keys are
-named when the BUILD file loads, as entries are targets: `_SWEPT_KEYS` in
+`PdkInfo` (proposals/done/pdk_packages.md, "Sweeps"; step 2's 2.10).** The keys
+are named when the BUILD file loads, as entries are targets: `_SWEPT_KEYS` in
 ledare.bzl, the 25 keys that the toolbox's tools answer today, every key of the
 sign-off but Ledare's invariants, whose reports keep entries of their own
 (`lvs`, `extracted`, `symmetry`, `matching`), and of a sweep that draws no
@@ -6753,84 +7230,84 @@ PDK may answer the sign-off family under `custom_geometry` alone, or the
 voltages' family, or a second voltage tool, under `supply_voltage` alone: so
 that the sweep builds every run, whatever the PDK's keys, and no run's failure
 goes unseen. A key that no run answers (`unlisted`, unimplemented, held by the
-block's spec, or `not_run` of a tool without a circuit's mode in a sweep that
-draws no layout) is a status entry, its file alone: the reader takes an entry
-that builds no run as no report, as it takes the parameters' entry
-(`NOT_REPORTS` in events.rs), so that a variant of which only such entries built
-and whose own target failed fails whole, its error once; and, where the PDK's
-entry built, which names every run, and no run fills the field that the key
-names, of those whose report holds why a check had nothing to measure (the pool
-checks' and the electromigration check's, `CARRIED` in record.rs), carries an
-unimplemented, spec-held or unlisted status there, as its process and "gf180mcuD
-lists it as unimplemented: <reason>" in its `unchecked`, which the table reads
-as no result, `-`; a `not_run` status, and a key of no such field, carry
-nothing. The reader and `<name>_all`'s action place each report by its run's
-family, by those files alone (`record::by_field`), never by the key's name, so
-that no report is read as another's message and the record and the table keep
-their formats: each field holds its run's report once, though two keys' entries
-built it, found among an entry's files by its path; where an entry's own file
-didn't build or can't be read, by the one run that the PDK's entry, or another
-variant's, names of it, and where none does, the report is left out, never
-placed by a guess, and named by its path with why, on one line under
-`reports of <key>` in `check_errors`, which the table's list of check errors
-shows, and the reader goes on; a report that an entry of the sign-off that
-failed built, which Bazel names in the entry's incomplete output group, as a
-run's beside one that faulted, goes as any other, whether or not the events name
-the entry's own file, where an entry of another kind, as a spec check's of
-shards, shows its failure alone, as before. Which entries are the sign-off's, a
-key's or the other runs', the manifest says, by their checks
-(`record::is_signoff`), never what the events name of them. Each file that the
-events name of an entry, its reports and its own file alike, whatever else they
-name of it, is held to the length and the digest that they record of it, as a
-variant's parameters' file is, by the build's digest function, SHA-256, SHA-384
-or SHA-512; a file whose event records no digest, or of another function, as
-BLAKE3, which no crate of the reader's computes, can't be verified, and is
-refused with why, never taken by its length alone. So a report that a later
-build put at its path is its entry's failure, with why, not the build's report.
-The reader parses only bytes that it holds to the digest, and holds one file's
-bytes at a time (`record::Loaded`): an entry's own file it reads once, holds to
-the digest and parses of those bytes when it reads the events; a report it reads
-in pieces and hashes then, keeping none of its bytes, and reads again when the
-record parses it, the report, the parameters' digest, the estimates or the
-figures, holding those bytes to the same digest before it parses them and
-keeping only what the record needs of them, so that a report that a later build
-replaced in between is its check's failure, never its report. `<name>_all`'s
-action reads each file that its arguments name when the record parses it, so
-that a report that two keys' entries name is read once. An entry's own file, its
-file of its runs, that can't be read, isn't the build's or that the events don't
-name is a diagnostic of the entry's, `entry of <key>` in `check_errors`, never a
-run's failure: the PDK's entry names each run's report's path after a variant's
-prefix (`SweepRun.stem`, of `signoff_runs`, as the sign-off reports name it), so
-its reports are placed by their paths and its runs' status decided as ever, and
-a report that no file names is a diagnostic too. A run of an entry failed if and
-only if its report isn't among the files that the entry built, by their paths in
-its own file or the PDK's entry's: that is its status, decided from what built
-alone, so that a failure that two runs share, as their pool's planned answers',
-fails both, and no run that built fails, whatever failed action the build names.
-Each failed run's failure is in the field that it fills, never in another run's,
-its words the failed actions of the entry's sign-off reports target (`reports`
-in its file) whose outputs begin with its report's stem (`<prefix>_voltages_`,
-`<target>/<key>/`), where any do, else the entry's whole failure: an action
-refines a failure's words and never decides which runs failed. A failure that no
-field holds goes in `check_errors` under a name of words with a space, which no
-field and no key holds, so that the table never reads it as a field's column's:
-a run's that fills no field, `run of <keys>`; several runs' that nothing tells
-apart, `runs of <keys>` (`custom_geometry and supply_voltage`); a status
-entry's, which builds no run, `entries of <keys>`, where no other entry of the
-variant says it; an entry's whose runs no file names, `entry of <key>`; and its
-reports that no file places, `reports of <key>`. The sweep's `<sweep>_pdk_entry`
-(`_sweep_pdk_entry_test`) writes a `SweepPdk` from the block's provider: the
-block's own label, each key's status, words and run as its variants' sign-off
-reports answer it (`signoff_runs` in ledare/signoff_reports.bzl, which the
-reports' rule runs too), the runs that the entries of the other runs build, and
-the keys that the PDK lists and the sweep doesn't tabulate; and its default
-outputs hold the block's figures for its transients. The reader's arguments name
-the block by the label that the sweep gives, as a string, and no file of the
-block's (`_sweep_reader_arguments`), and the reader reads the PDK's entry by the
-build's events, where it built, for the block's own label, as of a block named
-by an alias, the figures that `volts` counts by, and the fields of failed keys;
-where it didn't, the record's `pdk_error` and a line under the table say so,
-each failed key's entry is named by itself and `volts` counts by no figure.
+block's spec, or `not_run` of a tool without a circuit's mode in a sweep without
+layout) is a status entry, its file alone: the reader takes an entry that builds
+no run as no report, as it takes the parameters' entry (`NOT_REPORTS` in
+events.rs), so that a variant of which only such entries built and whose own
+target failed fails whole, its error once; and, where the PDK's entry built,
+which names every run, and no run fills the field that the key names, of those
+whose report holds why a check had nothing to measure (the pool checks' and the
+electromigration check's, `CARRIED` in record.rs), carries an unimplemented,
+spec-held or unlisted status there, as its process and "gf180mcuD lists it as
+unimplemented: <reason>" in its `unchecked`, which the table reads as no result,
+`-`; a `not_run` status, and a key of no such field, carry nothing. The reader
+and `<name>_all`'s action place each report by its run's family, by those files
+alone (`record::by_field`), never by the key's name, so that no report is read
+as another's message and the record and the table keep their formats: each field
+holds its run's report once, though two keys' entries built it, found among an
+entry's files by its path; where an entry's own file didn't build or can't be
+read, by the one run that the PDK's entry, or another variant's, names of it,
+and where none does, the report is left out, never placed by a guess, and named
+by its path with why, on one line under `reports of <key>` in `check_errors`,
+which the table's list of check errors shows, and the reader goes on; a report
+that an entry of the sign-off that failed built, which Bazel names in the
+entry's incomplete output group, as a run's beside one that faulted, goes as any
+other, whether or not the events name the entry's own file, where an entry of
+another kind, as a spec check's of shards, shows its failure alone, as before.
+Which entries are the sign-off's, a key's or the other runs', the manifest says,
+by their checks (`record::is_signoff`), never what the events name of them. Each
+file that the events name of an entry, its reports and its own file alike,
+whatever else they name of it, is held to the length and the digest that they
+record of it, as a variant's parameters' file is, by the build's digest
+function, SHA-256, SHA-384 or SHA-512; a file whose event records no digest, or
+of another function, as BLAKE3, which no crate of the reader's computes, can't
+be verified, and is refused with why, never taken by its length alone. So a
+report that a later build put at its path is its entry's failure, with why, not
+the build's report. The reader parses only bytes that it holds to the digest,
+and holds one file's bytes at a time (`record::Loaded`): an entry's own file it
+reads once, holds to the digest and parses of those bytes when it reads the
+events; a report it reads in pieces and hashes then, keeping none of its bytes,
+and reads again when the record parses it, the report, the parameters' digest,
+the estimates or the figures, holding those bytes to the same digest before it
+parses them and keeping only what the record needs of them, so that a report
+that a later build replaced in between is its check's failure, never its report.
+`<name>_all`'s action reads each file that its arguments name when the record
+parses it, so that a report that two keys' entries name is read once. An entry's
+own file, its file of its runs, that can't be read, isn't the build's or that
+the events don't name is a diagnostic of the entry's, `entry of <key>` in
+`check_errors`, never a run's failure: the PDK's entry names each run's report's
+path after a variant's prefix (`SweepRun.stem`, of `signoff_runs`, as the
+sign-off reports name it), so its reports are placed by their paths and its
+runs' status decided as ever, and a report that no file names is a diagnostic
+too. A run of an entry failed if and only if its report isn't among the files
+that the entry built, by their paths in its own file or the PDK's entry's: that
+is its status, decided from what built alone, so that a failure that two runs
+share, as their pool's planned answers', fails both, and no run that built
+fails, whatever failed action the build names. Each failed run's failure is in
+the field that it fills, never in another run's, its words the failed actions of
+the entry's sign-off reports target (`reports` in its file) whose outputs begin
+with its report's stem (`<prefix>_voltages_`, `<target>/<key>/`), where any do,
+else the entry's whole failure: an action refines a failure's words and never
+decides which runs failed. A failure that no field holds goes in `check_errors`
+under a name of words with a space, which no field and no key holds, so that the
+table never reads it as a field's column's: a run's that fills no field,
+`run of <keys>`; several runs' that nothing tells apart, `runs of <keys>`
+(`custom_geometry and supply_voltage`); a status entry's, which builds no run,
+`entries of <keys>`, where no other entry of the variant says it; an entry's
+whose runs no file names, `entry of <key>`; and its reports that no file places,
+`reports of <key>`. The sweep's `<sweep>_pdk_entry` (`_sweep_pdk_entry_test`)
+writes a `SweepPdk` from the block's provider: the block's own label, each key's
+status, words and run as its variants' sign-off reports answer it
+(`signoff_runs` in ledare/signoff_reports.bzl, which the reports' rule runs
+too), the runs that the entries of the other runs build, and the keys that the
+PDK lists and the sweep doesn't tabulate; and its default outputs hold the
+block's figures for its transients. The reader's arguments name the block by the
+label that the sweep gives, as a string, and no file of the block's
+(`_sweep_reader_arguments`), and the reader reads the PDK's entry by the build's
+events, where it built, for the block's own label, as of a block named by an
+alias, the figures that `volts` counts by, and the fields of failed keys; where
+it didn't, the record's `pdk_error` and a line under the table say so, each
+failed key's entry is named by itself and `volts` counts by no figure.
 `rules_for_tests.sweep`'s stand-ins of a variant's sign-off reports are by the
 record's field, which a key's entry whose run fills it projects. With the
 per-report entries went the sign-off reports' transitional runs of a report
@@ -6968,15 +7445,21 @@ wide).
 **A spec check before layout reads none of the block's layout, and leaves each
 test that needs the drawn layout to the check after layout, which judges it: the
 test is Unchecked before layout, neither planned nor judged, and the report
-names it (the owner's decision of 2026-12-05).** A test needs the drawn layout
-where it measures a population of the gradients' cases, which shift each finger
-by its place in the drawn cell, or where an expectation reads the cell's size,
-`layout().area` or `layout().width`; a read of the wiring's coupling,
-`layout().coupling`, needs none, as it is 0 of every aggressor before layout.
-`_block_checks` gives the check before layout no `layout`, and its block under
-test no `--cells`, so that it has no area and no fingers' places; the pool's
-rule gives the runner's planning and reports `--defer-layout` where the block's
-LedareBlockInfo has a layout generator and the check reads no cells
+names it (the owner's decision of 2026-12-05).** A layoutless variant that
+explicitly states `child_forms` (`docs/proposals/child_forms.md`, steps 4 and 6)
+is the one exception for its children's layouts: its check before layout still
+reads none of the target's own layout (which it does not draw, leaving area and
+gradient tests Unchecked), and reads each extracted or form-carrying schematic
+child's layout only through that child's `BlockUnderTest` file
+(`<child>_block_under_test_files`), while every target without `child_forms`
+reads no layout actions at all. A test needs the drawn layout where it measures
+a population of the gradients' cases, which shift each finger by its place in
+the drawn cell, or where an expectation reads the cell's size, `layout().area`
+or `layout().width`; a read of the wiring's coupling, `layout().coupling`, needs
+none, as it is 0 of every aggressor before layout. `_block_checks` gives the
+check before layout no `layout`, and its block under test no `--cells`, so that
+it has no area and no fingers' places; the pool's rule gives the runner's
+planning and reports `--defer-layout` where the check reads no cells
 (`defers_layout` in ledare/spec/simulation.bzl), and the runner leaves those
 tests out whole (`plan::needs_layout`, `checked`), after `unsimulated`'s kinds,
 with which it composes: a test that `unsimulated` leaves out waits for no check.
@@ -7012,43 +7495,50 @@ supplies is one note of the tests that either check caps, as a test left out
 before layout is capped only after it (words.rs, `merged_supply_cap`). The
 spec's checker refuses a test that reads the cell's size and measures anything,
 so that leaving a test out loses no measure with it: the size is a test of its
-own, as every block's area is. A block without a layout keeps its one check: a
-test that reads the layout or measures under the gradients is the runner's error
-in its report, as nothing would ever judge it. No action of a layout is
-reachable from the check before layout, its test, its reports, their
-simulations, its arguments or its reports' text test, which
-`ledare/tests/layout_size_test`'s `measured_prelayout_actions_test` holds by an
-aspect over their actions' mnemonics (//ledare:layout_actions_test.bzl), and its
-`gapped_pinned_zero_gap`, a sweep's variant whose layout can't be drawn, which
-its `gapped_pinned_test` draws in its process, refused for its pinned gap,
-builds and passes the check before layout that `_block_checks` declares for it,
-leaving exactly `test_area` with its label `area` to the check after layout;
-`_spec_check` refuses a `layout` without `extraction`, so that a block's own
-check before layout can't read the cells again, which only a test's own check of
-a block under test of its own does (`rules_for_tests.spec_check_report`). The
-cost is what was checked before layout: the area only after DRC, LVS and
-extraction (above), and the gradients' figures of the schematic at the drawn
-places, which the StrongARM, the resistor preamplifier, the double tail, the
-low-offset OTA, the preamplifier, the folded cascode, the mirror bank and the
-current DAC gave, now only after layout, from the extracted netlist (the
-low-offset OTA's comparison of its quads with a plain pair before layout,
-finding 10, takes its own checks of the gradient test, whose block under test
-reads the cells: `ota_low_offset_<pdk>_quads` and `_plain_pair` in
-blocks/ota/BUILD.bazel). *Rejected:* the check before layout reading the cells
-(every schematic check of a block with a layout and its planning waited for the
-draw, minutes for the larger stick diagrams, and failed to build where the
-layout didn't draw, so that two downstream projects, one whose pinned gaps a
-resizing broke and one whose procedural layout didn't draw yet, had no schematic
-check and built costly workarounds); recording a draw's failure as data, as an
-error of the tests that read it in the check before layout (the check would
-still wait for every draw, and fail where the layout's action itself failed
-rather than recorded its failure); the tests left out by a flag of the BUILD
-file, as `unsimulated`'s kinds are (what needs the layout follows from the spec,
-which the runner reads, and a flag could go stale); a report without them, the
-tables reading the spec (every table would read the spec again, where the
-runner, which leaves them out, says which); leaving out only the expectations
-that read the size, rather than their test (a test that measures is the unit
-that a check plans, and a test of its own costs the spec nothing).
+own, as every block's area is. A target without a layout, a block's or a
+variant's with `layout = False`, leaves such a test out of its one check too,
+Unchecked, which the readers that know its checks say it doesn't draw, as a
+sweep's variant without layout did first: a variant without a layout of a block
+with one shares the block's spec, whose area's test is no mistake of its (the
+user's decision of 2026-12-06). No action of a layout is reachable from the
+check before layout, its test, its reports, their simulations, its arguments or
+its reports' text test, which `ledare/tests/layout_size_test`'s
+`measured_prelayout_actions_test` holds by an aspect over their actions'
+mnemonics (//ledare:layout_actions_test.bzl), and its `gapped_pinned_zero_gap`,
+a sweep's variant whose layout can't be drawn, which its `gapped_pinned_test`
+draws in its process, refused for its pinned gap, builds and passes the check
+before layout that `_block_checks` declares for it, leaving exactly `test_area`
+with its label `area` to the check after layout; `_spec_check` refuses a
+`layout` without `extraction`, so that a block's own check before layout can't
+read the cells again, which only a test's own check of a block under test of its
+own does (`rules_for_tests.spec_check_report`). The cost is what was checked
+before layout: the area only after DRC, LVS and extraction (above), and the
+gradients' figures of the schematic at the drawn places, which the StrongARM,
+the resistor preamplifier, the double tail, the low-offset OTA, the
+preamplifier, the folded cascode, the mirror bank and the current DAC gave, now
+only after layout, from the extracted netlist (the low-offset OTA's comparison
+of its quads with a plain pair before layout, finding 10, takes its own checks
+of the gradient test, whose block under test reads the cells:
+`ota_low_offset_<pdk>_quads` and `_plain_pair` in blocks/ota/BUILD.bazel).
+*Rejected:* the check before layout reading the cells (every schematic check of
+a block with a layout and its planning waited for the draw, minutes for the
+larger stick diagrams, and failed to build where the layout didn't draw, so that
+two downstream projects, one whose pinned gaps a resizing broke and one whose
+procedural layout didn't draw yet, had no schematic check and built costly
+workarounds); recording a draw's failure as data, as an error of the tests that
+read it in the check before layout (the check would still wait for every draw,
+and fail where the layout's action itself failed rather than recorded its
+failure); the tests left out by a flag of the BUILD file, as `unsimulated`'s
+kinds are (what needs the layout follows from the spec, which the runner reads,
+and a flag could go stale); a report without them, the tables reading the spec
+(every table would read the spec again, where the runner, which leaves them out,
+says which); leaving out only the expectations that read the size, rather than
+their test (a test that measures is the unit that a check plans, and a test of
+its own costs the spec nothing); a test that needs the drawn layout the runner's
+error in the report of a target without a layout, as it was of a block without
+one until 2026-12-06 (a variant without a layout of a laid-out block, whose spec
+is its block's, would fail on its area's test, and a block without one isn't
+told apart from it at the runner).
 
 **A spec bounds power with a fixed limit on what its bench measures.** A block's
 power is its supply current where it idles, or for a block that switches the
@@ -7471,7 +7961,7 @@ declares, its typical state or its refusal, by which the test holds the opt-out
 (signoff.md, "The symmetry test reads `symmetry` and `drops`, ..."): the
 readings record what the spec declares, from its hooks (`declared_part` in
 ledare/signoff/measure/symmetry_plan.rs, which the readings' program
-signoff/symmetry:read_rust calls), and the crate `signoff_symmetry`'s
+signoff/symmetry:read calls), and the crate `signoff_symmetry`'s
 `drops_unchecked` chooses the reason from what they record, as
 `operating_point.unchecked_drops` chose it from the spec's class, a test holding
 the reasons in their words (symmetry_readings_tests.rs), and the check's program
@@ -7740,25 +8230,26 @@ with its share of the junctions and shifted (above), and the blocks that a
 placed block places in a subcircuit per instance (`<module>__X1`), as their
 fingers are at different places; in an extracted netlist, which has a device per
 finger, it shifts each finger on its line. A block without places can't be
-simulated under a gradient, which says so: of a block without a layout, an error
-of its gradient test. Without a gradient, netlists are as they were. Written a
-finger at a time, a device carries its current written whole within 1e-6 on both
-PDKs (the conformance test), and costs no time that shows: the low-offset OTA's
-operating point on sky130A took 11 to 13 s split into its 70 fingers or whole,
-mostly loading the models, and 0.07 to 0.10 s on gf180mcuD. At the low-offset
-OTA's sizes, the plain pair's figures before layout are within 0.1 % of those
-after; the quads', a thousand times smaller, are 2 to 10 % below them, as the
-extraction adds the wiring's mismatch. *Rejected:* places as part of the circuit
-(every layout change would rename the modules, and the schematic would depend on
-its layout); places before layout in the block's own check, from its drawn cell,
-as it had them until the owner's decision of 2026-12-05 (the check before layout
-then depended on the layout's action: "A spec check before layout reads none of
-the block's layout, ..."); drawing the layout whenever a block under test is
-made (a spec without a gradient test would draw it for nothing); the places of
-matched groups only (see above); devices written whole, each with one shift at
-its centroid (a device's fingers are at different places, and a quad's members'
-fingers on both sides would get its centroid's shift, which a gradient across it
-doesn't give them).
+simulated under a gradient: a target without a layout leaves its gradient test
+Unchecked, as nothing of it is drawn ("A spec check before layout reads none of
+the block's layout, ..."). Without a gradient, netlists are as they were.
+Written a finger at a time, a device carries its current written whole within
+1e-6 on both PDKs (the conformance test), and costs no time that shows: the
+low-offset OTA's operating point on sky130A took 11 to 13 s split into its 70
+fingers or whole, mostly loading the models, and 0.07 to 0.10 s on gf180mcuD. At
+the low-offset OTA's sizes, the plain pair's figures before layout are within
+0.1 % of those after; the quads', a thousand times smaller, are 2 to 10 % below
+them, as the extraction adds the wiring's mismatch. *Rejected:* places as part
+of the circuit (every layout change would rename the modules, and the schematic
+would depend on its layout); places before layout in the block's own check, from
+its drawn cell, as it had them until the owner's decision of 2026-12-05 (the
+check before layout then depended on the layout's action: "A spec check before
+layout reads none of the block's layout, ..."); drawing the layout whenever a
+block under test is made (a spec without a gradient test would draw it for
+nothing); the places of matched groups only (see above); devices written whole,
+each with one shift at its centroid (a device's fingers are at different places,
+and a quad's members' fingers on both sides would get its centroid's shift,
+which a gradient across it doesn't give them).
 
 **The matching presets keep their geometric checks; a spec bounds the block's
 offset per unit of gradient.** For unit fingers, the worst difference of
@@ -7770,25 +8261,25 @@ bound therefore belongs to the spec's gradient measurement, independently of the
 matching preset. *Rejected:* a geometric preset's bound on circuit offset (would
 need a bench and a circuit-dependent conversion from geometry to behavior).
 
-**Every spec assumes the gradients that `blocks/process.py` states, and gives
+**Every spec assumes the gradients that `blocks/process.txtpb` states, and gives
 each a tenth of its budget.** The blocks whose pairs or arrays are drawn to
 cancel gradients, or plain by choice, have a gradient test: the low-offset OTA,
 the preamplifier, the StrongARM, the double tail, the folded cascode and the
 mirror bank (proposals/done/gradient.md's step 5). The size of a gradient is an
 assumption about the process, not about a block: the blocks of one die see one.
-So `blocks/process.py` states it once, per PDK, as
-`blocks/cdac/requirements/sar_adc.bzl` states what the converter gives the
-blocks around its array, and every spec reads it there: 10 mV/mm of threshold
-and 1 %/mm of current factor on both PDKs, each polarity a gradient of its own
-in any direction, the low-offset OTA's assumption until now. Each spec lets the
-change that each gradient causes be a tenth of its budget for the random change,
-at 3 sigma (the offset's, or the mirror bank's error of a ratio), as the
-low-offset OTA's did. It adds to the random change, which the spec's Monte Carlo
-test still bounds by the whole budget, so that at worst, both gradients in their
-worst directions add a fifth to it; the share is the same in every spec, so that
-the specs weigh a gradient alike. A limit is that share over the assumed
-gradient: of the comparators' 30 mV, 300 µm (µV of offset per mV/mm) and 3 mV
-per %/mm; of the preamplifier's 15 mV, 150 µm and 1.5 mV; of the folded
+So `blocks/process.txtpb` (`ledare.spec.ProcessGradients`) states it once, per
+PDK, as `blocks/cdac/requirements/sar_adc.bzl` states what the converter gives
+the blocks around its array, and every spec reads it there: 10 mV/mm of
+threshold and 1 %/mm of current factor on both PDKs, each polarity a gradient of
+its own in any direction, the low-offset OTA's assumption until now. Each spec
+lets the change that each gradient causes be a tenth of its budget for the
+random change, at 3 sigma (the offset's, or the mirror bank's error of a ratio),
+as the low-offset OTA's did. It adds to the random change, which the spec's
+Monte Carlo test still bounds by the whole budget, so that at worst, both
+gradients in their worst directions add a fifth to it; the share is the same in
+every spec, so that the specs weigh a gradient alike. A limit is that share over
+the assumed gradient: of the comparators' 30 mV, 300 µm (µV of offset per mV/mm)
+and 3 mV per %/mm; of the preamplifier's 15 mV, 150 µm and 1.5 mV; of the folded
 cascode's 16.5 mV (1 % of its full scale), 165 µm and 1.65 mV; of the mirror
 bank's 3.5 %, 350 µm/V (a ratio's error per V/m, 0.035 % per mV/mm) and 0.35 %
 per %/mm; the low-offset OTA's as before. The core's `sensitivity` reduces keyed
@@ -7822,7 +8313,7 @@ blocks' assumed gradient bounds.** The gradient proposal now records primary
 measurements, their process and package, units and statistical meaning. Its
 current format declares `gradients(...)` populations, which the runner reduces;
 the historical spike remains labeled separately. The measured distance term
-describes the spread of pair differences, whereas `process.py` supplies a
+describes the spread of pair differences, whereas `process.txtpb` supplies a
 deterministic gradient bound in any direction. Replacing that bound needs
 applicable process and package data and an explicit coverage and budget choice.
 The physical assumption and the numerical finite-difference reference remain

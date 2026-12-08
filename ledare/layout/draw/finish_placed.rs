@@ -38,7 +38,7 @@ use cell_rust_proto::ledare::{Geometry, Rect as RectMessage};
 use circuit_rust_proto::ledare::Package;
 use draw_inputs::{Failure, Inputs, Source, children_of, decoded};
 use draw_placed_rust_proto::ledare::draw::Placed;
-use draw_rows::row_cells::RowCell;
+use draw_rows::row_cells::{OwnAxis, RowCell};
 use draw_rows::{Drawing, Object, key_of};
 use draw_state::{Edge, Held, Native, Record, Statements};
 use expansion_rust_proto::ledare::stick::{Expanded, FillExclusion as ExpandedFillExclusion};
@@ -218,6 +218,8 @@ fn drawing_of(placed: Placed, declarations: Option<Declarations>) -> Result<Draw
                 why: f.why,
             })
             .collect(),
+        // Its rows stand unrouted, as its fixtures draw them.
+        unrouted: true,
         ..Default::default()
     };
 
@@ -239,6 +241,11 @@ fn drawing_of(placed: Placed, declarations: Option<Declarations>) -> Result<Draw
     drawing.own.vias_found = placed.vias_found.into_iter().collect();
     drawing.own.named_cuts = placed
         .named_cuts
+        .into_iter()
+        .map(|m| Object::Lowered(m.encode_to_vec()))
+        .collect();
+    drawing.own.single_vias = placed
+        .single_vias
         .into_iter()
         .map(|m| Object::Lowered(m.encode_to_vec()))
         .collect();
@@ -331,11 +338,14 @@ fn drawing_of(placed: Placed, declarations: Option<Declarations>) -> Result<Draw
         .row_cells
         .into_iter()
         .map(|rc| {
+            // Its own axis is the strips', which a placed drawing has
+            // written already, and `finish` reads none.
             Object::RowCell(Box::new(RowCell {
                 name: rc.name,
                 row: rc.row,
                 shapes: rc.shapes,
                 bbox: rect_of(rc.bbox.as_option()),
+                own_axis: OwnAxis::Block,
             }))
         })
         .collect();

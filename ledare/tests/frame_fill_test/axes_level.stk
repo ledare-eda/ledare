@@ -1,0 +1,82 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Two frames each mirrored top to bottom, M1 over a substrate tie over M2 on the left and M3 over
+    one over M4 on the right, each under its own `mirror_y`, beside a bias frame between them that
+    holds no pair and states nothing; the three standing level at their ties, which the layout's
+    straps join, so that the two mirrored frames' axes stand at one height though their frames'
+    heights differ (proposals/frame_fill.md, R2 and R3). Each mirrored frame's axis height is its
+    correspondence's centre and its tie's, which agree; the bias frame keeps the generator's own
+    fill.
+"""
+
+layout(
+    frames = [
+        left := frame(
+            columns = [
+                vss_a := column("vss"),
+                left_end(rail_au, upper_a, ground_a, lower_a, rail_al),
+                right_end(rail_au, upper_a, ground_a, lower_a, rail_al),
+            ],
+            rows = [
+                rail_au := rail("vss", contacts(upper_a, "vss"), vss_a),
+                t_aon := track(wire("outn1", contacts(upper_a, "outn1"), to = "left", pin = True)),
+                upper_a := row("M1", sd = "up"),
+                t_agp := track(wire("inp1", gate(upper_a, "inp1"), to = "left", pin = True)),
+                ground_a := rail("vss", vss_a, pin = True),
+                t_agn := track(wire("inn1", gate(lower_a, "inn1"), to = "left", pin = True)),
+                lower_a := row("M2", sd = "down"),
+                t_aop := track(wire("outp1", contacts(lower_a, "outp1"), to = "left", pin = True)),
+                rail_al := rail("vss", contacts(lower_a, "vss"), vss_a),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic()),
+            ],
+        ),
+        bias := frame(
+            columns = [
+                left_end(bias_row, ground_c),
+                bias_col := column("bias", to = "top", pin = "top"),
+                right_end(bias_row, ground_c),
+            ],
+            rows = [
+                t_bias := track(wire("bias", [gate(bias_row, "bias"), bias_col])),
+                bias_row := row("M5", sd = "down"),
+                ground_c := rail("vss", contacts(bias_row, "vss")),
+            ],
+            straps = [
+                strap("bias", contacts(bias_row, "bias"), gate(bias_row, "bias")),
+            ],
+        ),
+        right := frame(
+            columns = [
+                left_end(rail_bu, upper_b, ground_b, lower_b, rail_bl),
+                right_end(rail_bu, upper_b, ground_b, lower_b, rail_bl),
+                vss_b := column("vss"),
+            ],
+            rows = [
+                rail_bu := rail("vss", contacts(upper_b, "vss"), vss_b),
+                t_bon := track(wire("outn2", contacts(upper_b, "outn2"), to = "right", pin = True)),
+                upper_b := row("M3", sd = "up"),
+                t_bgp := track(wire("inp2", gate(upper_b, "inp2"), to = "right", pin = True)),
+                ground_b := rail("vss", vss_b),
+                t_bgn := track(wire("inn2", gate(lower_b, "inn2"), to = "right", pin = True)),
+                lower_b := row("M4", sd = "down"),
+                t_bop := track(wire("outp2", contacts(lower_b, "outp2"), to = "right", pin = True)),
+                rail_bl := rail("vss", contacts(lower_b, "vss"), vss_b),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic()),
+            ],
+        ),
+    ],
+    straps = [
+        strap("vss", ground_a, ground_c, layer = "m2"),
+        strap("vss", ground_c, ground_b, layer = "m2"),
+    ],
+    statements = [
+        least_gap(left, bias, 6000),
+        least_gap(bias, right, 6000),
+    ],
+)

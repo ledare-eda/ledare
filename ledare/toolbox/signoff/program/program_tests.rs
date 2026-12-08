@@ -464,3 +464,40 @@ fn mirrored_fill_is_reported_only_when_across_middle_is_true() {
     let refused = with_mirrored_fill(&mut counted, b"\xff").expect_err("refused");
     assert_eq!(refused.class, "google.protobuf.message.DecodeError");
 }
+
+#[test]
+fn mirrored_fill_of_strips_carries_the_frames_that_it_names() {
+    use fill_mirrored_rust_proto::ledare::fill::{FillMirrored, MirroredLayer};
+    let mut report = SignoffReport::default();
+    let strips = FillMirrored {
+        across_middle: true,
+        layers: vec![MirroredLayer {
+            layer: "m4".into(),
+            across_middle: 40,
+            across_axis: 46,
+            ..Default::default()
+        }],
+        frames: vec!["input".into(), "output".into()],
+        ..Default::default()
+    };
+    with_mirrored_fill(&mut report, &strips.encode_to_vec()).expect("reads strips");
+    let [mirrored] = &report.mirrored_fill[..] else {
+        panic!("one entry");
+    };
+    assert_eq!(mirrored.frames, ["input", "output"]);
+    assert_eq!(
+        (
+            mirrored.layers[0].across_middle,
+            mirrored.layers[0].across_axis
+        ),
+        (40, 46)
+    );
+    // A layout of one frame names none, as before.
+    let mut one = SignoffReport::default();
+    let flagged = FillMirrored {
+        across_middle: true,
+        ..Default::default()
+    };
+    with_mirrored_fill(&mut one, &flagged.encode_to_vec()).expect("reads one frame's");
+    assert!(one.mirrored_fill[0].frames.is_empty());
+}

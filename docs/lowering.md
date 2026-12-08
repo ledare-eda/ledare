@@ -21,9 +21,15 @@ geometry, taps, wells and guard rings are the rows'; the routing joins them.
 
 A segment's terminals must be on the same schematic net, which must be a module
 port if exported. An export may name a terminal: its placed window is then the
-port's pin, and it needs no wire of its own. Metal that reaches no terminal
-takes the net of the exports on it, as a column that passes a net through the
-cell from edge to edge, its pin; metal that reaches neither is refused.
+port's pin, and it needs no wire of its own. An export draws no metal: a
+transistor row's source or drain contact that an export names and no segment,
+via or access stands at is one that no routing takes, whose pad the row draws at
+its least area where it is under it and no routing takes another of the row's
+contacts of its net ([stick_format.md](stick_format.md#wires-and-joins)); one
+that routing stands at too is taken, exported or not. Metal that reaches no
+terminal takes the net of the exports on it, as a column that passes a net
+through the cell from edge to edge, its pin; metal that reaches neither is
+refused.
 
 ## The graph's things
 
@@ -166,6 +172,58 @@ correspondence's `free=("y",)` reflects its pairs about a centre across the rows
 that is a variable of its own, the same for all of them, rather than its `about`
 pins'. A stick diagram writes a reaching junction as a wire's free end, `end()`
 ([stick_format.md](stick_format.md#free-ends)), whose image must hold it.
+
+A joint joins two rows' joins on one via where they stand too far apart across
+for one via over both and too near for a via each. Its turn is a junction marked
+`joint`: one join's escape runs up or down from its pin, a row's contact or gate
+strap, the way that the contact's native escape leaves it, to the turn, and a
+piece runs left or right from the turn along the track, on the escapes' metal,
+to the via that the other join's escape reaches from the other side. The
+lowering refuses a marked junction of any other shape, in the words of what a
+joint is and what this one lacks: one that ends other segments than those two or
+has a via at it; whose escape starts at no row's contact or gate strap, or
+leaves it another way than the contact's native escape; whose piece ends at no
+via from the escapes' metal, or at one that stands at a node, lands on a track
+or ends another segment of that metal than the other escape; and whose two
+escapes leave one pin or run the same way.
+
+The lowering draws a joint with one shape more, a region on the escapes' metal,
+which the turn owns. Its four edges are the solve's, as the shapes' that give
+them are: along the track, the reaching escape's outer edge and the far edge of
+the via's pad on that metal; across it, the pad's edge on the reaching escape's
+side and the escape's end at the turn. The separation proof takes the joint's
+members, the two escapes, the piece, the via's pad on that metal and the region,
+as one conductor by the mark alone; two shapes of one net that the graph joins
+elsewhere stay apart as before. Of one conductor's shapes the lowering still
+reads what they leave between them, as of any: it fills a gap between two of
+them that faces nearer than the metal's space and that the net's metal leaves
+open, never narrower than the metal's least width, the proof lacks one that no
+fill closes, and `finish` names one that nothing fills. A piece wider than the
+escape stands past the region across the track, whose edges there are the pad's
+and the escape's. The piece needs no length of its own for its metal's least
+area, however near the two joins stand, as the joint's metal holds the other
+escape's run, which meets the area itself. The orders and their completion keep
+the region from other nets' metal as a shape of the turn's, and a failure names
+it by the turn: another net's escape that must cross the track between the two
+joins meets the piece and the region, which the lowering refuses, naming both.
+Where either contact is a matched device's, the via is that device's first via,
+joined to its metal through the joint, and takes the PDK's matched enclosure of
+its first cut on each metal that the PDK gives one for, which on gf180mcuD
+widens its pad on the track's metal too. A turn left unmarked is drawn as any
+junction. A procedural layout writes a joint with `reach`
+([procedural_layouts.md](procedural_layouts.md#the-routing)), and Stick's
+expansion writes one for two rows' gate straps, or two rows' contacts, on one
+wire that stand too near across for a via each, or a space past it, and that its
+rule takes ([stick_format.md](stick_format.md#wires-and-joins)). Another net's
+escape across the piece it refuses before the lowering does, but of a pair past
+what two vias need, which it keeps on a via each. Of each pair that it joins,
+the reaching join's stop on the run is a junction on the wire's metal, which a
+distance of 0 holds at the turn's place across, so that the run holds its stops
+across as with a via each; where the reaching join is the wire's first or last
+stop, a tail past it, away from the kept via, ends the run, its piece a grid
+step long at least and as long as the run's least area or its pin's least length
+needs. The lowering chooses the run's height, as any wire's, and the wire's and
+its columns' pins stand where it puts the track.
 
 A bundle is an ordered set of native contacts. A native access chooses a
 vertical escape side and landing layer. A collector gathers a bundle onto a
@@ -534,9 +592,39 @@ drawn), a path, a row gap or a size.
 Lowering finds a conflict at no cost where only differences contradict, as a
 cycle of them; where a correspondence takes part, the metric solve narrows its
 rows within its own budget (see
-[Lowering boundary and limits](#lowering-boundary-and-limits)). Where the budget
-runs out first, the heading says so and lists the rows it has narrowed them to,
-of which some may not be needed.
+[Lowering boundary and limits](#lowering-boundary-and-limits)), each of its
+solves held to a fifth of the work limit, 10 units at a build's, which a tool's
+raised limit raises with it. A drawing gives the lowering the parts of its
+diagram, its frames, where it has several, and its items (its tracks, columns,
+bands and statements), or the items of its script, and the narrowing first drops
+each frame's rows, then each item's, whole, where the rest still can't hold, so
+that a contradiction between two frames is found in a few solves. Where the
+budget or a solve's limit stops it first, the heading says so and lists the rows
+it has narrowed them to, of which some may not be needed; where it has more than
+30, it says them by the parts instead, the most rows first: the frames that they
+are of, the items that the narrowing found each needed with the others, or else
+the 12 items that most of them are of, and where the diagram writes those items.
+Three frames of a draft whose straps between the frames' bottom rails Stick now
+refuses, as each rail is taken on under its strap
+([Straps](stick_format.md#straps)), said this with that refusal set aside, while
+the narrowing's trials of whole frames each stopped at their limit:
+
+```text
+contradictory geometry constraints: the metric solve's budget ran out while narrowing them down: these 93454 of its 203830 can't all hold, but not all of them may be needed.
+They are of the diagram's frames `bias` (3296 rows), `input` (75240 rows) and `output` (82148 rows).
+By the 145 items of the diagram that they are of, the most rows first, 12 of them:
+  the column `vss_ir` of the frame `input`: 50191 rows
+  the column `vss_ol` of the frame `output`: 11403 rows
+  the column `ibias_ol` of the frame `output`: 7082 rows
+  ...
+  and 133 more items
+And 2419 rows of no item of the diagram's, as the rows' and the frames' offsets.
+```
+
+With those trials solved plainly, as they are now, the narrowing ends at the 8
+rows that can't all hold, between `vss_ir`'s landing on the input frame's bottom
+rail and the output frame's bottom rail taken on to `vss_or`, each named where
+the diagram writes it.
 
 On native rows (`rows_placing`), a conflict that relates coordinates across the
 rows (y) ends with the room between the rows that the constraints need
@@ -862,7 +950,12 @@ single_cuts {
 The block also pins each resulting net and cut layer, with its exact finding
 count and a reason, in its exceptions file's `guideline_decline` under
 `redundant_cuts`. The parameter chooses the routing technique; the exceptions
-file accepts the guideline shortfall for sign-off review.
+file accepts the guideline shortfall for sign-off review. A listing alone
+accepts no single cut: one that no statement covers fails the sign-off whether
+or not the file lists it. The exception is a cut that the rows drew where the
+size of what it contacts holds one, a narrow source's contact or the mcon over
+it, which needs no statement and whose count the file pins as a statement's
+([layout.md, Checks](layout.md#checks)).
 
 A procedural layout's host states the parameters' `single_cuts` before the
 script runs. A stick diagram states its own `single_cuts` instead and refuses
@@ -917,11 +1010,14 @@ decoded on `DrawnLayout.lowered`, and for a stick diagram `--choices` /
 access's `sink1.f1.sd.access.5.via`, and (in the earlier routing pictures)
 `via.E.sink1+3`. The lowering doesn't try a second cut at the named vias, and
 makes room at every other via of the nets as it does by default; the rows' heads
-on the nets hold two; and the check accepts exactly the single cuts that the
-named vias drew, which the lowering records in the cell (`Cell.named_cuts`), and
-holds any other on the nets. The sign-off table names each via with the reason,
-"Accepts `f1: via1` (1, at `sink1.f1.sd.access.5.via`), `f1: via2` (1, at
-`via.E.sink1+3`), ...: they stand between native pins that the rows fix".
+on the nets hold two, but those that `at` names (below); and the check accepts
+exactly the single cuts that the named vias drew, which the lowering records in
+the cell (`Cell.named_cuts`), and holds any other on the nets. The lowering
+records there too each cut that any via drew alone on its layer
+(`Drawn.single_vias`), so that the sign-off's failure of a single cut that no
+statement covers names the via to state. The sign-off table names each via with
+the reason, "Accepts `f1: via1` (1, at `sink1.f1.sd.access.5.via`), `f1: via2`
+(1, at `via.E.sink1+3`), ...: they stand between native pins that the rows fix".
 Several statements of vias may name one net, each with its own reason. Refused,
 each with its cause: a net stated whole and by its vias; a via named twice; by
 the lowering, a name of its routing that isn't a via, a via that isn't on the
@@ -945,6 +1041,76 @@ against the picture. That is the cost of naming; a column or a line named in the
 picture keeps its vias' names through more edits. The rows' contacts are no
 routing objects: a net whose contacts in the rows keep one cut, between
 diffusion and m1, is stated whole.
+
+A row's gate head, which the rows draw with two cuts by default, one below the
+other where its gates' span holds one, keeps one where `at` names it, apart from
+the rest of its net: by its gate terminal's pin, as `place_rows` names a row's
+pins, `pair.inp.gate.1`, its row, its net, `gate` and its place among the row's
+terminals, a subcell's with its path and `/` before it. A stick diagram writes
+it as `head_cuts = "one"` on the `gate` join that lands on the head
+([stick_format.md](stick_format.md#stating-a-choice)), and a procedural layout's
+block in its parameters' `at`, beside its vias:
+
+```textproto
+single_cuts {
+  nets: ["clkb"]
+  at: ["pmos.clkb.gate.3", "pmos.clkb.gate.4"]
+  why: "..."
+}
+```
+
+The rows draw each head that `at` names with one cut, as many as fit along its
+gates' span where that holds more, as on a net stated whole; the lowering never
+sees a head, as the drawing step leaves the heads out of the `at` that it gives
+the lowering; and the cell records each cut of the head under the pin's name,
+which the check accepts by the statement, `clkb: contact`.
+
+A head and its mirror image keep their cuts alike. The routing records the heads
+that each pairing pairs, by their pins, as what wrote it paired them: a
+diagram's symmetry statement the gate straps of two sets that it pairs, each
+with the image set's at its mirror place as the rows place them, its parts and
+its crossings among them, whatever joins take them, and whether or not the
+statement pairs any node of the routing, as one that pairs none makes no
+correspondence; a script's `correspondence` and `image` the terminals that they
+pair, or the vias that stand at those. Nothing else pairs two heads: not the
+centre, `about`, which only places the axis, and not where two heads stand, nor
+the escapes that meet a paired via from above and below. The routing records
+heads only where a statement of single cuts names a head (`at`). The drawing
+step refuses any pairing whose recorded heads the statements keep one at one cut
+and the other at two, naming the pairing, the two heads and the statement, or
+its absence, behind each. The rows hold a mirrored row's own axis: they refuse a
+head of a mirrored row named without its image across it. A script's host
+refuses the same pairs earlier, at the call of a `correspondence` or an `image`
+that pairs two heads unalike, and a stick diagram's front end at the join, where
+the text pairs them.
+
+These checks compare the cut choices within one drawing. Distinct subcells that
+the layout placing them pairs are compared for no cut choice: not a net stated
+whole (`single_cuts`), not a via's `cuts`, and not a head's, whether a diagram's
+subcell states `head_cuts` or a script's parameters name a subcell's head by its
+path (`upper/pair.xn.gate.1`). A procedural layout's parameters' statement of
+one net whole covers that net in every drawing of its script that draws it, the
+block's own and each subcell's. A stick diagram's subcell is drawn from its own
+`layout(...)`, so its statements cover its own drawing alone: a diagram that
+states `single_cuts(["bias"])` in one subcell leaves another subcell's `bias`
+unstated. Either way, a net that the placing layout pairs with it in another
+subcell must be stated alike, as nothing compares the two. A check across
+subcells, from a record of each subcell's cut choices at each of its pins, is a
+follow-up for every kind of statement. A script's run refuses the one case that
+the parameters make in one statement: a subcell's head named by its path on a
+net that the subcell exports any pin of, at the first `export` of the net, a
+terminal at the head, a segment, a part, a cell's pin passed through, whatever
+reaches it, as the placing layout could pair that pin with another subcell's. A
+head on a net that its subcell exports nothing of, which no pin of the subcell
+reaches, is named by its path and draws.
+
+Refused besides: by a script's host, after the run, once the rows are placed,
+any via whose name is a head's pin, whatever its `cuts` and wherever the script
+made it, before `place_rows` or as an image's copy, at the call that made it; by
+the drawing step, a name of `at` that is both a head's pin and a via of the
+routing; and by `finish`, a head of another net than the statement's. A name
+that is neither a via of the routing nor a head of the rows is refused by
+`finish`, as before.
 
 ## The lowering's choices and their statements
 
@@ -1169,34 +1335,36 @@ proves nothing, so a work limit in a minimum, or the decks' 32 bits at a shape
 where it would stand it, is no failure of a lowering's, and the pass that draws
 meets one of the request's own values, as a layer's least width past the decks'
 32 bits; a room's request proves nothing either. Narrowing an infeasible solve's
-rows to a conflict shares the budget, each of its solves held to 10 units at
-most, as a search that finds no more conflicts can grow its memory with its
-work; one that stops there gives the rows that it has so far, saying so. It
-checks the sum that a conflict without binaries reports in exact arithmetic. A
-solve that meets a limit raises `metric.WorkLimit`, an `OutOfBudget` where the
-limit is the budget, which holds what spent the work: the pass whose metric met
-it (`pass_`, `"single_cut"`, `"decide"`, `"draw"` or `"room"`), the level or the
-query whose solve met a solve's limit (`what`), the limit at its value (`limit`,
-`failures.Limit`) and what each kind of the metric's calls of CP-SAT spent, the
-work that the metric carried in from those before it among it (`spent`,
-`failures.Spent`: solves, clearance queries, points within half the box and
-conflicts' narrowings, each with its calls and units). Where the pass's solve or
-its proof met it, it holds too what the pass left its solve to choose (`open_`,
-`failures.OpenChoices`, None where something else met it, as a room's search of
-its gaps), by the graph's names: the choices of vias' cuts that the solve keeps
-more than one option of, and how many are heuristic; each pair whose order the
-solve chooses, by its two items, with how many relations it had, in the graph's
-order, and the pairs grouped by the IR's kinds of their items, either way round
-(a node's kind, `"segment"`, or an object's role, `"bound"`, `"rail"`,
-`"metal"`, `"support"`, `"object"` for one of no row), the most pairs first; the
-gaps between rows and between frames that the solve widens; and the choices of
-its own: the pads' sides, the frame clearances (two frames' shapes' sides and a
-pinned gap's larger of the stated gap and the rules'), the places by a matched
-group's gates (a side of a gate kept off, or a place over the gates under equal
-coverage) and the latch-up step choices, which several rows may share. Its words
-give the advice that applies, in a fixed order, then the same, the three largest
-groups of pairs and the others' count, as the current DAC's diagram with every
-track freed, held to a work limit of 10
+rows to a conflict shares the budget, each of its solves held to a fifth of the
+work limit, 10 units at a build's, as a search that finds no more conflicts can
+grow its memory with its work; its trials of a drawing's frames and items whole
+may take half of the budget that it starts with, and 32 trials a level, so that
+half is left for its rows; one that stops gives the rows that it has so far,
+saying so. It checks the sum that a conflict without binaries reports in exact
+arithmetic. A solve that meets a limit raises `metric.WorkLimit`, an
+`OutOfBudget` where the limit is the budget, which holds what spent the work:
+the pass whose metric met it (`pass_`, `"single_cut"`, `"decide"`, `"draw"` or
+`"room"`), the level or the query whose solve met a solve's limit (`what`), the
+limit at its value (`limit`, `failures.Limit`) and what each kind of the
+metric's calls of CP-SAT spent, the work that the metric carried in from those
+before it among it (`spent`, `failures.Spent`: solves, clearance queries, points
+within half the box and conflicts' narrowings, each with its calls and units).
+Where the pass's solve or its proof met it, it holds too what the pass left its
+solve to choose (`open_`, `failures.OpenChoices`, None where something else met
+it, as a room's search of its gaps), by the graph's names: the choices of vias'
+cuts that the solve keeps more than one option of, and how many are heuristic;
+each pair whose order the solve chooses, by its two items, with how many
+relations it had, in the graph's order, and the pairs grouped by the IR's kinds
+of their items, either way round (a node's kind, `"segment"`, or an object's
+role, `"bound"`, `"rail"`, `"metal"`, `"support"`, `"object"` for one of no
+row), the most pairs first; the gaps between rows and between frames that the
+solve widens; and the choices of its own: the pads' sides, the frame clearances
+(two frames' shapes' sides and a pinned gap's larger of the stated gap and the
+rules'), the places by a matched group's gates (a side of a gate kept off, or a
+place over the gates under equal coverage) and the latch-up step choices, which
+several rows may share. Its words give the advice that applies, in a fixed
+order, then the same, the three largest groups of pairs and the others' count,
+as the current DAC's diagram with every track freed, held to a work limit of 10
 (`stick_draw_report --block=current_dac --pdk=gf180mcuD --diagram=blocks/current_dac/current_dac.stk --free='*' --limits=10,100000,110`),
 says: "the decide pass's metric solve of the lengths reached its work limit, 10
 of CP-SAT's deterministic units, which applies to each level of a solve and to

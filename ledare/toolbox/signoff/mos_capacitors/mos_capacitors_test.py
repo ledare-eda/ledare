@@ -2,15 +2,14 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Tests the MOS capacitors' figure in each PDK's answer filled from Ledare's
-estimates (`measuring.checked_answers`), and the sign-off test's verdict
-(the answers program's `signoff`, its judge `falls_short`) on the
-check's findings: the report that the sign-off program wrote of the
-circuit alone of two capacitors, together a tenth over the estimate's
-figure on gf180mcuD (mos_capacitors_fixtures.py, `two_caps`), the check's
-part of it; and its reports of capacitors under, at and over a figure of
-the tests' own, 100 um^2. The check's own tests are Rust's, on the
-fixtures (mos_capacitors_fixtures_test.rs), and the program's reports of
-them are the golden test's."""
+estimates (`measuring.checked_answers`), and the sign-off test's judge of
+the check's findings (`falls_short`, as the answers program's `counts` mode
+gives it) in the sign-off program's reports of capacitors under, at and over
+a figure of the tests' own, 100 um^2 (mos_capacitors_fixtures.py). The
+sign-off judge's verdict on the report of two capacitors a tenth over the
+estimate's figure is mos_capacitors_verdicts_test.rs's. The check's own
+tests are Rust's, on the fixtures (mos_capacitors_fixtures_test.rs), and the
+program's reports of them are the golden test's."""
 
 from __future__ import annotations
 
@@ -20,8 +19,6 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare import exceptions_pb2
-from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
 from ledare.runfiles import own_path
@@ -32,7 +29,7 @@ from ledare.toolbox.signoff.program import measuring
 HAZARD = "mos_capacitor_area"
 
 
-def _report(case: str = "two_caps") -> report_pb2.SignoffReport:
+def _report(case: str) -> report_pb2.SignoffReport:
     """The check's part of the report of the circuit of `case` on
     gf180mcuD: the hazards unchecked, and its own findings, errors, run and
     estimates."""
@@ -115,76 +112,6 @@ class JudgeTest(unittest.TestCase):
                 )
         (at,) = _report("cap_100").findings
         self.assertEqual((at.value, at.ratio), (100, 1))
-
-
-class SignoffTestTest(unittest.TestCase):
-    """The sign-off test of a report whose MOS capacitors exceed Ledare's
-    estimate: it fails, but where the target lists the item, or declines
-    the estimate, which leaves the hazard unjudged."""
-
-    def setUp(self) -> None:
-        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.report = directory / "signoff_report.binpb"
-        self.outputs = directory / "outputs"
-        self.outputs.mkdir()
-        self.report.write_bytes(_report().SerializeToString())
-
-    def _test(self, *arguments: str) -> tuple[int, str]:
-        code, printed = processes.run(
-            processes.ANSWERS,
-            [
-                "signoff",
-                f"--report={self.report}",
-                f"--config={signoff_lib.tool_config_path(pdk_testing.load('gf180mcuD'))}",
-                *arguments,
-            ],
-            self.outputs,
-        )
-        return code, " ".join(printed.split())
-
-    def test_the_two_exceed_the_estimate(self) -> None:
-        """The fixture is what the verdicts below read: one finding, a tenth
-        over the estimate's figure."""
-        (finding,) = _report().findings
-        self.assertAlmostEqual(finding.ratio, 1.1, places=2)
-
-    def test_an_unlisted_shortfall_fails(self) -> None:
-        code, printed = self._test()
-        self.assertEqual(code, 1, printed)
-        self.assertIn("mos_capacitor_area: MOS capacitors:", printed)
-        self.assertIn("which guideline_declines doesn't list on gf180mcuD", printed)
-
-    def test_a_listed_one_passes(self) -> None:
-        listed = self.report.parent / "mos_capacitor_area.binpb"
-        listed.write_bytes(
-            exceptions_pb2.CheckExceptions(
-                check=HAZARD,
-                items=[
-                    exceptions_pb2.ExtractedItem(
-                        name="MOS capacitors", at_most=1.2, why="a test's"
-                    )
-                ],
-            ).SerializeToString()
-        )
-        code, printed = self._test(f"--listed={HAZARD}|{listed}")
-        self.assertEqual(code, 0, printed)
-        self.assertIn("known, at most 1.2: a test's", printed)
-
-    def test_a_decline_leaves_it_unjudged(self) -> None:
-        reasons = self.report.parent / "estimates_signoff.binpb"
-        reasons.write_bytes(
-            exceptions_pb2.EstimateReasons(
-                declined=[
-                    exceptions_pb2.ExtractedEstimateDecline(
-                        estimate="estimated_mos_capacitor_area", why="a test's decline"
-                    )
-                ]
-            ).SerializeToString()
-        )
-        code, printed = self._test(f"--estimates=gf180mcuD|{reasons}")
-        self.assertEqual(code, 0, printed)
-        self.assertIn("mos_capacitor_area: declined", printed)
-        self.assertIn("declined: a test's decline", printed)
 
 
 if __name__ == "__main__":

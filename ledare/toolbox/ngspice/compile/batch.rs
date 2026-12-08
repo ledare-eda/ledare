@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Batch compile library for the ngspice simulator (`proposals/pdk_packages.md`,
+//! Batch compile library for the ngspice simulator (`proposals/done/pdk_packages.md`,
 //! "The compile program's batch interface", "The index", and "The request's
 //! table, and the renaming").
 //!
@@ -17,16 +17,21 @@
 //!   expectations, named by the SHA-256 of its deterministic bytes,
 //! - empty `.arrow` plot markers `<plots>/<session>/<file>.arrow`.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use buffa::{EnumValue, Message, MessageField};
+use card_format_rust_proto::ledare::toolbox::spice::CardFormat;
 use compile_rust_proto::ledare::sim as compile;
 use estimate_part_rust_proto::ledare::{EstimatePart, estimate_part};
 use index_rust_proto::ledare::sim::{Bindings, Compiled, Covered, Located, Member, Outputs};
+use lowered_proto::ledare::toolbox::ngspice::{
+    LoweredOutput as LegacyProstOutput, LoweredRequest as LegacyProstRequest,
+};
+use lowered_rust_proto::ledare::toolbox::ngspice::LoweredRequest as LegacyBuffaRequest;
 use pdk_rust_proto::ledare::Pdk;
 use quantity_rust_proto::ledare::Quantity;
 use request_rust_proto::ledare::toolbox::ngspice::{
@@ -34,10 +39,6 @@ use request_rust_proto::ledare::toolbox::ngspice::{
     SessionRequest as NgspiceSessionRequest, Table, output as ngspice_output,
 };
 use result_rust_proto::ledare::sim::{Count, Record, Values};
-use session_buffa_proto::ledare::sim::SessionRequest as LegacyBuffaRequest;
-use session_proto::ledare::sim::{
-    Output as LegacyProstOutput, SessionRequest as LegacyProstRequest,
-};
 use sha2::{Digest as _, Sha256};
 use sim_compile::adapt::{self, Analysis, ExtractedFixture};
 use sim_compile::deck;
@@ -46,7 +47,7 @@ use sim_compile::process::Process;
 use sim_compile::readback;
 use sim_compile::spice_writer::SpiceCache;
 use sim_names::Role;
-use simulation_rust_proto::ledare::Simulation as SimulatorConfig;
+use simulation_rust_proto::ledare::toolbox::ngspice::Simulation as SimulatorConfig;
 use simulations_rust_proto::ledare::sim::StageSimulations;
 use simulator_facts_rust_proto::ledare::SimulatorFacts;
 use state_rust_proto::ledare::toolbox::ngspice::{CompileState, LocatedMember};
@@ -70,7 +71,7 @@ pub const SETS: [&str; 2] = [SET_ORDINARY, SET_MISMATCH];
 pub const WHOLE_RECORD_NAME: &str = "read_back";
 
 /// Why batch compilation failed, classified by exit code
-/// (`proposals/pdk_packages.md`, "What fails it, and how it exits"):
+/// (`proposals/done/pdk_packages.md`, "What fails it, and how it exits"):
 /// - [`BatchError::Compile`] -> exit 1 (simulation compilation / data error)
 /// - [`BatchError::Usage`] -> exit 2 (CLI / interface / bad file / unknown set)
 /// - [`BatchError::Io`] -> exit 4 (I/O error reading or writing files)
@@ -127,6 +128,9 @@ pub fn is_valid_set_name(name: &str) -> bool {
 pub struct PdkConfig {
     pub pdk: Pdk,
     pub simulation: SimulatorConfig,
+    /// The PDK's cards' facts, how its devices are written as SPICE cards
+    /// (`--spice-card-format`), which the configuration holds none of.
+    pub cards: CardFormat,
     pub cell_devices: HashMap<String, Vec<String>>,
     pub facts: Option<SimulatorFacts>,
     pub estimates: Vec<EstimatePart>,
@@ -320,7 +324,7 @@ pub fn compile_stage(
             override_map.insert(taken.name.clone(), value);
         }
         let dealt = estimates::dealt(
-            config.simulation.length_unit_m,
+            config.cards.length_unit_m,
             std::slice::from_ref(part),
             &declined_set,
             &override_map,
@@ -365,7 +369,13 @@ pub fn compile_stage(
                 stage_sim.invocation, stage_sim.position
             )));
         };
-        if !cond_proto.estimated.is_empty() {
+        // The reserved `Condition.estimated`, field 11, as an older format
+        // wrote it.
+        if cond_proto
+            .__buffa_unknown_fields
+            .iter()
+            .any(|field| field.number == 11)
+        {
             return Err(BatchError::Usage(format!(
                 "simulation index {idx} ({} simulation {}): legacy Condition.estimated is not accepted on the batch interface; use StageSimulations.estimates",
                 stage_sim.invocation, stage_sim.position
@@ -377,12 +387,6 @@ pub fn compile_stage(
                 stage_sim.invocation, stage_sim.position
             )));
         };
-        if sim_proto.device_currents {
-            return Err(BatchError::Usage(format!(
-                "simulation index {idx} ({} simulation {}): legacy Simulation.device_currents is not accepted on the batch interface; use Simulation.kept",
-                stage_sim.invocation, stage_sim.position
-            )));
-        }
         let kept = decode_kept(sim_proto).map_err(|err| {
             BatchError::Usage(format!(
                 "simulation index {idx} ({} simulation {}): {err}",
@@ -418,9 +422,19 @@ pub fn compile_stage(
     }
 
     // 5. Lower every simulation, collecting EVERY per-simulation compile error.
-    let process = Process::new(config.pdk.clone(), config.simulation.clone());
+    let process = Process::new(
+        config.pdk.clone(),
+        config.simulation.clone(),
+        config.cards.clone(),
+    );
     let mut fixture_cache: HashMap<usize, Result<ExtractedFixture, String>> = HashMap::new();
-    let mut deck_cache: HashMap<String, DeckModel> = HashMap::new();
+    // The keys whose tables and listed devices were checked, and the last
+    // deck parsed, for the bindings of the simulations of its key that
+    // follow it. A parsed deck of an extracted block, and its tables of
+    // every vector that it saves, are many times its text, so none is kept
+    // of every request: a session's are made again of its own deck.
+    let mut checked_decks: HashSet<String> = HashSet::new();
+    let mut last_deck: Option<(String, DeckModel)> = None;
     let mut spice_cache = SpiceCache::new();
     let mut compile_errors: Vec<String> = Vec::new();
 
@@ -441,16 +455,27 @@ pub fn compile_stage(
         mosfets: usize,
         fingers: usize,
         stressed: Vec<sim_compile::stress::Stressed>,
-        bindings: Bindings,
+        /// The tokens of its capture's own `save` lines, the nets inside
+        /// instances that it saves beside its analyses' vectors
+        /// (`DeckModel::capture_saves`).
+        capture_saves: Vec<String>,
+        /// Its bindings' position in `bindings_list`.
+        bindings: u32,
     }
 
+    // Each distinct simulation's bindings once, in the order of the
+    // simulations that first have them, as the index holds them: a stage's
+    // simulations of one extracted fixture share bindings of every card of
+    // its extraction, which a copy a simulation would hold many times over.
+    let mut bindings_list: Vec<Bindings> = Vec::new();
+    let mut bindings_index: HashMap<Vec<u8>, u32> = HashMap::new();
     let mut lowered_sims: Vec<LoweredSim> = Vec::with_capacity(stage_sims.simulations.len());
     for (idx, stage_sim) in stage_sims.simulations.iter().enumerate() {
         let cond_proto = stage_sim.condition.as_option().expect("validated");
         let sim_proto = stage_sim.simulation.as_option().expect("validated");
         let kept = &decoded_kept[idx];
 
-        let lowered_res: Result<LoweredSim, String> = (|| {
+        let lowered_res: Result<(LoweredSim, Bindings), String> = (|| {
             let fix_idx = stage_sim.fixture as usize;
             let fixture = fixture_cache
                 .entry(fix_idx)
@@ -493,6 +518,10 @@ pub fn compile_stage(
                 Some(&config.cell_devices),
                 &mut spice_cache,
             )?;
+            let mut lowered = lowered;
+            // Held until the stage's sessions are merged: its deck at its
+            // length, not the capacity that writing it grew.
+            lowered.request.deck.shrink_to_fit();
             let key = deck::request_digest(&lowered.request);
             let mut stressed = lowered.stressed;
             stressed.sort_by(|a, b| a.module.cmp(&b.module));
@@ -500,22 +529,27 @@ pub fn compile_stage(
                 found.scales.sort_by(f64::total_cmp);
             }
 
-            if !deck_cache.contains_key(&key) {
-                let model =
-                    DeckModel::parse(&lowered.request.deck, &config.pdk, &config.cell_devices)?;
+            if last_deck.as_ref().is_none_or(|(last, _)| *last != key) {
+                last_deck = Some((
+                    key.clone(),
+                    DeckModel::parse(&lowered.request.deck, &config.pdk, &config.cell_devices)?,
+                ));
+            }
+            let deck_model = &last_deck.as_ref().expect("the deck just parsed").1;
+            if !checked_decks.contains(&key) {
                 // Validate the member's own tables and listed devices now so
                 // any collision reports this simulation's invocation/position.
                 let prost_req = buffa_to_prost(&lowered.request);
                 let (_, roles) = classify_outputs(&prost_req.outputs)
                     .map_err(|err| format!("classify outputs: {err}"))?;
                 for role in roles {
-                    model.table_for(role)?;
+                    deck_model.table_for(role)?;
                 }
-                model.listed_devices()?;
-                deck_cache.insert(key.clone(), model);
+                deck_model.listed_devices()?;
+                checked_decks.insert(key.clone());
             }
-            let deck_model = &deck_cache[&key];
 
+            let capture_saves = deck_model.capture_saves().to_vec();
             let sim_bindings = build_bindings(
                 &driven_fixture,
                 &simulation,
@@ -532,29 +566,46 @@ pub fn compile_stage(
                 SET_ORDINARY
             };
 
-            Ok(LoweredSim {
-                invocation: stage_sim.invocation.clone(),
-                position: stage_sim.position,
-                set,
-                key,
-                seed: condition.sample,
-                seeds,
-                analyses: simulation.analyses,
-                request: lowered.request,
-                shared: lowered.shared,
-                seams: lowered.seams,
-                estimates: lowered.estimates,
-                added: lowered.added,
-                read_back: lowered.read_back,
-                mosfets: lowered.mosfets,
-                fingers: lowered.fingers,
-                stressed,
-                bindings: sim_bindings,
-            })
+            Ok((
+                LoweredSim {
+                    invocation: stage_sim.invocation.clone(),
+                    position: stage_sim.position,
+                    set,
+                    key,
+                    seed: condition.sample,
+                    seeds,
+                    analyses: simulation.analyses,
+                    request: lowered.request,
+                    shared: lowered.shared,
+                    seams: lowered.seams,
+                    estimates: lowered.estimates,
+                    added: lowered.added,
+                    read_back: lowered.read_back,
+                    mosfets: lowered.mosfets,
+                    fingers: lowered.fingers,
+                    stressed,
+                    capture_saves,
+                    bindings: 0,
+                },
+                sim_bindings,
+            ))
         })();
 
         match lowered_res {
-            Ok(item) => lowered_sims.push(item),
+            Ok((mut item, found)) => {
+                let encoded = found.encode_to_vec();
+                item.bindings = match bindings_index.get(&encoded) {
+                    Some(&pos) => pos,
+                    None => {
+                        let pos = u32::try_from(bindings_list.len())
+                            .expect("a stage's bindings fit in u32");
+                        bindings_index.insert(encoded, pos);
+                        bindings_list.push(found);
+                        pos
+                    }
+                };
+                lowered_sims.push(item);
+            }
             Err(err) => {
                 compile_errors.push(format!(
                     "{} simulation {}: {err}",
@@ -581,6 +632,7 @@ pub fn compile_stage(
         fingers: u32,
         netlisted: Option<NetlistedSummary>,
         scales: Vec<f64>,
+        capture_saves: Vec<String>,
     }
 
     let mut stage_member_order: Vec<(String, String)> = Vec::new();
@@ -588,7 +640,9 @@ pub fn compile_stage(
     let mut member_sims: HashMap<(String, String), Vec<(String, u32)>> = HashMap::new();
     let mut fresh_info: HashMap<(String, String), FreshMemberInfo> = HashMap::new();
 
-    for item in &lowered_sims {
+    for item in &mut lowered_sims {
+        // Its request is the merge's to hold, once, as `prost_req`.
+        let request = std::mem::take(&mut item.request);
         let mk = (item.set.to_string(), item.key.clone());
         member_sims
             .entry(mk.clone())
@@ -640,7 +694,8 @@ pub fn compile_stage(
             continue;
         }
 
-        let prost_req = buffa_to_prost(&item.request);
+        let prost_req = buffa_to_prost(&request);
+        drop(request);
         let (netlisted, scales) = summarize_stressed(&item.stressed);
         let has_read_back = !item.read_back.is_empty();
         if has_read_back && stress_cells.is_empty() {
@@ -662,6 +717,7 @@ pub fn compile_stage(
                 fingers,
                 netlisted,
                 scales,
+                capture_saves: std::mem::take(&mut item.capture_saves),
             },
         );
     }
@@ -748,18 +804,26 @@ pub fn compile_stage(
                 listed_devices: Vec<request_rust_proto::ledare::toolbox::ngspice::ListedDevice>,
             }
             let built: Result<BuiltSession, String> = (|| {
-                let session_model = if group.len() == 1 {
-                    deck_cache
-                        .get(&group[0])
-                        .expect("single member deck cached")
-                        .clone()
-                } else {
-                    DeckModel::parse(&session_prost.deck, &config.pdk, &config.cell_devices)?
-                };
-                let (outputs, roles) = classify_outputs(&session_prost.outputs)?;
+                let (mut outputs, roles) = classify_outputs(&session_prost.outputs)?;
+                // Of its own deck, parsed and dropped once its tables are made.
+                let session_model =
+                    DeckModel::parse(&session_prost.deck, &config.pdk, &config.cell_devices)?;
                 let mut tables: Vec<Table> = Vec::with_capacity(roles.len());
-                for role in roles {
+                for &role in &roles {
                     tables.push(session_model.table_for(role)?);
+                }
+                if group.len() > 1
+                    && let Some(at) = roles.iter().position(|&role| role == Role::Capture)
+                {
+                    let saves: Vec<&[String]> = group
+                        .iter()
+                        .map(|m_key| {
+                            fresh_info[&(set.to_string(), m_key.clone())]
+                                .capture_saves
+                                .as_slice()
+                        })
+                        .collect();
+                    member_capture_tables(&session_model, &saves, at, &mut tables, &mut outputs)?;
                 }
                 let listed_devices = session_model.listed_devices()?;
                 Ok(BuiltSession {
@@ -862,25 +926,14 @@ pub fn compile_stage(
         .map(|mk| member_from_located(&located_all[mk]))
         .collect();
 
-    let mut bindings_list: Vec<Bindings> = Vec::new();
-    let mut bindings_index: HashMap<Vec<u8>, u32> = HashMap::new();
+    drop(bindings_index);
     let mut simulations: Vec<Located> = Vec::with_capacity(lowered_sims.len());
 
     for item in lowered_sims {
         let mk = (item.set.to_string(), item.key.clone());
         let member_pos = stage_member_index[&mk];
         let loc = &located_all[&mk];
-
-        let encoded_bindings = item.bindings.encode_to_vec();
-        let bindings_pos = match bindings_index.get(&encoded_bindings) {
-            Some(&pos) => pos,
-            None => {
-                let pos = bindings_list.len() as u32;
-                bindings_index.insert(encoded_bindings, pos);
-                bindings_list.push(item.bindings);
-                pos
-            }
-        };
+        let bindings_pos = item.bindings;
 
         let outputs = outputs_for_simulation(loc, item.seed, &item.analyses);
         simulations.push(Located {
@@ -973,6 +1026,68 @@ pub fn write_stage_output(
     }
     write_bytes(next_state_path, &output.next_state.encode_to_vec())?;
 
+    Ok(())
+}
+
+/// A session of several members' capture tables, of `session`, its deck's
+/// model, where the members' captures save `saves`, each its own nets inside
+/// instances, by its rank: where each member's capture's table is the
+/// session's of every member's saves, at `tables[at]`, they keep it, so that
+/// a session whose members save alike has one capture table, as it did; else
+/// each member's capture is renamed by its own (`DeckModel::capture_table_of`),
+/// the first member's at `at` and each other one that differs after the
+/// roles' tables, the same table once, and each capture plot of `outputs`,
+/// its member's by its `m<rank>_` prefix, names its member's. A member's
+/// capture deletes its own saves after it (`deck::captured`), so its plot
+/// holds its own nets inside instances and none of another member's, which a
+/// table of every member's would name and its plot lack.
+fn member_capture_tables(
+    session: &DeckModel,
+    saves: &[&[String]],
+    at: usize,
+    tables: &mut Vec<Table>,
+    outputs: &mut [NgspiceOutput],
+) -> Result<(), String> {
+    let mut own: Vec<Table> = Vec::with_capacity(saves.len());
+    for member in saves {
+        own.push(session.capture_table_of(member)?);
+    }
+    if own.iter().all(|table| *table == tables[at]) {
+        return Ok(());
+    }
+    let mut placed: Vec<u32> = Vec::with_capacity(own.len());
+    for (rank, table) in own.into_iter().enumerate() {
+        if rank == 0 {
+            tables[at] = table;
+            placed.push(at as u32);
+            continue;
+        }
+        // A capture's table, which names its mark of no operating point,
+        // is no other role's.
+        let index = match tables.iter().position(|found| *found == table) {
+            Some(index) => index,
+            None => {
+                tables.push(table);
+                tables.len() - 1
+            }
+        };
+        placed.push(index as u32);
+    }
+    let capture = Role::Capture.as_str();
+    for output in outputs.iter_mut().filter(|output| output.role == capture) {
+        let (prefix, _) = split_member_prefix(&output.name);
+        let rank = prefix
+            .strip_prefix('m')
+            .and_then(|rest| rest.strip_suffix('_'))
+            .and_then(|digits| digits.parse::<usize>().ok())
+            .ok_or_else(|| format!("capture plot {:?} names no member", output.name))?;
+        output.table = *placed.get(rank).ok_or_else(|| {
+            format!(
+                "capture plot {:?} names no member of the session's",
+                output.name
+            )
+        })?;
+    }
     Ok(())
 }
 

@@ -1,0 +1,54 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Two-PDK drawn fixture for a free-`y` `mirror_y(..., within = [ta, tc], about = t_inp)` whose
+    named axis track `t_inp` holds two unmatched wires constrained to one height by `most_gap(av,
+    bv, 0)`. `anchor_about_track` counts zero-distance y constraints when grouping height
+    components, so both `t_inp` wires draw at one height and the mirrored `m4` `vss` wires on `ta`
+    and `tc` centre on `t_inp` on both PDKs despite one-sided `spacing`.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(rail_u, upper, ground, lower, rail_l),
+                right_end(rail_u, upper, ground, lower, rail_l),
+                vss_col := column("vss"),
+                inp_c := column("inp", layer = "m3"),
+                op_c := column("outp"),
+                on_c := column("outn"),
+            ],
+            rows = [
+                rail_u := rail("vss", contacts(upper, "vss"), vss_col),
+                t_outp := track(wire("outp", contacts(upper, "outp"), op_c)),
+                upper := row("M1", sd = "up"),
+                ta := track(
+                    wire("outp", op_c, to = "right", pin = "right"),
+                    wire("vss", vss_col, layer = "m4", to = "right"),
+                ),
+                t_inp := track(
+                    wire("inp", gate(upper, "inp"), av := via(inp_c), to = "left", pin = True),
+                    wire("outp", bv := via(op_c), layer = "m3", to = "right"),
+                ),
+                tc := track(
+                    wire("outn", on_c, to = "right", pin = "right"),
+                    wire("vss", vss_col, layer = "m4", to = "right"),
+                ),
+                ground := rail("vss", vss_col, pin = True),
+                t_inn := track(wire("inn", gate(lower, "inn"), to = "left", pin = True)),
+                lower := row("M2", sd = "down"),
+                t_outn := track(wire("outn", contacts(lower, "outn"), on_c)),
+                rail_l := rail("vss", contacts(lower, "vss"), vss_col),
+            ],
+            symmetry = [
+                mirror_y(nets = {"outp": "outn", "inp": "inn"}, within = [ta, tc], about = t_inp),
+            ],
+        ),
+    ],
+    statements = [
+        most_gap(av, bv, 0),
+        spacing(["outp"], ["vss"], times = 30),
+    ],
+)

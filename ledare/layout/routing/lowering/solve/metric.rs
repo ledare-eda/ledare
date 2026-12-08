@@ -33,9 +33,12 @@
 //! which it re-exports.
 
 use std::collections::{BTreeSet, HashMap};
+use std::sync::Arc;
 
 use certificates::{Boxed, Taken};
-pub use conflicts::{CENTRE, CHOICE, Conflict, Held, Row, edge_of, point_of};
+pub use conflicts::{
+    CENTRE, CHOICE, Conflict, Held, KeptParts, Part, Parts, Row, edge_of, point_of,
+};
 use num_bigint::BigInt;
 use sha2::{Digest, Sha256};
 pub use work::{Limit, Limited, Spent};
@@ -45,11 +48,12 @@ pub use work::{Limit, Limited, Spent};
 pub const BUDGET: f64 = 200.0;
 
 /// The most deterministic time, in CP-SAT's units, that one solve of a
-/// conflict's narrowing may take, a build's and a tool's alike, where the
-/// work limit is more (`Limits::narrow`): a narrowing's search can descend a
-/// decision level a value without another conflict, its memory growing with
-/// its work (third_party/ortools/README.md), which the conflict limit
-/// doesn't stop.
+/// conflict's narrowing may take, a build's, where the work limit is more
+/// (`Limits::narrow`): a narrowing's search can descend a decision level a
+/// value without another conflict, its memory growing with its work
+/// (third_party/ortools/README.md), which the conflict limit doesn't stop.
+/// A tool that asks for another work limit asks for a narrowing's in the
+/// same proportion (`Limits::narrow_of`).
 pub const NARROW_WORK_LIMIT: f64 = 10.0;
 
 /// The limits of the lowering's solves (decisions/routing.md,
@@ -85,6 +89,26 @@ impl Limits {
         workers: cpsat::WORKERS,
         narrow: NARROW_WORK_LIMIT,
     };
+
+    /// The deterministic time that one solve of a conflict's narrowing may
+    /// take where `work` is the work limit asked for, a positive, finite
+    /// double: [`NARROW_WORK_LIMIT`] at a build's, [`cpsat::WORK_LIMIT`],
+    /// and in proportion to it at any other, `work` times their ratio, as a
+    /// tool that raises the work limit raises the narrowing's with it
+    /// (decisions/routing.md, "Budget the metric solve's work in CP-SAT's
+    /// deterministic time and its conflicts, ..."). The ratio is taken
+    /// first, so that no product passes a double's range; a work limit so
+    /// small that its fifth rounds to nothing gives the least positive
+    /// double, as a narrowing's limit is positive.
+    pub fn narrow_of(work: f64) -> f64 {
+        const RATIO: f64 = NARROW_WORK_LIMIT / cpsat::WORK_LIMIT;
+        let narrow = work * RATIO;
+        if narrow > 0.0 {
+            narrow
+        } else {
+            f64::from_bits(1)
+        }
+    }
 
     /// What one solve may take, as the native solver takes it.
     pub fn solve(&self) -> cpsat::SolveLimits {
@@ -283,12 +307,34 @@ pub trait Solver {
         limits: cpsat::SolveLimits,
     ) -> Result<cpsat::Conflict, cpsat::Fault>;
 
+    /// `narrow`, by each level of `parts` first (cpsat.h's `Narrow`): as
+    /// `narrow` where it has none, and, of a solver that answers in the
+    /// native solver's place without them, as `narrow` whatever they are.
+    fn narrow_by(
+        &mut self,
+        rows: &cpsat::Rows<'_>,
+        parts: &cpsat::Parts<'_>,
+        budget: f64,
+        limits: cpsat::SolveLimits,
+    ) -> Result<cpsat::Conflict, cpsat::Fault> {
+        let _ = parts;
+        self.narrow(rows, budget, limits)
+    }
+
     /// The limits that each metric that this solver serves is held to,
     /// which it takes as it is built (`IntegerMetric::new`): a build's,
     /// but where a request's solver holds those that the program was given
     /// (traces.rs's `Recorder`).
     fn limits(&self) -> Limits {
         Limits::DEFAULT
+    }
+
+    /// The parts of the drawing that each metric that this solver serves
+    /// narrows a conflict by first, which it takes as it is built: none,
+    /// but where a request's solver holds those that the request gives
+    /// (traces.rs's `Recorder`; lowering.proto's `Parts`).
+    fn parts(&self) -> Option<Arc<Parts>> {
+        None
     }
 
     /// The metric that this solver serves, as built, with the work that it
@@ -305,7 +351,8 @@ pub trait Solver {
 /// (`IntegerMetric::new`): its variables, sorted, its rows, its grid,
 /// the binaries of its choices, the variables that others determine, the
 /// work that it carries in from the metric before it, which
-/// `Constraints::settle` gives it, 0 for any other, and its limits.
+/// `Constraints::settle` gives it, 0 for any other, its limits, and the
+/// parts that it narrows a conflict by first, where it has any.
 #[derive(Clone, Copy, Debug)]
 pub struct Model<'a> {
     pub names: &'a [String],
@@ -315,6 +362,7 @@ pub struct Model<'a> {
     pub determined: &'a [Determined],
     pub work: f64,
     pub limits: Limits,
+    pub parts: Option<&'a Parts>,
 }
 
 /// A call of a metric's, with each argument as given and what it gave,
@@ -378,6 +426,16 @@ impl Solver for Native {
     ) -> Result<cpsat::Conflict, cpsat::Fault> {
         cpsat::narrow(rows, budget, limits)
     }
+
+    fn narrow_by(
+        &mut self,
+        rows: &cpsat::Rows<'_>,
+        parts: &cpsat::Parts<'_>,
+        budget: f64,
+        limits: cpsat::SolveLimits,
+    ) -> Result<cpsat::Conflict, cpsat::Fault> {
+        cpsat::narrow_by(rows, parts, budget, limits)
+    }
 }
 
 /// A call of the native solver as a trace's `native` event holds it
@@ -396,6 +454,10 @@ pub struct Call {
     pub optima: Vec<i64>,
     pub point: Option<[u8; 32]>,
     pub rows: Vec<i32>,
+    /// A narrowing's kept parts, by level, and whether each level's solves
+    /// all ended (`cpsat::Conflict`'s `kept` and `needed`).
+    pub kept: Vec<Vec<i32>>,
+    pub needed: Vec<bool>,
     pub work: f64,
     pub conflicts: i64,
     pub solves: i64,
@@ -520,8 +582,28 @@ impl<S: Solver> Solver for Traced<S> {
         budget: f64,
         limits: cpsat::SolveLimits,
     ) -> Result<cpsat::Conflict, cpsat::Fault> {
-        let arrays = row_hashes(rows);
-        let found = self.inner.narrow(rows, budget, limits);
+        self.narrow_by(rows, &cpsat::Parts::NONE, budget, limits)
+    }
+
+    /// Recorded as `narrow` is, the parts' arrays' hashes after the rows'
+    /// where it has any, so that a narrowing by rows alone is recorded as
+    /// it was before parts were given.
+    fn narrow_by(
+        &mut self,
+        rows: &cpsat::Rows<'_>,
+        parts: &cpsat::Parts<'_>,
+        budget: f64,
+        limits: cpsat::SolveLimits,
+    ) -> Result<cpsat::Conflict, cpsat::Fault> {
+        let mut arrays = row_hashes(rows);
+        if !parts.is_empty() {
+            arrays.extend([
+                hash64(parts.starts),
+                hash32(parts.parts),
+                hash32(parts.counts),
+            ]);
+        }
+        let found = self.inner.narrow_by(rows, parts, budget, limits);
         let mut call = Call {
             entry: "narrow",
             arrays,
@@ -532,6 +614,8 @@ impl<S: Solver> Solver for Traced<S> {
             Ok(c) => {
                 call.outcome = Some(c.outcome);
                 call.rows = c.rows.clone();
+                call.kept = c.kept.clone();
+                call.needed = c.needed.clone();
                 call.work = c.work;
                 call.conflicts = c.conflicts;
                 call.solves = i64::from(c.solves);
@@ -544,6 +628,10 @@ impl<S: Solver> Solver for Traced<S> {
 
     fn limits(&self) -> Limits {
         self.inner.limits()
+    }
+
+    fn parts(&self) -> Option<Arc<Parts>> {
+        self.inner.parts()
     }
 }
 
@@ -725,6 +813,10 @@ pub struct IntegerMetric<S: Solver = Native> {
     /// What its solves may take, its solver's as it was built
     /// (`Solver::limits`).
     pub limits: Limits,
+    /// The parts of the drawing that it narrows a conflict by first, its
+    /// solver's as it was built (`Solver::parts`); none where none are
+    /// given.
+    pub parts: Option<Arc<Parts>>,
     pub solver: S,
     bounds: HashMap<Vec<(String, i64)>, i64>,
     /// The points that its minima stood at, each meeting every row within
@@ -766,6 +858,7 @@ impl<S: Solver> IntegerMetric<S> {
             solves: 0,
             spent: Vec::new(),
             limits: solver.limits(),
+            parts: solver.parts().filter(|parts| !parts.is_empty()),
             solver,
             bounds: HashMap::new(),
             points: Vec::new(),
@@ -786,6 +879,7 @@ impl<S: Solver> IntegerMetric<S> {
             determined: &self.determined,
             work: self.work,
             limits: self.limits,
+            parts: self.parts.as_deref(),
         };
         self.solver.built(&model);
     }
@@ -1288,6 +1382,7 @@ impl<S: Solver> IntegerMetric<S> {
                     stopped: String::new(),
                     off_grid: false,
                     chooses: false,
+                    parts: Vec::new(),
                 });
             }
         }
@@ -1298,7 +1393,7 @@ impl<S: Solver> IntegerMetric<S> {
             .into_iter()
             .collect();
         let grid = self.grid;
-        let stopped_at = |rows: Vec<Row>, stopped: &str| Conflict {
+        let stopped_at = |rows: Vec<Row>, stopped: &str, parts: Vec<KeptParts>| Conflict {
             rows,
             grid,
             factors: None,
@@ -1306,18 +1401,33 @@ impl<S: Solver> IntegerMetric<S> {
             stopped: stopped.into(),
             off_grid: false,
             chooses: false,
+            parts,
         };
         let budget = match self.left() {
             Ok(budget) => budget,
             Err(Error::OutOfBudget(_)) => {
-                return Ok(stopped_at(rows, "the metric solve's budget ran out"));
+                return Ok(stopped_at(
+                    rows,
+                    "the metric solve's budget ran out",
+                    Vec::new(),
+                ));
             }
             Err(other) => return Err(other),
         };
         let arrays = Arrays::of(&rows, &names);
+        let parts = self.parts.clone();
+        let of_parts = parts
+            .as_deref()
+            .map(|parts| PartArrays::of(parts, &rows))
+            .unwrap_or_default();
         let narrowed = self
             .solver
-            .narrow(&arrays.rows(), budget, self.limits.narrowing())
+            .narrow_by(
+                &arrays.rows(),
+                &of_parts.parts(),
+                budget,
+                self.limits.narrowing(),
+            )
             .map_err(|f| fault(&f.to_string()))?;
         self.spend(work::Call::Narrow, narrowed.work);
         self.solves += i64::from(narrowed.solves);
@@ -1329,6 +1439,28 @@ impl<S: Solver> IntegerMetric<S> {
                     .into(),
             ));
         }
+        // Of each level that the narrowing reached, the parts that it kept,
+        // by name, in the level's order.
+        let kept: Vec<KeptParts> = match parts.as_deref() {
+            Some(parts) => narrowed
+                .kept
+                .iter()
+                .zip(&narrowed.needed)
+                .zip(&parts.levels)
+                .map(|((kept, &needed), level)| KeptParts {
+                    kept: kept
+                        .iter()
+                        .map(|&p| {
+                            level[usize::try_from(p).expect("a part from 0")]
+                                .name
+                                .clone()
+                        })
+                        .collect(),
+                    needed,
+                })
+                .collect(),
+            None => Vec::new(),
+        };
         let mut core: Vec<Row> = narrowed
             .rows
             .iter()
@@ -1341,7 +1473,7 @@ impl<S: Solver> IntegerMetric<S> {
             _ => "",
         };
         if !stopped.is_empty() {
-            return Ok(stopped_at(core, stopped));
+            return Ok(stopped_at(core, stopped, kept));
         }
         let chooses = core.iter().any(|r| r.terms.iter().any(|(n, _)| binary(n)));
         let algebra = |rows: &[Row]| -> Vec<certificates::Row<String>> {
@@ -1389,7 +1521,53 @@ impl<S: Solver> IntegerMetric<S> {
             stopped: String::new(),
             off_grid,
             chooses,
+            parts: kept,
         })
+    }
+}
+
+/// The parts of a drawing as the native narrowing takes them
+/// (`cpsat::Parts`), of the rows that it narrows: of each level, each
+/// row's parts, by their places in the level, ascending, each once, as
+/// `conflicts::Members::of_row` finds them, which a drawing counts a
+/// conflict's rows by too (draw/parts.rs).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PartArrays {
+    pub starts: Vec<i64>,
+    pub parts: Vec<i32>,
+    pub counts: Vec<i32>,
+}
+
+impl PartArrays {
+    /// Of `rows`, by `parts`.
+    pub fn of(parts: &Parts, rows: &[Row]) -> PartArrays {
+        let mut found = PartArrays::default();
+        let offset = |found: &PartArrays| i64::try_from(found.parts.len()).expect("64 bits");
+        for (level, members) in parts.levels.iter().zip(parts.members()) {
+            found
+                .counts
+                .push(i32::try_from(level.len()).expect("a level's parts in 32 bits"));
+            found.starts.push(offset(&found));
+            for row in rows {
+                found.parts.extend(
+                    members
+                        .of_row(row)
+                        .into_iter()
+                        .map(|p| i32::try_from(p).expect("a part's place in 32 bits")),
+                );
+                found.starts.push(offset(&found));
+            }
+        }
+        found
+    }
+
+    /// As the native solver takes them.
+    pub fn parts(&self) -> cpsat::Parts<'_> {
+        cpsat::Parts {
+            starts: &self.starts,
+            parts: &self.parts,
+            counts: &self.counts,
+        }
     }
 }
 

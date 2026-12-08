@@ -212,6 +212,8 @@ pub enum RowsEntry {
     Resistors(Labelled<Resistors>),
     /// A row of capacitors.
     Capacitors(Labelled<Capacitors>),
+    /// A row of capacitor units.
+    CapacitorUnits(Labelled<CapacitorUnits>),
     /// A row of a diode.
     Diodes(Labelled<Diodes>),
     /// A row of cells.
@@ -250,6 +252,8 @@ pub struct Resistors {
     pub pattern: Formula<types::Pattern>,
     /// The rail of its own tap, the units' body.
     pub body: Box<Labelled<Rail>>,
+    /// Which side of the resistors their own tap stands on ("down" or "up").
+    pub tap: Formula<types::Side>,
     /// The units that it turns.
     pub turned: Option<Turned>,
     /// Its `why` and `when`.
@@ -293,6 +297,24 @@ pub struct Capacitors {
     /// as drawn before it is turned.
     pub contacts: Formula<types::HEdge>,
     /// Its capacitor's turn.
+    pub turned: Option<Turned>,
+    /// Its `why` and `when`.
+    pub entry: Entry,
+    /// The call.
+    pub range: Span,
+}
+
+/// `capacitor_units(...)`: a row of capacitor units, one unit of a
+/// capacitor of the schematic at each place of its pattern, or none at a
+/// `-`, with at most one `|` for an axis, each unit's leg leaving on the
+/// row's `legs` side, towards the channel where its feet's track stands.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CapacitorUnits {
+    /// The row's pattern.
+    pub pattern: Formula<types::Pattern>,
+    /// The side that its units' legs leave from, `"down"` or `"up"`.
+    pub legs: Formula<types::Side>,
+    /// The capacitors whose units it turns.
     pub turned: Option<Turned>,
     /// Its `why` and `when`.
     pub entry: Entry,
@@ -514,6 +536,9 @@ pub struct Gate {
     pub net: Spanned<String>,
     /// The room for cuts at each.
     pub cuts: Option<Formula<Option<types::Cuts>>>,
+    /// The cuts of each head that it lands on, `"one"`: the head holds one
+    /// cut, on every cut layer of its stack, where the rows draw two.
+    pub head_cuts: Option<Formula<Option<types::HeadCuts>>>,
     /// The parts taken of the set, as a `contacts` join's.
     pub parts: Vec<Part>,
     /// The join, its words of parts included.
@@ -704,10 +729,16 @@ pub enum SymmetryKind {
     MirrorY {
         /// Partner nets.
         nets: Nets,
+        /// Partner columns.
+        columns: Vec<(Ref<kinds::Column>, Ref<kinds::Column>)>,
         /// The lines between which it speaks.
         within: Option<Within>,
         /// The track that the axis lies on.
         about: Option<Ref<kinds::Track>>,
+        /// The row of cells whose subcell is its own image top to bottom,
+        /// whose own axis height the statement relies on for its frame's
+        /// fill.
+        axis: Option<Ref<kinds::Cells>>,
     },
     /// `half_turn(...)`: both.
     HalfTurn {
@@ -941,6 +972,12 @@ pub enum StatementKind {
         /// The rows of cells, resistors or capacitors.
         rows: Vec<Ref<kinds::Excluded>>,
     },
+    /// `align_axes(item, ...)`: align these frames' horizontal (`mirror_y`)
+    /// axes and rails at one y coordinate across frames side by side.
+    AlignAxes {
+        /// The frames and rails to align at one height.
+        items: Vec<Ref<kinds::AxisAligned>>,
+    },
 }
 
 /// The kinds of things, and the unions of them that references name.
@@ -956,6 +993,8 @@ pub mod kinds {
         Resistors,
         /// `capacitors(...)`.
         Capacitors,
+        /// `capacitor_units(...)`.
+        CapacitorUnits,
         /// `diodes(...)`.
         Diodes,
         /// `cells(...)`.
@@ -984,6 +1023,7 @@ pub mod kinds {
                 Kind::Row => "row",
                 Kind::Resistors => "resistors",
                 Kind::Capacitors => "capacitors",
+                Kind::CapacitorUnits => "capacitor_units",
                 Kind::Diodes => "diodes",
                 Kind::Cells => "cells",
                 Kind::Rail => "rail",
@@ -1049,16 +1089,20 @@ pub mod kinds {
         Cells, "Cells", [Cells]);
     ref_kind!(
         /// What `exclude_fill` names.
-        Excluded, "Cells | Resistors | Capacitors", [Cells, Resistors, Capacitors]);
+        Excluded, "Cells | Resistors | Capacitors | CapacitorUnits",
+        [Cells, Resistors, Capacitors, CapacitorUnits]);
+    ref_kind!(
+        /// What `align_axes` names.
+        AxisAligned, "Frame | Rail", [Frame, Rail]);
     ref_kind!(
         /// A column.
         Column, "Column", [Column]);
     ref_kind!(
         /// What `left_end`, `right_end`, `clear` and the gaps name.
-        Band, "Band", [Row, Resistors, Capacitors, Diodes, Cells, Rail]);
+        Band, "Band", [Row, Resistors, Capacitors, CapacitorUnits, Diodes, Cells, Rail]);
     ref_kind!(
         /// What `within` names.
-        Line, "Line", [Row, Resistors, Capacitors, Diodes, Cells, Rail, Track]);
+        Line, "Line", [Row, Resistors, Capacitors, CapacitorUnits, Diodes, Cells, Rail, Track]);
     ref_kind!(
         /// What `left_of` and `above` name.
         Orderable, "Orderable", [Column, Track, Wire, Via]);
@@ -1067,14 +1111,14 @@ pub mod kinds {
         Released, "Via | Join", [Via, Join]);
     ref_kind!(
         /// What the gaps name.
-        GapEnd, "GapEnd", [Row, Resistors, Capacitors, Diodes, Cells, Rail, Frame]);
+        GapEnd, "GapEnd", [Row, Resistors, Capacitors, CapacitorUnits, Diodes, Cells, Rail, Frame]);
     ref_kind!(
         /// Whose contacts `contacts` and `contact_set` name.
-        Contacted, "Row | Resistors | Capacitors | Diodes | Cells",
-        [Row, Resistors, Capacitors, Diodes, Cells]);
+        Contacted, "Row | Resistors | Capacitors | CapacitorUnits | Diodes | Cells",
+        [Row, Resistors, Capacitors, CapacitorUnits, Diodes, Cells]);
     ref_kind!(
         /// What `left` and `right` take the halves of.
-        Halved, "Row | Cells", [Row, Cells]);
+        Halved, "Row | Cells | CapacitorUnits", [Row, Cells, CapacitorUnits]);
     ref_kind!(
         /// A strap's join by name.
         ColumnOrRail, "Column | Rail", [Column, Rail]);
@@ -1158,6 +1202,8 @@ pub mod types {
     pub const COVERAGES: &[&str] = &["equal", "none"];
     /// `Cuts`' values.
     pub const CUTS: &[&str] = &["one", "two_x", "two_y"];
+    /// `HeadCuts`' values: a head's only choice, its one cut.
+    pub const HEAD_CUTS: &[&str] = &["one"];
 
     formula_type!(
         /// A net of the block's schematic, checked in each variant.
@@ -1192,6 +1238,9 @@ pub mod types {
     formula_type!(
         /// `"one"`, `"two_x"` or `"two_y"`.
         Cuts, String, |v| string(v), |e| e.str = Some(Strings::Of(CUTS)));
+    formula_type!(
+        /// `"one"`, a gate's head's cuts.
+        HeadCuts, String, |v| string(v), |e| e.str = Some(Strings::Of(HEAD_CUTS)));
     formula_type!(
     /// A `VEdge` or a list of them.
     VEdges, Vec<String>, |v| edges(v), |e| {

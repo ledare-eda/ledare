@@ -121,10 +121,14 @@ def _layout_action_test_impl(ctx):
             asserts.equals(env, 1, len(passed), "%s passes %s as %s" % (target.label, expected_file.path, flag))
     for entry, count in counted(ctx.attr.files).items():
         # "<flag>=<short path>", or "<flag>=<prefix>|<short path>", as
-        # `--tested` passes a layout and its parameter file; with `#<n>`,
-        # passed `n` times (`counted`).
+        # `--tested` passes a layout and its parameter file; or
+        # "<flag>=<name>=|<short path>", as `--simulation-results` passes a
+        # set's directory after its name, `<name>=`, without the bar; with
+        # `#<n>`, passed `n` times (`counted`).
         flag, _, value = entry.partition("=")
         prefix, bar, path = value.rpartition("|")
+        if prefix.endswith("="):
+            bar = ""
         asserts.true(env, path in inputs, "%s reads %s" % (target.label, path))
         asserts.equals(env, count, len(_passes(action.argv, flag + "=" + prefix + bar, path, joined = True)), "%s passes %s %d times" % (target.label, entry, count))
     if ctx.attr.reference:

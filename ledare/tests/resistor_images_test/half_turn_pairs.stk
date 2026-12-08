@@ -1,0 +1,53 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Two resistor pairs under `half_turn` about a middle `vss` rail: an upright pair (R3 at 0 degrees
+    with `tap = "down"` above, R4 flipped 180 degrees with `tap = "up"` below) and a quarter-turned
+    pair (R1 at 90 degrees with `tap = "down"` above, R2 at 270 degrees with `tap = "up"` below),
+    their `vss` columns mirrored left to right.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                vss_left := column("vss"),
+                left_end(r3_top, r3_body, r1_top, r1_body, mid, r2_body, r2_bot, r4_body, r4_bot),
+                right_end(r3_top, r3_body, r1_top, r1_body, mid, r2_body, r2_bot, r4_body, r4_bot),
+                vss_right := column("vss"),
+            ],
+            rows = [
+                r3_top := resistors("R3", r3_body := rail("vss"), tap = "down"),
+                r1_top := resistors(
+                    "R1",
+                    r1_body := rail("vss"),
+                    tap = "down",
+                    turned = {"R1": 90},
+                ),
+                mid := rail("vss", pin = True),
+                r2_bot := resistors("R2", r2_body := rail("vss"), tap = "up", turned = {"R2": 270}),
+                r4_bot := resistors("R4", r4_body := rail("vss"), tap = "up", turned = ["R4"]),
+            ],
+            straps = [
+                strap("vss", vss_left, contacts(r3_top, "vss")),
+                strap("vss", vss_left, r3_body, layer = "m2"),
+                strap("vss", vss_left, contacts(r1_top, "vss")),
+                strap("vss", vss_left, r1_body, layer = "m2"),
+                strap("vss", vss_left, mid, layer = "m2"),
+                strap("vss", mid, vss_right, layer = "m2"),
+                strap("vss", r2_body, vss_right, layer = "m2"),
+                strap("vss", contacts(r2_bot, "vss"), vss_right),
+                strap("vss", r4_body, vss_right, layer = "m2"),
+                strap("vss", contacts(r4_bot, "vss"), vss_right),
+                strap("outn2", contacts(r3_top, "outn2"), pin = True),
+                strap("outn1", contacts(r1_top, "outn1"), pin = True),
+                strap("outp1", contacts(r2_bot, "outp1"), pin = True),
+                strap("outp2", contacts(r4_bot, "outp2"), pin = True),
+            ],
+            symmetry = [
+                half_turn(nets = schematic(), columns = {vss_left: vss_right}),
+            ],
+        ),
+    ],
+)

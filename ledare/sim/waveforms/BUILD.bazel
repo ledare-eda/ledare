@@ -11,6 +11,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
+load("//tools/pyo3:defs.bzl", "pyo3_module")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
@@ -101,8 +102,8 @@ rust_test(
 # The reader's lookups and refusals, of files that arrow-rs writes otherwise
 # and of forged ones, each the data's but a file that won't open, and that
 # what it opens reads whole, of 8,000 forged files; a schema of 300,000
-# vectors that shares its vtables; and a private copy refused where
-# it can't be unlinked or its directory removed. 7.8 s at a load average of
+# vectors that shares its vtables; and a private copy's modes, and its
+# refusal where it can't be unlinked or its directory removed. 7.8 s at a load average of
 # 30, most of it that schema and those files.
 rust_test(
     name = "read_test",
@@ -136,19 +137,6 @@ rust_test(
     ],
     edition = RUST_EDITION,
     deps = [":writer"],
-)
-
-# The dump tool's private copy: its directory's and its file's modes. 0.1 s.
-rust_test(
-    name = "dump_test",
-    size = "small",
-    srcs = ["dump.rs"],
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    crate_root = "dump.rs",
-    edition = RUST_EDITION,
-    deps = [":reader"],
 )
 
 # Writes each plot of an ngspice raw file as an Arrow file, for
@@ -191,6 +179,35 @@ py_test(
         "//ledare/sim:kernel_lib",
         "//ledare/sim:raw_testing",
         "@pypi//numpy",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Test-only Python binding to `waveforms_write::write_columns`
+# (`ledare.sim.waveforms._writer`), so test helpers can write an Arrow IPC plot
+# file directly without starting a subprocess per plot.
+pyo3_module(
+    name = "writer_extension",
+    testonly = True,
+    srcs = ["writer_extension.rs"],
+    module = "_writer",
+    deps = [
+        ":writer",
+        "//ledare/sim/names:label",
+    ],
+)
+
+# The test-only writer binding: real, complex and empty plots, bit-exact
+# special values, and refusals without creating partial files. 0.2 s.
+py_test(
+    name = "writer_extension_test",
+    size = "small",
+    srcs = ["writer_extension_test.py"],
+    data = [":waveforms_dump"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":writer_extension",
+        "//ledare:runfiles",
         "@rules_python//python/runfiles",
     ],
 )

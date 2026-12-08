@@ -3,7 +3,12 @@
 
 """That a session that two pools ask for, at stage 0 and at stage 1, has
 one key where the build maps the solver's paths, and two where it doesn't,
-and is actually reused (equal nonces) when a shared cache is configured.
+and is actually reused (equal nonces) when a shared cache is configured;
+and that a session is keyed by its set's models alone, so that an edit of
+one set's models reruns that set's sessions alone
+(proposals/done/pdk_packages.md, "The map of model sets"), which check.sh holds
+by editing the mismatch set's models between two builds of one cache
+(`--edited-from`).
 
 Its argument is the listing of both pools' results (`sharing_results`),
 each session's protobuf and its plot's file, which the solver's template
@@ -28,8 +33,8 @@ from python.runfiles import Runfiles
 
 
 def _sessions(text: str) -> dict[tuple[str, str], list[str]]:
-    """Each result of the listing, by its pool and its file's name, as its
-    lines."""
+    """Each result of the listing, by its pool and set, `<pool>/<set>`, and
+    its file's name, as its lines."""
     found: dict[tuple[str, str], list[str]] = {}
     lines: list[str] = []
     for line in text.splitlines():
@@ -63,19 +68,39 @@ def _field(lines: list[str], field: str) -> str:
 def check_listing(text: str, *, path_mapped: bool, assert_reuse: bool) -> str:
     """Validate a `sharing_results` listing and return a summary line."""
     sessions = _sessions(text)
-    first = sessions[("first", _name("x"))]
-    second = sessions[("second", _name("x"))]
-    first_other = sessions[("first", _name("xa"))]
-    second_other = sessions[("second", _name("xb"))]
+    first = sessions[("first/ordinary", _name("x"))]
+    second = sessions[("second/ordinary", _name("x"))]
+    first_other = sessions[("first/ordinary", _name("xa"))]
+    second_other = sessions[("second/ordinary", _name("xb"))]
+    dealt = sessions[("first/mismatch", _name("x"))]
     for pool, lines, content in (
-        ("first", first, "x"),
-        ("second", second, "x"),
-        ("first", first_other, "xa"),
-        ("second", second_other, "xb"),
+        ("first/ordinary", first, "x"),
+        ("second/ordinary", second, "x"),
+        ("first/ordinary", first_other, "xa"),
+        ("second/ordinary", second_other, "xb"),
+        ("first/mismatch", dealt, "x"),
     ):
         assert _field(lines, "request") == content, lines
         # The plot's file, declared beside it, of the same spawn.
         assert sessions[(pool, _digest(content) + "/0_0.arrow")] == lines, pool
+
+    # Each set's sessions are keyed by its own models alone: "x" of the
+    # mismatch set is another session than "x" of the ordinary set, and an
+    # edit of one set's models changes no key of the other's.
+    def _models(lines: list[str]) -> set[str]:
+        return {
+            line.rsplit("/", 1)[-1]
+            for line in lines
+            if line.startswith("input: ") and line.endswith("models.txt")
+        }
+
+    for lines in (first, second, first_other, second_other):
+        assert _models(lines) == {"models.txt"}, _key(lines)
+    assert _models(dealt) == {"mismatch_models.txt"}, _key(dealt)
+    assert _key(first) != _key(dealt), "the sets' sessions of x share a key"
+    assert _field(first, "nonce") != _field(dealt, "nonce"), (
+        "the sets' sessions of x ran once"
+    )
 
     # Distinct requests must execute independently and produce distinct nonces,
     # so equal nonces between `first` and `second` prove real cache reuse.
@@ -90,10 +115,10 @@ def check_listing(text: str, *, path_mapped: bool, assert_reuse: bool) -> str:
     )
 
     solve = "bazel-out/cfg/bin/ledare/sim/sessions/solve/"
-    request = f"--request={solve}requests/{_digest('x')}.binpb"
+    request = f"--request={solve}ordinary_requests/{_digest('x')}.binpb"
     written = [
-        f"--output={solve}results/{_name('x')}",
-        f"--plot={solve}results/{_digest('x')}/0_0.arrow",
+        f"--output={solve}ordinary_results/{_name('x')}",
+        f"--plot={solve}ordinary_results/{_digest('x')}/0_0.arrow",
     ]
     if path_mapped:
         assert request in _field(first, "argv").split(), _field(first, "argv")
@@ -123,22 +148,64 @@ def check_listing(text: str, *, path_mapped: bool, assert_reuse: bool) -> str:
     return "without path mapping, each round's session of x has its own key"
 
 
+def check_edit(before: str, after: str, edited: str) -> str:
+    """That of two listings, `before` and `after` an edit of the set
+    `edited`'s models, built with one shared cache, each session of the set
+    `edited` ran again, its key's models changed, and each of another set
+    didn't, its nonce kept, as a session is keyed by its set's models alone
+    (proposals/done/pdk_packages.md, "The map of model sets")."""
+    was, now = _sessions(before), _sessions(after)
+    assert was.keys() == now.keys(), (sorted(was), sorted(now))
+    reran, kept = 0, 0
+    for (pool, name), lines in now.items():
+        if not name.endswith("/session.binpb"):
+            continue
+        old = was[(pool, name)]
+        if pool.endswith("/" + edited):
+            assert _key(old) != _key(lines), f"{pool} {name}: its key kept its models"
+            assert _field(old, "nonce") != _field(lines, "nonce"), (
+                f"{pool} {name}: it didn't run again after its models changed"
+            )
+            reran += 1
+        else:
+            assert _key(old) == _key(lines), f"{pool} {name}: its key changed"
+            assert _field(old, "nonce") == _field(lines, "nonce"), (
+                f"{pool} {name}: it ran again after another set's models changed"
+            )
+            kept += 1
+    assert reran and kept, (reran, kept)
+    return (
+        f"an edit of the {edited} models reran its {reran} session(s) and kept "
+        f"the other {kept}"
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("listing")
     parser.add_argument("--path-mapped", action="store_true")
     parser.add_argument("--assert-reuse", action="store_true")
+    parser.add_argument(
+        "--edited-from",
+        help="the listing before an edit of --edited's models, of the same cache",
+    )
+    parser.add_argument("--edited", default="mismatch")
     args = parser.parse_args()
     runfiles = Runfiles.Create()
     assert runfiles is not None
     path = runfiles.Rlocation(args.listing)
     assert path is not None, args.listing
     with open(path) as listing:
-        summary = check_listing(
-            listing.read(),
-            path_mapped=args.path_mapped,
-            assert_reuse=args.assert_reuse,
-        )
+        text = listing.read()
+    if args.edited_from:
+        with open(args.edited_from) as before:
+            print(check_edit(before.read(), text, args.edited))
+        return 0
+    summary = check_listing(
+        text,
+        path_mapped=args.path_mapped,
+        assert_reuse=args.assert_reuse,
+    )
     print(summary)
     return 0
 

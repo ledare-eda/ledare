@@ -498,7 +498,7 @@ class ErrorTest(unittest.TestCase):
             descriptor.CopyFrom(self.tech.pdk.descriptor)
             descriptor.signoff.ClearField("tap_distance")
             if answer == "deck":
-                descriptor.signoff.tap_distance.deck.deck = pdk_pb2.DeckRules.MAGIC_DRC
+                descriptor.signoff.tap_distance.deck.id = "magic_drc"
             elif answer == "unchecked":
                 descriptor.signoff.tap_distance.unchecked.reason = "a test's"
             tech = Tech(pdk_lib.Pdk(descriptor))

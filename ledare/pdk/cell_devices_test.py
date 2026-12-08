@@ -13,7 +13,6 @@ diodes, is its own device, and has no entry."""
 
 from __future__ import annotations
 
-import tempfile
 import unittest
 from collections import defaultdict
 from pathlib import Path
@@ -23,17 +22,18 @@ from python.runfiles import runfiles
 from ledare.circuit import cards_testing, circuit_pb2
 from ledare.pdk import cell_devices_pb2
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
-from ledare.sim import kernel, session_pb2
+from ledare.sim import session_testing
 from ledare.spec.conditions import nominal
-from ledare.spec.measurements.framework.measured import compiled
+from ledare.spec.measurements.framework.measured import alone, compiled
 from ledare.spec.measurements.framework.protocol import fixture_proto
 from ledare.spec.measurements.measurement_type import Op, Simulation
 from ledare.spec.measurements.protocol import simulation_proto
+from ledare.toolbox.ngspice import request_pb2
+from ledare.toolbox.ngspice import simulation as simulation_lib
 
 _PDKS = ("gf180mcuD", "sky130A")
 
@@ -42,13 +42,13 @@ def _extracted(pdk: pdk_lib.Pdk) -> Block | None:
     """A module of cards with an X card of each capacitor class's
     `extracted_cell`, of the class's least size; None where no class has
     one."""
-    simulation = simulation_lib.simulation_of(pdk)
+    unit_m = simulation_lib.cards_of(pdk).length_unit_m
     cards = []
     for k, c in enumerate(pdk.descriptor.capacitor_classes):
         if not c.extracted_cell:
             continue
-        width = repr(c.min_width_nm * 1e-9 / simulation.length_unit_m)
-        length = repr(c.min_length_nm * 1e-9 / simulation.length_unit_m)
+        width = repr(c.min_width_nm * 1e-9 / unit_m)
+        length = repr(c.min_length_nm * 1e-9 / unit_m)
         cards.append(
             f"XC{k} a b {c.extracted_cell} {c.spice.width}={width} "
             f"{c.spice.length}={length}\n"
@@ -136,24 +136,28 @@ class CellDevicesTest(unittest.TestCase):
                     [simulation_proto(Simulation(analyses=(Op(),)))],
                     condition,
                 )
-                request = session_pb2.SessionRequest()
-                request.CopyFrom(planned.request)
+                # ngspice's listing of every device, as ngspice writes it,
+                # which the solve program would read as the request's devices:
+                # `show all`, which no deck that the compiler writes holds,
+                # and which the solve program, running no deck of a command
+                # that the compiler doesn't write
+                # (ledare/toolbox/ngspice/solver/commands.rs), refuses, so the
+                # test runs the pinned ngspice on it itself, as the solve
+                # program would (`session_testing.ran`).
+                request = alone(planned, pdk).request
                 request.deck = request.deck.replace(
                     ".endc\n",
-                    "set show_exact\nshow all > @LEDARE_OUTPUT@/all.show\n.endc\n",
+                    f"set show_exact\nshow all > {session_testing.OUTPUT}/all.show\n"
+                    ".endc\n",
                 )
-                request.outputs.append(session_pb2.Output(name="all.show", text=True))
-                ngspice, environment = kernel.ngspice()
-                with tempfile.TemporaryDirectory() as directory:
-                    result = kernel.execute(
-                        request,
-                        pdk_lib.models_root(pdk),
-                        ngspice,
-                        environment,
-                        timeout=300,
-                        directory=Path(directory),
+                request.outputs.append(
+                    request_pb2.Output(
+                        name="all.show", kind=request_pb2.Output.LISTING, result="all"
                     )
-                shown = next(w.raw for w in result.waveforms if w.name == "all.show")
+                )
+                found = session_testing.ran(request, pdk_lib.models_root(pdk))
+                self.assertEqual(found.status, 0, found.stdout + found.stderr)
+                shown = found.outputs["all.show"]
                 # Each device's name, "<letter>.<path>.<name>", by its path.
                 built: dict[str, list[str]] = defaultdict(list)
                 for line in shown.decode().split("\n"):

@@ -31,7 +31,7 @@
 //! none of the lowering's failures is a bug's, a panic, after which the
 //! program writes no result.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use assembly::{Built, How};
 use exact::Ordered;
@@ -218,7 +218,7 @@ pub fn first(
     let (stated, used) = open_orders::stated_orders(request, &request.graph, &objects);
     let alike = least_gaps::stated_alike(request.placed.native_rows.as_ref(), &request.stated)
         .map_err(refused)?;
-    let recorder = Recorder::limited(metric::Native, limits, events);
+    let recorder = Recorder::limited(metric::Native, limits, events).parted(&request.parts);
     recorder.pass(Pass::SingleCut);
     let found = choices_of(
         request,
@@ -690,7 +690,7 @@ pub fn drawing(
     let every: Vec<CutChoice> = decision.choices.iter().map(CutChoice::every_way).collect();
     let alike = least_gaps::stated_alike(given.placed.native_rows.as_ref(), &given.stated)
         .map_err(refused)?;
-    let recorder = Recorder::limited(metric::Native, limits, events);
+    let recorder = Recorder::limited(metric::Native, limits, events).parted(&given.parts);
     recorder.pass(Pass::Draw);
     let drawn = draw_pass(
         &placed,
@@ -857,9 +857,18 @@ fn drew_checked(
     }
     let pads = via_choices::end_pad_vias(request, graph, nodes, &nets, tech)
         .map_err(|error| failed(chose(error), Pass::Draw))?;
+    let vias: HashSet<&str> = graph
+        .nodes
+        .iter()
+        .filter_map(|n| match &n.kind {
+            Some(Kind::Via(via)) => Some(via.name.as_str()),
+            _ => None,
+        })
+        .collect();
     Ok(via_choices::drew(
         tech,
         drawn,
+        &vias,
         stated,
         &via_choices::named_vias(request, graph),
         &pads,
@@ -972,7 +981,7 @@ pub fn room_of(
     let tech = rules(request)?;
     let alike = least_gaps::stated_alike(Some(native), &request.stated).map_err(refused)?;
     let (stated, _) = open_orders::stated_orders(request, &request.graph, &objects);
-    let recorder = Recorder::limited(metric::Native, limits, events);
+    let recorder = Recorder::limited(metric::Native, limits, events).parted(&request.parts);
     let Some(found) = room_made(
         request,
         &stated,
@@ -1130,7 +1139,7 @@ pub fn needed_room(
     let native = request.placed.native_rows.as_ref();
     let tech = rules(request)?;
     let alike = least_gaps::stated_alike(native, &request.stated).map_err(refused)?;
-    let recorder = Recorder::limited(metric::Native, limits, events);
+    let recorder = Recorder::limited(metric::Native, limits, events).parted(&request.parts);
     let made = built(
         request,
         &request.graph,

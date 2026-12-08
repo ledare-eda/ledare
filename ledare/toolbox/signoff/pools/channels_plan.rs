@@ -23,7 +23,7 @@
 use circuit_rust_proto::ledare::Package;
 use preparation_rust_proto::ledare::spec::WorkflowState;
 use signoff_readings::Condition;
-use sim_compile::process::Process;
+use simulator_facts_rust_proto::ledare::SimulatorFacts;
 
 use crate::em_plan::{conditions, held, metered_transient, no_spec, period};
 use crate::layout_pool::{
@@ -66,20 +66,21 @@ pub fn catalog(hooks: Option<&dyn HooksSource>, conditions: &[Condition]) -> Vec
 /// (`catalog`), each group's of them one stored entry where the passive
 /// corner changes nothing (`layout_pool::pooled`), as the transient of
 /// `hooks`' activity's metered testbench of the block under test `dut`,
-/// with its saves, shows (`start`), each condition of a group held to
-/// `pdk`: a group formed only where every check passes, none where one
+/// with its saves, shows (`start`), each condition of a group held to the
+/// simulator's corners, `facts`' (`layout_pool::held_to_pdk`): a group
+/// formed only where every check passes, none where one
 /// fails, which grouping never reports. The planner and the pool's readings
 /// both make it so, and the pool's identity binds it.
 pub fn pooled(
     hooks: Option<&dyn HooksSource>,
     dut: &Package,
     conditions: &[Condition],
-    pdk: &Process,
+    facts: &SimulatorFacts,
 ) -> Pooled {
     layout_pool::pooled(
         catalog(hooks, conditions),
         |entry| start(hooks.ok_or_else(|| no_spec(entry))?, dut, entry),
-        pdk,
+        facts,
     )
 }
 
@@ -173,7 +174,7 @@ pub unsafe fn main(argv: &[String]) -> std::process::ExitCode {
                         measured.hooks.as_deref(),
                         &given.circuit,
                         &found,
-                        &given.pdk,
+                        &given.facts,
                     );
                     Ok((Box::new(measured) as Box<dyn Measuring + '_>, catalog))
                 },

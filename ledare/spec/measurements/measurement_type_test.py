@@ -50,6 +50,7 @@ from ledare.spec.measurements.measurement_type import (
     roles,
 )
 from ledare.spec.measurements.roles_pb2 import Net, Probe, Source
+from ledare.spec.measurements.testing import testing
 
 
 def _fixture() -> Fixture:
@@ -196,23 +197,17 @@ class RolesTest(unittest.TestCase):
         )
 
     def test_result_requires_ground(self) -> None:
+        no_ground = testing.analysis_result(ground="gnd", sweep=[0.0])
+        no_ground.ground = ""
         with self.assertRaisesRegex(ValueError, "names no ground"):
-            Result(
-                protocol_pb2.AnalysisResult(
-                    sweep=protocol_pb2.Series(real=[0.0]),
-                )
-            )
+            Result(no_ground, plots=testing.plot_reader())
         result = Result(
-            protocol_pb2.AnalysisResult(
+            testing.analysis_result(
                 ground="vss",
-                sweep=protocol_pb2.Series(real=[0.0, 1.0]),
-                voltages=[
-                    protocol_pb2.Named(
-                        name="out",
-                        values=protocol_pb2.Series(real=[0.2, 0.8]),
-                    )
-                ],
-            )
+                sweep=[0.0, 1.0],
+                voltages={"out": [0.2, 0.8]},
+            ),
+            plots=testing.plot_reader(),
         )
         self.assertEqual(result.v("vss").tolist(), [0.0, 0.0])
         self.assertFalse(result.v("vss").flags.writeable)

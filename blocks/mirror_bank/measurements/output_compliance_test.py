@@ -35,6 +35,7 @@ from ledare.spec.measurements.roles_pb2 import Source
 from ledare.spec.measurements.testing.testing import (
     Block,
     Netlist,
+    analysis_result,
     call,
     fixture,
     ground,
@@ -291,17 +292,11 @@ class OutputComplianceTest(unittest.TestCase):
         i_outb = np.array([1.0, 1.0, 1.0], dtype="<f8") * (2.0 * reference)
         sim_result = protocol_pb2.SimulationResult(
             analyses=[
-                protocol_pb2.AnalysisResult(
-                    sweep=protocol_pb2.Series(real=voltage.tolist()),
-                    currents=[
-                        protocol_pb2.Named(
-                            name="AA", values=protocol_pb2.Series(real=i_outa.tolist())
-                        ),
-                        protocol_pb2.Named(
-                            name="AB", values=protocol_pb2.Series(real=i_outb.tolist())
-                        ),
-                    ],
+                analysis_result(
                     ground="gnd",
+                    sweep=voltage,
+                    currents={"AA": i_outa, "AB": i_outb},
+                    kind="dc",
                 )
             ]
         )

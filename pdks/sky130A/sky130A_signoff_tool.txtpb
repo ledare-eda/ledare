@@ -5,16 +5,16 @@
 # proto-message: ledare.SignoffToolConfig
 
 # sky130A's configuration of the toolbox's sign-off program (`SignoffToolConfig`
-# in ledare/pdk/signoff_tool.proto; proposals/pdk_packages.md, "Step 2's toolbox
-# split", 2.17): its answers to the fourteen hazards that the program checks of
-# a layout's cells and circuit, or of a circuit alone, and the hazards that
-# every report begins with as unchecked. Compiled to sky130A_signoff_tool.binpb,
-# which `signoff_tool` fills from the PDK package's estimates of those hazards'
-# figures into the file that the program reads
+# in ledare/pdk/signoff_tool.proto; proposals/done/pdk_packages.md, "Step 2's
+# toolbox split", 2.17): its answers to the fourteen hazards that the program
+# checks of a layout's cells and circuit, or of a circuit alone, and the hazards
+# that every report begins with as unchecked. Compiled to
+# sky130A_signoff_tool.binpb, which `signoff_tool` fills from the PDK package's
+# estimates of those hazards' figures into the file that the program reads
 # (ledare/toolbox/signoff/tools.bzl). The tap distance and the matched cuts are
 # copies of sky130A.txtpb's, by which the rows draw and whose bytes a pool's
 # identity hashes; the others are the PDK's answers, in this file alone
-# (proposals/pdk_packages.md, 2.18). The sign-off tool's agreement test
+# (proposals/done/pdk_packages.md, 2.18). The sign-off tool's agreement test
 # (ledare/toolbox/signoff/program) holds the copies equal, and what follows
 # `unchecked` to the PDK's list.
 

@@ -124,7 +124,7 @@ spec_runner_simulations_test(
         "--pdk-manifest": PDK_TARGETS["gf180mcuD"].manifest,
     },
     files = {
-        "--generator": "ledare/tests/scheduling_test/staged_generator.binpb",
+        "--circuit": "ledare/tests/scheduling_test/staged_gf180mcuD_schematic_circuit.binpb",
         "--parameters-file": "ledare/tests/scheduling_test/staged_gf180mcuD_parameters.binpb",
         "--requirements-file": "ledare/tests/scheduling_test/staged_gf180mcuD_requirements.binpb",
     },
@@ -143,10 +143,14 @@ spec_runner_report_test(
         for found in _FILES
     ] + [
         "--block=ledare/tests/scheduling_test/staged_gf180mcuD_simulations/block_under_test.binpb",
+        "--compiled=ledare/tests/scheduling_test/staged_gf180mcuD_simulations/compiled_0.binpb",
+        "--compiled=ledare/tests/scheduling_test/staged_gf180mcuD_simulations/compiled_1.binpb",
         "--extracted=ledare/tests/scheduling_test/staged_gf180mcuD_simulations/extracted.binpb",
-        "--mismatch-results=ledare/sim/sessions/solve/mismatch_results#2",
-        "--plan=ledare/tests/scheduling_test/staged_gf180mcuD_simulations/stage_2.binpb",
-        "--results=ledare/sim/sessions/solve/results#2",
+        "--plan=ledare/tests/scheduling_test/staged_gf180mcuD_simulations/stage_2_plan.binpb",
+        "--results=mismatch=|ledare/sim/sessions/solve/mismatch_results#2",
+        "--results=ordinary=|ledare/sim/sessions/solve/ordinary_results#2",
+        "--simulations=ledare/tests/scheduling_test/staged_gf180mcuD_simulations/simulations_0.binpb",
+        "--simulations=ledare/tests/scheduling_test/staged_gf180mcuD_simulations/simulations_1.binpb",
         "--type=operating_point=|ledare/spec/measurements/library/operating_point_description.binpb",
     ],
     target_under_test = ":staged_gf180mcuD_report",
@@ -160,10 +164,12 @@ spec_runner_report_test(
     ],
     files = _FILES + [
         "--block=ledare/tests/scheduling_test/scheduled_gf180mcuD_simulations/block_under_test.binpb",
+        "--compiled=ledare/tests/scheduling_test/scheduled_gf180mcuD_simulations/compiled_0.binpb",
         "--extracted=ledare/tests/scheduling_test/scheduled_gf180mcuD_simulations/extracted.binpb",
-        "--mismatch-results=ledare/sim/sessions/solve/mismatch_results",
-        "--plan=ledare/tests/scheduling_test/scheduled_gf180mcuD_simulations/stage_1.binpb",
-        "--results=ledare/sim/sessions/solve/results",
+        "--plan=ledare/tests/scheduling_test/scheduled_gf180mcuD_simulations/stage_1_plan.binpb",
+        "--results=mismatch=|ledare/sim/sessions/solve/mismatch_results",
+        "--results=ordinary=|ledare/sim/sessions/solve/ordinary_results",
+        "--simulations=ledare/tests/scheduling_test/scheduled_gf180mcuD_simulations/simulations_0.binpb",
         "--type=operating_point=|ledare/spec/measurements/library/operating_point_description.binpb",
     ],
     shards = 2,
@@ -202,7 +208,7 @@ ledare_block(
 ledare_variant(
     name = "five_variant",
     block = ":five",
-    has_layout = False,
+    layout = False,
     processes = ["gf180mcuD"],
     simulation_stages = 5,
 )
@@ -210,7 +216,7 @@ ledare_variant(
 ledare_variant(
     name = "five_variant_variant",
     block = ":five_variant",
-    has_layout = False,
+    layout = False,
     processes = ["gf180mcuD"],
     simulation_stages = 5,
 )
@@ -226,8 +232,7 @@ ledare_variant(
             "--pdk-manifest": PDK_TARGETS["gf180mcuD"].manifest,
         },
         files = {
-            # The block's, which its variants take.
-            "--generator": "ledare/tests/scheduling_test/five_generator.binpb",
+            "--circuit": "ledare/tests/scheduling_test/%s_gf180mcuD_schematic_circuit.binpb" % target,
             "--parameters-file": "ledare/tests/scheduling_test/%s_gf180mcuD_parameters.binpb" % target,
             "--requirements-file": "ledare/tests/scheduling_test/%s_gf180mcuD_requirements.binpb" % target,
         },
@@ -256,7 +261,7 @@ rules_for_tests.block(
 
 fails_to_build_test(
     name = "five_four_test",
-    message = "//ledare/tests/scheduling_test:five_four states `simulation_stages = 4` but its block, //ledare/tests/scheduling_test:five, has 5 stages: state `simulation_stages = 5`, as a variant states `has_layout`",
+    message = "//ledare/tests/scheduling_test:five_four states `simulation_stages = 4` but its block, //ledare/tests/scheduling_test:five, has 5 stages: state `simulation_stages = 5`, as no variant's BUILD file can read its block's",
     target_under_test = ":five_four",
 )
 
@@ -273,7 +278,7 @@ rules_for_tests.block(
 
 fails_to_build_test(
     name = "five_none_test",
-    message = "//ledare/tests/scheduling_test:five_none states no schedule, so its pools have Ledare's default, 1 stage, but its block, //ledare/tests/scheduling_test:five, has 5 stages: state `simulation_stages = 5`, as a variant states `has_layout`",
+    message = "//ledare/tests/scheduling_test:five_none states no schedule, so its pools have Ledare's default, 1 stage, but its block, //ledare/tests/scheduling_test:five, has 5 stages: state `simulation_stages = 5`, as no variant's BUILD file can read its block's",
     target_under_test = ":five_none",
 )
 
@@ -310,7 +315,7 @@ _LEFT_OUT = "a fixture of the opt-out, whose nominal test is all that it checks"
 ledare_variant(
     name = "nominal",
     block = ":scheduled",
-    has_layout = False,
+    layout = False,
     processes = ["gf180mcuD"],
     unsimulated = {"monte_carlo": _LEFT_OUT},
 )
@@ -351,7 +356,7 @@ spec_runner_simulations_test(
         "--pdk-manifest": PDK_TARGETS["gf180mcuD"].manifest,
     },
     files = {
-        "--generator": "ledare/tests/scheduling_test/scheduled_generator.binpb",
+        "--circuit": "ledare/tests/scheduling_test/nominal_gf180mcuD_schematic_circuit.binpb",
         "--parameters-file": "ledare/tests/scheduling_test/nominal_gf180mcuD_parameters.binpb",
         "--requirements-file": "ledare/tests/scheduling_test/nominal_gf180mcuD_requirements.binpb",
     },
@@ -370,10 +375,12 @@ spec_runner_report_test(
     ],
     files = _FILES + [
         "--block=ledare/tests/scheduling_test/nominal_gf180mcuD_simulations/block_under_test.binpb",
+        "--compiled=ledare/tests/scheduling_test/nominal_gf180mcuD_simulations/compiled_0.binpb",
         "--extracted=ledare/tests/scheduling_test/nominal_gf180mcuD_simulations/extracted.binpb",
-        "--mismatch-results=ledare/sim/sessions/solve/mismatch_results",
-        "--plan=ledare/tests/scheduling_test/nominal_gf180mcuD_simulations/stage_1.binpb",
-        "--results=ledare/sim/sessions/solve/results",
+        "--plan=ledare/tests/scheduling_test/nominal_gf180mcuD_simulations/stage_1_plan.binpb",
+        "--results=mismatch=|ledare/sim/sessions/solve/mismatch_results",
+        "--results=ordinary=|ledare/sim/sessions/solve/ordinary_results",
+        "--simulations=ledare/tests/scheduling_test/nominal_gf180mcuD_simulations/simulations_0.binpb",
         "--type=operating_point=|ledare/spec/measurements/library/operating_point_description.binpb",
     ],
     target_under_test = ":nominal_gf180mcuD_report",

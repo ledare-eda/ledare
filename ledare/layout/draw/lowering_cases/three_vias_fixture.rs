@@ -443,13 +443,16 @@ mod tests {
                     }],
                     "{pdk} {label}"
                 );
+                // The stated vias' cuts, and every cut that a via drew alone
+                // on its layer, which vq does unstated too, where the
+                // lowering finds no room for its second.
                 let mut vias: Vec<&str> = geometry
                     .named_cuts
                     .iter()
                     .map(|cut| cut.via.as_str())
                     .collect();
                 vias.sort();
-                assert_eq!(vias, expected_at, "{pdk} {label}");
+                assert_eq!(vias, ["vp", "vq"], "{pdk} {label}");
             }
         }
     }
@@ -477,9 +480,9 @@ mod tests {
                  and again after an edit renames them\n\n\
                  Rows:\nNative frames, left to right, aligned at the middles of rows \
                  r0, r1_lift's rails; gaps between them (nm): (2360,), stated as (2360,):\n\
-                 frame 'r0', its axis at x = 0 um:\n  resistors('R0', name='r0'): \
+                 frame 'r0', its axis at x = 0 um:\n  resistors('R0', name='r0', tap='down'): \
                  active x = -0.9 to 0.9 um, y = -1.68 to 6.62 um\n  minimum gaps (nm): ()\n\
-                 frame 'r1', its axis at x = 4.48 um:\n  resistors('R1', name='r1'): \
+                 frame 'r1', its axis at x = 4.48 um:\n  resistors('R1', name='r1', tap='down'): \
                  active x = 3.58 to 5.38 um, y = 9.52 to 17.82 um\n  tap(\"vss\", \
                  name=\"r1_lift\"): active x = 3.42 to 5.54 um, y = -1.67 to -1.31 um\n  \
                  minimum gaps (nm): (10670,)"

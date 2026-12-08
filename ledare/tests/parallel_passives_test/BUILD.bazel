@@ -122,7 +122,9 @@ py_test(
         "|".join([
             pdk,
             "$(rlocationpath :parallel_caps_%s_schematic_circuit.binpb)" % pdk,
+            "$(rlocationpath :parallel_caps_%s_cells.binpb)" % pdk,
             "$(rlocationpath :parallel_caps_%s_extraction_binpb)" % pdk,
+            "$(rlocationpath :parallel_caps_%s_lvs_report.binpb)" % pdk,
             "$(rlocationpath :parallel_caps_%s_matching_report)" % pdk,
         ])
         for pdk in _PDKS
@@ -132,23 +134,26 @@ py_test(
         for pdk in _PDKS
         for suffix in (
             "_schematic_circuit.binpb",
+            "_cells.binpb",
             "_extraction_binpb",
+            "_lvs_report.binpb",
             "_matching_report",
         )
     ],
     python_version = PYTHON_VERSION,
     deps = [
-        "//ledare/circuit:cards",
+        "//ledare:parameters_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/circuit:extraction_py_pb2",
-        "//ledare/layout:extracted",
-        "//ledare/layout:places",
-        "//ledare/pdk:simulation",
         "//ledare/pdk:testing",
         "//ledare/schematic",
+        "//ledare/signoff/lvs:lvs_report_py_pb2",
         "//ledare/signoff/matching:matching_report_py_pb2",
+        "//ledare/spec/dut:program",
+        "//ledare/toolbox/ngspice:simulation",
         "//ledare/toolbox/ngspice/compile:netlister_testing",
         "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_coefficients",
         "//pdks/sky130A:sky130A_descriptor",
         "@rules_python//python/runfiles",
     ],

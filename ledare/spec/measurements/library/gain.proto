@@ -20,5 +20,5 @@ message GainFigures {
   ledare.Quantity unity_gain_frequency = 2 [(ledare.dimension) = "Hz"];
   // 180 degrees plus the gain's phase at the unity-gain frequency, its
   // phase unwrapped from the lowest frequency; unset where that is.
-  ledare.Quantity phase_margin = 3 [(ledare.dimension) = "rad"];
+  ledare.Quantity phase_margin = 3 [(ledare.dimension) = "deg"];
 }

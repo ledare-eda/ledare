@@ -51,6 +51,20 @@ message TestRequirements {
   repeated ledare.Length lengths = 5;
   // Figures of no dimension, which a list of numbers takes whole in `1`.
   repeated ledare.Quantity ratios = 6 [(ledare.dimension) = "1"];
+  // Fields for static/runtime unit-checking parity regressions.
+  ledare.Quantity fraction_pct = 7 [(ledare.dimension) = "%"];
+  ledare.Quantity fraction_one = 8 [(ledare.dimension) = "1"];
+  ledare.Quantity density_goal = 9 [(ledare.dimension) = "(V/V)/Hz"];
+  ledare.Quantity max_offset = 10 [(ledare.dimension) = "V"];
+  ledare.Quantity span_power = 11 [(ledare.dimension) = "ym^16"];
+  ledare.Quantity span = 12 [(ledare.dimension) = "m"];
+  ledare.Quantity long_mass = 13 [(ledare.dimension) = "g^34*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1"];
+  // Requirements used by plan-time limit unit tests.
+  ledare.Quantity min_dc_gain = 14 [(ledare.dimension) = "V/V"];
+  ledare.Quantity low = 15 [(ledare.dimension) = "V"];
+  ledare.Quantity high = 16 [(ledare.dimension) = "V"];
+  ledare.Quantity target = 17 [(ledare.dimension) = "V"];
+  ledare.Quantity gain_tol = 18 [(ledare.dimension) = "V/V"];
 }
 
 message LoadGroup {
@@ -91,6 +105,17 @@ message ProbeResult {
   repeated ledare.Quantity errors = 5 [(ledare.dimension) = "V"];
   map<string, ProbeGroup> tracks = 6;
   repeated ProbeStep steps = 7;
+  // Figures of no dimension, by position, which a relative tolerance reads.
+  repeated ledare.Quantity fractions = 8 [(ledare.dimension) = "1"];
+  // A figure of dimension "any", which accepts any valid unit (levels too).
+  ledare.Quantity anything = 9 [(ledare.dimension) = "any"];
+  // A singular nested message holding quantities.
+  ProbeStep step = 10;
+  // A slope per percent, for static/runtime slope-multiplication regressions.
+  ledare.Quantity slope = 11 [(ledare.dimension) = "dB/%"];
+  // An exact length figure, read in `nm` by the runner regardless of how the
+  // static checker types lengths.
+  ledare.Length channel_length = 12;
 }
 
 message ProbeStep {

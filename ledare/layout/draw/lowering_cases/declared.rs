@@ -154,6 +154,7 @@ pub fn resistors(name: &str, left: &[&str]) -> DeclaredRow {
         row: Some(declared_row::Row::Resistors(Box::new(Resistors {
             left: left.iter().map(|&s| s.into()).collect(),
             name: MessageField::some(of(value::Value::Str(name.into()))),
+            tap: MessageField::some(of(value::Value::Str("down".into()))),
             flipped: MessageField::some(of(value::Value::Tuple(Box::default()))),
             ..Default::default()
         }))),

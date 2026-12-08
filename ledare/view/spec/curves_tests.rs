@@ -4,93 +4,163 @@
 //! The saved curves read for the page: calls, budget, the kept points.
 
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use buffa::Message;
-use preparation_rust_proto::ledare::spec::{
-    CombinedSession, Preparation, PreparedInvocation, PreparedSession,
-};
+use preparation_rust_proto::ledare::spec::{Preparation, PreparedInvocation, Simulated};
+use result_rust_proto::ledare::sim::Devices;
+use spec_runner::compile;
+use spec_runner::compile::analysis::Kind;
+use stages_testing::{Plot, Session, simulations};
 
 use crate::curves::{Call, Pool, kept, read, summed};
 use crate::proto::series::Values;
 
-/// A raw plot of `variables`, each its values point by point.
-fn raw(name: &str, flags: &str, variables: &[(&str, &str)], rows: &[Vec<f64>]) -> Vec<u8> {
-    let mut out = format!(
-        "Title: * test\nPlotname: {name}\nFlags: {flags}\nNo. Variables: {}\nNo. Points: {}\nVariables:\n",
-        variables.len(),
-        rows.len()
-    );
-    for (i, (variable, kind)) in variables.iter().enumerate() {
-        out.push_str(&format!("\t{i}\t{variable}\t{kind}\n"));
-    }
-    out.push_str("Binary:\n");
-    let mut bytes = out.into_bytes();
-    for row in rows {
-        for value in row {
-            bytes.extend_from_slice(&value.to_le_bytes());
-        }
-    }
-    bytes
+/// A real plot of `role` of `vectors`, each its label and its values.
+fn plot(role: &str, vectors: &[(&str, Vec<f64>)]) -> Plot {
+    let given: Vec<(&str, &[f64])> = vectors
+        .iter()
+        .map(|(label, values)| (*label, values.as_slice()))
+        .collect();
+    Plot::real(role, &given)
+}
+
+/// An operating point of `vectors`, each its label and its one value.
+fn point(vectors: &[(&str, f64)]) -> Plot {
+    let given: Vec<(&str, Vec<f64>)> = vectors
+        .iter()
+        .map(|(label, value)| (*label, vec![*value]))
+        .collect();
+    plot("op", &given)
 }
 
 /// A transient of `points` points of v(out), a ramp with one spike.
-fn transient(points: usize, scale: f64) -> Vec<u8> {
-    let rows: Vec<Vec<f64>> = (0..points)
-        .map(|i| {
-            let t = i as f64 * 1e-9;
-            let v = if i == points / 3 {
-                5.0
-            } else {
-                scale * i as f64 / points as f64
-            };
-            vec![t, v]
-        })
-        .collect();
-    raw(
-        "Transient Analysis",
-        "real",
-        &[("time", "time"), ("v(out)", "voltage")],
-        &rows,
-    )
-}
-
-fn session(digest: &str, seed: u32) -> PreparedSession {
-    PreparedSession {
-        digest: digest.to_string(),
-        seed,
-        commands: vec!["tran 1n 1u".to_string()],
-        plot_prefixes: vec!["transient".to_string()],
-        ..Default::default()
+fn transient(points: usize, scale: f64) -> Plot {
+    let (mut times, mut values) = (Vec::new(), Vec::new());
+    for i in 0..points {
+        times.push(i as f64 * 1e-9);
+        values.push(if i == points / 3 {
+            5.0
+        } else {
+            scale * i as f64 / points as f64
+        });
     }
+    plot("tran", &[("time", times), ("v(out)", values)])
 }
 
-fn invocation(id: &str, sessions: Vec<PreparedSession>) -> PreparedInvocation {
-    PreparedInvocation {
-        id: id.to_string(),
-        sessions,
-        stages: 1,
-        ..Default::default()
-    }
+/// The directory of the test's own named `name`, below the test's
+/// temporary directory.
+fn base(name: &str) -> PathBuf {
+    std::env::var("TEST_TMPDIR")
+        .map_or_else(|_| std::env::temp_dir(), PathBuf::from)
+        .join(name)
 }
 
-/// A directory of the test's own for a pool's results.
+/// A directory of the test's own for a pool, made anew.
 fn directory(name: &str) -> PathBuf {
-    let base = std::env::var("TEST_TMPDIR").map_or_else(|_| std::env::temp_dir(), PathBuf::from);
-    let found = base.join(name);
+    let found = base(name);
     let _ = std::fs::remove_dir_all(&found);
     std::fs::create_dir_all(&found).expect("a directory");
     found
 }
 
-/// The session `digest`'s files in `directory`, as the kernel writes them,
-/// of its outputs `waveforms`.
-fn write(directory: &Path, digest: &str, waveforms: Vec<(&str, Vec<u8>)>) {
-    let given: Vec<(&str, &[u8])> = waveforms
+/// The directory of the session `session` of the pool of the test's own
+/// directory `name`, of its one stage and the models that deal no mismatch.
+fn session_directory(name: &str, session: &str) -> PathBuf {
+    base(name).join("ordinary_results_0").join(session)
+}
+
+/// Removes the session `session` of the pool of `name`, as a session that
+/// failed before it wrote its result.
+fn removed(name: &str, session: &str) {
+    std::fs::remove_dir_all(session_directory(name, session)).expect("the session's directory");
+}
+
+/// A call that a pool simulated: its id, its simulation's analyses, and
+/// its session.
+struct Planned {
+    id: String,
+    analyses: Vec<Kind>,
+    session: Session,
+}
+
+/// A call `id` of `analyses`, in the session `session`.
+fn called(id: &str, analyses: Vec<Kind>, session: Session) -> Planned {
+    Planned {
+        id: id.to_string(),
+        analyses,
+        session,
+    }
+}
+
+/// A call `id` of one transient, its plot `plot`, in a session of its own,
+/// `name`.
+fn tran_call(id: &str, name: &str, plot: Plot) -> Planned {
+    called(id, vec![stages_testing::tran()], named(name, vec![plot]))
+}
+
+/// A session `name` of `plots`, each analysis's.
+fn named(name: &str, plots: Vec<Plot>) -> Session {
+    Session {
+        key: Some(name.to_string()),
+        name: Some(name.to_string()),
+        ..Session::of(plots)
+    }
+}
+
+/// A DC sweep of the source `source`.
+fn dc_of(source: &str) -> Kind {
+    Kind::Dc(Box::new(compile::Dc {
+        source: source.to_string(),
+        ..Default::default()
+    }))
+}
+
+/// The pool of `calls`, simulated in one stage as a PDK's programs write
+/// it, in the test's own directory `name`: its plan, each call's invocation
+/// with the stage in its history, and its stage's files.
+fn pool_of(name: &str, calls: Vec<Planned>) -> Pool {
+    let root = directory(name);
+    let planned: Vec<(&str, compile::Fixture, compile::Simulation)> = calls
         .iter()
-        .map(|(name, raw)| (*name, raw.as_slice()))
+        .map(|call| {
+            (
+                call.id.as_str(),
+                compile::Fixture::default(),
+                stages_testing::simulation(&call.analyses, &[]),
+            )
+        })
         .collect();
-    session_testing::write_session(&directory.join(digest), digest, &given);
+    let mut stages = stages_testing::Pool::new(&root);
+    stages.stage(
+        simulations(&planned),
+        calls.iter().map(|call| call.session.clone()).collect(),
+    );
+    let plan = Preparation {
+        invocations: calls
+            .iter()
+            .enumerate()
+            .map(|(at, call)| PreparedInvocation {
+                id: call.id.clone(),
+                stages: 1,
+                history: vec![Simulated {
+                    stage: 0,
+                    simulations: vec![u32::try_from(at).expect("a test's calls")],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let (compiled, simulations, results) = stages.files();
+    Pool {
+        plan: plan.encode_to_vec(),
+        compiled,
+        simulations,
+        results,
+        compile_inputs: Vec::new(),
+    }
 }
 
 fn call(test: &str, condition: u32, measure: &str) -> Call {
@@ -104,44 +174,23 @@ fn call(test: &str, condition: u32, measure: &str) -> Call {
 
 #[test]
 fn a_calls_plots_are_its_sessions_outputs_its_own_of_a_session_of_several() {
-    let results = directory("curves_mapping");
-    // Two calls ran in one session of several, each its outputs under
-    // its member's prefix; a third alone, with the seed 2 that a Monte
-    // Carlo sample's session has, its output named by that seed.
-    write(
-        &results,
-        "whole",
+    // Two calls ran in one session of several, each its own plot; a third
+    // alone, of the seed 2 that a Monte Carlo sample's session has.
+    let pool = pool_of(
+        "curves_mapping",
         vec![
-            ("m0_0_0.raw", transient(10, 1.0)),
-            ("m1_0_0.raw", transient(10, 2.0)),
+            tran_call("t/0/m/0", "whole", transient(10, 1.0)),
+            tran_call("t/1/m/0", "whole", transient(10, 2.0)),
+            called(
+                "t/2/m/0",
+                vec![stages_testing::tran()],
+                Session {
+                    seed: 2,
+                    ..named("alone", vec![transient(10, 3.0)])
+                },
+            ),
         ],
     );
-    write(
-        &results,
-        "alone",
-        vec![
-            ("0_0.raw", transient(10, 9.0)),
-            ("2_0.raw", transient(10, 3.0)),
-        ],
-    );
-    let plan = Preparation {
-        invocations: vec![
-            invocation("t/0/m/0", vec![session("a", 0)]),
-            invocation("t/1/m/0", vec![session("b", 0)]),
-            invocation("t/2/m/0", vec![session("alone", 2)]),
-        ],
-        combined: vec![CombinedSession {
-            digest: "whole".to_string(),
-            members: vec!["a".to_string(), "b".to_string()],
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
-    let pool = Pool {
-        plan: plan.encode_to_vec(),
-        results: vec![results],
-        compile_inputs: Vec::new(),
-    };
     let calls = vec![call("t", 0, "m"), call("t", 1, "m"), call("t", 2, "m")];
     // SAFETY: the test's own directories, which nothing else writes while it reads them.
     let found = unsafe { read(&pool, &calls, &BTreeSet::new(), usize::MAX) };
@@ -166,7 +215,7 @@ fn a_calls_plots_are_its_sessions_outputs_its_own_of_a_session_of_several() {
         }
         other => panic!("{other:?}"),
     };
-    // Their last points: 0.9 of 1, of 2 and of 3 V, the seed's output's.
+    // Their last points: 0.9 of 1, of 2 and of 3 V, the seed's.
     assert!((low(0) - 0.9).abs() < 1e-3, "{}", low(0));
     assert!((low(1) - 1.8).abs() < 1e-3, "{}", low(1));
     assert!((low(2) - 2.7).abs() < 1e-3, "{}", low(2));
@@ -180,26 +229,18 @@ fn a_calls_plots_are_its_sessions_outputs_its_own_of_a_session_of_several() {
 
 #[test]
 fn past_the_budget_only_the_kept_conditions_keep_curves() {
-    let results = directory("curves_budget");
-    let mut invocations = Vec::new();
-    for i in 0..40 {
-        let digest = format!("d{i}");
-        write(
-            &results,
-            &digest,
-            vec![("0_0.raw", transient(5000 + i, 1.0))],
-        );
-        invocations.push(invocation(&format!("t/{i}/m/0"), vec![session(&digest, 0)]));
-    }
-    let pool = Pool {
-        plan: Preparation {
-            invocations,
-            ..Default::default()
-        }
-        .encode_to_vec(),
-        results: vec![results],
-        compile_inputs: Vec::new(),
-    };
+    let pool = pool_of(
+        "curves_budget",
+        (0..40)
+            .map(|i| {
+                tran_call(
+                    &format!("t/{i}/m/0"),
+                    &format!("d{i}"),
+                    transient(5000 + i, 1.0),
+                )
+            })
+            .collect(),
+    );
     let calls: Vec<Call> = (0..40).map(|i| call("t", i, "m")).collect();
     let first = BTreeSet::from([call("t", 3, "m"), call("t", 7, "m")]);
     // Every curve within a budget that holds them all, as the view's
@@ -312,60 +353,22 @@ fn a_series_is_one_number_uint16_or_float32_as_the_script_decodes_it() {
     assert!(matches!(of(&[1.0, -2.5], true), Some(V::F32(_))));
 }
 
-/// A session's result files, by its digest: each file's name and bytes.
-type Files<'a> = Vec<(&'a str, Vec<(&'a str, Vec<u8>)>)>;
-
-/// A pool of one call per session, each `(digest, command, plot prefix)`,
-/// the results that `files` hold written to its own directory.
-fn pool_of(name: &str, sessions: &[(&str, &str, &str)], files: Files) -> Pool {
-    let results = directory(name);
-    for (digest, waveforms) in files {
-        write(&results, digest, waveforms);
-    }
-    let plan = Preparation {
-        invocations: sessions
-            .iter()
-            .enumerate()
-            .map(|(i, (digest, command, prefix))| {
-                invocation(
-                    &format!("t/{i}/m/0"),
-                    vec![PreparedSession {
-                        digest: (*digest).to_string(),
-                        commands: vec![(*command).to_string()],
-                        plot_prefixes: vec![(*prefix).to_string()],
-                        ..Default::default()
-                    }],
-                )
-            })
-            .collect(),
-        ..Default::default()
-    };
-    Pool {
-        plan: plan.encode_to_vec(),
-        results: vec![results],
-        compile_inputs: Vec::new(),
-    }
-}
-
 #[test]
 fn a_missing_or_malformed_result_is_a_sentence_of_its_call_and_the_others_read() {
     let pool = pool_of(
         "curves_missing",
-        &[
-            ("good", "tran 1n 1u", "transient"),
-            ("gone", "tran 1n 1u", "transient"),
-            ("bad", "tran 1n 1u", "transient"),
+        vec![
+            tran_call("t/0/m/0", "good", transient(10, 1.0)),
+            tran_call("t/1/m/0", "gone", transient(10, 1.0)),
+            tran_call("t/2/m/0", "bad", transient(10, 1.0)),
         ],
-        vec![("good", vec![("0_0.raw", transient(10, 1.0))])],
     );
-    let bad = std::path::Path::new(
-        &std::env::var("TEST_TMPDIR")
-            .unwrap_or_else(|_| std::env::temp_dir().display().to_string()),
+    removed("curves_missing", "gone");
+    std::fs::write(
+        session_directory("curves_missing", "bad").join("session.binpb"),
+        b"\xff\xff not a result",
     )
-    .join("curves_missing/bad");
-    std::fs::create_dir_all(&bad).expect("a session's directory");
-    std::fs::write(bad.join("session.binpb"), b"\xff\xff not a result")
-        .expect("a malformed result");
+    .expect("a malformed result");
     let calls = [call("t", 0, "m"), call("t", 1, "m"), call("t", 2, "m")];
     // SAFETY: the test's own directories, which nothing else writes while it reads them.
     let found = unsafe { read(&pool, &calls, &BTreeSet::new(), usize::MAX) };
@@ -381,6 +384,8 @@ fn a_missing_or_malformed_result_is_a_sentence_of_its_call_and_the_others_read()
     // A plan that doesn't decode: one sentence for all.
     let broken = Pool {
         plan: b"\xff\xff".to_vec(),
+        compiled: Vec::new(),
+        simulations: Vec::new(),
         results: Vec::new(),
         compile_inputs: Vec::new(),
     };
@@ -396,32 +401,20 @@ fn a_missing_or_malformed_result_is_a_sentence_of_its_call_and_the_others_read()
 fn a_plot_that_doesnt_read_is_its_calls_sentence_and_the_others_curves_are_kept() {
     // A session of two analyses whose first plot is corrupt: its sentence
     // is the call's, and the second's curve is kept, as main kept it.
-    let results = directory("curves_one_corrupt");
-    write(
-        &results,
-        "two",
-        vec![
-            ("0_0.raw", b"not a plot".to_vec()),
-            ("0_1.raw", transient(10, 1.0)),
-        ],
-    );
-    let plan = Preparation {
-        invocations: vec![invocation(
+    let pool = pool_of(
+        "curves_one_corrupt",
+        vec![called(
             "t/0/m/0",
-            vec![PreparedSession {
-                digest: "two".to_string(),
-                commands: vec!["tran 1n 1u".to_string(); 2],
-                plot_prefixes: vec!["transient".to_string(); 2],
-                ..Default::default()
-            }],
+            vec![stages_testing::tran(), stages_testing::tran()],
+            Session {
+                plots: vec![
+                    Some(Err(b"not a plot".to_vec())),
+                    Some(Ok(transient(10, 1.0))),
+                ],
+                ..named("two", Vec::new())
+            },
         )],
-        ..Default::default()
-    };
-    let pool = Pool {
-        plan: plan.encode_to_vec(),
-        results: vec![results],
-        compile_inputs: Vec::new(),
-    };
+    );
     // SAFETY: the test's own directories, which nothing else writes while it reads them.
     let found = unsafe { read(&pool, &[call("t", 0, "m")], &BTreeSet::new(), usize::MAX) };
     assert_eq!(found.calls[0].analyses.len(), 1);
@@ -429,7 +422,7 @@ fn a_plot_that_doesnt_read_is_its_calls_sentence_and_the_others_curves_are_kept(
     assert!(
         found.calls[0]
             .error
-            .starts_with("0_0.raw of two doesn't read as a plot: "),
+            .starts_with("0_0_tran.arrow of two doesn't read as a plot: "),
         "{}",
         found.calls[0].error
     );
@@ -446,27 +439,24 @@ fn a_plot_that_repeats_a_name_gives_the_axis_its_first_and_each_curve_by_its_pla
             vec![i * 1e-9, 1.0 + i, 7.0 - i, -5.0 * i]
         })
         .collect();
-    let plot = raw(
-        "Transient Analysis",
-        "real",
+    let column = |at: usize| rows.iter().map(|row| row[at]).collect::<Vec<f64>>();
+    let repeated = plot(
+        "tran",
         &[
-            ("time", "time"),
-            ("v(out)", "voltage"),
-            ("time", "time"),
-            ("v(out)", "voltage"),
+            ("time", column(0)),
+            ("v(out)", column(1)),
+            ("time", column(2)),
+            ("v(out)", column(3)),
         ],
-        &rows,
     );
     let pool = pool_of(
         "curves_repeated",
-        &[("repeated", "tran 1n 3n", "transient")],
-        vec![("repeated", vec![("0_0.raw", plot)])],
+        vec![tran_call("t/0/m/0", "repeated", repeated)],
     );
     // SAFETY: the test's own directories, which nothing else writes while it reads them.
     let found = unsafe { read(&pool, &[call("t", 0, "m")], &BTreeSet::new(), usize::MAX) };
     assert_eq!(found.calls[0].error, "");
     let analysis = &found.calls[0].analyses[0];
-    let column = |at: usize| rows.iter().map(|row| row[at]).collect::<Vec<f64>>();
     assert_eq!(
         found.axes[analysis.axis as usize],
         super::f32_bytes(&column(0))
@@ -481,59 +471,41 @@ fn a_plot_that_repeats_a_name_gives_the_axis_its_first_and_each_curve_by_its_pla
 #[test]
 fn each_analysis_kind_gives_its_curves_and_others_none() {
     // An AC plot of one complex vector whose phase goes past -180°.
-    let mut ac = String::from("Title: * t\nPlotname: AC Analysis\nFlags: complex\nNo. Variables: 2\nNo. Points: 3\nVariables:\n\t0\tfrequency\tfrequency\n\t1\tv(out)\tvoltage\nBinary:\n").into_bytes();
-    for (f, (re, im)) in [
-        (1.0, (10.0, 0.0)),
-        (10.0, (-1.0, 0.1)),
-        (100.0, (-0.1, -0.01)),
-    ] {
-        for v in [f, 0.0, re, im] {
-            ac.extend_from_slice(&f64::to_le_bytes(v));
-        }
-    }
-    let dc = raw(
-        "DC transfer characteristic",
-        "real",
-        &[("v-sweep", "voltage"), ("v(out)", "voltage")],
-        &[vec![0.0, 0.1], vec![0.5, 0.9], vec![1.0, 1.7]],
+    let ac = Plot::complex(
+        "ac",
+        &[
+            ("frequency", &[(1.0, 0.0), (10.0, 0.0), (100.0, 0.0)]),
+            ("v(out)", &[(10.0, 0.0), (-1.0, 0.1), (-0.1, -0.01)]),
+        ],
     );
-    let noise = raw(
-        "Noise Spectral Density Curves",
-        "real",
-        &[("frequency", "frequency"), ("onoise_spectrum", "voltage")],
-        &[vec![1.0, 1e-8], vec![10.0, 1e-8], vec![100.0, 1e-8]],
+    let dc = plot(
+        "dc",
+        &[
+            ("sweep", vec![0.0, 0.5, 1.0]),
+            ("v(out)", vec![0.1, 0.9, 1.7]),
+        ],
     );
-    let op = raw(
-        "Operating Point",
-        "real",
-        &[("v(out)", "voltage"), ("v(in)", "voltage")],
-        &[vec![0.9, 0.5]],
+    let noise = plot(
+        "noise",
+        &[
+            ("frequency", vec![1.0, 10.0, 100.0]),
+            ("output_noise_spectrum", vec![1e-8, 1e-8, 1e-8]),
+        ],
     );
-    let one = raw(
-        "Transient Analysis",
-        "real",
-        &[("time", "time"), ("v(out)", "voltage")],
-        &[vec![0.0, 1.0]],
-    );
+    let op = point(&[("v(out)", 0.9), ("v(in)", 0.5)]);
+    let one = plot("tran", &[("time", vec![0.0]), ("v(out)", vec![1.0])]);
     let pool = pool_of(
         "curves_kinds",
-        &[
-            ("ac", "ac dec 10 1 100", "ac analysis"),
-            ("dc", "dc VIN 0 1 0.5", "dc transfer"),
-            (
-                "noise",
-                "noise v(out) VIN dec 10 1 100",
-                "noise spectral density",
-            ),
-            ("op", "op", "operating point"),
-            ("one", "tran 1n 1n", "transient"),
-        ],
         vec![
-            ("ac", vec![("0_0.raw", ac)]),
-            ("dc", vec![("0_0.raw", dc)]),
-            ("noise", vec![("0_0.raw", noise)]),
-            ("op", vec![("0_0.raw", op)]),
-            ("one", vec![("0_0.raw", one)]),
+            called("t/0/m/0", vec![stages_testing::ac()], named("ac", vec![ac])),
+            called("t/1/m/0", vec![dc_of("VIN")], named("dc", vec![dc])),
+            called(
+                "t/2/m/0",
+                vec![stages_testing::noise()],
+                named("noise", vec![noise]),
+            ),
+            called("t/3/m/0", vec![stages_testing::op()], named("op", vec![op])),
+            tran_call("t/4/m/0", "one", one),
         ],
     );
     let calls: Vec<Call> = (0..5).map(|i| call("t", i, "m")).collect();
@@ -608,35 +580,24 @@ fn the_calls_with_curves_are_each_line_measures_at_each_condition_the_kept_first
 fn a_views_check_reads_its_pools_curves_of_each_lines_calls() {
     // The test's view, its check before layout with a pool whose plan runs
     // `response`'s four calls, each a transient of its own scale.
-    let results = directory("curves_view");
-    for i in 0..4 {
-        write(
-            &results,
-            &format!("r{i}"),
-            vec![("0_0.raw", transient(20, f64::from(i + 1)))],
-        );
-    }
-    let plan = Preparation {
-        invocations: (0..4)
+    let pool = pool_of(
+        "curves_view",
+        (0..4)
             .map(|i| {
-                invocation(
+                tran_call(
                     &format!("response/{i}/gain/0"),
-                    vec![session(&format!("r{i}"), 0)],
+                    &format!("r{i}"),
+                    transient(20, f64::from(i + 1)),
                 )
             })
             .collect(),
-        ..Default::default()
-    };
+    );
     let mut check = crate::testing::check(
         crate::testing::Netlist::SCHEMATIC,
         "amp_0",
         [34.0, 31.0, 33.0],
     );
-    check.pool = Some(Pool {
-        plan: plan.encode_to_vec(),
-        results: vec![results],
-        compile_inputs: Vec::new(),
-    });
+    check.pool = Some(pool);
     let view = crate::testing::made_with(Some(check), None);
     let curves = view
         .schematic
@@ -669,33 +630,25 @@ fn all_curves_lifts_the_budget_for_curves_figures_and_operating_points() {
     use buffa::MessageField;
     use spec_fixtures::protocol::{Response, Responses, response::Outcome};
 
-    let results = directory("curves_all_curves");
-    for i in 0..4 {
-        let op = raw(
-            "Operating Point",
-            "real",
-            &[("v(out)", "voltage")],
-            &[vec![0.5 + 0.1 * f64::from(i)]],
-        );
-        write(
-            &results,
-            &format!("r{i}"),
-            vec![
-                ("0_0.raw", transient(20, f64::from(i + 1))),
-                ("0_op.raw", op),
-            ],
-        );
-    }
-    let plan = Preparation {
-        invocations: (0..4)
+    // Each call's transient and its captured operating point.
+    let calls = || -> Vec<Planned> {
+        (0..4)
             .map(|i| {
-                invocation(
+                called(
                     &format!("response/{i}/gain/0"),
-                    vec![session(&format!("r{i}"), 0)],
+                    vec![stages_testing::tran()],
+                    Session {
+                        capture: Some(point(&[("v(out)", 0.5 + 0.1 * f64::from(i))])),
+                        devices: vec![Devices {
+                            name: format!("{i}_devices"),
+                            solved: true,
+                            ..Default::default()
+                        }],
+                        ..named(&format!("r{i}"), vec![transient(20, f64::from(i + 1))])
+                    },
                 )
             })
-            .collect(),
-        ..Default::default()
+            .collect()
     };
     let make_figure = |caption: String| crate::figures::Figure {
         caption,
@@ -743,11 +696,18 @@ fn all_curves_lifts_the_budget_for_curves_figures_and_operating_points() {
             "amp_0",
             [34.0, 31.0, 33.0],
         );
-        check.pool = Some(Pool {
-            plan: plan.encode_to_vec(),
-            results: vec![results.clone()],
-            compile_inputs: Vec::new(),
-        });
+        check.extracted = Responses {
+            responses: (0..4)
+                .map(|i| Response {
+                    id: format!("response/{i}/gain/0"),
+                    outcome: Some(crate::testing::probe_result(2.5, 1.2, &[])),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }
+        .encode_to_vec();
+        check.pool = Some(pool_of("curves_all_curves", calls()));
         check.figures = vec![figures.encode_to_vec()];
         check
     };
@@ -847,49 +807,31 @@ fn dropped_list_holds_only_trimmed_calls_never_failed_or_curve_less_calls() {
     //    any result file; cond 3 (non-favoured) saved only an operating point
     //    (no swept curve); cond 4 (non-favoured, after break) succeeded with a
     //    transient; cond 5 (non-favoured, after break) had a result file with
-    //    missing `0_0.raw`. Only 1 and 4 had curves that were trimmed.
-    let results = directory("curves_dropped_exact");
-    write(&results, "d0", vec![("0_0.raw", transient(500, 1.0))]);
-    write(&results, "d1", vec![("0_0.raw", transient(500, 2.0))]);
-    write(
-        &results,
-        "d3",
-        vec![(
-            "0_0.raw",
-            raw(
-                "Operating Point",
-                "real",
-                &[("v(out)", "voltage")],
-                &[vec![0.9]],
-            ),
-        )],
-    );
-    write(&results, "d4", vec![("0_0.raw", transient(500, 4.0))]);
-    write(&results, "d5", vec![]); // failed before writing 0_0.raw
-    let plan = Preparation {
-        invocations: vec![
-            invocation("t/0/m/0", vec![session("d0", 0)]),
-            invocation("t/1/m/0", vec![session("d1", 0)]),
-            invocation("t/2/m/0", vec![session("missing", 0)]),
-            invocation(
+    //    its plot missing. Only 1 and 4 had curves that were trimmed.
+    let pool = pool_of(
+        "curves_dropped_exact",
+        vec![
+            tran_call("t/0/m/0", "d0", transient(500, 1.0)),
+            tran_call("t/1/m/0", "d1", transient(500, 2.0)),
+            tran_call("t/2/m/0", "missing", transient(500, 3.0)),
+            called(
                 "t/3/m/0",
-                vec![PreparedSession {
-                    digest: "d3".to_string(),
-                    commands: vec!["op".to_string()],
-                    plot_prefixes: vec!["operating point".to_string()],
-                    ..Default::default()
-                }],
+                vec![stages_testing::op()],
+                named("d3", vec![point(&[("v(out)", 0.9)])]),
             ),
-            invocation("t/4/m/0", vec![session("d4", 0)]),
-            invocation("t/5/m/0", vec![session("d5", 0)]),
+            tran_call("t/4/m/0", "d4", transient(500, 4.0)),
+            // Failed before it wrote its plot.
+            called(
+                "t/5/m/0",
+                vec![stages_testing::tran()],
+                Session {
+                    plots: vec![None],
+                    ..named("d5", Vec::new())
+                },
+            ),
         ],
-        ..Default::default()
-    };
-    let pool = Pool {
-        plan: plan.encode_to_vec(),
-        results: vec![results],
-        compile_inputs: Vec::new(),
-    };
+    );
+    removed("curves_dropped_exact", "missing");
     let calls: Vec<Call> = (0..6).map(|i| call("t", i, "m")).collect();
     let first = BTreeSet::from([call("t", 0, "m")]);
     // SAFETY: the test's own directories, which nothing else writes while it reads them.
@@ -903,44 +845,20 @@ fn dropped_list_holds_only_trimmed_calls_never_failed_or_curve_less_calls() {
     //    simulation saved only an OP and no swept curve), and cond 3 failed ("the
     //    solver didn't converge") with no pool result and an error-only figure
     //    (`Outcome::Error`) that stays kept and is never placed in `dropped`.
-    let view_results = directory("curves_dropped_failed_view");
-    write(
-        &view_results,
-        "r0",
-        vec![(
-            "0_0.raw",
-            raw(
-                "Operating Point",
-                "real",
-                &[("v(out)", "voltage")],
-                &[vec![0.9]],
-            ),
-        )],
-    );
-    for i in 1..3 {
-        write(
-            &view_results,
-            &format!("r{i}"),
-            vec![("0_0.raw", transient(20, f64::from(i + 1)))],
-        );
-    }
-    let view_plan = Preparation {
-        invocations: vec![
-            invocation(
+    let view_pool = pool_of(
+        "curves_dropped_failed_view",
+        vec![
+            called(
                 "response/0/gain/0",
-                vec![PreparedSession {
-                    digest: "r0".to_string(),
-                    commands: vec!["op".to_string()],
-                    plot_prefixes: vec!["operating point".to_string()],
-                    ..Default::default()
-                }],
+                vec![stages_testing::op()],
+                named("r0", vec![point(&[("v(out)", 0.9)])]),
             ),
-            invocation("response/1/gain/0", vec![session("r1", 0)]),
-            invocation("response/2/gain/0", vec![session("r2", 0)]),
-            invocation("response/3/gain/0", vec![session("r3", 0)]),
+            tran_call("response/1/gain/0", "r1", transient(20, 2.0)),
+            tran_call("response/2/gain/0", "r2", transient(20, 3.0)),
+            tran_call("response/3/gain/0", "r3", transient(20, 4.0)),
         ],
-        ..Default::default()
-    };
+    );
+    removed("curves_dropped_failed_view", "r3");
     let make_fig = |caption: String| crate::figures::Figure {
         caption,
         panels: vec![crate::figures::Panel {
@@ -998,11 +916,18 @@ fn dropped_list_holds_only_trimmed_calls_never_failed_or_curve_less_calls() {
         "amp_0",
         [34.0, 31.0, 33.0],
     );
-    check.pool = Some(Pool {
-        plan: view_plan.encode_to_vec(),
-        results: vec![view_results],
-        compile_inputs: Vec::new(),
-    });
+    check.extracted = Responses {
+        responses: (0..4)
+            .map(|i| Response {
+                id: format!("response/{i}/gain/0"),
+                outcome: Some(crate::testing::probe_result(2.5, 1.2, &[])),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
+    .encode_to_vec();
+    check.pool = Some(view_pool);
     check.figures = vec![figures.encode_to_vec()];
     let view = crate::testing::made_with(Some(check), None);
     let res = view.schematic.as_option().expect("schematic results");
@@ -1387,25 +1312,18 @@ spec(
         ..Default::default()
     };
 
-    let results = directory("curves_slice_worsts");
-    for c in 0..24u32 {
-        write(
-            &results,
-            &format!("s{c}"),
-            vec![("0_0.raw", transient(20, f64::from(c + 1)))],
-        );
-    }
-    let plan = Preparation {
-        invocations: (0..24u32)
+    let pool = pool_of(
+        "curves_slice_worsts",
+        (0..24u32)
             .map(|c| {
-                invocation(
+                tran_call(
                     &format!("response/{c}/gain/0"),
-                    vec![session(&format!("s{c}"), 0)],
+                    &format!("s{c}"),
+                    transient(20, f64::from(c + 1)),
                 )
             })
             .collect(),
-        ..Default::default()
-    };
+    );
     let make_figure = |caption: String| crate::figures::Figure {
         caption,
         panels: vec![crate::figures::Panel {
@@ -1445,12 +1363,18 @@ spec(
     };
     let check = crate::results::Check {
         reports: vec![report],
-        extracted: Responses::default().encode_to_vec(),
-        pool: Some(Pool {
-            plan: plan.encode_to_vec(),
-            results: vec![results],
-            compile_inputs: Vec::new(),
-        }),
+        extracted: Responses {
+            responses: (0..24u32)
+                .map(|c| Response {
+                    id: format!("response/{c}/gain/0"),
+                    outcome: Some(crate::testing::probe_result(2.5, 1.2, &[])),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }
+        .encode_to_vec(),
+        pool: Some(pool),
         figures: vec![figures.encode_to_vec()],
         block_under_test: None,
     };
@@ -1493,49 +1417,20 @@ spec(
 
 #[test]
 fn omitted_calls_check_headers_only_and_still_respect_used_budget() {
-    let results = directory("curves_omitted");
-    let op = raw(
-        "Operating Point",
-        "real",
-        &[("v(out)", "voltage")],
-        &[vec![0.9]],
-    );
-    let one_pt = raw(
-        "Transient Analysis",
-        "real",
-        &[("time", "time"), ("v(out)", "voltage")],
-        &[vec![0.0, 1.0]],
-    );
-    write(
-        &results,
-        "combined",
-        vec![("m0_0_0.raw", transient(50, 1.0)), ("m1_0_0.raw", op)],
-    );
-    write(
-        &results,
-        "single_swept",
-        vec![("0_0.raw", transient(50, 2.0))],
-    );
-    write(&results, "single_one", vec![("0_0.raw", one_pt)]);
-    let plan = Preparation {
-        invocations: vec![
-            invocation("t/0/m/0", vec![session("a", 0)]),
-            invocation("t/1/m/0", vec![session("b", 0)]),
-            invocation("t/2/m/0", vec![session("single_swept", 0)]),
-            invocation("t/3/m/0", vec![session("single_one", 0)]),
+    let one_pt = plot("tran", &[("time", vec![0.0]), ("v(out)", vec![1.0])]);
+    let pool = pool_of(
+        "curves_omitted",
+        vec![
+            tran_call("t/0/m/0", "combined", transient(50, 1.0)),
+            called(
+                "t/1/m/0",
+                vec![stages_testing::op()],
+                named("combined", vec![point(&[("v(out)", 0.9)])]),
+            ),
+            tran_call("t/2/m/0", "single_swept", transient(50, 2.0)),
+            tran_call("t/3/m/0", "single_one", one_pt),
         ],
-        combined: vec![CombinedSession {
-            digest: "combined".to_string(),
-            members: vec!["a".to_string(), "b".to_string()],
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
-    let pool = Pool {
-        plan: plan.encode_to_vec(),
-        results: vec![results],
-        compile_inputs: Vec::new(),
-    };
+    );
     let calls: Vec<Call> = (0..4).map(|i| call("t", i, "m")).collect();
     let first = BTreeSet::from([call("t", 0, "m")]);
     let omitted: BTreeSet<(String, u32, String)> = (0..4)
@@ -1593,26 +1488,18 @@ fn omitted_calls_check_headers_only_and_still_respect_used_budget() {
 
 #[test]
 fn curves_budget_charges_embedded_json_and_base64_size() {
-    let results = directory("curves_embedded_size");
-    let mut invocations = Vec::new();
-    for i in 0..8 {
-        let digest = format!("e{i}");
-        write(
-            &results,
-            &digest,
-            vec![("0_0.raw", transient(500 + i, 1.0 + 0.1 * i as f64))],
-        );
-        invocations.push(invocation(&format!("t/{i}/m/0"), vec![session(&digest, 0)]));
-    }
-    let pool = Pool {
-        plan: Preparation {
-            invocations,
-            ..Default::default()
-        }
-        .encode_to_vec(),
-        results: vec![results],
-        compile_inputs: Vec::new(),
-    };
+    let pool = pool_of(
+        "curves_embedded_size",
+        (0..8)
+            .map(|i| {
+                tran_call(
+                    &format!("t/{i}/m/0"),
+                    &format!("e{i}"),
+                    transient(500 + i, 1.0 + 0.1 * i as f64),
+                )
+            })
+            .collect(),
+    );
     let calls: Vec<Call> = (0..8).map(|i| call("t", i, "m")).collect();
     let first = BTreeSet::from([call("t", 0, "m")]);
     // SAFETY: the test's own directories, which nothing else writes while it reads them.
@@ -1670,4 +1557,300 @@ fn curves_budget_charges_embedded_json_and_base64_size() {
     );
     assert_eq!(trimmed.calls.len(), 1);
     assert_eq!(trimmed.dropped.len(), 7);
+}
+
+/// Step 6 gate case 11: a real mismatch condition (`condition.mismatch == true`)
+/// is skipped at the view's selection step (`Reader::shown`), before opening
+/// its session, for curves, omitted/dropped budget accounting, and operating
+/// points, while ordinary simulations in the same pool (or even the same
+/// invocation's last stage) keep their curves and operating points.
+#[test]
+fn a_mismatch_condition_is_skipped_at_selection_for_curves_and_operating_points() {
+    use buffa::MessageField;
+
+    let root = directory("curves_mismatch_selection");
+    let tran_only = vec![stages_testing::tran()];
+    let planned_inputs = vec![
+        (
+            "t/0/m/0",
+            compile::Fixture::default(),
+            stages_testing::simulation(&tran_only, &[]),
+        ),
+        (
+            "t/1/m/0",
+            compile::Fixture::default(),
+            stages_testing::simulation(&tran_only, &[]),
+        ),
+        (
+            "t/2/m/0",
+            compile::Fixture::default(),
+            stages_testing::simulation(&tran_only, &[]),
+        ),
+        (
+            "t/3/m/0",
+            compile::Fixture::default(),
+            stages_testing::simulation(&tran_only, &[]),
+        ),
+        (
+            "t/3/m/0",
+            compile::Fixture::default(),
+            stages_testing::simulation(&tran_only, &[]),
+        ),
+        (
+            "t/4/m/0",
+            compile::Fixture::default(),
+            stages_testing::simulation(&tran_only, &[]),
+        ),
+    ];
+    let mut stage_sims = simulations(&planned_inputs);
+    // Simulations 1, 2, and 4 carry real mismatch conditions (`mismatch: true`
+    // with Monte Carlo seeds); simulation 5 is a process-only Monte Carlo
+    // control (`sample: 4, process: true, mismatch: false`), which must stay
+    // visible so selection is pinned to `condition.mismatch` rather than
+    // `sample > 0`; simulations 0 and 3 are ordinary.
+    for (idx, seed) in [(1usize, 1u32), (2, 2), (4, 3)] {
+        stage_sims.simulations[idx].condition = MessageField::some(compile::Condition {
+            corner: "tt".to_string(),
+            sample: seed,
+            mismatch: true,
+            ..Default::default()
+        });
+    }
+    stage_sims.simulations[5].condition = MessageField::some(compile::Condition {
+        corner: "tt".to_string(),
+        sample: 4,
+        process: true,
+        mismatch: false,
+        ..Default::default()
+    });
+    let with_capture = |name: &str, set: Option<&str>, seed: u32, plot: Plot, vout: f64| Session {
+        set: set.map(str::to_string),
+        seed,
+        capture: Some(point(&[("v(out)", vout)])),
+        devices: vec![Devices {
+            name: format!("{name}_devices"),
+            solved: true,
+            ..Default::default()
+        }],
+        ..named(name, vec![plot])
+    };
+    let mut stages = stages_testing::Pool::new(&root);
+    stages.stage(
+        stage_sims,
+        vec![
+            with_capture("ord0", None, 0, transient(10, 1.0), 0.5),
+            with_capture("mm1", Some("mismatch"), 1, transient(10, 2.0), 0.2),
+            with_capture("mm2_missing", Some("mismatch"), 2, transient(10, 3.0), 0.3),
+            with_capture("ord3", None, 0, transient(10, 4.0), 0.8),
+            with_capture("mm4", Some("mismatch"), 3, transient(10, 9.0), 0.1),
+            with_capture("proc5", None, 4, transient(10, 5.0), 0.6),
+        ],
+    );
+    // Remove `mm2_missing`'s directory on disk: because selection skips mismatch
+    // conditions before touching the session, neither curves nor op may report
+    // a missing-session error for it.
+    std::fs::remove_dir_all(stages.directory("mismatch", 0).join("mm2_missing"))
+        .expect("remove missing mismatch session");
+    for idx in 0..6 {
+        stages.compiled_mut()[0].bindings[idx] = index_rust_proto::ledare::sim::Bindings {
+            nets: vec![stages_testing::bound(&["out"], &["out"])],
+            ..Default::default()
+        };
+    }
+
+    let plan = Preparation {
+        invocations: vec![
+            PreparedInvocation {
+                id: "t/0/m/0".to_string(),
+                stages: 1,
+                history: vec![Simulated {
+                    stage: 0,
+                    simulations: vec![0],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            PreparedInvocation {
+                id: "t/1/m/0".to_string(),
+                stages: 1,
+                history: vec![Simulated {
+                    stage: 0,
+                    simulations: vec![1],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            PreparedInvocation {
+                id: "t/2/m/0".to_string(),
+                stages: 1,
+                history: vec![Simulated {
+                    stage: 0,
+                    simulations: vec![2],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            PreparedInvocation {
+                id: "t/3/m/0".to_string(),
+                stages: 1,
+                history: vec![Simulated {
+                    stage: 0,
+                    simulations: vec![3, 4],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            PreparedInvocation {
+                id: "t/4/m/0".to_string(),
+                stages: 1,
+                history: vec![Simulated {
+                    stage: 0,
+                    simulations: vec![5],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let (compiled, simulations_files, results) = stages.files();
+    let pool = Pool {
+        plan: plan.encode_to_vec(),
+        compiled,
+        simulations: simulations_files,
+        results,
+        compile_inputs: Vec::new(),
+    };
+
+    // 1. Direct check of the selection step (`Reader::shown`).
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let reader = unsafe { crate::curves::Reader::new(&pool) }.expect("reader");
+    let shown_positions = |inv: usize| -> Vec<u32> {
+        reader
+            .shown(&plan.invocations[inv])
+            .expect("shown")
+            .iter()
+            .map(|s| s.position)
+            .collect()
+    };
+    assert_eq!(shown_positions(0), [0]);
+    assert!(shown_positions(1).is_empty());
+    assert!(shown_positions(2).is_empty());
+    assert_eq!(shown_positions(3), [3]);
+    assert_eq!(shown_positions(4), [5]);
+    drop(reader);
+
+    let calls = vec![
+        call("t", 0, "m"),
+        call("t", 1, "m"),
+        call("t", 2, "m"),
+        call("t", 3, "m"),
+        call("t", 4, "m"),
+    ];
+
+    // 2. Curves: ordinary calls and the process-only MC control keep their
+    //    curves; mismatch calls are skipped with no analyses and no error
+    //    (even when their session is absent); the mixed call keeps only its
+    //    ordinary simulation's curve.
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let found = unsafe { read(&pool, &calls, &BTreeSet::new(), usize::MAX) };
+    assert_eq!(found.note, "");
+    assert_eq!(found.calls.len(), 5);
+    assert_eq!(found.calls[0].analyses.len(), 1);
+    assert_eq!(found.calls[0].error, "");
+    assert!(found.calls[1].analyses.is_empty());
+    assert_eq!(found.calls[1].error, "");
+    assert!(found.calls[2].analyses.is_empty());
+    assert_eq!(found.calls[2].error, "");
+    assert_eq!(found.calls[3].analyses.len(), 1);
+    assert_eq!(found.calls[3].error, "");
+    assert_eq!(found.calls[4].analyses.len(), 1);
+    assert_eq!(found.calls[4].error, "");
+    let last_point = |c: usize| match &found.calls[c].analyses[0].series[0].values {
+        Some(Values::Q16(q)) => {
+            let bytes = &q.values;
+            let raw = u16::from_le_bytes([bytes[bytes.len() - 2], bytes[bytes.len() - 1]]);
+            q.low + (q.high - q.low) * f64::from(raw) / 65535.0
+        }
+        other => panic!("{other:?}"),
+    };
+    assert!((last_point(0) - 0.9).abs() < 1e-3, "{}", last_point(0));
+    assert!((last_point(3) - 3.6).abs() < 1e-3, "{}", last_point(3));
+    assert!((last_point(4) - 4.5).abs() < 1e-3, "{}", last_point(4));
+
+    // 3. Budget and omitted accounting: mismatch calls are never marked
+    //    `omitted_analyses` or recorded in `dropped`, because `call_has_curves`
+    //    skips them at selection; the process-only MC control is marked/dropped
+    //    like an ordinary swept call.
+    let omitted = BTreeSet::from([
+        ("t".to_string(), 1, "m".to_string()),
+        ("t".to_string(), 2, "m".to_string()),
+        ("t".to_string(), 4, "m".to_string()),
+    ]);
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let within_omitted = unsafe {
+        crate::curves::read_with_omitted(
+            &pool,
+            &calls,
+            &BTreeSet::from([call("t", 0, "m")]),
+            &omitted,
+            0,
+            usize::MAX,
+        )
+    };
+    let omitted_flags: Vec<(u32, bool)> = within_omitted
+        .calls
+        .iter()
+        .map(|c| (c.condition, c.omitted_analyses))
+        .collect();
+    assert_eq!(
+        omitted_flags,
+        vec![(0, false), (1, false), (2, false), (3, false), (4, true)]
+    );
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let budgeted = unsafe {
+        crate::curves::read_with_omitted(
+            &pool,
+            &calls,
+            &BTreeSet::from([call("t", 0, "m")]),
+            &BTreeSet::new(),
+            0,
+            0,
+        )
+    };
+    let dropped_conds: Vec<u32> = budgeted.dropped.iter().map(|d| d.condition).collect();
+    assert_eq!(dropped_conds, [3, 4]);
+
+    // 4. Operating points: mismatch calls skip their sessions (no missing-session
+    //    error on call 2), the mixed call reads only its ordinary capture, and
+    //    the process-only MC control keeps its operating point.
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let ops = unsafe { crate::op::read(&pool, &calls, &BTreeSet::new(), usize::MAX, &|_| None) };
+    assert_eq!(ops.note, "");
+    assert_eq!(ops.calls.len(), 5);
+    assert_eq!(ops.calls[0].error, "");
+    assert_eq!(
+        ops.snapshots[ops.calls[0].snapshot as usize].volts,
+        vec![0.5]
+    );
+    assert_eq!(ops.calls[1].snapshot, -1);
+    assert_eq!(
+        ops.calls[1].error,
+        "its simulations kept no operating point"
+    );
+    assert_eq!(ops.calls[2].snapshot, -1);
+    assert_eq!(
+        ops.calls[2].error,
+        "its simulations kept no operating point"
+    );
+    assert_eq!(ops.calls[3].error, "");
+    assert_eq!(
+        ops.snapshots[ops.calls[3].snapshot as usize].volts,
+        vec![0.8]
+    );
+    assert_eq!(ops.calls[4].error, "");
+    assert_eq!(
+        ops.snapshots[ops.calls[4].snapshot as usize].volts,
+        vec![0.6]
+    );
 }

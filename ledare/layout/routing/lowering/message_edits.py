@@ -679,6 +679,7 @@ def drawn_taken() -> list[tuple[str, DrawnEdit]]:
                     "kept",
                     "orders_found",
                     "named_cuts",
+                    "single_vias",
                     "vias_found",
                 )
             ],

@@ -128,31 +128,89 @@ test("choosing a condition highlights its curve, and a vector its own", async ()
     Array.from(g.querySelectorAll("option")).map((o) => o.value),
   ]);
   assert.deepEqual(groups, [
-    ["Named by the measurement", ["v(out)", "i(vvin)"]],
+    ["Named by the measurement", ["v(out)", "i(VIN)"]],
     ["Also saved", ["v(x)"]],
   ]);
-  select.value = "i(vvin)";
+  select.value = "i(VIN)";
   select.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
   await tick(dom);
   assert.equal(
     curveTab(root).querySelector("h4").textContent,
-    "i(vvin), AC analysis",
+    "i(VIN), AC analysis",
   );
   // The vector stays chosen across conditions, and is its line's: another
   // line opened shows its own, and this one opened again shows it as left.
   await click(dom, pane(root).querySelector('.cgrid td[data-cond="0"]'));
   assert.equal(
     curveTab(root).querySelector("h4").textContent,
-    "i(vvin), AC analysis",
+    "i(VIN), AC analysis",
   );
   await click(dom, cells(row(root, "response/high"))[1]);
   assert.equal(chosen(root), "response/high");
   await click(dom, cells(row(root, "response/gain"))[1]);
   assert.equal(
     curveTab(root).querySelector("h4").textContent,
-    "i(vvin), AC analysis",
+    "i(VIN), AC analysis",
   );
   assert.equal(pane(root).querySelector(".cgrid td.pick").dataset.cond, "0");
+});
+
+test("a measurement's source names its current by its label, which the tab opens on", async () => {
+  // Its one role a voltage source, VIN, whose current the plot labels
+  // `i(VIN)` after the plot's `v(out)`: the tab opens on the current, named
+  // by the measurement, as it did of ngspice's `i(vvin)`.
+  const sourced = JSON.parse(JSON.stringify(CURVES));
+  sourced.measurements.gain.roles = [["source", "source", ["VIN"]]];
+  const dom = await load(specView("a", "response/gain@1", false, sourced));
+  const root = viewOf(dom.window.document, "a");
+  await click(dom, pane(root).querySelector('.cgrid td[data-cond="3"]'));
+  const select = curveTab(root).querySelector("select[data-vec]");
+  const groups = Array.from(select.querySelectorAll("optgroup")).map((g) => [
+    g.label,
+    Array.from(g.querySelectorAll("option")).map((o) => o.value),
+  ]);
+  assert.deepEqual(groups, [
+    ["Named by the measurement", ["i(VIN)"]],
+    ["Also saved", ["v(out)", "v(x)"]],
+  ]);
+  assert.equal(
+    curveTab(root).querySelector("h4").textContent,
+    "i(VIN), AC analysis",
+  );
+});
+
+test("a probe of a net whose name holds a dot is found by Ledare's escaped label, which the tab opens on", async () => {
+  // Its one role a probe of the literal net `mid.tap` inside `DUT`, which
+  // the compile program labels `v(DUT.mid\.tap)` after the plot's `v(out)`:
+  // the tab opens on the probe's, named by the measurement, not on the
+  // plot's first, as a label built of the probe's spelling split at its
+  // dots, `v(DUT.mid.tap)`, would have it.
+  const probed = JSON.parse(JSON.stringify(CURVES));
+  probed.measurements.gain.roles = [["output", "probe", ["DUT.mid.tap"]]];
+  for (const result of Object.values(probed.results))
+    for (const call of Object.values(result.cv.calls))
+      for (const analysis of call.a)
+        analysis.s = analysis.s.map((series) =>
+          series[0] === "i(VIN)"
+            ? ["v(DUT.mid\\.tap)", ...series.slice(1)]
+            : series,
+        );
+  const dom = await load(specView("a", "response/gain@1", false, probed));
+  const root = viewOf(dom.window.document, "a");
+  await click(dom, pane(root).querySelector('.cgrid td[data-cond="3"]'));
+  const select = curveTab(root).querySelector("select[data-vec]");
+  const groups = Array.from(select.querySelectorAll("optgroup")).map((g) => [
+    g.label,
+    Array.from(g.querySelectorAll("option")).map((o) => o.value),
+  ]);
+  assert.deepEqual(groups, [
+    ["Named by the measurement", ["v(DUT.mid\\.tap)"]],
+    ["Also saved", ["v(out)", "v(x)"]],
+  ]);
+  assert.equal(
+    curveTab(root).querySelector("h4").textContent,
+    "v(DUT.mid\\.tap), AC analysis",
+  );
 });
 
 test("a condition chosen redraws the figure's host of its description, which a redraw then keeps", async () => {
@@ -181,9 +239,10 @@ test("noise: its density on log scales above its sum, and a condition without cu
   const dom = await load(specView("a", "sweep/level@0", false, CURVES));
   const root = viewOf(dom.window.document, "a");
   const tab = curveTab(root);
+  // The output's density, though the plot holds the input's first.
   assert.equal(
     tab.querySelector("h4").textContent,
-    "onoise_spectrum, Noise analysis",
+    "output_noise_spectrum, Noise analysis",
   );
   const titles = Array.from(tab.querySelectorAll(".ptitle")).map(
     (t) => t.textContent,
@@ -298,7 +357,7 @@ test("a two-sided limit hatches both sides, and the saved vectors are one click 
   );
   assert.equal(
     figureTab(root).querySelector("h4").textContent,
-    "onoise_spectrum, Noise analysis",
+    "output_noise_spectrum, Noise analysis",
   );
   // The choice is its line's: another line opens on its figure, and this
   // one, opened again, on its vectors.
@@ -312,7 +371,7 @@ test("a two-sided limit hatches both sides, and the saved vectors are one click 
   await click(dom, cells(row(root, "sweep/level"))[1]);
   assert.equal(
     figureTab(root).querySelector("h4").textContent,
-    "onoise_spectrum, Noise analysis",
+    "output_noise_spectrum, Noise analysis",
   );
 });
 
@@ -3158,7 +3217,7 @@ test("saved-vectors choice follows what the chosen condition has across all curv
   );
   assert.equal(
     figureTab(rootC).querySelector("h4").textContent,
-    "onoise_spectrum, Noise analysis",
+    "output_noise_spectrum, Noise analysis",
   );
   await click(domC, pane(rootC).querySelector('.cgrid td[data-cond="1"]'));
   assert.equal(

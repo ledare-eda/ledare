@@ -1,0 +1,45 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Rows of capacitor units in a subcell that its `mirror_y` makes each other's images, which a
+    subcell can't picture a pair of yet, as its cut carries one axis, across at its x = 0.
+"""
+
+
+def pair():
+    """CCa's and CCb's units in two rows, their legs leaving opposite ways."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(upper, tie, lower),
+                    right_end(upper, tie, lower),
+                ],
+                rows = [
+                    upper := capacitor_units("CCa CCb", legs = "up"),
+                    tie := rail("vss"),
+                    lower := capacitor_units("CCb CCa", legs = "down"),
+                ],
+                symmetry = [
+                    mirror_y(),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(p, spare),
+                right_end(p, spare),
+            ],
+            rows = [
+                p := cells(pair()),
+                spare := capacitor_units("CS", legs = "down"),
+            ],
+        ),
+    ],
+)

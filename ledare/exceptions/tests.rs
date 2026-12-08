@@ -984,6 +984,7 @@ fn figure_at_most_and_custom_rules() {
                             spec: false,
                             unfinished: false,
                             opt_out_follows: None,
+                            circuit: false,
                         },
                         basis: CheckBasisSpec::Rule,
                         item_basis: BTreeMap::new(),
@@ -999,6 +1000,7 @@ fn figure_at_most_and_custom_rules() {
                             spec: false,
                             unfinished: false,
                             opt_out_follows: None,
+                            circuit: false,
                         },
                         basis: CheckBasisSpec::Rule,
                         item_basis: BTreeMap::new(),
@@ -1006,6 +1008,7 @@ fn figure_at_most_and_custom_rules() {
                 ),
             ]),
             pool_opt_outs: BTreeSet::new(),
+            circuit_pool_opt_outs: BTreeSet::new(),
             guideline_matching_rules: BTreeSet::new(),
         };
         KNOWN_PDKS
@@ -1653,6 +1656,7 @@ fn the_pool_checks_follow_the_electromigration_opt_out() {
             spec: false,
             unfinished: false,
             opt_out_follows: follows.map(str::to_string),
+            circuit: false,
         },
         basis: CheckBasisSpec::Rule,
         item_basis: BTreeMap::new(),
@@ -1691,6 +1695,7 @@ fn the_pool_checks_follow_the_electromigration_opt_out() {
                 .map(|(name, entry)| (name.to_string(), entry))
                 .collect(),
             pool_opt_outs: BTreeSet::new(),
+            circuit_pool_opt_outs: BTreeSet::new(),
             guideline_matching_rules: BTreeSet::new(),
         };
         assert_eq!(pc.validate_opt_out_follows(), Err(problem.to_string()));
@@ -4420,29 +4425,88 @@ transient_figure {{
         );
     }
 
-    // Target without a layout is refused.
-    let no_layout = problems_with(
-        &all_pdks,
-        TestOpts {
-            readers: Some(BTreeMap::from([(
-                "t".to_string(),
-                TargetSpec {
-                    processes: vec!["gf180mcuD".to_string(), "sky130A".to_string()],
-                    layout: false,
-                    spec: true,
-                    pdk_checks: None,
-                    pdk_estimates: None,
+    // A target without a layout states one where its voltage check runs on
+    // a circuit alone, as both PDKs' does, in its circuit-only sign-off ...
+    let layoutless =
+        |text: &str, processes: &[&str], pdk_checks: Option<BTreeMap<String, PdkChecks>>| {
+            problems_with(
+                text,
+                TestOpts {
+                    readers: Some(BTreeMap::from([(
+                        "t".to_string(),
+                        TargetSpec {
+                            processes: processes.iter().map(|p| (*p).to_string()).collect(),
+                            layout: false,
+                            spec: true,
+                            pdk_checks: None,
+                            pdk_estimates: None,
+                        },
+                    )])),
+                    pdk_checks,
+                    ..TestOpts::default()
                 },
-            )])),
-            ..TestOpts::default()
-        },
+            )
+        };
+    for pdk in KNOWN_PDKS {
+        assert!(
+            meta.pdk_checks[*pdk]
+                .implemented("voltages")
+                .is_some_and(|rules| rules.circuit),
+            "{pdk}'s voltage check runs on a circuit alone"
+        );
+    }
+    assert_eq!(
+        layoutless(&all_pdks, KNOWN_PDKS, None),
+        Vec::<String>::new()
+    );
+
+    // ... and is refused one on each process where it runs only of a
+    // layout's, of every process that the entry is of: here sky130A's.
+    let layout_only_on = |only: &str| -> BTreeMap<String, PdkChecks> {
+        meta.pdk_checks
+            .iter()
+            .map(|(pdk, checks)| {
+                let mut checks = checks.clone();
+                if pdk == only
+                    && let Some(PdkCheckEntry::Implemented { spec, .. }) =
+                        checks.entries.get_mut("voltages")
+                {
+                    spec.circuit = false;
+                }
+                (pdk.clone(), checks)
+            })
+            .collect()
+    };
+    let refused = [
+        &format!("{SOURCE}:2:"),
+        "t has no layout, whose voltage check alone holds a transient's figure",
+    ];
+    assert_one(
+        &layoutless(&all_pdks, KNOWN_PDKS, Some(layout_only_on("sky130A"))),
+        &refused,
+    );
+    let on = |pdk: &str| {
+        format!(
+            "target: \"t\"\ntransient_figure {{\n  pdk: \"{pdk}\"\n  device_class: \"core\"\n  peak: 1.05\n  duty: 0.05\n  why: \"{WHY}\"\n}}\n"
+        )
+    };
+    assert_eq!(
+        layoutless(
+            &on("gf180mcuD"),
+            KNOWN_PDKS,
+            Some(layout_only_on("sky130A"))
+        ),
+        Vec::<String>::new()
     );
     assert_one(
-        &no_layout,
-        &[
-            &format!("{SOURCE}:2:"),
-            "t has no layout, whose voltage check alone holds a transient's figure",
-        ],
+        &layoutless(&on("sky130A"), KNOWN_PDKS, Some(layout_only_on("sky130A"))),
+        &refused,
+    );
+
+    // An entry of a process that the target lacks is refused as such alone.
+    assert_one(
+        &layoutless(&on("sky130A"), &["gf180mcuD"], None),
+        &["transient_figure: t has no parameters on sky130A, only on gf180mcuD"],
     );
 
     // Unsupported process / unknown PDK.
@@ -4771,6 +4835,7 @@ fn test_estimates() -> Estimates {
             figures: figures.iter().map(|f| (*f).to_string()).collect(),
             unit: unit.to_string(),
             plans,
+            readers: Vec::new(),
         };
     let estimates = BTreeMap::from([
         (
@@ -6783,5 +6848,114 @@ fn estimate_override_validates_against_each_scoped_pdks_own_declaration() {
     assert_one(
         &err_signoff.problems,
         &["is a check's figure, which only a layout's checks hold, but t has no layout"],
+    );
+}
+
+/// What a target without a layout lists: the checks that run on a circuit
+/// alone, which its circuit-only sign-off runs of its schematic's circuit, a
+/// voltage's shortfall among them, and the opt-out of the pool that they read,
+/// which such a target simulates; but none of a check that reads a layout's
+/// cells (`t has no layout, which drc would read`, above).
+#[test]
+fn layoutless_target_lists_circuit_checks() {
+    let layoutless = || TestOpts {
+        layout: false,
+        ..Default::default()
+    };
+    assert_eq!(
+        problems_with(
+            "target: \"t\"\nknown_violation {\n  check: \"voltages\"\n  pdk: \"sky130A\"\n  why: \"w\"\n  item { name: \"fn: overshoot\" at_most: 1.2 }\n}\n",
+            layoutless(),
+        ),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        problems_with(
+            "target: \"t\"\nunchecked { check: \"electromigration\" why: \"its use states no lifetime\" }\n",
+            layoutless(),
+        ),
+        Vec::<String>::new()
+    );
+}
+
+/// What a target without a layout takes of a check's figure: one that a check
+/// that runs on a circuit alone reads on each of the entry's processes, which
+/// its circuit-only sign-off runs, and no other.
+#[test]
+fn a_target_without_a_layout_takes_a_figure_that_its_circuit_checks_read() {
+    let meta = listing_metadata();
+    let figure = |pdks: &[&str]| EstimateSpec {
+        pdks: pdks.iter().map(|p| (*p).to_string()).collect(),
+        fills: "signoff".to_string(),
+        figures: Vec::new(),
+        unit: "V".to_string(),
+        plans: false,
+        readers: vec!["voltages".to_string()],
+    };
+    let estimates = Estimates {
+        estimates: BTreeMap::from([
+            ("estimated_both_gates".to_string(), figure(KNOWN_PDKS)),
+            ("estimated_gate".to_string(), figure(&["sky130A"])),
+        ]),
+        readers: BTreeMap::from([(
+            "voltages".to_string(),
+            ["estimated_both_gates", "estimated_gate"]
+                .iter()
+                .map(|n| (*n).to_string())
+                .collect(),
+        )]),
+    };
+    let layout_only_on = |only: &str| -> BTreeMap<String, PdkChecks> {
+        meta.pdk_checks
+            .iter()
+            .map(|(pdk, checks)| {
+                let mut checks = checks.clone();
+                if pdk == only
+                    && let Some(PdkCheckEntry::Implemented { spec, .. }) =
+                        checks.entries.get_mut("voltages")
+                {
+                    spec.circuit = false;
+                }
+                (pdk.clone(), checks)
+            })
+            .collect()
+    };
+    let layoutless = |text: &str, pdk_checks: Option<BTreeMap<String, PdkChecks>>| {
+        problems_with(
+            text,
+            TestOpts {
+                layout: false,
+                pdk_checks,
+                estimates: Some(&estimates),
+                ..TestOpts::default()
+            },
+        )
+    };
+    let both = format!("target: \"t\"\n{}", decline("estimated_both_gates", ""));
+    assert_eq!(layoutless(&both, None), Vec::<String>::new());
+    let refused = "estimate_decline: t's estimated_both_gates is a check's figure, which only a layout's checks hold, but t has no layout";
+    assert_one(
+        &layoutless(&both, Some(layout_only_on("sky130A"))),
+        &[refused],
+    );
+    let on_gf180 = format!(
+        "target: \"t\"\n{}",
+        decline("estimated_both_gates", "  pdk: \"gf180mcuD\"\n")
+    );
+    assert_eq!(
+        layoutless(&on_gf180, Some(layout_only_on("sky130A"))),
+        Vec::<String>::new()
+    );
+
+    // An entry of a process that lacks the estimate is refused as such alone.
+    let elsewhere = format!(
+        "target: \"t\"\n{}",
+        decline("estimated_gate", "  pdk: \"gf180mcuD\"\n")
+    );
+    let found = layoutless(&elsewhere, None);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].contains("estimated_gate is no estimate of gf180mcuD"),
+        "{found:?}"
     );
 }

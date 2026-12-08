@@ -121,6 +121,30 @@ impl From<Net> for String {
     }
 }
 
+/// Why a block's net `net` is refused where its first name, before its
+/// first `.`, is one that Magic's extraction gives a device, `X` and a
+/// number as Magic prints it, without a leading zero, in any case, as `x2`
+/// and `X1.y` begin, and not `x01`: "begins with `x2`, ...".
+/// The extraction names a net's nodes `<net>.t0`, `<net>.n1`, which ngspice
+/// reads as nodes inside the device of that name. Validation refuses it
+/// alike (ledare/circuit/validate.rs, `extracted_device_name`).
+pub fn extracted_device_name(net: &str) -> Option<String> {
+    let first = net.split('.').next().unwrap_or_default();
+    let mut chars = first.chars();
+    let x = chars.next().is_some_and(|c| c.eq_ignore_ascii_case(&'x'));
+    let digits = chars.as_str();
+    let number = !digits.is_empty()
+        && digits.chars().all(|c| c.is_ascii_digit())
+        && (digits == "0" || !digits.starts_with('0'));
+    (x && number).then(|| {
+        format!(
+            "begins with `{first}`, a name that the extraction gives a device (X0, X1, ...): \
+             ngspice would read the net's extracted nodes (`{net}.t0`, ...) as nodes inside \
+             that device"
+        )
+    })
+}
+
 #[cfg(test)]
 #[path = "names_tests.rs"]
 mod tests;

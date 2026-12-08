@@ -56,6 +56,7 @@ these simulations do not independently physically calibrate the parasitics.
 | [double_tail](double_tail) | A double-tail latched comparator, the StrongARM's alternative: two clock phases, kickback into a capacitor DAC's floating top plates, dummy switches on the opposite clocks; a symmetric layout of two stages routed from stacked pictures, its latch outputs crossing the axis in an overlay that a half turn balances; beside it, the construction that its pictures were drawn from, a block of its own, `double_tail_procedural`, whose layout is a procedural layout, a script whose routes depend on the parameters |
 | [folded_cascode](folded_cascode) | A folded-cascode OTA for a switched-capacitor stage in front of the SAR ADC: a spec derived from settling accuracy (gain at the ends of the output's range, settling of the stage itself); bias voltages from one current, with low-voltage cascode biases; a mirrored layout with three common centroids (the mirror load's in one row, ABBA BAAB), the load's nets twins, and an input pair in a well of its own |
 | [miller_ota](miller_ota) | A two-stage Miller-compensated OTA for the folded cascode's switched-capacitor stage, with a wider output range on sky130A. Drawn from its stick diagram, a frame per variant: on gf180mcuD its matched core, its second stage in a well of its own and its compensation, frames of rows side by side; on sky130A one stack and the compensation beside it. Its spec bounds area and power by the alternative amplifier's. |
+| [fd_ota](fd_ota) | The Miller OTA's fully differential sibling, for the switched-capacitor stage's fully differential form: a resistive common-mode sense and a CMFB amplifier that sets part of the first stage's tail; the outputs' common mode at DC and over Monte Carlo, and its loop's settling in the stage's step; mirrored pairs beside symmetric ones; no layout yet, so its checks are those before layout alone |
 | [power_switch](power_switch) | A PMOS header that gates the SAR ADC's analog domain: its drop at the domain's current, leakage while off and the gate's energy; a layout, a stick diagram, that states its supplies' wire widths and the rail's, with arrays of cuts where the wide wires meet, which its drop fails without, and ties its substrate with a row of taps |
 | [buck_stage](buck_stage) | A buck converter's power stage: its switches' drops, its switch node's undershoot in each dead time and the energy that a period loses, into an inductor; the junction that the undershoot forward-biases stated (`ForwardBiased`), marked and ringed, on gf180mcuD in the I/O rules' second ring |
 
@@ -99,8 +100,11 @@ limit comes from the first of these that the block has:
   folded cascode has no sizes, the same, for want of its own.
 - **The current that the design is for**, as its README or parameter file gives
   it, with 10 % more: the OTAs' 30 µA, at which their README compares them, is
-  held to 33 µA, and the preamplifier's 168 µA, the folded-cascode OTA's 560 µA
-  and the mirror bank's and current DAC's 45 µA likewise.
+  held to 33 µA, and the preamplifier's 168 µA, the folded-cascode OTA's 560 µA,
+  the mirror bank's and current DAC's 45 µA and the fully differential Miller
+  OTA's 560 and 720 µA likewise. The fully differential Miller OTA has no layout
+  yet, so no area limit and no row below, whose rows are the blocks whose areas
+  render ([fd_ota](fd_ota#spec)).
 - **Otherwise, what the block took when the limit was set**, the worst over its
   spec's conditions before and after layout, with a quarter more. No README
   gives a block the room it has in a floorplan, or the converter a power budget:
@@ -202,12 +206,12 @@ the step didn't list: it has no use, so its limits bound only what a search may
 add (see "Area and power"), and a gradient test, as cheap as the mirror bank's,
 waits for a use that gives its ratio a budget. Neither PDK publishes a gradient,
 and the size is an assumption about the process, not about a block, so
-[process.py](process.py) states it once, per PDK, and every spec reads it there:
-10 mV/mm of threshold and 1 %/mm of current factor on both. Each spec lets the
-change that each gradient causes be a tenth of its budget for the random change
-at 3 sigma. That change adds to the random one, which the spec's Monte Carlo
-test still bounds by the whole budget, so that at worst, both gradients in their
-worst directions add a fifth to it.
+[process.txtpb](process.txtpb) states it once, per PDK, and every spec reads it
+there: 10 mV/mm of threshold and 1 %/mm of current factor on both. Each spec
+lets the change that each gradient causes be a tenth of its budget for the
+random change at 3 sigma. That change adds to the random one, which the spec's
+Monte Carlo test still bounds by the whole budget, so that at worst, both
+gradients in their worst directions add a fifth to it.
 
 The limits, and the figures after layout of the picture that the parameter files
 draw and of the other one (the plain picture where the block draws common

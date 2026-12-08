@@ -167,7 +167,7 @@ def _item(rule: reports_pb2.DrcRule) -> str:
 def _deck(deck: reports_pb2.DrcDeck) -> str:
     """A deck that ran, as the DRC test words it: its kind's name and its
     file or style (answers_reading.rs's `deck_words`)."""
-    return f"{pdk_pb2.DeckRules.Deck.Name(deck.kind).lower()} {deck.deck}"
+    return f"{reports_pb2.DrcDeck.Deck.Name(deck.kind).lower()} {deck.deck}"
 
 
 def attributed(drc: reports_pb2.DrcReport, files: Path) -> list[tuple[str, str, str]]:
@@ -460,7 +460,7 @@ def problems(
     lists it under (`attributed`)."""
     kind = answer.WhichOneof("answer")
     if kind == "deck":
-        deck = pdk_pb2.DeckRules.Deck.Name(answer.deck.deck)
+        deck = answer.deck.id
         unknown = [
             r for r in answer.deck.rules if checked is not None and r not in checked
         ]
@@ -509,14 +509,14 @@ class ProblemsTest(unittest.TestCase):
 
     def setUp(self) -> None:
         self.klayout = signoff_pb2.Hazard(
-            deck=pdk_pb2.DeckRules(deck=pdk_pb2.DeckRules.KLAYOUT_DRC, rules=["A.1"])
+            deck=pdk_pb2.DeckRules(id="klayout_drc", rules=["A.1"])
         )
         self.drc = reports_pb2.DrcReport(
             cell="fixture",
             decks=[
-                reports_pb2.DrcDeck(kind=pdk_pb2.DeckRules.MAGIC_DRC),
+                reports_pb2.DrcDeck(kind=reports_pb2.DrcDeck.MAGIC_DRC),
                 reports_pb2.DrcDeck(
-                    kind=pdk_pb2.DeckRules.KLAYOUT_DRC,
+                    kind=reports_pb2.DrcDeck.KLAYOUT_DRC,
                     rules=[
                         reports_pb2.DrcRule(
                             name="A.1", description="A.1: the ratio", violations=1
@@ -543,14 +543,12 @@ class ProblemsTest(unittest.TestCase):
                 keys=[("klayout_drc ", "A.1", "drc")],
             ),
             [
-                "KLAYOUT_DRC reports none of A.1",
+                "klayout_drc reports none of A.1",
                 "it breaks other rules too: A.1: the ratio",
             ],
         )
         # A deck of the hazard alone names no rules.
-        alone = signoff_pb2.Hazard(
-            deck=pdk_pb2.DeckRules(deck=pdk_pb2.DeckRules.MAGIC_ANTENNA)
-        )
+        alone = signoff_pb2.Hazard(deck=pdk_pb2.DeckRules(id="magic_antenna"))
         self.assertEqual(
             problems("antenna", alone, self.drc, self.signoff, keys=caught),
             [],
@@ -564,7 +562,7 @@ class ProblemsTest(unittest.TestCase):
                 keys=[("klayout_drc ", "A.1", "drc")],
             ),
             [
-                "MAGIC_ANTENNA reports none of its rules",
+                "magic_antenna reports none of its rules",
                 "it breaks other rules too: A.1: the ratio",
             ],
         )
@@ -589,7 +587,7 @@ class ProblemsTest(unittest.TestCase):
             cell="fixture",
             decks=[
                 reports_pb2.DrcDeck(
-                    kind=pdk_pb2.DeckRules.KLAYOUT_DRC,
+                    kind=reports_pb2.DrcDeck.KLAYOUT_DRC,
                     rules=[reports_pb2.DrcRule(name="A.1", violations=1)],
                 )
             ],
@@ -618,8 +616,8 @@ class ProblemsTest(unittest.TestCase):
                     rules=[reports_pb2.DrcRule(name="A.1", violations=1)],
                 )
                 for kind in (
-                    pdk_pb2.DeckRules.MAGIC_DRC,
-                    pdk_pb2.DeckRules.KLAYOUT_DRC,
+                    reports_pb2.DrcDeck.MAGIC_DRC,
+                    reports_pb2.DrcDeck.KLAYOUT_DRC,
                 )
             ],
         )
@@ -651,7 +649,7 @@ class ProblemsTest(unittest.TestCase):
             problems(
                 "antenna", both, self.drc, self.signoff, ["A.1", "B.2"], keys=caught
             ),
-            ["KLAYOUT_DRC checks no A.2"],
+            ["klayout_drc checks no A.2"],
         )
 
     def test_an_unchecked_hazard_is_reported_with_its_reason(self) -> None:
@@ -888,11 +886,13 @@ class ConformanceTest(unittest.TestCase):
         """The redundant cuts' fixture's connections by one cut, where
         Ledare's check answers the hazard, sky130A's x.18 and gf180mcuD's
         notes on single cuts, each held whether or not a second fits: its
-        pad's, between m1 and m2, where more fit, and its least NMOS's
-        source's and drain's, a cut each up to m1; its gate's head, two
-        cuts, passes. A second cut on the pad passes it, and the cell's
-        statement that their net keeps single cuts is the answer to them
-        all, which the report lists apart, with no finding."""
+        pad's, between m1 and m2, where more fit, a finding; its least
+        NMOS's source's and drain's, a cut each up to m1, which their width
+        sets, accepted by that size, which the report lists apart with what
+        holds each; its gate's head, two cuts, passes. A second cut on the
+        pad passes it, and the cell's statement that their net keeps single
+        cuts is the answer to them all, its reason in place of the size's,
+        which the report lists apart, with no finding."""
         self._listed("redundant_cuts")
         signoff = self._report("redundant_cuts")
         found = {
@@ -906,10 +906,17 @@ class ConformanceTest(unittest.TestCase):
         tech = Tech(self.pdk)
         via = tech.cut_between("m1", "m2")
         (contact,) = [c for c in answer.limits.cuts if tech.cut(c).above == "m1"]
-        self.assertEqual(sorted(found), sorted([f"b: {via.name}", f"b: {contact}"]))
+        self.assertEqual(sorted(found), [f"b: {via.name}"])
         self.assertIn(f"a connection by one {via.name}", found[f"b: {via.name}"])
-        self.assertIn(f"2 connections by one {contact}", found[f"b: {contact}"])
-        self.assertEqual(list(signoff.stated), [])
+        sized = sorted(
+            (
+                f"b: {contact}",
+                1,
+                f"M1's {terminal} holds one {contact} at its width: widen it for a second",
+            )
+            for terminal in ("drain", "source")
+        )
+        self.assertEqual([(s.item, s.cuts, s.why) for s in signoff.stated], sized)
         # The fixture's cell with a second cut on the pad, a pitch in from
         # its one, and with the statement that b keeps single cuts
         # (conformance_fixtures.py's `redundant_cuts_two` and
@@ -919,16 +926,17 @@ class ConformanceTest(unittest.TestCase):
             for case in ("redundant_cuts_two", "redundant_cuts_stated")
         ]
         # With two cuts, the pad's connection passes and the NMOS's are
-        # held; stated, none is held, and the report lists each item apart,
-        # with how many and the statement's reason.
+        # accepted by their size as before; stated, none is held, and the
+        # report lists each item apart, with how many and the statement's
+        # reason.
         self.assertEqual(
             [
                 [f.item for f in r.findings if f.hazard == "redundant_cuts"]
                 for r in reports
             ],
-            [[f"b: {contact}"], []],
+            [[], []],
         )
-        self.assertEqual(list(reports[0].stated), [])
+        self.assertEqual([(s.item, s.cuts, s.why) for s in reports[0].stated], sized)
         self.assertEqual(
             [(s.item, s.cuts, s.why) for s in reports[1].stated],
             sorted(
@@ -1062,7 +1070,7 @@ class ConformanceTest(unittest.TestCase):
                 lyrdb = workdir / "klayout_drc" / "drc.lyrdb"
                 checked = (
                     klayout_report.read_klayout_categories(lyrdb)
-                    if answer.deck.deck == pdk_pb2.DeckRules.KLAYOUT_DRC
+                    if answer.deck.id == "klayout_drc"
                     else None
                 )
                 # The rules that the DRC test lists under the hazard's key,
@@ -1105,10 +1113,11 @@ class ConformanceTest(unittest.TestCase):
         if answer.WhichOneof("answer") != "deck" or not answer.deck.rules:
             self.skipTest(f"{self.pdk.name} answers the antenna by no named rule")
         rule = answer.deck.rules[0]
+        wanted = reports_pb2.DrcDeck.Deck.Value(answer.deck.id.upper())
         other = (
-            pdk_pb2.DeckRules.MAGIC_DRC
-            if answer.deck.deck == pdk_pb2.DeckRules.KLAYOUT_DRC
-            else pdk_pb2.DeckRules.KLAYOUT_DRC
+            reports_pb2.DrcDeck.MAGIC_DRC
+            if wanted == reports_pb2.DrcDeck.KLAYOUT_DRC
+            else reports_pb2.DrcDeck.KLAYOUT_DRC
         )
         drc = reports_pb2.DrcReport(
             cell="fixture",
@@ -1123,7 +1132,7 @@ class ConformanceTest(unittest.TestCase):
                         )
                     ],
                 )
-                for kind in (other, answer.deck.deck)
+                for kind in (other, wanted)
             ],
         )
         self.assertEqual(

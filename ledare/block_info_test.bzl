@@ -5,7 +5,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_python//python:py_info.bzl", "PyInfo")
-load(":block_info.bzl", "LedareBlockInfo")
+load(":block_info.bzl", "LedareBlockInfo", "LedareBlockUnderTestFilesInfo")
 load(":internal.bzl", "INTERNAL")
 load(":listing.bzl", "ESTIMATE_KINDS")
 
@@ -21,6 +21,8 @@ def _block_info_test_impl(ctx):
     target = analysistest.target_under_test(env)
     info = target[LedareBlockInfo]
     asserts.equals(env, ctx.attr.block, info.block)
+    asserts.equals(env, ctx.attr.carries_forms, info.carries_forms)
+    asserts.equals(env, ctx.attr.child_forms, info.child_forms)
     asserts.equals(
         env,
         {field: "//%s:%s" % (target.label.package, target.label.name) for field, target in ctx.attr.children.items()},
@@ -57,6 +59,12 @@ def _block_info_test_impl(ctx):
         "%s's generator's identity, beside its generator file" % info.block,
     )
     asserts.equals(env, ctx.attr.spec, info.spec)
+    asserts.equals(
+        env,
+        ctx.attr.process or None,
+        info.process.short_path if info.process else None,
+        "%s's compiled gradients data" % info.block,
+    )
     asserts.equals(env, ctx.attr.layout or None, info.layout)
     asserts.equals(env, ctx.attr.layout_edit or None, info.layout_edit.executable.short_path if info.layout_edit else None, "%s's layout's edit" % info.block)
     asserts.equals(env, ctx.attr.processes, info.processes)
@@ -167,7 +175,7 @@ def _block_info_test_impl(ctx):
         for by_reader in info.estimate_reasons.values()
         for file in by_reader.values()
     ]
-    for file in [info.generator] + info.parameters_files.values() + info.requirements_files.values() + exception_files:
+    for file in [info.generator] + ([info.process] if info.process else []) + info.parameters_files.values() + info.requirements_files.values() + exception_files:
         asserts.false(env, file.short_path in runfiles, "%s's runfiles have %s" % (target.label, file.short_path))
     return analysistest.end(env)
 
@@ -178,6 +186,8 @@ block_info_test = analysistest.make(
     _block_info_test_impl,
     attrs = {
         "block": attr.string(mandatory = True),
+        "carries_forms": attr.bool(default = False),
+        "child_forms": attr.string_dict(),
         # Dict from a field to its child's target, for a parent, whose
         # LedareBlockInfo the parent's child holds.
         "children": attr.string_keyed_label_dict(providers = [LedareBlockInfo]),
@@ -223,6 +233,8 @@ block_info_test = analysistest.make(
         "parameters_files": attr.string_dict(mandatory = True),
         # The full name of the schematic file's parameters message.
         "parameters_message": attr.string(mandatory = True),
+        # Expected short path of `info.process`, or empty for None.
+        "process": attr.string(),
         "processes": attr.string_list(mandatory = True),
         # Whether it has files of reasons, beside a target with an
         # exceptions file: a variant that inherits its block's
@@ -250,5 +262,117 @@ block_info_test = analysistest.make(
         "unsimulated": attr.string_dict(),
         # Short paths expected in OutputGroupInfo._validation when set.
         "validations": attr.string_list(),
+    },
+)
+
+def _block_under_test_files_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    info = target[LedareBlockUnderTestFilesInfo]
+    asserts.equals(env, ctx.attr.block, info.block)
+    if ctx.attr.label:
+        asserts.equals(env, ctx.attr.label, str(info.label))
+    asserts.equals(env, ctx.attr.processes, info.processes)
+    asserts.equals(env, ctx.attr.has_spec, info.has_spec)
+    asserts.equals(env, ctx.attr.has_layout, info.has_layout)
+    asserts.equals(env, ctx.attr.carries_forms, info.carries_forms)
+    asserts.equals(env, ctx.attr.schematic, _short_paths(info.schematic))
+    asserts.equals(env, ctx.attr.extracted, _short_paths(info.extracted))
+    asserts.equals(
+        env,
+        ctx.attr.children,
+        {field: child.block for field, child in info.children.items()},
+    )
+    for field, child_target in ctx.attr.child_targets.items():
+        asserts.true(env, field in info.children, "%s has child `%s`" % (info.block, field))
+        if field in info.children:
+            asserts.equals(
+                env,
+                child_target[LedareBlockUnderTestFilesInfo],
+                info.children[field],
+                "%s's child `%s` carries its target's LedareBlockUnderTestFilesInfo" % (info.block, field),
+            )
+    expected_schematic = [info.schematic[pdk].short_path for pdk in info.processes if pdk in info.schematic]
+    expected_extracted = [info.extracted[pdk].short_path for pdk in info.processes if pdk in info.extracted]
+    asserts.equals(
+        env,
+        expected_schematic + expected_extracted,
+        [file.short_path for file in target[DefaultInfo].files.to_list()],
+        "%s's default files are its own block_under_test files alone" % target.label,
+    )
+    groups = target[OutputGroupInfo]
+    asserts.equals(
+        env,
+        expected_schematic,
+        [file.short_path for file in groups.schematic.to_list()],
+        "%s's schematic output group" % target.label,
+    )
+    asserts.equals(
+        env,
+        expected_extracted,
+        [file.short_path for file in groups.extracted.to_list()],
+        "%s's extracted output group" % target.label,
+    )
+    if ctx.attr.validations:
+        has_validation = hasattr(groups, "_validation")
+        asserts.true(env, has_validation, "%s has _validation output group" % target.label)
+        if has_validation:
+            actual = [file.short_path for file in groups._validation.to_list()]
+            for expected in ctx.attr.validations:
+                asserts.true(env, expected in actual, "%s's _validation contains %s (got %s)" % (target.label, expected, actual))
+    return analysistest.end(env)
+
+# Tests that `target_under_test`, a block's or variant's
+# `name_block_under_test_files`, returns the expected
+# `LedareBlockUnderTestFilesInfo` and exposes only its own `block_under_test`
+# files in `DefaultInfo` and its `schematic`/`extracted` output groups.
+block_under_test_files_test = analysistest.make(
+    _block_under_test_files_test_impl,
+    attrs = {
+        "block": attr.string(mandatory = True),
+        "carries_forms": attr.bool(default = False),
+        # Optional dict from child field to child's `<child>_block_under_test_files`
+        # target, verifying provider equality.
+        "child_targets": attr.string_keyed_label_dict(providers = [LedareBlockUnderTestFilesInfo]),
+        # Expected dict from effective child field to child's `block` label.
+        "children": attr.string_dict(),
+        # Expected dict from process to extracted `block_under_test.binpb` short path.
+        "extracted": attr.string_dict(),
+        "has_layout": attr.bool(mandatory = True),
+        "has_spec": attr.bool(mandatory = True),
+        # Optional expected stringified repository-qualified `info.label`.
+        "label": attr.string(),
+        "processes": attr.string_list(mandatory = True),
+        # Expected dict from process to schematic `block_under_test.binpb` short path.
+        "schematic": attr.string_dict(),
+        # Short paths expected in OutputGroupInfo._validation when set.
+        "validations": attr.string_list(),
+    },
+)
+
+def _fake_block_under_test_files_impl(ctx):
+    return [
+        LedareBlockUnderTestFilesInfo(
+            block = ctx.attr.block,
+            carries_forms = False,
+            children = {},
+            extracted = {},
+            has_layout = False,
+            has_spec = False,
+            label = Label(ctx.attr.label),
+            processes = ctx.attr.processes,
+            schematic = {},
+        ),
+    ]
+
+# Test-only provider stub returning a `LedareBlockUnderTestFilesInfo` with an
+# explicit `block` report string and repository-qualified `label`, for testing
+# cross-repository alias refusals where two repositories share `//package:name`.
+fake_block_under_test_files = rule(
+    implementation = _fake_block_under_test_files_impl,
+    attrs = {
+        "block": attr.string(mandatory = True),
+        "label": attr.string(mandatory = True),
+        "processes": attr.string_list(default = ["gf180mcuD"]),
     },
 )

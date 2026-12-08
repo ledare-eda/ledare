@@ -14,9 +14,9 @@ use std::sync::Arc;
 use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::reflect::{DynamicMessage, ReflectMessage, Value as Field};
 pub use circuit::intents::PlacedGroup;
-use circuit::intents::placed_groups;
+use circuit::intents::{placed_groups, resistance_critical};
 use circuit_rust_proto::ledare::{
-    MatchGroup as MatchGroupProto, Package, device, match_group, module, port,
+    MatchGroup as MatchGroupProto, Module, Package, device, match_group, module, port,
 };
 use net_images_rust_proto::ledare::NetImages;
 
@@ -144,9 +144,19 @@ pub struct PdkLayers {
     pub pads: BTreeMap<String, (i64, i64)>,
     /// Of each metal but the top one, the cut of a via from it up to the
     /// metal above: its name, its size and the least space between two of
-    /// them, in nm, as the descriptor's `cuts` give them; two vias' cuts
-    /// stand at least the size and the space apart, centre to centre.
+    /// them, in nm, as the descriptor's `cuts` give them, the space 0 where
+    /// it states none; two vias' cuts stand at least the size and a space
+    /// that it states apart, centre to centre.
     pub cuts: BTreeMap<String, (String, i64, i64)>,
+    /// How far each conductor encloses each cut on every side over a
+    /// matched device's cuts, in nm, by the conductor's name and the cut's,
+    /// as the descriptor's answer to the matched cuts gives it
+    /// (`signoff.matched_cuts`), the largest of its figures for the pair,
+    /// as `Tech::matched_enclosure` reads it for the rows and the lowering:
+    /// none where the answer gives no figures, as unchecked or by a deck.
+    /// The lowering encloses a matched device's first via by it on the
+    /// metal that its escape is on ([`PdkLayers::matched_enclosure`]).
+    pub matched: BTreeMap<(String, String), i64>,
     /// Of each diode class's cell whose junction the descriptor gives, the
     /// terminal in the substrate or the well, which a row of a diode's tap
     /// ties: "a" of an N+ diode in the substrate, "c" of a P+ one in an
@@ -275,34 +285,81 @@ impl PdkLayers {
                     found
                         .pads
                         .insert(metal.clone(), (size + 2 * side, size + 2 * end));
-                    if let Some(Field::I64(space)) = field(&cut, "space_nm")
-                        && space > 0
-                    {
-                        found
-                            .cuts
-                            .insert(metal.clone(), (name.clone(), size, space));
-                    }
+                    // The cut's name and size whatever its space, which a
+                    // matched device's pad is reckoned from; its space 0
+                    // where the descriptor states none.
+                    let space = match field(&cut, "space_nm") {
+                        Some(Field::I64(space)) if space > 0 => space,
+                        _ => 0,
+                    };
+                    found
+                        .cuts
+                        .insert(metal.clone(), (name.clone(), size, space));
                 }
+            }
+        }
+        // The figures of a matched device's cuts, where the descriptor
+        // answers the hazard by them.
+        if let Some(Field::Message(signoff)) = field(&pdk, "signoff")
+            && let Some(Field::Message(answer)) = field(&signoff, "matched_cuts")
+            && let Some(Field::Message(limits)) = field(&answer, "limits")
+            && let Some(Field::List(enclosures)) = field(&limits, "enclosures")
+        {
+            for enclosure in enclosures {
+                let Field::Message(enclosure) = enclosure else {
+                    continue;
+                };
+                let (Some(Field::String(cut)), Some(Field::String(layer))) =
+                    (field(&enclosure, "cut"), field(&enclosure, "layer"))
+                else {
+                    continue;
+                };
+                let figure = match field(&enclosure, "enclosure_nm") {
+                    Some(Field::I64(figure)) => figure,
+                    _ => 0,
+                };
+                let at = found.matched.entry((layer, cut)).or_insert(figure);
+                *at = (*at).max(figure);
             }
         }
         Ok(found)
     }
+
+    /// How far `layer` encloses `cut` on every side over a matched
+    /// device's cuts, in nm, as `Tech::matched_enclosure` gives it: 0 where
+    /// the descriptor gives no figure for the two.
+    pub fn matched_enclosure(&self, layer: &str, cut: &str) -> i64 {
+        self.matched
+            .get(&(layer.to_string(), cut.to_string()))
+            .copied()
+            .unwrap_or(0)
+    }
 }
 
-/// What the checks read of a block in a variant: of its circuit, its nets,
-/// devices, ports and matched groups, and the groups of the blocks that it
-/// places; the images of its nets under its
+/// What the checks read of a block in a variant: of its circuit, its
+/// module, devices, ports and matched groups, and the groups of the blocks
+/// that it places; the images of its nets under its
 /// schematic's pairs; and its PDK's layers.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Facts {
-    /// The block's module's nets.
-    pub nets: BTreeSet<String>,
+    /// The block's module, the circuit's top: its nets, which every net
+    /// that a diagram names is one of, and its name, by which a net that
+    /// it hasn't is refused in the drawing's words
+    /// (`statements::net_problem`, [`Facts::net_problem`]).
+    pub module: Module,
     /// Its devices and instances, by name.
     pub devices: BTreeMap<String, Device>,
     /// Its ports, by name.
     pub ports: BTreeMap<String, Port>,
     /// Its matched groups.
     pub groups: Vec<MatchGroup>,
+    /// The nets that it states resistance-critical
+    /// (`circuit::intents::resistance_critical`; intents.md,
+    /// "Resistance-critical nets"), whose sources' and drains' contacts the
+    /// expansion joins on no via by a reach (decisions/routing.md, "Two
+    /// rows' contacts, or two rows' gate straps, that face each other on one
+    /// wire share one via, ...").
+    pub resistance_critical: BTreeSet<String>,
     /// The matched groups of the blocks that it places, at any depth, that
     /// a parent's lowering holds, each named by its members' paths ("XC/M1"),
     /// which a statement of the same metal or a waiver may name
@@ -329,6 +386,13 @@ pub struct Facts {
     /// and a capacitor's units, its multiplier, as the procedural host's
     /// guard counts them (layout/procedural/centroids.rs).
     pub units: BTreeMap<String, i64>,
+    /// Of each PDK capacitor, by its name, what the rules of a call tree
+    /// read of it, its multiplier and whether it is square: a capacitor
+    /// that rows of capacitor units draw may stand in part in several
+    /// diagrams, each some of its units, which the call tree holds to its
+    /// multiplier and to one turn where it isn't square (the crate `cuts`'
+    /// `Tree::capacitors`).
+    pub capacitors: BTreeMap<String, cuts::Capacitor>,
 }
 
 impl Facts {
@@ -349,6 +413,7 @@ impl Facts {
         let mut devices = BTreeMap::new();
         let mut diode_bodies = BTreeMap::new();
         let mut units = BTreeMap::new();
+        let mut capacitors = BTreeMap::new();
         for device in &netlist.devices {
             match &device.kind {
                 Some(device::Kind::Mosfet(m)) => {
@@ -359,6 +424,13 @@ impl Facts {
                 }
                 Some(device::Kind::PdkCapacitor(c)) => {
                     units.insert(device.name.clone(), i64::from(c.multiplier));
+                    capacitors.insert(
+                        device.name.clone(),
+                        cuts::Capacitor {
+                            multiplier: i64::from(c.multiplier),
+                            square: c.width_nm == c.length_nm,
+                        },
+                    );
                 }
                 Some(
                     device::Kind::PdkResistor(_)
@@ -468,10 +540,14 @@ impl Facts {
             })
             .collect();
         Ok(Facts {
-            nets: netlist.nets.iter().cloned().collect(),
+            module: module.clone(),
             devices,
             ports,
             groups,
+            resistance_critical: resistance_critical(module)
+                .into_iter()
+                .map(str::to_string)
+                .collect(),
             placed: placed_groups(circuit, module),
             pairs,
             images: images
@@ -483,6 +559,7 @@ impl Facts {
             cut: false,
             diode_bodies,
             units,
+            capacitors,
         })
     }
 
@@ -531,6 +608,17 @@ impl Facts {
             | DeviceKind::Instance
             | DeviceKind::Other => None,
         }
+    }
+
+    /// Why a diagram can't name `net`: a net that the block's module
+    /// hasn't, in the words in which the drawing refuses a shape on it and
+    /// the rows' placement a tap row, "blk has no net 'zz'"
+    /// (`statements::net_problem`), so that one fault has one wording at
+    /// whichever step finds it first (decisions/routing.md, "A net that the
+    /// schematic hasn't is refused in one wording, ..."); None for one of
+    /// its nets.
+    pub fn net_problem(&self, net: &str) -> Option<String> {
+        statements::net_problem(&self.module, &self.module.name, net)
     }
 
     /// The image of `net` under the schematic's pairs: itself where it has

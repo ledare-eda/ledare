@@ -15,7 +15,7 @@ use buffa::EnumValue;
 use cell_rust_proto::ledare::{Rect as RectMessage, Shape as ShapeMessage};
 use geometry::Rect;
 use ledare_literals::quoted;
-use lowered_rows::{Contact, Frame, Kind, Object, Role, Row, Rows};
+use lowered_rows::{Bridge, Contact, Frame, Kind, Object, Role, Row, Rows};
 use placed::{
     Align, Apart, Gap, MatchedGroup, MatchedMember, PlacedChannels, Reach, StepReach, Stepped,
 };
@@ -63,6 +63,23 @@ pub fn rows_of_message(message: &view::Rows) -> Result<Rows, String> {
             .enumerate()
             .map(|(j, s)| shape_of_message(s, &format!("frames[{i}].shapes[{j}]")))
             .collect::<Result<Vec<Shape>, String>>()?;
+        let fill_markers = (f.fill_markers.iter().enumerate())
+            .map(|(j, m)| {
+                let rect = rect_of(&m.rect, &format!("frames[{i}].fill_markers[{j}].rect"))?;
+                Ok((m.layer.clone(), rect, m.group))
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        let bridges = (f.bridges.iter().enumerate())
+            .map(|(j, b)| {
+                let rect = rect_of(&b.rect, &format!("frames[{i}].bridges[{j}].rect"))?;
+                Ok(Bridge {
+                    layer: b.layer.clone(),
+                    rect,
+                    group: b.group,
+                    row: b.row.clone(),
+                })
+            })
+            .collect::<Result<Vec<_>, String>>()?;
         frames.push(Frame {
             name: f.name.clone(),
             rows: f.rows.clone(),
@@ -70,6 +87,9 @@ pub fn rows_of_message(message: &view::Rows) -> Result<Rows, String> {
             envelope,
             extent,
             shapes,
+            cells: f.cells.clone(),
+            fill_markers,
+            bridges,
         });
     }
     let pins = unique(
@@ -399,12 +419,30 @@ pub(crate) fn gap_of(m: &view::Gap) -> Result<Gap, String> {
     }
 }
 
-/// The alignment (`_align_of`): refused where it is set to neither, or to a
-/// side that is neither top nor bottom.
+/// The alignment (`_align_of`): refused where it is set to none of its
+/// forms, to a side that is neither top nor bottom, or to a link with a
+/// negative frame index.
 fn align_of(m: &view::Align) -> Result<Align, String> {
     use view::align::{Align as A, Side};
     match &m.align {
         Some(A::Rows(named)) => Ok(Align::Named(named.rows.clone())),
+        Some(A::Links(links)) => {
+            let mut out = Vec::with_capacity(links.links.len());
+            for (k, link) in links.links.iter().enumerate() {
+                let frame = usize::try_from(link.frame)
+                    .map_err(|_| format!("align.links[{k}]: frame {} is negative", link.frame))?;
+                let reference = usize::try_from(link.reference).map_err(|_| {
+                    format!("align.links[{k}]: reference {} is negative", link.reference)
+                })?;
+                out.push(placed::AlignLink {
+                    frame,
+                    reference,
+                    row: link.row.clone(),
+                    ref_row: link.ref_row.clone(),
+                });
+            }
+            Ok(Align::Links(out))
+        }
         None => Err("align is set, but is neither a side nor rows".to_string()),
         Some(A::Side(EnumValue::Known(Side::TOP))) => Ok(Align::Top),
         Some(A::Side(EnumValue::Known(Side::BOTTOM))) => Ok(Align::Bottom),

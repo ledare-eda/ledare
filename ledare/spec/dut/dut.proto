@@ -2,15 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // What the runner of benches and specs as data (ledare/spec/runner) reads
-// of a spec check's block that only Python builds, which dut.py writes
-// (decisions/specs.md, "What only Python builds of a spec check's block,
-// ..."): the block under test as built, from its schematic or extracted
-// from its layout, with what its blocks carry beside their circuits; its
-// parameters and its use's requirements on the PDK, in binary; the PDK's
-// descriptor; Ledare's estimates of a mismatch that the PDK's models don't
-// draw, as a Monte Carlo sample deals them; and the coefficients of its
-// estimates of a finger's stress, which what ngspice read back is held to;
-// what the check's report records that only Python makes of the block; the
+// of a spec check's block, written by `//ledare/spec/dut:block_under_test`
+// (decisions/specs.md, "A shared Rust program builds a spec check's block
+// under test, ..."): the block under test as built, from its schematic or
+// extracted from its layout, with what its blocks carry beside their
+// circuits; its parameters and its use's requirements on the PDK, in binary;
+// the PDK's descriptor; Ledare's estimates of a mismatch that the PDK's
+// models don't draw, as a Monte Carlo sample deals them; and the
+// coefficients of its estimates of a finger's stress, which what ngspice
+// read back is held to; what the check's report records of the block; the
 // figures beside the block's messages that a spec's expressions read, its
 // layout's coupling into its sensitive nets too; and the block's source
 // schematic, which a bench's and a spec's expressions read as
@@ -22,10 +22,10 @@ package ledare.dut;
 
 import "ledare/circuit/circuit.proto";
 import "ledare/pdk/pdk.proto";
-import "ledare/pdk/simulation.proto";
 import "ledare/pdk/simulator_facts.proto";
 import "ledare/quantity/quantity.proto";
 import "ledare/sim/compile/compile.proto";
+import "ledare/sim/simulations.proto";
 import "ledare/spec/spec_report.proto";
 
 message BlockUnderTest {
@@ -43,22 +43,22 @@ message BlockUnderTest {
   // decodes by their descriptors.
   bytes parameters = 3;
   bytes requirements = 4;
-  // Ledare's estimates of a mismatch that the PDK's models don't draw, as a
-  // Monte Carlo sample's netlist deals them, of the block's choices, which
-  // every condition of the check carries (`Condition.estimated`).
-  repeated ledare.sim.Estimate estimated = 5;
+  // Was Ledare's estimates of a mismatch as a Monte Carlo sample's netlist
+  // dealt them, in the netlists' unit of length, which step 6 of
+  // proposals/done/pdk_packages.md gives as the block's choices (`taken`),
+  // which the simulator's compile program converts.
+  reserved 5;
+  reserved "estimated";
   // The coefficients of each MOSFET cell that Ledare's estimates of a
   // finger's stress shift, sorted by cell, against which the runner holds
   // what ngspice read back of each instance (ledare/sim/readback.py), as a
   // Python check holds it (`stress_estimates.coefficients`).
   repeated StressCoefficients cells = 6;
-  // What the check's report records that only Python makes of the block:
-  // its block, PDK, module, netlist and
-  // LVS report; what its netlist rests on (`resting`); each of Ledare's
-  // estimates of a finger's stress that its fingers take, but what the
-  // check's sessions simulated and read back of it (`stressed`); and the
-  // errors of its generator's determinism and of its fingers' places. The
-  // runner records the rest.
+  // What the check's report records of the block: its block, PDK, module,
+  // netlist and LVS report; what its netlist rests on (`resting`); each of
+  // Ledare's estimates of a finger's stress that its fingers take, but what
+  // the check's sessions simulated and read back of it (`stressed`); and the
+  // error of its fingers' places. The runner records the rest.
   ledare.SpecReport report = 7;
   // Each of Ledare's estimates of a mismatch that the check loaded, sorted
   // by name, as a report records one that its samples rest on
@@ -71,17 +71,17 @@ message BlockUnderTest {
   ledare.Quantity area = 9 [(ledare.dimension) = "m^2"];
   ledare.Quantity width = 13 [(ledare.dimension) = "m"];
   // The gradients across the die that every spec assumes on the PDK
-  // (blocks/process.py), which a spec's expressions read as
-  // `process().threshold_gradient` and `process().current_factor_gradient`;
-  // unset where the check names no module of them.
+  // (ledare.spec.ProcessGradients, e.g. blocks/process.txtpb), which a spec's
+  // expressions read as `process().threshold_gradient` and
+  // `process().current_factor_gradient`; unset where the verification names no
+  // gradients data.
   ledare.Quantity threshold_gradient = 10 [(ledare.dimension) = "V/m"];
   ledare.Quantity current_factor_gradient = 11 [(ledare.dimension) = "%/mm"];
-  // The cases of the block's code that `report`'s errors are of, in the
-  // order in which they ran, before the spec's tests: that its generator is
-  // deterministic, and, of an extracted block with places, that its fingers
-  // can be placed. A sharded check deals each to one shard, with the spec's
-  // tests at their conditions, by its name (the runner's `Shard`); none
-  // where the program ran none, as a sweep's.
+  // The cases of the block that `report`'s errors are of, in the order in
+  // which they ran, before the spec's tests: of an extracted block with
+  // places, that its fingers can be placed. A sharded check deals each to
+  // one shard, with the spec's tests at their conditions, by its name (the
+  // runner's `Shard`); none where the program ran none.
   repeated BlockCase cases = 12;
   // The block's source schematic, the circuit that its generator makes of
   // its parameters on the PDK, the same of a block extracted from its
@@ -100,16 +100,22 @@ message BlockUnderTest {
   // (decisions/specs.md, "A spec's expressions read the layout's coupling
   // into a sensitive net, ...").
   map<string, Coupling> coupling = 15;
-  // The PDK's simulator's configuration (ledare/pdk/simulation.proto,
-  // `PdkInfo.simulator.config`), which the descriptor held until step 4 of
-  // proposals/pdk_packages.md, as `pdk` the descriptor: the runner reads
-  // the parameters of an extracted MOSFET's card of it.
-  ledare.Simulation simulation = 16;
+  // Was the PDK's simulator's configuration, which no reader of the block
+  // under test reads since step 6 of proposals/done/pdk_packages.md: the
+  // simulator's compile program reads it among its own files.
+  reserved 16;
+  reserved "simulation";
   // What Ledare's planning reads of the PDK's simulator
   // (ledare/pdk/simulator_facts.proto, `PdkInfo.simulator.facts`): the
   // runner's report reads the cells whose mismatch its models add, with
   // their coefficients (`record_chosen`).
   ledare.SimulatorFacts facts = 17;
+  // The block's choices of its simulator's estimates of a mismatch, by
+  // their names, in their names' order, in physical units: each estimate of
+  // a mismatch that the check loaded, declined (`estimate_decline`) or with
+  // its own figure (`estimate_override`), which the runner gives every
+  // Monte Carlo sample of the check (`StageSimulations.estimates`).
+  repeated ledare.sim.TakenEstimate taken = 18;
 }
 
 // The capacitance coupled into a net, by each aggressor's net.

@@ -6,8 +6,8 @@
 //! from the estimates that the pool's planning reads as the block takes
 //! them, and then from the tool's own estimates, each a
 //! `ledare.EstimatePart` read part, writing a `ledare.ElectromigrationConfig`
-//! binary proto (proposals/pdk_packages.md, "Step 2's toolbox split", 2.16).
-//! A block's sign-off reports run it once a block, as the tool's
+//! binary proto (proposals/done/pdk_packages.md, "Step 2's toolbox split",
+//! 2.16). A block's sign-off reports run it once a block, as the tool's
 //! `block_filler`, in place of the `electromigration` answers set's action.
 //!
 //! Usage:

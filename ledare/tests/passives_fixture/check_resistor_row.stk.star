@@ -5,7 +5,7 @@
 
 def layout():
     """Place R0 R1 R2 (R1 flipped) and export all terminals and body rail."""
-    place_rows([resistors("r", "R0 R1 R2", turned = ["R1"])])
+    place_rows([resistors("r", "R0 R1 R2", tap = "down", turned = ["R1"])])
     for net in ("a0", "b0", "a1", "b1", "a2", "b2"):
         export(net, contacts("r", net)[0])
     export("vss", terminal("r_rail", source = "r.rail"))

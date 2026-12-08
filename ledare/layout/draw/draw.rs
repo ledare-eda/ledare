@@ -140,6 +140,14 @@ fn main() -> ExitCode {
             Ok(expanded) => expanded,
             Err(failure) => return failed(&arguments, Stage::READ, failure),
         };
+    // The rows placed again where the routing takes none of a row's
+    // contacts of a net whose pad is under its least area, as the graph
+    // says (`draw_rows::untaken`).
+    let graph = expanded.graph.as_option().cloned().unwrap_or_default();
+    drawing = match draw_rows::untaken(&block, &mut inputs, &graph, drawing) {
+        Ok(drawing) => drawing,
+        Err(failure) => return failed(&arguments, Stage::ROWS, failure),
+    };
     // What the step's errors name: a subcell's own drawing by its def's or
     // its function's name, else the diagram's or script's file.
     let name = inputs
@@ -180,6 +188,13 @@ fn main() -> ExitCode {
         return failed(&arguments, Stage::APPLY, refusal);
     }
     if let Err(refusal) = draw_lowering::applied::said(&mut drawing, &inputs, &expanded, &said) {
+        return failed(&arguments, Stage::SAID, refusal);
+    }
+    // Of a layout of several frames, each frame's strip of the drawn box,
+    // mirrored about the frame's own axes, which the block's fill reads.
+    if let Err(refusal) =
+        draw_lowering::strips::strips(&mut drawing, &inputs, &expanded, &lowered.drawn, &said)
+    {
         return failed(&arguments, Stage::SAID, refusal);
     }
     if let Some(path) = arguments.get("--placed-again")
@@ -589,6 +604,7 @@ fn placed_of(drawing: Drawing) -> Result<Placed, buffa::DecodeError> {
         fill_exclusions,
         // The state holds no request: `--placed-again` writes the last.
         again: _,
+        unrouted: _,
     } = drawing;
     fn lowered(objects: &[Object]) -> Vec<&[u8]> {
         objects
@@ -674,11 +690,14 @@ fn placed_of(drawing: Drawing) -> Result<Placed, buffa::DecodeError> {
             .into_iter()
             .filter_map(|object| match object {
                 Object::RowCell(placed) => {
+                    // Its own axis is the strips' alone, which this
+                    // drawing has written already.
                     let RowCell_ {
                         name,
                         row,
                         shapes,
                         bbox,
+                        own_axis: _,
                     } = *placed;
                     Some(RowCell {
                         name,
@@ -724,6 +743,10 @@ fn placed_of(drawing: Drawing) -> Result<Placed, buffa::DecodeError> {
             .collect(),
         vias_found,
         named_cuts: lowered(&own.named_cuts)
+            .into_iter()
+            .map(decode)
+            .collect::<Result<_, _>>()?,
+        single_vias: lowered(&own.single_vias)
             .into_iter()
             .map(decode)
             .collect::<Result<_, _>>()?,

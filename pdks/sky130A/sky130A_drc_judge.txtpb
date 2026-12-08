@@ -16,7 +16,7 @@
 hazards {
   key: "antenna"
   deck {
-    deck: OWN
+    id: "own"
     rules: [
       ".poly.1",
       ".licon.1",

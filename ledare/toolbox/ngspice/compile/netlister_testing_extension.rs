@@ -18,6 +18,7 @@ mod _netlister {
     use std::collections::HashMap;
 
     use buffa::Message;
+    use card_format_rust_proto::ledare::toolbox::spice::CardFormat;
     use circuit_rust_proto::ledare::Package;
     use pdk_rust_proto::ledare::Pdk;
     use pyo3::exceptions::PyValueError;
@@ -26,30 +27,32 @@ mod _netlister {
     use sim_compile::mismatch::Dealer;
     use sim_compile::netlister::{CircuitContext, circuit as rust_circuit};
     use sim_compile::process::Process;
-    use simulation_rust_proto::ledare::Simulation;
+    use simulation_rust_proto::ledare::toolbox::ngspice::Simulation;
 
     /// The SPICE text of `package`, a `ledare.Package`'s bytes, on the PDK
     /// whose descriptor `pdk` holds, a `ledare.Pdk`'s bytes, with its
-    /// simulator's configuration, `simulation`, a `ledare.Simulation`'s
-    /// bytes, or on none, each
+    /// simulator's configuration, `simulation`, a
+    /// `ledare.toolbox.ngspice.Simulation`'s bytes, and its cards' facts,
+    /// `cards`, a `ledare.toolbox.spice.CardFormat`'s bytes, or on none, each
     /// module of `stress_scales` at its scale of Ledare's estimate of each
     /// finger's stress; with `deal`, as a Monte Carlo sample's, and each
     /// draw's units; with `cell_devices`, a `ledare.CellDevices`' bytes, the
     /// devices that ngspice builds of it, by the names that it gives them.
     #[pyfunction]
-    #[pyo3(signature = (package, pdk, simulation = None, *, deal = false, cell_devices = None, stress_scales = None))]
+    #[pyo3(signature = (package, pdk, simulation = None, cards = None, *, deal = false, cell_devices = None, stress_scales = None))]
     fn circuit(
         package: &[u8],
         pdk: Option<&[u8]>,
         simulation: Option<&[u8]>,
+        cards: Option<&[u8]>,
         deal: bool,
         cell_devices: Option<&[u8]>,
         stress_scales: Option<HashMap<String, f64>>,
     ) -> PyResult<(String, Vec<Vec<String>>, Vec<String>)> {
         let package = Package::decode_from_slice(package)
             .map_err(|e| PyValueError::new_err(format!("the circuit doesn't decode: {e}")))?;
-        let pdk = match (pdk, simulation) {
-            (Some(pdk), Some(simulation)) => Some(Process::new(
+        let pdk = match (pdk, simulation, cards) {
+            (Some(pdk), Some(simulation), Some(cards)) => Some(Process::new(
                 Pdk::decode_from_slice(pdk).map_err(|e| {
                     PyValueError::new_err(format!("the PDK's descriptor doesn't decode: {e}"))
                 })?,
@@ -58,11 +61,15 @@ mod _netlister {
                         "the PDK's simulator's configuration doesn't decode: {e}"
                     ))
                 })?,
+                CardFormat::decode_from_slice(cards).map_err(|e| {
+                    PyValueError::new_err(format!("the PDK's cards' facts don't decode: {e}"))
+                })?,
             )),
-            (None, None) => None,
+            (None, None, None) => None,
             _ => {
                 return Err(PyValueError::new_err(
-                    "a PDK's descriptor goes with its simulator's configuration",
+                    "a PDK's descriptor goes with its simulator's configuration and its cards' \
+                     facts",
                 ));
             }
         };

@@ -277,6 +277,15 @@ pub fn conflict_message(conflict: &Conflict) -> Result<lowering::Conflict, Strin
         stopped: conflict.stopped.clone(),
         off_grid: conflict.off_grid,
         chooses: conflict.chooses,
+        parts: conflict
+            .parts
+            .iter()
+            .map(|kept| lowering::KeptParts {
+                kept: kept.kept.clone(),
+                needed: kept.needed,
+                ..Default::default()
+            })
+            .collect(),
         ..Default::default()
     })
 }
@@ -438,6 +447,15 @@ pub fn drawn_message(drawn: &Drawn) -> lowering::Drawn {
         vias_found: drawn.vias_found.iter().cloned().collect(),
         named_cuts: drawn
             .named_cuts
+            .iter()
+            .map(|c| NamedCutMessage {
+                via: c.via.clone(),
+                cut: MessageField::some(shape_message(&c.cut)),
+                ..Default::default()
+            })
+            .collect(),
+        single_vias: drawn
+            .single_vias
             .iter()
             .map(|c| NamedCutMessage {
                 via: c.via.clone(),

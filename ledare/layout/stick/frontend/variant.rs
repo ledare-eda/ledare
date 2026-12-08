@@ -235,6 +235,8 @@ pub enum Def {
     Resistors(Resistors),
     /// `capacitors(...)`.
     Capacitors(Capacitors),
+    /// `capacitor_units(...)`.
+    CapacitorUnits(CapacitorUnits),
     /// `diodes(...)`.
     Diodes(Diodes),
     /// `cells(...)`.
@@ -259,6 +261,7 @@ impl Def {
             Def::Row(_) => "row",
             Def::Resistors(_) => "resistors",
             Def::Capacitors(_) => "capacitors",
+            Def::CapacitorUnits(_) => "capacitor_units",
             Def::Diodes(_) => "diodes",
             Def::Cells(_) => "cells",
             Def::Rail(_) => "rail",
@@ -348,8 +351,10 @@ pub struct Row {
 pub struct Resistors {
     /// Its pattern.
     pub pattern: Pattern,
-    /// The rail of its own tap, below it.
+    /// The rail of its own tap, above or below it as `tap` says.
     pub body: Id,
+    /// Which side of the resistors their own tap stands on.
+    pub tap: Side,
     /// The units that it turns, each in the order written: a half turn,
     /// 180, stands a unit upside down, and a quarter turn, 90 or 270, lays
     /// it across.
@@ -372,6 +377,33 @@ pub struct Capacitors {
     /// Its capacitor's turn, once at most, 90, 180 or 270, the side of its
     /// cuts turning with it.
     pub turned: Turned,
+}
+
+/// `capacitor_units(...)`: a row of capacitor units.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CapacitorUnits {
+    /// Its pattern: its places, a capacitor's name or `-` at each, left to
+    /// right, `|` the axis.
+    pub pattern: Pattern,
+    /// The side that its units' legs leave from, towards the channel where
+    /// its feet's track stands.
+    pub legs: Side,
+    /// Its capacitors' turns, each once, 90, 180 or 270: every unit of one
+    /// turned so about its own centre, its leg on the row's `legs` side.
+    pub turned: Turned,
+    /// Each net of its pads, the units' terminals a over their top plates,
+    /// each once, sorted.
+    pub pads: Vec<String>,
+    /// Each net of its feet, the ends of the units' legs, their terminals
+    /// b, each once, sorted.
+    pub feet: Vec<String>,
+}
+
+impl CapacitorUnits {
+    /// Whether its terminals of `net` are its units' feet.
+    pub fn feet_of(&self, net: &str) -> bool {
+        self.feet.iter().any(|n| n == net)
+    }
 }
 
 /// `diodes(...)`: a row of one diode.
@@ -546,6 +578,9 @@ pub struct Gate {
     pub net: String,
     /// The room for cuts at each; `None` where the lowering chooses.
     pub cuts: Option<Cuts>,
+    /// The cuts of each head that it lands on; `None` where the rows draw
+    /// two.
+    pub head_cuts: Option<HeadCuts>,
     /// The parts taken of the set, as a `contacts` join's.
     pub parts: Vec<Part>,
     /// The join, its words of parts included.
@@ -761,6 +796,10 @@ pub struct Symmetry {
     pub within: Option<(Id, Id)>,
     /// The track that a `mirror_y`'s axis lies on.
     pub about_track: Option<Id>,
+    /// The row of cells, of a `mirror_y`'s `axis`, whose subcell is its own
+    /// image top to bottom, whose own axis height the statement relies on
+    /// for its frame's fill (stick_format.md, "Symmetry").
+    pub axis_cells: Option<Id>,
     /// The two sets of contacts midway between whose first a `half_turn`'s
     /// centre is.
     pub about: Option<(ContactSet, ContactSet)>,
@@ -1183,6 +1222,12 @@ pub enum StatementKind {
         /// The rows of cells, resistors or capacitors, in the order written.
         rows: Vec<Id>,
     },
+    /// `align_axes(item, ...)`: align these frames' horizontal (`mirror_y`)
+    /// axes and rails at one height across frames side by side.
+    AlignAxes {
+        /// The frames and rails, in the order written.
+        items: Vec<Id>,
+    },
 }
 
 /// A point that the symmetry statements that compare it give no image.
@@ -1199,6 +1244,10 @@ pub struct Unpaired {
     pub statements: Vec<Span>,
     /// Why it is listed.
     pub kind: Listed,
+    /// Optional suggestion when a `mirror_y` leaves a column point unpaired
+    /// despite an unpaired column of the partner net matching at the image
+    /// line.
+    pub hint: Option<String>,
 }
 
 /// Why a point is listed among a variant's points that the
@@ -1316,6 +1365,30 @@ impl Cuts {
             Cuts::One => "one",
             Cuts::TwoX => "two_x",
             Cuts::TwoY => "two_y",
+        }
+    }
+}
+
+/// The cuts of a gate's head that a gate join states (`head_cuts`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum HeadCuts {
+    /// `"one"`: the head holds one cut, on every cut layer of its stack.
+    One,
+}
+
+impl HeadCuts {
+    /// The value named `name`.
+    pub fn new(name: &str) -> Option<HeadCuts> {
+        match name {
+            "one" => Some(HeadCuts::One),
+            _ => None,
+        }
+    }
+
+    /// Its name.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            HeadCuts::One => "one",
         }
     }
 }

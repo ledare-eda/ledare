@@ -15,29 +15,69 @@ use descriptor_answers_rust_proto::ledare::DescriptorAnswers;
 use parameters_rust_proto::ledare::Lifetime;
 use quantity_rust_proto::ledare::Quantity;
 use signoff_measure::hooks::{DeclaredSpec, HooksSource, Period, State, Switching};
-use signoff_prepared::Cells;
 use signoff_readings::{Class, Raised};
 use spec_fixtures::compile;
 
 use crate::layout_pool::Given;
-pub use crate::stage_testing::{
-    Scratch, gf180_process, operating_point, runfile, runfile_path, write_result,
-};
+pub use crate::stage_testing::{Scratch, gf180, gf180_facts, runfile, runfile_path};
 use crate::testing::{fed, mirror};
-use sim_compile::process::Process;
+use card_format_rust_proto::ledare::toolbox::spice::CardFormat;
+use simulation_rust_proto::ledare::toolbox::ngspice::Simulation as SimulatorConfig;
+use simulations_rust_proto::ledare::sim::StageSimulations;
+use simulator_facts_rust_proto::ledare::SimulatorFacts;
 
-/// gf180mcuD without the passive corners `missing` beside its MOSFET
-/// corner "tt" in its simulator's configuration, as a PDK that lacks them.
-pub fn gf180_without(missing: &[&str]) -> Process {
-    let mut pdk = gf180_process();
-    for corner in &mut pdk.simulation.corners {
+/// gf180mcuD's simulator's facts without the passive corners `missing`
+/// beside its MOSFET corner "tt", as a PDK that lacks them.
+pub fn gf180_without(missing: &[&str]) -> SimulatorFacts {
+    let mut facts = gf180_facts();
+    for corner in &mut facts.corners {
+        if corner.name == "tt" {
+            corner
+                .passive_corners
+                .retain(|found| !missing.contains(&found.as_str()));
+        }
+    }
+    facts
+}
+
+/// gf180mcuD's configuration of the ngspice simulator, without the passive
+/// corners `missing` beside its MOSFET corner "tt", as `gf180_without`'s
+/// facts lack them.
+pub fn gf180_config_without(missing: &[&str]) -> SimulatorConfig {
+    let mut config = SimulatorConfig::decode_from_slice(&runfile("GF180MCUD_SIMULATION"))
+        .expect("the configuration");
+    for corner in &mut config.corners {
         if corner.name == "tt" {
             corner
                 .passive_corners
                 .retain(|found| !missing.contains(&found.name.as_str()));
         }
     }
-    pdk
+    config
+}
+
+/// A stage's `simulations`, compiled as gf180mcuD's compile program
+/// compiles them, of its configuration `config` and its facts `facts`,
+/// given Ledare's estimate of each finger's stress.
+pub fn compiled(
+    simulations: &StageSimulations,
+    config: SimulatorConfig,
+    facts: SimulatorFacts,
+) -> Result<batch_compile::StageOutput, batch_compile::BatchError> {
+    let config = batch_compile::PdkConfig {
+        pdk: gf180(),
+        simulation: config,
+        cards: CardFormat::decode_from_slice(&runfile("GF180MCUD_SPICE_CARD_FORMAT"))
+            .expect("the cards' facts"),
+        cell_devices: sim_compile::deck::load_cell_devices(&runfile("GF180MCUD_CELL_DEVICES"))
+            .expect("the cells' devices"),
+        facts: Some(facts),
+        estimates: vec![
+            estimates::parsed("gf180mcuD", &runfile("GF180MCUD_STRESS_COEFFICIENTS"))
+                .expect("the coefficients"),
+        ],
+    };
+    batch_compile::compile_stage(&config, simulations, 0, None)
 }
 
 /// gf180mcuD's answers file of the pool's programs, its electromigration
@@ -63,6 +103,7 @@ pub fn lifetime(celsius: f64, supplies: &[f64]) -> Lifetime {
 /// the words that refuse it, and the testbench of every hook, the mirror fed
 /// as testing.rs's `fed` feeds it, an activity's a transient of 20 ns, 10
 /// ps a step, whose last 10 ns are its period.
+#[derive(Clone)]
 pub struct Fixed {
     pub declared: DeclaredSpec,
     pub lifetime: Result<Lifetime, String>,
@@ -146,12 +187,14 @@ impl HooksSource for Fixed {
 /// with its pool's answers, of the first `max_conditions` conditions of its
 /// use; its spec's files, which `Fixed` stands for, none.
 pub fn given(max_conditions: Option<usize>) -> Given {
-    let pdk = gf180_process();
+    let pdk = gf180();
+    let facts = gf180_facts();
     let answers = answers();
     Given {
         block: "//t:mirror".to_string(),
-        pdk_bytes: pdk.descriptor.encode_to_vec(),
-        simulation_bytes: pdk.simulation.encode_to_vec(),
+        pdk_bytes: pdk.encode_to_vec(),
+        facts_bytes: facts.encode_to_vec(),
+        facts,
         pdk,
         circuit_bytes: mirror().encode_to_vec(),
         circuit: mirror(),
@@ -160,7 +203,6 @@ pub fn given(max_conditions: Option<usize>) -> Given {
         requirements: None,
         answers_bytes: answers.encode_to_vec(),
         answers,
-        cells: Cells(None),
         max_conditions,
     }
 }

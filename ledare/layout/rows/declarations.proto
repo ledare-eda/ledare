@@ -37,6 +37,48 @@ message Declarations {
   // two fill markers on one layer of two cells of one group, nor between
   // the fill exclusions of two passive rows of one.
   repeated FillGroup fill_groups = 5;
+  // Was `uncontacted`, the regions that Ledare's tests named to be drawn
+  // without a contact, until the rows decided which by their rule (step 4
+  // of proposals/done/uncontacted_stacks.md; decisions/rows.md, "A row draws a
+  // shared region without a contact where its net is a series node that
+  // nothing else joins, ...").
+  reserved 6;
+  reserved "uncontacted";
+  // Alignment links between frames side by side (proposals/frame_fill.md,
+  // step 11), used where a layout mixes axis alignment with an edge or rail
+  // straps across frames: one link for each frame k from 1 to n - 1 to another
+  // frame `reference`, forming a spanning tree rooted at frame 0. When
+  // non-empty, supersedes `align`.
+  repeated AlignLink align_links = 7;
+}
+
+// A single-row vertical alignment anchor of a frame (`AlignLink`).
+message AlignAnchor {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    // The top of the frame's top row envelope.
+    TOP = 1;
+    // The bottom of the frame's bottom row envelope.
+    BOTTOM = 2;
+    // One row of the frame: a rail (tap row or resistor/diode body rail), a
+    // single-subcell row of cells (its recorded `Geometry.twice_axis_y`), or a
+    // self-image passive row (`DeclaredFrame.images` with `a == b`).
+    ROW = 3;
+  }
+
+  Kind kind = 1;
+  // The row's name where `kind == ROW`; empty for `TOP` and `BOTTOM`.
+  string row = 2;
+}
+
+// One vertical alignment link between two frames (`Declarations.align_links`):
+// frame `frame` (1..n-1) stands with its `anchor` level with frame
+// `reference` (its parent in a spanning tree rooted at frame 0)'s `ref_anchor`.
+message AlignLink {
+  int32 frame = 1;
+  int32 reference = 2;
+  AlignAnchor anchor = 3;
+  AlignAnchor ref_anchor = 4;
 }
 
 // The members and passive rows of one `exclude_fill`, in their rows' order:
@@ -86,13 +128,13 @@ message DeclaredFrame {
   repeated StatedGap gaps = 3;
   // An item given among the frames that is no frame.
   bool other = 4;
-  // The pairs of its rows of a capacitor that a symmetry statement of the
-  // frame turns top to bottom onto each other (Stick's `mirror_y`, and its
-  // `half_turn` about the frame's axis), each two once, by their places in
-  // `rows`; a row that a statement turns onto itself, the middle band of an
-  // odd number, is its own image. The rows' placement holds each two to be
-  // mirror images as drawn, and the rows' pairs' check takes their
-  // capacitors as pictured, the one the other's image
+  // The pairs of its rows of a capacitor, of capacitor units or of resistors
+  // that a symmetry statement of the frame turns top to bottom onto each other
+  // (Stick's `mirror_y`, and its `half_turn` about the frame's axis), each two
+  // once, by their places in `rows`; a row of a capacitor that a statement
+  // turns onto itself, the middle band of an odd number, is its own image. The
+  // rows' placement holds each two to be mirror images as drawn, and the rows'
+  // pairs' check takes their devices as pictured, the one the other's image
   // (decisions/rows.md, "A row's axis mirrors the schematic's pairs.").
   repeated RowImage images = 5;
 }
@@ -164,6 +206,9 @@ message Resistors {
   // The resistors turned a quarter, 90 or 270, each once, in the order
   // given: each lies across, its ends at its left and its right.
   repeated Turn turned = 7;
+  // The side of the resistors that their own substrate tap stands on:
+  // "down" (below the resistors) or "up" (above them).
+  Value tap = 8;
 }
 
 // A row of one capacitor (`capacitors`).

@@ -14,7 +14,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::{EnumValue, Message, MessageField};
 use cell_rust_proto::ledare::{
-    Library, Placement as PlacementMessage, Rect as RectMessage, Shape as ShapeMessage,
+    Library, NamedCut, Placement as PlacementMessage, Rect as RectMessage, Shape as ShapeMessage,
+    SizedCut,
 };
 use circuit_rust_proto::ledare::{Instance, Module, device, module, port};
 use devices::passives::{Capacitor, Diode, Resistor};
@@ -106,6 +107,10 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
     let units: BTreeMap<String, i64> = (request.units.iter())
         .map(|u| (u.device.clone(), u.count))
         .collect();
+    let untaken: BTreeMap<String, Vec<String>> = (request.untaken.iter())
+        .map(|u| (u.row.clone(), u.nets.clone()))
+        .collect();
+    let uncontacted = crate::uncontacted::Circuit::of(&circuit);
     let given = Given {
         tech: &tech,
         least,
@@ -124,6 +129,10 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
         matched: &matched,
         current: &current,
         single: &request.single,
+        single_at: &request.single_at,
+        untaken: &untaken,
+        uncontacted: &uncontacted,
+        script: request.script,
         rows,
         fill_groups: &fill_groups,
         units: &units,
@@ -139,6 +148,7 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
         .cloned()
         .unwrap_or_default();
     declared(&declarations)?;
+    nets_known(&declarations, &circuit)?;
     let again = request.again.as_option();
     let at: Option<Vec<Vec<i64>>> = again
         .and_then(|a| a.at.as_option())
@@ -193,16 +203,66 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
         })
         .collect();
     let gaps: Vec<StatedGap> = declarations.gaps.iter().map(gap_of).collect();
-    native::place_frames(
+    let align_links = align_links_of(&declarations.align_links)?;
+    native::place_frames_linked(
         &given,
         &frames,
         &gaps,
         &value_of(declarations.align.as_option()),
+        &align_links,
         &rail_widths,
         at.as_deref(),
         apart.as_deref(),
         &meets,
     )
+}
+
+/// Convert `Declarations.align_links` into [`native::DeclaredAlignLink`]s,
+/// refusing negative frame indices or unset/unknown anchor kinds.
+fn align_links_of(links: &[message::AlignLink]) -> Result<Vec<native::DeclaredAlignLink>, Failure> {
+    let anchor_of =
+        |anchor: Option<&message::AlignAnchor>| -> Result<native::DeclaredAlignAnchor, Failure> {
+            let Some(anchor) = anchor else {
+                return Err(Failure::Error(Error::Rows(
+                    "place_frames align_links: an alignment link's anchor is unset".to_string(),
+                )));
+            };
+            match anchor.kind.as_known() {
+                Some(message::align_anchor::Kind::TOP) => Ok(native::DeclaredAlignAnchor::Top),
+                Some(message::align_anchor::Kind::BOTTOM) => {
+                    Ok(native::DeclaredAlignAnchor::Bottom)
+                }
+                Some(message::align_anchor::Kind::ROW) => {
+                    Ok(native::DeclaredAlignAnchor::Row(anchor.row.clone()))
+                }
+                _ => Err(Failure::Error(Error::Rows(
+                    "place_frames align_links: an alignment link's anchor kind is unset"
+                        .to_string(),
+                ))),
+            }
+        };
+    let mut out = Vec::with_capacity(links.len());
+    for link in links {
+        let frame = usize::try_from(link.frame).map_err(|_| {
+            Failure::Error(Error::Rows(format!(
+                "place_frames align_links: frame index {} is negative",
+                link.frame
+            )))
+        })?;
+        let reference = usize::try_from(link.reference).map_err(|_| {
+            Failure::Error(Error::Rows(format!(
+                "place_frames align_links: reference frame index {} is negative",
+                link.reference
+            )))
+        })?;
+        out.push(native::DeclaredAlignLink {
+            frame,
+            reference,
+            anchor: anchor_of(link.anchor.as_option())?,
+            ref_anchor: anchor_of(link.ref_anchor.as_option())?,
+        });
+    }
+    Ok(out)
 }
 
 /// A meet of a declarations' message, its pins' halves as given, an
@@ -581,6 +641,37 @@ fn gaps_declared(gaps: &[message::StatedGap]) -> Result<(), Failure> {
     Ok(())
 }
 
+/// The first frame of `declarations`, from the left, whose tap rows stand
+/// on nets that `circuit`, the block's module, hasn't, refused as that
+/// frame's rows' problems (`checking::unknown_nets`), each at its row, by
+/// the frame's name and its place, as [`native::place_frames`] refuses a
+/// frame's: of every front end's rows, as each places them by [`place`],
+/// a subcell's of the block's module, as its other checks read it.
+fn nets_known(declarations: &message::Declarations, circuit: &Module) -> Result<(), Failure> {
+    for (index, frame) in declarations.frames.iter().enumerate() {
+        if frame.other {
+            continue;
+        }
+        let rows: Vec<CellRow> = frame
+            .rows
+            .iter()
+            .filter_map(|row| match native_of(row) {
+                Native::Cell(cell) => Some(cell),
+                _ => None,
+            })
+            .collect();
+        let problems = crate::checking::unknown_nets(&rows, circuit);
+        if !problems.is_empty() {
+            return Err(Failure::Problems {
+                problems,
+                frame: frame.name.clone(),
+                index,
+            });
+        }
+    }
+    Ok(())
+}
+
 /// `place_rows`'s rows: the one frame of no name, where there is no other.
 fn rows_of(declarations: &message::Declarations) -> Option<&message::DeclaredFrame> {
     match declarations.frames.as_slice() {
@@ -809,6 +900,7 @@ pub fn native_of(row: &message::DeclaredRow) -> Native {
             left: r.left.clone(),
             right: names_of(&r.right),
             name: value_of(r.name.as_option()),
+            tap: value_of(r.tap.as_option()),
             flipped: value_of(r.flipped.as_option()),
             flipped_names: r.flipped_names.clone(),
             turned: turns_of(&r.turned),
@@ -881,6 +973,7 @@ pub fn row_message(row: &Native) -> message::DeclaredRow {
                 left: r.left.clone(),
                 right: names_message(&r.right),
                 name: value(&r.name),
+                tap: value(&r.tap),
                 flipped: value(&r.flipped),
                 flipped_names: r.flipped_names.clone(),
                 turned: turns_message(&r.turned),
@@ -998,6 +1091,25 @@ fn contact_view(c: &native::Contact) -> view::Contact {
     }
 }
 
+/// The shared regions that row `r` draws without a contact, as the placed
+/// rows carry them (placed.proto's `Row.uncontacted`): none but a row of
+/// transistors'.
+fn uncontacted_view(r: &native::Row) -> Vec<view::Uncontacted> {
+    let Some(plan) = &r.plan else {
+        return Vec::new();
+    };
+    crate::uncontacted::regions(plan)
+        .into_iter()
+        .map(|region| view::Uncontacted {
+            net: region.net,
+            left: region.left,
+            right: region.right,
+            image: region.image,
+            ..Default::default()
+        })
+        .collect()
+}
+
 /// The placement as the result's message: the lowering's rows, every shape
 /// that a mapping keys by its index among the rows' shapes, and what only
 /// the caller reads.
@@ -1051,6 +1163,7 @@ fn placed_message(p: &Placement) -> message::Placed {
                 },
                 contacts: r.contacts.iter().map(contact_view).collect(),
                 clearance: r.clearance,
+                uncontacted: uncontacted_view(r),
                 ..Default::default()
             })
             .collect(),
@@ -1064,6 +1177,27 @@ fn placed_message(p: &Placement) -> message::Placed {
                 envelope: rect_message(&f.envelope),
                 extent: rect_message(&f.extent),
                 shapes: f.shapes.iter().map(shape_message).collect(),
+                cells: (p.rows.iter())
+                    .filter(|r| r.frame == f.name && matches!(r.declaration, Native::Instances(_)))
+                    .map(|r| r.name.clone())
+                    .collect(),
+                fill_markers: (f.markers.iter())
+                    .map(|(s, group)| view::FillMarker {
+                        layer: s.layer.clone(),
+                        rect: rect_message(&s.rect),
+                        group: u32::try_from(*group).unwrap_or(u32::MAX),
+                        ..Default::default()
+                    })
+                    .collect(),
+                bridges: (f.bridges.iter())
+                    .map(|b| view::FillBridge {
+                        layer: b.layer.clone(),
+                        rect: rect_message(&b.rect),
+                        group: u32::try_from(b.group).unwrap_or(u32::MAX),
+                        row: b.row.clone(),
+                        ..Default::default()
+                    })
+                    .collect(),
                 ..Default::default()
             })
             .collect(),
@@ -1246,6 +1380,23 @@ fn placed_message(p: &Placement) -> message::Placed {
                         rows: names.clone(),
                         ..Default::default()
                     })),
+                    Align::Links(links) => {
+                        view::align::Align::Links(Box::new(view::align::Links {
+                            links: links
+                                .iter()
+                                .map(|link| view::align::Link {
+                                    frame: i32::try_from(link.frame)
+                                        .expect("frames within 32 bits"),
+                                    reference: i32::try_from(link.reference)
+                                        .expect("frames within 32 bits"),
+                                    row: link.row.clone(),
+                                    ref_row: link.ref_row.clone(),
+                                    ..Default::default()
+                                })
+                                .collect(),
+                            ..Default::default()
+                        }))
+                    }
                 }),
                 ..Default::default()
             }),
@@ -1349,6 +1500,7 @@ fn placed_message(p: &Placement) -> message::Placed {
                             dummies: plan.dummies,
                             butted: plan.butted,
                             marks: plan.marks.clone(),
+                            uncontacted: plan.uncontacted.iter().map(|&join| join as u32).collect(),
                             ..Default::default()
                         })
                     }
@@ -1393,10 +1545,71 @@ fn placed_message(p: &Placement) -> message::Placed {
         strips: counts(&p.strips),
         plates: counts(&p.plates),
         diodes: counts(&p.diodes),
+        sized_cuts: p
+            .sized
+            .iter()
+            .map(|s| SizedCut {
+                device: s.device.clone(),
+                terminal: s.terminal.clone(),
+                cut: MessageField::some(shape_message(&s.cut)),
+                ..Default::default()
+            })
+            .collect(),
+        head_cuts: p
+            .head_cuts
+            .iter()
+            .map(|(head, cut)| NamedCut {
+                via: head.clone(),
+                cut: MessageField::some(shape_message(cut)),
+                head: true,
+                ..Default::default()
+            })
+            .collect(),
         dummies: p.dummies.clone(),
         description: p.description.clone(),
         ..Default::default()
     }
+}
+
+/// Converts one frame's row problems into their wire messages, attaching
+/// each row's source from `request`.
+fn frame_problems_messages(
+    request: &message::PlaceRequest,
+    problems: Vec<crate::checking::Problem>,
+    index: usize,
+) -> Vec<message::Problem> {
+    // The frame's rows of transistors and taps, whose sources a problem's
+    // path names.
+    let sources: Vec<Option<String>> = request
+        .declarations
+        .as_option()
+        .and_then(|d| d.frames.get(index))
+        .map(|f| {
+            f.rows
+                .iter()
+                .filter_map(|r| match &r.row {
+                    Some(message::declared_row::Row::Transistors(t)) => Some(t.source.clone()),
+                    Some(message::declared_row::Row::Taps(t)) => Some(t.source.clone()),
+                    _ => None,
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    problems
+        .into_iter()
+        .map(|p| {
+            let source = row_index(&p.path)
+                .and_then(|k| sources.get(k).cloned())
+                .flatten();
+            message::Problem {
+                path: p.path,
+                wrong: p.wrong,
+                valid: p.valid,
+                source,
+                ..Default::default()
+            }
+        })
+        .collect()
 }
 
 /// Why the rows can't be placed, as the result's message.
@@ -1407,44 +1620,32 @@ fn problems(request: &message::PlaceRequest, failure: Failure) -> message::Probl
             problems,
             frame,
             index,
-        } => {
-            // The frame's rows of transistors and taps, whose sources a
-            // problem's path names.
-            let sources: Vec<Option<String>> = request
-                .declarations
-                .as_option()
-                .and_then(|d| d.frames.get(index))
-                .map(|f| {
-                    f.rows
-                        .iter()
-                        .filter_map(|r| match &r.row {
-                            Some(message::declared_row::Row::Transistors(t)) => {
-                                Some(t.source.clone())
-                            }
-                            Some(message::declared_row::Row::Taps(t)) => Some(t.source.clone()),
-                            _ => None,
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
+        } => message::Problems {
+            problems: frame_problems_messages(request, problems, index),
+            frame,
+            index: i32::try_from(index).expect("frames within 32 bits"),
+            ..Default::default()
+        },
+        Failure::FramesProblems(mut frames) => {
+            if frames.len() == 1 {
+                let one = frames.pop().expect("one frame with problems");
+                return message::Problems {
+                    problems: frame_problems_messages(request, one.problems, one.index),
+                    frame: one.frame,
+                    index: i32::try_from(one.index).expect("frames within 32 bits"),
+                    ..Default::default()
+                };
+            }
             message::Problems {
-                problems: problems
+                frames: frames
                     .into_iter()
-                    .map(|p| {
-                        let source = row_index(&p.path)
-                            .and_then(|k| sources.get(k).cloned())
-                            .flatten();
-                        message::Problem {
-                            path: p.path,
-                            wrong: p.wrong,
-                            valid: p.valid,
-                            source,
-                            ..Default::default()
-                        }
+                    .map(|f| message::FrameProblems {
+                        problems: frame_problems_messages(request, f.problems, f.index),
+                        frame: f.frame,
+                        index: i32::try_from(f.index).expect("frames within 32 bits"),
+                        ..Default::default()
                     })
                     .collect(),
-                frame,
-                index: i32::try_from(index).expect("frames within 32 bits"),
                 ..Default::default()
             }
         }
@@ -1512,11 +1713,11 @@ struct Listing {
 }
 
 impl Listing {
-    fn of(problems: &message::Problems, declarations: &message::Declarations) -> Listing {
-        let index = usize::try_from(problems.index).unwrap_or(usize::MAX);
+    fn of(frame: &str, index: i32, declarations: &message::Declarations) -> Listing {
+        let idx = usize::try_from(index).unwrap_or(usize::MAX);
         let rows: Vec<Native> = declarations
             .frames
-            .get(index)
+            .get(idx)
             .map(|f| f.rows.iter().map(native_of).collect())
             .unwrap_or_default();
         let held = rows
@@ -1525,12 +1726,12 @@ impl Listing {
             .filter(|(_, row)| matches!(row, Native::Cell(_)))
             .map(|(k, _)| k)
             .collect();
-        let (whole, within, named) = if problems.frame.is_empty() {
+        let (whole, within, named) = if frame.is_empty() {
             (String::new(), String::new(), "place_rows(...)".to_string())
         } else {
-            let whole = format!("frames[{}]", problems.index);
+            let whole = format!("frames[{index}]");
             let within = format!("{whole}.");
-            let named = format!("frame({}, ...)", ledare_literals::quoted(&problems.frame));
+            let named = format!("frame({}, ...)", ledare_literals::quoted(frame));
             (whole, within, named)
         };
         Listing {
@@ -1585,6 +1786,30 @@ fn leading_row(path: &str) -> Option<(usize, usize)> {
     Some((k, "rows[".len() + digits + 1))
 }
 
+/// Whether `problems` carries structured row problems (for a single frame in
+/// `problems.problems` or for multiple frames in `problems.frames`).
+pub fn has_problems(problems: &message::Problems) -> bool {
+    !problems.problems.is_empty() || !problems.frames.is_empty()
+}
+
+/// The per-frame groups of `problems`: `problems.frames` when multiple frames
+/// failed, otherwise the single frame in fields 1..3.
+fn problem_groups(problems: &message::Problems) -> Vec<(&[message::Problem], &str, i32)> {
+    if !problems.frames.is_empty() {
+        problems
+            .frames
+            .iter()
+            .map(|f| (f.problems.as_slice(), f.frame.as_str(), f.index))
+            .collect()
+    } else {
+        vec![(
+            problems.problems.as_slice(),
+            problems.frame.as_str(),
+            problems.index,
+        )]
+    }
+}
+
 /// The rows' own problems, `problems`, numbered among all the rows of their
 /// frame, passive rows included, within it ("frames[1].rows[2]", and
 /// "frames[1]" for a problem of them all), so that a path finds its row in
@@ -1594,12 +1819,12 @@ pub fn numbered(
     problems: &message::Problems,
     declarations: &message::Declarations,
 ) -> Vec<message::Problem> {
-    let listing = Listing::of(problems, declarations);
-    problems
-        .problems
-        .iter()
-        .map(|p| listing.numbered(p))
-        .collect()
+    let mut out = Vec::new();
+    for (group, frame, index) in problem_groups(problems) {
+        let listing = Listing::of(frame, index, declarations);
+        out.extend(group.iter().map(|p| listing.numbered(p)));
+    }
+    out
 }
 
 /// The rows' own problems, `problems`, in words, as `DeclarationError`
@@ -1611,41 +1836,50 @@ pub fn numbered(
 /// `frame('core', ...)`, any other path as numbered ([`numbered`]); then an
 /// empty line, a line "Rows:" or "Rows of frame('core', ...):", and each of
 /// the frame's rows as the code that makes it, with its path, passive rows
-/// included. `declarations` are the rows as placed, of which `problems`
-/// names a frame.
+/// included (repeated per affected frame when multiple frames fail).
+/// `declarations` are the rows as placed, of which `problems` names the
+/// affected frame(s).
 pub fn rendered(problems: &message::Problems, declarations: &message::Declarations) -> String {
-    let listing = Listing::of(problems, declarations);
+    let groups = problem_groups(problems);
+    let listings: Vec<(&[message::Problem], &str, Listing)> = groups
+        .into_iter()
+        .map(|(group, frame, index)| (group, frame, Listing::of(frame, index, declarations)))
+        .collect();
     let mut lines: Vec<String> = Vec::new();
-    for problem in &problems.problems {
-        let text = if problem.valid.is_empty() {
-            problem.wrong.clone()
-        } else {
-            format!("{}; {}", problem.wrong, problem.valid)
-        };
-        if problem.path.is_empty() {
-            lines.push(format!("{}: {text}", listing.named));
-        } else if let Some(k) = listing.held_row(&problem.path) {
-            let row = &listing.rows[listing.held[k]];
-            lines.push(declarations::located(
-                &row.source().map(str::to_string),
-                &format!("{}: {text}", row.code()),
-            ));
-        } else {
-            lines.push(format!("{}: {text}", listing.numbered(problem).path));
+    for (group, _, listing) in &listings {
+        for problem in *group {
+            let text = if problem.valid.is_empty() {
+                problem.wrong.clone()
+            } else {
+                format!("{}; {}", problem.wrong, problem.valid)
+            };
+            if problem.path.is_empty() {
+                lines.push(format!("{}: {text}", listing.named));
+            } else if let Some(k) = listing.held_row(&problem.path) {
+                let row = &listing.rows[listing.held[k]];
+                lines.push(declarations::located(
+                    &row.source().map(str::to_string),
+                    &format!("{}: {text}", row.code()),
+                ));
+            } else {
+                lines.push(format!("{}: {text}", listing.numbered(problem).path));
+            }
         }
     }
-    lines.push(String::new());
-    lines.push(if problems.frame.is_empty() {
-        "Rows:".to_string()
-    } else {
-        format!("Rows of {}:", listing.named)
-    });
-    for (k, row) in listing.rows.iter().enumerate() {
-        lines.push(format!(
-            "    {},  # {}rows[{k}]",
-            row.code(),
-            listing.within
-        ));
+    for (_, frame, listing) in &listings {
+        lines.push(String::new());
+        lines.push(if frame.is_empty() {
+            "Rows:".to_string()
+        } else {
+            format!("Rows of {}:", listing.named)
+        });
+        for (k, row) in listing.rows.iter().enumerate() {
+            lines.push(format!(
+                "    {},  # {}rows[{k}]",
+                row.code(),
+                listing.within
+            ));
+        }
     }
     lines.join("\n")
 }

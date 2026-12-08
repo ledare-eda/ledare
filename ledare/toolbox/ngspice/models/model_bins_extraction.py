@@ -74,8 +74,10 @@ from dataclasses import dataclass, field
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal, InvalidOperation
 from pathlib import Path
 
-from ledare.pdk import model_bins_pb2, pdk_pb2, section_files, simulation_pb2
+from ledare.pdk import model_bins_pb2, pdk_pb2, section_files
+from ledare.toolbox.ngspice import simulation_pb2
 from ledare.toolbox.ngspice.models import model_cards
+from ledare.toolbox.spice import card_format_pb2
 
 
 class BinsError(ValueError):
@@ -396,8 +398,11 @@ class Behaviour:
     fingers_as_devices: bool
 
     @staticmethod
-    def of(simulation: simulation_pb2.Simulation) -> Behaviour:
-        """`simulation`'s, which Ledare reads as ngspice does (inpcompat.c):
+    def of(
+        simulation: simulation_pb2.Simulation, cards: card_format_pb2.CardFormat
+    ) -> Behaviour:
+        """`simulation`'s, of the netlists that `cards`, the PDK's cards'
+        facts, write, which Ledare reads as ngspice does (inpcompat.c):
         "hs" or "spe" in `ngbehavior` selects compatibility, but "ps",
         PSpice's, cancels "hs" unless "spe" cancels it. Raises a BinsError
         on PSpice compatibility, in which ngspice reads a `.lib` reference
@@ -416,7 +421,7 @@ class Behaviour:
                 "in which ngspice rewrites cards in ways that the extraction "
                 "doesn't follow"
             )
-        return Behaviour(hspice or spectre, wnflag, simulation.fingers_as_devices)
+        return Behaviour(hspice or spectre, wnflag, cards.fingers_as_devices)
 
 
 def _by_finger(unit: _Unit, cell: str, transistor: _Transistor, how: Behaviour) -> None:
@@ -505,18 +510,22 @@ def simulations(
 
 
 def extract(
-    descriptor: pdk_pb2.Pdk, simulation: simulation_pb2.Simulation, models: Path
+    descriptor: pdk_pb2.Pdk,
+    simulation: simulation_pb2.Simulation,
+    cards: card_format_pb2.CardFormat,
+    models: Path,
 ) -> model_bins_pb2.ModelBins:
     """The bins of each MOSFET cell of `descriptor`'s device classes, in
     `models`, Ledare's copy of its models, as `simulation`, the simulator's
-    configuration, loads them (the module's docstring)."""
-    how = Behaviour.of(simulation)
+    configuration, loads them, in the netlists' unit and form of `cards`,
+    the PDK's cards' facts (the module's docstring)."""
+    how = Behaviour.of(simulation, cards)
     reader = Reader(models, model_cards.ngbehavior(simulation.spiceinit))
     cells = sorted(
         {c.nmos.cell for c in descriptor.device_classes}
         | {c.pmos.cell for c in descriptor.device_classes}
     )
-    unit = Decimal(repr(simulation.length_unit_m or 1.0))
+    unit = Decimal(repr(cards.length_unit_m or 1.0))
     found: dict[str, tuple[str, model_bins_pb2.CellBins]] = {}
     for name, roots in simulations(simulation):
         loaded = reader.loaded(roots)
@@ -542,6 +551,9 @@ def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--descriptor", required=True)
     parser.add_argument("--simulation", required=True)
+    # The PDK's cards' facts (ledare/toolbox/spice/card_format.proto), the
+    # netlists' unit of length and whether fingers are written as devices.
+    parser.add_argument("--spice-card-format", required=True)
     parser.add_argument("--models", required=True)
     parser.add_argument("--output", required=True)
     args = parser.parse_args(argv)
@@ -549,8 +561,11 @@ def main(argv: Sequence[str]) -> int:
     simulation = simulation_pb2.Simulation.FromString(
         Path(args.simulation).read_bytes()
     )
+    cards = card_format_pb2.CardFormat.FromString(
+        Path(args.spice_card_format).read_bytes()
+    )
     try:
-        found = extract(descriptor, simulation, Path(args.models))
+        found = extract(descriptor, simulation, cards, Path(args.models))
     except BinsError as error:
         print(f"{descriptor.name}'s model bins: {error}", file=sys.stderr)
         return 1

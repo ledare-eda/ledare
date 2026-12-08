@@ -967,6 +967,18 @@ fn device(name: &str, g: &str, s: &str, d: &str) -> Device {
     }
 }
 
+/// A module "blk" of `nets` alone.
+fn of_nets(nets: &[&str]) -> Module {
+    Module {
+        name: "blk".into(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: v(nets),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
 /// The tests' block: nets, MOSFETs M1, M2 and M4 and a resistor, M1 and M2
 /// a matched group that asks for the same metal, and M2 and M4 one that
 /// doesn't.
@@ -1049,13 +1061,13 @@ fn a_blocks_widths_are_checked_against_its_nets_and_metals() {
             false,
             vec![],
             width(&["zz"], 400, &[]),
-            "width(\"zz\", 400): zz is not a net of blk",
+            "width(\"zz\", 400): blk has no net 'zz'",
         ),
         (
             false,
             vec![],
             width(&["zz", "yy", "a"], 400, &[]),
-            "width((\"zz\", \"yy\", \"a\"), 400): yy and zz are not nets of blk",
+            "width((\"zz\", \"yy\", \"a\"), 400): blk has no net 'yy'; blk has no net 'zz'",
         ),
         (
             false,
@@ -1128,11 +1140,11 @@ fn width_conflicts_name_the_shared_nets_and_first_conflicting_statement() {
     let own = width(&["z", "a", "z"], 600, &[]);
     let first = Stated::Widened(width(&["z", "b", "a", "z"], 875, &[]));
     let later = Stated::Widened(width(&["a"], 900, &[]));
-    let nets = BTreeSet::from(["a", "b", "z"]);
+    let module = of_nets(&["a", "b", "z"]);
     // The intersection is {a,z}, sorted and unique. The first conflicting
     // statement wins (875 / 1000 = 0.875 um), not the later 0.9 um width.
     assert_eq!(
-        block_width_problem(&tech, &own, &[first, later], &nets, "blk").as_deref(),
+        block_width_problem(&tech, &own, &[first, later], &module, "blk").as_deref(),
         Some(
             "width((\"z\", \"a\", \"z\"), 600): a and z are already 0.875 um wide \
               (width((\"z\", \"b\", \"a\", \"z\"), 875)): a net's wires are one width"
@@ -1141,7 +1153,7 @@ fn width_conflicts_name_the_shared_nets_and_first_conflicting_statement() {
     // Validation of layers precedes unknown nets, which precede conflicts.
     let invalid = width(&["missing"], 600, &["via1"]);
     assert_eq!(
-        block_width_problem(&tech, &invalid, &[], &nets, "blk").as_deref(),
+        block_width_problem(&tech, &invalid, &[], &module, "blk").as_deref(),
         Some(
             "width(\"missing\", 600, layers=\"via1\"): via1 is a cut, not a metal; \
               a width sizes m2, m3, m4, m5"
@@ -1153,11 +1165,11 @@ fn width_conflicts_name_the_shared_nets_and_first_conflicting_statement() {
             &tech,
             &unknown,
             &[Stated::Widened(width(&["a"], 900, &[]))],
-            &BTreeSet::from(["b"]),
+            &of_nets(&["b"]),
             "blk"
         )
         .as_deref(),
-        Some("width((\"z\", \"a\", \"z\"), 600): a and z are not nets of blk")
+        Some("width((\"z\", \"a\", \"z\"), 600): blk has no net 'a'; blk has no net 'z'")
     );
 }
 
@@ -1310,6 +1322,50 @@ fn generated_shapes_are_on_the_pdks_layers_and_the_blocks_nets() {
             expected
         );
     }
+}
+
+#[test]
+fn a_net_is_the_blocks_or_none() {
+    // The test of a generated shape's net, which the rows' placement makes
+    // of a tap row's: a net of the schematic's passes; any other is named
+    // with the block, no net among them, which a generated shape alone may
+    // be on (generated_shapes_are_on_the_pdks_layers_and_the_blocks_nets).
+    let module = block();
+    assert_eq!(net_problem(&module, "blk", "a"), None);
+    assert_eq!(
+        net_problem(&module, "blk", "").as_deref(),
+        Some("blk has no net ''")
+    );
+    assert_eq!(
+        net_problem(&module, "blk", "zz").as_deref(),
+        Some("blk has no net 'zz'")
+    );
+    assert_eq!(
+        net_problem(&module, "blk", "d is in other").as_deref(),
+        Some("blk has no net 'd is in other'")
+    );
+    // A module of no netlist has no net.
+    assert_eq!(
+        net_problem(&Module::default(), "blk", "a").as_deref(),
+        Some("blk has no net 'a'")
+    );
+}
+
+#[test]
+fn a_statements_nets_are_each_refused_in_a_nets_words() {
+    // A statement's nets that the block hasn't, each in `net_problem`'s
+    // words, in the order given, joined; none where it has every one.
+    let module = block();
+    assert_eq!(nets_problem(&module, "blk", ["a", "vss"]), None);
+    assert_eq!(nets_problem(&module, "blk", []), None);
+    assert_eq!(
+        nets_problem(&module, "blk", ["a", "zz"]).as_deref(),
+        Some("blk has no net 'zz'")
+    );
+    assert_eq!(
+        nets_problem(&module, "blk", ["zz", "a", "yy"]).as_deref(),
+        Some("blk has no net 'zz'; blk has no net 'yy'")
+    );
 }
 
 #[test]
@@ -3746,14 +3802,14 @@ fn a_blocks_widths_compare_their_widths_and_layers() {
     // their values that a record holds: a conflicting width, 800 nm, its
     // number in um; and two widths of one net, nm and layers, which agree.
     let tech = tech("sky130A");
-    let nets = BTreeSet::from(["a"]);
+    let module = of_nets(&["a"]);
     let a = width(&["a"], 600, &[]);
     let stated = [
         Stated::Widened(a.clone()),
         Stated::Widened(width(&["a"], 800, &[])),
     ];
     assert_eq!(
-        block_width_problem(&tech, &a, &stated, &nets, "b").as_deref(),
+        block_width_problem(&tech, &a, &stated, &module, "b").as_deref(),
         Some(
             "width(\"a\", 600): a is already 0.8 um wide (width(\"a\", 800)): a net's wires \
              are one width"
@@ -3765,7 +3821,7 @@ fn a_blocks_widths_compare_their_widths_and_layers() {
         Stated::Widened(on_m2.clone()),
     ];
     assert_eq!(
-        block_width_problem(&tech, &on_m2, &stated, &nets, "block"),
+        block_width_problem(&tech, &on_m2, &stated, &module, "block"),
         None
     );
 }

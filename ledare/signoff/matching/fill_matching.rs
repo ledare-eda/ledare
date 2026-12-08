@@ -7,7 +7,7 @@
 //! resistance per square (`ledare.LayerResistance`) beside them, writing a
 //! `ledare.MatchingConfig` binary proto that the matching report and the
 //! sign-off table read (`ledare_matching_config` in ledare/pdk_matching.bzl;
-//! proposals/pdk_packages.md, "Step 2's toolbox split", "What 2.18 gives a
+//! proposals/done/pdk_packages.md, "Step 2's toolbox split", "What 2.18 gives a
 //! home first"). It takes the place of the `matching` answers set, which
 //! answers.py filled from the catalogue.
 //!

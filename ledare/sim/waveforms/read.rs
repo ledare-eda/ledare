@@ -46,7 +46,7 @@ use arrow_ipc::{
 use arrow_schema::{DataType, SchemaRef};
 
 use waveforms_write::{
-    ALIGNMENT, KIND_KEY, NAME_KEY, PART_KEY, PLOT_KEY, VERSION, VERSION_KEY, field_name,
+    ALIGNMENT, KIND_KEY, NAME_KEY, PART_KEY, PLOT_KEY, UNIT_KEY, VERSION, VERSION_KEY, field_name,
 };
 pub use waveforms_write::{Column, Part, Vector};
 
@@ -289,6 +289,7 @@ fn columns(schema: &SchemaRef) -> Result<(Vec<Column>, bool), ReadError> {
         let column = Column {
             name: metadata(field, index, NAME_KEY)?.to_string(),
             kind: metadata(field, index, KIND_KEY)?.to_string(),
+            unit: metadata(field, index, UNIT_KEY)?.to_string(),
             part,
         };
         if field.name() != &field_name(&column) {
@@ -321,7 +322,7 @@ fn columns(schema: &SchemaRef) -> Result<(Vec<Column>, bool), ReadError> {
         }
         if complex && index % 2 == 1 {
             let real = &found[index - 1];
-            if (&real.name, &real.kind) != (&column.name, &column.kind) {
+            if (&real.name, &real.kind, &real.unit) != (&column.name, &column.kind, &column.unit) {
                 return Err(error(format!(
                     "column {index}, the imaginary part of {:?}, follows the real part of {:?}",
                     column.name, real.name
@@ -827,6 +828,7 @@ impl Waveforms {
             .map(|column| Vector {
                 name: column.name.clone(),
                 kind: column.kind.clone(),
+                unit: column.unit.clone(),
             })
             .collect();
         Ok(Waveforms {
@@ -842,7 +844,7 @@ impl Waveforms {
         })
     }
 
-    /// The plot's name, "Transient Analysis".
+    /// The plot's name, its role: `tran`.
     pub fn plot(&self) -> &str {
         &self.plot
     }
@@ -885,17 +887,17 @@ impl Waveforms {
         self.batches.iter().map(|batch| batch.rows).collect()
     }
 
-    /// The position of the first vector named `name`, as ngspice wrote it.
+    /// The position of the first vector named `name`, its label.
     pub fn first(&self, name: &str) -> Option<usize> {
         self.vectors.iter().position(|vector| vector.name == name)
     }
 
-    /// The position of the last vector named `name`, as ngspice wrote it.
+    /// The position of the last vector named `name`, its label.
     pub fn last(&self, name: &str) -> Option<usize> {
         self.vectors.iter().rposition(|vector| vector.name == name)
     }
 
-    /// The position of the first vector of `vector`'s name and kind.
+    /// The position of the first vector of `vector`'s name, kind and unit.
     pub fn find(&self, vector: &Vector) -> Option<usize> {
         self.vectors.iter().position(|found| found == vector)
     }

@@ -51,7 +51,11 @@ layout(
                 right_end(rz, body, cc),
             ],
             rows = [
-                rz := resistors("RZ", body := rail("vss", v_body := via(vss_col), pin = True)),
+                rz := resistors(
+                    "RZ",
+                    body := rail("vss", v_body := via(vss_col), pin = True),
+                    tap = "down",
+                ),
                 cc := capacitors("CC", contacts = "left"),
             ],
             straps = [

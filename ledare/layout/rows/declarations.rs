@@ -17,14 +17,15 @@ use ledare_literals::quoted;
 use crate::text::{Value, quote, split, strs_code};
 
 /// The marks between two neighbours of a row, the devices' own: one that
-/// shares their diffusion, stepped where their widths differ, and one that
-/// keeps it apart.
-pub use devices::mos::{BREAK, SHARE};
+/// shares their diffusion, stepped where their widths differ, one that
+/// keeps it apart, and one that shares it as the first does and keeps the
+/// shared region's contact.
+pub use devices::mos::{BREAK, KEEP, SHARE};
 
-/// The marks between neighbours.
-const MARKS: [&str; 2] = [SHARE, BREAK];
+/// The marks between neighbours, as a row string writes them.
+pub const MARKS: [&str; 3] = [SHARE, BREAK, KEEP];
 /// A row string's glyphs between names: the axis and the marks.
-const GLYPHS: [&str; 3] = ["|", SHARE, BREAK];
+const GLYPHS: [&str; 4] = ["|", SHARE, BREAK, KEEP];
 
 /// What is wrong with a declaration, and what would be valid: the end of
 /// its error, which the caller begins with what was called.
@@ -161,6 +162,9 @@ pub struct Resistors {
     pub left: Vec<String>,
     pub right: Option<Vec<String>>,
     pub name: Value,
+    /// The side of the resistors that their own substrate tap stands on,
+    /// as given: "down" or "up".
+    pub tap: Value,
     /// The resistors drawn upside down, as Python gave them: a str, which
     /// is refused, or a collection of names, as written in its code.
     pub flipped: Value,
@@ -715,9 +719,10 @@ pub fn resistors_repr(row: &Resistors) -> String {
         String::new()
     };
     format!(
-        "resistors({}, name={}{flipped}{})",
+        "resistors({}, name={}, tap={}{flipped}{})",
         quoted(&text),
         row.name.repr(),
+        row.tap.repr(),
         turns_repr(&row.turned)
     )
 }
@@ -998,9 +1003,25 @@ pub fn ring(rows: &[Item], name: &Value) -> Result<String, Wrong> {
     Ok(first.ring)
 }
 
-/// What `resistors(names, name=...)` writes, as code.
-pub fn resistors_call(names: &str, name: &Value) -> String {
-    format!("resistors({}, name={})", quoted(names), name.repr())
+/// What `resistors(names, name=..., tap=...)` writes, as code.
+pub fn resistors_call(names: &str, name: &Value, tap: &Value) -> String {
+    format!(
+        "resistors({}, name={}, tap={})",
+        quoted(names),
+        name.repr(),
+        tap.repr()
+    )
+}
+
+/// What is wrong with a tap on neither side of a row of resistors.
+pub fn tap(tap: &Value) -> Result<(), Wrong> {
+    if matches!(tap.str(), Some("down" | "up")) {
+        return Ok(());
+    }
+    wrong(format!(
+        "tap is {}; its substrate tap stands \"down\" (below the resistors) or \"up\" (above them)",
+        tap.repr()
+    ))
 }
 
 /// What is wrong with the units of a row of resistors that stand upside
@@ -1012,17 +1033,21 @@ fn flipped_str(flipped: &str) -> Wrong {
     ))
 }
 
-/// The sides of `resistors(names, name=..., flipped=...)` (native.py), or
-/// what is wrong with them: flipped given as a str, the str that it was
-/// given as if it was; then its string's ([`halves`]).
+/// The sides of `resistors(names, name=..., tap=..., flipped=...)`
+/// (native.py), or what is wrong with them: flipped given as a str, the
+/// str that it was given as if it was; then its string's ([`halves`]),
+/// then its tap ([`tap`]).
 pub fn resistors(
     names: &str,
     flipped: Option<&str>,
+    tap: &Value,
 ) -> Result<(Vec<String>, Option<Vec<String>>), Wrong> {
     if let Some(flipped) = flipped {
         return Err(flipped_str(flipped));
     }
-    halves(names)
+    let sides = halves(names)?;
+    self::tap(tap)?;
+    Ok(sides)
 }
 
 /// The sides of the string of a row of resistors or of cells, `names`,
@@ -1046,12 +1071,15 @@ fn halves(names: &str) -> Result<(Vec<String>, Option<Vec<String>>), Wrong> {
 
 /// What is wrong with a row of resistors (`Resistors.__post_init__`), in
 /// this order: flipped given as a str, then its sides
-/// ([`resistor_sides`]), then its flipped units ([`resistors_flipped`]).
+/// ([`resistor_sides`]), then its tap ([`tap`]), then its flipped units
+/// ([`resistors_flipped`]), then its quarter turns
+/// ([`check_turned_resistors`]).
 pub fn check_resistors(row: &Resistors) -> Result<(), Wrong> {
     if let Value::Str(text) = &row.flipped {
         return Err(flipped_str(text));
     }
     resistor_sides(&row.left, row.right.as_deref())?;
+    self::tap(&row.tap)?;
     resistors_flipped(&row.names(), &row.flipped_names)?;
     check_turned_resistors(row)
 }

@@ -28,7 +28,6 @@ from python.runfiles import runfiles
 from ledare import units
 from ledare.layout import cell_pb2
 from ledare.layout.tech import Tech
-from ledare.pdk import simulation as simulation_lib
 from ledare.runfiles import own_path
 from ledare.signoff import pool_readings
 from ledare.signoff.electromigration import electromigration_report_pb2
@@ -44,6 +43,7 @@ from ledare.signoff.electromigration.testing import (
 from ledare.signoff.electromigration.use import conditions_of
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec
+from ledare.toolbox.ngspice import simulation as simulation_lib
 from ledare.toolbox.signoff.electromigration import (
     electromigration_fixtures as fixtures,
 )

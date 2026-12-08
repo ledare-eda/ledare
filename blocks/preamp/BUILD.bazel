@@ -49,7 +49,7 @@ ledare_verification(
         "//ledare/spec/measurements/library:swept_offset",
     ],
     parameters_message = "blocks.preamp.PreampParameters",
-    process = "//blocks:process",
+    process = "//blocks:process.txtpb",
     requirements_message = "blocks.preamp.PreampRequirements",
     spec = "preamp.spec",
     deps = [":preamp_proto"],

@@ -12,7 +12,15 @@
 //!   `contacts` join takes, an access as a collector's (`Design.collect`),
 //!   the contact's pin, a via up to the wire's layer and the escape to it,
 //!   on the side of the row that the track stands on; of each gate strap
-//!   that a `gate` join takes, the same, as `Design.access` makes it; of
+//!   that a `gate` join takes, the same, as `Design.access` makes it; but
+//!   where two rows' gate straps, or two rows' contacts that the rule
+//!   doesn't except, too near across for a via each reach one ([`reach`]),
+//!   the reaching one's escape to a turn and a piece along the track to the
+//!   other's via, with no access, as a script's `reach`; of each foot of a
+//!   row of capacitor units, which a wire of a track in its channel takes,
+//!   its pin, a stub on its metal to a via onto the wire's layer beyond the
+//!   row's bound, the run's stop there, and an order of the two that holds
+//!   the via there ([`feet`]); of
 //!   each terminal of a passive row of a neighbouring frame, and each pin of
 //!   a row of cells, its pin, on the run where the wire is on its metal,
 //!   else under a via up from it, never down; of a cell's rail pin on the
@@ -26,8 +34,10 @@
 //!   two of those that stand next to each other: a column where the text
 //!   writes it, and the contacts between the columns as the rows place
 //!   them. A column in brackets with contacts or gate straps lands on the
-//!   run between the vias of the first and the last of them (`Via.on`), as
-//!   `Design.land` lands one, and a column `over` them rises from the
+//!   run between the vias of the first and the last of them that stand
+//!   where the text puts the column against the joins outside its brackets
+//!   (`Via.on`; [`brackets`]), as `Design.land` lands one, and a column
+//!   `over` them rises from the
 //!   middle one, or lands between the middle two, as a collector's spine;
 //! - of a column ([`joins`]), its segments between the vias and junctions
 //!   where things join it, top to bottom, and on to the edges in its `to`:
@@ -82,7 +92,9 @@
 //! | A join, in a wire's or a strap's name | a column by its label, or its via's; a rail by its label; `contacts(of, net)` by its `of`; `gate(of, net)` by its `of` and `gate`; `of` by its band's label, and a half after it | `pair`, `pair.left.gate` |
 //! | A strap | `strap.`, its net, and its first and last joins, `-` between them, or its one join | `strap.vss.tap3-vss`, `strap.top1.chain` |
 //! | Where a column joins a line: a via, a junction or a landing | the via's label, or the column, `@`, and the track, rail or strap there | `tail_col@t_tail`, `vss@strap.vss.tap3-vss` |
-//! | What a join makes of one contact, gate strap or terminal | the wire or strap, `/`, the rows' name of the contact: its access so, its via and its escape after it | `t_tail.tail/pair.tail.sd.4`, `.via`, `.escape` |
+//! | What a join makes of one contact, gate strap or terminal | the wire or strap, `/`, the rows' name of the contact: its access so, its via and its escape after it, a foot's stub | `t_tail.tail/pair.tail.sd.4`, `.via`, `.escape`, `.stub` |
+//! | A reaching join's turn and piece, of two rows' gate straps or contacts that share one via at one of them ([`reach`]) | the wire, `/`, the rows' name of the reaching strap or contact, `.turn` and `.piece` | `t.g/upper.g.gate.0.turn`, `.piece` |
+//! | The order of a wire's next stop beyond a reaching join's turn | its two items, `/` between them, left to right | `c@t/t.g/upper.g.gate.0.turn` |
 //! | A rail's strap to a contact | the rail, `/`, the contact: its pin on the rail so, its strap with `.strap` after it | `ground/tail.vss.sd.1.strap` |
 //! | A diode's joint, beside a contact | the strap, `/`, the contact, `.joint` | `strap.x.load-load.gate/load.x.sd.2.joint` |
 //! | A free end, an edge, a rail's end | the wire, column or rail, `.`, its side or edge; a rail's end with `_end` | `outn.top`, `t_in.inn.right`, `ground.left_end` |
@@ -123,12 +135,18 @@ use stick_frontend::{Diagnostic, Facts, Span};
 use crate::contacts::{self, Placed};
 use crate::lines::Lines;
 
+#[path = "brackets.rs"]
+mod brackets;
 #[path = "facing.rs"]
 mod facing;
+#[path = "feet.rs"]
+mod feet;
 #[path = "joins.rs"]
 mod joins;
 #[path = "orders.rs"]
 mod orders;
+#[path = "reach.rs"]
+mod reach;
 #[path = "run.rs"]
 mod run;
 #[path = "stations.rs"]
@@ -148,6 +166,9 @@ enum Untaken {
     Unplaced,
     /// The rows place none of the set, which the words name.
     None(String),
+    /// The rows draw the set's net's region without a contact, as the
+    /// words, the region's refusal, say.
+    Uncontacted(String),
     /// A part takes more than it is given, how many, of the set that the
     /// words name.
     Part(Part, usize, String),
@@ -202,6 +223,44 @@ pub fn expand_freeing(
     facts: &Facts,
     free: &Free,
 ) -> Result<Expanded, Vec<Diagnostic>> {
+    // The reaches of the rule's second pass that a symmetry statement's
+    // images or another net's escape undid, whose pairs keep a via each, as
+    // today: the expansion runs again without them, each time with those
+    // that the last run undid more, which ends, as each run takes fewer of
+    // a finite set (reach.rs).
+    let mut today: BTreeSet<String> = BTreeSet::new();
+    loop {
+        match expand_once(variant, rows, facts, free, &today) {
+            Once::Done(result) => return *result,
+            Once::Again(undone) => {
+                let before = today.len();
+                today.extend(undone);
+                assert!(
+                    today.len() > before,
+                    "a run of the expansion undid no reach that it hadn't undone"
+                );
+            }
+        }
+    }
+}
+
+/// What one run of the expansion gives: its result, or the reaches of the
+/// rule's second pass that it undid, which the next run doesn't make.
+enum Once {
+    Done(Box<Result<Expanded, Vec<Diagnostic>>>),
+    Again(BTreeSet<String>),
+}
+
+/// [`expand_freeing`], once, taking no pair of the rule's second pass whose
+/// turn is in `today`.
+fn expand_once(
+    variant: &Variant,
+    rows: &Rows,
+    facts: &Facts,
+    free: &Free,
+    today: &BTreeSet<String>,
+) -> Once {
+    let done = |result| Once::Done(Box::new(result));
     if let Free::Tracks(labels) = free {
         let tracks: BTreeSet<&str> = variant
             .things
@@ -220,7 +279,7 @@ pub fn expand_freeing(
             })
             .collect();
         if !unknown.is_empty() {
-            return Err(unknown);
+            return done(Err(unknown));
         }
     }
     let placed = Placed::new(rows);
@@ -232,7 +291,13 @@ pub fn expand_freeing(
         metals: &facts.pdk.metals,
         pads: &facts.pdk.pads,
         pdk: &facts.pdk,
+        facts,
         apart: Vec::new(),
+        run_on: Vec::new(),
+        today,
+        undone: BTreeSet::new(),
+        reaches: Vec::new(),
+        escapes: Vec::new(),
         stations: BTreeMap::new(),
         made: BTreeSet::new(),
         vias: BTreeSet::new(),
@@ -249,6 +314,7 @@ pub fn expand_freeing(
         columns_made: BTreeMap::new(),
         wires_made: BTreeMap::new(),
         straps_made: Vec::new(),
+        feet: Vec::new(),
         orders: Vec::new(),
         on_metal: Vec::new(),
         points: BTreeMap::new(),
@@ -256,6 +322,7 @@ pub fn expand_freeing(
         paired: BTreeSet::new(),
         idle: Vec::new(),
         join_vias: BTreeMap::new(),
+        join_heads: BTreeMap::new(),
         statement_origins: Vec::new(),
         withins: Vec::new(),
         distances: Vec::new(),
@@ -265,7 +332,7 @@ pub fn expand_freeing(
     };
     expander.find_stations();
     if !expander.diagnostics.is_empty() {
-        return Err(expander.diagnostics);
+        return done(Err(expander.diagnostics));
     }
     for entry in entries(variant) {
         match entry {
@@ -280,12 +347,22 @@ pub fn expand_freeing(
     }
     let upright = expander.upright_stands();
     expander.continue_upright(upright);
+    expander.crossings();
+    if !expander.undone.is_empty() {
+        return Once::Again(expander.undone);
+    }
     if !expander.diagnostics.is_empty() {
-        return Err(expander.diagnostics);
+        return done(Err(expander.diagnostics));
     }
     expander.orders();
+    expander.feet_orders();
+    expander.hold_feet();
     expander.distances();
     expander.correspond();
+    if !expander.undone.is_empty() {
+        return Once::Again(expander.undone);
+    }
+    expander.check_x_equalities();
     expander.check_pinned(rows);
     expander.check_centroids(rows, facts);
     // The statements that pair no node are refused once the pins that
@@ -294,7 +371,7 @@ pub fn expand_freeing(
     let refused = !expander.diagnostics.is_empty();
     let mut written = expander.written();
     if !refused && !expander.diagnostics.is_empty() {
-        return Err(expander.diagnostics);
+        return done(Err(expander.diagnostics));
     }
     expander.unpaired_passed(rows, &written.passed);
     expander.refuse_idle();
@@ -302,9 +379,11 @@ pub fn expand_freeing(
         expander
             .diagnostics
             .sort_by_key(|d| (d.range.start, d.range.end));
-        return Err(expander.diagnostics);
+        return done(Err(expander.diagnostics));
     }
     written.statements.extend(expander.alike());
+    let frame_fills = expander.frame_fills();
+    let top_to_bottom_axes = expander.top_to_bottom_axes();
     let frames = expander.index();
     let objects = expander.row_objects(rows);
     let provenance = [
@@ -319,7 +398,7 @@ pub fn expand_freeing(
         objects,
     ]
     .concat();
-    Ok(Expanded {
+    done(Ok(Expanded {
         graph: MessageField::some(expander.graph),
         provenance,
         statements: written.statements,
@@ -327,11 +406,14 @@ pub fn expand_freeing(
         pins_at: written.pins_at,
         frames,
         top_to_bottom: symmetry::top_to_bottom(variant),
+        frame_fills,
+        top_to_bottom_axes,
         passed: written.passed,
         meets: written.meets,
         fill_exclusions: written.fill_exclusions,
         unpaired: expander.unpaired,
         apart: expander.apart,
+        run_on: expander.run_on,
         freed: match free {
             Free::Nothing => MessageField::none(),
             Free::Tracks(labels) => MessageField::some(Freed {
@@ -344,7 +426,7 @@ pub fn expand_freeing(
             }),
         },
         ..Default::default()
-    })
+    }))
 }
 
 /// What the expansion expands, in the order of the text.
@@ -390,6 +472,11 @@ struct Taken<'a> {
     transistor: bool,
     /// Whether it is a source or drain contact, of a `contacts` join.
     sd: bool,
+    /// Of a row of capacitor units' foot, which a wire takes from a track
+    /// in its channel, the side that the row's legs leave from: the run
+    /// leaves it by a stub on its metal to a via beyond the row's bound
+    /// ([`Expander::foot`]); `None` for anything else.
+    foot: Option<Side>,
     /// The band, for the contacts of two rows that face each other.
     band: Id,
     /// The join's item and its place in the item, in its run.
@@ -422,10 +509,32 @@ pub(crate) struct Expander<'a> {
     /// The PDK's layers, whose least widths, spaces, pads and cuts judge
     /// whether two rows' joins on one wire share one via ([`facing`]).
     pdk: &'a stick_frontend::PdkLayers,
+    /// The block's facts, whose resistance-critical nets, matched groups and
+    /// devices keep two rows' contacts on today's rule where a reach would
+    /// otherwise join them ([`reach`]).
+    facts: &'a Facts,
     /// Of each two rows' joins on one wire that take a via each, their vias
     /// and escapes, and what a lowering's failure to keep them apart says
     /// of them (`Expanded.apart`).
     apart: Vec<expansion_rust_proto::ledare::stick::ApartJoins>,
+    /// Of each strap that lands on a rail's end beyond which the rail is
+    /// taken on to columns that it doesn't list, the names on each side and
+    /// what a lowering's failure that names one of each says
+    /// (`Expanded.run_on`).
+    run_on: Vec<expansion_rust_proto::ledare::stick::RunOnUnder>,
+    /// The turns of the reaches of the rule's second pass that an earlier
+    /// run undid, whose pairs keep a via each, as today ([`reach`]).
+    today: &'a BTreeSet<String>,
+    /// The turns of the reaches of the second pass that this run undid: a
+    /// symmetry statement's images don't reach the same way, or another
+    /// net's escape meets the piece. The expansion runs again without them.
+    undone: BTreeSet<String>,
+    /// The reaches that the runs made ([`reach`]), which the symmetry
+    /// statements and the other nets' escapes are judged against once every
+    /// run is made.
+    reaches: Vec<reach::Reach>,
+    /// The escapes that the wires made, which a reach's piece may meet.
+    escapes: Vec<reach::Escape>,
     /// Where each column joins a line, by the column and the line.
     stations: BTreeMap<(Id, Id), Station>,
     /// The stations whose nodes the graph holds.
@@ -464,6 +573,9 @@ pub(crate) struct Expander<'a> {
     /// What each strap between things side by side made, which the
     /// tracks' orders name, in the order of the text.
     straps_made: Vec<StrapMade>,
+    /// Each foot's via that a wire made, beyond its row's bound, which an
+    /// order of its own holds there ([`Expander::foot`]).
+    feet: Vec<feet::Made>,
     /// The provenance of the orders, in the graph's order. The rows'
     /// objects' is made once the graph is ([`Expander::row_objects`]).
     orders: Vec<Origin>,
@@ -485,6 +597,9 @@ pub(crate) struct Expander<'a> {
     /// The vias that each join made, or shares, by its place, which its
     /// `cuts` names.
     join_vias: written::JoinVias,
+    /// The heads that each gate join of a row of transistors takes, by the
+    /// join's place, by their pins, which its `head_cuts` names.
+    join_heads: written::JoinVias,
     /// The provenance of the spacings, widths and same metals, in the
     /// graph's order.
     statement_origins: Vec<Origin>,
@@ -638,6 +753,7 @@ impl Expander<'_> {
                         | Def::Rail(_)
                         | Def::Resistors(_)
                         | Def::Capacitors(_)
+                        | Def::CapacitorUnits(_)
                         | Def::Diodes(_)
                         | Def::Cells(_)
                 ) && !self.lines.body.contains_key(id)
@@ -674,7 +790,7 @@ impl Expander<'_> {
                     let gate = contacts
                         .get(&object.name)
                         .is_some_and(|c| c.kind.as_known() == Some(Kind::GATE));
-                    let (_, what) = kinds(def, gate);
+                    let (_, what) = kinds(def, net, gate);
                     format!(
                         "the support of one of {name}'s {what} of {net:?}, as the rows place it"
                     )
@@ -707,10 +823,14 @@ fn origin(name: &str, range: Span, what: String) -> Origin {
 /// a pin spans its cell edge to edge, as rails (decisions/routing.md, "A
 /// row of cells places the schematic's instances ..."), both of them, as a
 /// diagram names a pin by its net whatever its kind (stick_format.md,
-/// "Rows of cells"). `resolve` refuses `gate` on a passive row or a row of
-/// cells.
-pub(crate) fn kinds(band: &Def, gate: bool) -> (&'static [Kind], &'static str) {
+/// "Rows of cells"). A row of capacitor units' terminals of `net` are its
+/// pads, or its feet where its units' terminals b are on `net`, which
+/// `resolve` holds apart. `resolve` refuses `gate` on a passive row or a
+/// row of cells.
+pub(crate) fn kinds(band: &Def, net: &str, gate: bool) -> (&'static [Kind], &'static str) {
     match (band, gate) {
+        (Def::CapacitorUnits(u), _) if !gate && u.feet_of(net) => (&[Kind::TERMINAL], "feet"),
+        (Def::CapacitorUnits(_), _) => (&[Kind::TERMINAL], "pads"),
         (Def::Resistors(_) | Def::Capacitors(_) | Def::Diodes(_), _) => {
             (&[Kind::TERMINAL], "terminals")
         }
@@ -920,7 +1040,9 @@ impl<'a> Expander<'a> {
     /// `track` is a wire's, a transistor's contacts and gate straps escape
     /// to it, on the side of their row that it stands on; a passive row's
     /// terminals and a cell's pins escape to nothing, the run landing on
-    /// each where it stands.
+    /// each where it stands. `by` names what asks for them, `the wire`,
+    /// `the strap` or `the rail`, as a refusal of a region drawn without a
+    /// contact names it.
     #[allow(clippy::too_many_arguments)]
     fn take(
         &mut self,
@@ -930,13 +1052,17 @@ impl<'a> Expander<'a> {
         gate: bool,
         parts: &[Part],
         range: Span,
-        item: usize,
-        part: usize,
+        (item, part): (usize, usize),
+        by: &str,
     ) -> Vec<Taken<'a>> {
         let variant = self.variant;
         let def = &variant.thing(of.band).def;
         let transistor = matches!(def, Def::Row(_));
-        let (kinds, what) = kinds(def, gate);
+        let foot = match def {
+            Def::CapacitorUnits(units) if !gate && units.feet_of(net) => Some(units.legs),
+            _ => None,
+        };
+        let (kinds, what) = kinds(def, net, gate);
         let set = self.set_words(of, what, net);
         let side = match track {
             Some(track) if transistor => {
@@ -965,7 +1091,11 @@ impl<'a> Expander<'a> {
         };
         let mut contacts = self.placed.select(row, kinds, net, of.half);
         if contacts.is_empty() {
-            self.fail(range, format!("{set} are none as the rows are placed"));
+            let refused = (!gate)
+                .then(|| self.uncontacted(&row.name, net, &set, by))
+                .flatten()
+                .unwrap_or_else(|| format!("{set} are none as the rows are placed"));
+            self.fail(range, refused);
             return Vec::new();
         }
         if let Some(half) = of.half.filter(|_| !parts.is_empty()) {
@@ -985,6 +1115,12 @@ impl<'a> Expander<'a> {
                 }
             }
         }
+        if gate && transistor {
+            self.join_heads
+                .entry(range)
+                .or_default()
+                .extend(contacts.iter().map(|c| c.name.clone()));
+        }
         contacts
             .into_iter()
             .map(|contact| Taken {
@@ -992,6 +1128,7 @@ impl<'a> Expander<'a> {
                 side,
                 transistor,
                 sd: transistor && !gate,
+                foot,
                 band: of.band,
                 item,
                 part,
@@ -1011,8 +1148,8 @@ impl<'a> Expander<'a> {
     /// place where the rows place none, and at a part's where it takes more
     /// than it is given, as only the placed rows know how many a half holds
     /// (stick_format.md, "Halves").
-    fn contact_set(&mut self, set: &ContactSet) -> Option<Vec<&'a Contact>> {
-        match self.set_contacts(set) {
+    fn contact_set(&mut self, set: &ContactSet, by: &str) -> Option<Vec<&'a Contact>> {
+        match self.set_contacts(set, by) {
             Ok(taken) => Some(taken),
             Err(Untaken::Unplaced) => None,
             Err(Untaken::None(words)) => {
@@ -1020,6 +1157,10 @@ impl<'a> Expander<'a> {
                     set.range,
                     format!("{words} are none as the rows are placed"),
                 );
+                None
+            }
+            Err(Untaken::Uncontacted(words)) => {
+                self.fail(set.range, words);
                 None
             }
             Err(Untaken::Part(part, given, words)) => {
@@ -1038,21 +1179,53 @@ impl<'a> Expander<'a> {
     }
 
     /// The contacts that `set` names, as [`Expander::contact_set`] takes
-    /// them, or why it takes none, with no diagnostic but that of a row
-    /// that isn't placed.
-    fn set_contacts(&mut self, set: &ContactSet) -> Result<Vec<&'a Contact>, Untaken> {
-        let (kinds, what) = kinds(&self.variant.thing(set.of.band).def, false);
+    /// them for `by`, or why it takes none, with no diagnostic but that of
+    /// a row that isn't placed.
+    fn set_contacts(&mut self, set: &ContactSet, by: &str) -> Result<Vec<&'a Contact>, Untaken> {
+        let (kinds, what) = kinds(&self.variant.thing(set.of.band).def, &set.net, false);
         let words = self.set_words(&set.of, what, &set.net);
         let row = self.row(set.of.band, set.range).ok_or(Untaken::Unplaced)?;
         let members = self.placed.select(row, kinds, &set.net, set.of.half);
         if members.is_empty() {
-            return Err(Untaken::None(words));
+            return Err(match self.uncontacted(&row.name, &set.net, &words, by) {
+                Some(refusal) => Untaken::Uncontacted(refusal),
+                None => Untaken::None(words),
+            });
         }
         let Some(half) = set.of.half.filter(|_| !set.parts.is_empty()) else {
             return Ok(members);
         };
         contacts::part(&members, half, &set.parts)
             .map_err(|(part, given)| Untaken::Part(part, given, words))
+    }
+
+    /// Why a join of `net` on the row named `row`, `set` in the diagram's
+    /// words, which `by` asks for, `the wire`, `the strap` or `the statement
+    /// ...`, takes no contact where the rows draw `net`'s region without a
+    /// contact (`Placed::uncontacted`): the region, its two transistors and
+    /// the ways out, and, in a subcell whose part's port `net` is, the join
+    /// outside its cut that made it one, which finds no contact of it
+    /// either. Such a port is made by metal outside the cut alone, as a
+    /// port of the block, a device's terminal or an instance's pin outside
+    /// it is a third thing on the net, which the rows' rule takes no region
+    /// of; and the part names nothing of that metal, so that a parent's
+    /// edit leaves the subcell's steps' inputs as they were (routing.md, "A
+    /// part names nothing of the drawings outside its cut, ..."). None where
+    /// no row draws `net` so.
+    fn uncontacted(&self, row: &str, net: &str, set: &str, by: &str) -> Option<String> {
+        let refusal = self.placed.uncontacted(row, net, by)?;
+        let across = (self.variant.part.as_ref())
+            .filter(|part| part.ports.iter().any(|port| port == net))
+            .map(|part| {
+                format!(
+                    "; and {net} is a port of the subcell `{}`, as metal of it outside the \
+                     subcell's cut makes it, so the join of that metal at the cut finds no \
+                     contact of it either: drop that join too, or keep the contact",
+                    part.name
+                )
+            })
+            .unwrap_or_default();
+        Some(format!("{set} are none: {refusal}{across}"))
     }
 
     fn node(&mut self, kind: node::Kind, name: &str, range: Span, what: String) {
@@ -1228,3 +1401,11 @@ impl<'a> Expander<'a> {
 #[cfg(test)]
 #[path = "expand_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "reach_tests.rs"]
+mod reach_tests;
+
+#[cfg(test)]
+#[path = "brackets_tests.rs"]
+mod brackets_tests;

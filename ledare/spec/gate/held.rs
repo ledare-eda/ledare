@@ -2,20 +2,30 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The held-equal listing (held.proto): what step 6 of
-//! proposals/pdk_packages.md holds equal of the pools across a change of
-//! their results' format, listed of today's format (`held_pool`) and compared
-//! by place (`compare_held`) (docs/internal/simulations.md, "The held-equal
-//! listing").
+//! proposals/done/pdk_packages.md holds equal of the pools across a change of
+//! their results' format, listed of the format of step 6 (`held_pool`) and
+//! compared by place (`compare_held`) (docs/internal/simulations.md, "The
+//! held-equal listing").
 //!
-//! Of today's format, a pool's stage is its merged plan, `stage_<n>.binpb`,
-//! which holds its planner's plan whole, its invocations sorted by their ids,
-//! and the sessions of the stage, those of the requests that it saw first
-//! (`seen_requests` and `seen_mismatch_requests`), several of which share a
-//! session where `combined` says so; each session's request in
-//! `requests_<n>` or `mismatch_requests_<n>`; and each session's result, a
+//! Of this format, a pool's stage is its plan, `stage_<n>_plan.binpb`, whose
+//! invocations' history names the stage's simulations by their positions in
+//! its file of simulations, `simulations_<n>.binpb`; the index that the
+//! PDK's compile program wrote of them, `compiled_<n>.binpb`, which places
+//! each simulation in its member and each member in its session, of its set,
+//! named by its request's SHA-256; each session's request, in the ngspice
+//! simulator's format, in `<set>_requests_<n>`; and each session's result, a
 //! directory of its `session.binpb` and its plots' Arrow files, which the
-//! build gives. The lister reads them all, and of each plot gives each column
-//! its identity by the gate's resolver (resolve.rs), of the session's deck.
+//! build gives. The last stage plans nothing, and its round compiles
+//! nothing. The lister reads them all, and of each plot gives each column
+//! the identity that its request's table gives the label that names it. Of
+//! each simulation it lists what the index points it at, its member's
+//! session, each file that it reads, at the place that it reads it as, and
+//! its bindings, which it holds to its session's deck as the gate's resolver
+//! reads it (`held_simulation`), so that a wrong pointer fails the gate.
+//!
+//! The listing of the format before (format 1), of each stage's merged plan,
+//! its requests and its results, whose columns the gate's own resolver named
+//! (resolve.rs), was written by this lister's version of that commit.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::File;
@@ -23,201 +33,62 @@ use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 
 use buffa::{EnumValue, Message, MessageField};
-use cell_devices_rust_proto::ledare::CellDevices;
-use estimate_part_rust_proto::ledare::EstimatePart;
+use compile_rust_proto::ledare::sim::{Fixture, Simulation};
 use gate_rust_proto::ledare::spec::gate::held_file::Content;
 use gate_rust_proto::ledare::spec::gate::{
     HeldColumn, HeldCount, HeldDevice, HeldDevices, HeldFile, HeldKind, HeldNetlisted, HeldPlace,
-    HeldPlot, HeldPool, HeldRead, HeldReadBack, HeldRecord, HeldSeeds, HeldSession, HeldSimulation,
-    HeldStage, HeldTable, PoolKind,
+    HeldPlot, HeldPool, HeldRead, HeldRecord, HeldSeeds, HeldSession, HeldSimulation, HeldStage,
+    HeldTable, PoolKind,
 };
-use pdk_rust_proto::ledare::Pdk;
-use preparation_rust_proto::ledare::spec::{Preparation, PreparedInvocation, PreparedSession};
-use session_buffa_proto::ledare::sim::{SessionRequest, SessionResult};
+use index_rust_proto::ledare::sim::{Bindings, Bound, Compiled, Located, Member};
+use pool_gate_resolve::{Cells, Deck, Role as ResolvedRole};
+use preparation_rust_proto::ledare::spec::Preparation;
+use request_rust_proto::ledare::toolbox::ngspice::{SessionRequest, Table, output};
+use result_rust_proto::ledare::sim::{Devices, Record};
+use session_buffa_proto::ledare::sim::SessionResult;
 use sha2::{Digest, Sha256};
+use simulations_rust_proto::ledare::sim::StageSimulations;
 use waveforms_read::{Series, Waveforms};
 
-use crate::{
-    CALIBRATION_STATE, decode_plan, plan_without_bound_identity, sha256_hex, stage_request_names,
-};
-use pool_gate_resolve::{Cells, Deck, Identity, Resolved, Role, unit};
-use spec_runner::readback::{self, Coefficients};
+use crate::{CALIBRATION_STATE, decode_plan, plan_without_bound_identity, sha256_hex};
 
-/// The format of the results that a listing of today's pools lists.
-pub const HELD_FORMAT: u32 = 1;
+/// The format of the results that a listing of this commit's pools lists:
+/// step 6's, of the PDK's compile and solve programs. Format 1 was the
+/// merged plans' and the kernel's, before step 6.
+pub const HELD_FORMAT: u32 = 2;
 
-/// The set of the PDK's own models, and of the copy that deals each device's
-/// mismatch (`PreparedSession.mismatch_models`).
+/// The format before step 6's, which `compare_held` holds a listing of this
+/// format to (`compare_held::cross_format`).
+pub const HELD_FORMAT_BEFORE: u32 = 1;
+
+/// The sets of the ngspice simulator: the PDK's own models, and the copy that
+/// deals each device's mismatch.
 pub const ORDINARY: &str = "ordinary";
 pub const MISMATCH: &str = "mismatch";
 
-/// The set of a session of `mismatch` models.
-fn set_of(mismatch: bool) -> &'static str {
-    if mismatch { MISMATCH } else { ORDINARY }
+/// Bazel `--remote_download_regex` of `held`: each stage's plan, simulations,
+/// index and requests, and every session's result of the solver target.
+pub const HELD_DOWNLOAD_REGEX: &str = r".*/(stage_[0-9]+_plan\.binpb|simulations_[0-9]+\.binpb|compiled_[0-9]+\.binpb|[a-z][a-z0-9]*_requests_[0-9]+(/.*)?)$|.*/ledare/sim/sessions/solve/[a-z][a-z0-9]*_results/.*";
+
+/// The order of a stage's sets: the simulator's two, as the listing before
+/// listed them, then any other by its name.
+fn set_order(set: &str) -> (u8, &str) {
+    match set {
+        ORDINARY => (0, ""),
+        MISMATCH => (1, ""),
+        other => (2, other),
+    }
 }
 
-/// The target whose files are the PDKs' facts that the gate reads: each
-/// PDK's descriptor, of its cells' classes, its cell devices, and its stress
-/// estimate's coefficients, where it has one.
-pub const PDK_FACTS: &str = "//ledare/spec/gate:pdk_facts";
-
-/// Bazel `--remote_download_regex` of `held`: what `list` downloads, every
-/// session's result of the solver target, and the PDKs' facts.
-pub const HELD_DOWNLOAD_REGEX: &str = r".*/(stage_[0-9]+\.binpb|(mismatch_)?requests_[0-9]+(/.*)?)$|.*/ledare/sim/sessions/solve/(mismatch_)?results/.*|.*/pdks/[^/]+/[^/]+\.binpb";
-
-/// What the gate reads of the PDKs: the cells that the resolver knows, and
-/// the coefficients of the stress estimates, by the cells that they shift,
-/// which read-backs are held to.
-#[derive(Clone, Debug, Default)]
-pub struct Facts {
-    pub cells: Cells,
-    pub coefficients: BTreeMap<String, Coefficients>,
-}
-
-/// The PDKs' facts of `files`: of each `<pdk>_cell_devices.binpb`, a
-/// `ledare.CellDevices`, the devices of each cell; of each
-/// `<...>_coefficients.binpb`, a stress estimate's `ledare.EstimatePart`, the
-/// coefficients of each cell that it shifts, by the descriptor of its own
-/// PDK's directory, as `estimates::stress_cells` reads them; and of each
-/// other file, a descriptor (`ledare.Pdk`), each cell's class.
-pub fn load_facts(files: &[PathBuf]) -> Result<Facts, String> {
-    let mut facts = Facts::default();
-    let mut devices = 0usize;
-    let mut descriptors: BTreeMap<PathBuf, Pdk> = BTreeMap::new();
-    let mut parts: Vec<(&PathBuf, EstimatePart)> = Vec::new();
-    for path in files {
-        let bytes =
-            std::fs::read(path).map_err(|e| format!("can't read {}: {e}", path.display()))?;
-        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-        let refused = |e: buffa::DecodeError| format!("can't decode {}: {e}", path.display());
-        if name.ends_with("_cell_devices.binpb") {
-            let found: CellDevices = build_decode::decode(&bytes).map_err(refused)?;
-            for cell in &found.cells {
-                facts.cells.add_devices(&cell.cell, &cell.devices)?;
-            }
-            devices += 1;
-        } else if name.ends_with("_coefficients.binpb") {
-            parts.push((path, build_decode::decode(&bytes).map_err(refused)?));
-        } else {
-            let pdk: Pdk = build_decode::decode(&bytes).map_err(refused)?;
-            for class in &pdk.device_classes {
-                for cell in [&class.nmos, &class.pmos] {
-                    if let Some(cell) = cell.as_option() {
-                        facts.cells.add_class(&cell.cell, "mosfet")?;
-                    }
-                }
-            }
-            for class in &pdk.resistor_classes {
-                facts.cells.add_class(&class.cell, "resistor")?;
-            }
-            for class in &pdk.capacitor_classes {
-                facts.cells.add_class(&class.cell, "capacitor")?;
-                facts.cells.add_class(&class.extracted_cell, "capacitor")?;
-            }
-            for class in &pdk.diode_classes {
-                facts.cells.add_class(&class.cell, "diode")?;
-            }
-            let directory = path.parent().map(Path::to_path_buf).unwrap_or_default();
-            descriptors.insert(directory, pdk);
-        }
-    }
-    if devices == 0 || descriptors.is_empty() {
-        return Err(format!(
-            "{PDK_FACTS} gave {devices} file(s) of cell devices and {} descriptor(s), where it gives each PDK's",
-            descriptors.len()
-        ));
-    }
-    for (path, part) in parts {
-        let directory = path.parent().map(Path::to_path_buf).unwrap_or_default();
-        let Some(pdk) = descriptors.get(&directory) else {
-            return Err(format!(
-                "{}: no descriptor of its PDK beside it",
-                path.display()
-            ));
-        };
-        let found = estimates::stress_cells(pdk, &estimates::stresses(std::slice::from_ref(&part)))
-            .map_err(|e| format!("{}: {e}", path.display()))?;
-        for (cell, _, c) in found {
-            let coefficients = Coefficients {
-                kvth0: c.kvth0,
-                ku0: c.ku0,
-                wkvth0: c.wkvth0,
-                wku0: c.wku0,
-                reference: c.reference,
-            };
-            if facts
-                .coefficients
-                .insert(cell.clone(), coefficients)
-                .is_some_and(|known| known != coefficients)
-            {
-                return Err(format!("two stress estimates shift the cell {cell} apart"));
-            }
-        }
-    }
-    Ok(facts)
-}
-
-/// A session that a stage simulated, as its merged plan names it: its set,
-/// its request's digest, its members' digests in order, and the outputs that
-/// its members share.
+/// A session that a stage simulated, as its index names it: its set, its
+/// name, the SHA-256 of its request, and its members' keys and their indexes
+/// in the index, in their ranks' order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StageSession {
-    pub mismatch: bool,
-    pub digest: String,
+    pub set: String,
+    pub name: String,
     pub members: Vec<String>,
-    pub shared: BTreeSet<String>,
-}
-
-/// The sessions that the stage of merged plan `current` simulated, after the
-/// stage of `previous`: of each set, `ordinary` and then `mismatch`, its
-/// sessions of several of `combined` that the stage added, and a session of
-/// each other request that it saw first, in the order of their members, as
-/// the merge orders them (`sessions` in ledare/toolbox/ngspice/merge).
-pub fn stage_sessions(
-    previous: Option<&Preparation>,
-    current: &Preparation,
-) -> Result<Vec<StageSession>, String> {
-    stage_request_names(previous, current)?;
-    let earlier = previous.map_or(0, |p| p.combined.len());
-    let mut found = Vec::new();
-    for mismatch in [false, true] {
-        let seen = |plan: &Preparation| -> BTreeSet<String> {
-            if mismatch {
-                plan.seen_mismatch_requests.iter().cloned().collect()
-            } else {
-                plan.seen_requests.iter().cloned().collect()
-            }
-        };
-        let before = previous.map(&seen).unwrap_or_default();
-        let fresh: BTreeSet<String> = seen(current).difference(&before).cloned().collect();
-        let mut sessions: Vec<StageSession> = Vec::new();
-        let mut covered: BTreeSet<&str> = BTreeSet::new();
-        for combined in &current.combined[earlier..] {
-            if combined.mismatch_models != mismatch {
-                continue;
-            }
-            covered.extend(combined.members.iter().map(String::as_str));
-            sessions.push(StageSession {
-                mismatch,
-                digest: combined.digest.clone(),
-                members: combined.members.clone(),
-                shared: combined.shared_outputs.iter().cloned().collect(),
-            });
-        }
-        for digest in &fresh {
-            if !covered.contains(digest.as_str()) {
-                sessions.push(StageSession {
-                    mismatch,
-                    digest: digest.clone(),
-                    members: vec![digest.clone()],
-                    shared: BTreeSet::new(),
-                });
-            }
-        }
-        sessions.sort_by(|a, b| a.members.cmp(&b.members));
-        found.extend(sessions);
-    }
-    Ok(found)
+    pub indexes: Vec<usize>,
 }
 
 /// A canonical decimal number's value: `0`, or digits without a leading 0.
@@ -231,30 +102,95 @@ fn number(text: &str) -> Option<u32> {
     text.parse().ok()
 }
 
-/// Where the output `name` of `session` is in it: of a session of several, a
-/// member's own by the prefix `m<rank>_`, or one that its members share, as
-/// the merge names them; then what it is by its name, as the deck compiler
-/// names it: `<seed>_<k>.raw`, `<seed>_<k>_noise.raw`, `<seed>_op.raw`,
-/// `<seed>_devices.show`, or `stress_<seed>.show` and `stress_<seed>n.show`.
-pub fn place_of(name: &str, session: &StageSession) -> Result<HeldPlace, String> {
-    let refused = || {
-        format!(
-            "session {}: no output that the gate reads: {name:?}",
-            session.digest
-        )
-    };
-    let (rank, shared, own) = if session.members.len() > 1 {
-        if session.shared.contains(name) {
-            (0, true, name)
-        } else {
-            let (prefix, rest) = name
-                .strip_prefix('m')
-                .and_then(|rest| rest.split_once('_'))
-                .ok_or_else(refused)?;
-            let rank = number(prefix)
-                .filter(|&rank| (rank as usize) < session.members.len())
-                .ok_or_else(refused)?;
-            (rank, false, rest)
+/// The rank that the file `name` of a simulation's outputs gives its member
+/// in its session: of a session of several, its prefix `m<rank>_`, as the
+/// compile program names a member's own outputs; none of an unprefixed name.
+fn rank_of(name: &str) -> Option<u32> {
+    let (prefix, _) = name.strip_prefix('m')?.split_once('_')?;
+    number(prefix)
+}
+
+/// The sessions that the stage of `compiled` simulated: those of the members
+/// that it compiled first, each of its set and name, its members in the
+/// ranks that their simulations' outputs give them, of each set, the
+/// simulator's first, in the order of their members' keys, as the listing
+/// before ordered them. Refused: a member of no simulation of the stage, or
+/// two members of one rank.
+pub fn stage_sessions(compiled: &Compiled) -> Result<Vec<StageSession>, String> {
+    let mut ranks: HashMap<usize, u32> = HashMap::new();
+    for located in &compiled.simulations {
+        let file = located
+            .outputs
+            .as_option()
+            .and_then(|outputs| outputs.analyses.first())
+            .map(String::as_str)
+            .unwrap_or("");
+        ranks
+            .entry(located.member as usize)
+            .or_insert_with(|| rank_of(file).unwrap_or(0));
+    }
+    let mut grouped: BTreeMap<(String, String), BTreeMap<u32, usize>> = BTreeMap::new();
+    for (index, member) in compiled.members.iter().enumerate() {
+        if member.stage != compiled.stage {
+            continue;
+        }
+        let rank = *ranks.get(&index).ok_or_else(|| {
+            format!(
+                "the member {} of the stage has no simulation of it",
+                member.key
+            )
+        })?;
+        let found = grouped
+            .entry((member.set.clone(), member.session.clone()))
+            .or_default();
+        if found.insert(rank, index).is_some() {
+            return Err(format!(
+                "session {}: two members of rank {rank}",
+                member.session
+            ));
+        }
+    }
+    let mut sessions: Vec<StageSession> = grouped
+        .into_iter()
+        .map(|((set, name), by_rank)| {
+            let indexes: Vec<usize> = by_rank.into_values().collect();
+            StageSession {
+                set,
+                name,
+                members: indexes
+                    .iter()
+                    .map(|&index| compiled.members[index].key.clone())
+                    .collect(),
+                indexes,
+            }
+        })
+        .collect();
+    sessions.sort_by(|a, b| {
+        set_order(&a.set)
+            .cmp(&set_order(&b.set))
+            .then_with(|| a.members.cmp(&b.members))
+    });
+    Ok(sessions)
+}
+
+/// Where the output `name` of a session of `members` members is in it: of a
+/// session of several, a member's own by the prefix `m<rank>_`, or one that
+/// its members share, which has none; then what it is by its name, as the
+/// compile program names it: `<seed>_<k>.raw`, `<seed>_<k>_noise.raw`,
+/// `<seed>_op.raw`, `<seed>_devices.show`, or `stress_<seed>.show` and
+/// `stress_<seed>n.show`. The names are those that the deck compiler gave
+/// before step 6, which the listing before placed alike.
+pub fn place_of(name: &str, session: &str, members: usize) -> Result<HeldPlace, String> {
+    let refused = || format!("session {session}: no output that the gate reads: {name:?}");
+    let (rank, shared, own) = if members > 1 {
+        match name
+            .strip_prefix('m')
+            .and_then(|rest| rest.split_once('_'))
+            .and_then(|(prefix, rest)| Some((number(prefix)?, rest)))
+        {
+            Some((rank, rest)) if (rank as usize) < members => (rank, false, rest),
+            Some(_) => return Err(refused()),
+            None => (0, true, name),
         }
     } else {
         (0, false, name)
@@ -278,6 +214,10 @@ pub fn place_of(name: &str, session: &StageSession) -> Result<HeldPlace, String>
         };
         let seed = number(seed).ok_or_else(refused)?;
         return Ok(place(HeldKind::READ_BACK, seed, 0, negated));
+    }
+    // Only a read-back is shared by a session's members.
+    if shared {
+        return Err(refused());
     }
     if let Some(seed) = own.strip_suffix("_devices.show") {
         return Ok(place(
@@ -375,18 +315,13 @@ impl PoolTables {
     }
 }
 
-/// Each name's identity in a session's plots, by their roles, which the
-/// resolver gives once of the session's deck.
-type Resolutions = HashMap<(Role, String), Resolved>;
-
-/// The plot of `path`, a session's file at `place`, with each column's
-/// identity of `deck`, its table among its pool's `tables`.
+/// The plot of `path`, a session's plot of the output `role` whose vectors
+/// `table` names: each column by the identity that the table gives its
+/// label, its table among its pool's `tables`.
 fn held_plot(
     path: &Path,
-    place: &HeldPlace,
-    deck: &Deck,
-    cells: &Cells,
-    resolved: &mut Resolutions,
+    role: &str,
+    table: &Table,
     tables: &mut PoolTables,
 ) -> Result<HeldPlot, String> {
     // SAFETY: a Bazel output, which no build modifies while `held` reads it:
@@ -394,68 +329,50 @@ fn held_plot(
     // output base meanwhile (docs/internal/simulations.md).
     let plot = unsafe { Waveforms::open(path) }.map_err(|e| format!("{}: {e}", path.display()))?;
     let name = plot.plot().to_string();
-    let lower = name.to_lowercase();
-    let role = match kind_of(place) {
-        HeldKind::CAPTURE if lower.starts_with("operating point") => Role::Capture,
-        HeldKind::NOISE_TOTALS if lower == "integrated noise" => Role::NoiseTotals,
-        HeldKind::ANALYSIS => Role::of_analysis(&name)
-            .ok_or_else(|| format!("{}: no analysis's plot: {name:?}", path.display()))?,
-        _ => {
-            return Err(format!(
-                "{}: its plot {name:?} isn't its output's",
-                path.display()
-            ));
-        }
-    };
-    for column in plot.columns() {
-        if let std::collections::hash_map::Entry::Vacant(entry) =
-            resolved.entry((role, column.name.clone()))
-        {
-            entry.insert(
-                deck.vector(cells, role, &column.name)
-                    .map_err(|e| format!("{}: {e}", path.display()))?,
-            );
-        }
+    if name != role {
+        return Err(format!(
+            "{}: its plot {name:?} isn't its output's, of {role:?}",
+            path.display()
+        ));
     }
-    // No two of ngspice's names in a plot are one vector; one name that the
-    // plot repeats is one vector twice.
-    let mut names: HashMap<&Identity, &str> = HashMap::new();
-    for column in plot.columns() {
-        let found = &resolved[&(role, column.name.clone())];
-        if let Some(other) = names.insert(&found.identity, &column.name)
-            && other != column.name
-        {
+    let mut by_label: HashMap<String, (&str, &vector_rust_proto::ledare::sim::Vector)> =
+        HashMap::new();
+    for named in &table.vectors {
+        let Some(vector) = named.vector.as_option() else {
             return Err(format!(
-                "{}: {other} and {} are one vector, {} of [{}]",
+                "{}: its table names {} with no vector",
                 path.display(),
-                column.name,
-                found.identity.quantity,
-                found.identity.path.join(", ")
+                named.ngspice
             ));
-        }
+        };
+        let label = sim_label::label(&vector.quantity, &vector.path)
+            .map_err(|e| format!("{}: {}: {e}", path.display(), named.ngspice))?;
+        by_label.insert(label, (named.ngspice.as_str(), vector));
     }
-    let columns = plot
-        .columns()
-        .iter()
-        .map(|column| {
-            let found = &resolved[&(role, column.name.clone())];
-            HeldColumn {
-                quantity: found.identity.quantity.clone(),
-                path: found.identity.path.clone(),
-                kind: found.kind.to_string(),
-                unit: unit(found.kind).to_string(),
-                part: column
-                    .part
-                    .map(|part| part.as_str().to_string())
-                    .unwrap_or_default(),
-                written: column.name.clone(),
-                written_kind: column.kind.clone(),
-                ..Default::default()
-            }
-        })
-        .collect();
+    let mut columns = Vec::with_capacity(plot.columns().len());
+    for column in plot.columns() {
+        let (ngspice, vector) = by_label.get(&column.name).ok_or_else(|| {
+            format!(
+                "{}: its column {} is no vector of its table",
+                path.display(),
+                column.name
+            )
+        })?;
+        columns.push(HeldColumn {
+            quantity: vector.quantity.clone(),
+            path: vector.path.clone(),
+            kind: column.kind.clone(),
+            unit: column.unit.clone(),
+            part: column
+                .part
+                .map(|part| part.as_str().to_string())
+                .unwrap_or_default(),
+            written: (*ngspice).to_string(),
+            ..Default::default()
+        });
+    }
     let table = tables.table(HeldTable {
-        role: role.as_str().to_string(),
+        role: role.to_string(),
         columns,
         ..Default::default()
     });
@@ -468,7 +385,7 @@ fn held_plot(
     }
     Ok(HeldPlot {
         plot: name,
-        role: role.as_str().to_string(),
+        role: role.to_string(),
         table,
         points: plot.points() as u64,
         values,
@@ -476,29 +393,17 @@ fn held_plot(
     })
 }
 
-/// The listing of a captured operating point's devices, `text`, each device
-/// by the card that holds it, of `deck`, among its pool's `tables`.
-fn held_devices(
-    text: &str,
-    deck: &Deck,
-    cells: &Cells,
-    tables: &mut PoolTables,
-) -> Result<HeldDevices, String> {
-    let found = match op_point::devices(text).map_err(|e| e.0)? {
-        op_point::Captured::NoOperatingPoint => {
-            return Ok(HeldDevices::default());
-        }
-        op_point::Captured::Values(found) => found,
-    };
+/// A captured operating point's listing, `found`, each device by the card
+/// that holds it, among its pool's `tables`.
+fn held_devices(found: &Devices, tables: &mut PoolTables) -> HeldDevices {
     let mut held = HeldDevices {
-        solved: true,
+        solved: found.solved,
         ..Default::default()
     };
-    for device in found {
-        let card = deck.device(cells, &device.name)?;
+    for device in &found.devices {
         let mut hasher = Sha256::new();
-        for (_, value) in &device.values {
-            match value {
+        for value in &device.values {
+            match value.value {
                 Some(value) => {
                     hasher.update([1u8]);
                     hasher.update(value.to_le_bytes());
@@ -508,64 +413,16 @@ fn held_devices(
         }
         held.values.push(hasher.finalize().to_vec());
         held.devices.push(tables.device(HeldDevice {
-            card: card.card,
-            piece: card.piece,
-            device_class: card.device_class.to_string(),
-            kind: device.kind,
-            model: device.model.unwrap_or_default(),
-            written: device.name,
-            quantities: device.values.into_iter().map(|(name, _)| name).collect(),
+            card: device.card.clone(),
+            piece: device.piece.clone(),
+            device_class: device.device_class.clone(),
+            kind: device.kind.clone(),
+            model: device.model.clone(),
+            quantities: device.values.iter().map(|v| v.quantity.clone()).collect(),
             ..Default::default()
         }));
     }
-    Ok(held)
-}
-
-/// A read-back's file, `text`, named `name`, as the runner's `shown` reads
-/// it.
-fn held_read_back(text: &str, name: &str) -> HeldReadBack {
-    let instances = match spec_runner::readback::shown(text, name) {
-        Ok(instances) => instances,
-        Err(words) => {
-            return HeldReadBack {
-                unread: words,
-                ..Default::default()
-            };
-        }
-    };
-    let mut hasher = Sha256::new();
-    let mut bsim4 = 0u64;
-    let mut fingers = 0u64;
-    for instance in &instances {
-        for word in [&instance.name, &instance.device, &instance.model] {
-            hasher.update(word.as_bytes());
-            hasher.update(b"\n");
-        }
-        for value in [
-            instance.w,
-            instance.l,
-            instance.sa,
-            instance.sb,
-            instance.nf,
-            instance.delvto,
-            instance.mulu0,
-        ] {
-            hasher.update(value.to_le_bytes());
-        }
-        if instance.device.starts_with("BSIM4") {
-            bsim4 += 1;
-            if instance.sa > 0.0 && instance.sb > 0.0 && instance.nf == 1.0 {
-                fingers += 1;
-            }
-        }
-    }
-    HeldReadBack {
-        instances: instances.len() as u64,
-        bsim4,
-        fingers,
-        instances_sha256: hasher.finalize().to_vec(),
-        ..Default::default()
-    }
+    held
 }
 
 /// The SHA-256 of `lines`, each after a NUL byte, as the merge's `key` of a
@@ -579,84 +436,53 @@ fn lines_sha256(lines: &[String]) -> String {
     sha256_hex(&text)
 }
 
-/// What a member's netlist states of its read-backs, of its simulations'
-/// plan: the source that its deck reads back by, whether a sample's
-/// read-backs read its circuit with every dealt value negated too (its
-/// models deal mismatch, `check_read_back`'s `negated`), the scales of the
-/// stress estimate that its modules carry, each distinct one once, in
-/// order, as the runner's `check` reads them, and its MOSFET instances and
-/// the fingers that the estimate applies to.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Expected {
-    pub read_back: String,
-    pub negated: bool,
-    pub scales: Vec<f64>,
-    pub mosfets: u32,
-    pub fingers: u32,
+/// The record `name` of `records`, the session's, as the listing holds it at
+/// `place`.
+fn held_record(
+    records: &HashMap<&str, &Record>,
+    name: &str,
+    place: HeldPlace,
+    whole: bool,
+    session: &str,
+) -> Result<HeldRecord, String> {
+    let record = records
+        .get(name)
+        .ok_or_else(|| format!("session {session}: no record {name:?} in its result"))?;
+    Ok(HeldRecord {
+        place: MessageField::some(place),
+        whole,
+        unread: record.unread.clone(),
+        counts: record
+            .counts
+            .iter()
+            .map(|count| HeldCount {
+                name: count.name.clone(),
+                count: count.count,
+                ..Default::default()
+            })
+            .collect(),
+        scales: record
+            .values
+            .iter()
+            .filter(|values| values.name == "scale")
+            .flat_map(|values| values.values.iter().filter_map(|value| value.value))
+            .collect(),
+        problems: record.problems.clone(),
+        ..Default::default()
+    })
 }
 
-/// The members' `Expected`, by their sets and keys.
-pub type Expectations = HashMap<(bool, String), Expected>;
-
-/// Each count of `found`, in their names' order.
-fn counts(found: &readback::Checked) -> Vec<HeldCount> {
-    [("fingers", found.fingers), ("instances", found.instances)]
-        .into_iter()
-        .map(|(name, count)| HeldCount {
-            name: name.to_string(),
-            count: count as u64,
-            ..Default::default()
-        })
-        .collect()
-}
-
-/// The records of `session`'s read-backs, of the texts `read`, by their
-/// places (whether shared, rank, seed, and whether of the negated circuit):
-/// its whole netlist's, then each seed's, held to its members' netlist,
-/// `expected`, by `coefficients`, as the runner's `check` holds them. Refused:
-/// members that state their netlists apart, a read-back of a member whose
-/// deck reads nothing back, a seed that lacks one of its read-backs, or a
-/// read-back of no seed's record.
+/// The records of `session`'s read-backs, as its members' index entries name
+/// them in its result's `records`: its whole netlist's, then each seed's, a
+/// record that its members share once, each by its place. Refused: members
+/// that name the whole netlist's record apart, or a seed's record of one
+/// place two.
 fn held_records(
     session: &StageSession,
-    read: &BTreeMap<(bool, u32, u32, bool), &str>,
-    expected: &Expectations,
-    coefficients: &BTreeMap<String, Coefficients>,
-) -> Result<Vec<HeldRecord>, String> {
-    let mut stated: Option<&Expected> = None;
-    for member in &session.members {
-        let Some(found) = expected.get(&(session.mismatch, member.clone())) else {
-            return Err(format!(
-                "session {}: no simulation of its stage states the netlist of its member {member}",
-                session.digest
-            ));
-        };
-        match stated {
-            Some(first) if first != found => {
-                return Err(format!(
-                    "session {}: its members state their netlists' stress apart",
-                    session.digest
-                ));
-            }
-            _ => stated = Some(found),
-        }
-    }
-    let Some(stated) = stated.filter(|found| !found.read_back.is_empty()) else {
-        if let Some(((_, _, seed, _), _)) = read.iter().next() {
-            return Err(format!(
-                "session {}: a read-back of seed {seed}, where its deck reads nothing back",
-                session.digest
-            ));
-        }
-        return Ok(Vec::new());
-    };
-    if stated.read_back != readback::SOURCE {
-        return Err(format!(
-            "session {}: read back by {:?}, which isn't the runner's source of ngspice's instances",
-            session.digest, stated.read_back
-        ));
-    }
-    let several = session.members.len() > 1;
+    members: &[&Member],
+    records: &HashMap<&str, &Record>,
+) -> Result<(Vec<HeldRecord>, RecordPlaces), String> {
+    let several = members.len() > 1;
     let place = |seed: u32, shared: bool, rank: u32| HeldPlace {
         kind: EnumValue::from(HeldKind::READ_BACK),
         seed,
@@ -664,210 +490,247 @@ fn held_records(
         rank,
         ..Default::default()
     };
-    let whole = readback::check(
-        &BTreeMap::new(),
-        &[],
-        stated.negated,
-        &stated.scales,
-        coefficients,
-        None,
-        None,
-    );
-    let mut records = vec![HeldRecord {
-        place: MessageField::some(place(0, several, 0)),
-        whole: true,
-        problems: whole.problems.clone(),
-        ..Default::default()
-    }];
-    let seeds: BTreeSet<(bool, u32, u32)> = read
-        .keys()
-        .map(|&(shared, rank, seed, _)| (shared, rank, seed))
-        .collect();
-    let mut held = 0usize;
-    for (shared, rank, seed) in seeds {
-        let mut record = HeldRecord {
-            place: MessageField::some(place(seed, shared, rank)),
-            ..Default::default()
-        };
-        let mut instances = BTreeMap::new();
-        for tag in readback::tags(seed, stated.negated) {
-            let negated = tag.ends_with(readback::NEGATED);
-            let Some(text) = read.get(&(shared, rank, seed, negated)) else {
+    let mut wholes: BTreeSet<&str> = BTreeSet::new();
+    let mut seeded: BTreeMap<(bool, u32, u32), &str> = BTreeMap::new();
+    for (rank, member) in members.iter().enumerate() {
+        if let Some(whole) = member.whole.as_option() {
+            wholes.insert(whole.record.as_str());
+        }
+        for covered in &member.records {
+            let key = (
+                covered.shared,
+                if covered.shared { 0 } else { rank as u32 },
+                covered.seed,
+            );
+            if let Some(other) = seeded.insert(key, covered.record.as_str())
+                && other != covered.record
+            {
                 return Err(format!(
-                    "session {}: seed {seed} lacks its read-back stress_{tag}.show",
-                    session.digest
+                    "session {}: seed {}'s records {other:?} and {:?} of one place",
+                    session.name, covered.seed, covered.record
                 ));
-            };
-            held += 1;
-            if record.unread.is_empty() {
-                match readback::shown(text, &format!("stress_{tag}.show")) {
-                    Ok(found) => {
-                        instances.insert(tag, found);
-                    }
-                    Err(words) => record.unread = words,
-                }
             }
         }
-        if record.unread.is_empty() && whole.problems.is_empty() {
-            let found = readback::check(
-                &instances,
-                &[seed],
-                stated.negated,
-                &stated.scales,
-                coefficients,
-                Some(stated.mosfets),
-                Some(stated.fingers),
-            );
-            record.counts = counts(&found);
-            record.scales = found.scales;
-            record.problems = found.problems;
-        }
-        records.push(record);
     }
-    if held != read.len() {
+    if wholes.len() > 1 {
         return Err(format!(
-            "session {}: {} read-back(s) of no seed's record",
-            session.digest,
-            read.len() - held
+            "session {}: its members name the whole netlist's record apart",
+            session.name
         ));
     }
-    Ok(records)
+    let mut held = Vec::with_capacity(wholes.len() + seeded.len());
+    let mut placed = RecordPlaces::new();
+    for whole in wholes {
+        held.push(held_record(
+            records,
+            whole,
+            place(0, several, 0),
+            true,
+            &session.name,
+        )?);
+        placed.insert(whole.to_string(), (place(0, several, 0), true));
+    }
+    for ((shared, rank, seed), name) in seeded {
+        held.push(held_record(
+            records,
+            name,
+            place(seed, shared, rank),
+            false,
+            &session.name,
+        )?);
+        placed.insert(name.to_string(), (place(seed, shared, rank), false));
+    }
+    Ok((held, placed))
 }
 
-/// What the lister reads of a session of today's format: `session`, its
-/// request in `request`, and its result in `result`, the directory of its
-/// `session.binpb` and its plots' files; its plots' tables and its listings'
-/// devices among its pool's `tables`; and its read-backs' records, held to
-/// its members' netlists, of `expected`, by the PDKs' `facts`.
+/// The records of a session's read-backs that its members name, each by its
+/// name in the session's result: its place, and whether it is the whole
+/// netlist's.
+type RecordPlaces = HashMap<String, (HeldPlace, bool)>;
+
+/// What the lister reads of a session of this format: `session`, of the
+/// members `members`, its request in `request`, and its result in `result`,
+/// the directory of its `session.binpb` and its plots' files; its plots'
+/// tables and its listings' devices among its pool's `tables`; and its
+/// read-backs' records. With it, what its request states of its netlist's
+/// MOSFETs and fingers.
 pub fn held_session(
     session: &StageSession,
+    members: &[&Member],
     request: &Path,
     result: &Path,
-    facts: &Facts,
-    expected: &Expectations,
     tables: &mut PoolTables,
-) -> Result<HeldSession, String> {
-    let cells = &facts.cells;
+) -> Result<(HeldSession, u32, u32, SessionNames), String> {
     let bytes =
         std::fs::read(request).map_err(|e| format!("can't read {}: {e}", request.display()))?;
-    if sha256_hex(&bytes) != session.digest {
+    if sha256_hex(&bytes) != session.name {
         return Err(format!(
-            "{}: its bytes aren't the session's digest {}",
+            "{}: its bytes aren't the session's name {}",
             request.display(),
-            session.digest
+            session.name
         ));
     }
     let request: SessionRequest = build_decode::decode(&bytes)
         .map_err(|e| format!("can't decode {}: {e}", request.display()))?;
-    let deck =
-        Deck::parse(&request.deck).map_err(|e| format!("session {}: {e}", session.digest))?;
+    // The session's deck as the resolver reads it, of which its simulations'
+    // bindings are checked (`held_simulation`).
+    let deck = Deck::parse(&request.deck)
+        .map_err(|e| format!("session {}: its deck: {e}", session.name))?;
+    let mut results: HashMap<String, String> = HashMap::new();
+    let mut plot_tables: HashMap<String, usize> = HashMap::new();
+    for given in &request.outputs {
+        if given.kind.as_known() == Some(output::Kind::PLOT) {
+            plot_tables.insert(given.name.clone(), given.table as usize);
+        }
+        if given.kind.as_known() != Some(output::Kind::READ_BACK)
+            && results
+                .insert(given.result.clone(), given.name.clone())
+                .is_some()
+        {
+            return Err(format!(
+                "session {}: two outputs' results are {:?}",
+                session.name, given.result
+            ));
+        }
+    }
     let found = result.join("session.binpb");
     let bytes =
         std::fs::read(&found).map_err(|e| format!("can't read {}: {e}", found.display()))?;
     let outcome: SessionResult = build_decode::decode(&bytes)
         .map_err(|e| format!("can't decode {}: {e}", found.display()))?;
-    if outcome.request_digest != session.digest {
+    if outcome.request_digest != session.name {
         return Err(format!(
             "{}: the result of {}, not of {}",
             found.display(),
             outcome.request_digest,
-            session.digest
+            session.name
         ));
     }
-    let mut texts: HashMap<&str, &[u8]> = HashMap::new();
-    for waveform in &outcome.waveforms {
-        if texts
-            .insert(waveform.name.as_str(), waveform.raw.as_slice())
-            .is_some()
-        {
+    let mut listings: HashMap<&str, &Devices> = HashMap::new();
+    for devices in &outcome.devices {
+        if listings.insert(devices.name.as_str(), devices).is_some() {
             return Err(format!(
-                "{}: two outputs {:?}",
+                "{}: two listings {:?}",
                 found.display(),
-                waveform.name
+                devices.name
             ));
         }
     }
-    let mut resolved = Resolutions::new();
-    let mut read: BTreeMap<(bool, u32, u32, bool), &str> = BTreeMap::new();
+    let mut records: HashMap<&str, &Record> = HashMap::new();
+    for record in &outcome.records {
+        if records.insert(record.name.as_str(), record).is_some() {
+            return Err(format!(
+                "{}: two records {:?}",
+                found.display(),
+                record.name
+            ));
+        }
+    }
     let mut files = Vec::with_capacity(request.outputs.len());
     let mut seeds: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); session.members.len()];
-    for output in &request.outputs {
-        let place = place_of(&output.name, session)?;
+    for given in &request.outputs {
+        let place = place_of(&given.name, &session.name, session.members.len())?;
         let kind = kind_of(&place);
-        let is_plot = matches!(
-            kind,
-            HeldKind::ANALYSIS | HeldKind::NOISE_TOTALS | HeldKind::CAPTURE
-        );
-        if is_plot == output.text {
+        let declared = given.kind.as_known();
+        let expected = match kind {
+            HeldKind::ANALYSIS | HeldKind::NOISE_TOTALS | HeldKind::CAPTURE => output::Kind::PLOT,
+            HeldKind::DEVICES => output::Kind::LISTING,
+            _ => output::Kind::READ_BACK,
+        };
+        if declared != Some(expected) {
             return Err(format!(
-                "session {}: its output {:?} is {}a text output",
-                session.digest,
-                output.name,
-                if output.text { "" } else { "not " }
+                "session {}: its output {:?} is of kind {:?}, where its name is of {expected:?}",
+                session.name, given.name, given.kind
             ));
         }
         if kind == HeldKind::ANALYSIS && !place.shared {
             seeds[place.rank as usize].insert(place.seed);
         }
-        let content = if is_plot {
-            let stem = output.name.strip_suffix(".raw").expect("a plot's name");
-            let path = result.join(format!("{stem}.arrow"));
-            Content::Plot(Box::new(held_plot(
-                &path,
-                &place,
-                &deck,
-                cells,
-                &mut resolved,
-                tables,
-            )?))
-        } else {
-            let raw = texts
-                .get(output.name.as_str())
-                .ok_or_else(|| format!("{}: no output {:?}", found.display(), output.name))?;
-            let text = std::str::from_utf8(raw)
-                .map_err(|e| format!("{}: {:?} isn't UTF-8: {e}", found.display(), output.name))?;
-            if kind == HeldKind::DEVICES {
-                Content::Devices(Box::new(
-                    held_devices(text, &deck, cells, tables)
-                        .map_err(|e| format!("{}: {:?}: {e}", found.display(), output.name))?,
-                ))
-            } else {
-                read.insert((place.shared, place.rank, place.seed, place.negated), text);
-                Content::ReadBack(Box::new(held_read_back(text, &output.name)))
+        let content = match expected {
+            output::Kind::PLOT => {
+                let table = request.tables.get(given.table as usize).ok_or_else(|| {
+                    format!(
+                        "session {}: its output {:?} names table {}, of {}",
+                        session.name,
+                        given.name,
+                        given.table,
+                        request.tables.len()
+                    )
+                })?;
+                Content::Plot(Box::new(held_plot(
+                    &result.join(&given.result),
+                    &given.role,
+                    table,
+                    tables,
+                )?))
             }
+            output::Kind::LISTING => {
+                let devices = listings
+                    .get(given.result.as_str())
+                    .ok_or_else(|| format!("{}: no listing {:?}", found.display(), given.result))?;
+                Content::Devices(Box::new(held_devices(devices, tables)))
+            }
+            // A read-back's file is its seed's record's, which `records`
+            // lists; the solve program keeps nothing else of it.
+            _ => Content::ReadBack(Box::default()),
         };
         files.push(HeldFile {
             place: MessageField::some(place),
-            name: output.name.clone(),
+            name: given.name.clone(),
             content: Some(content),
             ..Default::default()
         });
     }
-    if texts.len() != request.outputs.iter().filter(|o| o.text).count() {
-        return Err(format!(
-            "{}: {} text outputs, where its request names {}",
-            found.display(),
-            texts.len(),
-            request.outputs.iter().filter(|o| o.text).count()
-        ));
-    }
-    Ok(HeldSession {
-        set: set_of(session.mismatch).to_string(),
-        members: session.members.clone(),
-        seeds: seeds
-            .into_iter()
-            .map(|seeds| HeldSeeds {
-                seeds: seeds.into_iter().collect(),
-                ..Default::default()
-            })
-            .collect(),
-        deck_sha256: sha256_hex(request.deck.as_bytes()),
-        spiceinit_sha256: lines_sha256(&request.spiceinit),
-        outputs: request.outputs.iter().map(|o| o.name.clone()).collect(),
-        files,
-        records: held_records(session, &read, expected, &facts.coefficients)?,
-        ..Default::default()
-    })
+    let (mosfets, fingers) = request
+        .read_back
+        .as_option()
+        .map_or((0, 0), |found| (found.mosfets, found.fingers));
+    let (records, record_places) = held_records(session, members, &records)?;
+    let names = SessionNames {
+        results,
+        deck,
+        tables: request.tables.clone(),
+        plot_tables,
+        records: record_places,
+    };
+    Ok((
+        HeldSession {
+            set: session.set.clone(),
+            members: session.members.clone(),
+            seeds: seeds
+                .into_iter()
+                .map(|seeds| HeldSeeds {
+                    seeds: seeds.into_iter().collect(),
+                    ..Default::default()
+                })
+                .collect(),
+            deck_sha256: sha256_hex(request.deck.as_bytes()),
+            spiceinit_sha256: lines_sha256(&request.spiceinit),
+            outputs: request.outputs.iter().map(|o| o.name.clone()).collect(),
+            files,
+            records,
+            ..Default::default()
+        },
+        mosfets,
+        fingers,
+        names,
+    ))
+}
+
+/// What the lister keeps of a session's request for its simulations' reads
+/// and bindings: each output's name by its result's, of every output but a
+/// read-back, whose results are records; its deck, as the resolver reads it;
+/// and its tables.
+pub struct SessionNames {
+    results: HashMap<String, String>,
+    deck: Deck,
+    tables: Vec<Table>,
+    /// Each plot's output's table, by the output's name.
+    plot_tables: HashMap<String, usize>,
+    /// The records of its read-backs that its members name (`held_records`),
+    /// of which a simulation that reads it back, of whatever stage, reads
+    /// those that its own member's index entry names.
+    records: RecordPlaces,
 }
 
 /// The order of a simulation's reads: each analysis's plot, then its noise
@@ -883,172 +746,652 @@ fn read_order(place: &HeldPlace) -> (u32, u32, u32) {
     }
 }
 
-/// What `session`'s netlist states of its read-backs, of `invocation`'s plan.
-fn expected_of(session: &PreparedSession, invocation: &PreparedInvocation) -> Expected {
-    // Every module's scales of every entry of it, as `check_read_back`
-    // gathers them, each distinct one once, in order, as `check` reads
-    // them: an invocation keeps an entry of each of its simulations, so
-    // that two invocations of one member may keep it a different number of
-    // times.
-    let mut scales: Vec<f64> = Vec::new();
-    for scale in invocation
-        .stressed
-        .iter()
-        .filter(|found| {
-            (found.digest.as_str(), found.mismatch_models)
-                == (session.digest.as_str(), session.mismatch_models)
-        })
-        .flat_map(|found| &found.modules)
-        .flat_map(|module| module.scales.iter().copied())
-    {
-        if !scales.contains(&scale) {
-            scales.push(scale);
-        }
-    }
-    scales.sort_by(f64::total_cmp);
-    Expected {
-        read_back: session.read_back.clone(),
-        negated: session.mismatch_models,
-        scales,
-        mosfets: session.mosfets,
-        fingers: session.fingers,
-    }
-}
-
-/// What `session`'s netlist holds of the stress, which its invocation's
-/// `stressed` gives of it; none where it reads nothing back and holds none.
-fn netlisted(session: &PreparedSession, invocation: &PreparedInvocation) -> Option<HeldNetlisted> {
-    let stressed: Vec<_> = invocation
-        .stressed
-        .iter()
-        .filter(|found| {
-            (found.digest.as_str(), found.mismatch_models)
-                == (session.digest.as_str(), session.mismatch_models)
-        })
-        .collect();
-    if session.read_back.is_empty() && stressed.is_empty() {
+/// What `member`'s netlist holds of the stress, as its index states it, with
+/// its request's MOSFETs and fingers; none where it reads nothing back and
+/// holds none.
+fn netlisted(member: &Member, mosfets: u32, fingers: u32) -> Option<HeldNetlisted> {
+    let stressed = member.netlisted.as_option();
+    if member.whole.as_option().is_none() && stressed.is_none() {
         return None;
     }
     let mut held = HeldNetlisted {
-        read_back: session.read_back.clone(),
-        mosfets: session.mosfets,
-        fingers: session.fingers,
+        read_back: if member.whole.is_set() {
+            "show".to_string()
+        } else {
+            String::new()
+        },
+        mosfets,
+        fingers,
         ..Default::default()
     };
-    if let Some(found) = stressed.first() {
-        for module in &found.modules {
-            held.instances += module.instances;
-            held.scaled += module.scaled;
-            held.scales.extend(module.scales.iter().copied());
+    if let Some(found) = stressed {
+        for count in &found.counts {
+            match count.name.as_str() {
+                "instances" => held.instances = count.count as u32,
+                "scaled" => held.scaled = count.count as u32,
+                _ => {}
+            }
         }
+        held.scales = found
+            .values
+            .iter()
+            .filter(|values| values.name == "scale")
+            .flat_map(|values| values.values.iter().filter_map(|value| value.value))
+            .collect();
     }
     Some(held)
 }
 
-/// The simulation at `position` of `invocation`, of `session`, whose member's
-/// session is `located` (its stage, its position there, and the member's
-/// rank), and whose files are those of `found`, the session.
+/// A simulated member's place: its stage, its session's position among
+/// that stage's, its rank, and what its request states of its MOSFETs and
+/// fingers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Placed {
+    stage: u32,
+    session: u32,
+    rank: u32,
+    mosfets: u32,
+    fingers: u32,
+}
+
+/// The role of the plot of a planned analysis, as its session's output names
+/// it.
+fn analysis_role(analysis: &compile_rust_proto::ledare::sim::Analysis) -> &'static str {
+    use compile_rust_proto::ledare::sim::analysis::Kind;
+    match analysis.kind {
+        Some(Kind::Op(_)) => "op",
+        Some(Kind::Dc(_)) => "dc",
+        Some(Kind::Ac(_)) => "ac",
+        Some(Kind::Tran(_)) => "tran",
+        Some(Kind::Noise(_)) => "noise",
+        None => "",
+    }
+}
+
+/// Holds `bindings`, a simulation's of its session's request `names`, to its
+/// deck as the gate's resolver reads it, which names them apart from the
+/// compile program: each probe's, net's and net's inside an instance's path
+/// a node of the deck, each source's and part's a card of it, and each kept
+/// vector one of the request's tables', whose name the resolver reads alike.
+fn checked_bindings(at: &str, bindings: &Bindings, names: &SessionNames) -> Result<(), String> {
+    let refused = |what: &str, path: &[String], why: String| {
+        format!(
+            "{at}: its binding of the {what} [{}]: {why}",
+            path.join(", ")
+        )
+    };
+    for (what, bound) in [
+        ("probe", &bindings.probes),
+        ("net", &bindings.nets),
+        ("net inside an instance", &bindings.part_nets),
+    ] {
+        for found in bound {
+            names
+                .deck
+                .node_at(&found.path)
+                .map_err(|why| refused(what, &found.path, why))?;
+        }
+    }
+    for (what, bound) in [("source", &bindings.sources), ("part", &bindings.parts)] {
+        for found in bound {
+            names
+                .deck
+                .card_at(&found.path)
+                .map_err(|why| refused(what, &found.path, why))?;
+        }
+    }
+    for kept in &bindings.kept {
+        for vector in &kept.vectors {
+            let named = names.tables.iter().any(|table| {
+                table
+                    .vectors
+                    .iter()
+                    .any(|named| named.vector.as_option() == Some(vector))
+            });
+            if !named {
+                return Err(refused(
+                    "kept vector",
+                    &vector.path,
+                    format!("no table of its request names its {}", vector.quantity),
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Holds what each of `bindings`, a simulation's of its session's request
+/// `names`, means, by the name that its fixture `fixture` spells, to the
+/// vector or card that the runner and the views read of that name before step
+/// 6, as the gate's resolver names it apart of the deck (`Deck::vector`,
+/// `Deck::card_paths_of`), so that a binding to another node or card of the
+/// deck than its name's fails the gate, whatever comparison follows: of the
+/// testbench's own net `N`, `v(N)`; of its voltage source `S`, `i(vS)`; of
+/// the probe `P`, its node by the fixture's walk (`sim_names::probed`),
+/// `v(x<instance>.….<node>)`; of a net inside instances `[I…, N]`,
+/// `v(x<I>.….N)`; of a part, the card of its names before layout, and after
+/// layout the card of an extracted block whose place, or else unit, names
+/// the part's schematic device (index.proto, `Bindings.parts`); and of each
+/// kept device, of its names, its card, each of whose vectors is its card's
+/// or one of its card's pieces, of the kept quantity, and named by the
+/// table of every analysis's plot that the simulation reads, `analyses`.
+fn meant_bindings(
+    at: &str,
+    bindings: &Bindings,
+    names: &SessionNames,
+    simulation: &Simulation,
+    fixture: &Fixture,
+    analyses: &[&str],
+) -> Result<(), String> {
+    let cells = Cells::default();
+    let refused = |what: &str, name: &[String], why: String| {
+        format!(
+            "{at}: its binding of the {what} [{}]: {why}",
+            name.join(", ")
+        )
+    };
+    let meant = |what: &str, bound: &Bound, read: &str, quantity: &str| -> Result<(), String> {
+        let resolved = names
+            .deck
+            .vector(&cells, ResolvedRole::Capture, read)
+            .or_else(|first| {
+                // A top-level net `onoise…` before a noise analysis is
+                // written bare.
+                read.strip_prefix("v(")
+                    .and_then(|rest| rest.strip_suffix(')'))
+                    .filter(|bare| !bare.contains('.'))
+                    .map_or(Err(first), |bare| {
+                        names.deck.vector(&cells, ResolvedRole::Op, bare)
+                    })
+            })
+            .map_err(|why| refused(what, &bound.name, why))?;
+        if resolved.identity.quantity != quantity || resolved.identity.path != bound.path {
+            return Err(refused(
+                what,
+                &bound.name,
+                format!(
+                    "it is [{}], where the runner before step 6 read {read}, the {} of [{}]",
+                    bound.path.join(", "),
+                    resolved.identity.quantity,
+                    resolved.identity.path.join(", ")
+                ),
+            ));
+        }
+        Ok(())
+    };
+    let one = |what: &str, bound: &Bound| -> Result<String, String> {
+        match bound.name.as_slice() {
+            [name] => Ok(name.clone()),
+            _ => Err(refused(what, &bound.name, "it isn't one name".to_string())),
+        }
+    };
+    let within = |instances: &[String], node: &str| -> String {
+        let mut parts: Vec<String> = instances.iter().map(|i| format!("x{i}")).collect();
+        parts.push(node.to_string());
+        format!("v({})", parts.join("."))
+    };
+    for bound in &bindings.nets {
+        meant(
+            "net",
+            bound,
+            &format!("v({})", one("net", bound)?),
+            "voltage",
+        )?;
+    }
+    for bound in &bindings.sources {
+        let source = one("source", bound)?.to_ascii_lowercase();
+        meant("source", bound, &format!("i(v{source})"), "current")?;
+    }
+    if simulation.probes.len() != bindings.probes.len() {
+        return Err(format!(
+            "{at}: it has {} probes, bound as {}",
+            simulation.probes.len(),
+            bindings.probes.len()
+        ));
+    }
+    for (probe, bound) in simulation.probes.iter().zip(&bindings.probes) {
+        let testbench = fixture
+            .testbench
+            .as_option()
+            .ok_or_else(|| format!("{at}: its fixture has no testbench"))?;
+        let found = sim_names::probed(testbench, probe)
+            .map_err(|why| refused("probe", &bound.name, why))?;
+        let instances: Vec<String> = found
+            .steps
+            .iter()
+            .map(|step| step.instance.clone())
+            .collect();
+        meant("probe", bound, &within(&instances, &found.node), "voltage")?;
+    }
+    for bound in &bindings.part_nets {
+        let Some((net, instances)) = bound.name.split_last() else {
+            return Err(refused(
+                "net inside an instance",
+                &bound.name,
+                "no name".to_string(),
+            ));
+        };
+        meant(
+            "net inside an instance",
+            bound,
+            &within(instances, net),
+            "voltage",
+        )?;
+    }
+    for bound in &bindings.parts {
+        meant_part(bound, names, fixture).map_err(|why| refused("part", &bound.name, why))?;
+    }
+    if simulation.kept.len() != bindings.kept.len() {
+        return Err(format!(
+            "{at}: it keeps {} devices, bound as {}",
+            simulation.kept.len(),
+            bindings.kept.len()
+        ));
+    }
+    for (kept, vectors) in simulation.kept.iter().zip(&bindings.kept) {
+        let cards = names
+            .deck
+            .card_paths_of(&kept.device)
+            .map_err(|why| refused("kept device", &kept.device, why))?;
+        for vector in &vectors.vectors {
+            let own = cards.iter().any(|card| {
+                vector.path.len() >= card.len()
+                    && vector.path.len() <= card.len() + 1
+                    && vector.path[..card.len()] == card[..]
+            });
+            if !own || vector.quantity != kept.quantity {
+                return Err(refused(
+                    "kept device",
+                    &kept.device,
+                    format!(
+                        "its vector, the {} of [{}], isn't a {} of its card's, [{}]",
+                        vector.quantity,
+                        vector.path.join(", "),
+                        kept.quantity,
+                        cards
+                            .iter()
+                            .map(|card| card.join(", "))
+                            .collect::<Vec<_>>()
+                            .join("] or [")
+                    ),
+                ));
+            }
+            for plot in analyses {
+                let named = names
+                    .plot_tables
+                    .get(*plot)
+                    .and_then(|&table| names.tables.get(table))
+                    .is_some_and(|table| {
+                        table
+                            .vectors
+                            .iter()
+                            .any(|named| named.vector.as_option() == Some(vector))
+                    });
+                if !named {
+                    return Err(refused(
+                        "kept device",
+                        &kept.device,
+                        format!(
+                            "the table of its plot {plot} doesn't name its vector, the {} of [{}]",
+                            vector.quantity,
+                            vector.path.join(", ")
+                        ),
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Holds a part's binding `bound` to what its names mean, of its session's
+/// deck `names` and its fixture `fixture`: before layout, the card of its
+/// names, or one of its fingers' cards (`Deck::card_paths_of`); after layout, an extracted block's card, of
+/// the instances of its names, whose place names its schematic device, the
+/// last place of the card's, or else its first unit, as the views joined an
+/// extracted card before step 6.
+fn meant_part(bound: &Bound, names: &SessionNames, fixture: &Fixture) -> Result<(), String> {
+    if names
+        .deck
+        .card_paths_of(&bound.name)
+        .is_ok_and(|paths| paths.contains(&bound.path))
+    {
+        return Ok(());
+    }
+    let (card, module) = names.deck.card_named_at(&bound.path)?;
+    let instances = bound.path.len() - 1;
+    if bound.name.len() <= instances
+        || names.deck.instance_path_of(&bound.name[..instances])? != bound.path[..instances]
+    {
+        return Err(format!(
+            "it is [{}], which is no card of its names, nor inside their instances",
+            bound.path.join(", ")
+        ));
+    }
+    let annotated = fixture
+        .annotated
+        .iter()
+        .find(|found| found.module.eq_ignore_ascii_case(&module))
+        .ok_or_else(|| {
+            format!(
+                "it is [{}], which is no card of its names, and {module} carries no places or units",
+                bound.path.join(", ")
+            )
+        })?;
+    let places = annotated
+        .places
+        .as_option()
+        .map_or(&[][..], |found| found.places.as_slice());
+    let units = annotated
+        .units
+        .as_option()
+        .map_or(&[][..], |found| found.units.as_slice());
+    let device = places
+        .iter()
+        .rev()
+        .find(|place| place.instance.eq_ignore_ascii_case(&card))
+        .map(|place| place.device.as_str())
+        .or_else(|| {
+            units
+                .iter()
+                .find(|unit| unit.instance.eq_ignore_ascii_case(&card))
+                .map(|unit| unit.device.as_str())
+        })
+        .ok_or_else(|| {
+            format!(
+                "it is [{}], the card {card} of {module}, which no place or unit names",
+                bound.path.join(", ")
+            )
+        })?;
+    if bound.name[instances..]
+        .iter()
+        .map(String::as_str)
+        .ne(device.split('.'))
+    {
+        return Err(format!(
+            "it is [{}], the card {card} of {module}, which its place or unit names {device}",
+            bound.path.join(", ")
+        ));
+    }
+    Ok(())
+}
+
+/// The simulation at `position` of `invocation`, of its file's `analyses`,
+/// `located` in `member`, whose session is `placed`, whose files are those of
+/// `found`, the session, of the request `names`, and whose bindings are
+/// `bindings`. What it reads is what its index points it at: each analysis's
+/// plot and noise totals, its capture and its listing, each listed as the
+/// read of the place that it reads it as, so that a pointer at another file
+/// lists a read whose file's place differs, which `compare-held` refuses;
+/// each a plot of the role that its analysis gives, its capture of the
+/// capture's and its listing a listing. Its read-backs, which the index
+/// points at by its member's records, are its seed's of its rank or shared.
+#[allow(clippy::too_many_arguments)]
 fn held_simulation(
-    invocation: &PreparedInvocation,
+    invocation: &str,
     position: usize,
-    session: &PreparedSession,
-    located: (u32, u32, u32),
+    simulation: &Simulation,
+    fixture: &Fixture,
+    located: &Located,
+    member: &Member,
+    placed: Placed,
     found: &HeldSession,
+    names: &SessionNames,
+    bindings: &Bindings,
 ) -> Result<HeldSimulation, String> {
-    let (stage, at, rank) = located;
-    let mut reads: Vec<(&HeldPlace, &str)> = found
+    let at = format!("{invocation} simulation {position}");
+    let analyses = simulation.analyses.as_slice();
+    let outputs = located
+        .outputs
+        .as_option()
+        .ok_or_else(|| format!("{at}: its index gives it no outputs"))?;
+    if outputs.analyses.len() != analyses.len() || outputs.noise_totals.len() != analyses.len() {
+        return Err(format!(
+            "{at}: its index gives it {} analyses' plots and {} noise totals' entries, where it has {} analyses",
+            outputs.analyses.len(),
+            outputs.noise_totals.len(),
+            analyses.len()
+        ));
+    }
+    let slot = |kind: HeldKind, analysis: u32| HeldPlace {
+        kind: EnumValue::from(kind),
+        seed: located.seed,
+        analysis,
+        rank: placed.rank,
+        ..Default::default()
+    };
+    let mut reads: Vec<HeldRead> = Vec::new();
+    let mut read = |result: &str, place: HeldPlace, role: Option<&str>, what: &str| {
+        let name = names.results.get(result).ok_or_else(|| {
+            format!("{at}: its index points its {what} at {result:?}, which no output of its session writes")
+        })?;
+        let file = found
+            .files
+            .iter()
+            .find(|file| &file.name == name)
+            .ok_or_else(|| format!("{at}: its session lists no file {name}"))?;
+        match (role, &file.content) {
+            (Some(role), Some(Content::Plot(plot))) if plot.role == role => {}
+            (None, Some(Content::Devices(_))) => {}
+            (Some(role), _) => {
+                return Err(format!(
+                    "{at}: its index points its {what} at {name}, which is no plot of {role:?}"
+                ));
+            }
+            (None, _) => {
+                return Err(format!(
+                    "{at}: its index points its {what} at {name}, which is no listing"
+                ));
+            }
+        }
+        reads.push(HeldRead {
+            place: MessageField::some(place),
+            file: name.clone(),
+            ..Default::default()
+        });
+        Ok::<(), String>(())
+    };
+    for (index, analysis) in analyses.iter().enumerate() {
+        let role = analysis_role(analysis);
+        read(
+            &outputs.analyses[index],
+            slot(HeldKind::ANALYSIS, index as u32),
+            Some(role),
+            &format!("analysis {index}'s plot"),
+        )?;
+        let totals = outputs.noise_totals[index].as_str();
+        match (role == "noise", totals.is_empty()) {
+            (true, false) => read(
+                totals,
+                slot(HeldKind::NOISE_TOTALS, index as u32),
+                Some("noise_totals"),
+                &format!("analysis {index}'s noise totals"),
+            )?,
+            (false, true) => {}
+            (true, true) => {
+                return Err(format!(
+                    "{at}: its index gives its noise analysis {index} no totals"
+                ));
+            }
+            (false, false) => {
+                return Err(format!(
+                    "{at}: its index gives its analysis {index}, of {role:?}, the noise totals {totals:?}"
+                ));
+            }
+        }
+    }
+    read(
+        &outputs.capture,
+        slot(HeldKind::CAPTURE, 0),
+        Some("capture"),
+        "capture",
+    )?;
+    read(
+        &outputs.devices,
+        slot(HeldKind::DEVICES, 0),
+        None,
+        "listing",
+    )?;
+    let mut read_backs: Vec<(&HeldPlace, &str)> = found
         .files
         .iter()
         .filter_map(|file| {
             let place = file.place.as_option()?;
-            ((place.shared || place.rank == rank) && place.seed == session.seed)
+            (kind_of(place) == HeldKind::READ_BACK
+                && (place.shared || place.rank == placed.rank)
+                && place.seed == located.seed)
                 .then_some((place, file.name.as_str()))
         })
         .collect();
-    reads.sort_by_key(|(place, _)| read_order(place));
-    let count = |kind: HeldKind| reads.iter().filter(|(p, _)| kind_of(p) == kind).count();
-    let noise = session
-        .plot_prefixes
-        .iter()
-        .filter(|prefix| prefix.as_str() == "noise spectral density curves")
-        .count();
-    let read_backs = if session.read_back.is_empty() {
+    read_backs.sort_by_key(|(place, _)| read_order(place));
+    let wanted = if member.whole.as_option().is_none() {
         0
-    } else if session.mismatch_models && session.seed > 0 {
+    } else if member.set == MISMATCH && located.seed > 0 {
         2
     } else {
         1
     };
-    let expected = [
-        (HeldKind::ANALYSIS, session.commands.len()),
-        (HeldKind::NOISE_TOTALS, noise),
-        (HeldKind::CAPTURE, 1),
-        (HeldKind::DEVICES, 1),
-        (HeldKind::READ_BACK, read_backs),
-    ];
-    for (kind, wanted) in expected {
-        if count(kind) != wanted {
-            return Err(format!(
-                "{} simulation {position}: its session gives it {} file(s) of kind {kind:?}, where its plan gives {wanted}",
-                invocation.id,
-                count(kind)
-            ));
-        }
+    if read_backs.len() != wanted {
+        return Err(format!(
+            "{at}: its session gives it {} read-back file(s), where its member reads back {wanted}",
+            read_backs.len()
+        ));
     }
+    reads.extend(read_backs.into_iter().map(|(place, file)| HeldRead {
+        place: MessageField::some(place.clone()),
+        file: file.to_string(),
+        ..Default::default()
+    }));
+    checked_bindings(&at, bindings, names)?;
+    let plots: Vec<&str> = outputs
+        .analyses
+        .iter()
+        .filter_map(|result| names.results.get(result).map(String::as_str))
+        .collect();
+    meant_bindings(&at, bindings, names, simulation, fixture, &plots)?;
+    read_records(&at, member, located.seed, placed.rank, names)?;
     Ok(HeldSimulation {
-        invocation: invocation.id.clone(),
+        invocation: invocation.to_string(),
         position: position as u32,
-        set: set_of(session.mismatch_models).to_string(),
-        key: session.digest.clone(),
-        seed: session.seed,
-        estimates: session.estimates.clone(),
-        added: session.added.clone(),
-        session_stage: stage,
-        session: at,
-        rank,
-        reads: reads
-            .into_iter()
-            .map(|(place, file)| HeldRead {
-                place: MessageField::some(place.clone()),
-                file: file.to_string(),
-                ..Default::default()
-            })
-            .collect(),
-        netlisted: match netlisted(session, invocation) {
+        set: member.set.clone(),
+        key: member.key.clone(),
+        seed: located.seed,
+        estimates: located.estimates.clone(),
+        added: located.added.clone(),
+        session_stage: placed.stage,
+        session: placed.session,
+        rank: placed.rank,
+        reads,
+        netlisted: match netlisted(member, placed.mosfets, placed.fingers) {
             Some(found) => MessageField::some(found),
             None => MessageField::default(),
         },
+        bindings_sha256: sha256_hex(&bindings.encode_to_vec()),
         ..Default::default()
     })
 }
 
-/// Where a pool's sessions' results are: each session's directory, by its
-/// set (whether it deals mismatch) and its request's digest.
-pub type SessionDirectories = BTreeMap<(bool, String), PathBuf>;
+/// Holds the records that a simulation of the member `member`, of the seed
+/// `seed` and the rank `rank` in its session of the request `names`, reads
+/// back, as the runner reads them (stages.rs, `read_back`): the whole
+/// netlist's and its own seed's, by the names that its own member's index
+/// entry gives, of whatever stage, each one of the session's records that
+/// its producing members name, of the whole netlist's place and of its seed's
+/// of its rank or shared; so that a member that a later stage reuses, whose
+/// index entry names another record, or none of the session's, fails the
+/// gate.
+fn read_records(
+    at: &str,
+    member: &Member,
+    seed: u32,
+    rank: u32,
+    names: &SessionNames,
+) -> Result<(), String> {
+    let Some(whole) = member.whole.as_option() else {
+        return Ok(());
+    };
+    let own = member
+        .records
+        .iter()
+        .find(|covered| covered.seed == seed)
+        .ok_or_else(|| {
+            format!(
+                "{at}: its member {} names no record of its seed {seed}",
+                member.key
+            )
+        })?;
+    for (covered, is_whole) in [(whole, true), (own, false)] {
+        let Some((place, whole_place)) = names.records.get(&covered.record) else {
+            return Err(format!(
+                "{at}: its member {} names the record {:?}, which its session's members don't",
+                member.key, covered.record
+            ));
+        };
+        let fits = *whole_place == is_whole
+            && (is_whole || (place.seed == seed && (place.shared || place.rank == rank)));
+        if !fits {
+            return Err(format!(
+                "{at}: its member {} names the record {:?} as its {}, which is the session's of seed {}{}",
+                member.key,
+                covered.record,
+                if is_whole {
+                    "whole netlist's"
+                } else {
+                    "seed's"
+                },
+                place.seed,
+                if *whole_place {
+                    ", its whole netlist's"
+                } else {
+                    ""
+                }
+            ));
+        }
+    }
+    Ok(())
+}
 
-/// The held-equal listing of pool `label`, of rule `kind`, of today's
-/// format: its stages `0..=final_stage` of `pool_dir`, which holds each
-/// stage's merged plan and requests, its sessions' results in `results`, and
-/// each column's identity of the PDKs' `cells`. Each stage's merged plan is
-/// held to its embedded calibration batches as the symmetry readings hold
-/// them (#178's check), before anything else of it is read.
+/// A session that a stage simulated, as the lister keeps it for the
+/// simulations that read it: its position among its stage's, its members'
+/// keys, what its request states of its MOSFETs and fingers, and its
+/// request's names.
+type Listed = (u32, Vec<String>, u32, u32, SessionNames);
+
+/// Where a pool's sessions' results are: each session's directory, by its
+/// set and its name.
+pub type SessionDirectories = BTreeMap<(String, String), PathBuf>;
+
+/// The message of the file `path`.
+fn decoded<M: Message>(path: &Path) -> Result<M, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("can't read {}: {e}", path.display()))?;
+    build_decode::decode(&bytes).map_err(|e| format!("can't decode {}: {e}", path.display()))
+}
+
+/// The held-equal listing of pool `label`, of rule `kind`, of this format:
+/// its stages `0..=final_stage` of `pool_dir`, which holds each stage's plan,
+/// and of each stage but the last its simulations, index and requests, and
+/// its sessions' results in `results`. Each stage's plan is held to its
+/// embedded calibration batches as the symmetry readings hold them (#178's
+/// check), before anything else of it is read.
 pub fn held_pool(
     label: &str,
     kind: PoolKind,
     pool_dir: &Path,
     final_stage: u32,
     results: &SessionDirectories,
-    facts: &Facts,
 ) -> Result<HeldPool, String> {
     let mut stages: Vec<HeldStage> = Vec::new();
     let mut tables = PoolTables::default();
-    let mut previous: Option<Preparation> = None;
-    // Each member's session, by its set and key: its stage, its position
-    // there, and its rank.
-    let mut located: HashMap<(bool, String), (u32, u32, u32)> = HashMap::new();
+    // Each session that a stage simulated, by its stage, its set and its
+    // name: its position among its stage's, its members' keys, what its
+    // request states of its MOSFETs and fingers, and its request's names.
+    let mut listed: HashMap<(u32, String, String), Listed> = HashMap::new();
+    // Each member's key, by its set, of the stage that simulated it.
+    let mut simulated: HashMap<(String, String), u32> = HashMap::new();
     for stage in 0..=final_stage {
         let at = |e: String| format!("{label} stage_{stage}: {e}");
-        let plan = decode_plan(&pool_dir.join(format!("stage_{stage}.binpb"))).map_err(at)?;
+        let plan: Preparation =
+            decode_plan(&pool_dir.join(format!("stage_{stage}_plan.binpb"))).map_err(at)?;
         plan_without_bound_identity(&plan).map_err(at)?;
         let calibration_batches = plan
             .invocations
@@ -1062,104 +1405,163 @@ pub fn held_pool(
                 .is_ok_and(|found| found.batch.is_set())
             })
             .count() as u32;
-        // What each member that the stage's simulations are states of its
-        // netlist, alike of each simulation; an invocation that claims more
-        // stages than the plan's is refused, as `list` refuses it.
-        let mut expected = Expectations::new();
-        for invocation in &plan.invocations {
-            if invocation.stages > stage + 1 {
-                return Err(at(format!(
-                    "invocation {:?} has stages={} in stage_{stage}",
-                    invocation.id, invocation.stages
-                )));
+        let planned: Vec<(&str, &[u32])> = plan
+            .invocations
+            .iter()
+            .filter_map(|invocation| {
+                let last = invocation.history.last()?;
+                (last.stage == stage)
+                    .then_some((invocation.id.as_str(), last.simulations.as_slice()))
+            })
+            .collect();
+        if stage == final_stage {
+            if !planned.is_empty() {
+                return Err(at("the last stage simulates".to_string()));
             }
-            if invocation.stages != stage + 1 {
-                continue;
-            }
-            for session in &invocation.sessions {
-                let found = expected_of(session, invocation);
-                let key = (session.mismatch_models, session.digest.clone());
-                match expected.get(&key) {
-                    Some(known) if *known != found => {
-                        return Err(at(format!(
-                            "simulations of {} state its netlist's stress apart",
-                            session.digest
-                        )));
-                    }
-                    Some(_) => {}
-                    None => {
-                        expected.insert(key, found);
-                    }
-                }
-            }
+            stages.push(HeldStage {
+                stage: Some(stage),
+                calibration_batches,
+                ..Default::default()
+            });
+            continue;
+        }
+        let compiled: Compiled =
+            decoded(&pool_dir.join(format!("compiled_{stage}.binpb"))).map_err(at)?;
+        let simulations: StageSimulations =
+            decoded(&pool_dir.join(format!("simulations_{stage}.binpb"))).map_err(at)?;
+        if compiled.stage != stage || compiled.simulations.len() != simulations.simulations.len() {
+            return Err(at(format!(
+                "its index, of stage {} and {} simulations, isn't of its {} simulations",
+                compiled.stage,
+                compiled.simulations.len(),
+                simulations.simulations.len()
+            )));
         }
         let mut sessions = Vec::new();
-        for (index, session) in stage_sessions(previous.as_ref(), &plan)
-            .map_err(at)?
-            .iter()
-            .enumerate()
-        {
-            let requests = if session.mismatch {
-                "mismatch_requests"
-            } else {
-                "requests"
-            };
+        for (index, session) in stage_sessions(&compiled).map_err(at)?.iter().enumerate() {
             let request = pool_dir
-                .join(format!("{requests}_{stage}"))
-                .join(format!("{}.binpb", session.digest));
+                .join(format!("{}_requests_{stage}", session.set))
+                .join(format!("{}.binpb", session.name));
             let result = results
-                .get(&(session.mismatch, session.digest.clone()))
+                .get(&(session.set.clone(), session.name.clone()))
                 .ok_or_else(|| {
                     at(format!(
                         "no result of the {} session {} in the build's outputs",
-                        set_of(session.mismatch),
-                        session.digest
+                        session.set, session.name
                     ))
                 })?;
-            sessions.push(
-                held_session(session, &request, result, facts, &expected, &mut tables)
-                    .map_err(at)?,
-            );
-            for (rank, member) in session.members.iter().enumerate() {
-                let key = (session.mismatch, member.clone());
-                if located
-                    .insert(key, (stage, index as u32, rank as u32))
+            let members: Vec<&Member> = session
+                .indexes
+                .iter()
+                .map(|&index| &compiled.members[index])
+                .collect();
+            let (held, mosfets, fingers, names) =
+                held_session(session, &members, &request, result, &mut tables).map_err(at)?;
+            sessions.push(held);
+            for member in &session.members {
+                if simulated
+                    .insert((session.set.clone(), member.clone()), stage)
                     .is_some()
                 {
                     return Err(at(format!("two sessions simulate {member}")));
                 }
             }
+            listed.insert(
+                (stage, session.set.clone(), session.name.clone()),
+                (
+                    index as u32,
+                    session.members.clone(),
+                    mosfets,
+                    fingers,
+                    names,
+                ),
+            );
         }
-        let mut simulations = Vec::new();
-        for invocation in &plan.invocations {
-            if invocation.stages != stage + 1 {
-                continue;
-            }
-            for (position, session) in invocation.sessions.iter().enumerate() {
-                let key = (session.mismatch_models, session.digest.clone());
-                let &found = located.get(&key).ok_or_else(|| {
+        let mut held_simulations = Vec::new();
+        for (invocation, positions) in planned {
+            for (position, &at_file) in positions.iter().enumerate() {
+                let (Some(found), Some(planned)) = (
+                    compiled.simulations.get(at_file as usize),
+                    simulations.simulations.get(at_file as usize),
+                ) else {
+                    return Err(at(format!(
+                        "{invocation} simulation {position}: no simulation {at_file} of the stage"
+                    )));
+                };
+                let member = compiled.members.get(found.member as usize).ok_or_else(|| {
                     at(format!(
-                        "{} simulation {position}: no session of the stage or an earlier one simulates {}",
-                        invocation.id, session.digest
+                        "{invocation} simulation {position}: no member {}",
+                        found.member
                     ))
                 })?;
-                let held = if found.0 == stage {
-                    &sessions[found.1 as usize]
-                } else {
-                    &stages[found.0 as usize].sessions[found.1 as usize]
+                // Its member's session, where its member's index entry
+                // points: of its stage, its set and its name, holding its key.
+                let (session, members, mosfets, fingers, names) = listed
+                    .get(&(member.stage, member.set.clone(), member.session.clone()))
+                    .ok_or_else(|| {
+                        at(format!(
+                            "{invocation} simulation {position}: its member {} names the {} session {} of stage {}, which no stage up to this one simulated",
+                            member.key, member.set, member.session, member.stage
+                        ))
+                    })?;
+                let rank = members
+                    .iter()
+                    .position(|key| key == &member.key)
+                    .ok_or_else(|| {
+                        at(format!(
+                            "{invocation} simulation {position}: its member {} isn't one of its session {}'s",
+                            member.key, member.session
+                        ))
+                    })?;
+                let placed = Placed {
+                    stage: member.stage,
+                    session: *session,
+                    rank: rank as u32,
+                    mosfets: *mosfets,
+                    fingers: *fingers,
                 };
-                simulations
-                    .push(held_simulation(invocation, position, session, found, held).map_err(at)?);
+                let held = if placed.stage == stage {
+                    &sessions[placed.session as usize]
+                } else {
+                    &stages[placed.stage as usize].sessions[placed.session as usize]
+                };
+                let bindings = compiled.bindings.get(found.bindings as usize).ok_or_else(|| {
+                    at(format!(
+                        "{invocation} simulation {position}: its index names bindings {}, of {}",
+                        found.bindings,
+                        compiled.bindings.len()
+                    ))
+                })?;
+                let default_simulation = Simulation::default();
+                let simulation = planned
+                    .simulation
+                    .as_option()
+                    .unwrap_or(&default_simulation);
+                let fixture = simulations
+                    .fixtures
+                    .get(planned.fixture as usize)
+                    .ok_or_else(|| {
+                        at(format!(
+                            "{invocation} simulation {position}: no fixture {} of the stage",
+                            planned.fixture
+                        ))
+                    })?;
+                held_simulations.push(
+                    held_simulation(
+                        invocation, position, simulation, fixture, found, member, placed, held,
+                        names, bindings,
+                    )
+                    .map_err(at)?,
+                );
             }
         }
         stages.push(HeldStage {
             stage: Some(stage),
-            simulations,
+            simulations: held_simulations,
             sessions,
             calibration_batches,
             ..Default::default()
         });
-        previous = Some(plan);
     }
     Ok(HeldPool {
         label: label.to_string(),
@@ -1173,17 +1575,16 @@ pub fn held_pool(
 
 /// What `held` reads of its build's events beyond what `list` reads: each
 /// pool's sessions' results, of its `default` output group, which holds every
-/// stage's results, and the files of the PDKs' facts (`PDK_FACTS`).
+/// stage's results.
 #[derive(Debug, Default)]
 pub struct HeldBuildEvents {
     pub sessions: BTreeMap<String, SessionDirectories>,
-    pub facts: Vec<PathBuf>,
 }
 
 /// Reads Bazel's `--build_event_json_file` for `held`: of each pool of
 /// `pools` its `default` output group's sessions' results under the solver
-/// target's `results` and `mismatch_results`, each session's directory by
-/// the file of its `session.binpb`, and the files of `PDK_FACTS`.
+/// target's `<set>_results`, each session's directory by the file of its
+/// `session.binpb`.
 pub fn parse_held_build_events(
     events_path: &Path,
     pools: &[String],
@@ -1218,9 +1619,8 @@ pub fn parse_held_build_events(
                 .into_iter()
                 .filter_map(|f| Some((f.name?, f.uri?)))
                 .filter(|(name, _)| {
-                    (name.starts_with(crate::SOLVER_OUTPUT_PREFIX)
-                        && name.ends_with("/session.binpb"))
-                        || name.starts_with("pdks/")
+                    name.starts_with(crate::SOLVER_OUTPUT_PREFIX)
+                        && name.ends_with("/session.binpb")
                 })
                 .collect();
             named.insert(set, (children, kept));
@@ -1230,7 +1630,7 @@ pub fn parse_held_build_events(
             && let Some(label) = completed.label
         {
             let label = crate::normalize_label(&label).to_string();
-            if !wanted.contains(label.as_str()) && label != PDK_FACTS {
+            if !wanted.contains(label.as_str()) {
                 continue;
             }
             let mut sets = Vec::new();
@@ -1280,12 +1680,10 @@ pub fn parse_held_build_events(
             let Some((kind, child)) = rest.split_once('/') else {
                 continue;
             };
-            let mismatch = match kind {
-                "results" => false,
-                "mismatch_results" => true,
-                _ => continue,
+            let Some(set) = kind.strip_suffix("_results") else {
+                continue;
             };
-            let Some(digest) = child.strip_suffix("/session.binpb") else {
+            let Some(session) = child.strip_suffix("/session.binpb") else {
                 continue;
             };
             let path = local(&name, &uri)?;
@@ -1293,11 +1691,12 @@ pub fn parse_held_build_events(
                 .parent()
                 .ok_or_else(|| format!("{name}: no directory"))?
                 .to_path_buf();
-            if let Some(other) = sessions.insert((mismatch, digest.to_string()), directory.clone())
+            if let Some(other) =
+                sessions.insert((set.to_string(), session.to_string()), directory.clone())
                 && other != directory
             {
                 return Err(format!(
-                    "{pool}: the session {digest} is in two directories, {} and {}",
+                    "{pool}: the {set} session {session} is in two directories, {} and {}",
                     other.display(),
                     directory.display()
                 ));
@@ -1305,13 +1704,6 @@ pub fn parse_held_build_events(
         }
         found.sessions.insert((*pool).to_string(), sessions);
     }
-    for (name, uri) in files_of(PDK_FACTS)? {
-        if name.starts_with("pdks/") {
-            found.facts.push(local(&name, &uri)?);
-        }
-    }
-    found.facts.sort();
-    found.facts.dedup();
     Ok(found)
 }
 

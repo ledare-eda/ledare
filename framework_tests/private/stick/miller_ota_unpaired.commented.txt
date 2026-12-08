@@ -164,15 +164,15 @@ miller_ota.stk:327:39: "y" at `rz`'s contacts of "y" on `t_out_driver` has no im
 miller_ota.stk:332:21: "vss" at `vss_left` on `ground` has no image under the symmetry statement at line 353 that compares it (in miller_ota on sky130A)
                     vss_left,
                     ^^^^^^^^
-miller_ota.stk:471:9: "vss" at `ground`'s right end has no image under the symmetry statement at line 157 that compares it (in miller_ota on gf180mcuD)
+miller_ota.stk:472:9: "vss" at `ground`'s right end has no image under the symmetry statement at line 157 that compares it (in miller_ota on gf180mcuD)
         strap("vss", ground, vss_right, ground2, layer = "m2", when = gf180),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-miller_ota.stk:471:30: "vss" at `vss_right` on `ground` has no image under the symmetry statement at line 157 that compares it (in miller_ota on gf180mcuD)
+miller_ota.stk:472:30: "vss" at `vss_right` on `ground` has no image under the symmetry statement at line 157 that compares it (in miller_ota on gf180mcuD)
         strap("vss", ground, vss_right, ground2, layer = "m2", when = gf180),
                              ^^^^^^^^^
-miller_ota.stk:481:9: "vss" at `ground`'s right end has no image under the symmetry statement at line 353 that compares it (in miller_ota on sky130A)
+miller_ota.stk:482:9: "vss" at `ground`'s right end has no image under the symmetry statement at line 353 that compares it (in miller_ota on sky130A)
         strap("vss", ground, vss_right, ground3, layer = "m2", when = not gf180),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-miller_ota.stk:481:30: "vss" at `vss_right` on `ground` has no image under the symmetry statement at line 353 that compares it (in miller_ota on sky130A)
+miller_ota.stk:482:30: "vss" at `vss_right` on `ground` has no image under the symmetry statement at line 353 that compares it (in miller_ota on sky130A)
         strap("vss", ground, vss_right, ground3, layer = "m2", when = not gf180),
                              ^^^^^^^^^

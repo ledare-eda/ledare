@@ -105,20 +105,11 @@ struct DeviceSize {
 
 impl DeviceSize {
     fn describe(self) -> String {
-        format!("{} by {} um", um(self.width_nm), um(self.length_nm))
-    }
-}
-
-/// Formats whole nanometers in micrometers without trailing zeros (as `places.py`'s `_um`).
-fn um(nm: i64) -> String {
-    let whole = nm.unsigned_abs() / 1_000;
-    let frac = nm.unsigned_abs() % 1_000;
-    let sign = if nm < 0 { "-" } else { "" };
-    if frac == 0 {
-        format!("{sign}{whole}")
-    } else {
-        let s = format!("{frac:03}");
-        format!("{sign}{whole}.{}", s.trim_end_matches('0'))
+        format!(
+            "{} by {} um",
+            format_um::format_um(self.width_nm),
+            format_um::format_um(self.length_nm)
+        )
     }
 }
 

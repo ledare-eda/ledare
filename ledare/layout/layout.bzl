@@ -101,7 +101,7 @@ LedareLayoutInfo's `cells`.""",
 LedareCircuitInfo = provider(
     doc = """A block's circuit on a process from its schematic alone, as
 `name_<pdk>_schematic_circuit` writes it, which the checks of a sweep that
-draws no layout (`ledare_sweep`'s `layout = False`) read in the place of
+has no layout (a block without one, or a variant with `layout = False`) read in the place of
 LedareLayoutInfo's `circuit`: the circuit's sign-off (a run of `signoff_reports` of a circuit) and
 the electromigration check's pool, its readings and the checks beside it
 that read no cells (proposals/done/bazel_sweeps.md, the lead's decision 11).
@@ -111,6 +111,7 @@ reads them alike.""",
     fields = {
         "block": "The block's label, as LedareBlockInfo's `block`.",
         "circuit": "The File of the schematic's circuit, a binary Package.",
+        "declarations": "The File of the schematic's Declarations proto (name_<pdk>_declarations.binpb).",
         "pdk": "The process.",
         "pdk_info": "The `PdkInfo` provider of the circuit's process.",
     },
@@ -1748,16 +1749,9 @@ def _layout_view_impl(ctx):
     layout = ctx.attr.layout[LedareLayoutInfo]
     view = ctx.attr.layout[LedareLayoutViewInfo]
     pdk_info = layout.pdk_info
-    layer_files = pdk_info.layer_properties.to_list()
+    lyp = pdk_info.layer_properties_file
     html = ctx.outputs.html
     summary = ctx.outputs.summary
-    pdk_root = None
-    for f in layer_files:
-        if f.basename == "PDK_ROOT":
-            pdk_root = f.dirname
-            break
-    if pdk_root == None:
-        fail("no PDK_ROOT among %s's layer_properties" % pdk_info.label)
     title = view.block.rpartition(":")[2] or view.block
     probe_group = "%s@%s" % (view.block, view.pdk) if view.pdk else view.block
     mask_only = ctx.attr.mask_only or view.expanded == None
@@ -1766,7 +1760,6 @@ def _layout_view_impl(ctx):
         "--cells=" + view.cells.path,
         "--gds=" + view.gds.path,
         "--pdk-descriptor=" + pdk_info.descriptor.path,
-        "--pdk-root=" + pdk_root,
         "--title=" + title,
         "--pdk=" + view.pdk,
         "--probe-group=" + probe_group,
@@ -1777,7 +1770,10 @@ def _layout_view_impl(ctx):
         view.cells,
         view.gds,
         pdk_info.descriptor,
-    ] + layer_files
+    ]
+    if lyp != None:
+        args.append("--layer-properties=" + lyp.path)
+        inputs.append(lyp)
     outputs = [html]
     if summary != None:
         args.append("--summary=" + summary.path)

@@ -1,0 +1,43 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    The series pair inside a guard ring of vss and an outer ring of x, whose tap row is a third
+    thing on x, so that x keeps its contact, which a wire joins to the outer ring
+    (uncontacted_check_test.py).
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(otop, ringtop, m1, bottom, obot),
+                bulk_pin := column("vss", to = "top", pin = True),
+                a_pin := column("a", to = "top", pin = True),
+                x_col := column("x"),
+                b_pin := column("b", to = "top", pin = True),
+                right_end(m1),
+                y_pin := column("y", to = "top", pin = True),
+                right_end(otop, ringtop, bottom, obot),
+            ],
+            rows = [
+                otop := rail("x", x_col),
+                ringtop := rail("vss", bulk_pin),
+                m1 := row(
+                    "MNA MNB",
+                    above = [
+                        t_g := track(
+                            wire("a", a_pin, gate(m1, "a")),
+                            wire("b", gate(m1, "b"), b_pin),
+                        ),
+                    ],
+                    sd = "down",
+                ),
+                t_x := track(wire("x", contacts(m1, "x"), x_col)),
+                t_drain := track(wire("y", contacts(m1, "y"), y_pin)),
+                bottom := rail("vss", contacts(m1, "vss"), ring = ringtop),
+                obot := rail("x", ring = otop),
+            ],
+        ),
+    ],
+)

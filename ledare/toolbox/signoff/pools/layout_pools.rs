@@ -11,8 +11,8 @@
 //! readers and hooks and the stages that every sign-off pool shares
 //! (`signoff_prepared`) (proposals/done/measurement_api.md, step 7c).
 //!
-//! The toolbox's (proposals/pdk_packages.md, "Step 2's toolbox split", 2.13):
-//! a PDK's pool entries name its planners and its readings' program
+//! The toolbox's (proposals/done/pdk_packages.md, "Step 2's toolbox split",
+//! 2.13): a PDK's pool entries name its planners and its readings' program
 //! (`//ledare/toolbox/signoff:electromigration_planner`, `:channel_planner`
 //! and `:pool_readings`), which the framework's rounds and readings action run.
 //!

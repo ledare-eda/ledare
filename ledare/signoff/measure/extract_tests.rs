@@ -1,30 +1,36 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! extract.rs's tests, on raw plots written here as ngspice writes them: an
-//! analysis's vectors as a type's `Result` reads them, a session's
-//! analyses read from a pool's results, each reader's whole result, and
-//! each refusal by its words. They replace operating_point_test.py's
+//! extract.rs's tests, on plots of vectors given by their labels: an
+//! analysis's vectors as a type's `Result` reads them, a simulation's
+//! analyses read from a pool's stages as the PDK's programs would write
+//! them (stages_testing.rs), each reader's whole result, and each refusal
+//! by its words; and raw files, as ngspice writes them, as their reader
+//! reads them. They replace operating_point_test.py's
 //! direct reads, entering_test.py's periods, and channels_test.py's
 //! `PartsTest` and `ChannelsTest`.
 
 use std::path::PathBuf;
 
+use buffa::MessageField;
 use circuit_rust_proto::ledare::{Device, Polarity, device, module, port};
-use preparation_rust_proto::ledare::spec::CombinedSession;
+use index_rust_proto::ledare::sim::{Bindings, Vectors};
 use raw_plot::Vector;
 use signoff_readings::{Class, Dict, Failure, Raised};
-use spec_decode::results::{Results, SessionFiles, Unread};
+use spec_decode::compile;
+use spec_decode::results::Unread;
+use spec_decode::stages::Session;
+use stages_testing::{Plot, Pool, Session as Made, ac, op, simulation, simulations, tran};
 
 use super::{
-    Analysis, Channel, Channels, Columns, Mapped, Place, PreparedSession, Recipe, Rows, Terminals,
+    Analysis, Channel, Channels, Columns, Mapped, Names, Place, Recipe, Rows, Terminals,
     Unreadable, channel_recipes, channel_vector, channels_of, first_value, metered_currents,
     metered_voltages, passive_values, period, read_currents, read_plots, read_voltages,
     session_analyses, session_plots, stored_rows,
 };
 use crate::testing::{
-    analysis, bench, dc, fed, ground, instance, mirror, module, nested, nmos, package, port,
-    pulsed, raw, unit, vsource, wrapped,
+    analysis, analysis_of, bench, dc, fed, ground, instance, mirror, module, names_of, nested,
+    nmos, package, port, pulsed, unit, vsource, wrapped,
 };
 
 /// Each device's terminals' values, by device and terminal, in the order
@@ -42,27 +48,27 @@ fn terminals<T: Clone>(given: &[(&str, &[(&str, T)])]) -> Terminals<T> {
         .collect()
 }
 
-/// An analysis's vectors are its raw plot's by their names in lower case,
-/// a later vector of a name in an earlier one's place, each name once in
-/// the order of its first; the swept variable is the first name's; a net
-/// inside instances is named by their path; the ground is zeros; and a
-/// vector that the results lack is refused, naming those that they have,
-/// sorted.
+/// An analysis's vectors are its plot's by their labels, a later vector of
+/// a label in an earlier one's place, each label once in the order of its
+/// first; the swept variable is the first label's; a net inside instances
+/// is found by the label that its binding gives it; the ground is zeros;
+/// and a vector that the results lack, or that the simulation doesn't
+/// bind, is refused, naming those that they have, sorted.
 #[test]
 fn an_analysis_reads_its_vectors_as_the_pythons_result() {
     let found = analysis(
-        "Transient Analysis",
+        "tran",
         &[
             ("time", &[0.0, 1.0]),
-            ("v(xdut.xx1.mid)", &[0.5, 0.25]),
-            ("V(Out)", &[1.0, 2.0]),
+            ("v(DUT.X1.mid)", &[0.5, 0.25]),
+            ("v(out)", &[1.0, 2.0]),
             ("time", &[5.0, 6.0]),
             ("v(out)", &[3.0, 4.0]),
         ],
     );
-    assert_eq!(found.names(), ["time", "v(xdut.xx1.mid)", "v(out)"]);
+    assert_eq!(found.names(), ["time", "v(DUT.X1.mid)", "v(out)"]);
     assert_eq!(found.x(), Ok(vec![5.0, 6.0]));
-    assert_eq!(found.v("OUT", &[]), Ok(Vector::Real(vec![3.0, 4.0])));
+    assert_eq!(found.v("out", &[]), Ok(Vector::Real(vec![3.0, 4.0])));
     assert_eq!(
         found.v("mid", &["DUT".to_string(), "X1".to_string()]),
         Ok(Vector::Real(vec![0.5, 0.25]))
@@ -73,11 +79,19 @@ fn an_analysis_reads_its_vectors_as_the_pythons_result() {
         found.i("VDD"),
         Err(Raised::new(
             Class::KeyError,
-            "no vector 'i(vVDD)' in the results (they have: time, v(out), v(xdut.xx1.mid)); \
+            "no vector 'i(VDD)' in the results (they have: time, v(DUT.X1.mid), v(out)); \
              nets inside instances must be named in the simulation's probes"
         ))
     );
-    let empty = analysis("Operating Point", &[("v(a)", &[])]);
+    assert_eq!(
+        found.v("OUT", &[]),
+        Err(Raised::new(
+            Class::KeyError,
+            "no vector 'v(OUT)' in the results (they have: time, v(DUT.X1.mid), v(out)); \
+             nets inside instances must be named in the simulation's probes"
+        ))
+    );
+    let empty = analysis("op", &[("v(a)", &[])]);
     assert_eq!(
         empty.scalar_v("a", &[]),
         Err(Raised::new(
@@ -87,83 +101,112 @@ fn an_analysis_reads_its_vectors_as_the_pythons_result() {
     );
 }
 
-/// A directory of a pool's results that holds the session `digest`'s files
-/// of `outputs`, as the kernel writes them, in the test's temporary
-/// directory, named `name`.
-fn results_of(name: &str, digest: &str, outputs: &[(&str, &[u8])]) -> PathBuf {
+/// A directory of the test's own.
+fn scratch(name: &str) -> PathBuf {
     let base = std::env::var("TEST_TMPDIR").map_or_else(|_| std::env::temp_dir(), PathBuf::from);
-    let directory = base.join(name);
-    session_testing::write_session(&directory.join(digest), digest, outputs);
-    directory
+    let path = base.join(format!("extract_tests-{name}"));
+    let _ = std::fs::remove_dir_all(&path);
+    path
 }
 
-/// A session of one analysis of `prefix`, seed 7.
-fn session(digest: &str, prefixes: &[&str]) -> PreparedSession {
-    PreparedSession {
-        digest: digest.to_string(),
-        seed: 7,
-        commands: prefixes.iter().map(|_| "op".to_string()).collect(),
-        plot_prefixes: prefixes.iter().map(|p| p.to_string()).collect(),
+/// A testbench of a net `a` driven by a voltage source `VDD`, and its
+/// ground `gnd`, which bind `v(a)` and `i(VDD)`.
+fn fixture() -> compile::Fixture {
+    compile::Fixture {
+        testbench: MessageField::some(package(
+            "tb",
+            vec![module(
+                "tb",
+                module::Kind::TESTBENCH,
+                vec![ground("gnd")],
+                &["a", "gnd"],
+                vec![],
+                vec![vsource("VDD", "a", "gnd", dc(1.0))],
+            )],
+        )),
         ..Default::default()
     }
 }
 
+/// A pool of one stage of one simulation of the fixture, of `analyses`,
+/// simulated in `session`, in the test's directory `name`.
+fn pool_of(name: &str, analyses: &[compile::analysis::Kind], session: Made) -> Pool {
+    let mut pool = Pool::new(&scratch(name));
+    pool.stage(
+        simulations(&[("t", fixture(), simulation(analyses, &[]))]),
+        vec![session],
+    );
+    pool
+}
+
+/// The analyses of the first simulation of `pool`'s first stage, held by
+/// `verify`.
+fn analyses_of(
+    pool: &Pool,
+    verify: impl FnOnce(&Session) -> Result<(), Raised>,
+) -> Result<Vec<Analysis>, Unreadable> {
+    let stages = pool.stages();
+    let simulated = stages.simulated(0, 0).expect("placed");
+    session_analyses(&stages, &simulated, verify)
+}
+
 /// A verifier that holds nothing.
-fn unchecked(_: &SessionFiles) -> Result<(), Raised> {
+fn unchecked(_: &Session) -> Result<(), Raised> {
     Ok(())
 }
 
-/// A session's analyses are its result's plots, each one plot whose name
-/// starts with its prefix; a result that the results don't have, an
-/// analysis that the result lacks or whose plot isn't its prefix's, and a
-/// session whose commands and prefixes don't pair are each refused as the
-/// Python's `data_of` refused them.
+/// An operating point of `v(a)` and `i(VDD)`.
+fn point(volts: f64, amperes: f64) -> Plot {
+    Plot::real("op", &[("v(a)", &[volts]), ("i(VDD)", &[amperes])])
+}
+
+/// A simulation's analyses are its session's plots, each the file that its
+/// stage's index names, of its analysis's role; a session that the results
+/// don't have, an analysis whose plot the session lacks or whose plot is of
+/// another role, and a simulation whose analyses and plots don't pair are
+/// each refused as the Python's `data_of` refused them.
 #[test]
 fn a_sessions_analyses_are_read_from_its_result() {
-    let plot = raw(
-        "Operating Point",
-        &[("v(a)", vec![(1.5, 0.0)]), ("i(vvdd)", vec![(-2e-3, 0.0)])],
-        false,
-    );
-    let directory = results_of("sessions", "d1", &[("7_0.raw", &plot)]);
-    // SAFETY: the test's own directories, which nothing else writes while it reads them.
-    let mut results = unsafe { Results::new(vec![directory], vec![], &[]) };
-    let found = session_analyses(
-        &mut results,
-        &session("d1", &["operating point"]),
+    let found = analyses_of(
+        &pool_of("sessions", &[op()], Made::of(vec![point(1.5, -2e-3)])),
         unchecked,
     )
     .expect("the analyses");
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].scalar_v("a", &[]), Ok(1.5));
-    assert_eq!(found[0].scalar_i("vdd"), Ok(-2e-3));
+    assert_eq!(found[0].scalar_i("VDD"), Ok(-2e-3));
     let raised = |words: &str| Err(Unreadable::Raised(Raised::new(Class::ValueError, words)));
     assert_eq!(
-        session_analyses(
-            &mut results,
-            &session("d1", &["operating point", "ac"]),
+        analyses_of(
+            &pool_of("missing", &[op(), ac()], Made::of(vec![point(1.5, -2e-3)])),
             unchecked
         ),
-        raised("missing analysis 7_1.raw in d1")
+        raised("missing analysis 0_1_ac.arrow in k0_0")
     );
     assert_eq!(
-        session_analyses(&mut results, &session("d1", &["transient"]), unchecked),
-        raised("invalid analysis 7_0.raw in d1")
+        analyses_of(
+            &pool_of("other", &[tran()], Made::of(vec![point(1.5, -2e-3)])),
+            unchecked
+        ),
+        raised("invalid analysis 0_0_tran.arrow in k0_0")
     );
-    let mut unpaired = session("d1", &["operating point"]);
-    unpaired.commands.clear();
+    let mut unpaired = pool_of("unpaired", &[op()], Made::of(vec![point(1.5, -2e-3)]));
+    unpaired.compiled_mut()[0].simulations[0]
+        .outputs
+        .as_option_mut()
+        .expect("its outputs")
+        .analyses
+        .clear();
     assert_eq!(
-        session_analyses(&mut results, &unpaired, unchecked),
+        analyses_of(&unpaired, unchecked),
         raised("invalid session analysis metadata")
     );
+    let mut absent = pool_of("absent", &[op()], Made::of(vec![point(1.5, -2e-3)]));
+    absent.compiled_mut()[0].members[0].session = "d2".to_string();
     assert_eq!(
-        session_analyses(
-            &mut results,
-            &session("d2", &["operating point"]),
-            unchecked
-        ),
+        analyses_of(&absent, unchecked),
         Err(Unreadable::Unread(Unread::Data(
-            "missing simulation result d2".to_string()
+            "missing simulation result k0_0".to_string()
         )))
     );
 }
@@ -173,138 +216,103 @@ fn a_sessions_analyses_are_read_from_its_result() {
 /// that the reader refuses is a RawFileError in the reader's words.
 #[test]
 fn a_plot_of_no_bytes_is_no_plot_and_another_refused_file_a_raw_file_error() {
-    let empty = results_of("no_bytes", "d1", &[("7_0.raw", b"")]);
-    let corrupt = results_of("corrupt", "d2", &[("7_0.raw", b"not a raw file")]);
-    // SAFETY: the test's own directories, which nothing else writes while it reads them.
-    let mut results = unsafe { Results::new(vec![empty, corrupt], vec![], &[]) };
+    let file = |bytes: &[u8]| Made {
+        plots: vec![Some(Err(bytes.to_vec()))],
+        ..Default::default()
+    };
     assert_eq!(
-        session_analyses(
-            &mut results,
-            &session("d1", &["operating point"]),
-            unchecked
-        ),
+        analyses_of(&pool_of("no_bytes", &[op()], file(b"")), unchecked),
         Err(Unreadable::Raised(Raised::new(
             Class::ValueError,
-            "invalid analysis 7_0.raw in d1"
+            "invalid analysis 0_0_op.arrow in k0_0"
         )))
     );
     assert_eq!(
-        session_analyses(
-            &mut results,
-            &session("d2", &["operating point"]),
+        analyses_of(
+            &pool_of("corrupt", &[op()], file(b"not a raw file")),
             unchecked
         ),
         Err(Unreadable::Raised(Raised::new(
             Class::RawFileError,
-            "7_0.raw of d2 doesn't read as a plot: the file is 14 bytes, too short for an \
-             Arrow file: cut short?"
+            "0_0_op.arrow of s0_0 doesn't read as a plot: the file is 14 bytes, too short for \
+             an Arrow file: cut short?"
         )))
     );
 }
 
-/// A plot that repeats a name is read by its last vector of that name, as
-/// rawfile.py's reader read it: each analysis's values of `v(a)` and of
-/// `i(vvdd)` are those of the last column of the name.
+/// A plot that repeats a label is read by its last vector of that label,
+/// as rawfile.py's reader read a name: each analysis's values of `v(a)`
+/// and of `i(VDD)` are those of the last column of the label.
 #[test]
 fn a_sessions_analysis_reads_the_last_vector_of_a_repeated_name() {
-    let plot = raw(
-        "Operating Point",
+    let plot = Plot::real(
+        "op",
         &[
-            ("v(a)", vec![(1.5, 0.0)]),
-            ("i(vvdd)", vec![(-2e-3, 0.0)]),
-            ("v(a)", vec![(2.5, 0.0)]),
-            ("i(vvdd)", vec![(-4e-3, 0.0)]),
+            ("v(a)", &[1.5]),
+            ("i(VDD)", &[-2e-3]),
+            ("v(a)", &[2.5]),
+            ("i(VDD)", &[-4e-3]),
         ],
-        false,
     );
-    let directory = results_of("repeated", "d1", &[("7_0.raw", &plot)]);
-    // SAFETY: the test's own directories, which nothing else writes while it reads them.
-    let mut results = unsafe { Results::new(vec![directory], vec![], &[]) };
-    let found = session_analyses(
-        &mut results,
-        &session("d1", &["operating point"]),
+    let found = analyses_of(
+        &pool_of("repeated", &[op()], Made::of(vec![plot])),
         unchecked,
     )
     .expect("the analyses");
     assert_eq!(found[0].scalar_v("a", &[]), Ok(2.5));
-    assert_eq!(found[0].scalar_i("vdd"), Ok(-4e-3));
+    assert_eq!(found[0].scalar_i("VDD"), Ok(-4e-3));
 }
 
-/// The verifier is given the result that is decoded, a request's own of a
-/// session of several, its outputs under their own names, before anything
-/// of it is decoded: what it raises is the reading's error, so that a
-/// session that ngspice simulated otherwise is never read, though its plot
+/// The verifier is given the session that is decoded before anything of it
+/// is decoded: what it raises is the reading's error, so that a session
+/// that its simulator simulated otherwise is never read, though its plot
 /// wouldn't read either.
 #[test]
 fn a_sessions_result_is_held_before_it_is_decoded() {
-    let plot = |volts: f64| raw("Operating Point", &[("v(a)", vec![(volts, 0.0)])], false);
-    let directory = results_of(
-        "combined",
-        "c1",
-        &[
-            ("m0_7_0.raw", &plot(1.0)),
-            ("m1_7_0.raw", b"not a raw file"),
+    let mut pool = Pool::new(&scratch("held"));
+    pool.stage(
+        simulations(&[
+            ("t", fixture(), simulation(&[op()], &[])),
+            ("t", fixture(), simulation(&[op()], &[])),
+        ]),
+        vec![
+            Made::of(vec![point(1.0, 0.0)]),
+            Made {
+                plots: vec![Some(Err(b"not a raw file".to_vec()))],
+                ..Default::default()
+            },
         ],
     );
-    // SAFETY: the test's own directories, which nothing else writes while it reads them.
-    let mut results = unsafe {
-        Results::new(
-            vec![directory],
-            vec![],
-            &[CombinedSession {
-                digest: "c1".to_string(),
-                members: vec!["d1".to_string(), "d2".to_string()],
-                ..Default::default()
-            }],
-        )
-    };
-    let mut seen: Vec<(String, Vec<String>)> = Vec::new();
-    let mut verify = |result: &SessionFiles| {
-        seen.push((
-            result.digest().to_string(),
-            result.names().expect("its outputs' names"),
-        ));
+    let stages = pool.stages();
+    let (first, second) = (
+        stages.simulated(0, 0).expect("placed"),
+        stages.simulated(0, 1).expect("placed"),
+    );
+    let mut seen: Vec<String> = Vec::new();
+    let mut verify = |session: &Session| {
+        seen.push(session.name().to_string());
         Ok(())
     };
-    let found = session_analyses(
-        &mut results,
-        &session("d1", &["operating point"]),
-        &mut verify,
-    )
-    .expect("the member's analyses");
+    let found = session_analyses(&stages, &first, &mut verify).expect("the analyses");
     assert_eq!(found[0].scalar_v("a", &[]), Ok(1.0));
     let bad = Raised::new(Class::ValueError, "ngspice simulated another stress");
     assert_eq!(
-        session_analyses(
-            &mut results,
-            &session("d2", &["operating point"]),
-            |result| {
-                verify(result)?;
-                Err(bad.clone())
-            }
-        ),
+        session_analyses(&stages, &second, |session| {
+            verify(session)?;
+            Err(bad.clone())
+        }),
         Err(Unreadable::Raised(bad.clone()))
     );
+    assert_eq!(seen, ["s0_0", "s0_1"]);
+    // Unheld, its plot is refused: its file isn't one that a solve program
+    // writes, a RawFileError as a raw plot that didn't parse was, in the
+    // reader's words, which name no path.
     assert_eq!(
-        seen,
-        [
-            ("d1".to_string(), vec!["7_0.raw".to_string()]),
-            ("d2".to_string(), vec!["7_0.raw".to_string()]),
-        ]
-    );
-    // Unheld, the member's plot is refused: its file isn't one that the
-    // kernel writes, a RawFileError as a raw plot that didn't parse was, in
-    // the reader's words, which name no path.
-    assert_eq!(
-        session_analyses(
-            &mut results,
-            &session("d2", &["operating point"]),
-            unchecked
-        ),
+        session_analyses(&stages, &second, unchecked),
         Err(Unreadable::Raised(Raised::new(
             Class::RawFileError,
-            "7_0.raw of d2 doesn't read as a plot: the file is 14 bytes, too short for an \
-             Arrow file: cut short?"
+            "1_0_op.arrow of s0_1 doesn't read as a plot: the file is 14 bytes, too short for \
+             an Arrow file: cut short?"
         )))
     );
 }
@@ -325,8 +333,11 @@ fn a_complex_plots_values_are_the_pythons() {
             vec![(0.0, -0.0), (-1.0, 0.0), (0.5, 0.25), (-0.0, 1.0)],
         ),
     ];
-    let mut plots = raw_plot::read(&raw("AC Analysis", &given, true)).expect("a plot");
-    let found = Analysis::of(plots.remove(0));
+    let given: Vec<(String, Vec<(f64, f64)>)> = given
+        .into_iter()
+        .map(|(label, values)| (label.to_string(), values))
+        .collect();
+    let found = analysis_of("ac", &given, true);
     let x = found.x().expect("the frequencies");
     let bits: Vec<u64> = x.iter().map(|v| v.to_bits()).collect();
     assert_eq!(bits[..2], [0.0f64.to_bits(), (-0.0f64).to_bits()]);
@@ -348,7 +359,7 @@ fn a_complex_plots_values_are_the_pythons() {
             (0.0f64.to_bits(), 1.0f64.to_bits()),
         ]
     );
-    let real = analysis("Operating Point", &[("v(a)", &[-0.0])]);
+    let real = analysis("op", &[("v(a)", &[-0.0])]);
     assert_eq!(real.v("a", &[]), Ok(Vector::Real(vec![-0.0])));
     assert_eq!(
         real.scalar_v("a", &[]).map(f64::to_bits),
@@ -480,16 +491,16 @@ fn a_raw_file_that_doesnt_read_is_refused_in_the_pythons_words() {
 #[test]
 fn a_mirrors_currents_and_voltages_are_read_off_its_held_devices() {
     let result = analysis(
-        "Operating Point",
+        "op",
         &[
-            ("i(vv0_d)", &[-10e-6]),
-            ("i(vv0_g)", &[0.0]),
-            ("i(vv0_s)", &[10e-6]),
-            ("i(vv0_b)", &[0.0]),
-            ("i(vv1_d)", &[-20e-6]),
-            ("i(vv1_g)", &[0.0]),
-            ("i(vv1_s)", &[20e-6]),
-            ("i(vv1_b)", &[-1e-15]),
+            ("i(V0_d)", &[-10e-6]),
+            ("i(V0_g)", &[0.0]),
+            ("i(V0_s)", &[10e-6]),
+            ("i(V0_b)", &[0.0]),
+            ("i(V1_d)", &[-20e-6]),
+            ("i(V1_g)", &[0.0]),
+            ("i(V1_s)", &[20e-6]),
+            ("i(V1_b)", &[-1e-15]),
             ("v(n0_d)", &[0.75]),
             ("v(n0_g)", &[0.75]),
             ("v(n0_s)", &[0.0]),
@@ -547,7 +558,7 @@ fn a_metered_transients_currents_and_voltages() {
             let at = (10 * k + t) as f64;
             let current = vec![at * 1e-6, -at * 1e-6];
             let voltage = vec![at / 10.0, at / 20.0];
-            vectors.push((format!("i(vvmetered{k}_{terminal})"), current.clone()));
+            vectors.push((format!("i(VMETERED{k}_{terminal})"), current.clone()));
             vectors.push((format!("v(metered{k}_{terminal})"), voltage.clone()));
             amperes.push((terminal, current));
             volts.push((terminal, voltage));
@@ -559,7 +570,7 @@ fn a_metered_transients_currents_and_voltages() {
         .iter()
         .map(|(name, values)| (name.as_str(), values.as_slice()))
         .collect();
-    let result = analysis("Transient Analysis", &given);
+    let result = analysis("tran", &given);
     let named = |values: &[Vec<(&str, Vec<f64>)>]| {
         terminals(&[
             ("XX1.M1", values[0].as_slice()),
@@ -579,48 +590,46 @@ fn a_metered_transients_currents_and_voltages() {
 
 /// Replaces channels_test.py's
 /// `PartsTest.test_a_metered_devices_channel_vector`: by its metered
-/// instance, whatever the cell's device is named, of a subcircuit's cell or
-/// a bare device's; never the tenth's for the first; refused where there
-/// is none or several. (`PartsTest`'s other case, the channels' deck, is
-/// the deck compiler's `device_currents`, step 7a's.)
+/// instance, the one vector that its simulation's bindings give its kept
+/// channel current; never the tenth's for the first; refused where it keeps
+/// none or its binding is several vectors, as a cell of two MOSFETs gives.
+/// (`PartsTest`'s other case, the channels' deck, is the compile program's.)
 #[test]
 fn a_metered_devices_channel_vector() {
-    let names: Vec<String> = [
-        "i(@m.xmetered1.m0[id])",
-        "i(@m.xmetered1.m0[ibd])",
-        "i(@m.xmetered10.msky130_fd_pr__nfet_01v8[id])",
-        "i(@mmetered2[id])",
-        "@m.xmetered4.m0[id]",
-        "i(@m.xmetered5.a[b[id])",
-        "i(@m.xmetered5.m0[id]",
-        "@m.metered6[id]",
-        "i(@mxmetered6.m1[id])",
-    ]
-    .into_iter()
-    .map(String::from)
-    .collect();
-    assert_eq!(channel_vector(&names, 1), Ok("i(@m.xmetered1.m0[id])"));
-    assert_eq!(
-        channel_vector(&names, 10),
-        Ok("i(@m.xmetered10.msky130_fd_pr__nfet_01v8[id])")
-    );
-    assert_eq!(channel_vector(&names, 2), Ok("i(@mmetered2[id])"));
-    assert_eq!(channel_vector(&names, 4), Ok("@m.xmetered4.m0[id]"));
+    let names = names_of(&[
+        "METERED1[channel_current]",
+        "METERED10[channel_current]",
+        "METERED2[channel_current]",
+    ]);
+    assert_eq!(channel_vector(&names, 1), Ok("METERED1[channel_current]"));
+    assert_eq!(channel_vector(&names, 10), Ok("METERED10[channel_current]"));
+    assert_eq!(channel_vector(&names, 2), Ok("METERED2[channel_current]"));
     let refused = |words: &str| Err(Raised::new(Class::ChannelsError, words));
     assert_eq!(
         channel_vector(&names, 3),
         refused("the metered device 3 has 0 channel currents, not one: none")
     );
-    // A path with a `[` before the `[id]`, and an `i(` without its `)`.
+    // A kept device of two MOSFETs, bound to two vectors.
+    let vector = |device: &str| vector_rust_proto::ledare::sim::Vector {
+        quantity: "channel_current".to_string(),
+        path: vec!["METERED6".to_string(), device.to_string()],
+        kind: "current".to_string(),
+        unit: "A".to_string(),
+        ..Default::default()
+    };
+    let bindings = Bindings {
+        kept: vec![Vectors {
+            vectors: vec![vector("m0"), vector("m1")],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let two = Names::bound(&bindings, &[vec!["METERED6".to_string()]]).expect("the names");
     assert_eq!(
-        channel_vector(&names, 5),
-        refused("the metered device 5 has 0 channel currents, not one: none")
-    );
-    assert_eq!(
-        channel_vector(&names, 6),
+        channel_vector(&two, 6),
         refused(
-            "the metered device 6 has 2 channel currents, not one: @m.metered6[id], \
-             i(@mxmetered6.m1[id])"
+            "the metered device 6 has 2 channel currents, not one: METERED6.m0[channel_current], \
+             METERED6.m1[channel_current]"
         )
     );
 }
@@ -692,23 +701,26 @@ fn inverter_result(vds: f64, terminals: (f64, f64), drain: f64) -> Analysis {
             vectors.push((format!("v(metered{k}_{terminal})"), vec![0.0; 3]));
         }
         vectors.push((
-            format!("i(vvmetered{k}_d)"),
+            format!("i(VMETERED{k}_d)"),
             vec![0.0, sign * terminals.0, 0.0],
         ));
         vectors.push((
-            format!("i(vvmetered{k}_s)"),
+            format!("i(VMETERED{k}_s)"),
             vec![0.0, sign * terminals.1, 0.0],
         ));
         for terminal in ["g", "b"] {
-            vectors.push((format!("i(vvmetered{k}_{terminal})"), vec![0.0; 3]));
+            vectors.push((format!("i(VMETERED{k}_{terminal})"), vec![0.0; 3]));
         }
-        vectors.push((format!("i(@m.xmetered{k}.m0[id])"), vec![0.0, drain, 0.0]));
+        vectors.push((
+            format!("METERED{k}[channel_current]"),
+            vec![0.0, drain, 0.0],
+        ));
     }
     let given: Vec<(&str, &[f64])> = vectors
         .iter()
         .map(|(name, values)| (name.as_str(), values.as_slice()))
         .collect();
-    analysis("Transient Analysis", &given)
+    analysis("tran", &given)
 }
 
 /// The channels of `inverter_result`, MN's and MP's, as `channels_of`
@@ -801,13 +813,7 @@ fn a_channel_without_its_vector_is_refused() {
         .collect();
     let (held, dut) = inverter();
     assert_eq!(
-        channels_of(
-            &held,
-            &dut,
-            &analysis("Transient Analysis", &named),
-            0.0,
-            1.0
-        ),
+        channels_of(&held, &dut, &analysis("tran", &named), 0.0, 1.0),
         Err(Failure::Raised(Raised::new(
             Class::ChannelsError,
             "the metered device 0 has 0 channel currents, not one: none"
@@ -967,30 +973,22 @@ fn a_passive_units_values() {
         kind: Some(device::Kind::PdkCapacitor(Box::default())),
         ..Default::default()
     };
-    let op = analysis(
-        "Operating Point",
-        &[("i(vv1)", &[-1e-3]), ("i(vv2)", &[3e-3])],
-    );
+    let op = analysis("op", &[("i(V1)", &[-1e-3]), ("i(V2)", &[3e-3])]);
     assert_eq!(
         passive_values(&resistor, &op),
         Ok((1000.0, 333.3333333333333))
     );
     let named: Vec<(String, Vec<(f64, f64)>)> = vec![
         ("frequency".to_string(), vec![(1e6, 0.0)]),
-        ("i(vv1)".to_string(), vec![(1e-9, 6.283185307179586e-06)]),
-        ("i(vv2)".to_string(), vec![(-1e-9, -6.25e-6)]),
+        ("i(V1)".to_string(), vec![(1e-9, 6.283185307179586e-06)]),
+        ("i(V2)".to_string(), vec![(-1e-9, -6.25e-6)]),
     ];
-    let given: Vec<(&str, Vec<(f64, f64)>)> = named
-        .iter()
-        .map(|(name, values)| (name.as_str(), values.clone()))
-        .collect();
-    let mut plots = raw_plot::read(&raw("AC Analysis", &given, true)).expect("a plot");
-    let ac = Analysis::of(plots.remove(0));
+    let ac = analysis_of("ac", &named, true);
     assert_eq!(
         passive_values(&capacitor, &ac),
         Ok((1e-12, 9.94718394324346e-13))
     );
-    let none = analysis("Operating Point", &[("i(vv1)", &[0.0]), ("i(vv2)", &[1.0])]);
+    let none = analysis("op", &[("i(V1)", &[0.0]), ("i(V2)", &[1.0])]);
     assert_eq!(
         passive_values(&resistor, &none),
         Err(Raised::new(
@@ -998,12 +996,12 @@ fn a_passive_units_values() {
             "float division by zero"
         ))
     );
-    let lacking = analysis("Operating Point", &[("i(vv1)", &[1.0])]);
+    let lacking = analysis("op", &[("i(V1)", &[1.0])]);
     assert_eq!(
         passive_values(&resistor, &lacking),
         Err(Raised::new(
             Class::KeyError,
-            "no vector 'i(vV2)' in the results (they have: i(vv1)); nets inside instances \
+            "no vector 'i(V2)' in the results (they have: i(V1)); nets inside instances \
              must be named in the simulation's probes"
         ))
     );
@@ -1016,12 +1014,12 @@ fn a_passive_units_values() {
         ))
     );
     // Its first source read first, as the Python reads it.
-    let unread = analysis("Operating Point", &[("i(vv2)", &[1.0])]);
+    let unread = analysis("op", &[("i(V2)", &[1.0])]);
     assert_eq!(
         passive_values(&mosfet, &unread),
         Err(Raised::new(
             Class::KeyError,
-            "no vector 'i(vV1)' in the results (they have: i(vv2)); nets inside instances \
+            "no vector 'i(V1)' in the results (they have: i(V2)); nets inside instances \
              must be named in the simulation's probes"
         ))
     );
@@ -1031,16 +1029,11 @@ fn a_passive_units_values() {
 /// pool's results directory of its own, `name`, mapped as a period that
 /// names its rows reads it (`session_plots`).
 fn mapped(name: &str, times: &[f64], values: &[f64]) -> Mapped {
-    let real = |values: &[f64]| -> Vec<(f64, f64)> { values.iter().map(|v| (*v, 0.0)).collect() };
-    let plot = raw(
-        "Transient Analysis",
-        &[("time", real(times)), ("v(a)", real(values))],
-        false,
-    );
-    let directory = results_of(name, "d1", &[("7_0.raw", &plot)]);
-    // SAFETY: the test's own directories, which nothing else writes while it reads them.
-    let mut results = unsafe { Results::new(vec![directory], vec![], &[]) };
-    session_plots(&mut results, &session("d1", &["transient"]), unchecked)
+    let plot = Plot::real("tran", &[("time", times), ("v(a)", values)]);
+    let pool = pool_of(name, &[tran()], Made::of(vec![plot]));
+    let stages = pool.stages();
+    let simulated = stages.simulated(0, 0).expect("placed");
+    session_plots(&stages, &simulated, unchecked)
         .expect("the plots")
         .remove(0)
 }
@@ -1055,7 +1048,7 @@ fn named_period(
     stop: f64,
 ) -> Result<Option<(Rows, Vec<f64>, Vec<f64>)>, Failure> {
     let plot = &found.plot;
-    let columns = Columns::of(plot);
+    let columns = Columns::of(plot, &found.names);
     let time = columns.x()?;
     let column = columns.v("a")?;
     let Some(rows) = stored_rows(plot, time, start, stop)? else {
@@ -1248,33 +1241,42 @@ fn a_channels_recipe_is_its_current_signed_by_its_drain_less_its_source() {
             vectors.push((format!("v(metered{k}_{terminal})"), row(volts)));
         }
         vectors.push((
-            format!("i(@m.xmetered{k}.m0[id])"),
+            format!("METERED{k}[channel_current]"),
             row([-1e-6, 2e-6, -3e-6, 4e-6]),
         ));
     }
-    let named: Vec<(&str, Vec<(f64, f64)>)> = vectors
-        .iter()
-        .map(|(n, v)| (n.as_str(), v.clone()))
-        .collect();
-    let plot = raw("Transient Analysis", &named, false);
-    let directory = results_of("channel_recipe", "d1", &[("7_0.raw", &plot)]);
-    // SAFETY: the test's own directories, which nothing else writes while it reads them.
-    let mut results = unsafe { Results::new(vec![directory.clone()], vec![], &[]) };
-    let found = session_plots(&mut results, &session("d1", &["transient"]), unchecked)
-        .expect("the plots")
-        .remove(0);
-    let columns = Columns::of(&found.plot);
+    let labels: Vec<&str> = vectors.iter().map(|(label, _)| label.as_str()).collect();
+    let names = names_of(&labels);
+    let directory = scratch("channel_recipe");
+    std::fs::create_dir_all(&directory).expect("a directory");
+    let path = directory.join("plot.arrow");
+    Plot {
+        role: "tran".to_string(),
+        complex: false,
+        vectors: vectors
+            .iter()
+            .map(|(label, values)| {
+                (
+                    label.clone(),
+                    stages_testing::kind_of(label).to_string(),
+                    values.clone(),
+                )
+            })
+            .collect(),
+    }
+    .write(&path);
+    // SAFETY: the test's own file, which nothing else writes while it reads
+    // it.
+    let plot = unsafe { waveforms_read::Waveforms::open(&path) }.expect("a plot");
+    let columns = Columns::of(&plot, &names);
     let recipes = channel_recipes(&bench, &dut, &columns).expect("the recipes");
     let time = columns.x().expect("the times");
     let (start, stop) = (0.5, 3.0);
-    let rows = stored_rows(&found.plot, time, start, stop)
+    let rows = stored_rows(&plot, time, start, stop)
         .expect("within")
         .expect("a range");
-    // SAFETY: as above.
-    let mut whole = unsafe { Results::new(vec![directory], vec![], &[]) };
-    let held = session_analyses(&mut whole, &session("d1", &["transient"]), unchecked)
-        .expect("the analyses");
-    let channels = channels_of(&bench, &dut, &held[0], start, stop).expect("the channels");
+    let held = analysis_of("tran", &vectors, false);
+    let channels = channels_of(&bench, &dut, &held, start, stop).expect("the channels");
     assert_eq!(
         recipes.keys().collect::<Vec<_>>(),
         channels.channels.keys().collect::<Vec<_>>()
@@ -1288,13 +1290,11 @@ fn a_channels_recipe_is_its_current_signed_by_its_drain_less_its_source() {
         ];
         assert!(matches!(recipes[0], Recipe::Signed { .. }), "{device}");
         for (recipe, held) in recipes.iter().zip(held) {
-            let first = first_value(&found.plot, time, rows, start, |row| {
-                recipe.value(&found.plot, row)
-            })
-            .expect("its first point");
+            let first = first_value(&plot, time, rows, start, |row| recipe.value(&plot, row))
+                .expect("its first point");
             let mut series = vec![first];
             for row in rows.row..rows.points {
-                series.push(recipe.value(&found.plot, row).expect("a row"));
+                series.push(recipe.value(&plot, row).expect("a row"));
             }
             assert_eq!(bits(&series), bits(held), "{device}");
         }
@@ -1303,39 +1303,55 @@ fn a_channels_recipe_is_its_current_signed_by_its_drain_less_its_source() {
 
 /// A session's plots, mapped, are refused as its analyses are, in their
 /// words, and named where they are: by the position of the results
-/// directory that holds the session in the pool's list, the PDK models'
-/// directories and then those of the models that deal mismatch, and of a
-/// member of a session of several, the session's directory and the
-/// member's own plot's file, its prefix before it, or the plot that the
-/// members share.
+/// directory that holds the session in the pool's list, each set's
+/// directories in the stages' order, the sets in theirs, the session's
+/// directory and the plot's file that the index names, of a member that
+/// shares its session another's.
 #[test]
 fn a_sessions_plots_are_named_where_they_are() {
-    let plot = |volts: f64| raw("Transient Analysis", &[("time", vec![(volts, 0.0)])], false);
-    let first = results_of("places_first", "d0", &[("7_0.raw", &plot(0.0))]);
-    let second = results_of(
-        "places_second",
-        "c1",
-        &[("m0_7_0.raw", &plot(1.0)), ("7_1.raw", &plot(2.0))],
+    let plot = |seconds: f64| Plot::real("tran", &[("time", &[seconds])]);
+    let mut pool = Pool::new(&scratch("places"));
+    pool.stage(
+        simulations(&[
+            ("t", fixture(), simulation(&[tran()], &[])),
+            ("t", fixture(), simulation(&[tran(), tran()], &[])),
+        ]),
+        vec![
+            Made::of(vec![plot(0.0)]),
+            Made {
+                set: Some("mismatch".to_string()),
+                ..Made::of(vec![plot(1.0), plot(2.0)])
+            },
+        ],
     );
-    let mismatch = results_of("places_mismatch", "d3", &[("7_0.raw", &plot(3.0))]);
-    let combined = CombinedSession {
-        digest: "c1".to_string(),
-        members: vec!["d1".to_string(), "d2".to_string()],
-        shared_outputs: vec!["7_1.raw".to_string()],
-        ..Default::default()
-    };
-    // SAFETY: the test's own directories, which nothing else writes while it reads them.
-    let mut results = unsafe {
-        Results::new(
-            vec![first, second],
-            vec![PathBuf::from("/nonexistent"), mismatch],
-            &[combined],
-        )
-    };
-    let place = |results: &mut Results, digest: &str, prefixes: &[&str], mismatch: bool| {
-        let mut found = session(digest, prefixes);
-        found.mismatch_models = mismatch;
-        session_plots(results, &found, unchecked)
+    pool.stage(
+        simulations(&[("t", fixture(), simulation(&[tran()], &[]))]),
+        vec![Made::of(vec![plot(3.0)])],
+    );
+    // The second stage's simulation simulated in the first's session, its
+    // plot beside the first's.
+    std::fs::copy(
+        pool.directory("ordinary", 1)
+            .join("s1_0")
+            .join("0_0_tran.arrow"),
+        pool.directory("ordinary", 0)
+            .join("s0_0")
+            .join("m1_0.arrow"),
+    )
+    .expect("copied");
+    let mut shared = pool.compiled()[1].clone();
+    shared.members[0].stage = 0;
+    shared.members[0].session = "s0_0".to_string();
+    shared.simulations[0]
+        .outputs
+        .as_option_mut()
+        .expect("its outputs")
+        .analyses = vec!["m1_0.arrow".to_string()];
+    pool.compiled_mut()[1] = shared;
+    let stages = pool.stages();
+    let place = |stage: u32, position: u32| {
+        let simulated = stages.simulated(stage, position).expect("placed");
+        session_plots(&stages, &simulated, unchecked)
             .expect("the plots")
             .into_iter()
             .map(|mapped| mapped.place)
@@ -1346,30 +1362,40 @@ fn a_sessions_plots_are_named_where_they_are() {
         session: session.to_string(),
         file: file.to_string(),
     };
+    assert_eq!(place(0, 0), [at(0, "s0_0", "0_0_tran.arrow")]);
+    // The set of the models that deal mismatch: its directories after the
+    // ordinary set's two.
     assert_eq!(
-        place(&mut results, "d0", &["transient"], false),
-        [at(0, "d0", "7_0.arrow")]
+        place(0, 1),
+        [
+            at(2, "s0_1", "1_0_tran.arrow"),
+            at(2, "s0_1", "1_1_tran.arrow")
+        ]
     );
-    assert_eq!(
-        place(&mut results, "d1", &["transient", "transient"], false),
-        [at(1, "c1", "m0_7_0.arrow"), at(1, "c1", "7_1.arrow")]
-    );
-    // The models that deal mismatch: their directories after the PDK's.
-    assert_eq!(
-        place(&mut results, "d3", &["transient"], true),
-        [at(3, "d3", "7_0.arrow")]
-    );
+    assert_eq!(place(1, 0), [at(0, "s0_0", "m1_0.arrow")]);
     // Its refusals are its analyses', in their words.
-    for (digest, prefixes) in [
-        ("d0", &["transient", "ac"][..]),
-        ("d0", &["operating point"][..]),
-        ("d9", &["transient"][..]),
-    ] {
-        let found = session(digest, prefixes);
+    let mut refusing = Pool::new(&scratch("places_refused"));
+    refusing.stage(
+        simulations(&[
+            ("t", fixture(), simulation(&[tran(), ac()], &[])),
+            ("t", fixture(), simulation(&[op()], &[])),
+            ("t", fixture(), simulation(&[tran()], &[])),
+        ]),
+        vec![
+            Made::of(vec![plot(0.0)]),
+            Made::of(vec![plot(0.0)]),
+            Made::of(vec![plot(0.0)]),
+        ],
+    );
+    refusing.compiled_mut()[0].members[2].session = "d9".to_string();
+    let stages = refusing.stages();
+    for position in 0..3 {
+        let simulated = stages.simulated(0, position).expect("placed");
         assert_eq!(
-            session_plots(&mut results, &found, unchecked).map(|_| ()),
-            session_analyses(&mut results, &found, unchecked).map(|_| ()),
-            "{digest}"
+            session_plots(&stages, &simulated, unchecked).map(|_| ()),
+            session_analyses(&stages, &simulated, unchecked).map(|_| ()),
+            "{position}"
         );
+        assert!(session_plots(&stages, &simulated, unchecked).is_err());
     }
 }

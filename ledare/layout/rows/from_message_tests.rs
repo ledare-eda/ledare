@@ -335,6 +335,7 @@ fn names_and_alignments_are_given_as_python_held_them() {
         row(R::Resistors(Box::new(message::Resistors {
             left: vec!["R1".to_string(), "R2".to_string()],
             name: v(s("rz")),
+            tap: v(s("down")),
             flipped: v(flipped),
             source: Some("line 1".to_string()),
             ..Default::default()
@@ -388,6 +389,37 @@ fn a_capacitors_contacts_and_units_legs_are_one_of_their_words() {
         words(&declarations),
         "rows[0]'s legs is 'left', not 'down' or 'up'"
     );
+    // A row of resistors' tap is required and must be "down" or "up".
+    declarations.frames[0].rows[0] = row(R::Resistors(Box::new(message::Resistors {
+        left: vec!["R1".to_string()],
+        name: v(s("rz")),
+        ..Default::default()
+    })));
+    assert_eq!(
+        words(&declarations),
+        "rows[0]'s tap is None, not 'down' or 'up'"
+    );
+    declarations.frames[0].rows[0] = row(R::Resistors(Box::new(message::Resistors {
+        left: vec!["R1".to_string()],
+        name: v(s("rz")),
+        tap: v(s("left")),
+        ..Default::default()
+    })));
+    assert_eq!(
+        words(&declarations),
+        "rows[0]'s tap is 'left', not 'down' or 'up'"
+    );
+    declarations.frames[0].rows[0] = row(R::Resistors(Box::new(message::Resistors {
+        left: vec!["R1".to_string()],
+        name: v(s("rz")),
+        tap: v(s("up")),
+        ..Default::default()
+    })));
+    let found = declared(&declarations).expect("tap='up' resistors read");
+    let Some(R::Resistors(r)) = &found.frames[0].rows[0].row else {
+        panic!("rows[0] is resistors");
+    };
+    assert_eq!(r.tap, v(s("up")));
     // Mirrored row of units round-trips with `right`, and refuses unequal halves.
     declarations.frames[0].rows[0] = row(R::CapacitorUnits(Box::new(message::CapacitorUnits {
         places: vec!["C1".to_string(), "-".to_string()],

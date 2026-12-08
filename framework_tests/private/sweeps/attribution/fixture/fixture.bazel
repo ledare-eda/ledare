@@ -43,21 +43,24 @@ _CHECKS = [
     "voltages",
 ]
 
-# Ten variants of the inverter on gf180mcuD: one healthy, `ok`; one whose
+# Eleven variants of the inverter on gf180mcuD: one healthy, `ok`; one whose
 # LVS action fails, `lvs`; one whose DRC action fails, `drc`, and one whose
 # sign-off action fails, `signoff`, each a check in its own column; one
 # whose LVS report fails to analyse, `analysis`; two whose spec reports
-# before layout wait on a solver stage that they share, in another package,
-# which fails, `shared_a` and `shared_b`; one whose spec reports before and
-# after layout wait on two such stages, `two`; and one every report of which
-# waits on one of its own targets, whose analysis fails, `whole`; and one
-# whose own target's action fails, which its spec report before layout waits
-# on, while its other reports build, `partial`, as a variant's requirements'
-# merge would fail, which its layout's checks don't read.
+# before layout wait on a pool that they share, of no variant's, whose solve
+# program fails, `shared_a` and `shared_b`; one whose spec reports before
+# and after layout wait on it and on a stage after layout that fails, `two`;
+# and one every report of which
+# waits on one of its own targets, whose analysis fails, `whole`; one whose
+# own target's action fails, which its spec report before layout waits on,
+# while its other reports build, `partial`, as a variant's requirements'
+# merge would fail, which its layout's checks don't read; and one whose spec
+# report before layout waits on a pool of no variant's whose compile program
+# refuses a simulation that doesn't compile, while its other reports build,
+# `compile`.
 rules_for_tests.sweep(
     name = "attr",
     block = "//blocks/inverter",
-    has_layout = True,
     own_stand_ins = {
         "partial": ":partial_own",
         "whole": ":whole_own",
@@ -66,6 +69,7 @@ rules_for_tests.sweep(
     simulation_stages = 0,
     stand_ins = {
         "analysis|lvs": ":analysis_lvs",
+        "compile|schematic": ":compile_report",
         "drc|drc": ":drc_fails",
         "lvs|lvs": ":lvs_fails",
         "partial|schematic": ":partial_report",
@@ -80,6 +84,7 @@ rules_for_tests.sweep(
     },
     variants = {
         "analysis": json.encode({"wn": {"um": 1.5}}),
+        "compile": json.encode({"wn": {"um": 1.7}}),
         "drc": json.encode({}),
         "lvs": json.encode({"well_tap_between_rows": True}),
         "ok": json.encode({}),
@@ -115,22 +120,27 @@ broken(
     tags = ["manual"],
 )
 
-# Spec reports that wait on a solver stage that fails, which names no
-# variant, as a stage that two variants' pools share would.
+# Spec reports that wait on a pool that fails, which names no variant, as a
+# pool that two variants share would: the spec report before layout of
+# `unsolvable_cell`, whose solve program fails a session that ngspice can't
+# solve, and of `uncompilable_cell`, whose compile program refuses a
+# simulation that doesn't compile, each in its program's words; and a
+# stand-in for a stage after layout that fails.
 [
     genrule(
         name = name,
         testonly = True,
         srcs = [stage],
         outs = [name + "_0.txtpb"],
-        cmd = "cp $< $@",
+        cmd = "for f in $(SRCS); do cp $$f $@; break; done",
         tags = ["manual"],
     )
     for name, stage in [
-        ("shared_a_report", "//framework_tests/private/sweeps/attribution/shared:stage"),
-        ("shared_b_report", "//framework_tests/private/sweeps/attribution/shared:stage"),
-        ("two_report", "//framework_tests/private/sweeps/attribution/shared:stage"),
+        ("shared_a_report", ":unsolvable_cell_gf180mcuD_report"),
+        ("shared_b_report", ":unsolvable_cell_gf180mcuD_report"),
+        ("two_report", ":unsolvable_cell_gf180mcuD_report"),
         ("two_postlayout_report", "//framework_tests/private/sweeps/attribution/shared:post_stage"),
+        ("compile_report", ":uncompilable_cell_gf180mcuD_report"),
     ]
 ]
 
@@ -186,7 +196,6 @@ rules_for_tests.sweep(
     name = "single",
     block = "//blocks/inverter",
     checks = ["schematic"],
-    has_layout = True,
     pdk = "gf180mcuD",
     simulation_stages = 0,
     stand_ins = {"bad|schematic": ":stand_in_single"},
@@ -200,7 +209,6 @@ rules_for_tests.sweep(
     name = "single_other",
     block = "//blocks/inverter",
     checks = ["schematic"],
-    has_layout = True,
     pdk = "gf180mcuD",
     simulation_stages = 0,
     stand_ins = {"bad|schematic": ":stand_in_single_other"},
@@ -221,7 +229,7 @@ rules_for_tests.sweep(
     ]
 ]
 
-# Step 2 (docs/proposals/pdk_packages.md, "Acceptance"): the five --keep_going
+# Step 2 (docs/proposals/done/pdk_packages.md, "Acceptance"): the five --keep_going
 # cases of a sweep's attribution on a block's sign-off reports target:
 # 1. `run_fails`: one run's action fails (`drc` + `antenna`, one failing DRC
 #    run of `signoff_reports`), leaving every other entry's report intact;
@@ -247,6 +255,24 @@ ledare_verification(
     spec = "cell.spec",
     deps = ["//ledare:parameters_proto"],
 )
+
+# Benches of the cell whose pools fail through the PDK's two programs: one
+# of an input net named `all`, which ngspice's `save` reads as its own word,
+# so that the compile program refuses its simulation; and one whose output
+# two sources hold apart, which ngspice can't solve.
+[
+    ledare_verification(
+        name = name + "_verification",
+        bench = name + ".bench",
+        measurements = ["//ledare/spec/measurements/library:operating_point"],
+        parameters_message = "ledare.NoParameters",
+        requirements_message = "ledare.NoRequirements",
+        spec = "cell.spec",
+        tags = ["manual"],
+        deps = ["//ledare:parameters_proto"],
+    )
+    for name in ("uncompilable", "unsolvable")
+]
 
 sh_binary(
     name = "failing_drc",
@@ -480,10 +506,22 @@ _COMMON_HEALTHY_CHECKS = [
     ]
 ]
 
+[
+    ledare_block(
+        name = name + "_cell",
+        layout = "cell.stk",
+        parameters_files = {"gf180mcuD": "parameters.txtpb"},
+        parameters_message = "ledare.NoParameters",
+        pdks = {"gf180mcuD": ":partial_list_pdk"},
+        schematic = "cell.schi",
+        verification = ":%s_verification" % name,
+    )
+    for name in ("uncompilable", "unsolvable")
+]
+
 rules_for_tests.sweep(
     name = "run_fails",
     block = ":failing_drc_cell",
-    has_layout = True,
     pdk = "gf180mcuD",
     simulation_stages = 0,
     variants = {"v": json.encode({})},
@@ -492,7 +530,6 @@ rules_for_tests.sweep(
 rules_for_tests.sweep(
     name = "misconfigured",
     block = ":misconfigured_cell",
-    has_layout = True,
     pdk = "gf180mcuD",
     simulation_stages = 0,
     variants = {"v": json.encode({})},
@@ -501,7 +538,6 @@ rules_for_tests.sweep(
 rules_for_tests.sweep(
     name = "pdk_fails",
     block = ":broken_pdk_cell",
-    has_layout = True,
     pdk = "gf180mcuD",
     simulation_stages = 0,
     variants = {"v": json.encode({})},
@@ -510,7 +546,6 @@ rules_for_tests.sweep(
 rules_for_tests.sweep(
     name = "status_sweep",
     block = ":partial_list_cell",
-    has_layout = True,
     pdk = "gf180mcuD",
     simulation_stages = 0,
     variants = {

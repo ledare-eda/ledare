@@ -215,6 +215,24 @@ edits:
 - 21                 c := column("vss", pin = [t, bottom1]),
 + 22                 c := column("vss", pin = [t_c, bottom1]),
 
+== head_cuts.stk: move t_gate --below=t_drains
+edits:
+- 26                         t_gate := track(
+- 27                             wire("outn", [gate(load, "outn", head_cuts = "one"), outn_col]),
+- 28                         ),
++ 30                         t_gate := track(
++ 31                             wire("outn", [gate(load, "outn", head_cuts = "one"), outn_col]),
++ 32                         ),
+
+== head_cuts.stk: merge t_inp t_inn --order=upper,lower
+edits:
+- 39                 t_inp := track(wire("inp", inp_col, gate(left(pair), "inp", head_cuts = "one"))),
+- 40                 t_inn := track(wire("inn", gate(right(pair), "inn", head_cuts = "one"), inn_col)),
++ 39                 t_inp := track(
++ 40                     wire("inp", inp_col, gate(left(pair), "inp", head_cuts = "one")),
++ 41                     wire("inn", gate(right(pair), "inn", head_cuts = "one"), inn_col),
++ 42                 ),
+
 == left_of.stk: merge t1 t2 --order=upper,lower
 refused:
 left_of.stk:24:9: this statement orders `t1` and `w`, of `t1` and `t2`, which a merge makes one track that holds both
@@ -382,6 +400,20 @@ refused:
 subcell_mirror.stk:47:29: the order writes the wire on "vss" of `t1` after the wire on "vss" of `t2`, which the written order stands right of it: a track's wires are written left to right (in gf180mcuD, sky130A)
                 t1 := track(wire("vss", a, b)),
                             ^^^^^^^^^^^^^^^^^
+
+== units_channel.stk: move t_outb --above=t_outa
+edits:
+- 19                 t_outa := track(wire("outa", outa_col, contacts(cc, "outa"), layer = above_plate)),
++ 20                 t_outa := track(wire("outa", outa_col, contacts(cc, "outa"), layer = above_plate)),
+
+== units_channel.stk: merge t_outa t_outb --order=upper,lower
+edits:
+- 19                 t_outa := track(wire("outa", outa_col, contacts(cc, "outa"), layer = above_plate)),
+- 20                 t_outb := track(wire("outb", contacts(cc, "outb"), outb_col, layer = above_plate)),
++ 19                 t_outa := track(
++ 20                     wire("outa", outa_col, contacts(cc, "outa"), layer = above_plate),
++ 21                     wire("outb", contacts(cc, "outb"), outb_col, layer = above_plate),
++ 22                 ),
 
 == unordered.stk: merge t1 t2 --order=lower,upper
 edits:

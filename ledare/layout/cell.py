@@ -200,7 +200,8 @@ class RowGroupRecord:
 @dataclass(frozen=True)
 class TransistorRowRecord:
     """A transistor row of the rows as a cell records it (cell.proto's
-    `TransistorRow`): its diffusion as placed and its plan."""
+    `TransistorRow`): its diffusion as placed and its plan, with the joins
+    between its groups whose regions it draws without a contact."""
 
     active: Rect
     groups: tuple[RowGroupRecord, ...]
@@ -210,6 +211,7 @@ class TransistorRowRecord:
     dummies: int
     butted: bool
     marks: tuple[str, ...]
+    uncontacted: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -237,6 +239,21 @@ class DrawnUnitsRecord:
 
     devices: tuple[str, ...]
     count: int
+
+
+@dataclass(frozen=True)
+class FillStripRecord:
+    """A frame's strip of a layout of several frames, as its cell records it
+    (cell.proto's `FillStrip`): its frame's name, its span across, x0 < x1
+    in nm, over the drawn box's full height, and, where its fill is
+    mirrored, its axes: left to right about x = `axis_x`, top to bottom
+    about y = `twice_axis_y` / 2. None where it isn't mirrored so."""
+
+    frame: str
+    x0: int
+    x1: int
+    axis_x: int | None = None
+    twice_axis_y: int | None = None
 
 
 @dataclass(frozen=True)
@@ -301,9 +318,23 @@ class EndPadOutcome:
 class NamedCut:
     """A cut that a via that a statement of single cuts names drew
     (`SingleCutsStatement.at`), with the via's name, as the lowering knew
-    it (cell.proto's `NamedCut`)."""
+    it, or, with `head`, a cut of a row's gate head that a statement names
+    by its pin (cell.proto's `NamedCut`)."""
 
     via: str
+    cut: Shape
+    head: bool = False
+
+
+@dataclass(frozen=True)
+class SizedCut:
+    """A cut that the rows drew alone where the size of what it contacts
+    sets how many fit, with what holds it, a device and its terminal or a
+    tap row (cell.proto's `SizedCut`): carried as the cell holds it, so that
+    a cell drawn in a process keeps it."""
+
+    device: str
+    terminal: str
     cut: Shape
 
 
@@ -338,6 +369,7 @@ class SubcellScope:
     named_cuts: tuple[NamedCut, ...] = ()
     allow_unrelated_conductors: tuple[AllowUnrelatedStatement, ...] = ()
     instances: tuple[str, ...] = ()
+    sized_cuts: tuple[SizedCut, ...] = ()
 
 
 class Cell(CellBase):
@@ -395,6 +427,17 @@ class Cell(CellBase):
         # Whether the layout asks for its fill to be mirrored across its drawn
         # box's middle row as well as across its axis (see cell.proto).
         self.top_to_bottom = False
+        # Of a layout of several frames, its frames' strips, left to right,
+        # which its fill mirrors about their own axes (see cell.proto).
+        self.strips: list[FillStripRecord] = []
+        # Whether a procedural layout drew it, whose parameters state its
+        # single cuts for all its drawings (see cell.proto).
+        self.procedural = False
+        # Of a subcell's own drawing's cell whose layout is its own image top
+        # to bottom, the height about which, twice over, or why its sources
+        # give none (see cell.proto).
+        self.twice_axis_y: int | None = None
+        self.axis_unsettled = ""
         # The edges at which the block states that the cell abuts its
         # neighbours (see cell.proto).
         self.abutting: frozenset[Edge] = frozenset()
@@ -408,6 +451,7 @@ class Cell(CellBase):
         self.transistor_rows: list[TransistorRowRecord] = []
         self.end_pad_outcomes: list[EndPadOutcome] = []
         self.named_cuts: list[NamedCut] = []
+        self.sized_cuts: list[SizedCut] = []
         # For external cells: their GDS and the name of the cell in it.
         self.external: tuple[bytes, str] | None = None
         # Whether it is a subcell's cell, of its placer's stick diagram
@@ -492,6 +536,11 @@ class Cell(CellBase):
         geometry.no_end_pads.extend(_relaxation_proto(s) for s in self.no_end_pads)
         geometry.least_rows.extend(_relaxation_proto(s) for s in self.least_rows)
         geometry.top_to_bottom = self.top_to_bottom
+        geometry.strips.extend(_strip_proto(strip) for strip in self.strips)
+        geometry.procedural = self.procedural
+        if self.twice_axis_y is not None:
+            geometry.twice_axis_y = self.twice_axis_y
+        geometry.axis_unsettled = self.axis_unsettled
         geometry.abutting.extend(
             _EDGES[side] for side in _SIDES if side in self.abutting
         )
@@ -545,7 +594,9 @@ class Cell(CellBase):
                     net=named.cut.net,
                     rect=named.cut.rect.proto(),
                 ),
+                head=named.head,
             )
+        geometry.sized_cuts.extend(_sized_proto(s) for s in self.sized_cuts)
         geometry.subcells.extend(_scope_proto(scope) for scope in self.subcells)
         geometry.subcell = self.subcell
         return geometry.SerializeToString(deterministic=True)
@@ -595,6 +646,12 @@ class Cell(CellBase):
         self.no_end_pads = [_relaxation_record(s) for s in geometry.no_end_pads]
         self.least_rows = [_relaxation_record(s) for s in geometry.least_rows]
         self.top_to_bottom = geometry.top_to_bottom
+        self.strips = [_strip_record(strip) for strip in geometry.strips]
+        self.procedural = geometry.procedural
+        self.twice_axis_y = (
+            geometry.twice_axis_y if geometry.HasField("twice_axis_y") else None
+        )
+        self.axis_unsettled = geometry.axis_unsettled
         self.abutting = _abutting(self.name, geometry.abutting)
         self.g13_lines = [
             G13Line(
@@ -638,9 +695,11 @@ class Cell(CellBase):
             NamedCut(
                 named.via,
                 Shape(named.cut.layer, Rect.of(named.cut.rect), named.cut.net),
+                named.head,
             )
             for named in geometry.named_cuts
         ]
+        self.sized_cuts = [_sized_record(s) for s in geometry.sized_cuts]
         self.subcells = [_scope_record(s) for s in geometry.subcells]
         self.subcell = geometry.subcell
 
@@ -748,6 +807,7 @@ def _transistor_row_proto(placed: TransistorRowRecord) -> cell_pb2.TransistorRow
         dummies=placed.dummies,
         butted=placed.butted,
         marks=placed.marks,
+        uncontacted=placed.uncontacted,
     )
 
 
@@ -761,6 +821,7 @@ def _transistor_row_record(placed: cell_pb2.TransistorRow) -> TransistorRowRecor
         placed.dummies,
         placed.butted,
         tuple(placed.marks),
+        tuple(placed.uncontacted),
     )
 
 
@@ -773,6 +834,25 @@ def _relaxation_proto(stated: RelaxationStatement) -> cell_pb2.RelaxationStateme
 def _relaxation_record(stated: cell_pb2.RelaxationStatement) -> RelaxationStatement:
     return RelaxationStatement(
         tuple(stated.nets), tuple(stated.layers), stated.why, tuple(stated.at)
+    )
+
+
+def _strip_proto(strip: FillStripRecord) -> cell_pb2.FillStrip:
+    found = cell_pb2.FillStrip(frame=strip.frame, x0=strip.x0, x1=strip.x1)
+    if strip.axis_x is not None:
+        found.axis_x = strip.axis_x
+    if strip.twice_axis_y is not None:
+        found.twice_axis_y = strip.twice_axis_y
+    return found
+
+
+def _strip_record(strip: cell_pb2.FillStrip) -> FillStripRecord:
+    return FillStripRecord(
+        strip.frame,
+        strip.x0,
+        strip.x1,
+        strip.axis_x if strip.HasField("axis_x") else None,
+        strip.twice_axis_y if strip.HasField("twice_axis_y") else None,
     )
 
 
@@ -798,12 +878,33 @@ def _named_proto(named: NamedCut) -> cell_pb2.NamedCut:
         cut=cell_pb2.Shape(
             layer=named.cut.layer, net=named.cut.net, rect=named.cut.rect.proto()
         ),
+        head=named.head,
     )
 
 
 def _named_record(named: cell_pb2.NamedCut) -> NamedCut:
     return NamedCut(
-        named.via, Shape(named.cut.layer, Rect.of(named.cut.rect), named.cut.net)
+        named.via,
+        Shape(named.cut.layer, Rect.of(named.cut.rect), named.cut.net),
+        named.head,
+    )
+
+
+def _sized_proto(sized: SizedCut) -> cell_pb2.SizedCut:
+    return cell_pb2.SizedCut(
+        device=sized.device,
+        terminal=sized.terminal,
+        cut=cell_pb2.Shape(
+            layer=sized.cut.layer, net=sized.cut.net, rect=sized.cut.rect.proto()
+        ),
+    )
+
+
+def _sized_record(sized: cell_pb2.SizedCut) -> SizedCut:
+    return SizedCut(
+        sized.device,
+        sized.terminal,
+        Shape(sized.cut.layer, Rect.of(sized.cut.rect), sized.cut.net),
     )
 
 
@@ -829,6 +930,7 @@ def _scope_proto(scope: SubcellScope) -> cell_pb2.SubcellScope:
             for s in scope.allow_unrelated_conductors
         ],
         instances=scope.instances,
+        sized_cuts=[_sized_proto(s) for s in scope.sized_cuts],
     )
     for stated in scope.single_cuts:
         proto.single_cuts.add(nets=stated.nets, why=stated.why, at=stated.at)
@@ -857,6 +959,7 @@ def _scope_record(scope: cell_pb2.SubcellScope) -> SubcellScope:
             for s in scope.allow_unrelated_conductors
         ),
         tuple(scope.instances),
+        tuple(_sized_record(s) for s in scope.sized_cuts),
     )
 
 

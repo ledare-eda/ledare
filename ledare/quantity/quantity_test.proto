@@ -26,6 +26,8 @@ message Requirements {
   ledare.Quantity temperature = 8 [(ledare.dimension) = "degC"];
   ledare.Quantity drift = 9 [(ledare.dimension) = "dB/K"];
   ledare.Quantity fraction = 10 [(ledare.dimension) = "1"];
+  map<string, ledare.Quantity> voltages = 11 [(ledare.dimension) = "V"];
+  map<string, Stage> named_stages = 12;
 
   extensions 100 to 199;
 }
@@ -45,4 +47,22 @@ message Undeclared {
 // is stated by a unit that is no level.
 message LevelDimension {
   ledare.Quantity power = 1 [(ledare.dimension) = "dBm"];
+}
+
+// A result-shaped message with no extension ranges (singular, nested,
+// repeated, map, and "any" quantities) for testing measurement result checks.
+message Measured {
+  ledare.Quantity min_gain = 1 [(ledare.dimension) = "V/V"];
+  repeated ledare.Quantity currents = 2 [(ledare.dimension) = "A"];
+  Stage stage = 3;
+  map<string, ledare.Quantity> voltages = 4 [(ledare.dimension) = "V"];
+  ledare.Quantity condition = 5 [(ledare.dimension) = "any"];
+  map<string, ledare.Quantity> dimensions = 6 [(ledare.dimension) = "any"];
+}
+
+// A message with no extension range of its own that reaches one through a
+// nested field (`Requirements`), for testing that measurement results may not
+// reach an extension range anywhere in their schema.
+message ReachesExtensions {
+  Requirements nested = 1;
 }

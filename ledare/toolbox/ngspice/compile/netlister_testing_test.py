@@ -21,11 +21,11 @@ from python.runfiles import runfiles
 
 from ledare.circuit import cards_testing, circuit_pb2
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground, inout
+from ledare.toolbox.ngspice import simulation as simulation_lib
 from ledare.toolbox.ngspice.compile import _netlister, netlister_testing
 
 # The units of each draw that netlister.py's `Dealer` dealt of a sample of
@@ -184,20 +184,29 @@ class NetlisterTestingTest(unittest.TestCase):
         pdk = pdk_testing.load("gf180mcuD")
         descriptor = pdk.descriptor.SerializeToString()
         simulation = simulation_lib.simulation_of(pdk).SerializeToString()
+        cards = simulation_lib.cards_of(pdk).SerializeToString()
+        ideal = _ideal().SerializeToString()
         with self.assertRaisesRegex(ValueError, "^the circuit doesn't decode: "):
-            _netlister.circuit(b"\x0a", descriptor, simulation)
+            _netlister.circuit(b"\x0a", descriptor, simulation, cards)
         with self.assertRaisesRegex(
             ValueError, "^the PDK's descriptor doesn't decode: "
         ):
-            _netlister.circuit(_ideal().SerializeToString(), b"\x0a", simulation)
+            _netlister.circuit(ideal, b"\x0a", simulation, cards)
         with self.assertRaisesRegex(
             ValueError, "^the PDK's simulator's configuration doesn't decode: "
         ):
-            _netlister.circuit(_ideal().SerializeToString(), descriptor, b"\x0a")
+            _netlister.circuit(ideal, descriptor, b"\x0a", cards)
         with self.assertRaisesRegex(
-            ValueError, "^a PDK's descriptor goes with its simulator's configuration"
+            ValueError, "^the PDK's cards' facts don't decode: "
         ):
-            _netlister.circuit(_ideal().SerializeToString(), descriptor)
+            _netlister.circuit(ideal, descriptor, simulation, b"\x0a")
+        for given in ((descriptor,), (descriptor, simulation)):
+            with self.assertRaisesRegex(
+                ValueError,
+                "^a PDK's descriptor goes with its simulator's configuration and "
+                "its cards' facts",
+            ):
+                _netlister.circuit(ideal, *given)
 
 
 if __name__ == "__main__":

@@ -47,9 +47,9 @@ from ledare.pdk import (
 )
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
-from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
+from ledare.toolbox.ngspice import simulation as simulation_lib
 from ledare.toolbox.ngspice.models import model_cards
 from ledare.toolbox.ngspice.models.mismatch_models import (
     MismatchModelsError,

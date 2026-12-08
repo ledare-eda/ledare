@@ -35,7 +35,10 @@ use readings_rust_proto::ledare::pool_readings::{CycledDevice, Held, Reading, Us
 pub mod plots;
 pub mod pool_measuring;
 
-pub use plots::{Plots, Pool, Rows, first_point, interpolated_after, resolved, rows_of, shape_of};
+pub use plots::{
+    Plots, Pool, Rows, first_point, interpolated_after, of_declared, resolved, rows_of,
+    set_directories, shape_of,
+};
 
 /// A Python exception's class, of those that a check's Python raised where
 /// it couldn't measure and didn't report it.
@@ -81,8 +84,8 @@ pub enum Class {
     TechError,
     /// The grammar's `SpiceError` (ledare/circuit/magic_netlist.rs), recorded
     /// under the name of external_spice.py's, which it was until step 6 of
-    /// proposals/pdk_packages.md (`SPICE_ERROR`): of an extraction whose card
-    /// writer's text the grammar refuses, as the symmetry check's planner
+    /// proposals/done/pdk_packages.md (`SPICE_ERROR`): of an extraction whose
+    /// card writer's text the grammar refuses, as the symmetry check's planner
     /// parses it.
     SpiceError,
     /// ledare/signoff/symmetry/mirror.py's `MirrorError`, of matched groups

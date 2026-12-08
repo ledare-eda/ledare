@@ -554,68 +554,6 @@ fn a_measurements_own_condition_is_in_the_readers_words() {
 }
 
 #[test]
-fn a_devices_card_is_the_netlisters_by_its_kind_and_the_pdks_forms() {
-    use circuit_rust_proto::ledare::{Device, IdealResistor, PdkDiode, device};
-    use pdk_rust_proto::ledare::{DiodeClass, DiodeSpice, Pdk};
-    use simulation_rust_proto::ledare::{Simulation, simulation::MosfetForm};
-    let pdk = |form: MosfetForm, subcircuit: bool| {
-        let descriptor = Pdk {
-            diode_classes: vec![DiodeClass {
-                cell: "nd".into(),
-                spice: buffa::MessageField::some(DiodeSpice {
-                    subcircuit,
-                    ..Default::default()
-                }),
-                ..Default::default()
-            }],
-            ..Default::default()
-        };
-        let simulation = Simulation {
-            mosfet_form: buffa::EnumValue::from(form),
-            ..Default::default()
-        };
-        (descriptor, simulation)
-    };
-    let named = |name: &str, kind: device::Kind| Device {
-        name: name.into(),
-        kind: Some(kind),
-        ..Default::default()
-    };
-    let mos = named("M1", device::Kind::Mosfet(Box::default()));
-    let diode = named(
-        "D1",
-        device::Kind::PdkDiode(Box::new(PdkDiode {
-            cell: "nd".into(),
-            ..Default::default()
-        })),
-    );
-    let resistor = named(
-        "R2",
-        device::Kind::IdealResistor(Box::<IdealResistor>::default()),
-    );
-    let unknown = named(
-        "D2",
-        device::Kind::PdkDiode(Box::new(PdkDiode {
-            cell: "other".into(),
-            ..Default::default()
-        })),
-    );
-    // SKY130: subcircuits.
-    let (sky, sky_simulation) = pdk(MosfetForm::SUBCIRCUIT, true);
-    let card = |device: &Device, pdk: &Pdk, simulation: &Simulation| {
-        crate::fill::card(device, pdk, simulation)
-    };
-    assert_eq!(card(&mos, &sky, &sky_simulation).as_deref(), Some("XM1"));
-    assert_eq!(card(&diode, &sky, &sky_simulation).as_deref(), Some("XD1"));
-    // GF180MCU: models.
-    let (gf, gf_simulation) = pdk(MosfetForm::MODEL, false);
-    assert_eq!(card(&mos, &gf, &gf_simulation).as_deref(), Some("MM1"));
-    assert_eq!(card(&diode, &gf, &gf_simulation).as_deref(), Some("DD1"));
-    assert_eq!(card(&resistor, &gf, &gf_simulation).as_deref(), Some("RR2"));
-    assert_eq!(card(&unknown, &gf, &gf_simulation), None);
-}
-
-#[test]
 fn unsimulated_flag_parsing_splits_once_and_rejects_malformed_values() {
     assert_eq!(
         crate::fill::parse_unsimulated("monte_carlo|slow"),
@@ -746,7 +684,7 @@ fn test_unsimulated_joins_distinct_reasons_without_doubling_trailing_punctuation
 fn omitted_saved_curves_do_not_exhaust_budget_unless_saved_curves_requested() {
     use buffa::{Message, MessageField};
     use figure_rust_proto::ledare::measurements::{Axis, Curve, FieldPlace, Figure, Panel, Side};
-    use preparation_rust_proto::ledare::spec::{Preparation, PreparedInvocation, PreparedSession};
+    use preparation_rust_proto::ledare::spec::{Preparation, PreparedInvocation, Simulated};
     use spec_fixtures::protocol::{Response, Responses, response::Outcome};
     use spec_report_rust_proto::ledare::{ExpectationSummary, SpecReport};
     use std::path::PathBuf;
@@ -780,50 +718,62 @@ spec(
     // 9 small figures + omission records are well under 10 kB.
     let n_vars = 500usize;
     let n_pts = 300usize;
-    let mut raw_header = format!(
-        "Title: * test\nPlotname: Transient Analysis\nFlags: real\nNo. Variables: {}\nNo. Points: {n_pts}\nVariables:\n\t0\ttime\ttime\n",
-        n_vars + 1
-    );
+    let mut vectors: Vec<(String, Vec<f64>)> = vec![(
+        "time".to_string(),
+        (0..n_pts).map(|p| p as f64 * 1e-9).collect(),
+    )];
     for v in 1..=n_vars {
-        raw_header.push_str(&format!("\t{v}\tv(n{v})\tvoltage\n"));
+        vectors.push((
+            format!("v(n{v})"),
+            (0..n_pts)
+                .map(|p| p as f64 / n_pts as f64 + (v as f64) * 1e-3)
+                .collect(),
+        ));
     }
-    raw_header.push_str("Binary:\n");
-    let mut raw_bytes = raw_header.into_bytes();
-    raw_bytes.reserve(n_pts * (n_vars + 1) * 8);
-    for p in 0..n_pts {
-        raw_bytes.extend_from_slice(&(p as f64 * 1e-9).to_le_bytes());
-        let base = p as f64 / n_pts as f64;
-        for v in 1..=n_vars {
-            let val = base + (v as f64) * 1e-3;
-            raw_bytes.extend_from_slice(&val.to_le_bytes());
-        }
-    }
+    let named: Vec<(&str, &[f64])> = vectors
+        .iter()
+        .map(|(name, values)| (name.as_str(), values.as_slice()))
+        .collect();
+    let plot = stages_testing::Plot::real("tran", &named);
 
     let dir = std::env::var("TEST_TMPDIR")
         .map_or_else(|_| std::env::temp_dir(), PathBuf::from)
         .join("fill_omitted_budget");
     let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("temp pool dir");
-
-    let mut invocations = Vec::new();
-    for i in 0..9u32 {
-        let digest = format!("s{i}");
-        session_testing::write_session(&dir.join(&digest), &digest, &[("0_0.raw", &raw_bytes)]);
-        invocations.push(PreparedInvocation {
-            id: format!("response/{i}/gain/0"),
-            sessions: vec![PreparedSession {
-                digest,
-                seed: 0,
-                commands: vec!["tran 1n 300n".to_string()],
-                plot_prefixes: vec!["transient".to_string()],
-                ..Default::default()
-            }],
-            stages: 1,
-            ..Default::default()
-        });
-    }
+    let ids: Vec<String> = (0..9u32).map(|i| format!("response/{i}/gain/0")).collect();
+    let planned: Vec<_> = ids
+        .iter()
+        .map(|id| {
+            (
+                id.as_str(),
+                spec_runner::compile::Fixture::default(),
+                stages_testing::simulation(&[stages_testing::tran()], &[]),
+            )
+        })
+        .collect();
+    let mut stages = stages_testing::Pool::new(&dir);
+    stages.stage(
+        stages_testing::simulations(&planned),
+        (0..9)
+            .map(|_| stages_testing::Session::of(vec![plot.clone()]))
+            .collect(),
+    );
+    let (compiled, simulations, results) = stages.files();
     let plan_bytes = Preparation {
-        invocations,
+        invocations: ids
+            .iter()
+            .enumerate()
+            .map(|(at, id)| PreparedInvocation {
+                id: id.clone(),
+                stages: 1,
+                history: vec![Simulated {
+                    stage: 0,
+                    simulations: vec![u32::try_from(at).expect("nine")],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            })
+            .collect(),
         ..Default::default()
     }
     .encode_to_vec();
@@ -915,12 +865,26 @@ spec(
         .encode_to_vec()
     };
 
+    let extracted_bytes = Responses {
+        responses: (0..9u32)
+            .map(|i| Response {
+                id: format!("response/{i}/gain/0"),
+                outcome: Some(crate::testing::probe_result(2.5, 1.2, &[])),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
+    .encode_to_vec();
+
     let make_check = |with_panel: bool| crate::results::Check {
         reports: vec![report.clone()],
-        extracted: spec_fixtures::protocol::Responses::default().encode_to_vec(),
+        extracted: extracted_bytes.clone(),
         pool: Some(crate::curves::Pool {
             plan: plan_bytes.clone(),
-            results: vec![dir.clone()],
+            compiled: compiled.clone(),
+            simulations: simulations.clone(),
+            results: results.clone(),
             compile_inputs: Vec::new(),
         }),
         figures: vec![make_figures(with_panel)],

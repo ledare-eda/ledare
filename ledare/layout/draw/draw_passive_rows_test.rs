@@ -380,6 +380,7 @@ fn resistor_row(
                 None => MessageField::none(),
             },
             name: str_value(name),
+            tap: str_value("down"),
             flipped: if flipped.is_empty() {
                 MessageField::none()
             } else {
@@ -640,7 +641,7 @@ fn resistor_schematics_pairs_are_mirrored() {
         ));
         assert!(
             err.contains(
-                "resistors('R1 R2', name='loads'): the schematic pairs R1 \
+                "resistors('R1 R2', name='loads', tap='down'): the schematic pairs R1 \
                  with R2, but R1 is in no row with an axis"
             ),
             "unexpected refusal: {err}"

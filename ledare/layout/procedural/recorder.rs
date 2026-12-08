@@ -8,10 +8,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::{EnumValue, MessageField};
 use expansion_rust_proto::ledare::stick::{
-    Expanded, FillExclusion, FrameIndex, Meeting, Origin, PassedPin, UnpairedPin,
+    AxisHeight, Expanded, FillExclusion, FrameFill, FrameIndex, Meeting, Origin, PassedPin,
+    RowPair, UnpairedPin,
 };
 use parameters_rust_proto::ledare::EdgePin;
 use placed_rust_proto::ledare::rows::Rows;
+use placed_rust_proto::ledare::rows::contact;
 use placed_rust_proto::ledare::rows::object::Role;
 use placement_rust_proto::ledare::rows::Declarations;
 use procedural_host::Place;
@@ -116,6 +118,21 @@ pub(crate) struct Placed {
     /// index (`Expanded.frames`) without its tracks and columns, a
     /// diagram's alone; none of the rows' one frame, which has no name.
     pub frames: Vec<FrameIndex>,
+}
+
+impl Placed {
+    /// The rows' heads, each by its gate terminal's pin, which a statement of
+    /// single cuts names it by (`at`), with its net.
+    pub fn heads(&self) -> BTreeMap<&str, &str> {
+        (self.rows.rows.iter())
+            .flat_map(|row| &row.contacts)
+            .filter(|c| c.kind.as_known() == Some(contact::Kind::GATE))
+            .map(|c| {
+                let net = c.shape.as_option().map_or("", |s| s.net.as_str());
+                (c.name.as_str(), net)
+            })
+            .collect()
+    }
 }
 
 /// Where a statement goes among the outputs.
@@ -257,10 +274,15 @@ pub(crate) struct Recorder {
     /// The terminals that `export` passed through, by their index among
     /// the routing's things, which the checks after the run take as met.
     pub exported: BTreeSet<usize>,
-    /// The call of `top_to_bottom`, where the script asks for its fill to be
-    /// mirrored across the drawn box's middle row as well as across its axis
-    /// (`Expanded.top_to_bottom`).
+    /// The call of `top_to_bottom`, where the script of one frame asks for its
+    /// fill to be mirrored across the drawn box's middle row as well as across
+    /// its axis (`Expanded.top_to_bottom`); a frame among several asks it of
+    /// its own strip (`FrameStated::top_to_bottom`).
     pub top_to_bottom: Option<Place>,
+    /// What `top_to_bottom(axis = ...)` names, the source of the height about
+    /// which the script of one frame is its own image top to bottom
+    /// ([`Recorder::own_axis`]); None where it names none.
+    pub top_to_bottom_axis: Option<String>,
     /// The net of each `export`, of a segment or of a cell's pin, at its
     /// call, in their order: a subcell's pins, which its cut's check holds
     /// to its ports (plan.rs).
@@ -301,10 +323,32 @@ pub(crate) struct FrameStated {
     /// The pairs of its rows of a capacitor or of capacitor units stated as
     /// each other's images (`images`), by their places in `rows`.
     pub images: Vec<RowImage>,
+    /// Where it states `top_to_bottom = True`, asking for its strip's fill
+    /// mirrored top to bottom, what establishes its axis height
+    /// (`FrameFill.top_to_bottom`); None where it doesn't.
+    pub top_to_bottom: Option<FrameAxis>,
     /// The call of `frame`.
     pub place: Place,
     /// Whether `place_rows` took it.
     pub taken: bool,
+}
+
+/// What a frame that states `top_to_bottom = True` takes its axis height
+/// from (proposals/frame_fill.md, "A frame's axis height"): a rail of the
+/// frame that `axis` names; a correspondence that `axis` names, a
+/// `mirror_y`, which the checks after the run hold the script to, as the
+/// routing makes it after the frame; a row of cells that `axis` names,
+/// alone in it a subcell that is its own image top to bottom, whose cell
+/// records its axis height (step 7); or, without `axis`, the frame's
+/// `images`, each pair's midpoint. A script of one frame's
+/// `top_to_bottom(axis = ...)` names a rail, a correspondence or a row of
+/// cells alike.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum FrameAxis {
+    Rail(String),
+    Correspondence(String),
+    Cells(String),
+    Images,
 }
 
 impl Recorder {
@@ -342,6 +386,7 @@ impl Recorder {
             passed_at: BTreeMap::new(),
             exported: BTreeSet::new(),
             top_to_bottom: None,
+            top_to_bottom_axis: None,
             exports: Vec::new(),
             pins_at_calls: Vec::new(),
             waivers: Vec::new(),
@@ -355,6 +400,49 @@ impl Recorder {
     /// The row named `name`, if a word declared one.
     pub fn row(&self, name: &str) -> Option<&Declared> {
         self.rows.iter().find(|row| row.name == name)
+    }
+
+    /// Of a script of one frame of rows whose `top_to_bottom(axis = ...)`
+    /// names a source, what it names among the rows that `place_rows` took,
+    /// as a frame's `axis` names it (frames.rs's `axis_row`), or why it
+    /// names none; None where nothing names one, or the rows stand in
+    /// several frames.
+    pub(crate) fn own_axis(&self) -> Option<Result<FrameAxis, String>> {
+        let axis = self.top_to_bottom_axis.as_ref()?;
+        let placed = self.placed.as_ref()?;
+        if placed.declarations.frames.len() > 1 {
+            return None;
+        }
+        let row = (self.rows.iter()).find(|row| row.taken && row.name == *axis);
+        Some(crate::frames::axis_row(axis, row))
+    }
+
+    /// Of a script of one frame of rows that states `top_to_bottom`, the
+    /// statement with what establishes its axis height
+    /// (`Expanded.top_to_bottom_axes`): what its `axis` names, or nothing,
+    /// which gives no height. None of frames side by side, and where the
+    /// script states no `top_to_bottom`.
+    fn top_to_bottom_axes(&self) -> Vec<AxisHeight> {
+        let (Some(place), Some(placed)) = (&self.top_to_bottom, &self.placed) else {
+            return Vec::new();
+        };
+        if placed.declarations.frames.len() > 1 {
+            return Vec::new();
+        }
+        let bound = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+        let mut height = AxisHeight {
+            statement: "`top_to_bottom`".to_string(),
+            start: bound(place.call.start),
+            end: bound(place.call.end),
+            ..Default::default()
+        };
+        match self.own_axis() {
+            Some(Ok(FrameAxis::Rail(rail))) => height.rails = vec![rail],
+            Some(Ok(FrameAxis::Correspondence(named))) => height.correspondence = named,
+            Some(Ok(FrameAxis::Cells(row))) => height.cells = vec![row],
+            _ => {}
+        }
+        vec![height]
     }
 
     /// The statements stated so far, the parameters' first, of which
@@ -371,6 +459,58 @@ impl Recorder {
             .zip(&self.origins)
             .filter(|(_, stating)| &stating.goes == goes)
             .map(|(statement, _)| statements::to_message(statement))
+            .collect()
+    }
+
+    /// Of frames side by side, what each asks of its fill
+    /// (`Expanded.frame_fills`), in the order that `place_rows` places them:
+    /// of a frame that states `top_to_bottom = True`, its axis height's
+    /// source, the rail or the correspondence that `axis` names, or else its
+    /// `images`, each pair's rows by name. A script states no symmetry of a
+    /// frame left to right: the rows' pairs alone ask for that. None of one
+    /// frame of rows.
+    fn frame_fills(&self) -> Vec<FrameFill> {
+        let Some(placed) = &self.placed else {
+            return Vec::new();
+        };
+        if placed.declarations.frames.len() < 2 {
+            return Vec::new();
+        }
+        let bound = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+        (placed.declarations.frames.iter())
+            .map(|declared| {
+                let stated = self.frames.iter().find(|f| f.name == declared.name);
+                let axis = stated.and_then(|frame| {
+                    let axis = frame.top_to_bottom.as_ref()?;
+                    let name = |at: usize| self.rows[frame.rows[at]].name.clone();
+                    let mut height = AxisHeight {
+                        statement: format!("the frame `{}`'s `top_to_bottom`", frame.name),
+                        start: bound(frame.place.call.start),
+                        end: bound(frame.place.call.end),
+                        ..Default::default()
+                    };
+                    match axis {
+                        FrameAxis::Rail(rail) => height.rails = vec![rail.clone()],
+                        FrameAxis::Correspondence(named) => height.correspondence = named.clone(),
+                        FrameAxis::Cells(row) => height.cells = vec![row.clone()],
+                        FrameAxis::Images => {
+                            height.images = (frame.images.iter())
+                                .map(|image| RowPair {
+                                    upper: name(image.a),
+                                    lower: name(image.b),
+                                    ..Default::default()
+                                })
+                                .collect();
+                        }
+                    }
+                    Some(height)
+                });
+                FrameFill {
+                    frame: declared.name.clone(),
+                    top_to_bottom: axis.into_iter().collect(),
+                    ..Default::default()
+                }
+            })
             .collect()
     }
 
@@ -403,6 +543,8 @@ impl Recorder {
             });
         }
         layout_statements.extend(alike);
+        let frame_fills = self.frame_fills();
+        let top_to_bottom_axes = self.top_to_bottom_axes();
         let mut provenance = self.routing.provenance();
         if let Some(placed) = &self.placed {
             provenance.extend(row_objects(&placed.rows, &self.rows));
@@ -456,6 +598,8 @@ impl Recorder {
                 abut: self.abut,
                 pins_at: self.pins_at,
                 top_to_bottom: self.top_to_bottom.is_some(),
+                frame_fills,
+                top_to_bottom_axes,
                 passed: self.passed,
                 meets: placed.meetings,
                 fill_exclusions,

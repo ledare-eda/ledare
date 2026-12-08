@@ -17,15 +17,16 @@ from google.protobuf.message import Message
 
 from ledare.circuit import circuit_pb2
 from ledare.pdk import testing as pdk_testing
+from ledare.quantity import quantity_test_pb2
 from ledare.quantity.quantity import Quantity
 from ledare.runfiles import own_path
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
-from ledare.sim import session_pb2
 from ledare.sim.compile import compile_pb2
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.measurement_pb2 import NamedValue
 from ledare.spec.measurements import description_pb2, figure, program, protocol_pb2
+from ledare.spec.measurements.framework import measured
 from ledare.spec.measurements.framework.compile_rust import compile_responses
 from ledare.spec.measurements.framework.decode import fixture_view
 from ledare.spec.measurements.framework.protocol import (
@@ -65,7 +66,9 @@ from ledare.spec.measurements.protocol import (
     unpack,
 )
 from ledare.spec.measurements.roles_pb2 import Net, Source
+from ledare.spec.measurements.testing import testing
 from ledare.spec.preparation_pb2 import WorkflowState
+from ledare.toolbox.ngspice import request_pb2
 
 _PDK = pdk_testing.load("gf180mcuD")
 
@@ -121,14 +124,12 @@ def _request(
 def _answers(
     measurement_type: MeasurementType[Any, Any],
     *requests: protocol_pb2.Request,
-    pdk: bool = True,
     bench: Block | None = None,
     compile_plans: bool = False,
 ) -> list[protocol_pb2.Response]:
     """The responses to `requests`, together in one file, with the
-    divider's fixture view. With `compile_plans`, passes the responses
-    through the deck compiler with `CompileInputs` (including PDK unless
-    `pdk` is false)."""
+    divider's fixture view. With `compile_plans`, compiles the responses by
+    the PDK's compile program, of their `CompileInputs`."""
     fixture = fixture_proto(bench or _testbench())
     given = protocol_pb2.Requests(
         requests=requests,
@@ -147,11 +148,7 @@ def _answers(
                 for request in requests
             ],
         )
-        if pdk:
-            compile_inputs.pdk.CopyFrom(_PDK.descriptor)
-        responses = compile_responses(
-            compile_inputs, responses, pdk=_PDK if pdk else None
-        )
+        responses = compile_responses(compile_inputs, responses, pdk=_PDK)
     return list(responses.responses)
 
 
@@ -159,13 +156,12 @@ def _answer(
     measurement_type: MeasurementType[Any, Any],
     request: protocol_pb2.Request,
     *,
-    pdk: bool = True,
     bench: Block | None = None,
     compile_plans: bool = False,
 ) -> protocol_pb2.Response:
     """The response to `request`, alone in its requests."""
     (response,) = _answers(
-        measurement_type, request, pdk=pdk, bench=bench, compile_plans=compile_plans
+        measurement_type, request, bench=bench, compile_plans=compile_plans
     )
     return response
 
@@ -173,17 +169,18 @@ def _answer(
 def _compile_plan_proto(
     bench: Block,
     plan: compile_pb2.Simulation,
+    call: str = "c",
 ) -> protocol_pb2.PlannedSimulation:
     """Compiles one literal `compile_pb2.Simulation` proto of `bench` at the
     nominal condition through the Rust deck compiler, without calling
-    `simulation_proto`."""
+    `simulation_proto`, as the call `call`'s, which its planned simulation
+    names as its invocation."""
     compiled = compile_responses(
         protocol_pb2.CompileInputs(
-            pdk=_PDK.descriptor,
             fixtures={"divider": fixture_proto(bench)},
             calls=[
                 protocol_pb2.CompileCall(
-                    id="c",
+                    id=call,
                     fixture="divider",
                     condition=condition_proto(_condition()),
                 )
@@ -192,7 +189,7 @@ def _compile_plan_proto(
         protocol_pb2.Responses(
             responses=[
                 protocol_pb2.Response(
-                    id="c",
+                    id=call,
                     planned=protocol_pb2.Planned(plans=[plan]),
                 )
             ]
@@ -205,13 +202,21 @@ def _compile_plan_proto(
     return sim
 
 
-def _undriven(vin: parts.IdealPart) -> session_pb2.SessionRequest:
+def _request_of(
+    simulation: protocol_pb2.PlannedSimulation,
+) -> request_pb2.SessionRequest:
+    """The request of `simulation`'s session, compiled alone by `_PDK`'s
+    compile program."""
+    return measured.alone(simulation, _PDK).request
+
+
+def _undriven(vin: parts.IdealPart) -> request_pb2.SessionRequest:
     """The request of an operating point of the divider built with VIN as
     `vin` drives it, as a bench would build it."""
     op_plan = compile_pb2.Simulation(
         analyses=[compile_pb2.Analysis(op=compile_pb2.Op())]
     )
-    return _compile_plan_proto(_testbench(vin), op_plan).request
+    return _request_of(_compile_plan_proto(_testbench(vin), op_plan))
 
 
 class _Gives:
@@ -353,28 +358,24 @@ class RequestTest(unittest.TestCase):
         compiled = _answer(AmplifierOffset(), _request(_offset()), compile_plans=True)
         self.assertEqual(len(compiled.planned.plans), 0)
         (simulation,) = compiled.planned.simulations
-        self.assertEqual(simulation.session.commands, ["option reltol=1e-6\nop"])
-        self.assertEqual(simulation.session.seed, 0)
+        alone = measured.alone(simulation, _PDK)
+        self.assertIn("\noption reltol=1e-6\nop\n", alone.request.deck)
+        self.assertEqual(alone.located.seed, 0)
         self.assertFalse(compiled.planned.HasField("state"))
 
     def test_a_request_is_refused_with_why(self) -> None:
         wrong = _request(OperatingPointParameters(voltages=[Net(name="out")]))
         unbound = _request(AmplifierOffsetParameters(inp=Net(name="inp")))
         missing_ground = _request(_offset(), "extract")
-        missing_ground.extract.results.add(
-            analyses=[
-                protocol_pb2.AnalysisResult(
-                    sweep=protocol_pb2.Series(real=[0.0]),
-                )
-            ]
-        )
+        no_ground = testing.analysis_result(ground="gnd", sweep=[0.0])
+        no_ground.ground = ""
+        missing_ground.extract.results.add(analyses=[no_ground])
         cases = {
             "a ledare.measurements.OperatingPointParameters, where a ": wrong,
             "the role held is unbound": unbound,
             "the role held: the fixture has no net 'nowhere'": _request(
                 _offset(held="nowhere")
             ),
-            "compile inputs name no PDK": _request(_offset()),
             "a request that names no call": protocol_pb2.Request(
                 parameters=pack(_offset()), fixture="divider"
             ),
@@ -385,15 +386,7 @@ class RequestTest(unittest.TestCase):
         }
         for words, request in cases.items():
             with self.subTest(words=words):
-                missing_pdk = "PDK" in words
-                error = _error(
-                    _answer(
-                        AmplifierOffset(),
-                        request,
-                        pdk=not missing_pdk,
-                        compile_plans=missing_pdk,
-                    )
-                )
+                error = _error(_answer(AmplifierOffset(), request))
                 self.assertIn(words, error)
                 self.assertNotIn(".runfiles/", error)
                 self.assertNotIn("/execroot/", error)
@@ -413,13 +406,189 @@ class RequestTest(unittest.TestCase):
             (Quantity(value=1.0, unit="V"), "extracted a Quantity, not its result"),
             (
                 AmplifierOffsetResult(offset=Quantity(value=1.0, unit="A")),
-                "offset",
+                '_Gives: offset: "A" is no unit of dimension "V"',
+            ),
+            (
+                AmplifierOffsetResult(offset=Quantity(value=1.0, unit="mV")),
+                '_Gives: offset is in "mV", where its field states "V": return it in '
+                '"V", or state [(ledare.dimension) = "mV"] on the field',
             ),
         ):
             with self.subTest(words=words):
                 request = _request(_offset(), "extract")
                 error = _error(_answer(_Gives(given), request))
                 self.assertIn(words, error)
+
+    def test_an_extraction_holds_every_quantity_to_its_fields_unit(self) -> None:
+        """`_checked` refuses a quantity in another unit of its field's
+        dimension in nested messages, repeated fields and maps too, while
+        leaving `any` open to any valid unit."""
+
+        class _GivesComplex:
+            parameters = AmplifierOffsetParameters
+            result = quantity_test_pb2.Measured
+
+            def __init__(self, given: quantity_test_pb2.Measured) -> None:
+                self.given = given
+
+            def plan(
+                self,
+                parameters: AmplifierOffsetParameters,
+                fixture: Fixture,
+            ) -> Simulation:
+                return Simulation(analyses=(Op(),))
+
+            def extract(
+                self,
+                parameters: AmplifierOffsetParameters,
+                fixture: Fixture,
+                results: Results,
+            ) -> quantity_test_pb2.Measured:
+                return self.given
+
+        good = quantity_test_pb2.Measured(
+            min_gain=Quantity(value=100.0, unit="V/V"),
+            currents=[Quantity(value=1e-6, unit="A")],
+            stage=quantity_test_pb2.Stage(max_delay=Quantity(value=1e-9, unit="s")),
+            voltages={"out": Quantity(value=0.9, unit="V")},
+            condition=Quantity(value=40.0, unit="dB"),
+            dimensions={"w": Quantity(value=2.0, unit="um")},
+        )
+        response = _answer(_GivesComplex(good), _request(_offset(), "extract"))
+        self.assertEqual(unpack(response.result, quantity_test_pb2.Measured), good)
+        for given, words in (
+            (
+                quantity_test_pb2.Measured(min_gain=Quantity(value=40.0, unit="dB")),
+                '_GivesComplex: min_gain is in "dB", a level, where its field states '
+                '"V/V": return it in "V/V", and let the spec state its limit in "dB"',
+            ),
+            (
+                quantity_test_pb2.Measured(currents=[Quantity(value=1e-6, unit="uA")]),
+                '_GivesComplex: currents[0] is in "uA", where its field states "A": '
+                'return it in "A", or state [(ledare.dimension) = "uA"] on the field',
+            ),
+            (
+                quantity_test_pb2.Measured(
+                    stage=quantity_test_pb2.Stage(
+                        max_delay=Quantity(value=1.0, unit="ns")
+                    )
+                ),
+                '_GivesComplex: stage.max_delay is in "ns", where its field states '
+                '"s": return it in "s", or state [(ledare.dimension) = "ns"] on the '
+                "field",
+            ),
+            (
+                quantity_test_pb2.Measured(
+                    voltages={"out": Quantity(value=900.0, unit="mV")}
+                ),
+                "_GivesComplex: voltages['out'] is in \"mV\", where its field states "
+                '"V": return it in "V", or state [(ledare.dimension) = "mV"] on the '
+                "field",
+            ),
+        ):
+            with self.subTest(words=words):
+                error = _error(
+                    _answer(_GivesComplex(given), _request(_offset(), "extract"))
+                )
+                self.assertIn(words, error)
+
+    def test_a_result_with_an_extension_range_is_refused(self) -> None:
+        """`describe`, `extract` and `show` refuse a result message that
+        declares an extension range directly or reaches one through a nested
+        field, while parameters remain free to declare extension ranges."""
+
+        class _DirectExt:
+            parameters = AmplifierOffsetParameters
+            result = quantity_test_pb2.Requirements
+
+            def plan(
+                self, parameters: AmplifierOffsetParameters, fixture: Fixture
+            ) -> Simulation:
+                return Simulation(analyses=(Op(),))
+
+            def extract(
+                self,
+                parameters: AmplifierOffsetParameters,
+                fixture: Fixture,
+                results: Results,
+            ) -> quantity_test_pb2.Requirements:
+                return quantity_test_pb2.Requirements()
+
+            def show(
+                self,
+                parameters: AmplifierOffsetParameters,
+                fixture: Fixture,
+                results: Results,
+                result: quantity_test_pb2.Requirements,
+            ) -> object:
+                return _offset_figure()
+
+        class _NestedExt:
+            parameters = AmplifierOffsetParameters
+            result = quantity_test_pb2.ReachesExtensions
+
+            def plan(
+                self, parameters: AmplifierOffsetParameters, fixture: Fixture
+            ) -> Simulation:
+                return Simulation(analyses=(Op(),))
+
+            def extract(
+                self,
+                parameters: AmplifierOffsetParameters,
+                fixture: Fixture,
+                results: Results,
+            ) -> quantity_test_pb2.ReachesExtensions:
+                return quantity_test_pb2.ReachesExtensions()
+
+        class _ExtParameters:
+            parameters = quantity_test_pb2.Requirements
+            result = AmplifierOffsetResult
+
+            def plan(
+                self, parameters: quantity_test_pb2.Requirements, fixture: Fixture
+            ) -> Simulation:
+                return Simulation(analyses=(Op(),))
+
+            def extract(
+                self,
+                parameters: quantity_test_pb2.Requirements,
+                fixture: Fixture,
+                results: Results,
+            ) -> AmplifierOffsetResult:
+                return AmplifierOffsetResult(offset=Quantity(value=0.0, unit="V"))
+
+        want = (
+            "ledare.quantity_test.Requirements declares an extension range, which "
+            "a measurement type's result may not: state the figure as a field of "
+            "the result's message"
+        )
+        with self.assertRaisesRegex(ProtocolError, f"_DirectExt: {want}"):
+            program.describe(_DirectExt())
+        self.assertIn(
+            f"_DirectExt: {want}",
+            _error(_answer(_DirectExt(), _request(_offset(), "extract"))),
+        )
+        self.assertIn(
+            f"_DirectExt: {want}",
+            _error(
+                _answer(
+                    _DirectExt(),
+                    _request(
+                        _offset(), "show", result=pack(quantity_test_pb2.Requirements())
+                    ),
+                )
+            ),
+        )
+        with self.assertRaisesRegex(ProtocolError, f"_NestedExt: {want}"):
+            program.describe(_NestedExt())
+        self.assertIn(
+            f"_NestedExt: {want}",
+            _error(_answer(_NestedExt(), _request(_offset(), "extract"))),
+        )
+        # Parameters may still declare extension ranges.
+        described = program.describe(_ExtParameters())
+        self.assertEqual(described.parameters, "ledare.quantity_test.Requirements")
+        self.assertEqual(described.result, "ledare.measurements.AmplifierOffsetResult")
 
     def test_a_type_of_one_stage_plans_no_step(self) -> None:
         step = Step((Simulation((Op(),)),), NamedValue(name="stages", value=1))
@@ -445,7 +614,7 @@ class SearchTest(unittest.TestCase):
         counts, requests = [], []
         while True:
             (simulation,) = response.planned.simulations
-            requests.append(simulation.request)
+            requests.append(_request_of(simulation))
             state = response.planned.state
             found = state_of(state)
             assert isinstance(found, NamedValue)
@@ -517,7 +686,7 @@ class DriveTest(unittest.TestCase):
             _request(_offset()),
             compile_plans=True,
         )
-        first, second = (s.request for s in response.planned.simulations)
+        first, second = (_request_of(s) for s in response.planned.simulations)
         self.assertNotEqual(first, second)
         self.assertEqual(first, _undriven(parts.vsource(0.3)))
         self.assertEqual(
@@ -550,7 +719,8 @@ class DriveTest(unittest.TestCase):
         self.assertEqual(first, alone_first)
         self.assertEqual(second, alone_second)
         self.assertEqual(
-            alone_first.planned.simulations[0].request, _undriven(parts.vsource(0.5))
+            _request_of(alone_first.planned.simulations[0]),
+            _undriven(parts.vsource(0.5)),
         )
 
     def test_a_type_that_changes_its_view_changes_no_request(self) -> None:
@@ -564,7 +734,8 @@ class DriveTest(unittest.TestCase):
             compile_plans=True,
         ):
             self.assertEqual(
-                response.planned.simulations[0].request, _undriven(parts.vsource(1.0))
+                _request_of(response.planned.simulations[0]),
+                _undriven(parts.vsource(1.0)),
             )
 
     def test_a_view_kept_reaches_no_other_request(self) -> None:
@@ -584,7 +755,6 @@ class DriveTest(unittest.TestCase):
             request.id, request.fixture = str(index), name
         batch = protocol_pb2.Requests(views=views, requests=requests)
         batch_inputs = protocol_pb2.CompileInputs(
-            pdk=_PDK.descriptor,
             fixtures=fixtures,
             calls=[
                 protocol_pb2.CompileCall(
@@ -605,7 +775,6 @@ class DriveTest(unittest.TestCase):
                     requests=[request],
                 )
                 single_inputs = protocol_pb2.CompileInputs(
-                    pdk=_PDK.descriptor,
                     fixtures={request.fixture: fixtures[request.fixture]},
                     calls=[
                         protocol_pb2.CompileCall(
@@ -620,7 +789,8 @@ class DriveTest(unittest.TestCase):
                 ).responses
                 self.assertEqual(found, alone)
         self.assertEqual(
-            kept[1].planned.simulations[0].request, _undriven(parts.vsource(2.0))
+            _request_of(kept[1].planned.simulations[0]),
+            _undriven(parts.vsource(2.0)),
         )
 
     def test_an_analysis_is_made_of_plain_values(self) -> None:
@@ -643,7 +813,9 @@ class DriveTest(unittest.TestCase):
                 )
             ]
         )
-        plain = _compile_plan_proto(_testbench(), expected_ac_plan)
+        # As the type's plan's call, `plan`, which the planned simulation
+        # names as its invocation.
+        plain = _compile_plan_proto(_testbench(), expected_ac_plan, "plan")
         for analysis in (
             Ac(_Changing(1.0), 1e3, 1),
             # As a type that computes with numpy gives them.
@@ -662,7 +834,6 @@ class DriveTest(unittest.TestCase):
                 self.assertEqual(list(raw.planned.plans), [expected_ac_plan])
                 compiled = compile_responses(
                     protocol_pb2.CompileInputs(
-                        pdk=_PDK.descriptor,
                         fixtures={"divider": fixture_proto(_testbench())},
                         calls=[
                             protocol_pb2.CompileCall(
@@ -691,7 +862,7 @@ class DriveTest(unittest.TestCase):
                 )
             ]
         )
-        plain_noise = _compile_plan_proto(ac_bench, expected_noise_plan)
+        plain_noise = _compile_plan_proto(ac_bench, expected_noise_plan, "plan")
         _Changing.reads = 0
         changing_noise = Noise("out", "VIN", _Changing(1.0), 1e3, 1)
         self.assertEqual(_Changing.reads, 1)
@@ -715,7 +886,6 @@ class DriveTest(unittest.TestCase):
                 self.assertEqual(list(raw.planned.plans), [expected_noise_plan])
                 compiled = compile_responses(
                     protocol_pb2.CompileInputs(
-                        pdk=_PDK.descriptor,
                         fixtures={"divider": fixture_proto(ac_bench)},
                         calls=[
                             protocol_pb2.CompileCall(
@@ -943,6 +1113,35 @@ class ShowTest(unittest.TestCase):
         self.assertFalse(program.describe(AmplifierOffset()).shows)
         self.assertTrue(program.describe(_Shows(self._RESULT, _offset_figure())).shows)
 
+    def test_a_show_refuses_a_result_in_another_unit_before_calling_show(self) -> None:
+        called = False
+
+        class _RefusingShow(_Shows):
+            def show(
+                self,
+                parameters: AmplifierOffsetParameters,
+                fixture: Fixture,
+                results: Results,
+                result: AmplifierOffsetResult,
+            ) -> object:
+                nonlocal called
+                called = True
+                return super().show(parameters, fixture, results, result)
+
+        bad_unit = AmplifierOffsetResult(offset=Quantity(value=1.0, unit="mV"))
+        error = _error(
+            _answer(
+                _RefusingShow(self._RESULT, _offset_figure()),
+                _request(_offset(), "show", result=pack(bad_unit)),
+            )
+        )
+        self.assertFalse(called)
+        self.assertIn(
+            'offset is in "mV", where its field states "V": return it in "V", '
+            'or state [(ledare.dimension) = "mV"] on the field',
+            error,
+        )
+
 
 class DescriptionTest(unittest.TestCase):
     def test_a_types_description(self) -> None:
@@ -1015,7 +1214,6 @@ class ServeTest(unittest.TestCase):
         for index, request in enumerate(requests.requests):
             request.id = str(index)
         compile_inputs = protocol_pb2.CompileInputs(
-            pdk=_PDK.descriptor,
             fixtures={"divider": fixture},
             calls=[
                 protocol_pb2.CompileCall(
@@ -1052,8 +1250,8 @@ class ServeTest(unittest.TestCase):
         self.assertEqual(len(found.responses[0].planned.simulations), 0)
         compiled = compile_responses(compile_inputs, found, pdk=_PDK)
         self.assertEqual(
-            compiled.responses[0].planned.simulations[0].request,
-            compiled.responses[2].planned.simulations[0].request,
+            _request_of(compiled.responses[0].planned.simulations[0]),
+            _request_of(compiled.responses[2].planned.simulations[0]),
         )
 
 

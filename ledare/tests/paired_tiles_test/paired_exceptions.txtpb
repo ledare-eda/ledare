@@ -4,11 +4,14 @@
 # proto-file: ledare/exceptions.proto
 # proto-message: ledare.Exceptions
 
+target: "diagram_paired"
+target: "diagram_paired_through"
 target: "paired"
 target: "paired_through"
 
 unchecked {
   check: "electromigration"
-  why: "a fixture of a capacitor pair drawn in tiles, which simulates "
-       "nothing: it has no spec, and so no DC state and no activity"
+  why: "a fixture of a capacitor pair drawn in tiles, from a script or a "
+       "diagram, which simulates nothing: it has no spec, and so no DC "
+       "state and no activity"
 }

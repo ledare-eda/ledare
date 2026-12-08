@@ -11,12 +11,23 @@
 //! written there, as the rows place them; an `end()` and the edges of its
 //! `to` at its ends. A column in brackets with sets stands among them,
 //! which no segment of the run says: it lands on the run between the
-//! first and the last of their vias (`Via.on`), as `Design.land` lands one.
+//! first and the last of their vias that stand right of every stop written
+//! before the brackets and left of every one written after them (`Via.on`;
+//! brackets.rs), as `Design.land` lands one, and where none does, the later
+//! of two joins that the rows place against the text is refused.
 //! A column whose `over` names one of those sets, or a part of one, stands
 //! on the middle contact of what it names, whose via rises to the column's
 //! layer, or between its middle two, landed on between their vias, as a
 //! collector's spine (`Design.collect`); between two terminals on the run's
 //! own metal, which no via stands on, by a via of the run between them.
+//!
+//! Two rows' joins that face each other share the upper one's via
+//! (facing.rs); two rows' gate straps, or two rows' contacts but those that
+//! the rule excepts, too near across for a via each, or in a second pass a
+//! space past it, and too far off for one share one too, at one of the two,
+//! which the other reaches by its escape turned along the track (reach.rs),
+//! judged on the stops as they stand before that sharing
+//! ([`Expander::seats`]).
 //!
 //! A run lands on what it takes by a via up from that thing's metal to the
 //! run's layer, or on it where it is on the run's own layer, never by a via
@@ -52,7 +63,7 @@ use buffa::EnumValue;
 use cell_rust_proto::ledare::Rect;
 use graph_rust_proto::ledare::routing::within::End;
 use graph_rust_proto::ledare::routing::{
-    Landing, NativeAccess, Segment, Via, Width, Within, native_access, node, segment,
+    Distance, Landing, NativeAccess, Segment, Via, Width, Within, native_access, node, segment,
 };
 use placed_rust_proto::ledare::rows::Contact;
 use placed_rust_proto::ledare::rows::contact::Kind;
@@ -63,7 +74,9 @@ use stick_frontend::variant::{
 
 use expansion_rust_proto::ledare::stick::ApartJoins;
 
+use super::brackets::{self, Stand, Written};
 use super::facing::{self, Facing};
+use super::reach;
 use super::stations::node_junction;
 use super::{Expander, Taken, origin};
 use crate::contacts::{layer_of, window};
@@ -259,6 +272,13 @@ impl<'a> Expander<'a> {
         let wire_layer = run.layer.clone();
         let top = self.metal(&wire_layer);
         let mut taken: Vec<Taken<'a>> = Vec::new();
+        // What asks for its joins' contacts, as a refusal of a region drawn
+        // without a contact names it.
+        let by = if run.wire.is_some() {
+            "the wire"
+        } else {
+            "the strap"
+        };
         // Where each set is first written in the run, which its parts'
         // contacts make one point of.
         let mut keys: BTreeMap<(Of, &str, bool), Span> = BTreeMap::new();
@@ -273,7 +293,7 @@ impl<'a> Expander<'a> {
                 } = part
                 {
                     let key = *keys.entry((*of, net.as_str(), *gate)).or_insert(*range);
-                    let found = self.take(run.track, of, net, *gate, parts, *range, i, j);
+                    let found = self.take(run.track, of, net, *gate, parts, *range, (i, j), by);
                     taken.extend(found.into_iter().map(|t| Taken { key, ..t }));
                 }
             }
@@ -366,7 +386,7 @@ impl<'a> Expander<'a> {
                 // Of a part, its contacts alone, which the spine stands over.
                 let chosen = match over {
                     Some(over) if !over.parts.is_empty() => {
-                        let Some(chosen) = self.contact_set(over) else {
+                        let Some(chosen) = self.contact_set(over, "the column") else {
                             continue;
                         };
                         Some(chosen)
@@ -509,7 +529,17 @@ impl<'a> Expander<'a> {
                     })
                 });
             }
-            Some(facing::facing(pdk, layer, &w, &v))
+            // Each via's least pad is a matched device's where its own
+            // join's contact is one's metal ([`facing`]).
+            let lower = facing::Join {
+                window: &w,
+                matched: lower.contact.matched,
+            };
+            let upper = facing::Join {
+                window: &v,
+                matched: upper.contact.matched,
+            };
+            Some(facing::facing(pdk, layer, lower, upper))
         };
         let below = |lower: &Taken| (lower.sd || lower.gate) && lower.side == Some(Side::Up);
         let mut shared: BTreeMap<usize, usize> = BTreeMap::new();
@@ -527,6 +557,86 @@ impl<'a> Expander<'a> {
         }
         // The row above's joins whose vias the row below's share, once.
         let sharing: BTreeSet<usize> = shared.values().copied().collect();
+        // Two of the rest that stand too near across for a via each and
+        // too far off for one, candidates of each other, of which the rule
+        // takes those whose one via the other reaches by a piece along the
+        // track ([`super::reach`]), and which keep their refusal else; then,
+        // of those that still share no via, two that stand too near for the
+        // hand-off, a space past what two vias need, by the same conditions
+        // and those of the second pass, which keep a via each else. In one
+        // pass with the wider figure a join could have a second candidate
+        // within the margin, and a pair that reached would be refused.
+        let candidates = |free: &dyn Fn(usize) -> bool, margin: bool| {
+            let mut found: Vec<reach::Candidate> = Vec::new();
+            for (k, lower) in taken.iter().enumerate() {
+                if !below(lower) || !free(k) {
+                    continue;
+                }
+                let layer = layer_of(lower.contact);
+                let reaches = self
+                    .metal(layer)
+                    .is_some_and(|bottom| top.is_some_and(|top| top > bottom));
+                for (u, upper) in taken.iter().enumerate() {
+                    if !reaches || !free(u) {
+                        continue;
+                    }
+                    let refusal = match judged(lower, upper) {
+                        // What the pair keeps where the reach is undone, the
+                        // regions without a contact in its rows among it.
+                        Some(Facing::TooNear(n, two)) => Some(facing::too_near(
+                            &upper.set,
+                            &lower.set,
+                            lower.gate,
+                            words,
+                            &run.net,
+                            layer,
+                            &n,
+                            &two,
+                            &self.gates_moved(lower, upper),
+                        )),
+                        Some(Facing::Apart(n))
+                            if margin
+                                && n.escape > 0
+                                && facing::hand_off(
+                                    pdk,
+                                    layer,
+                                    upper.contact.matched,
+                                    lower.contact.matched,
+                                )
+                                .is_some_and(|h| i128::from(n.most) < h) =>
+                        {
+                            None
+                        }
+                        _ => continue,
+                    };
+                    found.push(reach::Candidate {
+                        lower: k,
+                        upper: u,
+                        refusal,
+                    });
+                }
+            }
+            found
+        };
+        let unshared = |k: usize| !shared.contains_key(&k) && !sharing.contains(&k);
+        let narrow = candidates(&unshared, false);
+        let seats = self.seats(run, &taken, &shared, &spines, top);
+        let mut pairs = if narrow.is_empty() {
+            Vec::new()
+        } else {
+            self.reaching_pairs(run, &taken, &twice, &narrow, &seats, top, false)
+        };
+        let first: BTreeSet<usize> = pairs.iter().flat_map(|p| [p.keeping, p.reaching]).collect();
+        let wide = candidates(&|k| unshared(k) && !first.contains(&k), true);
+        if !wide.is_empty() {
+            let more = self.reaching_pairs(run, &taken, &twice, &wide, &seats, top, true);
+            pairs.extend(more);
+        }
+        // Each reaching join, with the join whose via it reaches.
+        let reached: BTreeMap<usize, usize> =
+            pairs.iter().map(|p| (p.reaching, p.keeping)).collect();
+        let keeping: BTreeMap<usize, usize> =
+            pairs.iter().map(|p| (p.keeping, p.reaching)).collect();
         // Two of them that each take a via of their own, which can't share
         // one: refused where two vias can't stand that near either, which
         // the lowering would fail to draw, and else recorded, which a
@@ -540,11 +650,14 @@ impl<'a> Expander<'a> {
         // the other row's join asks, its `cuts` among it, or where the
         // tracks take other layers (decisions/routing.md, "Two rows'
         // contacts, or two rows' gate straps, ..."). So it says that
-        // remedy of no such pair, and the lowering says its own words.
+        // remedy of no such pair, and the lowering says its own words. A
+        // pair that reaches shares its via so too, and so is neither
+        // refused nor recorded, nor is either of its joins with a third.
         let mut near: Vec<(usize, usize, facing::Near)> = Vec::new();
         let mut said: BTreeSet<(u32, u32)> = BTreeSet::new();
+        let paired = |k: usize| reached.contains_key(&k) || keeping.contains_key(&k);
         for (k, lower) in taken.iter().enumerate() {
-            if !below(lower) || shared.contains_key(&k) {
+            if !below(lower) || shared.contains_key(&k) || paired(k) {
                 continue;
             }
             let layer = layer_of(lower.contact);
@@ -552,7 +665,7 @@ impl<'a> Expander<'a> {
                 .metal(layer)
                 .is_some_and(|bottom| top.is_some_and(|top| top > bottom));
             for (u, upper) in taken.iter().enumerate() {
-                if sharing.contains(&u) {
+                if sharing.contains(&u) || paired(u) {
                     continue;
                 }
                 match judged(lower, upper) {
@@ -560,8 +673,10 @@ impl<'a> Expander<'a> {
                         if !said.insert((lower.range.start, upper.range.start)) {
                             continue;
                         }
+                        let moved = self.gates_moved(lower, upper);
                         let message = facing::too_near(
                             &upper.set, &lower.set, lower.gate, words, &run.net, layer, &n, &two,
+                            &moved,
                         );
                         self.fail(upper.range, message.clone());
                         self.fail(lower.range, message);
@@ -589,10 +704,12 @@ impl<'a> Expander<'a> {
         let mut stop_of: Vec<Option<Stop>> = vec![None; taken.len()];
         let mut refused: BTreeSet<u32> = BTreeSet::new();
         let mut vias: Vec<Option<String>> = vec![None; taken.len()];
-        // Each contact that shares the via of one facing it comes after it.
+        // Each contact that shares the via of one facing it comes after it,
+        // and so does each join that reaches another's.
         let order: Vec<usize> = (0..taken.len())
-            .filter(|k| !shared.contains_key(k))
+            .filter(|k| !shared.contains_key(k) && !reached.contains_key(k))
             .chain(shared.keys().copied())
+            .chain(reached.keys().copied())
             .collect();
         for k in order {
             let t = &taken[k];
@@ -674,13 +791,43 @@ impl<'a> Expander<'a> {
                     );
                     continue;
                 }
-                if let Some(&u) = shared.get(&k) {
+                if let Some(&u) = shared.get(&k).or_else(|| reached.get(&k)) {
                     vias[k] = vias[u].clone();
                     stop_of[k] = None;
-                    // The via that it shares is its join's too, which the
-                    // join's `cuts` names.
+                    // The via that it shares, or reaches, is its join's too,
+                    // which the join's `cuts` names.
                     if let Some(via) = &vias[u] {
                         self.join_vias.entry(t.range).or_default().push(via.clone());
+                    }
+                    // A reaching join keeps its stop on the run, a junction
+                    // on the wire's metal that its turn's place holds across
+                    // (below), so that the run's pieces stand across as they
+                    // would with its via there.
+                    if reached.contains_key(&k) {
+                        let node = format!("{base}.stop");
+                        if !self.claim(&node, t.range) {
+                            continue;
+                        }
+                        let kind = node_junction(&node, &wire_layer);
+                        self.node(
+                            kind,
+                            &node,
+                            t.range,
+                            format!(
+                                "the stop of {words} over one of {}, whose escape reaches the \
+                                 via of one of {} along the track",
+                                t.set, taken[u].set
+                            ),
+                        );
+                        stop_of[k] = Some(Stop {
+                            node,
+                            key: contact.clone(),
+                            x,
+                            range: t.range,
+                            rail: None,
+                            lands: None,
+                            pin: false,
+                        });
                     }
                     continue;
                 }
@@ -710,6 +857,11 @@ impl<'a> Expander<'a> {
                     (None, Some((&lower, _))) => format!(
                         "the via of {words} over one of {} and the one of {} that faces it",
                         t.set, taken[lower].set
+                    ),
+                    (None, None) if keeping.contains_key(&k) => format!(
+                        "the via of {words} over one of {}, which one of {} reaches along the \
+                         track",
+                        t.set, taken[keeping[&k]].set
                     ),
                     (None, None) => format!("the via of {words} over one of {}", t.set),
                 };
@@ -769,6 +921,36 @@ impl<'a> Expander<'a> {
                             t.set
                         ),
                     );
+                    continue;
+                }
+                // A row of capacitor units' foot: a stub on its metal to a
+                // via beyond the row's bound, which an order holds there,
+                // never a via at the foot ([`Expander::foot`]).
+                if let Some(legs) = t.foot {
+                    let via = match self.foot(run, t, &base, legs, group_of(t)) {
+                        None => {
+                            refused.insert(t.range.start);
+                            stop_of[k] = None;
+                            continue;
+                        }
+                        // An aligned foot of another row's via, which is no
+                        // stop of its own, as a shared contact's isn't.
+                        Some(super::feet::FootVia::Shared(via)) => {
+                            vias[k] = Some(via);
+                            stop_of[k] = None;
+                            continue;
+                        }
+                        Some(super::feet::FootVia::New(via)) => via,
+                    };
+                    stop_of[k] = Some(Stop {
+                        node: via,
+                        key: contact.clone(),
+                        x,
+                        range: t.range,
+                        rail: None,
+                        lands: None,
+                        pin: false,
+                    });
                     continue;
                 }
                 if top == bottom && rise.is_none() {
@@ -834,8 +1016,12 @@ impl<'a> Expander<'a> {
                 });
             }
         }
-        // A contact's node on the run: its stop, or the via that it shares.
+        // A contact's node on the run: its stop, or the via that it shares,
+        // or reaches, which a reaching join's stop on the run stands for.
         let node_of = |k: usize| -> Option<String> {
+            if reached.contains_key(&k) {
+                return vias[k].clone();
+            }
             stop_of[k]
                 .as_ref()
                 .map(|s| s.node.clone())
@@ -850,6 +1036,28 @@ impl<'a> Expander<'a> {
             .iter()
             .enumerate()
             .chain(twice.iter().map(|(t, u)| (*u, t)));
+        // The turn of a reach, named after its reaching strap or contact,
+        // and the tail that ends the run past that join, where it is the
+        // wire's first or last stop.
+        let turn_of = |r: usize| format!("{name}/{}.turn", taken[r].contact.name);
+        let tail_of = |r: usize| format!("{name}/{}.tail", taken[r].contact.name);
+        // Which of a reach's joins a contact's is, which the statements
+        // map to the same of another's (`super::reach::unlike`).
+        let role = |k: usize| -> Option<reach::Role> {
+            match (keeping.get(&k), reached.contains_key(&k)) {
+                (Some(&r), _) => Some(reach::Role {
+                    turn: turn_of(r),
+                    tail: tail_of(r),
+                    keeps: true,
+                }),
+                (None, true) => Some(reach::Role {
+                    turn: turn_of(k),
+                    tail: tail_of(k),
+                    keeps: false,
+                }),
+                (None, false) => None,
+            }
+        };
         for (k, t) in points {
             let node = node_of(k).filter(|n| self.vias.contains(n));
             if let Some(via) = &node
@@ -868,20 +1076,67 @@ impl<'a> Expander<'a> {
                         gate: t.gate,
                     }),
                 };
-                self.made_point(
-                    point,
-                    super::symmetry::landed(node.clone(), t.contact),
-                    t.key,
-                );
+                let mut landed = super::symmetry::landed(node.clone(), t.contact);
+                landed.reach = role(k);
+                self.made_point(point, landed, t.key);
             }
         }
+        // A column in brackets against the stops of its group written before
+        // and after its brackets, each with a node (brackets.rs). Each
+        // written occurrence counts, with the stop that it takes: what the
+        // run takes, then each second occurrence of a contact on the frame's
+        // axis (`twice`), whose stop is the first's. And each stop stands at
+        // the contact whose stop its node is: a via that a facing join
+        // shares, or that a join reaches, stands at the join that keeps it.
+        let occurrences: Vec<(&Taken, usize)> = (taken.iter().enumerate())
+            .map(|(k, t)| (t, k))
+            .chain(twice.iter().map(|(t, u)| (t, *u)))
+            .collect();
+        let joins: Vec<&Taken> = occurrences.iter().map(|&(t, _)| t).collect();
+        let keeper: BTreeMap<String, usize> = (0..taken.len())
+            .filter_map(|k| stop_of[k].as_ref().map(|s| (s.node.clone(), k)))
+            .collect();
+        let place = |k: usize| -> i64 {
+            let kept = node_of(k)
+                .and_then(|n| keeper.get(&n).copied())
+                .unwrap_or(k);
+            middle(taken[kept].contact)
+        };
+        let written = |n: usize| {
+            let (_, k) = occurrences[n];
+            Written {
+                index: n,
+                stop: k,
+                x: place(k),
+            }
+        };
+        let outside = |i: usize| -> (Vec<Written>, Vec<Written>) {
+            let group = (occurrences.iter())
+                .find(|(t, _)| t.item == i)
+                .and_then(|&(t, _)| group_of(t));
+            let side = |before: bool| -> Vec<Written> {
+                (0..occurrences.len())
+                    .filter(|&n| {
+                        let (t, k) = occurrences[n];
+                        t.item != i
+                            && (t.item < i) == before
+                            && group_of(t) == group
+                            && node_of(k).is_some()
+                    })
+                    .map(written)
+                    .collect()
+            };
+            (side(true), side(false))
+        };
         // The stops in the order written: the contacts between two columns
-        // as placed, the rest where the text puts them.
+        // as placed, the rest where the text puts them; and the columns'
+        // stops' nodes, each with its column in the diagram's words.
         enum Slot {
             Group(Vec<Stop>),
             Fixed(Stop),
         }
         let mut slots: Vec<Slot> = Vec::new();
+        let mut named: BTreeMap<String, String> = BTreeMap::new();
         let count = run.items.len();
         let mut landings: Vec<(Id, usize, usize)> = Vec::new();
         for (i, (bracket, parts)) in run.items.iter().enumerate() {
@@ -903,21 +1158,55 @@ impl<'a> Expander<'a> {
                             Spine::Gap(v, l, r) if v == via => Some((*l, *r)),
                             _ => None,
                         });
+                        // The occurrences in the brackets, but those that a
+                        // join refused, which have no node.
+                        let members: Vec<usize> = (0..occurrences.len())
+                            .filter(|&n| {
+                                let (t, k) = occurrences[n];
+                                t.item == i && node_of(k).is_some()
+                            })
+                            .collect();
+                        let (before, after) = outside(i);
+                        // A column over a set stands on what its `over` names,
+                        // or between its middle two, each of which stands
+                        // where the text puts the column.
+                        let over: Vec<usize> = spines
+                            .iter()
+                            .filter_map(|s| match s {
+                                Spine::Contact(v, k) if v == via => Some(vec![*k]),
+                                Spine::Gap(v, l, r) if v == via => Some(vec![*l, *r]),
+                                _ => None,
+                            })
+                            .flatten()
+                            .collect();
+                        let misplaced = over.iter().find_map(|&k| {
+                            // Its occurrence in the brackets.
+                            let n = (members.iter().copied())
+                                .find(|&n| occurrences[n].1 == k)
+                                .unwrap_or(k);
+                            brackets::stand(&[written(n)], &before, &after)
+                                .filter(|s| !matches!(s, Stand::Among(..)))
+                        });
+                        if let Some(stand) = misplaced {
+                            self.refuse_bracket(run, &joins, *via, &members, &stand);
+                            continue;
+                        }
                         if spined.contains(via) && gap.is_none() {
                             continue;
                         }
-                        let members: Vec<usize> =
-                            (0..taken.len()).filter(|&k| taken[k].item == i).collect();
                         let (first, last) = match gap {
                             Some(pair) => pair,
                             None => {
-                                let (Some(&first), Some(&last)) = (
-                                    members.iter().min_by_key(|&&k| middle(taken[k].contact)),
-                                    members.iter().max_by_key(|&&k| middle(taken[k].contact)),
-                                ) else {
-                                    continue;
-                                };
-                                (first, last)
+                                let own: Vec<Written> =
+                                    members.iter().map(|&n| written(n)).collect();
+                                match brackets::stand(&own, &before, &after) {
+                                    Some(Stand::Among(first, last)) => (first, last),
+                                    Some(stand) => {
+                                        self.refuse_bracket(run, &joins, *via, &members, &stand);
+                                        continue;
+                                    }
+                                    None => continue,
+                                }
                             }
                         };
                         let on_pins = [first, last]
@@ -960,6 +1249,7 @@ impl<'a> Expander<'a> {
                     Part::Column(via) => {
                         let (column, column_label, _) = self.column_of(*via);
                         let node = self.station_node(column, run.line)?;
+                        named.insert(node.clone(), self.variant.name(column));
                         slots.push(Slot::Fixed(Stop {
                             node,
                             key: column_label,
@@ -1039,17 +1329,26 @@ impl<'a> Expander<'a> {
         // of them right of the one before.
         let mut stops: Vec<Stop> = Vec::new();
         let mut before: Option<(i64, String)> = None;
+        // The columns written since the last group, in the diagram's words.
+        let mut between: Vec<String> = Vec::new();
         for slot in slots {
             match slot {
-                Slot::Fixed(stop) => stops.push(stop),
+                Slot::Fixed(stop) => {
+                    between.extend(named.get(&stop.node).cloned());
+                    stops.push(stop);
+                }
                 Slot::Group(mut group) => {
                     group.sort_by_key(|s| s.x);
                     if let (Some((x, set)), Some(first)) = (&before, group.first())
                         && first.x.is_some_and(|f| f <= *x)
                     {
+                        let parting = match between.as_slice() {
+                            [] => "a column".to_string(),
+                            names => names.join(" and "),
+                        };
                         let message = format!(
-                            "the rows place {} left of {set}, which {words} writes before it \
-                             with a column between",
+                            "the rows place {} at or left of {set}, which {words} writes \
+                             before it with {parting} between",
                             taken
                                 .iter()
                                 .find(|t| t.range == first.range)
@@ -1058,6 +1357,7 @@ impl<'a> Expander<'a> {
                         self.fail(first.range, message);
                         return None;
                     }
+                    between.clear();
                     if let Some(last) = group.last() {
                         let set = taken
                             .iter()
@@ -1090,6 +1390,55 @@ impl<'a> Expander<'a> {
             match edge {
                 Edge::Left => stops.insert(0, stop),
                 _ => stops.push(stop),
+            }
+        }
+        // A reaching join's stop at the wire's first or last place, held at
+        // its turn, is followed by a tail, the run's end beyond it, away from
+        // the kept via, by a piece that the lowering draws a grid step long at
+        // least and as long as the run's least area or its pin's least length
+        // needs: the IR's one relation that holds a point at or beyond
+        // another one way is a segment's direction (decisions/routing.md,
+        // "Two rows' contacts, or two rows' gate straps, ..."). Elsewhere the
+        // run stops at the junction, so that the stop beyond keeps its side.
+        if stops.len() >= 2 {
+            for &k in reached.keys() {
+                let contact = &taken[k].contact.name;
+                let stop = format!("{name}/{contact}.stop");
+                let Some(i) = stops.iter().position(|s| s.node == stop) else {
+                    continue;
+                };
+                if i != 0 && i != stops.len() - 1 {
+                    continue;
+                }
+                let tail = format!("{name}/{contact}.tail");
+                if !self.claim(&tail, taken[k].range) {
+                    continue;
+                }
+                let kind = node_junction(&tail, &wire_layer);
+                self.node(
+                    kind,
+                    &tail,
+                    taken[k].range,
+                    format!(
+                        "the end of {words} past one of {}, whose escape reaches the via of the \
+                         other row's join along the track",
+                        taken[k].set
+                    ),
+                );
+                let end = Stop {
+                    node: tail,
+                    key: format!("{contact}.tail"),
+                    x: None,
+                    range: taken[k].range,
+                    rail: None,
+                    lands: None,
+                    pin: false,
+                };
+                if i == 0 {
+                    stops.insert(0, end);
+                } else {
+                    stops.push(end);
+                }
             }
         }
         // A wire that takes one terminal alone, on the terminal's own
@@ -1131,8 +1480,11 @@ impl<'a> Expander<'a> {
             on_metal.extend(self.landing(run, via, column, Some((a.clone(), b.clone()))));
             landed.push((via, a, b));
         }
-        // The escapes, then the run.
-        for (t, via) in taken.iter().zip(&vias) {
+        // The escapes, then the run. A reaching join's escape ends at its
+        // turn, a junction marked as a joint's on the escape's metal, from
+        // which its piece runs along the track to the via that it reaches,
+        // towards the keeping join (graph.proto's `Junction.joint`).
+        for (k, (t, via)) in taken.iter().zip(&vias).enumerate() {
             let (Some(side), Some(via)) = (t.side, via) else {
                 continue;
             };
@@ -1144,16 +1496,112 @@ impl<'a> Expander<'a> {
                 Side::Up => segment::Direction::UP,
                 Side::Down => segment::Direction::DOWN,
             };
-            self.segment(
-                &escape,
-                layer_of(t.contact),
-                &t.contact.name,
-                via,
-                direction,
-                false,
-                t.range,
-                format!("the escape from one of {} to {words}", t.set),
-            );
+            let layer = layer_of(t.contact);
+            match reached.get(&k) {
+                Some(&kept) => {
+                    let turn = turn_of(k);
+                    let piece = format!("{name}/{}.piece", t.contact.name);
+                    if !self.claim(&turn, t.range) || !self.claim(&piece, t.range) {
+                        continue;
+                    }
+                    let mut kind = node_junction(&turn, layer);
+                    if let node::Kind::Junction(j) = &mut kind {
+                        j.joint = true;
+                    }
+                    let other = &taken[kept];
+                    self.node(
+                        kind,
+                        &turn,
+                        t.range,
+                        format!(
+                            "the turn of the escape from one of {} to {words}, which reaches \
+                             the via of one of {} along the track",
+                            t.set, other.set
+                        ),
+                    );
+                    self.segment(
+                        &escape,
+                        layer,
+                        &t.contact.name,
+                        &turn,
+                        direction,
+                        false,
+                        t.range,
+                        format!("the escape from one of {} to its turn on {words}", t.set),
+                    );
+                    let way = if middle(other.contact) > middle(t.contact) {
+                        segment::Direction::RIGHT
+                    } else {
+                        segment::Direction::LEFT
+                    };
+                    self.segment(
+                        &piece,
+                        layer,
+                        &turn,
+                        via,
+                        way,
+                        false,
+                        t.range,
+                        format!(
+                            "the piece of {words} along the track from the turn of one of {} to \
+                             the via of one of {}",
+                            t.set, other.set
+                        ),
+                    );
+                    let (w, v) = (window(t.contact), window(other.contact));
+                    let (upper, lower) = if t.side == Some(Side::Down) {
+                        (t.range, other.range)
+                    } else {
+                        (other.range, t.range)
+                    };
+                    let refusal = pairs
+                        .iter()
+                        .find(|p| p.reaching == k)
+                        .and_then(|p| p.refusal.clone());
+                    if let Some(track) = run.track {
+                        self.reaches.push(reach::Reach {
+                            turn,
+                            piece,
+                            track,
+                            net: run.net.clone(),
+                            words: words.clone(),
+                            layer: layer.to_string(),
+                            span: (w.x0.min(v.x0), w.x1.max(v.x1)),
+                            upper,
+                            lower,
+                            reaching: t.range,
+                            keeping_set: other.set.clone(),
+                            reaching_set: t.set.clone(),
+                            refusal,
+                            gate: t.gate,
+                        });
+                    }
+                }
+                None => {
+                    self.segment(
+                        &escape,
+                        layer,
+                        &t.contact.name,
+                        via,
+                        direction,
+                        false,
+                        t.range,
+                        format!("the escape from one of {} to {words}", t.set),
+                    );
+                }
+            }
+            if let Some(track) = run.track {
+                self.escapes.push(reach::Escape {
+                    net: run.net.clone(),
+                    layer: layer.to_string(),
+                    band: t.band,
+                    track,
+                    window: window(t.contact),
+                    set: t.set.clone(),
+                    words: words.clone(),
+                    range: t.range,
+                });
+            }
         }
         // Two rows' joins that take a via each, which their windows hold
         // too far off for one shared via: what a failure to keep their vias
@@ -1166,6 +1614,7 @@ impl<'a> Expander<'a> {
                 continue;
             }
             let (lower, upper) = (&taken[*k], &taken[*u]);
+            let moved = self.gates_moved(lower, upper);
             let escape = |t: &Taken| format!("{name}/{}.escape", t.contact.name);
             // Below the wire's metal: the escapes' metal, each cut up from
             // it and each metal between. On the wire's own metal the two
@@ -1193,6 +1642,7 @@ impl<'a> Expander<'a> {
                     &run.net,
                     layer_of(lower.contact),
                     n,
+                    &moved,
                 ),
                 ..Default::default()
             });
@@ -1415,10 +1865,38 @@ impl<'a> Expander<'a> {
                 envelope.push(via.clone());
             }
         }
-        for (t, via) in taken.iter().zip(&vias) {
+        // Each reaching join's stop stands at its turn's place across: the
+        // run's pieces hold the stops beyond it, as they held them beyond the
+        // reaching join's own via.
+        for (&r, &kept) in &reached {
+            let stop = format!("{name}/{}.stop", taken[r].contact.name);
+            let turn = turn_of(r);
+            let distance = format!("{stop}/{turn}");
+            if !self.claim(&distance, taken[r].range) {
+                continue;
+            }
+            self.graph.distances.push(Distance {
+                name: distance.clone(),
+                first: stop.clone(),
+                second: turn,
+                most: 0,
+                ..Default::default()
+            });
+            let what = format!(
+                "the distance that holds {stop}, the stop of {words} over one of {}, at the turn \
+                 of its escape, which reaches the via of one of {}",
+                taken[r].set, taken[kept].set
+            );
+            self.distances.push(origin(&distance, taken[r].range, what));
+        }
+        for (k, (t, via)) in taken.iter().zip(&vias).enumerate() {
             let (Some(side), Some(via)) = (t.side, via) else {
                 continue;
             };
+            // A reaching join has no access: its escape ends at its turn.
+            if reached.contains_key(&k) {
+                continue;
+            }
             let access = format!("{name}/{}", t.contact.name);
             if !self.claim(&access, t.range) {
                 continue;
@@ -1444,6 +1922,74 @@ impl<'a> Expander<'a> {
             stops: stops.into_iter().map(|s| s.node).collect(),
             ..made
         })
+    }
+
+    /// The stops of `run` as they stand before the reaching pairs share
+    /// their vias, once two written joins of one placed terminal are one
+    /// stop and aligned joins share theirs (`shared`), as the run makes them
+    /// on the metal `top`: an edge of its `to` at each end, what the text
+    /// places where it writes it, and between two of those the contacts and
+    /// gate straps that `taken` takes, left to right as placed, with a
+    /// column over two terminals on the run's own metal among them
+    /// ([`reach::Seat`]).
+    fn seats(
+        &self,
+        run: &Run,
+        taken: &[Taken],
+        shared: &BTreeMap<usize, usize>,
+        spines: &[Spine],
+        top: Option<usize>,
+    ) -> Vec<reach::Seat> {
+        let placed = |x: Option<i64>| reach::Seat { contact: None, x };
+        let mut seats: Vec<reach::Seat> = Vec::new();
+        if run.to.contains(&Edge::Left) {
+            seats.push(placed(None));
+        }
+        let mut group: Vec<reach::Seat> = Vec::new();
+        let flush = |group: &mut Vec<reach::Seat>, seats: &mut Vec<reach::Seat>| {
+            group.sort_by_key(|s| s.x);
+            seats.append(group);
+        };
+        let on_pins =
+            |k: usize| taken[k].side.is_none() && self.metal(layer_of(taken[k].contact)) == top;
+        for (i, (bracket, parts)) in run.items.iter().enumerate() {
+            let among = *bracket && parts.iter().any(|p| matches!(p, Part::Set { .. }));
+            for (j, part) in parts.iter().enumerate() {
+                match part {
+                    Part::Set { .. } => group.extend(
+                        (0..taken.len())
+                            .filter(|&k| {
+                                taken[k].item == i && taken[k].part == j && !shared.contains_key(&k)
+                            })
+                            .map(|k| reach::Seat {
+                                contact: Some(k),
+                                x: Some(middle(taken[k].contact)),
+                            }),
+                    ),
+                    Part::Column(via) if among => {
+                        let gap = spines.iter().find_map(|s| match s {
+                            Spine::Gap(v, l, r) if v == via => Some((*l, *r)),
+                            _ => None,
+                        });
+                        if let Some((l, r)) = gap
+                            && (on_pins(l) || on_pins(r))
+                        {
+                            let x = (middle(taken[l].contact) + middle(taken[r].contact)) / 2;
+                            group.push(placed(Some(x)));
+                        }
+                    }
+                    _ => {
+                        flush(&mut group, &mut seats);
+                        seats.push(placed(None));
+                    }
+                }
+            }
+        }
+        flush(&mut group, &mut seats);
+        if run.to.contains(&Edge::Right) {
+            seats.push(placed(None));
+        }
+        seats
     }
 
     /// The width that a `width` statement of `net` gives its segments on
@@ -1482,13 +2028,14 @@ impl<'a> Expander<'a> {
         let halves = match def {
             Def::Row(row) => row.pattern.right.is_some(),
             Def::Resistors(row) => row.pattern.right.is_some(),
+            Def::CapacitorUnits(row) => row.pattern.right.is_some(),
             Def::Cells(row) => row.pattern.right.is_some(),
             _ => false,
         };
         if t.of.half.is_some() || !halves {
             return vec![(t.of.band, t.of)];
         }
-        let (kinds, _) = super::kinds(def, t.gate);
+        let (kinds, _) = super::kinds(def, &t.net, t.gate);
         let name = variant.thing(t.of.band).label.clone().unwrap_or_default();
         let Some(row) = self.placed.row(&name) else {
             return Vec::new();
@@ -1511,6 +2058,28 @@ impl<'a> Expander<'a> {
                 )
             })
             .collect()
+    }
+
+    /// Of two rows' gate straps, `lower`'s and `upper`'s, that one wire
+    /// takes, what each of their rows' regions drawn without a contact says,
+    /// which stand the row's gates nearer than its contacts would, each with
+    /// the `.` that keeps its contact (`rows::uncontacted::gates_moved`):
+    /// none of two contacts, nor of rows that draw every region contacted.
+    fn gates_moved(&self, lower: &Taken, upper: &Taken) -> Vec<String> {
+        if !lower.gate {
+            return Vec::new();
+        }
+        let mut found: Vec<String> = Vec::new();
+        for t in [upper, lower] {
+            let band = self.lines.band(t.band);
+            let name = self.variant.thing(band).label.clone().unwrap_or_default();
+            if let Some(words) = (self.placed.row(&name)).and_then(rows::uncontacted::gates_moved)
+                && !found.contains(&words)
+            {
+                found.push(words);
+            }
+        }
+        found
     }
 
     /// The node and the key of `stop`, the run's stop at place `at`, on

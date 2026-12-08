@@ -9,8 +9,8 @@ layout(
                 right_end(listed, body1, across, body2, cap),
             ],
             rows = [
-                listed := resistors("R1", body1 := rail("vss"), turned = ["R1"]),
-                across := resistors("R2", body2 := rail("vss"), turned = {"R2": 90}),
+                listed := resistors("R1", body1 := rail("vss"), tap = "down", turned = ["R1"]),
+                across := resistors("R2", body2 := rail("vss"), tap = "down", turned = {"R2": 90}),
                 cap := capacitors("C1", contacts = "left", turned = {"C1": 270}),
             ],
         ),

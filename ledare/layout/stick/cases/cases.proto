@@ -43,4 +43,8 @@ message CaseParameters {
   // Whether that row is turned down rather than up (`row(sd)`), where the
   // test turns it both ways (intervening_rows_test's input).
   bool down = 11;
+  // The transistors' gate length in nm, where a case draws them longer
+  // than their class's least, which it draws where this is 0
+  // (uncontacted.py).
+  int32 length = 12;
 }

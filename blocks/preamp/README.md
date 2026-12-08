@@ -104,8 +104,8 @@ area's:
   current factor, worst over its direction, each polarity's own (`gradients`),
   at tt, 27 °C and the nominal supply, which the quad is drawn to cancel and
   Monte Carlo mismatch doesn't model: at the gradients that every spec assumes
-  ([process.py](../process.py), 10 mV/mm and 1 %/mm), the offset from each may
-  be a tenth of the 15 mV budget for the offset from mismatch, on top of the
+  ([process.txtpb](../process.txtpb), 10 mV/mm and 1 %/mm), the offset from each
+  may be a tenth of the 15 mV budget for the offset from mismatch, on top of the
   random offset, so both together add at most a fifth to it, as in every spec.
   The limits are 150 µm (µV of offset per mV/mm) and 1.5 mV per %/mm (see
   [Gradients](#gradients)).

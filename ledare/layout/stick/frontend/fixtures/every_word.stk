@@ -53,7 +53,13 @@ layout(
                 tail := row(
                     "M0 | M0",
                     below = [
-                        t_bias := track(wire("bias", gate(tail, "bias"), to = ["left", "right"])),
+                        t_bias := track(
+                            wire(
+                                "bias",
+                                gate(tail, "bias", head_cuts = "one" if four else None),
+                                to = ["left", "right"],
+                            ),
+                        ),
                     ],
                     sd = "down",
                 ),
@@ -96,7 +102,7 @@ layout(
                 right_end(chain, body, cap),
             ],
             rows = [
-                chain := resistors(units, body := rail("vss"), turned = ["R0"]),
+                chain := resistors(units, body := rail("vss"), tap = "down", turned = ["R0"]),
                 cap := capacitors("C0", contacts = "left"),
             ],
         ),

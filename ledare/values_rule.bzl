@@ -11,7 +11,7 @@ as values.bzl, which any package loads, can't hold what ledare.bzl reads of it
 privately."""
 
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
-load(":block_info.bzl", "LedareBlockInfo", "check_process")
+load(":block_info.bzl", "LedareBlockInfo", "check_process", "exposed_by", "format_child_forms")
 load(":proto_sets.bzl", "ProtoSetsInfo", "proto_sets")
 
 # values.bzl and ledare.bzl load it.
@@ -61,6 +61,12 @@ def values_impl(ctx):
         # (ledare.bzl, `_swept_base`).
         if info.sweep:
             fail("%s: its block, %s, is a variant that the sweep %s made, which no variant can be a variant of: a sweep's variant is for exploring, and one to keep is a ledare_variant of the block that the sweep sweeps, at its parameters" % (ctx.label, info.block, info.sweep))
+        if getattr(ctx.attr, "sweep", "") and getattr(info, "carries_forms", False):
+            fail("%s: %s carries child_forms (%s), and ledare_sweep of a target that carries child_forms isn't supported yet" % (
+                ctx.attr.sweep,
+                info.block,
+                format_child_forms(info.child_forms),
+            ))
         check_process(info, pdk)
         if kind == "parameters":
             message = info.script.parameters_message
@@ -74,9 +80,9 @@ def values_impl(ctx):
         if kind == "parameters":
             # A sweep's variant, which only `ledare_sweep` makes, may set
             # any field (`_sweep_values` in ledare.bzl).
-            owner = Label(info.owner)
-            if not getattr(ctx.attr, "sweep", "") and (owner.repo_name, owner.package) != (ctx.label.repo_name, ctx.label.package):
-                variant.append("--exposed-by=" + info.owner)
+            exposed = exposed_by(info, ctx.label)
+            if not getattr(ctx.attr, "sweep", "") and exposed:
+                variant.append("--exposed-by=" + exposed)
             variant += [
                 "--child=%s|%s" % (field, child.info.block)
                 for field, child in sorted(info.children.items())

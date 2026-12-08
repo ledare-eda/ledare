@@ -85,6 +85,7 @@ const WORDS: &[&str] = &[
     "row",
     "resistors",
     "capacitors",
+    "capacitor_units",
     "diodes",
     "cells",
     "rail",
@@ -127,6 +128,7 @@ const WORDS: &[&str] = &[
     "meet",
     "pass_through",
     "exclude_fill",
+    "align_axes",
     "schematic",
     "p",
     "pdk",
@@ -154,6 +156,7 @@ const STATEMENTS: &[&str] = &[
     "meet",
     "pass_through",
     "exclude_fill",
+    "align_axes",
 ];
 
 /// A word's signature: its positional parameters (the first `required` of
@@ -1383,6 +1386,15 @@ impl<'t> Reader<'t> {
                     format!("`{word}`'s `{name}` is positional: write it without `{name} = `"),
                 );
                 ok = false;
+            } else if name == "head_cuts" {
+                self.error(
+                    at,
+                    format!(
+                        "unknown keyword: `{word}` has no `head_cuts`, which states the cuts of \
+                         the heads that a `gate` join lands on, so only a `gate` join takes it"
+                    ),
+                );
+                ok = false;
             } else {
                 self.error(at, format!("unknown keyword: `{word}` has no `{name}`"));
                 ok = false;
@@ -1400,10 +1412,15 @@ impl<'t> Reader<'t> {
         }
         for (name, required) in sig.keywords {
             if *required && !args.keywords.contains_key(name) {
-                self.error(
-                    range,
-                    format!("`{word}` takes `{name} = `, which is left out"),
-                );
+                let message = match (word, *name) {
+                    ("resistors", "tap") => {
+                        "`resistors` takes `tap = `, which is left out: write `tap = \"down\"` \
+                         (tap below) or `tap = \"up\"` (tap above)"
+                            .to_string()
+                    }
+                    _ => format!("`{word}` takes `{name} = `, which is left out"),
+                };
+                self.error(range, message);
                 ok = false;
             }
         }
@@ -1696,6 +1713,7 @@ impl<'t> Reader<'t> {
                 "row",
                 "resistors",
                 "capacitors",
+                "capacitor_units",
                 "diodes",
                 "cells",
                 "rail",
@@ -1726,6 +1744,14 @@ impl<'t> Reader<'t> {
                 RowsEntry::Capacitors(Labelled {
                     label,
                     thing: self.capacitors(call)?,
+                    range,
+                })
+            }
+            "capacitor_units" => {
+                let label = self.always(label, Kind::CapacitorUnits, range);
+                RowsEntry::CapacitorUnits(Labelled {
+                    label,
+                    thing: self.capacitor_units(call)?,
                     range,
                 })
             }
@@ -1811,15 +1837,22 @@ impl<'t> Reader<'t> {
     }
 
     fn resistors(&mut self, call: &ExprCall) -> Option<Resistors> {
-        const SIG: Sig = sig(&["pattern", "body"], None, &[("turned", false)], true);
+        const SIG: Sig = sig(
+            &["pattern", "body"],
+            None,
+            &[("tap", true), ("turned", false)],
+            true,
+        );
         let args = self.bind(call, "resistors", &SIG)?;
         let pattern = self.formula(args.positional[0], "`resistors`' `pattern`");
         let body = self.body(args.positional[1], "resistors");
+        let tap = self.formula(args.required("tap"), "`resistors`' `tap`");
         let turned = self.turned(&args);
         let entry = self.entry(&args);
         Some(Resistors {
             pattern: pattern?,
             body: Box::new(body?),
+            tap: tap?,
             turned,
             entry,
             range: args.range,
@@ -2004,6 +2037,30 @@ impl<'t> Reader<'t> {
         })
     }
 
+    /// `capacitor_units(pattern, *, legs, turned = ...)`: its pattern, the
+    /// side that its units' legs leave from, which is written, as a row's
+    /// `sd` is, and the capacitors that it turns.
+    fn capacitor_units(&mut self, call: &ExprCall) -> Option<CapacitorUnits> {
+        const SIG: Sig = sig(
+            &["pattern"],
+            None,
+            &[("legs", true), ("turned", false)],
+            true,
+        );
+        let args = self.bind(call, "capacitor_units", &SIG)?;
+        let pattern = self.formula(args.positional[0], "`capacitor_units`' `pattern`");
+        let legs = self.formula(args.required("legs"), "`capacitor_units`' `legs`");
+        let turned = self.turned(&args);
+        let entry = self.entry(&args);
+        Some(CapacitorUnits {
+            pattern: pattern?,
+            legs: legs?,
+            turned,
+            entry,
+            range: args.range,
+        })
+    }
+
     fn rail(&mut self, call: &ExprCall) -> Option<Rail> {
         const SIG: Sig = sig(
             &["net"],
@@ -2080,7 +2137,7 @@ impl<'t> Reader<'t> {
             }
             _ => {
                 self.unlabelled(&label, word);
-                let (of, net, cuts, range) = self.contacts_args(call)?;
+                let (of, net, cuts, _, range) = self.contacts_args(call)?;
                 let of = self.of(of, "`contacts`' `of` on a rail")?;
                 Some(RailJoin::Contacts(Contacts {
                     label: None,
@@ -2133,21 +2190,31 @@ impl<'t> Reader<'t> {
         &'e Py,
         Spanned<String>,
         Option<Formula<Option<types::Cuts>>>,
+        Option<Formula<Option<types::HeadCuts>>>,
         Span,
     )> {
         const SIG: Sig = sig(&["of", "net"], None, &[("cuts", false)], false);
-        let args = self.bind(
-            call,
-            if word(call) == Some("gate") {
-                "gate"
-            } else {
-                "contacts"
-            },
-            &SIG,
-        )?;
+        // A gate join lands on heads, whose cuts it may state too.
+        const GATE: Sig = sig(
+            &["of", "net"],
+            None,
+            &[("cuts", false), ("head_cuts", false)],
+            false,
+        );
+        let gate = word(call) == Some("gate");
+        let args = if gate {
+            self.bind(call, "gate", &GATE)?
+        } else {
+            self.bind(call, "contacts", &SIG)?
+        };
         let net = self.string(args.positional[1], &format!("the net of `{}`", args.word))?;
         let cuts = self.optional(&args, "cuts");
-        Some((args.positional[0], net, cuts, args.range))
+        let head_cuts = if gate {
+            self.optional(&args, "head_cuts")
+        } else {
+            None
+        };
+        Some((args.positional[0], net, cuts, head_cuts, args.range))
     }
 
     fn of(&mut self, expr: &Py, what: &str) -> Option<Of> {
@@ -2408,7 +2475,7 @@ impl<'t> Reader<'t> {
     }
 
     fn contacts(&mut self, call: &ExprCall) -> Option<Contacts> {
-        let (of, net, cuts, range) = self.contacts_args(call)?;
+        let (of, net, cuts, _, range) = self.contacts_args(call)?;
         let of = self.contacts_of(of, "`contacts`' `of`")?;
         Some(Contacts {
             label: None,
@@ -2421,13 +2488,14 @@ impl<'t> Reader<'t> {
     }
 
     fn gate(&mut self, call: &ExprCall) -> Option<Gate> {
-        let (of, net, cuts, range) = self.contacts_args(call)?;
+        let (of, net, cuts, head_cuts, range) = self.contacts_args(call)?;
         let of = self.of(of, "`gate`'s `of`")?;
         Some(Gate {
             label: None,
             of,
             net,
             cuts,
+            head_cuts,
             parts: Vec::new(),
             range,
         })
@@ -2755,21 +2823,34 @@ impl<'t> Reader<'t> {
                 const SIG: Sig = sig(
                     &[],
                     None,
-                    &[("nets", false), ("within", false), ("about", false)],
+                    &[
+                        ("nets", false),
+                        ("columns", false),
+                        ("within", false),
+                        ("about", false),
+                        ("axis", false),
+                    ],
                     true,
                 );
                 let args = self.bind(call, word, &SIG)?;
                 let nets = self.nets(args.keyword("nets"), word);
+                let columns = self.column_pairs(args.keyword("columns"), word);
                 let within = self.within(given(args.keyword("within")), word)?;
                 let about = match given(args.keyword("about")) {
                     Some(about) => Some(self.reference(about, "`mirror_y`'s `about`")?),
                     None => None,
                 };
+                let axis = match given(args.keyword("axis")) {
+                    Some(axis) => Some(self.reference(axis, "`mirror_y`'s `axis`")?),
+                    None => None,
+                };
                 (
                     SymmetryKind::MirrorY {
                         nets,
+                        columns,
                         within,
                         about,
+                        axis,
                     },
                     args,
                 )
@@ -2879,6 +2960,7 @@ impl<'t> Reader<'t> {
             "least_gap" | "exact_gap" | "most_gap" => sig(&["a", "b", "length"], None, &[], true),
             "meet" => sig(&["a", "b"], None, &[], true),
             "pass_through" | "exclude_fill" => sig(&[], Some("rows"), &[], true),
+            "align_axes" => sig(&[], Some("items"), &[], true),
             _ => sig(&["mode"], None, &[], true),
         };
         let args = self.bind(call, word, &signature)?;
@@ -3086,7 +3168,8 @@ impl<'t> Reader<'t> {
                 if args.rest.is_empty() {
                     return self.fail(
                         args.range,
-                        "this `exclude_fill` names no row of cells, resistors or capacitors",
+                        "this `exclude_fill` names no row of cells, resistors, capacitors or \
+                         capacitor units",
                     );
                 }
                 let mut rows = Vec::new();
@@ -3094,6 +3177,20 @@ impl<'t> Reader<'t> {
                     rows.push(self.reference(row, &what("rows"))?);
                 }
                 StatementKind::ExcludeFill { rows }
+            }
+            "align_axes" => {
+                if args.rest.len() < 2 {
+                    return self.fail(
+                        args.range,
+                        "this `align_axes` names fewer than two frames or rails: give two or more \
+                         frames or rails to stand level",
+                    );
+                }
+                let mut items = Vec::new();
+                for item in &args.rest {
+                    items.push(self.reference(item, &what("items"))?);
+                }
+                StatementKind::AlignAxes { items }
             }
             _ => {
                 let mode = self.string(p[0], "`cut_choices`' mode")?;

@@ -296,7 +296,7 @@ Out of scope:
 - **The qualification table keeps its name.**
 - **`layout_golden_test`,** the standalone macro, changes only as far as its
   `glob` must go.
-- **PDK packaging** ([pdk_packages.md](../pdk_packages.md)).
+- **PDK packaging** ([pdk_packages.md](pdk_packages.md)).
 
 ## Where the code stands
 

@@ -1,0 +1,337 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "axes_level"
+target: "axis_script"
+target: "capacitors_beside"
+target: "cells_axis"
+target: "cells_pairs"
+target: "different_net_rails"
+target: "edge_script"
+target: "heights"
+target: "pairs_beside"
+target: "rail_axis"
+target: "self_image_cap_axis"
+target: "subcells_aligned_script"
+target: "subcells_axes_bottom"
+target: "subcells_axes_rail"
+target: "wiring_mirrored"
+
+unchecked {
+  check: "electromigration"
+  why: "a fixture of each frame's fill, which simulates nothing: it has no "
+       "spec, and so no DC state and no activity"
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "cells_axis"
+  why: "each pair's row and the bias device's stand alone, a source at an "
+       "end, where the rows could butt a tap; its source is tied to its body "
+       "by a rail of its own instead, as axes_level draws them"
+  item { name: "M1" }
+  item { name: "M2" }
+  item { name: "M3" }
+  item { name: "M4" }
+  item { name: "M5" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "cells_pairs"
+  why: "each subcell's pair stands alone in its row, a source at an end, "
+       "where the rows could butt a tap; its source is tied to its body by "
+       "its subcell's ground rail instead, as pairs_beside draws them"
+  item { name: "MN1" }
+  item { name: "MN2" }
+  item { name: "MN3" }
+  item { name: "MN4" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "axes_level"
+  why: "each stands alone in its row, a source at an end, where the rows "
+       "could butt a tap; its source is tied to its body by a rail of its "
+       "row's own instead, as capacitor_pairs_test's `beside` draws its "
+       "transistors"
+  item { name: "M1" }
+  item { name: "M2" }
+  item { name: "M3" }
+  item { name: "M4" }
+  item { name: "M5" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "capacitors_beside"
+  why: "each stands alone in its row, a source at an end, where the rows "
+       "could butt a tap; its source is tied to its body by a rail of its "
+       "row's own instead, as capacitor_pairs_test's `beside` draws its "
+       "transistors"
+  item { name: "M1" }
+  item { name: "M2" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "heights"
+  why: "each stands alone in its row, a source at an end, where the rows "
+       "could butt a tap; its source is tied to its body by a rail of its "
+       "row's own instead, as capacitor_pairs_test's `beside` draws its "
+       "transistors"
+  item { name: "M1" }
+  item { name: "M2" }
+  item { name: "M3" }
+  item { name: "M4" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "pairs_beside"
+  why: "each mirrored pair shares a row with a source at each outer end, "
+       "where the rows could butt a tap; its sources are tied to its body by "
+       "a rail of its row's own instead, as capacitor_pairs_test's `beside` "
+       "draws its transistors"
+  item { name: "MN1" }
+  item { name: "MN2" }
+  item { name: "MN3" }
+  item { name: "MN4" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "rail_axis"
+  why: "the mirrored pair M1 and M2 share a row with a source at each outer "
+       "end, and M5 and M6 each stand alone in their row, where the rows "
+       "could butt a tap; their sources are tied to their body by a rail of "
+       "each row's own instead, as capacitor_pairs_test's `beside` draws its "
+       "transistors"
+  item { name: "M1" }
+  item { name: "M2" }
+  item { name: "M5" }
+  item { name: "M6" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "wiring_mirrored"
+  why: "each stands alone in its row, a source at an end, where the rows "
+       "could butt a tap; its source is tied to its body by a rail of its "
+       "row's own instead, as capacitor_pairs_test's `beside` draws its "
+       "transistors"
+  item { name: "M0" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "different_net_rails"
+  why: "each stands alone in its row, a source at an end, where the rows "
+       "could butt a tap; its source is tied to its body by a rail of its "
+       "row's own instead, as axes_level draws them"
+  item { name: "M1" }
+  item { name: "M2" }
+  item { name: "M3" }
+  item { name: "M4" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "self_image_cap_axis"
+  why: "each stands alone in its row, a source at an end, where the rows "
+       "could butt a tap; its source is tied to its body by a rail of its "
+       "row's own instead, as capacitors_beside draws its transistors"
+  item { name: "M1" }
+  item { name: "M2" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "subcells_aligned_script"
+  why: "each pair's row and the bias device's stand alone, a source at an "
+       "end, where the rows could butt a tap; its source is tied to its body "
+       "by a rail of its own instead, as cells_axis draws them"
+  item { name: "M1" }
+  item { name: "M2" }
+  item { name: "M3" }
+  item { name: "M4" }
+  item { name: "M5" }
+  item { name: "M6" }
+  item { name: "M7" }
+  item { name: "M8" }
+  item { name: "M9" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "subcells_axes_bottom"
+  why: "each pair's row and the bias device's stand alone, a source at an "
+       "end, where the rows could butt a tap; its source is tied to its body "
+       "by a rail of its own instead, as cells_axis draws them"
+  item { name: "M1" }
+  item { name: "M2" }
+  item { name: "M3" }
+  item { name: "M4" }
+  item { name: "M5" }
+  item { name: "M6" }
+  item { name: "M7" }
+  item { name: "M8" }
+  item { name: "M9" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "subcells_axes_rail"
+  why: "each pair's row and the bias device's stand alone, a source at an "
+       "end, where the rows could butt a tap; its source is tied to its body "
+       "by a rail of its own instead, as cells_axis draws them"
+  item { name: "M1" }
+  item { name: "M2" }
+  item { name: "M3" }
+  item { name: "M4" }
+  item { name: "M5" }
+  item { name: "M6" }
+  item { name: "M7" }
+  item { name: "M8" }
+  item { name: "M9" }
+}
+
+guideline_decline {
+  check: "tap_contacts"
+  pdk: "sky130A"
+  target: "different_net_rails"
+  why: "the n-well's taps are its frame's rails, each a row's own, fewer per "
+       "channel area than the guideline asks of a wide PMOS pair, as "
+       "heights declines tap_contacts on sky130A"
+  item { name: "n-well of M3" at_most: 1.39 }
+}
+
+guideline_decline {
+  check: "tap_contacts"
+  pdk: "sky130A"
+  target: "axes_level"
+  why: "the substrate's taps are the frames' rails, each a row's own, "
+       "fewer per area than the guideline asks of a block as wide as the "
+       "fixture's, which places its frames apart to keep their couplings "
+       "apart"
+  item { name: "substrate" at_most: 1.19 }
+}
+
+guideline_decline {
+  check: "tap_contacts"
+  pdk: "sky130A"
+  target: "heights"
+  why: "the substrate's taps are the frames' rails, each a row's own, "
+       "fewer per area than the guideline asks of a block as wide as the "
+       "fixture's, which places its frames apart to keep their couplings "
+       "apart"
+  item { name: "substrate" at_most: 1.16 }
+}
+
+guideline_decline {
+  check: "tap_contacts"
+  pdk: "gf180mcuD"
+  target: "rail_axis"
+  why: "the substrate's taps are the frames' rails, each a row's own, "
+       "fewer per area than the guideline asks of a block as wide as the "
+       "fixture's, which places its frames apart to keep their couplings "
+       "apart"
+  item { name: "substrate" at_most: 1.17 }
+}
+
+guideline_decline {
+  check: "tap_contacts"
+  pdk: "sky130A"
+  target: "rail_axis"
+  why: "the substrate's taps are the frames' rails, each a row's own, "
+       "fewer per area than the guideline asks of a block as wide as the "
+       "fixture's, which places its frames apart to keep their couplings "
+       "apart"
+  item { name: "substrate" at_most: 1.70 }
+}
+
+guideline_decline {
+  check: "tap_contacts"
+  pdk: "sky130A"
+  target: "wiring_mirrored"
+  why: "the substrate's taps are the frames' rails, each a row's own, "
+       "fewer per area than the guideline asks of a block as wide as the "
+       "fixture's, which places its frames apart to keep their couplings "
+       "apart"
+  item { name: "substrate" at_most: 1.39 }
+}
+
+guideline_decline {
+  check: "source_tap_distance"
+  pdk: "gf180mcuD"
+  target: "wiring_mirrored"
+  why: "the pair's sources are on its tail, off its body, and its tap row "
+       "stands below its tail's track, which takes them, as the fixture "
+       "draws the pair's frame beside its tail's"
+  item { name: "M1" }
+  item { name: "M2" }
+}
+
+known_violation {
+  check: "symmetry"
+  target: "heights"
+  why: "vss's resistance between M1's and M3's sources against M2's and "
+       "M4's: the two frames stand mirrored about two heights, so the "
+       "wiring between them is the image of nothing, which one axis across "
+       "frames would hold (proposals/frame_fill.md, Left for later); the "
+       "fill, floating, adds no resistance, and every coupling matches its "
+       "image"
+  item { name: "resistance on vss between M1.s and M3.s" }
+}
+
+known_violation {
+  check: "symmetry"
+  target: "pairs_beside"
+  why: "vss's resistance between MN1's and MN4's sources against MN2's and "
+       "MN3's: each frame is mirrored about its own axis, so the wiring "
+       "between them is the image of nothing, which one axis across frames "
+       "would hold (proposals/frame_fill.md, Left for later); the fill, "
+       "floating, adds no resistance, and every coupling matches its image"
+  item { name: "resistance on vss between MN1.s and MN4.s" }
+}
+
+known_violation {
+  check: "symmetry"
+  target: "rail_axis"
+  why: "vss's resistance between M1's source and the loads' frame's M5 and "
+       "M6 against M2's: the loads' frame stands right of the pair's axis, "
+       "so the wiring between the frames is the image of nothing, which one "
+       "axis across frames would hold (proposals/frame_fill.md, Left for "
+       "later); the fill, floating, adds no resistance, and every coupling "
+       "matches its image"
+  item { name: "resistance on vss between M1.s and M5.s" }
+  item { name: "resistance on vss between M1.s and M6.s" }
+}
+
+known_violation {
+  check: "symmetry"
+  target: "wiring_mirrored"
+  why: "tail's resistance between M0's drain and M1's source against M2's: "
+       "the tail's wire reaches the pair's frame from its tail's frame, on "
+       "its right, so it is the image of nothing about the pair's axis, "
+       "which one axis across frames would hold (proposals/frame_fill.md, "
+       "Left for later); the fill, floating, adds no resistance, and every "
+       "coupling matches its image"
+  item { name: "resistance on tail between M0.d and M1.s" }
+}

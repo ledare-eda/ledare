@@ -776,7 +776,9 @@ rust_library(
         "expansion_e3.rs",
         "expansion_e4.rs",
         "expansion_e5.rs",
+        "joints.rs",
         "most_gap_joins.rs",
+        "reaching.rs",
     ],
     crate_root = "expansion_cases.rs",
     edition = RUST_EDITION,
@@ -815,7 +817,7 @@ rust_library(
 
 # First 36 lowering tests ported from `lowered_test.py` (MR E2), and five
 # of two rows' gate straps apart across on `gates_block`
-# (testdata/gates_offset.stk, gates_offset_twice.stk,
+# (testdata/gates_offset.stk, gates_offset_m3.stk, gates_offset_twice.stk,
 # gates_shared_and_apart*.stk and gates_shared_two_cuts*.stk).
 rust_test(
     name = "expansion_e2_test",
@@ -823,13 +825,38 @@ rust_test(
     # in the full suite. Medium holds four times this measured run. The
     # gate-strap cases, the three of gates_offset.stk and
     # gates_offset_twice.stk among them, took 31 s together at a load
-    # average of about 25.
+    # average of about 25. Once two of those lowered stacks up to m3
+    # (gates_offset_m3.stk), the whole took 43 s alone at a load average of
+    # about 20.
     size = "medium",
     srcs = ["expansion_e2_tests.rs"],
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate_root = "expansion_e2_tests.rs",
+    data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
+    edition = RUST_EDITION,
+    env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
+    deps = [":expansion_cases"],
+)
+
+# gates_offset.stk's two rows' gate straps sampled at what two vias need, by
+# each via's own least pad, a matched device's where its strap is marked, on
+# both PDKs, refused under it where the rule doesn't take them
+# (gates_offset_untaken.stk) and reaching where it does (expansion_e2.rs's
+# `run_gate_straps_are_judged_by_what_their_own_vias_pads_need`).
+rust_test(
+    name = "facing_bound_test",
+    # 23.5 s on ARM64 beside the expansion's tests at --jobs=8, and 50.0 s
+    # in a review's run of the layout and framework suites at --jobs=8: its
+    # 133 samples each placed and expanded, and 44 of them lowered. Small's
+    # 60 s doesn't hold four times it; medium's 300 s holds six.
+    size = "medium",
+    srcs = ["facing_bound_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate_root = "facing_bound_tests.rs",
     data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
     edition = RUST_EDITION,
     env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
@@ -957,7 +984,6 @@ rust_library(
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout/model:cell_gds_rust",
         "//ledare/layout/model:tech_rust",
-        "//ledare/pdk:pdk_rust_proto",
         "//ledare/signoff/drc:drc_report_rust_proto",
         "//ledare/toolbox/drc:adapter_rust",
         "//third_party/drc:report_rust_proto",
@@ -1026,6 +1052,408 @@ _DRC_ENV = {
     "SKY130A_DRC_OWN": "$(rlocationpath //third_party/drc/sky130A:own.drc)",
     "SKY130A_PDK_ROOT": "$(rlocationpath @sky130//:PDK_ROOT)",
 }
+
+# Two rows' gate straps of one net joined on one via by a joint, each graph
+# as step 3 of the shared-via proposal's expansion emits it, placed
+# across the band where two vias don't fit, lowered and what it draws held
+# (joints.rs, joints_tests.rs): each drawn case's wire run on m2, region and
+# metal 1 checked for gaps and notches. Four targets of one test file, each
+# its tests by libtest's filters, so that none runs near its timeout: the
+# sampled placements of each PDK, the DRC cases, and the rest. A test that
+# no filter names runs in `joints_test`, which skips the others' alone.
+_JOINTS_DEPS = [
+    ":drc_cases",
+    ":expansion_cases",
+    "//ledare/layout:cell_rust_proto",
+    "//ledare/layout/draw:draw_finishing_rust",
+    "//ledare/layout/routing:graph_rust_proto",
+    "//ledare/layout/rows:placed_rust_proto",
+    "//ledare/signoff/drc:drc_report_rust_proto",
+    "@crates//:buffa",
+]
+
+# The rest: stated cuts, the checks failed by drawings without their region or
+# their run, a crossing escape, a neighbouring wire, a reflected fixture, an
+# unmarked turn, the refused shapes; and the ignored `sweep`, run by hand.
+# Alone at a 1-minute load of 11 to 13 on 18 cores (2026-12-06), 9.0 s and
+# 9.9 s, so about 20 s in a full run, where a run alone takes half to two
+# thirds as long: medium, whose 300 s holds four times that, as small's 60 s
+# doesn't. In a run of 398 tests at 8 jobs, at a load of 22 to 25, the four
+# joints targets among the few not cached: 20.8 s. See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
+rust_test(
+    name = "joints_test",
+    size = "medium",
+    srcs = ["joints_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = [
+        "--test-threads=1",
+        "--skip=a_joint_draws_across_the_band",
+        "--skip=a_drawn_joint_passes_drc",
+        "--skip=contacts_reach_across_the_band",
+    ],
+    crate_root = "joints_tests.rs",
+    data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
+    edition = RUST_EDITION,
+    env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
+    deps = _JOINTS_DEPS,
+)
+
+# The sampled placements across the band on each PDK, each marking, the via
+# kept over either join, the reaching strap on either side: 108 cases on
+# gf180mcuD, 96 on sky130A. Alone (2026-12-06), gf180mcuD's 44.9 s and 46.9 s
+# at a 1-minute load of 11 to 12 on 18 cores, so about 94 s in a full run:
+# large, whose 900 s holds four times that, as medium's 300 s doesn't.
+# sky130A's 31.1 s at a load of 6 and 44.6 s at 18, sharing gf180mcuD's size,
+# as the tests that one loop makes, one per PDK, do. In a run of 398 tests at
+# 8 jobs, at a load of 22 to 25, the four joints targets among the few not
+# cached: 69.2 s and 64.5 s. See decisions/netlists_and_simulation.md, "A
+# test's size is the least whose timeout ...".
+[
+    rust_test(
+        name = "joints_band_test_" + pdk,
+        size = "large",
+        srcs = ["joints_tests.rs"],
+        # One thread, as every test uses one CPU unless it declares more
+        # (decisions/netlists_and_simulation.md).
+        args = [
+            "--test-threads=1",
+            "a_joint_draws_across_the_band_on_" + pdk.lower(),
+        ],
+        crate_root = "joints_tests.rs",
+        data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
+        edition = RUST_EDITION,
+        env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
+        deps = _JOINTS_DEPS,
+    )
+    for pdk in ("gf180mcuD", "sky130A")
+]
+
+# The sampled placements across the band of two rows' contacts, each PDK's
+# (joints.rs' `Case::contacts`; proposals/done/shared_via_any_offset.md, step 4):
+# 108 cases on gf180mcuD, 96 on sky130A, each marking, the via kept over
+# either row, the reaching drain on either side. Alone (2026-12-07),
+# gf180mcuD's 46.4 s at a 1-minute load of 2 to 5 on 18 cores and 67.7 s
+# beside four single-threaded sweeps, sky130A's 30.0 s and 37.3 s; a run alone
+# taking a half to two thirds of a full run's, gf180mcuD's about 95 s in one:
+# large, whose 900 s holds four times that, as medium's 300 s doesn't,
+# sky130A's sharing it, as the tests that one loop makes, one per PDK, do. See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...". The sweep of every 5 nm, run by hand with
+# `JOINT_SWEEP_JOINS=contacts` (joints_tests.rs's `sweep`), drew all 4,440
+# placements, in four processes of two PDK and marking selections each, about
+# 30 minutes each (2026-12-07).
+[
+    rust_test(
+        name = "joints_contacts_test_" + pdk,
+        size = "large",
+        srcs = ["joints_tests.rs"],
+        # One thread, as every test uses one CPU unless it declares more
+        # (decisions/netlists_and_simulation.md).
+        args = [
+            "--test-threads=1",
+            "contacts_reach_across_the_band_on_" + pdk.lower(),
+        ],
+        crate_root = "joints_tests.rs",
+        data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
+        edition = RUST_EDITION,
+        env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
+        deps = _JOINTS_DEPS,
+    )
+    for pdk in ("gf180mcuD", "sky130A")
+]
+
+# Two rows' gate straps of one wire that Stick's expansion joins on one via by
+# a reach (reaching.rs, reaching_tests.rs; proposals/done/shared_via_any_offset.md,
+# step 3): diagrams on real rows, placed, expanded and, where the rule takes
+# the pair, lowered and held to the joint's checks. Two targets of one test
+# file, each its tests by libtest's filters, so that neither runs near its
+# timeout on a loaded machine: the stated cuts, the band's ends, a marked
+# strap and the symmetry statements in `reaching_bounds_test`, and the rest,
+# which a test that no filter names joins, in `reaching_test`. The thirteen
+# tests, each run alone (2026-12-07), took 23 s together at a 1-minute load
+# of 24 to 26 on 18 cores, 11.4 s of them the rest's and 11.6 s the other's;
+# the whole of them in one target took 12.9 s and 14.2 s alone at a load of 7
+# to 10, 49 s and 74 s alone at 15 to 17 while another output base's tests
+# ran, and 110.6 s in a run of the layout and framework suites at 8 jobs at a
+# load of 16 to 21. Split, each alone at a load of 14 to 16 (2026-12-07):
+# `reaching_test` 4.9 s and 5.0 s, `reaching_bounds_test` 7.6 s and 8.3 s;
+# with a fourteenth, the `mirror_y` of paired columns, `reaching_bounds_test`
+# 9.7 s alone at a load of 3 to 5 (2026-12-08). Each holds about half of the
+# whole, 55 s at the most of the slowest run:
+# medium, whose 300 s holds four times it, as small's 60 s doesn't. See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
+_REACHING_BOUNDS = [
+    "the_kept_via_draws",
+    "a_wire_two_metals_above",
+    "one_stack_draws",
+    "a_reaching_strap_alone",
+    "a_mirror_",
+    "a_half_turn",
+]
+
+rust_test(
+    name = "reaching_test",
+    size = "medium",
+    srcs = ["reaching_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"] + ["--skip=" + name for name in _REACHING_BOUNDS],
+    crate_root = "reaching_tests.rs",
+    data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
+    edition = RUST_EDITION,
+    env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
+    deps = _JOINTS_DEPS,
+)
+
+rust_test(
+    name = "reaching_bounds_test",
+    size = "medium",
+    srcs = ["reaching_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"] + _REACHING_BOUNDS,
+    crate_root = "reaching_tests.rs",
+    data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
+    edition = RUST_EDITION,
+    env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
+    deps = _JOINTS_DEPS,
+)
+
+# Two rows' contacts of one wire that Stick's expansion joins on one via by a
+# reach (reaching_contacts_tests.rs; proposals/done/shared_via_any_offset.md, step
+# 4): diagrams of NMOS rows whose drains face each other, placed, expanded
+# and, where the rule takes the pair, lowered and held to the joint's
+# checks; the pairs that the block's intents except, refused as today.
+# Alone (2026-12-07), 6.2 s at a 1-minute load of 2 to 5 on 18 cores and 19.0 s
+# beside four single-threaded sweeps, so about 38 s in a full run at the most;
+# with the stated cuts' cases, 8.3 s alone at a load of 3: medium, whose 300 s
+# holds four times that, as small's 60 s doesn't. See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
+rust_test(
+    name = "reaching_contacts_test",
+    size = "medium",
+    srcs = ["reaching_contacts_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate_root = "reaching_contacts_tests.rs",
+    data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
+    edition = RUST_EDITION,
+    env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
+    deps = _JOINTS_DEPS + [
+        ":rows_cases",
+        "//ledare/layout/statements:statements_rust",
+    ],
+)
+
+# The rule's second pass on real rows, and the sweeps of both passes
+# (reaching_margin_tests.rs; proposals/done/shared_via_any_offset.md, step 5
+# and the follow-up): two rows' gate straps or contacts past what two vias
+# need and under the hand-off, each drawn on one stack. Targets of one test
+# file, each its tests by libtest's filters, so that none runs near its
+# timeout on a loaded machine: the grid points on each side of each hand-off,
+# of gate straps in `reaching_margin_bounds_test` and of drains in
+# `reaching_margin_drains_test`; the pairs that failed with two vias, by PDK,
+# in `reaching_margin_shortfalls_test_<pdk>`; every pin form, by PDK, in
+# `reaching_margin_pins_test_<pdk>`; the sweeps' samples, by pass, PDK and
+# gate straps or drains, in `reaching_{first_pass,margin}{,_drains}_sweep_
+# test_<pdk>`; and the rest, which a test that no filter names joins, in
+# `reaching_margin_test`. Two at a time at a 1-minute
+# load of 5 on 18 cores (2026-12-07): 6.5 s, 3.8 s, 7.8 s and 4.7 s, 6.6 s and
+# 7.6 s, 9.5 s and 9.8 s, and 9.7 s. In a run of the layout and framework
+# suites at 8 jobs at a load of 30 to 60 from other processes (2026-12-07),
+# eight targets of these tests took up to 97.9 s, the shortfalls of both PDKs
+# together, and 90.4 s, the sweep's sample at three offsets; each of the nine
+# holds at most about half of what one of those held, about 50 s: medium,
+# whose 300 s holds four times it, as small's 60 s doesn't. See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...". After the follow-up (2026-12-07), at 8 jobs at a 1-minute load
+# of 10 to 26, another output base's suites running beside them: the bounds
+# 71.1 s, the drains 51.3 s, the pins 69.8 s and 70.1 s, sky130A's
+# shortfalls 50.4 s and the rest 99.2 s, each a quarter of medium's 300 s or
+# near it, as they took about a tenth of it at a load of 5; gf180mcuD's
+# shortfalls, which draw the pair of a mark and a statement before and after
+# too, 105.2 s: large, whose 900 s holds four times it. The sweeps' samples,
+# each 16 placements of gate straps or of drains, at their first and last
+# points: 94.8 s to 97.2 s each at 8 jobs at a load of 10 to 14, and
+# gf180mcuD's margin 90.6 s alone at a load of 14 to 15 from other processes:
+# large, as four times that passes medium's 300 s.
+#
+# Both passes swept every 10 nm, the ignored tests of reaching_margin_tests.rs'
+# `every_10_nm!`, each of one pass, one PDK, gate straps or drains and one
+# marking, in a `manual` target of its own below, so that they run side by
+# side: each pair that the rule takes, either side on the right; of gate
+# straps, nine forms of the wire, the latch's six with its column or an edge,
+# pinned or not, and the two joins alone, plain, pinned and with a width; of
+# drains, five. Run by hand with `--test_timeout=7200` (2026-12-07): the 32 at
+# 18 jobs at a 1-minute load of 3 to 10, 616 s to 4,787 s each, gf180mcuD's
+# first pass of gate straps both marked the longest, about 80 minutes in all;
+# every one of the 15,316 drawn on one stack, held to the joint's checks and its
+# pin's contract.
+_REACHING_LARGE = [
+    "reaching_margin_shortfalls_test_gf180mcuD",
+    "reaching_margin_sweep_test_gf180mcuD",
+    "reaching_margin_sweep_test_sky130A",
+    "reaching_margin_drains_sweep_test_gf180mcuD",
+    "reaching_margin_drains_sweep_test_sky130A",
+    "reaching_first_pass_sweep_test_gf180mcuD",
+    "reaching_first_pass_sweep_test_sky130A",
+    "reaching_first_pass_drains_sweep_test_gf180mcuD",
+    "reaching_first_pass_drains_sweep_test_sky130A",
+]
+
+_REACHING_MARGIN_GROUPS = {
+    "reaching_first_pass_drains_sweep_test_gf180mcuD": [
+        "the_first_pass_draws_drains_on_one_stack_sampled_gf180mcud",
+    ],
+    "reaching_first_pass_drains_sweep_test_sky130A": [
+        "the_first_pass_draws_drains_on_one_stack_sampled_sky130a",
+    ],
+    "reaching_first_pass_sweep_test_gf180mcuD": [
+        "the_first_pass_draws_on_one_stack_sampled_gf180mcud",
+    ],
+    "reaching_first_pass_sweep_test_sky130A": [
+        "the_first_pass_draws_on_one_stack_sampled_sky130a",
+    ],
+    "reaching_margin_bounds_test": ["gate_straps_reach_under_the_hand_off"],
+    "reaching_margin_drains_sweep_test_gf180mcuD": [
+        "the_margin_draws_drains_on_one_stack_sampled_gf180mcud",
+    ],
+    "reaching_margin_drains_sweep_test_sky130A": [
+        "the_margin_draws_drains_on_one_stack_sampled_sky130a",
+    ],
+    "reaching_margin_drains_test": ["contacts_reach_under_the_hand_off"],
+    "reaching_margin_pins_test_gf180mcuD": ["every_pin_form_draws_on_one_stack_in_the_margin_on_gf180mcud"],
+    "reaching_margin_pins_test_sky130A": ["every_pin_form_draws_on_one_stack_in_the_margin_on_sky130a"],
+    "reaching_margin_shortfalls_test_gf180mcuD": [
+        "unmarked_straps_520_nm_apart",
+        "straps_that_failed_with_two_vias_past_the_figures_draw_on_one_on_gf180mcud",
+        "a_mark_and_a_statement",
+        "a_pinned_wire_at_520_nm",
+    ],
+    "reaching_margin_shortfalls_test_sky130A": [
+        "straps_that_failed_with_two_vias_past_the_figures_draw_on_one_on_sky130a",
+    ],
+    "reaching_margin_sweep_test_gf180mcuD": [
+        "the_margin_draws_on_one_stack_sampled_gf180mcud",
+    ],
+    "reaching_margin_sweep_test_sky130A": [
+        "the_margin_draws_on_one_stack_sampled_sky130a",
+    ],
+}
+
+# The short runs of wires of the two joins alone (reaching_margin_tests.rs),
+# each drawn and the gate straps' cells run through the repository's DRC
+# before `finish`, which needs its decks: 143.1 s alone at a 1-minute load of
+# 15 to 20 from other processes, and 164.8 s at 8 jobs at 10 to 14
+# (2026-12-07): large, whose 900 s holds four times it, as medium's 300 s
+# doesn't.
+_REACHING_SHORT = ["short_wires_of_"]
+
+[
+    rust_test(
+        name = name,
+        size = "large" if name in _REACHING_LARGE else "medium",
+        srcs = ["reaching_margin_tests.rs"],
+        # One thread, as every test uses one CPU unless it declares more
+        # (decisions/netlists_and_simulation.md).
+        args = ["--test-threads=1"] + filters,
+        crate_root = "reaching_margin_tests.rs",
+        data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
+        edition = RUST_EDITION,
+        env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
+        deps = _JOINTS_DEPS + [
+            "//ledare/layout:statements_rust_proto",
+            "//ledare/layout/stick/expansion:expansion_rust_proto",
+        ],
+    )
+    for name, filters in _REACHING_MARGIN_GROUPS.items() + [(
+        "reaching_margin_test",
+        ["--skip=" + f for group in _REACHING_MARGIN_GROUPS.values() for f in group] +
+        ["--skip=" + f for f in _REACHING_SHORT],
+    )]
+]
+
+[
+    rust_test(
+        name = "reaching_sweep_%s_%s_%s_%d" % (pass_, kind, pdk, mark),
+        size = "enormous",
+        srcs = ["reaching_margin_tests.rs"],
+        # One thread, as every test uses one CPU unless it declares more
+        # (decisions/netlists_and_simulation.md).
+        args = [
+            "--test-threads=1",
+            "--ignored",
+            "--exact",
+            "every_10_nm_%s_%s_%s_%d" % (
+                pass_,
+                kind,
+                pdk.lower(),
+                mark,
+            ),
+        ],
+        crate_root = "reaching_margin_tests.rs",
+        data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
+        edition = RUST_EDITION,
+        env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
+        tags = ["manual"],
+        deps = _JOINTS_DEPS + [
+            "//ledare/layout:statements_rust_proto",
+            "//ledare/layout/stick/expansion:expansion_rust_proto",
+        ],
+    )
+    for pass_ in ("first_pass", "margin")
+    for kind in ("gate_straps", "drains")
+    for pdk in ("gf180mcuD", "sky130A")
+    for mark in range(4)
+]
+
+rust_test(
+    name = "reaching_short_runs_test",
+    size = "large",
+    srcs = ["reaching_margin_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"] + _REACHING_SHORT,
+    crate_root = "reaching_margin_tests.rs",
+    data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA + _DRC_DATA,
+    edition = RUST_EDITION,
+    env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV | _DRC_ENV,
+    deps = _JOINTS_DEPS + [
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
+    ],
+)
+
+# The drawn cell of six cases, three a PDK, run through the repository's DRC
+# before `finish`, two of them again without their region. Alone
+# (2026-12-06), 7.0 s at a 1-minute load of 9 on 18 cores and 8.6 s at 21, so
+# 14 s to 17 s in a full run, four times which comes to small's 60 s: medium,
+# whose 300 s holds it. In a run of 398 tests at 8 jobs, at a load of 22 to
+# 25, the four joints targets among the few not cached: 10.8 s. See
+# decisions/netlists_and_simulation.md, "A test's size is the least whose
+# timeout ...".
+rust_test(
+    name = "joints_drc_test",
+    size = "medium",
+    srcs = ["joints_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = [
+        "--test-threads=1",
+        "a_drawn_joint_passes_drc",
+    ],
+    crate_root = "joints_tests.rs",
+    data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA + _DRC_DATA,
+    edition = RUST_EDITION,
+    env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV | _DRC_ENV,
+    deps = _JOINTS_DEPS,
+)
 
 # Each case lowered by the drawing's own lowering and applied, held to what
 # its Python test held of the pads, to the refusal's words whole and to no

@@ -460,9 +460,22 @@ def check_source(
                         f"{where}: block code may not import {module}.{alias.name} "
                         f"({reason})"
                     )
-        elif isinstance(node, ast.Name) and node.id in FORBIDDEN_NAMES:
+        elif (
+            isinstance(node, ast.Name)
+            and isinstance(node.ctx, ast.Load)
+            and node.id in FORBIDDEN_NAMES
+        ):
             problems.append(
                 f"{where}: block code may not use {node.id} ({FORBIDDEN_NAMES[node.id]})"
+            )
+        elif (
+            isinstance(node, ast.AugAssign)
+            and isinstance(node.target, ast.Name)
+            and node.target.id in FORBIDDEN_NAMES
+        ):
+            problems.append(
+                f"{where}: block code may not use {node.target.id} "
+                f"({FORBIDDEN_NAMES[node.target.id]})"
             )
         elif (
             isinstance(node, ast.Attribute)

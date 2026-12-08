@@ -12,7 +12,6 @@ syntax = "proto3";
 package ledare;
 
 import "ledare/layout/cell.proto";
-import "ledare/pdk/pdk.proto";
 import "third_party/drc/report.proto";
 
 message DrcReport {
@@ -48,10 +47,26 @@ message GuidelineOrigin {
 
 // A DRC deck that ran, and what it found.
 message DrcDeck {
-  // Which of the package's decks it is, as a hazard's answer names a deck
-  // (`DeckRules.deck` in ledare/pdk/pdk.proto), so that a reader matches
-  // an answer to the deck that ran it.
-  DeckRules.Deck kind = 1;
+  // Which of the DRC package's decks ran, corresponding to its `drc.Deck.id`
+  // in the package configuration (`third_party/drc/<pdk>/decks.txtpb`).
+  enum Deck {
+    DECK_UNSPECIFIED = 0;
+    // The package's `magic_drc`, whose rules have no names in its report,
+    // only descriptions, so that no answer can name it until they do
+    // (ledare/signoff/configs.rs's UNNAMED).
+    MAGIC_DRC = 1;
+    // The package's `klayout_drc`.
+    KLAYOUT_DRC = 2;
+    // The optional package `magic_antenna` runner. No current PDK
+    // configuration selects it; retained for reading older reports.
+    MAGIC_ANTENNA = 3;
+    // The package's `own` deck, including SKY130's antenna hazard.
+    OWN = 4;
+  }
+  // Which of the package's decks it is, corresponding to a hazard's deck ID
+  // (`DeckRules.id` in ledare/pdk/pdk.proto), so that a reader matches an
+  // answer to the deck that ran it.
+  Deck kind = 1;
   // Magic's DRC style, e.g. "drc(full)", "antennacheck" for Magic's antenna
   // check, or the KLayout deck's file, e.g. "sky130A_mr.drc".
   string deck = 2;

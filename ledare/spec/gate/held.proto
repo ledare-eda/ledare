@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-// What step 6 of proposals/pdk_packages.md holds equal of the simulation
+// What step 6 of proposals/done/pdk_packages.md holds equal of the simulation
 // pools across a change of their results' format ("Step 6's gate"), which
 // `pool_gate held` lists and `pool_gate compare-held` compares
 // (docs/internal/simulations.md, "The held-equal listing"). A listing is
@@ -83,11 +83,18 @@ message HeldSimulation {
   uint32 rank = 10;
   // What it reads of the session, in the order of its analyses: each
   // analysis's plot and its noise totals, the operating point captured
-  // after them and its listing, and its seed's read-backs.
+  // after them and its listing, and its seed's read-backs. Of format 2, each
+  // but a read-back is the file that its index points it at, at the place
+  // that it reads it as, which the file's own place in its session must be.
   repeated HeldRead reads = 11;
   // What its netlist holds that its read-backs are held to; unset where
   // its deck reads nothing back and its netlist holds no stress.
   HeldNetlisted netlisted = 12;
+  // Of format 2, the SHA-256 of the bindings that its index points it at
+  // (index.proto's `Located.bindings`), each of whose paths the lister held
+  // to its session's deck, as the gate's resolver reads it; "" of format 1,
+  // which bound nothing.
+  string bindings_sha256 = 13;
 }
 
 // What a file of a session is, apart from what the format names it.

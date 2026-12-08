@@ -46,7 +46,6 @@ pub struct Arguments {
     pub gds: Option<PathBuf>,
     pub source: Option<PathBuf>,
     pub pdk_descriptor: Option<PathBuf>,
-    pub pdk_root: Option<PathBuf>,
     pub layer_properties: Option<PathBuf>,
     pub title: Option<String>,
     pub pdk_name: Option<String>,
@@ -66,7 +65,7 @@ pub const USAGE: &str = "usage: layout_view [--expanded=<expanded.binpb> --rows=
     [--svg-mode=logical|prop] [--lowered-rows=<rows.binpb>] [--drawn=<drawn.binpb>] \
     [--declarations=<declarations.binpb>] [--rows-statements=<statements.binpb>] \
     [--circuit=<circuit.binpb>] [--cells=<cells.binpb>] [--gds=<filled.gds>] \
-    [--source=<diagram.stk>] [--pdk-descriptor=<pdk.binpb> [--pdk-root=<dir>]] \
+    [--source=<diagram.stk>] [--pdk-descriptor=<pdk.binpb>] \
     [--layer-properties=<file.lyp>] [--title=<name>] [--pdk=<name>] \
     [--probe-group=<group>] [--fragment] [--id=<id>] [--height=<px>]";
 
@@ -88,7 +87,6 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Arguments, S
     let mut gds = None;
     let mut source = None;
     let mut pdk_descriptor = None;
-    let mut pdk_root = None;
     let mut layer_properties = None;
     let mut title = None;
     let mut pdk_name = None;
@@ -125,8 +123,6 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Arguments, S
             source = Some(PathBuf::from(v));
         } else if let Some(v) = arg.strip_prefix("--pdk-descriptor=") {
             pdk_descriptor = Some(PathBuf::from(v));
-        } else if let Some(v) = arg.strip_prefix("--pdk-root=") {
-            pdk_root = Some(PathBuf::from(v));
         } else if let Some(v) = arg.strip_prefix("--layer-properties=") {
             layer_properties = Some(PathBuf::from(v));
         } else if let Some(v) = arg.strip_prefix("--title=") {
@@ -195,7 +191,6 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Arguments, S
         gds,
         source,
         pdk_descriptor,
-        pdk_root,
         layer_properties,
         title,
         pdk_name,

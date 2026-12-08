@@ -104,6 +104,80 @@ fn butted_rows_sources_are_held() {
     }
 }
 
+/// Two frames side by side whose rows overlap in y: the tall bridge `MD` in
+/// the left frame does not chain the right frame's butted PMOS `MP` with its
+/// dummied NMOS `MS` below, and the interior row ends (`MB` right, `MS` left)
+/// are held rather than swallowed.
+#[test]
+fn frames_side_by_side_keep_their_rows_apart() {
+    let rule = lu8();
+    for pdk in PDKS {
+        let fixture = format!("framed_{pdk}");
+        let cells = cells(PACKAGE, &fixture);
+        // Confirm the fixture actually triggers the old cross-frame chaining
+        // geometry: MD's y span overlaps both MS below and MP above, and MS's
+        // rightmost dummy extends past MP's rightmost channel.
+        let fingers = cells.fingers().expect("the fingers");
+        let y_span = |dev: &str| {
+            let matching: Vec<_> = fingers.iter().filter(|f| f.device == dev).collect();
+            assert!(!matching.is_empty(), "{fixture}: {dev}");
+            (
+                matching.iter().map(|f| f.channel.y0).min().unwrap(),
+                matching.iter().map(|f| f.channel.y1).max().unwrap(),
+            )
+        };
+        let (md_y0, md_y1) = y_span("MD");
+        let (ms_y0, ms_y1) = y_span("MS");
+        let (mp_y0, mp_y1) = y_span("MP");
+        assert!(
+            md_y0 < ms_y1 && ms_y0 < md_y1,
+            "{fixture}: MD must overlap MS in y"
+        );
+        assert!(
+            md_y0 < mp_y1 && mp_y0 < md_y1,
+            "{fixture}: MD must overlap MP in y"
+        );
+        assert!(ms_y1 < mp_y0, "{fixture}: MS must sit strictly below MP");
+        let mp_max_x = fingers
+            .iter()
+            .filter(|f| f.device == "MP")
+            .map(|f| f.channel.x0)
+            .max()
+            .unwrap();
+        let dummy_max_x = fingers
+            .iter()
+            .filter(|f| f.dummy)
+            .map(|f| f.channel.x0)
+            .max()
+            .unwrap();
+        assert!(
+            dummy_max_x > mp_max_x,
+            "{fixture}: MS's rightmost dummy ({dummy_max_x}) must extend past MP ({mp_max_x})"
+        );
+        let found = cells.butted_ends().expect("the ends");
+        let mut summary: Vec<(&str, &str, bool)> = found
+            .iter()
+            .map(|e| (e.device.as_str(), e.side, e.butted))
+            .collect();
+        summary.sort();
+        assert_eq!(
+            summary,
+            [
+                ("MA", "left", false),
+                ("MB", "right", false),
+                ("MP", "left", true),
+                ("MP", "right", true),
+                ("MS", "left", false),
+                ("MS", "right", false),
+            ],
+            "{fixture}"
+        );
+        let findings = cells.butted_taps(&rule).expect("the findings");
+        let items: Vec<&str> = findings.iter().map(|f| f.item.as_str()).collect();
+        assert_eq!(items, ["MA", "MB", "MS"], "{fixture}");
+    }
+}
+
 /// A parent that places the rows' block holds none of its devices, which
 /// the block's own sign-off holds.
 #[test]

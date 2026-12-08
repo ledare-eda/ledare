@@ -5,7 +5,7 @@
 //! replaces: calibration_test.py's reduction cases, operating_point_test.py's
 //! reduction in sample order, and symmetry_readings_test.py's readings and
 //! read.py's order of refusals (the readings' program's own, the order of
-//! its files, are read_rust_tests.rs's). Every result is asserted whole, and
+//! its files, are read_tests.rs's). Every result is asserted whole, and
 //! every refusal by its class and words, each on a copy of a whole input
 //! modified so.
 
@@ -18,7 +18,7 @@ use calibration_rust_proto::ledare::{CalibrationBatch, CalibrationPlan, Calibrat
 use circuit_rust_proto::ledare::match_group::Electrical;
 use circuit_rust_proto::ledare::{Device, Mosfet, Package, PdkResistor, device};
 use preparation_rust_proto::ledare::spec::{Preparation, PreparedInvocation, WorkflowState};
-use spec_decode::results::Results;
+use spec_decode::stages::Stages;
 use symmetry_readings_rust_proto::ledare::SymmetryReadings;
 use symmetry_readings_rust_proto::ledare::symmetry_readings::{Sigma, Terminals, Unit};
 
@@ -32,7 +32,7 @@ use crate::symmetry_testing::{
     words,
 };
 use signoff_prepared::Process;
-use signoff_prepared::{Cells, Fault, Measurement};
+use signoff_prepared::{Fault, Measurement};
 
 /// calibration_test.py's plan of the bank on `pdk`: one unit at 5 uA, 19
 /// samples, its operating point measured.
@@ -42,7 +42,7 @@ fn bank_plan(pdk: &Process) -> (Package, String, CalibrationPlan) {
         identity_digest: identity_digest(
             pdk,
             &bank,
-            &crate::symmetry_testing::bound_text(pdk, &bank, &spice),
+            &crate::symmetry_testing::bound_extraction(pdk, &bank, &spice),
         ),
         samples: 19,
         has_operating_point: true,
@@ -102,7 +102,7 @@ fn incomplete_stale_and_misassigned_samples_fail() {
             given,
             &pdk,
             &bank,
-            &crate::symmetry_testing::bound_text(&pdk, &bank, &spice),
+            &crate::symmetry_testing::bound_extraction(&pdk, &bank, &spice),
         )
         .err()
         .map(|fault| {
@@ -168,7 +168,7 @@ fn incomplete_stale_and_misassigned_samples_fail() {
             &batches(&plan, 3),
             &pdk,
             &bank,
-            &format!("{spice}\n")
+            b"another extraction"
         )
         .err()
         .map(|fault| words(&fault).1.to_string()),
@@ -209,7 +209,7 @@ fn the_reduction_is_in_sample_order() {
         &given,
         &pdk,
         &bank,
-        &crate::symmetry_testing::bound_text(&pdk, &bank, &spice),
+        &crate::symmetry_testing::bound_extraction(&pdk, &bank, &spice),
     )
     .unwrap();
     given[0].differences.reverse();
@@ -218,7 +218,7 @@ fn the_reduction_is_in_sample_order() {
         &given,
         &pdk,
         &bank,
-        &crate::symmetry_testing::bound_text(&pdk, &bank, &spice),
+        &crate::symmetry_testing::bound_extraction(&pdk, &bank, &spice),
     )
     .unwrap();
     let volts: Vec<f64> = (1..=19).map(harmonic).collect();
@@ -291,7 +291,7 @@ fn a_passive_units_spread_and_value() {
         identity_digest: identity_digest(
             &pdk,
             &array,
-            &crate::symmetry_testing::bound_text(&pdk, &array, &spice),
+            &crate::symmetry_testing::bound_extraction(&pdk, &array, &spice),
         ),
         samples: 19,
         calibrations: vec![Requested {
@@ -350,7 +350,7 @@ fn a_passive_units_spread_and_value() {
             std::slice::from_ref(&batch),
             &pdk,
             &array,
-            &crate::symmetry_testing::bound_text(&pdk, &array, &spice)
+            &crate::symmetry_testing::bound_extraction(&pdk, &array, &spice)
         )
         .unwrap(),
         expected
@@ -362,7 +362,7 @@ fn a_passive_units_spread_and_value() {
             &[batch],
             &pdk,
             &array,
-            &crate::symmetry_testing::bound_text(&pdk, &array, &spice)
+            &crate::symmetry_testing::bound_extraction(&pdk, &array, &spice)
         )
         .unwrap(),
         expected
@@ -538,11 +538,9 @@ C2 y vss 1.2e-05f
 #[test]
 fn the_netlist_as_the_readings_record_it() {
     let pdk = pdk("gf180mcuD");
-    let vocabulary = magic_netlist::vocabulary(Some((
-        &pdk.descriptor,
-        &pdk.simulation.mosfet_parameters[..],
-    )))
-    .unwrap();
+    let cards = crate::symmetry_testing::cards(&pdk.descriptor.name);
+    let vocabulary =
+        magic_netlist::vocabulary(Some((&pdk.descriptor, &cards.mosfet_parameters[..]))).unwrap();
     let message = extraction_testing::extraction(EXTRACTED, &vocabulary, None).unwrap();
     let found = netlist_part(&extraction_cards::spice(&message).unwrap());
     assert_eq!(found.subckt, "dut");
@@ -608,20 +606,23 @@ fn terminal(spice: &str, state: &CalibrationState) -> (Calibration, Preparation)
 }
 
 /// What `written` gives of `calibration` and `planned`, of no results.
-fn written_of(calibration: &Calibration, planned: &Preparation) -> Result<SymmetryReadings, Fault> {
+fn written_of(
+    calibration: &Calibration,
+    spice: &str,
+    planned: &Preparation,
+) -> Result<SymmetryReadings, Fault> {
     written(
         calibration,
-        &given(
-            &calibration.pdk,
-            &calibration.package,
-            &calibration.spice,
-            vec![],
-        ),
+        &given(&calibration.pdk, &calibration.package, spice, vec![]),
         planned,
-        // SAFETY: the test's own directories, which nothing else writes while it reads them.
-        &mut unsafe { Results::new(vec![], vec![], &[]) },
-        &Cells(None),
+        &no_stages(),
     )
+}
+
+/// A pool of no stage, of a plan that simulated nothing.
+fn no_stages() -> Stages {
+    // SAFETY: no directory, which nothing writes.
+    unsafe { Stages::new(Vec::new(), Vec::new(), Vec::new()) }.expect("no stages")
 }
 
 /// Replaces symmetry_readings_test.py's `ErrorOrderTest
@@ -638,7 +639,7 @@ fn a_calibration_is_refused_as_the_reduction_refuses_it() {
         identity_digest: identity_digest(
             &pdk,
             &bank,
-            &crate::symmetry_testing::bound_text(&pdk, &bank, &spice),
+            &crate::symmetry_testing::bound_extraction(&pdk, &bank, &spice),
         ),
         samples: 2,
         has_operating_point: true,
@@ -658,14 +659,14 @@ fn a_calibration_is_refused_as_the_reduction_refuses_it() {
     };
     let (calibration, planned) = terminal(&spice, &state);
     assert_eq!(
-        words(&written_of(&calibration, &planned).err().unwrap()),
+        words(&written_of(&calibration, &spice, &planned).err().unwrap()),
         ("ValueError", "missing calibration samples")
     );
     // A plan of another pool, and one not done, before the calibration.
     let (calibration, mut planned) = terminal(&spice, &state);
     planned.identity = "another".to_string();
     assert_eq!(
-        words(&written_of(&calibration, &planned).err().unwrap()),
+        words(&written_of(&calibration, &spice, &planned).err().unwrap()),
         (
             "ValueError",
             "prepared measurements belong to another circuit or population"
@@ -674,7 +675,7 @@ fn a_calibration_is_refused_as_the_reduction_refuses_it() {
     let (calibration, mut planned) = terminal(&spice, &state);
     planned.invocations[0].complete = false;
     assert_eq!(
-        words(&written_of(&calibration, &planned).err().unwrap()),
+        words(&written_of(&calibration, &spice, &planned).err().unwrap()),
         (
             "ValueError",
             "a multistage measurement exceeded its allocated stages"
@@ -683,7 +684,7 @@ fn a_calibration_is_refused_as_the_reduction_refuses_it() {
     let (calibration, mut planned) = terminal(&spice, &state);
     planned.invocations.clear();
     assert_eq!(
-        words(&written_of(&calibration, &planned).err().unwrap()),
+        words(&written_of(&calibration, &spice, &planned).err().unwrap()),
         (
             "ValueError",
             "prepared measurements have incomplete or duplicate invocation coverage"
@@ -753,7 +754,7 @@ fn the_intents_are_refused_before_the_readings_are_written() {
             identity: calibration.identity.clone(),
             ..Default::default()
         };
-        let found = written_of(&calibration, &planned);
+        let found = written_of(&calibration, spice, &planned);
         match refused {
             Some((class, said)) => {
                 let refused = found.err().unwrap();
@@ -803,8 +804,8 @@ fn each_samples_difference_is_read_of_its_session() {
     // A source's current flows from p through it to n: out of the unit.
     let passive = |a: f64, b: f64| {
         vec![operating_point(&[
-            ("i(vv1)", &[-1.0 / a]),
-            ("i(vv2)", &[-1.0 / b]),
+            ("i(V1)", &[-1.0 / a]),
+            ("i(V2)", &[-1.0 / b]),
         ])]
     };
     let sessions = vec![
@@ -863,17 +864,34 @@ fn the_terminal_stages_sessions_are_read_first() {
         ..Default::default()
     };
     let (calibration, mut planned) = terminal(&spice, &state);
-    planned.invocations[0]
-        .sessions
-        .push(preparation_rust_proto::ledare::spec::PreparedSession {
-            digest: "d".repeat(64),
-            ..Default::default()
-        });
+    planned.invocations[0].history = vec![preparation_rust_proto::ledare::spec::Simulated {
+        stage: 0,
+        simulations: vec![0],
+        ..Default::default()
+    }];
+    // Its stage simulated, but its session lost.
+    let directory = std::env::var_os("TEST_TMPDIR")
+        .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
+        .join("terminal_sessions");
+    let _ = std::fs::remove_dir_all(&directory);
+    let mut pool = stages_testing::Pool::new(&directory);
+    pool.stage(
+        stages_testing::simulations(&[(
+            BENCH,
+            Default::default(),
+            stages_testing::simulation(&[stages_testing::op()], &[]),
+        )]),
+        vec![stages_testing::Session::default()],
+    );
+    std::fs::remove_dir_all(pool.directory("ordinary", 0).join("s0_0")).unwrap();
+    let found = written(
+        &calibration,
+        &given(&calibration.pdk, &calibration.package, &spice, vec![]),
+        &planned,
+        &pool.stages(),
+    );
     assert_eq!(
-        words(&written_of(&calibration, &planned).err().unwrap()),
-        (
-            "ValueError",
-            format!("missing simulation result {}", "d".repeat(64)).as_str()
-        )
+        words(&found.err().unwrap()),
+        ("ValueError", "missing simulation result k0_0")
     );
 }

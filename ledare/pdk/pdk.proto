@@ -5,8 +5,7 @@
 // about its models that Ledare's drawing and planning read. One textproto
 // per PDK variant, `pdks/<pdk>/<pdk>.txtpb`, compiled to the binary proto
 // that programs load through the PDK's manifest (`pdk.from_manifest`). How
-// the PDK's tools run is each tool's configuration: the simulator's in
-// ledare/pdk/simulation.proto, the layout tools' in ledare/toolbox.
+// the PDK's tools run is each tool's configuration in `ledare/toolbox`.
 //
 // Blocks ask for devices by class (e.g. "core") rather than by cell name, so
 // that the framework never assumes a particular PDK.
@@ -41,13 +40,12 @@ message Pdk {
   repeated DiodeClass diode_classes = 14;
 
   // Was the simulation's setup, now the simulator's configuration, a file
-  // of its own (ledare/pdk/simulation.proto, `PdkInfo.simulator.config`).
+  // of its own (`PdkInfo.simulator`).
   reserved 7;
   Verification verification = 8;
 
   // The facts about the PDK's models that stay the PDK's, whichever
-  // simulator reads them (proposals/pdk_packages.md, "How the descriptor is
-  // tied to ngspice").
+  // simulator reads them.
   //
   // The temperature the models are nominally characterized at.
   ledare.Quantity nominal_temperature = 15 [(ledare.dimension) = "degC"];
@@ -68,9 +66,10 @@ message Pdk {
 
   SourceDrain source_drain = 9;
 
-  // KLayout's layer properties (.lyp), relative to the PDK root: the colours
-  // and patterns layouts are rendered with.
-  string klayout_layer_properties = 10;
+  // Was the layer properties file (.lyp), now `ledare_pdk`'s
+  // `layer_properties` attribute (`PdkInfo.layer_properties_file`).
+  reserved 10;
+  reserved "klayout_layer_properties";
 
   LayoutRules layout = 11;
 
@@ -120,6 +119,22 @@ message SourceDrain {
   int64 shared_nm = 1;
   // A region at an end of the row, from the gate to the diffusion's edge.
   int64 end_nm = 2;
+  // A region between two gates that the rows draw without a contact, a
+  // series node that nothing else joins: the least length of diffusion
+  // between two gates that the PDK allows, which the rows draw such a
+  // region at or longer where the gates' heads need it
+  // (ledare/layout/devices/mos.rs). 0 where the descriptor gives none: the
+  // rows then draw every region contacted. No netlist reads it: the
+  // estimate before layout gives two devices in series an end region each.
+  int64 uncontacted_nm = 3;
+  // The widest source or drain without a contact, along its gate, that the
+  // PDK publishes, by which the rows' rule of which regions they draw
+  // without a contact keeps a wider region's (step 4 of
+  // proposals/done/uncontacted_stacks.md); 0 where the PDK publishes none. The
+  // sign-off tool's configuration keeps its own copy for the contact
+  // coverage (`ContactCoverageRules.diffusion_without_contact_nm`), which
+  // its agreement test holds equal.
+  int64 widest_uncontacted_nm = 4;
 }
 
 // Whether a PDK resistor class's models give its thermal noise, sqrt(4kTR).
@@ -169,8 +184,8 @@ message CapacitorClass {
   int64 min_width_nm = 5;
   int64 min_length_nm = 6;
   SpiceGeometry spice = 7;
-  // The cell Magic extracts the capacitor as, if it isn't `cell`; the PDK's
-  // netgen setup equates the two.
+  // The cell the extraction tool extracts the capacitor as, if it isn't
+  // `cell`; the PDK's LVS setup equates the two.
   string extracted_cell = 8;
   // Maximum longer/shorter plate dimension, if the PDK specifies one.
   double max_aspect_ratio = 9;
@@ -184,8 +199,7 @@ message CapacitorClass {
 // "Diodes"). It simulates by the models that the PDK's corners' sections
 // load, or, where the PDK gives its diodes corners of their own that pair
 // with none of the MOSFETs' or the passives', at their typical corner at
-// every corner (the simulator's configuration's `diodes`, GF180MCU's;
-// ledare/pdk/simulation.proto).
+// every corner (the simulator's configuration's `diodes`, GF180MCU's).
 message DiodeClass {
   enum Junction {
     JUNCTION_UNSPECIFIED = 0;
@@ -214,14 +228,13 @@ message DiodeClass {
 }
 
 // How a netlist writes a diode of a cell, as the PDK's schematic symbols
-// do, so that netgen compares it with what Magic extracts: its two nets,
-// anode first, then the cell and its junction's area and perimeter, in the
-// netlists' unit of length (the simulator's configuration's
-// `length_unit_m`, ledare/pdk/simulation.proto) squared and in it, as the
-// models take them. A card of an extracted netlist, an X card of a
-// subcircuit's or a D card of a model's, may give it these two and no
-// other parameter (as the configuration's `mosfet_parameters` says a
-// MOSFET's).
+// do, so that the LVS tool compares it with what the extraction tool
+// extracts: its two nets, anode first, then the cell and its junction's
+// area and perimeter, in the netlists' unit of length (the simulator's
+// configuration's `length_unit_m`) squared and in it, as the models take
+// them. A card of an extracted netlist, an X card of a subcircuit's or a
+// D card of a model's, may give it these two and no other parameter (as
+// the simulator's configuration's `mosfet_parameters` says a MOSFET's).
 message DiodeSpice {
   // Whether the cell is a subcircuit, an X device (SKY130's), rather than
   // a model, a D device (GF180MCU's).
@@ -229,28 +242,28 @@ message DiodeSpice {
   // The parameters of the area and of the perimeter: "area" and "pj".
   string area = 2;
   string perimeter = 3;
-  // What Magic's extraction multiplies the area and the perimeter by, 1
+  // What the extraction tool multiplies the area and the perimeter by, 1
   // or more, which LVS and the extraction divide out of what it writes
   // (toolbox/lvs/lvs.rs's `in_netlist_units`, and the extraction's):
-  // SKY130's diodes' "bizarre units", 1e12 and 1e6 (sky130A.tech, "device
-  // msubcircuit sky130_fd_pr__diode_pw2nd_05v5 ... a=area*1E12
-  // p=perim*1E6"), at which ngspice, which takes a diode's area as it is,
-  // gives its junction 1e12 times its leakage and capacitance.
+  // SKY130's diodes scale extracted area and perimeter by 1e12 and 1e6
+  // (see pdks_and_tools.md), at which the simulator, which takes a
+  // diode's area as it is, gives its junction 1e12 times its leakage and
+  // capacitance.
   int64 extracted_area_factor = 4;
   int64 extracted_perimeter_factor = 5;
 }
 
 // Names of a cell's SPICE parameters for geometry, which differ between PDKs.
-// Netlists write a passive as the PDK's schematic symbols do, so that netgen
-// compares it with what Magic extracts. An X card of a module of SPICE text
-// may give its cell, and a capacitor's `CapacitorClass.extracted_cell`, the
-// width and the length, and no other parameter (as the simulator's
-// configuration's `mosfet_parameters` says a MOSFET's,
-// ledare/pdk/simulation.proto).
+// Netlists write a passive as the PDK's schematic symbols do, so that the
+// LVS tool compares it with what the extraction tool extracts. An X card
+// of a module of SPICE text may give its cell, and a capacitor's
+// `CapacitorClass.extracted_cell`, the width and the length, and no other
+// parameter (as the simulator's configuration's `mosfet_parameters` says a
+// MOSFET's).
 //
 // Parallel devices (a multiplier) are always written with the instance
 // multiplier `m`: the PDKs' own multiplier parameters ("par", "mult", "mf")
-// put nothing in parallel, in ngspice or in netgen.
+// put nothing in parallel, in the simulator or in the LVS tool.
 message SpiceGeometry {
   // Empty if the cell takes no width: SKY130's fixed-width resistors, whose
   // extracted netlists have none.
@@ -263,8 +276,8 @@ message SpiceGeometry {
 }
 
 message Verification {
-  // 1, 2 and 6 were Magic's and netgen's files, now the extraction's and
-  // LVS's configurations (`ExtractionConfig`, `LvsConfig`); 3 to 5 the DRC
+  // 1, 2 and 6 were the extraction and LVS tools' files, now their
+  // configurations (`ExtractionConfig`, `LvsConfig`); 3 to 5 the DRC
   // decks'.
   reserved 1, 2, 3, 4, 5, 6;
   // The fill's policy, which the drawing, the fill's planning and the
@@ -280,8 +293,8 @@ message Verification {
 // exclusions and of its children's marks, and the block's box then gets
 // `marks`, which the PDK's fill, run over a chip or a parent, keeps out of.
 message Fill {
-  // Were the generator, a KLayout script or a Magic fill style, now the
-  // fill tool's configuration (`FillConfig`, ledare/toolbox/fill).
+  // Were the generator's tool-specific settings, now the fill tool's
+  // configuration (`FillConfig`, ledare/toolbox/fill).
   reserved 1, 2;
   // The layers that the generator draws its squares on.
   repeated FillLayer layers = 3;
@@ -384,8 +397,7 @@ message LayoutRules {
   string fill_exclusion = 9;
   // The largest merged piece of `fill_exclusion` allowed by the PDK's
   // rules, and the rule that caps it; unset where no rule caps its area.
-  // GF180MCU's DE.3 caps each merged piece of NDMY at 15,000 um^2
-  // (`dummy_exclude.rb`, with `gf180mcu_klayout_de3_equality.patch`);
+  // GF180MCU's DE.3 caps each merged piece of NDMY at 15,000 um^2;
   // SKY130 has none. Where it is set, `finish` merges every shape of
   // `fill_exclusion` in the finished cell—the cell's own units' and
   // statements' boxes and placed blocks' and subcells' at any depth,
@@ -811,7 +823,7 @@ message Marker {
 
 // How a MIM capacitor cell (a CapacitorClass's) is drawn: the top plate, on
 // `plate`, over the bottom plate on metal `bottom`, the capacitor's width
-// along x and its length along y, as Magic extracts them. Cuts
+// along x and its length along y, as the extraction tool extracts them. Cuts
 // `plate_cut` join the top plate to the metal above `bottom`, where its
 // terminal a is. The bottom plate reaches past the top plate on one side,
 // where cuts join it to that metal too, its terminal b. The rules between
@@ -922,31 +934,21 @@ message DescriptorSignoff {
   MatchedCuts matched_cuts = 19;
 }
 
-// A hazard that one of the DRC package's decks checks, and the rules of it
+// A hazard that one of the DRC tool's decks checks, and the rules of it
 // that report the hazard, which only tests read: the conformance test
 // (ledare/signoff/conformance_test.py), and a block's DRC test,
-// which judges a rule that an answer claims under the hazard's key
-// (ledare/signoff/reading.py).
+// which judges a rule that an answer claims under the hazard's key.
 message DeckRules {
-  enum Deck {
-    DECK_UNSPECIFIED = 0;
-    // The package's `magic_drc`, whose rules have no names in its report,
-    // only descriptions, so that no answer can name it until they do
-    // (ledare/signoff/catalogue.py's UNNAMED).
-    MAGIC_DRC = 1;
-    // The package's `klayout_drc`.
-    KLAYOUT_DRC = 2;
-    // The optional package `magic_antenna` runner. No current PDK
-    // configuration selects it; retained for reading older reports.
-    MAGIC_ANTENNA = 3;
-    // The package's `own` deck, including SKY130's antenna hazard.
-    OWN = 4;
-  }
-  Deck deck = 1;
+  // Was the tool-naming `Deck` enum; a deck is now named by its ID in the
+  // DRC tool's configuration (`id`).
+  reserved 1;
+  reserved "deck";
+  // The deck's ID in the DRC tool's configuration (for example, "own").
+  string id = 3;
   // As the deck names them in its report (`DrcRule.name` in
   // ledare/signoff/drc/drc_report.proto), e.g. "ANT.1", each one that the
-  // deck checks; none for a deck of the hazard alone (MAGIC_ANTENNA), which
-  // describes its rules without names.
+  // deck checks; none for a deck of the hazard alone, which describes its
+  // rules without names.
   repeated string rules = 2;
 }
 

@@ -6,6 +6,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
+load("//ledare/signoff/judge:verdict_test.bzl", "signoff_verdict_test")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -133,8 +134,7 @@ rust_test(
     ],
 )
 
-# Each PDK's answer, filled from Ledare's estimates, the sign-off test's
-# verdict on the report of two capacitors a tenth over the estimate, and its
+# Each PDK's answer, filled from Ledare's estimates, and the sign-off test's
 # judge under, at and over the tests' own figure.
 py_test(
     name = "mos_capacitors_test",
@@ -147,11 +147,9 @@ py_test(
         "fixtures/copies_gf180mcuD.circuit_report.binpb",
         "fixtures/devices3_gf180mcuD.circuit_report.binpb",
         "fixtures/fingers_gf180mcuD.circuit_report.binpb",
-        "fixtures/two_caps_gf180mcuD.circuit_report.binpb",
     ],
     python_version = PYTHON_VERSION,
     deps = [
-        "//ledare:exceptions_py_pb2",
         "//ledare:runfiles",
         "//ledare/pdk",
         "//ledare/pdk:testing",
@@ -165,6 +163,17 @@ py_test(
         "//pdks/sky130A:sky130A_signoff",
         "@rules_python//python/runfiles",
     ],
+)
+
+# The sign-off judge's verdict, by gf180mcuD's list, on the report of two
+# capacitors a tenth over the estimate, a listing of them and a decline of
+# the estimate.
+signoff_verdict_test(
+    name = "mos_capacitors_verdicts_test",
+    size = "small",
+    srcs = ["mos_capacitors_verdicts_test.rs"],
+    data = ["fixtures/two_caps_gf180mcuD.circuit_report.binpb"],
+    pdks = ["gf180mcuD"],
 )
 
 license_check(name = "license_query")

@@ -37,6 +37,7 @@ from ledare.layout.routing.graph import (
     Distance,
     Export,
     Graph,
+    HeadPairs,
     Junction,
     NativeAccess,
     Pin,
@@ -60,7 +61,7 @@ def _every_kind() -> Graph:
             Pin("a", "M1.d"),
             Pin("b", "M2.d", native_area=True),
             Pin("c", "M3.g", native_area="auto"),
-            Junction("turn", "m2"),
+            Junction("turn", "m2", joint=True),
             Junction("far", "m2", reaching=True),
             Via("v", "m1", "m2"),
             Via("w", "m1", "m2", at="a"),
@@ -121,6 +122,10 @@ def _every_kind() -> Graph:
             Distance("steps", "landing", "turn", 0, "most_gap(a, b, 0)"),
             Distance("level", "turn", "s1", 120, across_y=True),
         ),
+        head_pairs=(
+            HeadPairs("mirror", (("pair.a.gate.0", "pair.b.gate.1"),)),
+            HeadPairs("fill_only", ()),
+        ),
     )
 
 
@@ -158,7 +163,7 @@ class GraphMessagesTest(unittest.TestCase):
                 Graph((), (Segment("s", "m2", "a", "b", "up"),)),
             ),
             (
-                Graph((Junction("j", "m2", False),), ()),
+                Graph((Junction("j", "m2", False, False),), ()),
                 Graph((Junction("j", "m2"),), ()),
             ),
             (Graph((Pin("p", "M1.d", False),), ()), Graph((Pin("p", "M1.d"),), ())),

@@ -23,7 +23,7 @@ pub struct SwitchValue {
 }
 
 /// A switch's values, each a keyword, each written, none with a default
-/// (proposals/fixture_switches.md, "What"), in its signature's order:
+/// (proposals/done/fixture_switches.md, "What"), in its signature's order:
 /// circuit.proto's `Switch`'s.
 pub const SWITCH_VALUES: [SwitchValue; 4] = [
     SwitchValue {

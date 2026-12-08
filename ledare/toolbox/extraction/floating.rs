@@ -32,7 +32,7 @@ const LEAST_FARADS: f64 = 1e-21;
 
 /// `farads` as the reduction writes it: in femtofarads, to nine digits, or
 /// 0 under `LEAST_FARADS`, as Magic writes it (floating.py's `_written`).
-fn written(farads: f64) -> String {
+pub(crate) fn written(farads: f64) -> String {
     if farads < LEAST_FARADS {
         return "0".to_string();
     }
@@ -102,7 +102,7 @@ fn two<'a>(nodes: &[&'a str]) -> Result<[&'a str; 2], Raised> {
 }
 
 /// The pair `a`, `b` in order.
-fn pair(a: &str, b: &str) -> (String, String) {
+pub(crate) fn pair(a: &str, b: &str) -> (String, String) {
     if a < b {
         (a.to_string(), b.to_string())
     } else {

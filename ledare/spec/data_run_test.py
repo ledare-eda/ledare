@@ -16,30 +16,30 @@ DAC's tests run its bench's instances so
 from __future__ import annotations
 
 import unittest
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, cast
 from unittest.mock import patch
 
-from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ledare import units
-from ledare.circuit import extraction_testing
-from ledare.layout import extracted
+from ledare.circuit import extraction_pb2, extraction_testing
 from ledare.pdk import mismatch_estimates, stress_estimates
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
 from ledare.runfiles import own_path
-from ledare.schematic.schematic import Block, Generator
+from ledare.schematic.schematic import Block
 from ledare.signoff import testing
 from ledare.signoff.electromigration.testing import lifetime
 from ledare.signoff.electromigration.testing_pb2 import Use
 from ledare.signoff.lvs import lvs_report_pb2
 from ledare.sim import kernel, readback, session_pb2
 from ledare.spec import data_run, data_spec, data_spec_pb2
-from ledare.spec.dut import dut
+from ledare.spec.dut import program
 from ledare.spec.measurements import description_pb2, protocol_pb2
+from ledare.spec.measurements.framework import sessions
 from ledare.spec.measurements.library.operating_point import OperatingPoint
 from ledare.spec.measurements.library.operating_point_pb2 import (
     OperatingPointParameters,
@@ -62,10 +62,6 @@ _OPERATING_POINT = "ledare.spec.measurements.library.operating_point"
 # in-process sweep (proposals/done/bazel_sweeps.md, step 3): what a call
 # answered alone gives, as its test measures it.
 _SUPPLY = 0.0002568107331384836
-
-# The loaded inverter's generator, as a check's `dut` program reads one, of
-# any message.
-_LOADED = cast(Generator[Message], testing.loaded)
 
 
 class _Searching:
@@ -154,12 +150,13 @@ def _found(module: str = _OPERATING_POINT) -> data_spec_pb2.DataSpec:
     )
 
 
-def _extracted(schematic: Block, pdk: pdk_lib.Pdk) -> Block:
-    """The loaded inverter's netlist as an extraction gives it, as LVS
-    passed it: its NMOS a finger with its sa and sb, which Ledare's
-    estimate of a finger's stress shifts on gf180mcuD, so that a session of
-    it reads back what ngspice simulated of the finger; and its load an
-    ideal resistor of 10 kohm."""
+def _extraction(
+    schematic: Block, pdk: pdk_lib.Pdk
+) -> tuple[extraction_pb2.Extraction, lvs_report_pb2.LvsReport]:
+    """The loaded inverter's extraction and passing LVS report: its NMOS a
+    finger with its sa and sb, which Ledare's estimate of a finger's stress
+    shifts on gf180mcuD, so that a session of it reads back what ngspice
+    simulated of the finger; and its load an ideal resistor of 10 kohm."""
     core = pdk.device_class("core").descriptor
     spice = (
         "* ledare: extracted from the GDS with sha256 5c1e\n"
@@ -175,9 +172,7 @@ def _extracted(schematic: Block, pdk: pdk_lib.Pdk) -> Block:
         result="Circuits match uniquely.",
         gds_sha256="5c1e",
     )
-    return extracted.of_extraction(
-        schematic, extraction_testing.extraction(spice, pdk), lvs
-    ).block
+    return extraction_testing.extraction(spice, pdk), lvs
 
 
 class DataRunTest(unittest.TestCase):
@@ -186,25 +181,17 @@ class DataRunTest(unittest.TestCase):
         p = units.um(2)
         schematic = testing.loaded(p, self.pdk)
         self.schematic = schematic
-        self.block = dut.block_under_test(
+        self.block = program.block_under_test(
             label="//ledare/signoff:loaded",
-            reference="ledare.signoff.testing:loaded",
-            generator=_LOADED,
             parameters=p,
             requirements=Use(lifetime=lifetime(90, (1.0,))),
             pdk=self.pdk,
             schematic=schematic,
-            dut=schematic,
-            lvs=None,
-            places=None,
-            area=None,
+            area=False,
             coupling=False,
-            estimated=mismatch_estimates.load(self.pdk),
-            stressed=stress_estimates.load(self.pdk),
-            declined=(),
-            overrides={},
-            process=None,
             cases=False,
+            mismatch_estimates=[e.name for e in mismatch_estimates.load(self.pdk)],
+            stress_estimates=[e.name for e in stress_estimates.load(self.pdk)],
         )
 
     def test_its_tests_are_named_and_an_unknown_one_refused(self) -> None:
@@ -249,7 +236,6 @@ class DataRunTest(unittest.TestCase):
         changed = data_run.PlannedCalls(
             requests=changed_requests,
             compile_inputs=planned.compile_inputs,
-            simulation=planned.simulation,
         )
         voltages = unpack(
             data_run.answered_alone(OperatingPoint, changed, self.pdk)[
@@ -347,32 +333,20 @@ class DataRunTest(unittest.TestCase):
         which holds; and where its analysis's output is ngspice's and what
         it read back of the finger isn't, or there is none, the call is
         refused before its type reads the session, as the pool refuses it
-        (`preparation.check_read_back`)."""
-        block = dut.block_under_test(
+        (ledare/spec/runner/stages.rs, `read_backs`)."""
+        extraction, lvs = _extraction(self.schematic, self.pdk)
+        block = program.block_under_test(
             label="//ledare/signoff:loaded",
-            reference="ledare.signoff.testing:loaded",
-            generator=_LOADED,
             parameters=units.um(2),
             requirements=Use(lifetime=lifetime(90, (1.0,))),
             pdk=self.pdk,
             schematic=self.schematic,
-            dut=_extracted(self.schematic, self.pdk),
-            lvs=lvs_report_pb2.LvsReport(
-                cell=self.schematic.name,
-                netlists_match=True,
-                properties_match=True,
-                result="Circuits match uniquely.",
-                gds_sha256="5c1e",
-            ),
-            places=None,
-            area=None,
+            extraction=extraction,
+            lvs=lvs,
+            area=False,
             coupling=False,
-            estimated=(),
-            stressed=stress_estimates.load(self.pdk),
-            declined=(),
-            overrides={},
-            process=None,
             cases=False,
+            stress_estimates=[e.name for e in stress_estimates.load(self.pdk)],
         )
         # Of an extracted block, its source schematic, which `schematic()`
         # reads, as of the schematic itself.
@@ -382,34 +356,53 @@ class DataRunTest(unittest.TestCase):
         (request,) = planned.requests.requests
         answered = data_run.answered_alone(OperatingPoint, planned, self.pdk)
         self.assertEqual(answered[request.id].WhichOneof("outcome"), "result")
-        execute = kernel.execute
+        simulated = sessions.simulated
 
-        def reading_back(read: bytes | None) -> Any:
-            """`kernel.execute`, its result's read-back `read`, or
-            none, its analyses' outputs as ngspice wrote them."""
+        def reading_back(unread: str | None) -> Any:
+            """`sessions.simulated`, of sessions solved by the solve program,
+            whose read-back's record its solve program couldn't read,
+            `unread`, or of which there is none, its analyses' plots as it
+            wrote them."""
 
-            def executed(*args: Any, **kwargs: Any) -> session_pb2.SessionResult:
-                result = execute(*args, **kwargs)
-                shown = [
-                    wave for wave in result.waveforms if wave.name.startswith("stress_")
-                ]
-                self.assertEqual([wave.name for wave in shown], ["stress_0.show"])
-                kept = [
-                    wave
-                    for wave in result.waveforms
-                    if not wave.name.startswith("stress_")
-                ]
-                del result.waveforms[:]
-                result.waveforms.extend(kept)
-                if read is not None:
-                    result.waveforms.add(name="stress_0.show", raw=read)
+            def solve(
+                request: bytes,
+                plots: Sequence[str],
+                model_root: Path,
+                ngspice: str,
+                environment: Mapping[str, str],
+                *,
+                timeout: int | None,
+                directory: Path,
+                program: str | None = None,
+            ) -> session_pb2.SessionResult:
+                result = kernel.solve(
+                    request,
+                    plots,
+                    model_root,
+                    ngspice,
+                    environment,
+                    timeout=timeout,
+                    directory=directory,
+                    program=program,
+                )
+                self.assertTrue(result.records)
+                if unread is None:
+                    del result.records[:]
+                for record in result.records:
+                    record.unread = unread or ""
+                (directory / kernel.SESSION).write_bytes(
+                    result.SerializeToString(deterministic=True)
+                )
                 return result
 
-            return executed
+            def simulating(*args: Any, **kwargs: Any) -> Any:
+                return simulated(*args, **kwargs, solve=solve)
 
-        for read in (b"garbage\n", None):
-            with self.subTest(read=read):
-                with patch.object(kernel, "execute", reading_back(read)):
+            return simulating
+
+        for unread in ("stress_0.show: garbage", None):
+            with self.subTest(unread=unread):
+                with patch.object(sessions, "simulated", reading_back(unread)):
                     with self.assertRaisesRegex(
                         readback.ReadbackError, rf"{request.id}: session "
                     ):

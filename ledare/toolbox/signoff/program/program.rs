@@ -7,9 +7,9 @@
 //! no Python: of its cells' message, its circuit, its PDK's descriptor and
 //! the sign-off tool's configuration, its fourteen hazards filled from the
 //! PDK package's estimates with the fills' records (ledare/pdk/
-//! signoff_tool.proto; proposals/pdk_packages.md, "Step 2's toolbox split",
-//! 2.17), (`measure`); and of the circuit alone, for a sweep that draws no
-//! layout (`measure_circuit`). Each check runs on its crate in main.py's
+//! signoff_tool.proto; proposals/done/pdk_packages.md, "Step 2's toolbox
+//! split", 2.17), (`measure`); and of the circuit alone, for a sweep that draws
+//! no layout (`measure_circuit`). Each check runs on its crate in main.py's
 //! order, an error that main.py caught in the report's `errors`, in its
 //! words, and one that it let through the program's error, by the class and
 //! the words that Python raised (`Raised`).
@@ -124,9 +124,10 @@ pub fn with_removed_fill(report: &mut SignoffReport, removed: &[u8]) -> Result<(
     Ok(())
 }
 
-/// `report` with the layout's mirrored-across-middle fill counts from
-/// `mirrored` (ledare/layout/fill/fill_mirrored.proto), where `across_middle`
-/// is true (`SignoffReport.mirrored_fill`); leaves `report.mirrored_fill`
+/// `report` with the layout's mirrored-top-to-bottom fill counts from
+/// `mirrored` (ledare/layout/fill/fill_mirrored.proto), and the frames whose
+/// strips are so mirrored, where `across_middle` is true
+/// (`SignoffReport.mirrored_fill`); leaves `report.mirrored_fill`
 /// empty where `across_middle` is false; refuses bytes that don't decode as
 /// `FillMirrored`.
 pub fn with_mirrored_fill(report: &mut SignoffReport, mirrored: &[u8]) -> Result<(), Raised> {
@@ -146,6 +147,7 @@ pub fn with_mirrored_fill(report: &mut SignoffReport, mirrored: &[u8]) -> Result
             })
             .collect(),
         comparison_error: found.comparison_error,
+        frames: found.frames,
         ..Default::default()
     });
     Ok(())
@@ -290,6 +292,15 @@ impl Configured {
     fn filled(&self, hazard: &str) -> bool {
         self.config.fills.iter().any(|f| f.hazard == hazard)
     }
+
+    /// Whether an estimate filled `field` of `hazard`'s answer: the field
+    /// itself, or the whole answer, as an estimate of no field fills it.
+    fn filled_field(&self, hazard: &str, field: &str) -> bool {
+        self.config
+            .fills
+            .iter()
+            .any(|f| f.hazard == hazard && (f.field.is_empty() || f.field == field))
+    }
 }
 
 /// A report being written, with what each check held.
@@ -413,13 +424,16 @@ pub fn measure(files: &Files<'_>) -> Result<SignoffReport, Raised> {
     match &finger_error {
         Some(error) if filled.runs("butted_taps") => w.error("butted_taps", error.clone()),
         Some(_) => {}
-        None => {
-            w.found
-                .findings
-                .extend(cells.butted_taps(&answers.butted_taps)?);
-            w.held.insert("butted_taps", cells.butted_held()?);
-            w.checked("butted_taps");
-        }
+        None if !filled.runs("butted_taps") => {}
+        None => match cells.butted_measured(&answers.butted_taps) {
+            Ok((found, held)) => {
+                w.found.findings.extend(found);
+                w.held.insert("butted_taps", held);
+                w.checked("butted_taps");
+            }
+            Err(Failure::Rebuild(words)) => w.error("butted_taps", words),
+            Err(failure) => return Err(failure.into()),
+        },
     }
     match &finger_error {
         Some(error) if filled.runs("source_tap_distance") => {
@@ -455,10 +469,17 @@ pub fn measure(files: &Files<'_>) -> Result<SignoffReport, Raised> {
         }
     }
     let every = filled.filled("contact_coverage");
-    w.found
-        .findings
-        .extend(cells.contact_coverage(&answers.contact_coverage, every)?);
-    w.checked("contact_coverage");
+    // Where the sources' and drains' figure is Ledare's estimate, the
+    // regions that the rows record as drawn without a contact are left out.
+    let recorded = filled.filled_field("contact_coverage", "diffusion_without_contact_nm");
+    match cells.contact_coverage(&answers.contact_coverage, every, recorded) {
+        Ok(found) => {
+            w.found.findings.extend(found);
+            w.checked("contact_coverage");
+        }
+        Err(Failure::Rebuild(words)) => w.error("contact_coverage", words),
+        Err(failure) => return Err(failure.into()),
+    }
     // The matched devices' cuts, found before the redundant cuts, as the
     // matched cuts' error is held for their turn.
     let mut cuts_found = false;

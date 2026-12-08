@@ -51,6 +51,8 @@ rust_library(
     srcs = [
         "devices.rs",
         "devices_tests.rs",
+        "heads.rs",
+        "heads_tests.rs",
         "mos.rs",
         "passives.rs",
         "primitives.rs",
@@ -60,6 +62,7 @@ rust_library(
     edition = RUST_EDITION,
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
+        "//ledare/layout/model:cut_connections_rust",
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:tech_rust",
         "//ledare/pdk:pdk_rust_proto",

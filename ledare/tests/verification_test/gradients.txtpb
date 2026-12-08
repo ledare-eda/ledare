@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/spec/process.proto
+# proto-message: ledare.spec.ProcessGradients
+
+# Fixture gradients compiled by `ledare_verification` (`aliased_verification`).
+pdks {
+  key: "gf180mcuD"
+  value { threshold_gradient { value: 10.0 unit: "V/m" } }
+}

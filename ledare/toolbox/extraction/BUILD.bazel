@@ -44,7 +44,7 @@ py_proto_library(
 # wrote with gdstk (flat.rs), and the extraction (extract.rs), the same
 # netlist as extraction.py's but its diffusions, whose marks are the fields
 # of the extraction's typed result. It moved here from ledare/layout/extraction
-# when the symmetry check no longer linked it (proposals/pdk_packages.md,
+# when the symmetry check no longer linked it (proposals/done/pdk_packages.md,
 # step 3). The package's own: its program, its tests and its probe link it,
 # and no other package of Ledare's or downstream may.
 rust_library(
@@ -64,6 +64,8 @@ rust_library(
         "regions.rs",
         "sizes.rs",
         "sizes_tests.rs",
+        "small_resistors.rs",
+        "small_resistors_tests.rs",
     ],
     crate_root = "extraction.rs",
     edition = RUST_EDITION,

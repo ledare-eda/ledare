@@ -187,7 +187,8 @@ class FoundryLvsTest(unittest.TestCase):
         tech = self.tech
         devices = {d.name: d.pdk_resistor for d in block.module.netlist.devices}
         drawing = passives.matched_heads(
-            tech, passives.resistors(tech, [(n, devices[n]) for n in names])
+            tech,
+            passives.resistors(tech, [(n, devices[n]) for n in names], tap="down"),
         )
         if not p.routed:
             pins: dict[tuple[str, str], str] = {}

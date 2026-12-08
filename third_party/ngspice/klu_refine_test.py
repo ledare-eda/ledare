@@ -96,7 +96,29 @@ the single same-mode no-replay stock-compatibility fallback (`fb_sing`,
     KLU factors singular where the exact one is not; `apply` then falls back to
     stock and returns stock's `0.625 V` for an exact `1 V`.
 
-No test depends on PDK files. The tests have been run on Linux x86_64 only.
+No test depends on PDK files. The tests have been run on Linux x86_64 and on
+macOS arm64; on arm64 the `rshunt` case passes only where ngspice's front end
+keeps `rshunt=1e12` a real.
+
+A deck's numbers must read as the same double whether or not the compiler fuses
+the multiply and the add of ngspice's digit-by-digit reading. Clang fuses them
+on arm64 and cannot for baseline x86-64, which has no fused multiply-add, so a
+long literal, such as 2^-39 written in 20 digits, read an ulp or a few apart on
+the two and the last-bit constructions below failed on arm64. Two of ngspice's
+readers take these decks' numbers. `INPevaluate` accumulates every digit into
+one significand, `mantis = 10 * mantis + *here - '0'`. While the digits,
+without the point, make a number below 2^53, the multiply is exact and fusing
+it changes nothing, so a value that `INPevaluate` reads then reads alike on the
+two (though not always as its digits' number: the add of the character's code
+can round). Each longer literal below was checked to read alike. That rule is
+`INPevaluate`'s alone. The front end's `get_decimal_number`, which reads a
+`let` or an `option` in a `.control` block, for example, adds the fraction with
+a multiply of its own, `val += numerator * pow(10, -n)`, which fusing can
+change for as short a number as 3.28. The line does not tell the reader: a `dc`
+command in a `.control` block hands its numbers to `INPevaluate`. Nothing here
+checks a deck's numbers, and a number that reads apart fails a test only where
+an assertion feels it, so run the test on both platforms when a deck's numbers
+change.
 """
 
 from __future__ import annotations
@@ -105,6 +127,7 @@ import math
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 from collections.abc import Callable
@@ -113,9 +136,30 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 _KV_RE = re.compile(r"([a-zA-Z0-9_]+)=([^\s]+)")
-_ABORT_RE = re.compile(r"simulation\(s\)\s+aborted", re.IGNORECASE)
+# What `dosim` (frontend/runcoms.c) writes to ngspice's error stream, one line
+# per analysis (`op`, `dc`, `tran`, `ac`, `sens`), where the analysis failed.
+_ABORTED_ANALYSIS_RE = re.compile(r"^\S+ simulation\(s\) aborted$", re.MULTILINE)
+# Its other lines for an analysis that did not complete, and `com_resume`'s,
+# which have no analysis before them: none is an abort, and no deck here
+# pauses, resumes or runs an analysis that has no job.
+_UNFINISHED_ANALYSIS_RE = re.compile(
+    r"^(?:\S+ )?simulation (?:not started|interrupted|aborted)$", re.MULTILINE
+)
+# The files that a deck's `.control` block asks for.
+_PRINT_TARGET_RE = re.compile(r"^print\b[^\n>]*>\s*\./(\S+\.txt)\s*$", re.MULTILINE)
+_WRITE_TARGET_RE = re.compile(r"^write\s+(?:\./)?(\S+\.raw)\s*$", re.MULTILINE)
 _RAW_DATE_RE = re.compile(rb"^Date:[^\n]*\n", re.MULTILINE)
 _TOTITER_RE = re.compile(r"Total iterations\s*=\s*(\d+)")
+# The second line of the header that `print` writes above each group of
+# columns of a table (frontend/postcoms.c com_print): the plot's name, which
+# may be blank, two spaces and the plot's date, which misc_time.c datestring()
+# takes from the wall clock in asctime's form with a second space before the
+# year, followed by a rule.
+_PRINT_DATE_RE = re.compile(
+    r"^([^\n]*  )"
+    r"[A-Z][a-z]{2} [A-Z][a-z]{2} [ \d]\d \d\d:\d\d:\d\d  \d{4}\n(?=-+\n)",
+    re.MULTILINE,
+)
 
 
 def _normalize_raw(data: bytes) -> bytes:
@@ -129,9 +173,98 @@ def _normalize_raw(data: bytes) -> bytes:
     return header + data[marker:]
 
 
+def _normalize_print(text: str) -> str:
+    """Normalize only the date in each header of an ngspice `print` table.
+
+    A `print` of vectors of one point writes `name = value` lines and no
+    header. A table repeats the header, date included, above each group of
+    columns that its width holds.
+    """
+    return _PRINT_DATE_RE.sub(r"\1<normalized>\n", text)
+
+
+# What ngspice writes to its error stream about the host's memory, which is
+# the host's to say and not the deck's. Its resident size and free memory as
+# `fprintmem` prints them (frontend/resource.c).
+_MEMORY = r"(?: *\d+\.\d{3} MB|\d+\.\d{3} kB|\d+ bytes)"
+_HOST_MEMORY_RES = (
+    # `ft_ckspace`, at startup and as commands run, where the process nears
+    # the host's free memory. It may follow a line that has no end yet.
+    re.compile(
+        r"(^)?Warning - approaching max data size: "
+        rf"current size = {_MEMORY}, limit = {_MEMORY}\n",
+        re.MULTILINE,
+    ),
+    # `OUTpBeginPlot`, before an analysis whose estimated data exceed the
+    # host's free memory, zero where the query fails (frontend/outitf.c).
+    re.compile(
+        r"\nWarning: memory required \([^\n()]*B\), made of\n"
+        r"       \d+ nodes and approximately [^\n]* time steps,\n"
+        r"       is more than the DRAM memory available \([^\n()]*B\)!\n"
+        r"       Swapping data to SSD may slow down the simulation\.\n"
+    ),
+    # The query itself where Linux's /proc/meminfo can't be opened
+    # (frontend/get_avail_mem_size.c, get_phys_mem_size.c).
+    re.compile(r"^fopen\(\"/proc/meminfo\"\): [^\n]*\n", re.MULTILINE),
+)
+
+
+def _without_host_memory_diagnostics(stderr: str) -> str:
+    """ngspice's error stream without what it says of the host's memory.
+
+    Each piece taken out is written to the test's own error stream, so that
+    the log keeps it. A warning that follows a line with no end leaves that
+    line its end.
+    """
+
+    def taken(match: re.Match[str]) -> str:
+        sys.stderr.write(f"ngspice (not compared): {match.group(0).strip()}\n")
+        ends_a_line = match.re is _HOST_MEMORY_RES[0] and match.group(1) is None
+        return "\n" if ends_a_line and match.start() > 0 else ""
+
+    for pattern in _HOST_MEMORY_RES:
+        stderr = pattern.sub(taken, stderr)
+    return stderr
+
+
+def _aborted_analyses(stderr: str) -> int:
+    """How many analyses ngspice reports as aborted.
+
+    In batch mode with a `.control` block, a failed analysis does not change
+    ngspice's exit status, which stays 0. `dosim` (frontend/runcoms.c) runs
+    every `op`, `dc`, `tran`, `ac` and `sens` command through `if_run`, then
+    writes to the error stream, once per analysis that failed,
+    "<analysis> simulation(s) aborted". A command that follows goes on
+    regardless and leaves a `print` redirect empty, or a `write` without a
+    file.
+    """
+    return len(_ABORTED_ANALYSIS_RE.findall(stderr))
+
+
 def _run_ngspice_with_raw(
-    deck: str, extra_files: dict[str, str] | None = None
+    deck: str,
+    extra_files: dict[str, str] | None = None,
+    *,
+    aborts: int | tuple[int, ...] = 0,
 ) -> tuple[subprocess.CompletedProcess[str], dict[str, str], dict[str, bytes]]:
+    """Run ngspice on a deck and hold it to how many of its analyses abort.
+
+    The count of "<analysis> simulation(s) aborted" lines on ngspice's error
+    stream must be `aborts`: none unless the caller says so, `aborts=n` for a
+    run that is expected to abort exactly n analyses (a stock
+    `klu_refine=off` run of a deck that is singular, say), or a tuple of the
+    counts that are allowed where the caller reads the count for itself
+    (`_aborted_analyses`) and holds a total over several runs. A line that
+    says an analysis was interrupted or not started fails every run. Where no
+    analysis aborted, each `print ... > ./name.txt` and `write name.raw` of
+    the deck must have left a file that is not empty.
+
+    That is all this checks: the lines that ngspice wrote and the files that
+    exist. It does not show that every command of the deck ran, nor that a
+    file holds the analysis that the deck meant it to: a command that fails
+    without such a line leaves an earlier analysis's plot to the `print` or
+    `write` that follows.
+    """
     files = runfiles.Create()
     assert files is not None
     ngspice = files.Rlocation(os.environ["NGSPICE_RLOCATION"])
@@ -154,8 +287,9 @@ def _run_ngspice_with_raw(
             text=True,
             check=False,
         )
+        ran.stderr = _without_host_memory_diagnostics(ran.stderr)
         outputs = {
-            path.name: path.read_text()
+            path.name: _normalize_print(path.read_text())
             for path in directory.iterdir()
             if path.suffix == ".txt"
         }
@@ -164,13 +298,47 @@ def _run_ngspice_with_raw(
             for path in directory.iterdir()
             if path.suffix == ".raw"
         }
+    title = deck.splitlines()[0] if deck else ""
+    report = (
+        f"deck: {title}\n--- ngspice stdout ---\n{ran.stdout}\n"
+        f"--- ngspice stderr ---\n{ran.stderr}"
+    )
+    unfinished = _UNFINISHED_ANALYSIS_RE.findall(ran.stderr)
+    if unfinished:
+        raise AssertionError(
+            f"ngspice did not complete an analysis: {unfinished}.\n{report}"
+        )
+    found = _aborted_analyses(ran.stderr)
+    allowed = (aborts,) if isinstance(aborts, int) else aborts
+    if found not in allowed:
+        raise AssertionError(
+            f"ngspice aborted {found} analysis(es) where {aborts} were expected "
+            f"(exit status {ran.returncode}).\n{report}"
+        )
+    if found == 0:
+        asked = set(_PRINT_TARGET_RE.findall(deck))
+        written = set(_WRITE_TARGET_RE.findall(deck))
+        for name in sorted(asked | written):
+            if name not in outputs and name not in raw_outputs:
+                raise AssertionError(f"ngspice wrote no {name}.\n{report}")
+        for name in sorted(asked):
+            if not outputs[name].strip():
+                raise AssertionError(f"ngspice left {name} empty.\n{report}")
+        for name in sorted(written):
+            if not raw_outputs[name]:
+                raise AssertionError(f"ngspice left {name} empty.\n{report}")
     return ran, outputs, raw_outputs
 
 
 def _run_ngspice(
-    deck: str, extra_files: dict[str, str] | None = None
+    deck: str,
+    extra_files: dict[str, str] | None = None,
+    *,
+    aborts: int | tuple[int, ...] = 0,
 ) -> tuple[subprocess.CompletedProcess[str], dict[str, str]]:
-    ran, outputs, _ = _run_ngspice_with_raw(deck, extra_files=extra_files)
+    ran, outputs, _ = _run_ngspice_with_raw(
+        deck, extra_files=extra_files, aborts=aborts
+    )
     return ran, outputs
 
 
@@ -181,10 +349,14 @@ def _totiter(stdout: str) -> int:
 
 
 def _printed_values(text: str) -> dict[str, float]:
-    return {
+    values = {
         name: float(value)
         for name, value in re.findall(r"^(\S+) = (\S+)$", text, re.MULTILINE)
     }
+    # A loop over the values, or a comparison of two sets of them, passes on
+    # none.
+    assert values, f"No `name = value` line in:\n{text!r}"
+    return values
 
 
 def _parse_klu_refine_lines(stderr: str) -> list[dict[str, str]]:
@@ -284,6 +456,100 @@ def _bisect_zero(
         else:
             hi, f_hi = mid, f_mid
     return 0.5 * (lo + hi)
+
+
+def _two_page_table(date: str, last_value: str) -> str:
+    """A two-page `print` table as this build writes it, cut to two rows."""
+    rule = "-" * 80 + "\n"
+    header = (
+        "* default-off parity over m/tc1/ac resistor and controlled branches"
+        " (parity.cir)\n"
+        f"DC transfer characteristic  {date}\n"
+    )
+    return (
+        header
+        + rule
+        + "Index   v-sweep         v(x)            v(y)            v(out)          \n"
+        + rule
+        + "0\t0.00000000000000000e+00\t0.00000000000000000e+00\t"
+        "0.00000000000000000e+00\t0.00000000000000000e+00\t\n"
+        + "1\t1.00000000000000006e-01\t6.66666666666666657e-02\t"
+        "4.44444444444444392e-02\t4.44444444444444531e-02\t\n"
+        + "\f\n"
+        + header
+        + rule
+        + "Index   v-sweep         v(z)            i(v1)           \n"
+        + rule
+        + "0\t0.00000000000000000e+00\t-0.00000000000000000e+00\t"
+        "0.00000000000000000e+00\t\n"
+        + f"1\t1.00000000000000006e-01\t4.44444444444444531e-02\t{last_value}\t\n"
+    )
+
+
+class HostMemoryDiagnosticsTest(unittest.TestCase):
+    def test_what_ngspice_says_of_the_host_s_memory_is_dropped(self) -> None:
+        kept = (
+            "klu_refine: scope=off reason=Switch\n"
+            "Warning: singular matrix:  check node n\n"
+        )
+        nearing = [
+            "Warning - approaching max data size: current size =   48.812 MB,"
+            " limit =   48.828 MB\n",
+            "Warning - approaching max data size: current size = 812.500 kB,"
+            " limit = 0.016 kB\n",
+            "Warning - approaching max data size: current size = 512 bytes,"
+            " limit = 513 bytes\n",
+        ]
+        required = (
+            "\nWarning: memory required (320 B), made of\n"
+            "       4 nodes and approximately 10 time steps,\n"
+            "       is more than the DRAM memory available (0 B)!\n"
+            "       Swapping data to SSD may slow down the simulation.\n"
+        )
+        meminfo = 'fopen("/proc/meminfo"): No such file or directory\n'
+        drop = _without_host_memory_diagnostics
+        for said in [*nearing, required, meminfo]:
+            with self.subTest(said=said):
+                self.assertEqual(drop(said), "")
+                self.assertEqual(drop(said + kept + said), kept)
+                self.assertEqual(drop(kept + said), kept)
+        # A warning after a line with no end leaves the line its end.
+        self.assertEqual(drop("no end yet" + nearing[0] + kept), "no end yet\n" + kept)
+
+    def test_nothing_else_is_dropped(self) -> None:
+        drop = _without_host_memory_diagnostics
+        for text in [
+            "",
+            "klu_refine: scope=off reason=Switch\n",
+            # Not as `fprintmem` prints a size.
+            "Warning - approaching max data size: current size = unknown,"
+            " limit = invalid diagnostic\n",
+            "Warning: memory required (320 B), made of\n",
+            'fopen("/proc/cpuinfo"): No such file or directory\n',
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(drop(text), text)
+
+
+class NormalizePrintTest(unittest.TestCase):
+    def test_dates_of_every_page_are_normalized_and_nothing_else(self) -> None:
+        before = _two_page_table("Sun Dec  6 17:59:59  2026", "-6.6666666666666670e-05")
+        after = _two_page_table("Mon Dec  7 18:00:00  2026", "-6.6666666666666670e-05")
+        self.assertNotEqual(before, after)
+        self.assertEqual(_normalize_print(before), _normalize_print(after))
+        self.assertEqual(
+            _normalize_print(before),
+            _two_page_table("<normalized>", "-6.6666666666666670e-05"),
+        )
+
+    def test_a_different_value_still_differs(self) -> None:
+        before = _two_page_table("Sun Dec  6 17:59:59  2026", "-6.6666666666666670e-05")
+        after = _two_page_table("Sun Dec  6 18:00:00  2026", "-6.6666666666666671e-05")
+        self.assertNotEqual(_normalize_print(before), _normalize_print(after))
+
+    def test_single_point_print_is_unchanged(self) -> None:
+        text = "v(n) = 6.2000000000000000e-01\n"
+        self.assertEqual(_normalize_print(text), text)
 
 
 class KluRefineTest(unittest.TestCase):
@@ -628,11 +894,11 @@ quit
         for label, order in (
             (
                 "Rs_first",
-                "Rs n 0 5592405.333333333333333\nRp n 0 9.31322574615478515625e-10",
+                "Rs n 0 5.592405333333332e6\nRp n 0 9.31322574615478515625e-10",
             ),
             (
                 "Rp_first",
-                "Rp n 0 9.31322574615478515625e-10\nRs n 0 5592405.333333333333333",
+                "Rp n 0 9.31322574615478515625e-10\nRs n 0 5.592405333333332e6",
             ),
         ):
             with self.subTest(case="order", order=label):
@@ -681,13 +947,20 @@ quit
 .end
 """,
             ),
+            # The switch starts off, as it ends: Vctrl's branch carries -1 A,
+            # below `it`. Started `ON`, it is 1024 S at the first iteration,
+            # and ngspice loads a CSW before the resistors, so each hold
+            # resistor's 2^-43 S is half an ulp of 1024 S and rounds away. The
+            # matrix of n and m is then singular in binary64, and with no gmin
+            # or source stepping the operating point fails in both modes, which
+            # ngspice exits 0 from and writes no raw file for.
             (
                 "csw",
                 "CSwitch",
                 """* Current-controlled switch with two parallel hold resistors (csw.cir)
 Vctrl c 0 1
 Rctrl c 0 1
-W1 n m Vctrl cswmod ON
+W1 n m Vctrl cswmod
 .model cswmod csw (ron=0.0009765625 roff=1e12 it=-0.5)
 R1 n 0 8796093022208
 R2 n 0 8796093022208
@@ -712,7 +985,7 @@ S1 n m c 0 swmod ON
 D1 n 0 dmod
 .model dmod d(is=1e-30)
 R1 n 0 2706490160679.3848
-I1 n 0 4.5474735088646412e-13
+I1 n 0 4.547473508864641e-13
 .options klu {opt} gmin=8.526512829121202e-14 gminsteps=0 srcsteps=0
 .control
 op
@@ -753,7 +1026,9 @@ quit
                 )
                 self.assertEqual(ran_off.returncode, 0, ran_off.stdout + ran_off.stderr)
                 self.assertEqual(ran_app.returncode, 0, ran_app.stdout + ran_app.stderr)
-                self.assertEqual(raw_off.get("out.raw"), raw_app.get("out.raw"))
+                # Each deck's operating point is solved and written: two
+                # files that are missing would compare equal.
+                self.assertEqual(raw_off["out.raw"], raw_app["out.raw"])
                 recs = _parse_klu_refine_lines(ran_app.stderr)
                 self.assertEqual(len(recs), 1, ran_app.stderr)
                 self.assertEqual(recs[0].get("scope"), "off")
@@ -957,11 +1232,8 @@ quit
 .endc
 .end
 """
-        ran_tsoff, _ = _run_ngspice(twosum_tmpl.format(opt="klu_refine=off"))
-        self.assertTrue(
-            _ABORT_RE.search(ran_tsoff.stdout + ran_tsoff.stderr),
-            "Expected stock off to abort singular on inplace_twosum",
-        )
+        # Stock `off` is expected to abort singular on inplace_twosum.
+        _run_ngspice(twosum_tmpl.format(opt="klu_refine=off"), aborts=1)
         ran_tsapp, out_tsapp = _run_ngspice(
             twosum_tmpl.format(
                 opt="klu_refine=apply klu_refine_kcl=on klu_refine_debug"
@@ -980,13 +1252,13 @@ quit
         # 4. dd.cir (three-scale cancellation): stock aborts singular; apply -> 1.0 V.
         dd_tmpl = """* Cancellation across three separated binary64 scales (dd.cir)
 .options klu itl2=0 itl6=0 {opt}
-I1 0 a 2.4815418376590830246e-24
-R1 a 0 1.8189894035458564758e-12
+I1 0 a 2.481541837659084e-24
+R1 a 0 1.81898940354585649e-12
 R2 a 0 1
-R3 a 0 1208925819614629174706176
+R3 a 0 1.2089258196146292e24
 G1 a 0 a 0 -549755813888
 G2 a 0 a 0 -1
-G3 a 0 a 0 1.6543612251060553497e-24
+G3 a 0 a 0 1.6543612251060554e-24
 .control
 set numdgt=16
 op
@@ -995,8 +1267,7 @@ quit
 .endc
 .end
 """
-        ran_dd_off, _ = _run_ngspice(dd_tmpl.format(opt="klu_refine=off"))
-        self.assertTrue(_ABORT_RE.search(ran_dd_off.stdout + ran_dd_off.stderr))
+        _run_ngspice(dd_tmpl.format(opt="klu_refine=off"), aborts=1)
         ran_dd_app, out_dd_app = _run_ngspice(
             dd_tmpl.format(opt="klu_refine=apply klu_refine_debug")
         )
@@ -1013,11 +1284,11 @@ quit
         # 5. exact.cir (cancelling VCCS scales): stock returns 1.5 V; apply -> 1.0 V.
         exact_tmpl = """* A low word lost during cancelling VCCS stamps (exact.cir)
 .options klu itl2=0 itl6=0 {opt}
-I1 0 a 2.4815418376590830246e-24
-G6 a 0 a 0 1.6543612251060553497e-24
+I1 0 a 2.481541837659084e-24
+G6 a 0 a 0 1.6543612251060554e-24
 G5 a 0 a 0 -1
 G4 a 0 a 0 -549755813888
-G3 a 0 a 0 8.2718061255302767487e-25
+G3 a 0 a 0 8.271806125530276e-25
 G2 a 0 a 0 1
 G1 a 0 a 0 549755813888
 .control
@@ -1096,7 +1367,7 @@ quit
 .end
 """
         for opt in ("klu_refine=off", "klu_refine=apply klu_refine_kcl=on"):
-            ran_h, _ = _run_ngspice(hole_tmpl.format(opt=opt))
+            ran_h, _ = _run_ngspice(hole_tmpl.format(opt=opt), aborts=1)
             self.assertIn(
                 "circuit node ghost has no matrix entry in its row or column",
                 ran_h.stderr,
@@ -1136,15 +1407,21 @@ quit
         #    bits each (2^60, 1, 2^-120 — a 180-bit span exceeding double-double's
         #    106-bit significand). Documents the 106-bit range limit explicitly:
         #    exact is 1.0 V, stock off gives -2^-119 V, apply gives 2.0 V.
+        #    G1 is 2^60 itself and G4 its negative, written with
+        #    1.152921504606847e18 so that ngspice reads it alike fused or not; the 19-digit integer read as
+        #    2^60 - 256 unfused (x86-64) and 2^60 fused (arm64). Either serves:
+        #    the construction needs G4 = -G1 exactly and the 1 S lost against
+        #    it in binary64 (half an ulp of 2^60 - 256 is 64) and in
+        #    double-double the 2^-120 S lost against 1 S, which both do.
         dd_range_tmpl = """* Three terms separated by 60 exponent bits, all handled VCCS (dd-range.cir)
 .options klu gminsteps=0 srcsteps=0 {opt}
 I1 0 a 1.504632769052528e-36
 G6 a 0 a 0 7.52316384526264e-37
 G5 a 0 a 0 -1
-G4 a 0 a 0 -1152921504606846976
+G4 a 0 a 0 -1.152921504606847e18
 G3 a 0 a 0 7.52316384526264e-37
 G2 a 0 a 0 1
-G1 a 0 a 0 1152921504606846976
+G1 a 0 a 0 1.152921504606847e18
 .control
 set numdgt=17
 op
@@ -1231,7 +1508,7 @@ I1 0 a 1e-15
 R1 a 0 1
 R2 a 0 9007199254740992
 G1 a 0 a 0 -1
-G2 a 0 a 0 -1.1102230246251565404236316680908203125e-16
+G2 a 0 a 0 -1.1102230246251566e-16
 .control
 set numdgt=16
 op
@@ -1283,7 +1560,7 @@ I1 0 s 1e-15
 Rs1 s 0 1
 Rs2 s 0 9007199254740992
 Gs1 s 0 s 0 -1
-Gs2 s 0 s 0 -1.1102230246251565404236316680908203125e-16
+Gs2 s 0 s 0 -1.1102230246251566e-16
 .control
 set numdgt=16
 dc V1 1 1.000000000001 1e-12
@@ -1330,7 +1607,7 @@ I1 0 a 1e-15
 R1 a 0 1
 R2 a 0 9007199254740992
 G1 a 0 a 0 -1
-G2 a 0 a 0 -1.1102230246251565404236316680908203125e-16
+G2 a 0 a 0 -1.1102230246251566e-16
 {extra}
 .control
 set numdgt=16
@@ -1735,11 +2012,8 @@ quit
 .endc
 .end
 """
-        ran_46_off, _ = _run_ngspice(b4v6_tmpl.format(opt="klu_refine=off"))
-        self.assertTrue(
-            _ABORT_RE.search(ran_46_off.stdout + ran_46_off.stderr),
-            "Expected BSIM4v6 plain KLU to abort",
-        )
+        # Plain KLU is expected to abort on BSIM4v6.
+        _run_ngspice(b4v6_tmpl.format(opt="klu_refine=off"), aborts=1)
         ran_46_app, out_46_app = _run_ngspice(b4v6_tmpl.format(opt="klu_refine=apply"))
         self.assertEqual(ran_46_app.returncode, 0, ran_46_app.stderr)
         self.assertEqual(ran_46_app.stderr.strip(), "")
@@ -1794,11 +2068,8 @@ quit
 .endc
 .end
 """
-        ran_b_off, _ = _run_ngspice(body_tmpl.format(opt="klu_refine=off"))
-        self.assertTrue(
-            _ABORT_RE.search(ran_b_off.stdout + ran_b_off.stderr),
-            "Expected BSIM4v5 rbodyMod=1 plain KLU to abort",
-        )
+        # Plain KLU is expected to abort on BSIM4v5 rbodyMod=1.
+        _run_ngspice(body_tmpl.format(opt="klu_refine=off"), aborts=1)
         ran_b_app, out_b_app = _run_ngspice(body_tmpl.format(opt="klu_refine=apply"))
         self.assertEqual(ran_b_app.returncode, 0, ran_b_app.stderr)
         self.assertEqual(ran_b_app.stderr.strip(), "")
@@ -1859,9 +2130,12 @@ quit
 .endc
 .end
 """
-                    ran_off, _ = _run_ngspice(deck_tmpl.format(mode="off"))
-                    if _ABORT_RE.search(ran_off.stdout + ran_off.stderr):
-                        off_aborts += 1
+                    # Stock `off` aborts its one `op` at some points and not
+                    # at others; how many of the grid's points is held below.
+                    ran_off, _ = _run_ngspice(
+                        deck_tmpl.format(mode="off"), aborts=(0, 1)
+                    )
+                    off_aborts += _aborted_analyses(ran_off.stderr)
 
                     ran, out = _run_ngspice(deck_tmpl.format(mode="apply"))
                     self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)

@@ -56,6 +56,10 @@ fn placement(tech: &Tech, rows: &[CellRow], devices: &Devices, gaps: &[i64]) -> 
         matched: &BTreeSet::new(),
         current: &[],
         single: &[],
+        single_at: &[],
+        untaken: &std::collections::BTreeMap::new(),
+        uncontacted: &crate::uncontacted::Circuit::default(),
+        script: false,
         rows: (0x7a95, PLACED.fetch_add(1, Ordering::Relaxed)),
         fill_groups: &[],
         units: &BTreeMap::new(),
@@ -433,6 +437,7 @@ fn placed() -> (Vec<Row>, Vec<mos::Row>, Drawing) {
             dummies: 0,
             butted: false,
             marks: Vec::new(),
+            uncontacted: Vec::new(),
         }),
         taps,
     ];

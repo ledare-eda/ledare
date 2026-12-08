@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! What Ledare's judging reads of a PDK's check runs' configurations, in
-//! place of the catalogue that step 2's 2.18 removed (proposals/
+//! place of the catalogue that step 2's 2.18 removed (proposals/done/
 //! pdk_packages.md, "Step 2's toolbox split", "What 2.18 gives a home
 //! first"): the decks that the DRC package runs, by their kinds, and which of
 //! a deck's rules report a hazard under its own key, of the DRC tool's judge
@@ -20,7 +20,7 @@ use signoff_tool_rust_proto::ledare::SignoffToolConfig;
 #[path = "configs_tests.rs"]
 mod tests;
 
-/// `DeckRules.Deck`'s values (pdk.proto).
+/// `DrcDeck.Deck`'s values (`ledare/signoff/drc/drc_report.proto`).
 pub const MAGIC_DRC: i32 = 1;
 pub const KLAYOUT_DRC: i32 = 2;
 pub const MAGIC_ANTENNA: i32 = 3;
@@ -33,6 +33,22 @@ pub const DECKS: [(i32, &str); 4] = [
     (MAGIC_ANTENNA, "magic_antenna"),
     (OWN, "own"),
 ];
+
+/// The `DrcDeck.Deck` value for a DRC deck ID (`DeckRules.id` / `drc.Deck.id`).
+pub fn deck_kind(id: &str) -> Option<i32> {
+    DECKS
+        .iter()
+        .find(|(_, name)| *name == id)
+        .map(|(kind, _)| *kind)
+}
+
+/// The DRC deck ID (`DeckRules.id` / `drc.Deck.id`) for a `DrcDeck.Deck` value.
+pub fn deck_id(kind: i32) -> Option<&'static str> {
+    DECKS
+        .iter()
+        .find(|(k, _)| *k == kind)
+        .map(|(_, name)| *name)
+}
 
 /// The decks of one hazard, every violation of which is the hazard's, so
 /// that a judge configuration names none of their rules: Magic's antenna
@@ -76,7 +92,7 @@ pub fn deck_source<'a>(judge: &'a DrcJudgeConfig, key: &str) -> Option<(&'a str,
 /// that it names of the deck that it names, or any of a deck of the hazard
 /// alone (`WHOLE`).
 pub fn claims(answer: &DeckRules, kind: i32, rule: &str) -> bool {
-    kind == answer.deck.to_i32()
+    deck_id(kind) == Some(answer.id.as_str())
         && (WHOLE.contains(&kind) || answer.rules.iter().any(|r| r == rule))
 }
 

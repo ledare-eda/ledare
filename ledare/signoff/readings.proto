@@ -84,8 +84,8 @@ message PoolReadings {
   // program fills and each family's program holds to its own, refusing a
   // file whose kind is missing or another family's, as a program given
   // another check's readings, of the same message, would find nothing in
-  // them and pass with nothing checked (proposals/pdk_packages.md, "Step 2's
-  // toolbox split", What is left to decide, 2). The hot carrier check's
+  // them and pass with nothing checked (proposals/done/pdk_packages.md, "Step
+  // 2's toolbox split", What is left to decide, 2). The hot carrier check's
   // file, a `HotCarriersReadings`, states its kind there, and its `pool`
   // states none. "" of readings that no pool check reads, as the symmetry
   // and matching checks' parts of them.

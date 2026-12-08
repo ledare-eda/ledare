@@ -11,8 +11,9 @@
 //! netlist is a body of typed cards (circuit.proto's `Cards`,
 //! ledare/circuit/cards.rs), whose values this grammar's numbers are
 //! (`cards::number`). It was the grammar of a module of external SPICE until
-//! step 6 of proposals/pdk_packages.md (decisions/netlists_and_simulation.md,
-//! "Ledare writes the external SPICE that ngspice reads, ...").
+//! step 6 of proposals/done/pdk_packages.md
+//! (decisions/netlists_and_simulation.md, "Ledare writes the SPICE that ngspice
+//! reads of an extracted block from the block's typed cards, ...").
 //!
 //! What it refuses, it refuses in the words that external_spice.py did: the
 //! SpiceError of a text outside the grammar, naming the module and the line,
@@ -39,9 +40,13 @@ pub const SPICE_ERROR: &str = "ledare.circuit.external_spice.SpiceError";
 pub const NETLISTER: &str = "ledare_stress";
 
 /// The least resistance of an R card, in ohms (`_LEAST_OHMS`), and as
-/// Python's `:g` writes it.
-const LEAST_OHMS: f64 = 1e-3;
-const LEAST_OHMS_WRITTEN: &str = "0.001";
+/// Python's `:g` writes it: Ledare's own, to which Magic folds what its
+/// method can (`extresist minres 1`, in milliohms) and the extraction the
+/// rest (ledare/toolbox/extraction/small_resistors.rs; decisions/signoff.md,
+/// "Extraction joins the two nodes of a resistor that Magic leaves under 1
+/// mΩ").
+pub const LEAST_OHMS: f64 = 1e-3;
+pub const LEAST_OHMS_WRITTEN: &str = "0.001";
 
 /// A module's text outside the grammar: its words.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -446,13 +451,15 @@ fn check_node(
     Ok(())
 }
 
-/// Line `number`, `line`, read as an element card (`_element`).
+/// Line `number`, `line`, read as an element card (`_element`); with
+/// `least`, an R card's value at least `LEAST_OHMS`.
 fn element(
     module: &str,
     number: usize,
     line: &str,
     vocabulary: &Vocabulary,
     generated: bool,
+    least: bool,
 ) -> Result<Card, SpiceError> {
     let (body, comment) = match line.find(" ;") {
         Some(at) => (&line[..at], &line[at..]),
@@ -494,7 +501,8 @@ fn element(
                 )));
             }
             check_value(kind, positional[3], &refuse)?;
-            if kind == 'R'
+            if least
+                && kind == 'R'
                 && circuit_cards::number(positional[3], 0).is_ok_and(|ohms| ohms < LEAST_OHMS)
             {
                 return Err(refuse(format!(
@@ -626,6 +634,31 @@ pub fn parse(
     vocabulary: &Vocabulary,
     generated: bool,
 ) -> Result<Spice, SpiceError> {
+    parse_with(module, text, vocabulary, generated, true)
+}
+
+/// Magic's own text of module `module`, `text`, as its extraction writes
+/// it, parsed as `parse` parses it with `generated`, but for an R card's
+/// value, which may be under `LEAST_OHMS`: Magic leaves a resistor under its
+/// `minres` where its method can't fold it, and the extraction joins each
+/// such resistor's two nodes before the netlist leaves it
+/// (ledare/toolbox/extraction/small_resistors.rs).
+pub fn parse_extracted(
+    module: &str,
+    text: &str,
+    vocabulary: &Vocabulary,
+) -> Result<Spice, SpiceError> {
+    parse_with(module, text, vocabulary, true, false)
+}
+
+/// `parse`, an R card's value at least `LEAST_OHMS` where `least`.
+fn parse_with(
+    module: &str,
+    text: &str,
+    vocabulary: &Vocabulary,
+    generated: bool,
+    least: bool,
+) -> Result<Spice, SpiceError> {
     if let Some((at, bad)) = text
         .char_indices()
         .find(|&(_, c)| c != '\n' && !(' '..='~').contains(&c))
@@ -719,7 +752,7 @@ pub fn parse(
             continue;
         }
         body.push(Item::Card(element(
-            module, number, line, vocabulary, generated,
+            module, number, line, vocabulary, generated, least,
         )?));
     }
     let (Some(header), Some(ends)) = (header, ends) else {
@@ -759,15 +792,16 @@ pub fn parse(
         if !checked.insert(node) {
             continue;
         }
-        let first = node
-            .split('.')
-            .next()
-            .unwrap_or_default()
-            .to_ascii_lowercase();
-        if let Some(instance) = instances.get(&first) {
+        // ngspice names a node inside an instance by the instance's name, a
+        // dot and its own, so only a node of a dot can be one; `x0` alone
+        // beside X0 is a node of its own.
+        let Some((first, _)) = node.split_once('.') else {
+            continue;
+        };
+        if let Some(instance) = instances.get(&first.to_ascii_lowercase()) {
             return Err(SpiceError(format!(
                 "{module}: the node {node} is named as a node inside {}, line {}, which ngspice \
-                 would join it to",
+                 would join it to; rename the net",
                 instance.name().unwrap_or_default(),
                 instance.line
             )));

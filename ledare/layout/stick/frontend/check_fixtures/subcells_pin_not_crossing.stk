@@ -19,7 +19,7 @@ def divider():
                     right_end(chain, body),
                 ],
                 rows = [
-                    chain := resistors("R1 R2", body := rail("vss", pin = True)),
+                    chain := resistors("R1 R2", body := rail("vss", pin = True), tap = "down"),
                 ],
                 straps = [
                     strap("outp", contacts(chain, "outp"), outp_col),

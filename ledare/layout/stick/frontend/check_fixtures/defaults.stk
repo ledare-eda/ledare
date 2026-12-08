@@ -17,6 +17,7 @@ layout(
                 chain := resistors(
                     "R1 R2",
                     body := rail("vss", contact_rows = nothing, width = nothing),
+                    tap = "down",
                     turned = None,
                 ),
                 bottom := rail("vss", contact_rows = nothing),

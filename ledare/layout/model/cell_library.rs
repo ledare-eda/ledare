@@ -101,6 +101,7 @@ const GEOMETRY_DUMMIES: u32 = 4;
 const GEOMETRY_TOP_TO_BOTTOM: u32 = 16;
 const GEOMETRY_ABUTTING: u32 = 21;
 const GEOMETRY_TURNED: u32 = 22;
+const GEOMETRY_STRIPS: u32 = 27;
 const SHAPE_SOURCE: u32 = 4;
 const LIBRARY_CELLS: u32 = 1;
 const LIBRARY_TOP: u32 = 2;
@@ -369,8 +370,10 @@ pub fn shape_identity(shape_message: &[u8]) -> Result<Vec<u8>, Malformed> {
 /// cell.py's canonical form of a cell's message, which its fingerprint
 /// hashes: where it has a geometry, its shapes without their sources, its
 /// placements, pins, dummies and turned devices each sorted by their bytes,
-/// its abutting edges as they stand, and whether it is drawn top to bottom, its other records left out; a cell drawn
-/// elsewhere as it is.
+/// its abutting edges as they stand, whether it is drawn top to bottom, and
+/// its frames' strips as they stand, left to right, which the fill reads of
+/// a placed block's cell as of the block's own; its other records left out;
+/// a cell drawn elsewhere as it is.
 pub fn canonical(cell: &[u8]) -> Result<Vec<u8>, Malformed> {
     let top = fields(cell)?;
     let Some(geometry) = top
@@ -387,8 +390,10 @@ pub fn canonical(cell: &[u8]) -> Result<Vec<u8>, Malformed> {
     let mut turned = Vec::new();
     let mut top_to_bottom = false;
     let mut abutting = Vec::new();
+    let mut strips = Vec::new();
     for field in fields(geometry.value)? {
         match (field.number, field.wire) {
+            (GEOMETRY_STRIPS, LEN) => strips.push(field.value.to_vec()),
             (GEOMETRY_SHAPES, LEN) => shapes.push(shape_identity(field.value)?),
             (GEOMETRY_PLACEMENTS, LEN) => placements.push(field.value.to_vec()),
             (GEOMETRY_PINS, LEN) => pins.push(field.value.to_vec()),
@@ -438,6 +443,10 @@ pub fn canonical(cell: &[u8]) -> Result<Vec<u8>, Malformed> {
     }
     for element in &turned {
         delimited(&mut body, GEOMETRY_TURNED, element);
+    }
+    // In their order, which is their frames', left to right.
+    for element in &strips {
+        delimited(&mut body, GEOMETRY_STRIPS, element);
     }
     // The cell's fields as they stand, its geometry the canonical one.
     let mut out = Vec::with_capacity(cell.len());

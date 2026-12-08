@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The sign-off tool's configuration (proposals/pdk_packages.md, "Step 2's
+// The sign-off tool's configuration (proposals/done/pdk_packages.md, "Step 2's
 // toolbox split", 2.17): of the fourteen hazards that the toolbox's sign-off
 // program checks of a layout's cells and circuit, or of a circuit alone, each
 // PDK's answer, of the catalogue's message of the same name (signoff.proto,
@@ -64,8 +64,8 @@ message SignoffToolConfig {
   // catalogue's order, those outside the fourteen among them, as the
   // program begins every report with them (`SignoffReport.unchecked`): a
   // projection of the catalogue, which 2.18 replaces or drops with the
-  // report's field (proposals/pdk_packages.md, "The sign-off report's bytes
-  // (2.17)").
+  // report's field (proposals/done/pdk_packages.md, "The sign-off report's
+  // bytes (2.17)").
   repeated Unchecked unchecked = 16;
 
   // Each figure of these hazards that an estimate filled, in the order of

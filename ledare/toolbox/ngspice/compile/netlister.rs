@@ -18,9 +18,9 @@ use std::collections::{HashMap, HashSet};
 use cell_devices_rust_proto::ledare::CellDevices;
 use circuit_rust_proto::ledare::{Module, Package, device, module};
 use ledare_literals::quoted;
-use simulation_rust_proto::ledare::mismatch_cell;
+use simulation_rust_proto::ledare::toolbox::ngspice::mismatch_cell;
 
-use crate::body::Body;
+use crate::body::{self, Body};
 use crate::gradient::{Gradient, Place};
 use crate::mismatch::{self, Dealer, Estimated, Unit};
 use crate::process::Process;
@@ -40,7 +40,9 @@ pub struct Mismatch<'a> {
     estimated: HashMap<String, Estimated>,
     declined: HashMap<String, Estimated>,
     units: &'a HashMap<String, Vec<Unit>>,
+    origins: HashMap<String, String>,
     extracted: HashMap<String, String>,
+    pdk_subcircuits: HashSet<String>,
 }
 
 impl<'a> Mismatch<'a> {
@@ -56,7 +58,7 @@ impl<'a> Mismatch<'a> {
         let mut form_by_cell: HashMap<String, (String, String)> = HashMap::new();
 
         for c in &pdk.simulation.mismatch_cells {
-            let cell = c.cell.to_lowercase();
+            let cell = c.cell.to_ascii_lowercase();
             parameters.insert(cell.clone(), c.parameters.clone());
             match &c.form {
                 Some(mismatch_cell::Form::Added(a)) => {
@@ -77,7 +79,7 @@ impl<'a> Mismatch<'a> {
         let mut est_map: HashMap<String, Estimated> = HashMap::new();
         let mut declined_map: HashMap<String, Estimated> = HashMap::new();
         for estimate in estimated {
-            let cell = estimate.cell.to_lowercase();
+            let cell = estimate.cell.to_ascii_lowercase();
             if parameters.contains_key(&cell)
                 || est_map.contains_key(&cell)
                 || declined_map.contains_key(&cell)
@@ -100,8 +102,22 @@ impl<'a> Mismatch<'a> {
             .capacitor_classes
             .iter()
             .filter(|c| !c.extracted_cell.is_empty())
-            .map(|c| (c.extracted_cell.to_lowercase(), c.cell.to_lowercase()))
+            .map(|c| {
+                (
+                    c.extracted_cell.to_ascii_lowercase(),
+                    c.cell.to_ascii_lowercase(),
+                )
+            })
             .collect();
+
+        let mut pdk_subcircuits: HashSet<String> = body::vocabulary(Some(pdk.written()))?
+            .subcircuits
+            .keys()
+            .map(|c| c.to_ascii_lowercase())
+            .collect();
+        for c in &pdk.simulation.mismatch_cells {
+            pdk_subcircuits.insert(c.cell.to_ascii_lowercase());
+        }
 
         Ok(Self {
             dealer,
@@ -111,17 +127,25 @@ impl<'a> Mismatch<'a> {
             estimated: est_map,
             declined: declined_map,
             units,
+            origins: HashMap::new(),
             extracted,
+            pdk_subcircuits,
         })
     }
 
+    /// Whether `name` matches any PDK subcircuit cell name (case-insensitively,
+    /// as SPICE folds subcircuit names).
+    pub fn is_pdk_subcircuit(&self, name: &str) -> bool {
+        self.pdk_subcircuits.contains(&name.to_ascii_lowercase())
+    }
+
     pub fn varies(&self, cell: &str) -> bool {
-        self.parameters.contains_key(&cell.to_lowercase())
+        self.parameters.contains_key(&cell.to_ascii_lowercase())
     }
 
     /// Whether a device that an extracted netlist names `cell` varies.
     pub fn varies_extracted(&self, cell: &str) -> bool {
-        let lower = cell.to_lowercase();
+        let lower = cell.to_ascii_lowercase();
         let mapped = self
             .extracted
             .get(&lower)
@@ -172,7 +196,7 @@ impl<'a> Mismatch<'a> {
     /// Whether `cell` is of an estimate that the block declines, which the
     /// dealer then keeps that the circuit has a unit of (`declined_unit`).
     pub fn declined_unit(&mut self, cell: &str) -> bool {
-        if let Some(estimate) = self.declined.get(&cell.to_lowercase()) {
+        if let Some(estimate) = self.declined.get(&cell.to_ascii_lowercase()) {
             self.dealer.estimates.insert(estimate.name.clone());
             true
         } else {
@@ -183,7 +207,7 @@ impl<'a> Mismatch<'a> {
 
 impl Sample for Mismatch<'_> {
     fn params(&mut self, cell: &str, device: &str, indices: &[i32]) -> Result<String, String> {
-        let cell_lower = cell.to_lowercase();
+        let cell_lower = cell.to_ascii_lowercase();
         let estimate = self.estimated.get(&cell_lower);
         let scale = estimate.and_then(|e| e.scale);
         let mut dealt = String::new();
@@ -218,7 +242,12 @@ impl Sample for Mismatch<'_> {
         cards: &mut [Vec<String>],
         prefix: &str,
     ) -> Result<(), String> {
-        let Some(units) = self.units.get(module) else {
+        let origin = self
+            .origins
+            .get(module)
+            .map(String::as_str)
+            .unwrap_or(module);
+        let Some(units) = self.units.get(origin) else {
             let varying: Vec<&str> = written
                 .cards()
                 .filter_map(|card| {
@@ -234,7 +263,7 @@ impl Sample for Mismatch<'_> {
             if !varying.is_empty() {
                 let sample: Vec<&str> = varying.iter().take(3).copied().collect();
                 return Err(format!(
-                    "{module} is simulated with mismatch, but without the units of its devices ({}, ...), which a Monte Carlo sample deals its random values by: they come from the block's layout generator (ledare/layout/places.py)",
+                    "{module} is simulated with mismatch, but without the units of its devices ({}, ...), which a Monte Carlo sample deals its random values by: they come from the block's layout generator (ledare/spec/dut/places/places.rs)",
                     sample.join(", "),
                 ));
             }
@@ -250,13 +279,13 @@ impl Sample for Mismatch<'_> {
                 continue;
             };
             let card_cell = card.cell().unwrap_or("");
-            let cell_lower = card_cell.to_lowercase();
+            let cell_lower = card_cell.to_ascii_lowercase();
             let mapped = self
                 .extracted
                 .get(&cell_lower)
                 .map(String::as_str)
                 .unwrap_or(&cell_lower);
-            if !card_name.starts_with('X') || mapped != unit.cell.to_lowercase() {
+            if !card_name.starts_with('X') || mapped != unit.cell.to_ascii_lowercase() {
                 return Err(format!(
                     "{module}: {card_name} is {card_cell}, but its unit is of {}, {}",
                     unit.device, unit.cell,
@@ -321,9 +350,13 @@ pub struct PerInstanceResult {
     pub origins: HashMap<String, String>,
 }
 
-/// Clones every varying module placed at more than one instance path as
-/// `<module>__<path>`, preserving exact post-order DFS traversal and Python
-/// dict insertion order.
+/// Clones every varying module placed at more than one instance path,
+/// preserving exact post-order DFS traversal and Python dict insertion order:
+/// `<module>__<path>` for `Body::Netlist` modules, and
+/// `ledare_cards__<module>__<path>` for `Body::Cards` modules (whose
+/// `ledare_cards__` prefix is rejected on PDK model `.subckt` definitions by
+/// `ledare/toolbox/ngspice/models/models.py` so generated Cards clones cannot
+/// shadow or duplicate any subcircuit defined by the model files).
 pub fn per_instance(
     package: &Package,
     mismatch: &Mismatch<'_>,
@@ -381,16 +414,21 @@ pub fn per_instance(
         let mut name = module.name.clone();
         let placed_count = count.get(module.name.as_str()).copied().unwrap_or(0);
         if placed_count > 1 {
-            if !matches!(&module.body, Some(module::Body::Netlist(_))) {
-                return Err(format!(
-                    "{}, a module of cards, is placed {placed_count} times, but a Monte Carlo sample deals each instance's random values on its devices' lines",
-                    module.name,
-                ));
-            }
-            name = format!("{}__{}", module.name, path.replace('/', "_"));
+            let suffix = path.replace('/', "_");
+            name = if matches!(module.body, Some(module::Body::Cards(_))) {
+                format!("ledare_cards__{}__{suffix}", module.name)
+            } else {
+                format!("{}__{suffix}", module.name)
+            };
             if modules.contains_key(name.as_str()) {
                 return Err(format!(
                     "{} at {path} would be {name}, a module of the circuit",
+                    module.name,
+                ));
+            }
+            if mismatch.is_pdk_subcircuit(&name) {
+                return Err(format!(
+                    "{} at {path} would be {name}, a subcircuit of the PDK",
                     module.name,
                 ));
             }
@@ -658,7 +696,7 @@ pub fn load_cell_devices(proto: &CellDevices) -> HashMap<String, Vec<String>> {
     proto
         .cells
         .iter()
-        .map(|entry| (entry.cell.to_lowercase(), entry.devices.clone()))
+        .map(|entry| (entry.cell.to_ascii_lowercase(), entry.devices.clone()))
         .collect()
 }
 
@@ -673,7 +711,7 @@ pub fn lines_devices(
     cache: Option<&mut SpiceCache>,
 ) -> Result<Vec<(String, String)>, String> {
     if let Some(module::Body::Cards(_)) = &module.body {
-        let written = spice_writer::body_of(module, pdk, cache)?;
+        let written = spice_writer::body_of(module, pdk.map(Process::written), cache)?;
         let mut out = Vec::new();
         for card in written.cards() {
             let Some(kind) = card.kind().map(|c| c.to_ascii_uppercase()) else {
@@ -726,59 +764,67 @@ pub fn flattened(
     let subckts = spice_writer::subckt_names(package)?;
     let placed: HashMap<String, String> = subckts
         .into_iter()
-        .map(|(module, subckt)| (subckt.to_lowercase(), module))
+        .map(|(module, subckt)| (subckt.to_ascii_lowercase(), module))
         .collect();
     let mut found: Vec<String> = Vec::new();
 
     fn walk(
         name: &str,
         path: &mut Vec<String>,
+        visiting: &mut HashSet<String>,
         written: &HashMap<String, Vec<(String, String)>>,
         placed: &HashMap<String, String>,
         cell_devices: &HashMap<String, Vec<String>>,
         found: &mut Vec<String>,
-    ) {
-        let Some(entries) = written.get(name) else {
-            return;
-        };
-        for (spice, cell) in entries {
-            let is_x = spice.starts_with('X') || spice.starts_with('x');
-            if is_x && let Some(sub_mod) = placed.get(&cell.to_lowercase()) {
-                path.push(spice.to_lowercase());
-                walk(sub_mod, path, written, placed, cell_devices, found);
-                path.pop();
-            } else if is_x {
-                let within = if path.is_empty() {
-                    spice.clone()
-                } else {
-                    format!("{}.{spice}", path.join("."))
-                };
-                if let Some(devs) = cell_devices.get(&cell.to_lowercase()) {
-                    for d in devs {
-                        if let Some(first) = d.chars().next() {
-                            found.push(format!("{first}.{within}.{d}").to_lowercase());
+    ) -> Result<(), String> {
+        if !visiting.insert(name.to_string()) {
+            return Err(format!("subcircuit {name} instantiates itself recursively"));
+        }
+        if let Some(entries) = written.get(name) {
+            for (spice, cell) in entries {
+                let is_x = spice.starts_with('X') || spice.starts_with('x');
+                if is_x && let Some(sub_mod) = placed.get(&cell.to_ascii_lowercase()) {
+                    path.push(spice.to_ascii_lowercase());
+                    walk(
+                        sub_mod,
+                        path,
+                        visiting,
+                        written,
+                        placed,
+                        cell_devices,
+                        found,
+                    )?;
+                    path.pop();
+                } else if is_x {
+                    // The devices of a PDK's cell, inside the instances and the
+                    // cell's own, by ngspice's flat names (`deck_words::flat`).
+                    let mut within = path.clone();
+                    within.push(spice.to_ascii_lowercase());
+                    if let Some(devs) = cell_devices.get(&cell.to_ascii_lowercase()) {
+                        for d in devs.iter().filter(|d| !d.is_empty()) {
+                            found.push(deck_words::flat(d, &within));
                         }
                     }
+                } else if path.is_empty() || !spice.is_empty() {
+                    found.push(deck_words::flat(spice, path.as_slice()));
                 }
-            } else if !path.is_empty() {
-                if let Some(first) = spice.chars().next() {
-                    found.push(format!("{first}.{}.{spice}", path.join(".")).to_lowercase());
-                }
-            } else {
-                found.push(spice.to_lowercase());
             }
         }
+        visiting.remove(name);
+        Ok(())
     }
 
     let mut path = Vec::new();
+    let mut visiting = HashSet::new();
     walk(
         &package.top,
         &mut path,
+        &mut visiting,
         written,
         &placed,
         cell_devices,
         &mut found,
-    );
+    )?;
     Ok(found)
 }
 
@@ -850,10 +896,19 @@ pub fn circuit(
     let empty_units: HashMap<String, Vec<Unit>> = HashMap::new();
     let mut mismatch_state: Option<Mismatch<'_>> = None;
     let mut paths: HashMap<String, String> = HashMap::new();
+    let mut orphan_scales: HashSet<String> = HashSet::new();
     if let Some(dealer) = ctx.dealer.as_deref_mut() {
         let Some(pdk) = pdk else {
             return Err("a Monte Carlo sample needs a PDK".to_string());
         };
+        let input_modules: HashSet<String> =
+            package.modules.iter().map(|m| m.name.clone()).collect();
+        let cards_modules: HashSet<String> = package
+            .modules
+            .iter()
+            .filter(|m| matches!(m.body, Some(module::Body::Cards(_))))
+            .map(|m| m.name.clone())
+            .collect();
         let mut mm = Mismatch::new(
             dealer,
             pdk,
@@ -864,18 +919,37 @@ pub fn circuit(
         let inst = per_instance(&package, &mm)?;
         package = inst.package;
         paths = inst.paths;
+        let remaining: HashSet<&str> = package.modules.iter().map(|m| m.name.as_str()).collect();
+        for key in scales.keys() {
+            if !input_modules.contains(key) {
+                orphan_scales.insert(key.clone());
+            }
+        }
+        for key in &orphan_scales {
+            scales.remove(key);
+        }
+        let mut moved_scales: HashMap<String, f64> = HashMap::new();
+        let mut replaced_cards: Vec<String> = Vec::new();
         for (name, original) in &inst.origins {
             if !fingers.contains_key(name)
                 && let Some(orig_f) = fingers.get(original).cloned()
             {
                 fingers.insert(name.clone(), orig_f);
             }
-            if !scales.contains_key(name)
+            if name != original
                 && let Some(&orig_s) = scales.get(original)
             {
-                scales.insert(name.clone(), orig_s);
+                moved_scales.insert(name.clone(), orig_s);
+                if cards_modules.contains(original) && !remaining.contains(original.as_str()) {
+                    replaced_cards.push(original.clone());
+                }
             }
         }
+        for original in replaced_cards {
+            scales.remove(&original);
+        }
+        scales.extend(moved_scales);
+        mm.origins = inst.origins;
         mismatch_state = Some(mm);
     }
 
@@ -924,7 +998,14 @@ pub fn circuit(
             counted: Some(&mut each),
             cache: ctx.cache.as_deref_mut(),
         };
-        let own = spice_writer::module_lines(module, pdk, &ports, &subckts, false, &mut mod_ctx)?;
+        let own = spice_writer::module_lines(
+            module,
+            pdk.map(Process::written),
+            &ports,
+            &subckts,
+            false,
+            &mut mod_ctx,
+        )?;
         lines.extend(own.iter().cloned());
         lines.push(String::new());
         if ctx.devices.is_some() {
@@ -935,9 +1016,14 @@ pub fn circuit(
         }
     }
 
-    if !scales.is_empty() {
-        let mut extra: Vec<&str> = scales.keys().map(String::as_str).collect();
+    if !scales.is_empty() || !orphan_scales.is_empty() {
+        let mut extra: Vec<&str> = scales
+            .keys()
+            .chain(orphan_scales.iter())
+            .map(String::as_str)
+            .collect();
         extra.sort_unstable();
+        extra.dedup();
         return Err(format!(
             "the circuit has no module of cards {}, which has a scale of the estimate of the stress",
             extra.join(", "),
@@ -954,7 +1040,14 @@ pub fn circuit(
         counted: Some(&mut each),
         cache: ctx.cache.as_deref_mut(),
     };
-    let own = spice_writer::module_lines(top, pdk, &ports, &subckts, true, &mut top_ctx)?;
+    let own = spice_writer::module_lines(
+        top,
+        pdk.map(Process::written),
+        &ports,
+        &subckts,
+        true,
+        &mut top_ctx,
+    )?;
     lines.extend(own.iter().cloned());
 
     if let Some(out_devices) = ctx.devices.as_deref_mut() {

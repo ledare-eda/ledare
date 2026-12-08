@@ -8,8 +8,8 @@
 
 use lvs_report_rust_proto::ledare::LvsReport;
 use measurement_rust_proto::ledare::{Condition, Every, EveryMember};
-use spec_report_rust_proto::ledare::TestError;
 use spec_report_rust_proto::ledare::spec_report::Netlist;
+use spec_report_rust_proto::ledare::{ChildForm, TestError, child_form};
 
 use reports::summaries::summarize;
 
@@ -318,5 +318,28 @@ fn a_merge_keeps_every_members_and_reads_legacy_every_without_members() {
     assert_eq!(
         from_summaries.expectations[0].worst.every,
         with_members.every
+    );
+}
+
+#[test]
+fn shards_of_different_child_forms_are_refused() {
+    let mut first = shard(vec![gain("ss", 1.0, None)]);
+    let mut second = shard(vec![gain("tt", 2.0, None)]);
+    let form = ChildForm {
+        field: "first".to_owned(),
+        target: "//blocks/inverter:inverter".to_owned(),
+        form: child_form::Form::EXTRACTED.into(),
+        module: "inverter_0123_extracted".to_owned(),
+        ..Default::default()
+    };
+    first.child_forms.push(form.clone());
+    second.child_forms.push(form.clone());
+    let merged = merged_one(&[first.clone(), second.clone()]);
+    assert_eq!(merged.child_forms, vec![form]);
+
+    second.child_forms[0].module = "inverter_9999_extracted".to_owned();
+    assert_eq!(
+        merge(&[first, second]).unwrap_err().to_string(),
+        "cannot combine shards with different child forms"
     );
 }

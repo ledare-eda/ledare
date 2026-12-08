@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "fd_ota"
+
+# What its circuit-only sign-off, of its circuit without a layout, finds.
+known_violation {
+  check: "voltages"
+  pdk: "sky130A"
+  why: "Each amplifying phase from the reset, which the slewing activity steps as the stage does, kicks a summing node, inp or inn, below vss through the sampling and feedback capacitors before the loop answers: at the lifetime's highest supply, 1.949 V, to 0.056 V below it at worst (sf, passives hh), and past Ledare's rough estimate of sky130A's |V_GB| for up to 2.9 ns of each 100 ns period, which puts the input pair's gate 2.005 V from its n-well on vdd, 1.03 of the estimate (V_GS's 1.95 V held to the body; SkyWater publishes none), while its |V_GS| stays at most 1.29 V; at 1.8 and 1.62 V it stays within. Where the stage idles the pair's gates already stand 1.852 V from vdd at that supply, so any kick more than 0.6 mV below vss passes the estimate. The excursion is the stage's, not the bench's: only a plate transition of 6 ns or slower keeps it within. Which way to settle it is for the block's design (README.md, \"The summing nodes' excursion\")."
+  item { name: "inn: overshoot" at_most: 1.04 }
+  item { name: "inp: overshoot" at_most: 1.04 }
+}

@@ -46,6 +46,7 @@ from ledare.layout.routing.graph import (
     Distance,
     Export,
     Graph,
+    HeadPairs,
     Junction,
     NativeAccess,
     Node,
@@ -336,6 +337,10 @@ def message_of(graph: Graph) -> graph_pb2.Graph:
             )
             for d in graph.distances
         ],
+        head_pairs=[
+            graph_pb2.HeadPairs(name=h.name, heads=[_pair(p) for p in h.heads])
+            for h in graph.head_pairs
+        ],
     )
 
 
@@ -473,6 +478,10 @@ def graph_of_message(message: graph_pb2.Graph) -> Graph:
         same_metals,
         withins,
         distances,
+        tuple(
+            HeadPairs(h.name, tuple((p.first, p.second) for p in h.heads))
+            for h in message.head_pairs
+        ),
     )
 
 
@@ -542,7 +551,10 @@ def _node_message(node: Node) -> graph_pb2.Node:
     if isinstance(node, Junction):
         return graph_pb2.Node(
             junction=graph_pb2.Junction(
-                name=node.name, layer=node.layer, reaching=node.reaching
+                name=node.name,
+                layer=node.layer,
+                reaching=node.reaching,
+                joint=node.joint,
             )
         )
     if isinstance(node, Via):
@@ -572,8 +584,9 @@ def _node_of(message: graph_pb2.Node, field: str) -> Node:
             )
         return Pin(pin.name, pin.source, _AREAS[pin.native_area])
     if kind == "junction":
+        junction = message.junction
         return Junction(
-            message.junction.name, message.junction.layer, message.junction.reaching
+            junction.name, junction.layer, junction.reaching, junction.joint
         )
     if kind == "via":
         via = message.via

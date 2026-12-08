@@ -1,0 +1,82 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(rail_u, upper, ground, lower, rail_l),
+                right_end(rail_u, upper, ground, lower, rail_l),
+                vss_c := column("vss", unordered = [upper]),
+                on_c := column("outn", to = "top"),
+                op_c := column("outp", to = "bottom"),
+                bias_u := column("bias", to = "top", pin = "top"),
+                bias_l := column("bias", to = "bottom", pin = "bottom"),
+                mid_u := column("vss", pin = [t_m1, t_m2]),
+                mid_l := column("vss", pin = [t_m3, t_m4]),
+                p_u := column("tail", unordered = [upper]),
+                p_l := column("tail"),
+            ],
+            rows = [
+                rail_u := rail("vss", vss_c),
+                t_u1 := track(wire("tail", p_u, to = "right")),
+                t_m1 := track(wire("vss", mid_u, to = "right")),
+                t_outn := track(
+                    wire("outn", contacts(upper, "outn"), on_c),
+                    wire("bias", bias_u, to = "right"),
+                ),
+                upper := row("M1", sd = "up"),
+                t_m2 := track(wire("vss", mid_u, to = "right")),
+                t_u2_extra := track(wire("tail", contacts(upper, "tail"), to = "left")),
+                t_u2 := track(wire("tail", contacts(upper, "tail"), p_u)),
+                ground := rail("vss", vss_c),
+                t_l2a := track(wire("tail", contacts(lower, "tail"), p_l)),
+                t_l2b := track(wire("tail", contacts(lower, "tail"), p_l)),
+                t_m3 := track(wire("vss", mid_l, to = "right")),
+                lower := row("M2", sd = "down"),
+                t_outp := track(
+                    wire("outp", contacts(lower, "outp"), op_c),
+                    wire("bias", bias_l, to = "right"),
+                ),
+                t_m4 := track(wire("vss", mid_l, to = "right")),
+                t_l1_extra := track(wire("tail", contacts(lower, "tail"), to = "left")),
+                rail_l := rail("vss", vss_c),
+            ],
+            symmetry = [
+                mirror_y(
+                    nets = schematic(),
+                    columns = {on_c: op_c, bias_u: bias_l, mid_u: mid_l, p_u: p_l},
+                ),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(load_n, load_p),
+                right_end(load_n, load_p),
+                vdd_c := column("vdd", to = ["top", "bottom"]),
+                a_c := column("outn", to = "top"),
+                b_c := column("outp", to = "bottom"),
+            ],
+            rows = [
+                load_n := row("M3", sd = "down"),
+                t_w1 := track(wire("outn", contacts(load_n, "outn"), a_c)),
+                t_mid := track(
+                    wire("vdd", contacts(load_n, "vdd"), contacts(load_p, "vdd"), vdd_c),
+                ),
+                t_w2 := track(wire("outp", contacts(load_p, "outp"), b_c)),
+                load_p := row("M4", sd = "up"),
+            ],
+            symmetry = [
+                mirror_y(
+                    nets = {"outn": "outp"},
+                    columns = {a_c: b_c},
+                    within = [t_w1, t_w2],
+                    about = t_mid,
+                ),
+            ],
+        ),
+    ],
+    statements = [
+        left_of(on_c, op_c, layers = ["m5"]),
+    ],
+)

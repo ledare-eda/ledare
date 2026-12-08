@@ -56,8 +56,7 @@ proto_library(
     deps = [
         ":figure_proto",
         "//ledare/circuit:circuit_proto",
-        "//ledare/pdk:pdk_proto",
-        "//ledare/sim:session_proto",
+        "//ledare/sim:simulations_proto",
         "//ledare/sim/compile:compile_proto",
         "//ledare/spec:preparation_proto",
     ],
@@ -350,15 +349,17 @@ _PROGRAMS_FORBIDDEN_PACKAGES = [
 # runner's decoder and the deck compiler, each of which
 # `programs_link_found_test` shows a fixture to reach.
 _DECODER = [
-    # The runner's decoder's crate, `spec_decode`, and the raw plot's reader,
+    # The runner's decoder's crate, `spec_decode`, the raw plot's reader, and
+    # the driver of a PDK's two programs for in-process callers, `sim_driver`,
     # which the framework's extension `_decode` links.
     "//ledare/spec/runner:decode",
     "//ledare/sim:raw_plot",
+    "//ledare/sim:driver",
 ]
 
 _DECK_COMPILER = [
-    # The deck compiler's crate, `sim_compile`, which the toolbox's extension
-    # `_compile` links.
+    # The deck compiler's crate, `sim_compile`, which the PDK's compile
+    # program links.
     "//ledare/toolbox/ngspice/compile:compile",
 ]
 
@@ -392,7 +393,9 @@ no_target_test(
     )
     for name, forbidden, program in [
         ("decoder", _DECODER, "//ledare/spec/measurements/framework:decode"),
-        ("deck_compiler", _DECK_COMPILER, "//ledare/spec/measurements/framework:compile_rust_library"),
+        # The compile program, which links the deck compiler's crate, as the
+        # framework runs it in a process of its own since step 6.6.
+        ("deck_compiler", _DECK_COMPILER, "//ledare/toolbox/ngspice/compile:ngspice_compile"),
         ("kernel", _KERNEL, "//ledare/spec/measurements/framework:sessions"),
     ]
 ]
@@ -468,6 +471,7 @@ py_test(
         "//ledare/spec/measurements/library:operating_point_py_pb2",
         "//ledare/spec/measurements/library:propagation_delay_py_pb2",
         "//ledare/spec/measurements/library:swept_offset_py_pb2",
+        "//ledare/spec/measurements/testing",
     ],
 )
 
@@ -493,24 +497,26 @@ py_test(
         "//ledare/spec:preparation_py_pb2",
         "//ledare/spec/measurements/framework:decode",
         "//ledare/spec/measurements/framework:protocol",
+        "//ledare/spec/measurements/testing",
         "//pdks/gf180mcuD:gf180mcuD_descriptor",
         "@pypi//numpy",
     ],
 )
 
-# What a type reads of analysis results that name their plots, as the
+# What a type reads of analysis results, which name their plots, as the
 # runner's decoder names them, through the plots' extension, which it imports
 # as `Result` does, in place, of private copies and of memory, held to the bit
-# to what it reads of the same results holding their values, as the tests' own
-# reader of the raw plots gives them; what the decoder holds in memory, the
-# vectors that the results name alone; a plot found in the first directory
-# that holds its session; what is refused, and as whose, a FIFO among it, of
-# files and of memory; the machine's failure failing the answer whatever a
-# type did with it; that a plot opens at a first read, once for each result,
-# and a bound on what reading a vector allocates, of a file and of memory; a
-# result that holds its values read as before; and the programs of a search
-# and of a library type answering alike of either form, and a call answered
-# in process alike of memory. About 3 s.
+# to the raw plots' values as the tests' own reader of them gives them; what
+# the decoder holds in memory, the vectors that the results name alone; a plot
+# found in the first directory that holds its session; what is refused, and
+# as whose, a FIFO among it, a series that carries a field that `Series`
+# reserves among it, of files and of memory; equality by shape and by value,
+# bit for bit, of values at the same or at other positions; the machine's
+# failure failing the answer whatever a type did with it; that a plot opens at
+# a first read, once for each result, and a bound on what reading a vector
+# allocates, of a file and of memory; and the programs of a search and of a
+# library type answering with the raw plots' values, and as calls answered in
+# process of memory. About 5 s.
 py_test(
     name = "plots_test",
     size = "small",
@@ -534,8 +540,12 @@ py_test(
         "//ledare/spec:preparation_py_pb2",
         "//ledare/spec/measurements/framework:decode",
         "//ledare/spec/measurements/framework:protocol",
+        "//ledare/spec/measurements/library:low_pass_response_library",
         "//ledare/spec/measurements/library:low_pass_response_py_pb2",
+        "//ledare/spec/measurements/testdata:reading_library",
         "//ledare/spec/measurements/testdata:reading_py_pb2",
+        "//ledare/spec/measurements/testing",
+        "//third_party/python:protobuf",
         "@pypi//numpy",
     ],
 )
@@ -549,7 +559,6 @@ py_test(
     data = [
         "//ledare/spec/measurements/library:amplifier_offset_description",
         "//ledare/spec/measurements/library:amplifier_offset_program",
-        "//pdks:cell_devices",
     ],
     python_version = PYTHON_VERSION,
     deps = [
@@ -563,6 +572,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:testing",
         "//ledare/quantity",
+        "//ledare/quantity:quantity_test_py_pb2",
         "//ledare/schematic",
         "//ledare/sim/compile:compile_py_pb2",
         "//ledare/spec:conditions",
@@ -570,10 +580,14 @@ py_test(
         "//ledare/spec:preparation_py_pb2",
         "//ledare/spec/measurements/framework:compile_rust_library",
         "//ledare/spec/measurements/framework:decode",
+        "//ledare/spec/measurements/framework:measured",
         "//ledare/spec/measurements/framework:protocol",
         "//ledare/spec/measurements/library:amplifier_offset_library",
         "//ledare/spec/measurements/library:operating_point_library",
+        "//ledare/spec/measurements/testing",
+        "//ledare/toolbox/ngspice:request_py_pb2",
         "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_library",
         "//third_party/python:protobuf",
         "@pypi//numpy",
     ],

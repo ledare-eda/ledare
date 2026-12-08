@@ -1,21 +1,22 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""A session that read back what ngspice simulated of Ledare's estimate of
-each finger's stress held to it (`check_read_back`) by the runner's crate's
-check (ledare/spec/runner/readback.rs, `checked`), through its extension,
-`ledare.spec._readback`: what a session simulated in process
-(ledare/spec/measurements/framework/sessions.py) takes of the pool's Python,
-whose catalog, planning and reading the Rust programs replaced
-(proposals/done/measurement_api.md, step 8)."""
+"""The runner's crate's check of what a session read back of what ngspice
+simulated of Ledare's estimate of each finger's stress
+(ledare/spec/runner/readback.rs, `checked`), through its extension,
+`ledare.spec._readback`, which readback_test.py holds to what readback.py
+gave before it went. A session simulated in process is held to its
+read-backs by its solve program, which records them, and the runner's
+reader, which refuses a session whose records hold a problem
+(ledare/spec/measurements/framework/sessions.py)."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from ledare.sim import readback, stress
-from ledare.spec import _readback, preparation_pb2
+from ledare.spec import _readback
 
 
 @dataclass(frozen=True)
@@ -102,59 +103,3 @@ def seeds(names: Iterable[str]) -> list[int]:
     runner's crate's `seeds`), where the Python check that the crate
     replaced gave it."""
     return _readback.seeds(list(names))
-
-
-def check_read_back(
-    session: preparation_pb2.PreparedSession,
-    stressed: Iterable[preparation_pb2.StressedSession],
-    raw: Mapping[str, bytes],
-    cells: Callable[[], Mapping[str, stress.Coefficients]] | None,
-    invocation: str,
-    seeds: Sequence[int] | None = None,
-) -> None:
-    """Of `session`, whose result's outputs are `raw`, by their names, where
-    its deck read back what ngspice simulated of Ledare's estimate of each
-    finger's stress (`PreparedSession.read_back`): each instance held to the
-    estimate, by the coefficients that `cells` gives, at the scales that
-    `stressed`, its invocation's, carries of it, and ngspice's counts of its
-    instances to those that its netlist wrote (`PreparedSession.mosfets` and
-    `fingers`), of each of `seeds`, or of the session's own seed alone where
-    none are given (`checked`); raises a `readback.ReadbackError` where
-    ngspice simulated it otherwise or wrote no read-back that reads, naming
-    the invocation `invocation`, the session and the instance, so that no
-    measurement reads such a session, and a ValueError where no coefficients
-    are given. A session that read nothing back passes. As the runner's
-    crate holds a pool's sessions, of their own seeds, and a call simulated
-    in process its session's every seed
-    (ledare/spec/measurements/framework/sessions.py)."""
-    if not session.read_back:
-        return
-    if cells is None:
-        raise ValueError(
-            f"{session.digest} read back what ngspice simulated, which "
-            "no coefficients were given to check"
-        )
-    scales = {
-        scale
-        for found in stressed
-        if (found.digest, found.mismatch_models)
-        == (session.digest, session.mismatch_models)
-        for module in found.modules
-        for scale in module.scales
-    }
-    label = f"{invocation}: session {session.digest}"
-    try:
-        found = checked(
-            raw,
-            session.read_back,
-            [session.seed] if seeds is None else list(seeds),
-            session.mismatch_models,
-            scales,
-            cells(),
-            mosfets=session.mosfets,
-            fingers=session.fingers,
-        )
-    except readback.ReadbackError as error:
-        # A read-back that doesn't read, or none, named as a problem is.
-        raise type(error)(f"{label}: {error}") from error
-    raise_problems(found, label)

@@ -41,6 +41,7 @@ from ledare.layout.cell import (
     RowGroupRecord,
     Shape,
     SingleCutsStatement,
+    SizedCut,
     SubcellScope,
     TapRowRecord,
     TransistorRowRecord,
@@ -118,6 +119,7 @@ def _records(cell: Cell, cut: Shape, via: Shape) -> None:
         SingleCutsStatement(("n",), "the via alone", ("via.A",)),
     ]
     cell.named_cuts = [NamedCut("via.A", via)]
+    cell.sized_cuts = [SizedCut("MD3", "drain", cut)]
     cell.no_end_pads = [RelaxationStatement(("n",), (), "no room")]
     cell.least_widths = [RelaxationStatement(("n",), ("m1",), "narrow")]
     cell.least_rows = [RelaxationStatement((), ("poly",), "least poly")]
@@ -201,6 +203,11 @@ class FlattenTest(unittest.TestCase):
                 Transform(10, 20),
                 Rect(0, 0, 50, 50),
                 single_cuts=(SingleCutsStatement(("n",), "the inner's"),),
+                sized_cuts=(
+                    SizedCut(
+                        "MD4", "source", Shape("contact", Rect(0, 0, 220, 220), "n")
+                    ),
+                ),
             )
         ]
         sub.subcell = True
@@ -387,6 +394,15 @@ class FlattenTest(unittest.TestCase):
                 first, inner = top.subcells
                 self.assertEqual(first.single_cuts, tuple(sub.single_cuts))
                 self.assertEqual(first.named_cuts, tuple(sub.named_cuts))
+                # The cuts that the subcell's rows drew by their size: its
+                # scope's, in its frame, the inner's its own, none the
+                # block's.
+                self.assertEqual(top.sized_cuts, [])
+                self.assertEqual(
+                    first.sized_cuts, (SizedCut("MD3", "drain", sub.shapes[0]),)
+                )
+                self.assertEqual(inner.sized_cuts, sub.subcells[0].sized_cuts)
+                self.assertEqual(len(inner.sized_cuts), 1)
                 self.assertEqual(first.no_end_pads, tuple(sub.no_end_pads))
                 self.assertEqual(first.least_widths, tuple(sub.least_widths))
                 self.assertEqual(
@@ -422,6 +438,7 @@ class FlattenTest(unittest.TestCase):
                         # The block that the subcell placed, which its
                         # placer now places.
                         ("X1",),
+                        tuple(sub.sized_cuts),
                     ),
                 )
                 self.assertEqual(inner.path, "first/inner")
@@ -649,11 +666,12 @@ class FlattenedDummiesTest(unittest.TestCase):
 
 
 # subcells.py's flatten as main's Python had it, verbatim but for its
-# helpers' names, its own here, and for its records of turned passives, which
+# helpers' names, its own here, for its records of turned passives, which
 # it unites by device, turn and mirror, as a capacitor drawn in part stands
-# in several drawings (parallel passives, step 3a): the reference that the
-# flatten, the extension's plan and the records that subcells.py still
-# moves, is held to.
+# in several drawings (parallel passives, step 3a), and for the cuts that a
+# subcell's rows drew alone by their size, which its scope keeps as it keeps
+# the routing's named cuts: the reference that the flatten, the extension's
+# plan and the records that subcells.py still moves, is held to.
 def _reference_flatten(cell: Cell, module: circuit_pb2.Module) -> list[str]:
     """Flattens each subcell that `cell`, a placer's unfinished cell, whose
     module is `module`, places (`Cell.subcell`), in the order of their
@@ -814,6 +832,7 @@ def _old_moved(cell: Cell, instance: Instance, numbers: Iterable[int]) -> None:
             # The blocks that the subcell placed, its own subcells' among
             # them, which the cell now places under their names.
             tuple(sorted(child.name for child in sub.instances)),
+            tuple(sub.sized_cuts),
         ),
         *(
             dataclasses.replace(

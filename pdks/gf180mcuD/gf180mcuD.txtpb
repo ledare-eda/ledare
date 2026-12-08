@@ -154,8 +154,12 @@ diode_classes {
 # The lengths of Ledare's rows of transistors (mos.dimensions in
 # ledare/layout): between two gates, a contact and CO.7 to each; at an end,
 # CO.7, a contact and CO.4. Layout tests check them against the rows and
-# against Magic's extraction.
-source_drain { shared_nm: 520 end_nm: 440 }
+# against Magic's extraction. A region between two gates without a contact:
+# PL.3b, "Poly2 Space on COMP for low active sheet resistivity", 0.26 um for
+# the 3.3 V devices that the rows draw, a guideline that the package's deck
+# checks, rather than PL.2's 0.24 um. GF180MCU publishes no widest source or
+# drain without a contact.
+source_drain { shared_nm: 520 end_nm: 440 uncontacted_nm: 260 }
 
 # The facts about the models that stay the PDK's, whichever simulator
 # reads them. The simulator's own configuration, the files and sections
@@ -348,8 +352,6 @@ verification {
     reading: "GF180MCU's fill scripts"
   }
 }
-
-klayout_layer_properties: "gf180mcuD/libs.tech/klayout/tech/gf180mcu.lyp"
 
 # The rules of the PDK's KLayout signoff deck (gf180mcu.drc, variant D) that
 # Ledare's layout primitives need, for 3.3 V devices ("core"). Rule names are

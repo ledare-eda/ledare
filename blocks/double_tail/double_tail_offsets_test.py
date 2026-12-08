@@ -25,9 +25,7 @@ from blocks.double_tail import bench_calls
 from blocks.double_tail.double_tail_pb2 import DoubleTailParameters
 from ledare import block as block_lib
 from ledare.circuit import circuit_pb2
-from ledare.layout import cell_pb2
 from ledare.parallel import map_conditions
-from ledare.pdk import simulation_pb2
 from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.runfiles import own_path
@@ -37,7 +35,6 @@ from ledare.sim.compile import compile_pb2
 from ledare.sim.gradient import Gradient, Parameter, Polarity
 from ledare.spec import data_run, data_spec
 from ledare.spec.conditions import Condition, nominal
-from ledare.spec.dut import block as dut_block
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.library.comparator_cycles import ComparatorCycles
 from ledare.spec.measurements.library.comparator_cycles_pb2 import (
@@ -89,15 +86,15 @@ _SHIFTED_AT_LEAST = 20e-6
 _GATE_SOURCE = 5e-3
 
 
-def _cells(pdk_name: str) -> cell_pb2.Library:
-    """The cells that the block's layout action drew on `pdk_name`, whose
-    fingers' places the gradients read."""
+def _cells(pdk_name: str) -> Path:
+    """The path to the cells that the block's layout action drew on
+    `pdk_name`, whose fingers' places the gradients read."""
     path = own_path(f"blocks/double_tail/double_tail_{pdk_name}_cells.binpb")
     files = runfiles.Create()
     located = files.Rlocation(path) if files is not None else None
     if located is None or not Path(located).exists():
         raise FileNotFoundError(f"{path} is not in the runfiles")
-    return cell_pb2.Library.FromString(Path(located).read_bytes())
+    return Path(located)
 
 
 def _with_gate_source(dut: Block, volts: float) -> Block:
@@ -139,7 +136,7 @@ class _Comparator:
                 params,
                 self.pdk,
                 block,
-                places=dut_block.read_cell(_cells(pdk_name)),
+                cells=_cells(pdk_name),
             )
         else:
             self.block = bench_calls.under_test(
@@ -389,7 +386,6 @@ class OnFixtureOfTest(unittest.TestCase):
                 fixtures={"src_tb": self._fixture("src_tb", [src_dut])},
                 calls=[protocol_pb2.CompileCall(id="src_call", fixture="src_tb")],
             ),
-            simulation=simulation_pb2.Simulation(),
         )
         dest_req = data_run.PlannedCalls(
             requests=protocol_pb2.Requests(
@@ -406,7 +402,6 @@ class OnFixtureOfTest(unittest.TestCase):
                 fixtures={"dst_tb": self._fixture("dst_tb", [dst_dut, dst_child])},
                 calls=[protocol_pb2.CompileCall(id="dst_call", fixture="dst_tb")],
             ),
-            simulation=simulation_pb2.Simulation(),
         )
         moved = bench_calls.on_fixture_of(source_req, dest_req)
         self.assertEqual(
@@ -434,7 +429,6 @@ class OnFixtureOfTest(unittest.TestCase):
                 fixtures={"empty_tb": self._fixture("empty_tb", [empty_dut])},
                 calls=[protocol_pb2.CompileCall(id="empty_call", fixture="empty_tb")],
             ),
-            simulation=simulation_pb2.Simulation(),
         )
         with self.assertRaisesRegex(
             ProtocolError, "has no instance 'X1' or net 'X1.mid'"

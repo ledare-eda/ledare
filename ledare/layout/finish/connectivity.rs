@@ -59,17 +59,26 @@ const WELL_LAYERS: [&str; 3] = [NWELL, "nplus", "pplus"];
 /// A short, an open, a stray shape, a floating piece of a net, a notch, a
 /// narrow shape or two nets' shapes too near, described for a person: its
 /// kind, "short", "open", "shape", "floating", "notch", "narrow" or
-/// "unspaced", and its words.
+/// "unspaced", and its words; and of an open, the net in pieces, exactly as
+/// its shapes name it, "" of every other kind, which a drawing's `finish`
+/// reads where it adds to an open's words (draw's finishing_checks.rs), so
+/// that it never reads a net back out of the words.
 ///
-/// Mirrored: `ledare.layout.connectivity.Problem`.
+/// Mirrored: `ledare.layout.connectivity.Problem`, of its kind and its
+/// words, which are what Python reads.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Problem {
     pub kind: &'static str,
     pub message: String,
+    pub net: String,
 }
 
 fn problem(kind: &'static str, message: String) -> Problem {
-    Problem { kind, message }
+    Problem {
+        kind,
+        message,
+        net: String::new(),
+    }
 }
 
 /// A shape where a problem names it: its layer and rectangle.
@@ -333,13 +342,14 @@ pub fn check(
                 .map(|(_, shape)| place(shape))
                 .collect::<Vec<_>>()
                 .join("; ");
-            problems.push(problem(
-                "open",
-                format!(
+            problems.push(Problem {
+                kind: "open",
+                message: format!(
                     "{net} is in {} unconnected pieces, e.g. at {examples}",
                     parts.len()
                 ),
-            ));
+                net: net.to_string(),
+            });
         }
     }
     problems.extend(ties(&conductors, &wells));

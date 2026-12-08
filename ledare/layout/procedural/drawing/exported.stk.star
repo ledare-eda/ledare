@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""One transistor below the tap of its source and body, its drain's
+contact exported as its port's pin with no routing of its own, its gate
+reached on m3 below the row and out to the bottom edge, and its source
+strapped up to the tap's rail, which is the source's pin."""
+
+def layout():
+    """The transistor's row and tap, its drain's export, and its gate's and source's routes."""
+    place_rows([
+        rail("ground", "s"),
+        row("m1", "M1", sd = "up"),
+    ])
+
+    [d] = contacts("m1", "d")
+    [g] = gate("m1", "g")
+    [s] = contacts("m1", "s")
+    reach = access("g_reach", g, layer = "m3", side = "down")
+    g_column = segment(
+        "g_column",
+        reach.landing,
+        boundary("g_bottom", layer = "m3", side = "bottom"),
+        layer = "m3",
+        direction = "down",
+    )
+    rail_pin = terminal("s_rail", source = "ground.rail")
+    segment("s_strap", s, rail_pin, layer = "m1", direction = "up")
+    export("d", d)
+    export("g", g_column)
+    export("s", rail_pin)

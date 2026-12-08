@@ -376,8 +376,8 @@ fn shapes(fixture: &str) -> Vec<Drawn> {
 /// enclosures, named or as every matched device, is drawn as the same pair
 /// unmatched is, and the check finds none of its cuts but states them, each
 /// device's mcons, flush with their li, with the statement's reason, which
-/// the program's report holds; the sign-off test's verdict on it is
-/// matched_cuts_test's.
+/// the program's report holds; the sign-off judge's verdict on it is
+/// matched_cuts_verdicts_test's.
 #[test]
 fn a_declined_pair_is_drawn_as_any_other_and_stated() {
     let plain = shapes("plain_sky130A");
@@ -493,8 +493,9 @@ fn a_cut_that_another_group_shares_stays_its_own() {
 /// On gf180mcuD, the two groups whose sources the rail joins, declined in
 /// two statements: the via1 on the rail, waived only as both stand, counts
 /// for each, one cut more than each waives on its own, so that the two
-/// count it twice; the check finds nothing. The sign-off test's verdict on
-/// statements of that via alone, and on these, is matched_cuts_test's.
+/// count it twice; the check finds nothing. The sign-off judge's verdict on
+/// statements of that via alone, and on these, is
+/// matched_cuts_verdicts_test's.
 #[test]
 fn a_cut_that_two_statements_waive_counts_for_both() {
     let fixture = "quad_both_gf180mcuD";

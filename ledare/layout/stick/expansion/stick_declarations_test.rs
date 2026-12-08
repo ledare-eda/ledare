@@ -11,7 +11,9 @@
 //!   part, and the block's own declarations from its derived source;
 //! - an edit of one subcell, which inserts lines above every scope, leaves
 //!   the other subcell's outputs and the block's byte for byte as they were,
-//!   and an edit of the notes alone leaves every output so;
+//!   an edit of the block's own layout alone, a track that joins a subcell's
+//!   port renamed and a line added, leaves every subcell's so, and an edit of
+//!   the notes alone leaves every output so;
 //! - a subcell whose call a `when` drops has no directory;
 //! - a subcell inside a subcell is refused at its call by name where the
 //!   block's `--subcell-depth` is too small, naming the depth that it
@@ -138,7 +140,7 @@ const PASSIVES: &str = "def network():
                 ],
                 rows = [
                     cc := capacitors(\"C1\", contacts = \"left\", turned = {\"C1\": 90}),
-                    chain := resistors(\"R1\", body := rail(\"vss\"), turned = {\"R1\": 270}),
+                    chain := resistors(\"R1\", body := rail(\"vss\"), tap = \"down\", turned = {\"R1\": 270}),
                 ],
                 straps = [
                     strap(
@@ -418,6 +420,8 @@ fn main() {
             subcells: Vec::new(),
             ports: strings(&["bias", "tail", "vss"]),
             axis: false,
+            units: Vec::new(),
+            pictured: Vec::new(),
         }
     );
     assert_eq!(
@@ -429,6 +433,8 @@ fn main() {
             subcells: Vec::new(),
             ports: strings(&["outn", "outp", "vdd"]),
             axis: true,
+            units: Vec::new(),
+            pictured: Vec::new(),
         }
     );
     // A derived source is its scope printed apart, without notes, whose
@@ -478,6 +484,30 @@ fn main() {
         );
     }
     assert_ne!(of(&edited, Some("load")), of(&ran, Some("load")));
+
+    // A parent-only edit: the block's own track that joins tail across
+    // `tail_source`'s cut renamed, and a line added to the block's layout.
+    // Every subcell's outputs, the inputs of its own steps, its part among
+    // them, are as they were, as nothing of a subcell's names the parent's
+    // things or their places (routing.md, "A part names nothing of the
+    // drawings outside its cut, ...").
+    let parent_only = base
+        .replace(
+            "t_tail := track(wire(\"tail\", [contacts(sources,",
+            "t_joined := track(wire(\"tail\", [contacts(sources,",
+        )
+        .replace("\nlayout(\n    frames = [", "\nlayout(\n\n    frames = [");
+    assert_ne!(parent_only, base);
+    assert_eq!(parent_only.matches("t_joined").count(), 1);
+    let renamed = inputs.run("parent_only", &parent_only, &subcells());
+    assert_eq!(renamed.code, Some(0), "{}", renamed.printed);
+    for name in ["tail_source", "load"] {
+        assert!(
+            of(&renamed, Some(name)) == of(&ran, Some(name)),
+            "{name} changed with the parent's edit"
+        );
+    }
+    assert_ne!(of(&renamed, None), of(&ran, None));
 
     // An edit of the notes alone, the file's and `load`'s: every output is
     // as it was.
@@ -605,6 +635,8 @@ fn main() {
             subcells: strings(&["load"]),
             ports: strings(&["outn", "outp", "vdd"]),
             axis: true,
+            units: Vec::new(),
+            pictured: Vec::new(),
         }
     );
     assert_eq!(at("subcells/level_2/load/part.binpb"), part("load"));

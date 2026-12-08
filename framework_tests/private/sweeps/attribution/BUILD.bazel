@@ -6,7 +6,7 @@ load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//LICENSES:lint.bzl", "license_check")
 
 # How a sweep's reader attributes each failure (proposals/done/bazel_sweeps.md,
-# "The table"; proposals/pdk_packages.md, "Acceptance"), which check.sh verifies
+# "The table"; proposals/done/pdk_packages.md, "Acceptance"), which check.sh verifies
 # on the sweeps of fixture/fixture.bazel under --keep_going: no Bazel test can
 # run a nested Bazel build, so run it as a script from anywhere in the checkout:
 #

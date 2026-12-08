@@ -1,0 +1,142 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    The symmetric pair C1 and C2 drawn in two tiles in a column, as paired.stk.star draws
+    `paired_through`, from a diagram: diagram_paired.stk's tiles, `t0` and `t1`, each one unit of
+    each in a mirrored row of units, placed by a subcell, `tiles`, which stands a column of each net
+    on its pins in both tiles and passes their pins through, the tiles 20 um apart, DE.4's space
+    between their fill exclusions. The block places `tiles` on its axis over a tie, the substrate's,
+    and passes its pins through. procedural_comparisons_test holds its parts and each tile's rows to
+    the script's.
+"""
+
+above_plate = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
+
+
+def t0():
+    """One unit of C1 and one of C2, mirrored about the tile's axis, as `tile(0)` draws them."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    bn_col := column("bn", to = ["bottom", "top"], pin = True),
+                    left_end(r0),
+                    right_end(r0),
+                    bp_col := column("bp", to = ["bottom", "top"], pin = True),
+                ],
+                rows = [
+                    r0 := capacitor_units("C1 | C2", legs = "down"),
+                    feet := track(
+                        wire("bn", bn_col, contacts(r0, "bn"), layer = above_plate),
+                        wire("bp", contacts(r0, "bp"), bp_col, layer = above_plate),
+                    ),
+                ],
+                straps = [
+                    strap("top", contacts(r0, "top"), layer = above_plate, pin = True),
+                ],
+                symmetry = [
+                    mirror_x(nets = schematic(), columns = {bn_col: bp_col}),
+                ],
+            ),
+        ],
+        statements = [
+            exclude_fill(
+                r0,
+                why = "the tile's units' fill exclusions, merged across its row (DE.4)",
+            ),
+        ],
+    )
+
+
+def t1():
+    """One unit of C1 and one of C2, mirrored about the tile's axis, as `tile(1)` draws them."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    bn_col := column("bn", to = ["bottom", "top"], pin = True),
+                    left_end(r1),
+                    right_end(r1),
+                    bp_col := column("bp", to = ["bottom", "top"], pin = True),
+                ],
+                rows = [
+                    r1 := capacitor_units("C1 | C2", legs = "down"),
+                    feet := track(
+                        wire("bn", bn_col, contacts(r1, "bn"), layer = above_plate),
+                        wire("bp", contacts(r1, "bp"), bp_col, layer = above_plate),
+                    ),
+                ],
+                straps = [
+                    strap("top", contacts(r1, "top"), layer = above_plate, pin = True),
+                ],
+                symmetry = [
+                    mirror_x(nets = schematic(), columns = {bn_col: bp_col}),
+                ],
+            ),
+        ],
+        statements = [
+            exclude_fill(
+                r1,
+                why = "the tile's units' fill exclusions, merged across its row (DE.4)",
+            ),
+        ],
+    )
+
+
+def tiles():
+    """
+        The two tiles in a column, 20 um apart, each net's pins joined by a column standing on them.
+    """
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(upper, lower),
+                    bn_join := column("bn"),
+                    top_join := column("top", layer = above_plate),
+                    bp_join := column("bp"),
+                    right_end(upper, lower),
+                ],
+                rows = [
+                    upper := cells(t0()),
+                    lower := cells(t1()),
+                ],
+                straps = [
+                    strap("bn", [contacts(upper, "bn"), bn_join], layer = "m3"),
+                    strap("top", [contacts(upper, "top"), top_join], layer = above_plate),
+                    strap("bp", [contacts(upper, "bp"), bp_join], layer = "m3"),
+                    strap("bn", [contacts(lower, "bn"), bn_join], layer = "m3"),
+                    strap("top", [contacts(lower, "top"), top_join], layer = above_plate),
+                    strap("bp", [contacts(lower, "bp"), bp_join], layer = "m3"),
+                ],
+                symmetry = [
+                    mirror_x(nets = schematic(), columns = {bn_join: bp_join, top_join: top_join}),
+                ],
+            ),
+        ],
+        statements = [
+            exact_gap(upper, lower, 20000),
+            pass_through(upper, lower),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(col, tie),
+                right_end(col, tie),
+            ],
+            rows = [
+                col := cells(tiles()),
+                tie := rail("vss", pin = True),
+            ],
+        ),
+    ],
+    statements = [
+        exact_gap(col, tie, 20000),
+        pass_through(col),
+    ],
+)

@@ -8,8 +8,8 @@
 //!         --descriptor=<path> --block=<label> --readings=<path>
 //!         --pool-answers=<path> --config=<path> --report=<path>
 //!         [--pool-part=deferred | --pool=<path>] [--pool-error=<path>]
-//!         [--simulation-results=<path> ...]
-//!         [--simulation-mismatch-results=<path> ...]
+//!         [--simulation-results=<set>=<path> ...]
+//!         [--model-set=<set> ...]
 //!         [--unrecorded=<k> [--unrecorded-error=<k>:<path>]]... [--in-process]
 //!
 //! (the last, of readings built in process: their pool's part deferred,

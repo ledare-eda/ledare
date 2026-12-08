@@ -534,6 +534,7 @@ fn of_ways_together_that_rank_alike_the_first_in_the_products_order_wins() {
             dummies: 0,
             butted: false,
             marks: Vec::new(),
+            uncontacted: Vec::new(),
         })
     };
     let mut planned = vec![
@@ -597,7 +598,7 @@ fn planning_refuses_missing_devices_invalid_splits_marks_and_dummies() {
         ),
         Err(Error::Rows(
             "a.py:3: its marks are ('~', '~'); a row has one between each two neighbouring \
-             devices of its left half, each one of ('', '~', '/'), or none"
+             devices of its left half, each one of ('', '~', '/', '.'), or none"
                 .to_string()
         ))
     );
@@ -902,8 +903,9 @@ fn spread(counts: &BTreeMap<String, (i64, i64)>, current: &[Vec<String>]) -> (i6
 /// counted apart from what planning says it shares.
 fn runs(tech: &tech::Tech, row: &MosRow) -> usize {
     let widths = crate::building::Widths::of(row);
-    let drawn = crate::building::build_mos(tech, tech::LeastRows::default(), row, &[], &widths)
-        .expect("the row draws");
+    let drawn =
+        crate::building::build_mos(tech, tech::LeastRows::default(), row, &[], &widths, &[])
+            .expect("the row draws");
     let mut spans: Vec<(i64, i64)> = drawn
         .shapes
         .iter()
@@ -937,8 +939,9 @@ fn same_runs(tech: &tech::Tech, rows: &[MosRow], plain: &[MosRow]) {
 /// net.
 fn joined(tech: &tech::Tech, row: &MosRow) -> Vec<bool> {
     let widths = crate::building::Widths::of(row);
-    let drawn = crate::building::build_mos(tech, tech::LeastRows::default(), row, &[], &widths)
-        .expect("the row draws");
+    let drawn =
+        crate::building::build_mos(tech, tech::LeastRows::default(), row, &[], &widths, &[])
+            .expect("the row draws");
     let mut channels: Vec<geometry::Rect> = drawn
         .shapes
         .iter()
@@ -1827,7 +1830,7 @@ fn marks_that_dont_fit_the_row() {
             refused(plan_mapped(&rows, &devices)),
             format!(
                 "a.py:3: its marks are {written}; a row has one between each two neighbouring \
-                 devices of its left half, each one of ('', '~', '/'), or none"
+                 devices of its left half, each one of ('', '~', '/', '.'), or none"
             )
         );
     }
@@ -2116,6 +2119,7 @@ fn a_planned_rows_bulk_is_its_first_groups() {
             dummies: 0,
             butted: false,
             marks: Vec::new(),
+            uncontacted: Vec::new(),
         };
         assert_eq!(row.bulk(), bulks.first().copied(), "{bulks:?}");
     }

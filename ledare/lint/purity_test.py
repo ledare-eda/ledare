@@ -120,6 +120,42 @@ class PurityTest(unittest.TestCase):
         problems = check_source("data = open('f').read()\n", "b.py")
         self.assertEqual(problems, ["b.py:1: block code may not use open (file I/O)"])
 
+    def test_forbidden_names_as_class_fields_are_allowed(self) -> None:
+        """Declaring and accessing a dataclass or class attribute named like a
+        forbidden builtin (e.g. `input`, `open`) binds an attribute rather than
+        reading the builtin, while reading the bare name is still refused."""
+        source = (
+            "from dataclasses import dataclass\n"
+            "\n"
+            "@dataclass\n"
+            "class Read:\n"
+            "    name: str\n"
+            "    input: float\n"
+            "    open: bool = False\n"
+            "\n"
+            "def f(level: float) -> float:\n"
+            "    found = Read(name='a', input=level, open=True)\n"
+            "    return found.input if found.open else 0.0\n"
+        )
+        self.assertEqual(check_source(source, "b.py", measurement=True), [])
+        self.assertEqual(check_source(source, "b.py", measurement=False), [])
+        self.assertEqual(
+            check_source("x = input()\n", "b.py"),
+            ["b.py:1: block code may not use input (reading input)"],
+        )
+        self.assertEqual(
+            check_source("reader = input\n", "b.py"),
+            ["b.py:1: block code may not use input (reading input)"],
+        )
+        self.assertEqual(
+            check_source("class C:\n    open += trap\n", "b.py"),
+            ["b.py:2: block code may not use open (file I/O)"],
+        )
+        self.assertEqual(
+            check_source("class C:\n    open += trap\n", "b.py", measurement=True),
+            ["b.py:2: block code may not use open (file I/O)"],
+        )
+
     def test_from_parent_package(self) -> None:
         problems = check_source("from ledare.sim import kernel\n", "b.py")
         self.assertEqual(

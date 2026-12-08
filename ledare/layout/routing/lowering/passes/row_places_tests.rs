@@ -1970,3 +1970,138 @@ fn a_bound_in_one_frame_holds_nothing_of_another_frames_gaps() {
     let (least, _) = c.between("$row.y", "$row.x").expect("a bound");
     assert_eq!(least, Some(1600));
 }
+
+/// A row of [`banded_frames`]: its name, its frame's, its frame's offset
+/// across, and its shapes, each a layer, a rectangle and its group.
+type Drawn<'a> = (&'a str, &'a str, i64, Vec<(&'a str, Rect, Option<u32>)>);
+
+/// Frames side by side on gf180mcuD: `f0` of two rows of cells, `r0` over
+/// `r1`, each with a cell of one `exclude_fill` group, its fill marker and
+/// stated area alike, a 5 um square in `r0` and a 40 um bar in `r1`, over
+/// which the group's statement draws one box; and `f1` of one row, `r2`,
+/// whose marker of no group stands high up, at `f1` across. Each row at
+/// `rows` up, its shapes where it stands.
+fn banded_frames(f1: i64, rows: [i64; 3]) -> Rows {
+    let r = Rect::new;
+    let (square, bar, high) = (
+        r(0, 0, 5_000, 5_000),
+        r(0, 0, 40_000, 5_000),
+        r(0, 35_000, 5_000, 40_000),
+    );
+    let drawn: [Drawn<'_>; 3] = [
+        (
+            "r0",
+            "f0",
+            0,
+            vec![("ndmy", square, Some(0)), ("pmndmy", square, Some(0))],
+        ),
+        (
+            "r1",
+            "f0",
+            0,
+            vec![("ndmy", bar, Some(0)), ("pmndmy", bar, Some(0))],
+        ),
+        ("r2", "f1", f1, vec![("ndmy", high, None)]),
+    ];
+    let mut placed = Rows {
+        rows: Vec::new(),
+        frames: Vec::new(),
+        pins: Ordered::new(),
+        objects: Ordered::new(),
+        anchors: Ordered::new(),
+        owners: Ordered::new(),
+        edges: Ordered::new(),
+        reaches: Vec::new(),
+        stepped: Vec::new(),
+        least: Vec::new(),
+        beyond: Vec::new(),
+        stated: Vec::new(),
+        frame_gaps: vec![Gap::AtLeast(0)],
+        align: Some(placed::Align::Bottom),
+        shapes: Vec::new(),
+        matched_groups: Vec::new(),
+        placed_channels: Vec::new(),
+    };
+    for (k, (name, frame, dx, shapes)) in drawn.iter().enumerate() {
+        let moved: Vec<(Shape, Option<u32>)> = (shapes.iter())
+            .map(|(layer, rect, group)| (Shape::new(layer, rect.moved(*dx, rows[k]), ""), *group))
+            .collect();
+        let envelope = Rect::bounding(moved.iter().map(|(s, _)| s.rect)).expect("a box");
+        for (s, _) in &moved {
+            placed.owners.insert(s.clone(), name.to_string());
+        }
+        placed.rows.push(lowered_rows::Row {
+            name: name.to_string(),
+            offset: rows[k],
+            envelope,
+            frame: frame.to_string(),
+            rail: None,
+            contacts: Vec::new(),
+            clearance: 0,
+        });
+        let markers = (moved.iter()).filter_map(|(s, g)| g.map(|g| (s.layer.clone(), s.rect, g)));
+        match placed.frames.iter_mut().find(|f| f.name == *frame) {
+            Some(f) => {
+                f.rows.push(name.to_string());
+                f.cells.push(name.to_string());
+                f.envelope = Rect::bounding([f.envelope, envelope]).expect("a box");
+                f.extent = f.envelope;
+                f.shapes.extend(moved.iter().map(|(s, _)| s.clone()));
+                f.fill_markers.extend(markers);
+            }
+            None => placed.frames.push(lowered_rows::Frame {
+                name: frame.to_string(),
+                rows: vec![name.to_string()],
+                offset: *dx,
+                envelope,
+                extent: envelope,
+                shapes: moved.iter().map(|(s, _)| s.clone()).collect(),
+                cells: vec![name.to_string()],
+                fill_markers: markers.collect(),
+                bridges: Vec::new(),
+            }),
+        }
+    }
+    placed.least = vec![5_000];
+    placed.stated = vec![Gap::AtLeast(5_000)];
+    placed
+}
+
+/// Whether the solve of frames side by side takes `placed`'s frames and
+/// rows where `at` pins them, each frame's offset and each row's, by name.
+fn takes(placed: &Rows, at: &[(&str, i64)]) -> Result<(), String> {
+    let tech = Tech::new(request_testing::descriptor("gf180mcuD")).expect("the rules");
+    let (names, _) = free_rows(Some(placed), true).expect("free rows");
+    let mut c = Constraints::new(tech.grid(), at, metric::Native);
+    later(&mut c, &tech, Some(placed), &names, 1_000_000, false)
+        .map_err(|error| format!("{error:?}"))?;
+    c.solve().map(|_| ()).map_err(|error| format!("{error:?}"))
+}
+
+#[test]
+fn the_solve_keeps_a_band_of_a_groups_areas_in_two_rows_whatever_their_heights() {
+    // The frames' facing keeps `f1`'s marker the fill exclusion's 20 um from
+    // the band of `f0`'s group's areas across alone, whatever the rows'
+    // heights, as the placement and its replay do: the placement's own
+    // position, and `r0` raised 10 um, which grows the box that `finish`
+    // draws up, are taken; `f1` 2.5 um from the bar's end is not, though
+    // `f1`'s marker faces neither area where the rows stand, as a raised
+    // `r0` would grow the box beside it (the review of step 7's third
+    // round, whose solve took it where the box was held by `r1` alone).
+    let placed = banded_frames(60_000, [10_000, 0, 0]);
+    let at = |f1: i64, r0: i64| {
+        [
+            ("$frame.f0", 0),
+            ("$frame.f1", f1),
+            ("$row.r0", r0),
+            ("$row.r1", 0),
+            ("$row.r2", 0),
+        ]
+    };
+    assert_eq!(takes(&placed, &at(60_000, 10_000)), Ok(()));
+    assert_eq!(takes(&placed, &at(60_000, 20_000)), Ok(()));
+    let near = takes(&placed, &at(42_500, 20_000)).expect_err("refused");
+    assert!(near.contains("frames f0 and f1"), "{near}");
+    let low = takes(&placed, &at(42_500, 10_000)).expect_err("refused");
+    assert!(low.contains("frames f0 and f1"), "{low}");
+}

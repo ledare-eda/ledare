@@ -30,11 +30,14 @@
 //!   axis with itself, which the lowering holds there. A row's own
 //!   contacts, which the rows place, pair with nothing, as a picture's
 //!   terminals don't;
-//! - two joins with columns, their vias or junctions; two free ends, or a
-//!   free end and a join with a column, their nodes; two ends of rails
-//!   where straps land, the straps' vias there; a point that is its own
-//!   image, its node with itself, but a free end, which only another image
-//!   holds (`_ends_held`). An end at an edge pairs with nothing.
+//! - two joins with columns, their vias or junctions; for explicit, distinct
+//!   pairs of `mirror_y(columns = {a: b})`, two column ends at the cell's top
+//!   or bottom edge, their boundary nodes (whose coordinate across the edge
+//!   the lowering skips while holding x equal); two free ends, or a free end
+//!   and a join with a column, their nodes; two ends of rails where straps
+//!   land, the straps' vias there; a point that is its own image, its node
+//!   with itself, but a free end, which only another image holds
+//!   (`_ends_held`). A wire's end at a left or right edge pairs with nothing.
 //!
 //! A statement's `about` is two contacts that are each other's images,
 //! which the graph holds as pins, as the lowering reads the centre from the
@@ -55,20 +58,23 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::{EnumValue, MessageField};
 use cell_rust_proto::ledare::Rect;
-use expansion_rust_proto::ledare::stick::{PassedPin, UnpairedPin};
+use expansion_rust_proto::ledare::stick::{AxisHeight, FrameFill, PassedPin, RowPair, UnpairedPin};
 use graph_rust_proto::ledare::routing::{
-    Correspondence, Pair,
+    Correspondence, HeadPairs, Pair,
+    boundary::Side as BoundarySide,
     correspondence::{Axis, Transform},
+    node,
+    segment::Direction as SegmentDir,
 };
 use placed_rust_proto::ledare::rows::{Contact, Rows, gap};
 use statements_rust_proto::ledare::{Alike, AlikeGap, Statement, statement};
 use stick_frontend::Span;
 use stick_frontend::variant::{
-    Def, Id, Line, Part, Place, Point, Set, StatementKind, Symmetry, SymmetryKind, Variant,
+    Def, Edge, Id, Line, Part, Place, Point, Set, StatementKind, Symmetry, SymmetryKind, Variant,
 };
 use stick_frontend::{DeviceKind, Facts};
 
-use super::{Expander, origin};
+use super::{Expander, origin, reach, written};
 use crate::contacts::{self, window};
 use crate::gaps;
 use placed::centroids;
@@ -83,14 +89,17 @@ pub(super) struct Made {
 
 /// What a join made of one contact of a point: its node, `None` where it
 /// made a pin on the contact's own metal, which pairs with nothing; the
-/// contact's window and layer as placed, a cell's pin's its child's; and
-/// the contact's name in the placed rows, "" for a point of no contact.
+/// contact's window and layer as placed, a cell's pin's its child's; the
+/// contact's name in the placed rows, "" for a point of no contact; and,
+/// of a join of a reach, which of its two joins it is (`reach::Role`), its
+/// node the via that the two share.
 #[derive(Clone)]
 pub(super) struct Landed {
     pub node: Option<String>,
     pub window: Rect,
     pub layer: String,
     pub contact: String,
+    pub reach: Option<reach::Role>,
 }
 
 /// What a join made of `contact`, its node `node`, as placed.
@@ -100,6 +109,7 @@ pub(super) fn landed(node: Option<String>, contact: &Contact) -> Landed {
         window: window(contact),
         layer: contacts::layer_of(contact).to_string(),
         contact: contact.name.clone(),
+        reach: None,
     }
 }
 
@@ -110,6 +120,7 @@ pub(super) fn nowhere(node: String) -> Landed {
         window: Rect::default(),
         layer: String::new(),
         contact: String::new(),
+        reach: None,
     }
 }
 
@@ -164,6 +175,14 @@ fn image_window(a: &Rect, mirror: Mirror) -> Rect {
 struct Paired {
     /// The nodes that it pairs, each pair once, in the order of its points.
     pairs: Vec<(String, String)>,
+    /// The rows' heads that it pairs, by their pins, each pair once: the
+    /// gate straps of two sets of gate straps that it pairs, on a row's own
+    /// line or on a track, each with the image set's at its mirror place as
+    /// placed, whatever joins take them (graph.proto's `HeadPairs`).
+    heads: Vec<(String, String)>,
+    /// Of each contact that it maps to one at its mirror place, which of a
+    /// reach's joins each is, where either is one ([`reach::unlike`]).
+    links: Vec<(Option<reach::Role>, Option<reach::Role>)>,
     /// The first two sets that the front end pairs whose contacts pair
     /// none as placed, if any, which says why a statement that pairs no
     /// node pairs none.
@@ -175,16 +194,16 @@ struct Paired {
 /// cell's pin without an image ([`Expander::refuse_idle`]): the front end
 /// gives its points images, so it isn't one that a variant's `when` leaves
 /// with no point, which is accepted; it holds no point that is its own
-/// image; and it doesn't itself ask for fill mirrored across the middle
-/// ([`marks_fill`]), as only a `mirror_y` without `within` in a layout of one
-/// frame does: one in a frame among several, or with `within` beside one that
-/// marks it, marks nothing, and is refused as any other. As the front end
-/// refuses a statement that pairs none in the text (decisions/routing.md,
-/// "Everything in a stick diagram is written out, ...").
-fn idle(variant: &Variant, s: &Symmetry) -> bool {
+/// image; and it doesn't itself ask for its frame's fill mirrored top to
+/// bottom ([`marks_fill`]), as a `mirror_y` without `within` does in any
+/// frame: one with `within` beside one that marks it marks nothing, and is
+/// refused as any other. As the front end refuses a statement that pairs none
+/// in the text (decisions/routing.md, "Everything in a stick diagram is
+/// written out, ...").
+fn idle(s: &Symmetry) -> bool {
     let images = &s.judged.images;
     let own = images.iter().any(|(a, b)| a == b);
-    !images.is_empty() && !own && !marks_fill(variant, s)
+    !images.is_empty() && !own && !marks_fill(s)
 }
 
 /// Two sets that the front end pairs whose contacts pair none as placed:
@@ -270,22 +289,35 @@ fn pin_words(contact: &str, net: &str) -> String {
 /// middle row as well as across its axis (expansion.proto's
 /// `Expanded.top_to_bottom`, copied to `Cell.top_to_bottom`): a layout of one
 /// frame, one of whose symmetry statements is a `mirror_y` without `within`.
-/// A layout of several frames never sets it. Nothing checks the drawn geometry
+/// A layout of several frames never sets it, and says it of each frame
+/// instead ([`Expander::frame_fills`]). Nothing checks the drawn geometry
 /// against the flag; it suits a drawing that is its own image top to bottom or
 /// by a half turn.
 pub(super) fn top_to_bottom(variant: &Variant) -> bool {
-    variant
-        .frames
-        .iter()
-        .flat_map(|&frame| &variant.frame(frame).symmetry)
-        .any(|s| marks_fill(variant, s))
+    variant.frames.len() == 1
+        && variant
+            .frames
+            .iter()
+            .flat_map(|&frame| &variant.frame(frame).symmetry)
+            .any(marks_fill)
 }
 
-/// Whether statement `s` of `variant` asks for fill mirrored across the middle
-/// row ([`top_to_bottom`]): a `mirror_y` without `within` in a layout of one
-/// frame. One with `within`, or in a frame among several, marks nothing.
-fn marks_fill(variant: &Variant, s: &Symmetry) -> bool {
-    variant.frames.len() == 1 && s.kind == SymmetryKind::MirrorY && s.within.is_none()
+/// Whether statement `s` asks for its frame's fill mirrored top to bottom: a
+/// `mirror_y` without `within`, in any frame, which speaks of its whole frame
+/// ([`top_to_bottom`] of a layout of one frame, [`Expander::frame_fills`] of
+/// several). One with `within` marks nothing.
+fn marks_fill(s: &Symmetry) -> bool {
+    s.kind == SymmetryKind::MirrorY && s.within.is_none()
+}
+
+/// Whether a band defined as `def` is a row whose pairs a statement's lines
+/// make row images, as `DeclaredFrame.images` holds them: a row of a
+/// capacitor, of capacitor units or of resistors.
+fn imaged_row(def: &Def) -> bool {
+    matches!(
+        def,
+        Def::Capacitors(_) | Def::CapacitorUnits(_) | Def::Resistors(_)
+    )
 }
 
 /// Why the gaps that a statement keeps images are held equal, which the
@@ -305,13 +337,21 @@ impl Expander<'_> {
         }
     }
 
-    /// The node of `point`, of one node: its column's station there, or
-    /// what its join made.
-    fn node_at(&self, point: &Point) -> Option<String> {
+    /// The node of `point`, of one node: its column's station there, its
+    /// column's top or bottom boundary node for an explicit, distinct pair of
+    /// `mirror_y(columns = ...)`, or what its join made.
+    fn node_at(&self, s: &Symmetry, point: &Point) -> Option<String> {
         match (&point.line, &point.place) {
             (Line::Line(line), Place::Column(column)) => {
                 let name = &self.stations.get(&(*column, *line))?.name;
                 self.made.contains(name).then(|| name.clone())
+            }
+            (Line::Edge(edge @ (Edge::Top | Edge::Bottom)), Place::Column(column))
+                if s.kind == SymmetryKind::MirrorY
+                    && s.column(*column).is_some_and(|other| other != *column) =>
+            {
+                let name = format!("{}.{}", self.label(*column), edge);
+                self.has_node(&name).then_some(name)
             }
             (Line::Edge(_), _) | (_, Place::Edge(_)) => None,
             _ => self.points.get(point)?.nodes.first()?.node.clone(),
@@ -331,11 +371,138 @@ impl Expander<'_> {
         })
     }
 
+    /// Of a layout of several frames, what each frame's statements ask of its
+    /// fill (`Expanded.frame_fills`), frames left to right: whether a
+    /// `mirror_x` without `within` states its wiring mirrored about its axis,
+    /// and, of each `mirror_y` without `within` ([`marks_fill`]), what the
+    /// drawing reads its axis height from ([`Self::axis_height`]). None of a
+    /// layout of one frame, which asks it of the whole cell
+    /// ([`top_to_bottom`]).
+    pub(super) fn frame_fills(&self) -> Vec<FrameFill> {
+        let variant = self.variant;
+        if variant.frames.len() < 2 {
+            return Vec::new();
+        }
+        (variant.frames.iter())
+            .map(|&frame| {
+                let name = self.frame_name(frame);
+                let statements = &variant.frame(frame).symmetry;
+                FrameFill {
+                    left_to_right: (statements.iter())
+                        .any(|s| s.kind == SymmetryKind::MirrorX && s.within.is_none()),
+                    top_to_bottom: (statements.iter())
+                        .filter(|s| marks_fill(s))
+                        .map(|s| self.axis_height(frame, &name, s))
+                        .collect(),
+                    frame: name,
+                    ..Default::default()
+                }
+            })
+            .collect()
+    }
+
+    /// What establishes the axis height of `s`, a `mirror_y` without `within`
+    /// of frame `frame`, named `name`, which the expansion alone knows: its
+    /// correspondence, where it writes one; each rail, a tap row, that its
+    /// lines make their own image, the middle band of an odd number
+    /// (`Judged.lines`), but a resistors' or a diodes' body, which is no row;
+    /// and each two of its rows of a capacitor that its lines make each
+    /// other's images, a row that is its own image among them, its own of
+    /// `DeclaredFrame.images`. Each row by its label, its name in the placed
+    /// rows.
+    fn axis_height(&self, frame: Id, name: &str, s: &Symmetry) -> AxisHeight {
+        let variant = self.variant;
+        let bodies: BTreeSet<Id> = (variant.frame(frame).rows.iter())
+            .filter_map(|&id| match &variant.thing(id).def {
+                Def::Resistors(row) => Some(row.body),
+                Def::Diodes(row) => Some(row.body),
+                _ => None,
+            })
+            .collect();
+        let label = |id: Id| variant.thing(id).label.clone();
+        let rails = (s.judged.lines.iter())
+            .filter(|(a, b)| a == b && !bodies.contains(a))
+            .filter(|(a, _)| matches!(variant.thing(*a).def, Def::Rail(_)))
+            .filter_map(|(a, _)| label(*a))
+            .collect();
+        let images = (s.judged.lines.iter())
+            .filter(|(a, b)| {
+                imaged_row(&variant.thing(*a).def) && imaged_row(&variant.thing(*b).def)
+            })
+            .filter_map(|(a, b)| {
+                Some(RowPair {
+                    upper: label(*a)?,
+                    lower: label(*b)?,
+                    ..Default::default()
+                })
+            })
+            .collect();
+        let statement = format!("{name}.{}", s.text);
+        AxisHeight {
+            correspondence: if self.paired.contains(&s.range) {
+                statement.clone()
+            } else {
+                String::new()
+            },
+            statement,
+            start: s.range.start,
+            end: s.range.end,
+            rails,
+            images,
+            cells: s.axis_cells.and_then(label).into_iter().collect(),
+            ..Default::default()
+        }
+    }
+
+    /// Of a layout of one frame, each `mirror_y` without `within`
+    /// ([`marks_fill`]) with what establishes its axis height
+    /// (`Expanded.top_to_bottom_axes`), as [`Self::frame_fills`] says it of
+    /// each frame among several, its correspondence named as one frame's
+    /// statement names it, by its text: what a subcell's own drawing reads
+    /// to record the height about which it is its own image. None of a
+    /// layout of several frames.
+    pub(super) fn top_to_bottom_axes(&self) -> Vec<AxisHeight> {
+        let variant = self.variant;
+        let [frame] = variant.frames.as_slice() else {
+            return Vec::new();
+        };
+        (variant.frame(*frame).symmetry.iter())
+            .filter(|s| marks_fill(s))
+            .map(|s| {
+                let named = self.axis_height(*frame, "", s);
+                AxisHeight {
+                    statement: s.text.clone(),
+                    correspondence: if named.correspondence.is_empty() {
+                        String::new()
+                    } else {
+                        s.text.clone()
+                    },
+                    ..named
+                }
+            })
+            .collect()
+    }
+
     /// Each statement's correspondence, in the order of the text.
     pub(super) fn correspond(&mut self) {
         let variant = self.variant;
         let several = variant.frames.len() > 1;
+        // The reaches whose images don't reach the same way, and the turns
+        // that the statements make each other's images ([`reach::unlike`]).
+        let mut unlike: BTreeSet<String> = BTreeSet::new();
+        let mut linked: Vec<(String, String)> = Vec::new();
+        // Whether a gate join states the cuts of the heads that it lands on.
+        let states_heads = written::gate_joins(variant)
+            .iter()
+            .any(|g| g.head_cuts.is_some());
         for &frame in &variant.frames {
+            struct Built<'a> {
+                s: &'a Symmetry,
+                name: String,
+                pairs: Vec<(String, String)>,
+            }
+            let mut built: Vec<Built<'_>> = Vec::new();
+            let mut mirror_x_pairs: Vec<(String, String)> = Vec::new();
             for s in &variant.frame(frame).symmetry {
                 let name = if several {
                     format!("{}.{}", self.frame_name(frame), s.text)
@@ -357,18 +524,65 @@ impl Expander<'_> {
                 if let Some(centre) = centre {
                     self.over_images(s, centre);
                 }
-                let Paired { pairs, missed } = self.pairs(s, centre, &name);
+                let Paired {
+                    pairs,
+                    heads,
+                    links,
+                    missed,
+                } = self.pairs(s, centre, &name);
+                let (bad, images) = reach::unlike(&links);
+                unlike.extend(bad);
+                linked.extend(images);
+                // The heads that it pairs, where a join states a head's cuts,
+                // which the drawing step compares (draw/lowering.rs,
+                // `heads_paired`), written before anything below can pass the
+                // statement over: whether or not it pairs a node, so makes a
+                // correspondence, as one that asks only for mirrored fill
+                // pairs none; none where no join states a head's cuts, so
+                // that a diagram that states none writes the graph that it
+                // wrote before.
+                if states_heads && !heads.is_empty() {
+                    self.graph.head_pairs.push(HeadPairs {
+                        name: name.clone(),
+                        heads: heads
+                            .into_iter()
+                            .map(|(first, second)| Pair {
+                                first,
+                                second,
+                                ..Default::default()
+                            })
+                            .collect(),
+                        ..Default::default()
+                    });
+                }
                 // Refused once every pin that it lists is in, after the
                 // passed pins' ([`Self::refuse_idle`]).
                 if pairs.is_empty() {
-                    if idle(variant, s) {
+                    if idle(s) {
                         self.idle
                             .push((name, s.range, placed_pairs_none(s, missed)));
                     }
                     continue;
                 }
+                if s.kind == SymmetryKind::MirrorX {
+                    mirror_x_pairs.extend(pairs.iter().cloned());
+                }
+                built.push(Built { s, name, pairs });
+            }
+            for Built { s, name, mut pairs } in built {
+                if s.kind == SymmetryKind::MirrorY
+                    && s.judged.free
+                    && let Some(about_track) = s.about_track
+                    && !self.anchor_about_track(s, about_track, &mut pairs, &mirror_x_pairs)
+                {
+                    continue;
+                }
                 let before = self.diagnostics.len();
-                let found = self.about(s);
+                let found = self.about(s).or_else(|| {
+                    (s.kind == SymmetryKind::MirrorY && s.judged.free)
+                        .then(|| self.free_mirror_y_about(frame))
+                        .flatten()
+                });
                 // A written `about` that can't give it is refused at its
                 // place, which says why.
                 if found.is_none() && self.diagnostics.len() > before {
@@ -430,18 +644,31 @@ impl Expander<'_> {
                 self.paired.insert(s.range);
             }
         }
+        self.refuse_unlike(&unlike, &linked);
     }
 
     /// The nodes that `s` pairs, each pair once, in the order of its
     /// points, two sets' contacts by where they stand: mirrored about
     /// `centre`, a written `about`'s x four times over, or else its frame's
-    /// axis, under `mirror_x` and `half_turn`. A row of cells' pin of such a
-    /// set that has no image there is listed under `name`, the statement's
-    /// correspondence's (`Expanded.unpaired`), as the front end, which
-    /// pairs the sets, can't see it ([`Paired`]).
+    /// axis, under `mirror_x` and `half_turn`. A row of cells' pin, or a
+    /// row of capacitor units' terminal, of such a set that has no image
+    /// there is listed under `name`, the statement's correspondence's
+    /// (`Expanded.unpaired`), as the front end, which pairs the sets, can't
+    /// see it ([`Paired`]).
     fn pairs(&mut self, s: &Symmetry, centre: Option<i64>, name: &str) -> Paired {
         let mut pairs: Vec<(String, String)> = Vec::new();
         let mut seen: BTreeSet<(String, String)> = BTreeSet::new();
+        // The tails that end runs past reaching joins at the wires' ends
+        // (run.rs), which pair as their turns do.
+        let tails: BTreeSet<String> = self
+            .graph
+            .nodes
+            .iter()
+            .filter_map(|n| match &n.kind {
+                Some(node::Kind::Junction(j)) if j.name.ends_with(".tail") => Some(j.name.clone()),
+                _ => None,
+            })
+            .collect();
         let mut push = |a: String, b: String| {
             let key = if a <= b {
                 (a.clone(), b.clone())
@@ -452,15 +679,15 @@ impl Expander<'_> {
                 pairs.push((a, b));
             }
         };
+        let mut heads: Vec<(String, String)> = Vec::new();
+        let mut heads_seen: BTreeSet<(String, String)> = BTreeSet::new();
         // Each pin without an image, its net and what takes it.
         let mut unpaired: Vec<(String, String, Span)> = Vec::new();
         let mut missed: Option<Missed> = None;
+        let mut links: Vec<(Option<reach::Role>, Option<reach::Role>)> = Vec::new();
         for (a, b) in &s.judged.images {
             match (&a.place, &b.place) {
                 (Place::Set(set), Place::Set(other)) => {
-                    let (Some(x), Some(y)) = (self.points.get(a), self.points.get(b)) else {
-                        continue;
-                    };
                     let mirror = Mirror {
                         centre: if s.kind.swaps_x() {
                             centre.or_else(|| self.axis(set).map(|axis| 4 * axis))
@@ -469,10 +696,42 @@ impl Expander<'_> {
                         },
                         level: s.kind == SymmetryKind::MirrorX,
                     };
+                    // Two sets of gate straps that it pairs, on a row's own
+                    // line or on a track: each gate strap with the image
+                    // set's at its mirror place as the rows place them, two
+                    // heads that it pairs, whatever joins take them or
+                    // their routing does.
+                    if set.gate && other.gate {
+                        let theirs = self.contacts_of(other);
+                        for p in self.contacts_of(set) {
+                            let image = theirs.iter().find(|q| {
+                                images(
+                                    &window(p),
+                                    contacts::layer_of(p),
+                                    &window(q),
+                                    contacts::layer_of(q),
+                                    mirror,
+                                )
+                            });
+                            if let Some(q) = image {
+                                let key = if p.name <= q.name {
+                                    (p.name.clone(), q.name.clone())
+                                } else {
+                                    (q.name.clone(), p.name.clone())
+                                };
+                                if heads_seen.insert(key) {
+                                    heads.push((p.name.clone(), q.name.clone()));
+                                }
+                            }
+                        }
+                    }
+                    let (Some(x), Some(y)) = (self.points.get(a), self.points.get(b)) else {
+                        continue;
+                    };
                     let cells = |set: &Set| {
                         matches!(
                             self.variant.thing(self.lines.band(set.of.band)).def,
-                            Def::Cells(_)
+                            Def::Cells(_) | Def::CapacitorUnits(_)
                         )
                     };
                     let mut any = false;
@@ -488,6 +747,26 @@ impl Expander<'_> {
                             .find(|q| images(&p.window, &p.layer, &q.window, &q.layer, mirror));
                         if p.node.is_some() && image.is_none() && lost.is_none() {
                             lost = Some(p);
+                        }
+                        // A reach's joins are the via that they share,
+                        // and its reaching join's turn pairs with its
+                        // image's, which reaches as it does, at that
+                        // join's place across and the wire's height, and
+                        // its tail, where the run ends past it, with its
+                        // image's.
+                        if let Some(q) = image
+                            && (p.reach.is_some() || q.reach.is_some())
+                        {
+                            links.push((p.reach.clone(), q.reach.clone()));
+                            if let (Some(a), Some(b)) = (&p.reach, &q.reach)
+                                && !a.keeps
+                                && !b.keeps
+                            {
+                                push(a.turn.clone(), b.turn.clone());
+                                if tails.contains(&a.tail) && tails.contains(&b.tail) {
+                                    push(a.tail.clone(), b.tail.clone());
+                                }
+                            }
                         }
                         match (&p.node, image) {
                             (Some(n), Some(Landed { node: Some(m), .. })) => {
@@ -533,7 +812,7 @@ impl Expander<'_> {
                 // A free end that is its own image holds nothing.
                 (Place::End(..), _) if a == b => {}
                 _ => {
-                    if let (Some(p), Some(q)) = (self.node_at(a), self.node_at(b)) {
+                    if let (Some(p), Some(q)) = (self.node_at(s, a), self.node_at(s, b)) {
                         push(p, q);
                     }
                 }
@@ -542,7 +821,12 @@ impl Expander<'_> {
         for (contact, net, range) in unpaired {
             self.list_unpaired(&contact, &net, (name, s.range), range);
         }
-        Paired { pairs, missed }
+        Paired {
+            pairs,
+            heads,
+            links,
+            missed,
+        }
     }
 
     /// Lists `contact`, a row of cells' pin of `net` that `statement`, the
@@ -733,6 +1017,284 @@ impl Expander<'_> {
         None
     }
 
+    /// For a track-only `mirror_y(..., about = track)` whose axis height is
+    /// free (`s.judged.free`), ties the free centre `$centre.<name>.y` to
+    /// `track`'s drawn height when `pairs` holds no matched point on `track`:
+    /// groups `track`'s drawn wire nodes by actual y-equality in the graph
+    /// (horizontal segments, `Via.at`/`Via.on`, pins on one rail source,
+    /// zero-distance y constraints from `most_gap(..., ..., 0)`, and `mirror_x`
+    /// pairs); if all drawn wire nodes share one height, pairs one of them with
+    /// itself so the lowering holds `$centre.y == track.y`; otherwise refuses
+    /// at `s.range` with why `track` has no single height.
+    fn anchor_about_track(
+        &mut self,
+        s: &Symmetry,
+        track: Id,
+        pairs: &mut Vec<(String, String)>,
+        mirror_x_pairs: &[(String, String)],
+    ) -> bool {
+        let Def::Track(t) = &self.variant.thing(track).def else {
+            return true;
+        };
+        let is_boundary = |name: &str| {
+            self.graph
+                .nodes
+                .iter()
+                .any(|n| matches!(&n.kind, Some(node::Kind::Boundary(b)) if b.name == name))
+        };
+        let mut wire_nodes: Vec<String> = Vec::new();
+        let mut wire_seen: BTreeSet<String> = BTreeSet::new();
+        let mut all_nodes: BTreeSet<String> = BTreeSet::new();
+        let mut push_wire_node = |n: &str| {
+            if self.has_node(n) {
+                all_nodes.insert(n.to_string());
+                if wire_seen.insert(n.to_string()) {
+                    wire_nodes.push(n.to_string());
+                }
+            }
+        };
+        for &w in &t.wires {
+            let Some(made) = self.wires_made.get(&w) else {
+                continue;
+            };
+            if !made.pieces.is_empty() {
+                for (_, left, right) in &made.pieces {
+                    push_wire_node(left);
+                    push_wire_node(right);
+                }
+            } else {
+                for n in &made.metal {
+                    push_wire_node(n);
+                }
+            }
+        }
+        // Stations landed on `track` (including bracketed column landings) also
+        // lie at `track`'s height.
+        for (&(_, line), station) in &self.stations {
+            if line == track && self.made.contains(&station.name) {
+                all_nodes.insert(station.name.clone());
+            }
+        }
+        if pairs
+            .iter()
+            .any(|(u, v)| all_nodes.contains(u) && all_nodes.contains(v))
+        {
+            return true;
+        }
+        if wire_nodes.is_empty() {
+            self.fail(
+                s.range,
+                format!(
+                    "this mirror_y names {} as its `about`, which draws no wire to place the axis \
+                     height on: draw a wire on {}, or leave `about` out",
+                    self.variant.name(track),
+                    self.variant.name(track),
+                ),
+            );
+            return false;
+        }
+        // Group all single-y items in the emitted graph by guaranteed
+        // y-equality: horizontal LEFT/RIGHT segments, Via.at / Via.on,
+        // same-source pins on `track` or continued horizontal rails,
+        // zero-distance y constraints (`most_gap(..., ..., 0)`), and `mirror_x`
+        // pairs.
+        let mut single_y: BTreeSet<String> = all_nodes.clone();
+        let mut pin_source: BTreeMap<String, String> = BTreeMap::new();
+        for n in &self.graph.nodes {
+            match &n.kind {
+                Some(node::Kind::Via(v)) => {
+                    single_y.insert(v.name.clone());
+                }
+                Some(node::Kind::Junction(j)) => {
+                    single_y.insert(j.name.clone());
+                }
+                Some(node::Kind::Pin(p)) => {
+                    single_y.insert(p.name.clone());
+                    pin_source.insert(p.name.clone(), p.source.clone());
+                }
+                Some(node::Kind::Boundary(b))
+                    if matches!(
+                        b.side.as_known(),
+                        Some(BoundarySide::LEFT | BoundarySide::RIGHT)
+                    ) =>
+                {
+                    single_y.insert(b.name.clone());
+                }
+                _ => {}
+            }
+        }
+        for seg in &self.graph.segments {
+            if matches!(
+                seg.direction.as_known(),
+                Some(SegmentDir::LEFT | SegmentDir::RIGHT)
+            ) {
+                single_y.insert(seg.name.clone());
+            }
+        }
+        let mut parent: BTreeMap<String, String> =
+            single_y.iter().map(|n| (n.clone(), n.clone())).collect();
+        let find = |parent: &mut BTreeMap<String, String>, start: &str| -> String {
+            let mut cur = start.to_string();
+            let mut trail = Vec::new();
+            while let Some(p) = parent.get(&cur) {
+                if *p == cur {
+                    break;
+                }
+                trail.push(cur.clone());
+                cur = p.clone();
+            }
+            for node in trail {
+                parent.insert(node, cur.clone());
+            }
+            cur
+        };
+        let unite = |parent: &mut BTreeMap<String, String>, a: &str, b: &str| {
+            let (ra, rb) = (find(parent, a), find(parent, b));
+            if ra != rb {
+                let (root, merged) = if ra <= rb { (ra, rb) } else { (rb, ra) };
+                parent.insert(merged, root);
+            }
+        };
+        let mut horiz_rail_pins: BTreeMap<String, String> = BTreeMap::new();
+        for seg in &self.graph.segments {
+            if matches!(
+                seg.direction.as_known(),
+                Some(SegmentDir::LEFT | SegmentDir::RIGHT)
+            ) {
+                if single_y.contains(&seg.start) {
+                    unite(&mut parent, &seg.name, &seg.start);
+                }
+                if single_y.contains(&seg.end) {
+                    unite(&mut parent, &seg.name, &seg.end);
+                }
+                if seg.continues
+                    && single_y.contains(&seg.start)
+                    && let Some(source) = pin_source.get(&seg.start)
+                {
+                    match horiz_rail_pins.entry(source.clone()) {
+                        std::collections::btree_map::Entry::Occupied(e) => {
+                            unite(&mut parent, e.get(), &seg.start);
+                        }
+                        std::collections::btree_map::Entry::Vacant(e) => {
+                            e.insert(seg.start.clone());
+                        }
+                    }
+                }
+            }
+        }
+        let mut track_pins_by_source: BTreeMap<&str, String> = BTreeMap::new();
+        for n in &self.graph.nodes {
+            match &n.kind {
+                Some(node::Kind::Via(v)) if single_y.contains(&v.name) => {
+                    if let Some(at) = &v.at
+                        && single_y.contains(at)
+                    {
+                        unite(&mut parent, &v.name, at);
+                    }
+                    if let Some(span) = v.on.as_option() {
+                        if single_y.contains(&span.first) {
+                            unite(&mut parent, &v.name, &span.first);
+                        }
+                        if single_y.contains(&span.second) {
+                            unite(&mut parent, &v.name, &span.second);
+                        }
+                    }
+                }
+                Some(node::Kind::Pin(p)) if all_nodes.contains(&p.name) => {
+                    match track_pins_by_source.entry(p.source.as_str()) {
+                        std::collections::btree_map::Entry::Occupied(e) => {
+                            unite(&mut parent, e.get(), &p.name);
+                        }
+                        std::collections::btree_map::Entry::Vacant(e) => {
+                            e.insert(p.name.clone());
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        for d in &self.graph.distances {
+            if d.across_y
+                && d.most == 0
+                && single_y.contains(&d.first)
+                && single_y.contains(&d.second)
+            {
+                unite(&mut parent, &d.first, &d.second);
+            }
+        }
+        for (a, b) in mirror_x_pairs {
+            if single_y.contains(a) && single_y.contains(b) {
+                unite(&mut parent, a, b);
+            }
+        }
+        let mut components: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for n in &wire_nodes {
+            let root = find(&mut parent, n);
+            components.entry(root).or_default().push(n.clone());
+        }
+        if components.len() == 1 {
+            let nodes = components.into_values().next().expect("single component");
+            let anchor = nodes
+                .iter()
+                .find(|n| !is_boundary(n))
+                .or_else(|| nodes.first())
+                .expect("non-empty component")
+                .clone();
+            pairs.push((anchor.clone(), anchor));
+            return true;
+        }
+        self.fail(
+            s.range,
+            format!(
+                "this mirror_y names {} as its `about`, which has {} separate horizontal runs \
+                 that Stick does not hold at one height, so its drawn height is ambiguous: give \
+                 `about` a track whose drawn wire holds one height, or pair points on it",
+                self.variant.name(track),
+                components.len(),
+            ),
+        );
+        false
+    }
+
+    /// For a `mirror_y` whose axis height is free (`s.judged.free`) in a
+    /// frame whose rows have no `|` to give a mirrored contact pair, any
+    /// taken native pin of `frame` paired with itself: `graph_rows.rs` checks
+    /// that `Correspondence.about` names two native pins even though
+    /// `Transform::MIRROR_Y` with `free = [Y]` reads `about` for neither axis.
+    fn free_mirror_y_about(&self, frame: Id) -> Option<(String, String)> {
+        let variant = self.variant;
+        let frame_rows = || {
+            variant
+                .frame(frame)
+                .rows
+                .iter()
+                .filter(|&&line| !matches!(variant.thing(line).def, Def::Track(_)))
+                .filter_map(|&line| variant.thing(self.lines.band(line)).label.as_deref())
+                .filter_map(|name| self.placed.row(name))
+        };
+        for row in frame_rows() {
+            for contact in &row.contacts {
+                if let Some(node) = self.pin_nodes.get(&contact.name) {
+                    return Some((node.clone(), node.clone()));
+                }
+            }
+        }
+        // Continued horizontal rails emit `Pin` nodes via `rail_pin` without
+        // recording them in `pin_nodes`; any such `Pin` belonging to a row of
+        // `frame` is also a valid native pin for `Correspondence.about`.
+        for row in frame_rows() {
+            for contact in &row.contacts {
+                if let Some(node) = self.graph.nodes.iter().find_map(|n| match &n.kind {
+                    Some(node::Kind::Pin(p)) if p.source == contact.name => Some(&p.name),
+                    _ => None,
+                }) {
+                    return Some((node.clone(), node.clone()));
+                }
+            }
+        }
+        None
+    }
+
     /// Whether each part that a written `about` takes of its sets takes no
     /// more contacts than it is given as the rows are placed: refused at
     /// the part otherwise.
@@ -808,7 +1370,10 @@ impl Expander<'_> {
                 .find(|o| !o.parts.is_empty())
                 .map_or(s.range, |o| o.range);
             let found = match (x, y) {
-                (Some(x), Some(y)) => match (self.set_contacts(x), self.set_contacts(y)) {
+                (Some(x), Some(y)) => match (
+                    self.set_contacts(x, "the column"),
+                    self.set_contacts(y, "the column"),
+                ) {
                     (Ok(p), Ok(q)) => Some((p, q)),
                     // The spine refuses a part that takes none.
                     _ => continue,
@@ -897,7 +1462,7 @@ impl Expander<'_> {
     fn contacts_of(&self, set: &Set) -> Vec<&Contact> {
         let variant = self.variant;
         let band = self.lines.band(set.of.band);
-        let (kinds, _) = super::kinds(&variant.thing(band).def, set.gate);
+        let (kinds, _) = super::kinds(&variant.thing(band).def, &set.net, set.gate);
         let name = variant.thing(band).label.clone().unwrap_or_default();
         match self.placed.row(&name) {
             Some(row) => self.placed.select(row, kinds, &set.net, set.of.half),
@@ -1213,10 +1778,12 @@ impl Expander<'_> {
             .collect();
         // Each row's count of each device, as the procedural host's guard
         // counts it (layout/procedural/centroids.rs): a row of transistors'
-        // places; a row of a capacitor its units; and a row of cells that
-        // places a subcell, its part's subtree's, a MOSFET's fingers and a
-        // capacitor's units, as a diagram draws each device whole in one
-        // drawing and the guard reads each member's share of its own count.
+        // places; a row of capacitor units' its occupied places; a row of a
+        // capacitor its units; and a row of cells that places a subcell,
+        // its part's subtree's, a MOSFET's fingers and a capacitor's units,
+        // its part's count of one that it draws in part, some units and not
+        // all, and every unit of one that it draws whole, as the guard reads
+        // each member's share of its own count.
         let places: Vec<BTreeMap<String, i64>> = placed
             .iter()
             .map(|row| {
@@ -1225,6 +1792,18 @@ impl Expander<'_> {
                     Some(Def::Row(r)) => {
                         for device in r.pattern.devices() {
                             *counts.entry(device.clone()).or_insert(0) += 1;
+                        }
+                    }
+                    // A row of capacitor units' occupied places, each one
+                    // unit, whatever its turn, as the host's guard counts
+                    // them, not each capacitor's whole multiplier.
+                    Some(Def::CapacitorUnits(u)) => {
+                        for place in u
+                            .pattern
+                            .devices()
+                            .filter(|p| p.as_str() != rows::declarations::EMPTY_PLACE)
+                        {
+                            *counts.entry(place.clone()).or_insert(0) += 1;
                         }
                     }
                     Some(Def::Capacitors(c)) => {
@@ -1236,9 +1815,15 @@ impl Expander<'_> {
                     }
                     Some(Def::Cells(cells)) => {
                         let part = cells.subcell.as_deref().and_then(|s| variant.callee(s));
-                        for device in part.iter().flat_map(|p| &p.devices) {
-                            if let Some(&whole) = facts.units.get(device) {
-                                *counts.entry(device.clone()).or_insert(0) += whole;
+                        if let Some(part) = part {
+                            for device in &part.devices {
+                                let Some(&whole) = facts.units.get(device) else {
+                                    continue;
+                                };
+                                let held = part.holds(device, whole);
+                                if held > 0 {
+                                    *counts.entry(device.clone()).or_insert(0) += held;
+                                }
                             }
                         }
                     }
@@ -1368,9 +1953,10 @@ impl Expander<'_> {
     /// (layout/procedural/centroids.rs, `partial`), both by the shared
     /// guard's calculation (`placed::centroids::partial`): its own guard can't
     /// judge a gap that moves its rows and every row beyond it in its
-    /// placer, which it doesn't see, and its placer sees it as one count. A
-    /// diagram draws each device whole, so its part's devices are what it
-    /// holds.
+    /// placer, which it doesn't see, and its placer sees it as one count.
+    /// What its subtree holds of a member is its part's count of a
+    /// capacitor that it draws in part, some units and not all, and every
+    /// unit or finger of one that its part names whole (`Part::holds`).
     fn check_partial(&mut self, rows: &Rows, facts: &Facts, free: &[bool]) {
         let variant = self.variant;
         let Some(part) = variant.part.as_ref() else {
@@ -1384,15 +1970,7 @@ impl Expander<'_> {
             .filter(|g| g.common_centroid || g.equal_second_moments)
             .map(|g| g.members.as_slice())
             .collect();
-        // A diagram draws each device whole, so its part's devices are what
-        // it holds.
-        let held = |device: &str, whole: i64| {
-            if part.devices.iter().any(|d| d == device) {
-                whole
-            } else {
-                0
-            }
-        };
+        let held = |device: &str, whole: i64| part.holds(device, whole);
         let range = variant
             .frames
             .first()
@@ -1451,6 +2029,20 @@ fn align_of(align: &placed_rust_proto::ledare::rows::Align) -> placed::Align {
             placed::Align::Bottom
         }
         Some(align::Align::Rows(named)) => placed::Align::Named(named.rows.clone()),
+        Some(align::Align::Links(links)) => placed::Align::Links(
+            links
+                .links
+                .iter()
+                .filter_map(|link| {
+                    Some(placed::AlignLink {
+                        frame: usize::try_from(link.frame).ok()?,
+                        reference: usize::try_from(link.reference).ok()?,
+                        row: link.row.clone(),
+                        ref_row: link.ref_row.clone(),
+                    })
+                })
+                .collect(),
+        ),
         _ => placed::Align::Top,
     }
 }

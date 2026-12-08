@@ -26,6 +26,7 @@ use buffa::Message;
 use cell_rust_proto::ledare::{Cell, cell};
 use cell_tree::Tree;
 use draw_inputs::Failure;
+use draw_rows::strip_edges;
 use geometry::Rect;
 use golden_rust_proto::ledare::{DeviceDrawn, Drawing};
 
@@ -98,6 +99,7 @@ pub(crate) fn canonical(mut cell: Cell) -> Cell {
             g.dummies.sort_by_key(|d| d.name.clone());
             g.single_cuts.sort_by_key(serialized);
             g.named_cuts.sort_by_key(serialized);
+            g.sized_cuts.sort_by_key(serialized);
             g.least_widths.sort_by_key(serialized);
             g.no_end_pads.sort_by_key(serialized);
             g.g13_lines.sort_by_key(serialized);
@@ -122,6 +124,7 @@ pub(crate) fn canonical(mut cell: Cell) -> Cell {
                 scope.no_end_pads.sort_by_key(serialized);
                 scope.least_widths.sort_by_key(serialized);
                 scope.named_cuts.sort_by_key(serialized);
+                scope.sized_cuts.sort_by_key(serialized);
                 scope.allow_unrelated_conductors.sort_by_key(serialized);
             }
             for shape in &mut g.shapes {
@@ -392,6 +395,7 @@ impl<'t> Finishing<'_, 't> {
     }
 
     fn write(&mut self, written: &mut Written) -> Result<(), Stop> {
+        self.spanned_strips()?;
         let (nodes, reached) = self.nodes()?;
         let unwritten = |failure: Unwritten| match failure {
             Unwritten::Different(name) => Stop::Failed(Failure::Refused(format!(
@@ -573,6 +577,38 @@ impl<'t> Finishing<'_, 't> {
             ..Default::default()
         }
         .encode_to_vec())
+    }
+
+    /// A layout of several frames' strips (`Cell.strips`, draw/strips.rs),
+    /// stood again across the finished cell's box: the drawing cut them
+    /// across the box as the lowering left it, and `finish` draws past it,
+    /// as GF180MCU's NDMY over a stated area's members' box stands 60 nm
+    /// beyond a row of capacitor units, where the fill reads the box of the
+    /// cell as written. The first starts at its left edge and the last ends
+    /// at its right, and each seam stands where a frame mirrored left to
+    /// right needs it of those edges (draw_rows/strip_edges.rs), so that the
+    /// box's margin leaves no part of its strip unmirrored. Nothing of a
+    /// cell with no strips.
+    fn spanned_strips(&mut self) -> Result<(), Stop> {
+        if self.drawing.cell.strips.is_empty() {
+            return Ok(());
+        }
+        let found = self.drawn_box()?;
+        let unread = |what: String| Stop::Failed(Failure::Unread(what));
+        let placed = (self.drawing.rows.native.as_ref())
+            .and_then(|native| native.placed())
+            .ok_or_else(|| unread("the strips' rows: no rows placed".to_string()))?
+            .map_err(|error| unread(format!("the strips' rows: {error}")))?;
+        let rows = placed.rows.as_option().cloned().unwrap_or_default();
+        let grid = self.inputs.tech.grid();
+        strip_edges::span(
+            &mut self.drawing.cell.strips,
+            &rows,
+            found.x0,
+            found.x1,
+            grid,
+        )
+        .map_err(unread)
     }
 
     /// The drawn cell's box (`Cell.bbox`): its shapes', its pins' and the

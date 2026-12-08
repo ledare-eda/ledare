@@ -8,7 +8,6 @@ use std::fs;
 use std::path::Path;
 use std::process::ExitCode;
 
-use gds_view::PdkLayers;
 use pdk_rust_proto::ledare::Pdk;
 
 fn main() -> ExitCode {
@@ -81,20 +80,11 @@ fn run() -> Result<(), String> {
         None => (String::new(), None),
     };
 
-    // Resolve `.lyp`: explicit `--layer-properties` wins, else `--pdk-root` +
-    // descriptor's `klayout_layer_properties`.
-    let layer_properties = if let Some(path) = &args.layer_properties {
-        Some(read_text(path)?)
-    } else if let (Some(root), Some(desc)) = (&args.pdk_root, &pdk_descriptor) {
-        let pdk = PdkLayers::read(desc)?;
-        if pdk.layer_properties.is_empty() {
-            None
-        } else {
-            Some(read_text(&root.join(&pdk.layer_properties))?)
-        }
-    } else {
-        None
-    };
+    let layer_properties = args
+        .layer_properties
+        .as_deref()
+        .map(read_text)
+        .transpose()?;
 
     let pdk_name = args.pdk_name.clone().unwrap_or_else(|| {
         pdk_descriptor

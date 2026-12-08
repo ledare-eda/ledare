@@ -120,12 +120,14 @@ rust_library(
         ":symmetry_report_rust_proto",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
+        "//ledare/circuit:capacitances_rust",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:extraction_rust_proto",
         "//ledare/circuit:match_properties_rust",
         "//ledare/circuit:net_names_rust",
         "//ledare/pdk:pdk_rust_proto",
+        "//ledare/quantity:format_um_rust",
         "//ledare/signoff:items_rust",
         "//ledare/signoff/sparse",
         "//third_party/cpython:math",
@@ -175,8 +177,8 @@ exec_program(
 # The symmetry calibration's programs in Rust, one each for every block and
 # PDK (proposals/done/measurement_api.md, step 7, 7d), of the crate
 # `symmetry_measure` (ledare/signoff/measure): the pool's planner, which
-# plan.py is (plan_rust.rs), and the readings' writer, which read.py is
-# (read_rust.rs), each reading its command line and its files alike
+# plan.py is (plan.rs), and the readings' writer, which read.py is
+# (read.rs), each reading its command line and its files alike
 # (calibration_files.rs): a block's or a fixture's extraction's typed result,
 # whose text the card writer writes (extraction_cards.rs), so that they link
 # no crate of the toolbox's extraction.
@@ -188,7 +190,7 @@ _CALIBRATION_PROGRAM_DEPS = [
     "//ledare/circuit:extraction_cards_rust",
     "//ledare/circuit:extraction_rust_proto",
     "//ledare/pdk:pdk_rust_proto",
-    "//ledare/pdk:simulation_rust_proto",
+    "//ledare/pdk:simulator_facts_rust_proto",
     "//ledare/signoff:pool_program_rust",
     "//ledare/signoff:readings_rust",
     "//ledare/pdk:estimate_part_rust_proto",
@@ -201,69 +203,73 @@ _CALIBRATION_PROGRAM_DEPS = [
 ]
 
 rust_binary(
-    name = "plan_rust",
+    name = "plan",
     srcs = [
         "calibration_files.rs",
-        "plan_rust.rs",
-        "plan_rust_tests.rs",
+        "plan.rs",
+        "plan_tests.rs",
     ],
-    crate_root = "plan_rust.rs",
+    crate_root = "plan.rs",
     edition = RUST_EDITION,
     visibility = ["//visibility:public"],
     deps = _CALIBRATION_PROGRAM_DEPS,
 )
 
 rust_test(
-    name = "plan_rust_test",
+    name = "plan_test",
     size = "small",
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
-    crate = ":plan_rust",
+    crate = ":plan",
     data = [
         "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-        "//pdks/gf180mcuD:gf180mcuD_simulation_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_spice_card_format_binpb",
+        "//pdks/gf180mcuD:ngspice_facts",
     ],
     edition = RUST_EDITION,
     env = {
         "GF180MCUD_DESCRIPTOR": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
-        "GF180MCUD_SIMULATION": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_simulation_binpb)",
+        "GF180MCUD_FACTS": "$(rlocationpath //pdks/gf180mcuD:ngspice_facts)",
+        "GF180MCUD_SPICE_CARD_FORMAT": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_spice_card_format_binpb)",
     },
     deps = [
         "//ledare/circuit:extraction_testing_rust",
         "//ledare/circuit:magic_netlist_rust",
+        "//ledare/sim:simulations_rust_proto",
+        "//ledare/toolbox/spice:card_format_rust_proto",
         "@rules_rust//rust/runfiles",
     ],
 )
 
 rust_binary(
-    name = "read_rust",
+    name = "read",
     srcs = [
         "calibration_files.rs",
-        "read_rust.rs",
-        "read_rust_tests.rs",
+        "read.rs",
+        "read_tests.rs",
     ],
-    crate_root = "read_rust.rs",
+    crate_root = "read.rs",
     edition = RUST_EDITION,
     visibility = ["//visibility:public"],
     deps = _CALIBRATION_PROGRAM_DEPS,
 )
 
 rust_test(
-    name = "read_rust_test",
+    name = "read_test",
     size = "small",
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
-    crate = ":read_rust",
+    crate = ":read",
     data = [
         "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-        "//pdks/gf180mcuD:gf180mcuD_simulation_binpb",
+        "//pdks/gf180mcuD:ngspice_facts",
     ],
     edition = RUST_EDITION,
     env = {
         "GF180MCUD_DESCRIPTOR": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
-        "GF180MCUD_SIMULATION": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_simulation_binpb)",
+        "GF180MCUD_FACTS": "$(rlocationpath //pdks/gf180mcuD:ngspice_facts)",
     },
     deps = ["@rules_rust//rust/runfiles"],
 )
@@ -469,7 +475,7 @@ no_dependency_test(
 # The symmetry check's readings: the netlist and the calibration through
 # their file, what the spec declares, and intents refused in process before
 # the netlist is parsed (symmetry_readings_test.py). The readings' program,
-# read_rust, is held by its own tests and its crate's.
+# read, is held by its own tests and its crate's.
 py_test(
     name = "symmetry_readings_test",
     size = "small",

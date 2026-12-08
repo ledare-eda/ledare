@@ -48,7 +48,7 @@ where to look for the governing decisions.
 | Change the simulator, solver kernel or mismatch | [Simulations](../simulations.md), [Simulation pool internals](simulations.md) | [The simulator](decisions/netlists_and_simulation.md#the-simulator), [ngspice decisions](../../ledare/toolbox/ngspice/docs/decisions.md), [Worker budgets](decisions/netlists_and_simulation.md#in-process-worker-budgets) |
 | Write a bench or spec | [Bench and spec format](../bench_format.md), [Simulations](../simulations.md) | [Bench and spec formats](decisions/specs.md#the-format-of-benches-and-specs), [Expectations](decisions/specs.md#expectations), [Spec hooks](decisions/specs.md#hooks-dc-states-and-activities) |
 | Write a measurement type | [Measurement types](../measurement_types.md), [API allowlist tests](simulations.md#measurement-api-boundary-tests) | [Measurement types](decisions/specs.md#measurement-types), [Benches](decisions/specs.md#benches) |
-| Change simulation planning, pools or caching | [Simulations](../simulations.md), [Simulation pool internals](simulations.md) | [Bazel measurements](decisions/netlists_and_simulation.md#running-bench-measurements-in-bazel), [ngspice compiler, merge and kernel](../../ledare/toolbox/ngspice/docs/decisions.md#deck-compiler-merge-and-solver-kernel), [The runner](decisions/specs.md#the-runner) |
+| Change simulation planning, pools or caching | [Simulations](../simulations.md), [Simulation pool internals](simulations.md) | [Bazel measurements](decisions/netlists_and_simulation.md#running-bench-measurements-in-bazel), [ngspice compile and solve programs](../../ledare/toolbox/ngspice/docs/decisions.md#compile-program-and-solve-program), [The runner](decisions/specs.md#the-runner) |
 | Place passives or child blocks, or change cells and pins | [Layout](../layout.md), [Layout internals](layout.md) | [Passives](decisions/layout_library.md#resistors-capacitors-and-diodes), [Hierarchy and pins](decisions/layout_library.md#hierarchy-and-pins), [Composition](decisions/layout_library.md#composition) |
 | Edit a block's stick diagram (`.stk`) or cut it into subcells | [Stick format](../stick_format.md), [Drawing a block](../layout.md#drawing-a-block-from-its-stick-diagram), [Subcells](../layout.md#subcells), [Searching for a better track order](layout.md#searching-for-a-better-track-order) | [Stick diagrams](decisions/routing.md#stick-diagrams) for the authored constructs being edited, [BUILD layout and subcells](decisions/blocks.md#block-layout) |
 | Change the Stick format, front end, expansion or build actions | [Stick format](../stick_format.md), [Drawing a block](../layout.md#drawing-a-block-from-its-stick-diagram), [Searching for a better track order](layout.md#searching-for-a-better-track-order) | [Stick diagrams](decisions/routing.md#stick-diagrams) for the stages being changed, [Routing on placed terminals](decisions/routing.md#routing-on-placed-terminals) for the IR contract |
@@ -75,10 +75,11 @@ where to look for the governing decisions.
 - [Specs](decisions/specs.md) covers requirements, benches, measurements,
   checks, the runner, sweeps and qualification.
 - [Netlists and simulation](decisions/netlists_and_simulation.md) covers
-  external SPICE and extraction netlists, probes, Arrow waveforms, Bazel
-  simulation pools, worker budgets and test sizes; the toolbox's ngspice
-  simulator keeps its own decisions (netlisting, model copies, model bins,
-  decks, mismatch, deck compiler, stage merging and solver kernel) in
+  external SPICE and extraction netlists, probes, Arrow waveforms, vector names,
+  Bazel simulation pools, the in-process Rust driver, worker budgets and test
+  sizes; the toolbox's ngspice simulator keeps its own decisions (netlisting,
+  model copies, model bins, decks, mismatch, compile program, stage grouping,
+  model sets and solve program) in
   [ngspice decisions](../../ledare/toolbox/ngspice/docs/decisions.md).
 - [Layout library](decisions/layout_library.md) covers cells, passives,
   hierarchy, pins, GDS, rendering and golden tests.
@@ -104,38 +105,39 @@ Apache-2.0 package of its own, `pdks/<pdk>`, declaring a `ledare_pdk` target
 returning `PdkInfo`, which `ledare` depends on only from tests and `testonly`
 targets ([PDKs](decisions/pdks_and_tools.md#pdks)). The tools that a PDK may use
 are the toolbox, `ledare/toolbox/<tool>`, which the framework's packages depend
-on only from tests and `testonly` targets, but for one exception until step 6 of
-proposals/pdk_packages.md, the symmetry calibration, which links the ngspice
-simulator's deck compiler ([PDKs](decisions/pdks_and_tools.md#pdks), "Ledare's
-non-test code names no PDK or PDK package, ..."): the layout tools
-(`extraction`, `lvs`, `fill`), the sign-off checks' programs (`signoff`), and
-the ngspice simulator (`ngspice`: its deck compiler, merge and solver's kernel,
-and the rules that copy a PDK's models and extract model bins, whose own
-decisions live in
+on only from tests and `testonly` targets, with no exception since step 6 of
+proposals/done/pdk_packages.md gave the symmetry calibration the PDK's compile
+program ([PDKs](decisions/pdks_and_tools.md#pdks), "Ledare's non-test code names
+no PDK or PDK package, ..."): the layout tools (`extraction`, `lvs`, `fill`),
+the sign-off checks' programs (`signoff`), and the ngspice simulator (`ngspice`:
+its compile program — deck compiler and stage grouping — and solve program, the
+solver kernel, plus the rules that copy a PDK's models and extract model bins,
+whose own decisions live in
 [ledare/toolbox/ngspice/docs/decisions.md](../../ledare/toolbox/ngspice/docs/decisions.md)).
-The simulator's configuration, `ledare.Simulation`, is a file of each PDK's own,
-`<pdk>_simulation.txtpb`, in a framework format until step 6, so that the
-framework's readers of it need no exception and an edit of it reruns no drawing,
-DRC or fill ([PDKs](decisions/pdks_and_tools.md#pdks), "`Simulation` is a file
-of its own, ..."). The cards' facts that it shares with extraction and LVS, how
-the PDK's devices are written as cards and the netlists' unit of length, are a
-toolbox file of their own, `ledare.toolbox.spice.CardFormat`, which
-`ngspice_config` fills the configuration from and the extraction and LVS tools
-take as `spice_card_format`, so a layout-only PDK still extracts and checks LVS;
-`ledare_pdk` refuses two such files, and a simulator without one beside tools
-that take one (the same, "The cards' facts that extraction, LVS and a SPICE
-simulator share are a toolbox configuration of their own"). The DRC package
-lives in `third_party/drc/` and depends on no circuit or framework package, nor
-names any of its users, Ledare included; its runner names no PDK either, taking
-each PDK's `drc_config` as input. Ledare's DRC runner alias, report adapter,
-`drc_tool` macro and the DRC tool's judge configuration (`drc_judge_config`,
-`DrcJudgeConfig`) live in `ledare/toolbox/drc` and `ledare/signoff/drc`, while
-`DrcReport` and `drc_actions` stay in the framework. Each toolbox tool reads its
-PDK's answers from its own configuration, which the PDK's package declares with
-the tool's macro, and no tool or reader loads a PDK's whole set of answers: the
-sign-off catalogue, its reflection and the answers sets that filled it went in
-step 2's 2.18 of proposals/pdk_packages.md, the matching invariant's figures
-going to a configuration of the framework's on `ledare_pdk.matching`
+The simulator's configuration, `ledare.toolbox.ngspice.Simulation`, is a file of
+each PDK's own, `<pdk>_simulation.txtpb`, in the ngspice simulator's own format,
+which no framework code reads, so that an edit of it reruns no drawing, DRC or
+fill ([PDKs](decisions/pdks_and_tools.md#pdks), "`Simulation` is the ngspice
+simulator's own format"). The cards' facts that it shares with extraction and
+LVS, how the PDK's devices are written as cards and the netlists' unit of
+length, are a toolbox file of their own, `ledare.toolbox.spice.CardFormat`,
+which the simulator's compile program reads beside the configuration and the
+extraction and LVS tools take as `spice_card_format`, so a layout-only PDK still
+extracts and checks LVS; `ledare_pdk` refuses two such files, and a simulator
+without one beside tools that take one (the same, "The cards' facts that
+extraction, LVS and a SPICE simulator share are a toolbox configuration of their
+own"). The DRC package lives in `third_party/drc/` and depends on no circuit or
+framework package, nor names any of its users, Ledare included; its runner names
+no PDK either, taking each PDK's `drc_config` as input. Ledare's DRC runner
+alias, report adapter, `drc_tool` macro and the DRC tool's judge configuration
+(`drc_judge_config`, `DrcJudgeConfig`) live in `ledare/toolbox/drc` and
+`ledare/signoff/drc`, while `DrcReport` and `drc_actions` stay in the framework.
+Each toolbox tool reads its PDK's answers from its own configuration, which the
+PDK's package declares with the tool's macro, and no tool or reader loads a
+PDK's whole set of answers: the sign-off catalogue, its reflection and the
+answers sets that filled it went in step 2's 2.18 of
+proposals/done/pdk_packages.md, the matching invariant's figures going to a
+configuration of the framework's on `ledare_pdk.matching`
 (`ledare_matching_config`), as matching is Ledare's invariant on every PDK, not
 a check that a PDK lists ([PDKs](decisions/pdks_and_tools.md#sign-off), "A
 sign-off answer is in a file that only its readers load, ..."). Internal
@@ -192,12 +194,12 @@ block's bench and spec are data, ...";
 **Strict scope, enforced by the build.** Block code has no side effects, and
 generators never simulate: simulation is declared to the framework, and sizing
 searches live outside block code. A purity test (an import allowlist, which
-admits no layout module, as a block's layout is never Python, and banned calls),
-a determinism test and ty enforce it. A schematic script's purity is its host's,
-which gives it no file, clock or environment, so it has no purity test, nor has
-a procedural layout, whose host gives it no more, nor a drawn schematic's file,
-data that calls nothing. [Details](decisions/blocks.md#all-blocks), "Strict
-scope, ..." and "Optimizers live outside generators".
+admits no layout module, as a block's layout is never Python, and banned calls)
+and ty enforce it. A schematic script's purity is its host's, which gives it no
+file, clock or environment, so it has no purity test, nor has a procedural
+layout, whose host gives it no more, nor a drawn schematic's file, data that
+calls nothing. [Details](decisions/blocks.md#all-blocks), "Strict scope, ..."
+and "Optimizers live outside generators".
 
 **Protobuf for Ledare's own data formats.** Text, named `.txtpb`, where people
 read or write the file, and binary, named `.binpb`, where only programs do. A
@@ -225,8 +227,10 @@ protobuf, ..." and "Block parameters and requirements use protobuf editions,
 ..."; [compiled](decisions/pdks_and_tools.md#pdks);
 [stick diagrams](decisions/routing.md#stick-diagrams);
 [plots](decisions/netlists_and_simulation.md#the-simulator), "A simulated series
-is an Arrow IPC file, ..."; [one form](decisions/specs.md#measurement-types), "A
-request of a type's calls has one form of a result, ...".
+is an Arrow IPC file, ..." (version 2, carrying Ledare's escaped vector labels
+and units: "A vector is identified by its plot's role, its quantity and its
+path; ..."); [one form](decisions/specs.md#measurement-types), "A request of a
+type's calls has one form of a result, ...".
 
 <a id="third-party-translations"></a>
 
@@ -327,7 +331,15 @@ a value and its unit, whose field states its dimension
 that it names.** A new proto field of a figure, anywhere in Ledare, is one: an
 aspect fails the build on a `Quantity` field without its dimension, the loader
 refuses a quantity of another dimension, and expectations take nothing else, a
-functional check aside. Exact sizes that layout code reads stay `ledare.Length`
+functional check aside. On a measurement type's result message,
+`(ledare.dimension)` also states the exact unit string the type returns, and
+neither the result message nor any message reachable through its fields may
+declare an extension range (enforced at `--describe`, `extract`, and `show` in
+`program.py`, at description and schema loading in `spec_format`, and at the
+runner's shared extraction boundary in `figures.rs` for evaluation,
+`figure_requests`, and spec views; parameters, requirements, and PDK messages
+keep their extensions), so the spec checker types a measure's quantity figures
+in their exact units. Exact sizes that layout code reads stay `ledare.Length`
 and `ledare.Ratio`. [Details](decisions/specs.md#quantities-and-units);
 [expectations](decisions/specs.md#expectations).
 
@@ -362,19 +374,49 @@ else, never their reasons, so that an edit of a reason reruns no check's action.
 
 **Bench solver work is declared before checks run.** A test names each
 measurement that it reads in its `measures`, and reads its result by that name;
-checks cannot start simulations. Each pool takes its compile, merge and solve
-programs and its ordinary and mismatch model sets from its PDK's declared
-simulator (`PdkInfo.simulator`). Canonical requests share solver actions across
-callers: every pool's sessions are one solver target's, under paths that name no
-pool and no stage, so that with path mapping a session is keyed by its request
-and shared by every pool, stage, block and branch that asks for it. A spec
-check's pool is one name, a target of each planning round, which the runner
+checks cannot start simulations. Each pool takes its compile and solve programs
+(`PdkInfo.simulator.compile`, `PdkInfo.simulator.solve`), its compile program's
+files (`compile_files`) and its declared sets of models
+(`PdkInfo.simulator.model_sets`, in the simulator's order: ngspice's `ordinary`
+and `mismatch`) from its PDK's declared simulator (`PdkInfo.simulator`). Each
+non-final stage compiles its `StageSimulations` file in one `LedareCompile`
+action into the stage's index (`compiled_<n>.binpb`), compile state, per-set
+session requests (`<set>_requests_<n>`) and plot markers (`plots_<n>`), grouping
+requests into sessions in one process; the final round runs no compile action.
+Canonical requests share solver actions across callers: every pool's sessions
+are one solver target's (`//ledare/sim/sessions:solve`), under paths that name
+no pool and no stage (`solve/<set>_requests`, `solve/<set>_results`), so that
+with path mapping a session is keyed by its request and shared by every pool,
+stage, block and branch that asks for it. Under the solver's contract, the
+template validates request names and plot markers across every set before any
+solve program runs, and the PDK's solve program solves one session's request
+into its directory whole or not at all (`SessionResult` with listed devices and
+read-back records, plus Arrow version 2 plot files named by Ledare's escaped
+vector labels and units) with defined exit statuses (1 session failure, 2 caller
+mistake, 3 in-process deadline, 4 machine fault). Every reader locates results,
+bindings and records through each stage's index and `--results=<set>=<dir>`
+(with sign-off readers that index `Stored` readings by position also taking
+`--model-set`), never by simulator-specific names. In-process callers
+(`data_run.py`, `measured.py`, the testing facade and tests) drive the PDK's two
+programs through the Rust driver `//ledare/sim:driver` (`sim_driver`, bound via
+`_decode` for `kernel.py`), which links no simulator format or toolbox code. A
+spec check's pool is one name, a target of each planning round, which the runner
 plans, as a sign-off check's pool is its program's, declared by the number of
 stages that its block, or a variant of a block of more than one, states.
-[Details](decisions/netlists_and_simulation.md#running-bench-measurements-in-bazel);
-[ngspice compiler, merge and kernel](../../ledare/toolbox/ngspice/docs/decisions.md#deck-compiler-merge-and-solver-kernel);
+[Details](decisions/netlists_and_simulation.md#running-bench-measurements-in-bazel)
+("Bench measurements declare solver work before checks run.", "A solver session
+is keyed by its request: ..." and "In-process callers drive a PDK's two programs
+through a driver in Rust, `sim_driver`, ...");
+[vector names](decisions/netlists_and_simulation.md#the-simulator) ("A vector is
+identified by its plot's role, its quantity and its path; ...");
+[ngspice compile and solve programs](../../ledare/toolbox/ngspice/docs/decisions.md#compile-program-and-solve-program)
+("The compile program compiles a stage's file of simulations, ...", "A stage's
+index is how every reader finds a simulation's results: ...", "A PDK's sets of
+models are the ones its simulator lists, ..." and "A PDK's solve program solves
+one session's request into the directory that its caller gives, ...");
 [by name](decisions/specs.md#a-specs-class);
-[the runner's pool](decisions/specs.md#the-runner).
+[the runner's pool](decisions/specs.md#the-runner) ("Compilation is one action a
+stage, the PDK's compile program's (`LedareCompile`), ...").
 
 **The hooks that a check reads are declared, never found by overriding a method
 or by a name.** A spec says whether its block has DC states, its `dc_states`
@@ -413,7 +455,7 @@ cell's parameters, which the PDK's descriptor and cards' facts state, and of
 values. Code that reads an extracted netlist reads its typed result, the
 extraction's message, and a block made of it is a module of its cards, a body of
 circuit.proto's `Cards`, which names its module; no format of the circuit holds
-SPICE text since the proposal's step 6 (proposals/pdk_packages.md, "The
+SPICE text since the proposal's step 6 (proposals/done/pdk_packages.md, "The
 extraction's result"), which renamed every testbench of an extracted block once.
 Code that reads the PDKs' model text reads the cards of ngspice's own reader, a
 program built from ngspice's source (ledare/toolbox/ngspice/models/
@@ -423,11 +465,13 @@ model_cards.py), never the text by rules of its own.
 
 **What holds Ledare's estimate of each finger's stress is what ngspice
 simulated: each deck of a PDK whose subcircuits take its scale reads back every
-BSIM4 instance from ngspice's state after each seed's analyses, which a reader
-holds to the estimate and the netlist's counts; the checks of the text give
-early errors.** A change to a deck, the netlister's MOSFETs, the copies of the
-models, the kernel or ngspice keeps the read-back true of what the analyses
-simulated: nothing after it, or between the analyses, alters an instance.
+BSIM4 instance from ngspice's state after each seed's analyses, which the solve
+program checks into each session's `Record`s (`SessionResult.records`) and the
+runner holds each round to and records in the spec report without interpreting
+ngspice text; the checks of the text give early errors.** A change to a deck,
+the netlister's MOSFETs, the copies of the models, the kernel or ngspice keeps
+the read-back true of what the analyses simulated: nothing after it, or between
+the analyses, alters an instance.
 [Details](../../ledare/toolbox/ngspice/docs/decisions.md#netlists), "Ledare's
 estimate of a PDK's diffusion's stress is written into ...".
 
@@ -443,9 +487,11 @@ never to a tolerance chosen by hand.
 parameters while keeping requirements and the block's tests fixed; the same spec
 checks schematic and extracted circuits, but the check before layout reads none
 of the block's layout and leaves the tests that need the drawn layout, its
-area's and its gradients', to the check after layout, Unchecked before it. A
-spec bounds power, and area once the block has a layout, with limits independent
-of the sizes being explored. [Requirements](decisions/specs.md#requirements),
+area's and its gradients', to the check after layout, Unchecked before it, and
+Unchecked of a target without a layout, which has a circuit-only sign-off in
+place of its layout's checks. A spec bounds power, and area once the block has a
+layout, with limits independent of the sizes being explored.
+[Requirements](decisions/specs.md#requirements),
 [costs](decisions/specs.md#area-power-and-delay) and
 [sweeps](decisions/specs.md#sweeps).
 
@@ -500,8 +546,8 @@ which only that tool's runs and its judging read, with its message in
 signoff.proto, which pdk.proto doesn't import; the matching invariant's figures
 are a configuration of the framework's on `ledare_pdk`. No program loads a PDK's
 whole set of answers: the sign-off catalogue went in step 2's 2.18 of
-proposals/pdk_packages.md, and an estimate's figures are a message of their own,
-`HazardAnswers`, since step 6.3.
+proposals/done/pdk_packages.md, and an estimate's figures are a message of their
+own, `HazardAnswers`, since step 6.3.
 [Details](decisions/pdks_and_tools.md#sign-off).
 
 **A PDK's rules index moves with its checks, drawable features and techniques.**
@@ -544,11 +590,15 @@ layout-only PDKs extract and check without a simulator), its DRC check tool
 `third_party/drc/<pdk>:drc_config` for the PDK-independent runner separately
 from judge-only `config`), and its simulator (`ledare_simulator` /
 `PdkSimulatorInfo`, wrapped by `ngspice_simulator` in `ledare/toolbox/ngspice`,
-with its configuration, the PDK's `ledare.Simulation` filled from the cards'
-facts, as `config`; `ledare_pdk` refuses a simulator and layout tools taking
-different files of the cards' facts, and a simulator without one beside tools
-that take one) on `ledare_pdk`; the descriptor holds none of the tools' or the
-simulator's settings. [Details](decisions/pdks_and_tools.md).
+with its ordered `model_sets`, its `facts` — `ledare.SimulatorFacts` derived
+from the simulator's configuration for planning — and its `compile_files`,
+passing its `ledare.toolbox.ngspice.Simulation` configuration and the cards'
+facts to its compile program; `ledare_pdk` refuses a simulator and layout tools
+taking different files of the cards' facts, and a simulator without one beside
+tools that take one) on `ledare_pdk`; the descriptor holds none of the tools' or
+the simulator's settings. [Details](decisions/pdks_and_tools.md) ("`Simulation`
+is the ngspice simulator's own format" and "What Ledare's planning reads of a
+simulator is `SimulatorFacts`, ...").
 
 ## Layout
 
@@ -558,7 +608,8 @@ modules. Drawing needs only the PDK's descriptor, no PDK files. Connectivity is
 checked as shapes are drawn; `finish` reports shorts, opens, floating
 conductors, one net's facing gaps under its layer's least space and where its
 merged metal meets itself corner to corner under the space or the least width,
-as the decks' engine finds it, which a test holds it to, before physical
+as the decks' engine finds it, which a test holds it to, and a piece of a
+routing conductor's merged metal under its layer's least area, before physical
 verification. [Details](decisions/layout_library.md#the-layout-library).
 
 **A child's layout never depends on its parent.** The parent places the cell
@@ -644,6 +695,30 @@ block's checks read what its layout action drew, so that they judge the same
 cells without drawing them again.
 [Details](decisions/layout_library.md#golden-tests).
 
+**A row draws a shared region without a contact where its net is a series node
+that nothing else joins, at the descriptor's length or as the heads beside it
+need, its heads placed as one problem over the row, and the cell records it,
+which sign-off reads; `.` between the two keeps the contact, and a join on such
+a net is refused where it is resolved.** The rows decide when they place a row,
+of the block's module, a subcell's rows too, and the descriptor's figures, never
+of the routing: no port, two terminals, each the source or drain of a MOSFET of
+one gate, shared at one width with no mark or `~`, no dummy, not at an axis, a
+mirrored row's image alike, and no wider than the PDK's published widest. The
+rows place the heads by one exact rule, which sign-off's drawing again repeats
+from the record; where the contact coverage's figure is Ledare's estimate, it
+leaves the recorded regions out. Such a region's net has no metal, so the GDS
+writer labels it on its diffusion, by which the extraction names its node where
+it is, in a placed block too. A diagram's expansion and a script's `contacts()`
+refuse a join on its net, naming the region and the `.` that keeps its contact;
+a subcell's refusal names nothing of the parent's, and where the net is a port
+of the subcell's part, says so, as metal outside its cut makes it; and `finish`
+gives an open of such a net the region's words.
+[Details](decisions/rows.md#rows),
+[the cut's ports](decisions/routing.md#stick-diagrams),
+[the figures](decisions/pdks_and_tools.md#pdks),
+[the contact coverage](decisions/signoff.md#the-tap-contacts-the-contact-coverage-the-redundant-cuts-and-the-matched-cuts),
+[the node's name](decisions/signoff.md#net-names).
+
 ## Sign-off
 
 **A check's accepted shortfalls and opt-outs live in the target's exceptions
@@ -723,16 +798,22 @@ with "A block may hold its devices' transients to a figure of its own, ...";
 [tests' supplies](decisions/specs.md#expectations).
 
 **Every connection is two cuts at least, unless the block states that its nets,
-or the vias of the routing on them that it names, keep single cuts, with a
-reason.** The lowering makes room for a second cut at each via that it draws,
+or the vias of the routing or the rows' gate heads on them that it names, keep
+single cuts, with a reason, or the size of what the rows' cut contacts holds
+one.** The lowering makes room for a second cut at each via that it draws,
 keeping one where it finds none, which the check then holds, and the rows' gate
-heads hold two; the redundant cuts' check holds every single cut, and those on
-the nets that the block's parameters state (`single_cuts`, each variant its
-own), or of the vias that they name (`at`), are shortfalls that it accepts,
-which the sign-off table rates Not followed with the reason. A block drawn from
-a stick diagram states them in the diagram instead, its parameters' refused, and
-its exceptions file's `redundant_cuts` entries give the reasons, which its table
-gives.
+heads hold two but those that a statement names by their pins (a diagram's
+`head_cuts`); the redundant cuts' check holds every single cut, and those on the
+nets that the block's parameters state (`single_cuts`, each variant its own), or
+of the vias and heads that they name (`at`), are shortfalls that it accepts,
+which the sign-off table rates Not followed with the reason. So are the cuts
+that the rows record where a source's, a drain's, a tap's or a resistor's head's
+size holds one, with a reason that names what holds it (`Geometry.sized_cuts`).
+Any other single cut fails, listed or not, and the failure names the routing's
+via that drew it, or else its net in the drawing that drew it, to state. A block
+drawn from a stick diagram states them in the diagram instead, its parameters'
+refused, and its exceptions file's `redundant_cuts` entries give the reasons,
+which its table gives.
 [Details](decisions/signoff.md#the-tap-contacts-the-contact-coverage-the-redundant-cuts-and-the-matched-cuts);
 [the lowering](decisions/routing.md#routing-statements),
 [the rows](decisions/rows.md#rows),
@@ -741,10 +822,11 @@ gives.
 
 **The extracted netlist retains schematic net names and wiring parasitics.**
 Extraction runs the PDK's configured `extraction` tool (`PdkInfo.extraction`,
-`ExtractionConfig`) and writes a typed `ledare.Extraction` result
-(`<name>_extraction.binpb`, read by the post-layout block under test, deck
-compiler, runner, and symmetry check, beside its SPICE text until step 6).
-Benches probe the circuit alike before and after layout; extraction retains
-coupling capacitance and wire resistance.
+`ExtractionConfig`, `spice_card_format`) and writes a typed `ledare.Extraction`
+result (`<name>_extraction.binpb`, including typed passive sizes in whole
+nanometres, read by the post-layout block under test — which turns it into a
+module of typed `Cards` with no SPICE text — deck compiler, runner, and symmetry
+check). Benches probe the circuit alike before and after layout; extraction
+retains coupling capacitance and wire resistance.
 [Details](decisions/signoff.md#net-names);
 [extraction](decisions/signoff.md#extraction).

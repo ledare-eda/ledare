@@ -26,11 +26,13 @@ license(
 )
 
 exports_files([
+    "analysis_status.patch",
     "bsim4_mulu0_stress.patch",
     "cards.c",
     "keep_lines.patch",
     "klu_refine.patch",
     "ngspice.sh.tpl",
+    "numparse_int_range.patch",
     "op_soundness.patch",
     "show_exact.patch",
 ])
@@ -67,6 +69,20 @@ py_test(
     deps = ["@rules_python//python/runfiles"],
 )
 
+# A regression test of analysis_status.patch, which fails without it: with
+# LEDARE_STATUS set, ngspice states how each analysis and each `resume` ended
+# and each plot that `write` wrote, in order, on its error stream, and a
+# command's own to the file of its messages; without it, none.
+py_test(
+    name = "analysis_status_test",
+    size = "small",
+    srcs = ["analysis_status_test.py"],
+    data = [":ngspice"],
+    env = {"NGSPICE_RLOCATION": "$(rlocationpath :ngspice)"},
+    python_version = PYTHON_VERSION,
+    deps = ["@rules_python//python/runfiles"],
+)
+
 # A regression test of show_exact.patch, which fails without it: `show`
 # prints whole names and exact values after `set show_exact`, and, without
 # it, what it printed before, to the byte.
@@ -74,6 +90,20 @@ py_test(
     name = "show_exact_test",
     size = "small",
     srcs = ["show_exact_test.py"],
+    data = [":ngspice"],
+    env = {"NGSPICE_RLOCATION": "$(rlocationpath :ngspice)"},
+    python_version = PYTHON_VERSION,
+    deps = ["@rules_python//python/runfiles"],
+)
+
+# A regression test of numparse_int_range.patch, which fails without it on
+# arm64: `set` keeps a real written as a whole number outside int's range, and
+# `rshunt` takes one from `.options` and from `option`, at and around int's
+# bounds.
+py_test(
+    name = "numparse_int_range_test",
+    size = "small",
+    srcs = ["numparse_int_range_test.py"],
     data = [":ngspice"],
     env = {"NGSPICE_RLOCATION": "$(rlocationpath :ngspice)"},
     python_version = PYTHON_VERSION,

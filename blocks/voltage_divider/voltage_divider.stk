@@ -27,6 +27,7 @@ layout(
                 chain := resistors(
                     "R0 R1 R2 R3" if two_below else "R0 R1 R2",
                     body := rail("vss"),
+                    tap = "down",
                     turned = ["R0", "R2"] if two_below else ["R1"],
                 ),
             ],

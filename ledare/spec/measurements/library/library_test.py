@@ -53,23 +53,21 @@ import numpy as np
 from google.protobuf.message import Message
 
 from ledare.circuit import cards_testing, circuit_pb2
-from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.runfiles import own_path
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out
-from ledare.sim import kernel
 from ledare.sim.compile import compile_pb2
 from ledare.spec.conditions import nominal
 from ledare.spec.measurements import analysis, harness, protocol_pb2
 from ledare.spec.measurements.figure_pb2 import Figure, Side
+from ledare.spec.measurements.framework import sessions
 from ledare.spec.measurements.framework.compile_rust import compile_responses
 from ledare.spec.measurements.framework.decode import (
     bound_probes,
     fixture_view,
     kept_results,
-    named,
 )
 from ledare.spec.measurements.framework.measured import divider, planned
 from ledare.spec.measurements.framework.protocol import (
@@ -120,6 +118,7 @@ from ledare.spec.measurements.protocol import (
     unpack,
 )
 from ledare.spec.measurements.roles_pb2 import Net, Probe, Source
+from ledare.spec.measurements.testing import testing
 
 _PDK = pdk_testing.load("gf180mcuD")
 
@@ -359,7 +358,6 @@ def _simulated(
         ],
     )
     compile_inputs = protocol_pb2.CompileInputs(
-        pdk=_PDK.descriptor,
         fixtures={"fixture": fixture},
         calls=[
             protocol_pb2.CompileCall(
@@ -835,17 +833,10 @@ class LibraryTest(unittest.TestCase):
         # ngspice's source current is the negative of current into the circuit.
         sim_result = protocol_pb2.SimulationResult(
             analyses=[
-                protocol_pb2.AnalysisResult(
-                    sweep=protocol_pb2.Series(real=time.tolist()),
-                    currents=[
-                        protocol_pb2.Named(
-                            name="VP",
-                            values=protocol_pb2.Series(
-                                real=(-current_into_circuit).tolist()
-                            ),
-                        )
-                    ],
+                testing.analysis_result(
                     ground="gnd",
+                    sweep=time,
+                    currents={"VP": -current_into_circuit},
                 )
             ]
         )
@@ -1708,32 +1699,21 @@ def run(path: Path, requests: protocol_pb2.Requests) -> protocol_pb2.Responses:
     """The responses of the type's program `path` to `requests`, whose
     results name their plots among the directories that the process keeps
     (`decode.kept_results`)."""
-    kept = kept_results()
-    return harness.run(
-        path, requests, results=[kept.results], mismatch_results=[kept.mismatch]
-    )
+    return harness.run(path, requests, results=kept_results().results())
 
 
 def _decoded(
     simulation: protocol_pb2.PlannedSimulation, fixture: compile_pb2.Fixture
 ) -> protocol_pb2.SimulationResult:
-    """`simulation` simulated by the kernel on `_PDK`'s models, its
-    session's files kept among the directories that the process keeps
-    (`decode.kept_results`), which its results name their plots in."""
-    ngspice, environment = kernel.ngspice()
-
-    def write(directory: Path) -> None:
-        kernel.execute(
-            simulation.request,
-            pdk_lib.models_root(_PDK),
-            ngspice,
-            environment,
-            timeout=60,
-            directory=directory,
-        )
-
-    place = kept_results().session(simulation.session, write)
-    return named(simulation.session, place, fixture, simulation.probes)
+    """`simulation`, of `fixture`, compiled and solved by `_PDK`'s two
+    programs in process (`sessions.kept`), its session's files kept among
+    the directories that the process keeps (`decode.kept_results`), which
+    its results name their plots in."""
+    del fixture
+    (found,) = sessions.kept(
+        [simulation], _PDK, "library_test", timeout=60, into=kept_results()
+    )
+    return found
 
 
 if __name__ == "__main__":

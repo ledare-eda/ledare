@@ -617,6 +617,31 @@ fn a_shapes_identity_leaves_out_its_source() {
     );
 }
 
+/// A cell's strips (`Geometry.strips`, field 27) stand in its canonical
+/// form after its turned devices (22), as protobuf writes its fields in
+/// their numbers' order, each as it is and in its order, their frames' left
+/// to right: so the same strips in another order are another fingerprint,
+/// and a cell without them another again.
+#[test]
+fn strips_are_kept_in_their_order_after_the_turned_devices() {
+    // FillStrip { frame: "a" } and { frame: "b" }, each as field 27, and a
+    // TurnedDevice { device: "C" } as field 22.
+    let a = [0xda, 0x01, 0x03, 0x0a, 0x01, 0x61];
+    let b = [0xda, 0x01, 0x03, 0x0a, 0x01, 0x62];
+    let turned = [0xb2, 0x01, 0x03, 0x0a, 0x01, 0x43];
+    let records = [&a[..], &turned, &b].concat();
+    let message = cell("framed", &[], &records);
+    assert_eq!(
+        canonical(&message).unwrap(),
+        cell("framed", &[], &[&turned[..], &a, &b].concat())
+    );
+    let swapped = cell("framed", &[], &[&b[..], &turned, &a].concat());
+    let none = cell("framed", &[], &turned);
+    let found = fingerprint(&message, &[]).unwrap();
+    assert_ne!(found, fingerprint(&swapped, &[]).unwrap());
+    assert_ne!(found, fingerprint(&none, &[]).unwrap());
+}
+
 /// Bytes that end within a field, or a field of a wire type that
 /// cell.proto has none of, aren't a message.
 #[test]

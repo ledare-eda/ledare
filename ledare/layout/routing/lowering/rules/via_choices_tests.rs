@@ -545,6 +545,7 @@ fn a_drawing_finds_the_stated_vias_and_the_cuts_that_they_drew() {
         cuts_kept: vec![],
         vias_found: BTreeSet::new(),
         named_cuts: vec![],
+        single_vias: vec![],
         orders_found: vec![],
         end_rooms: vec![],
         discovery: Default::default(),
@@ -554,13 +555,14 @@ fn a_drawing_finds_the_stated_vias_and_the_cuts_that_they_drew() {
         work: Default::default(),
         choices: Default::default(),
     };
+    let vias: HashSet<&str> = ["v", "u"].into_iter().collect();
     let mut lines = Vec::new();
     for (stated, two) in [
         (cuts(&[]), cuts(&[])),
         (cuts(&["v"]), cuts(&["u"])),
         (cuts(&["u", "zz"]), cuts(&[])),
     ] {
-        let d = drew(&tech, &drawn, &stated, &two, &BTreeSet::new());
+        let d = drew(&tech, &drawn, &vias, &stated, &two, &BTreeSet::new());
         let found: Vec<String> = d.vias_found.iter().map(|v| quoted(v)).collect();
         let named: Vec<String> = d
             .named_cuts
@@ -575,6 +577,62 @@ fn a_drawing_finds_the_stated_vias_and_the_cuts_that_they_drew() {
         ));
     }
     check(&lines, DREW);
+}
+
+#[test]
+fn a_drawing_records_each_cut_that_a_via_drew_alone_on_its_layer() {
+    let tech = tech("sky130A");
+    let cut = |x: i64| Rect::new(x, 0, x + 170, 170);
+    let drawn = Drawn {
+        points: vec![],
+        shapes: vec![
+            // v: two via1 cuts, one via2: its via2 alone.
+            ("v".into(), Shape::new("via1", cut(0), "x")),
+            ("v".into(), Shape::new("via1", cut(400), "x")),
+            ("v".into(), Shape::new("via2", cut(0), "x")),
+            ("v".into(), Shape::new("m2", Rect::new(0, 0, 600, 200), "x")),
+            // u: one mcon, which a statement names.
+            ("u".into(), Shape::new("mcon", cut(1000), "y")),
+            // w is no via of the graph, a junction's cut.
+            ("w".into(), Shape::new("via1", cut(2000), "y")),
+        ],
+        constraints: 0,
+        runs: vec![],
+        access_bounds: vec![],
+        orders: vec![],
+        pins: vec![],
+        to_edges: vec![],
+        meeting: vec![],
+        kept: vec![],
+        cuts_kept: vec![],
+        vias_found: BTreeSet::new(),
+        named_cuts: vec![],
+        single_vias: vec![],
+        orders_found: vec![],
+        end_rooms: vec![],
+        discovery: Default::default(),
+        objective: Default::default(),
+        decided: None,
+        decided_points: Vec::new(),
+        work: Default::default(),
+        choices: Default::default(),
+    };
+    let vias: HashSet<&str> = ["v", "u"].into_iter().collect();
+    for stated in [cuts(&[]), cuts(&["u"])] {
+        let d = drew(&tech, &drawn, &vias, &stated, &cuts(&[]), &BTreeSet::new());
+        let found: Vec<(String, String, i64)> = d
+            .single_vias
+            .iter()
+            .map(|c| (c.via.clone(), c.cut.layer.clone(), c.cut.rect.x0))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("u".to_string(), "mcon".to_string(), 1000),
+                ("v".to_string(), "via2".to_string(), 0),
+            ]
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------

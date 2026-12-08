@@ -10,7 +10,7 @@
 //! and read back of a finger's stress, each session once.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use buffa::{EnumValue, Message, MessageField};
@@ -26,24 +26,22 @@ use pdk_rust_proto::ledare::voltage_figures::Kind;
 use pdk_rust_proto::ledare::{
     CapacitorClass, Pdk, ResistorClass, VoltageFigure, voltage_figure, voltages,
 };
-use preparation_rust_proto::ledare::spec::{
-    Preparation, PreparedInvocation, PreparedSession, StressedModule, StressedSession,
-};
+use preparation_rust_proto::ledare::spec::{Preparation, PreparedInvocation, Simulated};
 use quantity_rust_proto::ledare::Quantity;
-use session_testing::write_session;
+use result_rust_proto::ledare::sim::{Count, Record, Values};
 use simulator_facts_rust_proto::ledare::SimulatorFacts;
 use simulator_facts_rust_proto::ledare::simulator_facts::Added;
 use spec_format::model::Test;
 use spec_report_rust_proto::ledare::{ChosenMismatch, ChosenStress, SpecReport};
+use stages_testing::{Pool, Session, op, problems, simulation, simulations};
 
 use crate::conditions::Condition;
 use crate::evaluation::Evaluation;
-use crate::figures::Extracted;
+use crate::figures::{DeclaredResult, ExpectedResults, Extracted};
 use crate::protocol;
-use crate::readback_tests::{COEFFICIENTS, finger, written};
 use crate::report::{Check, Shard, report};
-use crate::results::Results;
-use crate::tests::{block, message, messages, pdk, pool, q, quantity, spec};
+use crate::stages::Stages;
+use crate::tests::{bench, block, message, messages, pdk, pool, probe, q, quantity, spec};
 use crate::{BlockUnderTest, Coupling};
 
 const RESULT: &str = "ledare.runner_test.ProbeResult";
@@ -184,6 +182,11 @@ fn result_without(
                             .collect(),
                     ),
                 ),
+                (
+                    "fractions",
+                    Field::List([0.5, 1.0].iter().map(|n| quantity(pool, *n, "1")).collect()),
+                ),
+                ("slope", quantity(pool, gain / 100.0, "dB/%")),
             ]
         })
         .unwrap_or_default();
@@ -230,17 +233,22 @@ fn reported() -> BlockUnderTest {
     }
 }
 
-/// The report of `tests` from `responses`, `block` and `plan`, its
-/// sessions' results in `directories`, the mismatch models' in
-/// `mismatch`.
+/// A pool of no stage, of a plan that simulated nothing.
+fn no_stages() -> Stages {
+    // SAFETY: no directory, which nothing writes.
+    unsafe { Stages::new(Vec::new(), Vec::new(), Vec::new()) }.expect("no stages")
+}
+
+/// The report of `tests` from `responses`, `block` and `plan`, what its
+/// plan simulated found through `stages`.
 fn written_report(
     tests: &str,
     responses: &protocol::Responses,
     block: &BlockUnderTest,
     plan: &Preparation,
-    directories: (Vec<PathBuf>, Vec<PathBuf>),
+    stages: Stages,
 ) -> Result<SpecReport, String> {
-    shard_report(tests, responses, block, plan, directories, Shard::WHOLE)
+    shard_report(tests, responses, block, plan, stages, Shard::WHOLE)
 }
 
 /// As `written_report`, of the check's shard `shard`.
@@ -249,10 +257,10 @@ fn shard_report(
     responses: &protocol::Responses,
     block: &BlockUnderTest,
     plan: &Preparation,
-    directories: (Vec<PathBuf>, Vec<PathBuf>),
+    stages: Stages,
     shard: Shard,
 ) -> Result<SpecReport, String> {
-    report_of(&spec(tests), responses, block, plan, directories, shard)
+    report_of(&spec(tests), responses, block, plan, stages, shard)
 }
 
 /// As `shard_report`, of the spec `spec`.
@@ -261,10 +269,10 @@ fn report_of(
     responses: &protocol::Responses,
     block: &BlockUnderTest,
     plan: &Preparation,
-    directories: (Vec<PathBuf>, Vec<PathBuf>),
+    stages: Stages,
     shard: Shard,
 ) -> Result<SpecReport, String> {
-    deferring_report(spec, responses, block, plan, directories, shard, false)
+    deferring_report(spec, responses, block, plan, stages, shard, false)
 }
 
 /// As `report_of`, of a check that `defers_layout` or not.
@@ -273,16 +281,14 @@ fn deferring_report(
     responses: &protocol::Responses,
     block: &BlockUnderTest,
     plan: &Preparation,
-    directories: (Vec<PathBuf>, Vec<PathBuf>),
+    stages: Stages,
     shard: Shard,
     defers_layout: bool,
 ) -> Result<SpecReport, String> {
     let pool = pool();
     let messages = messages(&pool);
-    let extracted = Extracted::new(pool, responses).expect("extractions");
-    // SAFETY: the test's own directories, which nothing else writes while it reads them.
-    let mut results = unsafe { Results::new(directories.0, directories.1, &plan.combined) };
-    let cells = BTreeMap::from([("nfet".to_string(), COEFFICIENTS)]);
+    let expected = ExpectedResults::new(spec, &bench(), &[probe(false)]);
+    let extracted = Extracted::new(pool, &expected, responses).expect("extractions");
     report(
         &Check {
             spec,
@@ -295,8 +301,7 @@ fn deferring_report(
             shard,
             defers_layout,
         },
-        &mut results,
-        &cells,
+        &stages,
     )
 }
 
@@ -306,7 +311,7 @@ fn simple_report(tests: &str, responses: &protocol::Responses) -> SpecReport {
         responses,
         &reported(),
         &Preparation::default(),
-        (Vec::new(), Vec::new()),
+        no_stages(),
     )
     .expect("a report")
 }
@@ -939,6 +944,219 @@ fn a_limit_of_each_keys_own_holds_each_figure_to_its_own_bound() {
 }
 
 #[test]
+fn a_limit_reads_a_measures_figure_through_a_key_or_a_position() {
+    // Every bound of every limit form — at_least, at_most, between, within
+    // (target and tolerance), within_relative (target and fraction, plain
+    // and in each(...)) — reads a measure's figure through a map's key, a
+    // list's position, or both, recording value, limit and margin.
+    let pool = pool();
+    let report = simple_report(
+        &TESTS.replace(
+            r#"at_least(gain.gain, q("2 V/V"), label = "gain"),"#,
+            r#"at_least(gain.levels["tail"], gain.levels["ibias"], label = "at_least_map"),
+                at_most(gain.errors[0], gain.errors[1], label = "at_most_list"),
+                between(gain.errors[1], gain.errors[0], gain.errors[2], label = "between_list"),
+                within(
+                    gain.steps[1].settling[0],
+                    gain.steps[0].settling[1],
+                    gain.steps[0].settling[0],
+                    label = "within_nested",
+                ),
+                within(
+                    gain.tracks["b"].voltages["tail"],
+                    gain.tracks["a"].voltages["tail"],
+                    q("10 V"),
+                    label = "within_map",
+                ),
+                within_relative(
+                    gain.levels["tail"],
+                    gain.levels["ibias"],
+                    gain.fractions[1],
+                    label = "within_relative_fraction",
+                ),
+                within_relative(
+                    each(gain.tracks.voltages["tail"]),
+                    each(gain.tracks.voltages["tail"]),
+                    gain.fractions[0],
+                    label = "{}_each_fraction",
+                ),"#,
+        ),
+        &extracted(&pool, &gains()),
+    );
+    assert_eq!(report.errors, Vec::new());
+    // At the first condition (response/0/gain/0, gain = 3.0):
+    // levels = {tail: 3 V, ibias: 1.5 V, ref: 0.75 V},
+    // errors = [3 V, 6 V, 9 V],
+    // tracks = {a: {tail: 3 V}, b: {tail: 9 V}},
+    // steps = [{settling: [3 ns, 6 ns]}, {settling: [6 ns, 12 ns]}],
+    // fractions = [0.5, 1.0].
+    let first = report.measurements.first().map(|m| m.condition.clone());
+    let at_first = |label: &str| {
+        report
+            .measurements
+            .iter()
+            .find(|m| m.label == label && Some(&m.condition) == first.as_ref())
+            .unwrap_or_else(|| panic!("no measurement {label}"))
+    };
+    let m = at_first("at_least_map");
+    assert_eq!(m.value, 3.0);
+    assert_eq!(m.unit, "V");
+    assert_eq!(m.limit.kind, Some(limit::Kind::AtLeast(1.5)));
+    assert_eq!(m.margin, 1.5);
+    assert!(m.passed);
+
+    let m = at_first("at_most_list");
+    assert_eq!(m.value, 3.0);
+    assert_eq!(m.unit, "V");
+    assert_eq!(m.limit.kind, Some(limit::Kind::AtMost(6.0)));
+    assert_eq!(m.margin, 3.0);
+    assert!(m.passed);
+
+    let m = at_first("between_list");
+    assert_eq!(m.value, 6.0);
+    assert_eq!(m.unit, "V");
+    let Some(limit::Kind::Between(range)) = &m.limit.kind else {
+        panic!("between_list: a range");
+    };
+    assert_eq!((range.low, range.high), (3.0, 9.0));
+    assert_eq!(m.margin, 3.0);
+    assert!(m.passed);
+
+    let m = at_first("within_nested");
+    let step1_0 = 2.0 * 3.0 * 1e-9;
+    let step0_1 = 1.0 * 3.0 * 2e-9;
+    let step0_0 = 1.0 * 3.0 * 1e-9;
+    assert_eq!(m.value, step1_0);
+    assert_eq!(m.unit, "s");
+    let Some(limit::Kind::Between(range)) = &m.limit.kind else {
+        panic!("within_nested: a range");
+    };
+    assert_eq!(
+        (range.low, range.high),
+        (step0_1 - step0_0, step0_1 + step0_0)
+    );
+    assert_eq!(
+        m.margin,
+        (step1_0 - (step0_1 - step0_0)).min((step0_1 + step0_0) - step1_0)
+    );
+    assert!(m.passed);
+
+    let m = at_first("within_map");
+    assert_eq!(m.value, 9.0);
+    assert_eq!(m.unit, "V");
+    let Some(limit::Kind::Between(range)) = &m.limit.kind else {
+        panic!("within_map: a range");
+    };
+    assert_eq!((range.low, range.high), (-7.0, 13.0));
+    assert_eq!(m.margin, 4.0);
+    assert!(m.passed);
+
+    let m = at_first("within_relative_fraction");
+    assert_eq!(m.value, 3.0);
+    assert_eq!(m.unit, "V");
+    let Some(limit::Kind::Between(range)) = &m.limit.kind else {
+        panic!("within_relative_fraction: a range");
+    };
+    assert_eq!((range.low, range.high), (0.0, 3.0));
+    assert_eq!(m.margin, 0.0);
+    assert!(m.passed);
+
+    for (label, target, tol) in [("a_each_fraction", 3.0, 1.5), ("b_each_fraction", 9.0, 4.5)] {
+        let m = at_first(label);
+        assert_eq!(m.value, target);
+        assert_eq!(m.unit, "V");
+        let Some(limit::Kind::Between(range)) = &m.limit.kind else {
+            panic!("{label}: a range");
+        };
+        assert_eq!((range.low, range.high), (target - tol, target + tol));
+        assert_eq!(m.margin, tol);
+        assert!(m.passed);
+    }
+
+    // A layout coupling figure read through its two map keys also stands
+    // in a limit.
+    let coupled = BlockUnderTest {
+        coupling: [(
+            "ibias".to_string(),
+            Coupling {
+                aggressors: [
+                    ("outa".to_string(), q(2e-15, "F")),
+                    ("outb".to_string(), q(5e-15, "F")),
+                ]
+                .into_iter()
+                .collect(),
+                ..Default::default()
+            },
+        )]
+        .into_iter()
+        .collect(),
+        ..reported()
+    };
+    let coupling_report = written_report(
+        r#""coupling": test(
+            expect = [
+                at_most(
+                    layout().coupling["ibias"]["outa"],
+                    layout().coupling["ibias"]["outb"],
+                    label = "coupling_limit",
+                ),
+            ],
+        ),"#,
+        &protocol::Responses::default(),
+        &coupled,
+        &Preparation::default(),
+        no_stages(),
+    )
+    .expect("a report");
+    assert_eq!(coupling_report.errors, Vec::new());
+    let m = &coupling_report.measurements[0];
+    assert_eq!(m.label, "coupling_limit");
+    assert_eq!(m.value, 2e-15);
+    assert_eq!(m.unit, "F");
+    assert_eq!(m.limit.kind, Some(limit::Kind::AtMost(5e-15)));
+    assert!((m.margin - 3e-15).abs() < 1e-30, "{}", m.margin);
+    assert!(m.passed);
+}
+
+#[test]
+fn a_limit_refuses_a_statistic_of_monte_carlo_samples() {
+    // Even if an unchecked model reaches evaluation, the runner still
+    // refuses a statistic of Monte Carlo samples in any limit bound or
+    // relative tolerance and records no measurement.
+    let bound_cases = [
+        r#"at_least(q("1 V/V"), sigma(gains.gain), label = "at_least")"#,
+        r#"at_most(q("1 V/V"), mean(gains.gain), label = "at_most")"#,
+        r#"between(q("1 V/V"), q("0 V/V"), 3 * sigma(gains.gain), label = "between")"#,
+        r#"within(q("1 V/V"), sigma(gains.gain), q("1 V/V"), label = "within_target")"#,
+        r#"within(q("1 V/V"), q("1 V/V"), sigma(gains.gain), label = "within_tol")"#,
+        r#"within_relative(q("1 V/V"), sigma(gains.gain), 0.1, label = "within_rel_target")"#,
+        r#"at_least(each({"a": q("1 V")}), sigma(gains.levels["tail"]), label = "{}_each_bound")"#,
+    ];
+    for expect in bound_cases {
+        let found = sampled_test(expect);
+        assert_eq!(found.measurements, Vec::new(), "{expect}");
+        let error = found.error.expect("an error");
+        assert!(
+            error.contains("a limit is a quantity, not a statistic of samples"),
+            "{expect}: {error}"
+        );
+    }
+    let fraction_cases = [
+        r#"within_relative(q("1 V/V"), q("1 V/V"), sigma(gains.fraction), label = "rel_frac")"#,
+        r#"within_relative(each({"a": q("1 V")}), q("1 V"), sigma(gains.fraction), label = "{}_each_frac")"#,
+    ];
+    for expect in fraction_cases {
+        let found = sampled_test(expect);
+        assert_eq!(found.measurements, Vec::new(), "{expect}");
+        let error = found.error.expect("an error");
+        assert!(
+            error.contains("a relative tolerance is a number"),
+            "{expect}: {error}"
+        );
+    }
+}
+
+#[test]
 fn sum_adds_the_layouts_coupling_into_a_net_as_pythons_sum_does() {
     // The coupling into ibias by aggressor, in their keys' order, outa's,
     // outb's and outc's, added as Python's sum adds floats, compensated:
@@ -964,7 +1182,7 @@ fn sum_adds_the_layouts_coupling_into_a_net_as_pythons_sum_does() {
             &protocol::Responses::default(),
             block,
             &Preparation::default(),
-            (Vec::new(), Vec::new()),
+            no_stages(),
         )
         .expect("a report")
     };
@@ -1095,7 +1313,7 @@ fn a_dict_by_key_weighs_each_aggressor_by_its_own_value() {
             &protocol::Responses::default(),
             &block,
             &Preparation::default(),
-            (Vec::new(), Vec::new()),
+            no_stages(),
             Shard::WHOLE,
         )
         .expect("a report")
@@ -1454,7 +1672,7 @@ fn a_spec_s_formulas_report_as_their_expressions_in_place() {
             &responses,
             &block,
             &Preparation::default(),
-            (Vec::new(), Vec::new()),
+            no_stages(),
             Shard::WHOLE,
         )
         .expect("a report")
@@ -1490,7 +1708,8 @@ fn a_test_that_states_no_expectation_records_so() {
     let messages = messages(&pool);
     let block = reported();
     let responses = protocol::Responses::default();
-    let extracted = Extracted::new(pool, &responses).expect("extractions");
+    let expected = ExpectedResults::default();
+    let extracted = Extracted::new(pool, &expected, &responses).expect("extractions");
     let formulas = crate::tests::no_formulas();
     let evaluation = Evaluation {
         spec_file: "test.spec",
@@ -1516,7 +1735,7 @@ fn a_test_that_states_no_expectation_records_so() {
         &protocol::Responses::default(),
         &unlaid,
         &Preparation::default(),
-        (Vec::new(), Vec::new()),
+        no_stages(),
     )
     .expect("a report");
     assert!(
@@ -1562,7 +1781,7 @@ fn the_supply_cap_names_its_kind_its_sources_and_the_tests_that_state_more() {
         &extracted(&pool, &gains()),
         &block,
         &Preparation::default(),
-        (Vec::new(), Vec::new()),
+        no_stages(),
     )
     .expect("a report");
     let cap = found.supply_cap.as_option().expect("a cap");
@@ -1579,12 +1798,53 @@ fn the_supply_cap_names_its_kind_its_sources_and_the_tests_that_state_more() {
     assert_eq!(capped, [("test_response", [1.1, 1.2].as_slice())]);
 }
 
-fn session(estimates: &[&str], added: &[&str]) -> PreparedSession {
-    PreparedSession {
+/// A session of a simulation whose lowering found `estimates` and `added`
+/// (`Located`).
+fn session(estimates: &[&str], added: &[&str]) -> Session {
+    Session {
         estimates: estimates.iter().map(|s| s.to_string()).collect(),
         added: added.iter().map(|s| s.to_string()).collect(),
         ..Default::default()
     }
+}
+
+/// A directory of the test's own.
+fn scratch(name: &str) -> PathBuf {
+    let base: PathBuf =
+        std::env::var("TEST_TMPDIR").map_or_else(|_| std::env::temp_dir(), Into::into);
+    let path = base.join(format!("report_tests-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&path);
+    path
+}
+
+/// A plan of `invocations`, each its id and its simulations' sessions,
+/// every one simulated in one stage, an operating point each, and that
+/// stage's pool, in the test's directory `name`.
+fn simulated_plan(name: &str, invocations: Vec<(&str, Vec<Session>)>) -> (Preparation, Stages) {
+    let mut plan = Preparation::default();
+    let mut planned = Vec::new();
+    let mut sessions = Vec::new();
+    for (id, own) in invocations {
+        let first = u32::try_from(planned.len()).expect("a test's simulations");
+        let count = u32::try_from(own.len()).expect("a test's simulations");
+        for found in own {
+            planned.push((id, Default::default(), simulation(&[op()], &[])));
+            sessions.push(found);
+        }
+        plan.invocations.push(PreparedInvocation {
+            id: id.to_string(),
+            complete: true,
+            history: vec![Simulated {
+                stage: 0,
+                simulations: (first..first + count).collect(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+    }
+    let mut pool = Pool::new(&scratch(name));
+    pool.stage(simulations(&planned), sessions);
+    (plan, pool.stages())
 }
 
 fn chosen(estimate: &str, cell: &str, declined: bool, own: f64) -> ChosenMismatch {
@@ -1640,21 +1900,13 @@ fn classed_facts() -> SimulatorFacts {
 #[test]
 fn the_chosen_mismatches_are_those_that_samples_deal_or_the_block_chooses() {
     let pool = pool();
-    let plan = Preparation {
-        invocations: vec![
-            PreparedInvocation {
-                id: "mismatch/0/gains/0".to_string(),
-                sessions: vec![session(&["est_a"], &["cap_c"])],
-                ..Default::default()
-            },
-            PreparedInvocation {
-                id: "response/0/gain/0".to_string(),
-                sessions: vec![session(&["est_a"], &[])],
-                ..Default::default()
-            },
+    let (plan, stages) = simulated_plan(
+        "chosen",
+        vec![
+            ("mismatch/0/gains/0", vec![session(&["est_a"], &["cap_c"])]),
+            ("response/0/gain/0", vec![session(&["est_a"], &[])]),
         ],
-        ..Default::default()
-    };
+    );
     let block = BlockUnderTest {
         pdk: MessageField::some(classed()),
         facts: MessageField::some(classed_facts()),
@@ -1666,14 +1918,8 @@ fn the_chosen_mismatches_are_those_that_samples_deal_or_the_block_chooses() {
         ],
         ..reported()
     };
-    let found = written_report(
-        TESTS,
-        &extracted(&pool, &gains()),
-        &block,
-        &plan,
-        (Vec::new(), Vec::new()),
-    )
-    .expect("a report");
+    let found = written_report(TESTS, &extracted(&pool, &gains()), &block, &plan, stages)
+        .expect("a report");
     let records: Vec<(&str, &str, &str, Vec<&str>)> = found
         .chosen
         .iter()
@@ -1708,105 +1954,118 @@ fn the_chosen_mismatches_are_those_that_samples_deal_or_the_block_chooses() {
         mismatches: vec![chosen("est_a", "res_z", false, 0.0)],
         ..block
     };
+    let (plan, stages) = simulated_plan(
+        "unclassed",
+        vec![
+            ("mismatch/0/gains/0", vec![session(&["est_a"], &["cap_c"])]),
+            ("response/0/gain/0", vec![session(&["est_a"], &[])]),
+        ],
+    );
     let why = written_report(
         TESTS,
         &extracted(&pool, &gains()),
         &unclassed,
         &plan,
-        (Vec::new(), Vec::new()),
+        stages,
     )
     .expect_err("no class");
     assert_eq!(why, "test has no resistor or capacitor class of res_z");
 }
 
-/// A session of an extracted MOSFET instance, `fingers` of them, of
-/// `digest`, read back unless `read_back` is empty, at `scale`.
-fn stressed(digest: &str, mismatch_models: bool, fingers: u32, scale: f64) -> StressedSession {
-    StressedSession {
-        digest: digest.to_string(),
-        mismatch_models,
-        modules: vec![StressedModule {
-            module: "amp_extracted".to_string(),
-            instances: fingers,
-            scaled: fingers,
-            scales: vec![scale],
+/// What a member's netlist states of `fingers` extracted MOSFET instances,
+/// each scaled at `scale`, as its compile program writes it
+/// (`Member.netlisted`).
+fn netlisted(fingers: u64, scale: f64) -> Record {
+    Record {
+        counts: vec![
+            Count {
+                name: "instances".to_string(),
+                count: fingers,
+                ..Default::default()
+            },
+            Count {
+                name: "scaled".to_string(),
+                count: fingers,
+                ..Default::default()
+            },
+        ],
+        values: vec![Values {
+            name: "scale".to_string(),
+            values: vec![q(scale, "1")],
             ..Default::default()
         }],
-        read_back: "show".to_string(),
-        mosfets: fingers,
-        fingers,
         ..Default::default()
     }
 }
 
-/// The result of a session that read back `fingers` fingers at `scale`,
-/// of each of `seeds`, written to `directory`.
-fn read_back_result(
-    directory: &Path,
-    digest: &str,
-    seeds: &[(u32, bool)],
-    fingers: usize,
-    scale: f64,
-) {
-    let instances: Vec<_> = (0..fingers)
-        .map(|n| finger(&format!("m.x{n}"), scale))
-        .collect();
-    let mut outputs: Vec<(String, Vec<u8>)> = Vec::new();
-    for &(seed, negated) in seeds {
-        // A plot's file, which names the seed; its contents unread.
-        outputs.push((format!("{seed}_0.raw"), Vec::new()));
-        for tag in crate::readback::tags(seed, negated) {
-            outputs.push((
-                format!("stress_{tag}.show"),
-                written(&instances).into_bytes(),
-            ));
-        }
+/// What a seed's read-back found: `fingers` instances, each a finger, at
+/// `scale`, and `found`'s problems.
+fn read_back(fingers: u64, scale: f64, found: &[&str]) -> Record {
+    Record {
+        counts: vec![
+            Count {
+                name: "fingers".to_string(),
+                count: fingers,
+                ..Default::default()
+            },
+            Count {
+                name: "instances".to_string(),
+                count: fingers,
+                ..Default::default()
+            },
+        ],
+        values: vec![Values {
+            name: "scale".to_string(),
+            values: vec![q(scale, "1")],
+            ..Default::default()
+        }],
+        ..problems(found)
     }
-    let given: Vec<(&str, &[u8])> = outputs
-        .iter()
-        .map(|(name, bytes)| (name.as_str(), bytes.as_slice()))
-        .collect();
-    write_session(&directory.join(digest), digest, &given);
 }
 
 #[test]
 fn what_sessions_simulated_and_read_back_counts_each_session_once() {
     let pool = pool();
-    let root = std::env::temp_dir().join(format!("report_tests_{}", std::process::id()));
-    let (plain, dealt) = (root.join("results"), root.join("mismatch_results"));
-    // A session at the estimate's scale, which two invocations share, and
-    // a sample's, which reads back at another than its netlist's: 12
-    // problems, two a finger.
-    read_back_result(&plain, "d1", &[(0, false)], 2, 1.0);
-    read_back_result(&dealt, "d2", &[(3, true)], 6, 0.5);
-    let invocation = |id: &str, sessions: Vec<StressedSession>| PreparedInvocation {
-        id: id.to_string(),
-        stressed: sessions,
+    // A member at the estimate's scale, which two invocations share, and
+    // a sample's, whose read-back found 12 problems at another scale.
+    let shared = || Session {
+        key: Some("d1".to_string()),
+        netlisted: Some(netlisted(2, 1.0)),
+        whole: Some(Record::default()),
+        seeded: Some(read_back(2, 1.0, &[])),
         ..Default::default()
     };
-    let plan = Preparation {
-        invocations: vec![
-            invocation("response/0/gain/0", vec![stressed("d1", false, 2, 1.0)]),
-            invocation("response/1/gain/0", vec![stressed("d1", false, 2, 1.0)]),
-            invocation("mismatch/0/gains/0", vec![stressed("d2", true, 6, 1.0)]),
+    let twelve: Vec<String> = (0..12)
+        .map(|n| format!("seed 3: m.x{n} (nfet.3): delvto"))
+        .collect();
+    let twelve: Vec<&str> = twelve.iter().map(String::as_str).collect();
+    let (plan, stages) = simulated_plan(
+        "read_back",
+        vec![
+            ("response/0/gain/0", vec![shared()]),
+            ("response/1/gain/0", vec![shared()]),
+            (
+                "mismatch/0/gains/0",
+                vec![Session {
+                    key: Some("d2".to_string()),
+                    set: Some("mismatch".to_string()),
+                    seed: 3,
+                    netlisted: Some(netlisted(6, 1.0)),
+                    whole: Some(Record::default()),
+                    seeded: Some(read_back(6, 0.5, &twelve)),
+                    ..Default::default()
+                }],
+            ),
         ],
-        ..Default::default()
-    };
+    );
     let mut block = reported();
     block.report.get_or_insert_default().stressed = vec![ChosenStress {
         estimate: "stress".to_string(),
         fingers: 8,
         ..Default::default()
     }];
-    let found = written_report(
-        TESTS,
-        &extracted(&pool, &gains()),
-        &block,
-        &plan,
-        (vec![plain], vec![dealt]),
-    )
-    .expect("a report");
-    std::fs::remove_dir_all(&root).expect("cleaned");
+    let found = written_report(TESTS, &extracted(&pool, &gains()), &block, &plan, stages)
+        .expect("a report");
     let [recorded] = found.stressed.as_slice() else {
         panic!("one estimate");
     };
@@ -1824,10 +2083,9 @@ fn what_sessions_simulated_and_read_back_counts_each_session_once() {
     );
     assert_eq!(recorded.read_back_scales, [0.5, 1.0]);
     assert_eq!(recorded.read_back_problems.len(), 11);
-    assert!(
-        recorded.read_back_problems[0].starts_with("session d2: seed 3: m.x0 (nfet.3): delvto "),
-        "{}",
-        recorded.read_back_problems[0]
+    assert_eq!(
+        recorded.read_back_problems[0],
+        "session d2: seed 3: m.x0 (nfet.3): delvto"
     );
     assert_eq!(recorded.read_back_problems[10], "and 2 more");
 }
@@ -1835,35 +2093,52 @@ fn what_sessions_simulated_and_read_back_counts_each_session_once() {
 #[test]
 fn an_extraction_of_another_type_or_twice_is_refused() {
     let pool = pool();
+    let expected = ExpectedResults::new(&spec(TESTS), &bench(), &[probe(false)]);
     let mut responses = extracted(&pool, &gains());
     responses.responses.push(responses.responses[0].clone());
-    let twice = Extracted::new(pool.clone(), &responses).err();
+    let twice = Extracted::new(pool.clone(), &expected, &responses).err();
     assert_eq!(
         twice.as_deref(),
         Some("mismatch/0/gains/0 is extracted twice")
+    );
+    let mut custom = ExpectedResults::default();
+    custom.insert(
+        "x",
+        "y",
+        DeclaredResult {
+            type_name: "probe".to_string(),
+            result: RESULT.to_string(),
+        },
     );
     let mut other = result(&pool, "x/0/y/0", Some(1.0));
     if let Some(protocol::response::Outcome::Result(packed)) = &mut other.outcome {
         packed.type_name = "test.Other".to_string();
     }
-    let refused = Extracted::new(
+    let extracted = Extracted::new(
         pool,
+        &custom,
         &protocol::Responses {
             responses: vec![other],
             ..Default::default()
         },
     )
-    .err();
+    .expect("refused result is stored per call");
     assert_eq!(
-        refused.as_deref(),
-        Some("x/0/y/0: its result is a test.Other, which no type's descriptors hold")
+        extracted.refusal("x/0/y/0").as_deref(),
+        Some(
+            "y (probe): extracted a test.Other, not its declared result ledare.runner_test.ProbeResult"
+        )
     );
 }
 
 /// Each case of ledare/spec/dut's `chosen_records`: what the block under
 /// test's Python wrote of gf180mcuD's estimates, and the plan as the
 /// runner's ids name its tests.
-fn chosen_cases() -> Vec<(BlockUnderTest, Preparation)> {
+fn chosen_cases() -> Vec<(
+    BlockUnderTest,
+    Preparation,
+    index_rust_proto::ledare::sim::Compiled,
+)> {
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
     let paths = std::env::var("CHOSEN_RECORDS").expect("the records' paths");
     let file = |name: &str| {
@@ -1880,7 +2155,11 @@ fn chosen_cases() -> Vec<(BlockUnderTest, Preparation)> {
                 .expect("a block");
             let plan = Preparation::decode_from_slice(&file(&format!("plan_{case}.binpb")))
                 .expect("a plan");
-            (block, plan)
+            let compiled = index_rust_proto::ledare::sim::Compiled::decode_from_slice(&file(
+                &format!("compiled_{case}.binpb"),
+            ))
+            .expect("an index");
+            (block, plan, compiled)
         })
         .collect()
 }
@@ -1929,18 +2208,96 @@ fn the_chosen_mismatches_are_these_records_of_the_same_plan() {
         vec![resistor_record(&[], true, 0.0)],
         vec![resistor_record(&[], false, 2.5)],
     ];
-    for (case, ((block, plan), expected)) in chosen_cases().iter().zip(expected).enumerate() {
+    for (case, ((block, plan, compiled), expected)) in
+        chosen_cases().iter().zip(expected).enumerate()
+    {
+        // Each invocation's simulations, each one whose lowering found its
+        // estimates and its added cells, as the stage's index places them.
+        let invocations: Vec<(&str, Vec<Session>)> = plan
+            .invocations
+            .iter()
+            .map(|invocation| {
+                let sessions = invocation
+                    .history
+                    .iter()
+                    .flat_map(|simulated| &simulated.simulations)
+                    .map(|&position| {
+                        let found = &compiled.simulations[position as usize];
+                        Session {
+                            estimates: found.estimates.clone(),
+                            added: found.added.clone(),
+                            ..Default::default()
+                        }
+                    })
+                    .collect();
+                (invocation.id.as_str(), sessions)
+            })
+            .collect();
+        let (simulated_plan, stages) = simulated_plan(&format!("records_{case}"), invocations);
+        let simulated =
+            crate::report::simulated(&simulated_plan, &stages).expect("the plan's simulations");
         let mut found = SpecReport::default();
         crate::report::record_chosen(
             &mut found,
             block.pdk.as_option().expect("a PDK"),
             &block.facts,
-            plan,
+            &simulated,
             &block.mismatches,
         )
         .expect("records");
         assert_eq!(found.chosen, expected, "case {case}");
     }
+}
+
+/// An adaptive measurement's estimate that an earlier round's simulation
+/// dealt and its last round's doesn't is credited to no test: a report
+/// attributes what the stage that its measurement reads simulated
+/// (`finally_simulated`), as main read each invocation's last sessions,
+/// while the stress totals keep every stage's (`simulated`).
+#[test]
+fn an_estimate_of_a_superseded_round_is_credited_to_no_test() {
+    let id = "mismatch/0/gains/0";
+    let mut pool = Pool::new(&scratch("superseded"));
+    let planned = || simulations(&[(id, Default::default(), simulation(&[op()], &[]))]);
+    pool.stage(planned(), vec![session(&["est_a"], &[])]);
+    pool.stage(planned(), vec![session(&[], &[])]);
+    let stages = pool.stages();
+    let plan = Preparation {
+        invocations: vec![PreparedInvocation {
+            id: id.to_string(),
+            complete: true,
+            history: (0..2)
+                .map(|stage| Simulated {
+                    stage,
+                    simulations: vec![0],
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mismatches = [chosen("est_a", "res_a", false, 0.0)];
+    let recorded = |simulated: &[(String, crate::stages::Simulated<'_>)]| {
+        let mut found = SpecReport::default();
+        crate::report::record_chosen(
+            &mut found,
+            &classed(),
+            &classed_facts(),
+            simulated,
+            &mismatches,
+        )
+        .expect("records");
+        found.chosen
+    };
+    let last = crate::report::finally_simulated(&plan, &stages).expect("the last stage's");
+    assert_eq!(last.len(), 1);
+    assert_eq!(recorded(&last), Vec::<ChosenMismatch>::new());
+    let every = crate::report::simulated(&plan, &stages).expect("every stage's");
+    assert_eq!(every.len(), 2);
+    let credited = recorded(&every);
+    assert_eq!(credited.len(), 1);
+    assert_eq!(credited[0].tests, ["test_mismatch"]);
 }
 
 /// The one test of a spec whose expectations are `expect`, of three Monte
@@ -1950,13 +2307,14 @@ fn sampled_test(expect: &str) -> crate::evaluation::Recorded {
     let messages = messages(&pool);
     let block = reported();
     let responses = extracted(&pool, &gains());
-    let extracted = Extracted::new(pool, &responses).expect("extractions");
     let spec = spec(&format!(
         r#""mismatch": test(
             measures = [gains := monte_carlo(bench().gain, samples = 3)],
             expect = [{expect}],
         ),"#
     ));
+    let expected = ExpectedResults::new(&spec, &bench(), &[probe(false)]);
+    let extracted = Extracted::new(pool, &expected, &responses).expect("extractions");
     let formulas = crate::tests::no_formulas();
     let evaluation = Evaluation {
         spec_file: "test.spec",
@@ -2175,7 +2533,7 @@ fn a_sharded_check_deals_each_case_to_one_shard() {
             &responses,
             &block,
             &Preparation::default(),
-            (Vec::new(), Vec::new()),
+            no_stages(),
             shard,
         )
         .expect("a report")
@@ -2252,7 +2610,7 @@ fn a_sharded_check_deals_each_case_to_one_shard() {
         &responses,
         &block,
         &Preparation::default(),
-        (Vec::new(), Vec::new()),
+        no_stages(),
         Shard { index: 2, count: 2 },
     );
     assert_eq!(past.expect_err("refused"), "no shard 2 of 2");
@@ -2304,13 +2662,14 @@ fn evaluated(
     )
     .expect("the messages");
     let responses = extracted(&pool, &gains());
-    let extracted = Extracted::new(pool, &responses).expect("extractions");
     let spec = spec(&format!(
         r#""mismatch": test(
             measures = [{measures}],
             expect = [{expect}],
         ),"#
     ));
+    let expected = ExpectedResults::new(&spec, &bench(), &[probe(false)]);
+    let extracted = Extracted::new(pool, &expected, &responses).expect("extractions");
     let formulas = crate::tests::no_formulas();
     let evaluation = Evaluation {
         spec_file: "test.spec",
@@ -2544,7 +2903,7 @@ fn a_check_that_defers_the_layout_names_the_tests_that_it_leaves_in_every_shard(
             &protocol::Responses::default(),
             &block,
             &Preparation::default(),
-            (Vec::new(), Vec::new()),
+            no_stages(),
             shard,
             defers,
         )
@@ -2614,7 +2973,7 @@ fn a_check_that_defers_the_layout_names_the_tests_that_it_leaves_in_every_shard(
         &protocol::Responses::default(),
         &uncelled,
         &Preparation::default(),
-        (Vec::new(), Vec::new()),
+        no_stages(),
         Shard::WHOLE,
         false,
     )
@@ -2626,5 +2985,2850 @@ fn a_check_that_defers_the_layout_names_the_tests_that_it_leaves_in_every_shard(
             .any(|error| error.test == "test_area" && error.message.contains("has no layout cells")),
         "{:?}",
         judged.errors
+    );
+}
+
+#[test]
+fn extractions_are_held_to_their_declared_result_type_and_fields_stated_units() {
+    // Even when a custom measurement program (not built on `program.py`) or a
+    // replayed `--extracted` file supplies a packed result directly, the
+    // runner refuses wrong message types and wrong quantity units before
+    // evaluation — recording a test error at that condition, with no panic —
+    // while accepting `"any"` fields holding any valid unit (including levels).
+    let pool = pool();
+    let packed = |id: &str, type_name: &str, fields: Vec<(&str, Field)>| protocol::Response {
+        id: id.to_string(),
+        outcome: Some(protocol::response::Outcome::Result(Box::new(
+            protocol::Packed {
+                type_name: type_name.to_string(),
+                payload: if type_name.is_empty() || pool.message_by_name(type_name).is_none() {
+                    Vec::new()
+                } else {
+                    message(&pool, type_name, fields).encode_to_vec()
+                },
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    };
+    let map_of = |entries: Vec<(&str, Field)>| {
+        Field::Map(MapValue::from_entries(
+            entries
+                .into_iter()
+                .map(|(k, v)| (MapKey::String(k.to_string()), v))
+                .collect(),
+        ))
+    };
+    let one_test = r#"
+        "check": test(
+            conditions = corners("tt", "ss"),
+            measures = [gain := bench().gain],
+            expect = [at_least(gain.gain, q("2 V/V"), label = "gain")],
+        ),
+    "#;
+
+    // 1. Accepted: valid stated units plus `"any"` field holding a level (`dBm`)
+    // and another non-SI unit (`LSB`).
+    for any_unit in ["dBm", "LSB"] {
+        let responses = protocol::Responses {
+            responses: vec![
+                packed(
+                    "check/0/gain/0",
+                    RESULT,
+                    vec![
+                        ("gain", quantity(&pool, 5.0, "V/V")),
+                        ("anything", quantity(&pool, -10.0, any_unit)),
+                    ],
+                ),
+                packed(
+                    "check/1/gain/0",
+                    RESULT,
+                    vec![
+                        ("gain", quantity(&pool, 4.0, "V/V")),
+                        ("anything", quantity(&pool, 0.5, any_unit)),
+                    ],
+                ),
+            ],
+            ..Default::default()
+        };
+        let found = simple_report(one_test, &responses);
+        assert_eq!(found.errors, Vec::new(), "{any_unit}");
+        assert_eq!(found.measurements.len(), 2, "{any_unit}");
+        assert!(found.measurements.iter().all(|m| m.passed), "{any_unit}");
+    }
+
+    // 2. Refused at condition 0 while valid condition 1 still records:
+    // same-dimension mismatch in singular, level, map, repeated, singular
+    // nested message, repeated nested message, map of messages; missing
+    // value/unit; invalid unit in `"any"`; and wrong declared message type.
+    let half_quantity =
+        |fields: Vec<(&str, Field)>| Field::Message(message(&pool, "ledare.Quantity", fields));
+    let cases: Vec<(&str, protocol::Response, &str)> = vec![
+        (
+            "singular same-dimension mismatch",
+            packed(
+                "check/0/gain/0",
+                RESULT,
+                vec![("gain", quantity(&pool, 5000.0, "mV/V"))],
+            ),
+            "check/0/gain/0: gain (probe): gain is in \"mV/V\", where its field states \"V/V\": \
+             return it in \"V/V\", or state [(ledare.dimension) = \"mV/V\"] on the field",
+        ),
+        (
+            "level in stated linear field",
+            packed(
+                "check/0/gain/0",
+                RESULT,
+                vec![("gain", quantity(&pool, 20.0, "dB"))],
+            ),
+            "check/0/gain/0: gain (probe): gain is in \"dB\", a level, where its field states \
+             \"V/V\": return it in \"V/V\", and let the spec state its limit in \"dB\"",
+        ),
+        (
+            "map of quantities mismatch",
+            packed(
+                "check/0/gain/0",
+                RESULT,
+                vec![
+                    ("gain", quantity(&pool, 5.0, "V/V")),
+                    (
+                        "levels",
+                        map_of(vec![("tail", quantity(&pool, 900.0, "mV"))]),
+                    ),
+                ],
+            ),
+            "check/0/gain/0: gain (probe): levels[\"tail\"] is in \"mV\", where its field states \
+             \"V\": return it in \"V\", or state [(ledare.dimension) = \"mV\"] on the field",
+        ),
+        (
+            "repeated quantities mismatch",
+            packed(
+                "check/0/gain/0",
+                RESULT,
+                vec![
+                    ("gain", quantity(&pool, 5.0, "V/V")),
+                    ("errors", Field::List(vec![quantity(&pool, 10.0, "mV")])),
+                ],
+            ),
+            "check/0/gain/0: gain (probe): errors[0] is in \"mV\", where its field states \"V\": \
+             return it in \"V\", or state [(ledare.dimension) = \"mV\"] on the field",
+        ),
+        (
+            "singular nested message mismatch",
+            packed(
+                "check/0/gain/0",
+                RESULT,
+                vec![
+                    ("gain", quantity(&pool, 5.0, "V/V")),
+                    (
+                        "step",
+                        Field::Message(message(
+                            &pool,
+                            "ledare.runner_test.ProbeStep",
+                            vec![("settling", Field::List(vec![quantity(&pool, 5.0, "ns")]))],
+                        )),
+                    ),
+                ],
+            ),
+            "check/0/gain/0: gain (probe): step.settling[0] is in \"ns\", where its field states \
+             \"s\": return it in \"s\", or state [(ledare.dimension) = \"ns\"] on the field",
+        ),
+        (
+            "repeated nested message mismatch",
+            packed(
+                "check/0/gain/0",
+                RESULT,
+                vec![
+                    ("gain", quantity(&pool, 5.0, "V/V")),
+                    (
+                        "steps",
+                        Field::List(vec![Field::Message(message(
+                            &pool,
+                            "ledare.runner_test.ProbeStep",
+                            vec![("settling", Field::List(vec![quantity(&pool, 5.0, "ns")]))],
+                        ))]),
+                    ),
+                ],
+            ),
+            "check/0/gain/0: gain (probe): steps[0].settling[0] is in \"ns\", where its field \
+             states \"s\": return it in \"s\", or state [(ledare.dimension) = \"ns\"] on the field",
+        ),
+        (
+            "map of messages mismatch",
+            packed(
+                "check/0/gain/0",
+                RESULT,
+                vec![
+                    ("gain", quantity(&pool, 5.0, "V/V")),
+                    (
+                        "tracks",
+                        map_of(vec![(
+                            "a",
+                            Field::Message(message(
+                                &pool,
+                                "ledare.runner_test.ProbeGroup",
+                                vec![(
+                                    "voltages",
+                                    map_of(vec![("tail", quantity(&pool, 900.0, "mV"))]),
+                                )],
+                            )),
+                        )]),
+                    ),
+                ],
+            ),
+            "check/0/gain/0: gain (probe): tracks[\"a\"].voltages[\"tail\"] is in \"mV\", where \
+             its field states \"V\": return it in \"V\", or state [(ledare.dimension) = \"mV\"] \
+             on the field",
+        ),
+        (
+            "quantity missing unit",
+            packed(
+                "check/0/gain/0",
+                RESULT,
+                vec![("gain", half_quantity(vec![("value", Field::F64(5.0))]))],
+            ),
+            "check/0/gain/0: gain (probe): gain is a quantity without its unit",
+        ),
+        (
+            "quantity missing value",
+            packed(
+                "check/0/gain/0",
+                RESULT,
+                vec![(
+                    "gain",
+                    half_quantity(vec![("unit", Field::String("V/V".to_string()))]),
+                )],
+            ),
+            "check/0/gain/0: gain (probe): gain is a quantity without its value",
+        ),
+        (
+            "invalid unit in any field",
+            packed(
+                "check/0/gain/0",
+                RESULT,
+                vec![
+                    ("gain", quantity(&pool, 5.0, "V/V")),
+                    ("anything", quantity(&pool, 1.0, "volt")),
+                ],
+            ),
+            "check/0/gain/0: gain (probe): anything: unit \"volt\":",
+        ),
+        (
+            "wrong declared message type in descriptors",
+            packed(
+                "check/0/gain/0",
+                "ledare.runner_test.ProbeParameters",
+                vec![("per_decade", Field::I32(10))],
+            ),
+            "check/0/gain/0: gain (probe): extracted a ledare.runner_test.ProbeParameters, not its \
+             declared result ledare.runner_test.ProbeResult",
+        ),
+        (
+            "empty message type",
+            packed("check/0/gain/0", "", vec![]),
+            "check/0/gain/0: gain (probe): extracted a message of no type, not its declared \
+             result ledare.runner_test.ProbeResult",
+        ),
+    ];
+    for (label, bad_call, want_prefix) in cases {
+        let responses = protocol::Responses {
+            responses: vec![
+                bad_call,
+                packed(
+                    "check/1/gain/0",
+                    RESULT,
+                    vec![("gain", quantity(&pool, 4.0, "V/V"))],
+                ),
+            ],
+            ..Default::default()
+        };
+        let found = simple_report(one_test, &responses);
+        assert_eq!(found.measurements.len(), 1, "{label}");
+        assert_eq!(found.errors.len(), 1, "{label}: {:?}", found.errors);
+        assert_eq!(found.errors[0].test, "test_check", "{label}");
+        assert!(
+            found.errors[0].message.starts_with(want_prefix),
+            "{label}: got {:?}, want prefix {:?}",
+            found.errors[0].message,
+            want_prefix
+        );
+    }
+
+    // 3. Population (Monte Carlo) sample violation fails that test's condition.
+    let mut mc = extracted(&pool, &gains());
+    mc.responses.retain(|r| r.id != "mismatch/0/gains/1");
+    mc.responses.push(packed(
+        "mismatch/0/gains/1",
+        RESULT,
+        vec![("gain", quantity(&pool, 5250.0, "mV/V"))],
+    ));
+    let found = simple_report(
+        r#"
+        "mismatch": test(
+            measures = [gains := monte_carlo(bench().gain, samples = 3)],
+            expect = [at_most(3 * sigma(gains.gain), q("1 V/V"), label = "spread")],
+        ),
+        "#,
+        &mc,
+    );
+    assert!(found.measurements.is_empty());
+    assert_eq!(found.errors.len(), 1);
+    assert_eq!(
+        found.errors[0].message,
+        "mismatch/0/gains/1: gains (probe): gain is in \"mV/V\", where its field states \"V/V\": \
+         return it in \"V/V\", or state [(ledare.dimension) = \"mV/V\"] on the field"
+    );
+}
+
+#[test]
+fn spec_statistics_of_db_samples_use_spec_writable_guidance() {
+    let pool = pool();
+    let mut responses = protocol::Responses::default();
+    for sample in 0..3 {
+        responses.responses.push(result(
+            &pool,
+            &format!("mc/0/gains/{sample}"),
+            Some(100.0 + sample as f64),
+        ));
+    }
+    for case in 0..16 {
+        responses.responses.push(result(
+            &pool,
+            &format!("grad/0/gains/{case}"),
+            Some(100.0 + case as f64),
+        ));
+    }
+
+    // All four `.spec` statistics refuse `dB` samples at run time in
+    // `spec_format::no_normative_unit`'s exact wording.
+    for (test_name, measure, stat, limit) in [
+        (
+            "mc",
+            "monte_carlo(bench().gain, samples = 3)",
+            "sigma",
+            "q(\"1 dB\")",
+        ),
+        (
+            "mc",
+            "monte_carlo(bench().gain, samples = 3)",
+            "mean",
+            "q(\"40 dB\")",
+        ),
+        (
+            "grad",
+            "gradients(bench().gain)",
+            "threshold_sensitivity",
+            "q(\"1 dB/(V/m)\")",
+        ),
+        (
+            "grad",
+            "gradients(bench().gain)",
+            "current_factor_sensitivity",
+            "q(\"1 dB/(%/mm)\")",
+        ),
+    ] {
+        let found = simple_report(
+            &format!(
+                r#"
+                "{test_name}": test(
+                    measures = [gains := {measure}],
+                    expect = [at_most({stat}(to(gains.gain, "dB")), {limit}, label = "s")],
+                ),
+                "#
+            ),
+            &responses,
+        );
+        assert!(found.measurements.is_empty(), "{stat}");
+        assert_eq!(found.errors.len(), 1, "{stat}: {:?}", found.errors);
+        let expected = spec_format::no_normative_unit(stat, &["dB"]);
+        assert!(
+            found.errors[0].message.ends_with(&expected),
+            "{stat}: got {:?}, want suffix {:?}",
+            found.errors[0].message,
+            expected
+        );
+    }
+
+    // Every form recommended by `no_normative_unit` (`V/V` and `W/W` for each
+    // statistic) runs and records cleanly.
+    for (test_name, measure, stat, unit, limit) in [
+        (
+            "mc",
+            "monte_carlo(bench().gain, samples = 3)",
+            "sigma",
+            "V/V",
+            "q(\"100 V/V\")",
+        ),
+        (
+            "mc",
+            "monte_carlo(bench().gain, samples = 3)",
+            "sigma",
+            "W/W",
+            "q(\"100 W/W\")",
+        ),
+        (
+            "mc",
+            "monte_carlo(bench().gain, samples = 3)",
+            "mean",
+            "V/V",
+            "q(\"1000 V/V\")",
+        ),
+        (
+            "mc",
+            "monte_carlo(bench().gain, samples = 3)",
+            "mean",
+            "W/W",
+            "q(\"1000 W/W\")",
+        ),
+        (
+            "grad",
+            "gradients(bench().gain)",
+            "threshold_sensitivity",
+            "V/V",
+            "q(\"1e6 (V/V)/(V/m)\")",
+        ),
+        (
+            "grad",
+            "gradients(bench().gain)",
+            "threshold_sensitivity",
+            "W/W",
+            "q(\"1e6 (W/W)/(V/m)\")",
+        ),
+        (
+            "grad",
+            "gradients(bench().gain)",
+            "current_factor_sensitivity",
+            "V/V",
+            "q(\"1e6 (V/V)/(%/mm)\")",
+        ),
+        (
+            "grad",
+            "gradients(bench().gain)",
+            "current_factor_sensitivity",
+            "W/W",
+            "q(\"1e6 (W/W)/(%/mm)\")",
+        ),
+    ] {
+        let found = simple_report(
+            &format!(
+                r#"
+                "{test_name}": test(
+                    measures = [gains := {measure}],
+                    expect = [at_most({stat}(to(to(gains.gain, "dB"), "{unit}")), {limit}, label = "s")],
+                ),
+                "#
+            ),
+            &responses,
+        );
+        assert!(
+            found.errors.is_empty(),
+            "{stat} ({unit}): {:?}",
+            found.errors
+        );
+        assert_eq!(found.measurements.len(), 1, "{stat} ({unit})");
+    }
+
+    // `dB/Hz`, `dB/Hz^(1/2)`, and `g^34` at run time: the refusal wording
+    // matches `spec_format::no_normative_unit` and every suggested form for
+    // `dB/Hz` and `dB/Hz^(1/2)` runs and records cleanly.
+    for (unit_label, expr_body, suggested_units) in [
+        (
+            "dB/Hz",
+            "to(gains.gain / q(\"1 Hz\"), \"dB/Hz\")",
+            vec!["(V/V)/Hz", "(W/W)/Hz"],
+        ),
+        (
+            "dB/Hz^(1/2)",
+            "to(gains.gain / sqrt(q(\"1 Hz\")), \"dB/Hz^(1/2)\")",
+            vec!["(V/V)/Hz^(1/2)", "(W/W)/Hz^(1/2)"],
+        ),
+    ] {
+        for (test_name, measure, stat, per) in [
+            (
+                "mc",
+                "monte_carlo(bench().gain, samples = 3)",
+                "sigma",
+                None,
+            ),
+            ("mc", "monte_carlo(bench().gain, samples = 3)", "mean", None),
+            (
+                "grad",
+                "gradients(bench().gain)",
+                "threshold_sensitivity",
+                Some("V/m"),
+            ),
+            (
+                "grad",
+                "gradients(bench().gain)",
+                "current_factor_sensitivity",
+                Some("%/mm"),
+            ),
+        ] {
+            let refused = simple_report(
+                &format!(
+                    r#"
+                    "{test_name}": test(
+                        measures = [gains := {measure}],
+                        expect = [at_most({stat}({expr_body}), q("1 {unit_label}"), label = "s")],
+                    ),
+                    "#
+                ),
+                &responses,
+            );
+            assert!(refused.measurements.is_empty(), "{stat} ({unit_label})");
+            assert_eq!(
+                refused.errors.len(),
+                1,
+                "{stat} ({unit_label}): {:?}",
+                refused.errors
+            );
+            let expected = spec_format::no_normative_unit(stat, &[unit_label]);
+            assert!(
+                refused.errors[0].message.ends_with(&expected),
+                "{stat} ({unit_label}): got {:?}, want suffix {:?}",
+                refused.errors[0].message,
+                expected
+            );
+            for unit in &suggested_units {
+                let limit_unit = match per {
+                    None => (*unit).to_string(),
+                    Some(grad) => quantity::quotient(unit, grad).expect("limit unit"),
+                };
+                let ok = simple_report(
+                    &format!(
+                        r#"
+                        "{test_name}": test(
+                            measures = [gains := {measure}],
+                            expect = [at_most({stat}(to({expr_body}, "{unit}")), q("1e6 {limit_unit}"), label = "s")],
+                        ),
+                        "#
+                    ),
+                    &responses,
+                );
+                assert!(
+                    ok.errors.is_empty(),
+                    "{stat} ({unit_label} -> {unit}): {:?}",
+                    ok.errors
+                );
+                assert_eq!(ok.measurements.len(), 1, "{stat} ({unit_label} -> {unit})");
+            }
+        }
+    }
+
+    // `g^34` at run time: states that its normative spelling exceeds the unit
+    // grammar's bounds, with no respelling suggestion.
+    let g34 = simple_report(
+        r#"
+        "mc": test(
+            measures = [gains := monte_carlo(bench().gain, samples = 3)],
+            expect = [at_most(sigma(gains.fraction * q("1 g^34")), q("100 g^34"), label = "s")],
+        ),
+        "#,
+        &responses,
+    );
+    assert!(g34.measurements.is_empty());
+    assert_eq!(g34.errors.len(), 1, "{:?}", g34.errors);
+    let expected_g34 = spec_format::no_normative_unit("sigma", &["g^34"]);
+    assert!(
+        g34.errors[0].message.ends_with(&expected_g34),
+        "got {:?}, want suffix {:?}",
+        g34.errors[0].message,
+        expected_g34
+    );
+    assert!(!g34.errors[0].message.contains("to("));
+}
+
+#[test]
+fn static_checker_and_runner_agree_on_unfixed_units_and_bounds() {
+    use crate::tests::{PARAMETERS, REQUIREMENTS, descriptors};
+    let pool = pool();
+    let schema = spec_format::Schema::new(
+        descriptors(),
+        PARAMETERS,
+        REQUIREMENTS,
+        "ledare.Condition",
+        vec![probe(false)],
+        &["inp", "out", "vdd", "vss"].map(String::from),
+    )
+    .expect("runner test schema");
+
+    let run_with_block = |formulas: &str,
+                          tests: &str,
+                          req_fields: Vec<(&str, Field)>,
+                          block: &BlockUnderTest,
+                          responses: &protocol::Responses|
+     -> (Vec<String>, SpecReport) {
+        let bench_model = bench();
+        let text = format!("{formulas}{}", crate::tests::spec_text(tests));
+        let spec_model = spec_format::read_spec(&text).expect("the spec reads");
+        let static_diags: Vec<String> = spec_format::check(&bench_model, &spec_model, &schema)
+            .into_iter()
+            .map(|d| d.message)
+            .collect();
+        let length = Field::Message(message(
+            &pool,
+            "ledare.Length",
+            vec![("nm", Field::I64(1000))],
+        ));
+        let parameters = message(
+            &pool,
+            PARAMETERS,
+            vec![
+                ("bias_current", quantity(&pool, 20.0, "uA")),
+                ("fraction", Field::F64(0.25)),
+                ("length", length),
+            ],
+        );
+        let mut all_reqs = vec![("load", quantity(&pool, 1e-12, "F"))];
+        all_reqs.extend(req_fields);
+        let requirements = message(&pool, REQUIREMENTS, all_reqs);
+        let custom_messages = crate::scope::Messages::decode(
+            pool.clone(),
+            PARAMETERS,
+            &parameters.encode_to_vec(),
+            REQUIREMENTS,
+            &requirements.encode_to_vec(),
+        )
+        .expect("custom messages");
+        let expected = ExpectedResults::new(&spec_model, &bench_model, &[probe(false)]);
+        let extracted = Extracted::new(pool.clone(), &expected, responses).expect("extractions");
+        let found = report(
+            &Check {
+                spec: &spec_model,
+                spec_file: "test.spec",
+                messages: &custom_messages,
+                block,
+                plan: &Preparation::default(),
+                extracted: &extracted,
+                unsimulated: &[],
+                shard: Shard::WHOLE,
+                defers_layout: false,
+            },
+            &no_stages(),
+        )
+        .expect("report runs");
+        (static_diags, found)
+    };
+    let default_block = reported();
+    let run_with = |formulas: &str,
+                    tests: &str,
+                    req_fields: Vec<(&str, Field)>,
+                    responses: &protocol::Responses|
+     -> (Vec<String>, SpecReport) {
+        run_with_block(formulas, tests, req_fields, &default_block, responses)
+    };
+
+    let mut mc_responses = protocol::Responses::default();
+    for sample in 0..3 {
+        mc_responses.responses.push(result(
+            &pool,
+            &format!("mc/0/samples/{sample}"),
+            Some(100.0 + sample as f64),
+        ));
+    }
+    let empty = protocol::Responses::default();
+
+    // Round 1 finding 1, direction A: `fraction_pct` declared `%` but supplied
+    // in `1`. Checker accepts, and runner keeps `dB/%` via multiply-by-`1` and
+    // records.
+    let slope_pct_spec = r#"
+        "mc": test(
+            measures = [samples := monte_carlo(bench().gain, samples = 3)],
+            expect = [at_most(mean(samples.slope * r().fraction_pct), q("10 dB/%") * r().fraction_pct, label = "s")],
+        ),
+    "#;
+    let (diags, rep) = run_with(
+        "",
+        slope_pct_spec,
+        vec![("fraction_pct", quantity(&pool, 1.0, "1"))],
+        &mc_responses,
+    );
+    assert!(diags.is_empty(), "expected checker accept, got {diags:?}");
+    assert!(
+        rep.errors.is_empty(),
+        "expected runner accept, got {:?}",
+        rep.errors
+    );
+    assert_eq!(rep.measurements.len(), 1);
+
+    // Round 1 finding 1, direction B: `fraction_one` declared `1` but supplied
+    // in `%`. Checker accepts, and runner cancels to `dB` and refuses with
+    // `no_normative_unit`.
+    let slope_one_spec = r#"
+        "mc": test(
+            measures = [samples := monte_carlo(bench().gain, samples = 3)],
+            expect = [at_most(mean(samples.slope * r().fraction_one), q("10 dB/%") * r().fraction_one, label = "s")],
+        ),
+    "#;
+    let (diags, rep) = run_with(
+        "",
+        slope_one_spec,
+        vec![("fraction_one", quantity(&pool, 1.0, "%"))],
+        &mc_responses,
+    );
+    assert!(diags.is_empty(), "expected checker accept, got {diags:?}");
+    assert!(rep.measurements.is_empty());
+    assert_eq!(rep.errors.len(), 1, "{:?}", rep.errors);
+    assert!(
+        rep.errors[0]
+            .message
+            .ends_with(&spec_format::no_normative_unit("mean", &["dB"])),
+        "{:?}",
+        rep.errors[0].message
+    );
+    // And when supplied in `1`, direction B records cleanly.
+    let (diags, rep) = run_with(
+        "",
+        slope_one_spec,
+        vec![("fraction_one", quantity(&pool, 1.0, "1"))],
+        &mc_responses,
+    );
+    assert!(diags.is_empty(), "{diags:?}");
+    assert!(rep.errors.is_empty(), "{:?}", rep.errors);
+    assert_eq!(rep.measurements.len(), 1);
+
+    // Round 1 finding 2: `within(q("1 dB/Hz"), r().density_goal, q("1 dB"))`
+    // with `density_goal` declared `(V/V)/Hz` and supplied `dB/Hz` checks (as
+    // on `origin/main`) and records.
+    let density_spec = r#"
+        "check": test(
+            expect = [within(q("1 dB/Hz"), r().density_goal, q("1 dB"), label = "d")],
+        ),
+    "#;
+    let (diags, rep) = run_with(
+        "",
+        density_spec,
+        vec![("density_goal", quantity(&pool, 1.0, "dB/Hz"))],
+        &empty,
+    );
+    assert!(diags.is_empty(), "{diags:?}");
+    assert!(rep.errors.is_empty(), "{:?}", rep.errors);
+    assert_eq!(rep.measurements.len(), 1);
+
+    // Round 2 finding 1: `max_offset` declared `V`, supplied `2 dBV`:
+    // `within(q("1 V"), q("0 dBV"), r().max_offset - q("1 V"))` checks (as on
+    // `origin/main`) and records when supplied `2 dBV` (the run evaluates
+    // `2 dBV - 1 V` to `2 dB`), and fails at run time when supplied `1 V`.
+    let var_diff_spec = r#"
+        "check": test(
+            expect = [within(q("1 V"), q("0 dBV"), r().max_offset - q("1 V"), label = "v")],
+        ),
+    "#;
+    let (diags, rep) = run_with(
+        "",
+        var_diff_spec,
+        vec![("max_offset", quantity(&pool, 2.0, "dBV"))],
+        &empty,
+    );
+    assert!(diags.is_empty(), "var_diff dBV: {diags:?}");
+    assert!(rep.errors.is_empty(), "var_diff dBV: {:?}", rep.errors);
+    assert_eq!(rep.measurements.len(), 1);
+    assert_eq!(rep.measurements[0].unit, "dBV");
+    let (diags, rep) = run_with(
+        "",
+        var_diff_spec,
+        vec![("max_offset", quantity(&pool, 1.0, "V"))],
+        &empty,
+    );
+    assert!(diags.is_empty(), "var_diff V: {diags:?}");
+    assert!(rep.measurements.is_empty());
+    assert_eq!(rep.errors.len(), 1, "var_diff V: {:?}", rep.errors);
+
+    // Round 2 finding 2: with formula `x = r().max_offset` (declared `V`,
+    // supplied `2 dBV`), `within(q("1 V"), x, q("5 dBV") - (q("2 dBV") - (x - x)))`
+    // checks (as on `origin/main`) and records (the run evaluates `x - x` to
+    // `0 dB`, `2 dBV - 0 dB` to `2 dBV`, and `5 dBV - 2 dBV` to `3 dB`).
+    let nested_sub_spec = r#"
+        "check": test(
+            expect = [within(q("1 V"), x, q("5 dBV") - (q("2 dBV") - (x - x)), label = "v")],
+        ),
+    "#;
+    let (diags, rep) = run_with(
+        "x = r().max_offset\n\n",
+        nested_sub_spec,
+        vec![("max_offset", quantity(&pool, 2.0, "dBV"))],
+        &empty,
+    );
+    assert!(diags.is_empty(), "nested_sub: {diags:?}");
+    assert!(rep.errors.is_empty(), "nested_sub: {:?}", rep.errors);
+    assert_eq!(rep.measurements.len(), 1);
+    assert_eq!(rep.measurements[0].unit, "dBV");
+
+    // Round 2 finding 3: `long_mass` declared `g^34` + 45 `*1` factors (94
+    // chars), supplied `g^34`: `r().long_mass * q("1 g^2") * p().length` checks
+    // (using `m` as `origin/main` did: 100 chars) and records against `g^36*m`,
+    // both directly and through a formula `w = p().length`.
+    for (formulas, expr) in [
+        ("", r#"r().long_mass * q("1 g^2") * p().length"#),
+        ("w = p().length\n\n", r#"r().long_mass * q("1 g^2") * w"#),
+    ] {
+        let long_mass_spec = format!(
+            r#"
+            "check": test(
+                expect = [at_most({expr}, q("1 g^36*m"), label = "s")],
+            ),
+            "#
+        );
+        let (diags, rep) = run_with(
+            formulas,
+            &long_mass_spec,
+            vec![("long_mass", quantity(&pool, 1.0, "g^34"))],
+            &empty,
+        );
+        assert!(diags.is_empty(), "{expr}: {diags:?}");
+        assert!(rep.errors.is_empty(), "{expr}: {:?}", rep.errors);
+        assert_eq!(rep.measurements.len(), 1, "{expr}");
+        assert_eq!(rep.measurements[0].unit, "g^36*m", "{expr}");
+    }
+
+    // Round 1 finding 3: `r().span_power` declared `ym^16`, supplied `m^16`,
+    // multiplied twice by exact-length `p().length` (`nm`): checks (using `m`
+    // as `origin/main` did) and records against `m^18`.
+    let span_power_spec = r#"
+        "check": test(
+            expect = [at_most(r().span_power * p().length * p().length, q("1 m^18"), label = "s")],
+        ),
+    "#;
+    let (diags, rep) = run_with(
+        "",
+        span_power_spec,
+        vec![("span_power", quantity(&pool, 1.0, "m^16"))],
+        &empty,
+    );
+    assert!(diags.is_empty(), "{diags:?}");
+    assert!(rep.errors.is_empty(), "{:?}", rep.errors);
+    assert_eq!(rep.measurements.len(), 1);
+
+    // And an already-normative unfixed operand (`r().span` declared `m`,
+    // supplied `Qm`) canceling a literal `ym^16 * nm * nm` also checks and
+    // records.
+    let span_cancel_spec = r#"
+        "check": test(
+            expect = [at_most(r().span * q("1 ym^16") * p().length * p().length, q("1 m^19"), label = "s")],
+        ),
+    "#;
+    let (diags, rep) = run_with(
+        "",
+        span_cancel_spec,
+        vec![("span", quantity(&pool, 1.0, "Qm"))],
+        &empty,
+    );
+    assert!(diags.is_empty(), "{diags:?}");
+    assert!(rep.errors.is_empty(), "{:?}", rep.errors);
+    assert_eq!(rep.measurements.len(), 1);
+
+    // Round 3 finding 1: five tables each alternating `p().length` and
+    // `q("1 m")` check (staying under the 16-choice cap because lengths stay
+    // typed in `m`) and record all 32 passes.
+    let five_tables_formulas = r#"
+x0 = {0: p().length, 1: q("1 m")}[condition()["a0"]]
+x1 = {0: p().length, 1: q("1 m")}[condition()["a1"]]
+x2 = {0: p().length, 1: q("1 m")}[condition()["a2"]]
+x3 = {0: p().length, 1: q("1 m")}[condition()["a3"]]
+x4 = {0: p().length, 1: q("1 m")}[condition()["a4"]]
+
+"#;
+    let five_tables_tests = r#"
+        "tables": test(
+            conditions = sweep("a0", q("0 1"), q("1 1")) * sweep("a1", q("0 1"), q("1 1")) * sweep("a2", q("0 1"), q("1 1")) * sweep("a3", q("0 1"), q("1 1")) * sweep("a4", q("0 1"), q("1 1")),
+            expect = [at_most(x0 + x1 + x2 + x3 + x4, q("6 m"), label = "case")],
+        ),
+    "#;
+    let (diags, rep) = run_with(five_tables_formulas, five_tables_tests, vec![], &empty);
+    assert!(diags.is_empty(), "five_tables: {diags:?}");
+    assert!(rep.errors.is_empty(), "five_tables: {:?}", rep.errors);
+    assert_eq!(rep.measurements.len(), 32);
+    assert!(rep.measurements.iter().all(|m| m.passed));
+
+    // Round 3 finding 2: `current_factor_sensitivity` over a length-based
+    // 46-factor sample expression checks (using `m`, within the 100-char
+    // grammar bound) and records cleanly.
+    let mut grad_responses = protocol::Responses::default();
+    for case in 0..16 {
+        grad_responses.responses.push(result(
+            &pool,
+            &format!("grad/0/cases/{case}"),
+            Some(100.0 + case as f64),
+        ));
+    }
+    let sens_grammar_spec = r#"
+        "grad": test(
+            measures = [cases := gradients(bench().gain)],
+            expect = [at_most(current_factor_sensitivity(p().length * q("1 1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1") * cases.fraction), q("1e-2 m^2"), label = "case")],
+        ),
+    "#;
+    let (diags, rep) = run_with("", sens_grammar_spec, vec![], &grad_responses);
+    assert!(diags.is_empty(), "sens_grammar: {diags:?}");
+    assert!(rep.errors.is_empty(), "sens_grammar: {:?}", rep.errors);
+    assert_eq!(rep.measurements.len(), 1);
+
+    // Round 3 finding 3: `layout().width` is file-backed (`BlockUnderTest`
+    // stating `0.5 um`); checker accepts and runner records in `um`.
+    let layout_um_block = BlockUnderTest {
+        width: MessageField::some(q(0.5, "um")),
+        ..reported()
+    };
+    let layout_um_spec = r#"
+        "layout": test(
+            expect = [between(layout().width, layout().width, q("1 um"), label = "case")],
+        ),
+    "#;
+    let (diags, rep) = run_with_block("", layout_um_spec, vec![], &layout_um_block, &empty);
+    assert!(diags.is_empty(), "layout_um: {diags:?}");
+    assert!(rep.errors.is_empty(), "layout_um: {:?}", rep.errors);
+    assert_eq!(rep.measurements.len(), 1);
+    assert_eq!(rep.measurements[0].unit, "um");
+    assert!(rep.measurements[0].passed);
+
+    // Round 3 finding 4: non-exact `within` fallback names exact lengths in
+    // `m` (matching `origin/main`).
+    let unfixed_diag_spec = r#"
+        "check": test(
+            expect = [within(q("1 V"), r().max_offset, p().length, label = "case")],
+        ),
+    "#;
+    let (diags, _) = run_with(
+        "",
+        unfixed_diag_spec,
+        vec![("max_offset", quantity(&pool, 1.0, "V"))],
+        &empty,
+    );
+    assert_eq!(
+        diags,
+        ["case's tolerance is a difference of its value's, in V, and this is in m"]
+    );
+
+    // Round 3 note 5: `-to(..., "dBV")` is refused at check time as on
+    // `origin/main` (the `to(...)` node keeps its level kind).
+    let negated_conv_spec = r#"
+        "check": test(
+            expect = [at_most(-to(r().max_offset + to(p().length * q("1 V/m"), "V"), "dBV"), q("1 dBV"), label = "case")],
+        ),
+    "#;
+    let (diags, _) = run_with(
+        "",
+        negated_conv_spec,
+        vec![("max_offset", quantity(&pool, 1.0, "V"))],
+        &empty,
+    );
+    assert_eq!(diags.len(), 1, "negated_conv: {diags:?}");
+    assert!(
+        diags[0].contains("can't negate dBV"),
+        "negated_conv: {diags:?}"
+    );
+
+    // Exact `within` bounds (`0 dBV` / `1 dB`) with an unfixed value (`V`
+    // declared, supplied `dBV` or `V`) check statically and record in `dBV`.
+    let unfixed_val_spec = r#"
+        "check": test(
+            expect = [within(r().max_offset, q("0 dBV"), q("1 dB"), label = "case")],
+        ),
+    "#;
+    for unit in ["V", "dBV"] {
+        let (diags, rep) = run_with(
+            "",
+            unfixed_val_spec,
+            vec![("max_offset", quantity(&pool, 1.0, unit))],
+            &empty,
+        );
+        assert!(diags.is_empty(), "unfixed_val {unit}: {diags:?}");
+        assert!(
+            rep.errors.is_empty(),
+            "unfixed_val {unit}: {:?}",
+            rep.errors
+        );
+        assert_eq!(rep.measurements.len(), 1, "unfixed_val {unit}");
+        assert_eq!(rep.measurements[0].unit, "dBV", "unfixed_val {unit}");
+    }
+}
+
+/// One-sided plan-vs-run soundness invariant: for every spec case and every
+/// extraction, if the run (`report`) records cleanly (`errors.is_empty()`),
+/// then static checking (`spec_format::check`) and planning (`plan::plan`)
+/// MUST both accept.
+///
+/// Includes all 41 cases from the earlier agreement suite (#305) plus probes
+/// covering tables (including unselected bad cases), keyed dicts, `each`,
+/// `every`, `sum` (including multi-unit keyed weights), mixed `min`/`max`
+/// over extracted values, role-keyed and coupling labels, label collisions,
+/// and multi-extraction variations over values, map keys, and list lengths.
+#[test]
+fn plan_accepts_every_cleanly_recorded_run() {
+    use crate::conditions::{gradients as gradient_cases, resolve};
+    use crate::plan::{Check as PlanCheck, plan as plan_spec};
+    use crate::scope::Messages;
+    use crate::tests::{
+        PARAMETERS, REQUIREMENTS, descriptors as test_descriptors, pdk as test_pdk, spec_text,
+    };
+    use spec_format::{Formulas, Schema, model::measure};
+
+    #[derive(Clone)]
+    struct Extraction {
+        name: &'static str,
+        gain_base: f64,
+        levels: Vec<(&'static str, f64)>,
+        errors: Vec<f64>,
+    }
+
+    let default_extraction = Extraction {
+        name: "default_ab",
+        gain_base: 100.0,
+        levels: vec![("a", 1.0), ("b", 2.0)],
+        errors: vec![0.1, 0.2],
+    };
+    let alt_keys_extraction = Extraction {
+        name: "alt_xyz_len3",
+        gain_base: 100.0,
+        levels: vec![("x", 1.0), ("y", 2.0), ("z", 3.0)],
+        errors: vec![0.1, 0.2, 0.3],
+    };
+    let low_gain_extraction = Extraction {
+        name: "low_gain_2vv",
+        gain_base: 2.0,
+        levels: vec![("a", 1.0), ("b", 2.0)],
+        errors: vec![0.1, 0.2],
+    };
+
+    enum Outcome {
+        /// Both plan (static + `limit_units`) and run accept.
+        BothAccept,
+        /// Both plan and run refuse with the same core message.
+        BothRefuse {
+            message: &'static str,
+            expected_plan_errors: usize,
+        },
+        /// Under `each(...)`, plan refuses naming the written label template
+        /// (never expanding it), and run refuses naming the first key.
+        PlanTemplateRunKeyed {
+            plan_message: &'static str,
+            run_message: &'static str,
+        },
+        /// Plan accepts (outside the narrow 3-predicate rule, or `Unknown`);
+        /// run refuses.
+        RunOnlyRefuses { run_message: &'static str },
+        /// Plan accepts; across extractions the run may accept or refuse,
+        /// and whenever the run records cleanly, the one-sided invariant
+        /// holds (and at least one extraction records cleanly).
+        PlanAcceptsRunVaries,
+    }
+
+    struct Case {
+        name: &'static str,
+        spec_src: String,
+        requirements: Vec<(&'static str, f64, &'static str)>,
+        threshold_gradient: Option<(f64, &'static str)>,
+        extractions: Vec<Extraction>,
+        expect: Outcome,
+    }
+
+    fn strip_location(message: &str) -> (Option<u32>, &str) {
+        if let Some(rest) = message.strip_prefix("test.spec:")
+            && let Some((line_str, after_line)) = rest.split_once(':')
+            && let Ok(line) = line_str.parse::<u32>()
+            && let Some((col_str, body)) = after_line.split_once(": ")
+            && col_str.parse::<u32>().is_ok()
+        {
+            return (Some(line), body);
+        }
+        (None, message)
+    }
+
+    fn strip_provenance(body: &str) -> &str {
+        if let Some((prefix, suffix)) = body.rsplit_once(" (")
+            && suffix.ends_with(')')
+            && suffix.contains(" is in ")
+        {
+            return prefix;
+        }
+        body
+    }
+
+    let pool = pool();
+    let bench = bench();
+    let types = [probe(false)];
+    let pdk = test_pdk();
+
+    let run_case = |case: &Case| {
+        let mut req_fields = vec![("load", quantity(&pool, 1e-12, "F"))];
+        for (name, val, unit) in &case.requirements {
+            req_fields.push((name, quantity(&pool, *val, unit)));
+        }
+        let parameters = message(
+            &pool,
+            PARAMETERS,
+            vec![
+                ("bias_current", quantity(&pool, 5.0, "uA")),
+                ("fraction", Field::F64(0.25)),
+            ],
+        );
+        let requirements = message(&pool, REQUIREMENTS, req_fields);
+        let msgs = Messages::decode(
+            pool.clone(),
+            PARAMETERS,
+            &parameters.encode_to_vec(),
+            REQUIREMENTS,
+            &requirements.encode_to_vec(),
+        )
+        .expect("messages");
+
+        let mut blk = reported();
+        if let Some((val, unit)) = case.threshold_gradient {
+            blk.threshold_gradient = MessageField::some(q(val, unit));
+        }
+        if case.name.starts_with("layout_width_um_") {
+            blk.width = MessageField::some(q(5.0, "um"));
+        }
+        blk.coupling.insert(
+            "ibias".to_string(),
+            Coupling {
+                aggressors: BTreeMap::from([
+                    ("a".to_string(), q(1e-15, "F")),
+                    ("b".to_string(), q(2e-15, "F")),
+                ]),
+                ..Default::default()
+            },
+        );
+
+        let parsed = spec_format::read_spec(&case.spec_src)
+            .unwrap_or_else(|e| panic!("case {}: spec failed to parse: {e:?}", case.name));
+
+        // Path 1: static check + plan-time check (the exact path `spec_runner plan` takes).
+        let ports: Vec<String> = ["inp", "out", "vdd", "vss"]
+            .into_iter()
+            .map(str::to_string)
+            .collect();
+        let schema = Schema::new(
+            test_descriptors(),
+            PARAMETERS,
+            REQUIREMENTS,
+            "ledare.Condition",
+            types.to_vec(),
+            &ports,
+        )
+        .expect("schema");
+        let static_diags = spec_format::check(&bench, &parsed, &schema);
+        let plan_errs: Vec<String> = if !static_diags.is_empty() {
+            static_diags
+                .into_iter()
+                .map(|d| match d.at {
+                    Some(at) => format!("test.spec:{}:{}: {}", at.line, at.column, d.message),
+                    None => format!("test.spec: {}", d.message),
+                })
+                .collect()
+        } else {
+            let check = PlanCheck {
+                bench: &bench,
+                bench_file: "test.bench",
+                spec: &parsed,
+                spec_file: "test.spec",
+                types: &types,
+                pool: pool.clone(),
+                messages: &msgs,
+                block: &blk,
+                stages: 1,
+                unsimulated: &[],
+                defers_layout: false,
+            };
+            match plan_spec(&check) {
+                Ok(_) => Vec::new(),
+                Err(errs) => errs,
+            }
+        };
+
+        // Path 2: evaluation + summary on each extraction.
+        let spec_formulas = Formulas::of(&parsed.formulas, "test.spec").expect("spec formulas");
+        let mut clean_runs = 0usize;
+        let mut failed_runs = 0usize;
+
+        for extraction in &case.extractions {
+            let mut response_list = Vec::new();
+            for test in &parsed.tests {
+                let expanded = spec_formulas
+                    .expanded(&test.conditions, &test.added, "test.spec")
+                    .expect("expanded conditions");
+                let conditions = resolve(&expanded, &pdk).expect("resolved conditions");
+                for (index, condition) in conditions.iter().enumerate() {
+                    for found in &test.measures {
+                        let count = match &found.population {
+                            Some(measure::Population::MonteCarlo(pop)) => pop.samples as usize,
+                            Some(measure::Population::Gradients(_)) => {
+                                gradient_cases(condition).len()
+                            }
+                            None => 1,
+                        };
+                        for sample in 0..count {
+                            let id = format!("{}/{index}/{}/{sample}", test.name, found.name);
+                            let g = extraction.gain_base + sample as f64;
+                            let levels_entries: Vec<(MapKey, Field)> = extraction
+                                .levels
+                                .iter()
+                                .map(|(k, v)| {
+                                    (MapKey::String((*k).to_string()), quantity(&pool, *v, "V"))
+                                })
+                                .collect();
+                            let error_items: Vec<Field> = extraction
+                                .errors
+                                .iter()
+                                .map(|v| quantity(&pool, *v, "V"))
+                                .collect();
+                            response_list.push(protocol::Response {
+                                id,
+                                outcome: Some(protocol::response::Outcome::Result(Box::new(
+                                    protocol::Packed {
+                                        type_name: RESULT.to_string(),
+                                        payload: message(
+                                            &pool,
+                                            RESULT,
+                                            vec![
+                                                ("gain", quantity(&pool, g, "V/V")),
+                                                (
+                                                    "fraction",
+                                                    quantity(
+                                                        &pool,
+                                                        1.0 + 0.01 * sample as f64,
+                                                        "1",
+                                                    ),
+                                                ),
+                                                (
+                                                    "levels",
+                                                    Field::Map(MapValue::from_entries(
+                                                        levels_entries,
+                                                    )),
+                                                ),
+                                                ("errors", Field::List(error_items)),
+                                                (
+                                                    "channel_length",
+                                                    Field::Message(message(
+                                                        &pool,
+                                                        "ledare.Length",
+                                                        vec![("um", Field::F64(0.18))],
+                                                    )),
+                                                ),
+                                            ],
+                                        )
+                                        .encode_to_vec(),
+                                        ..Default::default()
+                                    },
+                                ))),
+                                ..Default::default()
+                            });
+                        }
+                    }
+                }
+            }
+            let responses = protocol::Responses {
+                responses: response_list,
+                ..Default::default()
+            };
+            let expected_results = ExpectedResults::new(&parsed, &bench, &types);
+            let extracted =
+                Extracted::new(pool.clone(), &expected_results, &responses).expect("extractions");
+            let rep = report(
+                &Check {
+                    spec: &parsed,
+                    spec_file: "test.spec",
+                    messages: &msgs,
+                    block: &blk,
+                    plan: &Preparation::default(),
+                    extracted: &extracted,
+                    unsimulated: &[],
+                    shard: Shard::WHOLE,
+                    defers_layout: false,
+                },
+                &no_stages(),
+            );
+
+            // Hard one-sided invariant checked on EVERY case and EVERY extraction:
+            // if the run recorded cleanly, plan MUST have accepted.
+            let run_clean = matches!(&rep, Ok(r) if r.errors.is_empty());
+            if run_clean {
+                clean_runs += 1;
+                assert!(
+                    plan_errs.is_empty(),
+                    "ONE-SIDED INVARIANT VIOLATED in case {} (extraction {}): run recorded \
+                     cleanly, but plan refused with: {plan_errs:?}",
+                    case.name,
+                    extraction.name
+                );
+            } else {
+                failed_runs += 1;
+            }
+
+            let run_error_text = match &rep {
+                Ok(r) if !r.errors.is_empty() => Some(r.errors[0].message.clone()),
+                Ok(_) => None,
+                Err(why) => Some(why.clone()),
+            };
+
+            match &case.expect {
+                Outcome::BothAccept => {
+                    assert!(
+                        plan_errs.is_empty(),
+                        "case {} ({}): expected plan to accept, got {plan_errs:?}",
+                        case.name,
+                        extraction.name
+                    );
+                    assert!(
+                        run_clean,
+                        "case {} ({}): expected run to record cleanly, got {run_error_text:?}",
+                        case.name, extraction.name
+                    );
+                }
+                Outcome::BothRefuse {
+                    message,
+                    expected_plan_errors,
+                } => {
+                    assert_eq!(
+                        plan_errs.len(),
+                        *expected_plan_errors,
+                        "case {} ({}): expected {expected_plan_errors} plan error(s), got {plan_errs:?}",
+                        case.name,
+                        extraction.name
+                    );
+                    let run_msg = run_error_text.as_deref().unwrap_or_else(|| {
+                        panic!(
+                            "case {} ({}): expected run to refuse",
+                            case.name, extraction.name
+                        )
+                    });
+                    let (plan_line, plan_body) = strip_location(&plan_errs[0]);
+                    let plan_core = strip_provenance(plan_body);
+                    let (run_line, run_body) = strip_location(run_msg);
+                    assert_eq!(
+                        plan_core, *message,
+                        "case {} ({}): plan message mismatch (full: {:?})",
+                        case.name, extraction.name, plan_errs[0]
+                    );
+                    assert_eq!(
+                        run_body, *message,
+                        "case {} ({}): run message mismatch (full: {:?})",
+                        case.name, extraction.name, run_msg
+                    );
+                    if let (Some(pl), Some(rl)) = (plan_line, run_line) {
+                        assert_eq!(
+                            pl, rl,
+                            "case {} ({}): plan line {pl} != run line {rl}",
+                            case.name, extraction.name
+                        );
+                    }
+                }
+                Outcome::PlanTemplateRunKeyed {
+                    plan_message,
+                    run_message,
+                } => {
+                    assert_eq!(
+                        plan_errs.len(),
+                        1,
+                        "case {} ({}): expected 1 plan error, got {plan_errs:?}",
+                        case.name,
+                        extraction.name
+                    );
+                    let run_msg = run_error_text.as_deref().unwrap_or_else(|| {
+                        panic!(
+                            "case {} ({}): expected run to refuse",
+                            case.name, extraction.name
+                        )
+                    });
+                    let (plan_line, plan_body) = strip_location(&plan_errs[0]);
+                    let plan_core = strip_provenance(plan_body);
+                    let (run_line, run_body) = strip_location(run_msg);
+                    assert_eq!(
+                        plan_core, *plan_message,
+                        "case {} ({}): plan message mismatch (full: {:?})",
+                        case.name, extraction.name, plan_errs[0]
+                    );
+                    assert!(
+                        run_body.ends_with(run_message),
+                        "case {} ({}): run message {:?} did not end with {:?}",
+                        case.name,
+                        extraction.name,
+                        run_body,
+                        run_message
+                    );
+                    if let (Some(pl), Some(rl)) = (plan_line, run_line) {
+                        assert_eq!(
+                            pl, rl,
+                            "case {} ({}): plan line {pl} != run line {rl}",
+                            case.name, extraction.name
+                        );
+                    }
+                }
+                Outcome::RunOnlyRefuses { run_message } => {
+                    assert!(
+                        plan_errs.is_empty(),
+                        "case {} ({}): expected plan to accept, got {plan_errs:?}",
+                        case.name,
+                        extraction.name
+                    );
+                    let run_msg = run_error_text.as_deref().unwrap_or_else(|| {
+                        panic!(
+                            "case {} ({}): expected run to refuse",
+                            case.name, extraction.name
+                        )
+                    });
+                    let (_, run_body) = strip_location(run_msg);
+                    assert_eq!(
+                        run_body, *run_message,
+                        "case {} ({}): run message mismatch (full: {:?})",
+                        case.name, extraction.name, run_msg
+                    );
+                }
+                Outcome::PlanAcceptsRunVaries => {
+                    assert!(
+                        plan_errs.is_empty(),
+                        "case {} ({}): expected plan to accept, got {plan_errs:?}",
+                        case.name,
+                        extraction.name
+                    );
+                }
+            }
+        }
+
+        if matches!(case.expect, Outcome::PlanAcceptsRunVaries) {
+            assert!(
+                clean_runs > 0 && failed_runs > 0,
+                "case {}: expected at least one clean and one failing extraction (clean={clean_runs}, failed={failed_runs})",
+                case.name
+            );
+        }
+    };
+
+    let one = || vec![default_extraction.clone()];
+    let two_keys = || vec![default_extraction.clone(), alt_keys_extraction.clone()];
+    let two_gains = || vec![default_extraction.clone(), low_gain_extraction.clone()];
+
+    let cases = vec![
+        // === 1. Tables & keyed dicts (from #305 + Round 1 & Round 2 probes) ===
+        Case {
+            name: "table_mixed_file_db_and_linear_held_to_vv_limit",
+            spec_src: r#"
+target = {0: r().min_dc_gain, 1: q("10 V/V")}[condition()["mode"]]
+spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(
+            conditions = sweep("mode", q("0 1"), q("1 1")),
+            expect = [at_least(target, q("1 V/V"), label = "g")],
+        ),
+    },
+)
+"#
+            .to_string(),
+            requirements: vec![("min_dc_gain", 45.0, "dB")],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothAccept,
+        },
+        Case {
+            name: "table_mixed_file_db_and_linear_as_limit_left_to_run",
+            spec_src: r#"
+target = {0: r().min_dc_gain, 1: q("10 V/V")}[condition()["mode"]]
+spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(
+            conditions = sweep("mode", q("0 1"), q("1 1")),
+            measures = [m := bench().gain],
+            expect = [at_least(m.gain, target, label = "g")],
+        ),
+    },
+)
+"#
+            .to_string(),
+            requirements: vec![("min_dc_gain", 45.0, "dB")],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::RunOnlyRefuses {
+                run_message: "test_t/g is recorded in dB and in V/V: a label's measurements are in one unit at every condition, its limit's",
+            },
+        },
+        // Round 2 probe: table whose cases have file-backed units, all matching
+        // `within`'s tolerance; run records cleanly -> plan accepts (and a
+        // formula over that table also accepts).
+        Case {
+            name: "table_file_backed_cases_in_within_accepted",
+            spec_src: r#"
+target = {0: r().low, 1: r().high}[condition()["mode"]]
+spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(
+            conditions = sweep("mode", q("0 1"), q("1 1")),
+            measures = [m := bench().gain],
+            expect = [within(m.levels["a"], target, q("1 V"), label = "g")],
+        ),
+    },
+)
+"#
+            .to_string(),
+            requirements: vec![("low", 0.5, "V"), ("high", 1.5, "V")],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothAccept,
+        },
+        // Table whose cases mix mV and V in `within`: `Held::Table` is Unknown
+        // at plan (never imitates table selection); run refuses.
+        Case {
+            name: "table_mixed_file_units_in_within_left_to_run",
+            spec_src: r#"
+raw = {0: r().low, 1: r().high}[condition()["mode"]]
+target = raw * 1
+spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(
+            conditions = sweep("mode", q("0 1"), q("1 1")),
+            measures = [m := bench().gain],
+            expect = [within(m.levels["a"], target, q("1 V"), label = "g")],
+        ),
+    },
+)
+"#
+            .to_string(),
+            requirements: vec![("low", 500.0, "mV"), ("high", 1.5, "V")],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::RunOnlyRefuses {
+                run_message: "g: a tolerance about a target in mV is in mV, the unit of its differences, not in V",
+            },
+        },
+        Case {
+            name: "keyed_dict_mixed_file_db_and_linear_per_key_accepted",
+            spec_src: r#"
+bounds = {"a": r().min_dc_gain, "b": q("10 V/V")}
+spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [at_least(each(q("100 V/V") * to((m.levels / m.levels) / q("1 V/V"), "1")), each(bounds * to((m.levels / m.levels) / q("1 V/V"), "1")), label = "g_{}")],
+        ),
+    },
+)
+"#
+            .to_string(),
+            requirements: vec![("min_dc_gain", 45.0, "dB")],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothAccept,
+        },
+        Case {
+            name: "keyed_dict_mixed_file_db_and_linear_within_left_to_run",
+            spec_src: r#"
+bounds = {"a": r().min_dc_gain, "b": q("10 V/V")}
+spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [within(each(q("100 V/V") * to((m.levels / m.levels) / q("1 V/V"), "1")), each(bounds * to((m.levels / m.levels) / q("1 V/V"), "1")), q("1 dB"), label = "g_{}")],
+        ),
+    },
+)
+"#
+            .to_string(),
+            requirements: vec![("min_dc_gain", 45.0, "dB")],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::RunOnlyRefuses {
+                run_message: "g_b: a tolerance about a target in V/V is in V/V, the unit of its differences, not in dB",
+            },
+        },
+        Case {
+            name: "keyed_dict_distinct_linear_units_per_key_accepted",
+            spec_src: r#"
+bounds = {"a": r().low, "b": r().high}
+spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [at_least(each(m.levels), each(bounds * to((m.levels / m.levels) / q("1 V/V"), "1")), label = "lvl_{}")],
+        ),
+    },
+)
+"#
+            .to_string(),
+            requirements: vec![("low", 100.0, "mV"), ("high", 1.0, "V")],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothAccept,
+        },
+        // Round 2 probe: `sum(...)` over keyed dict with multi-unit entries (`mV` and `V`).
+        Case {
+            name: "sum_over_keyed_dict_multi_unit_entries_accepted",
+            spec_src: r#"
+swings = {"a": q("500 mV"), "b": q("1 V")}
+spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(
+            expect = [at_most(sum(abs(layout().coupling["ibias"]) * swings), q("10 fC"), label = "charge")],
+        ),
+    },
+)
+"#
+            .to_string(),
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothAccept,
+        },
+        // === 2. Mixed min/max and differences of levels (incl. multi-extraction) ===
+        Case {
+            name: "max_mixed_selects_gain_accepted",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            expect = [at_least(max(q("40 dB"), q("0 dB") - q("0 dB")), q("10 V/V"), label = "gain")],
+        ),
+        "#,
+            ),
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothAccept,
+        },
+        Case {
+            name: "min_mixed_held_in_db_accepted",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            expect = [at_most(min(q("40 dB"), q("0 dB") - q("0 dB")), q("1 dB"), label = "gain")],
+        ),
+        "#,
+            ),
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothAccept,
+        },
+        Case {
+            name: "min_mixed_selects_difference_accepted",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            expect = [at_least(min(q("40 dB"), q("0 dB") - q("0 dB")), q("10 V/V"), label = "gain")],
+        ),
+        "#,
+            ),
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothAccept,
+        },
+        // Multi-extraction probe: `min` over extracted `to(m.gain, "dB")` and
+        // `q("20 dB") - q("5 dB")`, run with both gain = 100 V/V (40 dB, min
+        // picks the subtraction) and gain = 2 V/V (6.02 dB, min picks the level).
+        Case {
+            name: "min_mixed_extracted_two_values_accepted",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [at_least(min(to(m.gain, "dB"), q("20 dB") - q("5 dB")), q("1 V/V"), label = "gain")],
+        ),
+        "#,
+            ),
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: two_gains(),
+            expect: Outcome::BothAccept,
+        },
+        Case {
+            name: "max_all_differences_held_in_vv_accepted",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            expect = [at_most(max(q("10 dBV") - q("5 dBV"), q("20 dBV") - q("10 dBV")), q("10 V/V"), label = "diff")],
+        ),
+        "#,
+            ),
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothAccept,
+        },
+        Case {
+            name: "max_all_differences_held_in_db_accepted",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            expect = [at_most(max(q("10 dBV") - q("5 dBV"), q("20 dBV") - q("10 dBV")), q("20 dB"), label = "diff")],
+        ),
+        "#,
+            ),
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothAccept,
+        },
+        Case {
+            name: "difference_of_levels_within_vv_accepted",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [within(to(m.gain, "dB") - to(m.gain, "dB"), m.gain, q("100 V/V"), label = "diff")],
+        ),
+        "#,
+            ),
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothAccept,
+        },
+        Case {
+            name: "difference_of_levels_file_vv_at_most_accepted",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [at_most(to(m.gain, "dB") - to(m.gain, "dB"), r().min_dc_gain, label = "diff")],
+        ),
+        "#,
+            ),
+            requirements: vec![("min_dc_gain", 100.0, "V/V")],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothAccept,
+        },
+        Case {
+            name: "difference_of_levels_file_db_accepted",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [at_most(to(m.gain, "dB") - to(m.gain, "dB"), r().min_dc_gain, label = "diff")],
+        ),
+        "#,
+            ),
+            requirements: vec![("min_dc_gain", 45.0, "dB")],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothAccept,
+        },
+        // === 3. Authored dicts, coupling labels, extraction keys & label collisions ===
+        Case {
+            name: "each_authored_dict_label_collision_left_to_run",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            expect = [
+                at_least(each({"a": q("1 V")}), q("1 V"), label = "voltage_{}"),
+                at_least(q("1 V"), q("1000 mV"), label = "voltage_a"),
+            ],
+        ),
+        "#,
+            ),
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::RunOnlyRefuses {
+                run_message: "test_t/voltage_a is recorded in V and in mV: a label's measurements are in one unit at every condition, its limit's",
+            },
+        },
+        Case {
+            name: "each_authored_dict_tolerance_names_template_at_plan_and_key_at_run",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            expect = [within(each({"a": q("1 V")}), r().target, q("10 mV"), label = "gain_{}")],
+        ),
+        "#,
+            ),
+            requirements: vec![("target", 1.0, "V")],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::PlanTemplateRunKeyed {
+                plan_message: "gain_{}: a tolerance about a target in V is in V, the unit of its differences, not in mV",
+                run_message: "gain_a: a tolerance about a target in V is in V, the unit of its differences, not in mV",
+            },
+        },
+        Case {
+            name: "each_authored_dict_reverse_order_names_template_at_plan_and_first_key_at_run",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            expect = [within(each({"b": q("1 V"), "a": q("1 V")}), r().target, q("10 mV"), label = "gain_{}")],
+        ),
+        "#,
+            ),
+            requirements: vec![("target", 1.0, "V")],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::PlanTemplateRunKeyed {
+                plan_message: "gain_{}: a tolerance about a target in V is in V, the unit of its differences, not in mV",
+                run_message: "gain_b: a tolerance about a target in V is in V, the unit of its differences, not in mV",
+            },
+        },
+        Case {
+            name: "each_coupling_known_keys_collision_left_to_run",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            expect = [
+                at_most(each(layout().coupling["ibias"]), q("10 fF"), label = "c_{}"),
+                at_most(q("1 fF"), q("1e-15 F"), label = "c_a"),
+            ],
+        ),
+        "#,
+            ),
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::RunOnlyRefuses {
+                run_message: "test_t/c_a is recorded in fF and in F: a label's measurements are in one unit at every condition, its limit's",
+            },
+        },
+        // Label collision with same unit is valid at both plan and run.
+        Case {
+            name: "each_coupling_same_unit_overlap_accepted",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            expect = [
+                at_most(each(layout().coupling["ibias"]), q("10 fF"), label = "c_{}"),
+                at_most(q("1 fF"), q("10 fF"), label = "c_a"),
+            ],
+        ),
+        "#,
+            ),
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothAccept,
+        },
+        // Multi-extraction probe: extraction-only map keys `m.levels`.
+        // Extraction `default_ab` (keys "a", "b") has no collision with "lvl_x" -> run clean!
+        // Extraction `alt_xyz_len3` (keys "x", "y", "z") collides on "lvl_x" in V vs mV -> run refuses!
+        Case {
+            name: "extraction_only_map_keys_collision_varies_across_extractions",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [
+                at_least(each(m.levels), q("0 V"), label = "lvl_{}"),
+                at_least(q("1 V"), q("500 mV"), label = "lvl_x"),
+            ],
+        ),
+        "#,
+            ),
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: two_keys(),
+            expect: Outcome::PlanAcceptsRunVaries,
+        },
+        Case {
+            name: "extraction_only_map_keys_collision_left_to_run",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [
+                at_least(each(m.levels), q("0 V"), label = "lvl_{}"),
+                at_least(q("1 V"), q("500 mV"), label = "lvl_a"),
+            ],
+        ),
+        "#,
+            ),
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::RunOnlyRefuses {
+                run_message: "test_t/lvl_a is recorded in V and in mV: a label's measurements are in one unit at every condition, its limit's",
+            },
+        },
+        Case {
+            name: "extraction_only_map_keys_tolerance_names_template_at_plan_and_key_at_run",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [within(each(m.levels), r().target, q("10 mV"), label = "v_{}")],
+        ),
+        "#,
+            ),
+            requirements: vec![("target", 1.0, "V")],
+            threshold_gradient: None,
+            extractions: two_keys(),
+            expect: Outcome::PlanTemplateRunKeyed {
+                plan_message: "v_{}: a tolerance about a target in V is in V, the unit of its differences, not in mV",
+                run_message: ": a tolerance about a target in V is in V, the unit of its differences, not in mV",
+            },
+        },
+        // Multi-extraction probe: repeated list `m.errors` across len 2 and len 3.
+        Case {
+            name: "repeated_list_scalar_bounds_across_list_lengths_accepted",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [
+                between(m.errors[0], m.errors[1], q("1 V"), label = "err_range"),
+                at_most(sum(m.errors), q("2 V"), label = "err_sum"),
+                at_most(each(m.errors), q("1 V"), label = "err_{}"),
+            ],
+        ),
+        "#,
+            ),
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: two_keys(),
+            expect: Outcome::BothAccept,
+        },
+        Case {
+            name: "repeated_list_measured_scalar_bound_mismatch_refused_both",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [between(m.errors[0], m.errors[1], r().low, label = "err_range")],
+        ),
+        "#,
+            ),
+            requirements: vec![("low", 500.0, "mV")],
+            threshold_gradient: None,
+            extractions: two_keys(),
+            expect: Outcome::BothRefuse {
+                message: "err_range: a range's bounds are in one unit, not in V and mV",
+                expected_plan_errors: 1,
+            },
+        },
+        // Multi-extraction probe: indexing `m.errors[2]` fails on a 2-element
+        // extraction and records cleanly on a 3-element extraction; plan accepts.
+        Case {
+            name: "repeated_list_index_varies_across_extractions",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [within(m.errors[0], m.errors[2], q("1 V"), label = "err2")],
+        ),
+        "#,
+            ),
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: two_keys(),
+            expect: Outcome::PlanAcceptsRunVaries,
+        },
+        // === 4. Multi-unit sweeps ===
+        Case {
+            name: "multi_unit_sweep_within_single_refusal_no_spurious_second",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            conditions = sweep("iin", q("5 uA"), q("1 mA")),
+            expect = [within(q("5 uA"), condition()["iin"], q("1 uA"), label = "current")],
+        ),
+        "#,
+            ),
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothRefuse {
+                message: "current: a tolerance about a target in mA is in mA, the unit of its differences, not in uA",
+                expected_plan_errors: 1,
+            },
+        },
+        Case {
+            name: "sweep_within_tolerance_mismatch",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            conditions = sweep("iin", q("1 mA")),
+            expect = [within(q("1 mA"), condition()["iin"], q("10 uA"), label = "current")],
+        ),
+        "#,
+            ),
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothRefuse {
+                message: "current: a tolerance about a target in mA is in mA, the unit of its differences, not in uA",
+                expected_plan_errors: 1,
+            },
+        },
+        Case {
+            name: "multi_unit_sweep_at_least_left_to_run",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            conditions = sweep("iin", q("5 uA"), q("1 mA")),
+            expect = [at_least(q("2 mA"), condition()["iin"], label = "current")],
+        ),
+        "#,
+            ),
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::RunOnlyRefuses {
+                run_message: "test_t/current is recorded in uA and in mA: a label's measurements are in one unit at every condition, its limit's",
+            },
+        },
+        Case {
+            name: "multi_unit_sweep_between_refused_single_diagnostic",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            conditions = sweep("iin", q("5 uA"), q("1 mA")),
+            expect = [between(q("5 uA"), condition()["iin"], q("10 uA"), label = "current")],
+        ),
+        "#,
+            ),
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothRefuse {
+                message: "current: a range's bounds are in one unit, not in mA and uA",
+                expected_plan_errors: 1,
+            },
+        },
+        Case {
+            name: "multi_unit_sweep_within_relative_one_unit_per_label_left_to_run",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            conditions = sweep("iin", q("5 uA"), q("1 mA")),
+            expect = [within_relative(p().bias_current, condition()["iin"], 0.5, label = "i")],
+        ),
+        "#,
+            ),
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::RunOnlyRefuses {
+                run_message: "test_t/i is recorded in uA and in mA: a label's measurements are in one unit at every condition, its limit's",
+            },
+        },
+        Case {
+            name: "sweep_within_relative_dbm_refused",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            conditions = sweep("p", q("0 dBm"), q("10 dBm")),
+            expect = [within_relative(q("0 dBm"), condition()["p"], 0.05, label = "pwr")],
+        ),
+        "#,
+            ),
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothRefuse {
+                message: "pwr: a tolerance relative to a target in dBm means nothing, as 0 dBm is no zero of the quantity: state it in dB, within(target, tolerance)",
+                expected_plan_errors: 1,
+            },
+        },
+        // === 5. Statistics without normative unit (#311 static + file-backed run) ===
+        Case {
+            name: "sigma_of_db_samples_refused_statically",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            measures = [gains := monte_carlo(bench().gain, samples = 3)],
+            expect = [at_most(sigma(to(gains.gain, "dB")), q("1 dB"), label = "s")],
+        ),
+        "#,
+            ),
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothRefuse {
+                message: "sigma: samples in dB establish no normative unit; state them in their linear unit, sigma(to(..., \"V/V\")) or sigma(to(..., \"W/W\"))",
+                expected_plan_errors: 1,
+            },
+        },
+        Case {
+            name: "mean_of_db_samples_refused_statically",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            measures = [gains := monte_carlo(bench().gain, samples = 3)],
+            expect = [at_least(mean(to(gains.gain, "dB")), q("1 dB"), label = "s")],
+        ),
+        "#,
+            ),
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothRefuse {
+                message: "mean: samples in dB establish no normative unit; state them in their linear unit, mean(to(..., \"V/V\")) or mean(to(..., \"W/W\"))",
+                expected_plan_errors: 1,
+            },
+        },
+        Case {
+            name: "threshold_sensitivity_of_db_samples_refused_statically",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            measures = [gains := gradients(bench().gain)],
+            expect = [at_most(threshold_sensitivity(to(gains.gain, "dB")), q("1 dB/(V/m)"), label = "s")],
+        ),
+        "#,
+            ),
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothRefuse {
+                message: "threshold_sensitivity: samples in dB establish no normative unit; state them in their linear unit, threshold_sensitivity(to(..., \"V/V\")) or threshold_sensitivity(to(..., \"W/W\"))",
+                expected_plan_errors: 1,
+            },
+        },
+        Case {
+            name: "current_factor_sensitivity_of_db_samples_refused_statically",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            measures = [gains := gradients(bench().gain)],
+            expect = [at_most(current_factor_sensitivity(to(gains.gain, "dB")), q("1 dB/(%/mm)"), label = "s")],
+        ),
+        "#,
+            ),
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothRefuse {
+                message: "current_factor_sensitivity: samples in dB establish no normative unit; state them in their linear unit, current_factor_sensitivity(to(..., \"V/V\")) or current_factor_sensitivity(to(..., \"W/W\"))",
+                expected_plan_errors: 1,
+            },
+        },
+        Case {
+            name: "sigma_file_db_at_most_left_to_run",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            measures = [gains := monte_carlo(bench().gain, samples = 3)],
+            expect = [at_most(sigma(r().min_dc_gain * (gains.fraction / gains.fraction)), q("10 V/V"), label = "s")],
+        ),
+        "#,
+            ),
+            requirements: vec![("min_dc_gain", 45.0, "dB")],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::RunOnlyRefuses {
+                run_message: "sigma: samples in dB establish no normative unit; state them in their linear unit, sigma(to(..., \"V/V\")) or sigma(to(..., \"W/W\"))",
+            },
+        },
+        Case {
+            name: "sigma_recommended_linear_vv_accepted",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            measures = [gains := monte_carlo(bench().gain, samples = 3)],
+            expect = [at_most(sigma(to(r().min_dc_gain * gains.fraction, "V/V")), q("10 V/V"), label = "s")],
+        ),
+        "#,
+            ),
+            requirements: vec![("min_dc_gain", 45.0, "dB")],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothAccept,
+        },
+        // === 6. File-backed requirements, nested to(...), reference levels, process(), at=pvt, sum of products, every ===
+        Case {
+            name: "within_relative_file_db_refused",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [within_relative(m.gain, r().min_dc_gain, 0.05, label = "dc_gain")],
+        ),
+        "#,
+            ),
+            requirements: vec![("min_dc_gain", 45.0, "dB")],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothRefuse {
+                message: "dc_gain: a tolerance relative to a target in dB means nothing, as 0 dB is no zero of the quantity: state it in dB, within(target, tolerance)",
+                expected_plan_errors: 1,
+            },
+        },
+        Case {
+            name: "between_file_mv_and_v_refused",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            expect = [between(q("500 mV"), r().low, r().high, label = "window")],
+        ),
+        "#,
+            ),
+            requirements: vec![("low", 100.0, "mV"), ("high", 1.0, "V")],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothRefuse {
+                message: "window: a range's bounds are in one unit, not in mV and V",
+                expected_plan_errors: 1,
+            },
+        },
+        Case {
+            name: "within_file_v_and_mv_tol_refused",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            expect = [within(q("1 V"), r().target, q("10 mV"), label = "vref")],
+        ),
+        "#,
+            ),
+            requirements: vec![("target", 1.0, "V")],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothRefuse {
+                message: "vref: a tolerance about a target in V is in V, the unit of its differences, not in mV",
+                expected_plan_errors: 1,
+            },
+        },
+        Case {
+            name: "within_dbm_target_mw_tolerance_refused",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            expect = [within(q("0 dBm"), q("0 dBm"), q("1 mW"), label = "pwr")],
+        ),
+        "#,
+            ),
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothRefuse {
+                message: "pwr: a tolerance about a target in dBm is in dB, the unit of its differences, not in mW",
+                expected_plan_errors: 1,
+            },
+        },
+        Case {
+            name: "within_dbv_reference_level_tolerance_refused",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            expect = [within(q("0 dBV"), q("0 dBV"), q("1 dBV"), label = "lvl")],
+        ),
+        "#,
+            ),
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothRefuse {
+                message: "lvl: a tolerance about a target in dBV is in dB, the unit of its differences, not in dBV",
+                expected_plan_errors: 1,
+            },
+        },
+        Case {
+            name: "nested_to_within_refused",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [within(m.gain, to(r().min_dc_gain, "dB"), q("1 V/V"), label = "nested")],
+        ),
+        "#,
+            ),
+            requirements: vec![("min_dc_gain", 100.0, "V/V")],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothRefuse {
+                message: "nested: a tolerance about a target in dB is in dB, the unit of its differences, not in V/V",
+                expected_plan_errors: 1,
+            },
+        },
+        Case {
+            name: "at_pvt_limit_refused",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            measures = [m := bench().nominal_gain],
+            expect = [within(m.gain, r().min_dc_gain, q("10 V/V"), label = "nom")],
+        ),
+        "#,
+            ),
+            requirements: vec![("min_dc_gain", 45.0, "dB")],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothRefuse {
+                message: "nom: a tolerance about a target in dB is in dB, the unit of its differences, not in V/V",
+                expected_plan_errors: 1,
+            },
+        },
+        Case {
+            name: "sum_of_products_multi_unit_sweep_refused",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            conditions = corners("tt") * sweep("iin", q("5 uA")) + corners("ff") * sweep("iin", q("1 mA")),
+            expect = [within(q("5 uA"), condition()["iin"], q("1 uA"), label = "cur")],
+        ),
+        "#,
+            ),
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothRefuse {
+                message: "cur: a tolerance about a target in mA is in mA, the unit of its differences, not in uA",
+                expected_plan_errors: 1,
+            },
+        },
+        Case {
+            name: "every_over_result_map_refused",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [within(every(m.levels), r().target, q("10 mV"), label = "all_v")],
+        ),
+        "#,
+            ),
+            requirements: vec![("target", 1.0, "V")],
+            threshold_gradient: None,
+            extractions: two_keys(),
+            expect: Outcome::BothRefuse {
+                message: "all_v: a tolerance about a target in V is in V, the unit of its differences, not in mV",
+                expected_plan_errors: 1,
+            },
+        },
+        Case {
+            name: "every_over_result_map_accepted",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [within(every(m.levels), r().target, q("2 V"), label = "all_v")],
+        ),
+        "#,
+            ),
+            requirements: vec![("target", 1.0, "V")],
+            threshold_gradient: None,
+            extractions: two_keys(),
+            expect: Outcome::BothAccept,
+        },
+        Case {
+            name: "process_gradient_refused",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            expect = [within(q("10 V/m"), process().threshold_gradient, q("1 mV/mm"), label = "grad")],
+        ),
+        "#,
+            ),
+            requirements: vec![],
+            threshold_gradient: Some((10.0, "V/m")),
+            extractions: one(),
+            expect: Outcome::BothRefuse {
+                message: "grad: a tolerance about a target in V/m is in V/m, the unit of its differences, not in mV/mm",
+                expected_plan_errors: 1,
+            },
+        },
+        // === 7. Deep plain-value formula chains (regression for stack overflow) ===
+        // 3,000 chained Hz formulas exceed both the 2 MiB thread-stack overflow
+        // threshold (n=523 fastbuild, n=1854 opt) and the 8 MiB main-thread
+        // threshold (n=2134 fastbuild) at e8e8a9caf; iterative in-order
+        // resolution accepts it cleanly and matches the run.
+        Case {
+            name: "deep_formula_chain_hz_accepted",
+            spec_src: {
+                let chain_len = 3000usize;
+                let mut src = String::from("f0 = q(\"1 Hz\") * 1\n");
+                for i in 1..chain_len {
+                    src.push_str(&format!("f{i} = f{} * 1\n", i - 1));
+                }
+                let last = chain_len - 1;
+                src.push_str(&format!(
+                    r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {{
+        "t": test(
+            expect = [within(q("1 Hz"), f{last}, q("1 Hz"), label = "freq")],
+        ),
+    }},
+)
+"#
+                ));
+                src
+            },
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothAccept,
+        },
+        // Deep chain whose root formula reads a file field in dB and propagates
+        // it through 3,000 formulas to a `within` with a V/V tolerance: passes
+        // static check, refused at plan (with provenance) and at run.
+        Case {
+            name: "deep_formula_chain_file_db_tolerance_refused",
+            spec_src: {
+                let chain_len = 3000usize;
+                let mut src = String::from("f0 = r().min_dc_gain * 1\n");
+                for i in 1..chain_len {
+                    src.push_str(&format!("f{i} = f{} * 1\n", i - 1));
+                }
+                let last = chain_len - 1;
+                src.push_str(&format!(
+                    r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {{
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [within(m.gain, f{last}, q("10 V/V"), label = "chain_gain")],
+        ),
+    }},
+)
+"#
+                ));
+                src
+            },
+            requirements: vec![("min_dc_gain", 45.0, "dB")],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothRefuse {
+                message: "chain_gain: a tolerance about a target in dB is in dB, the unit of its differences, not in V/V",
+                expected_plan_errors: 1,
+            },
+        },
+        // Accepted neighbour of `deep_formula_chain_file_db_tolerance_refused`:
+        // same 3,000-formula dB chain with a `dB` tolerance.
+        Case {
+            name: "deep_formula_chain_file_db_tolerance_accepted_neighbour",
+            spec_src: {
+                let chain_len = 3000usize;
+                let mut src = String::from("f0 = r().min_dc_gain * 1\n");
+                for i in 1..chain_len {
+                    src.push_str(&format!("f{i} = f{} * 1\n", i - 1));
+                }
+                let last = chain_len - 1;
+                src.push_str(&format!(
+                    r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {{
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [within(m.gain, f{last}, q("1 dB"), label = "chain_gain")],
+        ),
+    }},
+)
+"#
+                ));
+                src
+            },
+            requirements: vec![("min_dc_gain", 45.0, "dB")],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothAccept,
+        },
+        // Formula subtracting a literal alias from a file-supplied reference
+        // level (`dBV`) records in `dB`: same-unit `dB` range accepted, while
+        // `dB`/`mV` range is refused at both plan and run.
+        Case {
+            name: "formula_subtract_file_dbv_same_unit_range_accepted",
+            spec_src: r#"reference = q("0.001 V")
+alias = reference
+low = r().target - alias
+high = r().target - q("0.0005 V")
+
+spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "units": test(
+            expect = [between(low, low, high, label = "offset")],
+        ),
+    },
+)
+"#
+            .to_string(),
+            requirements: vec![("target", -40.0, "dBV")],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothAccept,
+        },
+        Case {
+            name: "formula_subtract_file_dbv_mv_range_refused",
+            spec_src: r#"reference = q("0.001 V")
+alias = reference
+low = r().target - alias
+
+spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "units": test(
+            expect = [between(low, low, q("1 mV"), label = "offset")],
+        ),
+    },
+)
+"#
+            .to_string(),
+            requirements: vec![("target", -40.0, "dBV")],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothRefuse {
+                message: "offset: a range's bounds are in one unit, not in dB and mV",
+                expected_plan_errors: 1,
+            },
+        },
+        // Measured `ledare.Length` figure (stored in `um` inside `Length`, read
+        // in `nm` by the runner): accepted in `nm` bounds and refused in `um`
+        // bounds at both plan and run, independent of how the checker types
+        // exact lengths.
+        Case {
+            name: "measured_length_nm_between_accepted",
+            spec_src: r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "len": test(
+            measures = [m := bench().gain],
+            expect = [between(m.channel_length, m.channel_length, q("500 nm"), label = "len")],
+        ),
+    },
+)
+"#
+            .to_string(),
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothAccept,
+        },
+        Case {
+            name: "measured_length_nm_within_accepted",
+            spec_src: r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "len": test(
+            measures = [m := bench().gain],
+            expect = [within(m.channel_length, m.channel_length, q("5 nm"), label = "len")],
+        ),
+    },
+)
+"#
+            .to_string(),
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothAccept,
+        },
+        Case {
+            name: "measured_length_um_between_refused",
+            spec_src: r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "len": test(
+            measures = [m := bench().gain],
+            expect = [between(m.channel_length, m.channel_length, q("1 um"), label = "len")],
+        ),
+    },
+)
+"#
+            .to_string(),
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothRefuse {
+                message: "len: a range's bounds are in one unit, not in nm and um",
+                expected_plan_errors: 1,
+            },
+        },
+        // `layout().width` stated in `um` on `BlockUnderTest`: resolved from
+        // `BlockUnderTest` via `Scope::named` rather than a fixed `m` unit.
+        // Paired with `r().span` in `um` so `23feb7cd7`'s static checker defers
+        // exact-unit checking while plan and run both resolve `layout().width`
+        // in `um` (bare `layout().width` in `um` is also tested directly
+        // against `plan` and `report` below).
+        Case {
+            name: "layout_width_um_within_accepted",
+            spec_src: r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "w": test(
+            expect = [within(q("5 um"), layout().width + (r().span - r().span), q("1 um"), label = "width")],
+        ),
+    },
+)
+"#
+            .to_string(),
+            requirements: vec![("span", 1.0, "um")],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothAccept,
+        },
+        Case {
+            name: "layout_width_um_m_tolerance_refused",
+            spec_src: r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "w": test(
+            expect = [within(q("5 um"), layout().width + (r().span - r().span), q("1 m"), label = "width")],
+        ),
+    },
+)
+"#
+            .to_string(),
+            requirements: vec![("span", 1.0, "um")],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothRefuse {
+                message: "width: a tolerance about a target in um is in um, the unit of its differences, not in m",
+                expected_plan_errors: 1,
+            },
+        },
+    ];
+
+    assert_eq!(
+        cases.len(),
+        61,
+        "expected all 41 #305 cases plus 20 extra probes"
+    );
+    for case in &cases {
+        run_case(case);
+    }
+}
+
+/// Direct plan-vs-report parity for bare `layout().width` stated in `um` on
+/// `BlockUnderTest` and bare measured `ledare.Length` (`m.channel_length`),
+/// verifying `limit_units.rs` resolves both to the exact units the run reads
+/// (`um` from `BlockUnderTest`, `nm` from `scope::length_of`) with provenance,
+/// independent of how `spec_format::check` types lengths or `layout()`.
+#[test]
+fn plan_and_report_agree_on_measured_length_and_layout_width_um() {
+    use crate::plan::{Check as PlanCheck, plan as plan_spec};
+
+    let pool = pool();
+    let bench = bench();
+    let types = [probe(false)];
+    let msgs = messages(&pool);
+    let mut blk = reported();
+    blk.width = MessageField::some(q(5.0, "um"));
+
+    let run_pair = |spec_src: &str,
+                    with_measure: bool|
+     -> (Result<(), Vec<String>>, Result<Vec<String>, String>) {
+        let parsed = spec_format::read_spec(spec_src).expect("spec parses");
+        let plan_result = plan_spec(&PlanCheck {
+            bench: &bench,
+            bench_file: "test.bench",
+            spec: &parsed,
+            spec_file: "test.spec",
+            types: &types,
+            pool: pool.clone(),
+            messages: &msgs,
+            block: &blk,
+            stages: 1,
+            unsimulated: &[],
+            defers_layout: false,
+        })
+        .map(|_| ());
+        let responses = if with_measure {
+            protocol::Responses {
+                responses: vec![protocol::Response {
+                    id: "t/0/m/0".to_string(),
+                    outcome: Some(protocol::response::Outcome::Result(Box::new(
+                        protocol::Packed {
+                            type_name: RESULT.to_string(),
+                            payload: message(
+                                &pool,
+                                RESULT,
+                                vec![
+                                    ("gain", quantity(&pool, 100.0, "V/V")),
+                                    (
+                                        "channel_length",
+                                        Field::Message(message(
+                                            &pool,
+                                            "ledare.Length",
+                                            vec![("um", Field::F64(0.18))],
+                                        )),
+                                    ),
+                                ],
+                            )
+                            .encode_to_vec(),
+                            ..Default::default()
+                        },
+                    ))),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }
+        } else {
+            protocol::Responses::default()
+        };
+        let expected_results = ExpectedResults::new(&parsed, &bench, &types);
+        let extracted =
+            Extracted::new(pool.clone(), &expected_results, &responses).expect("extractions");
+        let rep = report(
+            &Check {
+                spec: &parsed,
+                spec_file: "test.spec",
+                messages: &msgs,
+                block: &blk,
+                plan: &Preparation::default(),
+                extracted: &extracted,
+                unsimulated: &[],
+                shard: Shard::WHOLE,
+                defers_layout: false,
+            },
+            &no_stages(),
+        )
+        .map(|r| r.errors.into_iter().map(|e| e.message).collect());
+        (plan_result, rep)
+    };
+
+    // Bare `layout().width` stated in `um`: `between` and `within` in `um`
+    // record cleanly and plan accepts; `m` bounds are refused by both plan
+    // (with `(layout().width is in um)` provenance) and report.
+    for ok_spec in [
+        r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(expect = [between(q("5 um"), layout().width, q("10 um"), label = "w")]),
+    },
+)
+"#,
+        r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(expect = [within(q("5 um"), layout().width, q("1 um"), label = "w")]),
+    },
+)
+"#,
+    ] {
+        let (plan_res, rep_res) = run_pair(ok_spec, false);
+        assert!(plan_res.is_ok(), "expected plan accept, got {plan_res:?}");
+        assert_eq!(rep_res, Ok(vec![]), "expected clean report");
+    }
+
+    for (bad_spec, core_msg) in [
+        (
+            r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(expect = [between(q("1 um"), layout().width, q("10 m"), label = "w")]),
+    },
+)
+"#,
+            "w: a range's bounds are in one unit, not in um and m",
+        ),
+        (
+            r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(expect = [within(q("5 um"), layout().width, q("1 m"), label = "w")]),
+    },
+)
+"#,
+            "w: a tolerance about a target in um is in um, the unit of its differences, not in m",
+        ),
+    ] {
+        let (plan_res, rep_res) = run_pair(bad_spec, false);
+        let plan_errs = plan_res.expect_err("expected plan refusal");
+        assert_eq!(plan_errs.len(), 1, "{plan_errs:?}");
+        assert!(
+            plan_errs[0].ends_with(&format!("{core_msg} (layout().width is in um)")),
+            "unexpected plan error: {plan_errs:?}"
+        );
+        let rep_errs = rep_res.expect("report returns errors");
+        assert_eq!(rep_errs.len(), 1, "{rep_errs:?}");
+        assert!(
+            rep_errs[0].ends_with(core_msg),
+            "unexpected report error: {rep_errs:?}"
+        );
+    }
+
+    // Bare measured `ledare.Length` (`m.channel_length`): `between` and
+    // `within` in `nm` record cleanly and plan accepts; `um` bounds are refused
+    // by both plan (with `(m.channel_length is in nm)` provenance) and report.
+    for ok_spec in [
+        r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [between(m.channel_length, m.channel_length, q("500 nm"), label = "len")],
+        ),
+    },
+)
+"#,
+        r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [within(m.channel_length, m.channel_length, q("5 nm"), label = "len")],
+        ),
+    },
+)
+"#,
+    ] {
+        let (plan_res, rep_res) = run_pair(ok_spec, true);
+        assert!(plan_res.is_ok(), "expected plan accept, got {plan_res:?}");
+        assert_eq!(rep_res, Ok(vec![]), "expected clean report");
+    }
+
+    let bad_len = r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [between(m.channel_length, m.channel_length, q("1 um"), label = "len")],
+        ),
+    },
+)
+"#;
+    let (plan_res, rep_res) = run_pair(bad_len, true);
+    let plan_errs = plan_res.expect_err("expected plan refusal");
+    assert_eq!(plan_errs.len(), 1, "{plan_errs:?}");
+    assert!(
+        plan_errs[0].ends_with(
+            "len: a range's bounds are in one unit, not in nm and um (m.channel_length is in nm)"
+        ),
+        "unexpected plan error: {plan_errs:?}"
+    );
+    let rep_errs = rep_res.expect("report returns errors");
+    assert_eq!(rep_errs.len(), 1, "{rep_errs:?}");
+    assert!(
+        rep_errs[0].ends_with("len: a range's bounds are in one unit, not in nm and um"),
+        "unexpected report error: {rep_errs:?}"
     );
 }

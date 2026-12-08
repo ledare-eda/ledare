@@ -4,4 +4,4 @@
 """A mirrored row of resistors that lays one of a pair across and not its mirror image."""
 
 def layout():
-    resistors("divider", "R0 | R1", turned = {"R0": 90})
+    resistors("divider", "R0 | R1", tap = "down", turned = {"R0": 90})

@@ -1,0 +1,121 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("//blocks:pdks.bzl", "PDKS")
+load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_verification")
+load("//ledare:values.bzl", "ledare_values")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:apache_2_0"],
+    default_visibility = ["//blocks:users"],
+)
+
+_PARAMETERS_FILES = {
+    "gf180mcuD": "parameters/gf180mcuD.txtpb",
+    "sky130A": "parameters/sky130A.txtpb",
+}
+
+proto_library(
+    name = "fd_ota_proto",
+    srcs = ["fd_ota.proto"],
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare:units_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
+)
+
+py_proto_library(
+    name = "fd_ota_py_pb2",
+    deps = [":fd_ota_proto"],
+)
+
+# The amplifier's bench and spec as data (docs/bench_format.md), which the
+# runner checks it against (ledare/spec/runner): on its follower, which
+# holds its outputs' difference at a level, an AmplifierOffset, an
+# OperatingPoint of its outputs and its supply and an OpenLoopResponse of
+# the outputs' difference where it idles and at the full scale's ends; and
+# two SwitchedCapacitorSteps of the fully differential switched-capacitor
+# stage, whose plates the type steps, one of the outputs' difference and
+# one of their common mode.
+ledare_verification(
+    name = "fd_ota_verification",
+    bench = "fd_ota.bench",
+    measurements = [
+        "//ledare/spec/measurements/library:amplifier_offset",
+        "//ledare/spec/measurements/library:open_loop_response",
+        "//ledare/spec/measurements/library:operating_point",
+        "//ledare/spec/measurements/library:switched_capacitor_step",
+    ],
+    parameters_message = "blocks.fd_ota.FdOtaParameters",
+    requirements_message = "blocks.fd_ota.FdOtaRequirements",
+    spec = "fd_ota.spec",
+    deps = [":fd_ota_proto"],
+)
+
+# What the SAR ADC states about the switched-capacitor stage in front of
+# it (blocks/cdac/requirements/sar_adc.bzl), whose fully differential form
+# this amplifier is for, each output driving one of a fully differential
+# DAC's two arrays: the load, the converter's resolution, the settling
+# time, the capacitors, the output's range, the offset as fractions of it,
+# the phase margin, and where the chip runs for its lifetime. Its supply
+# current, its inputs' and outputs' levels and its common mode's
+# tolerance are its own (requirements/<pdk>.txtpb).
+ledare_values(
+    name = "values_fd_ota_requirements",
+    files = {
+        "gf180mcuD": "requirements/gf180mcuD.txtpb",
+        "sky130A": "requirements/sky130A.txtpb",
+    },
+    kind = "requirements",
+    message = "blocks.fd_ota.FdOtaRequirements",
+    values = {
+        process: json.encode({
+            "converter_bits": SAR_ADC[process]["converter_bits"],
+            "feedback_capacitance": SAR_ADC[process]["stage_feedback_capacitance"],
+            "highest_output_per_supply": SAR_ADC[process]["stage_highest_output_per_supply"],
+            "lifetime": SAR_ADC[process]["lifetime"],
+            "load": SAR_ADC[process]["stage_load"],
+            "lowest_output_per_supply": SAR_ADC[process]["stage_lowest_output_per_supply"],
+            "max_offset_3sigma_per_full_scale": SAR_ADC[process]["stage_offset_3sigma_per_full_scale"],
+            "max_settling_time": SAR_ADC[process]["stage_settling_time"],
+            "max_systematic_offset_per_full_scale": SAR_ADC[process]["stage_systematic_offset_per_full_scale"],
+            "min_phase_margin": SAR_ADC[process]["stage_phase_margin"],
+            "sampling_capacitance": SAR_ADC[process]["stage_sampling_capacitance"],
+        })
+        for process in _PARAMETERS_FILES
+    },
+    deps = [":fd_ota_proto"],
+)
+
+# No layout yet: its two stick diagrams, one drawn top to bottom and one
+# left to right, are to come once the fill is mirrored about each frame's
+# own axes and Stick draws a row of capacitor units (README.md, "Layout").
+# Without a layout the block has its checks before layout and the
+# circuit-only sign-off of its circuit from its schematic, and none of a
+# layout's (DRC, LVS, extraction, the spec after layout, symmetry and
+# matching). Its exceptions file lists what that sign-off finds.
+ledare_block(
+    name = "fd_ota",
+    srcs = [],
+    exceptions = "fd_ota_exceptions.txtpb",
+    parameters_files = _PARAMETERS_FILES,
+    parameters_message = "blocks.fd_ota.FdOtaParameters",
+    pdks = PDKS,
+    requirements_files = {
+        process: ":values_fd_ota_requirements_" + process
+        for process in _PARAMETERS_FILES
+    },
+    schematic = "fd_ota.schi",
+    verification = ":fd_ota_verification",
+    deps = [
+        ":fd_ota_py_pb2",
+        "//ledare/quantity",
+    ],
+)
+
+license_check(name = "license_query")

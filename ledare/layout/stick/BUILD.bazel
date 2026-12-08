@@ -295,6 +295,47 @@ _FIXTURE_COMPARISONS = [
     "gates_facing_mirrored",
 ]
 
+# The cases of rows of capacitor units (proposals/frame_fill.md, step 3):
+# each diagram of //ledare/tests/capacitor_units_test held to the script that
+# draws the same rows there, on that script's fixture's circuit, nets'
+# images and parameters, on each PDK: the rows, what the graphs join, the
+# correspondences of the units' terminals and the clearance that each
+# foot's order holds, the generated names apart. And each diagram of
+# //ledare/tests/paired_tiles_test, whose subcells hold its rows of units
+# (step 6), held to the script there as a case of subcells is, its parts and
+# each tile's rows, on gf180mcuD, the script's one PDK, its schema typed by
+# its own block's PDKs. By the diagram's name: its package, its script and
+# its fixture there, the fixture's parameters' message, the PDKs that it is
+# compared on, and its block's PDKs where they are more.
+_UNITS = "//ledare/tests/capacitor_units_test"
+
+_TILES = "//ledare/tests/paired_tiles_test"
+
+_UNITS_MESSAGE = "ledare.tests.capacitor_units_test.UnitsParameters"
+
+_TILES_MESSAGE = "ledare.tests.paired_tiles_test.PairedParameters"
+
+_UNITS_COMPARISONS = {
+    "diagram_pair_single": (_UNITS, "pair_units", "pair_single", _UNITS_MESSAGE, PDKS, []),
+    "diagram_paired": (
+        _TILES,
+        "paired",
+        "paired",
+        _TILES_MESSAGE,
+        ["gf180mcuD"],
+        PDKS,
+    ),
+    "diagram_paired_through": (
+        _TILES,
+        "paired",
+        "paired_through",
+        _TILES_MESSAGE,
+        ["gf180mcuD"],
+        PDKS,
+    ),
+    "diagram_two_bit": (_UNITS, "units", "two_bit", _UNITS_MESSAGE, PDKS, []),
+}
+
 rust_test(
     name = "procedural_comparisons_test",
     size = "small",
@@ -334,6 +375,23 @@ rust_test(
     ] + [
         "$(rlocationpath procedural_comparisons/fixtures/%s.stk.star):$(rlocationpath //ledare/layout/stick/expansion:fixtures/%s.stk)" % (case, case)
         for case in _FIXTURE_COMPARISONS
+    ] + [
+        "--units=%s.stk:%s:" % (diagram, message) +
+        "$(rlocationpath %s:%s_parameters_descriptors_for_comparisons):%s:$(rlocationpath %s):" % (
+            package,
+            fixture,
+            pdk,
+            PDK_TARGETS[pdk].descriptor_binpb,
+        ) +
+        "$(rlocationpath %s:%s_%s_schematic_circuit_for_comparisons):" % (package, fixture, pdk) +
+        "$(rlocationpath %s:%s_%s_net_images_for_comparisons):" % (package, fixture, pdk) +
+        "$(rlocationpath %s:%s_%s_parameters_for_comparisons)" % (package, fixture, pdk) +
+        (":" + ",".join(block) if block else "")
+        for diagram, (package, _, fixture, message, pdks, block) in _UNITS_COMPARISONS.items()
+        for pdk in pdks
+    ] + [
+        "$(rlocationpath %s:%s.stk.star):$(rlocationpath %s:%s.stk)" % (package, script, package, diagram)
+        for diagram, (package, script, _, _, _, _) in _UNITS_COMPARISONS.items()
     ],
     data = [
         "//ledare/layout/procedural:circuits/dac.binpb",
@@ -357,6 +415,22 @@ rust_test(
     ] + [
         "//ledare/layout/stick/expansion:fixtures/%s.stk" % case
         for case in _FIXTURE_COMPARISONS
+    ] + {
+        # Each once, as two diagrams may share a script.
+        "%s:%s" % (package, file): None
+        for diagram, (package, script, _, _, _, _) in _UNITS_COMPARISONS.items()
+        for file in (
+            diagram + ".stk",
+            script + ".stk.star",
+        )
+    }.keys() + [
+        "%s:%s_parameters_descriptors_for_comparisons" % (package, fixture)
+        for package, _, fixture, _, _, _ in _UNITS_COMPARISONS.values()
+    ] + [
+        "%s:%s_%s_%s_for_comparisons" % (package, fixture, pdk, output)
+        for package, _, fixture, _, pdks, _ in _UNITS_COMPARISONS.values()
+        for pdk in pdks
+        for output in ("schematic_circuit", "net_images", "parameters")
     ],
     edition = RUST_EDITION,
     use_libtest_harness = False,
@@ -367,12 +441,67 @@ rust_test(
         "//ledare/layout:statements_rust_proto",
         "//ledare/layout/procedural:procedural_layout",
         "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing:unit_feet_rust",
         "//ledare/layout/rows:placed_rust_proto",
         "//ledare/layout/rows:placement_rust_proto",
         "//ledare/layout/rows:rows_inputs_rust",
         "//ledare/layout/rows:rows_rust",
         "//ledare/layout/statements:statements_rust",
         "//ledare/layout/stick/expansion:expansion_rust_proto",
+        "//ledare/layout/stick/expansion:stick_expansion",
+        "//ledare/layout/stick/frontend:stick_frontend",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# A table of two rows of capacitor units whose feet of C1 one wire takes
+# across their channel, the feet written in either order and placed aligned
+# or staggered either way, the column between them, in brackets with either
+# or both, or absent, and four feet of a pair's net in halves, each diagram
+# written by the test and expanded on sky130A on the circuit, nets' images
+# and parameters of `diagram_facing_feet` (`two_bit`) and of `pair_centroid`
+# (`pair`): each is unwritten, shares a via, takes a via each with the
+# column where the text puts it, or is refused at the later join, naming
+# the column (units_feet_cases_test.rs).
+_UNITS_FEET_BLOCKS = {
+    "pair": "pair_centroid",
+    "two_bit": "diagram_facing_feet",
+}
+
+rust_test(
+    name = "units_feet_cases_test",
+    size = "small",
+    srcs = ["units_feet_cases_test.rs"],
+    args = [
+        "--block=%s:ledare.tests.capacitor_units_test.UnitsParameters:" % template +
+        "$(rlocationpath %s:%s_parameters_descriptors_for_comparisons):" % (_UNITS, fixture) +
+        "sky130A:$(rlocationpath %s):" % PDK_TARGETS["sky130A"].descriptor_binpb +
+        "$(rlocationpath %s:%s_sky130A_schematic_circuit_for_comparisons):" % (_UNITS, fixture) +
+        "$(rlocationpath %s:%s_sky130A_net_images_for_comparisons):" % (_UNITS, fixture) +
+        "$(rlocationpath %s:%s_sky130A_parameters_for_comparisons)" % (_UNITS, fixture)
+        for template, fixture in _UNITS_FEET_BLOCKS.items()
+    ],
+    data = [PDK_TARGETS["sky130A"].descriptor_binpb] + [
+        "%s:%s_parameters_descriptors_for_comparisons" % (_UNITS, fixture)
+        for fixture in _UNITS_FEET_BLOCKS.values()
+    ] + [
+        "%s:%s_sky130A_%s_for_comparisons" % (_UNITS, fixture, output)
+        for fixture in _UNITS_FEET_BLOCKS.values()
+        for output in ("schematic_circuit", "net_images", "parameters")
+    ],
+    edition = RUST_EDITION,
+    use_libtest_harness = False,
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit:net_images_rust_proto",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/rows:placed_rust_proto",
+        "//ledare/layout/rows:placement_rust_proto",
+        "//ledare/layout/rows:rows_inputs_rust",
+        "//ledare/layout/rows:rows_rust",
         "//ledare/layout/stick/expansion:stick_expansion",
         "//ledare/layout/stick/frontend:stick_frontend",
         "//ledare/pdk:pdk_rust_proto",

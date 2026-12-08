@@ -57,6 +57,9 @@ rust_library(
         # summary that parts.rs fills.
         "//ledare/layout/model:cuts_rust",
         "//ledare/layout/rows:rows_rust",
+        # A net that the schematic hasn't, refused in the drawing's words
+        # (`net_problem`).
+        "//ledare/layout/statements:statements_rust",
         "//ledare:build_decode_rust",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
@@ -211,6 +214,39 @@ descriptor_set(
     deps = ["//ledare/pdk:pdk_proto"],
 )
 
+# The figures of a matched device's cuts that `PdkLayers` reads, held to
+# `Tech::matched_enclosure`'s on each PDK, by which the expansion bounds two
+# facing joins' vias as the lowering draws them.
+rust_test(
+    name = "pdk_layers_test",
+    # 0.4 s alone and 2.0 s in a review's run of the layout suites, two
+    # descriptors decoded twice; small's 60 s holds far more than four times.
+    size = "small",
+    srcs = ["pdk_layers_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        ":pdk_descriptors",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+        "//pdks/sky130A:sky130A_descriptor_binpb",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "GF180MCUD": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
+        "PDK_DESCRIPTORS": "$(rlocationpath :pdk_descriptors)",
+        "SKY130A": "$(rlocationpath //pdks/sky130A:sky130A_descriptor_binpb)",
+    },
+    deps = [
+        ":stick_frontend",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # Checks a stick diagram in every declared variant of its block, given its
 # descriptors and parameters message, and per variant its parameters, its
 # circuit from its schematic, its nets' images and its PDK's descriptor;
@@ -345,6 +381,8 @@ _SUBCELL_BLOCK_ARGS = {
         ("cells_net_images", "ledare.NetImages", "ledare/circuit/net_images.proto"),
         ("empty_net_images", "ledare.NetImages", "ledare/circuit/net_images.proto"),
         ("diodes_circuit", "ledare.Package", "ledare/circuit/circuit.proto"),
+        ("units_circuit", "ledare.Package", "ledare/circuit/circuit.proto"),
+        ("units_net_images", "ledare.NetImages", "ledare/circuit/net_images.proto"),
     ] + [
         (
             block + "_circuit",
@@ -389,10 +427,16 @@ _CELLS_BLOCK = ":$(rlocationpath check_fixtures/cells_circuit.binpb):$(rlocation
 # as they did.
 _DIODES_BLOCK = ":$(rlocationpath check_fixtures/diodes_circuit.binpb):$(rlocationpath check_fixtures/empty_net_images.binpb)"
 
+# The block of the check fixtures of rows of capacitor units, units_*.stk,
+# which has capacitors in a symmetric pair, apart from circuit.txtpb's, so
+# that the other fixtures check as they did.
+_UNITS_BLOCK = ":$(rlocationpath check_fixtures/units_circuit.binpb):$(rlocationpath check_fixtures/units_net_images.binpb)"
+
 # Ledare's check fixtures, each checked in its variant on gf180mcuD and
 # sky130A, a diagram of the block of check_fixtures/circuit.txtpb, or of
 # check_fixtures/cells_circuit.txtpb for a row of cells' fixture, or of
-# check_fixtures/diodes_circuit.txtpb for a row of a diode's: each
+# check_fixtures/diodes_circuit.txtpb for a row of a diode's, or of
+# check_fixtures/units_circuit.txtpb for a row of capacitor units': each
 # check that it fails, with its diagnostics at their places, or the points
 # that its symmetry statements leave without an image, as
 # check_fixtures_golden.commented.txt holds them. After a change that is meant to
@@ -414,7 +458,9 @@ rust_test(
         _SUBCELL_BLOCK_ARGS.get(
             fixture.removeprefix("check_fixtures/"),
             _CELLS_BLOCK if fixture.startswith("check_fixtures/cells_") else (
-                _DIODES_BLOCK if fixture.startswith("check_fixtures/diodes_") else ""
+                _DIODES_BLOCK if fixture.startswith("check_fixtures/diodes_") else (
+                    _UNITS_BLOCK if fixture.startswith("check_fixtures/units_") else ""
+                )
             ),
         )
         for fixture in _CHECK_FIXTURES
@@ -428,6 +474,8 @@ rust_test(
         "check_fixtures/empty_net_images.binpb",
         "check_fixtures/net_images.binpb",
         "check_fixtures/pdk.binpb",
+        "check_fixtures/units_circuit.binpb",
+        "check_fixtures/units_net_images.binpb",
         "check_fixtures_golden.commented.txt",
         ":pdk_descriptors",
         ":stick_test_descriptors",
@@ -540,6 +588,12 @@ _EDIT_BLOCKS = {
     "subcell_mirror": "subcells_mirror_x",
 }
 
+# The edit fixtures of another block than the subcells', by their names:
+# the block of the check fixtures of rows of capacitor units.
+_EDIT_BLOCK_ARGS = {
+    "units_channel": _UNITS_BLOCK,
+}
+
 _EDIT_CASES = {
     "channel": [
         "move t_outp --above=t_outn",
@@ -593,6 +647,12 @@ _EDIT_CASES = {
     "foreign_pin": [
         "split t t_c --below --wires=2",
     ],
+    # The channel with `head_cuts` on its gate joins, which a move and a
+    # merge keep where they write the joins again.
+    "head_cuts": [
+        "move t_gate --below=t_drains",
+        "merge t_inp t_inn --order=upper,lower",
+    ],
     # `left_of` between a track and a wire of its neighbour, which the merge
     # would make one track that holds both.
     "left_of": [
@@ -639,6 +699,13 @@ _EDIT_CASES = {
     ],
     "subcell_mirror": [
         "merge t1 t2 --order=lower,upper; merge t3 t4 --order=upper,lower",
+    ],
+    # Two tracks of a row of capacitor units' feet in its channel, which an
+    # edit swaps or merges, as either still stands in the channel on the
+    # row's legs' side.
+    "units_channel": [
+        "move t_outb --above=t_outa",
+        "merge t_outa t_outb --order=upper,lower",
     ],
     # `a` and `b` are unordered against `pair`, so the written order doesn't
     # stand them right of its contacts: `t2`'s wire may stand left of
@@ -690,9 +757,12 @@ rust_test(
         # In single quotes, as test arguments are tokenized as a shell does.
         "'$(rlocationpath edit_fixtures/%s.stk):$(rlocationpath edit_fixtures/parameters.binpb)%s:%s'" % (
             fixture,
-            _SUBCELL_BLOCK_ARGS.get(
-                _EDIT_BLOCKS.get(fixture, ""),
-                "",
+            _EDIT_BLOCK_ARGS.get(
+                fixture,
+                _SUBCELL_BLOCK_ARGS.get(
+                    _EDIT_BLOCKS.get(fixture, ""),
+                    "",
+                ),
             ),
             case,
         )
@@ -706,6 +776,8 @@ rust_test(
         "check_fixtures/net_images.binpb",
         "check_fixtures/ota_circuit.binpb",
         "check_fixtures/pdk.binpb",
+        "check_fixtures/units_circuit.binpb",
+        "check_fixtures/units_net_images.binpb",
         "edit_fixtures/parameters.binpb",
         "edit_fixtures_golden.commented.txt",
         ":pdk_descriptors",

@@ -4,7 +4,7 @@
 //! Command-line parsing for toolbox pool-check programs that read their
 //! tool configuration via `--config=<path>` in place of `--answers` and
 //! `--signoff`, while leaving `signoff_pool_program` unchanged for the
-//! pool checks that have not yet moved (proposals/pdk_packages.md,
+//! pool checks that have not yet moved (proposals/done/pdk_packages.md,
 //! "Step 2's toolbox split", 2.14).
 
 use std::ffi::OsString;
@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use ledare_literals::quoted;
 use signoff_command::{Help, Option_, Stored, Style, Table, parse_table, refusal_table};
 use signoff_pool_program::{Arguments, Takes, Usage};
-use signoff_readings::{Class, Raised};
+use signoff_readings::{Class, Raised, of_declared, set_directories};
 
 const STYLE: Style = Style {
     help: Help::None,
@@ -89,6 +89,11 @@ pub fn arguments_with_config(
         }
         found
     };
+    let declared: Vec<String> = given
+        .all("--model-set")
+        .into_iter()
+        .map(String::from)
+        .collect();
     let mut found = Arguments {
         block: given.one("--block").to_string(),
         circuit: path("--circuit").unwrap_or_default(),
@@ -109,9 +114,12 @@ pub fn arguments_with_config(
         unrecorded: Vec::new(),
         unrecorded_error: Vec::new(),
         in_process: given.given("--in-process"),
-        results: paths("--simulation-results"),
-        mismatch_results: paths("--simulation-mismatch-results"),
-        channel_results: paths("--channel-results"),
+        results: set_directories("simulation-results", &given.paths("--simulation-results"))
+            .and_then(|found| of_declared("simulation-results", found, &declared))
+            .map_err(refuse)?,
+        channel_results: set_directories("channel-results", &given.paths("--channel-results"))
+            .and_then(|found| of_declared("channel-results", found, &declared))
+            .map_err(refuse)?,
     };
     for value in given.all("--unrecorded") {
         let k = fill(value.as_bytes())
@@ -157,7 +165,7 @@ pub fn arguments_with_config(
 /// Refuses `found`, the kind that a readings file states
 /// (`PoolReadings.kind`, or of the hot carrier check's file
 /// `HotCarriersReadings.kind`), unless it is `expected`, the readings that
-/// the program reads, its tool's `readings` (proposals/pdk_packages.md,
+/// the program reads, its tool's `readings` (proposals/done/pdk_packages.md,
 /// "Step 2's toolbox split", What is left to decide, 2): a file of another
 /// check's readings, of the same message, would hold nothing that the
 /// program reads, and it would pass with nothing checked, which no tool's

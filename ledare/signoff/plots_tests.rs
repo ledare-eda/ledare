@@ -49,6 +49,7 @@ pub(crate) fn written(
             .map(|name| Vector {
                 name: name.to_string(),
                 kind: "voltage".to_string(),
+                unit: "V".to_string(),
             })
             .collect(),
     };
@@ -118,7 +119,12 @@ fn stored(row: u64, start: f64, terminals: Vec<StoredTerminal>) -> Stored {
 fn plots(directory: &Path) -> Plots {
     // SAFETY: the test's own directory, which nothing else writes while it
     // reads it.
-    unsafe { Plots::new(vec![directory.to_path_buf()], Vec::new(), Vec::new()) }
+    unsafe {
+        Plots::new(
+            vec![("ordinary".to_string(), directory.to_path_buf())],
+            Vec::new(),
+        )
+    }
 }
 
 /// `values`' bits.
@@ -242,7 +248,15 @@ fn a_period_names_its_directory_in_the_pools_list() {
     });
     // SAFETY: the test's own directories, which nothing else writes while
     // it reads them.
-    let plots = unsafe { Plots::new(vec![first.clone()], vec![mismatch.clone()], Vec::new()) };
+    let plots = unsafe {
+        Plots::new(
+            vec![
+                ("ordinary".to_string(), first.clone()),
+                ("mismatch".to_string(), mismatch.clone()),
+            ],
+            Vec::new(),
+        )
+    };
     let found = bound(
         &mismatch,
         Stored {
@@ -456,7 +470,12 @@ fn readings_resolve_to_the_periods_that_they_name() {
     };
     // SAFETY: the test's own directories, which nothing else writes while it
     // reads them.
-    let plots = unsafe { Plots::new(vec![pool.clone()], Vec::new(), vec![channels.clone()]) };
+    let plots = unsafe {
+        Plots::new(
+            vec![("ordinary".to_string(), pool.clone())],
+            vec![("ordinary".to_string(), channels.clone())],
+        )
+    };
     let named = of(Measured::Stored(Box::new(stored.clone())), "");
     let held = of(Measured::Cycled(Box::new(cycled(0.0))), "");
     assert_eq!(

@@ -34,10 +34,14 @@
 //! they are right, the well taps' wells and each row's bulk net; once those
 //! are, the bodies' nets; once those agree, the taps' reach, the butted
 //! rows and the rings.
+//!
+//! Before all of these, each tap row's net is one of the schematic's
+//! ([`unknown_nets`]), a ring's and a second ring's among them, which the
+//! placement checks of every frame as it reads the request.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use circuit_rust_proto::ledare::{Mosfet, Polarity};
+use circuit_rust_proto::ledare::{Module, Mosfet, Polarity};
 use ledare_literals::quoted;
 use python_format::format_g;
 
@@ -84,6 +88,36 @@ pub fn substrate_tie(net: &str, devices: &Devices, grounds: &Grounds) -> bool {
         && devices
             .values()
             .all(|m| polarity(m) != Polarity::NMOS as i32 || m.b == net)
+}
+
+/// The rows' tap rows on a net that the block's schematic hasn't, a
+/// ring's and a second ring's among them, no net, "", too, each at its
+/// row, `rows[k]`, in the words in which the drawing refuses a shape on
+/// such a net (`statements::net_problem`, `generated_problem`'s test):
+/// "<the module's name> has no net '<net>'". A tap row is checked so before
+/// anything else of it, as a second ring's net may be any net's, which the
+/// bulk checks ([`native_problems`]) read, against its inner ring's
+/// region's bulks, a shared well's and the substrate's, but none of them
+/// holds to the schematic's nets, and its
+/// taps were placed on it and refused by `finish` alone (decisions/rows.md, "A tap row's net is
+/// one of the schematic's, ...").
+pub fn unknown_nets(rows: &[CellRow], module: &Module) -> Vec<Problem> {
+    rows.iter()
+        .enumerate()
+        .filter_map(|(k, row)| match row {
+            CellRow::Taps(taps) => {
+                statements::net_problem(module, &module.name, &taps.net).map(|wrong| {
+                    Problem::new(
+                        path(k),
+                        wrong,
+                        "a tap row is on one of the schematic's nets: name it as the schematic \
+                         does",
+                    )
+                })
+            }
+            CellRow::Transistors(_) => None,
+        })
+        .collect()
 }
 
 /// Whether a row of `kind`, as `mos.Row.kind`, is in an n-well: PMOS rows

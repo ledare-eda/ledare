@@ -3,7 +3,7 @@
 
 // What a pool's compile program made of one stage (`--compiled`), in
 // Ledare's format, which the pool's later rounds and its readers read
-// (proposals/pdk_packages.md, "The index").
+// (proposals/done/pdk_packages.md, "The index").
 
 syntax = "proto3";
 
@@ -94,7 +94,10 @@ message Bindings {
   repeated Vectors kept = 4;
   // The cards by which the views join its block under test to the
   // schematic: before layout the schematic's device and instance cards;
-  // after it the cards that the block's places and units name.
+  // after it the cards that the block's places and units name, each named
+  // by the schematic device that its place or unit names (a place's before
+  // a unit's), its instances and then its own name, so that several cards
+  // of one device share its name.
   repeated Bound parts = 5;
   // The schematic's nets that its capture shows, each bound to its lowered
   // path, before layout and after, unprobed nets inside instances among

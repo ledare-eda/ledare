@@ -3,10 +3,14 @@
 
 """Holds the tables, records and build events that the readers of this
 package's sweeps wrote of one build's event file (check.sh) to how
-proposals/done/bazel_sweeps.md ("The table") and proposals/pdk_packages.md
+proposals/done/bazel_sweeps.md ("The table") and proposals/done/pdk_packages.md
 ("Acceptance") attribute each failure:
 - each report's into its own column, the variant's other columns standing;
-- a shared stage's into each report that waited on it;
+- a shared pool's, whose solve program fails a session that ngspice can't
+  solve, into each report that waited on it, in the solve program's words;
+- a pool's compile action's, whose simulation fails to compile, into the
+  report that waited on it, in the compile program's words, the variant's
+  other columns standing;
 - a variant's own target's once, as its error;
 - each sweep's variants alone, whatever another's names;
 - Case 1 (run_fails): one failing run action of signoff_reports fails the
@@ -44,8 +48,13 @@ _LVS = "netgen stopped: a stand-in for an LVS action that fails"
 _DRC = "magic stopped: a stand-in for a DRC action that fails"
 _SIGNOFF = "signoff stopped: a stand-in for a sign-off action that fails"
 _ANALYSIS = "a stand-in for an LVS report whose analysis fails"
-_STAGE = "ngspice stopped: a stand-in for a solver stage that two variants share"
+# The solve program's words of the session whose operating point ngspice
+# can't solve, which fail the shared pool's reports.
+_STAGE = "ngspice didn't complete an analysis that it ran"
 _POST_STAGE = "ngspice stopped: a stand-in for a solver stage after layout"
+# The compile program's words of the simulation that it refuses, of a net
+# named `all`.
+_COMPILE = "net 'all': ngspice can't save a net of that name"
 _OWN = "a stand-in for a variant's own target whose analysis fails"
 _PARTIAL = (
     "merge stopped: a stand-in for an own target of the variant whose action fails"
@@ -300,6 +309,7 @@ def check_attr(checks: Checks, directory: Path) -> None:
         variant_names
         == [
             "analysis",
+            "compile",
             "drc",
             "lvs",
             "ok",
@@ -310,7 +320,7 @@ def check_attr(checks: Checks, directory: Path) -> None:
             "two",
             "whole",
         ],
-        "attr has its ten variants, in its order",
+        "attr has its eleven variants, in its order",
     )
     for name, variant in variants.items():
         if name != "whole":
@@ -381,6 +391,18 @@ def check_attr(checks: Checks, directory: Path) -> None:
             bool(shared.extracted.expectations) and shared.HasField("drc"),
             f"{name}'s other checks stand",
         )
+
+    compiled = variants["compile"]
+    checks.that(
+        _COMPILE in _errors(compiled.schematic),
+        "compile's compile action's words are its spec report's before layout",
+    )
+    checks.that(
+        bool(compiled.extracted.expectations)
+        and compiled.HasField("drc")
+        and compiled.lvs.netlists_match,
+        "compile's DRC, LVS and spec report after layout stand",
+    )
 
     two = variants["two"]
     checks.that(

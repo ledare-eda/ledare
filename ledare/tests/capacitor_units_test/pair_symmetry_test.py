@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Checks that PR #71's mirrored-row capacitor unit fixtures (`pair_single`,
-`pair_double`, `pair_centroid`) declare `parasitic_symmetry()` and produce
+`pair_double`, `pair_centroid`), and `pair_single` drawn from a stick
+diagram (`diagram_pair_single`), declare `parasitic_symmetry()` and produce
 genuine passing symmetry reports on both PDKs, with the exact expected
 comparison counts (3, 6, 18), `bn`/`bp` coupling to `top` and `vss`, `C1`/`C2`
 terminal resistances, and no mismatches.
@@ -26,6 +27,7 @@ _EXPECTED_COUNTS = {
     "pair_single": 3,
     "pair_double": 6,
     "pair_centroid": 18,
+    "diagram_pair_single": 3,
 }
 
 

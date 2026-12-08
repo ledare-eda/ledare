@@ -96,6 +96,7 @@ fn a_room_is_asked_of_a_conflict_between_native_rows_alone() {
         stopped: String::new(),
         off_grid: false,
         chooses: false,
+        parts: Vec::new(),
     };
     let error = failures::ConstraintFailure {
         held: None,
@@ -283,6 +284,7 @@ fn room_request_of_matches_room_on_a_native_row_conflict() {
         stopped: String::new(),
         off_grid: false,
         chooses: false,
+        parts: Vec::new(),
     };
     let found = failures::Failure::Constraint(failures::ConstraintFailure {
         held: None,
@@ -458,6 +460,7 @@ fn prepared_of_keeps_lowereds_snapshot_before_withins_error_precedence() {
                 row: "r".into(),
                 shapes: Vec::new(),
                 bbox: Rect::new(0, 0, 10, 10),
+                own_axis: draw_rows::row_cells::OwnAxis::Block,
             })));
         drawing.cell.placements.push(PlacementMessage {
             name: "X1".into(),
@@ -630,4 +633,200 @@ fn lowered_from_draws_between_pins_that_no_drawing_holds() {
         .collect();
     // w's m2 from w0's centre to w1's, at the rules' least width.
     assert_eq!(drawn, [("w", "m2", "x", Some((-2000, 0, 2000, 140)))]);
+}
+
+mod heads {
+    use std::collections::BTreeMap;
+
+    use buffa::MessageField;
+    use graph_rust_proto::ledare::routing::{
+        Correspondence, Graph, HeadPairs, Node, Pair, Pin, Segment, Via, correspondence, node,
+        segment,
+    };
+
+    use super::super::heads_unalike;
+
+    fn pin(name: &str) -> Node {
+        Node {
+            kind: Some(node::Kind::Pin(Box::new(Pin {
+                name: name.to_string(),
+                source: name.to_string(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }
+    }
+
+    fn via(name: &str, at: Option<&str>) -> Node {
+        Node {
+            kind: Some(node::Kind::Via(Box::new(Via {
+                name: name.to_string(),
+                at: at.map(str::to_string),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }
+    }
+
+    fn pair(first: &str, second: &str) -> Pair {
+        Pair {
+            first: first.to_string(),
+            second: second.to_string(),
+            ..Default::default()
+        }
+    }
+
+    /// Two rows' heads, the upper's and the lower's, each with a pin and a
+    /// via that stands at it; a correspondence `c` under `transform` that
+    /// pairs the two vias, about the two pins; and `heads` recorded as the
+    /// heads that `c` pairs, none where empty.
+    fn graph(transform: correspondence::Transform, heads: Vec<Pair>) -> Graph {
+        Graph {
+            nodes: vec![
+                pin("upper.bias.gate.0"),
+                pin("lower.bias.gate.2"),
+                via("t.bias/upper.bias.gate.0.via", Some("upper.bias.gate.0")),
+                via("t.bias/lower.bias.gate.2.via", Some("lower.bias.gate.2")),
+            ],
+            correspondences: vec![Correspondence {
+                name: "c".to_string(),
+                pairs: vec![pair(
+                    "t.bias/upper.bias.gate.0.via",
+                    "t.bias/lower.bias.gate.2.via",
+                )],
+                about: MessageField::some(pair("upper.bias.gate.0", "lower.bias.gate.2")),
+                transform: transform.into(),
+                ..Default::default()
+            }],
+            head_pairs: recorded("c", heads),
+            ..Default::default()
+        }
+    }
+
+    /// `heads` recorded as the heads that the pairing `name` pairs, none
+    /// where empty.
+    fn recorded(name: &str, heads: Vec<Pair>) -> Vec<HeadPairs> {
+        if heads.is_empty() {
+            return Vec::new();
+        }
+        vec![HeadPairs {
+            name: name.to_string(),
+            heads,
+            ..Default::default()
+        }]
+    }
+
+    fn choices(upper: bool, lower: bool) -> BTreeMap<String, (bool, String)> {
+        let say = |one: bool| {
+            if one {
+                "single_cuts(\"bias\", at=...) names it".to_string()
+            } else {
+                "no statement of single cuts names it or states its net whole".to_string()
+            }
+        };
+        BTreeMap::from([
+            ("upper.bias.gate.0".to_string(), (upper, say(upper))),
+            ("lower.bias.gate.2".to_string(), (lower, say(lower))),
+        ])
+    }
+
+    #[test]
+    fn a_recorded_pair_of_heads_kept_unalike_is_refused_with_each_side_s_source() {
+        let recorded = vec![pair("upper.bias.gate.0", "lower.bias.gate.2")];
+        assert_eq!(
+            heads_unalike(
+                &graph(correspondence::Transform::HALF_TURN, recorded),
+                &choices(false, true)
+            )
+            .as_deref(),
+            Some(
+                "`c` pairs the heads `lower.bias.gate.2` and `upper.bias.gate.0` as mirror \
+                 images: `lower.bias.gate.2` keeps one cut, as \
+                 single_cuts(\"bias\", at=...) names it, and `upper.bias.gate.0` two, as no \
+                 statement of single cuts names it or states its net whole; mirror images keep \
+                 their cuts alike, so state both heads, or neither"
+            )
+        );
+    }
+
+    #[test]
+    fn recorded_heads_kept_alike_and_heads_the_rows_did_not_draw_pass() {
+        let recorded = || vec![pair("upper.bias.gate.0", "lower.bias.gate.2")];
+        let turn = correspondence::Transform::HALF_TURN;
+        assert_eq!(
+            heads_unalike(&graph(turn, recorded()), &choices(true, true)),
+            None
+        );
+        assert_eq!(
+            heads_unalike(&graph(turn, recorded()), &choices(false, false)),
+            None
+        );
+        // Neither head is one that the rows drew.
+        assert_eq!(
+            heads_unalike(&graph(turn, recorded()), &BTreeMap::new()),
+            None
+        );
+    }
+
+    #[test]
+    fn heads_recorded_by_a_statement_that_pairs_no_node_are_compared_too() {
+        // A diagram's statement that pairs no node of the routing, which
+        // makes no correspondence, still records the heads that it pairs.
+        let g = Graph {
+            nodes: vec![pin("upper.bias.gate.0"), pin("lower.bias.gate.2")],
+            head_pairs: recorded(
+                "mirror_y()",
+                vec![pair("upper.bias.gate.0", "lower.bias.gate.2")],
+            ),
+            ..Default::default()
+        };
+        assert!(
+            heads_unalike(&g, &choices(true, false))
+                .is_some_and(|words| words.starts_with("`mirror_y()` pairs the heads"))
+        );
+        assert_eq!(heads_unalike(&g, &choices(true, true)), None);
+    }
+
+    #[test]
+    fn nodes_at_heads_their_centre_and_escapes_pair_no_heads_unrecorded() {
+        // The vias stand at the two heads and the centre's pins are the
+        // heads, but nothing recorded them as paired: no pair is inferred
+        // from them.
+        let turn = correspondence::Transform::HALF_TURN;
+        assert_eq!(
+            heads_unalike(&graph(turn, Vec::new()), &choices(true, false)),
+            None
+        );
+        // A via on a track between two rows, met by an escape from the head
+        // above it and one from the head below, paired with itself by a half
+        // turn whose centre is free across: the two heads stand anywhere,
+        // and are no images of each other unless a statement paired them.
+        let escape = |head: &str, direction: segment::Direction| Segment {
+            name: format!("{head}.escape"),
+            start: head.to_string(),
+            end: "shared.via".to_string(),
+            direction: direction.into(),
+            ..Default::default()
+        };
+        let shared = Graph {
+            nodes: vec![
+                pin("upper.bias.gate.0"),
+                pin("lower.bias.gate.2"),
+                via("shared.via", None),
+            ],
+            segments: vec![
+                escape("upper.bias.gate.0", segment::Direction::DOWN),
+                escape("lower.bias.gate.2", segment::Direction::UP),
+            ],
+            correspondences: vec![Correspondence {
+                name: "turn".to_string(),
+                pairs: vec![pair("shared.via", "shared.via")],
+                transform: turn.into(),
+                free: vec![correspondence::Axis::Y.into()],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        assert_eq!(heads_unalike(&shared, &choices(true, false)), None);
+    }
 }

@@ -42,8 +42,9 @@ The runner plans a check as calls on its instances' types: one call for each
 test, condition, measure and sample. Each type's program answers its calls with
 the simulations that it plans as data: as many independent simulations as its
 kind of measurement needs, or a search's stages, each planned from the stage
-before ([Adaptive measurements](#adaptive-measurements)). Each round compiles
-its plans into solver requests, merges them into sessions, and simulates them
+before ([Adaptive measurements](#adaptive-measurements)). Each round writes its
+plans into the stage's file of simulations, which the PDK's compile program
+compiles into its sessions' requests, and its solve program simulates them,
 through the PDK's declared simulator (`PdkInfo.simulator`,
 [pdks.md](pdks.md#simulator)); after the last round each call's extraction gives
 its figures, which the report actions hold to the spec's expectations. Two calls
@@ -228,9 +229,9 @@ How a listing's values read, in SI units:
 A listing names each device of an extracted block by its card's path:
 `m.xdut.x7.m0` is the device that card X7 of the extraction of DUT instantiates.
 Which schematic device that is, and which of its fingers, comes from the
-extraction's mapping: `places.extracted` (`ledare/layout/places.py`) gives each
+extraction's mapping (`ledare/spec/dut/places/places.rs`), which gives each
 card's schematic device by its name (`Place.instance`, `Place.device`), as a
-block under test carries it (`Block.places`, and `Block.units` with each
+block under test carries it (`Annotated.places`, and `Annotated.units` with each
 finger's rank). A dummy's card has none, as no place or unit names it. A
 schematic MOSFET of several fingers appears as several listed devices, one per
 finger.
@@ -281,6 +282,32 @@ switches, or the inner node of a NAND or NOR stack whose series devices are cut
 off. Inspect the bias state, switch configuration or floating subcircuit rather
 than relying on a transient fallback.
 
+## When an analysis doesn't complete
+
+ngspice stops an analysis that it can't continue, such as a transient whose time
+step falls too small, or any analysis whose operating point fails, and says so
+(`tran simulation(s) aborted`). It then goes on to the deck's next line and
+writes what the analysis simulated, cut short. Such a session fails, even where
+a later analysis completes and ngspice exits 0, so that no measurement reads a
+cut-short analysis as a result: in a Monte Carlo session of several seeds, one
+seed's aborted transient fails the session, as it would fail a session of that
+seed alone. So does an analysis that a breakpoint or an interrupt interrupted
+(`stop when ...`), and any `resume` at all, even one that completes an analysis
+or has none to go on with: Ledare's decks don't pause or resume analyses, and
+the kernel runs a deck of the compiler's commands alone: one with any other,
+such as `stop`, `resume`, `shell`, or a redirection but the operating-point
+capture's, fails before ngspice runs, naming the command. The kernel goes by
+what the bundled ngspice states of each analysis, not by its words, so a title
+that holds them fails nothing. The message names the analysis by the plots that
+ngspice wrote before and after it, `<seed>_<index>.raw`, and quotes what ngspice
+said of it, before the tail of ngspice's log:
+
+```text
+ngspice didn't complete an analysis that it ran after writing 11_op.raw and before writing 12_0.raw:
+doAnalyses: TRAN:  Timestep too small; time = 1.625e-07, timestep = 1.5625e-23: cause unrecorded.
+tran simulation(s) aborted
+```
+
 ## Bazel ownership and caching
 
 `ledare_block` creates one shared simulation pool per PDK and
@@ -307,13 +334,13 @@ Stage boundaries are barriers.
 A pool's stages are targets, which the macro declares by the count when BUILD
 files load: a planning round of each stage, `<pool>_plan_<stage>`, the last the
 pool's own target, and each stage's results, `<pool>_results_<stage>`. So a
-variant states its block's schedule where it isn't Ledare's default, as it
-states `has_layout`: a variant of the StrongARM states `simulation_stages = 4`.
-A variant that states another count, or none of a block of more than one, fails
-to build, naming its block's count and what to state; a variant can't schedule
-its pools otherwise than its block, as its schedule is its block's. A sweep
-states the swept block's count for each variant that it makes
-([sweeps.md](sweeps.md)).
+variant states its block's schedule where it isn't Ledare's default, as its
+BUILD file can't read its block's: a variant of the StrongARM states
+`simulation_stages = 4`. A variant that states another count, or none of a block
+of more than one, fails to build, naming its block's count and what to state; a
+variant can't schedule its pools otherwise than its block, as its schedule is
+its block's. A sweep states the swept block's count for each variant that it
+makes ([sweeps.md](sweeps.md)).
 
 Planning emits binary protobuf requests. Each distinct complete session gets one
 canonical request file and one Bazel action. Identical requests in later stages
@@ -331,15 +358,16 @@ stage, and simulated again in each that asks for it. Path mapping needs a
 sandboxed or remote spawn: `--spawn_strategy=local` fails the solver's actions.
 Requests of a stage whose testbenches differ only in their own sources' DC
 values, of operating points and AC analyses alone, simulate in one session, and
-a Monte Carlo chunk simulates seed by seed. Each pool takes its compile, merge,
-and solve programs, its ordinary and mismatch model sets (`models` and
-`mismatch_models`), and its `ledare.Simulation` configuration (`config`, from
-`<pdk>_simulation.txtpb` or its compiled `.binpb`) from its PDK's
-`ledare_simulator` (`PdkInfo.simulator`, [pdks.md](pdks.md#simulator)) — for the
-bundled `ngspice_simulator` in `@ledare//ledare/toolbox/ngspice:defs.bzl`,
-`@ledare//ledare/toolbox/ngspice:compile`, `:merge`, and `:kernel`. Solver
-actions depend only on their request, the simulator's model set for that role,
-and the simulator's solve program (for ngspice, the solver kernel and pinned
+a Monte Carlo chunk simulates seed by seed. Each pool takes its compile and
+solve programs, its sets of models (`model_sets`, the ngspice simulator's
+`ordinary` and `mismatch`), and the compile program's files, the ngspice
+simulator's configuration (`<pdk>_simulation.txtpb`, compiled) and the PDK's
+cards' facts among them (`compile_files`), from its PDK's `ledare_simulator`
+(`PdkInfo.simulator`, [pdks.md](pdks.md#simulator)) — for the bundled
+`ngspice_simulator` in `@ledare//ledare/toolbox/ngspice:defs.bzl`,
+`@ledare//ledare/toolbox/ngspice:compile` and `:kernel`. Solver actions depend
+only on their request, the simulator's set of models that it simulates with, and
+the simulator's solve program (for ngspice, the solver kernel and pinned
 ngspice) — not on bench, spec, measurement type or waveform analysis code — so
 changes that produce identical requests reuse completed solver actions. Failed
 or missing analyses fail their action; no error becomes a successful sample.

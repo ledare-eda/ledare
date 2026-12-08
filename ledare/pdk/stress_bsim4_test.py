@@ -34,22 +34,23 @@ import dataclasses
 import re
 import tempfile
 import unittest
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 
 from ledare.circuit import cards_testing, circuit_pb2
+from ledare.pdk import cell_devices_pb2, pdk_pb2, section_files, stress_estimates
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import pdk_pb2, section_files, simulation_pb2, stress_estimates
-from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
-from ledare.sim import stress
+from ledare.sim import kernel, session_pb2, stress
 from ledare.sim.gradient import Polarity
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.measurements.framework.measured import analysed
 from ledare.spec.measurements.measurement_type import Op
+from ledare.toolbox.ngspice import simulation as simulation_lib
+from ledare.toolbox.ngspice import simulation_pb2
 from ledare.toolbox.ngspice.models import model_cards, stress_models
 
 # The other length, the estimate's reference here, and the lengths that
@@ -70,6 +71,51 @@ _COEFFICIENT = re.compile(r"(?i)\b(kvth0|ku0)(\s*=\s*)\S+")
 _CELL = "stressed"
 _DELVTO = "0"
 _MULU0 = "1"
+
+
+# The directory of a temporary model root that holds a test's own model
+# file (`_with_model`).
+_OWN = "ledare_test"
+
+
+def _with_model(solve: kernel.Solve, library: Path) -> kernel.Solve:
+    """`solve` with a model root of its own: the given root's files, by
+    symbolic links, and `library` in `_OWN`, which a deck includes as the
+    compiler includes a PDK's model file, relative to the model root
+    (`f"{_OWN}/{library.name}"` among the PDK's `Simulation.includes`): the
+    compile program refuses an include of a file outside the model root, and
+    the solve program runs no deck of one
+    (ledare/toolbox/ngspice/solver/commands.rs)."""
+
+    def solved(
+        request: bytes,
+        plots: Sequence[str],
+        model_root: Path,
+        ngspice: str,
+        environment: Mapping[str, str],
+        *,
+        timeout: int | None,
+        directory: Path,
+        program: str | None = None,
+    ) -> session_pb2.SessionResult:
+        with tempfile.TemporaryDirectory(prefix="stress-root-") as own:
+            root = Path(own)
+            for entry in Path(model_root).iterdir():
+                (root / entry.name).symlink_to(entry)
+            (root / _OWN).mkdir()
+            (root / _OWN / library.name).symlink_to(library)
+            return solve(
+                request,
+                plots,
+                root,
+                ngspice,
+                environment,
+                timeout=timeout,
+                directory=directory,
+                program=program,
+            )
+
+    return solved
 
 
 def _definition(condition: Condition, cell: str) -> list[str]:
@@ -145,7 +191,7 @@ def _stressed(
         "test.spice",
         stated,
         {_CELL: coefficients},
-        simulation_lib.simulation_of(condition.pdk).length_unit_m,
+        simulation_lib.cards_of(condition.pdk).length_unit_m,
     )
     return "\n".join(written.split("\n")[1:-1]) + "\n"
 
@@ -170,7 +216,7 @@ def _currents(
     pdk = condition.pdk
     core = pdk.device_class("core")
     simulation = simulation_lib.simulation_of(pdk)
-    unit = 1e-9 / simulation.length_unit_m
+    unit = 1e-9 / simulation_lib.cards_of(pdk).length_unit_m
     w, l = 4 * core.min_width_nm * unit, _LENGTH_NM * unit
     cell = getattr(core.descriptor, polarity).cell
     scales = sorted({scale for _, scale in cases.values() if scale is not None})
@@ -227,17 +273,29 @@ def _currents(
         descriptor.CopyFrom(pdk.descriptor)
         configuration = simulation_pb2.Simulation()
         configuration.CopyFrom(simulation)
-        configuration.includes.append(str(library))
+        configuration.includes.append(f"{_OWN}/{library.name}")
+        # Each copy a cell of the deck compiler's too, whose device is the
+        # copy's one instance, `m0`.
+        devices = cell_devices_pb2.CellDevices()
+        devices.CopyFrom(simulation_lib.cells_of(pdk))
         for named in cells.values():
             added = descriptor.device_classes.add(name=named)
             added.nmos.cell = added.pmos.cell = named
+            devices.cells.add(cell=named, devices=["m0"])
         including = dataclasses.replace(
             condition,
             pdk=simulation_lib.with_simulation(
-                dataclasses.replace(pdk, descriptor=descriptor), configuration
+                dataclasses.replace(pdk, descriptor=descriptor),
+                configuration,
+                cells=devices,
             ),
         )
-        (result,) = analysed(bench.build("stress", [ground("gnd")]), [Op()], including)
+        (result,) = analysed(
+            bench.build("stress", [ground("gnd")]),
+            [Op()],
+            including,
+            solve=_with_model(kernel.solve, library),
+        )
     return {name: abs(result.scalar_i(f"V{name}")) for name in cases}
 
 

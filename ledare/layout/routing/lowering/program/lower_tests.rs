@@ -146,6 +146,8 @@ fn the_limits_are_read_strictly_with_last_winning() {
     // conflicts a search and 200 units a metric
     // (decisions/routing.md, "Budget the metric solve's work ...").
     // A limit below a build's is a limit too. After `--` a flag is a path.
+    // The narrowing's solves follow the work limit, a fifth of it, as a
+    // build's 10 is of its 50 (`Limits::narrow_of`).
     let lower = |limits: Limits| Asked::Lower {
         request: "a".into(),
         result: "b".into(),
@@ -166,13 +168,14 @@ fn the_limits_are_read_strictly_with_last_winning() {
             conflicts: 200_000,
             budget: 220.0,
             workers: 4,
-            ..Limits::DEFAULT
+            narrow: 4.0,
         })
     );
     assert_eq!(
         asked(&args(&["--work-limit=20", "--work-limit=0.5", "a", "b"])),
         lower(Limits {
             work: 0.5,
+            narrow: 0.1,
             ..Limits::DEFAULT
         })
     );

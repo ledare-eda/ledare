@@ -15,7 +15,7 @@
 //! (decisions.md, "Results are reproducible, ..."). Each refusal is the
 //! first that it meets, in the lowering's own words.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use exact::Ordered;
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
@@ -744,17 +744,18 @@ fn released_metals(
 /// redundant cuts' check, those that statements of two cuts and of sides
 /// name (`two`, `named_vias`) found, and those that statements of no end
 /// pads name (`pads`, `end_pad_vias`) found with their cuts, which G13
-/// reads (`drew`).
+/// reads (`drew`); and every cut that a via of `vias` drew alone on its cut
+/// layer, with the via, sorted by via and layer (`single_vias`), which
+/// `finish` records too, so that the check names the via of a single cut
+/// that no statement covers.
 pub fn drew(
     tech: &Tech,
     drawn: &Drawn,
+    vias: &HashSet<&str>,
     stated: &BTreeSet<String>,
     two: &BTreeSet<String>,
     pads: &BTreeSet<String>,
 ) -> Drawn {
-    if stated.is_empty() && two.is_empty() && pads.is_empty() {
-        return drawn.clone();
-    }
     let cuts: HashSet<&str> = tech
         .pdk()
         .layout
@@ -762,7 +763,31 @@ pub fn drew(
         .iter()
         .map(|c| c.name.as_str())
         .collect();
+    // Each via's cuts by layer, in their order.
+    let mut by: BTreeMap<(&str, &str), Vec<&Shape>> = BTreeMap::new();
+    for (owner, shape) in &drawn.shapes {
+        if vias.contains(owner.as_str()) && cuts.contains(shape.layer.as_str()) {
+            by.entry((owner.as_str(), shape.layer.as_str()))
+                .or_default()
+                .push(shape);
+        }
+    }
+    let single_vias: Vec<NamedCut> = by
+        .into_iter()
+        .filter(|(_, shapes)| shapes.len() == 1)
+        .map(|((via, _), shapes)| NamedCut {
+            via: via.to_string(),
+            cut: shapes[0].clone(),
+        })
+        .collect();
+    if stated.is_empty() && two.is_empty() && pads.is_empty() {
+        return Drawn {
+            single_vias,
+            ..drawn.clone()
+        };
+    }
     Drawn {
+        single_vias,
         vias_found: stated.union(two).chain(pads).cloned().collect(),
         named_cuts: drawn
             .shapes

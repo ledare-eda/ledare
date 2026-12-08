@@ -1009,9 +1009,6 @@ py_binary(
     deps = [
         ":readings_py_pb2",
         "//ledare/signoff/symmetry:symmetry_readings_py_pb2",
-        "//ledare/sim:kernel_lib",
-        "//ledare/sim:session_py_pb2",
-        "//ledare/spec:recorded_plans_py_pb2",
         "//third_party/python:protobuf",
     ],
 )
@@ -1279,6 +1276,14 @@ rust_binary(
     # Every block's baseline readings run it, a project's own among them.
     visibility = ["//visibility:public"],
     deps = [":readings_rust"],
+)
+
+# The resolver's command line, its results by set as Bazel gives them.
+rust_test(
+    name = "resolved_readings_test",
+    size = "small",
+    crate = ":resolved_readings",
+    edition = RUST_EDITION,
 )
 
 rust_test(

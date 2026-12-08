@@ -16,6 +16,11 @@
 //! port of the block. It is never a circuit: its subcell is resolved
 //! against the block's whole circuit, with the part's ports as the ports
 //! that `pin`, `pass_through` and the pin checks read ([`Facts::of_part`]).
+//! A capacitor that rows of capacitor units draw may stand in part in
+//! several diagrams, each some of its units, as in a script: the part
+//! counts the units that its subtree draws of it where they are fewer than
+//! its multiplier ([`Part::units`]), and the capacitor stands outside its
+//! cut too, as the rest of it does.
 //!
 //! The calls are the tree: the block's own layout calls the subcells of
 //! level 1, and a subcell of level k those of level k + 1, each subcell
@@ -25,11 +30,13 @@
 //!
 //! [`check_tree`] holds the call tree together in a variant: the block's
 //! layout and its subcells draw each device and place each instance exactly
-//! once between them; each net that crosses a cut is pinned or passed
-//! through by the subcell, at every level, which pins no other; no pair is
-//! split between two diagrams, and a subcell that draws one, itself or
-//! through its callees, has a real axis; and what a subcell can't state
-//! yet, or states for more than its own, is refused.
+//! once between them, but a capacitor drawn in part in rows of units, whose
+//! units they draw as many of as its multiplier between them; each net that
+//! crosses a cut is pinned or passed through by the subcell, at every
+//! level, which pins no other; no pair is split between two diagrams, but
+//! one drawn in tiles, and a subcell that draws one, itself or through its
+//! callees, has a real axis; and what a subcell can't state yet, or states
+//! for more than its own, is refused.
 //!
 //! Those rules, and the levels and their bound, are the crate `cuts`', which
 //! a procedural layout's host shares, over a summary of each cut that this
@@ -44,7 +51,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use formulas::Diagnostic;
-use part_rust_proto::ledare::stick::Part as PartMessage;
+use part_rust_proto::ledare::stick::{Part as PartMessage, Units as UnitsMessage};
 
 use crate::checks::all_straps;
 use crate::document::{self as doc, Document, Span, Spanned};
@@ -59,8 +66,9 @@ use crate::variant::{self, Def, StatementKind, Variant};
 pub struct Part {
     /// The subcell's name, its `def`'s.
     pub name: String,
-    /// The devices that it owns, sorted: those in its rows, and those that
-    /// the subcells that it calls own.
+    /// The devices that it owns, sorted: those in its rows, a capacitor of
+    /// which its rows of capacitor units draw some units among them, and
+    /// those that the subcells that it calls own.
     pub devices: Vec<String>,
     /// The instances that it owns, sorted: those in its rows of cells, and
     /// those that the subcells that it calls own.
@@ -78,6 +86,18 @@ pub struct Part {
     /// that calls a subcell whose part has one, which stands on the row's
     /// axis by its own ([`axis`]).
     pub axis: bool,
+    /// Of each capacitor that its subtree draws in part, some of its units
+    /// and not all, in rows of capacitor units, its own rows' and its
+    /// callees' together, the capacitor and its count, sorted by the
+    /// capacitor (`Part.units`): [`Part::devices`] names it too, and a
+    /// device that it names without a count it draws whole
+    /// ([`subtree_units`]).
+    pub units: Vec<(String, i64)>,
+    /// The members of each pair of the schematic's that its subtree draws
+    /// in part, some units of a member, and pictures about its axis, both
+    /// members, sorted (`Part.pictured`), which its placer credits it with
+    /// ([`pictured`]).
+    pub pictured: Vec<String>,
 }
 
 impl Part {
@@ -90,7 +110,9 @@ impl Part {
     /// ([`metal_outside`]). What it owns is its own drawing's and its
     /// callees'; a net that a callee joins inside it alone, no port of the
     /// callee's, crosses no cut of its own, as nothing outside the callee
-    /// joins it.
+    /// joins it. A capacitor that its subtree draws some units of and not
+    /// all stands outside its cut too, as the rest of it does, so both of
+    /// its nets cross it ([`outside`]).
     pub fn of(
         name: &str,
         variant: &Variant,
@@ -105,11 +127,20 @@ impl Part {
             items.iter().map(|item| item.name.clone()).collect()
         };
         let mut devices = names(&drawn.devices);
+        devices.extend(drawn.units.iter().map(|u| u.name.clone()));
         let mut instances = names(&drawn.instances);
         let mut subcells: Vec<String> = drawn.calls.iter().map(|c| c.subcell.clone()).collect();
         let mut joined: BTreeSet<String> =
             metal_nets(variant).into_iter().map(String::from).collect();
-        for callee in callees.iter().filter(|c| subcells.contains(&c.name)) {
+        // Its callees, each with its row's turn of it, in the order of its
+        // rows.
+        let called: Vec<(&Part, i64)> = (drawn.calls.iter())
+            .filter_map(|call| {
+                let callee = callees.iter().find(|c| c.name == call.subcell)?;
+                Some((*callee, call.turn))
+            })
+            .collect();
+        for (callee, _) in &called {
             devices.extend(callee.devices.iter().cloned());
             instances.extend(callee.instances.iter().cloned());
             joined.extend(callee.ports.iter().cloned());
@@ -123,22 +154,31 @@ impl Part {
             .chain(&instances)
             .map(String::as_str)
             .collect();
-        for item in drawn.devices.iter().chain(&drawn.instances) {
-            if let Some(device) = facts.devices.get(&item.name) {
+        let own = (drawn.devices.iter().chain(&drawn.instances))
+            .map(|item| &item.name)
+            .chain(drawn.units.iter().map(|u| &u.name));
+        for name in own {
+            if let Some(device) = facts.devices.get(name) {
                 joined.extend(device.nets().into_iter().map(String::from));
             }
         }
+        let units = subtree_units(&drawn, &called, facts);
+        let partial: BTreeMap<&str, i64> = units.iter().map(|(d, n)| (d.as_str(), *n)).collect();
         let ports = joined
             .into_iter()
-            .filter(|net| outside(net, &owned, facts, metal).is_some())
+            .filter(|net| outside(net, &owned, &partial, facts, metal).is_some())
             .collect();
+        let axis = axis(variant, callees);
+        let pictured = pictured(variant, &drawn, axis, &units, &called, facts);
         Part {
             name: name.to_string(),
             devices,
             instances,
             subcells,
             ports,
-            axis: axis(variant, callees),
+            axis,
+            units,
+            pictured,
         }
     }
 
@@ -211,6 +251,14 @@ impl Part {
             subcells: self.subcells.clone(),
             ports: self.ports.clone(),
             axis: self.axis,
+            units: (self.units.iter())
+                .map(|(device, count)| UnitsMessage {
+                    device: device.clone(),
+                    count: *count,
+                    ..Default::default()
+                })
+                .collect(),
+            pictured: self.pictured.clone(),
             ..Default::default()
         }
     }
@@ -226,34 +274,168 @@ impl Part {
             subcells: message.subcells,
             ports: message.ports,
             axis: message.axis,
+            units: (message.units.into_iter())
+                .map(|u| (u.device, u.count))
+                .collect(),
+            pictured: message.pictured,
         })
+    }
+
+    /// What its subtree draws of `device`, of `whole` units: its count
+    /// where it draws a capacitor in part ([`Part::units`]), every unit
+    /// where it names it whole, or none, as the procedural host's guard
+    /// reads a part (layout/procedural/centroids.rs, `subtree`).
+    pub fn holds(&self, device: &str, whole: i64) -> i64 {
+        match self.units.iter().find(|(d, _)| d == device) {
+            Some(&(_, count)) => count,
+            None if self.devices.iter().any(|d| d == device) => whole,
+            None => 0,
+        }
     }
 }
 
 /// What joins `net` on the other side of the cut of a part that owns
 /// `owned`, in words: that it is a port of the block; or the first device or
-/// instance by name that it doesn't own and that has a terminal on `net`; or
-/// the drawing of the rest of the call tree that carries metal of `net`
-/// first, of `metal` ([`metal_outside`]); `None` where nothing does.
+/// instance by name that it doesn't own whole and that has a terminal on
+/// `net`, a capacitor of which it draws some units and not all, of
+/// `partial`, among them, as the rest of it stands outside; or the drawing
+/// of the rest of the call tree that carries metal of `net` first, of
+/// `metal` ([`metal_outside`]); `None` where nothing does.
 fn outside(
     net: &str,
     owned: &BTreeSet<&str>,
+    partial: &BTreeMap<&str, i64>,
     facts: &Facts,
     metal: &BTreeMap<String, String>,
 ) -> Option<String> {
     if facts.ports.contains_key(net) {
         return Some("it is a port of the block".to_string());
     }
-    let device = facts
-        .devices
-        .iter()
-        .find(|(name, device)| !owned.contains(name.as_str()) && device.nets().contains(net));
+    let device = facts.devices.iter().find(|(name, device)| {
+        (!owned.contains(name.as_str()) || partial.contains_key(name.as_str()))
+            && device.nets().contains(net)
+    });
     if let Some((name, _)) = device {
-        return Some(format!("{name:?}, which it doesn't own, joins it"));
+        let drawn = partial.get(name.as_str());
+        let multiplier = facts.capacitors.get(name).map(|c| c.multiplier);
+        return Some(match (drawn, multiplier) {
+            (Some(drawn), Some(multiplier)) => format!(
+                "{name:?}, of whose {multiplier} units it draws {drawn}, the rest standing \
+                 outside it, joins it"
+            ),
+            _ => format!("{name:?}, which it doesn't own, joins it"),
+        });
     }
     metal
         .get(net)
         .map(|drawing| format!("{drawing} draws metal of it"))
+}
+
+/// Of each capacitor that the subtree of a layout draws in part, some of
+/// its units and not all, in rows of capacitor units, the units that it
+/// draws, sorted by the capacitor (`Part.units`): its own rows', of
+/// `drawn`, its drawing, and those that its callees' parts, `called`,
+/// count, a callee that names one whole all of its units, of `facts`'
+/// multipliers. A capacitor that it draws every unit of, or more, has none,
+/// as it stands whole in the cut; the call tree holds a capacitor's units to
+/// its multiplier (`cuts::Tree::check`). The procedural host's plan counts
+/// a script's subcell alike (procedural/plan.rs, `subtree_units`).
+fn subtree_units(
+    drawn: &cuts::Drawing<Span>,
+    called: &[(&Part, i64)],
+    facts: &Facts,
+) -> Vec<(String, i64)> {
+    // Each capacitor that its own rows of units or a callee's part counts.
+    let mut counted: BTreeMap<&str, i64> = BTreeMap::new();
+    for units in &drawn.units {
+        let at = counted.entry(units.name.as_str()).or_default();
+        *at = at.saturating_add(units.count);
+    }
+    for (callee, _) in called {
+        for (device, count) in &callee.units {
+            let at = counted.entry(device.as_str()).or_default();
+            *at = at.saturating_add(*count);
+        }
+    }
+    let mut found = Vec::new();
+    for (device, mut count) in counted {
+        let Some(capacitor) = facts.capacitors.get(device) else {
+            continue;
+        };
+        // A callee that draws it whole, all of its units.
+        for (callee, _) in called {
+            let whole = !callee.units.iter().any(|(d, _)| d == device)
+                && callee.devices.iter().any(|d| d == device);
+            if whole {
+                count = count.saturating_add(capacitor.multiplier);
+            }
+        }
+        if count < capacitor.multiplier {
+            found.push((device.to_string(), count));
+        }
+    }
+    found
+}
+
+/// The members of each pair of `facts`' that the subtree of a layout,
+/// `variant` and its drawing, `drawn`, of `axis` ([`axis`]), draws in part,
+/// some units of a member (`units`, its part's), and pictures about its
+/// axis, both members, sorted (`Part.pictured`): its own rows of capacitor
+/// units that draw a member each have a `|`, and each callee, of `called`,
+/// whose subtree draws one pictures the pair, turned no quarter, as a
+/// diagram's subcell stands alone in its row of cells; at least one of the
+/// two draws a member. Its placer credits it with the pair, and asks it of
+/// every drawing that draws units of a member (rows/inputs.rs), and the call
+/// tree that each draws as many of each member (`cuts::Tree::check`). The
+/// procedural host's plan reads a script's subcell alike (procedural/plan.rs,
+/// `pictured`).
+fn pictured(
+    variant: &Variant,
+    drawn: &cuts::Drawing<Span>,
+    axis: bool,
+    units: &[(String, i64)],
+    called: &[(&Part, i64)],
+    facts: &Facts,
+) -> Vec<String> {
+    if !axis {
+        return Vec::new();
+    }
+    // The capacitors of its own rows of units without a `|`, which picture
+    // no pair.
+    let unmirrored: BTreeSet<&str> = (variant.things.iter())
+        .filter_map(|thing| match &thing.def {
+            Def::CapacitorUnits(u) if u.pattern.right.is_none() => Some(u),
+            _ => None,
+        })
+        .flat_map(|u| u.pattern.devices().map(String::as_str))
+        .collect();
+    let mut found = BTreeSet::new();
+    for (a, b) in &facts.pairs {
+        let members = [a.as_str(), b.as_str()];
+        // Drawn in part here, some units of a member and not all.
+        if !units.iter().any(|(d, _)| members.contains(&d.as_str())) {
+            continue;
+        }
+        let own = (drawn.units.iter()).any(|u| members.contains(&u.name.as_str()));
+        let own_pictures = !members.iter().any(|m| unmirrored.contains(m));
+        let mut callees = 0;
+        let mut callees_picture = true;
+        for (callee, turn) in called {
+            let draws = (callee.units.iter()).any(|(d, _)| members.contains(&d.as_str()))
+                || (callee.devices.iter()).any(|d| members.contains(&d.as_str()));
+            if !draws {
+                continue;
+            }
+            callees += 1;
+            let pictures = (members.iter()).all(|m| callee.pictured.iter().any(|p| p == m));
+            callees_picture &= pictures && turn % 180 == 0;
+        }
+        if (own || callees > 0) && own_pictures && callees_picture {
+            found.insert(a.clone());
+            found.insert(b.clone());
+        }
+    }
+    found.into_iter().collect()
 }
 
 /// The nets of the metal that the call tree's drawings outside a subcell
@@ -289,14 +471,16 @@ pub(crate) fn metal_outside(
 
 /// What a layout, written at `at`, draws itself in a variant, `variant`, as
 /// the crate `cuts` reads it, each at the range of the row that draws it:
-/// the devices of its rows and passive rows, the instances of its rows of
-/// cells, and the subcells that its rows of cells call, each with the row's
-/// turn of it.
+/// the devices of its rows and passive rows; the capacitors of its rows of
+/// capacitor units, each with the units that they hold of it, every row's
+/// together, and whether they turn them a quarter, at the first row that
+/// holds one, as a capacitor may stand in part in several diagrams; the
+/// instances of its rows of cells; and the subcells that its rows of cells
+/// call, each with the row's turn of it.
 fn drawing(variant: &Variant, at: Span) -> cuts::Drawing<Span> {
     let mut drawn = cuts::Drawing {
         at,
         devices: Vec::new(),
-        // No diagram draws rows of capacitor units.
         units: Vec::new(),
         instances: Vec::new(),
         calls: Vec::new(),
@@ -310,6 +494,26 @@ fn drawing(variant: &Variant, at: Span) -> cuts::Drawing<Span> {
             | Def::Diodes(variant::Diodes { pattern, .. }) => drawn
                 .devices
                 .extend(pattern.devices().map(|d| cuts::Item::new(d, range))),
+            // Each occupied place one unit, whatever its turn, the rows'
+            // placement holding a layout's rows of a capacitor that isn't
+            // square to one turn.
+            Def::CapacitorUnits(units) => {
+                let places = (units.pattern.devices())
+                    .filter(|place| place.as_str() != rows::declarations::EMPTY_PLACE);
+                for place in places {
+                    match drawn.units.iter_mut().find(|held| held.name == *place) {
+                        Some(held) => held.count = held.count.saturating_add(1),
+                        None => drawn.units.push(cuts::Units {
+                            name: place.clone(),
+                            count: 1,
+                            quarter: (units.turned.iter())
+                                .find(|(name, _)| name == place)
+                                .is_some_and(|&(_, angle)| angle.rem_euclid(180) == 90),
+                            at: range,
+                        }),
+                    }
+                }
+            }
             Def::Cells(cells) => match &cells.subcell {
                 // Its `turned` names the subcell alone, once, which
                 // resolving holds.
@@ -367,7 +571,10 @@ fn axis(variant: &Variant, callees: &[&Part]) -> bool {
         .iter()
         .any(|&id| match &variant.thing(id).def {
             Def::Row(variant::Row { pattern, .. })
-            | Def::Resistors(variant::Resistors { pattern, .. }) => pattern.right.is_some(),
+            | Def::Resistors(variant::Resistors { pattern, .. })
+            | Def::CapacitorUnits(variant::CapacitorUnits { pattern, .. }) => {
+                pattern.right.is_some()
+            }
             Def::Cells(cells) => match &cells.subcell {
                 None => cells.pattern.right.is_some(),
                 Some(subcell) => {
@@ -766,8 +973,13 @@ fn unrowed_in(
 /// ([`bound_twice`]).
 ///
 /// The rules: the block's layout and its subcells draw each device, and
-/// place each instance, of the block's circuit exactly once between them;
-/// no pair is split between two diagrams; a subcell is named after no
+/// place each instance, of the block's circuit exactly once between them,
+/// but a capacitor that rows of capacitor units alone draw, which may stand
+/// in part in several, each some of its units, as many in all as its
+/// multiplier and, where it isn't square, all turned a quarter in the
+/// block's frame or none; no pair is split between two diagrams, but one
+/// whose members rows of units alone draw, of which each diagram that draws
+/// units of a member draws as many of the other; a subcell is named after no
 /// device or instance of the circuit; it pins, or passes through, each net
 /// that crosses its cut, and pins no other, at every level; one that draws
 /// a pair, itself or through its callees, has a real axis ([`Part::axis`])
@@ -839,12 +1051,15 @@ fn summary(
             .chain(&part.instances)
             .map(String::as_str)
             .collect();
+        let partial: BTreeMap<&str, i64> = (part.units.iter())
+            .map(|(device, count)| (device.as_str(), *count))
+            .collect();
         let ports = part
             .ports
             .iter()
             .map(|net| cuts::Port {
                 net: net.clone(),
-                why: outside(net, &owned, facts, &metal).unwrap_or_default(),
+                why: outside(net, &owned, &partial, facts, &metal).unwrap_or_default(),
             })
             .collect();
         // Its wires', rails', columns' and straps' pins.
@@ -903,8 +1118,7 @@ fn summary(
             .iter()
             .map(|(name, device)| (name.clone(), device.kind.what().to_string()))
             .collect(),
-        // No diagram draws rows of capacitor units, so none stands in part.
-        capacitors: BTreeMap::new(),
+        capacitors: facts.capacitors.clone(),
         pairs: facts.pairs.clone(),
         block: drawing(block, document.layout.range),
         subcells: subcells.iter().map(cut).collect(),

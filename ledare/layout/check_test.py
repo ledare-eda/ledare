@@ -39,7 +39,6 @@ from ledare.layout import (
     magic_testing,
     names,
     placed_rows_testing,
-    places,
     verified,
 )
 from ledare.layout.cell import Cell, from_library
@@ -48,12 +47,11 @@ from ledare.layout.draw import placed_pb2 as draw_placed_pb2
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
-from ledare.parameters_pb2 import NoParameters
+from ledare.parameters_pb2 import NoParameters, NoRequirements
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import pdk_pb2, simulation_pb2
 from ledare.pdk import signoff as signoff_lib
-from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
+from ledare.quantity.quantity import value_in
 from ledare.runfiles import own_path
 from ledare.schematic import parts
 from ledare.schematic.intents import ParasiticSymmetry, Symmetric
@@ -81,12 +79,15 @@ from ledare.signoff.symmetry import (
     symmetry_report_pb2,
 )
 from ledare.spec.conditions import nominal
+from ledare.spec.dut import program as dut_program
 from ledare.spec.measurements.framework.measured import analysed
 from ledare.spec.measurements.measurement_type import Op
 from ledare.tests.chain_fixture import testing
 from ledare.toolbox.drc import drc_check
 from ledare.toolbox.lvs import lvs_check
+from ledare.toolbox.ngspice import simulation as simulation_lib
 from ledare.toolbox.ngspice.compile.subcircuits import subcircuits
+from ledare.toolbox.spice import card_format_pb2
 from third_party.drc import check as drc_program
 from third_party.drc import report_pb2, rules_pb2
 from third_party.drc.resources import load_configuration, locate_package
@@ -506,7 +507,9 @@ class CheckTest(unittest.TestCase):
         adapted = drc_check.adapt(report)
         self.assertEqual(adapted.violations, 1)
         self.assertEqual([rule.name for rule in adapted.rules], ["mandatory"])
-        self.assertEqual([deck.kind for deck in adapted.decks], [pdk_pb2.DeckRules.OWN])
+        self.assertEqual(
+            [deck.kind for deck in adapted.decks], [reports_pb2.DrcDeck.OWN]
+        )
         self.assertEqual([rule.name for rule in adapted.decks[0].rules], ["mandatory"])
 
     def test_drc_finds_a_narrow_wire(self) -> None:
@@ -635,17 +638,17 @@ class CheckTest(unittest.TestCase):
         configured = load_configuration(locate_package(f"{self.pdk.name}/decks.binpb"))
         ids = {deck.id for deck in configured.decks}
         kinds = (
-            (pdk_pb2.DeckRules.MAGIC_DRC, "magic_drc"),
-            (pdk_pb2.DeckRules.KLAYOUT_DRC, "klayout_drc"),
-            (pdk_pb2.DeckRules.MAGIC_ANTENNA, "magic_antenna"),
-            (pdk_pb2.DeckRules.OWN, "own"),
+            (reports_pb2.DrcDeck.MAGIC_DRC, "magic_drc"),
+            (reports_pb2.DrcDeck.KLAYOUT_DRC, "klayout_drc"),
+            (reports_pb2.DrcDeck.MAGIC_ANTENNA, "magic_antenna"),
+            (reports_pb2.DrcDeck.OWN, "own"),
         )
         self.assertEqual(
             [deck.kind for deck in written.decks],
             [kind for kind, field in kinds if field in ids],
         )
         for deck in written.decks:
-            if deck.kind == pdk_pb2.DeckRules.OWN:
+            if deck.kind == reports_pb2.DrcDeck.OWN:
                 self.assertTrue(deck.rules)
                 self.assertTrue(all(rule.violations == 0 for rule in deck.rules))
             else:
@@ -668,7 +671,7 @@ class CheckTest(unittest.TestCase):
             (klayout,) = [
                 deck
                 for deck in written.decks
-                if deck.kind == pdk_pb2.DeckRules.KLAYOUT_DRC
+                if deck.kind == reports_pb2.DrcDeck.KLAYOUT_DRC
             ]
             self.assertEqual(
                 list(klayout.options),
@@ -700,7 +703,10 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(code, 1, printed)
         self.assertIn(f"DRC of dirty on {self.pdk.name}: {written.violations}", printed)
         for deck in written.decks:
-            named = deck.kind in (pdk_pb2.DeckRules.KLAYOUT_DRC, pdk_pb2.DeckRules.OWN)
+            named = deck.kind in (
+                reports_pb2.DrcDeck.KLAYOUT_DRC,
+                reports_pb2.DrcDeck.OWN,
+            )
             self.assertTrue(all(bool(rule.name) == named for rule in deck.rules))
 
     def test_drc_checks_the_antennas(self) -> None:
@@ -710,7 +716,9 @@ class CheckTest(unittest.TestCase):
         cell = hazard_fixtures.antenna(self.pdk)
         report, files = self._drc_action(self._write(cell, "antenna.gds"), "antenna")
         written = reports_pb2.DrcReport.FromString(report.read_bytes())
-        (deck,) = [deck for deck in written.decks if deck.kind == pdk_pb2.DeckRules.OWN]
+        (deck,) = [
+            deck for deck in written.decks if deck.kind == reports_pb2.DrcDeck.OWN
+        ]
         rule = ".met1.1"
         self.assertTrue(any(r.name == rule and r.violations for r in deck.rules))
         code, printed = self._drc_test(report, files)
@@ -1051,6 +1059,37 @@ ext2spice -o small.spice small
             },
         )
 
+    def test_extraction_writes_a_resistor_at_its_value(self) -> None:
+        """ext2spice writes a resistor at the value of its record, where
+        Magic's reader added half a milliohm to each, which rounded the value
+        while it was an integer: 0.4 mOhm, under the least of Ledare's
+        netlists, as 0.9 mOhm, and 26.2306 ohms as 26.2311 (Magic is
+        patched for this: efread_resistance_offset.patch in
+        third_party/magic). A .ext file of Ledare's own, of a network's two
+        resistors in ohms under `scale 1000`, as extresist writes them in
+        its .res.ext file, which ext2spice reads alone."""
+        workdir = self.directory / "resistors"
+        workdir.mkdir()
+        (workdir / "resistors.ext").write_text(
+            f"tech {self.pdk.name}\n"
+            "scale 1000 1 1\n"
+            'port "x" 0 0 0 10 10 m1\n'
+            'node "x" 0 0 0 0 m1\n'
+            'node "x.n0" 0 0 50 0 m1\n'
+            'node "x.n1" 0 0 100 0 m1\n'
+            'resist "x" "x.n0" 0.0004\n'
+            'resist "x.n0" "x.n1" 26.2306\n'
+        )
+        script = """
+ext2spice format ngspice
+ext2spice -o resistors.spice resistors
+"""
+        magic_testing.run_magic(self.magic, self.pdk, script, workdir)
+        self.assertEqual(
+            sorted(_resistors((workdir / "resistors.spice").read_text())),
+            [("x", "x.n0", 0.0004), ("x.n0", "x.n1", 26.2306)],
+        )
+
     def test_nets_of_narrow_transistors_get_networks(self) -> None:
         """A net without a label between transistors less than twice as wide
         as long, whose W/L Magic's extresist truncated to 0, gets a resistor
@@ -1246,19 +1285,48 @@ ext2spice -o small.spice small
                     self.directory / block.name,
                 )
                 spice = extraction_testing.text(post_layout.extraction)
-                found = places.extracted(
-                    post_layout.block.module.cards,
-                    cell,
-                    block.package,
-                    {
-                        point.device: (point.x_nm, point.y_nm)
-                        for point in post_layout.extraction.points
-                    },
+                library = cell.library(self.pdk.name)
+                found = (
+                    dut_program.block_under_test(
+                        label=f"//test:{block.name}",
+                        parameters=NoParameters(),
+                        requirements=NoRequirements(),
+                        pdk=self.pdk,
+                        schematic=block,
+                        extraction=post_layout.extraction,
+                        lvs=post_layout.lvs,
+                        cells=library,
+                        area=False,
+                        coupling=False,
+                        cases=False,
+                    )
+                    .dut.annotated[0]
+                    .places.places
                 )
-                drawn = places.drawn(cell, block.package)
+                drawn = (
+                    dut_program.block_under_test(
+                        label=f"//test:{block.name}",
+                        parameters=NoParameters(),
+                        requirements=NoRequirements(),
+                        pdk=self.pdk,
+                        schematic=block,
+                        cells=library,
+                        area=False,
+                        coupling=False,
+                        cases=False,
+                    )
+                    .dut.annotated[0]
+                    .places.places
+                )
                 self.assertEqual(
-                    sorted((p.device, p.x, p.y) for p in found),
-                    sorted((p.device, p.x, p.y) for p in drawn),
+                    sorted(
+                        (p.device, value_in(p.x, "nm"), value_in(p.y, "nm"))
+                        for p in found
+                    ),
+                    sorted(
+                        (p.device, value_in(p.x, "nm"), value_in(p.y, "nm"))
+                        for p in drawn
+                    ),
                 )
                 devices = {
                     line.split()[0]
@@ -1547,8 +1615,8 @@ ext2spice -o small.spice small
     def test_lvs_finds_a_different_connection(self) -> None:
         # The MOSFET's card, an X card where the PDK's models make each a
         # subcircuit, else an M card.
-        form = simulation_lib.simulation_of(self.pdk).mosfet_form
-        letter = "X" if form == simulation_pb2.Simulation.SUBCIRCUIT else "M"
+        form = simulation_lib.cards_of(self.pdk).mosfet_form
+        letter = "X" if form == card_format_pb2.CardFormat.SUBCIRCUIT else "M"
         name = letter + self.block.module.netlist.devices[0].name
         reference = self._reference(self.block).replace(
             f"{name} d g s s", f"{name} g d s s"

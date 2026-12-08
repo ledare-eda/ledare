@@ -1,0 +1,37 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+sinking = fixture(
+    parameters = [current := parameter("A")],
+    ground = "vss",
+    elements = {
+        "DUT": dut(at = (24, 12)),
+        "VDD": vsource(condition().vdd, at = (4, 14)),
+        "IOUT": isource(
+            current,
+            at = (12, 14),
+            doc = "The current that the two drains sink, from the supply into out.",
+        ),
+    },
+    labels = [
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "IOUT.p"),
+        label("vdd", at = "DUT.ga"),
+        label("vdd", at = "DUT.gb"),
+        label("out", at = "IOUT.n"),
+        label("out", at = "DUT.out"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "DUT.vss"),
+    ],
+    doc = "The two NMOS's gates at the supply, sinking `current` from it into their drains.",
+)
+
+bench(
+    measurements = {
+        "op": operating_point(
+            testbench(sinking, current = q("100e-6 A")),
+            currents = ["VDD"],
+            doc = "The supply's current at 100 uA into out, which the gates draw none of.",
+        ),
+    },
+)

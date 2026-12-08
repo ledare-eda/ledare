@@ -348,15 +348,21 @@ description
 - A net that is no port is on two pins at least, and a port on one: the build
   refuses a net on one pin, naming the module's nearest net, as a mistyped name
   is a second net. A script leaves a pin open on purpose with `no_connect()` in
-  its net's place,
-  `instance("X1", child("comparator"), outn = no_connect(), ...)`, which puts it
-  on a net of its own, `X1.outn`, or `no_connect("spare")`'s; a drawing can't,
-  so a schematic that must is a script. A port that no pin is on says so, as the
+  its net's place: `outn = no_connect()` among the pins of an instance `XC` puts
+  its pin `outn` on a net of its own, `XC.outn`, and
+  `outn = no_connect("spare")` on the net `spare`; a drawing can't, so a
+  schematic that must is a script. A port that no pin is on says so, as the
   capacitor array's substrate: `ground("vss", no_connect = True)`. Neither
   changes the circuit. A bench's netlist isn't held to it.
 - No two of a module's nets, and no two of its parts, differ only in case, as
   `en` and `eN` do: SPICE reads them as one, so the schematic's build refuses
   them where they are written.
+- No net's first name, all of it before its first `.`, is `x` or `X` and a
+  number without a leading zero, as `x2`'s and `X1.y`'s are (`x2a`, `x01` and
+  `xx1` pass): the extraction names its devices `X0`, `X1`, ..., and the nodes
+  of a net `x2`, `x2.t0`, ..., which ngspice would read as nodes inside the
+  device `X2`. The schematic's build refuses them where they are written. A part
+  named `X1` is fine, but a net named after its pin, `X1.outn`, isn't.
 - A schematic is pure by construction: a file is data, and a script calls only
   what its host gives it, so the build caches the circuit that it makes.
 - Declare schematic requirements in the file's `intents`, a list of the
@@ -461,10 +467,10 @@ tail's decisions place its clocked comparator at the condition's common mode:
 An instance binds its type's roles to the fixture's sources, nets and probes by
 their names, and gives its parameters, which the checker types against the
 type's description; the type plans the simulations and reads their results, its
-figures quantities of the dimensions that its result message states
+figures quantities in the exact units that its result message states
 ([measurement_types.md](measurement_types.md)). A type's plan may give several
 independent simulations, and a search its stages, each from the last's results,
-with its state a message of its own; the check's pool plans, merges and
+with its state a message of its own; the check's pool plans, compiles and
 simulates them ([Declared simulations](simulations.md)).
 
 In a simulation, `Op(sources={"VIN": voltage})` changes named top-level sources
@@ -508,11 +514,11 @@ its bench's instances through them, give reusable examples:
   transfer: give each point its own testbench at the sample's condition, with
   the DUT at one path of instances in each, as the DAC's transfer does each
   code. Each device's values in a sample depend on its seed and identity, its
-  path, alone. Merging simulates the points of a seed on one reading of the
-  circuit where they are operating points or AC analyses whose testbenches
-  differ only in their own sources' DC values; any other point takes a session
-  of its own each chunk of seeds. Verify that a different seed changes the
-  result. Independent arrays at each code measure a different quantity.
+  path, alone. The compile program simulates the points of a seed on one reading
+  of the circuit where they are operating points or AC analyses whose
+  testbenches differ only in their own sources' DC values; any other point takes
+  a session of its own each chunk of seeds. Verify that a different seed changes
+  the result. Independent arrays at each code measure a different quantity.
 
 ## Spec
 
@@ -588,10 +594,11 @@ The notes below say what each part of a spec states
   otherwise), so a target written beside a tolerance that a requirement states
   is in the unit whose difference that is,
   `within(curve.offset, q("0 LSB"), r().max_offset, label = "offset")`. The
-  checker types every value and limit by its dimension and refuses a mismatch,
-  naming what to write. Keep labels stable: reports track them over time. A
-  label names what is measured, not a requirement's value (the inverter's
-  `delay`, not `delay_10ff`), as a variant measures at its own.
+  checker types every value and limit by its dimension — and by its exact unit
+  where the run's unit is known, including a measure's quantity figures — and
+  refuses a mismatch, naming what to write. Keep labels stable: reports track
+  them over time. A label names what is measured, not a requirement's value (the
+  inverter's `delay`, not `delay_10ff`), as a variant measures at its own.
 
 - Hold several values to one limit with `every`, never `max` or `min`:
   `at_most(every(cycles.cycles.decision_time), r().max_decision_time, label = "decision_time")`
@@ -866,21 +873,22 @@ polarities' worst directions. Several measurements that one simulation gives, by
 key, are each key's, `each(threshold_sensitivity(cases.normalized_ratios))`,
 such as the mirror bank's four outputs' ratios. Neither PDK publishes a
 gradient, so the size is an assumption about the process, which every spec reads
-from `blocks/process.py`, per PDK (10 mV/mm and 1 %/mm), so that the blocks of
-one die assume one process. The limit is the spec's: the share of its budget
-that it gives each gradient over the gradient assumed, a tenth of its budget for
-the random offset at 3 sigma in every spec so far, said beside it
-([the blocks' table](../blocks/README.md#gradients) lists each block's). The
-measurement should be cheap and precise to well below the effect: the folded
-cascode's offset from an operating point (its bench's `offset`, an
-AmplifierOffset), not a step search. A clocked comparator has no operating point
-to give it, and its step search over decisions is good to its step, 2 mV, where
-a gradient moves its offset by microvolts: its bench finds the offset from where
-the latch's regeneration starts instead (the StrongARM's bench's `regeneration`,
-the library's RegenerationOffset, from `analysis.regeneration_offset`), with
-cycles centred on it, and a test of the type on the bench's fixture checks that
-under gradients, and with an offset 5 mV from zero, the decisions change within
-a microvolt of it (`strongarm_offsets_test.py`).
+from `blocks/process.txtpb` (`ledare.spec.ProcessGradients`), per PDK (10 mV/mm
+and 1 %/mm), so that the blocks of one die assume one process. The limit is the
+spec's: the share of its budget that it gives each gradient over the gradient
+assumed, a tenth of its budget for the random offset at 3 sigma in every spec so
+far, said beside it ([the blocks' table](../blocks/README.md#gradients) lists
+each block's). The measurement should be cheap and precise to well below the
+effect: the folded cascode's offset from an operating point (its bench's
+`offset`, an AmplifierOffset), not a step search. A clocked comparator has no
+operating point to give it, and its step search over decisions is good to its
+step, 2 mV, where a gradient moves its offset by microvolts: its bench finds the
+offset from where the latch's regeneration starts instead (the StrongARM's
+bench's `regeneration`, the library's RegenerationOffset, from
+`analysis.regeneration_offset`), with cycles centred on it, and a test of the
+type on the bench's fixture checks that under gradients, and with an offset 5 mV
+from zero, the decisions change within a microvolt of it
+(`strongarm_offsets_test.py`).
 
 The block needs a layout: the spec check after layout reads the cells that the
 block's layout action drew and finds each extracted device in that cell, whose
@@ -888,10 +896,11 @@ fingers it shifts by their places, each with a source at its gate for the
 threshold, or its instance multiplier scaled for the current factor. The check
 before layout reads none of the block's layout, so it leaves the test to the
 check after layout, prints it as Unchecked and passes; the gradients' figures
-are the extracted netlist's alone. A block without a layout fails the test,
-saying so. A Monte Carlo sample under a gradient is the same sample as without
-one to first order: a device of several fingers written a finger at a time takes
-its fingers' random values, whose sum is the whole device's.
+are the extracted netlist's alone. A target without a layout leaves the test
+Unchecked, as nothing of it is drawn. A Monte Carlo sample under a gradient is
+the same sample as without one to first order: a device of several fingers
+written a finger at a time takes its fingers' random values, whose sum is the
+whole device's.
 
 ### What the block costs
 
@@ -946,9 +955,10 @@ block's limits and where they come from.
   (`blocks/cdac/requirements/sar_adc.bzl`) is the comparators' `max_width` and
   the capacitor array's `min_width`, so that a narrower array can't leave the
   comparator a column that it no longer has. Datasheets and sweeps' tables give
-  the limits in µm and µm². A block without a layout has none to measure, and no
-  area limit until it has one: reading its size fails, and an area test that it
-  passed would claim nothing.
+  the limits in µm and µm². A target without a layout has none to measure, and
+  no area limit until it has one: its check leaves a test that reads its size
+  Unchecked, as nothing of it is drawn, and an area test that it passed would
+  claim nothing.
 
 - **Power.** A bench measures it, and the spec bounds it with a fixed limit: the
   supply current where the block idles (the folded cascode's bench measures it
@@ -1131,9 +1141,12 @@ lowering chose, for a diagram near the lowering's limits
 - A layout error names the nets of a short or an open, and shows the rows'
   description; see [When a layout fails](layout.md#when-a-layout-fails).
 - The layout is one cell named after the schematic's module, with the cells of
-  the blocks it places. Its GDS labels every net with its schematic name, so the
-  extracted netlist has the schematic's net names; extraction checks them: each
-  extracted transistor must be on the nets its schematic device is on.
+  the blocks it places. Its GDS names a cell's nets by their schematic names: a
+  net with a pin by its pin's label, and every other net by one label, on its
+  metal or, where it has none, as a series node drawn without a contact, on its
+  diffusion; a net only of poly or of a well has no label. So the extracted
+  netlist has the schematic's net names; extraction checks them: each extracted
+  transistor must be on the nets its schematic device is on.
 
 [layout.md](layout.md) describes all of it, [stick_format.md](stick_format.md)
 the diagrams and [procedural_layouts.md](procedural_layouts.md) the scripts.
@@ -1459,6 +1472,26 @@ The programs of the block's checks that draw nothing, as the spec checks'
 planners, depend on `:<block>_schematic`, which carries none of what draws, so
 that an edit of the drawing reruns none of them.
 
+A block without `layout` has only a schematic, a bench and a spec, which is
+useful work, though not silicon-ready. It has the checks before layout, its spec
+check leaving each test that needs the drawn layout Unchecked, as nothing of it
+is drawn, and a circuit-only sign-off, `<block>_<pdk>_circuit_signoff`, of the
+runs of `<block>_<pdk>_circuit_signoff_reports`: the checks of the PDK's list
+that run on a circuit alone (`circuit_mode`,
+[pdks.md](pdks.md#check-entries-ledare_check)), of its circuit from its
+schematic. They are the circuit's sign-off (the well bias, the device sizes, the
+MOS capacitors' gate area and the speed-critical fanout) and the checks that
+read the electromigration check's pool and no drawn cells (the voltages, the hot
+carriers, the diode bias and the resistor currents), the pool simulated from
+that circuit at the DC states and activities that its spec declares. A spec that
+declares none simulates nothing for them and needs no opt-out, as a block
+without a layout has no conductors for the electromigration check to hold, whose
+opt-out a block with a layout states there; one that declares one needs a use
+that states a lifetime, as a block with a layout does. Its exceptions file lists
+their shortfalls, as a block with a layout lists them, and none of a check that
+reads a layout's cells, such as DRC. A variant without a layout
+(`layout = False`) has the same checks ([Variants](#variants)).
+
 One of Ledare's own fixtures, under @ledare//ledare/tests, whose layout is its
 stick diagram, may also name `layout_edit`, a `ledare_layout_edit` of its own, a
 `testonly` program that adds the shapes that break a rule on purpose and that no
@@ -1511,8 +1544,8 @@ hand, may need these changes beside the types:
     field: an empty requirements textproto, its header alone, states the same,
     where the message has none. A block whose every entry was `None` drops
     `requirements_files`.
-- `has_layout` is a bool, to which Bazel converts `0` and `1`, which the legacy
-  macro refused.
+- A variant's `layout`, its `has_layout` then, is a bool, to which Bazel
+  converts `0` and `1`, which the legacy macro refused.
 - An optional attribute given `None` is as if it weren't given: its default.
 - `size` is one of Bazel's test sizes, which Bazel checks also of a target
   without a layout golden, whose test it sizes.
@@ -1900,17 +1933,17 @@ that read the electromigration test's simulations follow its entry
 validates the file — failing with the file's line on an unknown check, target or
 PDK, an item out of its form, an entry without `why`, `at_most` where the check
 takes none or its absence where it does, a rule in `guideline_decline` or a
-guideline in `known_violation`, a check of a layout in a block without one,
-`postlayout` in a block without a spec, an `unchecked` entry of a check that
-follows another's, a check both listed and unchecked, or a mismatch with
-`unfinished` — and extracts a binary file per process and check, so editing one
-reason reruns only that check's tests, the tables and any sign-off view data
-(`<name>_<pdk>_signoff_data`) that someone builds, and the electromigration
-opt-out's reason those of the checks that follow it too. Each check's test is
-strict both ways: it fails on a shortfall that isn't listed, and on an entry
-that no longer falls short, exceeds its `at_most` or names nothing that it
-measures, and keeps checking the rest; the DRC test also on a rule listed under
-another key than its own, which it names.
+guideline in `known_violation`, a check that reads a layout's cells in a target
+without a layout, `postlayout` in a block without a spec, an `unchecked` entry
+of a check that follows another's, a check both listed and unchecked, or a
+mismatch with `unfinished` — and extracts a binary file per process and check,
+so editing one reason reruns only that check's tests, the tables and any
+sign-off view data (`<name>_<pdk>_signoff_data`) that someone builds, and the
+electromigration opt-out's reason those of the checks that follow it too. Each
+check's test is strict both ways: it fails on a shortfall that isn't listed, and
+on an entry that no longer falls short, exceeds its `at_most` or names nothing
+that it measures, and keeps checking the rest; the DRC test also on a rule
+listed under another key than its own, which it names.
 
 A listing either accepts a trade-off or marks the block unfinished. A shortfall
 of `drc`, of `antenna`, of `tap_distance` (a foundry's rule, which GF180MCU's
@@ -1984,8 +2017,9 @@ An estimate of a rule, as the well bias's, takes no figure: decline it, or list
 what falls short of it. The file's extraction (`<name>_exceptions_extract`)
 fails on an estimate that a process lacks, or on a figure that it doesn't have,
 on either without why, on an estimate both declined and overridden on a process,
-on a figure that isn't above 0, and on one of a check's figures in a block
-without a layout; and a test fails on a decline or an override of an estimate
+on a figure that isn't above 0, and on one of a check's figures in a target
+without a layout, but of a check that runs on its circuit alone (see
+[BUILD](#build)); and a test fails on a decline or an override of an estimate
 that nothing in the block rests on, and on an override that gives the estimate's
 own figure. What the simulations read of them is a file of the extraction's that
 holds the names and the figures alone, so an edit of a reason reruns no
@@ -2279,8 +2313,9 @@ test, as it has no sources.
   the block exposes: of its file, and of what `ledare_values` states, each field
   of its own file and each key of its dict, before it joins them. No variant may
   set a field that the block's children fill in: they are filled in again from
-  the children's targets. A block exposes a field with an option that
-  `ledare/parameters.proto` defines:
+  the children's targets. To give the variant another child there, name it in
+  `children` (see "Its own children", below). A block exposes a field with an
+  option that `ledare/parameters.proto` defines:
 
   ```proto
   import "ledare/parameters.proto";
@@ -2376,14 +2411,81 @@ test, as it has no sources.
 - **Its block has a spec.** A variant's checks are those of a block with a spec,
   so a variant of one without fails to build, saying so.
 
-- **Its block's layout.** A block may have only a schematic, a bench and a spec,
-  which is useful work, though not silicon-ready. A variant of one states
-  `has_layout = False`, as its BUILD file can't read the block's, and has only
-  the checks before layout, as the block has, and no `layout_golden` (and its
-  exceptions file may name no layout-only checks). If that disagrees with the
-  block, either way, the variant fails to build, naming the block and the fix: a
-  layout added to a block, or removed, breaks each variant of it, in every
-  package, until it says so.
+- **Its layout.** A variant states whether it has a layout, as its BUILD file
+  can't read its block's: `layout = False` of one without, which a variant of a
+  block without a layout states, and which a variant of a block with one may
+  state too, as a model of the block at other sizes that nothing draws, such as
+  the sizes at which the block's extraction gives its currents, for a parent
+  that is still a schematic. A variant without a layout has the checks of a
+  block without one (see [BUILD](#build)): those before layout, its spec check
+  leaving each test that needs the drawn layout Unchecked, and the circuit-only
+  sign-off of its circuit from its schematic; no `layout_golden`; and its
+  exceptions file lists none of the checks that read a layout's cells. Its
+  LedareBlockInfo has no layout, so a parent with a layout refuses it as a
+  child, as it refuses a block without one, naming both fixes, and a parent
+  without one places it. A variant with a layout, the default, of a block
+  without one fails to build, naming the block and the fix: a layout removed
+  from a block breaks each variant of it that doesn't state `layout = False`, in
+  every package, until it does. A layout added to a block breaks none: its
+  variants without a layout stay so until each drops `layout = False`.
+
+- **Its children's forms.** A layoutless variant (`layout = False`) may also
+  state `child_forms`, a dict from child field name to `"extracted"` or
+  `"schematic"`, to simulate selected children with the netlists extracted from
+  their own layouts — or to compose a child variant that itself carries
+  `child_forms` — while the parent itself remains a schematic without a drawn
+  layout:
+
+  ```python
+  ledare_variant(
+      name = "buffer_stages_extracted",
+      block = "//blocks/buffer",
+      layout = False,
+      processes = _PDKS,
+      child_forms = {
+          "first": "extracted",
+          "second": "extracted",
+      },
+  )
+
+  ledare_variant(
+      name = "chain_children_extracted",
+      block = ":chain",
+      layout = False,
+      processes = _PDKS,
+      children = {"buffer": ":buffer_stages_extracted"},
+      child_forms = {
+          "buffer": "schematic",
+          "inverter": "extracted",
+      },
+  )
+  ```
+
+  Each stated child must exist in the block's `children` (or the variant's own
+  `children` override). A child stated as `"extracted"` must have a layout, a
+  spec, and passing LVS on every process of the variant. A child stated as
+  `"schematic"` must itself carry `child_forms` and have parameters and a spec
+  on every process of the variant; it is spliced with its own children in the
+  forms its target states, and if two children bring the same extracted module,
+  identical definitions deduplicate cleanly while differing definitions fail.
+  Any plain child left out of `child_forms` stays its plain schematic, and only
+  top-level instances of the stated fields are swapped. Every effective child
+  that carries `child_forms` must be stated explicitly as `"schematic"` on a
+  layoutless variant: leaving it out (or passing `child_forms = {}`), naming a
+  form-carrying child on a `ledare_block` or a laid-out `ledare_variant`, or
+  stating `"extracted"` on a form-carrying child is refused. `child_forms` is
+  not inherited: a variant of a target that carries `child_forms` must state its
+  own `child_forms` explicitly (repeating the fields, or passing
+  `child_forms = {}` to return to a plain schematic when none of its effective
+  children carries forms). `child_forms` is also refused on a variant with a
+  layout, on unknown fields, with `"schematic"` on a child that carries no forms
+  (omit the field instead), and on `ledare_sweep`. The check's report stays
+  `SCHEMATIC` (the wiring between the parent's children is not drawn), records
+  the full nested tree of child forms, modules, and extracted children's passing
+  LVS cells and GDS hashes in `child_forms` and `resting`, prints those lines in
+  the spec test's summary, and attributes any extracted diffusion stress on the
+  children's devices to those leaf extracted children's exceptions files. Its
+  circuit-only sign-off and children tests remain on the plain schematic.
 
 Each variant runs the whole suite: a size declared twice is simulated twice, so
 declare a size when a parent needs it or its block's owner wants it checked, and
@@ -2508,18 +2610,27 @@ ledare_block(
 ```
 
 A block with a layout places its children's cells, so each child must have a
-layout too; the build fails, naming the child, for one without.
+layout too; the build fails, naming the child, for one without. Before a parent
+has a layout of its own — or for a parent that is never laid out — a layoutless
+variant (`layout = False`) can still simulate selected laid-out children with
+their extracted netlists (`"extracted"`), or compose a child variant that itself
+carries `child_forms` (`"schematic"`), by setting
+`child_forms = {"<field>": "extracted", ...}` (see "Its children's forms" under
+[Variants](#variants)); the wiring between the parent's children remains
+undrawn, and the report and spec summary record each child's form, nested child
+forms, and LVS identity.
 
 The parent's targets read more of a child than its target: what the child's own
-macro made beside it, `<child>_schematic`, `<child>_schematic_circuits`, and
-`<child>_cells` for a parent with a layout and `<child>_schematic_views` for a
-drawn one, which the parent's macro names by labels that it derives from the
-child's. Bazel checks those labels from Ledare's package, where the macros are
-defined, which sees every target that they make. A child named through an alias
-of the BUILD file's own is then the alias's name: declare an alias of each of
-those beside it, visible to Ledare's package, as a variant or sweep whose
-`block` is an alias needs `<alias>_facts`, `<alias>_schematic` and
-`<alias>_measurement_types`:
+macro made beside it, `<child>_schematic`, `<child>_schematic_circuits`,
+`<child>_block_under_test_files`, and `<child>_cells` for a parent with a layout
+and `<child>_schematic_views` for a drawn one, which the parent's macro names by
+labels that it derives from the child's. Bazel checks those labels from Ledare's
+package, where the macros are defined, which sees every target that they make. A
+child named through an alias of the BUILD file's own is then the alias's name:
+declare an alias of each of those beside it, visible to Ledare's package (with
+`tags = ["manual"]` on `<alias>_block_under_test_files`), as a variant or sweep
+whose `block` is an alias needs `<alias>_facts`, `<alias>_schematic`,
+`<alias>_measurement_types`, and `<alias>_block_under_test_files`:
 
 ```python
 alias(
@@ -2536,6 +2647,13 @@ alias(
 alias(
     name = "leaf_alias_schematic_circuits",
     actual = ":leaf_schematic_circuits",
+    visibility = ["@ledare//ledare:__pkg__"],
+)
+
+alias(
+    name = "leaf_alias_block_under_test_files",
+    actual = ":leaf_block_under_test_files",
+    tags = ["manual"],
     visibility = ["@ledare//ledare:__pkg__"],
 )
 
@@ -2574,10 +2692,11 @@ states a junction temperature at least the parent's, and where its supply port
 joins one of the parent's supply ports' nets, supplies that cover the parent's,
 from the lowest to the highest. A child, or a parent, without an
 electromigration check, whose exceptions file's `unchecked` names
-`electromigration` or that has no layout, states none and is exempt. Each use
-still states its own, which a family of blocks shares in its BUILD file, as the
-buffer and its second stage share `_SHARED`; a child stated cooler needs a
-variant for the parent's use.
+`electromigration` or that has no layout, is exempt, and states none but where
+its circuit-only sign-off reads it, of a spec that declares a DC state or an
+activity ([BUILD](#build)). Each use still states its own, which a family of
+blocks shares in its BUILD file, as the buffer and its second stage share
+`_SHARED`; a child stated cooler needs a variant for the parent's use.
 
 The parent's electromigration test measures its cell flat: every shape of its
 children's cells, on its nets as the parent names them, a child's other nets by

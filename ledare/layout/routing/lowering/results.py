@@ -442,6 +442,9 @@ class Drawn:
     work: Work = field(default_factory=Work, compare=False)
     limits: Limits | None = field(default=None, compare=False)
     choices: Choices = field(default_factory=Choices)
+    # The cuts that its vias drew alone on their cut layers, each with its
+    # via (lowering.proto's `Drawn.single_vias`), as the message carries them.
+    single_vias: tuple[NamedCut, ...] = ()
 
 
 @dataclass(frozen=True)

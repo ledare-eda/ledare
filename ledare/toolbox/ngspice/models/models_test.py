@@ -156,6 +156,91 @@ class CopyTest(unittest.TestCase):
         with self.assertRaisesRegex(ModelsError, "a file of the PDK's"):
             copy(self.root, "pdk", self.output)
 
+    def test_a_reserved_subcircuit_prefix_is_an_error(self) -> None:
+        """A `.subckt` definition in any model file whose name starts with
+        `ledare_cards__` (case-insensitively), including a mixed-case model-only
+        helper outside the descriptor's cells, is refused so it cannot collide
+        with multi-placed Cards clones emitted by the deck compiler."""
+        for rel, card, subckt in (
+            (
+                "corners/tt.spice",
+                ".SUBCKT LEDARE_CARDS__inverter__dut a y\n.ends\n",
+                "LEDARE_CARDS__inverter__dut",
+            ),
+            (
+                "devices.spice",
+                ".lib nfet\n.subckt ledare_cards__helper d g\n.ends\n.endl nfet\n",
+                "ledare_cards__helper",
+            ),
+        ):
+            with self.subTest(rel=rel, subckt=subckt):
+                (self.spice / rel).write_text(card)
+                with self.assertRaisesRegex(
+                    ModelsError,
+                    rf"{rel}: subcircuit {subckt.lower()} uses the reserved prefix 'ledare_cards__'",
+                ):
+                    copy(self.root, "pdk", self.output)
+            # Restore baseline file for the next case.
+            (self.spice / "corners" / "tt.spice").write_bytes(b"* tt \xff\n")
+            (self.spice / "devices.spice").write_text(_DEVICES)
+
+        # A reserved helper outside the copied model globs reached only via an
+        # absolute `.include` (at top level or inside a `.lib` section) is also
+        # refused.
+        outside = self.root / "outside_helper.spice"
+        outside.write_text(
+            ".SUBCKT LEDARE_CARDS__inverter__dut a y\nR0 a y 2k\n.ends\n"
+        )
+        for rel, card in (
+            ("corners/tt.spice", f'.include "{outside}"\n'),
+            (
+                "lib.spice",
+                f'.lib tt\n.include "{outside}"\n.endl tt\n',
+            ),
+        ):
+            with self.subTest(outside_via=rel):
+                (self.spice / rel).write_text(card)
+                with self.assertRaisesRegex(
+                    ModelsError,
+                    r"outside_helper\.spice: subcircuit ledare_cards__inverter__dut "
+                    r"uses the reserved prefix 'ledare_cards__'",
+                ):
+                    copy(self.root, "pdk", self.output)
+            (self.spice / "corners" / "tt.spice").write_bytes(b"* tt \xff\n")
+            (self.spice / "lib.spice").write_text(_LIBRARY)
+
+        # An external included helper whose card is a `.lib` reference to a
+        # library outside the copied models is refused (so it cannot load a
+        # reserved subcircuit uninspected at simulation time).
+        external_lib = self.root / "external.lib"
+        external_lib.write_text(
+            ".lib tt\n.SUBCKT LEDARE_CARDS__inverter__dut a y\nR0 a y 2k\n.ends\n.endl tt\n"
+        )
+        outside.write_text(f'.lib "{external_lib}" tt\n')
+        for rel, card in (
+            ("corners/tt.spice", f'.include "{outside}"\n'),
+            (
+                "lib.spice",
+                f'.lib tt\n.include "{outside}"\n.endl tt\n',
+            ),
+        ):
+            with self.subTest(outside_lib_via=rel):
+                (self.spice / rel).write_text(card)
+                with self.assertRaisesRegex(
+                    ModelsError,
+                    r"outside_helper\.spice: .*library directive in an included file "
+                    r"outside the copied models",
+                ):
+                    copy(self.root, "pdk", self.output)
+            (self.spice / "corners" / "tt.spice").write_bytes(b"* tt \xff\n")
+            (self.spice / "lib.spice").write_text(_LIBRARY)
+
+        # Subcircuits not starting with `ledare_cards__` are still accepted.
+        (self.spice / "corners" / "tt.spice").write_text(
+            ".subckt ledare_other a y\n.ends\n.subckt ledare_cards_other a y\n.ends\n"
+        )
+        copy(self.root, "pdk", self.output)
+
     def test_two_sections_files_may_not_be_one(self) -> None:
         (self.spice / "lib.spice").write_text(".lib a.b\n.param x=1\n.endl\n")
         (self.spice / "lib.spice.a").write_text(".lib b\n.param x=2\n.endl\n")

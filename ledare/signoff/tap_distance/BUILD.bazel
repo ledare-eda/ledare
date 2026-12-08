@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 load("@rules_python//python:py_binary.bzl", "py_binary")
-load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
+load("//ledare/signoff/judge:verdict_test.bzl", "signoff_verdict_test")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -119,23 +119,14 @@ rust_test(
     ],
 )
 
-# The sign-off test's verdict on the report of the inverter on sky130A held
-# to 0.5 um, where both its devices fall short.
-py_test(
-    name = "tap_distance_test",
+# The sign-off judge's verdict, by sky130A's list, on the report of the
+# inverter on sky130A held to 0.5 um, where both its devices fall short.
+signoff_verdict_test(
+    name = "tap_distance_verdicts_test",
     size = "small",
-    srcs = ["tap_distance_test.py"],
+    srcs = ["tap_distance_verdicts_test.rs"],
     data = ["fixtures/at_500_sky130A.report.binpb"],
-    python_version = PYTHON_VERSION,
-    deps = [
-        "//ledare:exceptions_py_pb2",
-        "//ledare:runfiles",
-        "//ledare/pdk:testing",
-        "//ledare/signoff:report_py_pb2",
-        "//ledare/signoff/reading_tests:processes",
-        "//pdks/sky130A:sky130A_signoff",
-        "@rules_python//python/runfiles",
-    ],
+    pdks = ["sky130A"],
 )
 
 license_check(name = "license_query")

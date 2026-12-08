@@ -1,0 +1,40 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Two rows of capacitor units whose legs leave into one channel between them, C1's down at the
+    left place and C2's up at the right, their feet on vss staggered, which one wire takes, a via
+    each: each foot's via is held beyond its own row's bound on every layer, and beyond the other
+    row's on the plates' metal, which its stack takes.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                p_col := column("outp", to = "top", pin = "top"),
+                left_end(upper, lower),
+                right_end(upper, lower),
+                n_col := column("outn", to = "bottom", pin = "bottom"),
+                vss_col := column("vss", to = "bottom", pin = "bottom"),
+            ],
+            rows = [
+                upper := capacitor_units("C1 -", legs = "down"),
+                feet := track(
+                    wire(
+                        "vss",
+                        contacts(upper, "vss"),
+                        contacts(lower, "vss"),
+                        vss_col,
+                        layer = "m5",
+                    ),
+                ),
+                lower := capacitor_units("- C2", legs = "up"),
+            ],
+            straps = [
+                strap("outp", p_col, contacts(upper, "outp"), layer = "m5"),
+                strap("outn", contacts(lower, "outn"), n_col, layer = "m5"),
+            ],
+        ),
+    ],
+)

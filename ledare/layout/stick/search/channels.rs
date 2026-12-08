@@ -122,6 +122,7 @@ pub fn channels(document: &Document) -> Vec<Channel> {
                 }
                 RowsEntry::Resistors(r) => label(r),
                 RowsEntry::Capacitors(c) => label(c),
+                RowsEntry::CapacitorUnits(u) => label(u),
                 RowsEntry::Diodes(d) => label(d),
                 RowsEntry::Rail(r) => label(r),
             };

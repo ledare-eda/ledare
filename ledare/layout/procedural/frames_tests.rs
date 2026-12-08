@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-use circuit_rust_proto::ledare::{Intent, SymmetryPair, intent, module};
+use circuit_rust_proto::ledare::{
+    Device, Intent, PdkResistor, SymmetryPair, device, intent, module,
+};
 use placement_rust_proto::ledare::rows::{RowImage, stated_gap, value};
 
 use crate::testing::{ROWS, error, inputs, program, units_inputs};
@@ -125,13 +127,15 @@ fn frames_refuse_their_arguments_in_their_words() {
         (
             "place_rows([left, right])",
             "`place_rows` takes `align = ` of frames, which is left out: \"top\", \"bottom\", \
-             or a tuple of rows' names, one of each frame, left to right, whose rails the \
-             frames stand level at, as frames side by side stand level",
+             or a tuple of rows' names, one of each frame, left to right, standing level at each \
+             row's rail, single-subcell horizontal axis, or self-image middle, as frames side by \
+             side stand level",
         ),
         (
             "place_rows([left, right], align = 1)",
             "`align` is an int: \"top\", \"bottom\", or a tuple of rows' names, one of each \
-             frame, left to right, whose rails the frames stand level at",
+             frame, left to right, standing level at each row's rail, single-subcell horizontal \
+             axis, or self-image middle",
         ),
         (
             "place_rows([left, right], gaps = [least_gap(\"pair\", \"ground\", 10)], align = \
@@ -230,9 +234,154 @@ fn the_checks_after_the_run_refuse_a_frame_unplaced_and_frames_top_to_bottom() {
         [
             "the frame `spare` is in no `place_rows([...])`: a frame states nothing until \
              `place_rows` takes it with the frames beside it",
-            "`top_to_bottom` is stated of frames side by side: fill mirroring across the middle \
-             row is asked only of one frame of rows, as a diagram's `mirror_y` asks for it of one \
-             frame alone",
+            "`top_to_bottom()` is stated of frames side by side: fill mirroring across the \
+             middle row is asked of one frame of rows; a frame among several asks for its own \
+             strip's fill mirrored top to bottom, `frame(..., top_to_bottom = True, axis = ...)`",
+        ]
+    );
+}
+
+/// A frame that states `top_to_bottom = True` asks for its strip's fill
+/// mirrored top to bottom (`Expanded.frame_fills`), about the rail that
+/// `axis` names, or a correspondence that it names, or, without it, its
+/// `images`; a frame that doesn't asks nothing; and `Expanded.top_to_bottom`
+/// stays unset of frames side by side.
+#[test]
+fn a_frame_top_to_bottom_names_its_axis_heights_source() {
+    let text = program(
+        "left = frame(\"left\", [row(\"pair\", \"M1 M2\", sd = \"up\"), rail(\"ground\", \
+         \"vss\")], top_to_bottom = True, axis = \"mirrored\")\n\
+         right = frame(\"right\", [rail(\"top\", \"vdd\"), row(\"loads\", \"M3 M4\", sd = \
+         \"down\")], top_to_bottom = True, axis = \"top\")\n\
+         place_rows([left, right], align = \"bottom\")\n\
+         [outn] = contacts(\"pair\", \"outn\")\n\
+         [outp] = contacts(\"pair\", \"outp\")\n\
+         n = access(\"n\", outn, layer = \"m2\", side = \"up\")\n\
+         p = access(\"p\", outp, layer = \"m2\", side = \"up\")\n\
+         j = junction(\"j\", layer = \"m2\")\n\
+         segment(\"w\", n.landing, j, layer = \"m2\", direction = \"right\")\n\
+         segment(\"x\", j, p.landing, layer = \"m2\", direction = \"right\")\n\
+         correspondence(\"mirrored\", [(n.landing, p.landing), (j, j)], kind = \"mirror_y\", \
+         about = (outn, outn))\n",
+    );
+    let outputs = run(&inputs(&text)).unwrap_or_else(|e| panic!("{e:?}"));
+    assert!(!outputs.expanded.top_to_bottom);
+    let fills: Vec<(&str, Vec<&str>, &str, bool)> = (outputs.expanded.frame_fills.iter())
+        .map(|fill| {
+            let [axis] = &fill.top_to_bottom[..] else {
+                panic!("{fill:?}");
+            };
+            (
+                fill.frame.as_str(),
+                axis.rails.iter().map(String::as_str).collect(),
+                axis.correspondence.as_str(),
+                fill.left_to_right,
+            )
+        })
+        .collect();
+    assert_eq!(
+        fills,
+        [
+            ("left", vec![], "mirrored", false),
+            ("right", vec!["top"], "", false)
+        ]
+    );
+    assert_eq!(
+        outputs.expanded.frame_fills[0].top_to_bottom[0].statement,
+        "the frame `left`'s `top_to_bottom`"
+    );
+    let at = u32::try_from(text.find("frame(\"left\"").expect("in the text")).expect("small");
+    assert_eq!(outputs.expanded.frame_fills[0].top_to_bottom[0].start, at);
+}
+
+/// A frame's `top_to_bottom` without `axis` takes its `images`, each pair
+/// by its rows' names; a frame without it asks nothing.
+#[test]
+fn a_frame_top_to_bottom_takes_its_images() {
+    let framed = program(
+        "mos = frame(\"mos\", [row(\"pair\", \"M1 M2\", sd = \"up\"), rail(\"ground\", \"vss\")])\n\
+         caps = frame(\"caps\", [\n\
+             capacitor_units(\"upper\", \"CU CV\", legs = \"up\"),\n\
+             capacitor_units(\"lower\", \"CV CU\", legs = \"down\"),\n\
+         ], images = [(\"lower\", \"upper\")], top_to_bottom = True)\n\
+         place_rows([mos, caps], align = \"bottom\")\n",
+    );
+    let outputs = run(&symmetric_units_inputs(&framed)).unwrap_or_else(|e| panic!("{e:?}"));
+    let [mos, caps] = &outputs.expanded.frame_fills[..] else {
+        panic!("{:?}", outputs.expanded.frame_fills);
+    };
+    assert_eq!(mos.frame, "mos");
+    assert!(mos.top_to_bottom.is_empty() && !mos.left_to_right);
+    let [axis] = &caps.top_to_bottom[..] else {
+        panic!("{caps:?}");
+    };
+    let images: Vec<(&str, &str)> = (axis.images.iter())
+        .map(|pair| (pair.upper.as_str(), pair.lower.as_str()))
+        .collect();
+    assert_eq!(images, [("upper", "lower")]);
+    assert!(axis.rails.is_empty() && axis.correspondence.is_empty());
+}
+
+/// A frame's `top_to_bottom` and `axis` are refused at its call where
+/// nothing would establish the height, where `axis` is given alone or names
+/// a row of the frame that is no rail, and where they aren't what they
+/// should be; and after the run where `axis` names no `mirror_y` that the
+/// script made.
+#[test]
+fn a_frame_top_to_bottom_refuses_what_establishes_no_height() {
+    let pair = "[row(\"tail\", \"M0\", sd = \"up\"), rail(\"tie\", \"vss\")]";
+    for (body, message) in [
+        (
+            format!("frame(\"other\", {pair}, top_to_bottom = True)"),
+            "`top_to_bottom = True` is given with neither `axis` nor `images`, so nothing \
+             establishes the height about which the frame's fill is mirrored: name a rail of the \
+             frame on its axis, or a `mirror_y` correspondence, as `axis`, or pair its rows of a \
+             capacitor or of resistors as `images`, whose midpoints give it"
+                .to_string(),
+        ),
+        (
+            format!("frame(\"other\", {pair}, axis = \"tie\")"),
+            "`axis` names `tie`, but `top_to_bottom` isn't True: `axis` names the source of the \
+             axis height about which `top_to_bottom = True` mirrors the frame's fill"
+                .to_string(),
+        ),
+        (
+            format!("frame(\"other\", {pair}, top_to_bottom = True, axis = \"tail\")"),
+            "`axis` names `tail`, a row of transistors of the frame, not a rail or a row of \
+             cells: the frame's fill is mirrored about the centre of a rail, about a `mirror_y` \
+             correspondence's centre, or about the axis of a subcell that is its own image top \
+             to bottom"
+                .to_string(),
+        ),
+        (
+            format!("frame(\"other\", {pair}, top_to_bottom = 1, axis = \"tie\")"),
+            "`top_to_bottom` is an int: True asks for the frame's fill mirrored top to bottom \
+             about its axis height, False or leaving it out doesn't"
+                .to_string(),
+        ),
+        (
+            format!("frame(\"other\", {pair}, top_to_bottom = True, axis = 1)"),
+            "`axis` is an int: the name of a rail of the frame, of a `mirror_y` \
+             correspondence, or of a row of cells whose subcell is its own image top to bottom, \
+             whose height the frame's fill is mirrored about"
+                .to_string(),
+        ),
+    ] {
+        assert_eq!(refusal(&body), message, "{body}");
+    }
+    let text = program(&format!(
+        "{FRAMES}other = frame(\"other\", [row(\"tail\", \"M0\", sd = \"up\"), rail(\"tie\", \
+         \"vss\")], top_to_bottom = True, axis = \"nowhere\")\nplace_rows([left, right, other], \
+         align = \"bottom\")\n"
+    ));
+    let errors = run(&inputs(&text)).expect_err("refused");
+    let messages: Vec<&str> = errors.iter().map(|e| e.message.as_str()).collect();
+    assert_eq!(
+        messages,
+        [
+            "the frame `other`'s `axis` names `nowhere`, which is neither a row of the frame nor a \
+          correspondence that pairs nodes: name a rail of the frame on its axis, or a \
+          `mirror_y` correspondence"
         ]
     );
 }
@@ -380,7 +529,8 @@ fn images_refuses_bad_arguments_kinds_and_duplicates() {
         ),
         (
             "place_rows([u, l], images = 1)",
-            "`images` is an int: a list of pairs of rows of a capacitor or of capacitor units",
+            "`images` is an int: a list of pairs of rows of a capacitor, of capacitor units or of \
+             resistors",
         ),
         (
             "place_rows([u, l], images = [\"upper\"])",
@@ -404,7 +554,8 @@ fn images_refuses_bad_arguments_kinds_and_duplicates() {
         ),
         (
             "place_rows([u, t, l], images = [(\"upper\", \"tie\")])",
-            "`images` names `tie`, a row of taps, not a row of a capacitor or of capacitor units",
+            "`images` names `tie`, a row of taps, not a row of a capacitor, of capacitor units or \
+             of resistors",
         ),
         (
             "place_rows([u, l], images = [(\"upper\", \"lower\"), (\"lower\", \"upper\")])",
@@ -436,4 +587,299 @@ fn images_refuses_bad_arguments_kinds_and_duplicates() {
         let got = refuse(extra);
         assert!(got.contains(expected), "{extra}: got {got:?}");
     }
+}
+
+/// The fixtures' inputs with two symmetric resistors RA (vdd..outn) and RB
+/// (vdd..outp) added, declared a symmetric pair.
+fn symmetric_resistor_inputs(text: &str) -> crate::Inputs {
+    let mut package = crate::testing::package();
+    let fixture = package
+        .modules
+        .iter_mut()
+        .find(|m| m.name == "fixture")
+        .expect("fixture module");
+    if let Some(module::Body::Netlist(netlist)) = &mut fixture.body {
+        let template = netlist
+            .devices
+            .iter()
+            .find_map(|d| match &d.kind {
+                Some(device::Kind::PdkResistor(r)) if d.name == "R0" => Some(r.as_ref().clone()),
+                _ => None,
+            })
+            .expect("R0");
+        for (name, b) in [("RA", "outn"), ("RB", "outp")] {
+            netlist.devices.push(Device {
+                name: name.into(),
+                kind: Some(device::Kind::PdkResistor(Box::new(PdkResistor {
+                    a: "vdd".into(),
+                    b: b.into(),
+                    ..template.clone()
+                }))),
+                ..Default::default()
+            });
+        }
+        netlist.intents.push(Intent {
+            kind: Some(intent::Kind::Symmetry(Box::new(SymmetryPair {
+                a: "RA".into(),
+                b: "RB".into(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+    }
+    crate::Inputs::new(
+        crate::testing::NAME,
+        text.to_string(),
+        crate::testing::parameters(),
+        package,
+        crate::testing::pdk(),
+    )
+    .expect("inputs")
+}
+
+#[test]
+fn images_pairs_resistor_rows_and_refuses_bad_resistor_pairs() {
+    // Single-frame mirror_y and half_turn resistor pairs, and multi-frame
+    // `top_to_bottom = True` taking resistor `images` for `AxisHeight.images`.
+    let mirror = program(
+        "place_rows([\n\
+             resistors(\"upper\", \"RA\", tap = \"down\"),\n\
+             resistors(\"lower\", \"RB\", tap = \"up\", turned = [\"RB\"]),\n\
+         ], images = [(\"lower\", \"upper\")])\n",
+    );
+    let outputs = run(&symmetric_resistor_inputs(&mirror)).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(
+        outputs.declarations.frames[0].images,
+        vec![RowImage {
+            a: 0,
+            b: 1,
+            across: false,
+            ..Default::default()
+        }]
+    );
+
+    let half = program(
+        "place_rows([\n\
+             resistors(\"upper\", \"RA\", tap = \"down\", turned = {\"RA\": 90}),\n\
+             resistors(\"lower\", \"RB\", tap = \"up\", turned = {\"RB\": 270}),\n\
+         ], images = [(\"upper\", \"lower\", \"half_turn\")])\n",
+    );
+    let outputs = run(&symmetric_resistor_inputs(&half)).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(
+        outputs.declarations.frames[0].images,
+        vec![RowImage {
+            a: 0,
+            b: 1,
+            across: true,
+            ..Default::default()
+        }]
+    );
+
+    let framed = program(
+        "mos = frame(\"mos\", [row(\"pair\", \"M1 M2\", sd = \"up\"), rail(\"ground\", \"vss\")])\n\
+         res = frame(\"res\", [\n\
+             resistors(\"upper\", \"RA\", tap = \"down\"),\n\
+             resistors(\"lower\", \"RB\", tap = \"up\", turned = [\"RB\"]),\n\
+         ], images = [(\"upper\", \"lower\")], top_to_bottom = True)\n\
+         place_rows([mos, res], align = \"bottom\")\n",
+    );
+    let outputs = run(&symmetric_resistor_inputs(&framed)).unwrap_or_else(|e| panic!("{e:?}"));
+    let [_, res_fill] = &outputs.expanded.frame_fills[..] else {
+        panic!("{:?}", outputs.expanded.frame_fills);
+    };
+    assert_eq!(res_fill.frame, "res");
+    let images: Vec<(&str, &str)> = res_fill.top_to_bottom[0]
+        .images
+        .iter()
+        .map(|p| (p.upper.as_str(), p.lower.as_str()))
+        .collect();
+    assert_eq!(images, [("upper", "lower")]);
+
+    // Refusals: self-image, same tap side, `|` paired top to bottom,
+    // resistor paired with capacitor.
+    for (body, expected) in [
+        (
+            "place_rows([resistors(\"r\", \"RA\", tap = \"down\")], images = [(\"r\", \"r\")])\n",
+            "`images` pairs `r` with itself, but a row of resistors' tap stands on one side",
+        ),
+        (
+            "place_rows([\n\
+                 resistors(\"u\", \"RA\", tap = \"down\"),\n\
+                 resistors(\"l\", \"RB\", tap = \"down\", turned = [\"RB\"]),\n\
+             ], images = [(\"u\", \"l\")])\n",
+            "`images` pairs `u` and `l`, whose taps both stand down: write `tap = \"up\"` on `l` \
+             (taps inward) or on `u` (taps outward)",
+        ),
+        (
+            "place_rows([\n\
+                 resistors(\"u\", \"RA | RB\", tap = \"down\"),\n\
+                 resistors(\"l\", \"R0 R1\", tap = \"up\"),\n\
+             ], images = [(\"u\", \"l\")])\n",
+            "`images` pairs `u`, a row of resistors with an axis (`|`), top to bottom",
+        ),
+        (
+            "place_rows([\n\
+                 resistors(\"u\", \"RA\", tap = \"down\"),\n\
+                 capacitors(\"c\", \"C0\", contacts = \"left\"),\n\
+             ], images = [(\"u\", \"c\")])\n",
+            "`images` pairs `u` (a row of resistors) with `c` (a row of a capacitor)",
+        ),
+    ] {
+        let text = program(body);
+        let errors = run(&symmetric_resistor_inputs(&text)).expect_err(body);
+        assert!(
+            errors[0].message.contains(expected),
+            "{body}: got {:?}",
+            errors[0].message
+        );
+    }
+}
+
+#[test]
+fn multi_frame_narrow_fingers_report_both_frames_in_procedural_layout() {
+    use circuit_rust_proto::ledare::device;
+
+    use crate::Inputs;
+    use crate::testing::{NAME, package, parameters, pdk, rendered};
+
+    let mut circuit = package();
+    for m in &mut circuit.modules {
+        let Some(module::Body::Netlist(ref mut body)) = m.body else {
+            continue;
+        };
+        for d in &mut body.devices {
+            if let Some(device::Kind::Mosfet(ref mut mos)) = d.kind {
+                if d.name == "M1" {
+                    mos.finger_width_nm = 220;
+                } else if d.name == "M3" {
+                    mos.finger_width_nm = 250;
+                }
+            }
+        }
+    }
+    let text = program(&format!(
+        "{FRAMES}place_rows([left, right], align = \"top\")\n"
+    ));
+    let given = Inputs::new(NAME, text.clone(), parameters(), circuit, pdk()).expect("inputs");
+    let shown = rendered(&text, &given);
+    assert!(
+        !shown.contains("a fault of Ledare's"),
+        "expected structured multi-frame width diagnostics, got:\n{shown}"
+    );
+    assert!(
+        shown.contains(
+            "M1 has fingers 220 nm wide, too narrow for contacts on gf180mcuD (at least 360 nm); \
+             widen its fingers to at least 360 nm"
+        ),
+        "missing M1 diagnostic:\n{shown}"
+    );
+    assert!(
+        shown.contains(
+            "M3 has fingers 250 nm wide, too narrow for contacts on gf180mcuD (at least 360 nm); \
+             widen its fingers to at least 360 nm"
+        ),
+        "missing M3 diagnostic:\n{shown}"
+    );
+    assert!(
+        shown.contains("Rows of frame('left', ...):")
+            && shown.contains("Rows of frame('right', ...):"),
+        "missing per-frame row listings:\n{shown}"
+    );
+}
+
+/// The script whose subcell `tail()` draws M0 over its tap, exporting what
+/// crosses its cut, and states `holds` after its rows, which the block's
+/// own layout places among its other rows.
+fn tail_stating(holds: &str) -> String {
+    format!(
+        r#"def tail():
+    """M0 over its tap."""
+    place_rows([row("tail", "M0", sd = "up"), rail("ground", "vss")])
+    {holds}
+    for pin in gate("tail", "bias"):
+        export("bias", pin)
+    for pin in contacts("tail", "tail"):
+        export("tail", pin)
+    export("vss", terminal("ground_pin", source = "ground.rail"))
+
+def layout():
+    """The block's rows, the tail's subcell among them."""
+    place_rows([rail("top", "vdd"), row("loads", "M3 M4", sd = "down"), row("pair", "M1 M2", sd = "up"), cells("tails", tail), resistors("bias", "R0 R1 R2", tap = "down"), capacitors("cap", "C0", contacts = "left")])
+"#
+    )
+}
+
+/// What the run of `tail_stating(holds)`'s subcell gives, as its plan finds
+/// its part.
+fn tail_run(holds: &str) -> Result<crate::Outputs, Vec<procedural_host::Diagnostic>> {
+    let text = tail_stating(holds);
+    let found = crate::plan::plan(&inputs(&text)).unwrap_or_else(|e| panic!("{e:?}"));
+    let (_, part) = &found.subcells[0];
+    run(&inputs(&text).of_subcell(part.clone()))
+}
+
+/// A subcell's script of one frame's `top_to_bottom(axis = ...)` names what
+/// establishes the height about which it is its own image, as a frame's
+/// `axis` does, which the host writes for the subcell's drawing to record
+/// (`Expanded.top_to_bottom_axes`): a rail; without `axis`, nothing; and
+/// it is held to the rows once the script has run. The block's own layout
+/// of one frame mirrors its fill about its drawn box's middle row, which
+/// reads no source, and refuses `axis`, as Stick refuses a `mirror_y`'s.
+#[test]
+fn a_scripts_top_to_bottom_names_its_axis_as_a_frames_does() {
+    let axes = |holds: &str| {
+        tail_run(holds)
+            .unwrap_or_else(|e| panic!("{e:?}"))
+            .expanded
+            .top_to_bottom_axes
+    };
+    let [named] = &axes("top_to_bottom(axis = \"ground\")")[..] else {
+        panic!("one axis");
+    };
+    assert_eq!(named.statement, "`top_to_bottom`");
+    assert_eq!(named.rails, ["ground"]);
+    assert!(named.correspondence.is_empty() && named.cells.is_empty());
+    let [bare] = &axes("top_to_bottom()")[..] else {
+        panic!("one axis");
+    };
+    assert!(bare.rails.is_empty() && bare.correspondence.is_empty() && bare.cells.is_empty());
+    assert!(axes("pass").is_empty());
+    for (holds, message) in [
+        (
+            "top_to_bottom(axis = \"tail\")",
+            "`axis` names `tail`, a row of transistors of the frame, not a rail or a row of \
+             cells: the frame's fill is mirrored about the centre of a rail, about a `mirror_y` \
+             correspondence's centre, or about the axis of a subcell that is its own image top \
+             to bottom",
+        ),
+        (
+            "top_to_bottom(axis = \"nowhere\")",
+            "`top_to_bottom`'s `axis` names `nowhere`, which is neither a row of the frame nor a \
+             correspondence that pairs nodes: name a rail of the frame on its axis, or a \
+             `mirror_y` correspondence",
+        ),
+    ] {
+        let errors = tail_run(holds).expect_err("refused");
+        let messages: Vec<&str> = errors.iter().map(|e| e.message.as_str()).collect();
+        assert_eq!(messages, [message], "{holds}");
+    }
+    // The block's own layout of one frame: its `top_to_bottom()` alone, or
+    // refused with `axis`, which it would drop.
+    let own = |holds: &str| {
+        run(&inputs(&program(&format!(
+            "rows = place_rows({ROWS})\n{holds}\n"
+        ))))
+    };
+    assert!(own("top_to_bottom()").is_ok());
+    let errors = own("top_to_bottom(axis = \"ground\")").expect_err("refused");
+    let messages: Vec<&str> = errors.iter().map(|e| e.message.as_str()).collect();
+    assert_eq!(
+        messages,
+        [
+            "`top_to_bottom`'s `axis`, `ground`, gives no height here: the block's own layout of \
+             one frame mirrors its fill about its drawn box's middle row, which reads no source; \
+             `axis` states the height about which a subcell's own layout is its own image, which \
+             its cell records for a frame of its placer that relies on it: drop it here"
+        ]
+    );
 }

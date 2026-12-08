@@ -1,0 +1,85 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""Procedural counterpart of `framed_images.stk`: a `top_to_bottom = True`
+resistor frame with `images = [("r1", "r2")]` and no `axis` keyword
+(establishing its strip axis height from its resistor row images alone), beside
+an unmirrored capacitor frame (`side`)."""
+
+def layout():
+    """Places a mirror_y resistor frame beside an unmirrored capacitor frame."""
+    res = frame(
+        "res",
+        [
+            resistors("r1", "R1", tap = "down"),
+            resistors("r2", "R2", tap = "up", turned = ["R2"]),
+        ],
+        images = [("r1", "r2")],
+        top_to_bottom = True,
+    )
+    side = frame(
+        "side",
+        [capacitors("cb", "CB", contacts = "right")],
+    )
+    place_rows([res, side], gaps = [least_gap("res", "side", 6000)], align = "bottom")
+
+    [r1_com] = contacts("r1", "com")
+    [r2_com] = contacts("r2", "com")
+    r1_body = terminal("r1.body", source = "r1.rail")
+    r2_body = terminal("r2.body", source = "r2.rail")
+
+    v_r1_com = via("r1.com.via", bottom = "m1", top = "m2", at = r1_com)
+    v_com_drop = via("r1.com.drop", bottom = "m2", top = "m3")
+    s_r1_com = segment("r1.com.seg", v_com_drop, v_r1_com, layer = "m2", direction = "right")
+    com_top = segment(
+        "com.top",
+        v_com_drop,
+        boundary("com.top.edge", layer = "m3", side = "top"),
+        layer = "m3",
+        direction = "up",
+    )
+
+    v_r1_body = via("r1.body.via", bottom = "m1", top = "m2", at = r1_body)
+    v_vss_drop = via("r1.vss.drop", bottom = "m2", top = "m3")
+    s_r1_body = segment("r1.body.seg", v_r1_body, v_vss_drop, layer = "m2", direction = "right")
+    vss_top = segment(
+        "vss.top",
+        v_vss_drop,
+        boundary("vss.top.edge", layer = "m3", side = "top"),
+        layer = "m3",
+        direction = "up",
+    )
+
+    lower = image(
+        "lower_side",
+        [v_r1_com, v_com_drop, s_r1_com, com_top, v_r1_body, v_vss_drop, s_r1_body, vss_top],
+        kind = "mirror_y",
+        attach = {r1_com: r2_com, r1_body: r2_body},
+        about = (r1_com, r2_com),
+    )
+
+    com_mid = segment(
+        "com.mid",
+        lower.counterpart(v_com_drop),
+        v_com_drop,
+        layer = "m3",
+        direction = "up",
+    )
+    vss_mid = segment(
+        "vss.mid",
+        lower.counterpart(v_vss_drop),
+        v_vss_drop,
+        layer = "m3",
+        direction = "up",
+    )
+
+    export("com", com_mid, run = True)
+    export("vss", vss_mid, run = True)
+    export("outn", contacts("r1", "outn")[0])
+    export("outp", contacts("r2", "outp")[0])
+    export("cb_a", contacts("cb", "cb_a")[0])
+    export("cb_b", contacts("cb", "cb_b")[0])
+
+    left_of(com_mid, bound("r1"), vss_mid, name = "r1.cols")
+    left_of(com_mid, bound("r2"), vss_mid, name = "r2.cols")
+    left_of(vss_mid, bound("cb"), name = "cb.side")

@@ -868,12 +868,9 @@ pub(crate) fn block() -> BlockUnderTest {
     BlockUnderTest {
         pdk: MessageField::some(pdk()),
         dut: MessageField::some(dut()),
-        estimated: vec![compile::Estimate {
+        taken: vec![simulations_rust_proto::ledare::sim::TakenEstimate {
             name: "resistor".to_string(),
-            cell: "res".to_string(),
-            parameter: "m".to_string(),
-            parallel: "p".to_string(),
-            scale: Some(0.5),
+            figure: MessageField::some(q(0.5, "%*um")),
             ..Default::default()
         }],
         ..Default::default()
@@ -1104,14 +1101,12 @@ fn an_instances_own_condition_sets_what_it_states_as_stated() {
 
 #[test]
 fn a_condition_crosses_with_every_field() {
-    let estimated = block().estimated;
-    let found = gradients(&condition("fs", 0.9))[2].proto(&estimated);
+    let found = gradients(&condition("fs", 0.9))[2].proto();
     assert_eq!(found.corner, "fs");
     assert_eq!(found.passive_corner, "tt");
     assert_eq!(found.supply_class, "core");
     assert_eq!(found.supply_scale.as_option(), Some(&q(0.9, "1")));
     assert_eq!(found.temperature.as_option(), Some(&q(27.0, "degC")));
-    assert_eq!(found.estimated, estimated);
     let gradient = found.gradient.as_option().expect("a gradient");
     assert_eq!(
         (gradient.polarity.as_str(), gradient.dx, gradient.dy),
@@ -1907,7 +1902,6 @@ fn a_spec_check_plans_a_call_for_each_measure_and_sample() {
     let found = planned(TESTS, &types, 1, &unsimulated).expect("a plan");
     let requests = &found["probe"].requests;
     let compile_inputs = &found["probe"].compile_inputs;
-    assert_eq!(compile_inputs.pdk.as_option(), Some(&pdk()));
     let ids: Vec<&str> = requests.requests.iter().map(|r| r.id.as_str()).collect();
     // Four conditions of two measures, the open fixture, three samples and
     // sixteen cases; the area measures nothing.
@@ -1974,7 +1968,10 @@ fn a_spec_check_plans_a_call_for_each_measure_and_sample() {
     assert_eq!(condition(10).sample, 2);
     assert!(condition(10).mismatch);
     assert!(condition(12).gradient.is_set());
-    assert_eq!(condition(12).estimated, block().estimated);
+    // The block's choices of its simulator's estimates are its compile
+    // inputs', which the runner's gathering gives each Monte Carlo sample,
+    // and no condition's.
+    assert_eq!(compile_inputs.estimates, block().taken);
 }
 
 #[test]
@@ -2960,7 +2957,7 @@ fn an_axis_is_read_at_each_condition_and_crosses_and_records_with_it() {
         quantity: MessageField::some(q(900.0, "mV")),
         ..Default::default()
     }];
-    assert_eq!(at.proto(&[]).swept, compile_swept);
+    assert_eq!(at.proto().swept, compile_swept);
     assert_eq!(at.recorded(1.8).swept, swept);
     assert_eq!(condition("tt", 1.0).recorded(1.8).swept, Vec::new());
 }
@@ -3350,4 +3347,808 @@ fn a_fixtures_switch_and_controlled_sources_reach_the_deck() {
             .any(|line| line.starts_with("BSW ") && line.contains("v(SW#control)")),
         "{text}"
     );
+}
+
+#[test]
+fn plan_refuses_eligible_limit_unit_mismatches_and_accepts_neighbours() {
+    let pool = pool();
+    let bench = bench();
+    let types = [probe(false)];
+    let base_block = block();
+
+    let make_messages = |req_fields: &[(&str, f64, &str)]| {
+        let mut fields = vec![("load", quantity(&pool, 1e-12, "F"))];
+        for (name, val, unit) in req_fields {
+            fields.push((name, quantity(&pool, *val, unit)));
+        }
+        let params = message(
+            &pool,
+            PARAMETERS,
+            vec![
+                ("bias_current", quantity(&pool, 5.0, "uA")),
+                ("fraction", Field::F64(0.25)),
+            ],
+        );
+        let reqs = message(&pool, REQUIREMENTS, fields);
+        Messages::decode(
+            pool.clone(),
+            PARAMETERS,
+            &params.encode_to_vec(),
+            REQUIREMENTS,
+            &reqs.encode_to_vec(),
+        )
+        .expect("messages")
+    };
+
+    let plan_with = |src: &str,
+                     msgs: &Messages,
+                     blk: &BlockUnderTest,
+                     unsimulated: &[String],
+                     defers_layout: bool| {
+        let parsed = read_spec(src).expect("spec parses");
+        plan(&Check {
+            bench: &bench,
+            spec: &parsed,
+            bench_file: "test.bench",
+            spec_file: "test.spec",
+            pool: pool.clone(),
+            types: &types,
+            block: blk,
+            messages: msgs,
+            stages: 1,
+            unsimulated,
+            defers_layout,
+        })
+    };
+
+    let placed_err = |src: &str, label: &str, body: &str| -> String {
+        let needle = format!("label = \"{label}\"");
+        for (idx, line) in src.lines().enumerate() {
+            if let Some(pos) = line.find(&needle) {
+                let col = pos + "label = ".len() + 1;
+                return format!("test.spec:{}:{col}: {body}", idx + 1);
+            }
+        }
+        panic!("label {label:?} not found in spec:\n{src}");
+    };
+
+    let msgs_empty = make_messages(&[]);
+    let msgs_db = make_messages(&[("min_dc_gain", 45.0, "dB")]);
+    let msgs_vv = make_messages(&[("min_dc_gain", 100.0, "V/V")]);
+    let msgs_between_bad = make_messages(&[("low", 100.0, "mV"), ("high", 1.0, "V")]);
+    let msgs_between_ok = make_messages(&[("low", 0.1, "V"), ("high", 1.0, "V")]);
+    let msgs_target_v = make_messages(&[("target", 1.0, "V")]);
+    let msgs_tol_db = make_messages(&[("gain_tol", 1.0, "dB")]);
+    let msgs_tol_vv = make_messages(&[("gain_tol", 5.0, "V/V")]);
+
+    // 1. File in dB against a V/V tolerance.
+    let file_db_tol = spec_text(
+        r#"
+        "t": test(
+            measures = [gain := bench().gain],
+            expect = [within(gain.gain, r().min_dc_gain, q("10 V/V"), label = "dc_gain")],
+        ),
+        "#,
+    );
+    assert_eq!(
+        plan_with(&file_db_tol, &msgs_db, &base_block, &[], false).unwrap_err(),
+        [placed_err(
+            &file_db_tol,
+            "dc_gain",
+            "dc_gain: a tolerance about a target in dB is in dB, the unit of its differences, not in V/V (r().min_dc_gain is in dB)"
+        )]
+    );
+    let file_db_tol_ok = file_db_tol.replace(r#"q("10 V/V")"#, r#"q("1 dB")"#);
+    assert!(plan_with(&file_db_tol_ok, &msgs_db, &base_block, &[], false).is_ok());
+    assert!(plan_with(&file_db_tol, &msgs_vv, &base_block, &[], false).is_ok());
+
+    // 2. Mismatched `between` bounds from a file.
+    let between_file = spec_text(
+        r#"
+        "t": test(
+            measures = [gain := bench().gain],
+            expect = [between(gain.levels["a"], r().low, r().high, label = "lvl")],
+        ),
+        "#,
+    );
+    assert_eq!(
+        plan_with(&between_file, &msgs_between_bad, &base_block, &[], false).unwrap_err(),
+        [placed_err(
+            &between_file,
+            "lvl",
+            "lvl: a range's bounds are in one unit, not in mV and V (r().low is in mV and r().high is in V)"
+        )]
+    );
+    assert!(plan_with(&between_file, &msgs_between_ok, &base_block, &[], false).is_ok());
+
+    // 3. `within_relative` about a file's dB.
+    let within_rel_db = spec_text(
+        r#"
+        "t": test(
+            measures = [gain := bench().gain],
+            expect = [within_relative(gain.gain, r().min_dc_gain, 0.05, label = "gain_rel")],
+        ),
+        "#,
+    );
+    assert_eq!(
+        plan_with(&within_rel_db, &msgs_db, &base_block, &[], false).unwrap_err(),
+        [placed_err(
+            &within_rel_db,
+            "gain_rel",
+            "gain_rel: a tolerance relative to a target in dB means nothing, as 0 dB is no zero of the quantity: state it in dB, within(target, tolerance) (r().min_dc_gain is in dB)"
+        )]
+    );
+    assert!(plan_with(&within_rel_db, &msgs_vv, &base_block, &[], false).is_ok());
+
+    // 4. Swept axis with mixed units across conditions.
+    let swept_axis = spec_text(
+        r#"
+        "t": test(
+            conditions = sweep("iin", q("1 uA"), q("1 mA")),
+            expect = [between(p().bias_current, condition()["iin"], q("5 uA"), label = "iin")],
+        ),
+        "#,
+    );
+    assert_eq!(
+        plan_with(&swept_axis, &msgs_empty, &base_block, &[], false).unwrap_err(),
+        [placed_err(
+            &swept_axis,
+            "iin",
+            "iin: a range's bounds are in one unit, not in mA and uA (condition()[\"iin\"] is in mA)"
+        )]
+    );
+    let swept_axis_ok = swept_axis.replace(r#"q("1 mA")"#, r#"q("10 uA")"#);
+    assert!(plan_with(&swept_axis_ok, &msgs_empty, &base_block, &[], false).is_ok());
+
+    // 5. `process()` gradient (present vs unset).
+    let mut block_with_grad = base_block.clone();
+    block_with_grad.threshold_gradient = MessageField::some(Quantity {
+        value: Some(10.0),
+        unit: Some("V/m".to_string()),
+        ..Default::default()
+    });
+    let process_spec = spec_text(
+        r#"
+        "t": test(
+            expect = [within(q("10 V/m"), process().threshold_gradient, q("1 mV/mm"), label = "grad")],
+        ),
+        "#,
+    );
+    assert_eq!(
+        plan_with(&process_spec, &msgs_empty, &block_with_grad, &[], false).unwrap_err(),
+        [placed_err(
+            &process_spec,
+            "grad",
+            "grad: a tolerance about a target in V/m is in V/m, the unit of its differences, not in mV/mm (process().threshold_gradient is in V/m)"
+        )]
+    );
+    let process_spec_ok = process_spec.replace(r#"q("1 mV/mm")"#, r#"q("1 V/m")"#);
+    assert!(plan_with(&process_spec_ok, &msgs_empty, &block_with_grad, &[], false).is_ok());
+    // Unset `process()` gradient is `Unknown`, never a plan error.
+    let mut block_no_grad = base_block.clone();
+    block_no_grad.threshold_gradient = MessageField::none();
+    assert!(plan_with(&process_spec, &msgs_empty, &block_no_grad, &[], false).is_ok());
+
+    // 6. `at = pvt(...)` (bench instance with `at = pvt(...)` and condition formula `pvt`).
+    let at_pvt_spec = r#"
+pvt = corners("tt", "ss") * temperatures(-40, 27, 125)
+spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(
+            conditions = pvt,
+            measures = [nominal := bench().nominal_gain],
+            expect = [within(nominal.gain, r().min_dc_gain, q("10 V/V"), label = "nom_gain")],
+        ),
+    },
+)
+"#;
+    // Six conditions deduplicate to one error.
+    assert_eq!(
+        plan_with(at_pvt_spec, &msgs_db, &base_block, &[], false).unwrap_err(),
+        [placed_err(
+            at_pvt_spec,
+            "nom_gain",
+            "nom_gain: a tolerance about a target in dB is in dB, the unit of its differences, not in V/V (r().min_dc_gain is in dB)"
+        )]
+    );
+    assert!(plan_with(at_pvt_spec, &msgs_vv, &base_block, &[], false).is_ok());
+
+    // 7. Sum of products of conditions.
+    let sum_of_products = spec_text(
+        r#"
+        "t": test(
+            conditions = corners("tt") * sweep("iin", q("1 uA")) + corners("ff") * sweep("iin", q("1 mA")),
+            expect = [within(p().bias_current, condition()["iin"], q("1 uA"), label = "sop")],
+        ),
+        "#,
+    );
+    assert_eq!(
+        plan_with(&sum_of_products, &msgs_empty, &base_block, &[], false).unwrap_err(),
+        [placed_err(
+            &sum_of_products,
+            "sop",
+            "sop: a tolerance about a target in mA is in mA, the unit of its differences, not in uA (condition()[\"iin\"] is in mA)"
+        )]
+    );
+    let sum_of_products_ok = sum_of_products.replace(r#"q("1 mA")"#, r#"q("10 uA")"#);
+    assert!(plan_with(&sum_of_products_ok, &msgs_empty, &base_block, &[], false).is_ok());
+
+    // 8. Formula over a file field (and literal alias substituted in place).
+    let formula_spec = r#"
+target_gain = r().min_dc_gain + q("0 dB")
+spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(
+            measures = [gain := bench().gain],
+            expect = [within(gain.gain, target_gain, q("10 V/V"), label = "fgain")],
+        ),
+    },
+)
+"#;
+    assert_eq!(
+        plan_with(formula_spec, &msgs_db, &base_block, &[], false).unwrap_err(),
+        [placed_err(
+            formula_spec,
+            "fgain",
+            "fgain: a tolerance about a target in dB is in dB, the unit of its differences, not in V/V (r().min_dc_gain is in dB)"
+        )]
+    );
+    let formula_spec_ok = formula_spec.replace(r#"q("10 V/V")"#, r#"q("1 dB")"#);
+    assert!(plan_with(&formula_spec_ok, &msgs_db, &base_block, &[], false).is_ok());
+
+    let literal_alias_spec = r#"
+cold = q("40 degC")
+spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(
+            expect = [within_relative(condition().temperature, -cold, 0.05, label = "temp")],
+        ),
+    },
+)
+"#;
+    assert_eq!(
+        plan_with(literal_alias_spec, &msgs_empty, &base_block, &[], false).unwrap_err(),
+        [placed_err(
+            literal_alias_spec,
+            "temp",
+            "temp: a tolerance relative to a target in degC means nothing, as 0 degC is no zero of the quantity: state it in K, within(target, tolerance)"
+        )]
+    );
+
+    // 9. Measured scalar bound (`gain.gain` declared in `V/V`).
+    let measured_bound_file = spec_text(
+        r#"
+        "t": test(
+            measures = [gain := bench().gain],
+            expect = [within(gain.gain, gain.gain, r().gain_tol, label = "mbound")],
+        ),
+        "#,
+    );
+    assert_eq!(
+        plan_with(&measured_bound_file, &msgs_tol_db, &base_block, &[], false).unwrap_err(),
+        [placed_err(
+            &measured_bound_file,
+            "mbound",
+            "mbound: a tolerance about a target in V/V is in V/V, the unit of its differences, not in dB (gain.gain is in V/V and r().gain_tol is in dB)"
+        )]
+    );
+    assert!(plan_with(&measured_bound_file, &msgs_tol_vv, &base_block, &[], false).is_ok());
+
+    // 10. `each`, `every`, and `sum` value wrappers with scalar eligible limits.
+    // Under `each(...)`, the plan refusal names the written label template.
+    let each_scalar = spec_text(
+        r#"
+        "t": test(
+            measures = [gain := bench().gain],
+            expect = [within(each(gain.levels), r().target, q("10 mV"), label = "lvl_{}")],
+        ),
+        "#,
+    );
+    assert_eq!(
+        plan_with(&each_scalar, &msgs_target_v, &base_block, &[], false).unwrap_err(),
+        [placed_err(
+            &each_scalar,
+            "lvl_{}",
+            "lvl_{}: a tolerance about a target in V is in V, the unit of its differences, not in mV (r().target is in V)"
+        )]
+    );
+    let each_scalar_ok = each_scalar.replace(r#"q("10 mV")"#, r#"q("0.01 V")"#);
+    assert!(plan_with(&each_scalar_ok, &msgs_target_v, &base_block, &[], false).is_ok());
+
+    let every_scalar = spec_text(
+        r#"
+        "t": test(
+            measures = [gain := bench().gain],
+            expect = [between(every(gain.levels), r().low, r().high, label = "all_lvl")],
+        ),
+        "#,
+    );
+    assert_eq!(
+        plan_with(&every_scalar, &msgs_between_bad, &base_block, &[], false).unwrap_err(),
+        [placed_err(
+            &every_scalar,
+            "all_lvl",
+            "all_lvl: a range's bounds are in one unit, not in mV and V (r().low is in mV and r().high is in V)"
+        )]
+    );
+    assert!(plan_with(&every_scalar, &msgs_between_ok, &base_block, &[], false).is_ok());
+
+    let sum_scalar = spec_text(
+        r#"
+        "t": test(
+            measures = [gain := bench().gain],
+            expect = [within(sum(gain.levels), r().target, q("10 mV"), label = "sum_lvl")],
+        ),
+        "#,
+    );
+    assert_eq!(
+        plan_with(&sum_scalar, &msgs_target_v, &base_block, &[], false).unwrap_err(),
+        [placed_err(
+            &sum_scalar,
+            "sum_lvl",
+            "sum_lvl: a tolerance about a target in V is in V, the unit of its differences, not in mV (r().target is in V)"
+        )]
+    );
+    let sum_scalar_ok = sum_scalar.replace(r#"q("10 mV")"#, r#"q("0.01 V")"#);
+    assert!(plan_with(&sum_scalar_ok, &msgs_target_v, &base_block, &[], false).is_ok());
+
+    // 11. `--defer-layout` and `unsimulated` skip non-planned tests.
+    let deferred_and_unsimulated = spec_text(
+        r#"
+        "ok": test(
+            measures = [gain := bench().gain],
+            expect = [at_least(gain.gain, q("1 V/V"), label = "ok")],
+        ),
+        "area_bad": test(
+            expect = [
+                at_most(layout().area, q("1 m^2"), label = "area"),
+                within(q("1 V/V"), r().min_dc_gain, q("10 V/V"), label = "deferred_bad"),
+            ],
+        ),
+        "grad_bad": test(
+            measures = [gains := gradients(bench().gain)],
+            expect = [within(q("1 V/V"), r().min_dc_gain, q("10 V/V"), label = "grad_bad")],
+        ),
+        "#,
+    );
+    // Deferred layout test skipped when `defers_layout = true`; gradients test skipped when unsimulated.
+    assert!(
+        plan_with(
+            &deferred_and_unsimulated,
+            &msgs_db,
+            &base_block,
+            &["gradients".to_string()],
+            true,
+        )
+        .is_ok()
+    );
+    // When both are planned, both are refused.
+    let both_errs =
+        plan_with(&deferred_and_unsimulated, &msgs_db, &base_block, &[], false).unwrap_err();
+    assert_eq!(both_errs.len(), 2, "{both_errs:?}");
+    assert!(both_errs[0].contains("deferred_bad:"));
+    assert!(both_errs[1].contains("grad_bad:"));
+
+    // 12. Unset file field, `Held::Table`, `Held::Keyed`, and crossing bounds
+    //     are `Unknown`, never a plan error.
+    let unknown_bounds = r#"
+tbl = {0: r().min_dc_gain, 1: q("10 V/V")}[condition()["mode"]]
+derived = tbl + q("0 dB")
+keyed = {"a": r().target, "b": q("1 V")}
+spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(
+            conditions = sweep("mode", q("0 1"), q("1 1")),
+            measures = [gain := bench().gain],
+            expect = [
+                within(gain.gain, tbl, q("10 V/V"), label = "from_table"),
+                within(gain.gain, derived, q("10 V/V"), label = "from_table_chain"),
+                within(each(gain.levels), each(keyed), q("10 mV"), label = "from_keyed_{}"),
+                within(gain.gain, r().min_dc_gain, q("10 V/V"), label = "unset_field"),
+            ],
+        ),
+    },
+)
+"#;
+    // `msgs_empty` leaves `r().min_dc_gain` and `r().target` unset -> all four are Unknown.
+    assert!(plan_with(unknown_bounds, &msgs_empty, &base_block, &[], false).is_ok());
+
+    // 13. Deep chain of plain value formulas (8,000 formulas on a 2 MiB thread
+    //     stack — well past the e8e8a9caf overflow thresholds in both fastbuild
+    //     and opt): accepted for a valid Hz chain, and refused with provenance
+    //     when either the root or the tip of the chain reads a file field in dB
+    //     against a V/V tolerance (with accepted `dB`-tolerance neighbours).
+    let chain_len = 8000usize;
+    let mut hz_chain = String::from("f0 = q(\"1 Hz\") * 1\n");
+    for i in 1..chain_len {
+        hz_chain.push_str(&format!("f{i} = f{} * 1\n", i - 1));
+    }
+    let last = chain_len - 1;
+    hz_chain.push_str(&format!(
+        r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {{
+        "t": test(
+            expect = [within(q("1 Hz"), f{last}, q("1 Hz"), label = "freq")],
+        ),
+    }},
+)
+"#
+    ));
+    let chain_spec_tail = format!(
+        r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {{
+        "t": test(
+            measures = [gain := bench().gain],
+            expect = [within(gain.gain, f{last}, q("10 V/V"), label = "chain_gain")],
+        ),
+    }},
+)
+"#
+    );
+    let mut db_chain_root = String::from("f0 = r().min_dc_gain * 1\n");
+    for i in 1..chain_len {
+        db_chain_root.push_str(&format!("f{i} = f{} * 1\n", i - 1));
+    }
+    db_chain_root.push_str(&chain_spec_tail);
+    let db_chain_root_ok = db_chain_root.replace(r#"q("10 V/V")"#, r#"q("1 dB")"#);
+
+    let mut db_chain_tip = String::from("f0 = 1 * 1\n");
+    for i in 1..(chain_len - 1) {
+        db_chain_tip.push_str(&format!("f{i} = f{} * 1\n", i - 1));
+    }
+    db_chain_tip.push_str(&format!("f{last} = r().min_dc_gain * f{}\n", chain_len - 2));
+    db_chain_tip.push_str(&chain_spec_tail);
+    let db_chain_tip_ok = db_chain_tip.replace(r#"q("10 V/V")"#, r#"q("1 dB")"#);
+
+    let expected_db_chain_root_err = placed_err(
+        &db_chain_root,
+        "chain_gain",
+        "chain_gain: a tolerance about a target in dB is in dB, the unit of its differences, not in V/V (r().min_dc_gain is in dB)",
+    );
+    let expected_db_chain_tip_err = placed_err(
+        &db_chain_tip,
+        "chain_gain",
+        "chain_gain: a tolerance about a target in dB is in dB, the unit of its differences, not in V/V (r().min_dc_gain is in dB)",
+    );
+    let parsed_hz = read_spec(&hz_chain).expect("hz chain parses");
+    let parsed_db_root = read_spec(&db_chain_root).expect("db chain root parses");
+    let parsed_db_root_ok = read_spec(&db_chain_root_ok).expect("db chain root ok parses");
+    let parsed_db_tip = read_spec(&db_chain_tip).expect("db chain tip parses");
+    let parsed_db_tip_ok = read_spec(&db_chain_tip_ok).expect("db chain tip ok parses");
+    let pool_clone = pool.clone();
+    let bench_clone = bench.clone();
+    let types_clone = types.to_vec();
+    let block_clone = base_block.clone();
+    std::thread::Builder::new()
+        .stack_size(2 * 1024 * 1024)
+        .spawn(move || {
+            let check_spec = |spec: &Spec, msgs: &Messages| {
+                plan(&Check {
+                    bench: &bench_clone,
+                    spec,
+                    bench_file: "test.bench",
+                    spec_file: "test.spec",
+                    pool: pool_clone.clone(),
+                    types: &types_clone,
+                    block: &block_clone,
+                    messages: msgs,
+                    stages: 1,
+                    unsimulated: &[],
+                    defers_layout: false,
+                })
+            };
+            let params = message(
+                &pool_clone,
+                PARAMETERS,
+                vec![("bias_current", quantity(&pool_clone, 5.0, "uA"))],
+            );
+            let reqs_db = message(
+                &pool_clone,
+                REQUIREMENTS,
+                vec![
+                    ("load", quantity(&pool_clone, 1e-12, "F")),
+                    ("min_dc_gain", quantity(&pool_clone, 45.0, "dB")),
+                ],
+            );
+            let msgs_db = Messages::decode(
+                pool_clone.clone(),
+                PARAMETERS,
+                &params.encode_to_vec(),
+                REQUIREMENTS,
+                &reqs_db.encode_to_vec(),
+            )
+            .expect("messages");
+            assert!(check_spec(&parsed_hz, &msgs_db).is_ok());
+            assert_eq!(
+                check_spec(&parsed_db_root, &msgs_db).unwrap_err(),
+                [expected_db_chain_root_err]
+            );
+            assert!(check_spec(&parsed_db_root_ok, &msgs_db).is_ok());
+            assert_eq!(
+                check_spec(&parsed_db_tip, &msgs_db).unwrap_err(),
+                [expected_db_chain_tip_err]
+            );
+            assert!(check_spec(&parsed_db_tip_ok, &msgs_db).is_ok());
+        })
+        .expect("spawn 2 MiB thread")
+        .join()
+        .expect("deep formula chain did not overflow 2 MiB stack");
+
+    // 14. Refusals across differing swept-axis signatures are reported strictly
+    //     in spec order (expectation order before condition order), even when
+    //     the first signature refuses a later expectation first.
+    let swept_order = spec_text(
+        r#"
+        "units": test(
+            conditions = corners("tt") * sweep("level", q("1 V")) + corners("ff") * sweep("level", q("1000 mV")),
+            expect = [
+                within(q("1 V"), condition()["level"], q("1 V"), label = "first"),
+                within(q("1 V"), condition()["level"], q("1 mV"), label = "second"),
+            ],
+        ),
+"#,
+    );
+    assert_eq!(
+        plan_with(&swept_order, &msgs_empty, &base_block, &[], false).unwrap_err(),
+        [
+            placed_err(
+                &swept_order,
+                "first",
+                "first: a tolerance about a target in mV is in mV, the unit of its differences, not in V (condition()[\"level\"] is in mV)",
+            ),
+            placed_err(
+                &swept_order,
+                "second",
+                "second: a tolerance about a target in V is in V, the unit of its differences, not in mV (condition()[\"level\"] is in V)",
+            ),
+        ]
+    );
+
+    // 15. `within_relative` with an eligible scalar target and a crossing
+    //     fraction (`each(...)`) is still decided at plan time; and a formula
+    //     subtracting a literal alias from a file-supplied `dBV` level carries
+    //     `(r().target is in dBV)` provenance when paired with an `mV` bound.
+    let msgs_target_dbv = make_messages(&[("target", -40.0, "dBV")]);
+    let crossing_fraction_rel = spec_text(
+        r#"
+        "ratios": test(
+            measures = [gain := bench().gain],
+            expect = [
+                within_relative(each(gain.errors), r().target, each(gain.fractions), label = "{}_err"),
+            ],
+        ),
+"#,
+    );
+    assert_eq!(
+        plan_with(
+            &crossing_fraction_rel,
+            &msgs_target_dbv,
+            &base_block,
+            &[],
+            false
+        )
+        .unwrap_err(),
+        [placed_err(
+            &crossing_fraction_rel,
+            "{}_err",
+            "{}_err: a tolerance relative to a target in dBV means nothing, as 0 dBV is no zero of the quantity: state it in dB, within(target, tolerance) (r().target is in dBV)",
+        )]
+    );
+    assert!(
+        plan_with(
+            &crossing_fraction_rel,
+            &msgs_target_v,
+            &base_block,
+            &[],
+            false
+        )
+        .is_ok()
+    );
+
+    let dbv_subtract_bad = r#"reference = q("0.001 V")
+alias = reference
+low = r().target - alias
+
+spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "units": test(
+            expect = [between(low, low, q("1 mV"), label = "offset")],
+        ),
+    },
+)
+"#;
+    assert_eq!(
+        plan_with(dbv_subtract_bad, &msgs_target_dbv, &base_block, &[], false).unwrap_err(),
+        [placed_err(
+            dbv_subtract_bad,
+            "offset",
+            "offset: a range's bounds are in one unit, not in dB and mV (r().target is in dBV)",
+        )]
+    );
+}
+
+#[test]
+fn plan_limit_formula_cache_stays_bounded_across_many_signatures() {
+    let pool = pool();
+    let bench = bench();
+    let types = [probe(false)];
+    let base_block = block();
+    let msgs = messages(&pool);
+    let pdk = base_block.pdk.as_option().expect("pdk");
+
+    let inspect = |src: &str| {
+        let parsed = read_spec(src).expect("spec parses");
+        let spec_formulas = Formulas::of(&parsed.formulas, "test.spec").expect("formulas");
+        let tests = checked(&parsed, &[], false).expect("checked").run;
+        let planned_tests: Vec<_> = tests
+            .into_iter()
+            .map(|test| {
+                let expanded = spec_formulas
+                    .expanded(&test.conditions, &test.added, "test.spec")
+                    .expect("expanded");
+                let conditions = resolve(&expanded, pdk).expect("resolved");
+                (test, conditions)
+            })
+            .collect();
+        let check = Check {
+            bench: &bench,
+            spec: &parsed,
+            bench_file: "test.bench",
+            spec_file: "test.spec",
+            pool: pool.clone(),
+            types: &types,
+            block: &base_block,
+            messages: &msgs,
+            stages: 1,
+            unsimulated: &[],
+            defers_layout: false,
+        };
+        crate::limit_units::inspect_plan_limits_with_stats(&check, &planned_tests)
+    };
+
+    // 1. Exact shape of the reviewer's OOM repro: 3,000 formulas and 16,384
+    //    distinct swept-axis combinations (`a0 * ... * a13`), with one test
+    //    reading only `f0`. Memory stays linear in reached formulas, never
+    //    `formulas × signatures`.
+    let mut base_formulas = String::from("f0 = q(\"1 V\") * 1\n");
+    for i in 1..3000 {
+        base_formulas.push_str(&format!("f{i} = f{}\n", i - 1));
+    }
+    for k in 0..14 {
+        base_formulas.push_str(&format!(
+            "a{k} = corners(\"tt\") + sweep(\"axis{k}\", q(\"1 V\"))\n"
+        ));
+    }
+    let sweep_only = format!(
+        "{base_formulas}spec(\n\
+            no_dc_state = \"none\",\n\
+            no_activity = \"none\",\n\
+            no_steering = \"none\",\n\
+            tests = {{\n\
+                \"sweep\": test(\n\
+                    conditions = a0 * a1 * a2 * a3 * a4 * a5 * a6 * a7 * a8 * a9 * a10 * a11 * a12 * a13,\n\
+                    expect = [within(f0, f0, f0, label = \"voltage\")],\n\
+                ),\n\
+            }},\n\
+        )\n"
+    );
+    let (errors, outcomes, stats) = inspect(&sweep_only);
+    assert!(errors.is_empty(), "{errors:?}");
+    assert_eq!(outcomes.len(), 1);
+    assert!(outcomes[0].decided && !outcomes[0].refused);
+    assert_eq!(stats.peak_formula_cache_entries, 1);
+    assert_eq!(stats.conditions_checked, 1);
+
+    let chain_and_sweep = format!(
+        "{base_formulas}spec(\n\
+            no_dc_state = \"none\",\n\
+            no_activity = \"none\",\n\
+            no_steering = \"none\",\n\
+            tests = {{\n\
+                \"chain\": test(expect = [within(f2999, f2999, f2999, label = \"voltage\")]),\n\
+                \"sweep\": test(\n\
+                    conditions = a0 * a1 * a2 * a3 * a4 * a5 * a6 * a7 * a8 * a9 * a10 * a11 * a12 * a13,\n\
+                    expect = [within(f0, f0, f0, label = \"voltage\")],\n\
+                ),\n\
+            }},\n\
+        )\n"
+    );
+    let (errors, outcomes, stats) = inspect(&chain_and_sweep);
+    assert!(errors.is_empty(), "{errors:?}");
+    assert_eq!(outcomes.len(), 2);
+    assert!(outcomes.iter().all(|o| o.decided && !o.refused));
+    assert_eq!(stats.peak_formula_cache_entries, 3000);
+    assert_eq!(stats.conditions_checked, 2);
+
+    // 2. Axis-dependent sparse case where all 256 signatures genuinely differ
+    //    on axes read by `f0` (so condition deduplication cannot collapse them)
+    //    alongside 2,999 unreached formulas: peak cache size is still 1.
+    let mut axis_sparse = String::from(
+        "f0 = condition()[\"axis0\"] * condition()[\"axis1\"] * condition()[\"axis2\"] \
+         * condition()[\"axis3\"] * condition()[\"axis4\"] * condition()[\"axis5\"] \
+         * condition()[\"axis6\"] * condition()[\"axis7\"]\n",
+    );
+    for i in 1..3000 {
+        axis_sparse.push_str(&format!("f{i} = q(\"1 V\") * {i}\n"));
+    }
+    for k in 0..8 {
+        axis_sparse.push_str(&format!(
+            "a{k} = sweep(\"axis{k}\", q(\"1 V\"), q(\"1 mV\"))\n"
+        ));
+    }
+    axis_sparse.push_str(
+        "spec(\n\
+            no_dc_state = \"none\",\n\
+            no_activity = \"none\",\n\
+            no_steering = \"none\",\n\
+            tests = {\n\
+                \"sweep\": test(\n\
+                    conditions = a0 * a1 * a2 * a3 * a4 * a5 * a6 * a7,\n\
+                    expect = [within(f0, f0, f0, label = \"prod\")],\n\
+                ),\n\
+            },\n\
+        )\n",
+    );
+    let (errors, outcomes, stats) = inspect(&axis_sparse);
+    assert!(errors.is_empty(), "{errors:?}");
+    assert_eq!(outcomes.len(), 1);
+    assert!(outcomes[0].decided && !outcomes[0].refused);
+    assert_eq!(stats.conditions_checked, 256);
+    assert_eq!(stats.peak_formula_cache_entries, 1);
+
+    // 3. Axis-dependent chain of 50 formulas across 64 distinct signatures:
+    //    working map is cleared and reused per signature, so peak cache size is
+    //    50 (linear in reached formulas, never 50 × 64 = 3,200).
+    let mut axis_chain = String::from(
+        "f0 = condition()[\"axis0\"] * condition()[\"axis1\"] * condition()[\"axis2\"] \
+         * condition()[\"axis3\"] * condition()[\"axis4\"] * condition()[\"axis5\"]\n",
+    );
+    for i in 1..50 {
+        axis_chain.push_str(&format!("f{i} = f{} * 1\n", i - 1));
+    }
+    for k in 0..6 {
+        axis_chain.push_str(&format!(
+            "a{k} = sweep(\"axis{k}\", q(\"1 V\"), q(\"1 mV\"))\n"
+        ));
+    }
+    axis_chain.push_str(
+        "spec(\n\
+            no_dc_state = \"none\",\n\
+            no_activity = \"none\",\n\
+            no_steering = \"none\",\n\
+            tests = {\n\
+                \"sweep\": test(\n\
+                    conditions = a0 * a1 * a2 * a3 * a4 * a5,\n\
+                    expect = [within(f49, f49, f49, label = \"prod\")],\n\
+                ),\n\
+            },\n\
+        )\n",
+    );
+    let (errors, outcomes, stats) = inspect(&axis_chain);
+    assert!(errors.is_empty(), "{errors:?}");
+    assert_eq!(outcomes.len(), 1);
+    assert!(outcomes[0].decided && !outcomes[0].refused);
+    assert_eq!(stats.conditions_checked, 64);
+    assert_eq!(stats.peak_formula_cache_entries, 50);
 }

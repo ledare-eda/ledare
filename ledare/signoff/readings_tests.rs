@@ -480,9 +480,14 @@ fn a_reading_that_shares_a_stored_ones_values_is_read_as_that_one() {
         Measured::SameAs(1),
     ]);
     let whole = of(vec![state(1.5), cycled.clone(), cycled]);
+    // The results directory as Bazel gives a check's action it, by its set
+    // (`result_directories` in ledare/spec/simulation.bzl).
+    let given = [format!("ordinary={}", directory.display())];
+    let named = set_directories("simulation-results", &given).expect("Bazel's argument");
+    assert_eq!(named, [("ordinary".to_string(), directory.clone())]);
     // SAFETY: the test's own directory, which nothing else writes while it
     // reads it.
-    let plots = unsafe { Plots::new(vec![directory.clone()], Vec::new(), Vec::new()) };
+    let plots = unsafe { Plots::new(named, Vec::new()) };
     let part = PoolPart::of(&shared);
     for k in [1, 2] {
         assert_eq!(

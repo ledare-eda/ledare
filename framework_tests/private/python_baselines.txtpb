@@ -13,8 +13,8 @@
 # "Historical simulation byte hashes ..."). A file that the programs write no
 # more is dropped: of the checks that gf180mcuD lists unimplemented, the
 # high-voltage wells and the preferred resistor currents, whose readings no
-# tool of its list reads (proposals/pdk_packages.md, "Step 2's toolbox split",
-# 2.13).
+# tool of its list reads (proposals/done/pdk_packages.md, "Step 2's toolbox
+# split", 2.13).
 
 source: "Recorded at commit e13e4b00c78fae664681b5d4ac0fb21b3a8e7399 (main 6f21b9c50 with commit c0cde38f6 and commit 2aa61c907), whose pools and readings actions ran the Python planners and readings programs, by `bazel build` of each pool's readings targets, `//blocks/<block>:<block>_<pdk>_electromigration_readings` (nine files, `<block>_<pdk>_<check>_readings.binpb`) and `//blocks/<block>:<block>_<pdk>_symmetry_readings`, then `sha256sum` and `stat -c %s` of each file in bazel-bin."
 pools {
@@ -65,9 +65,9 @@ pools {
   readings {
     of: "symmetry"
     target: "//blocks/ota:ota_gf180mcuD_symmetry_readings"
-    sha256: "c8d92f0a8716ee34b558900dd2064e8f8c8429c945a0b84a502f31fa134e879b"
-    size: 15339
-    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying symmetry OP voltages within 4.01e-12 V (4.96e-12 rel) and currents within 1.08e-19 A (3.63e-15 rel) of main."
+    sha256: "44731186fcaacc36041c6fabf323d15d16f8171473accd594a6c8e6b0885c525"
+    size: 15312
+    rerecorded: "Magic's reader no longer adds 0.5 mOhm to each extracted resistor (third_party/magic/efread_resistance_offset.patch; docs/internal/decisions/signoff.md, \"Extracted resistors are written at Magic's figures, without its reader's half milliohm\"): recorded again on x86_64 of the file that the build of pull request #261 on main cf2e3032f wrote, in which 94 of its 123 extracted resistors are lower by the half milliohm where their six significant digits show it, by at most 5.6e-4 of a resistor's value (0.900354 to 0.899854 ohm), its other bytes the same (compared of the same build's files on arm64). Before that: DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying symmetry OP voltages within 4.01e-12 V (4.96e-12 rel) and currents within 1.08e-19 A (3.63e-15 rel) of main."
   }
   readings {
     of: "voltages"
@@ -139,9 +139,9 @@ pools {
   readings {
     of: "symmetry"
     target: "//blocks/ota:ota_sky130A_symmetry_readings"
-    sha256: "e23f8d379657054a483464a45fd6590ca8f38c464e6dc91ccabd9e5ec713b9c9"
-    size: 56957
-    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying symmetry OP voltages within 1.28e-11 V (1.91e-11 rel) and currents within 1.24e-16 A (2.07e-05 rel) of main."
+    sha256: "d834cb7263efbee892850349990bf4449bd88cd1577d792d19fcb632424dcf22"
+    size: 56910
+    rerecorded: "Magic's reader no longer adds 0.5 mOhm to each extracted resistor (third_party/magic/efread_resistance_offset.patch; docs/internal/decisions/signoff.md, \"Extracted resistors are written at Magic's figures, without its reader's half milliohm\"): recorded again on x86_64 of the file that the build of pull request #261 on main cf2e3032f wrote, in which 508 of its 1014 extracted resistors are lower by the half milliohm where their six significant digits show it, by at most 0.2 of a resistor's value (a supply's 2.5 to 2.0 mOhm), its other bytes the same (compared of the same build's files on arm64). Before that: DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying symmetry OP voltages within 1.28e-11 V (1.91e-11 rel) and currents within 1.24e-16 A (2.07e-05 rel) of main."
   }
   readings {
     of: "voltages"
@@ -193,8 +193,9 @@ pools {
   readings {
     of: "symmetry"
     target: "//blocks/voltage_divider:voltage_divider_gf180mcuD_symmetry_readings"
-    sha256: "ac5a40fa40ee95f86d1f28a79c31de79c3daa0ad38e9f1ab20e4ca97c8703b42"
+    sha256: "85363b1115e810904e69700c352a3ed84f482f0f236e6800f7d5d4e7e478dc4f"
     size: 1616
+    rerecorded: "Magic's reader no longer adds 0.5 mOhm to each extracted resistor (third_party/magic/efread_resistance_offset.patch; docs/internal/decisions/signoff.md, \"Extracted resistors are written at Magic's figures, without its reader's half milliohm\"): recorded again on x86_64 of the file that the build of pull request #261 on main cf2e3032f wrote, in which 9 of its 9 extracted resistors are lower by the half milliohm where their six significant digits show it, by at most 1.1e-4 of a resistor's value (4.67757 to 4.67707 ohm), its other bytes the same (compared of the same build's files on arm64)."
   }
   readings {
     of: "voltages"
@@ -257,8 +258,9 @@ pools {
   readings {
     of: "symmetry"
     target: "//blocks/voltage_divider:voltage_divider_sky130A_symmetry_readings"
-    sha256: "2bf91db302748d104b2480d06bde8b280e7bb84c63aa41fc159ebd98a648b6d4"
-    size: 1825
+    sha256: "7dc7daa031a528b6c609f68c189306eb6cc3ab1d04a6600ea20b33d4104b97ed"
+    size: 1823
+    rerecorded: "Magic's reader no longer adds 0.5 mOhm to each extracted resistor (third_party/magic/efread_resistance_offset.patch; docs/internal/decisions/signoff.md, \"Extracted resistors are written at Magic's figures, without its reader's half milliohm\"): recorded again on x86_64 of the file that the build of pull request #261 on main cf2e3032f wrote, in which 12 of its 15 extracted resistors are lower by the half milliohm where their six significant digits show it, by at most 1.3e-4 of a resistor's value (4.11079 to 4.11029 ohm), its other bytes the same (compared of the same build's files on arm64)."
   }
   readings {
     of: "voltages"
@@ -309,8 +311,9 @@ pools {
   readings {
     of: "symmetry"
     target: "//blocks/cdac:cdac_gf180mcuD_symmetry_readings"
-    sha256: "968aac93980f575c6c2c81820a25196d024ae7d6ff6c41a0dd49b5d4c3148f7c"
-    size: 12747
+    sha256: "6b649bb7cb7815aa85a8f87b96c8f2e20675c09ecfe0cba7558654472954113d"
+    size: 12723
+    rerecorded: "Magic's reader no longer adds 0.5 mOhm to each extracted resistor (third_party/magic/efread_resistance_offset.patch; docs/internal/decisions/signoff.md, \"Extracted resistors are written at Magic's figures, without its reader's half milliohm\"): recorded again on x86_64 of the file that the build of pull request #261 on main cf2e3032f wrote, in which 121 of its 121 extracted resistors are lower by the half milliohm where their six significant digits show it, by at most 2.8e-3 of a resistor's value (0.1805 to 0.18 ohm), its other bytes the same (compared of the same build's files on arm64)."
   }
   readings {
     of: "voltages"
@@ -373,8 +376,9 @@ pools {
   readings {
     of: "symmetry"
     target: "//blocks/cdac:cdac_sky130A_symmetry_readings"
-    sha256: "0e3ff9e1ca6a104da57cf11d1c441e61eb04b3d93cf9f5ee7b3626590419af12"
-    size: 12598
+    sha256: "f348f1d43b15301b68dac51fb938dcc3acc9f0ba4bea227e50cb29143af8f74d"
+    size: 12600
+    rerecorded: "Magic's reader no longer adds 0.5 mOhm to each extracted resistor (third_party/magic/efread_resistance_offset.patch; docs/internal/decisions/signoff.md, \"Extracted resistors are written at Magic's figures, without its reader's half milliohm\"): recorded again on x86_64 of the file that the build of pull request #261 on main cf2e3032f wrote, in which 121 of its 121 extracted resistors are lower by the half milliohm where their six significant digits show it, by at most 5.4e-3 of a resistor's value (0.0923367 to 0.0918367 ohm), its other bytes the same (compared of the same build's files on arm64)."
   }
   readings {
     of: "voltages"
@@ -389,23 +393,23 @@ pools {
   readings {
     of: "diode_bias"
     target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
-    sha256: "64daa48586b90115a68fb09b1a8ed023c9283ab7641ad10786fce8af4eb4527c"
+    sha256: "6c3b91eab1c95f64898b11255a6e798fce65421d7073d11922f88effbccf12bc"
     size: 92346488
-    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 2.56e-07 of their series' largest of the Python's, the times the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 4.18e-07 of their series' largest of main's, its other bytes the same."
   }
   readings {
     of: "electromigration"
     target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
-    sha256: "8779ba1f019fee240ae9e4f33afd3ef74314f343f45f1cc61e26b0a6dd0e05e6"
+    sha256: "96950ea5d65d73d9ab4c7db03e18ace2afe0fd729ceff55b372349131289318e"
     size: 92344982
-    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 4.79e-07 of their series' largest of the Python's, the times the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 2.36e-06 of their series' largest of main's, its other bytes the same."
   }
   readings {
     of: "hot_carriers"
     target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
-    sha256: "2f8df9c60a87ca078ed3d0c160a605ec3300d7e44708e0ff8eb5afb3c6b2e8b5"
+    sha256: "2f999c075e88575bae971f22cf6f59f64330a92ba89f0eee83b35e7cf9af53c9"
     size: 69666491
-    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 4.07e-07 of their series' largest of the Python's, the times the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 1.35e-06 of their series' largest of main's, its other bytes the same."
   }
   readings {
     of: "narrow_poly"
@@ -422,22 +426,23 @@ pools {
   readings {
     of: "resistor_currents"
     target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
-    sha256: "3e5d233b164425692ac3d6db10cad9f67e5a4e26a1f97885c1b47f02719abc83"
+    sha256: "488df9760c8d442586f7e527cd098cde96fe5228ce89bb704821abae74477e63"
     size: 92346488
-    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 4.79e-07 of their series' largest of the Python's, the times the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 2.36e-06 of their series' largest of main's, its other bytes the same."
   }
   readings {
     of: "symmetry"
     target: "//blocks/double_tail:double_tail_gf180mcuD_symmetry_readings"
-    sha256: "86f2796fb1a5b588dd603768d11d651b61868b089264c27cd8e049470b77e8f1"
-    size: 18716
+    sha256: "7027a0bc0b20f8edf09a8b9a757b673cb8254f434e7ed90253ec980e6886011f"
+    size: 18712
+    rerecorded: "Magic's reader no longer adds 0.5 mOhm to each extracted resistor (third_party/magic/efread_resistance_offset.patch; docs/internal/decisions/signoff.md, \"Extracted resistors are written at Magic's figures, without its reader's half milliohm\"): recorded again on x86_64 of the file that the build of pull request #261 on main cf2e3032f wrote, in which 118 of its 142 extracted resistors are lower by the half milliohm where their six significant digits show it, by at most 1.1e-3 of a resistor's value (0.475923 to 0.475423 ohm), its other bytes the same (compared of the same build's files on arm64)."
   }
   readings {
     of: "voltages"
     target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
-    sha256: "64daa48586b90115a68fb09b1a8ed023c9283ab7641ad10786fce8af4eb4527c"
+    sha256: "6c3b91eab1c95f64898b11255a6e798fce65421d7073d11922f88effbccf12bc"
     size: 92346488
-    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 2.56e-07 of their series' largest of the Python's, the times the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 4.18e-07 of their series' largest of main's, its other bytes the same."
   }
 }
 pools {
@@ -446,30 +451,30 @@ pools {
   readings {
     of: "diode_bias"
     target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
-    sha256: "fe840eb6f5d9f65e1121a743d949dedd6bfc75e8b9b8194293f061333eb03522"
+    sha256: "9f9a02a55952805007ce8b914e5c6cf64b2564353ba3350402f8d183b2e2d8dd"
     size: 92346348
-    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 3.33e-07 of their series' largest of the Python's, the times the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 3.37e-06 of their series' largest of main's, its other bytes the same."
   }
   readings {
     of: "electromigration"
     target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
-    sha256: "98c2e0320b9c2abb363c75a9d6606df6cd47387498aec80a19e3373c0a6eab1d"
+    sha256: "3411984e93cc79bf715861375fca13c71812977b53ac297b0cd51ba3abd04bb7"
     size: 92344632
-    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 1.21e-06 of their series' largest of the Python's, the times the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 2.01e-05 of their series' largest of main's, its other bytes the same."
   }
   readings {
     of: "high_voltage_wells"
     target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
-    sha256: "fe840eb6f5d9f65e1121a743d949dedd6bfc75e8b9b8194293f061333eb03522"
+    sha256: "9f9a02a55952805007ce8b914e5c6cf64b2564353ba3350402f8d183b2e2d8dd"
     size: 92346348
-    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 3.33e-07 of their series' largest of the Python's, the times the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 3.37e-06 of their series' largest of main's, its other bytes the same."
   }
   readings {
     of: "hot_carriers"
     target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
-    sha256: "7e1809c33a9457667ade1b009ad7d59f89753e8ca013dba270155324eda4b2f6"
+    sha256: "cbff76c34ac5fef9f4d300f3b8b0b7d6aaf519a8d9535a64fc28eb48b0256de9"
     size: 69666351
-    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 7.93e-07 of their series' largest of the Python's, the times the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 1.64e-05 of their series' largest of main's, its other bytes the same."
   }
   readings {
     of: "narrow_poly"
@@ -486,28 +491,29 @@ pools {
   readings {
     of: "preferred_resistor_currents"
     target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
-    sha256: "0b18742a19ae2023f9bf62f492e4a041b049b1c6496eee0f4cf54549b5b3a1c1"
+    sha256: "1590385f7a68af08d7db2877d89a87387e0721275ac6c0dc5783a5277d5948a9"
     size: 92346348
-    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 1.21e-06 of their series' largest of the Python's, the times the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 2.01e-05 of their series' largest of main's, its other bytes the same."
   }
   readings {
     of: "resistor_currents"
     target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
-    sha256: "0b18742a19ae2023f9bf62f492e4a041b049b1c6496eee0f4cf54549b5b3a1c1"
+    sha256: "1590385f7a68af08d7db2877d89a87387e0721275ac6c0dc5783a5277d5948a9"
     size: 92346348
-    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 1.21e-06 of their series' largest of the Python's, the times the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 2.01e-05 of their series' largest of main's, its other bytes the same."
   }
   readings {
     of: "symmetry"
     target: "//blocks/double_tail:double_tail_sky130A_symmetry_readings"
-    sha256: "38c2f07a72c02393edf143135a439a1db864899002fe2e8226bc1919b45c7ad9"
-    size: 36210
+    sha256: "77e03858fe8174cc7fe41f439b83eafe91619edf8354ef1c2c24f596912d5f34"
+    size: 36200
+    rerecorded: "Magic's reader no longer adds 0.5 mOhm to each extracted resistor (third_party/magic/efread_resistance_offset.patch; docs/internal/decisions/signoff.md, \"Extracted resistors are written at Magic's figures, without its reader's half milliohm\"): recorded again on x86_64 of the file that the build of pull request #261 on main cf2e3032f wrote, in which 246 of its 475 extracted resistors are lower by the half milliohm where their six significant digits show it, by at most 0.2 of a resistor's value (a supply's 2.5 to 2.0 mOhm), its other bytes the same (compared of the same build's files on arm64)."
   }
   readings {
     of: "voltages"
     target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
-    sha256: "fe840eb6f5d9f65e1121a743d949dedd6bfc75e8b9b8194293f061333eb03522"
+    sha256: "9f9a02a55952805007ce8b914e5c6cf64b2564353ba3350402f8d183b2e2d8dd"
     size: 92346348
-    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 3.33e-07 of their series' largest of the Python's, the times the same."
+    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 3.37e-06 of their series' largest of main's, its other bytes the same."
   }
 }

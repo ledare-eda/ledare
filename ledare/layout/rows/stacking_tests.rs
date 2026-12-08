@@ -1158,6 +1158,7 @@ fn rows_of_cells_stack_by_their_shapes_where_they_face_but_a_meets_pins_join() {
                 terminals: Vec::new(),
                 turnable: false,
                 clearance: 0,
+                sized: Vec::new(),
             })
         };
         let found = offsets(
@@ -1184,6 +1185,7 @@ fn a_capacitor_keeps_its_space_on_its_plate_s_layer_a_resistor_on_every_layer() 
             terminals: Vec::new(),
             turnable: true,
             clearance: rules.space_nm,
+            sized: Vec::new(),
         });
         // A resistor's of a marker alone, which every layer keeps its
         // clearance from.
@@ -1192,6 +1194,7 @@ fn a_capacitor_keeps_its_space_on_its_plate_s_layer_a_resistor_on_every_layer() 
             terminals: Vec::new(),
             turnable: true,
             clearance: 700,
+            sized: Vec::new(),
         });
         // An NMOS row whose extent ends at its diffusion, its gate's poly
         // 0.8 um past it either way, and `more` beside them.
@@ -1272,10 +1275,12 @@ fn beside_another_frame_a_capacitor_keeps_its_space_on_its_plate_s_layer_alone()
                 offset: 0,
                 envelope,
                 clearance,
+                cells: false,
             }],
             owners: vec![Some(name); shapes.len()],
             edges: vec![None; shapes.len()],
             shapes,
+            groups: Vec::new(),
         }
     }
     // Left of x = 0, a frame of an NMOS row whose diffusion ends 0.5 um
@@ -1985,6 +1990,7 @@ fn mim(tech: &Tech) -> Stacked {
         terminals: Vec::new(),
         turnable: true,
         clearance: rules.space_nm,
+        sized: Vec::new(),
     })
 }
 
@@ -1996,6 +2002,7 @@ fn thin_resistor() -> Stacked {
         terminals: Vec::new(),
         turnable: true,
         clearance: 700,
+        sized: Vec::new(),
     })
 }
 
@@ -3080,6 +3087,7 @@ fn a_drawing_s_clearance_past_the_reach_reads_every_row() {
             terminals: Vec::new(),
             turnable: false,
             clearance: i64::MIN,
+            sized: Vec::new(),
         }),
     ];
     let ends = |windowed: bool| {
@@ -3122,4 +3130,252 @@ fn rows_of_cells_above_a_tie_read_only_the_rows_below_within_the_rules_reach() {
     );
     assert_eq!(all, 40 + 40 * 41 / 2);
     assert!(read <= 2 * 40, "{read} reads");
+}
+
+#[test]
+fn beside_another_frame_a_row_of_cells_keeps_what_cells_side_by_side_keep() {
+    // Frames side by side keep a row of cells' cells' shapes from the other
+    // frame's as cells side by side and a row of cells stacked with other
+    // rows keep theirs (placed::cell_rules): the seam's table between their
+    // layers beyond the rules between any two shapes; two fill markers of
+    // one `exclude_fill` group none; and a row's implant out of the cells'
+    // box.
+    use placed::facing::{Frame, Row, clearance};
+    fn shape<'a>(layer: &'a str, rect: Rect) -> spacing::Shape<'a> {
+        spacing::Shape {
+            layer,
+            rect,
+            net: "",
+        }
+    }
+    /// A frame of one row, `name`, a row of cells where `cells`, drawing
+    /// `shapes`, each of the group of `groups`.
+    fn frame<'a>(
+        name: &'a str,
+        cells: bool,
+        envelope: Rect,
+        shapes: Vec<spacing::Shape<'a>>,
+        groups: Vec<Option<usize>>,
+    ) -> Frame<'a> {
+        Frame {
+            rows: vec![Row {
+                name,
+                offset: 0,
+                envelope,
+                clearance: 0,
+                cells,
+            }],
+            owners: vec![Some(name); shapes.len()],
+            edges: vec![None; shapes.len()],
+            shapes,
+            groups,
+        }
+    }
+    for pdk in PDKS {
+        let tech = tech(pdk);
+        let need = |left: &Frame<'_>, right: &Frame<'_>| {
+            clearance(
+                &tech,
+                LeastRows::default(),
+                std::slice::from_ref(left),
+                right,
+            )
+            .expect("the rules")
+        };
+        // m1 left of x = 0 and m1 right of it, in a row of cells or not.
+        let left = |cells: bool| {
+            let box_ = r(-1000, 0, 0, 1000);
+            frame("stages", cells, box_, vec![shape("m1", box_)], Vec::new())
+        };
+        let right = frame(
+            "ground",
+            false,
+            r(0, 0, 1000, 1000),
+            vec![shape("m1", r(0, 0, 1000, 1000))],
+            Vec::new(),
+        );
+        let plain = need(&left(false), &right);
+        let present: BTreeSet<&str> = ["m1"].into();
+        let table = crate::seams::space(&tech, LeastRows::default(), "m1", "m1", &present)
+            .expect("the table");
+        assert_eq!(need(&left(true), &right), plain.max(table), "{pdk}");
+        assert!(table > plain, "{pdk}: the table holds wide metal's space");
+        // A tap row's n+ implant, which no row owns, 200 nm into the cells'
+        // box, and no other shape near: kept out of it.
+        let implant = Frame {
+            rows: vec![Row {
+                name: "ground",
+                offset: 0,
+                envelope: r(0, 0, 1000, 1000),
+                clearance: 0,
+                cells: false,
+            }],
+            shapes: vec![shape("nplus", r(-200, 0, 800, 1000))],
+            owners: vec![None],
+            edges: vec![Some((
+                ("ground".to_string(), 0),
+                ("ground".to_string(), 1000),
+            ))],
+            groups: Vec::new(),
+        };
+        let empty = frame("stages", true, r(-1000, 0, 0, 1000), Vec::new(), Vec::new());
+        assert_eq!(need(&empty, &implant), 200, "{pdk}");
+        // Two fill markers of cells, of one group or of two, keep the whole
+        // space across frames, as a statement's members stand in one frame
+        // (native.rs's `one_frame_each`); two stated areas, which no rule of
+        // their layer spaces, none.
+        let Some((marker, stated, space)) = placed::cell_rules::fill_exclusion(&tech) else {
+            continue;
+        };
+        let apart = |layer: &str, group: usize| {
+            let a = frame(
+                "stages",
+                true,
+                r(-1000, 0, 0, 1000),
+                vec![shape(layer, r(-1000, 0, 0, 1000))],
+                vec![Some(0)],
+            );
+            let b = frame(
+                "arrays",
+                true,
+                r(0, 0, 1000, 1000),
+                vec![shape(layer, r(0, 0, 1000, 1000))],
+                vec![Some(group)],
+            );
+            need(&a, &b)
+        };
+        assert_eq!(
+            (apart(marker, 0), apart(marker, 1)),
+            (space, space),
+            "{pdk}"
+        );
+        assert_eq!((apart(stated, 0), apart(stated, 1)), (0, 0), "{pdk}");
+    }
+}
+
+#[test]
+fn a_groups_areas_in_two_rows_keep_another_frames_fill_exclusion_across_whatever_their_heights() {
+    // gf180mcuD: a frame's two rows of cells, each with a stated area of one
+    // `exclude_fill` group, one 5 um square over a 40 um bar, over which the
+    // group's statement draws one box, which grows up as a lowering raises
+    // the square's row; another frame's marker 70 um below them, which faces
+    // neither where they stand. It keeps the fill exclusion's space from the
+    // band of the areas across alone, whatever the rows' heights, so the
+    // placement stands it 20 um from the bar's end and the lowering keeps it
+    // so (layout_library.md, "Frames side by side keep each `exclude_fill`'s
+    // members in one frame, ..."); a group's areas in one row are no band.
+    use placed::facing::{Frame, Row, clearance, facing};
+    let tech = tech("gf180mcuD");
+    let (marker, stated, space) =
+        placed::cell_rules::fill_exclusion(&tech).expect("a fill exclusion");
+    let (square, bar) = (r(0, 20_000, 5_000, 25_000), r(0, 0, 40_000, 5_000));
+    let row = |name: &'static str, envelope: Rect| Row {
+        name,
+        offset: 0,
+        envelope,
+        clearance: 0,
+        cells: true,
+    };
+    let left = |rows: [&'static str; 2]| Frame {
+        rows: vec![row(rows[0], square), row(rows[1], bar)],
+        shapes: vec![
+            spacing::Shape {
+                layer: stated,
+                rect: square,
+                net: "",
+            },
+            spacing::Shape {
+                layer: stated,
+                rect: bar,
+                net: "",
+            },
+        ],
+        owners: vec![Some(rows[0]), Some(rows[1])],
+        edges: vec![None, None],
+        groups: vec![Some(0), Some(0)],
+    };
+    let low = r(41_000, -75_000, 46_000, -70_000);
+    let right = Frame {
+        rows: vec![row("tie", low)],
+        shapes: vec![spacing::Shape {
+            layer: marker,
+            rect: low,
+            net: "",
+        }],
+        owners: vec![Some("tie")],
+        edges: vec![None],
+        groups: Vec::new(),
+    };
+    let two = [left(["upper", "lower"])];
+    assert_eq!(
+        clearance(&tech, LeastRows::default(), &two, &right),
+        Ok(bar.x1 + space - low.x0)
+    );
+    let found = facing(&tech, LeastRows::default(), &two, &right, 0).expect("rules");
+    let [pair] = &found[..] else {
+        panic!("{found:?}");
+    };
+    assert!(pair.across, "{pair:?}");
+    assert_eq!((pair.left.x0, pair.left.x1, pair.space), (0, bar.x1, space));
+    // The two areas in one row: its box moves with the row, no band.
+    let one = [Frame {
+        owners: vec![Some("upper"), Some("upper")],
+        ..left(["upper", "upper"])
+    }];
+    assert_eq!(clearance(&tech, LeastRows::default(), &one, &right), Ok(0));
+}
+
+#[test]
+fn beside_another_frame_the_seams_table_reads_the_layers_of_the_two_facing_rows() {
+    // gf180mcuD's seam's table holds poly 600 nm from poly where either
+    // side draws a resistor's marker (res_mk): a row of cells' poly 300 nm
+    // left of another frame's row's keeps it where that row draws the
+    // marker, 100 um above, as cells side by side and a row of cells and a
+    // row stacked read the layers of the two that face; but not where
+    // another row of the frame draws it, as far away.
+    use placed::facing::{Frame, Row, clearance};
+    let tech = tech("gf180mcuD");
+    let shape = |layer: &'static str, rect: Rect| spacing::Shape {
+        layer,
+        rect,
+        net: "",
+    };
+    let row = |name: &'static str, cells: bool, envelope: Rect| Row {
+        name,
+        offset: 0,
+        envelope,
+        clearance: 0,
+        cells,
+    };
+    let poly = r(0, 0, 1000, 1000);
+    let left = Frame {
+        rows: vec![row("stages", true, poly)],
+        shapes: vec![shape("poly", poly)],
+        owners: vec![Some("stages")],
+        edges: vec![None],
+        groups: Vec::new(),
+    };
+    let (near, far) = (r(1300, 0, 2300, 1000), r(1300, 100_000, 2300, 101_000));
+    // The marker of `owner`, a row of the right frame.
+    let right = |owner: &'static str| Frame {
+        rows: vec![
+            row("loads", false, r(1300, 0, 2300, 101_000)),
+            row("resistor", false, far),
+        ],
+        shapes: vec![shape("poly", near), shape("res_mk", far)],
+        owners: vec![Some("loads"), Some(owner)],
+        edges: vec![None, None],
+        groups: Vec::new(),
+    };
+    let need = |right: &Frame<'_>| {
+        clearance(
+            &tech,
+            LeastRows::default(),
+            std::slice::from_ref(&left),
+            right,
+        )
+        .expect("the rules")
+    };
+    assert_eq!(need(&right("loads")), 1000 + 600 - 1300);
+    assert_eq!(need(&right("resistor")), 0);
 }

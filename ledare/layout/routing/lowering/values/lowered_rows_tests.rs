@@ -45,6 +45,9 @@ fn frame(name: &str, rows: &[&str]) -> Frame {
         envelope: Rect::new(0, 0, 100, 100),
         extent: Rect::new(0, 0, 100, 100),
         shapes: Vec::new(),
+        cells: Vec::new(),
+        fill_markers: Vec::new(),
+        bridges: Vec::new(),
     }
 }
 

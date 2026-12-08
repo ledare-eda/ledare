@@ -29,14 +29,15 @@
 //!
 //!     spec_runner advance --previous=<plan> --first=<name>=<requests>...
 //!         --first-inputs=<name>=<compile_inputs>...
-//!         --plans=<stage>=<plans>... --block=<BlockUnderTest>
-//!         [--results=<dir>]... [--mismatch-results=<dir>]...
-//!         --requests=<name>=<path>...
+//!         [--compiled=<index>]... [--simulations=<simulations>]...
+//!         [--results=<set>=<dir>]... --requests=<name>=<path>...
 //!
 //! writes each type's advances of a search's last stage, after the round
 //! that `--previous` merged, from the first round's calls (`--first`),
-//! compile inputs (`--first-inputs`), the stage's plans (`--plans`) and the
-//! pool's results, or an empty file where it has none. Each analysis's
+//! compile inputs (`--first-inputs`) and the pool's stages: each stage's
+//! index (`--compiled`) and simulations (`--simulations`), in the stages'
+//! order, and each set's results (`--results`), each set's in the stages'
+//! order (`Stages`); or an empty file where it has none. Each analysis's
 //! result names its plot, and each series its vector there, holding no
 //! value: the type's program reads them of the same results' directories,
 //! given in the same order (ledare/spec/simulation.bzl, `answered_calls`).
@@ -45,21 +46,24 @@
 //!         --first-inputs=<name>=<compile_inputs>...
 //!         --type=<name>=<description>... --responses=<name>=<path>...
 //!         [--simulation-previous=<plan>] --simulation-plan-out=<plan>
-//!         --simulation-requests-out=<dir> [--simulation-final]
+//!         --simulation-simulations-out=<path> --simulation-stage=<n>
+//!         [--simulation-final]
 //!
-//! writes the round's plan and requests from its calls' responses, as a
-//! Python pool's planning writes them, so that the planning tool
+//! writes the round's plan and its stage's simulations, which the PDK's
+//! compile program compiles, from its calls' responses, the types'
+//! programs' plans, and the first round's compile inputs, as a sign-off
+//! pool's planning writes them, so that the planning tool
 //! (preparation_plan) copies a round whose previous plan is complete
 //! without starting it.
 //!
 //!     spec_runner extract --plan=<plan> --first=<name>=<requests>...
 //!         --first-inputs=<name>=<compile_inputs>...
-//!         --plans=<stage>=<plans>... --block=<BlockUnderTest>
-//!         [--results=<dir>]... [--mismatch-results=<dir>]...
-//!         --requests=<name>=<path>... --refused=<path>
+//!         [--compiled=<index>]... [--simulations=<simulations>]...
+//!         [--results=<set>=<dir>]... --requests=<name>=<path>...
+//!         --refused=<path>
 //!
-//! writes each type's extractions from the pool's last plan, each simulated
-//! stage's plans (`--plans`) and results, each result naming its plot as an
+//! writes each type's extractions from the pool's last plan, of the pool's
+//! stages, as `advance` reads them, each result naming its plot as an
 //! advance's does, and the calls refused, with why, as `Responses`.
 //!
 //!     spec_runner collect --responses=<path>... --out=<path>
@@ -71,9 +75,9 @@
 //!         --requirements-type=<full name> --block=<BlockUnderTest>
 //!         [--unsimulated=<kind>]... [--defer-layout] [--test=test_<name>]...
 //!         --type=<name>=<description>...
-//!         --plan=<plan> [--results=<dir>]... [--mismatch-results=<dir>]...
-//!         --extracted=<Responses> [--shard-index=<i> --shard-count=<n>]
-//!         --out=<path>
+//!         --plan=<plan> [--compiled=<index>]... [--simulations=<simulations>]...
+//!         [--results=<set>=<dir>]... --extracted=<Responses>
+//!         [--shard-index=<i> --shard-count=<n>] --out=<path>
 //!
 //! reads the bench and the spec, checks them as `plan` does, evaluates the
 //! expectations of the spec's tests that `--test` names, as `plan` planned
@@ -89,22 +93,20 @@
 //! its size.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use buffa::Message;
 use preparation_rust_proto::ledare::spec::Preparation;
 use spec_format::MeasurementType;
 use spec_runner::encode::{calls_bytes, encoded};
-use spec_runner::figures::Extracted;
+use spec_runner::figures::{ExpectedResults, Extracted};
 use spec_runner::load::{Block, Loaded, Text, loaded};
-use spec_runner::lookup::StagePlans;
 use spec_runner::plan::{Check, plan};
-use spec_runner::readback::coefficients as cells;
+use spec_runner::protocol;
 use spec_runner::report::{Shard, report};
-use spec_runner::results::Results;
 use spec_runner::rounds::{First, advances, collected, extractions, gathered};
-use spec_runner::{BlockUnderTest, protocol};
+use spec_runner::stages::Stages;
 
 /// A command's flags, each `--<name>=<value>` or a switch `--<name>`, in
 /// their order.
@@ -361,20 +363,23 @@ fn first(flags: &Flags) -> Result<First, String> {
     First::new(calls, compile_inputs)
 }
 
-/// The pool's results that `--results` and `--mismatch-results` name, as
-/// `plan` names its sessions of several.
-fn results(flags: &Flags, plan: &Preparation) -> Results {
-    let paths = |flag: &str| flags.all(flag).into_iter().map(PathBuf::from).collect();
-    // SAFETY: the directories that the runner's command line names are its
-    // action's inputs, the solver target's outputs, which no build modifies
-    // or truncates while the action runs.
-    unsafe {
-        Results::new(
-            paths("--results"),
-            paths("--mismatch-results"),
-            &plan.combined,
-        )
+/// The pool's stages that `--compiled`, `--simulations` and `--results`
+/// name, each `--results=<set>=<directory>`.
+fn stages(flags: &Flags) -> Result<Stages, String> {
+    let paths =
+        |flag: &str| -> Vec<PathBuf> { flags.all(flag).into_iter().map(PathBuf::from).collect() };
+    let mut results = Vec::new();
+    for value in flags.all("--results") {
+        let (set, directory) = value
+            .split_once('=')
+            .ok_or_else(|| format!("--results={value} isn't --results=<set>=<directory>"))?;
+        results.push((set.to_string(), PathBuf::from(directory)));
     }
+    // SAFETY: the directories that the runner's command line names are its
+    // action's inputs, the solve actions' outputs, which no build modifies
+    // or truncates while the action runs.
+    unsafe { Stages::read(&paths("--compiled"), &paths("--simulations"), results) }
+        .map_err(|why| why.to_string())
 }
 
 /// Each type's calls of `calls`, written to its path of `requested`, or an
@@ -398,36 +403,14 @@ fn write_calls(
     Ok(())
 }
 
-/// Each stage's planned responses that `--plans=<stage>=<path>` names,
-/// indexed by 1-based stage (`PreparedInvocation.stages`).
-fn stage_plans(flags: &Flags) -> Result<StagePlans, String> {
-    let mut plans = StagePlans::new();
-    for value in flags.all("--plans") {
-        let (stage, path) = value
-            .split_once('=')
-            .ok_or_else(|| format!("--plans={value} isn't --plans=<stage>=<path>"))?;
-        let stage: u32 = stage
-            .parse()
-            .ok()
-            .filter(|&n| n > 0)
-            .ok_or_else(|| format!("--plans={value}: stage is a positive integer"))?;
-        let responses: protocol::Responses = decoded(path)?;
-        plans.add(stage, &responses)?;
-    }
-    Ok(plans)
-}
-
 /// `advance`: a round's advances of a search's last stage.
 fn advance_command(flags: &Flags) -> Result<(), String> {
     let previous: Preparation = decoded(flags.one("--previous")?)?;
-    let block: BlockUnderTest = decoded(flags.one("--block")?)?;
     let first = first(flags)?;
-    let plans = stage_plans(flags)?;
-    let mut results = results(flags, &previous);
     // Each result names its plot and each series its vector, which the
     // type's program reads of the same results' directories, in their
     // order, which its action is given as this one's.
-    let calls = advances(&previous, &first, &plans, &mut results, &cells(&block))?;
+    let calls = advances(&previous, &first, &stages(flags)?)?;
     write_calls(&flags.named("--requests")?, calls)
 }
 
@@ -452,20 +435,24 @@ fn gather_command(flags: &Flags) -> Result<(), Vec<String>> {
             }
         }
     }
+    let stage: u32 = flags
+        .one("--simulation-stage")
+        .map_err(one)?
+        .parse()
+        .map_err(|_| one("--simulation-stage is a stage's number".to_string()))?;
     let round = gathered(
         previous.as_ref(),
         &first,
         &types,
         &responses,
         flags.switch("--simulation-final"),
+        stage,
     )?;
-    let directory = flags.one("--simulation-requests-out").map_err(one)?;
-    std::fs::create_dir_all(directory).map_err(|error| one(format!("{directory}: {error}")))?;
-    for (digest, bytes) in &round.requests {
-        let path = Path::new(directory).join(format!("{digest}.binpb"));
-        std::fs::write(&path, bytes)
-            .map_err(|error| one(format!("{}: {error}", path.display())))?;
-    }
+    write(
+        flags.one("--simulation-simulations-out").map_err(one)?,
+        &encoded("the stage's simulations", &round.simulations).map_err(one)?,
+    )
+    .map_err(one)?;
     write(
         flags.one("--simulation-plan-out").map_err(one)?,
         &encoded("the round's plan", &round.plan).map_err(one)?,
@@ -476,12 +463,9 @@ fn gather_command(flags: &Flags) -> Result<(), Vec<String>> {
 /// `extract`: each call's extraction.
 fn extract_command(flags: &Flags) -> Result<(), String> {
     let plan: Preparation = decoded(flags.one("--plan")?)?;
-    let block: BlockUnderTest = decoded(flags.one("--block")?)?;
     let first = first(flags)?;
-    let plans = stage_plans(flags)?;
-    let mut results = results(flags, &plan);
     // As `advance_command`'s: each result names its plot.
-    let (calls, refused) = extractions(&plan, &first, &plans, &mut results, &cells(&block))?;
+    let (calls, refused) = extractions(&plan, &first, &stages(flags)?)?;
     write_calls(&flags.named("--requests")?, calls)?;
     write(
         flags.one("--refused")?,
@@ -493,11 +477,14 @@ fn extract_command(flags: &Flags) -> Result<(), String> {
 fn report_command(flags: &Flags) -> Result<(), Vec<String>> {
     let one = |why: String| vec![why];
     let mut loaded = read_checked(flags)?;
+    // Build expected results before `--test` selection so a replayed
+    // `--extracted` file covering the full spec validates cleanly too.
+    let expected = ExpectedResults::from_loaded(&loaded);
     selected(&mut loaded, flags).map_err(one)?;
     let plan: Preparation = decoded(flags.one("--plan").map_err(one)?).map_err(one)?;
     let responses: protocol::Responses =
         decoded(flags.one("--extracted").map_err(one)?).map_err(one)?;
-    let extracted = Extracted::new(loaded.pool.clone(), &responses).map_err(one)?;
+    let extracted = Extracted::new(loaded.pool.clone(), &expected, &responses).map_err(one)?;
     let number = |flag: &str, absent: u32| -> Result<u32, String> {
         flags.optional(flag)?.map_or(Ok(absent), |given| {
             given
@@ -509,7 +496,7 @@ fn report_command(flags: &Flags) -> Result<(), Vec<String>> {
         index: number("--shard-index", 0).map_err(one)?,
         count: number("--shard-count", 1).map_err(one)?,
     };
-    let mut results = results(flags, &plan);
+    let stages = stages(flags).map_err(one)?;
     let made = report(
         &spec_runner::report::Check {
             spec: &loaded.spec,
@@ -522,8 +509,7 @@ fn report_command(flags: &Flags) -> Result<(), Vec<String>> {
             defers_layout: flags.switch(DEFER_LAYOUT),
             shard,
         },
-        &mut results,
-        &cells(&loaded.block),
+        &stages,
     )
     .map_err(one)?;
     write(
@@ -555,10 +541,9 @@ fn run(arguments: &[String]) -> Result<(), Vec<String>> {
     let pools = [
         "--first",
         "--first-inputs",
-        "--plans",
-        "--block",
+        "--compiled",
+        "--simulations",
         "--results",
-        "--mismatch-results",
         "--requests",
     ];
     match command.as_str() {
@@ -598,7 +583,8 @@ fn run(arguments: &[String]) -> Result<(), Vec<String>> {
                     "--responses",
                     "--simulation-previous",
                     "--simulation-plan-out",
-                    "--simulation-requests-out",
+                    "--simulation-simulations-out",
+                    "--simulation-stage",
                 ],
                 &["--simulation-final"],
             )
@@ -630,8 +616,9 @@ fn run(arguments: &[String]) -> Result<(), Vec<String>> {
                     "--test",
                     "--type",
                     "--plan",
+                    "--compiled",
+                    "--simulations",
                     "--results",
-                    "--mismatch-results",
                     "--extracted",
                     "--shard-index",
                     "--shard-count",
@@ -663,11 +650,22 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
+    use std::sync::Arc;
 
-    use buffa::Message;
+    use buffa::{EnumValue, Message, MessageField, UnknownField, UnknownFieldData, UnknownFields};
+    use buffa_descriptor::DescriptorPool;
+    use buffa_descriptor::reflect::{
+        DynamicMessage, MapKey, MapValue, ReflectMessageMut, Value as Field,
+    };
+    use circuit_rust_proto::ledare::{Module, Package, Port, module, port};
+    use pdk_rust_proto::ledare::{DeviceClass, Pdk};
+    use preparation_rust_proto::ledare::spec::Preparation;
+    use quantity_rust_proto::ledare::Quantity;
+    use spec_format::FileDescriptorSet;
+    use spec_report_rust_proto::ledare::SpecReport;
+    use spec_runner::{BlockUnderTest, compile, protocol};
 
-    use super::write_calls;
-    use spec_runner::protocol;
+    use super::{run, write_calls};
 
     /// `write_calls` encodes each requested type's calls, writes an empty file
     /// for a requested type with no calls, and refuses an unrequested type.
@@ -700,6 +698,342 @@ mod tests {
         let unknown = BTreeMap::from([("c".to_string(), protocol::Requests::default())]);
         let err = write_calls(&requested, unknown).expect_err("unknown type refused");
         assert!(err.contains("c"), "{err}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn encode_unknown(fields: UnknownFields) -> Vec<u8> {
+        let mut out = Vec::new();
+        fields.write_to(&mut out);
+        out
+    }
+
+    fn description_bytes(descriptors_bytes: &[u8]) -> Vec<u8> {
+        let role = |field: &str, reference: &str, repeated: bool| {
+            let mut f = UnknownFields::new();
+            f.push(UnknownField {
+                number: 1,
+                data: UnknownFieldData::LengthDelimited(field.as_bytes().to_vec()),
+            });
+            f.push(UnknownField {
+                number: 2,
+                data: UnknownFieldData::LengthDelimited(reference.as_bytes().to_vec()),
+            });
+            if repeated {
+                f.push(UnknownField {
+                    number: 3,
+                    data: UnknownFieldData::Varint(1),
+                });
+            }
+            encode_unknown(f)
+        };
+        let mut fields = UnknownFields::new();
+        fields.push(UnknownField {
+            number: 2,
+            data: UnknownFieldData::LengthDelimited(b"ledare.runner_test.ProbeParameters".to_vec()),
+        });
+        fields.push(UnknownField {
+            number: 3,
+            data: UnknownFieldData::LengthDelimited(b"ledare.runner_test.ProbeResult".to_vec()),
+        });
+        fields.push(UnknownField {
+            number: 4,
+            data: UnknownFieldData::LengthDelimited(descriptors_bytes.to_vec()),
+        });
+        for encoded_role in [
+            role("output", "ledare.Net", false),
+            role("sources", "ledare.Source", true),
+            role("probes", "ledare.Probe", true),
+        ] {
+            fields.push(UnknownField {
+                number: 7,
+                data: UnknownFieldData::LengthDelimited(encoded_role),
+            });
+        }
+        encode_unknown(fields)
+    }
+
+    fn dyn_message(
+        pool: &Arc<DescriptorPool>,
+        name: &str,
+        fields: Vec<(&str, Field)>,
+    ) -> DynamicMessage {
+        let mut message = DynamicMessage::new_by_name(pool.clone(), name).expect("message");
+        let desc = pool.message(message.message_index());
+        for (field_name, value) in fields {
+            let field = desc.field_by_name(field_name).expect("field");
+            message.try_set(field, value).expect("set field");
+        }
+        message
+    }
+
+    fn dyn_quantity(pool: &Arc<DescriptorPool>, value: f64, unit: &str) -> Field {
+        Field::Message(dyn_message(
+            pool,
+            "ledare.Quantity",
+            vec![
+                ("value", Field::F64(value)),
+                ("unit", Field::String(unit.to_string())),
+            ],
+        ))
+    }
+
+    /// `spec_runner report --extracted=<replayed.binpb>` validates every
+    /// replayed extraction against its call's declared result type and its
+    /// fields' stated units, both on the full spec and under `--test`.
+    #[test]
+    fn report_command_validates_replayed_extractions() {
+        let runfiles = runfiles::Runfiles::create().expect("runfiles");
+        let desc_path = runfiles
+            .rlocation(std::env::var("RUNNER_TEST_DESCRIPTORS").expect("descriptors env"))
+            .expect("descriptors file");
+        let descriptors_bytes = std::fs::read(desc_path).expect("read descriptors");
+        let fds = FileDescriptorSet::decode_from_slice(&descriptors_bytes).expect("decode fds");
+        let pool = Arc::new(DescriptorPool::new(fds).expect("pool"));
+
+        let dir =
+            std::env::temp_dir().join(format!("ledare_spec_runner_replay_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+
+        let bench_path = dir.join("test.bench");
+        let spec_path = dir.join("test.spec");
+        let desc_out = dir.join("descriptors.binpb");
+        let type_out = dir.join("probe.description.binpb");
+        let block_out = dir.join("block.binpb");
+        let plan_out = dir.join("plan.binpb");
+        let extracted_out = dir.join("extracted.binpb");
+        let report_all_out = dir.join("report_all.txtpb");
+        let report_one_out = dir.join("report_one.txtpb");
+
+        std::fs::write(
+            &bench_path,
+            r#"
+follower = fixture(
+    ground = "vss",
+    elements = {
+        "DUT": dut(at = (16, 10)),
+        "VDD": vsource(condition().vdd, at = (6, 4)),
+    },
+    labels = [
+        label("out", at = "DUT.out"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "DUT.vss"),
+    ],
+)
+
+bench(
+    measurements = {
+        "gain": probe(follower, output = "out"),
+    },
+)
+"#,
+        )
+        .expect("bench");
+        std::fs::write(
+            &spec_path,
+            r#"
+spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "good": test(
+            measures = [gain := bench().gain],
+            expect = [at_least(gain.gain, q("2 V/V"), label = "gain")],
+        ),
+        "bad": test(
+            conditions = corners("tt", "ss"),
+            measures = [gain := bench().gain],
+            expect = [at_least(gain.gain, q("2 V/V"), label = "gain")],
+        ),
+    },
+)
+"#,
+        )
+        .expect("spec");
+        std::fs::write(&desc_out, &descriptors_bytes).expect("descriptors");
+        std::fs::write(&type_out, description_bytes(&descriptors_bytes)).expect("description");
+
+        let make_port = |name: &str, dir: port::Direction, role: port::Role| Port {
+            name: name.to_string(),
+            direction: EnumValue::from(dir),
+            role: EnumValue::from(role),
+            ..Default::default()
+        };
+        let dut_pkg = Package {
+            top: "amp".to_string(),
+            modules: vec![Module {
+                name: "amp".to_string(),
+                kind: EnumValue::from(module::Kind::MANUFACTURABLE),
+                ports: vec![
+                    make_port("out", port::Direction::OUTPUT, port::Role::SIGNAL),
+                    make_port("vdd", port::Direction::INOUT, port::Role::SUPPLY),
+                    make_port("vss", port::Direction::INOUT, port::Role::GROUND),
+                ],
+                body: Some(module::Body::Netlist(Box::default())),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let parameters = dyn_message(
+            &pool,
+            "ledare.runner_test.TestParameters",
+            vec![("bias_current", dyn_quantity(&pool, 10e-6, "A"))],
+        )
+        .encode_to_vec();
+        let requirements = dyn_message(
+            &pool,
+            "ledare.runner_test.TestRequirements",
+            vec![("load", dyn_quantity(&pool, 1e-12, "F"))],
+        )
+        .encode_to_vec();
+        let block = BlockUnderTest {
+            pdk: MessageField::some(Pdk {
+                name: "test".to_string(),
+                device_classes: vec![DeviceClass {
+                    name: "core".to_string(),
+                    nominal_supply: MessageField::some(Quantity {
+                        value: Some(1.8),
+                        unit: Some("V".to_string()),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            dut: MessageField::some(compile::Fixture {
+                testbench: MessageField::some(dut_pkg),
+                ..Default::default()
+            }),
+            parameters,
+            requirements,
+            report: MessageField::some(SpecReport {
+                block: "//test:block".to_string(),
+                pdk: "test".to_string(),
+                module: "amp_0".to_string(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        std::fs::write(&block_out, block.encode_to_vec()).expect("block");
+        std::fs::write(&plan_out, Preparation::default().encode_to_vec()).expect("plan");
+
+        let replayed = protocol::Responses {
+            responses: vec![
+                // Valid call, including `"any"` field holding a level (`dBm`).
+                protocol::Response {
+                    id: "good/0/gain/0".to_string(),
+                    outcome: Some(protocol::response::Outcome::Result(Box::new(
+                        protocol::Packed {
+                            type_name: "ledare.runner_test.ProbeResult".to_string(),
+                            payload: dyn_message(
+                                &pool,
+                                "ledare.runner_test.ProbeResult",
+                                vec![
+                                    ("gain", dyn_quantity(&pool, 5.0, "V/V")),
+                                    ("anything", dyn_quantity(&pool, -10.0, "dBm")),
+                                ],
+                            )
+                            .encode_to_vec(),
+                            ..Default::default()
+                        },
+                    ))),
+                    ..Default::default()
+                },
+                // Same-dimension mismatch (`mV` in `"V"` field `levels`).
+                protocol::Response {
+                    id: "bad/0/gain/0".to_string(),
+                    outcome: Some(protocol::response::Outcome::Result(Box::new(
+                        protocol::Packed {
+                            type_name: "ledare.runner_test.ProbeResult".to_string(),
+                            payload: dyn_message(
+                                &pool,
+                                "ledare.runner_test.ProbeResult",
+                                vec![
+                                    ("gain", dyn_quantity(&pool, 5.0, "V/V")),
+                                    (
+                                        "levels",
+                                        Field::Map(MapValue::from_entries(vec![(
+                                            MapKey::String("tail".to_string()),
+                                            dyn_quantity(&pool, 900.0, "mV"),
+                                        )])),
+                                    ),
+                                ],
+                            )
+                            .encode_to_vec(),
+                            ..Default::default()
+                        },
+                    ))),
+                    ..Default::default()
+                },
+                // Wrong declared message type (`ProbeParameters` instead of `ProbeResult`).
+                protocol::Response {
+                    id: "bad/1/gain/0".to_string(),
+                    outcome: Some(protocol::response::Outcome::Result(Box::new(
+                        protocol::Packed {
+                            type_name: "ledare.runner_test.ProbeParameters".to_string(),
+                            payload: dyn_message(
+                                &pool,
+                                "ledare.runner_test.ProbeParameters",
+                                vec![("per_decade", Field::I32(10))],
+                            )
+                            .encode_to_vec(),
+                            ..Default::default()
+                        },
+                    ))),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        std::fs::write(&extracted_out, replayed.encode_to_vec()).expect("extracted");
+
+        let base_args = |out: &std::path::Path| -> Vec<String> {
+            vec![
+                "report".to_string(),
+                format!("--bench={}", bench_path.display()),
+                format!("--spec={}", spec_path.display()),
+                format!("--descriptors={}", desc_out.display()),
+                "--parameters-type=ledare.runner_test.TestParameters".to_string(),
+                "--requirements-type=ledare.runner_test.TestRequirements".to_string(),
+                format!("--block={}", block_out.display()),
+                format!("--type=probe={}", type_out.display()),
+                format!("--plan={}", plan_out.display()),
+                format!("--extracted={}", extracted_out.display()),
+                format!("--out={}", out.display()),
+            ]
+        };
+
+        run(&base_args(&report_all_out)).expect("report succeeds with errors recorded");
+        let report_text = std::fs::read_to_string(&report_all_out).expect("read report");
+        assert!(report_text.contains("test: \"test_good\""), "{report_text}");
+        assert!(
+            report_text.contains(
+                r#"bad/0/gain/0: gain (probe): levels[\"tail\"] is in \"mV\", where its field states \"V\": return it in \"V\", or state [(ledare.dimension) = \"mV\"] on the field"#
+            ),
+            "{report_text}"
+        );
+        assert!(
+            report_text.contains(
+                "bad/1/gain/0: gain (probe): extracted a ledare.runner_test.ProbeParameters, not its declared result ledare.runner_test.ProbeResult"
+            ),
+            "{report_text}"
+        );
+
+        // Selecting only `--test=test_good` against the full replayed file
+        // records `test_good` cleanly with no errors.
+        let mut selected_args = base_args(&report_one_out);
+        selected_args.push("--test=test_good".to_string());
+        run(&selected_args).expect("selected report succeeds");
+        let selected_text = std::fs::read_to_string(&report_one_out).expect("read selected report");
+        assert!(
+            selected_text.contains("test: \"test_good\""),
+            "{selected_text}"
+        );
+        assert!(!selected_text.contains("errors {"), "{selected_text}");
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

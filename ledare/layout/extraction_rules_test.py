@@ -49,10 +49,10 @@ from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import rules_index, rules_pb2
-from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
 from ledare.schematic.schematic import Block, Netlist, ground, inout
+from ledare.toolbox.ngspice import simulation as simulation_lib
 
 PDK = ""
 MAGIC = ""
@@ -112,7 +112,7 @@ def _draw_resistor(block: Block, pdk: pdk_lib.Pdk) -> Cell:
     through `script_layout` and `draw`."""
     script = (
         "def layout():\n"
-        '    place_rows([resistors("r", "R1")])\n'
+        '    place_rows([resistors("r", "R1", tap = "down")])\n'
         '    export("a", contacts("r", "a")[0])\n'
         '    export("b", contacts("r", "b")[0])\n'
         '    export("vss", terminal("r_rail", source = "r.rail"))\n'
@@ -993,7 +993,7 @@ class ExtractionRulesTest(unittest.TestCase):
         enclosure = self.fixtures.tech.enclosure("diff", "contact")
         gap = (self.pdk.descriptor.source_drain.shared_nm - cut.size_nm) // 2
         extra = _DRAIN_GAPS_NM[0]
-        unit = simulation_lib.simulation_of(self.pdk).length_unit_m
+        unit = simulation_lib.cards_of(self.pdk).length_unit_m
         odd = self.fixtures.widths()[0]
         for width in (odd, odd - cut.size_nm - cut.space_nm):
             count = (width - 2 * enclosure.sides - cut.size_nm) // (
@@ -1047,7 +1047,7 @@ class ExtractionRulesTest(unittest.TestCase):
             (device,) = _devices(spice)
             parameters = dict(word.split("=") for word in device if "=" in word)
             extracted = cards_lib.number(parameters[descriptor.spice.length])
-            unit = simulation_lib.simulation_of(self.pdk).length_unit_m
+            unit = simulation_lib.cards_of(self.pdk).length_unit_m
             width = descriptor.fixed_width_nm or descriptor.min_width_nm
             body = value_in(descriptor.sheet_resistance, "ohm/sq") * length / width
             wiring = max(_to_terminal(spice, end, k) for k, end in ((1, "a"), (2, "b")))

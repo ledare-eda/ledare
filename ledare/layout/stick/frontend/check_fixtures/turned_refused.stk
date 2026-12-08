@@ -12,6 +12,7 @@ layout(
                 pair := resistors(
                     "R1 | R2",
                     body1 := rail("vss"),
+                    tap = "down",
                     turned = {"R1": 90, "R2": 45 if p().doubled else 360},
                 ),
                 cap := capacitors("C1", contacts = "left", turned = {"C1": 45, "C9": 90}),

@@ -10,8 +10,8 @@
 //!
 //! A key that the PDK does not list judges nothing on that PDK, reports so on
 //! the last log line and in `test.xml`, and passes (decision 22 of
-//! `docs/proposals/pdk_packages.md`). An implemented, non-opted-out entry whose
-//! run did not report fails.
+//! `docs/proposals/done/pdk_packages.md`). An implemented, non-opted-out entry
+//! whose run did not report fails.
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -65,6 +65,24 @@ fn errored_case(key: &str, duration: Duration, raised: &Raised) -> Case {
             message,
             details,
         },
+    }
+}
+
+/// The outcome of the entry `key` that `problems` fail, their words: the
+/// first its message, all its details, with the typed problems of a
+/// sign-off entry, `signoff`, whose words they are.
+fn failed_outcome(
+    key: &str,
+    problems: &[String],
+    signoff: Vec<answers_reading::Problem>,
+) -> CaseOutcome {
+    CaseOutcome::Failed {
+        message: problems
+            .first()
+            .cloned()
+            .unwrap_or_else(|| format!("{key} failed")),
+        details: problems.join("\n"),
+        signoff,
     }
 }
 
@@ -212,13 +230,19 @@ pub fn judge_list(
                     Ok(EntryVerdict::Failed(problems)) => Case {
                         name: entry.key.clone(),
                         duration,
-                        outcome: CaseOutcome::Failed {
-                            message: problems
-                                .first()
-                                .cloned()
-                                .unwrap_or_else(|| format!("{} failed", entry.key)),
-                            details: problems.join("\n"),
-                        },
+                        outcome: failed_outcome(&entry.key, &problems, Vec::new()),
+                    },
+                    Ok(EntryVerdict::SignoffFailed(problems)) => Case {
+                        name: entry.key.clone(),
+                        duration,
+                        outcome: failed_outcome(
+                            &entry.key,
+                            &problems
+                                .iter()
+                                .map(|problem| problem.text.clone())
+                                .collect::<Vec<_>>(),
+                            problems,
+                        ),
                     },
                     Ok(EntryVerdict::Skipped(reason)) => Case {
                         name: entry.key.clone(),

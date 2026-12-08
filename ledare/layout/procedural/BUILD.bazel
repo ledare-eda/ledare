@@ -95,6 +95,7 @@ rust_library(
         "//ledare/layout/model:tech_rust",
         "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/routing:straight_runs_rust",
+        "//ledare/layout/routing:unit_feet_rust",
         "//ledare/layout/rows:placed_rust",
         "//ledare/layout/rows:placed_rust_proto",
         "//ledare/layout/rows:placement_rust_proto",
@@ -172,6 +173,7 @@ py_library(
     testonly = True,
     srcs = ["script_fixtures.py"],
     deps = [
+        "//ledare/layout:cells",
         "//ledare/layout:layout_test_py_pb2",
         "//ledare/pdk",
         "//ledare/schematic/procedural:testing",

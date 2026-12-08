@@ -103,6 +103,7 @@ pub fn invariant_checks() -> BTreeMap<String, CheckSpec> {
                     spec,
                     unfinished,
                     opt_out_follows: None,
+                    circuit: false,
                 },
             )
         })
@@ -145,6 +146,11 @@ pub struct PdkChecks {
     /// `electromigration` on a PDK listing the electromigration pool without
     /// the electromigration check).
     pub pool_opt_outs: BTreeSet<String>,
+    /// Of `pool_opt_outs`, the keys of the pools that a check with a
+    /// circuit's mode reads (`CheckSpec::circuit`), which a target without a
+    /// layout simulates from its schematic's circuit for its circuit-only
+    /// sign-off, so that its opt-out is a target's without a layout too.
+    pub circuit_pool_opt_outs: BTreeSet<String>,
     /// Matching rule names whose published basis is a guideline on this PDK
     /// (`PdkList.guideline_matching_rules`).
     pub guideline_matching_rules: BTreeSet<String>,
@@ -177,6 +183,7 @@ impl PdkChecks {
         Self {
             entries,
             pool_opt_outs: BTreeSet::new(),
+            circuit_pool_opt_outs: BTreeSet::new(),
             guideline_matching_rules: BTreeSet::new(),
         }
     }
@@ -223,7 +230,7 @@ impl PdkChecks {
                 ));
             }
             let converted = match entry.kind.as_ref() {
-                Some(CheckKind::Tool(_)) => {
+                Some(CheckKind::Tool(tool)) => {
                     let basis = convert_basis(entry.basis, &entry.key)?;
                     let mut item_basis = BTreeMap::new();
                     for (item_name, raw_basis) in &entry.item_basis {
@@ -239,6 +246,11 @@ impl PdkChecks {
                             unfinished: entry.unfinished,
                             opt_out_follows: (!entry.opt_out_follows.is_empty())
                                 .then(|| entry.opt_out_follows.clone()),
+                            // Run of a circuit alone where both the entry
+                            // and its tool say so, as the circuit-only
+                            // sign-off runs it (signoff_reports.bzl,
+                            // `signoff_runs`).
+                            circuit: entry.circuit_mode && tool.circuit_mode,
                         },
                         basis,
                         item_basis,
@@ -260,6 +272,27 @@ impl PdkChecks {
             checks.entries.insert(entry.key.clone(), converted);
         }
 
+        // The opt-outs of the pools that a check with a circuit's mode reads,
+        // which a target without a layout simulates from its schematic's
+        // circuit for its circuit-only sign-off.
+        for entry in &list.checks {
+            let Some(CheckKind::Tool(tool)) = entry.kind.as_ref() else {
+                continue;
+            };
+            if !(entry.circuit_mode && tool.circuit_mode) {
+                continue;
+            }
+            for kind in &tool.reads_pools {
+                for pool in &list.pools {
+                    if pool.kind == *kind && !pool.opt_out_key.is_empty() {
+                        checks
+                            .circuit_pool_opt_outs
+                            .insert(pool.opt_out_key.clone());
+                    }
+                }
+            }
+        }
+
         for rule_name in &list.guideline_matching_rules {
             // A stale name would match no rule that the report names, and
             // would quietly put the PDK's guideline among the rules.
@@ -271,6 +304,13 @@ impl PdkChecks {
 
         checks.validate_opt_out_follows()?;
         Ok(checks)
+    }
+
+    /// Whether only a target with a layout simulates the pool whose opt-out
+    /// is `key`: one that no check with a circuit's mode reads, which a
+    /// target without a layout's circuit-only sign-off would run.
+    pub fn pool_needs_layout(&self, key: &str) -> bool {
+        !self.circuit_pool_opt_outs.contains(key)
     }
 
     /// Checks that every `opt_out_follows` on an implemented entry has
@@ -340,10 +380,17 @@ impl PdkChecks {
             Some(PdkCheckEntry::Implemented { spec, .. })
                 if (is_pool || spec.opt_out) && spec.opt_out_follows.is_none() =>
             {
-                Some((spec.layout || is_pool, spec.spec))
+                Some((
+                    if is_pool {
+                        self.pool_needs_layout(check)
+                    } else {
+                        spec.needs_layout()
+                    },
+                    spec.spec,
+                ))
             }
             Some(_) => None,
-            None if is_pool => Some((true, false)),
+            None if is_pool => Some((self.pool_needs_layout(check), false)),
             None => None,
         }
     }
@@ -378,9 +425,20 @@ pub struct CheckSpec {
     /// file, and which refuses an entry of this check's own; None where its
     /// opt-out, if any, is its own.
     pub opt_out_follows: Option<String>,
+    /// Whether the check runs on a circuit alone (its entry's and its
+    /// tool's `circuit_mode`), as the circuit-only sign-off of a target
+    /// without a layout runs it, of the circuit from its schematic.
+    pub circuit: bool,
 }
 
 impl CheckSpec {
+    /// Whether only a target with a layout runs the check: one that reads a
+    /// layout, and no circuit alone, which a target without a layout's
+    /// circuit-only sign-off would run.
+    pub fn needs_layout(&self) -> bool {
+        self.layout && !self.circuit
+    }
+
     /// The check whose `unchecked` entry says that `check`, whose flags
     /// these are, has nothing to read: the one that it follows, or itself.
     fn opt_out_of<'s>(&'s self, check: &'s str) -> &'s str {
@@ -413,6 +471,10 @@ pub struct EstimateSpec {
     pub unit: String,
     /// Whether the pool's planning reads it.
     pub plans: bool,
+    /// The checks that read it, by their keys, of a check's figure
+    /// (`EstimateEntry.readers`); none where nothing says, as of an
+    /// `--estimate` flag.
+    pub readers: Vec<String>,
 }
 
 impl EstimateSpec {
@@ -439,6 +501,7 @@ impl EstimateSpec {
             figures: entry.figures.clone(),
             unit: entry.unit.clone(),
             plans: entry.plans,
+            readers: entry.readers.clone(),
         };
         if spec.kind().is_some() && (!spec.figures.is_empty() || spec.unit.is_empty()) {
             return Err(format!(
@@ -1056,13 +1119,13 @@ impl<'a> Validator<'a> {
                                         follows_errs.insert(followed.clone());
                                     } else if is_pool {
                                         *valid_opt_out = true;
-                                        *needs_layout = true;
+                                        *needs_layout |= pc.pool_needs_layout(check);
                                         *needs_spec |= spec.spec;
                                     } else if !spec.opt_out {
                                         *no_opt_out_err = true;
                                     } else {
                                         *valid_opt_out = true;
-                                        *needs_layout |= spec.layout;
+                                        *needs_layout |= spec.needs_layout();
                                         *needs_spec |= spec.spec;
                                     }
                                 }
@@ -1081,7 +1144,7 @@ impl<'a> Validator<'a> {
                                 None => {
                                     if is_pool {
                                         *valid_opt_out = true;
-                                        *needs_layout = true;
+                                        *needs_layout |= pc.pool_needs_layout(check);
                                     }
                                 }
                             }
@@ -1587,7 +1650,7 @@ impl<'a> Validator<'a> {
                     let Some(rules) = implemented_pairs.get(&(t.clone(), pdk.clone())) else {
                         continue;
                     };
-                    needs_layout |= rules.layout;
+                    needs_layout |= rules.needs_layout();
                     needs_spec |= rules.spec;
                     let opt_out = rules.opt_out_of(check).to_string();
                     if checked_opt_outs.insert(opt_out.clone())
@@ -2152,7 +2215,21 @@ impl<'a> Validator<'a> {
                 &entry_target_lines,
             );
             for t in &entry_targets {
-                if !self.ctx.readers[t].layout {
+                // The voltage check alone holds a transient's figure: of a
+                // layout's circuit, or, on a PDK where it runs on a circuit
+                // alone, of a target without a layout's circuit from its
+                // schematic, in its circuit-only sign-off, which it must on
+                // each of the entry's processes. An entry of none of the
+                // target's processes is refused as such (`validate_pdks`).
+                let held = self.ctx.readers[t].layout
+                    || entry_pdks_by_target.get(t).is_none_or(|pdks| {
+                        pdks.iter().all(|pdk| {
+                            self.pdk_checks_for(t, pdk)
+                                .and_then(|pc| pc.implemented("voltages"))
+                                .is_some_and(|rules| rules.circuit)
+                        })
+                    });
+                if !held {
                     self.err(
                         entry.line,
                         format!(
@@ -2443,6 +2520,25 @@ impl<'a> Validator<'a> {
         }
     }
 
+    /// Whether, on each of `pdks` where `estimate` is a check's figure, a
+    /// check that runs on a circuit alone reads it, which a target without a
+    /// layout's circuit-only sign-off runs, so that what the target takes of
+    /// it rests on something there. Of no such process, as of an entry of
+    /// processes that lack the estimate, which is refused as such, it says
+    /// nothing against it.
+    fn circuit_reads(&self, t: &str, pdks: &[String], estimate: &str, spec: &EstimateSpec) -> bool {
+        pdks.iter().all(|pdk| {
+            let found = self.estimate_spec_for(t, pdk, estimate).unwrap_or(spec);
+            found.fills != "signoff"
+                || self.pdk_checks_for(t, pdk).is_some_and(|pc| {
+                    found
+                        .readers
+                        .iter()
+                        .any(|reader| pc.implemented(reader).is_some_and(|rules| rules.circuit))
+                })
+        })
+    }
+
     fn target_has_estimate(&self, t: &str, pdk: &str, estimate: &str, spec: &EstimateSpec) -> bool {
         match &self.ctx.readers[t].pdk_estimates {
             Some(by_pdk) => by_pdk
@@ -2476,7 +2572,8 @@ impl<'a> Validator<'a> {
     /// spec, whose Monte Carlo samples would deal it, a finger's stress
     /// without a spec and a layout, as only an extracted netlist's fingers
     /// take it, and a check's figure without a layout, as only a layout's
-    /// checks hold it.
+    /// checks hold it, but those that run on a circuit alone, which a
+    /// target without a layout's circuit-only sign-off runs.
     #[allow(clippy::too_many_arguments)]
     fn estimate_pdks(
         &mut self,
@@ -2527,9 +2624,13 @@ impl<'a> Validator<'a> {
                         "is a finger's stress, which only a spec's simulations after layout give, but {t} has no {}",
                         if t_spec.spec { "layout" } else { "spec" }
                     )),
-                    "signoff" if !t_spec.layout => Some(format!(
-                        "is a check's figure, which only a layout's checks hold, but {t} has no layout"
-                    )),
+                    "signoff"
+                        if !t_spec.layout && !self.circuit_reads(t, &kept, estimate, spec) =>
+                    {
+                        Some(format!(
+                            "is a check's figure, which only a layout's checks hold, but {t} has no layout"
+                        ))
+                    }
                     _ => None,
                 };
                 if let Some(problem) = problem {

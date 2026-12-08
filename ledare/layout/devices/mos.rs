@@ -10,9 +10,10 @@ use std::collections::BTreeSet;
 
 use tech::{LeastRows, Tech};
 
+use crate::heads;
 use crate::primitives::{self, cut, cut_between, first_via};
 use crate::{
-    Error, Rect, Result, Shape, as_own, at, bounding, ceil, floor, grown, height_of,
+    Error, Rect, Result, Shape, Sized, alone, as_own, at, bounding, ceil, floor, grown, height_of,
     least as fewest, minus, most, negated, plus, put, times, width_of,
 };
 
@@ -22,10 +23,22 @@ pub const NMOS: i32 = 1;
 /// The marks between neighbouring groups in a row (`shares`): none, which
 /// shares their diffusion where their facing ends are on one net and their
 /// fingers of one width; SHARE, which shares it at any widths; BREAK, which
-/// never does.
+/// never does; and KEEP, which shares it as SHARE does and keeps the shared
+/// region's contact, which the rows' rule would draw without one
+/// (decisions/rows.md, "A row draws a shared region without a contact where
+/// its net is a series node that nothing else joins, ...").
 pub const SHARE: &str = "~";
 pub const BREAK: &str = "/";
-pub const MARKS: [&str; 3] = ["", SHARE, BREAK];
+pub const KEEP: &str = ".";
+pub const MARKS: [&str; 4] = ["", SHARE, BREAK, KEEP];
+
+/// Whether `mark` states that its neighbours share diffusion, at any
+/// widths: SHARE, and KEEP, which is SHARE with the region's contact kept.
+/// Planning turns their groups to put one net between them, or refuses the
+/// row, as of either.
+pub fn sharing(mark: &str) -> bool {
+    mark == SHARE || mark == KEEP
+}
 
 /// Some fingers of one schematic device side by side: mos.py's `Group`, of
 /// what the drawing reads of its MOSFET, and what a dummy beside it copies.
@@ -80,6 +93,24 @@ impl Group {
         self.region(-1)
     }
 
+    /// What holds region `index` from the left, as a size record names it
+    /// (`Sized`): the device and its terminal there, "source" or "drain",
+    /// as `region` reads the index; of a dummy group of no device, "" and
+    /// "dummy".
+    pub fn owner(&self, index: i64) -> Result<(String, &'static str)> {
+        let count = self.fingers + 1;
+        let index = if index < 0 { index + count } else { index };
+        if index < 0 || index >= count {
+            return Err(Error::Index("list index out of range".to_string()));
+        }
+        if self.device.is_empty() {
+            return Ok((String::new(), "dummy"));
+        }
+        let first = index % 2 == 0;
+        let source = first != self.flipped;
+        Ok((self.device.clone(), if source { "source" } else { "drain" }))
+    }
+
     /// The group turned the other way, its drain at the left end if it
     /// wasn't: Python's `flip`.
     pub fn flip(&self) -> Group {
@@ -116,8 +147,8 @@ pub fn dummy(end: &Group, net: &str, fingers: i64) -> Group {
 /// Whether neighbouring groups `a` and `b`, left to right, share the
 /// diffusion between them, as the mark between them (`MARKS`) says: with
 /// none, where their facing ends are on one net and their fingers of one
-/// width; with SHARE, where their facing ends are on one net, stepped where
-/// the widths differ; with BREAK, never.
+/// width; with SHARE or KEEP, where their facing ends are on one net,
+/// stepped where the widths differ; with BREAK, never.
 pub fn shares(a: &Group, b: &Group, mark: &str) -> Result<bool> {
     shares_lazily(
         mark,
@@ -130,8 +161,8 @@ pub fn shares(a: &Group, b: &Group, mark: &str) -> Result<bool> {
 
 /// `shares` of what the closures read, each as late as Python read it: the
 /// left group's last region, the right one's first, then their widths;
-/// nothing with BREAK, and no width with SHARE or where the facing nets
-/// differ.
+/// nothing with BREAK, and no width with SHARE or KEEP or where the facing
+/// nets differ.
 pub(crate) fn shares_lazily<L: AsRef<str>, F: AsRef<str>, E>(
     mark: &str,
     last: impl FnOnce() -> std::result::Result<L, E>,
@@ -143,7 +174,7 @@ pub(crate) fn shares_lazily<L: AsRef<str>, F: AsRef<str>, E>(
         return Ok(false);
     }
     let facing = last()?.as_ref() == first()?.as_ref();
-    if mark == SHARE || !facing {
+    if sharing(mark) || !facing {
         return Ok(facing);
     }
     Ok(left()? == right()?)
@@ -192,6 +223,42 @@ pub struct Row {
     pub dummies: Vec<Dummy>,
     pub end: i64,
     pub butts: Vec<Rect>,
+    /// The cuts that stand alone on their layer of a stack whose count its
+    /// device's size sets, its sources', drains', butted taps' and taps',
+    /// where they stand in the row (`Sized`).
+    pub sized: Vec<Sized>,
+    /// The cuts of each head that it was given to draw with one cut
+    /// (`RowOptions::heads`), where they stand in the row, each with its
+    /// head's terminal's strap ([`HeadCut`]).
+    pub heads: Vec<HeadCut>,
+}
+
+/// A cut of a head that a row was given to draw with one cut
+/// (`RowOptions::heads`), of any of the PDK's cut layers of its stack up to
+/// "m1", with the strap of the head's terminal, whose net is the cut's: the
+/// rows name the head by its terminal's pin, and the cell records its cuts
+/// by that name, which the statement of single cuts that named it covers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HeadCut {
+    pub strap: Rect,
+    pub cut: Shape,
+}
+
+impl HeadCut {
+    /// The record with its strap and its cut moved as `moved` moves a
+    /// rectangle.
+    pub fn moved<E>(
+        &self,
+        moved: impl Fn(&Rect) -> std::result::Result<Rect, E>,
+    ) -> std::result::Result<HeadCut, E> {
+        Ok(HeadCut {
+            strap: moved(&self.strap)?,
+            cut: Shape {
+                rect: moved(&self.cut.rect)?,
+                ..self.cut.clone()
+            },
+        })
+    }
 }
 
 impl Row {
@@ -336,6 +403,219 @@ fn apart(
     Ok(ceil(gap, even)? * even)
 }
 
+/// The narrowest finger width that holds a column of `contact`-sized
+/// contacts with `enclosure` on both ends (`contact + 2 * enclosure`).
+fn contact_column_width(contact: i64, enclosure: i64) -> Result<i64> {
+    plus(contact, times(2, enclosure)?)
+}
+
+/// The effective contact enclosure in a butted diffusion run or tap: the
+/// layer's own contact end enclosure or the butted implant-to-contact space,
+/// whichever is larger.
+fn butted_enclosure(enclosure: i64, rules: &pdk_rust_proto::ledare::ButtedTapLayout) -> i64 {
+    enclosure.max(rules.contact_space_nm)
+}
+
+/// The narrowest finger width that holds a contact column on `tech`:
+/// a contact's size and diffusion's end enclosure on both sides.
+pub fn least_contact_width(tech: &Tech) -> Result<i64> {
+    let contact = cut(tech, "contact")?.size_nm;
+    let ends = tech.enclosure("diff", "contact")?.ends;
+    contact_column_width(contact, ends)
+}
+
+/// The least finger widths that a butted row requires on `tech`: diffusion's
+/// end enclosure in a butted run, the run's contact column, the butting edge
+/// length, and the butted tap's own contact column.
+struct ButtedWidthLimits {
+    diff_ends: i64,
+    run: i64,
+    edge: i64,
+    tap_ends: i64,
+    tap_contacts: i64,
+}
+
+fn butted_width_limits(tech: &Tech) -> Result<ButtedWidthLimits> {
+    let rules = butted_rules(tech)?;
+    let contact = cut(tech, "contact")?.size_nm;
+    let diff_ends = butted_enclosure(tech.enclosure("diff", "contact")?.ends, rules);
+    let tap_ends = butted_enclosure(tech.enclosure("tap", "contact")?.ends, rules);
+    Ok(ButtedWidthLimits {
+        diff_ends,
+        run: contact_column_width(contact, diff_ends)?,
+        edge: rules.edge_length_nm,
+        tap_ends,
+        tap_contacts: contact_column_width(contact, tap_ends)?,
+    })
+}
+
+/// Verify that a butted row has PDK rules for butted taps and at least one
+/// outer end on its body net `bulk`, matching `mos_row`'s own refusals.
+pub fn check_butted_row(tech: &Tech, groups: &[Group], dummies: i64, has_axis: bool) -> Result<()> {
+    butted_rules(tech)?;
+    check_butted_ends(groups, dummies, has_axis)
+}
+
+/// Verify that a butted row has at least one outer end on its body net.
+/// When `dummies != 0`, outer ends are synthesized dummies (reported as
+/// `"the dummies' on {net}"`, matching `mos_row`).
+fn check_butted_ends(groups: &[Group], dummies: i64, has_axis: bool) -> Result<()> {
+    if groups.is_empty() {
+        return Ok(());
+    }
+    let bulk = &groups[0].b;
+    let mut ends: Vec<(&Group, &str)> = vec![(&groups[0], groups[0].first()?)];
+    if !has_axis {
+        ends.push((&groups[groups.len() - 1], groups[groups.len() - 1].last()?));
+    }
+    if ends.iter().all(|(_, net)| *net != bulk) {
+        let named: Vec<String> = ends
+            .iter()
+            .map(|(g, net)| {
+                if dummies != 0 || g.device.is_empty() {
+                    format!("the dummies' on {net}")
+                } else {
+                    format!("{}'s on {net}", g.device)
+                }
+            })
+            .collect();
+        return Err(Error::Mos(format!(
+            "a butted row's outer ends are {}; a butted tap butts a source on its body's net, {bulk}, at an outer end",
+            named.join(" and ")
+        )));
+    }
+    Ok(())
+}
+
+/// Each group's diffusion run in `groups` (separated by `between`) and the
+/// runs that butt a tap when `butted` is true: the first run where the left
+/// end is on the bulk, and the last where the right end is and there is no
+/// symmetry axis.
+fn diffusion_runs(
+    groups: &[Group],
+    between: &[String],
+    butted: bool,
+    has_axis: bool,
+) -> Result<(Vec<usize>, BTreeSet<usize>, bool, bool)> {
+    let count = groups.len();
+    let mut runs: Vec<usize> = vec![0];
+    for k in 1..count {
+        let sharing = shares(&groups[k - 1], &groups[k], &between[k - 1])?;
+        runs.push(runs[k - 1] + usize::from(!sharing));
+    }
+    let mut butted_runs: BTreeSet<usize> = BTreeSet::new();
+    let mut left_butted = false;
+    let mut right_butted = false;
+    if butted {
+        let bulk = &groups[0].b;
+        if groups[0].first()? == bulk {
+            left_butted = true;
+            butted_runs.insert(0);
+        }
+        if !has_axis && groups[count - 1].last()? == bulk {
+            right_butted = true;
+            butted_runs.insert(runs[count - 1]);
+        }
+    }
+    Ok((runs, butted_runs, left_butted, right_butted))
+}
+
+/// Why a group's finger width in a planned row is too narrow on a PDK, with
+/// the strictest width limit that applies to that group's place in the row.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NarrowFinger {
+    pub group: usize,
+    pub device: String,
+    pub width: i64,
+    pub least: i64,
+    pub reason: String,
+}
+
+/// Every group in `groups` whose fingers are too narrow for its contacts or
+/// its butted tap on `tech`, in group order, each with the strictest limit
+/// that applies to its run and end position.
+pub fn narrow_fingers(
+    tech: &Tech,
+    groups: &[Group],
+    marks: &[String],
+    butted: bool,
+    has_axis: bool,
+) -> Result<Vec<NarrowFinger>> {
+    if groups.is_empty() {
+        return Ok(Vec::new());
+    }
+    let owned;
+    let between: &[String] = if marks.is_empty() {
+        owned = vec![String::new(); groups.len() - 1];
+        &owned
+    } else if marks.len() + 1 == groups.len() {
+        marks
+    } else {
+        return Err(Error::Mos(format!(
+            "marks has {} entries, need {}",
+            marks.len(),
+            groups.len() - 1
+        )));
+    };
+    let ordinary = least_contact_width(tech)?;
+    let butted_limits = if butted {
+        Some(butted_width_limits(tech)?)
+    } else {
+        None
+    };
+    let (runs, butted_runs, left_butted, right_butted) =
+        diffusion_runs(groups, between, butted, has_axis)?;
+    let last = groups.len() - 1;
+    let mut found: Vec<NarrowFinger> = Vec::new();
+    for (k, g) in groups.iter().enumerate() {
+        let mut least = ordinary;
+        let mut reason = format!(
+            "too narrow for contacts on {} (at least {ordinary} nm)",
+            tech.name()
+        );
+        if let Some(ref limits) = butted_limits {
+            if butted_runs.contains(&runs[k]) && limits.run > least {
+                least = limits.run;
+                reason = format!(
+                    "too narrow for the contacts of a butted run of diffusion on {}, \
+                     each within it by {} nm (at least {} nm)",
+                    tech.name(),
+                    limits.diff_ends,
+                    limits.run
+                );
+            }
+            if (k == 0 && left_butted) || (k == last && right_butted) {
+                if limits.tap_contacts > least {
+                    least = limits.tap_contacts;
+                    reason = format!(
+                        "too narrow for a butted tap's contacts on {} (at least {} nm)",
+                        tech.name(),
+                        limits.tap_contacts
+                    );
+                }
+                if limits.edge > least {
+                    least = limits.edge;
+                    reason = format!(
+                        "too narrow to butt a tap on {} (a butting edge is at least {} nm)",
+                        tech.name(),
+                        limits.edge
+                    );
+                }
+            }
+        }
+        if g.width < least {
+            found.push(NarrowFinger {
+                group: k,
+                device: g.device.clone(),
+                width: g.width,
+                least,
+                reason,
+            });
+        }
+    }
+    Ok(found)
+}
+
 /// The pitches of rows of gates `length` long.
 pub fn dimensions(tech: &Tech, least: LeastRows, length: i64) -> Result<Dimensions> {
     let contact = cut(tech, "contact")?.size_nm;
@@ -398,11 +678,11 @@ fn contact_column(
     d: &Dimensions,
     net: &str,
 ) -> Result<Vec<Shape>> {
-    if width < d.contact + 2 * d.diff_ends {
+    let least = contact_column_width(d.contact, d.diff_ends)?;
+    if width < least {
         return Err(Error::Mos(format!(
-            "fingers {width} nm wide are too narrow for contacts on {} (at least {} nm)",
-            tech.name(),
-            d.contact + 2 * d.diff_ends
+            "fingers {width} nm wide are too narrow for contacts on {} (at least {least} nm)",
+            tech.name()
         )));
     }
     let x0 = minus(x, floor(d.contact, 2)?)?;
@@ -457,8 +737,9 @@ pub(crate) fn strap_stack(
         })
     };
     for (index, layer) in d.straps.iter().enumerate() {
-        // "m1" is extended into a strap or rail, so its pad needn't have the
-        // minimum area itself.
+        // "m1" is extended into a strap or rail where the routing takes it,
+        // so its pad needn't have the minimum area itself; one that nothing
+        // takes `mos_row` draws at it after (`untaken_pads`).
         let last = index == d.straps.len() - 1;
         pad = primitives::enclose(tech, layer, &below, Some(!vertical), !last)?;
         if matched {
@@ -584,11 +865,11 @@ fn butted_rules(tech: &Tech) -> Result<&pdk_rust_proto::ledare::ButtedTapLayout>
 /// every side, and so a diffusion's end as long as holds its column so. A
 /// MosError where the PDK gives no rules for butted taps.
 pub fn butted_dimensions(tech: &Tech, d: &Dimensions) -> Result<Dimensions> {
-    let figure = butted_rules(tech)?.contact_space_nm;
-    let sides = d.diff_sides.max(figure);
+    let rules = butted_rules(tech)?;
+    let sides = butted_enclosure(d.diff_sides, rules);
     Ok(Dimensions {
         diff_sides: sides,
-        diff_ends: d.diff_ends.max(figure),
+        diff_ends: butted_enclosure(d.diff_ends, rules),
         end: d
             .end
             .max(tech.snap_up(d.contact_to_gate + d.contact + sides)?),
@@ -638,11 +919,15 @@ fn butt(tech: &Tech, d: &Dimensions) -> Result<Butt> {
 /// A tap on `net`, `width` tall, butted against a source region's diffusion
 /// at x = `edge`, to its left if `left`, with its contacts and straps, each
 /// joined to the source region's strap on its layer, which `region`, the
-/// region's shapes, holds (mos.py's `_butted_tap`). Returns the tap.
+/// region's shapes, holds (mos.py's `_butted_tap`), its cuts that stand
+/// alone on their layers recorded in `sized` as `device`'s butted tap's.
+/// Returns the tap.
 #[allow(clippy::too_many_arguments)]
 fn butted_tap(
     tech: &Tech,
     shapes: &mut Vec<Shape>,
+    sized: &mut Vec<Sized>,
+    device: &str,
     d: &Dimensions,
     butt: &Butt,
     edge: i64,
@@ -651,30 +936,20 @@ fn butted_tap(
     net: &str,
     region: &[Shape],
 ) -> Result<Rect> {
-    let rules = tech
-        .pdk()
-        .layout
-        .mos
-        .butted
-        .as_option()
-        .cloned()
-        .unwrap_or_default();
-    if width < rules.edge_length_nm {
+    let limits = butted_width_limits(tech)?;
+    if width < limits.edge {
         return Err(Error::Mos(format!(
             "fingers {width} nm wide are too narrow to butt a tap on {} (a butting edge is at least {} nm)",
             tech.name(),
-            rules.edge_length_nm
+            limits.edge
         )));
     }
-    let enclosure = tech
-        .enclosure("tap", "contact")?
-        .ends
-        .max(rules.contact_space_nm);
-    if width < d.contact + 2 * enclosure {
+    let enclosure = limits.tap_ends;
+    if width < limits.tap_contacts {
         return Err(Error::Mos(format!(
             "fingers {width} nm wide are too narrow for a butted tap's contacts on {} (at least {} nm)",
             tech.name(),
-            d.contact + 2 * enclosure
+            limits.tap_contacts
         )));
     }
     let x0 = if left {
@@ -690,6 +965,8 @@ fn butted_tap(
     )?;
     let contacts = primitives::cuts(tech, "contact", &column, net, None)?;
     let (stack, _) = strap_stack(tech, &contacts, d, net, true, false, 1, None)?;
+    let held: Vec<Shape> = contacts.iter().chain(&stack).cloned().collect();
+    sized.extend(alone(tech, device, "butted tap", &held));
     shapes.extend(contacts.iter().cloned());
     shapes.extend(stack.iter().cloned());
     for layer in &d.straps {
@@ -726,6 +1003,12 @@ pub struct RowOptions {
     pub dummies: i64,
     /// The nets whose heads keep single cuts.
     pub single: Vec<String>,
+    /// The heads that keep one cut besides those on the nets of `single`,
+    /// each by its gate net and its place among the heads of that net with
+    /// a terminal, left to right from 0, as the row draws them: a head that
+    /// a statement of single cuts names by its pin (rows/native.rs's
+    /// `named_heads`).
+    pub heads: Vec<(String, usize)>,
     /// The marks between the groups, one fewer than the groups, or none.
     pub marks: Vec<String>,
     pub butted: bool,
@@ -733,10 +1016,36 @@ pub struct RowOptions {
     /// (ascending from `rows::building::Widths`), which says the first too
     /// narrow for its contacts.
     pub widths: Vec<i64>,
+    /// The nets whose sources' and drains' contacts in the row no wire,
+    /// rail or strap of the layout takes, whose top straps the row draws at
+    /// their layer's least area where their regions hold it
+    /// (`untaken_pads`).
+    pub untaken: Vec<String>,
+    /// The joins between neighbouring groups that it was given, each by the
+    /// left one's index among them, whose shared region the row draws
+    /// without a contact, its straps or a terminal ([`uncontacted_joins`]
+    /// keeps those that share at one width; none where the PDK's
+    /// descriptor gives no length for such a region).
+    pub uncontacted: Vec<usize>,
+    /// Where its heads stand and how long its regions without a contact
+    /// are, as the rows placed a mirrored row's over both halves
+    /// ([`placed_halves`]); None for a row that places its own.
+    pub placed: Option<Placed>,
+}
+
+/// Where a row's heads stand and how long its regions drawn without a
+/// contact are ([`placed_halves`]): by join, as `RowOptions::uncontacted`
+/// numbers them, its region's length; and by head, left to right, its
+/// offset from the centre of its run of gates, 0 for a head beyond them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Placed {
+    pub lengths: Vec<(usize, i64)>,
+    pub offsets: Vec<i64>,
 }
 
 /// A head per run of groups: its gate net, its x span, its end where only
-/// dummies', and whether a matched group's.
+/// dummies', whether a matched group's, and how far it stands off the
+/// centre of its run of gates.
 #[derive(Clone, Debug)]
 struct Head {
     net: String,
@@ -744,6 +1053,7 @@ struct Head {
     x1: i64,
     end: Option<usize>,
     matched: bool,
+    offset: i64,
 }
 
 /// The tuple per group that mos.py's `heads` kept.
@@ -813,12 +1123,92 @@ fn tuple_repr(items: &[String]) -> String {
 /// other runs as they were. A row none of whose outer ends is on the bulk is a
 /// `Error::Mos`, Python's MosError. The row reports the taps (`Row.butts`)
 /// apart from its diffusion (`Row.active`).
+///
+/// The shared regions of `options.uncontacted`'s joins that
+/// [`uncontacted_joins`] keeps are drawn without a contact, straps or
+/// terminal, their diffusion of the net between their groups, as long as
+/// the descriptor's `source_drain.uncontacted_nm` or as the heads beside
+/// them need, its heads placed as one problem over the row ([`heads`]):
+/// where `options.placed` gives where, as a mirrored row's halves are, else
+/// placed here, which a half of a mirrored row isn't (an `Error::Mos`). A
+/// row of no such region places every head centred on its run of gates.
 pub fn mos_row(
     tech: &Tech,
     least: LeastRows,
     groups: &[Group],
     options: &RowOptions,
 ) -> Result<Row> {
+    let joins = uncontacted_joins(tech, groups, &options.marks, &options.uncontacted)?;
+    if joins.is_empty() {
+        return Ok(drawn(tech, least, groups, options, &[], None)?.0);
+    }
+    let placed = match &options.placed {
+        Some(placed) => placed.clone(),
+        None if options.axis.is_some() => {
+            return Err(Error::Mos(
+                "a mirrored row's heads beside its regions without a contact are placed over \
+                 both halves (`placed_halves`)"
+                    .to_string(),
+            ));
+        }
+        None => {
+            let sketch = sketched(tech, least, groups, options, &joins)?;
+            let mut found = placed_sketches(tech, least, &[&sketch], &joins)?;
+            found.remove(0)
+        }
+    };
+    Ok(drawn(tech, least, groups, options, &joins, Some(&placed))?.0)
+}
+
+/// Of `joins`, the joins between neighbouring `groups`, each by the left
+/// one's index, between which `marks` (`MARKS`, none for no mark anywhere)
+/// leave them sharing diffusion at one width, neither a dummy group, and
+/// not marked KEEP: those whose region a row draws without a contact,
+/// sorted, each once; none where the PDK's descriptor gives no length for
+/// such a region (`uncontacted_nm`), so that a row of a descriptor without
+/// it draws every region contacted. A region that the groups step between
+/// two widths keeps its contact, a geometry of its own, as does one that a
+/// dummy shares or that a KEEP marks; a join that no two groups make is an
+/// `Error::Mos`.
+pub fn uncontacted_joins(
+    tech: &Tech,
+    groups: &[Group],
+    marks: &[String],
+    joins: &[usize],
+) -> Result<Vec<usize>> {
+    if joins.is_empty() || tech.pdk().source_drain.uncontacted_nm <= 0 {
+        return Ok(Vec::new());
+    }
+    let mut found: Vec<usize> = Vec::new();
+    for &join in joins {
+        let (Some(a), Some(b)) = (groups.get(join), groups.get(join + 1)) else {
+            return Err(Error::Mos(format!(
+                "a row of {} groups has no join {join} to draw without a contact",
+                groups.len()
+            )));
+        };
+        let mark = marks.get(join).map_or("", String::as_str);
+        let alike = a.width == b.width && !a.dummy && !b.dummy && mark != KEEP;
+        if alike && shares(a, b, mark)? && !found.contains(&join) {
+            found.push(join);
+        }
+    }
+    found.sort_unstable();
+    Ok(found)
+}
+
+/// The row drawn as [`mos_row`] draws it, its regions of `joins` without a
+/// contact and its heads where `placed` says, or every region contacted
+/// and every head centred where `joins` are none; and what [`heads`]
+/// reads of it, its sketch.
+fn drawn(
+    tech: &Tech,
+    least: LeastRows,
+    groups: &[Group],
+    options: &RowOptions,
+    joins: &[usize],
+    placed: Option<&Placed>,
+) -> Result<(Row, Sketch)> {
     if groups.is_empty() {
         return Err(Error::Mos("a row needs transistors".to_string()));
     }
@@ -839,7 +1229,7 @@ pub fn mos_row(
         )));
     }
     for ((a, b), mark) in groups.iter().zip(&groups[1..]).zip(&between) {
-        if mark == SHARE && a.last()? != b.first()? {
+        if sharing(mark) && a.last()? != b.first()? {
             return Err(Error::Mos(format!(
                 "{} and {} are marked to share diffusion, but their facing ends are on {} and {}",
                 a.device,
@@ -900,20 +1290,8 @@ pub fn mos_row(
     // Each group's run of diffusion, and whether a tap butts it: the first
     // run where the left end is on the bulk, the last where the right end
     // is, but at an axis.
-    let mut runs: Vec<usize> = vec![0];
-    for k in 1..count {
-        let sharing = shares(&groups[k - 1], &groups[k], &between[k - 1])?;
-        runs.push(runs[k - 1] + usize::from(!sharing));
-    }
-    let mut butted_runs: BTreeSet<usize> = BTreeSet::new();
-    if options.butted {
-        if groups[0].first()? == bulk {
-            butted_runs.insert(0);
-        }
-        if axis.is_none() && groups[count - 1].last()? == bulk {
-            butted_runs.insert(runs[count - 1]);
-        }
-    }
+    let (runs, butted_runs, _, _) =
+        diffusion_runs(&groups, &between, options.butted, axis.is_some())?;
     let bd = if options.butted {
         butted_dimensions(tech, &d)?
     } else {
@@ -942,7 +1320,7 @@ pub fn mos_row(
     if options.butted {
         let found = butt(tech, &bd)?;
         butt_found = Some(found);
-        let least_width = bd.contact + 2 * bd.diff_ends;
+        let least_width = contact_column_width(bd.contact, bd.diff_ends)?;
         if let Some(narrow) = groups
             .iter()
             .enumerate()
@@ -979,31 +1357,13 @@ pub fn mos_row(
         }
     };
     if butt_found.is_some() {
-        let mut ends: Vec<(&Group, &str)> = vec![(&groups[0], groups[0].first()?)];
-        if axis.is_none() {
-            ends.push((&groups[count - 1], groups[count - 1].last()?));
-        }
-        if ends.iter().all(|(_, net)| *net != bulk) {
-            let named: Vec<String> = ends
-                .iter()
-                .map(|(g, net)| {
-                    if g.device.is_empty() {
-                        format!("the dummies' on {net}")
-                    } else {
-                        format!("{}'s on {net}", g.device)
-                    }
-                })
-                .collect();
-            return Err(Error::Mos(format!(
-                "a butted row's outer ends are {}; a butted tap butts a source on its body's net, {bulk}, at an outer end",
-                named.join(" and ")
-            )));
-        }
+        check_butted_ends(&groups, 0, axis.is_some())?;
     }
     let mut butts: Vec<Rect> = Vec::new();
 
     let mut shapes: Vec<Shape> = Vec::new();
     let mut terminals: Vec<Terminal> = Vec::new();
+    let mut sized: Vec<Sized> = Vec::new();
     let mut fingers: Vec<(String, i64)> = Vec::new();
     let mut row_dummies: Vec<Dummy> = Vec::new();
     let endcap = tech.extension("poly", "diff")?;
@@ -1045,6 +1405,16 @@ pub fn mos_row(
     let mut x: i64 = 0;
     let mut diff_start: i64 = 0;
     let mut active: Vec<Rect> = Vec::new();
+    // The join after each group, by the given groups' numbering, where both
+    // it and the next are given; and the regions drawn without a contact,
+    // each its x span and net.
+    let given_join = |index: usize| -> Option<usize> {
+        match (origins[index], origins.get(index + 1).copied().flatten()) {
+            (Some(a), Some(b)) if b == a + 1 => Some(a),
+            _ => None,
+        }
+    };
+    let mut bare: Vec<(i64, i64, String)> = Vec::new();
     for (index, group) in groups.iter().enumerate() {
         let previous = if index > 0 {
             Some(&groups[index - 1])
@@ -1090,6 +1460,8 @@ pub fn mos_row(
                 tech,
                 &mut shapes,
                 &mut terminals,
+                &mut sized,
+                group.owner(0)?,
                 dims(group.matched, Some(index)),
                 column,
                 group.width,
@@ -1101,6 +1473,8 @@ pub fn mos_row(
                 let tap = butted_tap(
                     tech,
                     &mut shapes,
+                    &mut sized,
+                    &group.device,
                     &d,
                     &butt,
                     x,
@@ -1147,7 +1521,26 @@ pub fn mos_row(
                 Some(following) if last => shares(group, following, &between[index])?,
                 _ => false,
             };
-            if !last || shared_next {
+            let without = if last && shared_next {
+                given_join(index).filter(|join| joins.contains(join))
+            } else {
+                None
+            };
+            if let Some(join) = without {
+                // A region without a contact: the diffusion between the
+                // gates alone, as long as the placement of its heads says.
+                let length = placed
+                    .and_then(|p| p.lengths.iter().find(|(j, _)| *j == join))
+                    .map(|(_, length)| *length)
+                    .ok_or_else(|| {
+                        Error::Mos(format!(
+                            "the region of join {join} is drawn without a contact, but its \
+                             heads' placement gives it no length"
+                        ))
+                    })?;
+                bare.push((x, plus(x, length)?, net.to_string()));
+                x = plus(x, length)?;
+            } else if !last || shared_next {
                 // A region between gates is as long as a matched strap
                 // needs where it is a matched group's, and as an unmatched
                 // one's elsewhere, an unmatched group's in the row too.
@@ -1179,10 +1572,27 @@ pub fn mos_row(
                         diff_start = plus(x, spacing)?;
                     }
                 }
+                // A region that two groups share is the one's whose width
+                // sets its column, the wider's (`height`), as widening the
+                // other alone adds no cut; of a dummy of no device and a
+                // device, the device's; of two as wide, the left's.
+                let owner = match following {
+                    Some(following)
+                        if shared_next
+                            && (group.device.is_empty()
+                                || (!following.device.is_empty()
+                                    && following.width > group.width)) =>
+                    {
+                        following.owner(0)?
+                    }
+                    _ => group.owner(finger + 1)?,
+                };
                 sd(
                     tech,
                     &mut shapes,
                     &mut terminals,
+                    &mut sized,
+                    owner,
                     dims(region_matched, Some(index)),
                     column,
                     height,
@@ -1212,6 +1622,8 @@ pub fn mos_row(
                     tech,
                     &mut shapes,
                     &mut terminals,
+                    &mut sized,
+                    group.owner(finger + 1)?,
                     dims(group.matched, Some(index)),
                     column,
                     group.width,
@@ -1238,6 +1650,8 @@ pub fn mos_row(
                     tech,
                     &mut shapes,
                     &mut terminals,
+                    &mut sized,
+                    group.owner(finger + 1)?,
                     dims(group.matched, Some(index)),
                     column,
                     group.width,
@@ -1255,6 +1669,8 @@ pub fn mos_row(
                         let tap = butted_tap(
                             tech,
                             &mut shapes,
+                            &mut sized,
+                            &group.device,
                             &d,
                             &butt,
                             x,
@@ -1319,11 +1735,12 @@ pub fn mos_row(
         }
     }
     // Shared regions' diffusion between gates.
-    let diffusion = regions_diff(&active, &shapes)?;
+    let diffusion = regions_diff(&active, &shapes, &bare)?;
     shapes.extend(diffusion);
     // The heads: one per run of neighbouring groups on the same gate net,
-    // each with its end if it is only dummies'.
+    // each with its end if it is only dummies'; and the head of each group.
     let mut merged: Vec<Head> = Vec::new();
+    let mut head_of: Vec<usize> = Vec::with_capacity(count);
     for head in &heads {
         match merged.last_mut() {
             Some(before) if head.joined && before.net == head.net => {
@@ -1339,20 +1756,93 @@ pub fn mos_row(
                 x1: head.x1,
                 end: head.end,
                 matched: head.matched,
+                offset: 0,
             }),
         }
+        head_of.push(merged.len() - 1);
     }
-    if axis == Some("shared") && options.join {
+    let joined_axis = axis == Some("shared") && options.join;
+    if joined_axis {
         // One head across the axis, joining the mirror image's: drawn whole
         // and symmetric about the axis, so that the mirror image draws the
         // same shapes.
         let last = merged.len() - 1;
         merged[last].x1 = minus(times(2, x)?, merged[last].x0)?;
     }
+    if let Some(placed) = placed {
+        for (head, offset) in merged.iter_mut().zip(&placed.offsets) {
+            head.offset = *offset;
+        }
+    }
+    let ends = [&groups[0], &groups[count - 1]];
+    let m1_width = d.strap_width("m1")?;
+    let mut sketch = Sketch {
+        heads: Vec::with_capacity(merged.len()),
+        head_of,
+        joins: (0..count.saturating_sub(1)).map(given_join).collect(),
+        contact_top: head_contact_top,
+        m1_width,
+        axis: None,
+    };
+    // Whether each head is one that the row was given to draw with one cut
+    // (`RowOptions::heads`), by its place among its net's heads with a
+    // terminal: a dummies' head tied to its end region's pad has none.
+    let mut named: Vec<bool> = Vec::with_capacity(merged.len());
+    let mut counted: Vec<(&str, usize)> = Vec::new();
+    for head in &merged {
+        let tied = match head.end {
+            Some(end) => head.net == ends[end].first()?,
+            None => false,
+        };
+        if tied {
+            named.push(false);
+            continue;
+        }
+        let place = match counted.iter_mut().find(|(net, _)| *net == head.net) {
+            Some((_, seen)) => {
+                *seen += 1;
+                *seen - 1
+            }
+            None => {
+                counted.push((&head.net, 1));
+                0
+            }
+        };
+        named.push(
+            options
+                .heads
+                .iter()
+                .any(|(net, at)| *net == head.net && *at == place),
+        );
+    }
+    let head_cuts = |k: usize, net: &str| -> i64 {
+        if named[k] || options.single.iter().any(|n| n == net) {
+            1
+        } else {
+            2
+        }
+    };
+    for (k, head) in merged.iter().enumerate() {
+        let tied = match head.end {
+            Some(end) => head.net == ends[end].first()?,
+            None => false,
+        };
+        sketch.heads.push(Sketched {
+            x0: head.x0,
+            x1: head.x1,
+            dims: dims(head.matched, None).clone(),
+            matched: head.matched,
+            cuts: head_cuts(k, &head.net),
+            tied,
+            fixed: head.matched || (joined_axis && k + 1 == merged.len()),
+        });
+    }
+    if axis.is_some() && !joined_axis {
+        sketch.axis = Some(minus(x, merged[merged.len() - 1].x1)?);
+    }
     // The dummies' own regions joined to the region they share, across the
     // tops of their pads. Each end's dummies are on the net of their
     // group's regions.
-    let ends = [&groups[0], &groups[count - 1]];
     for (end, pads) in &own {
         let Some((_, joined_pad)) = shared.iter().find(|(e, _)| e == end) else {
             return Err(Error::KeyInt(*end as i64));
@@ -1370,21 +1860,20 @@ pub fn mos_row(
     }
     let mut bottom = head_bottom;
     let mut head_contacts: Vec<Rect> = Vec::new();
-    for head in &merged {
-        let cuts = if options.single.contains(&head.net) {
-            1
-        } else {
-            2
-        };
-        let (head_shapes, pad) = draw_head(
+    let mut heads_named: Vec<HeadCut> = Vec::new();
+    let cut_layers = &tech.pdk().layout.cuts;
+    for (k, head) in merged.iter().enumerate() {
+        let cuts = head_cuts(k, &head.net);
+        let centre = plus(head_centre(tech, head.x0, head.x1)?, head.offset)?;
+        let (head_shapes, pad) = draw_head_at(
             tech,
             dims(head.matched, None),
             &head.net,
-            head.x0,
-            head.x1,
+            (head.x0, head.x1),
             head_contact_top,
             head.matched,
             cuts,
+            centre,
         )?;
         head_contacts.extend(
             head_shapes
@@ -1393,6 +1882,17 @@ pub fn mos_row(
                 .map(|s| s.rect),
         );
         bottom = bottom.min(fewest(head_shapes.iter().map(|s| s.rect.y0))?);
+        // A named head's cuts, its contacts' and its stack's up to "m1",
+        // which the strap below names; a tied head is never named.
+        let own_cuts: Vec<Shape> = if named[k] {
+            head_shapes
+                .iter()
+                .filter(|s| cut_layers.iter().any(|c| c.name == s.layer))
+                .cloned()
+                .collect()
+        } else {
+            Vec::new()
+        };
         shapes.extend(head_shapes);
         if let Some(end) = head.end
             && head.net == ends[end].first()?
@@ -1413,10 +1913,9 @@ pub fn mos_row(
             shapes.push(Shape::new("m1", across, &head.net));
             continue;
         }
-        let centre = tech.snap_down(floor(plus(head.x0, head.x1)?, 2)?)?;
-        let m1_width = d.strap_width("m1")?;
         let x0 = minus(centre, floor(m1_width, 2)?)?;
         let strap = Rect::checked(x0, bottom, plus(x0, m1_width)?, pad.y1)?;
+        heads_named.extend(own_cuts.into_iter().map(|cut| HeadCut { strap, cut }));
         terminals.push(Terminal {
             net: head.net.clone(),
             side: "gate",
@@ -1439,6 +1938,15 @@ pub fn mos_row(
         }
         shapes.push(Shape::new("npc", npc, ""));
     }
+    untaken_pads(
+        tech,
+        least,
+        &d,
+        &mut shapes,
+        &terminals,
+        &dropped,
+        &options.untaken,
+    )?;
     // S/D straps start at their contacts; they reach the top later.
     let top = plus(most(groups.iter().map(|g| g.width))?, endcap)?;
     let mut reaching: Vec<Terminal> = Vec::new();
@@ -1457,7 +1965,7 @@ pub fn mos_row(
         Some(last) if last.x0 == x => last.x1,
         _ => x,
     };
-    Ok(Row {
+    let row = Row {
         shapes,
         terminals: reaching,
         bottom,
@@ -1471,7 +1979,627 @@ pub fn mos_row(
         dummies: row_dummies,
         end,
         butts,
-    })
+        sized,
+        heads: heads_named,
+    };
+    Ok((row, sketch))
+}
+
+/// A head of a row as [`heads`] reads it ([`Sketch`]): its run of gates'
+/// span, the dimensions that it is drawn by, whether matched, its cuts,
+/// whether a dummies' head tied to its end region's pad, which has no
+/// terminal, and whether it may not move: a matched head, whose straps and
+/// surroundings stay alike, or one drawn across a mirrored row's axis.
+#[derive(Clone, Debug)]
+struct Sketched {
+    x0: i64,
+    x1: i64,
+    dims: Dimensions,
+    matched: bool,
+    cuts: i64,
+    tied: bool,
+    fixed: bool,
+}
+
+/// What [`heads`] reads of a row as drawn: its heads, left to right; the
+/// head of each group, its dummies among them; by join between two groups,
+/// its number among the given groups' joins, where both were given; the
+/// top of the heads' contacts and the width of a gate's terminal strap;
+/// and, of a mirrored row's half whose last head isn't drawn across the
+/// axis, how far its last head's run stands from the axis.
+#[derive(Clone, Debug)]
+struct Sketch {
+    heads: Vec<Sketched>,
+    head_of: Vec<usize>,
+    joins: Vec<Option<usize>>,
+    contact_top: i64,
+    m1_width: i64,
+    axis: Option<i64>,
+}
+
+/// The row of `groups` as [`mos_row`] draws it with its regions of `joins`
+/// without a contact, each at the descriptor's length on the grid, as every
+/// length that [`heads`] gives them is, so that each head stands a whole
+/// number of grid steps from where the row draws it at last and reaches
+/// there as it does here, and every head centred, sketched for [`heads`].
+fn sketched(
+    tech: &Tech,
+    least: LeastRows,
+    groups: &[Group],
+    options: &RowOptions,
+    joins: &[usize],
+) -> Result<Sketch> {
+    let figure = tech.snap_up(tech.pdk().source_drain.uncontacted_nm)?;
+    let provisional = Placed {
+        lengths: joins.iter().map(|&j| (j, figure)).collect(),
+        offsets: Vec::new(),
+    };
+    Ok(drawn(tech, least, groups, options, joins, Some(&provisional))?.1)
+}
+
+/// Where the heads of a mirrored row's two halves stand, and how long
+/// their regions without a contact are, placed as one problem over both
+/// ([`heads`]): `left` and `right`, each a half's groups and options, as
+/// [`mos_row`] draws them, of one set of joins drawn without a contact,
+/// which [`uncontacted_joins`] keeps of either half's options where it
+/// keeps them of both. None where they draw no region without a contact,
+/// each half's heads centred as today.
+pub fn placed_halves(
+    tech: &Tech,
+    least: LeastRows,
+    left: (&[Group], &RowOptions),
+    right: (&[Group], &RowOptions),
+) -> Result<Option<(Placed, Placed)>> {
+    let of_left = uncontacted_joins(tech, left.0, &left.1.marks, &left.1.uncontacted)?;
+    let of_right = uncontacted_joins(tech, right.0, &right.1.marks, &right.1.uncontacted)?;
+    let joins: Vec<usize> = of_left
+        .iter()
+        .copied()
+        .filter(|j| of_right.contains(j))
+        .collect();
+    if joins.is_empty() {
+        return Ok(None);
+    }
+    let sketches = [
+        sketched(tech, least, left.0, left.1, &joins)?,
+        sketched(tech, least, right.0, right.1, &joins)?,
+    ];
+    let mut found = placed_sketches(tech, least, &[&sketches[0], &sketches[1]], &joins)?;
+    let right_placed = found.pop();
+    let left_placed = found.pop();
+    match (left_placed, right_placed) {
+        (Some(l), Some(r)) => Ok(Some((l, r))),
+        _ => Err(Error::Mos(
+            "a mirrored row's heads placed as no two halves".to_string(),
+        )),
+    }
+}
+
+/// The places of `head` of `sketch` on the grid, by [`heads`]'s order: its
+/// centre, then a grid step left and right, two, and so on, each while its
+/// poly still covers its gates: drawn centred, its poly reaches past its run
+/// by its contacts' enclosure on each side, which may differ by a grid step
+/// where the centre snaps, so it moves left by no more than it reaches past
+/// its run on the right, and right by no more than it reaches past it on the
+/// left; its centre alone where it may not move.
+fn head_offsets(tech: &Tech, sketch: &Sketch, head: &Sketched) -> Result<Vec<i64>> {
+    let mut offsets = vec![0];
+    if head.fixed {
+        return Ok(offsets);
+    }
+    let (shapes, _) = draw_head_at(
+        tech,
+        &head.dims,
+        "",
+        (head.x0, head.x1),
+        sketch.contact_top,
+        head.matched,
+        head.cuts,
+        head_centre(tech, head.x0, head.x1)?,
+    )?;
+    let contacts = bounding(
+        shapes
+            .iter()
+            .filter(|s| s.layer == "contact")
+            .map(|s| s.rect),
+    )?;
+    let ends = tech.enclosure("poly", "contact")?.ends;
+    let left = minus(head.x0, minus(contacts.x0, ends)?)?;
+    let right = minus(plus(contacts.x1, ends)?, head.x1)?;
+    let grid = tech.grid();
+    let mut step = grid;
+    while step <= left.max(right) {
+        if step <= right {
+            offsets.push(-step);
+        }
+        if step <= left {
+            offsets.push(step);
+        }
+        step = plus(step, grid)?;
+    }
+    Ok(offsets)
+}
+
+/// How far the shapes of `head` of `sketch`, its run from `x0` to `x1`,
+/// drawn `offset` off its run's centre, reach past its run on the left and
+/// on the right on each of `layers`, None on a layer that it draws nothing
+/// on: its poly, its contacts' straps and, but for a tied dummies' head,
+/// its terminal's strap on "m1". Poly reaches no less than 0, as its gates
+/// stand at its run's ends.
+fn head_reaches(
+    tech: &Tech,
+    sketch: &Sketch,
+    head: &Sketched,
+    (x0, x1): (i64, i64),
+    offset: i64,
+    layers: &[String],
+) -> Result<Vec<Option<(i64, i64)>>> {
+    let centre = plus(head_centre(tech, x0, x1)?, offset)?;
+    let (mut shapes, _) = draw_head_at(
+        tech,
+        &head.dims,
+        "",
+        (x0, x1),
+        sketch.contact_top,
+        head.matched,
+        head.cuts,
+        centre,
+    )?;
+    if !head.tied {
+        let left = minus(centre, floor(sketch.m1_width, 2)?)?;
+        shapes.push(Shape::new(
+            "m1",
+            Rect::checked(left, 0, plus(left, sketch.m1_width)?, 1)?,
+            "",
+        ));
+    }
+    layers
+        .iter()
+        .map(|layer| {
+            let on: Vec<&Rect> = shapes
+                .iter()
+                .filter(|s| &s.layer == layer)
+                .map(|s| &s.rect)
+                .collect();
+            if on.is_empty() {
+                return Ok(None);
+            }
+            let mut before = minus(x0, fewest(on.iter().map(|r| r.x0))?)?;
+            let mut past = minus(most(on.iter().map(|r| r.x1))?, x1)?;
+            if layer == "poly" {
+                (before, past) = (before.max(0), past.max(0));
+            }
+            Ok(Some((before, past)))
+        })
+        .collect()
+}
+
+/// The placements of the heads of `sketches`, a row's, or a mirrored row's
+/// two halves', each half's in its own frame, of the regions of `joins`
+/// without a contact, placed as one problem ([`heads`]): each half's
+/// placement, its regions' lengths, the same in both halves, and its heads'
+/// offsets. A head whose run spans one of the regions where the other
+/// half's heads stand on either side of it may not move, its span longer
+/// than its contacts need (an `Error::Mos` where it isn't), and is held to
+/// the most that it reaches at any length of the region up to what the
+/// other half's heads could need of it, so that whatever length they take
+/// its reach is within what was held.
+fn placed_sketches(
+    tech: &Tech,
+    least: LeastRows,
+    sketches: &[&Sketch],
+    joins: &[usize],
+) -> Result<Vec<Placed>> {
+    let figure = tech.pdk().source_drain.uncontacted_nm;
+    let grid = tech.grid();
+    let Some(first) = sketches.first() else {
+        return Ok(Vec::new());
+    };
+    let places = first.head_of.len();
+    if sketches
+        .iter()
+        .any(|s| s.head_of.len() != places || s.joins != first.joins)
+    {
+        return Err(Error::Mos(
+            "a mirrored row's halves have their groups at unlike places".to_string(),
+        ));
+    }
+    let straps = &first
+        .heads
+        .first()
+        .ok_or_else(|| Error::Mos("a row of no head".to_string()))?
+        .dims
+        .straps;
+    let mut layers = vec!["poly".to_string()];
+    layers.extend(straps.iter().cloned());
+    let mut spaces = vec![tech.space("poly", None)?];
+    for layer in straps {
+        spaces.push(tech.drawn_space(layer, None, least)?);
+    }
+    let region = |place: usize| -> Option<usize> {
+        first.joins[place].and_then(|join| joins.iter().position(|&j| j == join))
+    };
+    let free: Vec<Option<usize>> = (0..places.saturating_sub(1)).map(region).collect();
+    // By half, by head, whether its span holds a region whose length the
+    // other half's heads may set, and how many such regions.
+    let coupled = |half: usize, head: usize| -> usize {
+        (0..places.saturating_sub(1))
+            .filter(|&p| {
+                free[p].is_some()
+                    && sketches[half].head_of[p] == head
+                    && sketches[half].head_of[p + 1] == head
+                    && sketches
+                        .iter()
+                        .enumerate()
+                        .any(|(other, s)| other != half && s.head_of[p] != s.head_of[p + 1])
+            })
+            .count()
+    };
+    // The most that any head that isn't coupled reaches on any layer at any
+    // of its places, which bounds what a region's length may grow past the
+    // figure by.
+    let mut widest: i64 = 0;
+    let mut halves: Vec<heads::Half> = Vec::with_capacity(sketches.len());
+    let mut pending: Vec<(usize, usize, usize)> = Vec::new();
+    for (k, sketch) in sketches.iter().enumerate() {
+        let mut found: Vec<heads::Head> = Vec::with_capacity(sketch.heads.len());
+        for (h, head) in sketch.heads.iter().enumerate() {
+            let span = minus(head.x1, head.x0)?;
+            let many = coupled(k, h);
+            if many > 0 {
+                if span_overhang(tech, &head.dims, span)? > 0 {
+                    return Err(Error::Mos(format!(
+                        "a head whose gates stand on both sides of a region without a contact \
+                         is {span} nm long, shorter than its contacts need on {}",
+                        tech.name()
+                    )));
+                }
+                pending.push((k, h, many));
+                found.push(heads::Head {
+                    offsets: vec![0],
+                    reaches: vec![Vec::new()],
+                    matched: head.matched,
+                });
+                continue;
+            }
+            let offsets = head_offsets(tech, sketch, head)?;
+            let mut reaches = Vec::with_capacity(offsets.len());
+            for &offset in &offsets {
+                let reached =
+                    head_reaches(tech, sketch, head, (head.x0, head.x1), offset, &layers)?;
+                for (before, past) in reached.iter().flatten() {
+                    widest = widest.max(*before).max(*past);
+                }
+                reaches.push(reached);
+            }
+            found.push(heads::Head {
+                offsets,
+                reaches,
+                matched: head.matched,
+            });
+        }
+        halves.push(heads::Half {
+            heads: found,
+            head_of: sketch.head_of.clone(),
+            joins: (0..places.saturating_sub(1))
+                .map(|p| {
+                    let (a, b) = (sketch.head_of[p], sketch.head_of[p + 1]);
+                    if a == b {
+                        Ok(heads::Join::Within)
+                    } else if free[p].is_some() {
+                        Ok(heads::Join::Between(None))
+                    } else {
+                        Ok(heads::Join::Between(Some(minus(
+                            sketch.heads[b].x0,
+                            sketch.heads[a].x1,
+                        )?)))
+                    }
+                })
+                .collect::<Result<_>>()?,
+            axis: sketch.axis,
+        });
+    }
+    // A coupled head's reach: the most at any span that its regions may
+    // give it, each up to what two heads that reach the most could need.
+    let most_space = spaces.iter().copied().max().unwrap_or(0);
+    let growth = plus(most_space, times(2, plus(widest, times(2, grid)?)?)?)?;
+    for &(k, h, many) in &pending {
+        let head = &sketches[k].heads[h];
+        let mut reached: Vec<Option<(i64, i64)>> = vec![None; layers.len()];
+        let longest = plus(minus(head.x1, head.x0)?, times(many as i64, growth)?)?;
+        let mut x1 = head.x1;
+        while minus(x1, head.x0)? <= longest {
+            let at = head_reaches(tech, sketches[k], head, (head.x0, x1), 0, &layers)?;
+            for (slot, found) in reached.iter_mut().zip(at) {
+                *slot = match (*slot, found) {
+                    (Some((a, b)), Some((c, e))) => Some((a.max(c), b.max(e))),
+                    (known, None) => known,
+                    (None, found) => found,
+                };
+            }
+            x1 = plus(x1, grid)?;
+        }
+        halves[k].heads[h].reaches = vec![reached];
+    }
+    let problem = heads::Problem {
+        halves,
+        free,
+        spaces,
+        figure,
+        grid,
+    };
+    let placement = heads::placed(&problem).map_err(|heads::Unplaced(words)| Error::Mos(words))?;
+    // Each coupled head's regions within what its reach was held over.
+    if !pending.is_empty()
+        && placement
+            .lengths
+            .iter()
+            .any(|&l| minus(l, figure).is_ok_and(|g| g > growth))
+    {
+        return Err(Error::Mos(format!(
+            "a region without a contact grew past the {growth} nm over {figure} nm that a head \
+             across its image was held over"
+        )));
+    }
+    Ok(placement
+        .offsets
+        .into_iter()
+        .map(|offsets| Placed {
+            lengths: joins
+                .iter()
+                .copied()
+                .zip(placement.lengths.iter().copied())
+                .collect(),
+            offsets,
+        })
+        .collect())
+}
+
+/// The top straps of the sources' and drains' regions on the nets of
+/// `untaken`, whose contacts nothing takes, each drawn at its layer's least
+/// area where its piece of that layer in the row is under it, in place: a
+/// pad is extended into a strap or a rail where the routing takes it
+/// (`strap_stack`), which leaves alone one that it doesn't. The regions that
+/// are only dummies', whose terminals the row drops (`dropped`), keep their
+/// pads, which a strap joins to the shared region's. Each pad grows to the
+/// first rectangle that [`untaken_pad`] finds within the box of the pad and
+/// its region of diffusion, the rectangle of diffusion that holds the pad's
+/// middle (of a `~` step's region, the side that the pad stands on), that
+/// holds the area and keeps its space: Ledare's drawn space from each of the
+/// half row's other shapes of its layer on another net, the pads that grew
+/// before it as they grew, as every shape that the rows draw keeps it; and
+/// the layer's space from those of its own net, which it doesn't touch, so
+/// that it leaves no notch and no neck with them. A block's `least_spaces`
+/// changes neither: it is a statement of nets that the lowering and G13's
+/// pass read, and the rows draw their own metal at the drawn space whatever
+/// it states (layout_library.md, "The layout draws two nets' metal at
+/// Ledare's relaxed space, ..."). A pad that it finds none for, or whose
+/// piece some of its own net's metal already joins under the area, stays as
+/// drawn, which the rows refuse at the row, as they refuse a pad that stands
+/// nearer the whole row's other metal, across its axis among it, than those
+/// spaces (rows/native.rs, `untaken_room`). The growth reads the pad, its
+/// region, the half row's shapes and the half's untaken nets, so a mirrored
+/// row's halves grow alike where they give it the same of each, and may
+/// differ otherwise, as where a join takes a net in one half alone or one
+/// side's pads are drawn larger; a turned row grows as its own.
+fn untaken_pads(
+    tech: &Tech,
+    least: LeastRows,
+    d: &Dimensions,
+    shapes: &mut [Shape],
+    terminals: &[Terminal],
+    dropped: &BTreeSet<usize>,
+    untaken: &[String],
+) -> Result<()> {
+    if untaken.is_empty() {
+        return Ok(());
+    }
+    let Some(layer) = d.straps.last() else {
+        return Ok(());
+    };
+    let area = tech.area(layer)?;
+    if area <= 0 {
+        return Ok(());
+    }
+    let grid = tech.grid();
+    let drawn = tech.drawn_space(layer, None, least)?;
+    let space = tech.space(layer, None)?;
+    // The layer's shapes, by their places among `shapes`, and an index of
+    // them as drawn, so that a rectangle is held to those near it alone; a
+    // pad that grows is held as it grew, and found through the index as it
+    // was, by a query that reaches as much further as any pad has grown
+    // (`near_grown`). Each pad is found by its net and rectangle, and each
+    // net's diffusion is read once.
+    let on: Vec<usize> = (0..shapes.len())
+        .filter(|&k| shapes[k].layer == *layer)
+        .collect();
+    let rects: Vec<Rect> = on.iter().map(|&k| shapes[k].rect).collect();
+    let index = cut_connections::Index::new(&rects);
+    let mut pads: std::collections::HashMap<(String, Rect), usize> =
+        std::collections::HashMap::new();
+    for (j, &k) in on.iter().enumerate() {
+        pads.entry((shapes[k].net.clone(), shapes[k].rect))
+            .or_insert(j);
+    }
+    let mut diffusion: std::collections::HashMap<String, Vec<Rect>> =
+        std::collections::HashMap::new();
+    for s in shapes.iter().filter(|s| s.layer == "diff") {
+        diffusion.entry(s.net.clone()).or_default().push(s.rect);
+    }
+    let named: std::collections::HashSet<&str> = untaken.iter().map(String::as_str).collect();
+    let mut current: Vec<Rect> = rects.clone();
+    let mut slack: i64 = 0;
+    let reach = drawn.max(space);
+    for (k, t) in terminals.iter().enumerate() {
+        if t.side != "sd" || dropped.contains(&k) || !named.contains(t.net.as_str()) {
+            continue;
+        }
+        let pad = t.strap;
+        let Some(&at) = pads.get(&(t.net.clone(), pad)) else {
+            continue;
+        };
+        // The pad's piece of the layer among the row's own metal of its net:
+        // grown where the pad stands alone under the area.
+        let joined = near_grown(&index, &pad, 1, slack)?
+            .into_iter()
+            .any(|j| j != at && shapes[on[j]].net == t.net && pad.touches(&current[j]));
+        if joined {
+            continue;
+        }
+        let (cx, cy) = (
+            floor(plus(pad.x0, pad.x1)?, 2)?,
+            floor(plus(pad.y0, pad.y1)?, 2)?,
+        );
+        let Some(region) = diffusion.get(&t.net).and_then(|held| {
+            held.iter()
+                .find(|r| r.x0 <= cx && cx <= r.x1 && r.y0 <= cy && cy <= r.y1)
+                .copied()
+        }) else {
+            continue;
+        };
+        let clear = |candidate: &Rect| -> Result<bool> {
+            let near = near_grown(&index, candidate, reach, slack)?;
+            Ok(near.into_iter().all(|j| {
+                if j == at {
+                    return true;
+                }
+                let by = if shapes[on[j]].net == t.net {
+                    space
+                } else {
+                    drawn
+                };
+                keeps(candidate, &current[j], by)
+            }))
+        };
+        if let Some(found) = untaken_pad(&pad, &region, area, grid, clear)? {
+            shapes[on[at]].rect = found;
+            current[at] = found;
+            slack = slack
+                .max(minus(pad.x0, found.x0)?)
+                .max(minus(found.x1, pad.x1)?)
+                .max(minus(pad.y0, found.y0)?)
+                .max(minus(found.y1, pad.y1)?);
+        }
+    }
+    Ok(())
+}
+
+/// The shapes of `index` that may stand within `reach` of `candidate` now,
+/// some of them grown since it indexed them: those whose rectangles as
+/// indexed stand within `reach` and `slack` of it, `slack` the most that any
+/// has grown past its indexed rectangle on any side, so that one grown to
+/// stand within `reach` is found through its rectangle as indexed.
+pub(crate) fn near_grown(
+    index: &cut_connections::Index,
+    candidate: &Rect,
+    reach: i64,
+    slack: i64,
+) -> Result<Vec<usize>> {
+    let far = plus(reach, slack)?;
+    Ok(index.near(&grown(candidate, far, far)?))
+}
+
+/// Whether `candidate`, a pad that grows, keeps `by` from `other`, another
+/// shape of its layer: touching it nowhere, as a pad that touched its own
+/// net's metal could leave a notch or a neck with it, and standing at least
+/// `by` from it, corner to corner as the decks measure a space.
+pub(crate) fn keeps(candidate: &Rect, other: &Rect, by: i64) -> bool {
+    let (gx, gy) = candidate.gaps(other);
+    let squared = u128::from(gx) * u128::from(gx) + u128::from(gy) * u128::from(gy);
+    !candidate.touches(other) && squared >= u128::from(by.unsigned_abs()).pow(2)
+}
+
+/// The first rectangle on a grid of `grid` nm that holds `pad` within the
+/// box of `pad` and `region` and at least `area` nm^2, of which `clear`
+/// holds, as [`untaken_pads`] grows a pad; None where it tries none that
+/// `clear` holds. It tries first the pad grown along y alone, at its own
+/// width, as tall as holds the area, at each place, its middle nearest the
+/// pad's first; then rectangles by height, from the pad's own up to
+/// the box's, a grid step at a time; at each, of the least width that holds
+/// the area that grows the pad alike on both sides, then of the least width
+/// at all where that is narrower; and of each, at each place within the box
+/// that holds the pad, along y and then along x, its middle nearest the
+/// pad's first, the lower first of two as near: the centre is preferred
+/// within each size that it tries, not across them, so that the pad grown
+/// along may be found where a centred pad grown across would keep its space
+/// too. The search reads nothing but its arguments, and a mirrored row's
+/// right half is drawn as a half of its own, which the caller mirrors
+/// ([`mos_row`]); so two halves that give the search the same pad, region
+/// and `clear` find the same rectangle, and their pads are mirror images
+/// whichever place it is. Where `clear`
+/// holds of every rectangle within one that it holds of, as it does where a
+/// rectangle need only stand apart from other shapes, every rectangle of the
+/// box that holds the pad and the area and that `clear` holds of holds one
+/// that it tries, so that it finds one wherever the box holds one.
+pub(crate) fn untaken_pad(
+    pad: &Rect,
+    region: &Rect,
+    area: i64,
+    grid: i64,
+    mut clear: impl FnMut(&Rect) -> Result<bool>,
+) -> Result<Option<Rect>> {
+    let (low_x, high_x) = (region.x0.min(pad.x0), region.x1.max(pad.x1));
+    let (low_y, high_y) = (region.y0.min(pad.y0), region.y1.max(pad.y1));
+    // The lower ends on the grid of a span `length` long that holds
+    // [lo, hi] within [low, high], its middle nearest [lo, hi]'s first, the
+    // lower first of two as near.
+    let places = |lo: i64, hi: i64, low: i64, high: i64, length: i64| -> Result<Vec<i64>> {
+        let first = low.max(minus(hi, length)?);
+        let last = lo.min(minus(high, length)?);
+        let mut found: Vec<i64> = Vec::new();
+        let mut at = plus(first, (lo - first).rem_euclid(grid))?;
+        while at <= last {
+            found.push(at);
+            at = plus(at, grid)?;
+        }
+        let twice = |a: i64| -> i128 {
+            (2 * i128::from(a) + i128::from(length) - i128::from(lo) - i128::from(hi)).abs()
+        };
+        found.sort_by_key(|&a| (twice(a), a));
+        Ok(found)
+    };
+    let (pad_width, mut height) = (width_of(pad)?, height_of(pad)?);
+    // Along the fingers first, at the pad's own width, where its region holds
+    // that: a pad as wide as before narrows no lane beside it, where a
+    // neighbour's access lands, as one grown across may.
+    let along = times(ceil(ceil(area, pad_width)?, grid)?, grid)?;
+    if along <= minus(high_y, low_y)? {
+        for y0 in places(pad.y0, pad.y1, low_y, high_y, along)? {
+            let candidate = Rect::checked(pad.x0, y0, pad.x1, plus(y0, along)?)?;
+            if clear(&candidate)? {
+                return Ok(Some(candidate));
+            }
+        }
+    }
+    while height <= minus(high_y, low_y)? {
+        let least = times(ceil(ceil(area, height)?, grid)?, grid)?.max(pad_width);
+        let even = plus(
+            pad_width,
+            times(
+                ceil(minus(least, pad_width)?, times(2, grid)?)?,
+                times(2, grid)?,
+            )?,
+        )?;
+        let mut widths = vec![even];
+        if least != even {
+            widths.push(least);
+        }
+        for width in widths {
+            if width > minus(high_x, low_x)? {
+                continue;
+            }
+            for y0 in places(pad.y0, pad.y1, low_y, high_y, height)? {
+                for x0 in places(pad.x0, pad.x1, low_x, high_x, width)? {
+                    let candidate = Rect::checked(x0, y0, plus(x0, width)?, plus(y0, height)?)?;
+                    if clear(&candidate)? {
+                        return Ok(Some(candidate));
+                    }
+                }
+            }
+        }
+        height = plus(height, grid)?;
+    }
+    Ok(None)
 }
 
 /// The top of the heads' contacts, below the diffusion (mos.py's
@@ -1631,10 +2759,16 @@ fn head_spacing(
 
 /// How far a group's head reaches past its outer gates.
 fn overhang(tech: &Tech, d: &Dimensions, group: &Group) -> Result<i64> {
+    span_overhang(tech, d, span(group, d)?)
+}
+
+/// How far a head over a run of gates `span` long reaches past its outer
+/// gates, centred on them, on either side.
+fn span_overhang(tech: &Tech, d: &Dimensions, span: i64) -> Result<i64> {
     let enclosure = tech.enclosure("poly", "contact")?;
     let head = plus(d.contact, times(2, enclosure.ends)?)?;
     Ok(tech
-        .snap_up(floor(plus(minus(head, span(group, d)?)?, 1)?, 2)?)?
+        .snap_up(floor(plus(minus(head, span)?, 1)?, 2)?)?
         .max(0))
 }
 
@@ -1660,12 +2794,16 @@ fn strap_overhang(
 }
 
 /// A source or drain region's contacts and strap, centred on `column`, a
-/// matched transistor's if `matched`.
+/// matched transistor's if `matched`, its cuts that stand alone on their
+/// layers recorded in `sized` as `owner`'s, a device and its terminal
+/// (`Group::owner`).
 #[allow(clippy::too_many_arguments)]
 fn sd(
     tech: &Tech,
     shapes: &mut Vec<Shape>,
     terminals: &mut Vec<Terminal>,
+    sized: &mut Vec<Sized>,
+    owner: (String, &str),
     d: &Dimensions,
     column: i64,
     width: i64,
@@ -1675,6 +2813,8 @@ fn sd(
     let contacts = contact_column(tech, column, width, d, net)?;
     shapes.extend(contacts.iter().cloned());
     let (stack, pad) = strap_stack(tech, &contacts, d, net, true, matched, 1, None)?;
+    let held: Vec<Shape> = contacts.iter().chain(&stack).cloned().collect();
+    sized.extend(alone(tech, &owner.0, owner.1, &held));
     shapes.extend(stack);
     terminals.push(Terminal {
         net: net.to_string(),
@@ -1696,8 +2836,14 @@ fn set_repr(items: &BTreeSet<&str>) -> String {
 }
 
 /// The diffusion of source and drain regions: each diffusion rectangle
-/// minus the gates' channels, with the net of the contacts in it.
-fn regions_diff(active: &[Rect], shapes: &[Shape]) -> Result<Vec<Shape>> {
+/// minus the gates' channels, with the net of the contacts in it, or of a
+/// region of `bare`, drawn without a contact, the net that it carries,
+/// where it spans that region's x span and holds no contact.
+fn regions_diff(
+    active: &[Rect],
+    shapes: &[Shape],
+    bare: &[(i64, i64, String)],
+) -> Result<Vec<Shape>> {
     let channels: Vec<Rect> = shapes
         .iter()
         .filter(|s| s.layer == "diff")
@@ -1717,11 +2863,18 @@ fn regions_diff(active: &[Rect], shapes: &[Shape]) -> Result<Vec<Shape>> {
         for channel in &cuts {
             if channel.x0 > x {
                 let region = Rect::checked(x, rect.y0, channel.x0, rect.y1)?;
-                let nets: BTreeSet<&str> = contacts
+                let mut nets: BTreeSet<&str> = contacts
                     .iter()
                     .filter(|c| region.overlaps(&c.rect))
                     .map(|c| c.net.as_str())
                     .collect();
+                if nets.is_empty()
+                    && let Some((_, _, net)) = bare
+                        .iter()
+                        .find(|(x0, x1, _)| *x0 == region.x0 && *x1 == region.x1)
+                {
+                    nets.insert(net.as_str());
+                }
                 if nets.len() != 1 {
                     return Err(Error::Mos(format!(
                         "diffusion region {} has nets {}",
@@ -1752,9 +2905,33 @@ fn draw_head(
     matched: bool,
     cuts: i64,
 ) -> Result<(Vec<Shape>, Rect)> {
+    let centre = head_centre(tech, x0, x1)?;
+    draw_head_at(tech, d, net, (x0, x1), contact_top, matched, cuts, centre)
+}
+
+/// The centre of a head over gates from x0 to x1, on the grid, where its
+/// contacts stand centred on its gates.
+fn head_centre(tech: &Tech, x0: i64, x1: i64) -> Result<i64> {
+    Ok(tech.snap_down(floor(plus(x0, x1)?, 2)?)?)
+}
+
+/// [`draw_head`]'s head with its contacts centred on `centre`, which the
+/// rows move off its gates' centre beside a region without a contact
+/// ([`heads`]): its poly reaches over its gates from x0 to x1 whichever way
+/// it stands.
+#[allow(clippy::too_many_arguments)]
+fn draw_head_at(
+    tech: &Tech,
+    d: &Dimensions,
+    net: &str,
+    (x0, x1): (i64, i64),
+    contact_top: i64,
+    matched: bool,
+    cuts: i64,
+    centre: i64,
+) -> Result<(Vec<Shape>, Rect)> {
     let enclosure = tech.enclosure("poly", "contact")?;
     let contact = d.contact;
-    let centre = tech.snap_down(floor(plus(x0, x1)?, 2)?)?;
     let length = minus(minus(x1, x0)?, times(2, enclosure.ends)?)?.max(contact);
     let left = minus(centre, floor(length, 2)?)?;
     let mut region = Rect::checked(
@@ -1897,6 +3074,9 @@ pub fn tap_row(
     // so that columns can join it anywhere: as it grows across, the cuts
     // below it stay as many as the strip below holds.
     let (stack, mut rail) = strap_stack(tech, &contacts, &d, net, false, false, 1, Some((x0, x1)))?;
+    let held: Vec<Shape> = contacts.iter().chain(&stack).cloned().collect();
+    // Named by the row's caller (`crate::named`).
+    let sized = alone(tech, "", "tap", &held);
     let mut shapes = vec![Shape::new("tap", tap, net)];
     shapes.extend(contacts);
     shapes.extend(stack);
@@ -1948,6 +3128,8 @@ pub fn tap_row(
         dummies: Vec::new(),
         end: 0,
         butts: Vec::new(),
+        sized,
+        heads: Vec::new(),
     })
 }
 

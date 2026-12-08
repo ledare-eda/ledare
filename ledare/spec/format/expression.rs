@@ -224,8 +224,10 @@ fn placed(expression: &Expression, location: &Location) -> Option<At> {
 }
 
 /// `expression` converted: the tree, or every error of parsing or
-/// converting it, each at its place in the file. With `statistics`, a call
-/// of a statistic reads a population's figure.
+/// converting it, each at its place in the file. With `statistics` (every
+/// expression of a spec's test, both values and limits), calls of
+/// statistics and paths with keys, positions or slices of a measure's
+/// result or of `layout().coupling` are read (`holds_own`).
 pub fn tree(
     expression: &Expression,
     statistics: bool,

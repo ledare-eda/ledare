@@ -286,6 +286,7 @@ fn parse_estimates(
             },
             unit: parts[4].to_string(),
             plans: parse_flag01(parts[5], &flag, "plans")?,
+            readers: Vec::new(),
         };
         // What a simulation reads is a value of one figure, as its file
         // holds one (`TakenEstimate`).

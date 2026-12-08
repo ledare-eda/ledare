@@ -66,6 +66,35 @@ message Request {
   // Whether the gaps that the layout pins may widen in a conflict's room.
   bool widen = 8;
   Completion completion = 9;
+  // The parts of the drawing that its routing objects belong to, which a
+  // conflict's narrowing drops whole before it drops rows (`Parts`); none
+  // where the caller gives none. They change no result but a conflict's.
+  Parts parts = 10;
+}
+
+// The parts of a drawing that its routing objects belong to, coarsest level
+// first, as a stick diagram's frames and then its items, its tracks, columns,
+// bands and statements (draw/parts.rs): a conflict's narrowing drops each
+// level's parts whole, where the rest of its rows still can't hold, before it
+// drops rows, and its conflict names those that it kept (`KeptParts`)
+// (decisions/routing.md, "An infeasible lowering reports a conflict: ...").
+message Parts {
+  repeated PartLevel levels = 1;
+}
+
+message PartLevel {
+  repeated Part parts = 1;
+}
+
+// A part: its name, which the conflict gives back, and its members, the
+// names of the routing objects, and of the lowering's own variables' points
+// (`$row.<band>`, `$frame.<name>`), that are of it. A row of the solve is of
+// each part that has among its members a routing object that it names or the
+// point of one of its variables; a row of no part of a level is never
+// dropped at that level.
+message Part {
+  string name = 1;
+  repeated string members = 2;
 }
 
 // The schematic that a request draws.
@@ -415,6 +444,18 @@ message Conflict {
   bool off_grid = 6;
   // Whether binaries are among them.
   bool chooses = 7;
+  // What its narrowing kept of each level of the request's parts, as many
+  // levels as it reached; none where the request gives no parts.
+  repeated KeptParts parts = 8;
+}
+
+// What a conflict's narrowing kept of a level of the request's parts: the
+// parts, by name, in the level's order, and whether every solve of the level
+// ended, so that each is needed with the others, the rows of the rest holding
+// without it.
+message KeptParts {
+  repeated string kept = 1;
+  bool needed = 2;
 }
 
 // A conflict's factors, each a signed integer in decimal, as trace.proto's
@@ -580,6 +621,11 @@ message Drawn {
   // own, which it draws; empty where nothing was open and the decide pass
   // drew.
   repeated DrawnPoint decided_points = 23;
+  // The cuts that its vias drew alone on their cut layers, each with its
+  // via's name, sorted by via and layer, which the cell records so that the
+  // redundant cuts' check names the via of a single cut that no statement
+  // covers (cell.proto's `Geometry.named_cuts`).
+  repeated ledare.NamedCut single_vias = 24;
 }
 
 message DrawnPoint {

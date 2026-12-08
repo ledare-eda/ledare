@@ -208,6 +208,7 @@ fn an_unproven_pair_ruled_out_and_none_are_told_apart() {
                     stopped: String::new(),
                     off_grid: false,
                     chooses: false,
+                    parts: Vec::new(),
                 },
             })
             .collect(),
@@ -413,6 +414,7 @@ fn conflict_of(factor: BigInt) -> Conflict {
         stopped: String::new(),
         off_grid: false,
         chooses: false,
+        parts: Vec::new(),
     }
 }
 

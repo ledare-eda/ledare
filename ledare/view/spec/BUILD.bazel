@@ -4,9 +4,8 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
-load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/view:bundle.bzl", "view_js_bundle")
 load("//LICENSES:lint.bzl", "license_check")
@@ -48,6 +47,7 @@ buffa_rust_library(
 rust_library(
     name = "bench_view_library",
     srcs = [
+        "child_forms.rs",
         "curves.rs",
         "curves_tests.rs",
         "figures.rs",
@@ -74,6 +74,7 @@ rust_library(
     ],
     compile_data = [
         "bench_view.css",
+        "children.css",
         ":bench_view_bundle",
     ],
     crate_name = "bench_view",
@@ -86,11 +87,12 @@ rust_library(
         "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
-        "//ledare/pdk:simulation_rust_proto",
         "//ledare/quantity:from_python",
         "//ledare/quantity:quantity_rust",
         "//ledare/schematic/geometry",
-        "//ledare/sim:op_point",
+        "//ledare/sim:index_rust_proto",
+        "//ledare/sim:result_rust_proto",
+        "//ledare/sim/names:label",
         "//ledare/sim/waveforms:reader",
         "//ledare/spec:expectations_rust",
         "//ledare/spec:measurement_rust_proto",
@@ -124,7 +126,6 @@ rust_binary(
         "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
-        "//ledare/pdk:simulation_rust_proto",
         "//ledare/schematic/geometry",
         "//ledare/spec:reports_rust",
         "//ledare/spec:spec_report_rust_proto",
@@ -132,46 +133,6 @@ rust_binary(
         "//ledare/spec/runner:fixtures",
         "//ledare/view/schematic:schematic_view_library",
         "@crates//:buffa",
-    ],
-)
-
-# The card by which the view names each device of a circuit (fill.rs,
-# `card`), which card_names_test holds to the netlister's.
-rust_binary(
-    name = "card_names",
-    testonly = True,
-    srcs = ["card_names.rs"],
-    edition = RUST_EDITION,
-    deps = [
-        ":bench_view_library",
-        "//ledare:build_decode_rust",
-        "//ledare/circuit:circuit_rust_proto",
-        "//ledare/pdk:pdk_rust_proto",
-        "//ledare/pdk:simulation_rust_proto",
-        "@crates//:buffa",
-    ],
-)
-
-# The view's card names held to the netlister's: one device of each kind on
-# each PDK, netlisted by the netlister itself.
-py_test(
-    name = "card_names_test",
-    size = "small",
-    srcs = ["card_names_test.py"],
-    data = [":card_names"],
-    env = {"CARD_NAMES": "$(rlocationpath :card_names)"},
-    python_version = PYTHON_VERSION,
-    deps = [
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:simulation",
-        "//ledare/pdk:simulation_py_pb2",
-        "//ledare/pdk:testing",
-        "//ledare/toolbox/ngspice/compile:netlister_testing",
-        "//pdks/gf180mcuD:gf180mcuD_library",
-        "//pdks/sky130A:sky130A_library",
-        "@rules_python//python/runfiles",
     ],
 )
 
@@ -184,9 +145,25 @@ rust_binary(
     edition = RUST_EDITION,
     deps = [
         "//ledare:build_decode_rust",
+        "//ledare/spec/format",
         "//ledare/spec/runner",
         "//ledare/spec/runner:preparation_rust_proto",
         "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+    ],
+)
+
+rust_test(
+    name = "figure_requests_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":figure_requests",
+    data = [":bench_view_test_descriptors"],
+    edition = RUST_EDITION,
+    env = {"BENCH_VIEW_TEST_DESCRIPTORS": "$(rlocationpath :bench_view_test_descriptors)"},
+    deps = [
+        "//ledare/sim/compile:compile_rust_proto",
+        "@rules_rust//rust/runfiles",
     ],
 )
 
@@ -226,7 +203,6 @@ rust_binary(
         ":bench_view_library",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
-        "//ledare/pdk:simulation_rust_proto",
         "//ledare/quantity:quantity_rust_proto",
         "//ledare/spec:measurement_rust_proto",
         "//ledare/spec:spec_report_rust_proto",
@@ -281,7 +257,6 @@ rust_binary(
         ":bench_view_library",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
-        "//ledare/pdk:simulation_rust_proto",
         "//ledare/quantity:quantity_rust_proto",
         "//ledare/spec:measurement_rust_proto",
         "//ledare/spec:spec_report_rust_proto",
@@ -338,30 +313,15 @@ rust_test(
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
-    compile_data = [
-        "//ledare/sim:testdata/ota_noise_0_0_noise.raw",
-        "//ledare/sim:testdata/ota_noise_0_devices.show",
-        "//ledare/sim:testdata/ota_noise_0_op.raw",
-        # A capture's noise totals of a buffer's devices inside its two
-        # instances, by their listed paths, and of a load outside it,
-        # written by hand in the capture's format: op_tests.rs, "inside an
-        # instance, its devices' noise shares by their paths".
-        "testdata/buffer_noise_0_0_noise.raw",
-    ],
     crate = ":bench_view_library",
     data = [":bench_view_test_descriptors"],
     edition = RUST_EDITION,
     env = {"BENCH_VIEW_TEST_DESCRIPTORS": "$(rlocationpath :bench_view_test_descriptors)"},
-    rustc_env = {
-        "BENCH_VIEW_SCRIPT": "$(execpath :bench_view_bundle)",
-        "OP_POINT_NOISE": "$(execpath //ledare/sim:testdata/ota_noise_0_0_noise.raw)",
-        "OP_POINT_OP": "$(execpath //ledare/sim:testdata/ota_noise_0_op.raw)",
-        "OP_POINT_SHOW": "$(execpath //ledare/sim:testdata/ota_noise_0_devices.show)",
-    },
+    rustc_env = {"BENCH_VIEW_SCRIPT": "$(execpath :bench_view_bundle)"},
     deps = [
         "//ledare/quantity:quantity_rust_proto",
-        "//ledare/sim:session_testing_rust",
         "//ledare/spec:holds_rust_proto",
+        "//ledare/spec/runner:stages_testing",
         "@crates//:buffa-descriptor",
         "@rules_rust//rust/runfiles",
     ],
@@ -372,6 +332,7 @@ rust_test(
 view_js_bundle(
     name = "bench_view_bundle",
     srcs = [
+        "js/children.mjs",
         "js/component.mjs",
         "js/conditions.mjs",
         "js/context.mjs",
@@ -409,6 +370,7 @@ js_library(
     testonly = True,
     srcs = [
         "bench_view_test.mjs",
+        "children_test.mjs",
         "component_test.mjs",
         "conditions_test.mjs",
         "data_test.mjs",
@@ -471,6 +433,7 @@ js_library(
     )
     for test in [
         "bench_view_test.mjs",
+        "children_test.mjs",
         "component_test.mjs",
         "conditions_test.mjs",
         "detail_test.mjs",

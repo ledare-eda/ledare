@@ -200,7 +200,11 @@ impl Row {
     }
 }
 
-/// A frame of rows as placed beside the others (`Frame`).
+/// A frame of rows as placed beside the others (`Frame`): its shapes, its
+/// rows of cells' cells' among them, its rows of cells by name, the fill
+/// markers of their cells of an `exclude_fill` group, each its layer, its
+/// rectangle and its group, and the fill exclusions over its groups' stated
+/// areas that it holds (`Frame.bridges`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Frame {
     pub name: String,
@@ -209,6 +213,20 @@ pub struct Frame {
     pub envelope: Rect,
     pub extent: Rect,
     pub shapes: Vec<Shape>,
+    pub cells: Vec<String>,
+    pub fill_markers: Vec<(String, Rect, u32)>,
+    pub bridges: Vec<Bridge>,
+}
+
+/// A fill exclusion that an `exclude_fill` group's statement draws over the
+/// box of its cells' stated areas (`FillBridge`): the PDK's fill exclusion,
+/// the box, the group, and the row of cells with which it moves.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Bridge {
+    pub layer: String,
+    pub rect: Rect,
+    pub group: u32,
+    pub row: String,
 }
 
 /// The edges of an implant, a well or a ring's tap that no row owns: below
@@ -318,6 +336,10 @@ impl Rows {
         let frames: Vec<&str> = self.frames.iter().map(|f| f.name.as_str()).collect();
         let row_frames: Vec<&str> = self.rows.iter().map(|r| r.frame.as_str()).collect();
         let row_names: Vec<&str> = self.rows.iter().map(|r| r.name.as_str()).collect();
+        if matches!(&self.align, Some(Align::Links(_))) {
+            return placed::aligned(&frames, &row_frames, &row_names, self.align.as_ref())
+                .map_err(|err| err.to_string());
+        }
         let named: &[String] = match &self.align {
             Some(Align::Named(names)) => names,
             _ => &[],
@@ -352,6 +374,27 @@ impl Rows {
             placed::aligned(&frames, &row_frames, &row_names, self.align.as_ref())
                 .unwrap_or_else(|unaligned| panic!("an alignment that reads: {unaligned:?}")),
         )
+    }
+
+    /// The `n - 1` single-row vertical alignment links between frames, each
+    /// `(frame, reference, row_idx, ref_row_idx)` forming a spanning tree
+    /// rooted at frame `0` in topological order, unifying `Top`, `Bottom`,
+    /// `Named`, and `Links`. Empty where one frame is placed.
+    pub fn align_links(&self) -> Result<Vec<(usize, usize, usize, usize)>, String> {
+        let frames: Vec<&str> = self.frames.iter().map(|f| f.name.as_str()).collect();
+        if frames.is_empty() {
+            return Ok(Vec::new());
+        }
+        let row_frames: Vec<&str> = self.rows.iter().map(|r| r.frame.as_str()).collect();
+        let row_names: Vec<&str> = self.rows.iter().map(|r| r.name.as_str()).collect();
+        if matches!(&self.align, Some(Align::Links(_))) {
+            return placed::align_links(&frames, &row_frames, &row_names, self.align.as_ref())
+                .map_err(|err| err.to_string());
+        }
+        let held = self.aligned()?;
+        Ok((1..frames.len())
+            .map(|k| (k, 0, held[k], held[0]))
+            .collect())
     }
 
     /// The rows as a gap's floor reads them (`row_gaps::Row`), top to

@@ -55,7 +55,7 @@ use std::hash::Hash;
 use buffa::{EnumValue, Enumeration};
 use cell_rust_proto::ledare::{Rect as RectMessage, Shape as ShapeMessage};
 use circuit_rust_proto::ledare::port;
-use conflicts::{Conflict, DIGITS, Held, Row, past_float};
+use conflicts::{Conflict, DIGITS, Held, KeptParts, Part, Parts, Row, past_float};
 use exact::Ordered;
 use failures::{
     By, ConstraintFailure, Corner, CornerKind, Failure, InvalidKind, ItemKind, Lack, Lacking, Lead,
@@ -178,7 +178,29 @@ fn request_of(message: &lowering::Request, field: &str) -> Result<Request, Strin
         objects,
         widen: message.widen,
         completion,
+        parts: message.parts.as_option().map(parts_of).unwrap_or_default(),
     })
+}
+
+/// The parts of a request's drawing (`Parts`), as given: their names and
+/// members, a level of no parts among them, which narrows nothing.
+fn parts_of(message: &lowering::Parts) -> Parts {
+    Parts {
+        levels: message
+            .levels
+            .iter()
+            .map(|level| {
+                level
+                    .parts
+                    .iter()
+                    .map(|part| Part {
+                        name: part.name.clone(),
+                        members: part.members.clone(),
+                    })
+                    .collect()
+            })
+            .collect(),
+    }
 }
 
 fn circuit_of(message: &lowering::Circuit, field: &str) -> Result<Circuit, String> {
@@ -998,6 +1020,14 @@ fn conflict_of(message: &lowering::Conflict, field: &str) -> Result<Conflict, St
         stopped: message.stopped.clone(),
         off_grid: message.off_grid,
         chooses: message.chooses,
+        parts: message
+            .parts
+            .iter()
+            .map(|kept| KeptParts {
+                kept: kept.kept.clone(),
+                needed: kept.needed,
+            })
+            .collect(),
     })
 }
 
@@ -1284,19 +1314,21 @@ fn drawn_of(message: &lowering::Drawn, field: &str) -> Result<Drawn, String> {
         message.vias_found.iter().cloned().map(Ok),
         |k| quoted(k),
     )?;
-    let named_cuts = message
-        .named_cuts
-        .iter()
-        .enumerate()
-        .map(|(i, c)| {
-            let at = format!("{field}.named_cuts[{i}]");
-            let cut = required(c.cut.as_option(), "cut", &at)?;
-            Ok(NamedCut {
-                via: c.via.clone(),
-                cut: shape_of(cut, &format!("{at}.cut"))?,
+    let named = |name: &str, cuts: &[cell_rust_proto::ledare::NamedCut]| {
+        cuts.iter()
+            .enumerate()
+            .map(|(i, c)| {
+                let at = format!("{field}.{name}[{i}]");
+                let cut = required(c.cut.as_option(), "cut", &at)?;
+                Ok(NamedCut {
+                    via: c.via.clone(),
+                    cut: shape_of(cut, &format!("{at}.cut"))?,
+                })
             })
-        })
-        .collect::<Result<Vec<NamedCut>, String>>()?;
+            .collect::<Result<Vec<NamedCut>, String>>()
+    };
+    let named_cuts = named("named_cuts", &message.named_cuts)?;
+    let single_vias = named("single_vias", &message.single_vias)?;
     let orders_found = ordered("orders_found", &message.orders_found)?;
     let discovery = discovery_of(discovery, &format!("{field}.discovery"))?;
     let work = work_of(work, &format!("{field}.work"))?;
@@ -1327,6 +1359,7 @@ fn drawn_of(message: &lowering::Drawn, field: &str) -> Result<Drawn, String> {
             .collect(),
         vias_found: vias_found.into_iter().collect(),
         named_cuts,
+        single_vias,
         orders_found,
         end_rooms,
         discovery,
@@ -1897,9 +1930,20 @@ fn rows_of(message: &view::Rows, field: &str) -> Result<Rows, String> {
         named.push((format!("beyond[{i}]"), &a.lower));
         named.push((format!("beyond[{i}]"), &a.upper));
     }
-    if let (false, Some(Align::Named(aligned))) = (frames.is_empty(), &rows.align) {
-        for (k, n) in aligned.iter().take(rows.frames.len()).enumerate() {
-            named.push((format!("align.rows[{k}]"), n));
+    if !frames.is_empty() {
+        match &rows.align {
+            Some(Align::Named(aligned)) => {
+                for (k, n) in aligned.iter().take(rows.frames.len()).enumerate() {
+                    named.push((format!("align.rows[{k}]"), n));
+                }
+            }
+            Some(Align::Links(links)) => {
+                for (k, link) in links.iter().enumerate() {
+                    named.push((format!("align.links[{k}].row"), &link.row));
+                    named.push((format!("align.links[{k}].ref_row"), &link.ref_row));
+                }
+            }
+            _ => {}
         }
     }
     for (at, name) in named {

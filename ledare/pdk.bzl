@@ -94,9 +94,7 @@ PdkInfo = provider(
         "lvs": "Optional `PdkLayoutToolInfo` (`kind == \"lvs\"`) for layout-versus-schematic verification, or None.",
         "manifest": "Compiled `ledare.PdkManifest` `.binpb` File with `EXEC_PATH` paths for build actions.",
         "matching": "Compiled `ledare.MatchingConfig` `.binpb` File of the matching invariant (`ledare_matching_config`), or None.",
-        "mismatch_models": "Directory File of Ledare's mismatch copy of the PDK's models (from `simulator`), or None.",
         "model_bins": "Compiled `ledare.ModelBins` `.binpb` File, or None.",
-        "models": "Directory File of Ledare's copy of the PDK's models (from `simulator`), or None.",
         "name": "The PDK's short name (`pdk_name`, defaulting to the target's name), held equal to the descriptor's `name` field by a validation action.",
         "pools": "List of `PdkPoolInfo` providers in the order declared on `ledare_pdk.pools`.",
         "root": "The PDK's `PDK_ROOT` marker File, or None.",
@@ -156,14 +154,13 @@ def _write_manifest(
         cell_devices,
         model_bins,
         root,
-        models,
-        mismatch_models,
+        sets,
         layer_properties,
-        simulation,
         simulator_facts,
         spice_card_format,
         estimate_read_files,
-        stress_coefficients):
+        stress_coefficients,
+        simulator):
     out = ctx.actions.declare_file(ctx.label.name + suffix + ".binpb")
     lines = [
         "name: " + _textproto_str(pdk_name),
@@ -174,15 +171,31 @@ def _write_manifest(
         ("cell_devices", cell_devices),
         ("model_bins", model_bins),
         ("root", root),
-        ("models_root", models),
-        ("mismatch_models_root", mismatch_models),
         ("layer_properties", layer_properties),
-        ("simulation", simulation),
         ("simulator_facts", simulator_facts),
         ("spice_card_format", spice_card_format),
     ]:
         if file != None:
             lines.append("%s: %s" % (field_name, _textproto_str(path_of(file))))
+
+    # The simulator's sets of models, in its order, each by its name and
+    # the directory of its models.
+    for found in sets:
+        lines.append("model_sets {")
+        lines.append("  name: " + _textproto_str(found.name))
+        lines.append("  root: " + _textproto_str(path_of(found.models)))
+        lines.append("}")
+
+    # The simulator's programs, and the compile program's own files, as its
+    # action gives them, for an in-process caller (ledare/sim/kernel.py).
+    if simulator != None:
+        for flag, file in simulator.compile_files:
+            lines.append("compile_files {")
+            lines.append("  flag: " + _textproto_str(flag))
+            lines.append("  path: " + _textproto_str(path_of(file)))
+            lines.append("}")
+        lines.append("compile_program: " + _textproto_str(path_of(simulator.compile.executable)))
+        lines.append("solve_program: " + _textproto_str(path_of(simulator.solve.executable)))
     for field_name, entries in [
         ("estimate_read_files", estimate_read_files),
         ("stress_coefficients", stress_coefficients),
@@ -256,9 +269,7 @@ def _ledare_pdk_impl(ctx):
     )
     simulator = ctx.attr.simulator[_PdkSimulatorInfo] if ctx.attr.simulator != None else None
     cell_devices = simulator.cell_devices if simulator != None else None
-    models = simulator.models if simulator != None else None
-    mismatch_models = simulator.mismatch_models if simulator != None else None
-    simulation = simulator.config if simulator != None else None
+    sets = simulator.model_sets if simulator != None else []
     simulator_facts = simulator.facts if simulator != None else None
     spice_card_format = simulator.spice_card_format if simulator != None else None
 
@@ -355,17 +366,11 @@ def _ledare_pdk_impl(ctx):
         struct(label = _canonical_name(target.label), files = _target_files(target))
         for target in ctx.attr.installed
     ]
-    if simulator != None:
-        if models != None:
-            installed.append(struct(
-                label = _canonical_name(simulator.models_label),
-                files = depset([models]),
-            ))
-        if mismatch_models != None:
-            installed.append(struct(
-                label = _canonical_name(simulator.mismatch_models_label),
-                files = depset([mismatch_models]),
-            ))
+    for found in sets:
+        installed.append(struct(
+            label = _canonical_name(found.models_label),
+            files = depset([found.models]),
+        ))
 
     layer_properties_file = _layer_properties_file(ctx)
 
@@ -386,9 +391,9 @@ def _ledare_pdk_impl(ctx):
         if tool == None:
             continue
         if simulator != None and spice_card_format == None:
-            fail(("%s: the PDK's simulator (%s) takes no file of the cards' facts, its configuration " +
-                  "stating them itself, where `%s` (%s) takes %s; fill the simulator's configuration " +
-                  "from that file (`ngspice_config`), so that one file holds them") % (
+            fail(("%s: the PDK's simulator (%s) takes no file of the cards' facts, where `%s` (%s) " +
+                  "takes %s; give the simulator that file (`spice_card_format`), so that one file " +
+                  "holds them") % (
                 ctx.label,
                 simulator.label,
                 name,
@@ -439,14 +444,13 @@ def _ledare_pdk_impl(ctx):
         cell_devices,
         ctx.file.model_bins,
         ctx.file.root,
-        models,
-        mismatch_models,
+        sets,
         layer_properties_file,
-        simulation,
         simulator_facts,
         spice_card_format,
         estimate_read_files,
         stress_coefficients,
+        simulator,
     )
     runfiles_manifest = _write_manifest(
         ctx,
@@ -458,14 +462,13 @@ def _ledare_pdk_impl(ctx):
         cell_devices,
         ctx.file.model_bins,
         ctx.file.root,
-        models,
-        mismatch_models,
+        sets,
         layer_properties_file,
-        simulation,
         simulator_facts,
         spice_card_format,
         estimate_read_files,
         stress_coefficients,
+        simulator,
     )
 
     return [
@@ -498,9 +501,7 @@ def _ledare_pdk_impl(ctx):
             lvs = lvs,
             manifest = manifest,
             matching = matching.config if matching else None,
-            mismatch_models = mismatch_models,
             model_bins = ctx.file.model_bins,
-            models = models,
             name = pdk_name,
             pools = pools,
             root = ctx.file.root,

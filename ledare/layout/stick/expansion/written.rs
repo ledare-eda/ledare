@@ -26,7 +26,8 @@ use placed_rust_proto::ledare::rows::contact::Kind;
 use statements_rust_proto::ledare::{Statement, TwoCuts, statement, two_cuts};
 use stick_frontend::Span;
 use stick_frontend::variant::{
-    Coverage, Cuts, Def, Half, Id, Item, Join, RailJoin, Released, StatementKind, StrapJoin,
+    Coverage, Cuts, Def, Gate, Half, Id, Item, Join, RailJoin, Released, StatementKind, StrapJoin,
+    Variant,
 };
 use units_rust_proto::ledare::{Length, length};
 
@@ -375,6 +376,9 @@ impl Expander<'_> {
             let net = variant.column(via.column).net.clone();
             joins.push((thing.range, cuts, net, station.into_iter().collect()));
         }
+        // Each gate join's heads that its `head_cuts` states keep one cut,
+        // a statement of single cuts at their pins, as at vias.
+        joins.extend(self.head_cuts());
         joins.sort_by_key(|(range, ..)| (range.start, range.end));
         // A via that two joins name, a column's and its contacts', takes one
         // `cuts`: two that differ are refused at both places, rather than
@@ -447,5 +451,98 @@ impl Expander<'_> {
     }
 }
 
+impl Expander<'_> {
+    /// The heads that the gate joins state keep one cut (`head_cuts`), each
+    /// join's by its place, with its net and its heads' pins, in the order
+    /// of the text; refused at each of two joins that land on one head
+    /// where one states `head_cuts` and the other doesn't, as a choice about
+    /// one head is written on every join that lands on it, alike
+    /// (stick_format.md, "Stating a choice").
+    fn head_cuts(&mut self) -> Vec<(Span, Cuts, String, Vec<String>)> {
+        let mut gates = gate_joins(self.variant);
+        gates.sort_by_key(|g| (g.range.start, g.range.end));
+        // Each head, by its pin, the joins that land on it, by their
+        // places, and whether each states its cuts.
+        let mut landings: BTreeMap<&str, Vec<(Span, bool)>> = BTreeMap::new();
+        for g in &gates {
+            for head in self.join_heads.get(&g.range).into_iter().flatten() {
+                landings
+                    .entry(head)
+                    .or_default()
+                    .push((g.range, g.head_cuts.is_some()));
+            }
+        }
+        let mut refused: Vec<(Span, String)> = Vec::new();
+        for (head, joins) in &landings {
+            if joins.iter().all(|(_, stated)| *stated) || joins.iter().all(|(_, stated)| !stated) {
+                continue;
+            }
+            for (range, _) in joins {
+                refused.push((
+                    *range,
+                    format!(
+                        "this join and another land on the head {head}, and only one of them \
+                         states `head_cuts`: write it on each join that lands on the head, alike"
+                    ),
+                ));
+            }
+        }
+        refused.sort_by_key(|(range, _)| (range.start, range.end));
+        refused.dedup();
+        for (range, words) in refused {
+            self.fail(range, words);
+        }
+        gates
+            .into_iter()
+            .filter(|g| g.head_cuts.is_some())
+            .map(|g| {
+                let heads = self.join_heads.get(&g.range).cloned().unwrap_or_default();
+                (g.range, Cuts::One, g.net.clone(), heads)
+            })
+            .collect()
+    }
+}
+
 /// The vias that a join made, by the join's place, which its `cuts` names.
 pub(super) type JoinVias = BTreeMap<Span, Vec<String>>;
+
+/// Every gate join of `variant`, a wire's, a rail's and a strap's, in the
+/// order of its things.
+pub(super) fn gate_joins(variant: &Variant) -> Vec<&Gate> {
+    let mut gates: Vec<&Gate> = Vec::new();
+    for thing in &variant.things {
+        match &thing.def {
+            Def::Wire(wire) => {
+                gates.extend(
+                    wire.joins
+                        .iter()
+                        .flat_map(Item::joins)
+                        .filter_map(|j| match j {
+                            Join::Gate(g) => Some(g),
+                            _ => None,
+                        }),
+                );
+            }
+            Def::Rail(rail) => {
+                gates.extend(rail.joins.iter().filter_map(|j| match j {
+                    RailJoin::Gate(g) => Some(g),
+                    _ => None,
+                }));
+            }
+            _ => {}
+        }
+    }
+    for strap in all_straps(variant) {
+        gates.extend(
+            strap
+                .joins
+                .iter()
+                .flat_map(Item::joins)
+                .filter_map(|j| match j {
+                    StrapJoin::Gate(g) => Some(g),
+                    _ => None,
+                }),
+        );
+    }
+    gates
+}

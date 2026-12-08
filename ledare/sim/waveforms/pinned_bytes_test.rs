@@ -19,11 +19,12 @@
 
 use waveforms_write::{Plot, Vector, write_points};
 
-/// A vector of `name` and `kind`.
-fn vector(name: &str, kind: &str) -> Vector {
+/// A vector of `name`, its label, `kind` and `unit`.
+fn vector(name: &str, kind: &str, unit: &str) -> Vector {
     Vector {
         name: name.to_string(),
         kind: kind.to_string(),
+        unit: unit.to_string(),
     }
 }
 
@@ -63,21 +64,21 @@ fn held(name: &str, bytes: &[u8], expected: &[u8]) -> bool {
 #[test]
 fn the_files_bytes_are_pinned() {
     let transient = Plot {
-        name: "Transient Analysis".to_string(),
+        name: "tran".to_string(),
         complex: false,
         vectors: vec![
-            vector("time", "time"),
-            vector("v(out)", "voltage"),
-            vector("i(vdd)", "current"),
-            vector("v(out)", "voltage"),
+            vector("time", "time", "s"),
+            vector("v(DUT.out)", "voltage", "V"),
+            vector("i(VDD)", "current", "A"),
+            vector("v(DUT.out)", "voltage", "V"),
         ],
     };
     let ac = Plot {
-        name: "AC Analysis".to_string(),
+        name: "ac".to_string(),
         complex: true,
         vectors: vec![
-            vector("frequency", "frequency"),
-            vector("v(out)", "voltage"),
+            vector("frequency", "frequency", "Hz"),
+            vector("v(DUT.out)", "voltage", "V"),
         ],
     };
     let transient_held = held(

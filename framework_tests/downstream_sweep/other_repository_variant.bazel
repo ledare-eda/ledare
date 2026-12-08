@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@ledare//ledare:ledare.bzl", "ledare_variant")
+load("@ledare//ledare:values.bzl", "ledare_values")
+
+# The same variant as same_package_variant.bazel's in the package `gates` of
+# another module, `elsewhere`, which has the inverter's package path but
+# isn't its package: refused, as in any other package. check.sh makes it
+# that module's gates/BUILD.bazel and builds its parameters.
+ledare_values(
+    name = "values_inverter_long_parameters",
+    block = "@@//gates:inverter",
+    kind = "parameters",
+    values = {"gf180mcuD": json.encode({"l": {"um": 0.3}})},
+)
+
+ledare_variant(
+    name = "inverter_long",
+    block = "@@//gates:inverter",
+    parameters_files = {"gf180mcuD": ":values_inverter_long_parameters_gf180mcuD"},
+)

@@ -70,7 +70,7 @@ import sys
 import tempfile
 import unittest
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, fields, replace
 from functools import cache, partial
 from pathlib import Path
 
@@ -78,24 +78,22 @@ from ledare import units
 from ledare.circuit import cards_testing, circuit_pb2
 from ledare.parallel import map_conditions
 from ledare.pdk import (
-    estimates,
     mismatch_estimates,
     model_bins,
     pdk_pb2,
     section_files,
-    simulation_pb2,
     stress_estimates,
 )
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.parts import DevicePart, Part
 from ledare.schematic.schematic import Block, Netlist, ground, inout
-from ledare.sim import kernel, session_cache, session_pb2
+from ledare.sim import kernel, session_cache, session_testing
 from ledare.sim.gradient import Gradient, Place, Places, Polarity
 from ledare.sim.kernel import SimulationError
+from ledare.sim.simulations_pb2 import TakenEstimate
 from ledare.spec.conditions import (
     ALL_PASSIVE_CORNERS,
     TYPICAL_PASSIVE_CORNER,
@@ -106,6 +104,7 @@ from ledare.spec.conditions import (
     passive_corners,
 )
 from ledare.spec.measurements import protocol_pb2
+from ledare.spec.measurements.framework import measured as measured_lib
 from ledare.spec.measurements.framework.measured import analysed, compiled
 from ledare.spec.measurements.framework.protocol import fixture_proto
 from ledare.spec.measurements.measurement_type import (
@@ -119,6 +118,9 @@ from ledare.spec.measurements.measurement_type import (
 from ledare.spec.measurements.protocol import ProtocolError, simulation_proto
 from ledare.spec.sampling_error import assert_sigma
 from ledare.spec.spec import Estimate, sigma
+from ledare.toolbox.ngspice import request_pb2, simulation_pb2
+from ledare.toolbox.ngspice import simulation as simulation_lib
+from ledare.toolbox.spice import card_format_pb2
 
 PDK = ""
 
@@ -139,8 +141,14 @@ def _run(
     """Each of `analyses` of `bench` at `condition`, in one simulation,
     compiled by the deck compiler and simulated, a session that its
     samples share once (`setUpModule`)."""
+    taken = condition.taken if isinstance(condition, _Estimated) else ()
     return analysed(
-        bench, analyses, condition, execute=session_cache.execute, timeout=300
+        bench,
+        analyses,
+        condition,
+        estimates=taken,
+        solve=session_cache.solve,
+        timeout=300,
     )
 
 
@@ -164,6 +172,15 @@ def _compiled(
     return planned
 
 
+def _alone(
+    condition: Condition, bench: Block, analyses: Sequence[Analysis]
+) -> measured_lib.Alone:
+    """The session of `_compiled`'s simulation alone, compiled by the PDK's
+    compile program: its request, in the simulator's format, and its
+    member, of its set of models."""
+    return measured_lib.alone(_compiled(condition, bench, analyses), condition.pdk)
+
+
 def _corner_sections(
     pdk: pdk_lib.Pdk, corner: str, passive_corner: str
 ) -> tuple[simulation_pb2.Corner, simulation_pb2.PassiveCorner]:
@@ -181,14 +198,25 @@ def _nominal(pdk: pdk_lib.Pdk) -> Condition:
     return condition
 
 
+@dataclass(frozen=True)
+class _Estimated(Condition):
+    """A condition whose Monte Carlo samples deal Ledare's estimates of a
+    mismatch that the PDK's models don't draw, `taken`, the choices of them
+    that the compile program deals (`TakenEstimate`), as a spec check's
+    samples do."""
+
+    taken: tuple[TakenEstimate, ...] = ()
+
+
 def _estimated(pdk: pdk_lib.Pdk) -> Condition:
     """The nominal condition, with Ledare's estimates of a mismatch that the
-    PDK's models don't draw, which a spec check's samples deal."""
-    return replace(
-        _nominal(pdk),
-        estimated=estimates.dealt(
-            simulation_lib.simulation_of(pdk).length_unit_m,
-            mismatch_estimates.load(pdk),
+    PDK's models don't draw, which a spec check's samples deal: each taken
+    as the PDK gives it."""
+    nominal = _nominal(pdk)
+    return _Estimated(
+        **{found.name: getattr(nominal, found.name) for found in fields(nominal)},
+        taken=tuple(
+            TakenEstimate(name=part.name) for part in mismatch_estimates.load(pdk)
         ),
     )
 
@@ -619,11 +647,12 @@ def _finger_current(
     default, as the netlister refuses an extracted finger without one."""
     core = pdk.device_class("core")
     simulation = simulation_lib.simulation_of(pdk)
-    unit = 1e-9 / simulation.length_unit_m
+    cards = simulation_lib.cards_of(pdk)
+    unit = 1e-9 / cards.length_unit_m
     w, l = 4 * core.min_width_nm * unit, 2 * core.min_length_nm * unit
     lengths = f" sa={sa_nm * unit:.6g} sb={sa_nm * unit:.6g}" if sa_nm else ""
     squares = f" nrs={nrs:.6g}" if nrs else ""
-    prefix = "M" if simulation.mosfet_form == simulation_pb2.Simulation.MODEL else "X"
+    prefix = "M" if cards.mosfet_form == card_format_pb2.CardFormat.MODEL else "X"
     spice = (
         ".subckt finger d g s b\n"
         f"{prefix}0 d g s b {cell} w={w:.6g} l={l:.6g}{lengths}{squares}\n"
@@ -659,31 +688,63 @@ def _finger_current(
 
 
 def _outputs(
-    request: session_pb2.SessionRequest,
+    request: request_pb2.SessionRequest,
     root: Path,
     ngspice: str,
     environment: Mapping[str, str],
 ) -> dict[str, bytes]:
-    """Each output of `request`'s session, simulated by the kernel with the
-    models in `root`, by its name: a text output's bytes, and a plot's Arrow
-    file's, which the kernel writes the same of the same values; in a
-    directory of its own, which nothing else writes, removed once read."""
+    """Each plot of `request`'s session, solved with the models in `root`,
+    its Arrow file's bytes, which the solve program writes the same of the
+    same values, by its output's name; and under `kernel.SESSION` the
+    session's protobuf without the request's digest, its listings' devices
+    and its read-backs' records; in a directory of its own, which nothing
+    else writes, removed once read."""
     with tempfile.TemporaryDirectory(prefix="conformance-test-") as directory:
-        result = kernel.execute(
-            request,
+        written = Path(directory) / "session"
+        result = kernel.solve(
+            request.SerializeToString(deterministic=True),
+            session_testing.plots(request),
             root,
             ngspice,
             environment,
             timeout=300,
-            directory=Path(directory),
+            directory=written,
         )
-        found = {wave.name: wave.raw for wave in result.waveforms}
-        for output in request.outputs:
-            if not output.text:
-                found[output.name] = (
-                    Path(directory) / kernel.plot_file(output.name)
-                ).read_bytes()
+        found = {
+            output.name: (written / output.result).read_bytes()
+            for output in request.outputs
+            if output.kind == request_pb2.Output.PLOT
+        }
+    result.ClearField("request_digest")
+    found[kernel.SESSION] = result.SerializeToString(deterministic=True)
     return found
+
+
+# The directory of a temporary model root that holds the files by which a
+# deck loads a section from its library, each `.lib <library> <section>`
+# (`_libraries_root`).
+_LIBRARIES = "ledare_libraries"
+
+
+def _libraries_root(
+    root: Path, libraries: Sequence[tuple[str, str]], directory: Path
+) -> Path:
+    """A model root in `directory` of `root`'s files, by symbolic links, and
+    a file of each of `libraries`, `<library> <section>`, in `_LIBRARIES`,
+    `<index>.spice`, which loads the section from `root`'s library by
+    `.lib`. A deck includes each such file as the compiler includes a model
+    file, relative to the model root: the solve program runs no deck of a
+    `.lib` card nor of an include of a file outside the model root
+    (ledare/toolbox/ngspice/solver/commands.rs), and doesn't read what a deck
+    includes, which ngspice reads as the deck's own lines."""
+    for entry in root.iterdir():
+        (directory / entry.name).symlink_to(entry)
+    (directory / _LIBRARIES).mkdir()
+    for index, (library, section) in enumerate(libraries):
+        (directory / _LIBRARIES / f"{index}.spice").write_text(
+            f'.lib "{root / library}" {section}\n'
+        )
+    return directory
 
 
 class ConformanceTest(unittest.TestCase):
@@ -910,11 +971,11 @@ class ConformanceTest(unittest.TestCase):
         block = bench.build("conformance", [ground("gnd")])
         analyses: list[Analysis] = [Op(), Ac(1e6, 1e6, 1)]
         ngspice, environment = kernel.ngspice()
-        cases: list[tuple[str, str, session_pb2.SessionRequest]] = []
+        cases: list[tuple[str, str, request_pb2.SessionRequest]] = []
         for condition in (corners() * passive_corners()).resolve(pdk):
             corner, name = condition.corner, condition.passive_corner
-            request = _compiled(condition, block, analyses).request
-            typical = _compiled(
+            request = _alone(condition, block, analyses).request
+            typical = _alone(
                 replace(condition, passive_corner=TYPICAL_PASSIVE_CORNER),
                 block,
                 analyses,
@@ -925,14 +986,14 @@ class ConformanceTest(unittest.TestCase):
             # the typical one's.
             lines = {
                 passive: "".join(
-                    f'.include "{kernel.MODELS}/'
+                    f'.include "{session_testing.MODELS}/'
                     f'{section_files.section_file(s.file, s.section)}"\n'
                     for s in _corner_sections(pdk, corner, passive)[1].libs
                 )
                 for passive in (TYPICAL_PASSIVE_CORNER, name)
             }
             self.assertEqual(request.deck.count(lines[TYPICAL_PASSIVE_CORNER]), 1)
-            forced = session_pb2.SessionRequest()
+            forced = request_pb2.SessionRequest()
             forced.CopyFrom(request)
             forced.deck = forced.deck.replace(
                 lines[TYPICAL_PASSIVE_CORNER], lines[name]
@@ -940,7 +1001,7 @@ class ConformanceTest(unittest.TestCase):
             cases.append((corner, name, forced))
 
         def simulated(
-            case: tuple[str, str, session_pb2.SessionRequest],
+            case: tuple[str, str, request_pb2.SessionRequest],
         ) -> dict[str, bytes]:
             return _outputs(case[2], pdk_lib.models_root(pdk), ngspice, environment)
 
@@ -1074,16 +1135,16 @@ class ConformanceTest(unittest.TestCase):
             bench.add("C", capacitor, a="c", b="gnd")
             block = bench.build("conformance", [ground("gnd")])
             benches.append((capacitor_class.name, block, [Ac(1e6, 1e6, 1)]))
-        planned = [_compiled(sample, bench, analyses) for _, bench, analyses in benches]
-        self.assertTrue(all(p.session.mismatch_models for p in planned))
-        requests = [p.request for p in planned]
+        alone = [_alone(sample, bench, analyses) for _, bench, analyses in benches]
+        self.assertTrue(all(a.member.set == "mismatch" for a in alone))
+        requests = [a.request for a in alone]
         others = [type(request)() for request in requests]
         for request, other in zip(requests, others):
             other.CopyFrom(request)
             other.deck = request.deck.replace("setseed 1\n", "setseed 1001\n")
 
         def simulated(
-            request: session_pb2.SessionRequest,
+            request: request_pb2.SessionRequest,
         ) -> dict[str, bytes] | kernel.SimulationError:
             # A cell that fails to simulate fails its own subtest.
             try:
@@ -1288,42 +1349,50 @@ class ConformanceTest(unittest.TestCase):
         conditions = list((corners() * passive_corners()).resolve(pdk))
         # ngspice's draws, and Ledare's dealt mismatch.
         conditions += [_drawn(sample), sample]
-        planned = [_compiled(c, block, analyses) for c in conditions]
+        planned = [_alone(c, block, analyses) for c in conditions]
         self.assertEqual(
-            [p.session.mismatch_models for p in planned], [False] * 26 + [True]
+            [p.member.set == "mismatch" for p in planned], [False] * 26 + [True]
         )
         simulation = simulation_lib.simulation_of(pdk)
         ngspice, environment = kernel.ngspice()
-        # Each request, and whether it loads its sections from the libraries.
-        cases: list[tuple[session_pb2.SessionRequest, bool]] = []
+        # Each request, and the sections that it loads from the libraries,
+        # `<library> <section>`, of none where it includes Ledare's copies.
+        cases: list[tuple[request_pb2.SessionRequest, list[tuple[str, str]]]] = []
         for condition, compiled_ in zip(conditions, planned):
             request = compiled_.request
             corner, passives = _corner_sections(
                 pdk, condition.corner, condition.passive_corner
             )
-            library = session_pb2.SessionRequest()
+            library = request_pb2.SessionRequest()
             library.CopyFrom(request)
+            loaded: list[tuple[str, str]] = []
             for section in [*simulation.always, *corner.libs, *passives.libs]:
                 own = section_files.section_file(section.file, section.section)
-                line = f'.include "{kernel.MODELS}/{own}"\n'
+                line = f'.include "{session_testing.MODELS}/{own}"\n'
                 self.assertEqual(request.deck.count(line), 1, line)
                 library.deck = library.deck.replace(
-                    line, f'.lib "{kernel.MODELS}/{section.file}" {section.section}\n'
+                    line,
+                    f'.include "{session_testing.MODELS}/{_LIBRARIES}/{len(loaded)}.spice"\n',
                 )
+                loaded.append((section.file, section.section))
             self.assertNotIn(".section", library.deck)
-            cases += [(request, False), (library, True)]
+            cases += [(request, []), (library, loaded)]
 
         def simulated(
-            case: tuple[int, session_pb2.SessionRequest, bool],
+            case: tuple[int, request_pb2.SessionRequest, list[tuple[str, str]]],
         ) -> dict[str, bytes]:
             k, request, libraries = case
-            if planned[k].session.mismatch_models:
+            if planned[k].member.set == "mismatch":
                 root = pdk_lib.mismatch_root(pdk)
             elif libraries:
                 root = pdk_lib.root(pdk)
             else:
                 root = pdk_lib.models_root(pdk)
-            return _outputs(request, root, ngspice, environment)
+            if not libraries:
+                return _outputs(request, root, ngspice, environment)
+            with tempfile.TemporaryDirectory(prefix="conformance-root-") as directory:
+                own = _libraries_root(root, libraries, Path(directory))
+                return _outputs(request, own, ngspice, environment)
 
         results = map_conditions(
             simulated, [(k // 2, *case) for k, case in enumerate(cases)]
@@ -1335,15 +1404,18 @@ class ConformanceTest(unittest.TestCase):
             # copies' delvto adds the stress's 0 to the mismatch's draw
             # times 0, which the PDK's libraries leave -0 where it draws
             # below 0.
-            text = {o.name for o in cases[k][0].outputs if o.text}
-            return {name: data for name, data in results[k].items() if name not in text}
+            return {
+                name: data
+                for name, data in results[k].items()
+                if name != kernel.SESSION
+            }
 
         for k, (condition, compiled_) in enumerate(zip(conditions, planned)):
             with self.subTest(
                 corner=condition.corner,
                 passive_corner=condition.passive_corner,
                 seed=condition.sample,
-                dealt=compiled_.session.mismatch_models,
+                dealt=compiled_.member.set == "mismatch",
             ):
                 self.assertEqual(plots(2 * k), plots(2 * k + 1))
 
@@ -1599,8 +1671,14 @@ class ConformanceTest(unittest.TestCase):
                 probed.CopyFrom(self.pdk.descriptor)
                 for entry in probed.resistor_classes:
                     entry.noise.thermal = True
+                # Of the PDK's own configuration, so that its compile program
+                # is given the copy (`with_simulation`).
+                claiming = simulation_lib.with_simulation(
+                    replace(self.pdk, descriptor=probed),
+                    simulation_lib.simulation_of(self.pdk),
+                )
                 op, noise = _run(
-                    _nominal(replace(self.pdk, descriptor=probed)),
+                    _nominal(claiming),
                     block,
                     [Op(), Noise("out", "VIN", 1.0, 1e5, points_per_decade=5)],
                 )

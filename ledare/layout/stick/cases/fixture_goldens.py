@@ -59,6 +59,8 @@ from ledare.layout.stick.cases import (
     landings,
     resistors,
     rings,
+    uncontacted,
+    untaken,
     widths,
 )
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
@@ -522,6 +524,218 @@ GUARDED = Fixture(
 )
 
 
+# The untaken contacts' cases (untaken.py), apart from `fixtures`, as
+# GUARDED is: their check test alone draws them, at the narrowest width that
+# holds a contact on each PDK, their row's sources and drains down and up.
+UNTAKEN = (
+    Fixture(
+        "series",
+        "untaken_series.stk",
+        untaken.untaken_series,
+        CaseParameters(),
+        tuned=untaken.tuned,
+    ),
+    Fixture(
+        "series_up",
+        "untaken_series_up.stk",
+        untaken.untaken_series,
+        CaseParameters(),
+        tuned=untaken.tuned,
+    ),
+)
+
+
+# The untaken contacts' mirrored pairs (untaken.py): both drains open, and
+# one taken by a wire, the other open; drawn by the check test alone, as
+# `UNTAKEN`.
+UNTAKEN_PAIRS = (
+    Fixture(
+        "mirrored",
+        "untaken_mirrored.stk",
+        untaken.untaken_pair,
+        CaseParameters(),
+        tuned=untaken.tuned,
+    ),
+    Fixture(
+        "one_side",
+        "untaken_one_side.stk",
+        untaken.untaken_one_side,
+        CaseParameters(),
+        tuned=untaken.tuned,
+    ),
+)
+
+
+# The untaken contacts' rows of other kinds (untaken.py): x across a step of
+# two widths, two open drains across a break, and the series pair with taps
+# butted against its ends; drawn by the check test alone, as `UNTAKEN`.
+UNTAKEN_KINDS = (
+    Fixture(
+        "step",
+        "untaken_step.stk",
+        untaken.untaken_step,
+        CaseParameters(),
+        tuned=untaken.tuned,
+    ),
+    Fixture(
+        "break",
+        "untaken_break.stk",
+        untaken.untaken_break,
+        CaseParameters(),
+        tuned=untaken.tuned,
+    ),
+    Fixture(
+        "butted",
+        "untaken_butted.stk",
+        untaken.untaken_series,
+        CaseParameters(),
+        tuned=untaken.tuned_butted,
+    ),
+)
+
+
+@dataclass(frozen=True)
+class WithoutContacts:
+    """A case whose row the rows' rule draws with shared regions without a
+    contact, as nothing but its two transistors joins their nets (step 4 of
+    proposals/done/uncontacted_stacks.md): the case, the joins between the row's
+    groups that its cell records (`TransistorRow.uncontacted`), each by the
+    left one's index, and the row's string, `pattern`, which `marked` writes
+    with a `.` on each of those regions, the same case drawn with every
+    region contacted."""
+
+    case: Fixture
+    joins: tuple[int, ...]
+    pattern: str
+    marked: str
+
+    def drawn(self, pdk_name: str) -> diagram_drawer.DrawnLayout:
+        """The case drawn on ``pdk_name``, its regions without a contact."""
+        return self.case.drawn(pdk_name)
+
+    def contacted(self, pdk_name: str) -> diagram_drawer.DrawnLayout:
+        """The case drawn on ``pdk_name`` with its row's string `marked`, a
+        `.` on each of its regions, which keeps each region's contact: its
+        diagram's text so changed, written apart (`written`)."""
+        source = _FILES.diagrams.get(self.case.diagram)
+        if source is None:
+            raise RuntimeError(f"{self.case.diagram}: fixture_goldens.configured first")
+        text = source.read_text()
+        quoted = f'"{self.pattern}"'
+        if text.count(quoted) != 1:
+            raise RuntimeError(
+                f"{self.case.diagram} writes {quoted} once, not as given"
+            )
+        name = written(
+            f"{self.case.name}_marked.stk",
+            text.replace(quoted, f'"{self.marked}"'),
+            Path(tempfile.mkdtemp()),
+        )
+        return self.case.with_diagram(name).drawn(pdk_name)
+
+
+def _without_contacts(
+    name: str,
+    diagram: str,
+    schematic: Generator[CaseParameters],
+    joins: tuple[int, ...],
+    pattern: tuple[str, str],
+) -> tuple[WithoutContacts, WithoutContacts]:
+    """The case `name` of `schematic` on `diagram`, its row's `joins` drawn
+    without a contact, at the least length, and as `<name>_longer` at twice
+    it, each of the narrowest fingers that hold a contact; `pattern` its row's
+    string and the same marked."""
+    return (
+        WithoutContacts(
+            Fixture(name, diagram, schematic, CaseParameters(), tuned=untaken.tuned),
+            joins,
+            *pattern,
+        ),
+        WithoutContacts(
+            Fixture(
+                f"{name}_longer",
+                diagram,
+                schematic,
+                CaseParameters(),
+                tuned=uncontacted.longer,
+            ),
+            joins,
+            *pattern,
+        ),
+    )
+
+
+# The regions drawn without a contact (uncontacted.py): a series pair, a
+# chain of three on three gate nets and a mirrored pair of stacks, each at
+# the least length and at twice it; drawn by their check test alone, as
+# `UNTAKEN`. The matched pair, which the rows keep contacted (rule 8), the
+# check test draws apart. untaken_series.stk is the series pair's diagram with
+# its region marked `.`, which `UNTAKEN`'s tests draw contacted.
+UNCONTACTED = (
+    *_without_contacts(
+        "series",
+        "uncontacted_series.stk",
+        uncontacted.series,
+        (0,),
+        ("MNA MNB", "MNA . MNB"),
+    ),
+    *_without_contacts(
+        "chain",
+        "uncontacted_chain.stk",
+        uncontacted.chain,
+        (0, 1),
+        ("MNA MNB MNC", "MNA . MNB . MNC"),
+    ),
+    *_without_contacts(
+        "mirrored",
+        "uncontacted_mirrored.stk",
+        uncontacted.mirrored,
+        (0,),
+        ("MCL MIL | MIR MCR", "MCL . MIL | MIR . MCR"),
+    ),
+)
+
+# Two identical series stacks side by side, `MNA0 MNB0 MNB1 MNA1`, their
+# inner nodes xa and xb drawn without a contact, at the least length:
+# connectivity alone can't tell the two nodes apart, which the names after
+# extraction do (step 3 of proposals/done/uncontacted_stacks.md); two stacks
+# side by side written per finger, as the proposal's "Folded devices" writes
+# them; drawn by its names' test and the rule's.
+UNCONTACTED_STACKS = WithoutContacts(
+    Fixture(
+        "stacks",
+        "uncontacted_stacks.stk",
+        uncontacted.stacks,
+        CaseParameters(),
+        tuned=untaken.tuned,
+    ),
+    (0, 2),
+    "MNA0 MNB0 MNB1 MNA1",
+    "MNA0 . MNB0 MNB1 . MNA1",
+)
+
+# `series` of PMOS in an n-well (uncontacted.py's `pmos_series`), x drawn
+# without a contact, of the narrowest PMOS fingers that hold a contact and
+# of fingers 2 um wide, at the least length: Magic reads PMOS diffusion by
+# rules of its own, so its node's name is held apart; drawn by its names'
+# test alone.
+UNCONTACTED_PMOS = tuple(
+    WithoutContacts(
+        Fixture(
+            name,
+            "uncontacted_pmos.stk",
+            uncontacted.pmos_series,
+            CaseParameters(width=width),
+            tuned=uncontacted.pmos_tuned,
+        ),
+        (0,),
+        "MPA MPB",
+        "MPA . MPB",
+    )
+    for name, width in (("pmos_series", 0), ("pmos_series_wide", 2000))
+)
+
+
 def case(family: str, name: str) -> Fixture:
     """The case ``name`` of ``family``."""
     (found,) = (f for f in fixtures(family) if f.name == name)
@@ -564,6 +778,17 @@ def fixtures(family: str) -> Iterator[Fixture]:
             CaseParameters(),
             at_fixture_tap_distance=True,
         )
+        # Ledare's own, which no picture had: the quad with heads stated to
+        # keep one cut (`head_cuts`), the load's joined across the axis and
+        # a pair of the lower quad's, each the other's image under the
+        # frame's mirror_x.
+        yield Fixture(
+            "quad_heads",
+            "crossings_quad_heads.stk",
+            crossings.QUAD,
+            CaseParameters(),
+            at_fixture_tap_distance=True,
+        )
     elif family == "diodes":
         # Ledare's own, which no picture had: rows of a diode.
         for name, schematic in (
@@ -601,6 +826,14 @@ def fixtures(family: str) -> Iterator[Fixture]:
             dummy_switches.dummy_switch,
             CaseParameters(stepped=True),
         )
+        # Ledare's own, which no picture had: the dummy's head stated to
+        # keep one cut (`head_cuts`), the switch's two.
+        yield Fixture(
+            "heads",
+            "dummy_switches_heads.stk",
+            dummy_switches.dummy_switch,
+            CaseParameters(),
+        )
     elif family == "frames":
         # The pictures' names: the gaps between the frames that each draws
         # at, the lowering's (`auto`), stated least, or pinned.
@@ -636,6 +869,7 @@ def fixtures(family: str) -> Iterator[Fixture]:
             ("near", landings.landing_near),
             ("beyond", landings.landing_tail),
             ("track", landings.landing_track),
+            ("strap_over", landings.landing_over),
         ):
             yield Fixture(name, f"landings_{name}.stk", schematic, CaseParameters())
     elif family == "resistors":

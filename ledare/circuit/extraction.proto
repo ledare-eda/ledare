@@ -3,7 +3,7 @@
 
 // A layout extracted with its parasitics, flat, its nets named as its
 // schematic's: the typed result of a layout's extraction
-// (proposals/pdk_packages.md, "The extraction's result"), which the
+// (proposals/done/pdk_packages.md, "The extraction's result"), which the
 // extraction's program writes as `<name>_extraction.binpb`.
 //
 // The program writes no SPICE text of it: a block of it is a module of its
@@ -14,11 +14,11 @@
 // result, ...").
 //
 // A node keeps Magic's name of it, whole: `XX1.mid`, the net `mid` of the
-// block's instance `X1`, is one name, not a path (proposals/pdk_packages.md,
-// "The user's decisions", 26). A value is a number of the grammar of a
-// card's as the extraction wrote it (`8.6086`, `0.786142f`, `1.1p`), which
-// ledare/circuit/cards.rs's `number` reads, so that a deck that writes it
-// writes the same digits.
+// block's instance `X1`, is one name, not a path
+// (proposals/done/pdk_packages.md, "The user's decisions", 26). A value is a
+// number of the grammar of a card's as the extraction wrote it (`8.6086`,
+// `0.786142f`, `1.1p`), which ledare/circuit/cards.rs's `number` reads, so that
+// a deck that writes it writes the same digits.
 
 syntax = "proto3";
 

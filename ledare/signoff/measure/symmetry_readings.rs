@@ -22,12 +22,12 @@ use preparation_rust_proto::ledare::spec::Preparation;
 use quantity_rust_proto::ledare::Quantity;
 use signoff_measure::hooks::{DeclaredSpec, HooksSource};
 use signoff_symmetry::compare;
-use spec_decode::results::Results;
+use spec_decode::stages::Stages;
 use symmetry_readings_rust_proto::ledare::SymmetryReadings;
 use symmetry_readings_rust_proto::ledare::symmetry_readings::{Sigma, Unit};
 
 use buffa::{Message, MessageField};
-use signoff_prepared::{Cells, Fault, Measurement, data_of, validate, value_error};
+use signoff_prepared::{Fault, Measurement, data_of, validate, value_error};
 use signoff_readings::Class;
 
 use crate::symmetry_plan::{
@@ -89,8 +89,8 @@ fn lower(values: impl Iterator<Item = f64>, unit: &str) -> Result<f64, Fault> {
 
 /// The calibration of `plan` and its `batches`, each sample's difference,
 /// of the circuit `package` laid out on the PDK of `pdk`, its descriptor with
-/// its simulator's configuration, and extracted as
-/// `spice`, reduced (calibration.py's `reduce`): held first to be of them,
+/// what Ledare's planning reads of its simulator, and extracted as the
+/// extraction whose bytes are `extraction`, reduced (calibration.py's `reduce`): held first to be of them,
 /// every sample of every unit there once, in the batch that owns its
 /// session, then each unit's population reduced in sample order, a
 /// MOSFET's to the lower bound of its gate voltages' difference's spread, a
@@ -100,9 +100,9 @@ pub fn reduce(
     batches: &[CalibrationBatch],
     pdk: &signoff_prepared::Process,
     package: &Package,
-    spice: &str,
+    extraction: &[u8],
 ) -> Result<Reduced, Fault> {
-    if plan.identity_digest != identity_digest(pdk, package, spice) {
+    if plan.identity_digest != identity_digest(pdk, package, extraction) {
         return Err(value_error(
             "calibration plan belongs to another circuit or PDK",
         ));
@@ -112,7 +112,7 @@ pub fn reduce(
     }
     let count = batches[0].batch_count;
     let digest = plan_digest(plan);
-    let size = session_size(&pdk.simulation);
+    let size = session_size(&pdk.facts);
     let sessions = plan.samples.div_ceil(size);
     let units = plan.calibrations.len();
     let mut seen = std::collections::BTreeSet::new();
@@ -253,9 +253,9 @@ fn declared(calibration: &Calibration, given: &Given) -> Result<Option<DeclaredS
 }
 
 /// The symmetry check's readings of `calibration`, of `given`, and of its
-/// pool's terminal plan `planned`, whose results `results` reads, held to
-/// what they read back by `cells`' coefficients, in the order that read.py's `written`
-/// refused them: the plan, held to the catalog and to be complete; every
+/// pool's terminal plan `planned`, whose simulations `stages` places and
+/// reads, each held to what it read back, in the order that read.py's
+/// `written` refused them: the plan, held to the catalog and to be complete; every
 /// session of its measurement's last stage read; the calibration reduced;
 /// then the spec's declarations, the symmetry intents and the extracted
 /// netlist parsed.
@@ -263,8 +263,7 @@ pub fn written(
     calibration: &Calibration,
     given: &Given,
     planned: &Preparation,
-    results: &mut Results,
-    cells: &Cells,
+    stages: &Stages,
 ) -> Result<SymmetryReadings, Fault> {
     let found = validate(planned, &calibration.identity, &calibration.ids(), true)?;
     let mut readings = SymmetryReadings::default();
@@ -273,7 +272,7 @@ pub fn written(
     // program reduced it before it measured the netlist. Its measurement's
     // sessions are read first, as binding its bench read them.
     if let Some(invocation) = found.get(BENCH) {
-        data_of(invocation, results, cells, &invocation.id)?;
+        data_of(invocation, stages, &invocation.id)?;
         let state = calibration_state(&invocation.state.as_option().cloned().unwrap_or_default())?;
         let batch = state.batch.as_option().cloned().unwrap_or_default();
         let reduced = reduce(
@@ -281,7 +280,7 @@ pub fn written(
             &[batch],
             &calibration.pdk,
             &calibration.package,
-            &calibration.spice,
+            &calibration.extraction,
         )?;
         calibration_part(&reduced, &mut readings);
     }

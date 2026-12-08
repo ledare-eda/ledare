@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Plot roles, vector kinds and units, complex parts, standard quantities, and
-//! vector identities (proposals/pdk_packages.md, "Ledare's names").
+//! vector identities (proposals/done/pdk_packages.md, "Ledare's names").
 
 use std::fmt;
 
@@ -186,7 +186,7 @@ impl fmt::Display for Part {
     }
 }
 
-/// Standard quantity names of Ledare's vectors (proposals/pdk_packages.md,
+/// Standard quantity names of Ledare's vectors (proposals/done/pdk_packages.md,
 /// "Ledare's names").
 pub mod quantities {
     pub const TIME: &str = "time";

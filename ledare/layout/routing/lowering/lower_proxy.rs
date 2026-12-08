@@ -39,9 +39,9 @@
 //!     unmapped as graph via aliases, and re-sorted in original order.
 //!   - `orders_found`: every `Ordered` statement's `first` and `second`
 //!     strictly unmapped as graph-node, segment, or placed-object aliases.
-//!   - `named_cuts`: verified non-decreasing by `(via, layer)` in renamed
-//!     order, each `via` strictly unmapped as a graph via alias, and re-sorted
-//!     by `(via, layer)`.
+//!   - `named_cuts` and `single_vias`: each verified non-decreasing by
+//!     `(via, layer)` in renamed order, each `via` strictly unmapped as a
+//!     graph via alias, and re-sorted by `(via, layer)`.
 //!   - `to_edges[*].segment`: strictly unmapped as a graph segment alias.
 //!   - `choices`:
 //!     - `rooms`: every `vias[*].via` strictly unmapped as a graph via alias;
@@ -1273,6 +1273,7 @@ fn unmap_drawn(drawn: &mut lowering::Drawn, ctx: &UnmapContext) -> Result<(), St
         cuts_kept,
         vias_found,
         named_cuts,
+        single_vias,
         orders_found,
         choices,
         // Passed through (no routing names):
@@ -1345,9 +1346,11 @@ fn unmap_drawn(drawn: &mut lowering::Drawn, ctx: &UnmapContext) -> Result<(), St
         "drawn.named_cuts",
     )?;
     for (i, named_cut) in named_cuts.iter_mut().enumerate() {
+        // The lowering's cuts are its vias' alone, never a row's head's.
         let NamedCut {
             via,
             cut,
+            head: _,
             __buffa_unknown_fields: _,
         } = named_cut;
         unmap_kinded_alias(
@@ -1362,6 +1365,39 @@ fn unmap_drawn(drawn: &mut lowering::Drawn, ctx: &UnmapContext) -> Result<(), St
         }
     }
     named_cuts.sort_by(|a, b| {
+        let a_layer = a.cut.as_option().map_or("", |s| s.layer.as_str());
+        let b_layer = b.cut.as_option().map_or("", |s| s.layer.as_str());
+        (&a.via, a_layer).cmp(&(&b.via, b_layer))
+    });
+
+    check_non_decreasing(
+        single_vias,
+        |c| {
+            let layer = c.cut.as_option().map_or("", |s| s.layer.as_str());
+            (c.via.as_str(), layer)
+        },
+        "drawn.single_vias",
+    )?;
+    for (i, single) in single_vias.iter_mut().enumerate() {
+        // The lowering's cuts are its vias' alone, never a row's head's.
+        let NamedCut {
+            via,
+            cut,
+            head: _,
+            __buffa_unknown_fields: _,
+        } = single;
+        unmap_kinded_alias(
+            &back,
+            &ctx.via_aliases,
+            via,
+            &format!("drawn.single_vias[{i}].via"),
+            "via",
+        )?;
+        if let Some(s) = cut.as_option() {
+            check_shape_fields(s);
+        }
+    }
+    single_vias.sort_by(|a, b| {
         let a_layer = a.cut.as_option().map_or("", |s| s.layer.as_str());
         let b_layer = b.cut.as_option().map_or("", |s| s.layer.as_str());
         (&a.via, a_layer).cmp(&(&b.via, b_layer))

@@ -65,6 +65,28 @@ message PlaceRequest {
   // count. The rows hold exactly these; a capacitor that isn't here they
   // hold to its multiplier. None where no part counts one.
   repeated ledare.stick.Units units = 13;
+  // By row of transistors, the nets whose sources' and drains' contacts in
+  // it no wire, rail or strap of the layout takes, whose pads it draws at
+  // their least area: what the drawing program finds of the routing's graph
+  // where such a pad is under it, and places the rows again with (draw/
+  // draw_rows.rs, `untaken`). None where the rows are placed first, by the
+  // rows' step or a script's host, which read no graph.
+  repeated Untaken untaken = 14;
+  // Whether the layout is a procedural layout, whose words the refusal of
+  // an untaken contact uses; set with `untaken` alone.
+  bool script = 15;
+  // Every name that the layout's statements of single cuts name (`at`),
+  // sorted: the rows draw each that names one of their heads by its gate
+  // terminal's pin ("pair.inp.gate.0") with one cut, and leave the rest,
+  // the routing's vias, to the lowering.
+  repeated string single_at = 16;
+}
+
+// A row's nets whose contacts nothing takes (`PlaceRequest.untaken`): the
+// row's name and the nets, sorted.
+message Untaken {
+  string row = 1;
+  repeated string nets = 2;
 }
 
 // A subcell of the layout's stick diagram, `def <name>():`, which a row of
@@ -140,6 +162,16 @@ message Placed {
   // Each diode that a row of a diode drew, once, in the order that they
   // were drawn.
   repeated Count diodes = 9;
+  // The cuts among the rows' shapes that stand alone on their layer of a
+  // stack whose count its device's size sets, where the rows put them, each
+  // with what holds it, which the drawing step records in the layout's
+  // cell (cell.proto's `Geometry.sized_cuts`).
+  repeated ledare.SizedCut sized_cuts = 10;
+  // The cuts of each head that `PlaceRequest.single_at` names, which the
+  // rows drew with one cut, where they put them, each by the head's pin
+  // (`NamedCut.via`, with `head` set), which the drawing step records in
+  // the layout's cell (cell.proto's `Geometry.named_cuts`).
+  repeated ledare.NamedCut head_cuts = 11;
 }
 
 // What only the caller reads of a row.
@@ -187,7 +219,9 @@ message Metal {
 
 // A row of transistors as planned: its groups left to right, its left
 // half's if mirrored, with its right half's images; which way it is
-// turned; its dummies, its butted taps and its marks.
+// turned; its dummies, its butted taps and its marks; and the joins
+// between its groups whose shared regions it draws without a contact,
+// sorted (`MosRow.uncontacted`).
 message Plan {
   repeated PlannedGroup groups = 1;
   bool symmetric = 2;
@@ -196,6 +230,7 @@ message Plan {
   int64 dummies = 5;
   bool butted = 6;
   repeated string marks = 7;
+  repeated uint32 uncontacted = 8;
 }
 
 message PlannedGroup {
@@ -229,7 +264,9 @@ message Count {
 
 // Why the rows can't be placed: the rows' own problems of one frame's rows
 // of transistors and taps, as the rows' checks find them, which Python's
-// `DeclarationError` renders with the rows; or a failure of another kind.
+// `DeclarationError` renders with the rows; or, where more than one frame of
+// `place_frames` has problems, each frame's own in `frames`; or a failure of
+// another kind.
 message Problems {
   // Each with its path among the frame's rows of transistors and taps.
   repeated Problem problems = 1;
@@ -238,6 +275,16 @@ message Problems {
   string frame = 2;
   int32 index = 3;
   Failure failure = 4;
+  // Where more than one frame of `place_frames` has problems: each frame's
+  // own, in frame order. Empty for a single frame (whose problems stand in
+  // fields 1..3).
+  repeated FrameProblems frames = 5;
+}
+
+message FrameProblems {
+  repeated Problem problems = 1;
+  string frame = 2;
+  int32 index = 3;
 }
 
 message Problem {

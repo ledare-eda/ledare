@@ -375,7 +375,9 @@ class PoolViewsTest(unittest.TestCase):
                 ).read_bytes()
             )
             block = name.split("/blocks/")[1].split("/")[0]
-            pdks.add(inputs.pdk.name)
+            # The process, of the pool's path, as the compile inputs hold no
+            # PDK since step 6 (`CompileInputs.pdk`, reserved).
+            pdks.update(pdk for pdk in ("gf180mcuD", "sky130A") if f"_{pdk}_" in name)
             bound = _bound_by_fixture(requests, seen)
             self.assertEqual(set(requests.views), set(inputs.fixtures), name)
             for fixture_name, fixture in sorted(inputs.fixtures.items()):

@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Solve-side conversions for the ngspice simulator
-//! (`proposals/pdk_packages.md`, "The solve program's names, and the results'
-//! format"):
+//! (`proposals/done/pdk_packages.md`, "The solve program's names, and the
+//! results' format"):
 //!
 //! - [`plots`]: validates a role's request [`Table`] and renames an ngspice
 //!   raw plot's vectors into Ledare's escaped labels, kinds and units without
@@ -17,8 +17,8 @@
 //!   whole netlist and each seed.
 //!
 //! Kept free of circuit schemas, PDK descriptors, and Arrow readers so that
-//! when the solver kernel links this crate at step 6's switch, its closure
-//! stays minimal.
+//! the solver kernel, which links this crate, keeps a minimal closure
+//! (`//ledare/toolbox/ngspice:kernel_closure_test`).
 
 use std::fmt;
 
@@ -30,7 +30,8 @@ pub use devices::{DeviceTable, NO_LISTING, ParsedDevice, convert_listing, parse_
 pub use plots::{CompiledTable, RenamedPlot, RenamedVector, rename_output_plot};
 pub use readback::{
     Checked, Coefficients, Instance, NEGATED, PARAMETERS, SOURCE, TOLERANCE, cell, check,
-    coefficients_from_proto, convert_read_backs, seed_record, shift, shown, tags, whole_record,
+    check_read_backs, coefficients_from_proto, convert_read_backs, read_back_names, seed_record,
+    shift, shown, tags, whole_record,
 };
 
 /// Why a request table, plot, device listing, or read-back structure could not

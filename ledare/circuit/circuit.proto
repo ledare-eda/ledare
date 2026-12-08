@@ -53,9 +53,10 @@ message Module {
   }
 
   // Was `external_spice`, a module's SPICE text, until step 6 of
-  // proposals/pdk_packages.md: a circuit holds no SPICE text, and the
+  // proposals/done/pdk_packages.md: a circuit holds no SPICE text, and the
   // simulator writes its own of the cards (decisions/netlists_and_simulation.md,
-  // "Ledare writes the external SPICE that ngspice reads, ...").
+  // "Ledare writes the SPICE that ngspice reads of an extracted block from the
+  // block's typed cards, ...").
   reserved 5;
   reserved "external_spice";
 }
@@ -128,7 +129,7 @@ message Netlist {
 // and checks each card's cell and parameters against what the PDK's cells
 // take (ledare/toolbox/ngspice/compile/body.rs); every other reader reads them
 // as they are, a node as the cards name it, whole (`XX1.mid`, the net `mid`
-// of the block's instance `X1`; proposals/pdk_packages.md, "The user's
+// of the block's instance `X1`; proposals/done/pdk_packages.md, "The user's
 // decisions", 26).
 message Cards {
   // In their order.

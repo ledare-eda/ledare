@@ -25,7 +25,7 @@ PdkCheckProgramInfo = provider(
     check's readings, of the same message, would find nothing in them and pass
     with nothing checked, and a tool whose `config` fills different hazards
     than its program answers would leave PDK estimates unchecked
-    (proposals/pdk_packages.md, "Step 2's toolbox split", 2.14). Forwarded
+    (proposals/done/pdk_packages.md, "Step 2's toolbox split", 2.14). Forwarded
     through `exec_program`.""",
     fields = {
         "hazards": "Sorted unique list of `ledare.HazardAnswers` hazard names (`answers` values) that this program's configuration answers.",

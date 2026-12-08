@@ -4,7 +4,7 @@
 //! Fills a PDK's `ledare.ResistorCurrents` configuration (for either
 //! `resistor_currents` or `preferred_resistor_currents`) from its PDK
 //! package's `ledare.PdkEstimate` read-part files and writes the filled
-//! `ledare.ResistorCurrents` binary proto (proposals/pdk_packages.md,
+//! `ledare.ResistorCurrents` binary proto (proposals/done/pdk_packages.md,
 //! "Step 2's toolbox split", 2.15a).
 //!
 //! Usage:

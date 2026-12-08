@@ -34,10 +34,11 @@ export let R = {
   member: null,
   // The line that the keyboard's marker is on.
   focus: null,
-  // The tests whose heading rows are open, whether "What the results
-  // rest on" is, whether a line's detail's test's facts are, and whether
-  // where its limit comes from is.
+  // The tests whose heading rows are open, whether the top-row Children box
+  // is open, whether "What the results rest on" is, whether a line's detail's
+  // test's facts are, and whether where its limit comes from is.
   open: new Set(),
+  childrenOpen: false,
   rest: false,
   more: false,
   read: false,

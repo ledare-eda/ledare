@@ -20,7 +20,7 @@ load(":testing.bzl", "pdk_signoff_tool_config")
 # (ledare/signoff_reports.bzl). It moved here from ledare/signoff/program with
 # its Python front (measuring.py) and its tests, and reads the sign-off tool's
 # own configuration (ledare/pdk/signoff_tool.proto) in place of the catalogue
-# filled (proposals/pdk_packages.md, "Step 2's toolbox split", 2.17). The
+# filled (proposals/done/pdk_packages.md, "Step 2's toolbox split", 2.17). The
 # checks' code that the matching check shares through the cells stays the
 # framework's (ledare/signoff/cells and the eleven hazards' crates that it
 # links); the three that only this program links are the toolbox's
@@ -148,6 +148,7 @@ py_test(
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:testing",
         "//ledare/signoff:hazard_fixtures",
+        "//ledare/signoff:report_py_pb2",
         "//pdks/gf180mcuD:gf180mcuD_signoff",
         "@rules_python//python/runfiles",
     ],

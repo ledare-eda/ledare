@@ -1,0 +1,39 @@
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-FileCopyrightText: 1985, 1990 Regents of the University of California
+SPDX-License-Identifier: HPND-UC-export-US
+
+Source: Magic 8.3.703.
+
+The reader of .ext files takes a resistor at the value that it reads.
+
+EFread.c's `resist` record, which extresist writes in the .res.ext file in
+ohms under `scale 1000`, built its resistor of (float)(0.5 + rscale *
+value), in milliohms.  The 0.5 rounded the value when it was an int; since
+it became a float (12/16/2019, as the comment says) it has only added half
+a milliohm to each resistor of a network, which shows where the six
+significant digits that ext2spice writes reach a milliohm: 26.2306 ohms
+as 26.2311, and 0.433 mOhm, a series node's one resistor between two
+transistors' terminals, as 0.933.
+
+Now the resistor is of the value read, scaled.  Upstream Magic 8.3.703
+and its master branch have the old code (2026-12-06).
+
+--- a/extflat/EFread.c
++++ b/extflat/EFread.c
+@@ -624,6 +624,7 @@
+
+ 	    /* resistor node1 node2 resistance */
+ 	    /* NOTE:  Value changed to floating-point 12/16/2019;     */
++	    /* a float keeps its fraction, so it takes no 0.5 to round. */
+ 	    case RESISTOR:
+ 		if (resNamesInit)
+ 		{
+@@ -631,7 +632,7 @@
+ 		    HashFind(&resNames, argv[2]);
+ 		}
+ 		efBuildResistor(def, argv[1], argv[2],
+-			    (float)(0.5 + (double)rscale * atof(argv[3])));
++			    (float)((double)rscale * atof(argv[3])));
+ 		break;
+
+ 	    /* abstract (no options/arguments) */

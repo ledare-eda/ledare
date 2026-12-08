@@ -33,6 +33,7 @@ impl Rules for Pdk {
             "m2" => Ok(layer((69, 20), Some((69, 16)), Some((69, 5)))),
             "poly" => Ok(layer((66, 20), None, None)),
             "nwell" => Ok(layer((64, 20), None, None)),
+            "diff" => Ok(layer((65, 20), None, None)),
             other => Err(format!("sky130A has no layer {other:?}")),
         }
     }
@@ -325,6 +326,316 @@ fn a_nets_relaxed_strips_are_one_union_where_its_first_shape_stood() {
             (64, 20, rectangle(0, 0, 5, 5)),
             (69, 20, rectangle(0, 20, 10, 30)),
         ]
+    );
+}
+
+/// The net labels of `file`'s structure `name`, each its text, its GDS
+/// layer and datatype, its position and whether it is marked as a net's.
+fn net_labels(file: &gds::Library, name: &str) -> Vec<(String, u16, u16, Point, bool)> {
+    let structure = (file.structures.iter())
+        .find(|s| s.name == name)
+        .expect("the structure");
+    (structure.elements.iter())
+        .filter_map(|e| match &e.kind {
+            ElementKind::Text(t) => Some((
+                t.string.clone(),
+                t.layer,
+                t.text_type,
+                t.position,
+                e.properties
+                    == [Property {
+                        attribute: NET_LABEL_PROPERTY,
+                        value: NET_LABEL.to_owned(),
+                    }],
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_net_without_metal_is_labelled_on_its_diffusion() {
+    let p = |x, y| Point { x, y };
+    // x, a region drawn without a contact, in two rectangles, on
+    // diffusion alone: its label on the lowest-left one, at its centre
+    // snapped down to the grid, on diffusion's drawing layer, a net's. g,
+    // on poly alone, and w, a well's, have none; nor has a pin's net on
+    // diffusion, which its pin's label names.
+    let cell = geometry_cell(
+        "stack",
+        Geometry {
+            shapes: vec![
+                shape("diff", rect(390, 0, 650, 360), "x", false),
+                shape("diff", rect(280, 0, 390, 360), "x", false),
+                shape("diff", rect(0, 0, 280, 360), "", false),
+                shape("poly", rect(0, -500, 280, 500), "g", false),
+                shape("nwell", rect(-500, -500, 1500, 1000), "w", false),
+                shape("diff", rect(1000, 0, 1260, 360), "p", false),
+            ],
+            pins: vec![Pin {
+                net: "p".to_owned(),
+                layer: "m1".to_owned(),
+                rect: rect(1000, 0, 1260, 360).into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let file = written(&library("stack", vec![cell]));
+    assert_eq!(
+        net_labels(&file, "stack"),
+        [
+            ("p".to_owned(), 68, 5, p(1130, 180), false),
+            ("x".to_owned(), 65, 20, p(335, 180), true),
+        ]
+    );
+}
+
+#[test]
+fn a_net_with_metal_is_labelled_on_its_metal_as_before() {
+    let p = |x, y| Point { x, y };
+    // y on diffusion, lower and further left than its metal, and on m2
+    // and m1: its label on its lowest-left m1, as a net with metal had it
+    // before its diffusion was read; and the same where it has no
+    // diffusion.
+    let shapes = |diffusion: bool| {
+        let mut found = vec![
+            shape("m2", rect(0, 0, 100, 100), "y", false),
+            shape("m1", rect(500, 400, 700, 600), "y", false),
+            shape("m1", rect(800, 300, 1000, 500), "y", false),
+        ];
+        if diffusion {
+            found.insert(0, shape("diff", rect(-1000, -1000, -500, -500), "y", false));
+        }
+        found
+    };
+    for diffusion in [true, false] {
+        let cell = geometry_cell(
+            "metal",
+            Geometry {
+                shapes: shapes(diffusion),
+                ..Default::default()
+            },
+        );
+        let file = written(&library("metal", vec![cell]));
+        assert_eq!(
+            net_labels(&file, "metal"),
+            [("y".to_owned(), 68, 20, p(900, 400), true)],
+            "{diffusion}"
+        );
+    }
+    // A net whose metal is a rectangle of one grid step: its label at its
+    // centre snapped down, on its corner, as before; the rule of a label
+    // strictly inside is the diffusion's alone.
+    let cell = geometry_cell(
+        "small",
+        Geometry {
+            shapes: vec![shape("m1", rect(0, 0, 5, 5), "w", false)],
+            ..Default::default()
+        },
+    );
+    let file = written(&library("small", vec![cell]));
+    assert_eq!(
+        net_labels(&file, "small"),
+        [("w".to_owned(), 68, 20, p(0, 0), true)]
+    );
+}
+
+#[test]
+fn a_tiled_region_is_labelled_strictly_inside_its_first_rectangle_with_room() {
+    let p = |x, y| Point { x, y };
+    // x, the series pair's region tiled as three rectangles of one union,
+    // the lowest-left one a grid step square, whose centre snapped down
+    // is the union's corner, where Magic attached no label on sky130A; and
+    // z, tiled with a strip a grid step tall along its bottom, whose
+    // centre snapped down is on the union's edge; and w, of three
+    // rectangles each with room, written in another order than the
+    // lowest first and then the leftest. Each label is at the centre of
+    // the first rectangle, lowest-left first, that holds it strictly
+    // inside.
+    let cell = geometry_cell(
+        "tiled",
+        Geometry {
+            shapes: vec![
+                shape("diff", rect(-105, 780, -100, 785), "x", false),
+                shape("diff", rect(-100, 780, 105, 1200), "x", false),
+                shape("diff", rect(-105, 785, -100, 1200), "x", false),
+                shape("diff", rect(1000, 780, 1210, 785), "z", false),
+                shape("diff", rect(1000, 785, 1210, 1200), "z", false),
+                shape("diff", rect(2500, 100, 2700, 300), "w", false),
+                shape("diff", rect(2000, 300, 2200, 500), "w", false),
+                shape("diff", rect(2300, 100, 2500, 300), "w", false),
+            ],
+            ..Default::default()
+        },
+    );
+    let file = written(&library("tiled", vec![cell]));
+    assert_eq!(
+        net_labels(&file, "tiled"),
+        [
+            ("w".to_owned(), 65, 20, p(2400, 200), true),
+            ("x".to_owned(), 65, 20, p(0, 990), true),
+            ("z".to_owned(), 65, 20, p(1105, 990), true),
+        ]
+    );
+}
+
+#[test]
+fn a_region_with_no_room_for_its_label_is_refused() {
+    // x's diffusion in two strips a grid step wide, each of whose centre,
+    // snapped down, is on its left edge: no place strictly inside one,
+    // where Magic would surely name x by its label, so no file.
+    let cell = geometry_cell(
+        "strips",
+        Geometry {
+            shapes: vec![
+                shape("diff", rect(0, 0, 5, 360), "x", false),
+                shape("diff", rect(5, 0, 10, 360), "x", false),
+            ],
+            ..Default::default()
+        },
+    );
+    let words = refused(&library("strips", vec![cell]));
+    assert!(
+        words.starts_with(
+            "strips: net x has no metal, so its label goes on its diffusion, but no rectangle \
+             of it, shrunk to the grid, holds a grid point at its centre strictly inside it and \
+             off the cell's poly"
+        ),
+        "{words}"
+    );
+}
+
+#[test]
+fn a_rectangle_whose_centre_is_under_a_gate_is_passed_over() {
+    let p = |x, y| Point { x, y };
+    // The sky130A series pair's region x retiled with its union of active
+    // unchanged, as a review drew it: the first rectangle with room is a
+    // strip that spans the left gate's channel, whose centre, (-160, 790),
+    // is under the gate's poly, where Magic named nothing by the label.
+    // The label goes to the next rectangle with room, off the poly.
+    let cell = geometry_cell(
+        "channel",
+        Geometry {
+            shapes: vec![
+                shape("poly", rect(-255, 500, -105, 1500), "a", false),
+                shape("diff", rect(-255, 780, -105, 1200), "", false),
+                shape("diff", rect(-105, 780, -100, 1200), "x", false),
+                shape("diff", rect(-105, 790, 105, 1200), "x", false),
+                shape("diff", rect(-100, 780, 105, 785), "x", false),
+                shape("diff", rect(-100, 785, 105, 790), "x", false),
+                shape("diff", rect(-225, 785, -95, 795), "x", false),
+            ],
+            ..Default::default()
+        },
+    );
+    let file = written(&library("channel", vec![cell]));
+    assert_eq!(
+        net_labels(&file, "channel"),
+        [("x".to_owned(), 65, 20, p(0, 995), true)]
+    );
+}
+
+#[test]
+fn a_rectangle_whose_centre_is_inside_or_on_poly_is_passed_over() {
+    let p = |x, y| Point { x, y };
+    // x's first rectangle's centre, (100, 50), on the left edge of a poly
+    // rectangle, and y's, (100, 550), inside one: each label goes to the
+    // next rectangle, whose centre is off the poly.
+    let cell = geometry_cell(
+        "covered",
+        Geometry {
+            shapes: vec![
+                shape("diff", rect(0, 0, 200, 100), "x", false),
+                shape("diff", rect(200, 0, 400, 100), "x", false),
+                shape("poly", rect(100, -50, 150, 150), "", false),
+                shape("diff", rect(0, 500, 200, 600), "y", false),
+                shape("diff", rect(200, 500, 400, 600), "y", false),
+                shape("poly", rect(50, 450, 150, 650), "", false),
+            ],
+            ..Default::default()
+        },
+    );
+    let file = written(&library("covered", vec![cell]));
+    assert_eq!(
+        net_labels(&file, "covered"),
+        [
+            ("x".to_owned(), 65, 20, p(300, 50), true),
+            ("y".to_owned(), 65, 20, p(300, 550), true),
+        ]
+    );
+}
+
+#[test]
+fn a_rectangle_given_corners_reversed_is_read_as_its_boundary_covers() {
+    let p = |x, y| Point { x, y };
+    // A poly rectangle and a diffusion rectangle given their corners high
+    // first, as a review wrote them: the boundaries written cover (50, 50)
+    // to (150, 150) and (0, 0) to (200, 200), so x's first rectangle's
+    // centre, (100, 100), is under the poly, and the label goes to the next
+    // one, as with the corners low first. y's one rectangle, its corners
+    // reversed too, holds its label at its centre.
+    let cell = geometry_cell(
+        "reversed",
+        Geometry {
+            shapes: vec![
+                shape("poly", rect(150, 50, 50, 150), "", false),
+                shape("diff", rect(200, 200, 0, 0), "x", false),
+                shape("diff", rect(250, 50, 350, 150), "x", false),
+                shape("diff", rect(700, 300, 500, 100), "y", false),
+            ],
+            ..Default::default()
+        },
+    );
+    let file = written(&library("reversed", vec![cell]));
+    assert_eq!(
+        net_labels(&file, "reversed"),
+        [
+            ("x".to_owned(), 65, 20, p(300, 100), true),
+            ("y".to_owned(), 65, 20, p(600, 200), true),
+        ]
+    );
+}
+
+#[test]
+fn a_rectangle_off_the_grid_is_read_as_shrunk_to_it() {
+    let p = |x, y| Point { x, y };
+    // The corner square of the tiled region drawn a nanometre past the
+    // grid at its lower left, as a review drew it: its centre snapped
+    // down, (-105, 780), is strictly inside it as drawn, but on its corner
+    // once Magic rounds its edges to the grid, where Magic named nothing by
+    // the label. Shrunk to the grid it has no room, and the label goes to
+    // the next rectangle.
+    let cell = geometry_cell(
+        "off_grid",
+        Geometry {
+            shapes: vec![
+                shape("diff", rect(-106, 779, -100, 785), "x", false),
+                shape("diff", rect(-100, 780, 105, 1200), "x", false),
+                shape("diff", rect(-105, 785, -100, 1200), "x", false),
+            ],
+            ..Default::default()
+        },
+    );
+    let file = written(&library("off_grid", vec![cell]));
+    assert_eq!(
+        net_labels(&file, "off_grid"),
+        [("x".to_owned(), 65, 20, p(0, 990), true)]
+    );
+    // A strip 10 nm wide a nanometre off the grid: as drawn its centre
+    // snapped down, 0, is inside it, but shrunk to the grid, from 0 to 5,
+    // it has no room, so no file.
+    let strip = geometry_cell(
+        "strip",
+        Geometry {
+            shapes: vec![shape("diff", rect(-1, 0, 9, 360), "v", false)],
+            ..Default::default()
+        },
+    );
+    let words = refused(&library("strip", vec![strip]));
+    assert!(
+        words.starts_with("strip: net v has no metal, so its label goes on its diffusion"),
+        "{words}"
     );
 }
 

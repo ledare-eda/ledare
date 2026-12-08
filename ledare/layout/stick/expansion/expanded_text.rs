@@ -9,7 +9,8 @@
 //! the fill's exclusions, the cells' pins that no symmetry statement gives
 //! an image, two rows' joins that take a via each where one can't share
 //! them, and whether the layout asks for fill mirrored across the middle
-//! row, which the fixtures' golden file holds
+//! row, or, of several frames, what each frame asks of its fill and what
+//! establishes its axis height, which the fixtures' golden file holds
 //! (proposals/done/stick_blocks.md, "Where the tests go"). Each field is
 //! written out, a pin's native area, an access's envelope and an order's
 //! layers and label among them, so that the golden pins them explicitly;
@@ -55,10 +56,11 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
                 format!("pin {} source {} native_area {area}", p.name, p.source)
             }
             Some(node::Kind::Junction(j)) => format!(
-                "junction {} on {}{}",
+                "junction {} on {}{}{}",
                 j.name,
                 j.layer,
-                if j.reaching { " reaching" } else { "" }
+                if j.reaching { " reaching" } else { "" },
+                if j.joint { " joint" } else { "" }
             ),
             Some(node::Kind::Via(v)) => {
                 let mut line = format!("via {} {} to {}", v.name, v.bottom, v.top);
@@ -178,6 +180,15 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
             }
             out.push('\n');
             for pair in &c.pairs {
+                let _ = writeln!(out, "    {} ~ {}", pair.first, pair.second);
+            }
+        }
+    }
+    if !graph.head_pairs.is_empty() {
+        out.push_str("head pairs:\n");
+        for h in &graph.head_pairs {
+            let _ = writeln!(out, "  {}:", h.name);
+            for pair in &h.heads {
                 let _ = writeln!(out, "    {} ~ {}", pair.first, pair.second);
             }
         }
@@ -334,6 +345,45 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
     }
     if expanded.top_to_bottom {
         out.push_str("top to bottom: asks for fill mirrored across the middle row\n");
+    }
+    // Of a layout of several frames, each frame whose statements ask
+    // anything of its fill, as `FrameFill` holds it.
+    let asking: Vec<_> = (expanded.frame_fills.iter())
+        .filter(|f| f.left_to_right || !f.top_to_bottom.is_empty())
+        .collect();
+    if !asking.is_empty() {
+        out.push_str("frames' fill:\n");
+        for frame in asking {
+            if frame.left_to_right {
+                let _ = writeln!(out, "  {}: mirrored left to right", frame.frame);
+            }
+            for axis in &frame.top_to_bottom {
+                let mut sources: Vec<String> = Vec::new();
+                if !axis.correspondence.is_empty() {
+                    sources.push(format!("correspondence {}", axis.correspondence));
+                }
+                sources.extend(axis.rails.iter().map(|rail| format!("rail {rail}")));
+                sources.extend(
+                    (axis.images.iter())
+                        .map(|pair| format!("rows {} and {}", pair.upper, pair.lower)),
+                );
+                sources.extend(
+                    (axis.cells.iter()).map(|row| format!("the subcell of the row of cells {row}")),
+                );
+                let _ = writeln!(
+                    out,
+                    "  {}: mirrored top to bottom by {} at {}, its axis from {}",
+                    frame.frame,
+                    axis.statement,
+                    place(file, text, axis.start),
+                    if sources.is_empty() {
+                        "nothing".to_string()
+                    } else {
+                        sources.join(", ")
+                    }
+                );
+            }
+        }
     }
     out.push_str("provenance:\n");
     for o in &expanded.provenance {

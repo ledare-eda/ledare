@@ -198,6 +198,10 @@ fn placed_among(
         matched: &BTreeSet::new(),
         current: &[],
         single: &[],
+        single_at: &[],
+        untaken: &std::collections::BTreeMap::new(),
+        uncontacted: &crate::uncontacted::Circuit::default(),
+        script: false,
         rows: (0x0717, PLACED.fetch_add(1, Ordering::Relaxed)),
         fill_groups,
         units,
@@ -689,6 +693,10 @@ fn frames_owning(
         matched: &BTreeSet::new(),
         current: &[],
         single: &[],
+        single_at: &[],
+        untaken: &std::collections::BTreeMap::new(),
+        uncontacted: &crate::uncontacted::Circuit::default(),
+        script: false,
         rows: (0x0717, PLACED.fetch_add(1, Ordering::Relaxed)),
         fill_groups: &[],
         units: &units,
@@ -1381,7 +1389,7 @@ fn a_row_image_of_another_row_or_of_none_is_refused() {
     assert!(
         words.ends_with(
             "place_rows's rows are made each other's images by a symmetry statement only where \
-             both are rows of a capacitor or of capacitor units"
+             both are rows of a capacitor or of capacitor units, or both are rows of resistors"
         ),
         "{words}"
     );

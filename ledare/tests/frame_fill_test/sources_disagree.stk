@@ -1,0 +1,52 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    heights.stk's devices drawn otherwise: M1 over a substrate tie over M3, twice as wide, under a
+    `mirror_y` that pairs their gates' joins and their sources' pins on the tie, between taps beside
+    M2 over a tie over M4 under none. The rows are of two heights, so the midpoint of the
+    statement's `about` pins would stand off the tie's centre, whose pins it holds about that
+    midpoint: the lowering refuses the reflection as contradictory before the drawing would compare
+    the two heights, as it refuses any frame whose sources would disagree while its statement pairs
+    nodes and so holds its gaps equal. Its devices' drains are left unrouted, as the lowering
+    refuses it first.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top_a, upper_a, tie_a, lower_a, bottom_a),
+                right_end(top_a, upper_a, tie_a, lower_a, bottom_a),
+            ],
+            rows = [
+                top_a := rail("vss"),
+                t_ga := track(wire("inp1", gate(upper_a, "inp1"), to = "left", pin = True)),
+                upper_a := row("M1", sd = "down"),
+                tie_a := rail("vss", contacts(upper_a, "vss"), contacts(lower_a, "vss")),
+                lower_a := row("M3", sd = "up"),
+                t_gb := track(wire("inp2", gate(lower_a, "inp2"), to = "left", pin = True)),
+                bottom_a := rail("vss"),
+            ],
+            symmetry = [
+                mirror_y(nets = {"inp1": "inp2", "outn1": "outn2"}),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(top_b, upper_b, tie_b, lower_b, bottom_b),
+                right_end(top_b, upper_b, tie_b, lower_b, bottom_b),
+            ],
+            rows = [
+                top_b := rail("vss"),
+                upper_b := row("M2", sd = "down"),
+                tie_b := rail("vss", contacts(upper_b, "vss"), contacts(lower_b, "vss")),
+                lower_b := row("M4", sd = "up"),
+                bottom_b := rail("vss"),
+            ],
+        ),
+    ],
+    straps = [
+        strap("vss", tie_a, tie_b, layer = "m2"),
+    ],
+)

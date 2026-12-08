@@ -112,6 +112,8 @@ buffa_rust_library(
 rust_library(
     name = "stick_expansion",
     srcs = [
+        "brackets.rs",
+        "brackets_tests.rs",
         "contacts.rs",
         "contacts_tests.rs",
         "declarations.rs",
@@ -119,11 +121,15 @@ rust_library(
         "expand.rs",
         "expand_tests.rs",
         "facing.rs",
+        "feet.rs",
         "gaps.rs",
         "joins.rs",
         "lib.rs",
         "lines.rs",
+        "margin_tests.rs",
         "orders.rs",
+        "reach.rs",
+        "reach_tests.rs",
         "run.rs",
         "statements.rs",
         "stations.rs",
@@ -142,6 +148,7 @@ rust_library(
         "//ledare/layout/model:row_gaps_rust",
         "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/routing:straight_runs_rust",
+        "//ledare/layout/routing:unit_feet_rust",
         "//ledare/layout/rows:placed_rust",
         "//ledare/layout/rows:placed_rust_proto",
         "//ledare/layout/rows:placement_rust_proto",
@@ -263,6 +270,7 @@ filegroup(
     name = "drawn_fixtures",
     testonly = True,
     srcs = [
+        "fixtures/head_cuts_half_turn_drawn.stk",
         "fixtures/pass_through_drawn.stk",
         "fixtures/pass_through_unpinned.stk",
         "fixtures/strap_pins_drawn.stk",
@@ -390,6 +398,12 @@ _BLOCK_ARGS = [
     "--images=$(rlocationpath fixtures/net_images.binpb)",
 ]
 
+# The expansion's unit tests, expand_tests.rs, reach_tests.rs and
+# margin_tests.rs among them, on the fixtures' block. Small: 2.1 s in a run of
+# the layout and framework suites at 8 jobs (2026-12-07), its 13 tests of
+# reaching straps 0.2 s of it; with the 7 of reaching contacts, 2.1 s alone at
+# a 1-minute load of 15 on 18 cores (2026-12-07); with the 9 of the second
+# pass, 2.0 s alone at a load of 16 and 6.5 s at 17 to 30 (2026-12-07).
 rust_test(
     name = "stick_expansion_test",
     size = "small",
@@ -421,15 +435,16 @@ rust_test(
 # (name_<pdk>_parameters.binpb), encoded by protoc from the textproto
 # beside it.
 # The fixtures that fixtures_test expands on gf180mcuD, each with its
-# parameters; strap_pins_drawn.stk, strap_width_rows.stk,
-# strap_span_drawn.stk and the pass-through's two, diagrams of both PDKs
-# that the lowered and drawing tests take on each, and
-# strap_span_parent.stk, which places the latter's cell, aren't.
+# parameters; head_cuts_half_turn_drawn.stk, strap_pins_drawn.stk,
+# strap_width_rows.stk, strap_span_drawn.stk and the pass-through's two,
+# diagrams of both PDKs that the lowered and drawing tests take on each,
+# and strap_span_parent.stk, which places the latter's cell, aren't.
 _FIXTURES = [
     fixture.removesuffix(".stk")
     for fixture in glob(
         ["fixtures/*.stk"],
         exclude = [
+            "fixtures/head_cuts_half_turn_drawn.stk",
             "fixtures/pass_through_drawn.stk",
             "fixtures/pass_through_unpinned.stk",
             "fixtures/strap_pins_drawn.stk",
@@ -880,7 +895,9 @@ filegroup(
     srcs = ["fixtures/%s.stk" % fixture for fixture in _LOWERED] + [
         "fixtures/library.txtpb",
         "testdata/gates_offset.stk",
+        "testdata/gates_offset_m3.stk",
         "testdata/gates_offset_twice.stk",
+        "testdata/gates_offset_untaken.stk",
         "testdata/gates_shared_and_apart.stk",
         "testdata/gates_shared_and_apart_split.stk",
         "testdata/gates_shared_and_apart_wide.stk",

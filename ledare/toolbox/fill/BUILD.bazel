@@ -22,7 +22,7 @@ exports_files(
 # Configuration schema for Ledare's fill tool (`pdk_fill`): the PDK's fill
 # generator (KLayout script or Magic fill style), with paths relative to
 # `PDK_ROOT`, which the descriptor held until step 4 of
-# proposals/pdk_packages.md.
+# proposals/done/pdk_packages.md.
 proto_library(
     name = "config_proto",
     srcs = ["config.proto"],

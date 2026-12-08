@@ -88,6 +88,7 @@ DATA = {
 # it went, where the rows' placement's registry went with them).
 RUST_ONLY = {
     "devices::mos::Group::flip",
+    "devices::mos::Group::owner",
     "devices::mos::Row::extent",
     "devices::passives::Drawing::bbox",
     "rows::declarations::CapacitorUnits::names",

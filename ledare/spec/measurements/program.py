@@ -13,14 +13,14 @@ a file of requests (protocol.proto's `Requests`) and writes their responses
 (`Responses`), one a request, in their order:
 
     open_loop_response --requests=<path> --responses=<path>
-        [--results=<dir> ...] [--mismatch-results=<dir> ...]
+        [--results=<set>=<dir> ...]
 
 One run serves every instance of its type in an action. An advance's,
 extraction's or show's analysis result names its plot, the solver's Arrow
 file of its session's directory, which the program finds among the results'
 directories that it is given and reads the vectors of that the type asks
 for alone (`serve`, which states what its caller promises of those
-directories); a result built by hand may hold its values instead. A `plan` or
+directories). A `plan` or
 `advance` response writes what the type planned as data (`Planned.plans`,
 with `Planned.state` for a search's stage) and compiles nothing; the
 framework's Rust deck compiler (`//ledare/spec/measurements/framework:compile_rust`)
@@ -52,6 +52,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from google.protobuf import descriptor_pb2, message_factory
 from google.protobuf.descriptor import Descriptor, FileDescriptor
 from google.protobuf.message import Message
 
@@ -134,17 +135,60 @@ def _simulations(
     return found
 
 
+# `descriptor_pb2` has no stubs, so `DescriptorProto` comes from its descriptor.
+_DESCRIPTOR_PROTO: Any = message_factory.GetMessageClass(
+    descriptor_pb2.DESCRIPTOR.message_types_by_name["DescriptorProto"]
+)
+
+
+def _check_result_schema(measurement_type: MeasurementType[Any, Any]) -> None:
+    """Refuses a measurement type whose result message, or any message
+    reachable through its fields (nested, repeated, or map values), declares
+    an extension range. Parameters keep their extensions."""
+    root = measurement_type.result.DESCRIPTOR
+    assert root is not None
+    visited: set[str] = set()
+    pending: list[Descriptor] = [root]
+    while pending:
+        descriptor = pending.pop()
+        if descriptor.full_name in visited:
+            continue
+        visited.add(descriptor.full_name)
+        proto = _DESCRIPTOR_PROTO()
+        descriptor.CopyToProto(proto)
+        if proto.extension_range:
+            raise ProtocolError(
+                f"{type(measurement_type).__name__}: {descriptor.full_name} "
+                "declares an extension range, which a measurement type's result "
+                "may not: state the figure as a field of the result's message"
+            )
+        for field in descriptor.fields:
+            nested = field.message_type
+            if nested is None:
+                continue
+            if nested.GetOptions().map_entry:
+                entry = nested.fields_by_name["value"].message_type
+                if entry is not None:
+                    pending.append(entry)
+            else:
+                pending.append(nested)
+
+
 def _checked(measurement_type: MeasurementType[Any, Any], result: object) -> Message:
-    """`result`, which the type extracted, if it is a message of its result
-    type whose every quantity has its value and its unit, of its field's
-    dimension (`quantity.check`); raises ProtocolError otherwise."""
+    """`result`, which the type extracted or a `show` request supplied, if it
+    is a message of its result type (declaring no extension ranges) whose every
+    quantity has its value and its unit, the exact unit that its field's
+    `(ledare.dimension)` states (or any valid unit where that is `"any"`,
+    `quantity.check_result`); raises ProtocolError or QuantityError
+    otherwise."""
+    _check_result_schema(measurement_type)
     kind = measurement_type.result
     if not isinstance(result, kind):
         raise ProtocolError(
             f"{type(measurement_type).__name__} extracted a "
             f"{type(result).__name__}, not its result, a {kind.__name__}"
         )
-    quantity.check(result, type(measurement_type).__name__)
+    quantity.check_result(result, type(measurement_type).__name__)
     return result
 
 
@@ -152,8 +196,8 @@ class _Given:
     """What a file's requests give their calls: each call's type a `Fixture`
     of its own from `requests.views`, made fresh from the requests' message,
     so that nothing that a type does to a view reaches any other request;
-    and the reader through which an analysis result that names its plot
-    finds it."""
+    and the reader through which an analysis result finds the plot that it
+    names."""
 
     def __init__(
         self, requests: protocol_pb2.Requests, plots: PlotReader | None
@@ -176,10 +220,12 @@ def respond(
     """The responses to `requests`, calls on instances of `measurement_type`,
     one a request in their order: what each call gives, or its error. Each
     call's type is given a fixture view of its own (`_Given`), and the
-    results that name their plots are read through `plots`: of the results'
+    plots that its results name are read through `plots`: of the results'
     directories, as `serve` gives them, or of the vectors that a caller in
     this process holds in memory (`_plots.MemoryPlots`), as the framework's
-    in-process callers give them; requests that name none need not give one.
+    in-process callers give them; requests that give no analysis result, as
+    plans or an advance, extraction or show of no analyses, need none, and
+    a call that is given one without a reader is answered with its error.
     Raises OSError where a call raised one, or where a read of a plot met
     the machine's failure, however the call ended."""
     given = _Given(requests, plots)
@@ -262,7 +308,9 @@ def _respond(
                 if not callable(shows):
                     raise ProtocolError(f"{name} shows no figure")
                 show = request.show
-                result = unpack(show.result, measurement_type.result)
+                result = _checked(
+                    measurement_type, unpack(show.result, measurement_type.result)
+                )
                 shown = shows(
                     parameters,
                     fixture,
@@ -307,6 +355,7 @@ def describe(
     parameters = measurement_type.parameters.DESCRIPTOR
     result = measurement_type.result.DESCRIPTOR
     assert parameters is not None and result is not None
+    _check_result_schema(measurement_type)
     found = description_pb2.Description(
         type=type(measurement_type).__name__,
         parameters=parameters.full_name,
@@ -322,6 +371,15 @@ def describe(
     return found
 
 
+def _set_directory(value: str) -> tuple[str, Path]:
+    """A `--results` value, `<set>=<directory>`, as the set and its
+    directory."""
+    name, separator, directory = value.partition("=")
+    if not separator or not name or not directory:
+        raise argparse.ArgumentTypeError(f"{value!r} isn't <set>=<directory>")
+    return name, Path(directory)
+
+
 def serve(
     measurement_type: MeasurementType[Any, Any], argv: Sequence[str] | None = None
 ) -> None:
@@ -330,37 +388,33 @@ def serve(
     `--describe`, writes the type's description to the file that it
     names.
 
-    An analysis result that names its plot is read of the results'
-    directories that `--results`, of the sessions with the PDK's models,
-    and `--mismatch-results`, of those with the models that deal mismatch,
-    name, each as often as there are, as the runner's commands take them:
-    in the first of its models' directories that holds its session (its
-    `session.binpb`), as the runner finds a session, passing over one that
-    doesn't, or isn't there, and refusing a session whose directory there
-    lacks the plot. Its plot is read through a map of its file in place,
+    The plot that an analysis result names is read of the results'
+    directories that `--results=<set>=<directory>` names, each of a set of
+    the simulator's models, as often as there are, as the runner's commands
+    take them: in the first of its set's directories that holds its session
+    (its `session.binpb`), passing over one that doesn't, or isn't there,
+    and refusing a session whose directory there lacks the plot. Its plot is read through a map of its file in place,
     which is sound only while nothing modifies or truncates the file, so the
     program's caller promises that no file reached through those
     directories, whatever links lead to it, is modified or truncated until
     the program has exited: a Bazel action's inputs, which no build changes
     while the action runs, links and all, keep it; a caller that isn't an
     action gives directories that it made and keeps as they are, or copies,
-    never directories that another process may write. Requests that name no
-    plot need none."""
+    never directories that another process may write. Requests that give no
+    analysis result need none."""
     parser = argparse.ArgumentParser(
         description=f"The measurement type {type(measurement_type).__name__}."
     )
     parser.add_argument("--requests", type=Path)
     parser.add_argument("--responses", type=Path)
     parser.add_argument("--describe", type=Path)
-    parser.add_argument("--results", type=Path, action="append", default=[])
-    parser.add_argument("--mismatch-results", type=Path, action="append", default=[])
+    parser.add_argument("--results", type=_set_directory, action="append", default=[])
     arguments = parser.parse_args(sys.argv[1:] if argv is None else argv)
     if arguments.describe is not None:
         if (
             arguments.requests is not None
             or arguments.responses is not None
             or arguments.results
-            or arguments.mismatch_results
         ):
             parser.error("--describe takes no requests")
         found = describe(measurement_type)
@@ -373,6 +427,6 @@ def serve(
     # alone gives it: no file reached through the directories of the command
     # line is modified or truncated until the program has exited, which its
     # caller keeps (above).
-    plots = _plots.Plots(arguments.results, arguments.mismatch_results, in_place=True)
+    plots = _plots.Plots(arguments.results, in_place=True)
     responses = respond(measurement_type, requests, plots)
     arguments.responses.write_bytes(responses.SerializeToString(deterministic=True))

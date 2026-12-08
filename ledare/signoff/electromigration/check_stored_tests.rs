@@ -74,6 +74,7 @@ pub(crate) fn stored_of(
             .map(|(name, _)| Vector {
                 name: name.clone(),
                 kind: "current".to_string(),
+                unit: "A".to_string(),
             })
             .collect(),
     };
@@ -154,7 +155,12 @@ pub(crate) fn measured_of(
     let readings = PoolReadings::default();
     // SAFETY: the test's own directory, which nothing else writes while it
     // reads it.
-    let plots = unsafe { Plots::new(vec![directory.to_path_buf()], Vec::new(), Vec::new()) };
+    let plots = unsafe {
+        Plots::new(
+            vec![("ordinary".to_string(), directory.to_path_buf())],
+            Vec::new(),
+        )
+    };
     let check = Check {
         tree: &fixture.tree,
         package: &fixture.package,
@@ -275,7 +281,7 @@ fn stored_entering_amperes_flat_edge_cases_and_parity() {
     currents.insert("D1".to_string(), d1);
     let stored = Rc::new(stored_of(&dir, "s0", &times, &currents));
     // SAFETY: test's private directory, unmodified while read.
-    let plots = unsafe { Plots::new(vec![dir.clone()], Vec::new(), Vec::new()) };
+    let plots = unsafe { Plots::new(vec![("ordinary".to_string(), dir.clone())], Vec::new()) };
 
     let mk_inlet = |device: &str, terminal: &str, region: i64, part: f64, parts: f64| Inlet {
         device: device.to_string(),

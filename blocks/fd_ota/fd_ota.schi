@@ -1,0 +1,347 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+schematic(
+    ports = [
+        inp("inp", at = (42, 16)),
+        inp("inn", at = (58, 16)),
+        out("outp", at = (21, 20)),
+        out("outn", at = (79, 20)),
+        bias("vcm", at = (107, 20)),
+        bias("ibias", at = (8, 17)),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    symbol = triangle(
+        left = ["inp", "inn"],
+        right = ["outp", "outn"],
+        top = ["vdd"],
+        bottom = ["vcm", "ibias", "vss"],
+        names = {"inp": "+", "inn": "−"},
+    ),
+    parts = {
+        "M8": pmos("core", size = p().bias, at = (8, 10), flip = True),
+        "M9": pmos("core", size = p().bias, at = (14, 10)),
+        "M10": nmos("core", size = p().load, at = (14, 30)),
+        "M7a": pmos("core", size = p().bias, copies = p().source_ratio, at = (26, 10)),
+        "M6a": nmos("core", size = p().driver, at = (26, 30), flip = True),
+        "CCa": capacitor(
+            "mim",
+            w = p().cc_width,
+            l = p().cc_length,
+            multiplier = p().cc_multiplier,
+            at = (31, 15),
+            turn = 270,
+        ),
+        "RZa": resistor(
+            "poly_high",
+            l = p().rz_length,
+            w = p().rz_width,
+            multiplier = p().rz_multiplier,
+            at = (36, 20),
+            flip = True,
+            turn = 180,
+        ),
+        "M5": pmos("core", size = p().bias, copies = p().tail_ratio, at = (46, 10)),
+        "M16": pmos(
+            "core",
+            size = p().cmfb_load,
+            copies = p().control_ratio,
+            at = (54, 10),
+            flip = True,
+        ),
+        "M1": pmos("core", size = p().input, at = (46, 20)),
+        "M2": pmos("core", size = p().input, at = (54, 20), flip = True),
+        "M3": nmos("core", size = p().load, copies = p().load_ratio, at = (46, 30), flip = True),
+        "M4": nmos("core", size = p().load, copies = p().load_ratio, at = (54, 30)),
+        "RZb": resistor(
+            "poly_high",
+            l = p().rz_length,
+            w = p().rz_width,
+            multiplier = p().rz_multiplier,
+            at = (64, 20),
+            turn = 180,
+        ),
+        "CCb": capacitor(
+            "mim",
+            w = p().cc_width,
+            l = p().cc_length,
+            multiplier = p().cc_multiplier,
+            at = (69, 15),
+            flip = True,
+            turn = 90,
+        ),
+        "M7b": pmos("core", size = p().bias, copies = p().source_ratio, at = (74, 10), flip = True),
+        "M6b": nmos("core", size = p().driver, at = (74, 30)),
+        "RCa": resistor(
+            "poly_high",
+            l = p().sense_length,
+            w = p().sense_width,
+            multiplier = p().sense_multiplier,
+            at = (83, 29),
+            turn = 90,
+        ),
+        "RCb": resistor(
+            "poly_high",
+            l = p().sense_length,
+            w = p().sense_width,
+            multiplier = p().sense_multiplier,
+            at = (89, 29),
+            flip = True,
+            turn = 270,
+        ),
+        "M13": pmos("core", size = p().cmfb_load, at = (94, 10)),
+        "M14": pmos("core", size = p().cmfb_load, at = (102, 10), flip = True),
+        "M11": nmos("core", size = p().cmfb_input, at = (94, 20)),
+        "M12": nmos("core", size = p().cmfb_input, at = (102, 20), flip = True),
+        "M15": nmos("core", size = p().load, copies = p().cmfb_ratio, at = (100, 30), flip = True),
+    },
+    wires = [
+        wire("vdd", ["M8.s", y(6), "M14.s"]),
+        wire("vdd", ["M9.s", y(6)]),
+        wire("vdd", ["M7a.s", y(6)]),
+        wire("vdd", ["M5.s", y(6)]),
+        wire("vdd", ["M16.s", y(6)]),
+        wire("vdd", ["M7b.s", y(6)]),
+        wire("vdd", ["M13.s", y(6)]),
+        wire("ibias", ["M8.g", "M9.g"]),
+        wire("ibias", ["M8.d", port("ibias")]),
+        wire("ibias", [(8, 14), x(11), y(10)]),
+        wire("ibias", [(11, 14), x(20), "M7a.g"]),
+        wire("nbias", ["M9.d", "M10.d"]),
+        wire("nbias", ["M10.g", x(11), y(24), x(14)]),
+        wire("outp", ["M7a.d", "M6a.d"]),
+        wire("outp", [(26, 20), port("outp")]),
+        wire("outp", ["CCa.b", x(26)]),
+        wire("na", ["RZa.b", "CCa.a"]),
+        wire("xa", ["M1.d", "M3.d"]),
+        wire("xa", [(46, 25), x(32), "M6a.g"]),
+        wire("xa", ["RZa.a", y(25)]),
+        wire("tail", ["M5.d", "M1.s"]),
+        wire("tail", ["M16.d", "M2.s"]),
+        wire("tail", [(46, 15), x(54)]),
+        wire("inp", [port("inp"), "M1.g"]),
+        wire("inn", [port("inn"), "M2.g"]),
+        wire("nbias", ["M3.g", "M4.g"]),
+        wire("xb", ["M2.d", "M4.d"]),
+        wire("xb", [(54, 25), x(68), "M6b.g"]),
+        wire("xb", ["RZb.a", y(25)]),
+        wire("nb", ["RZb.b", "CCb.a"]),
+        wire("outn", ["M7b.d", "M6b.d"]),
+        wire("outn", [(74, 20), port("outn")]),
+        wire("outn", ["CCb.b", x(74)]),
+        wire("cm", ["RCa.b", "RCb.b"]),
+        wire("cm", [(86, 29), "M11.g"]),
+        wire("cmfb", ["M13.d", "M11.d"]),
+        wire("cmfb", ["M13.g", x(91), y(14), x(94)]),
+        wire("cmr", ["M14.d", "M12.d"]),
+        wire("cmr", ["M14.g", x(105), y(14), x(102)]),
+        wire("ct", ["M11.s", y(24), "M12.s"]),
+        wire("ct", ["M15.d", y(24)]),
+        wire("vcm", ["M12.g", port("vcm")]),
+        wire("vss", ["M10.s", y(34), "M15.s"]),
+        wire("vss", ["M6a.s", y(34)]),
+        wire("vss", ["M3.s", y(34)]),
+        wire("vss", ["M4.s", y(34)]),
+        wire("vss", ["M6b.s", y(34)]),
+    ],
+    labels = [
+        label("vdd", at = (50, 6)),
+        label("vss", at = (50, 34)),
+        label("nbias", at = (14, 20), side = "right"),
+        label("nbias", at = (50, 30), side = "bottom"),
+        label("nbias", at = "M15.g"),
+        label("ibias", at = "M5.g"),
+        label("ibias", at = "M7b.g"),
+        label("cmfb", at = "M16.g"),
+        label("cmfb", at = (91, 12), side = "left"),
+        label("outp", at = "RCa.a"),
+        label("outn", at = "RCb.a"),
+        label("tail", at = (50, 15), side = "top"),
+        label("xa", at = (40, 25), side = "bottom"),
+        label("xb", at = (60, 25), side = "bottom"),
+        label("cm", at = (86, 22), side = "left"),
+        label("ct", at = (98, 24), side = "bottom"),
+        label("vdd", at = "M8.b"),
+        label("vdd", at = "M9.b"),
+        label("vdd", at = "M7a.b"),
+        label("vdd", at = "M5.b"),
+        label("vdd", at = "M16.b"),
+        label("vdd", at = "M1.b"),
+        label("vdd", at = "M2.b"),
+        label("vdd", at = "M7b.b"),
+        label("vdd", at = "M13.b"),
+        label("vdd", at = "M14.b"),
+        label("vss", at = "M10.b"),
+        label("vss", at = "M6a.b"),
+        label("vss", at = "M3.b"),
+        label("vss", at = "M4.b"),
+        label("vss", at = "M6b.b"),
+        label("vss", at = "M11.b"),
+        label("vss", at = "M12.b"),
+        label("vss", at = "M15.b"),
+        label("vss", at = "RZa.body"),
+        label("vss", at = "RZb.body"),
+        label("vss", at = "RCa.body"),
+        label("vss", at = "RCb.body"),
+    ],
+    intents = [
+        symmetric(
+            "M1",
+            "M2",
+            doc = """
+                The two halves are mirror images: the input pair, its loads, the second stage, the
+                compensation and the sense. The tail, the bias and the CMFB amplifier are on the
+                axis.
+            """,
+        ),
+        symmetric("M3", "M4"),
+        symmetric("M6a", "M6b"),
+        symmetric("M7a", "M7b"),
+        symmetric("RZa", "RZb"),
+        symmetric("CCa", "CCb"),
+        symmetric("RCa", "RCb"),
+        mirrored(
+            "M11",
+            "M12",
+            doc = """
+                The CMFB amplifier's pair compares the outputs' sensed common mode, `cm`, with
+                `vcm`, so it is no symmetry of the circuit, but its offset is the outputs' common
+                mode's, so the layout mirrors it about its own axis.
+            """,
+        ),
+        mirrored(
+            "M13",
+            "M14",
+            doc = """
+                The pair's diode loads: M13's current sets the tail's part M16, M14 holds M12's
+                drain where M11's stands.
+            """,
+        ),
+        parasitic_symmetry(
+            doc = """
+                The offset depends on the wiring too: the inputs' capacitances, the tail's
+                resistance to each of the pair's sources, the two halves' first-stage outputs and
+                compensation, and the sense's two arms must match their mirror images.
+            """,
+        ),
+        precise_match(
+            ["M1", "M2"],
+            doc = "Precise, because the input pair's mismatch sets the amplifier's offset.",
+        ),
+        precise_match(
+            ["M3", "M4"],
+            doc = """
+                Precise, because the loads' mismatch sets the offset with the input pair's: each
+                sinks a fixed current, and a difference between them is an input-referred offset of
+                that current over the pair's transconductance.
+            """,
+        ),
+        moderate_match(
+            ["M11", "M12"],
+            doc = """
+                Moderate, as an input pair whose spec limits its offset: the CMFB pair's offset is
+                the outputs' common mode's error, which the spec bounds.
+            """,
+        ),
+        minimal_match(
+            ["M13", "M14"],
+            doc = "Minimal: the CMFB pair's diode loads, alike and side by side.",
+        ),
+        moderate_match(
+            ["CCa", "CCb"],
+            doc = """
+                Moderate: a difference between the two halves' compensation turns a differential
+                step into a common-mode one and splits the halves' poles, which the settling and the
+                common mode's settling measure.
+            """,
+        ),
+        minimal_match(
+            ["M6a", "M6b"],
+            doc = """
+                Minimal: the second stage's mismatch reaches the input divided by the first stage's
+                gain.
+            """,
+        ),
+        minimal_match(
+            ["RZa", "RZb"],
+            doc = """
+                Minimal: each nulling resistor places its half's zero, which neither needs exact.
+            """,
+        ),
+        minimal_match(
+            ["RCa", "RCb"],
+            doc = """
+                Minimal: the sense's mismatch moves `cm` from the outputs' mean by a part of their
+                difference, a few millivolts at the ends of their range.
+            """,
+        ),
+        minimal_match(
+            ["M8", "M9"],
+            doc = "Minimal: M9 copies the bias current into the NMOS bias's diode, M10.",
+        ),
+        minimal_match(
+            ["M8", "M9", "M5", "M7a", "M7b"],
+            without = ["proximity", "same_well"],
+            doc = """
+                The PMOS copies of the bias current, drawn of its units, in one direction and with
+                their contacts alike, each in the stage that it feeds and that stage's well: the
+                fixed tail's error is the CMFB amplifier's to take up, and the second stage's
+                sources set its current, which no figure needs to a percent.
+            """,
+        ),
+        minimal_match(
+            ["M10", "M3", "M4", "M15"],
+            without = ["proximity"],
+            doc = """
+                The NMOS copies of the bias current, drawn of its units, each in the stage that it
+                feeds: the loads' current against the tail's is the CMFB amplifier's to set.
+            """,
+        ),
+        minimal_match(
+            ["M13", "M16"],
+            without = ["proximity", "same_well"],
+            doc = """
+                M16, the tail's part that the CMFB amplifier sets, copies M13 in the first stage,
+                apart from the CMFB amplifier: an error of the copy is the loop's to take up.
+            """,
+        ),
+    ],
+    requires = [
+        require(
+            4 * p().load_ratio == 2 * p().tail_ratio + p().control_ratio * p().cmfb_ratio,
+            why = """
+                the loads sink what the tail gives where the CMFB pair is balanced: the fixed tail
+                and M16 at half the CMFB tail times control_ratio
+            """,
+        ),
+    ],
+    doc = """
+        A fully differential two-stage Miller-compensated OTA, with a resistive common-mode sense
+        and a common-mode feedback (CMFB) amplifier.
+
+        The first stage is a PMOS differential pair M1/M2 whose NMOS loads M3/M4 sink fixed
+        currents, `load_ratio` units of M10 each, the NMOS bias's diode, which M9 feeds with a copy
+        of the bias current. Its outputs `xa` and `xb` each drive a second stage: the NMOS
+        common-source M6a, whose PMOS source M7a is `source_ratio` units of M8, gives `outp`, and
+        M6b and M7b give `outn`. Each half has its Miller capacitor, CCa or CCb, in series with its
+        nulling resistor, RZa or RZb, from its output back to its first-stage output. Each stage
+        inverts, so `inp`, on M1, drives `outp`: `outp` rises above `outn` when `inp` rises above
+        `inn`.
+
+        The first stage's tail is two PMOS in parallel: M5, `tail_ratio` units of the bias diode M8,
+        which the bias current flows out of into a sink at `ibias`, and M16, `control_ratio` units
+        of M13, which the CMFB amplifier sets. Two poly resistors, RCa and RCb, sense the outputs'
+        common mode at `cm`. The CMFB amplifier's NMOS pair, M11 on `cm` and M12 on `vcm`, whose
+        tail M15 is `cmfb_ratio` units of M10, has PMOS diode loads M13 and M14. Where the outputs'
+        common mode rises above `vcm`, M11 takes more of M15's current, M13's gate falls, M16 gives
+        the tail more, both first-stage outputs rise, and both outputs fall: one loop, through both
+        stages and their compensation, holds the outputs' common mode at `vcm`. M5 gives a part of
+        the tail, so that M16, the rest, has the range to follow what M5 can't give where the supply
+        is low (see README.md, "Design").
+
+        The circuit is symmetric about its axis, the two halves mirror images and the tail, the bias
+        and the CMFB amplifier on the axis, its pair and its loads mirrored pairs of their own (see
+        README.md, "Matching").
+    """,
+)

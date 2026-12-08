@@ -46,18 +46,19 @@ from collections.abc import Collection, Iterator, Mapping, Sequence
 from pathlib import Path
 
 from ledare.circuit import cards_testing, circuit_pb2
+from ledare.pdk import cell_devices_pb2, pdk_pb2, section_files, stress_estimates
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import pdk_pb2, section_files, simulation_pb2, stress_estimates
-from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
-from ledare.sim import session_cache, stress
+from ledare.sim import kernel, session_cache, session_pb2, stress
 from ledare.sim.mismatch import Unit, Units
 from ledare.spec.conditions import Condition, _monte_carlo_conditions, nominal
 from ledare.spec.measurements.framework.measured import analysed
 from ledare.spec.measurements.measurement_type import Op
 from ledare.spec.measurements.protocol import ProtocolError
+from ledare.toolbox.ngspice import simulation as simulation_lib
+from ledare.toolbox.ngspice import simulation_pb2
 from ledare.toolbox.ngspice.models import model_cards
 
 _PDKS = ("gf180mcuD", "sky130A")
@@ -67,6 +68,51 @@ _SHORT_NM = 300
 _SHARE = 0.5
 # Monte Carlo samples, of two of the PDK's sessions, of each form.
 _SAMPLES = 16
+
+
+# The directory of a temporary model root that holds a test's own model
+# file (`_with_model`).
+_OWN = "ledare_test"
+
+
+def _with_model(solve: kernel.Solve, library: Path) -> kernel.Solve:
+    """`solve` with a model root of its own: the given root's files, by
+    symbolic links, and `library` in `_OWN`, which a deck includes as the
+    compiler includes a PDK's model file, relative to the model root
+    (`f"{_OWN}/{library.name}"` among the PDK's `Simulation.includes`): the
+    compile program refuses an include of a file outside the model root, and
+    the solve program runs no deck of one
+    (ledare/toolbox/ngspice/solver/commands.rs)."""
+
+    def solved(
+        request: bytes,
+        plots: Sequence[str],
+        model_root: Path,
+        ngspice: str,
+        environment: Mapping[str, str],
+        *,
+        timeout: int | None,
+        directory: Path,
+        program: str | None = None,
+    ) -> session_pb2.SessionResult:
+        with tempfile.TemporaryDirectory(prefix="stress-root-") as own:
+            root = Path(own)
+            for entry in Path(model_root).iterdir():
+                (root / entry.name).symlink_to(entry)
+            (root / _OWN).mkdir()
+            (root / _OWN / library.name).symlink_to(library)
+            return solve(
+                request,
+                plots,
+                root,
+                ngspice,
+                environment,
+                timeout=timeout,
+                directory=directory,
+                program=program,
+            )
+
+    return solved
 
 
 def _subcircuits(
@@ -168,7 +214,7 @@ def _lengths(pdk: pdk_lib.Pdk, w_nm: int, l_nm: int, sa_nm: int) -> str:
     """The parameters of a finger `w_nm` wide and `l_nm` long, its diffusion
     `sa_nm` on each side of its gate, in the netlists' unit of length, of
     one finger, as the subcircuit's `nf` is by default."""
-    unit = 1e-9 / simulation_lib.simulation_of(pdk).length_unit_m
+    unit = 1e-9 / simulation_lib.cards_of(pdk).length_unit_m
     w, l, sa = (f"{nm * unit!r}" for nm in (w_nm, l_nm, sa_nm))
     return f"w={w} l={l} sa={sa} sb={sa}"
 
@@ -201,11 +247,12 @@ def _currents(
     condition: Condition,
     fingers: Mapping[str, tuple[str, Block]],
     drops: Mapping[str, float] = {},
+    solve: kernel.Solve = session_cache.solve,
 ) -> dict[str, float]:
     """The drain current of each of `fingers`, by name, each with its
     polarity, "nmos" or "pmos", its gate and its drain at half the supply
     from its source; and the gate of each of `drops` through a source that
-    lowers it by its drop."""
+    lowers it by its drop; each session solved by `solve`."""
     vdd = condition.vdd
     bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
     bench.add("VDD", parts.vsource(vdd), p="vdd", n="gnd")
@@ -222,7 +269,7 @@ def _currents(
         bench.build("stress", [ground("gnd")]),
         [Op()],
         condition,
-        execute=session_cache.execute,
+        solve=solve,
     )
     return {name: abs(result.scalar_i(f"V{name}")) for name in fingers}
 
@@ -235,18 +282,22 @@ def _without_subcircuits(
     deck including `library` too, which holds the subcircuits of the
     model's own instances that a test compares with (`_shifted`), `cells`,
     each the cell of a class of MOSFETs of its own, which a module's text
-    may then instantiate (ledare/toolbox/ngspice/compile/body.rs)."""
+    may then instantiate (ledare/toolbox/ngspice/compile/body.rs), and a
+    cell of the deck compiler's, whose device is its one instance, `m0`."""
     descriptor = pdk_pb2.Pdk()
     descriptor.CopyFrom(pdk.descriptor)
     simulation = simulation_pb2.Simulation()
     simulation.CopyFrom(simulation_lib.simulation_of(pdk))
     simulation.ClearField("stress_subcircuits")
-    simulation.includes.append(str(library))
+    simulation.includes.append(f"{_OWN}/{library.name}")
+    devices = cell_devices_pb2.CellDevices()
+    devices.CopyFrom(simulation_lib.cells_of(pdk))
     for cell in cells:
         added = descriptor.device_classes.add(name=cell)
         added.nmos.cell = added.pmos.cell = cell
+        devices.cells.add(cell=cell, devices=["m0"])
     return simulation_lib.with_simulation(
-        dataclasses.replace(pdk, descriptor=descriptor), simulation
+        dataclasses.replace(pdk, descriptor=descriptor), simulation, cells=devices
     )
 
 
@@ -390,6 +441,7 @@ class StressSubcircuitsTest(unittest.TestCase):
                     ),
                 ),
                 models,
+                solve=_with_model(session_cache.solve, library),
             )
             for cell, case in cases:
                 x, m = currents[f"{cell}_{case}_x"], currents[f"{cell}_{case}_m"]

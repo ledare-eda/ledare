@@ -214,7 +214,16 @@ fn items(
     let mut found: Vec<Item> = findings
         .iter()
         .map(|f| {
-            let entry = entries.get(&f.item);
+            // A redundant cut's finding is a single cut that no statement
+            // covers, which a listing accepts none of: the judge fails it
+            // (`answers_reading::ProblemKind::UnstatedCuts`), so the item
+            // names no acceptance, whatever entry lists it; the entry's
+            // pin is its stated cuts', which their own item carries.
+            let entry = if hazard == SINGLE_CUTS {
+                None
+            } else {
+                entries.get(&f.item)
+            };
             // One place of what the finding is of, its devices and its
             // nets, and where it is, as the report gives them: what a view
             // lights and the point that it marks are one place's, as the

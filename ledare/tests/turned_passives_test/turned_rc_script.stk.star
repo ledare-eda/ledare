@@ -37,7 +37,7 @@ def layout():
     """The turned rows, and each pin's strap with the routes that reach it."""
     place_rows([
         capacitors("cap", "C1", contacts = "left", turned = {"C1": p().c_turn}),
-        resistors("loads", "R1 | R2", turned = {"R1": 90, "R2": 270}),
+        resistors("loads", "R1 | R2", tap = "down", turned = {"R1": 90, "R2": 270}),
     ])
 
     [r1_in] = contacts("loads", "in")

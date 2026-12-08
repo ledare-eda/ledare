@@ -92,18 +92,17 @@ class DeclarationError(RowsError):
     ) -> DeclarationError:
         """The error of native placement's rows, of `declarations` as
         placed, with the rows' own problems that its result names,
-        `problems`, of one frame's rows of transistors and taps, in the
-        rows' crate's words (`rows::messages::rendered`): each problem of
+        `problems`, of one or more frames' rows of transistors and taps, in
+        the rows' crate's words (`rows::messages::rendered`): each problem of
         a row after its source and its declaration, the paths numbered
         among all the frame's rows, a problem of them all named
         `place_rows(...)`, and, after a line "Rows:", each of the rows with
-        its path, passive rows included. Where `problems` name a frame,
-        the ``index``th of `place_frames`' frames, the rows are that
-        frame's, as `place_frames` takes them: every path is within it
+        its path, passive rows included. Where `problems` name one or more
+        frames of `place_frames`, every path is within its frame
         ("frames[1].rows[2]", and "frames[1]" for a problem of them all,
-        which is named `frame('core', ...)`), and the line before the rows
-        is "Rows of frame('core', ...):". Its problems are `problems` with
-        their paths so numbered."""
+        which is named `frame('core', ...)`), and each affected frame's rows
+        follow "Rows of frame('core', ...):". Its problems are `problems`
+        with their paths so numbered."""
         message, numbered = _placement.rendered(
             problems.SerializeToString(), declarations.SerializeToString()
         )
@@ -178,9 +177,10 @@ class Transistors(_Statement):
     on the row's bulk. It defaults to 0, none; `repr` gives it only where
     it isn't 0. `marks` are the marks between neighbouring devices of
     `left` (mos.rs's `MARKS`): "~" that they share their diffusion, stepped
-    where their widths differ, "/" that they don't, "" neither, which
-    shares it where their facing ends are on one net and their fingers of
-    one width; one fewer than `left`, or none, which is no mark anywhere.
+    where their widths differ, "/" that they don't, "." that they share it
+    as "~" says and the shared region keeps its contact, "" none of these,
+    which shares it where their facing ends are on one net and their fingers
+    of one width; one fewer than `left`, or none, which is no mark anywhere.
     A mirrored row's right half has the same marks at the mirrored
     places. `butted` is whether the library butts a tap of the other
     implant, on the row's bulk, against each outer end of its diffusion
@@ -240,10 +240,12 @@ def row(
     which names as many on each side, and a mark, apart from the names,
     between two neighbours where the row states their diffusion: "~" that
     they share it, stepped where their widths differ ("MD3 ~ M3"), "/"
-    that they don't ("M7 / M5"), a mirrored row's right half the same
-    marks at the mirrored places ("MD3 ~ M3 | M4 ~ MD4"); without a mark,
-    neighbours share it where their facing ends are on one net and their
-    fingers of one width. `sd` is its turning, required, as
+    that they don't ("M7 / M5"), "." that they share it as "~" says and the
+    shared region keeps its contact, which the rows draw without one where
+    nothing but the two joins its net ("MNA . MNB"), a mirrored row's right
+    half the same marks at the mirrored places ("MD3 ~ M3 | M4 ~ MD4");
+    without a mark, neighbours share it where their facing ends are on one
+    net and their fingers of one width. `sd` is its turning, required, as
     nothing chooses it for a row: its sources and drains up ("up") or down
     ("down"); and `dummies`, the dummy fingers at each outer end of its
     diffusion (each half's, if it is mirrored), none by default:

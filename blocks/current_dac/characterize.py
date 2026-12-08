@@ -57,7 +57,7 @@ from blocks.current_dac.measurements.code_transition_pb2 import (
 from ledare import block as block_lib
 from ledare import parameters
 from ledare.circuit import cards as cards_lib
-from ledare.circuit import circuit_pb2
+from ledare.circuit import circuit_pb2, extraction_pb2
 from ledare.layout import extracted, names, parasitics
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
@@ -228,6 +228,7 @@ class PhysicalVariant:
     parameters: CurrentDacParameters
     schematic: Block
     extracted: Block
+    extraction: extraction_pb2.Extraction
     # The extracted block's LVS report, which its sweep's report holds.
     lvs: reports_pb2.LvsReport
 
@@ -323,7 +324,8 @@ def _variant(
     # The block's choice of Ledare's estimate of the stress, as the sweep's
     # post-layout spec simulated it, which the diagnostics' copies keep.
     block = dut_block.with_recorded_stress(block, found.extracted)
-    return PhysicalVariant(name, params, schematic, block, found.lvs)
+    extraction_proto = extraction_pb2.Extraction.FromString(extraction.read_bytes())
+    return PhysicalVariant(name, params, schematic, block, extraction_proto, found.lvs)
 
 
 @dataclass(frozen=True)
@@ -347,10 +349,21 @@ class Bench:
     ) -> Bench:
         """Of `dut`, the variant's schematic, its extracted block, whose LVS
         report is `lvs`, or a diagnostic's copy, on `pdk`."""
+        under = (
+            bench_calls.under_test(
+                variant.parameters,
+                pdk,
+                extraction=variant.extraction,
+                lvs=lvs,
+                stress_scale=dut.stress_scale,
+            )
+            if lvs is not None
+            else bench_calls.under_test(variant.parameters, pdk, dut)
+        )
         return Bench(
             found,
             pdk,
-            bench_calls.under_test(variant.parameters, pdk, dut, lvs=lvs),
+            under,
             value_in(variant.parameters.reference_current, "A"),
         )
 

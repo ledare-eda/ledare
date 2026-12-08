@@ -26,6 +26,7 @@
 
 use std::fmt;
 
+pub mod heads;
 pub mod mos;
 pub mod passives;
 pub mod primitives;
@@ -56,6 +57,66 @@ impl Shape {
             layer: layer.to_string(),
             rect,
             net: net.to_string(),
+        }
+    }
+}
+
+/// A cut that a device's drawing holds alone on its layer where the size
+/// of what it contacts sets how many fit, as a source 0.5 um wide holds
+/// one mcon on sky130A: of a transistor (`device`, "MD3") its "source" or
+/// its "drain" ("dummy" of a dummy finger's of no device), of a region that
+/// two transistors share the one's whose width sets its column, and its butted
+/// tap's ("butted tap"); of a resistor its head "a" or "b"; of a row of
+/// taps, by the row's name, which its caller gives (`named`), its "tap".
+/// A guard ring's column, whose strips join every cut of its pieces, holds
+/// none alone. The cell records it
+/// (cell.proto's `SizedCut`), so that the redundant cuts' check accepts it
+/// by its size, naming what holds it (decisions/signoff.md, "The redundant
+/// cuts hold every connection to two cuts ...").
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Sized {
+    pub device: String,
+    pub terminal: String,
+    pub cut: Shape,
+}
+
+impl Sized {
+    /// The record with its cut's rectangle `rect`, as its drawing moves it.
+    pub fn at(&self, rect: Rect) -> Sized {
+        Sized {
+            cut: Shape {
+                rect,
+                ..self.cut.clone()
+            },
+            ..self.clone()
+        }
+    }
+}
+
+/// Of `shapes`, a stack's, the cuts that stand alone on their layer, each
+/// recorded for `device`'s `terminal`, in their order: a layer of one cut
+/// among them, of the PDK's cuts.
+pub fn alone(tech: &tech::Tech, device: &str, terminal: &str, shapes: &[Shape]) -> Vec<Sized> {
+    let cuts = &tech.pdk().layout.cuts;
+    let of_cut = |s: &&Shape| cuts.iter().any(|c| c.name == s.layer);
+    shapes
+        .iter()
+        .filter(of_cut)
+        .filter(|s| shapes.iter().filter(|o| o.layer == s.layer).count() == 1)
+        .map(|s| Sized {
+            device: device.to_string(),
+            terminal: terminal.to_string(),
+            cut: s.clone(),
+        })
+        .collect()
+}
+
+/// `sized` with every tap's record of no name given `name`, its row's, as
+/// a tap row's caller names it.
+pub fn named(sized: &mut [Sized], name: &str) {
+    for record in sized.iter_mut() {
+        if record.device.is_empty() && record.terminal == "tap" {
+            record.device = name.to_string();
         }
     }
 }

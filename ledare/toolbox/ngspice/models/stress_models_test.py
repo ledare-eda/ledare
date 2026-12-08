@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import unittest
 
-from ledare.pdk import estimate_part_pb2, pdk_pb2, simulation_pb2
+from ledare.pdk import estimate_part_pb2, pdk_pb2
 from ledare.quantity.quantity import Quantity
 from ledare.sim import stress
+from ledare.toolbox.ngspice import simulation_pb2
 from ledare.toolbox.ngspice.models import model_cards, stress_models
 
 _DELVTO = "mis_vth*sw"
@@ -60,7 +61,6 @@ def _descriptor() -> pdk_pb2.Pdk:
 
 def _simulation() -> simulation_pb2.Simulation:
     simulation = simulation_pb2.Simulation()
-    simulation.length_unit_m = 1
     stated = simulation.stress_subcircuits
     stated.section.file = "pdk/lib.spice"
     stated.section.section = "fets"
@@ -94,7 +94,7 @@ def _stressed(
     estimate: estimate_part_pb2.EstimatePart | None = None,
 ) -> str:
     stressing = stress_models.Stressing.of(
-        _descriptor(), _simulation(), [estimate or _estimate()]
+        _descriptor(), _simulation(), [estimate or _estimate()], 1.0
     )
     assert stressing is not None
     found = stressing.stressed(
@@ -137,7 +137,7 @@ class StressModelsTest(unittest.TestCase):
 
     def test_other_files_are_not_the_library(self) -> None:
         stressing = stress_models.Stressing.of(
-            _descriptor(), _simulation(), [_estimate()]
+            _descriptor(), _simulation(), [_estimate()], 1.0
         )
         assert stressing is not None
         self.assertIsNone(
@@ -256,19 +256,19 @@ class StressModelsTest(unittest.TestCase):
 
     def test_the_configuration_and_the_estimates_go_together(self) -> None:
         bare = simulation_pb2.Simulation()
-        self.assertIsNone(stress_models.Stressing.of(_descriptor(), bare, []))
+        self.assertIsNone(stress_models.Stressing.of(_descriptor(), bare, [], 1.0))
         with self.assertRaisesRegex(stress_models.StressModelsError, "names no"):
-            stress_models.Stressing.of(_descriptor(), bare, [_estimate()])
+            stress_models.Stressing.of(_descriptor(), bare, [_estimate()], 1.0)
         with self.assertRaisesRegex(stress_models.StressModelsError, "there are 0"):
-            stress_models.Stressing.of(_descriptor(), _simulation(), [])
+            stress_models.Stressing.of(_descriptor(), _simulation(), [], 1.0)
         with self.assertRaisesRegex(stress_models.StressModelsError, "there are 2"):
             stress_models.Stressing.of(
-                _descriptor(), _simulation(), [_estimate(), _estimate()]
+                _descriptor(), _simulation(), [_estimate(), _estimate()], 1.0
             )
         unstated = _simulation()
         unstated.stress_subcircuits.ClearField("mulu0")
         with self.assertRaisesRegex(stress_models.StressModelsError, "needs its"):
-            stress_models.Stressing.of(_descriptor(), unstated, [_estimate()])
+            stress_models.Stressing.of(_descriptor(), unstated, [_estimate()], 1.0)
 
 
 if __name__ == "__main__":

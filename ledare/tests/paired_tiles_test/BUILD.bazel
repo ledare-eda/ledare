@@ -20,7 +20,44 @@ package(
 # block's own layout (`paired`), and in a subcell that the block places
 # (`paired_through`), each through DRC, LVS, matching and symmetry; and the
 # drawings that the rows refuse, drawn by the build's programs in
-# refusals_test.
+# refusals_test. The same two drawn from stick diagrams, whose subcells hold
+# the rows of units (`diagram_paired`, `diagram_paired_through`;
+# proposals/frame_fill.md, step 6), on both PDKs, which Stick's
+# procedural_comparisons_test holds to the script on gf180mcuD.
+
+# The script and the diagrams that Stick's procedural_comparisons_test holds
+# to each other.
+exports_files(
+    [
+        "diagram_paired.stk",
+        "diagram_paired_through.stk",
+        "paired.stk.star",
+    ],
+    visibility = ["//ledare/layout/stick:__pkg__"],
+)
+
+# What Stick's procedural_comparisons_test reads of the script's fixtures,
+# as a block's own targets of them are private to this package: each one's
+# circuit, its nets' images and its parameters on gf180mcuD, the script's
+# one PDK, and its parameters' descriptors.
+[
+    filegroup(
+        name = "%s_gf180mcuD_%s_for_comparisons" % (fixture, output),
+        srcs = [":%s_gf180mcuD_%s.binpb" % (fixture, output)],
+        visibility = ["//ledare/layout/stick:__pkg__"],
+    )
+    for fixture in ("paired", "paired_through")
+    for output in ("schematic_circuit", "net_images", "parameters")
+]
+
+[
+    filegroup(
+        name = "%s_parameters_descriptors_for_comparisons" % fixture,
+        srcs = [":%s_parameters_descriptors" % fixture],
+        visibility = ["//ledare/layout/stick:__pkg__"],
+    )
+    for fixture in ("paired", "paired_through")
+]
 
 proto_library(
     name = "paired_proto",
@@ -40,6 +77,8 @@ ledare_exceptions(
     name = "paired_shared_exceptions",
     src = "paired_exceptions.txtpb",
     targets = [
+        ":diagram_paired",
+        ":diagram_paired_through",
         ":paired",
         ":paired_through",
     ],
@@ -71,7 +110,42 @@ fixture_block(
     deps = [":paired_py_pb2"],
 )
 
-# The pair's parasitics compared and matched in both drawings, read from
+# `paired` and `paired_through` drawn from stick diagrams, whose tiles are
+# subcells that hold a mirrored row of units each, one unit of C1 and one of
+# C2, on both PDKs.
+fixture_block(
+    name = "diagram_paired",
+    exceptions = ":paired_shared_exceptions",
+    layout = "diagram_paired.stk",
+    parameters = {pdk: _UNIT for pdk in ("gf180mcuD", "sky130A")},
+    parameters_message = "ledare.tests.paired_tiles_test.PairedParameters",
+    schematic = "paired.schi.star",
+    deps = [":paired_py_pb2"],
+)
+
+fixture_block(
+    name = "diagram_paired_through",
+    exceptions = ":paired_shared_exceptions",
+    layout = "diagram_paired_through.stk",
+    parameters = {pdk: _UNIT for pdk in ("gf180mcuD", "sky130A")},
+    parameters_message = "ledare.tests.paired_tiles_test.PairedParameters",
+    schematic = "paired.schi.star",
+    subcell_depth = 2,
+    deps = [":paired_py_pb2"],
+)
+
+# Each drawing on each of its PDKs: the scripts' on gf180mcuD, the
+# diagrams' on both.
+_DRAWN = [
+    ("paired", "gf180mcuD"),
+    ("paired_through", "gf180mcuD"),
+] + [
+    (fixture, pdk)
+    for fixture in ("diagram_paired", "diagram_paired_through")
+    for pdk in ("gf180mcuD", "sky130A")
+]
+
+# The pair's parasitics compared and matched in every drawing, read from
 # their built reports. Small: it reads built outputs.
 py_test(
     name = "symmetry_test",
@@ -79,16 +153,16 @@ py_test(
     timeout = "short",
     srcs = ["symmetry_test.py"],
     args = [
-        "--%s=%s|$(rlocationpath :%s_gf180mcuD%s)" % (flag, fixture, fixture, suffix)
-        for fixture in ("paired", "paired_through")
+        "--%s=%s_%s|$(rlocationpath :%s_%s%s)" % (flag, fixture, pdk, fixture, pdk, suffix)
+        for fixture, pdk in _DRAWN
         for flag, suffix in (
             ("circuit", "_schematic_circuit.binpb"),
             ("symmetry", "_symmetry_report"),
         )
     ],
     data = [
-        ":%s_gf180mcuD%s" % (fixture, suffix)
-        for fixture in ("paired", "paired_through")
+        ":%s_%s%s" % (fixture, pdk, suffix)
+        for fixture, pdk in _DRAWN
         for suffix in ("_schematic_circuit.binpb", "_symmetry_report")
     ],
     python_version = PYTHON_VERSION,

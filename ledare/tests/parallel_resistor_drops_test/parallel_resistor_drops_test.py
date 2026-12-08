@@ -23,7 +23,6 @@ from ledare.circuit import cards as cards_lib
 from ledare.circuit import circuit_pb2, extraction_pb2
 from ledare.layout import extracted as extracted_lib
 from ledare.layout import names
-from ledare.pdk import simulation as simulation_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.signoff.symmetry import (
     group_comparisons,
@@ -31,6 +30,7 @@ from ledare.signoff.symmetry import (
     symmetry_readings_pb2,
     symmetry_report_pb2,
 )
+from ledare.toolbox.ngspice import simulation as simulation_lib
 
 _PDKS = ("gf180mcuD", "sky130A")
 
@@ -165,7 +165,7 @@ class ParallelResistorDropsTest(unittest.TestCase):
                 )
                 length_param = res_spec.spice.length.lower()
                 width_param = res_spec.spice.width.lower()
-                length_unit_m = simulation_lib.simulation_of(pdk).length_unit_m
+                length_unit_m = simulation_lib.cards_of(pdk).length_unit_m
 
                 parallel_cards: list[tuple[names.Device, int, str]] = []
                 tail_terminals: list[tuple[str, str]] = []

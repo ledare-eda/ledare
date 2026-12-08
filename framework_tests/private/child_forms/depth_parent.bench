@@ -1,0 +1,117 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+edge = q("20e-12 s")
+cycle = q("8e-9 s")
+
+low_in = fixture(
+    ground = "vss",
+    elements = {
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "VIN": vsource(q("0 V"), at = (4, 18)),
+        "DUT": dut(at = (18, 12)),
+        "CL": capacitor(q("0 F"), at = (28, 18)),
+    },
+    wires = [
+        wire("in", ["VIN.p", "DUT.a"]),
+        wire("out", ["DUT.y", "CL.a"]),
+    ],
+    labels = [
+        label("in", at = (10, 12), side = "top"),
+        label("out", at = (25, 12), side = "top"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "CL.b"),
+    ],
+)
+
+high_in = fixture(
+    ground = "vss",
+    elements = {
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "VIN": vsource(condition().vdd, at = (4, 18)),
+        "DUT": dut(at = (18, 12)),
+        "CL": capacitor(q("0 F"), at = (28, 18)),
+    },
+    wires = [
+        wire("in", ["VIN.p", "DUT.a"]),
+        wire("out", ["DUT.y", "CL.a"]),
+    ],
+    labels = [
+        label("in", at = (10, 12), side = "top"),
+        label("out", at = (25, 12), side = "top"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "CL.b"),
+    ],
+)
+
+cycled = fixture(
+    ground = "vss",
+    elements = {
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "VIN": vsource(
+            q("0 V"),
+            transient = pulse(
+                q("0 V"),
+                condition().vdd,
+                delay = q("1e-9 s"),
+                rise = edge,
+                fall = edge,
+                width = q("4e-9 s"),
+                period = q("10e-9 s"),
+            ),
+            at = (4, 18),
+        ),
+        "DUT": dut(at = (22, 12)),
+        "CL": capacitor(q("10e-15 F"), at = (32, 18)),
+    },
+    wires = [
+        wire("in", ["VIN.p", "DUT.a"]),
+        wire("out", ["DUT.y", "CL.a"]),
+    ],
+    labels = [
+        label("in", at = (11, 12), side = "top"),
+        label("out", at = (29, 12), side = "top"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "CL.b"),
+    ],
+)
+
+bench(
+    measurements = {
+        "op_low": operating_point(
+            low_in,
+            voltages = ["out"],
+            probes = ["DUT.XBUF.mid", "DUT.n1"],
+            doc = "Operating point with low input, probing `XBUF.mid` and `n1`.",
+        ),
+        "op_high": operating_point(
+            high_in,
+            voltages = ["out"],
+            probes = ["DUT.XBUF.mid", "DUT.n1"],
+            doc = "Operating point with high input, probing `XBUF.mid` and `n1`.",
+        ),
+        "delay": propagation_delay(
+            cycled,
+            input = "in",
+            output = "out",
+            level = condition().vdd / 2,
+            inverting = True,
+            step = q("1e-12 s"),
+            stop = cycle,
+            max_step = q("5e-12 s"),
+            doc = "Propagation delay across the 3-level chain (`XBUF` -> `XINV`), inverting.",
+        ),
+    },
+)

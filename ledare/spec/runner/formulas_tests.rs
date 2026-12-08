@@ -16,7 +16,7 @@ use spec_format::Values;
 
 use crate::conditions::Condition;
 use crate::evaluation::{Evaluation, Recorded};
-use crate::figures::Extracted;
+use crate::figures::{ExpectedResults, Extracted};
 use crate::hooks_tests::{loading, loading_of};
 use crate::protocol;
 use crate::scope::{Scope, evaluated};
@@ -36,7 +36,8 @@ fn spec_of(formulas: &str, expression: &str) -> String {
 fn recorded(spec: &str, at: &[Condition]) -> Result<Vec<Recorded>, Vec<String>> {
     let loaded = loading(BENCH, spec)?;
     let responses = protocol::Responses::default();
-    let extracted = Extracted::new(pool(), &responses).expect("no extractions");
+    let expected = ExpectedResults::from_loaded(&loaded);
+    let extracted = Extracted::new(pool(), &expected, &responses).expect("no extractions");
     let evaluation = Evaluation {
         spec_file: "test.spec",
         formulas: &loaded.spec_formulas,
@@ -245,7 +246,8 @@ fn sampled_at_nominal(spec: &str) -> Result<Bytes, Vec<String>> {
     let loaded = loading(BENCH, spec)?;
     let pool = pool();
     let responses = crate::report_tests::extracted(&pool, &crate::report_tests::gains());
-    let extracted = Extracted::new(pool, &responses).expect("extractions");
+    let expected = ExpectedResults::from_loaded(&loaded);
+    let extracted = Extracted::new(pool, &expected, &responses).expect("extractions");
     let evaluation = Evaluation {
         spec_file: "test.spec",
         formulas: &loaded.spec_formulas,
@@ -317,7 +319,8 @@ fn a_formula_and_an_expectation_read_an_element_of_the_blocks_lists_and_maps() {
     let records = |spec: &str| -> Vec<(f64, String)> {
         let loaded = loading_of(BENCH, spec, &requirements).expect("the spec checks");
         let responses = protocol::Responses::default();
-        let extracted = Extracted::new(pool(), &responses).expect("no extractions");
+        let expected = ExpectedResults::from_loaded(&loaded);
+        let extracted = Extracted::new(pool(), &expected, &responses).expect("no extractions");
         let evaluation = Evaluation {
             spec_file: "test.spec",
             formulas: &loaded.spec_formulas,

@@ -7,21 +7,24 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
+load("//ledare:block_info_test.bzl", "block_under_test_files_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:layout_check_test.bzl", "check_arguments_test", "layout_action_test")
-load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "pool_checks_listing", "rules_for_tests")
+load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_exceptions", "ledare_verification", "pool_checks_listing", "rules_for_tests")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare:spec_check_test.bzl", "spec_runner_answers_test")
+load("//ledare:verification_test.bzl", "block_process_data_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/signoff:heavy.bzl", "HEAVY", "MEASURING")
+load("//ledare/spec/dut/places:cells_file_testing.bzl", "cells_file", "circuit_file")
 load("//ledare/tests:fixtures.bzl", "fixture_block")
 load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//ledare/tests/turned_passives_test:spec_view_analysis_test.bzl", "spec_view_actions_test")
 load("//LICENSES:lint.bzl", "license_check")
-load(":pool_first.bzl", "pool_answered_requests", "pool_first_plans", "pool_first_requests")
+load(":pool_first.bzl", "pool_answered_requests", "pool_first_requests", "pool_stages")
 
 # Tests of Ledare that use real blocks as specimens (README.md). Nothing
 # depends on them: not Ledare, which never depends on blocks, nor the blocks.
@@ -172,7 +175,7 @@ _EXTRACTIONS = [
 # are the message's (ledare/circuit/extraction_cards.rs's `spice`), lines
 # and all, so that what the deck compiler and the symmetry check read of the
 # message is what the extraction read of Magic's netlist
-# (proposals/pdk_packages.md, steps 3 and 6). The files are held to
+# (proposals/done/pdk_packages.md, steps 3 and 6). The files are held to
 # `:gds_layouts`, each layout's extraction's. Small: it parses the 60
 # netlists, the largest of some 3,000 lines, in a second.
 rust_test(
@@ -186,14 +189,14 @@ rust_test(
         )
         for pdk in _PDKS
     ] + [
-        "--simulation=%s=$(rlocationpath %s)" % (
+        "--spice-card-format=%s=$(rlocationpath %s)" % (
             pdk,
-            PDK_TARGETS[pdk].simulation_binpb,
+            PDK_TARGETS[pdk].spice_card_format_binpb,
         )
         for pdk in _PDKS
     ] + ["$(rlocationpath %s)" % extraction for extraction in _EXTRACTIONS],
     data = [":gds_layouts"] + [PDK_TARGETS[pdk].descriptor_binpb for pdk in _PDKS] + [
-        PDK_TARGETS[pdk].simulation_binpb
+        PDK_TARGETS[pdk].spice_card_format_binpb
         for pdk in _PDKS
     ] + _EXTRACTIONS,
     edition = RUST_EDITION,
@@ -204,7 +207,7 @@ rust_test(
         "//ledare/circuit:extraction_rust_proto",
         "//ledare/circuit:magic_netlist_rust",
         "//ledare/pdk:pdk_rust_proto",
-        "//ledare/pdk:simulation_rust_proto",
+        "//ledare/toolbox/spice:card_format_rust_proto",
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",
     ],
@@ -958,56 +961,62 @@ py_test(
     ],
 )
 
+[
+    cells_file(
+        name = "%s_gf180mcuD_cells" % block,
+        testonly = True,
+        gds = "//blocks/%s:%s_gf180mcuD_gds" % (block, block),
+    )
+    for block in ("buffer", "preamp")
+]
+
+[
+    circuit_file(
+        name = "%s_gf180mcuD_circuit" % block,
+        testonly = True,
+        circuit = "//blocks/%s:%s_gf180mcuD_schematic_circuit" % (block, block),
+    )
+    for block in ("buffer", "preamp")
+]
+
 # That real blocks' Monte Carlo samples deal the same units before and
-# after layout, the buffer's inverters, the buffer drawn from its stick
-# diagram and the inverters from theirs, and the preamplifier's quads, drawn from its stick diagram, in
-# the test's process, which its arguments give.
+# after layout, the buffer's inverters and the preamplifier's quads, from
+# their built schematic circuits, drawn cells, and extracted netlists
+# through `//ledare/spec/dut:block_under_test`.
 py_test(
     name = "mismatch_units_test",
     size = "small",
     srcs = ["mismatch_units_test.py"],
     args = [
-        "--diagram=buffer:$(rlocationpath //blocks/buffer:buffer_diagram):$(rlocationpath :buffer_code_descriptors)",
-        "--diagram=inverter:$(rlocationpath //blocks/inverter:inverter_diagram):$(rlocationpath :inverter_code_descriptors)",
-        "--diagram=preamp:$(rlocationpath //blocks/preamp:preamp_diagram):$(rlocationpath :preamp_code_descriptors)",
-        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
-        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
-        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
-        "--draw=$(rlocationpath //ledare/layout/draw)",
+        "--block=%s:$(rlocationpath :%s_gf180mcuD_circuit):$(rlocationpath :%s_gf180mcuD_cells):$(rlocationpath //blocks/%s:%s_gf180mcuD_extraction):$(rlocationpath //blocks/%s:%s_gf180mcuD_lvs_report.binpb)" % (block, block, block, block, block, block, block)
+        for block in ("buffer", "preamp")
     ],
     data = [
-        ":buffer_code_descriptors",
-        ":inverter_code_descriptors",
-        ":preamp_code_descriptors",
-        "//blocks/buffer:buffer_diagram",
-        "//blocks/inverter:inverter_diagram",
-        "//blocks/preamp:preamp_diagram",
-        "//ledare/layout/draw",
-        "//ledare/layout/stick:stick_declarations",
-        "//ledare/layout/stick:stick_expand",
-        "//ledare/layout/stick/frontend:pdk_descriptors",
+        ":%s_gf180mcuD_cells" % block
+        for block in ("buffer", "preamp")
+    ] + [
+        ":%s_gf180mcuD_circuit" % block
+        for block in ("buffer", "preamp")
+    ] + [
+        "//blocks/%s:%s_gf180mcuD_extraction" % (block, block)
+        for block in ("buffer", "preamp")
+    ] + [
+        "//blocks/%s:%s_gf180mcuD_lvs_report.binpb" % (block, block)
+        for block in ("buffer", "preamp")
     ],
     python_version = PYTHON_VERSION,
     deps = [
-        "//blocks/buffer",
-        "//blocks/buffer:buffer_description",
-        "//blocks/inverter",
-        "//blocks/inverter:inverter_description",
-        "//blocks/preamp",
-        "//blocks/preamp:preamp_description",
-        "//ledare/circuit:cards",
+        "//ledare:parameters_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:child_cells",
-        "//ledare/layout:places",
-        "//ledare/layout/drawers:diagram_drawer",
-        "//ledare/layout/stick:diagram",
-        "//ledare/pdk",
-        "//ledare/pdk:simulation",
+        "//ledare/circuit:extraction_py_pb2",
         "//ledare/pdk:testing",
         "//ledare/schematic",
+        "//ledare/signoff/lvs:lvs_report_py_pb2",
+        "//ledare/spec/dut:program",
+        "//ledare/toolbox/ngspice:simulation",
         "//ledare/toolbox/ngspice/compile:netlister_testing",
-        "//pdks/gf180mcuD:gf180mcuD_library",
-        "//third_party/python:protobuf",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_coefficients",
         "@rules_python//python/runfiles",
     ],
 )
@@ -1472,6 +1481,254 @@ py_test(
     ],
 )
 
+# The parameters of gates_reached, below.
+proto_library(
+    name = "gates_reached_proto",
+    srcs = ["gates_reached.proto"],
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare:units_proto",
+    ],
+)
+
+py_proto_library(
+    name = "gates_reached_py_pb2",
+    deps = [":gates_reached_proto"],
+)
+
+# Ledare's specimen of a joint (graph.proto's `Junction.joint`; lowering.md,
+# "The graph's things"): two inverters side by side, each of a 4-finger PMOS
+# over a 2-finger NMOS, as a latch's output stages, whose two gate straps
+# stand apart across, drawn by a script of its own (gates_reached.stk.star)
+# that joins each inverter's on the NMOS's via by `reach`, its gate's column
+# outwards of both. The rows are centred, so that each PMOS's strap stands
+# two of its fingers' pitches from the cell's middle and each NMOS's one of
+# its own: an NMOS longer than its PMOS brings its strap nearer the PMOS's.
+# Measured on the placed rows: the straps stand 300 nm apart on gf180mcuD and
+# 150 nm on sky130A in `gates_reached`, a short piece, and 500 nm and 380 nm
+# in `gates_reached_long`, a long one, each under what two vias need (520 nm
+# unmarked on gf180mcuD, 400 nm on sky130A). `gates_reached_marked` and
+# `gates_reached_long_marked` state the outputs resistance-critical, so that
+# every device's cuts, the gate straps' among them, and the joints' vias are
+# drawn as a matched device's. Four blocks of one schematic and script, as a
+# block with no spec has no variants. No spec: its layout's checks are its
+# evidence, `finish`, DRC, LVS and the matched cuts' check among its
+# sign-off, on both PDKs (proposals/done/shared_via_any_offset.md, step 2). Its
+# checks' tests are the macro's, of its sizes: each reads the build's
+# outputs, under 2 s (2026-12-06), as the layout, DRC and LVS are build
+# actions.
+_GATES_REACHED = {
+    "gf180mcuD": {
+        "ln": {"um": 0.78},
+        "lp": {"um": 0.28},
+        "wn": {"um": 2.0},
+        "wp": {"um": 4.0},
+    },
+    "sky130A": {
+        "ln": {"um": 0.43},
+        "lp": {"um": 0.15},
+        "wn": {"um": 2.0},
+        "wp": {"um": 4.0},
+    },
+}
+
+# The NMOS's lengths of the long piece.
+_GATES_REACHED_LONG = {
+    "gf180mcuD": {"ln": {"um": 0.58}},
+    "sky130A": {"ln": {"um": 0.2}},
+}
+
+ledare_exceptions(
+    name = "gates_reached_exceptions",
+    src = "gates_reached_exceptions.txtpb",
+    targets = [
+        ":gates_reached",
+        ":gates_reached_long",
+        ":gates_reached_marked",
+        ":gates_reached_long_marked",
+        ":gates_reached_diagram",
+        ":gates_reached_diagram_long",
+        ":gates_reached_diagram_marked",
+        ":gates_reached_diagram_long_marked",
+    ],
+)
+
+[
+    fixture_block(
+        name = name,
+        exceptions = ":gates_reached_exceptions",
+        layout = "gates_reached.stk.star",
+        parameters = {
+            pdk: values | (_GATES_REACHED_LONG[pdk] if long else {}) | {"marked": marked}
+            for pdk, values in _GATES_REACHED.items()
+        },
+        parameters_message = "framework_tests.gates_reached.GatesReachedParameters",
+        schematic = "gates_reached.schi.star",
+        deps = [":gates_reached_py_pb2"],
+    )
+    for name, long, marked in (
+        ("gates_reached", False, False),
+        ("gates_reached_long", True, False),
+        ("gates_reached_marked", False, True),
+        ("gates_reached_long_marked", True, True),
+    )
+]
+
+# The same four drawn by its stick diagram, gates_reached.stk, whose wire of
+# each inverter's gate takes both rows' gate straps and its column outwards
+# of both: the expansion joins the two straps on one via by a reach, the strap
+# nearer the middle, the wire's end, reaching the via of the PMOS's strap,
+# which keeps it (proposals/done/shared_via_any_offset.md, step 3 and the
+# follow-up), where the script keeps the NMOS's. sky130A's two marked ones
+# place the straps 450 and 580 nm apart, past the 400 nm that two vias need:
+# the first under the hand-off of 540 nm, which the rule's second pass
+# joins on one via, the second past it, a via each. Its checks' tests are the macro's, as the script's are: 68
+# tests of the four, on both PDKs, passed at 8 jobs (2026-12-06).
+[
+    fixture_block(
+        name = name,
+        exceptions = ":gates_reached_exceptions",
+        layout = "gates_reached.stk",
+        parameters = {
+            pdk: values | (_GATES_REACHED_LONG[pdk] if long else {}) | {"marked": marked}
+            for pdk, values in _GATES_REACHED.items()
+        },
+        parameters_message = "framework_tests.gates_reached.GatesReachedParameters",
+        schematic = "gates_reached.schi.star",
+        deps = [":gates_reached_py_pb2"],
+    )
+    for name, long, marked in (
+        ("gates_reached_diagram", False, False),
+        ("gates_reached_diagram_long", True, False),
+        ("gates_reached_diagram_marked", False, True),
+        ("gates_reached_diagram_long_marked", True, True),
+    )
+]
+
+# The parameters and requirements of drains_reached, below.
+proto_library(
+    name = "drains_reached_proto",
+    srcs = ["drains_reached.proto"],
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare:units_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
+)
+
+py_proto_library(
+    name = "drains_reached_py_pb2",
+    deps = [":drains_reached_proto"],
+)
+
+ledare_verification(
+    name = "drains_reached_verification",
+    bench = "drains_reached.bench",
+    measurements = ["//ledare/spec/measurements/library:operating_point"],
+    parameters_message = "framework_tests.drains_reached.DrainsReachedParameters",
+    requirements_message = "framework_tests.drains_reached.DrainsReachedRequirements",
+    spec = "drains_reached.spec",
+    deps = [
+        ":drains_reached_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
+ledare_exceptions(
+    name = "drains_reached_exceptions",
+    src = "drains_reached_exceptions.txtpb",
+    targets = [
+        ":drains_reached",
+        ":drains_reached_long",
+        ":drains_reached_apart",
+    ],
+)
+
+# Ledare's fixture of two rows' contacts joined on one via by a reach
+# (proposals/done/shared_via_any_offset.md, step 4): two NMOS of one finger, MA's
+# row over MB's, their sources and drains facing each other, whose drains of
+# `out` its stick diagram's wire takes, drains_reached.stk. The rows are
+# centred, so the two lengths place the drains apart across. Its use drives
+# `current` into out, which the two sink, their gates at the supply: the DC
+# state at which the electromigration check holds the one via that they
+# share, and the extraction gives each drain's whole path's resistance to
+# the wire's pin, by which the joint of contacts was qualified (the
+# proposal's "Two rows' drains on a piece"). Three placements on each PDK: `drains_reached` a short piece, 250
+# nm on gf180mcuD and 150 nm on sky130A, `drains_reached_long` a long one,
+# 500 and 375 nm, each under what two vias need, and `drains_reached_apart`
+# a via each, 800 and 600 nm, for the drains' resistance with a via of their
+# own. The gates are two nets, so that the post-layout checks tell the two
+# devices' fingers apart. No layout golden: its checks are its evidence,
+# finish, DRC, LVS, matching and the electromigration check among its
+# sign-off, on both PDKs. Its checks' tests are the macro's, of its sizes:
+# each reads the build's outputs, under 8 s (2026-12-07).
+_DRAINS_REACHED = {
+    "gf180mcuD": {
+        "la": {"um": 0.5},
+        "w": {"um": 2.0},
+    },
+    "sky130A": {
+        "la": {"um": 0.15},
+        "w": {"um": 2.0},
+    },
+}
+
+# The lower NMOS's length of each placement, by its name.
+_DRAINS_REACHED_LB = {
+    "drains_reached": {
+        "gf180mcuD": {"um": 1.0},
+        "sky130A": {"um": 0.45},
+    },
+    "drains_reached_apart": {
+        "gf180mcuD": {"um": 2.1},
+        "sky130A": {"um": 1.35},
+    },
+    "drains_reached_long": {
+        "gf180mcuD": {"um": 1.5},
+        "sky130A": {"um": 0.9},
+    },
+}
+
+[
+    fixture_block(
+        name = name,
+        exceptions = ":drains_reached_exceptions",
+        layout = "drains_reached.stk",
+        parameters = {
+            pdk: values | {"lb": lengths[pdk]}
+            for pdk, values in _DRAINS_REACHED.items()
+        },
+        parameters_message = "framework_tests.drains_reached.DrainsReachedParameters",
+        requirements = {
+            pdk: {
+                "current": {
+                    "unit": "A",
+                    "value": 100e-6,
+                },
+                "lifetime": {
+                    "supply_scales": [
+                        0.9,
+                        1.0,
+                    ],
+                    "temperature": {
+                        "unit": "degC",
+                        "value": 125,
+                    },
+                },
+            }
+            for pdk in _DRAINS_REACHED
+        },
+        requirements_message = "framework_tests.drains_reached.DrainsReachedRequirements",
+        schematic = "drains_reached.schi.star",
+        verification = ":drains_reached_verification",
+        deps = [
+            ":drains_reached_py_pb2",
+            "//ledare/quantity",
+        ],
+    )
+    for name, lengths in _DRAINS_REACHED_LB.items()
+]
+
 # The StrongARM, which draws from its own stick diagram: the counterparts
 # on Stick of what its pictures' test held (strongarm_stick_test.py), each
 # draw in the test's process, of its diagram or of a copy changed in
@@ -1880,8 +2137,11 @@ layout_golden_test(
 # completes no order, which the perturbation would leave as it is. Their
 # sizes follow decisions/netlists_and_simulation.md, "A test's size is the
 # least whose timeout ...", by their longest shards' times in two runs of 165
-# and 243 tests that started at a low load: the fast OTA's took 12 to 15 s,
-# so it is small; the OTA's and the preamplifier's took 12 to 15 s there,
+# and 243 tests that started at a low load: the fast OTA's took 12 to 15 s
+# there, but 46.9 s in a run of the 246 tests here, uncached, that started
+# at a load of 2.8 on 18 cores, after timing out at small's 60 s in two full
+# runs (2026-12-06), so it is medium; the OTA's and the preamplifier's took
+# 12 to 15 s there,
 # and 21.4 and 24.1 s in a run of 4,224 tests at 16 jobs, other builds
 # alongside (2026-11-22), so they are medium; the low-offset OTA's 54 s and
 # the mirror bank's picture's 55 s (from its diagram, 16 s at a low load,
@@ -1975,7 +2235,7 @@ py_test(
         "miller_ota": ("//blocks/miller_ota", _PDKS, "large", 4),
         "mirror_bank": ("//blocks/mirror_bank", _PDKS, "medium", 1),
         "ota": ("//blocks/ota", _PDKS, "medium", 1),
-        "ota_fast": ("//blocks/ota:ota_fast", _PDKS, "small", 1),
+        "ota_fast": ("//blocks/ota:ota_fast", _PDKS, "medium", 1),
         "ota_low_offset": ("//blocks/ota:ota_low_offset", _PDKS, "medium", 4),
         "preamp": (
             "//blocks/preamp",
@@ -4020,54 +4280,6 @@ py_test(
     ],
 )
 
-# Round-0 `CompileInputs` and `*_plans.binpb` of two real pools (built without
-# running simulations) for `compile_extension_pools_test`: GF180MCU post-layout
-# OTA (extracted cards, stress read-back, MC, DC, AC, Op, and Noise) and
-# SKY130A schematic OTA (covering the second PDK and its Noise round).
-_COMPILE_SMOKE_POOLS = {
-    "ota_gf180mcuD_postlayout": "//blocks/ota:ota_gf180mcuD_postlayout_simulations",
-    "ota_sky130A_schematic": "//blocks/ota:ota_sky130A_simulations",
-}
-
-[
-    pool_first_plans(
-        name = "compile_smoke_plans_" + name,
-        testonly = True,
-        pool = pool,
-    )
-    for name, pool in _COMPILE_SMOKE_POOLS.items()
-]
-
-# Holds `_compile.compile_bytes` and `compile_rust.compile_bytes` (including
-# lazy runfiles `cell_devices` resolution on `output_noise` and `None` on
-# non-Noise rounds) byte-identical to `:compile_rust` CLI on 12 real rounds
-# across two pools (GF180MCU post-layout OTA and SKY130A schematic OTA).
-# About 1 s standalone (4x = 4 s <= 60 s -> small; decisions/netlists_and_simulation.md).
-py_test(
-    name = "compile_extension_pools_test",
-    size = "small",
-    srcs = ["compile_extension_pools_test.py"],
-    data = [":compile_smoke_plans_" + name for name in sorted(_COMPILE_SMOKE_POOLS)] + [
-        "//ledare/toolbox/ngspice/compile:compile_rust",
-        "//pdks/gf180mcuD:gf180mcuD_cell_devices_binpb",
-        "//pdks/sky130A:sky130A_cell_devices_binpb",
-    ],
-    env = {
-        "OTA_GF180MCUD_POSTLAYOUT_FILES": "$(rlocationpaths :compile_smoke_plans_ota_gf180mcuD_postlayout)",
-        "OTA_SKY130A_SCHEMATIC_FILES": "$(rlocationpaths :compile_smoke_plans_ota_sky130A_schematic)",
-    },
-    python_version = PYTHON_VERSION,
-    deps = [
-        "//ledare:runfiles",
-        "//ledare/pdk:simulation",
-        "//ledare/pdk:testing",
-        "//ledare/spec/measurements:protocol_py_pb2",
-        "//ledare/spec/measurements/framework:compile_rust_library",
-        "//ledare/toolbox/ngspice/compile:compile_extension",
-        "@rules_python//python/runfiles",
-    ],
-)
-
 # The extractions', advances' and spec views' show calls of three real pools,
 # which name their plots in the pools' results and hold no simulated value
 # (decisions/specs.md, "A measurement type is a program of its own, ...").
@@ -4143,6 +4355,68 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         "//ledare/spec/measurements:protocol_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Real pools' stages, as their readers are given them, which
+# facade_pool_test holds the testing facade to: the StrongARM's sky130A spec
+# pool, whose search, `decision_threshold`, advances over its stages, and the
+# OTA's gf180mcuD spec pool, whose stage merges members into sessions.
+[
+    pool_stages(
+        name = name,
+        testonly = True,
+        pool = pool,
+    )
+    for name, pool in {
+        "ota_gf180mcuD_stages": "//blocks/ota:ota_gf180mcuD_simulations",
+        "strongarm_sky130A_stages": "//blocks/strongarm:strongarm_sky130A_simulations",
+    }.items()
+]
+
+# The testing facade against pools (proposals/done/pdk_packages.md, "Step 6's
+# gate", the testing facade's case): each simulation that it holds,
+# simulated in process through the facade by the Rust driver of the PDK's
+# two programs, alone and as its stage together, gives the member key, the
+# labels and the values that the pool's own results give, read through each
+# stage's index (facade_pool_test.py): of the StrongARM's search, two
+# invocations over three stages, 8 simulations; of the OTA's pool, one
+# merged session; and of two given stages, whose second reuses a member of
+# the first, as no block's pool does (reused_pool). Building the blocks'
+# pools simulates them, as their spec checks' tests do anyway. 55 s alone,
+# at cpu=8 beside nothing else (2026-12-07), so medium.
+py_test(
+    name = "facade_pool_test",
+    size = "medium",
+    srcs = ["facade_pool_test.py"],
+    data = [
+        ":ota_gf180mcuD_stages",
+        ":strongarm_sky130A_stages",
+        "//framework_tests/private/reused_pool:stages",
+        "//third_party/ngspice",
+    ],
+    env = {
+        "OTA_STAGES": "$(rlocationpath :ota_gf180mcuD_stages)",
+        "REUSED_STAGES": "$(rlocationpath //framework_tests/private/reused_pool:stages)",
+        "STRONGARM_STAGES": "$(rlocationpath :strongarm_sky130A_stages)",
+    },
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare:runfiles",
+        "//ledare/pdk:testing",
+        "//ledare/schematic",
+        "//ledare/sim:index_py_pb2",
+        "//ledare/sim:session_testing",
+        "//ledare/sim:simulations_py_pb2",
+        "//ledare/spec/measurements:protocol_py_pb2",
+        "//ledare/spec/measurements/framework:decode",
+        "//ledare/spec/measurements/framework:measured",
+        "//ledare/spec/measurements/framework:sessions",
+        "//ledare/spec/measurements/testing",
+        "//pdks/gf180mcuD:gf180mcuD_library",
+        "//pdks/sky130A:sky130A_library",
+        "@pypi//numpy",
         "@rules_python//python/runfiles",
     ],
 )
@@ -4256,5 +4530,157 @@ py_test(
     )
     for block, pdk in _PYTHON_BASELINES
 ]
+
+# That a block and a variant carry their verification's compiled `process`
+# on `LedareBlockInfo` and `spec_data_of(info)`, without leaking it into
+# runfiles, and that a block without `process` carries None.
+block_process_data_test(
+    name = "ota_low_offset_process_data_test",
+    size = "small",
+    process = "blocks/ota/ota_low_offset_verification_process.binpb",
+    target_under_test = "//blocks/ota:ota_low_offset",
+)
+
+block_process_data_test(
+    name = "strongarm_variant_process_data_test",
+    size = "small",
+    process = "blocks/strongarm/strongarm_verification_process.binpb",
+    target_under_test = "//blocks/strongarm:strongarm_four_tracks_library",
+)
+
+block_process_data_test(
+    name = "ota_no_process_data_test",
+    size = "small",
+    target_under_test = "//blocks/ota",
+)
+
+# Real blocks' `<name>_block_under_test_files` targets: laid-out blocks,
+# variants, parents with children, and a spec-less laid-out block (and its
+# `_library_block_under_test_files` alias), held to LedareBlockUnderTestFilesInfo
+# and to decoded BlockUnderTest protos (proposals/child_forms.md, step 3).
+block_under_test_files_test(
+    name = "inverter_block_under_test_files_test",
+    size = "small",
+    block = "//blocks/inverter:inverter",
+    extracted = {
+        "gf180mcuD": "blocks/inverter/inverter_gf180mcuD_postlayout_simulations/block_under_test.binpb",
+        "sky130A": "blocks/inverter/inverter_sky130A_postlayout_simulations/block_under_test.binpb",
+    },
+    has_layout = True,
+    has_spec = True,
+    processes = _PDKS,
+    schematic = {
+        "gf180mcuD": "blocks/inverter/inverter_gf180mcuD_simulations/block_under_test.binpb",
+        "sky130A": "blocks/inverter/inverter_sky130A_simulations/block_under_test.binpb",
+    },
+    target_under_test = "//blocks/inverter:inverter_block_under_test_files",
+)
+
+block_under_test_files_test(
+    name = "inverter_x3_block_under_test_files_test",
+    size = "small",
+    block = "//blocks/buffer:inverter_x3",
+    extracted = {
+        "gf180mcuD": "blocks/buffer/inverter_x3_gf180mcuD_postlayout_simulations/block_under_test.binpb",
+        "sky130A": "blocks/buffer/inverter_x3_sky130A_postlayout_simulations/block_under_test.binpb",
+    },
+    has_layout = True,
+    has_spec = True,
+    processes = _PDKS,
+    schematic = {
+        "gf180mcuD": "blocks/buffer/inverter_x3_gf180mcuD_simulations/block_under_test.binpb",
+        "sky130A": "blocks/buffer/inverter_x3_sky130A_simulations/block_under_test.binpb",
+    },
+    target_under_test = "//blocks/buffer:inverter_x3_block_under_test_files",
+)
+
+block_under_test_files_test(
+    name = "buffer_block_under_test_files_test",
+    size = "small",
+    block = "//blocks/buffer:buffer",
+    child_targets = {
+        "first": "//blocks/inverter:inverter_block_under_test_files",
+        "second": "//blocks/buffer:inverter_x3_block_under_test_files",
+    },
+    children = {
+        "first": "//blocks/inverter:inverter",
+        "second": "//blocks/buffer:inverter_x3",
+    },
+    extracted = {
+        "gf180mcuD": "blocks/buffer/buffer_gf180mcuD_postlayout_simulations/block_under_test.binpb",
+        "sky130A": "blocks/buffer/buffer_sky130A_postlayout_simulations/block_under_test.binpb",
+    },
+    has_layout = True,
+    has_spec = True,
+    processes = _PDKS,
+    schematic = {
+        "gf180mcuD": "blocks/buffer/buffer_gf180mcuD_simulations/block_under_test.binpb",
+        "sky130A": "blocks/buffer/buffer_sky130A_simulations/block_under_test.binpb",
+    },
+    target_under_test = "//blocks/buffer:buffer_block_under_test_files",
+)
+
+block_under_test_files_test(
+    name = "dac_comparator_block_under_test_files_test",
+    size = "small",
+    block = "//blocks/dac_comparator:dac_comparator",
+    child_targets = {
+        "comparator": "//blocks/strongarm:strongarm_block_under_test_files",
+        "dac": "//blocks/cdac:cdac_block_under_test_files",
+    },
+    children = {
+        "comparator": "//blocks/strongarm:strongarm",
+        "dac": "//blocks/cdac:cdac",
+    },
+    has_layout = True,
+    has_spec = False,
+    processes = _PDKS,
+    target_under_test = "//blocks/dac_comparator:dac_comparator_block_under_test_files",
+)
+
+block_under_test_files_test(
+    name = "dac_comparator_library_block_under_test_files_test",
+    size = "small",
+    block = "//blocks/dac_comparator:dac_comparator",
+    child_targets = {
+        "comparator": "//blocks/strongarm:strongarm_block_under_test_files",
+        "dac": "//blocks/cdac:cdac_block_under_test_files",
+    },
+    children = {
+        "comparator": "//blocks/strongarm:strongarm",
+        "dac": "//blocks/cdac:cdac",
+    },
+    has_layout = True,
+    has_spec = False,
+    processes = _PDKS,
+    target_under_test = "//blocks/dac_comparator:dac_comparator_library_block_under_test_files",
+)
+
+# Decodes every BlockUnderTest file produced by inverter's and buffer's
+# `<name>_block_under_test_files` targets (both PDKs, schematic and extracted)
+# and verifies netlist kind, module body, passing LVS report, and post-layout
+# annotations. Small: decodes eight small binary protos in under a second;
+# building the data targets runs layout, extraction, LVS and
+# LedareBlockUnderTest only (zero solver actions).
+py_test(
+    name = "block_under_test_files_test",
+    size = "small",
+    srcs = ["block_under_test_files_test.py"],
+    args = [
+        "$(rlocationpaths //blocks/inverter:inverter_block_under_test_files)",
+        "$(rlocationpaths //blocks/buffer:buffer_block_under_test_files)",
+    ],
+    data = [
+        "//blocks/buffer:buffer_block_under_test_files",
+        "//blocks/inverter:inverter_block_under_test_files",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/spec:spec_report_py_pb2",
+        "//ledare/spec/dut:dut_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
 
 license_check(name = "license_query")

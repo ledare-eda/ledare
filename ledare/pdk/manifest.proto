@@ -33,7 +33,7 @@ message PdkManifest {
   string descriptor = 3;
 
   // Was `signoff`, the PDK's sign-off catalogue, which step 2's 2.18 of
-  // proposals/pdk_packages.md deleted, each of its readers given a
+  // proposals/done/pdk_packages.md deleted, each of its readers given a
   // configuration of its own.
   reserved 4;
   reserved "signoff";
@@ -48,13 +48,11 @@ message PdkManifest {
   // or empty if absent.
   string root = 7;
 
-  // Directory of Ledare's copy of the PDK's models (contains `PDK_ROOT`),
-  // or empty if absent.
-  string models_root = 8;
-
-  // Directory of Ledare's mismatch copy of the PDK's models (contains
-  // `PDK_ROOT`), or empty if absent.
-  string mismatch_models_root = 9;
+  // Were the directories of Ledare's copy of the PDK's models and of its
+  // mismatch copy, which step 6 of proposals/done/pdk_packages.md gives as the
+  // simulator's sets of models (`model_sets`).
+  reserved 8, 9;
+  reserved "models_root", "mismatch_models_root";
 
   // Compiled read-part `.binpb` files of this PDK's estimates, keyed by
   // estimate name.
@@ -67,10 +65,13 @@ message PdkManifest {
   // KLayout layer properties (`.lyp`) file, or empty if absent.
   string layer_properties = 12;
 
-  // Compiled `ledare.Simulation` `.binpb`, the simulator's configuration
-  // (`PdkInfo.simulator.config`, ledare/pdk/simulation.proto), or empty if
-  // the PDK names no simulator.
-  string simulation = 13;
+  // Was the compiled `ledare.Simulation`, the ngspice simulator's
+  // configuration, now its own format, which its compile program is given
+  // among its files (`compile_files`, `--simulation`) and no framework code
+  // reads (decisions/pdks_and_tools.md, "`Simulation` is the ngspice
+  // simulator's own format").
+  reserved 13;
+  reserved "simulation";
 
   // Compiled `ledare.SimulatorFacts` `.binpb`, what Ledare's planning reads
   // of the simulator (`PdkInfo.simulator.facts`,
@@ -84,6 +85,41 @@ message PdkManifest {
   // the layout tools' `spice_card_format`; ledare/toolbox/spice/card_format.proto),
   // or empty if it names none.
   string spice_card_format = 15;
+
+  // The simulator's sets of models, in its order (`PdkInfo.simulator.model_sets`):
+  // of the ngspice simulator, `ordinary`, the PDK's own models, and
+  // `mismatch`, the copy that deals each device's mismatch; none where the
+  // PDK names no simulator.
+  repeated ModelSet model_sets = 16;
+
+  // The simulator's compile program's own files, as its compile action gives
+  // them after the PDK's descriptor (`PdkInfo.simulator.compile_files`), in
+  // order, each its flag and its path: so that an in-process caller runs the
+  // compile program as a pool's round does (ledare/sim/kernel.py). None
+  // where the PDK names no simulator.
+  repeated CompileFile compile_files = 17;
+
+  // The simulator's two programs, its compile program and its solve program
+  // (`PdkInfo.simulator.compile` and `solve`), which an in-process caller runs
+  // as a pool's actions do; unset where the PDK names no simulator. A caller
+  // finds them where its own runfiles carry them.
+  string compile_program = 18;
+  string solve_program = 19;
+}
+
+// A simulator's set of models: its name, lower-case letters and digits
+// beginning with a letter, and the directory of its models (which contains
+// `PDK_ROOT`).
+message ModelSet {
+  string name = 1;
+  string root = 2;
+}
+
+// A file that a simulator's compile program is given: its flag, given as
+// `<flag>=<path>`, and its path.
+message CompileFile {
+  string flag = 1;
+  string path = 2;
 }
 
 // A test-only map from PDK short name to its `RLOCATION_PATH` manifest's

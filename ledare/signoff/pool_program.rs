@@ -37,7 +37,7 @@ use ledare_literals::quoted;
 use pdk_rust_proto::ledare::Pdk;
 use readings_rust_proto::ledare::PoolReadings;
 use signoff_command::{Help, Option_, Refused, Stored, Style, Table, parse_table, refusal_table};
-use signoff_readings::{Class, Plots, PoolPart, Raised};
+use signoff_readings::{Class, Plots, PoolPart, Raised, of_declared, set_directories};
 
 /// The `report` command's arguments, of the check's action: the target, as
 /// errors name it; the circuit that the layout action drew; the block's
@@ -90,15 +90,13 @@ pub struct Arguments {
     /// Python's `measure`'s: its error as the check gave it, never naming a
     /// declined column, which only the action's did (`uncovered`).
     pub in_process: bool,
-    /// The pool's results directories, of the sessions with the PDK's
-    /// models (`--simulation-results`) and with those that deal mismatch
-    /// (`--simulation-mismatch-results`), and the hot carrier check's pool
-    /// of channels' (`--channel-results`), each in the order that the
-    /// readings action was given them, whose plots the readings' periods
-    /// name (readings.proto's `Stored`, `plots`).
-    pub results: Vec<PathBuf>,
-    pub mismatch_results: Vec<PathBuf>,
-    pub channel_results: Vec<PathBuf>,
+    /// The pool's results directories (`--simulation-results`) and the hot
+    /// carrier check's pool of channels' (`--channel-results`), each by its
+    /// set, `<set>=<directory>`, in the order that the readings action was
+    /// given them (`signoff_readings::set_directories`), whose plots the
+    /// readings' periods name (readings.proto's `Stored`, `plots`).
+    pub results: Vec<(String, PathBuf)>,
+    pub channel_results: Vec<(String, PathBuf)>,
 }
 
 /// What a program's `report` command takes beside what every one does: the
@@ -115,8 +113,8 @@ pub struct Arguments {
 /// `--unrecorded-error`); of a check that reads the activities' periods of
 /// the electromigration check's pool, the pool's results directories,
 /// whose plots its readings' periods name (`periods`,
-/// `--simulation-results`, `--simulation-mismatch-results`), and of one
-/// that reads a pool of channels, that pool's (`--channel-results`).
+/// `--simulation-results`), and of one that reads a pool of channels, that
+/// pool's (`--channel-results`), each `<set>=<directory>`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Takes {
     pub signoff: bool,
@@ -188,10 +186,10 @@ pub fn options(takes: Takes) -> Vec<Option_> {
         ]);
     }
     if takes.periods {
-        found.extend([
-            Option_::appended("--simulation-results").path(),
-            Option_::appended("--simulation-mismatch-results").path(),
-        ]);
+        found.push(Option_::appended("--simulation-results").path());
+    }
+    if takes.periods || takes.channels {
+        found.push(Option_::appended("--model-set").metavar("<set>"));
     }
     if takes.records {
         found.extend([
@@ -232,8 +230,6 @@ pub fn arguments(program: &str, argv: &[OsString], takes: Takes) -> Result<Argum
     let given = parse_table(program, table, STYLE, argv).map_err(Usage)?;
     let refuse = |words: String| Usage(refusal_table(program, table, STYLE, "report", words));
     let path = |name: &str| given.path(name).map(PathBuf::from);
-    let paths =
-        |name: &str| -> Vec<PathBuf> { given.paths(name).into_iter().map(PathBuf::from).collect() };
     let part = |name: &str| match given.path(name).map(|v| v.as_bytes()) {
         None | Some(b"given") => Ok(false),
         Some(b"deferred") => Ok(true),
@@ -242,6 +238,11 @@ pub fn arguments(program: &str, argv: &[OsString], takes: Takes) -> Result<Argum
             String::from_utf8_lossy(other)
         ))),
     };
+    let declared: Vec<String> = given
+        .all("--model-set")
+        .into_iter()
+        .map(String::from)
+        .collect();
     let mut found = Arguments {
         block: given.one("--block").to_string(),
         circuit: path("--circuit").unwrap_or_default(),
@@ -262,9 +263,12 @@ pub fn arguments(program: &str, argv: &[OsString], takes: Takes) -> Result<Argum
         unrecorded: Vec::new(),
         unrecorded_error: Vec::new(),
         in_process: given.given("--in-process"),
-        results: paths("--simulation-results"),
-        mismatch_results: paths("--simulation-mismatch-results"),
-        channel_results: paths("--channel-results"),
+        results: set_directories("simulation-results", &given.paths("--simulation-results"))
+            .and_then(|found| of_declared("simulation-results", found, &declared))
+            .map_err(refuse)?,
+        channel_results: set_directories("channel-results", &given.paths("--channel-results"))
+            .and_then(|found| of_declared("channel-results", found, &declared))
+            .map_err(refuse)?,
     };
     for value in given.all("--unrecorded") {
         let k = fill(value.as_bytes())
@@ -319,13 +323,7 @@ pub fn arguments(program: &str, argv: &[OsString], takes: Takes) -> Result<Argum
 /// `main` gives its action's inputs, which no build changes while it runs.
 pub unsafe fn plots(given: &Arguments) -> Plots {
     // SAFETY: this function's own contract.
-    unsafe {
-        Plots::new(
-            given.results.clone(),
-            given.mismatch_results.clone(),
-            given.channel_results.clone(),
-        )
-    }
+    unsafe { Plots::new(given.results.clone(), given.channel_results.clone()) }
 }
 
 /// The error of a library that the tree refused, as `Library.FromString`

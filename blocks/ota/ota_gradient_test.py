@@ -47,12 +47,12 @@ from python.runfiles import runfiles
 
 from blocks.ota.ota_pb2 import OtaParameters
 from ledare import block as block_lib
-from ledare.layout import cell_pb2, places
-from ledare.layout.cell import from_library
+from ledare.parameters_pb2 import NoRequirements
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
-from ledare.sim.gradient import Place
+from ledare.quantity.quantity import value_in
 from ledare.spec import spec_report_pb2
+from ledare.spec.dut import program
 
 OTA_LOW_OFFSET = block_lib.load("//blocks/ota:ota_low_offset")
 ota = block_lib.load("//blocks/ota:ota").generator
@@ -100,18 +100,32 @@ def _by_pdk(given: list[list[str]]) -> dict[str, list[Path]]:
     return {pdk: [_located(path) for path in paths] for pdk, *paths in given}
 
 
-def _cells(pdk_name: str) -> cell_pb2.Library:
-    """The cells that the block's layout action drew on `pdk_name`."""
+def _cells_path(pdk_name: str) -> Path:
+    """The path to the cells that the block's layout action drew on `pdk_name`."""
     (path,) = _by_pdk(_ARGS.cells)[pdk_name]
-    return cell_pb2.Library.FromString(path.read_bytes())
+    return path
 
 
-def _drawn(pdk: pdk_lib.Pdk) -> list[Place]:
+def _drawn(pdk: pdk_lib.Pdk) -> list[tuple[str, float, float]]:
     """The places of the fingers of the low-offset cell that the layout
-    action drew on `pdk`, of the schematic's devices."""
+    action drew on `pdk`, of the schematic's devices, as `(device, x_nm, y_nm)`."""
     params = OTA_LOW_OFFSET.parameters(pdk.name, OtaParameters)
     package = ota(params, pdk).package
-    return places.drawn(from_library(_cells(pdk.name)), package)
+    built = program.block_under_test(
+        label="//blocks/ota:ota_low_offset",
+        parameters=params,
+        requirements=NoRequirements(),
+        pdk=pdk,
+        schematic=package,
+        cells=_cells_path(pdk.name),
+        area=False,
+        coupling=False,
+        cases=False,
+    )
+    return [
+        (place.device, value_in(place.x, "nm"), value_in(place.y, "nm"))
+        for place in built.dut.annotated[0].places.places
+    ]
 
 
 def _figures(
@@ -138,14 +152,14 @@ def _figures(
 def _centroids(pdk_name: str) -> dict[str, tuple[float, float]]:
     """The centroids of the low-offset cell's pair's and load's members, M1
     to M4, by name, from the cell's centre, in nm."""
-    found: dict[str, list[Place]] = {name: [] for name in _MEMBERS}
-    for place in _drawn(pdk_testing.load(pdk_name)):
-        if place.device in found:
-            found[place.device].append(place)
+    found: dict[str, list[tuple[float, float]]] = {name: [] for name in _MEMBERS}
+    for device, x_nm, y_nm in _drawn(pdk_testing.load(pdk_name)):
+        if device in found:
+            found[device].append((x_nm, y_nm))
     return {
         name: (
-            sum(p.x for p in these) / len(these),
-            sum(p.y for p in these) / len(these),
+            sum(x for x, _ in these) / len(these),
+            sum(y for _, y in these) / len(these),
         )
         for name, these in found.items()
     }

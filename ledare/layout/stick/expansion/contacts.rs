@@ -28,6 +28,9 @@ use stick_frontend::variant::{Half, Part};
 /// objects by their role.
 pub struct Placed<'a> {
     rows: BTreeMap<&'a str, &'a Row>,
+    /// The rows in their order, whose regions drawn without a contact a
+    /// refusal of a join on such a region's net names ([`Placed::uncontacted`]).
+    order: &'a [Row],
     axes: BTreeMap<&'a str, i64>,
     objects: BTreeMap<(&'a str, i32), &'a Object>,
     /// Each row's contacts' supports (`Role::SUPPORT`), of which a row has
@@ -40,6 +43,7 @@ impl<'a> Placed<'a> {
     pub fn new(rows: &'a Rows) -> Placed<'a> {
         Placed {
             rows: rows.rows.iter().map(|r| (r.name.as_str(), r)).collect(),
+            order: &rows.rows,
             axes: rows
                 .frames
                 .iter()
@@ -91,6 +95,14 @@ impl<'a> Placed<'a> {
     /// selected by row and role (`Object.row`, `Object.role`).
     pub fn object(&self, row: &str, role: Role) -> Option<&'a Object> {
         self.objects.get(&(row, role as i32)).copied()
+    }
+
+    /// What a join of `net` on the row named `row`, `join` in the diagram's
+    /// words, says where the rows draw `net`'s shared region without a
+    /// contact, that row or another (`rows::uncontacted::refusal`); None
+    /// where no row draws it so.
+    pub fn uncontacted(&self, row: &str, net: &str, join: &str) -> Option<String> {
+        rows::uncontacted::refusal(self.order, row, net, join)
     }
 
     /// The row named `name`, if one is placed.

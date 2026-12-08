@@ -6,13 +6,16 @@
 //! them until 16i-15i deleted both.
 
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
-use report_rust_proto::ledare::{SignoffError, StatedMatchedCuts, StatedSingleCuts};
+use report_rust_proto::ledare::{
+    AloneVias, CutConflict, CutEdit, EntryEdit, FindingNet, FindingVia, SignoffError,
+    StatedMatchedCuts, StatedSingleCuts, WholeNets, cut_edit,
+};
 
 use super::*;
 
 fn deck(kind: i32, rules: &[&str]) -> DeckRules {
     DeckRules {
-        deck: kind.into(),
+        id: signoff_configs::deck_id(kind).unwrap_or("").to_string(),
         rules: rules.iter().map(|r| r.to_string()).collect(),
         ..Default::default()
     }
@@ -406,12 +409,11 @@ fn a_pinned_count_s_entry_is_its_part_s() {
         ]
     );
     let declined = signoff_problems(&report, &listed, &sections).unwrap();
-    assert!(
-        declined[0].contains(
-            "; decline them with that count in the target's exceptions file: \
-             guideline_decline { check: \"redundant_cuts\""
-        ),
-        "{declined:?}"
+    assert_eq!(
+        declined[0],
+        "redundant_cuts: V1 has 2 stated single cuts, which guideline_declines doesn't decline \
+         on p; decline them with that count in the target's exceptions file, as the sign-off \
+         judge's guideline_decline entry to paste does"
     );
 }
 
@@ -627,15 +629,15 @@ fn the_entry_to_paste_declines_a_guideline_s_unlisted_findings() {
     );
 }
 
-/// A redundant cut that the block doesn't state is a shortfall that its
-/// part doesn't list, and no entry to paste declines it. Listed, it passes
-/// today, as its ratio, 0, is within any bound, also beside the item's
-/// stated cuts that the entry pins: the known gap that `signoff_problems`
-/// documents, which double_tail on sky130A and Ledare's known-failure and
-/// subcell fixtures rely on. Refusing it, as the decision of the redundant
-/// cuts reads, turns these assertions into failures.
+/// A redundant cut that no statement covers fails whether or not the target
+/// lists it, as a listing accepts no single cut, and says how to state it:
+/// of one that the routing's vias drew, each via by its name, with the
+/// block's choices that place its join; of any other, its net's single cuts.
+/// No entry to paste declines it, and beside the item's stated cuts, which
+/// its entry pins, it still fails (decisions/signoff.md, "The redundant
+/// cuts hold every connection to two cuts ...").
 #[test]
-fn a_listed_unstated_single_cut_passes_today() {
+fn an_unstated_single_cut_fails_listed_or_not() {
     let mut unstated = of("redundant_cuts", "vdd: via1", 0.0, 0.0, 0.0);
     unstated.context = "a connection by one via1, between met1 and met2".into();
     let mut report = report_of(vec![unstated]);
@@ -643,7 +645,8 @@ fn a_listed_unstated_single_cut_passes_today() {
         signoff_problems(&report, &Known::new(), &sections).unwrap(),
         [
             "redundant_cuts: vdd: via1: breaks the rule; a connection by one via1, between met1 \
-             and met2, which guideline_declines doesn't list on gf180mcuD"
+             and met2, which no statement covers; state that its net keeps single cuts \
+             (`single_cuts`), or make room for a second cut"
         ]
     );
     let entry = guideline_entry("redundant_cuts", false);
@@ -652,9 +655,39 @@ fn a_listed_unstated_single_cut_passes_today() {
         None
     );
     let listed = known(&[("redundant_cuts", &[("vdd: via1", "w", Some(1.0))])]);
+    let problems = typed_signoff_problems(&report, &listed, &sections).unwrap();
     assert_eq!(
-        signoff_problems(&report, &listed, &sections).unwrap(),
-        Vec::<String>::new()
+        problems,
+        [Problem::new(
+            ProblemKind::UnstatedCuts,
+            "redundant_cuts: vdd: via1: breaks the rule; a connection by one via1, between met1 \
+             and met2, which guideline_declines lists on gf180mcuD, but no statement covers it, \
+             and a listing accepts no single cut: state that its net keeps single cuts \
+             (`single_cuts`), or make room for a second cut, then pin the item to the count of \
+             its single cuts that remain, or remove the item where none remains"
+                .to_string()
+        )]
+    );
+    // The finding's edit in words: its via stated alone, at its join.
+    let via = FindingVia {
+        name: "t_v.vdd/m2.1.via".into(),
+        net: "vdd".into(),
+        cell: "top".into(),
+        ..Default::default()
+    };
+    report.findings[0].vias = vec![via.clone()];
+    report.findings[0].edits = vec![alone("top", "", false, vec![via])];
+    assert_eq!(
+        signoff_problems(&report, &Known::new(), &sections).unwrap(),
+        [
+            "redundant_cuts: vdd: via1: breaks the rule; a connection by one via1, between met1 \
+             and met2, which no statement covers; the routing's via `t_v.vdd/m2.1.via` of the top \
+             cell's layout drew it: state it with `cuts = \"one\"` on the join that makes it in \
+             that layout's stick diagram (`.stk`), whose block's `:<block>_gf180mcuD_choices` \
+             gives the join by the via's name, with its place and written so, and the same on the \
+             join of each via's mirror image under the diagram's symmetry statements, as Stick \
+             requires a via and its image to say the same"
+        ]
     );
     // Beside the item's stated cut, which its entry pins.
     report.stated = vec![StatedSingleCuts {
@@ -662,16 +695,399 @@ fn a_listed_unstated_single_cut_passes_today() {
         cuts: 1,
         ..Default::default()
     }];
+    let kinds: Vec<ProblemKind> = typed_signoff_problems(&report, &listed, &sections)
+        .unwrap()
+        .into_iter()
+        .map(|p| p.kind)
+        .collect();
+    assert_eq!(kinds, [ProblemKind::UnstatedCuts]);
+}
+
+fn alone(cell: &str, subcell: &str, procedural: bool, vias: Vec<FindingVia>) -> CutEdit {
+    CutEdit {
+        cell: cell.into(),
+        subcell: subcell.into(),
+        procedural,
+        edit: Some(cut_edit::Edit::Alone(Box::new(AloneVias {
+            vias,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn whole(cell: &str, subcell: &str, procedural: bool, nets: WholeNets) -> CutEdit {
+    CutEdit {
+        cell: cell.into(),
+        subcell: subcell.into(),
+        procedural,
+        edit: Some(cut_edit::Edit::Whole(Box::new(nets))),
+        ..Default::default()
+    }
+}
+
+fn strings(items: &[&str]) -> Vec<String> {
+    items.iter().map(|s| s.to_string()).collect()
+}
+
+/// The judge says each edit that the check decided (`SignoffFinding.edits`;
+/// redundant_cuts/advice.rs, `advise`, which decides them and whose tests
+/// hold the decisions): vias stated alone, a stick diagram's at their joins,
+/// one of several placements said once, a subcell's under its def's name,
+/// a procedural layout's in one entry of the layout's, by their entries in
+/// `at`, path and net, a finding's own vias among every finding's; nets
+/// stated whole with their mirror images, the joins' cuts that they drop
+/// and the parameters' entries that they edit, a finding of another layer
+/// by the items that ask for it; and a conflict in its words. Each states
+/// the rules that the report can't decide where they apply: of every
+/// statement of nets whole, the statements of two cuts on them, on the
+/// joins or on what the joins inherit their cuts from; of a stick
+/// diagram's, the partners that its symmetry statements give the nets, and
+/// what a dropped `cuts` is inherited from; of every via stated alone, its
+/// mirror images, at their joins or in `at`.
+#[test]
+fn the_advice_says_each_edit() {
+    // The rule of the statements of two cuts on nets stated whole, in each
+    // layout's own words.
+    const TWO_CUTS: &str = "drop any `cuts = \"two_x\"` or `\"two_y\"` on those nets' joins, or on \
+                            the wires, rails or straps that they inherit them from: a net stated \
+                            whole leaves the lowering no cut to choose; or make room for a second \
+                            cut";
+    const SCRIPT_TWO_CUTS: &str = "drop any `cuts = \"two_x\"` or `\"two_y\"` on the words of its \
+                                   script that make those nets' vias: a net stated whole leaves \
+                                   the lowering no cut to choose; or make room for a second cut";
+    const REFUSES: &str = "as `single_cuts` refuses a net stated both whole and at its vias";
+    const MIRROR_JOIN: &str = "and the same on the join of each via's mirror image under the \
+                               diagram's symmetry statements, as Stick requires a via and its \
+                               image to say the same";
+    const MIRROR_AT: &str = "and each via's mirror images with it, as the lowering refuses a via \
+                             named without the mirror images that it takes alike";
+    const PARTNERS: &str = "naming too any partner that a symmetry statement of the diagram \
+                            (`mirror_x`, `mirror_y` or `half_turn`) gives those nets, as Stick \
+                            refuses a net of `single_cuts` whose partner under one keeps two cuts";
+    let via = |name: &str, cell: &str, block: &str, subcell: &str, net: &str| FindingVia {
+        name: name.into(),
+        block: block.into(),
+        subcell: subcell.into(),
+        net: net.into(),
+        cell: cell.into(),
+        ..Default::default()
+    };
+    let unnamed = |cell: &str, block: &str, subcell: &str, net: &str| FindingNet {
+        net: net.into(),
+        block: block.into(),
+        subcell: subcell.into(),
+        cuts: 1,
+        cell: cell.into(),
+        ..Default::default()
+    };
+    let finding = |item: &str, vias: Vec<FindingVia>, unnamed: Vec<FindingNet>| {
+        let mut f = of("redundant_cuts", item, 0.0, 0.0, 0.0);
+        f.vias = vias;
+        f.unnamed = unnamed;
+        f
+    };
+    // Vias alone: two placements of one layout's via, said once, and a
+    // subcell's, each with its mirror images' joins.
+    let vias = vec![
+        via("t", "half", "X1", "", "g"),
+        via("t", "half", "X2", "", "g"),
+        via("s", "top", "", "first", "g"),
+    ];
+    let mut f = finding("clk: via1", vias.clone(), vec![]);
+    f.edits = vec![
+        alone("half", "", false, vias[..2].to_vec()),
+        alone("top", "first", false, vias[2..].to_vec()),
+    ];
+    let report = report_of(vec![f]);
     assert_eq!(
-        signoff_problems(&report, &listed, &sections).unwrap(),
-        Vec::<String>::new()
+        unstated_advice(&report.findings[0], &report),
+        format!(
+            "the routing's vias `t` of the layout of placed blocks X1 and X2 and `s` of subcell \
+             `first` of the top cell's layout drew them: state each with `cuts = \"one\"` on the \
+             join that makes it in that layout's stick diagram (`.stk`), whose block's \
+             `:<block>_gf180mcuD_choices` gives the join by the via's name, with its place and \
+             written so, a subcell's under its def's name, the last of its path, {MIRROR_JOIN}"
+        )
     );
+    // A procedural layout's vias alone, in one entry by their `at` entries,
+    // with their mirror images.
+    let vias = vec![
+        via("landing", "top", "", "first", "clk"),
+        via("tail", "top", "", "first/inner", "clk"),
+        via("top", "top", "", "", "clk"),
+    ];
+    let mut f = finding("clk: via1", vias.clone(), vec![]);
+    f.edits = vec![alone("top", "", true, vias)];
+    let report = report_of(vec![f]);
+    let words = unstated_advice(&report.findings[0], &report);
+    assert_eq!(
+        words,
+        format!(
+            "the routing's vias `landing` of subcell `first` of the top cell's layout, `tail` of \
+             subcell `first/inner` of the top cell's layout and `top` of the top cell's layout \
+             drew them: name each in the `at` of one `single_cuts` entry of its procedural \
+             layout's parameters (`.stk.star`) with every via of that layout that the report \
+             states alone, each its net among the entry's `nets`, `first/landing` (`clk`), \
+             `first/inner/tail` (`clk`) and `top` (`clk`), {MIRROR_AT}"
+        )
+    );
+    assert!(!words.contains(MIRROR_JOIN), "{words}");
+    // One entry for every finding's: `stack`, which drew single cuts on two
+    // layers, and `other`, the via2 finding naming its own `stack` alone.
+    let edit = alone(
+        "top",
+        "",
+        true,
+        vec![
+            via("other", "top", "", "", "n"),
+            via("stack", "top", "", "", "n"),
+        ],
+    );
+    let mut low = finding(
+        "n: via1",
+        vec![
+            via("other", "top", "", "", "n"),
+            via("stack", "top", "", "", "n"),
+        ],
+        vec![],
+    );
+    low.edits = vec![edit.clone()];
+    let mut high = finding("n: via2", vec![via("stack", "top", "", "", "n")], vec![]);
+    high.edits = vec![edit];
+    let report = report_of(vec![low, high]);
+    assert_eq!(
+        unstated_advice(&report.findings[1], &report),
+        format!(
+            "the routing's via `stack` of the top cell's layout drew it: name it in the `at` of \
+             one `single_cuts` entry of its procedural layout's parameters (`.stk.star`) with \
+             every via of that layout that the report states alone, each its net among the \
+             entry's `nets`, `other` (`n`) and `stack` (`n`), {MIRROR_AT}"
+        )
+    );
+    // Nets whole in a stick diagram's drawing: i1, of a cut that no via
+    // drew on via2, with its mirror image i2, whose via v2 the statement
+    // covers and whose stated via v3 drops its cuts, its join's or what it
+    // inherits them from.
+    let edit = whole(
+        "top",
+        "",
+        false,
+        WholeNets {
+            nets: strings(&["i1", "i2"]),
+            mirrored: strings(&["i2"]),
+            images: strings(&["i1"]),
+            items: strings(&["i1: via2"]),
+            dropped: strings(&["v3"]),
+            ..Default::default()
+        },
+    );
+    let mut cut = finding("i1: via2", vec![], vec![unnamed("top", "", "", "i1")]);
+    cut.edits = vec![edit.clone()];
+    let mut drawn = finding("i2: via1", vec![via("v2", "top", "", "", "i2")], vec![]);
+    drawn.edits = vec![edit];
+    let report = report_of(vec![cut, drawn]);
+    let stated = format!(
+        "state that `i1` and `i2` keep single cuts in that drawing, by `single_cuts([\"i1\", \
+         \"i2\"])` in its stick diagram, `i2` as `i1`'s mirror image under the schematic's \
+         symmetry, as mirror images take their cuts alike, {PARTNERS}"
+    );
+    let dropped = "drop the `cuts = \"one\"` of its stated via `v3`, on its join or on the wire, \
+                   rail or strap that the join inherits it from";
+    assert_eq!(
+        unstated_advice(&report.findings[0], &report),
+        format!(
+            "its 1 single cut on `i1` of the top cell's layout, which no via of the routing drew: \
+             {stated}, and {dropped}, {REFUSES}; {TWO_CUTS}"
+        )
+    );
+    assert_eq!(
+        unstated_advice(&report.findings[1], &report),
+        format!(
+            "the routing's via `v2` of the top cell's layout drew it, on `i2`, whose single cuts \
+             that no via drew, `i1: via2`'s, ask for its statement whole: {stated}, which covers \
+             that via too, and {dropped}, {REFUSES}; {TWO_CUTS}"
+        )
+    );
+    // The same, its statements naming a head of i1 too, whose gate joins'
+    // `head_cuts` go, as Stick refuses one on a net of `single_cuts`.
+    let mut cut = finding("i1: via2", vec![], vec![unnamed("top", "", "", "i1")]);
+    cut.edits = vec![whole(
+        "top",
+        "",
+        false,
+        WholeNets {
+            nets: strings(&["i1", "i2"]),
+            mirrored: strings(&["i2"]),
+            images: strings(&["i1"]),
+            items: strings(&["i1: via2"]),
+            dropped: strings(&["v3"]),
+            dropped_heads: strings(&["pair.i1.gate.0"]),
+            ..Default::default()
+        },
+    )];
+    let report = report_of(vec![cut]);
+    assert_eq!(
+        unstated_advice(&report.findings[0], &report),
+        format!(
+            "its 1 single cut on `i1` of the top cell's layout, which no via of the routing drew: \
+             {stated}, and {dropped}, and drop the `head_cuts = \"one\"` of its stated head \
+             `pair.i1.gate.0`, on each gate join that lands on it, as Stick refuses a \
+             `head_cuts` on a net of `single_cuts`, {REFUSES}; {TWO_CUTS}"
+        )
+    );
+    // A procedural layout's parameters state clk in every drawing of X1's
+    // layout, and its entries lose clk and its vias: one keeps data's, the
+    // other goes. A diagram's symmetry statements are no procedural
+    // layout's.
+    let mut f = finding(
+        "clk: via1",
+        vec![],
+        vec![unnamed("blk", "X1", "first", "clk")],
+    );
+    f.edits = vec![whole(
+        "blk",
+        "",
+        true,
+        WholeNets {
+            nets: strings(&["clk"]),
+            items: strings(&["clk: via1"]),
+            entries: vec![
+                EntryEdit {
+                    nets: strings(&["clk", "data"]),
+                    why: "w".into(),
+                    at: strings(&["clk_landing", "data_landing"]),
+                    remove_nets: strings(&["clk"]),
+                    remove_at: strings(&["clk_landing"]),
+                    ..Default::default()
+                },
+                EntryEdit {
+                    nets: strings(&["clk"]),
+                    why: "w".into(),
+                    at: strings(&["landing2", "second/tap"]),
+                    remove_nets: strings(&["clk"]),
+                    remove_at: strings(&["landing2", "second/tap"]),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+    )];
+    let report = report_of(vec![f]);
+    let words = unstated_advice(&report.findings[0], &report);
+    assert_eq!(
+        words,
+        format!(
+            "its 1 single cut on `clk` of subcell `first` of placed block X1's layout, which no \
+             via of the routing drew: state that `clk` keeps single cuts in every drawing of \
+             placed block X1's layout, by a `single_cuts` entry of its procedural layout's \
+             parameters (`.stk.star`) whose `nets` hold `clk`, with no `at`, and in each of its \
+             parameters' `single_cuts` entries with `nets` `clk` and `data` and the reason \"w\", \
+             whose `at` its drawings give together as `clk_landing` and `data_landing`, take \
+             `clk` out of `nets` and `clk_landing` out of `at`, and drop each entry whose `at` is \
+             then empty; `data_landing` stays in `at`, with `nets` `data`, and in each of its \
+             parameters' `single_cuts` entries with `nets` `clk` and the reason \"w\", whose `at` \
+             its drawings give together as `landing2` and `second/tap`, take `clk` out of `nets` \
+             and `landing2` and `second/tap` out of `at`, and drop each entry whose `at` is then \
+             empty, as every such entry's is, {REFUSES}; {SCRIPT_TWO_CUTS}"
+        )
+    );
+    assert!(!words.contains(PARTNERS), "{words}");
+    assert!(!words.contains(TWO_CUTS), "{words}");
+    // A conflict, in its words, beside its statement.
+    let mut f = finding("clk: via1", vec![], vec![unnamed("top", "", "", "clk")]);
+    f.edits = vec![
+        whole(
+            "top",
+            "",
+            false,
+            WholeNets {
+                nets: strings(&["clk"]),
+                items: strings(&["clk: via1"]),
+                ..Default::default()
+            },
+        ),
+        CutEdit {
+            cell: "top".into(),
+            edit: Some(cut_edit::Edit::Conflict(Box::new(CutConflict {
+                nets: strings(&["clk", "data"]),
+                words: "the statement of single cuts at `x` names a via whose net the cell \
+                        records no cut of"
+                    .into(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        },
+    ];
+    let report = report_of(vec![f]);
+    assert_eq!(
+        unstated_advice(&report.findings[0], &report),
+        format!(
+            "its 1 single cut on `clk` of the top cell's layout, which no via of the routing drew: \
+             state that `clk` keeps single cuts in that drawing, by `single_cuts([\"clk\"])` in \
+             its stick diagram, {PARTNERS}; {TWO_CUTS}; the statement of single cuts at `x` names \
+             a via whose net the cell records no cut of"
+        )
+    );
+}
+
+/// The redundant cuts' entry to paste declines each stated item that the
+/// target doesn't list, a statement's or a size's, with its exact count,
+/// summed over its reasons, and no finding; the stated cuts' problem names
+/// their reasons, what holds a size's cut among them, and leaves the entry
+/// to it.
+#[test]
+fn the_redundant_cuts_entry_declines_their_stated_counts() {
+    let mut report = report_of(vec![of("redundant_cuts", "vdd: via1", 0.0, 0.0, 0.0)]);
+    let sized = "MD3's source holds one mcon at its width: widen it for a second";
+    report.stated = vec![
+        StatedSingleCuts {
+            item: "fn: mcon".into(),
+            cuts: 1,
+            why: sized.into(),
+            ..Default::default()
+        },
+        StatedSingleCuts {
+            item: "fp: mcon".into(),
+            cuts: 1,
+            why: "MD4's source holds one mcon at its width: widen it for a second".into(),
+            ..Default::default()
+        },
+        StatedSingleCuts {
+            item: "fn: mcon".into(),
+            cuts: 2,
+            why: "a bias line".into(),
+            ..Default::default()
+        },
+    ];
+    let listed = known(&[("redundant_cuts", &[("fp: mcon", "w", Some(1.0))])]);
+    assert_eq!(
+        guideline_decline_entry(&report, &listed, &guideline_entry("redundant_cuts", false))
+            .as_deref(),
+        Some(
+            "redundant_cuts: decline what guideline_declines doesn't list in the target's \
+             exceptions file: guideline_decline { check: \"redundant_cuts\" pdk: \"gf180mcuD\" \
+             target: \"<target>\" why: \"<why>\" item { name: \"fn: mcon\" at_most: 3 } }"
+        )
+    );
+    let problems = typed_signoff_problems(&report, &listed, &sections).unwrap();
+    assert_eq!(problems[0].kind, ProblemKind::StatedCuts);
+    assert_eq!(
+        problems[0].text,
+        format!(
+            "redundant_cuts: fn: mcon has 3 stated single cuts, which guideline_declines doesn't \
+             decline on gf180mcuD: {sized}; a bias line; decline them with that count in the \
+             target's exceptions file, as the sign-off judge's guideline_decline entry to paste \
+             does"
+        )
+    );
+    assert_eq!(problems[0].stated, Some(("fn: mcon".to_string(), 3)));
 }
 
 /// Nothing to paste where nothing is declined: a rule's check, a guideline
 /// whose findings the target lists or that fall short of nothing, and the
 /// redundant cuts' unstated single cuts, which a block accepts only by
-/// stating them.
+/// stating them, or by the size that sets them.
 #[test]
 fn no_entry_to_paste_of_what_isn_t_declined() {
     let mut rule = guideline_entry("tap_distance", true);
@@ -789,10 +1205,12 @@ fn as_the_target_takes_the_estimates() {
     };
     assert_eq!(
         as_taken(&twice, &taken).problems,
-        [
+        [Problem::new(
+            ProblemKind::OwnFigure,
             "the target gives e's own figure, 6 um, on gf180mcuD: a block overrides an estimate \
           with a figure of its own, or takes it"
-        ]
+                .to_owned()
+        )]
     );
     // A figure of nought raises after the findings before it are held.
     let mut nought = Dict::new();
@@ -1080,14 +1498,14 @@ fn a_refusal_gives_its_python_class_and_words() {
     }
 }
 
-/// A deck's words name its kind as pdk.proto's `DeckRules.Deck` names it,
+/// A deck's words name its kind as drc_report.proto's `DrcDeck.Deck` names it,
 /// lower-cased, of every kind that the enum has, so that a kind added to it
 /// fails here until `deck_name` names it (answers_reading_test.py held the
 /// Python's words to the enum until 16i-15i deleted the binding).
 #[test]
-fn every_deck_is_named_as_pdk_proto_names_it() {
+fn every_deck_is_named_as_drc_report_proto_names_it() {
     use buffa::Enumeration;
-    use pdk_rust_proto::ledare::deck_rules::Deck as Kind;
+    use drc_report_rust_proto::ledare::drc_deck::Deck as Kind;
     assert!(!Kind::values().is_empty());
     let decked = [("antenna", deck(signoff_configs::KLAYOUT_DRC, &["ANT.1"]))];
     let m1 = rule("M1.1", "", 1);

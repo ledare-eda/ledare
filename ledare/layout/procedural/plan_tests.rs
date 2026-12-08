@@ -29,7 +29,7 @@ fn shown(text: &str, depth: usize) -> String {
 fn around(rows: &str) -> String {
     format!(
         "place_rows([rail(\"top\", \"vdd\"), row(\"loads\", \"M3 M4\", sd = \"down\"), \
-         row(\"pair\", \"M1 M2\", sd = \"up\"), {rows}, resistors(\"bias\", \"R0 R1 R2\"), \
+         row(\"pair\", \"M1 M2\", sd = \"up\"), {rows}, resistors(\"bias\", \"R0 R1 R2\", tap = \"down\"), \
          capacitors(\"cap\", \"C0\", contacts = \"left\")])"
     )
 }
@@ -498,7 +498,7 @@ fn a_mirrored_row_of_capacitor_units_gives_its_subcell_an_axis() {
                 place_rows([capacitor_units(\"caps\", \"C0 | C0\", legs = \"down\")])\n\n\
                 def layout():\n    place_rows([rail(\"top\", \"vdd\"), row(\"loads\", \"M3 M4\", \
                 sd = \"down\"), row(\"pair\", \"M1 M2\", sd = \"up\"), row(\"tail\", \"M0\", sd = \
-                \"up\"), resistors(\"bias\", \"R0 R1 R2\"), cells(\"sub\", cap)])\n";
+                \"up\"), resistors(\"bias\", \"R0 R1 R2\", tap = \"down\"), cells(\"sub\", cap)])\n";
     assert_eq!(
         shown(text, 1),
         "1 cap: devices [\"C0\"], instances [], subcells [], ports [\"bias\", \"vss\"], axis true\n"
@@ -569,7 +569,7 @@ fn a_subcell_of_several_frames_has_no_axis_even_with_a_mirrored_row_or_callee() 
     // side have no one axis at x = 0.
     let two_frames_unpaired = r#"def sub():
     """Two frames, C0 mirrored in the second."""
-    left = frame("left", [resistors("bias", "R0 R1 R2")])
+    left = frame("left", [resistors("bias", "R0 R1 R2", tap = "down")])
     right = frame("right", [capacitor_units("caps", "C0 | C0", legs = "down")])
     place_rows([left, right], align = "bottom")
 
@@ -592,7 +592,7 @@ def layout():
     place_rows([left, right], align = "bottom")
 
 def layout():
-    place_rows([rail("top", "vdd"), row("loads", "M3 M4", sd = "down"), cells("sub", core), resistors("bias", "R0 R1 R2"), capacitors("cap", "C0", contacts = "left")])
+    place_rows([rail("top", "vdd"), row("loads", "M3 M4", sd = "down"), cells("sub", core), resistors("bias", "R0 R1 R2", tap = "down"), capacitors("cap", "C0", contacts = "left")])
 "#;
     let refused = shown(two_frames_mos, 1);
     assert!(
@@ -609,7 +609,7 @@ def layout():
             "def caps():\n    \"\"\"Capacitors.\"\"\"\n{body}\n\n\
              def layout():\n    place_rows([rail(\"top\", \"vdd\"), row(\"loads\", \"M3 M4\", \
              sd = \"down\"), row(\"pair\", \"M1 | M2\", sd = \"up\"), row(\"tail\", \"M0\", sd = \
-             \"up\"), resistors(\"bias\", \"R0 R1 R2\"), cells(\"sub\", caps)])\n"
+             \"up\"), resistors(\"bias\", \"R0 R1 R2\", tap = \"down\"), cells(\"sub\", caps)])\n"
         )
     };
     let one_frame_caps = cap_sub(
@@ -649,7 +649,7 @@ def outer():
     place_rows([left, right], align = "bottom")
 
 def layout():
-    place_rows([rail("top", "vdd"), row("loads", "M3 M4", sd = "down"), cells("sub", outer), resistors("bias", "R0 R1 R2"), capacitors("cap", "C0", contacts = "left")])
+    place_rows([rail("top", "vdd"), row("loads", "M3 M4", sd = "down"), cells("sub", outer), resistors("bias", "R0 R1 R2", tap = "down"), capacitors("cap", "C0", contacts = "left")])
 "#;
     let refused = shown(nested_two_frames, 2);
     assert!(
@@ -669,7 +669,7 @@ fn a_subcell_refuses_images_pairing_two_different_capacitor_rows() {
                      images = [(\"upper\", \"lower\")])\n\n\
                      def layout():\n    place_rows([rail(\"top\", \"vdd\"), row(\"loads\", \
                      \"M3 M4\", sd = \"down\"), row(\"pair\", \"M1 M2\", sd = \"up\"), \
-                     row(\"tail\", \"M0\", sd = \"up\"), resistors(\"bias\", \"R0 R1 R2\"), \
+                     row(\"tail\", \"M0\", sd = \"up\"), resistors(\"bias\", \"R0 R1 R2\", tap = \"down\"), \
                      cells(\"sub\", cap)])\n";
     let planned = shown(via_place, 1);
     assert!(
@@ -688,7 +688,7 @@ fn a_subcell_refuses_images_pairing_two_different_capacitor_rows() {
                      place_rows([f, t], align = \"bottom\")\n\n\
                      def layout():\n    place_rows([rail(\"top\", \"vdd\"), row(\"loads\", \
                      \"M3 M4\", sd = \"down\"), row(\"pair\", \"M1 M2\", sd = \"up\"), \
-                     row(\"tail\", \"M0\", sd = \"up\"), resistors(\"bias\", \"R0 R1 R2\"), \
+                     row(\"tail\", \"M0\", sd = \"up\"), resistors(\"bias\", \"R0 R1 R2\", tap = \"down\"), \
                      cells(\"sub\", cap)])\n";
     let planned = shown(via_frame, 1);
     assert!(
@@ -702,7 +702,7 @@ fn a_subcell_refuses_images_pairing_two_different_capacitor_rows() {
                        images = [(\"own\", \"own\")])\n\n\
                        def layout():\n    place_rows([rail(\"top\", \"vdd\"), row(\"loads\", \
                        \"M3 M4\", sd = \"down\"), row(\"pair\", \"M1 M2\", sd = \"up\"), \
-                       row(\"tail\", \"M0\", sd = \"up\"), resistors(\"bias\", \"R0 R1 R2\"), \
+                       row(\"tail\", \"M0\", sd = \"up\"), resistors(\"bias\", \"R0 R1 R2\", tap = \"down\"), \
                        cells(\"sub\", cap)])\n";
     assert_eq!(
         shown(self_imaged, 1),
@@ -724,7 +724,7 @@ def layout():
         rail("top", "vdd"),
         row("loads", "M3 M4", sd = "down"),
         row("tail", "M0", sd = "up"),
-        resistors("bias", "R0 R1 R2"),
+        resistors("bias", "R0 R1 R2", tap = "down"),
         capacitors("cap", "C0", contacts = "left"),
         cells("sub", core),
     ])
@@ -829,7 +829,7 @@ def layout():
         row("loads", "M3 M4", sd = "down"),
         row("pair", "M1 M2", sd = "up"),
         row("tail", "M0", sd = "up"),
-        resistors("bias", "R0 R1 R2"),
+        resistors("bias", "R0 R1 R2", tap = "down"),
         capacitors("cap", "C0", contacts = "left"),
         capacitor_units("own", "{own}", legs = "down"{turned}),
         cells("ss", s),
@@ -957,7 +957,7 @@ def layout():
         row("loads", "M3 M4", sd = "down"),
         row("pair", "M1 M2", sd = "up"),
         row("tail", "M0", sd = "up"),
-        resistors("bias", "R0 R1 R2"),
+        resistors("bias", "R0 R1 R2", tap = "down"),
         capacitors("cap", "C0", contacts = "left"),
         capacitor_units("own", "C1 | C2", legs = "down"),
         cells("ts", tiles),

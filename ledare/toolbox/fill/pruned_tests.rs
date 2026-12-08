@@ -4,7 +4,9 @@
 // Tests of pruned.rs's pieces: turns composed and taken back, a polygon
 // clipped to a box, the placements of blocks below a top and the metal over
 // each at each level, the name of a pruned fill cell, and the refusal of a
-// fill that the fill keeps whole.
+// fill that the fill keeps whole; and a block mirrored strip by strip,
+// pruned in pairs under its placer's metal, each pruning run in the frame of
+// the block's own run, by fill_tests.rs's fake generator.
 
 use super::*;
 use crate::gdstk_real;
@@ -436,5 +438,105 @@ fn a_shape_with_an_edge_aslant_is_its_box_within_the_blocks() {
     assert_eq!(
         view(&[vec![(0, 0), (5, 0), (0, 3)]], box_nm),
         Vec::<Key>::new()
+    );
+}
+
+#[test]
+fn a_block_mirrored_strip_by_strip_is_pruned_in_pairs_in_its_own_runs_frames() {
+    use crate::tests::{
+        by_strips, filled_planned, generated, given_on, runner_box, strips_block, three_strips,
+    };
+    // p places t, mirrored strip by strip (fill_tests.rs's `three_strips`),
+    // and draws an m1 wire across a's axis. With the wire in view the
+    // generator leaves out a's square, A; b's and the rest's stay.
+    let a = (34, 4, -15_000, 7000, -14_000, 8000);
+    let b = (34, 4, 2000, 1000, 3000, 2000);
+    let c = (34, 4, 15_000, 3000, 16_000, 4000);
+    let drawn = Library {
+        version: 600,
+        dates: crate::DATES,
+        name: "library".to_string(),
+        options: Vec::new(),
+        units: gds::Units {
+            user_units_per_database_unit: gds::Real::from_f64(1e-3).unwrap(),
+            metres_per_database_unit: gds::Real::from_f64(1e-9).unwrap(),
+        },
+        structures: vec![
+            structure(
+                "p",
+                vec![
+                    boundary_of(34, (-12_000, 6000, -9000, 6500)),
+                    placing("t", Some("X1"), (0, 0), Turn::NONE),
+                ],
+            ),
+            strips_block(),
+        ],
+    };
+    let planned = BTreeMap::from([
+        ("t".to_string(), by_strips(three_strips())),
+        ("p".to_string(), crate::Plan::default()),
+    ]);
+    let filled = filled_planned(
+        "pruned_strips",
+        &drawn,
+        &[
+            ("0_strip0_left_right", generated(&[a])),
+            ("0_strip1_top_bottom", generated(&[b])),
+            ("0_rest", generated(&[c])),
+            ("0-0_strip1_top_bottom", generated(&[b])),
+            ("0-0_rest", generated(&[c])),
+        ],
+        &planned,
+    )
+    .expect("filled");
+    // A and its image about a's axis leave together; b's square and its
+    // image, and the rest's, stay.
+    let [placement] = &filled.removed.placements[..] else {
+        panic!("one placement");
+    };
+    assert_eq!(
+        (placement.removed.len(), placement.removed[0].polygons),
+        (1, 2)
+    );
+    let library = gds::read(&filled.gds).unwrap();
+    let kept = (library.structures.iter())
+        .find(|s| s.name == placement.fill_cell)
+        .expect("the placement's fill cell");
+    let mut squares: Vec<(i32, i32, i32, i32)> = (kept.elements.iter())
+        .filter_map(|e| match &e.kind {
+            ElementKind::Boundary(b) if (b.layer, b.datatype) == (34, 4) => {
+                Some((b.points[0].x, b.points[0].y, b.points[2].x, b.points[2].y))
+            }
+            _ => None,
+        })
+        .collect();
+    squares.sort_unstable();
+    assert_eq!(
+        squares,
+        [
+            (2000, 1000, 3000, 2000),
+            (2000, 8000, 3000, 9000),
+            (15_000, 3000, 16_000, 4000)
+        ]
+    );
+    // Each pruning run fills the frame of t's own run of its part, whatever
+    // squares beside it, so that the lattice doesn't move; the wire stands in
+    // view in each, with its image about a's axis in a's.
+    for run in ["strip0_left_right", "strip1_top_bottom", "rest"] {
+        let own = runner_box("pruned_strips", &format!("0/{run}"));
+        assert!(own.is_some(), "{run}");
+        assert_eq!(
+            runner_box("pruned_strips", &format!("0-0/{run}")),
+            own,
+            "{run}"
+        );
+    }
+    assert_eq!(
+        given_on("pruned_strips", "0-0/strip0_left_right", (34, 0)),
+        [(-12_000, 6000, -8000, 6500)]
+    );
+    assert_eq!(
+        given_on("pruned_strips", "0-0/rest", (34, 0)),
+        [(-12_000, 6000, -9000, 6500)]
     );
 }

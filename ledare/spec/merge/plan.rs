@@ -7,8 +7,8 @@
 //!
 //! Where the previous stage's plan (`--simulation-previous`) has every
 //! invocation complete, it writes the plan that the planner would write
-//! (`preparation_copy::copied`) and an empty directory of requests,
-//! without starting the planner, whose Python and import of the block's
+//! (`preparation_copy::copied`) and an empty file of simulations, without
+//! starting the planner, whose Python and import of the block's
 //! code take about a second; otherwise it runs the planner in its place,
 //! with its arguments, so that the planner is the process that Bazel
 //! started. In the last round (`--simulation-final`), the planner refuses
@@ -32,8 +32,9 @@ fn previous(path: &Path) -> Option<Preparation> {
 }
 
 fn copy_through(round: &copy::Round, plan: &Preparation) -> Result<(), String> {
-    std::fs::create_dir_all(&round.requests)
-        .map_err(|cause| format!("can't make {}: {cause}", round.requests.display()))?;
+    // A stage of no simulation: an empty `ledare.sim.StageSimulations`.
+    std::fs::write(&round.simulations, [])
+        .map_err(|cause| format!("can't write {}: {cause}", round.simulations.display()))?;
     std::fs::write(&round.plan, plan.encode_to_vec())
         .map_err(|cause| format!("can't write {}: {cause}", round.plan.display()))
 }

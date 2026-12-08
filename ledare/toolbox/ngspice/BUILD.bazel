@@ -3,6 +3,7 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare/sim:tool_files.bzl", "tool_files")
@@ -16,9 +17,8 @@ package(
 
 exports_files(["defs.bzl"])
 
-# The ngspice simulator's step-6 request format (proposals/pdk_packages.md,
-# "The request's table, and the renaming"), beside today's `session.proto`
-# until step 6's switch links it.
+# The ngspice simulator's step-6 request format (proposals/done/pdk_packages.md,
+# "The request's table, and the renaming").
 proto_library(
     name = "request_proto",
     srcs = ["request.proto"],
@@ -40,24 +40,61 @@ buffa_rust_library(
     deps = ["//ledare/sim:vector_rust_proto"],
 )
 
+# The ngspice simulator's own configuration of a PDK (simulation.proto),
+# `pdks/<pdk>/<pdk>_simulation.txtpb`, which its compile program reads
+# (`--simulation`) and its facts are written of (facts/): the simulator's
+# format, which no framework code reads (decisions/pdks_and_tools.md,
+# "`Simulation` is the ngspice simulator's own format").
+proto_library(
+    name = "simulation_proto",
+    srcs = ["simulation.proto"],
+    deps = ["//ledare/quantity:quantity_proto"],
+)
+
+py_proto_library(
+    name = "simulation_py_pb2",
+    deps = [":simulation_proto"],
+)
+
+buffa_rust_library(
+    name = "simulation_rust_proto",
+    proto = ":simulation_proto",
+    deps = ["//ledare/quantity:quantity_rust_proto"],
+)
+
+# The configuration of a PDK in a test's own process (`simulation_of`,
+# `with_simulation`), which only the simulator's and its tools' tests read.
+py_library(
+    name = "simulation",
+    testonly = True,
+    srcs = ["simulation.py"],
+    deps = [
+        ":simulation_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:cell_devices_py_pb2",
+        "//ledare/pdk:manifest_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:simulator_facts_py_pb2",
+        "//ledare/toolbox/spice:card_format_py_pb2",
+        "//third_party/python:protobuf",
+    ],
+)
+
 # Public toolbox aliases for Ledare's ngspice simulator executables. Exporting
 # them here keeps the underlying targets inside `//ledare:internal`. The solve
-# program, the kernel (solver/, step 4.2), the compile program, the deck
-# compiler (compile/), and the merge (merge/, step 4.3a) are the toolbox's
-# own; so are the rules and tools that copy the PDKs' models (models/).
+# program, the kernel (solver/, step 4.2), the batch compile program (compile/,
+# using merge/'s grouping library), and the rules and tools that copy the PDKs'
+# models (models/) are the toolbox's own.
 alias(
     name = "kernel",
     actual = "//ledare/toolbox/ngspice/solver:kernel",
 )
 
+# The ngspice simulator's compile program, which a pool's round runs once a
+# stage (`LedareCompile`, ledare/spec/simulation.bzl).
 alias(
     name = "compile",
-    actual = "//ledare/toolbox/ngspice/compile:compile_rust",
-)
-
-alias(
-    name = "merge",
-    actual = "//ledare/toolbox/ngspice/merge:preparation_merge",
+    actual = "//ledare/toolbox/ngspice/compile:ngspice_compile",
 )
 
 # The kernel's files and its runfiles', which every solver action's key

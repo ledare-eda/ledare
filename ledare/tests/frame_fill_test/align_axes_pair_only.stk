@@ -1,0 +1,76 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Refusal fixture for step 11: a capacitor frame whose `mirror_y` axis is established only by a
+    pair of passive rows (`c1` and `c2`, `a != b`, with no rail on the axis) named in `align_axes`,
+    refused with the remedy to add a rail on the axis or wrap the frame in a subcell.
+"""
+
+top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
+
+layout(
+    frames = [
+        mos := frame(
+            columns = [
+                vss_mos := column("vss"),
+                left_end(rail_u, upper, ground, lower, rail_l),
+                right_end(rail_u, upper, ground, lower, rail_l),
+            ],
+            rows = [
+                rail_u := rail("vss", contacts(upper, "vss"), vss_mos),
+                t_on := track(
+                    wire(
+                        "outn",
+                        contacts(upper, "outn"),
+                        contacts(c1, "outn"),
+                        layer = top,
+                        pin = True,
+                    ),
+                ),
+                upper := row("M1", sd = "up"),
+                t_gp := track(wire("inp", gate(upper, "inp"), to = "left", pin = True)),
+                ground := rail("vss", vss_mos, pin = True),
+                t_gn := track(wire("inn", gate(lower, "inn"), to = "left", pin = True)),
+                lower := row("M2", sd = "down"),
+                t_op := track(
+                    wire(
+                        "outp",
+                        contacts(lower, "outp"),
+                        contacts(c2, "outp"),
+                        layer = top,
+                        pin = True,
+                    ),
+                ),
+                rail_l := rail("vss", contacts(lower, "vss"), vss_mos),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic()),
+            ],
+        ),
+        caps := frame(
+            columns = [
+                left_end(c1, c2),
+                right_end(c1, c2),
+                vss_col := column("vss"),
+            ],
+            rows = [
+                c1 := capacitors("C1", contacts = "right"),
+                c2 := capacitors("C2", contacts = "right"),
+            ],
+            straps = [
+                strap("vss", contacts(c1, "vss"), vss_col, layer = top),
+                strap("vss", contacts(c2, "vss"), vss_col, layer = top),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic()),
+            ],
+        ),
+    ],
+    straps = [
+        strap("vss", ground, vss_col, layer = "m2"),
+    ],
+    statements = [
+        align_axes(mos, caps),
+    ],
+)

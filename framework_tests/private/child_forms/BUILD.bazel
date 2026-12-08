@@ -1,0 +1,440 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# Dual-PDK (`sky130A` and `gf180mcuD`) specimens exercising Steps 4 and 6 of
+# `docs/proposals/child_forms.md`:
+#
+# 1. `buffer_stages_extracted`: layoutless variant of `//blocks/buffer` with
+#    both stages extracted and its own verification adding a Monte Carlo test
+#    on the `cycling` fixture (`driver(dut(), child = "X1")`) plus an
+#    operating-point check.
+# 2. `buffer_parent_extracted`: layoutless variant of a layoutless parent of
+#    `//blocks/buffer` with `buffer` extracted, whose bench probes internal net
+#    `DUT.XBUF.mid`.
+# 3. `depth_parent_spliced` (Step 6): 3-level layoutless variant placing
+#    `:buffer_stages_extracted` as `"schematic"` alongside `//blocks/inverter`
+#    as `"extracted"`, so both children bring `//blocks/inverter`'s extracted
+#    module into one spliced circuit, with internal probes (`DUT.XBUF.mid`,
+#    `DUT.n1`), operating-point device join across all 6 MOSFETs, and Monte
+#    Carlo cloning of the twice-placed extracted inverter.
+
+load("@aspect_rules_js//js:defs.bzl", "js_test")
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_rust//rust:defs.bzl", "rust_test")
+load("//blocks:pdks.bzl", "PDKS")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "ledare_verification")
+load("//LICENSES:lint.bzl", "license_check")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
+load(":pool_inspect.bzl", "pool_inspection")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+    default_visibility = ["//visibility:private"],
+)
+
+_PDKS = [
+    "gf180mcuD",
+    "sky130A",
+]
+
+# --- Specimen 1: buffer with both stages extracted ---
+
+ledare_verification(
+    name = "buffer_stages_extracted_verification",
+    bench = "buffer_stages_extracted.bench",
+    measurements = [
+        "//ledare/spec/measurements/library:energy_per_cycle",
+        "//ledare/spec/measurements/library:logic_transfer",
+        "//ledare/spec/measurements/library:operating_point",
+        "//ledare/spec/measurements/library:propagation_delay",
+    ],
+    parameters_message = "blocks.buffer.BufferParameters",
+    requirements_message = "blocks.buffer.BufferRequirements",
+    spec = "buffer_stages_extracted.spec",
+    deps = ["//blocks/buffer:buffer_proto"],
+)
+
+ledare_variant(
+    name = "buffer_stages_extracted",
+    block = "//blocks/buffer",
+    child_forms = {
+        "first": "extracted",
+        "second": "extracted",
+    },
+    layout = False,
+    processes = _PDKS,
+    verification = ":buffer_stages_extracted_verification",
+)
+
+# --- Specimen 2: layoutless parent of //blocks/buffer with buffer extracted ---
+
+proto_library(
+    name = "buffer_parent_proto",
+    srcs = ["buffer_parent.proto"],
+    deps = [
+        "//blocks/buffer:buffer_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
+)
+
+py_proto_library(
+    name = "buffer_parent_py_pb2",
+    deps = [":buffer_parent_proto"],
+)
+
+ledare_verification(
+    name = "buffer_parent_verification",
+    bench = "buffer_parent.bench",
+    measurements = ["//ledare/spec/measurements/library:operating_point"],
+    parameters_message = "framework_tests.private.child_forms.BufferParentParameters",
+    requirements_message = "framework_tests.private.child_forms.BufferParentRequirements",
+    spec = "buffer_parent.spec",
+    deps = [":buffer_parent_proto"],
+)
+
+ledare_block(
+    name = "buffer_parent",
+    srcs = [],
+    children = {"buffer": "//blocks/buffer"},
+    parameters_message = "framework_tests.private.child_forms.BufferParentParameters",
+    pdks = PDKS,
+    processes = _PDKS,
+    requirements_files = {pdk: "buffer_parent_reqs.txtpb" for pdk in _PDKS},
+    schematic = "buffer_parent.schi.star",
+    verification = ":buffer_parent_verification",
+    deps = [
+        ":buffer_parent_py_pb2",
+        "//ledare/quantity",
+    ],
+)
+
+ledare_variant(
+    name = "buffer_parent_extracted",
+    block = ":buffer_parent",
+    child_forms = {"buffer": "extracted"},
+    layout = False,
+    processes = _PDKS,
+)
+
+# --- Specimen 3 (Step 6): 3-level parent placing :buffer_stages_extracted as
+#     "schematic" alongside //blocks/inverter as "extracted" ---
+
+proto_library(
+    name = "depth_parent_proto",
+    srcs = ["depth_parent.proto"],
+    deps = [
+        "//blocks/buffer:buffer_proto",
+        "//blocks/inverter:inverter_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
+)
+
+py_proto_library(
+    name = "depth_parent_py_pb2",
+    deps = [":depth_parent_proto"],
+)
+
+ledare_verification(
+    name = "depth_parent_verification",
+    bench = "depth_parent.bench",
+    measurements = [
+        "//ledare/spec/measurements/library:operating_point",
+        "//ledare/spec/measurements/library:propagation_delay",
+    ],
+    parameters_message = "framework_tests.private.child_forms.DepthParentParameters",
+    requirements_message = "framework_tests.private.child_forms.DepthParentRequirements",
+    spec = "depth_parent.spec",
+    deps = [":depth_parent_proto"],
+)
+
+ledare_block(
+    name = "depth_parent",
+    srcs = [],
+    children = {
+        "buffer": "//blocks/buffer",
+        "inverter": "//blocks/inverter",
+    },
+    parameters_message = "framework_tests.private.child_forms.DepthParentParameters",
+    pdks = PDKS,
+    processes = _PDKS,
+    requirements_files = {pdk: "depth_parent_reqs.txtpb" for pdk in _PDKS},
+    schematic = "depth_parent.schi.star",
+    verification = ":depth_parent_verification",
+    deps = [
+        ":depth_parent_py_pb2",
+        "//ledare/quantity",
+    ],
+)
+
+ledare_variant(
+    name = "depth_parent_spliced",
+    block = ":depth_parent",
+    child_forms = {
+        "buffer": "schematic",
+        "inverter": "extracted",
+    },
+    children = {"buffer": ":buffer_stages_extracted"},
+    layout = False,
+    processes = _PDKS,
+)
+
+# --- Inspection targets & binary reports for specimens_test ---
+
+[
+    (
+        pool_inspection(
+            name = "buffer_stages_extracted_%s_inspection" % pdk,
+            pool = ":buffer_stages_extracted_%s_simulations" % pdk,
+        ),
+        binary_proto(
+            name = "buffer_stages_extracted_%s_report_binpb" % pdk,
+            src = ":buffer_stages_extracted_%s_report" % pdk,
+            out = "buffer_stages_extracted_%s_report.binpb" % pdk,
+            message = "ledare.SpecReport",
+            proto = "//ledare/spec:spec_report_proto",
+        ),
+        pool_inspection(
+            name = "buffer_parent_extracted_%s_inspection" % pdk,
+            pool = ":buffer_parent_extracted_%s_simulations" % pdk,
+        ),
+        binary_proto(
+            name = "buffer_parent_extracted_%s_report_binpb" % pdk,
+            src = ":buffer_parent_extracted_%s_report" % pdk,
+            out = "buffer_parent_extracted_%s_report.binpb" % pdk,
+            message = "ledare.SpecReport",
+            proto = "//ledare/spec:spec_report_proto",
+        ),
+        pool_inspection(
+            name = "depth_parent_spliced_%s_inspection" % pdk,
+            pool = ":depth_parent_spliced_%s_simulations" % pdk,
+        ),
+        binary_proto(
+            name = "depth_parent_spliced_%s_report_binpb" % pdk,
+            src = ":depth_parent_spliced_%s_report" % pdk,
+            out = "depth_parent_spliced_%s_report.binpb" % pdk,
+            message = "ledare.SpecReport",
+            proto = "//ledare/spec:spec_report_proto",
+        ),
+        pool_inspection(
+            name = "inverter_%s_postlayout_inspection" % pdk,
+            pool = "//blocks/inverter:inverter_%s_postlayout_simulations" % pdk,
+        ),
+        pool_inspection(
+            name = "inverter_x3_%s_postlayout_inspection" % pdk,
+            pool = "//blocks/buffer:inverter_x3_%s_postlayout_simulations" % pdk,
+        ),
+        pool_inspection(
+            name = "buffer_%s_postlayout_inspection" % pdk,
+            pool = "//blocks/buffer:buffer_%s_postlayout_simulations" % pdk,
+        ),
+        filegroup(
+            name = "buffer_stages_extracted_%s_view_data" % pdk,
+            srcs = [":buffer_stages_extracted_%s_verification_view" % pdk],
+            output_group = "data",
+        ),
+        filegroup(
+            name = "buffer_stages_extracted_%s_view_summary" % pdk,
+            srcs = [":buffer_stages_extracted_%s_verification_view" % pdk],
+            output_group = "summary",
+        ),
+        filegroup(
+            name = "buffer_parent_extracted_%s_view_data" % pdk,
+            srcs = [":buffer_parent_extracted_%s_verification_view" % pdk],
+            output_group = "data",
+        ),
+        filegroup(
+            name = "buffer_parent_extracted_%s_view_summary" % pdk,
+            srcs = [":buffer_parent_extracted_%s_verification_view" % pdk],
+            output_group = "summary",
+        ),
+        filegroup(
+            name = "depth_parent_spliced_%s_view_data" % pdk,
+            srcs = [":depth_parent_spliced_%s_verification_view" % pdk],
+            output_group = "data",
+        ),
+        filegroup(
+            name = "depth_parent_spliced_%s_view_summary" % pdk,
+            srcs = [":depth_parent_spliced_%s_verification_view" % pdk],
+            output_group = "summary",
+        ),
+    )
+    for pdk in _PDKS
+]
+
+filegroup(
+    name = "buffer_parent_plain_sky130A_view_data",
+    srcs = [":buffer_parent_sky130A_verification_view"],
+    output_group = "data",
+)
+
+filegroup(
+    name = "buffer_parent_plain_sky130A_view_summary",
+    srcs = [":buffer_parent_sky130A_verification_view"],
+    output_group = "summary",
+)
+
+# Verifies all three specimens on both PDKs against Steps 4, 5, and 6
+# acceptance criteria: report records and summary/sign-off table wording,
+# verification views and summaries, gf180mcuD stress read-back and
+# placement-weighted finger aggregation, line-for-line nominal subcircuit match
+# and shared-module deduplication, Monte Carlo per-placement cloning and
+# disjoint mismatch parameters, internal net probing, and operating-point
+# device join.
+rust_test(
+    name = "specimens_test",
+    size = "small",
+    srcs = ["specimens_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        ":buffer_%s_postlayout_inspection" % pdk
+        for pdk in _PDKS
+    ] + [
+        ":buffer_parent_extracted_%s_inspection" % pdk
+        for pdk in _PDKS
+    ] + [
+        ":buffer_parent_extracted_%s_report_binpb" % pdk
+        for pdk in _PDKS
+    ] + [
+        ":buffer_stages_extracted_%s_inspection" % pdk
+        for pdk in _PDKS
+    ] + [
+        ":buffer_stages_extracted_%s_report_binpb" % pdk
+        for pdk in _PDKS
+    ] + [
+        ":depth_parent_spliced_%s_inspection" % pdk
+        for pdk in _PDKS
+    ] + [
+        ":depth_parent_spliced_%s_report_binpb" % pdk
+        for pdk in _PDKS
+    ] + [
+        ":depth_parent_spliced_%s_verification_view" % pdk
+        for pdk in _PDKS
+    ] + [
+        ":depth_parent_spliced_%s_view_data" % pdk
+        for pdk in _PDKS
+    ] + [
+        ":depth_parent_spliced_%s_view_summary" % pdk
+        for pdk in _PDKS
+    ] + [
+        ":inverter_%s_postlayout_inspection" % pdk
+        for pdk in _PDKS
+    ] + [
+        ":inverter_x3_%s_postlayout_inspection" % pdk
+        for pdk in _PDKS
+    ] + [
+        ":buffer_stages_extracted_%s_verification_view" % pdk
+        for pdk in _PDKS
+    ] + [
+        ":buffer_stages_extracted_%s_view_data" % pdk
+        for pdk in _PDKS
+    ] + [
+        ":buffer_stages_extracted_%s_view_summary" % pdk
+        for pdk in _PDKS
+    ] + [
+        ":buffer_parent_extracted_%s_verification_view" % pdk
+        for pdk in _PDKS
+    ] + [
+        ":buffer_parent_extracted_%s_view_data" % pdk
+        for pdk in _PDKS
+    ] + [
+        ":buffer_parent_extracted_%s_view_summary" % pdk
+        for pdk in _PDKS
+    ] + [
+        ":buffer_parent_plain_sky130A_view_data",
+        ":buffer_parent_plain_sky130A_view_summary",
+        ":buffer_parent_sky130A_verification_view",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "BUFFER_GF180MCUD_POOL": "$(rlocationpath :buffer_gf180mcuD_postlayout_inspection)",
+        "BUFFER_PARENT_GF180MCUD_POOL": "$(rlocationpath :buffer_parent_extracted_gf180mcuD_inspection)",
+        "BUFFER_PARENT_GF180MCUD_REPORT": "$(rlocationpath :buffer_parent_extracted_gf180mcuD_report_binpb)",
+        "BUFFER_PARENT_GF180MCUD_VIEW_DATA": "$(rlocationpath :buffer_parent_extracted_gf180mcuD_view_data)",
+        "BUFFER_PARENT_GF180MCUD_VIEW_HTML": "$(rlocationpath :buffer_parent_extracted_gf180mcuD_verification_view)",
+        "BUFFER_PARENT_GF180MCUD_VIEW_SUMMARY": "$(rlocationpath :buffer_parent_extracted_gf180mcuD_view_summary)",
+        "BUFFER_PARENT_PLAIN_SKY130A_VIEW_DATA": "$(rlocationpath :buffer_parent_plain_sky130A_view_data)",
+        "BUFFER_PARENT_PLAIN_SKY130A_VIEW_HTML": "$(rlocationpath :buffer_parent_sky130A_verification_view)",
+        "BUFFER_PARENT_PLAIN_SKY130A_VIEW_SUMMARY": "$(rlocationpath :buffer_parent_plain_sky130A_view_summary)",
+        "BUFFER_PARENT_SKY130A_POOL": "$(rlocationpath :buffer_parent_extracted_sky130A_inspection)",
+        "BUFFER_PARENT_SKY130A_REPORT": "$(rlocationpath :buffer_parent_extracted_sky130A_report_binpb)",
+        "BUFFER_PARENT_SKY130A_VIEW_DATA": "$(rlocationpath :buffer_parent_extracted_sky130A_view_data)",
+        "BUFFER_PARENT_SKY130A_VIEW_HTML": "$(rlocationpath :buffer_parent_extracted_sky130A_verification_view)",
+        "BUFFER_PARENT_SKY130A_VIEW_SUMMARY": "$(rlocationpath :buffer_parent_extracted_sky130A_view_summary)",
+        "BUFFER_SKY130A_POOL": "$(rlocationpath :buffer_sky130A_postlayout_inspection)",
+        "BUFFER_STAGES_GF180MCUD_POOL": "$(rlocationpath :buffer_stages_extracted_gf180mcuD_inspection)",
+        "BUFFER_STAGES_GF180MCUD_REPORT": "$(rlocationpath :buffer_stages_extracted_gf180mcuD_report_binpb)",
+        "BUFFER_STAGES_GF180MCUD_VIEW_DATA": "$(rlocationpath :buffer_stages_extracted_gf180mcuD_view_data)",
+        "BUFFER_STAGES_GF180MCUD_VIEW_HTML": "$(rlocationpath :buffer_stages_extracted_gf180mcuD_verification_view)",
+        "BUFFER_STAGES_GF180MCUD_VIEW_SUMMARY": "$(rlocationpath :buffer_stages_extracted_gf180mcuD_view_summary)",
+        "BUFFER_STAGES_SKY130A_POOL": "$(rlocationpath :buffer_stages_extracted_sky130A_inspection)",
+        "BUFFER_STAGES_SKY130A_REPORT": "$(rlocationpath :buffer_stages_extracted_sky130A_report_binpb)",
+        "BUFFER_STAGES_SKY130A_VIEW_DATA": "$(rlocationpath :buffer_stages_extracted_sky130A_view_data)",
+        "BUFFER_STAGES_SKY130A_VIEW_HTML": "$(rlocationpath :buffer_stages_extracted_sky130A_verification_view)",
+        "BUFFER_STAGES_SKY130A_VIEW_SUMMARY": "$(rlocationpath :buffer_stages_extracted_sky130A_view_summary)",
+        "DEPTH_PARENT_GF180MCUD_POOL": "$(rlocationpath :depth_parent_spliced_gf180mcuD_inspection)",
+        "DEPTH_PARENT_GF180MCUD_REPORT": "$(rlocationpath :depth_parent_spliced_gf180mcuD_report_binpb)",
+        "DEPTH_PARENT_GF180MCUD_VIEW_DATA": "$(rlocationpath :depth_parent_spliced_gf180mcuD_view_data)",
+        "DEPTH_PARENT_GF180MCUD_VIEW_HTML": "$(rlocationpath :depth_parent_spliced_gf180mcuD_verification_view)",
+        "DEPTH_PARENT_GF180MCUD_VIEW_SUMMARY": "$(rlocationpath :depth_parent_spliced_gf180mcuD_view_summary)",
+        "DEPTH_PARENT_SKY130A_POOL": "$(rlocationpath :depth_parent_spliced_sky130A_inspection)",
+        "DEPTH_PARENT_SKY130A_REPORT": "$(rlocationpath :depth_parent_spliced_sky130A_report_binpb)",
+        "DEPTH_PARENT_SKY130A_VIEW_DATA": "$(rlocationpath :depth_parent_spliced_sky130A_view_data)",
+        "DEPTH_PARENT_SKY130A_VIEW_HTML": "$(rlocationpath :depth_parent_spliced_sky130A_verification_view)",
+        "DEPTH_PARENT_SKY130A_VIEW_SUMMARY": "$(rlocationpath :depth_parent_spliced_sky130A_view_summary)",
+        "INVERTER_GF180MCUD_POOL": "$(rlocationpath :inverter_gf180mcuD_postlayout_inspection)",
+        "INVERTER_SKY130A_POOL": "$(rlocationpath :inverter_sky130A_postlayout_inspection)",
+        "INVERTER_X3_GF180MCUD_POOL": "$(rlocationpath :inverter_x3_gf180mcuD_postlayout_inspection)",
+        "INVERTER_X3_SKY130A_POOL": "$(rlocationpath :inverter_x3_sky130A_postlayout_inspection)",
+    },
+    deps = [
+        "//ledare:build_decode_rust",
+        "//ledare/signoff/table:signoff_table_rust",
+        "//ledare/signoff/table:signoff_table_rust_proto",
+        "//ledare/sim/compile:compile_rust_proto",
+        "//ledare/spec:reading_rust",
+        "//ledare/spec:spec_report_rust_proto",
+        "//ledare/spec/runner:decode",
+        "//ledare/spec/runner:dut_rust_proto",
+        "//ledare/toolbox/ngspice:request_rust_proto",
+        "//ledare/view/spec:bench_view_library",
+        "//ledare/view/spec:bench_view_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Loads the built verification-view HTML pages for `buffer_stages_extracted`
+# (spliced), `depth_parent_spliced` (3-level nested spliced), `buffer_parent`
+# (plain), and `//blocks/buffer` (plain drawn) in jsdom with Alpine and
+# verifies the live Children toggle, recursive expandable box, resting count,
+# and schematic instance badges end to end.
+js_test(
+    name = "view_e2e_test",
+    size = "small",
+    data = [
+        ":buffer_parent_sky130A_verification_view",
+        ":buffer_stages_extracted_sky130A_verification_view",
+        ":depth_parent_spliced_sky130A_verification_view",
+        "//:node_modules/jsdom",
+        "//blocks/buffer:buffer_sky130A_prelayout_verification_view",
+    ],
+    entry_point = "view_e2e_test.mjs",
+    env = {
+        "DEPTH_PARENT_VIEW_HTML": "$(rootpath :depth_parent_spliced_sky130A_verification_view)",
+        "PLAIN_DRAWN_VIEW_HTML": "$(rootpath //blocks/buffer:buffer_sky130A_prelayout_verification_view)",
+        "PLAIN_VIEW_HTML": "$(rootpath :buffer_parent_sky130A_verification_view)",
+        "SPLICED_VIEW_HTML": "$(rootpath :buffer_stages_extracted_sky130A_verification_view)",
+    },
+    node_options = [
+        "--test",
+        "--test-concurrency=1",
+        "--test-isolation=none",
+    ],
+)
+
+license_check(name = "license_query")

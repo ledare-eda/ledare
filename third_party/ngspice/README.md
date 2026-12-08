@@ -392,6 +392,63 @@ four of Ledare's decks, 4.35 MB, were the same), and
 `show`'s default output for its deck. It isn't upstream; it would make a good
 upstream option of `show`'s.
 
+[`analysis_status.patch`](analysis_status.patch) has ngspice state, where
+LEDARE_STATUS is set in its environment, that each command that runs an
+analysis, and each `resume`, started, `ledare-status: tran started`, as its
+first statement, before any check that may return; how each analysis that a
+command ran ended, each on a line of its own on its error stream,
+`ledare-status: tran aborted`, of `completed`, `interrupted`, `aborted` and
+`not-started`, as `dosim` tells them apart (`runcoms.c`); how each `resume`
+ended where it ends as `com_resume` expects, `ledare-status: resume completed`,
+`not-started` where it has no interrupted analysis to go on with and runs the
+circuit instead (`runcoms2.c`); and each file that `write` writes a plot to,
+`ledare-status: write ./1_0.raw` (`rawfile.c`). It prints them through `cp_err`,
+with the command's other messages, so that a command whose messages go to a file
+(`op >& <file>`) sends its own there. ngspice says that an analysis didn't
+complete in words of its own, `tran simulation(s) aborted`, which a deck's
+title, its `echo` and its warnings can print too, and exits by its last
+analysis's `sim_status` alone. A deck's title, `echo` and `print` go to
+ngspice's output stream, so that only a deck or a model that writes to the error
+stream itself can print a line like these, which Ledare's compiled decks and its
+pinned models don't, and the kernel refuses a deck of any command that the
+compiler doesn't write, before ngspice runs. The solver's kernel sets
+LEDARE_STATUS and fails a session in which an analysis that started didn't state
+that it completed, or was interrupted, or in which any `resume` started, as
+Ledare's decks never pause or resume an analysis, naming it by the plots that
+`write` wrote before and after it
+([decisions](../../ledare/toolbox/ngspice/docs/decisions.md), "A session fails
+where ngspice didn't complete an analysis, ..."). Without LEDARE_STATUS, nothing
+that ngspice prints or writes changes.
+[`analysis_status_test`](analysis_status_test.py), which fails without the
+patch, holds the lines and their order for a transient that completes, one that
+aborts, and one that a breakpoint interrupts, which one `resume` interrupts
+again and another completes, and a `resume` of nothing; that an operating
+point's line goes to the file of its messages; and that without LEDARE_STATUS
+ngspice states none. Like `op_soundness.patch`, it changes the simulator binary,
+so every simulation reruns, as the kernel's change that reads it does too; not
+upstreamed, as it serves Ledare's kernel.
+
+[`numparse_int_range.patch`](numparse_int_range.patch) keeps a real written as a
+whole number outside int's range a real. The front end (`option`, `set` and a
+netlist's `.options`) tells an integer by `(double) (int) val == val`
+(`ft_numparse`, `src/frontend/parser/numparse.c`) and stores one that passes as
+an int, but C leaves `(int)` of a value outside int's range undefined. Clang on
+arm64 folds the test to "integral" and saturates the conversion, so
+`.options rshunt=1e12` shunted every node by 2147483647 Ω there, and
+`set foo=1e12` read back 2147483647; on x86-64 the conversion gives INT_MIN and
+the value stayed a real. The patch tests the range first, which gives every
+input the answer that baseline x86-64 gave it, so baseline x86-64's results are
+unchanged and arm64 tells an integer as it does. A whole number outside int's
+range therefore reaches every reader on arm64 as the real that it reaches it as
+on x86-64, where a reader that wants a flag, a string or an int does not always
+do well with it; and a real that is read where an int is wanted is converted as
+before, to INT_MIN on baseline x86-64 and to the nearest end of the range on
+arm64. The decision's limits list both.
+[`numparse_int_range_test`](numparse_int_range_test.py) fails without it on
+arm64. It changes the simulator binary, so every simulation reruns. Reported
+upstream as [bug 897](https://sourceforge.net/p/ngspice/bugs/897/); upstream's
+development branch was not checked for a fix.
+
 [`keep_lines.patch`](keep_lines.patch) lets the card reader (below) keep, of
 each card, the lines that it was made of, each with its file and its number, and
 changes only the reader's bookkeeping, inside `#ifdef INP_KEEP_LINES`, which the
@@ -509,3 +566,6 @@ its file's own).
    in-scope DC loader), `//third_party/ngspice:klu_refine_test`,
    `//third_party/ngspice:klu_refine_pdk_cards_test`, and
    `//ledare/pdk:klu_refine_lowering_test`.
+9. Check whether `ft_numparse` (`src/frontend/parser/numparse.c`) still converts
+   to `int` before checking the range; drop `numparse_int_range.patch` if the
+   release fixes it, and run `//third_party/ngspice:numparse_int_range_test`.

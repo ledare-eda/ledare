@@ -1,0 +1,249 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions")
+load("//ledare/tests:pdks.bzl", "PDKS")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+)
+
+# Ledare's fixtures of each frame's fill mirrored about its own axes in a
+# layout of several frames (docs/proposals/frame_fill.md, steps 2 and 7,
+# frames that place subcells among them): the
+# drawing cuts the drawn box into a strip for each frame (`Cell.strips`),
+# mirrored left to right where the frame's rows mirror a pair or a whole
+# frame's `mirror_x` states its wiring mirrored, and top to bottom about the
+# height that a whole frame's `mirror_y` establishes. Each passes DRC, LVS,
+# extraction and the symmetry test on both PDKs; the refusals are diagrams
+# that the drawing refuses, drawn by refusals_test.
+
+_PDKS = ("gf180mcuD", "sky130A")
+
+_PARAMETERS = {pdk: "parameters/%s.txtpb" % pdk for pdk in _PDKS}
+
+_MESSAGE = "ledare.tests.frame_fill_test.FrameFillParameters"
+
+proto_library(
+    name = "frame_fill_proto",
+    srcs = ["frame_fill.proto"],
+)
+
+py_proto_library(
+    name = "frame_fill_py_pb2",
+    # For ledare's proto_names_test, which holds every Ledare proto in
+    # one descriptor pool.
+    visibility = ["//ledare:__pkg__"],
+    deps = [":frame_fill_proto"],
+)
+
+# The fixtures that draw, each a layout and its schematic, as the comments
+# above each say.
+_FIXTURES = {
+    # Two frames mirrored top to bottom, each by its own `mirror_y`, level at
+    # their ties, beside a bias frame that holds no pair and states nothing
+    # (R2, R3).
+    "axes_level": "stacked_pairs.schi.star",
+    # capacitor_pairs_test's `beside` without its `exclude_fill`: capacitors
+    # beside transistors, each frame mirrored about its own axis.
+    "capacitors_beside": "capacitors.schi.star",
+    # Step 7's frames side by side that place rows of cells, and so subcells:
+    # a frame of a subcell beside a frame of plain rows, `axes_level`'s bias
+    # frame; the subcell of two pairs, each about its own axis, one over the
+    # other, its own image top to bottom, whose own axis height its placer's
+    # frame relies on (`axis`).
+    "cells_axis": "quad_pairs.schi.star",
+    # Two frames side by side, each holding a subcell that draws its pair
+    # about its own axis (R1 cut into subcells).
+    "cells_pairs": "two_pairs.schi.star",
+    # Step 11's fixtures: aligning frames side by side at their horizontal axes.
+    # Two `mirror_y` frames with different-net axis rails (vss and vdd) aligned
+    # by `align_axes(left, right)` with no inter-frame rail strap, carrying
+    # mirrored differential outputs (`outn`/`outp`) across the gap through
+    # columns paired by `mirror_y(columns = {outn_col: outp_col})`.
+    "different_net_rails": "complementary_pairs.schi.star",
+    # Two frames mirrored top to bottom, of two heights, level at their top
+    # rails, each mirrored about its own axis.
+    "heights": "tall_pairs.schi.star",
+    # Two frames each with a left-right pair (`|`) under its own `mirror_x`:
+    # each strip mirrored left to right about its own frame's axis (R1).
+    "pairs_beside": "two_pairs.schi.star",
+    # A frame of two bias devices of two sizes about a tie, whose `mirror_y`
+    # pairs no node: its tie alone establishes its axis height.
+    "rail_axis": "loads.schi.star",
+    # A transistor frame with a rail axis beside a capacitor frame whose axis
+    # is a self-image capacitor row (`a == b`), aligned by `align_axes`.
+    "self_image_cap_axis": "self_image_cap.schi.star",
+    # Two subcells of deliberately different heights aligned by
+    # `align_axes(left, right)`, beside an unmirrored bias frame aligned at the
+    # bottom (`align = "bottom"`).
+    "subcells_axes_bottom": "aligned_subcells.schi.star",
+    # The same two subcells aligned directly with the unmirrored bias frame's
+    # ground rail by `align_axes(left, right, ground_c)`.
+    "subcells_axes_rail": "aligned_subcells.schi.star",
+    # A tail's frame whose wiring a whole frame's `mirror_x` states mirrored
+    # though it holds no pair of devices, beside its pair's frame.
+    "wiring_mirrored": "tail.schi.star",
+}
+
+# The scripts of two frames of a pair of capacitors, each stating
+# `top_to_bottom = True` and naming its axis height's source as `axis`, the
+# left its tie, a rail of the frame, the right the `mirror_y`
+# correspondence of its lower half's image (axis.stk.star), or a free
+# `mirror_y` correspondence that pairs the vss rail's end at the right edge
+# with itself, a boundary whose height the lowering holds on the free
+# centre (edge_axis.stk.star); plus step 11's procedural script aligning
+# two subcells of different heights with an unmirrored bias frame's rail
+# via `place_rows(..., align = ("stage_a", "stage_b", "ground_c"))`.
+_SCRIPTS = {
+    "axis_script": ("axis.stk.star", "units.schi.star"),
+    "edge_script": ("edge_axis.stk.star", "units.schi.star"),
+    "subcells_aligned_script": ("subcells_aligned_script.stk.star", "aligned_subcells.schi.star"),
+}
+
+ledare_exceptions(
+    name = "frame_fill_exceptions",
+    src = "frame_fill_exceptions.txtpb",
+    targets = [":%s" % name for name in sorted(_FIXTURES) + sorted(_SCRIPTS)],
+)
+
+[
+    ledare_block(
+        name = name,
+        exceptions = ":frame_fill_exceptions",
+        layout = name + ".stk",
+        parameters_files = _PARAMETERS,
+        parameters_message = _MESSAGE,
+        pdks = PDKS,
+        schematic = schematic,
+        deps = [":frame_fill_py_pb2"],
+    )
+    for name, schematic in sorted(_FIXTURES.items())
+]
+
+[
+    ledare_block(
+        name = name,
+        exceptions = ":frame_fill_exceptions",
+        layout = layout,
+        parameters_files = _PARAMETERS,
+        parameters_message = _MESSAGE,
+        pdks = PDKS,
+        schematic = schematic,
+        deps = [":frame_fill_py_pb2"],
+    )
+    for name, (layout, schematic) in sorted(_SCRIPTS.items())
+]
+
+# The diagrams that the drawing refuses, drawn in the test's process as a
+# tool draws a diagram, of their schematics' fixtures' blocks, on both PDKs
+# (refusals_test.py): a frame whose `mirror_y` has no source of its axis
+# height (no_source.stk, of `rail_axis`'s schematic), and a frame whose
+# `mirror_y`'s correspondence stands off its tie's centre, its rows of two
+# heights (sources_disagree.stk, of `heights`'s). Medium: it draws each up to
+# its refusal, before `finish`, four drawings of 60 s together.
+py_test(
+    name = "refusals_test",
+    size = "medium",
+    srcs = ["refusals_test.py"],
+    args = [
+        "--no-source=$(rlocationpath no_source.stk)",
+        "--disagree=$(rlocationpath sources_disagree.stk)",
+        "--parity=$(rlocationpath align_axes_parity.stk)",
+        "--pair-only=$(rlocationpath align_axes_pair_only.stk)",
+        "--unsettled-subcell=$(rlocationpath align_axes_unsettled_subcell.stk)",
+        "--off-axis-rail=$(rlocationpath align_axes_off_axis_rail.stk)",
+        "--loads-descriptors=$(rlocationpath :rail_axis_parameters_descriptors)",
+        "--heights-descriptors=$(rlocationpath :heights_parameters_descriptors)",
+        "--caps-descriptors=$(rlocationpath :capacitors_beside_parameters_descriptors)",
+        "--cells-descriptors=$(rlocationpath :cells_axis_parameters_descriptors)",
+        "--comp-descriptors=$(rlocationpath :different_net_rails_parameters_descriptors)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+        "--draw=$(rlocationpath //ledare/layout/draw:draw_for_tests)",
+    ],
+    data = [
+        "align_axes_off_axis_rail.stk",
+        "align_axes_pair_only.stk",
+        "align_axes_parity.stk",
+        "align_axes_unsettled_subcell.stk",
+        "no_source.stk",
+        "sources_disagree.stk",
+        ":capacitors_beside_parameters_descriptors",
+        ":cells_axis_parameters_descriptors",
+        ":different_net_rails_parameters_descriptors",
+        ":heights_parameters_descriptors",
+        ":rail_axis_parameters_descriptors",
+        "//ledare/layout/draw:draw_for_tests",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":capacitors_beside_description",
+        ":cells_axis_description",
+        ":different_net_rails_description",
+        ":frame_fill_py_pb2",
+        ":heights_description",
+        ":rail_axis_description",
+        "//ledare:block",
+        "//ledare/layout:errors",
+        "//ledare/layout/drawers:diagram_drawer",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        "//ledare/pdk:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Each fixture that draws, on each of its PDKs.
+_DRAWN = [
+    (name, pdk)
+    for name in sorted(_FIXTURES) + sorted(_SCRIPTS)
+    for pdk in _PDKS
+]
+
+# Each fixture's strips, as its drawing wrote them, and its fill: each
+# mirrored strip's parts its own images, on both PDKs (strips_test.rs).
+# Small: it reads built files.
+rust_test(
+    name = "strips_test",
+    size = "small",
+    srcs = ["strips_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        ":%s_%s_%s" % (name, pdk, kind)
+        for name, pdk in _DRAWN
+        for kind in ("cells.binpb", "gds_files")
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "%s_%s_%s" % (variable, name, pdk): "$(rlocationpaths :%s_%s_%s)" % (name, pdk, kind)
+        for name, pdk in _DRAWN
+        for variable, kind in (
+            ("CELLS", "cells.binpb"),
+            ("GDS", "gds_files"),
+        )
+    },
+    deps = [
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/gds",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+license_check(name = "license_query")

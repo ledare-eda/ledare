@@ -12,9 +12,8 @@ syntax = "proto3";
 package ledare.measurements;
 
 import "ledare/circuit/circuit.proto";
-import "ledare/pdk/pdk.proto";
 import "ledare/sim/compile/compile.proto";
-import "ledare/sim/session.proto";
+import "ledare/sim/simulations.proto";
 import "ledare/spec/measurements/figure.proto";
 import "ledare/spec/preparation.proto";
 
@@ -29,21 +28,27 @@ message Requests {
   map<string, FixtureView> views = 2;
 }
 
-// What the framework's Rust deck compiler (framework:compile_rust), the runner's
-// decoder and the spec view read of a type's first round, apart from the
-// calls (`Requests`) that the type's program sees: the PDK, each fixture's
-// circuit and annotations, and each call's fixture name and condition.
+// What the runner's planning, its reader and the spec view read of a type's
+// first round, apart from the calls (`Requests`) that the type's program sees:
+// each fixture's circuit and annotations, each call's fixture name and
+// condition, and the block's choices of the simulator's estimates, of which a
+// stage's file of simulations is written.
 message CompileInputs {
-  // The descriptor of the PDK that every condition is of, which the deck
-  // compiler compiles plans by, and on which a fixture's SPICE text, an
-  // extracted block's, is read, where a probe finds its net.
-  ledare.Pdk pdk = 1;
+  // Was the PDK's descriptor, which the deck compiler compiled plans by,
+  // before the PDK's compile program took it of its own (step 6 of
+  // proposals/done/pdk_packages.md).
+  reserved 1;
+  reserved "pdk";
   // The fixtures on which the calls' instances measure, by the names that
   // the calls give them, each once, as the samples of a Monte Carlo
   // population or the cases of the gradients measure on one.
   map<string, ledare.sim.Fixture> fixtures = 2;
   // Each call's fixture name and condition, in the first round's order.
   repeated CompileCall calls = 3;
+  // The block's choices of its simulator's estimates of a mismatch, in
+  // their names' order (`BlockUnderTest.taken`), which the runner gives each
+  // of its Monte Carlo samples' simulations (`StageSimulations.estimates`).
+  repeated ledare.sim.TakenEstimate estimates = 4;
 }
 
 // What the deck compiler and the spec view read of one call: its id, its
@@ -146,25 +151,25 @@ message Planned {
   repeated ledare.sim.Simulation plans = 3;
 }
 
-// A simulation as a pool's planning makes it (`plan_stage` in
-// ledare/signoff/measure/prepared.rs, the runner's rounds): its request,
-// and what the plan records of it, so that a runner can simulate and merge
-// it as a pool does.
+// A simulation as a call's plan holds it once it is compiled in process (the
+// testing facade, data_run.py and measured.py; proposals/done/pdk_packages.md,
+// "In-process callers"): a stage's file of simulations of it alone, which
+// `simulate` writes into one file with others and compiles and solves.
 message PlannedSimulation {
-  // The solver's instructions, whose digest is `session.digest`.
-  ledare.sim.SessionRequest request = 1;
-  // As a plan's invocation records the session: its digest, its seed, its
-  // analyses' commands and plots' prefixes, its models, and what its
-  // lowering found (ledare/toolbox/ngspice/compile/deck.rs, `Lowered`).
-  ledare.spec.PreparedSession session = 2;
-  // What its netlist's modules of SPICE text have of Ledare's estimate of
-  // each finger's stress, as an invocation keeps it of every stage; unset
-  // where they have no instances of the PDK's MOSFET classes' cells.
-  ledare.spec.StressedSession stressed = 3;
+  // Were ngspice's request, the plan's record of its session and of its
+  // stress, which the deck compiler wrote before the PDK's compile program
+  // took the simulations themselves (step 6 of proposals/done/pdk_packages.md).
+  reserved 1, 2, 3;
+  reserved "request", "session", "stressed";
   // The probes that the simulation saves, as the type planned them
   // (`Simulation.probes`), so that standalone callers decoding its results
   // know which probes to look up.
   repeated string probes = 4;
+  // The simulation in Ledare's format, a stage's file of simulations of it
+  // alone, with its fixture and its choices of estimates, which the testing
+  // facade compiles and solves (proposals/done/pdk_packages.md, "In-process
+  // callers").
+  ledare.sim.StageSimulations simulation = 5;
 }
 
 // A simulation's results, in the order of its plan's simulations.
@@ -175,19 +180,20 @@ message SimulationResult {
 
 // One analysis's decoded results, by the fixture's names rather than
 // ngspice's, read lazily by `Result`, as the runner's decoder writes them
-// of the analysis's plot (ledare/spec/runner/results.rs): `plot` set, as
-// every caller of Ledare's gives them, a spec check's extractions, a
-// search's advances, a spec view's show calls, the test facade and the
-// framework's in-process callers alike, each series naming its vector in
-// that plot, the solver's Arrow file, which the type's program maps and
-// reads the vectors of that the type asks for alone, or which a caller in
-// the type's own process gives of the vectors that it holds in memory
-// (measurement_type.py's `PlotReader`); `plot` unset, as only a test that
-// builds a result by hand still gives it, each series holding its values.
+// of the analysis's plot by its stage's index (ledare/spec/runner/
+// stages.rs, `decoded`). A result names
+// its plot (`plot`), the solver's Arrow file, and each series its vector
+// there (`Series.vector`), and holds no value: the type's program maps the
+// plot and reads the vectors that the type asks for alone, and a caller in
+// the type's own process gives the vectors that it holds in memory
+// (measurement_type.py's `PlotReader`). There is no other form: a spec
+// check's extractions, a search's advances, a spec view's show calls, the
+// test facade, its hand-built results and the framework's in-process
+// callers give results so alike.
 message AnalysisResult {
   // The swept variable: time, frequency or the swept source's value; one
-  // point of an operating point. Carries imaginary values too on a complex
-  // plot so `Result.x` matches `np.real(real + 1j * imag)` bit-for-bit.
+  // point of an operating point. Of a complex plot, its vector is complex
+  // too, and `Result.x` is `np.real(real + 1j * imag)` of its parts.
   Series sweep = 1;
   // Each net of the fixture's own, but ground, that the deck saved; empty for
   // a Noise analysis.
@@ -205,33 +211,37 @@ message AnalysisResult {
   // whose voltage `Result.v` gives as zeros of `sweep`'s length on every
   // analysis, Noise included.
   string ground = 7;
-  // Where set, the plot whose vectors the series name (`Series.vector`),
-  // every one of them, the sweep among them; unset, every series holds its
-  // values.
+  // The plot whose vectors the series name (`Series.vector`), every one of
+  // them, the sweep among them. Required: `Result` refuses a result that
+  // names none.
   Plot plot = 8;
 }
 
-// An analysis's plot, the Arrow file that the solver wrote of it in its
-// session's directory, named so that no path crosses: the program reads
-// `<directory>/<session>/<file>` of the first of its results' directories
-// of the session's models (`--results`, or `--mismatch-results`) that
+// An analysis's plot, the Arrow file that the solve program wrote of it in
+// its session's directory, named so that no path crosses: the program reads
+// `<directory>/<session>/<file>` of the first of its set's results'
+// directories (`--results=<set>=<directory>`, in the order given) that
 // holds the session, `<directory>/<session>/session.binpb`, which it
-// doesn't read, as the runner finds a session (results.rs, `Results`): a
-// directory that holds no such session, or that isn't there, is passed
-// over, and a session whose directory there lacks the file is refused.
+// doesn't read: a directory that holds no such session, or that isn't
+// there, is passed over, and a session whose directory there lacks the file
+// is refused. A stage's directory of a set holds the sessions of that
+// stage's requests, each its request's result, so that two directories that
+// hold a session hold the same result.
 message Plot {
-  // Whether the session simulated with the models that deal mismatch by
-  // device, whose directories are `--mismatch-results`.
-  bool mismatch_models = 1;
-  // The session's directory's name, its digest: of a request that a
-  // session of several simulated, the session's. One entry's name, which
-  // the program refuses otherwise.
+  reserved 1;
+  reserved "mismatch_models";
+  // The set of models that the session simulated with, one of the
+  // simulator's (`PdkInfo.simulator.model_sets`), whose directories are
+  // those that `--results` gives of it.
+  string set = 5;
+  // The session's directory's name, its request's digest: of a simulation
+  // that a session of several members simulated, the session's. One
+  // entry's name, which the program refuses otherwise.
   string session = 2;
-  // The plot's Arrow file's name in the session's directory, as
-  // `SessionFiles::plot_file` resolves it (results.rs): `<seed>_<index>.arrow`,
+  // The plot's Arrow file's name in the session's directory, as the stage's
+  // index names the analysis's (`Located.outputs`): `<seed>_<index>.arrow`,
   // or of a member of a session of several its own, `m<position>_` before
-  // it, or the one that the members share. One entry's name, which the
-  // program refuses otherwise.
+  // it. One entry's name, which the program refuses otherwise.
   string file = 3;
   // The plot's points, each series' length, which the file is held to
   // when the program opens it.
@@ -253,16 +263,23 @@ message ProbedResult {
   Series values = 3;
 }
 
-// A series of values: held, `real` and `imaginary`, or named, `vector`, in
-// the analysis's plot, never both.
+// A series of an analysis's result: the vector of the analysis's plot that
+// holds its values, which it holds none of. The fields that held a
+// series' values went once every result named its plot; their numbers and
+// names are reserved, never to be reused, so that a message that an older
+// Ledare wrote holding its values reaches this one with them as fields
+// that it doesn't know, which `Result` refuses rather than reads as a
+// result of no values.
 message Series {
-  repeated double real = 1;
-  // Of an AC analysis; empty otherwise.
-  repeated double imaginary = 2;
+  reserved 1, 2;
+  reserved "real", "imaginary";
   // The position of the series' vector among its analysis's plot's vectors
   // (`AnalysisResult.plot`), from 0, as the reader numbers them
   // (`waveforms_read::Waveforms::vector`); its values are the vector's, or
-  // a complex plot's two parts of it.
+  // a complex plot's two parts of it. Required, and of explicit presence:
+  // so that a series that names none, as an older Ledare's that held its
+  // values, is refused rather than read as the plot's first vector, and so
+  // that the first vector is written, as every request has written it.
   optional uint32 vector = 3;
 }
 

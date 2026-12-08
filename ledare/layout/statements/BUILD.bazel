@@ -34,6 +34,9 @@ package_group(
         "-//ledare/layout/model/...",
         "//framework_tests/private/...",
         "//ledare/layout/...",
+        # The redundant cuts' advice's test, which states its edits through
+        # `Layout.state`'s checks.
+        "//ledare/signoff/cells/...",
         "//ledare/view/...",
         "//scratch/...",
     ],

@@ -1,20 +1,19 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-use buffa::{EnumValue, MessageField};
+use buffa::MessageField;
 use judge_config_rust_proto::ledare::{DeckHazard, DrcJudgeConfig};
-use pdk_rust_proto::ledare::deck_rules::Deck;
 use pdk_rust_proto::ledare::{DeckRules, Unchecked};
 use signoff_rust_proto::ledare::{WellBias, well_bias};
 use signoff_tool_rust_proto::ledare::SignoffToolConfig;
 
 use super::*;
 
-fn antenna(deck: Deck, rules: &[&str]) -> DeckHazard {
+fn antenna(id: &str, rules: &[&str]) -> DeckHazard {
     DeckHazard {
         key: "antenna".to_string(),
         deck: MessageField::some(DeckRules {
-            deck: EnumValue::from(deck),
+            id: id.to_string(),
             rules: rules.iter().map(|rule| (*rule).to_string()).collect(),
             ..Default::default()
         }),
@@ -26,7 +25,7 @@ fn antenna(deck: Deck, rules: &[&str]) -> DeckHazard {
 #[test]
 fn a_judge_configuration_answers_its_hazards_by_their_decks() {
     let judge = DrcJudgeConfig {
-        hazards: vec![antenna(Deck::KLAYOUT_DRC, &["ANT.1", "ANT.8"])],
+        hazards: vec![antenna("klayout_drc", &["ANT.1", "ANT.8"])],
         ..Default::default()
     };
     let found = decked(&judge);
@@ -37,7 +36,7 @@ fn a_judge_configuration_answers_its_hazards_by_their_decks() {
     assert!(!claims(&found[0].1, OWN, "ANT.8"));
     assert_eq!(deck_source(&judge, "antenna"), Some(("Table Ig", false)));
     assert_eq!(deck_source(&judge, "drc"), None);
-    let whole = antenna(Deck::MAGIC_ANTENNA, &[]);
+    let whole = antenna("magic_antenna", &[]);
     let deck = whole.deck.as_option().expect("a deck");
     assert!(claims(deck, MAGIC_ANTENNA, "any rule of the plane"));
 }

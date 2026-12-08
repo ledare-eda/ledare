@@ -6,14 +6,15 @@
 //! which hot_carriers_main.py was (proposals/done/layout_in_rust.md, step
 //! 16f), its Python's command line, pool.py's `main` with the check's own
 //! readings, and the tool's configuration in place of the answers
-//! (proposals/pdk_packages.md, "Step 2's toolbox split", 2.16):
+//! (proposals/done/pdk_packages.md, "Step 2's toolbox split", 2.16):
 //!
 //!     hot_carriers_report report --circuit=<path> --pdk=gf180mcuD
 //!         --descriptor=<path> --block=<label> --readings=<path>
 //!         --pool-answers=<path> --config=<path> --report=<path>
 //!         [--pool-part=deferred | --pool=<path>] [--pool-error=<path>]
 //!         [--channels-part=deferred | --channels=<path>]
-//!         [--channels-error=<path>] [--channel-results=<path> ...]
+//!         [--channels-error=<path>] [--channel-results=<set>=<path> ...]
+//!         [--model-set=<set> ...]
 //!         [--unrecorded=<k> [--unrecorded-error=<path>]] [--in-process]
 //!
 //! It reads the circuit that the block's layout action drew, its readings

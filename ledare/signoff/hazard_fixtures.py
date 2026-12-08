@@ -578,7 +578,9 @@ def speed_critical_fanout(pdk: Pdk) -> Fixture:
     figure: FANOUT_DEVICES of the least NMOS (`_least`) in series in one
     row over their substrate tap, placed from their diagram
     (testdata/fanout.stk), as a NAND gate's are, so that no two are in
-    parallel, whose fingers the checks couldn't tell apart, the stack's
+    parallel, whose fingers the checks couldn't tell apart, each node
+    between two marked `.`, which keeps its contact as the fixture drew it
+    before the rows drew such a node without one, the stack's
     ends and the bodies on one net, strapped down to the tap's rail, and
     their gates on the port `g`, which the module states speed-critical,
     joined on m1 across the gate heads, the port's pin. gf180mcuD gives the
@@ -771,7 +773,8 @@ def routing_over_resistors(pdk: Pdk) -> Fixture:
     tech = Tech(pdk)
     devices = {d.name: d.pdk_resistor for d in block.module.netlist.devices}
     drawing = passives.matched_heads(
-        tech, passives.resistors(tech, [(n, devices[n]) for n in ("R", "R2")])
+        tech,
+        passives.resistors(tech, [(n, devices[n]) for n in ("R", "R2")], tap="down"),
     )
     cell = Cell(block.module.name)
     for shape in drawing.shapes:

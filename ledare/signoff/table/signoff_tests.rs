@@ -559,7 +559,56 @@ fn single_cuts_stated_at_vias_name_each_via() {
     assert!(problems(&cuts).is_empty());
 }
 
-/// A stated single cut needs a decline that pins its count
+/// A redundant cut's finding, a single cut that no statement covers, is
+/// accepted by nothing, whatever entry lists its item, as the judge fails
+/// it: its item names no acceptance and no pin, so that a view counts it
+/// among the failures; the item's stated cuts keep the entry's exact pin.
+#[test]
+fn a_listed_unstated_single_cut_is_accepted_by_nothing() {
+    let mut found = single_cuts(vec![cut("vdd: via1", 1, "room", &[])]);
+    found.findings.push(SignoffFinding {
+        hazard: "redundant_cuts".into(),
+        item: "vdd: via1".into(),
+        x_um: Some(0.5),
+        y_um: Some(0.5),
+        context: "a connection by one via1, between m1 and m2".into(),
+        ..SignoffFinding::default()
+    });
+    let cuts = line_of(
+        "gf180mcuD",
+        "redundant_cuts",
+        &found,
+        &listed(
+            &["redundant_cuts|vdd: via1|1|room"],
+            false,
+            Taken::default(),
+        ),
+    );
+    let finding = cuts
+        .items
+        .iter()
+        .find(|i| i.role == FINDING)
+        .expect("the finding's item");
+    assert_eq!(
+        (
+            finding.accepted.as_str(),
+            finding.accepted_by.as_str(),
+            finding.at_most
+        ),
+        ("", "", None)
+    );
+    let stated = cuts
+        .items
+        .iter()
+        .find(|i| i.role == STATEMENT)
+        .expect("the stated cuts' item");
+    assert_eq!(stated.accepted_by, SINGLE_CUTS);
+    assert_eq!(stated.at_most, Some(1.0));
+    assert_eq!(cuts.rating.as_known(), Some(Rating::NOT_OK));
+}
+
+/// A stated single cut needs a decline that pins its count, which names
+/// its reason and leaves the entry to the sign-off judge's paste
 /// (`test_stated_single_cut_count_requires_a_guideline_pin`).
 #[test]
 fn stated_single_cut_count_requires_a_guideline_pin() {
@@ -572,9 +621,9 @@ fn stated_single_cut_count_requires_a_guideline_pin() {
     );
     assert!(
         unlisted.result.contains(
-            "decline them with that count in the target's exceptions file: guideline_decline \
-             { check: \"redundant_cuts\" pdk: \"gf180mcuD\" target: \"<target>\" why: \
-             \"<why>\" item { name: \"vdd: via1\" at_most: 2 } }"
+            "vdd: via1 has 2 stated single cuts, which guideline_declines doesn't decline on \
+             gf180mcuD: room; decline them with that count in the target's exceptions file, as \
+             the sign-off judge's guideline_decline entry to paste does"
         ),
         "{}",
         unlisted.result

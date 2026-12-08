@@ -522,7 +522,7 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
         let mut line = match &entry.kind {
             Some(CheckKind::SpecHeld(_)) => continue,
             Some(CheckKind::Unimplemented(_)) => {
-                // Decision 27 of proposals/pdk_packages.md: a key the PDK
+                // Decision 27 of proposals/done/pdk_packages.md: a key the PDK
                 // lists as unimplemented gets no row among findings, whatever
                 // reports or exceptions exist; it is carried only in
                 // `ProcessTable.unimplemented` for the closed bottom section.

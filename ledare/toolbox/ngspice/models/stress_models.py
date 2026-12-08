@@ -74,9 +74,10 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from ledare.pdk import estimate_part_pb2, pdk_pb2, simulation_pb2
+from ledare.pdk import estimate_part_pb2, pdk_pb2
 from ledare.quantity import quantity
 from ledare.sim import stress
+from ledare.toolbox.ngspice import simulation_pb2
 from ledare.toolbox.ngspice.models import model_cards
 
 # What the estimate's lines read of the subcircuit's parameters, which its
@@ -338,12 +339,14 @@ class Stressing:
         descriptor: pdk_pb2.Pdk,
         simulation: simulation_pb2.Simulation,
         estimated: Sequence[estimate_part_pb2.EstimatePart],
+        length_unit_m: float,
     ) -> Stressing | None:
         """What `simulation`, the simulator's configuration, for the
         MOSFET classes of `descriptor`, and `estimated`, Ledare's estimates
         of a finger's stress that the PDK's models leave out, write into the
-        copy: None where the configuration names no subcircuits and there is
-        no estimate."""
+        copy, in the netlists' unit of length, `length_unit_m` metres, the
+        PDK's cards' facts': None where the configuration names no
+        subcircuits and there is no estimate."""
         stated = simulation.stress_subcircuits
         named = simulation.HasField("stress_subcircuits")
         if not estimated and not named:
@@ -400,7 +403,7 @@ class Stressing:
                 f"{', '.join(' '.join(k) for k in sorted(given))}, which the "
                 "descriptor has no MOSFET class of"
             )
-        return Stressing(stated, cells, simulation.length_unit_m)
+        return Stressing(stated, cells, length_unit_m)
 
     def stressed(self, name: str, reading: model_cards.Reading) -> str | None:
         """The model file `name`, relative to the PDK's root, whose cards
