@@ -28,11 +28,10 @@ use joined::Joined;
 use meeting::spanned;
 use relaxed_fill::{
     COVERED, Drawn, Reading, draws_end, end_pad_reach, end_pad_window, has_end, landings_in_layers,
-    notch_fill, notched, on_pin, pad_blocker, same_near,
+    notch_fill, notched_with_space, on_pin, pad_blocker, same_near,
 };
 use relaxed_room::{
-    Failure, Kept, Metal, Near, PLATE_SPACE, Room, blocker, narrow_corner, near_plate,
-    plate_breaks, reach,
+    Failure, Kept, Metal, Near, PLATE_SPACE, Room, narrow_corner, near_plate, plate_breaks, reach,
 };
 use relaxed_widths::{Axis, mirror, mirror_axes};
 use statements::{Relaxation, Relaxed};
@@ -1003,9 +1002,16 @@ impl Judge<'_> {
         }
         covering.push(a.rect);
         covering.push(b.rect);
-        let pair_view = relaxed_room::view_for_pair(self.room_tech, &a.rect, &b.rect, near)?;
-        let pair_tech = pair_view.as_ref().unwrap_or(self.room_tech);
-        notched(pair_tech, self.room, a.metal(), b.metal(), &covering)
+        let pair_space =
+            relaxed_room::pair_layer_space(self.room_tech, &a.layer, &a.rect, &b.rect, near)?;
+        notched_with_space(
+            self.room_tech,
+            self.room,
+            a.metal(),
+            b.metal(),
+            &covering,
+            pair_space,
+        )
     }
 
     /// Each two shapes of different groups that may stand within a space of
@@ -1171,18 +1177,7 @@ fn contested_pads(
     judge.pairs(&groups, |one, other, a, b| {
         let alone = index_of([b]);
         let mut clash = if a.net != b.net {
-            let pair_view = relaxed_room::view_for_pair(tech, &a.rect, &b.rect, near)?;
-            let pair_tech = pair_view.as_ref().unwrap_or(tech);
-            let space = pair_tech.space(&a.layer, None)?;
-            let why = blocker(
-                pair_tech,
-                room,
-                a.metal(),
-                &[a.rect],
-                &alone,
-                space.into(),
-                false,
-            )?;
+            let why = relaxed_room::pair_blocker(tech, room, a.metal(), b.metal(), near)?;
             !why.is_empty() && why != PLATE_SPACE
         } else {
             narrow_corner(&a.rect, &b.rect) || judge.notched(a, b, near, Some(&together))?
@@ -1738,23 +1733,12 @@ fn run_rounds<E>(
                             whys[i] = CORNER_NECK.into();
                             continue;
                         }
-                        let pair_view = relaxed_room::view_for_pair(
+                        let why = relaxed_room::pair_blocker(
                             room_tech,
-                            &p.rect,
-                            &other.rect,
-                            &state.near,
-                        )?;
-                        let pair_tech = pair_view.as_ref().unwrap_or(room_tech);
-                        let space = pair_tech.space(&p.layer, None)?;
-                        let alone = index_of([other]);
-                        let why = blocker(
-                            pair_tech,
                             room,
                             p.metal(),
-                            &[p.rect],
-                            &alone,
-                            space.into(),
-                            false,
+                            other.metal(),
+                            &state.near,
                         )?;
                         if !why.is_empty() && why != PLATE_SPACE {
                             whys[i] = SPACING.into();

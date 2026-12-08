@@ -187,10 +187,6 @@ INVENTORY: dict[str, InventoryEntry] = {
             }
         ),
     ),
-    "ledare/layout/finish/relaxed_pads.rs": InventoryEntry(
-        view="base view (metal/cut pads only)",
-        reads=frozenset({("dynamic_space",)}),
-    ),
     "ledare/layout/finish/relaxed_room.rs": InventoryEntry(
         view="view under markers covering the shape (non-metal) / base for metals",
         reads=frozenset({("dynamic_space",)}),

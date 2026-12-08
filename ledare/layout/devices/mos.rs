@@ -1670,7 +1670,9 @@ fn drawn(
             &flared_samples,
         )?,
     };
-    let head_bottom = minus(minus(head_contact_top, d.contact)?, poly_contact.sides)?;
+    let head_top = plus(head_contact_top, poly_contact.sides)?;
+    let head_bottom = minus(minus(head_contact_top, d.contact)?, poly_contact.sides)?
+        .min(minus(head_top, tech.width("poly")?)?);
     let mut heads: Vec<GroupHead> = Vec::new();
     // By end, in the order first reached: the "m1" pads of the regions that
     // are only the dummies', left to right, and of the region they share
@@ -3332,7 +3334,7 @@ fn overhang(tech: &Tech, d: &Dimensions, group: &Group) -> Result<i64> {
 /// gates, centred on them, on either side.
 fn span_overhang(tech: &Tech, d: &Dimensions, span: i64) -> Result<i64> {
     let enclosure = tech.enclosure("poly", "contact")?;
-    let head = plus(d.contact, times(2, enclosure.ends)?)?;
+    let head = plus(d.contact, times(2, enclosure.ends)?)?.max(tech.width("poly")?);
     Ok(tech
         .snap_up(floor(plus(minus(head, span)?, 1)?, 2)?)?
         .max(0))
@@ -3508,13 +3510,19 @@ fn draw_head_at(
         region = Rect::checked(region.x0, minus(contact_top, tall)?, region.x1, contact_top)?;
         contacts = primitives::cuts(tech, "contact", &region, net, None)?;
     }
+    let min_poly = tech.width("poly")?;
     let bounds = bounding(contacts.iter().map(|c| c.rect))?;
-    let head = Rect::checked(
-        x0.min(minus(bounds.x0, enclosure.ends)?),
-        minus(bounds.y0, enclosure.sides)?,
-        x1.max(plus(bounds.x1, enclosure.ends)?),
-        plus(bounds.y1, enclosure.sides)?,
-    )?;
+    let head_y1 = plus(bounds.y1, enclosure.sides)?;
+    let head_y0 = minus(bounds.y0, enclosure.sides)?.min(minus(head_y1, min_poly)?);
+    let mut head_x0 = x0.min(minus(bounds.x0, enclosure.ends)?);
+    let mut head_x1 = x1.max(plus(bounds.x1, enclosure.ends)?);
+    let head_w = minus(head_x1, head_x0)?;
+    if head_w < min_poly {
+        let grow = tech.snap_up(floor(plus(minus(min_poly, head_w)?, 1)?, 2)?)?;
+        head_x0 = minus(head_x0, grow)?;
+        head_x1 = plus(head_x1, grow)?;
+    }
+    let head = Rect::checked(head_x0, head_y0, head_x1, head_y1)?;
     let mut shapes = vec![Shape::new("poly", head, net)];
     shapes.extend(contacts.iter().cloned());
     let (stack, pad) = strap_stack(tech, &contacts, d, net, false, matched, cuts, None)?;

@@ -483,3 +483,96 @@ fn poly_gds_alias_resistor_is_checked_for_crossing_enclosure_and_outside_space()
     ];
     assert_eq!(problems(&tech, &enclosed).unwrap(), Vec::<String>::new());
 }
+
+#[test]
+fn disjoint_bands_on_same_marker_enforce_outside_space_against_neighboring_band() {
+    let mut pdk = base_gf180();
+    let layout = pdk.layout.get_or_insert_default();
+    layout.layers.push(Layer {
+        name: "dualgate".into(),
+        gds: buffa::MessageField::some(GdsLayer {
+            layer: 55,
+            datatype: 0,
+            ..Default::default()
+        }),
+        min_width_nm: 440,
+        min_space_nm: 440,
+        ..Default::default()
+    });
+    layout.mos_markers.push(MosMarker {
+        layer: "dualgate".into(),
+        diffusion_enclosure_nm: 150,
+        poly_enclosure_nm: 150,
+        outside: ["diff", "poly", "nwell"]
+            .into_iter()
+            .map(|l| MarkerSpace {
+                layer: l.into(),
+                space_nm: 500,
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    });
+    layout.mos_classes = vec![
+        MosClassLayout {
+            device_class: "core".into(),
+            markers: vec![],
+            ..Default::default()
+        },
+        MosClassLayout {
+            device_class: "thick_oxide".into(),
+            markers: vec!["dualgate".into()],
+            ..Default::default()
+        },
+    ];
+    let tech = Tech::new(pdk).expect("valid disjoint-band tech");
+
+    // Poly sits wholly inside Band 1 with >= 150 nm enclosure (Checks 1–2 pass),
+    // yet stands 400 nm from disjoint Band 2 (< 500 nm outside space) -> Check 4 catches it.
+    let poly_too_close = vec![
+        s("dualgate", 0, 0, 2000, 2000, ""),
+        s("dualgate", 2250, 0, 4250, 2000, ""),
+        s("poly", 1650, 500, 1850, 1500, "g"),
+    ];
+    let found = problems(&tech, &poly_too_close).unwrap();
+    assert_eq!(found.len(), 1, "expected outside-space finding: {found:?}");
+    assert!(
+        found[0].contains("poly") && found[0].contains("400 nm") && found[0].contains("dualgate"),
+        "{}",
+        found[0]
+    );
+
+    // Moving Band 2 out to x0 = 2350 (500 nm away) clears Check 4.
+    let poly_clear = vec![
+        s("dualgate", 0, 0, 2000, 2000, ""),
+        s("dualgate", 2350, 0, 4350, 2000, ""),
+        s("poly", 1650, 500, 1850, 1500, "g"),
+    ];
+    assert_eq!(problems(&tech, &poly_clear).unwrap(), Vec::<String>::new());
+
+    // Non-substrate-tap diffusion inside Band 1 is also checked against disjoint Band 2.
+    let diff_too_close = vec![
+        s("dualgate", 0, 0, 2000, 2000, ""),
+        s("dualgate", 2250, 0, 4250, 2000, ""),
+        s("nplus", 1500, 300, 1950, 1700, ""),
+        s("diff", 1650, 500, 1850, 1500, "s"),
+    ];
+    let found = problems(&tech, &diff_too_close).unwrap();
+    assert_eq!(
+        found.len(),
+        1,
+        "expected diff outside-space finding: {found:?}"
+    );
+    assert!(
+        found[0].contains("diff") && found[0].contains("400 nm") && found[0].contains("dualgate"),
+        "{}",
+        found[0]
+    );
+    let diff_clear = vec![
+        s("dualgate", 0, 0, 2000, 2000, ""),
+        s("dualgate", 2350, 0, 4350, 2000, ""),
+        s("nplus", 1500, 300, 1950, 1700, ""),
+        s("diff", 1650, 500, 1850, 1500, "s"),
+    ];
+    assert_eq!(problems(&tech, &diff_clear).unwrap(), Vec::<String>::new());
+}

@@ -892,24 +892,23 @@ pub fn view_under(tech: &Tech, rect: &Rect, near: &Near) -> Result<Option<Tech>,
     Ok(Some(tech.under(markers)?))
 }
 
-/// The view of `tech` under the union of MOSFET markers in `near` covering `a`
-/// or `b`; None where no marker covers either (or the PDK declares none), in
-/// which case `tech` itself holds the view.
-pub fn view_for_pair(
+/// Larger `space(layer, None)` across the independent covering-marker views of
+/// `a` and `b` in `near`.
+pub fn pair_layer_space(
     tech: &Tech,
+    layer: &str,
     a: &Rect,
     b: &Rect,
     near: &Near,
-) -> Result<Option<Tech>, Failure> {
+) -> Result<i64, Failure> {
     if tech.mos_markers().is_empty() {
-        return Ok(None);
+        return Ok(tech.space(layer, None)?);
     }
-    let mut markers = markers_covering(tech, a, near)?;
-    markers.extend(markers_covering(tech, b, near)?);
-    if markers.is_empty() {
-        return Ok(None);
-    }
-    Ok(Some(tech.under(markers)?))
+    let view_a = view_under(tech, a, near)?;
+    let tech_a = view_a.as_ref().unwrap_or(tech);
+    let view_b = view_under(tech, b, near)?;
+    let tech_b = view_b.as_ref().unwrap_or(tech);
+    Ok(tech_a.space(layer, None)?.max(tech_b.space(layer, None)?))
 }
 
 /// Largest `space(layer, None)` across `tech` and every single-marker view
@@ -991,11 +990,21 @@ fn marker_blocked(
         if m_rects.is_empty() {
             continue;
         }
-        if m_rects.iter().any(|r| r.overlaps(&line.rect)) {
+        let mut own: Vec<Rect> = Vec::new();
+        let mut disjoint: Vec<Rect> = Vec::new();
+        for group in geometry::regions(&m_rects) {
+            let overlaps_line = group.iter().any(|&k| m_rects[k].overlaps(&line.rect));
+            let target = if overlaps_line {
+                &mut own
+            } else {
+                &mut disjoint
+            };
+            target.extend(group.into_iter().map(|k| m_rects[k]));
+        }
+        if !own.is_empty() {
             let line_inside = geometry::covered(
                 &line.rect,
-                m_rects
-                    .iter()
+                own.iter()
                     .filter(|r| r.overlaps(&line.rect))
                     .map(|r| Ok::<Rect, Failure>(*r)),
             )?;
@@ -1009,16 +1018,16 @@ fn marker_blocked(
             };
             let still_inside = geometry::covered(
                 &required,
-                m_rects
-                    .iter()
+                own.iter()
                     .filter(|r| r.overlaps(&required))
                     .map(|r| Ok::<Rect, Failure>(*r)),
             )?;
             if !still_inside {
                 return Ok(Some(format!("{}'s enclosure", m.layer)));
             }
-        } else {
-            let too_close = m_rects.iter().any(|r| {
+        }
+        if !disjoint.is_empty() {
+            let too_close = disjoint.iter().any(|r| {
                 (outside_space > 0 && closer(enlarged, r, outside_space))
                     || (enc > 0 && enlarged.overlaps(r))
             });
@@ -1167,6 +1176,78 @@ pub fn blocker(
     clearance: i128,
     same_net: bool,
 ) -> Result<String, Failure> {
+    let line_view = view_under(tech, &line.rect, near)?;
+    let line_tech = line_view.as_ref().unwrap_or(tech);
+    blocker_in(
+        tech, line_tech, None, room, line, strips, near, clearance, same_net, true,
+    )
+}
+
+/// What stops simultaneous shape `a` against `b` alone, evaluating each shape
+/// under its own independent covering-marker view from `near` and taking the
+/// larger figure.
+pub fn pair_blocker(
+    tech: &Tech,
+    room: &Room,
+    a: Metal<'_>,
+    b: Metal<'_>,
+    near: &Near,
+) -> Result<String, Failure> {
+    pair_blocker_at(tech, room, a, &a.rect, b, &b.rect, near)
+}
+
+/// [`pair_blocker`] reading the covering markers for `a` at `a_site` and for
+/// `b` at `b_site` (e.g., each end-cap strip's own gate).
+pub fn pair_blocker_at(
+    tech: &Tech,
+    room: &Room,
+    a: Metal<'_>,
+    a_site: &Rect,
+    b: Metal<'_>,
+    b_site: &Rect,
+    near: &Near,
+) -> Result<String, Failure> {
+    let view_a = view_under(tech, a_site, near)?;
+    let tech_a = view_a.as_ref().unwrap_or(tech);
+    let view_b = view_under(tech, b_site, near)?;
+    let tech_b = view_b.as_ref().unwrap_or(tech);
+    let clearance = tech_a
+        .space(a.layer, None)?
+        .max(tech_b.space(b.layer, None)?);
+    let mut alone = Near::new();
+    alone.add(Kept {
+        layer: b.layer.to_string(),
+        rect: b.rect,
+        net: b.net.to_string(),
+        relaxed_strip: false,
+    });
+    blocker_in(
+        tech,
+        tech_a,
+        Some(tech_b),
+        room,
+        a,
+        &[a.rect],
+        &alone,
+        clearance.into(),
+        false,
+        false,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn blocker_in(
+    tech: &Tech,
+    line_tech: &Tech,
+    other_tech_override: Option<&Tech>,
+    room: &Room,
+    line: Metal<'_>,
+    strips: &[Rect],
+    near: &Near,
+    clearance: i128,
+    same_net: bool,
+    check_markers: bool,
+) -> Result<String, Failure> {
     if strips.is_empty() {
         return Ok("no addition".into());
     }
@@ -1181,8 +1262,6 @@ pub fn blocker(
     if !room.bbox.contains(&enlarged) {
         return Ok("the cell's box".into());
     }
-    let line_view = view_under(tech, &line.rect, near)?;
-    let line_tech = line_view.as_ref().unwrap_or(tech);
     if !room.abutting.is_empty()
         && crowded(
             line_tech,
@@ -1211,7 +1290,8 @@ pub fn blocker(
     }
     let (width, height) = enlarged.spans();
     let required = clearance.max(
-        tech.wide_space(line.layer, argument(width.min(height))?)?
+        line_tech
+            .wide_space(line.layer, argument(width.min(height))?)?
             .into(),
     );
     let mut layers = vec![line.layer];
@@ -1222,6 +1302,7 @@ pub fn blocker(
         if let Some((check, why)) = stops(
             tech,
             line_tech,
+            other_tech_override,
             room,
             line,
             strips,
@@ -1240,7 +1321,7 @@ pub fn blocker(
     if let Some((_, _, _, why)) = found {
         return Ok(why);
     }
-    if let Some(why) = marker_blocked(tech, line, &enlarged, near)? {
+    if check_markers && let Some(why) = marker_blocked(tech, line, &enlarged, near)? {
         return Ok(why);
     }
     if near_plate(tech, room, line.layer, strips, near)? {
@@ -1257,6 +1338,7 @@ pub fn blocker(
 fn stops(
     tech: &Tech,
     line_tech: &Tech,
+    other_tech_override: Option<&Tech>,
     room: &Room,
     line: Metal<'_>,
     strips: &[Rect],
@@ -1272,6 +1354,12 @@ fn stops(
         }
         return Ok(None);
     }
+    let other_view = if other_tech_override.is_none() {
+        view_under(tech, &other.rect, near)?
+    } else {
+        None
+    };
+    let other_tech = other_tech_override.or(other_view.as_ref()).unwrap_or(tech);
     if other.net == line.net {
         if !same_net {
             return Ok(None);
@@ -1285,8 +1373,6 @@ fn stops(
         // Two pieces of one net that stand apart still keep the layer's
         // space, a notch where they join elsewhere, until the gap between
         // them is filled.
-        let other_view = view_under(tech, &other.rect, near)?;
-        let other_tech = other_view.as_ref().unwrap_or(tech);
         let same_space = line_tech
             .space(line.layer, None)?
             .max(other_tech.space(other.layer, None)?)
@@ -1297,8 +1383,6 @@ fn stops(
         }
         return Ok(None);
     }
-    let other_view = view_under(tech, &other.rect, near)?;
-    let other_tech = other_view.as_ref().unwrap_or(tech);
     let drawn = drawn_space(line_tech, room, line.layer, line.net, other.net)?.max(drawn_space(
         other_tech,
         room,
@@ -1307,7 +1391,7 @@ fn stops(
         other.net,
     )?);
     let (width, height) = other.rect.spans();
-    let wide = tech.wide_space(other.layer, argument(width.min(height))?)?;
+    let wide = other_tech.wide_space(other.layer, argument(width.min(height))?)?;
     let needed = required
         .max(drawn.into())
         .max(wide.into())

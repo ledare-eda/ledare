@@ -3732,3 +3732,180 @@ fn sky130a_direct_geometry_regressions_where_tap_contacts_exceeds_run() {
         "internal/non-tap regions must stay straight at 350 nm"
     );
 }
+
+#[test]
+fn gate_head_enforces_marker_min_poly_width_and_keeps_diff_clearance() {
+    use buffa::MessageField;
+    use pdk_rust_proto::ledare::{
+        GdsLayer, Layer, MarkerLayer, MarkerSpace, MosClassLayout, MosMarker,
+    };
+
+    let mut pdk = descriptor("gf180mcuD");
+    let layout = pdk.layout.get_or_insert_default();
+    layout.layers.push(Layer {
+        name: "mark_wide_poly".into(),
+        gds: MessageField::some(GdsLayer {
+            layer: 215,
+            datatype: 0,
+            ..Default::default()
+        }),
+        min_width_nm: 500,
+        min_space_nm: 500,
+        ..Default::default()
+    });
+    layout.mos_markers.push(MosMarker {
+        layer: "mark_wide_poly".into(),
+        diffusion_enclosure_nm: 200,
+        poly_enclosure_nm: 200,
+        layers: vec![MarkerLayer {
+            name: "poly".into(),
+            min_width_nm: 420,
+            ..Default::default()
+        }],
+        outside: ["diff", "poly", "nwell"]
+            .into_iter()
+            .map(|l| MarkerSpace {
+                layer: l.into(),
+                space_nm: 240,
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    });
+    layout.mos_classes = vec![
+        MosClassLayout {
+            device_class: "core".into(),
+            markers: vec![],
+            ..Default::default()
+        },
+        MosClassLayout {
+            device_class: "thick_oxide".into(),
+            markers: vec!["mark_wide_poly".into()],
+            ..Default::default()
+        },
+    ];
+    let base = Tech::new(pdk).expect("valid wide-poly tech");
+    let wide = base.under(["mark_wide_poly"]).expect("wide-poly view");
+    let grid = wide.grid();
+    let poly_diff_space = wide
+        .drawn_space("poly", Some("diff"), least_rows())
+        .unwrap();
+
+    let mk = |name: &str, d: &str, g: &str, s: &str, length: i64, fingers: i64| Group {
+        device: name.into(),
+        d: d.into(),
+        g: g.into(),
+        s: s.into(),
+        b: "vss".into(),
+        cell: "nfet_06v0".into(),
+        device_class: "thick_oxide".into(),
+        polarity: mos::NMOS,
+        width: 1000,
+        length,
+        fingers,
+        flipped: false,
+        dummy: false,
+        matched: false,
+    };
+
+    for (label, length, fingers) in [
+        ("single_finger", 500, 1),
+        ("multi_finger", 500, 3),
+        ("narrow_single_finger", 300, 1),
+    ] {
+        let groups = [mk("M1", "d", "g", "vss", length, fingers)];
+        let opts = RowOptions {
+            widths: vec![1000],
+            single: vec!["g".into()],
+            ..RowOptions::default()
+        };
+        let row_base = mos::mos_row(&base, least_rows(), &groups, &opts).unwrap();
+        let row_wide = mos::mos_row(&wide, least_rows(), &groups, &opts).unwrap();
+
+        let head_of = |row: &mos::Row| -> Rect {
+            row.shapes
+                .iter()
+                .filter(|s| s.layer == "poly" && s.rect.y1 <= 0)
+                .map(|s| s.rect)
+                .next()
+                .expect("gate head poly")
+        };
+        let base_head = head_of(&row_base);
+        let wide_head = head_of(&row_wide);
+
+        assert!(
+            wide_head.width() >= 420 && wide_head.height() >= 420,
+            "{label}: gate head {wide_head} must be >= 420 nm in both dimensions"
+        );
+        assert_eq!(
+            (
+                wide_head.x0.rem_euclid(grid),
+                wide_head.x1.rem_euclid(grid),
+                wide_head.y0.rem_euclid(grid),
+                wide_head.y1.rem_euclid(grid),
+            ),
+            (0, 0, 0, 0),
+            "{label}: widened gate head {wide_head} must stay on grid"
+        );
+        assert_eq!(
+            wide_head.y1, base_head.y1,
+            "{label}: gate head top y1 must stay unchanged to keep diffusion clearance"
+        );
+        assert!(
+            -wide_head.y1 >= poly_diff_space,
+            "{label}: diffusion clearance {} < {poly_diff_space}",
+            -wide_head.y1
+        );
+        assert_eq!(
+            wide_head.y0,
+            wide_head.y1 - 420,
+            "{label}: gate head must extend downward to reach 420 nm height"
+        );
+        // Every gate finger must reach down to `head_bottom` (wide_head.y0) with no notch.
+        let fingers_poly: Vec<Rect> = row_wide
+            .shapes
+            .iter()
+            .filter(|s| s.layer == "poly" && s.rect.y1 > 0)
+            .map(|s| s.rect)
+            .collect();
+        assert_eq!(fingers_poly.len(), fingers as usize, "{label}");
+        for f in &fingers_poly {
+            assert_eq!(
+                f.y0, wide_head.y0,
+                "{label}: gate finger {f} must track widened head_bottom {}",
+                wide_head.y0
+            );
+        }
+    }
+
+    // Two adjacent narrow single-finger groups sharing diffusion keep >= poly space
+    // between their widened 420 nm heads (`span_overhang`).
+    let pair = [
+        mk("M1", "mid", "g1", "d1", 300, 1),
+        mk("M2", "vss", "g2", "mid", 300, 1),
+    ];
+    let row_pair = mos::mos_row(
+        &wide,
+        least_rows(),
+        &pair,
+        &RowOptions {
+            marks: vec![mos::SHARE.into()],
+            widths: vec![1000],
+            single: vec!["g1".into(), "g2".into()],
+            ..RowOptions::default()
+        },
+    )
+    .unwrap();
+    let mut heads: Vec<Rect> = row_pair
+        .shapes
+        .iter()
+        .filter(|s| s.layer == "poly" && s.rect.y1 <= 0)
+        .map(|s| s.rect)
+        .collect();
+    heads.sort_by_key(|r| r.x0);
+    assert_eq!(heads.len(), 2);
+    assert!(
+        heads[1].x0 - heads[0].x1 >= wide.space("poly", None).unwrap(),
+        "adjacent widened heads {heads:?} must keep poly min_space"
+    );
+}

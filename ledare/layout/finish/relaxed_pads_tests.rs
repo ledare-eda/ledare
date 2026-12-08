@@ -4348,3 +4348,336 @@ fn marker_views_govern_poly_pad_sizing_notches_and_simultaneous_pairs() {
         "without marker, 380 nm gap is not a notch so no fill is added: {found_same_base:?}"
     );
 }
+
+#[test]
+fn disjoint_bands_on_same_marker_block_g13_pad_approaching_neighboring_band() {
+    use buffa::MessageField;
+    use pdk_rust_proto::ledare::{GdsLayer, Layer, MarkerSpace, MosClassLayout, MosMarker};
+
+    let gf_base = gf();
+    let mut pdk = gf_base.pdk().clone();
+    let layout = pdk.layout.get_or_insert_default();
+    layout.layers.push(Layer {
+        name: "mark_out".into(),
+        gds: MessageField::some(GdsLayer {
+            layer: 212,
+            datatype: 0,
+            ..Default::default()
+        }),
+        min_width_nm: 500,
+        min_space_nm: 500,
+        ..Default::default()
+    });
+    layout.mos_markers.push(MosMarker {
+        layer: "mark_out".into(),
+        diffusion_enclosure_nm: 100,
+        poly_enclosure_nm: 100,
+        outside: ["diff", "poly", "nwell"]
+            .into_iter()
+            .map(|l| MarkerSpace {
+                layer: l.into(),
+                space_nm: 500,
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    });
+    layout.mos_classes = vec![
+        MosClassLayout {
+            device_class: "core".into(),
+            markers: vec![],
+            ..Default::default()
+        },
+        MosClassLayout {
+            device_class: "thick_oxide".into(),
+            markers: vec!["mark_out".into()],
+            ..Default::default()
+        },
+    ];
+    let tech = Tech::new(pdk).expect("valid mark_out tech");
+
+    // Line A y=[0, 360] sits inside Band 1 y=[-500, 550]; its grown pad reaches
+    // y1=430 (enclosed by 120 >= 100 in Band 1), while disjoint Band 2 starts at
+    // y0=880 (450 nm away < 500 nm outside space) -> pad must be blocked.
+    let cut_a = s("contact", -290, 70, -70, 290, "a");
+    let line_a = s("poly", -1000, 0, 0, 360, "a");
+    let band1 = s("mark_out", -1500, -500, 1500, 550, "");
+    let band2_close = s("mark_out", -1500, 880, 1500, 2000, "");
+    let band2_clear = s("mark_out", -1500, 930, 1500, 2000, "");
+    let test_room = room(Rect::new(-2500, -1500, 2500, 2500));
+    let images = HashMap::new();
+
+    let blocked = end_pads(
+        &tech,
+        &tech,
+        &test_room,
+        &[own(cut_a.clone())],
+        &ordered(vec![
+            own(band1.clone()),
+            own(band2_close),
+            own(line_a.clone()),
+            own(cut_a.clone()),
+        ]),
+        &options(&images, &[]),
+        &mut Read(Reading::EndPads),
+    )
+    .expect("blocked by disjoint band");
+    assert!(
+        blocked.iter().all(|o| o.pad.is_none()),
+        "pad growing within outside_space of disjoint second band must be blocked: {blocked:?}"
+    );
+
+    let clear = end_pads(
+        &tech,
+        &tech,
+        &test_room,
+        &[own(cut_a.clone())],
+        &ordered(vec![own(band1), own(band2_clear), own(line_a), own(cut_a)]),
+        &options(&images, &[]),
+        &mut Read(Reading::EndPads),
+    )
+    .expect("clear of disjoint band");
+    assert!(
+        clear.iter().any(|o| o.pad.is_some()),
+        "pad standing 500 nm from disjoint second band must be drawn: {clear:?}"
+    );
+}
+
+#[test]
+fn lowering_marker_keeps_larger_base_space_for_core_pairs_notches_and_poly_diff() {
+    use buffa::MessageField;
+    use pdk_rust_proto::ledare::{
+        GdsLayer, Layer, MarkerLayer, MarkerSpace, MosClassLayout, MosMarker, Rule,
+    };
+
+    let gf_base = gf();
+    let mut pdk = gf_base.pdk().clone();
+    let layout = pdk.layout.get_or_insert_default();
+    layout.layers.push(Layer {
+        name: "mark_low".into(),
+        gds: MessageField::some(GdsLayer {
+            layer: 213,
+            datatype: 0,
+            ..Default::default()
+        }),
+        min_width_nm: 400,
+        min_space_nm: 400,
+        ..Default::default()
+    });
+    // Synthetic marker lowering poly min_space (120 < base 240) and poly-to-diff
+    // space (40 < base 100).
+    layout.mos_markers.push(MosMarker {
+        layer: "mark_low".into(),
+        diffusion_enclosure_nm: 50,
+        poly_enclosure_nm: 50,
+        layers: vec![MarkerLayer {
+            name: "poly".into(),
+            min_space_nm: 120,
+            ..Default::default()
+        }],
+        rules: vec![Rule {
+            layer: "poly".into(),
+            other: "diff".into(),
+            space_nm: Some(40),
+            ..Default::default()
+        }],
+        outside: ["diff", "poly", "nwell"]
+            .into_iter()
+            .map(|l| MarkerSpace {
+                layer: l.into(),
+                space_nm: 50,
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    });
+    layout.mos_classes = vec![
+        MosClassLayout {
+            device_class: "core".into(),
+            markers: vec![],
+            ..Default::default()
+        },
+        MosClassLayout {
+            device_class: "thick_oxide".into(),
+            markers: vec!["mark_low".into()],
+            ..Default::default()
+        },
+    ];
+    let tech = Tech::new(pdk).expect("valid mark_low tech");
+
+    let mut test_room = room(Rect::new(-2500, -1500, 2500, 2500));
+    test_room.least_spaces = vec![statements::Relaxation {
+        kind: statements::Relaxed::LeastSpaces,
+        nets: vec![],
+        layers: vec!["poly".into()],
+        at: vec![],
+        why: "test".into(),
+    }];
+    let images = HashMap::new();
+
+    // 1. Simultaneous pair check: core pad A (y1=430, base 240) vs mark_low pad B
+    //    (y0=610, marked 120). Gap = 180 nm (120 < 180 < 240) -> larger base figure
+    //    (240 nm) governs, so both are CONTESTED_PAD.
+    let cut_a = s("contact", -290, 70, -70, 290, "a");
+    let line_a = s("poly", -1000, 0, 0, 360, "a");
+    let cut_b = s("contact", -290, 750, -70, 970, "b");
+    let line_b = s("poly", -1000, 680, 0, 1040, "b");
+    let band_b_only = s("mark_low", -1500, 550, 1500, 1500, "");
+    let band_both = s("mark_low", -1500, -500, 1500, 1500, "");
+    let cuts = [own(cut_a.clone()), own(cut_b.clone())];
+
+    let mixed_pair = end_pads(
+        &tech,
+        &tech,
+        &test_room,
+        &cuts,
+        &ordered(vec![
+            own(band_b_only.clone()),
+            own(line_a.clone()),
+            own(line_b.clone()),
+            own(cut_a.clone()),
+            own(cut_b.clone()),
+        ]),
+        &options(&images, &[]),
+        &mut Read(Reading::EndPads),
+    )
+    .expect("mixed core + mark_low pair");
+    assert!(
+        mixed_pair
+            .iter()
+            .all(|o| o.pad.is_none() && o.why == CONTESTED_PAD),
+        "core + mark_low pair at 180 nm must use larger base 240 nm: {mixed_pair:?}"
+    );
+    // Control: when both pads sit inside mark_low (max(120, 120) = 120 <= 180), both draw.
+    let both_low = end_pads(
+        &tech,
+        &tech,
+        &test_room,
+        &cuts,
+        &ordered(vec![
+            own(band_both.clone()),
+            own(line_a.clone()),
+            own(line_b.clone()),
+            own(cut_a.clone()),
+            own(cut_b.clone()),
+        ]),
+        &options(&images, &[]),
+        &mut Read(Reading::EndPads),
+    )
+    .expect("both mark_low pair");
+    assert!(
+        both_low.iter().all(|o| o.pad.is_some()),
+        "both pads under mark_low (120 <= 180) must both draw: {both_low:?}"
+    );
+
+    // 2. Same-net notch check: core pad A (y1=430) and mark_low pad A2 (y0=610)
+    //    leave a 180 nm gap (< base 240, > mark_low 120) -> must be detected as a
+    //    notch (never drawn silently unfilled), whereas both inside mark_low draw unfilled.
+    let cut_a2 = s("contact", -290, 750, -70, 970, "a");
+    let line_a2 = s("poly", -1000, 680, 0, 1040, "a");
+    let bridge = s("poly", -1400, 0, -1000, 1040, "a");
+    let band_a2_pad = s("mark_low", -450, 550, 500, 1500, "");
+    let cuts_same = [own(cut_a.clone()), own(cut_a2.clone())];
+
+    let mixed_notch = end_pads(
+        &tech,
+        &tech,
+        &test_room,
+        &cuts_same,
+        &ordered(vec![
+            own(band_a2_pad),
+            own(line_a.clone()),
+            own(line_a2.clone()),
+            own(bridge.clone()),
+            own(cut_a.clone()),
+            own(cut_a2.clone()),
+        ]),
+        &options(&images, &[]),
+        &mut Read(Reading::EndPads),
+    )
+    .expect("mixed same-net notch");
+    let horiz_mixed: Vec<&EndPad> = mixed_notch
+        .iter()
+        .filter(|o| !vertical(&o.line.shape))
+        .collect();
+    assert!(
+        horiz_mixed
+            .iter()
+            .all(|o| o.pad.is_none() && o.why.starts_with(NOTCH)),
+        "core + mark_low same-net pads 180 nm apart must catch base 240 nm notch: {mixed_notch:?}"
+    );
+    let both_low_notch = end_pads(
+        &tech,
+        &tech,
+        &test_room,
+        &cuts_same,
+        &ordered(vec![
+            own(s("mark_low", -1800, -500, 1500, 1500, "")),
+            own(line_a),
+            own(line_a2),
+            own(bridge),
+            own(cut_a),
+            own(cut_a2),
+        ]),
+        &options(&images, &[]),
+        &mut Read(Reading::EndPads),
+    )
+    .expect("both mark_low same-net");
+    assert!(
+        both_low_notch
+            .iter()
+            .filter(|o| !vertical(&o.line.shape))
+            .all(|o| o.pad.is_some() && o.fills.is_empty()),
+        "both same-net pads under mark_low (120 <= 180) must draw without notch fill: {both_low_notch:?}"
+    );
+
+    // 3. Poly-to-diff search radius: pad B inside mark_low (poly-diff 40 < base drawn)
+    //    must still see an unmarked diff obstacle 70 nm below its grown pad (y0=610
+    //    vs diff y1=540) and be blocked by POLY_TO_COMP; at base drawn space it draws.
+    let base_poly_diff = tech
+        .drawn_space("poly", Some("diff"), test_room.least)
+        .expect("base poly-diff drawn space");
+    assert!(base_poly_diff > 70);
+    let diff_close = s("diff", -500, 300, 100, 540, "d");
+    let diff_clear = s("diff", -500, 300, 100, 610 - base_poly_diff, "d");
+    let blocked_diff = end_pads(
+        &tech,
+        &tech,
+        &test_room,
+        &[own(cut_b.clone())],
+        &ordered(vec![
+            own(band_b_only.clone()),
+            own(line_b.clone()),
+            own(cut_b.clone()),
+            own(diff_close),
+        ]),
+        &options(&images, &[]),
+        &mut Read(Reading::EndPads),
+    )
+    .expect("blocked by unmarked diff");
+    assert_eq!(blocked_diff.len(), 1);
+    assert!(
+        blocked_diff[0].pad.is_none() && blocked_diff[0].why == relaxed_fill::POLY_TO_COMP,
+        "mark_low poly pad must still see unmarked diff within base 100 nm: {blocked_diff:?}"
+    );
+    let clear_diff = end_pads(
+        &tech,
+        &tech,
+        &test_room,
+        &[own(cut_b.clone())],
+        &ordered(vec![
+            own(band_b_only),
+            own(line_b),
+            own(cut_b),
+            own(diff_clear),
+        ]),
+        &options(&images, &[]),
+        &mut Read(Reading::EndPads),
+    )
+    .expect("clear of unmarked diff");
+    assert_eq!(clear_diff.len(), 1);
+    assert!(
+        clear_diff[0].pad.is_some(),
+        "mark_low poly pad 100 nm from unmarked diff must draw: {clear_diff:?}"
+    );
+}

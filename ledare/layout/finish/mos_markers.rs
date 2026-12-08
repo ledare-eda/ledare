@@ -18,7 +18,7 @@
 //! A substrate tap (p-diffusion outside every `nwell`) is excepted from (1)
 //! and (2).
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use geometry::{Rect, regions};
 use spacing::Shape;
@@ -198,18 +198,43 @@ pub fn problems(tech: &Tech, shapes: &[Shape<'_>]) -> Result<Vec<String>, tech::
         if m_rects.is_empty() {
             continue;
         }
-        let mut overlapping_shape_indices: HashSet<usize> = HashSet::new();
+        let band_groups = regions(m_rects);
+        let band_count = band_groups.len();
+        let mut band_of = vec![0usize; m_rects.len()];
+        let band_comps: Vec<Vec<Rect>> = band_groups
+            .into_iter()
+            .enumerate()
+            .map(|(bi, group)| {
+                for &k in &group {
+                    band_of[k] = bi;
+                }
+                group.into_iter().map(|k| m_rects[k]).collect()
+            })
+            .collect();
+        let mut shape_bands: HashMap<usize, BTreeSet<usize>> = HashMap::new();
+        let record_comp_bands =
+            |comp: &[(usize, &str, Rect)], shape_bands: &mut HashMap<usize, BTreeSet<usize>>| {
+                let mut hit: BTreeSet<usize> = BTreeSet::new();
+                for (bi, brects) in band_comps.iter().enumerate() {
+                    if comp
+                        .iter()
+                        .any(|(_, _, r)| brects.iter().any(|b| r.overlaps(b)))
+                    {
+                        hit.insert(bi);
+                    }
+                }
+                if !hit.is_empty() {
+                    for (idx, _, _) in comp {
+                        shape_bands.entry(*idx).or_default().extend(&hit);
+                    }
+                }
+                !hit.is_empty()
+            };
 
         // Checks 1 & 2 for non-substrate-tap diffusion/taps.
         for comp in &diff_comps {
-            let any_overlaps = comp
-                .iter()
-                .any(|(_, _, r)| m_rects.iter().any(|b| r.overlaps(b)));
-            if !any_overlaps {
+            if !record_comp_bands(comp, &mut shape_bands) {
                 continue;
-            }
-            for (idx, _, _) in comp {
-                overlapping_shape_indices.insert(*idx);
             }
             let all_covered = comp.iter().all(|(_, _, r)| covered_by(r, m_rects));
             if !all_covered {
@@ -235,14 +260,8 @@ pub fn problems(tech: &Tech, shapes: &[Shape<'_>]) -> Result<Vec<String>, tech::
 
         // Checks 1 & 2 for poly and its GDS aliases (e.g. poly resistor bodies).
         for comp in &poly_comps {
-            let any_overlaps = comp
-                .iter()
-                .any(|(_, _, r)| m_rects.iter().any(|b| r.overlaps(b)));
-            if !any_overlaps {
+            if !record_comp_bands(comp, &mut shape_bands) {
                 continue;
-            }
-            for (idx, _, _) in comp {
-                overlapping_shape_indices.insert(*idx);
             }
             let all_covered = comp.iter().all(|(_, _, r)| covered_by(r, m_rects));
             if !all_covered {
@@ -268,14 +287,8 @@ pub fn problems(tech: &Tech, shapes: &[Shape<'_>]) -> Result<Vec<String>, tech::
 
         // Check 3: n-well crossing a marker band's edge.
         for comp in &nwell_comps {
-            let any_overlaps = comp
-                .iter()
-                .any(|(_, _, r)| m_rects.iter().any(|b| r.overlaps(b)));
-            if !any_overlaps {
+            if !record_comp_bands(comp, &mut shape_bands) {
                 continue;
-            }
-            for (idx, _, _) in comp {
-                overlapping_shape_indices.insert(*idx);
             }
             let all_covered = comp.iter().all(|(_, _, r)| covered_by(r, m_rects));
             if !all_covered {
@@ -284,39 +297,55 @@ pub fn problems(tech: &Tech, shapes: &[Shape<'_>]) -> Result<Vec<String>, tech::
             }
         }
 
-        // Check 4: shapes outside this marker band nearer than marker_space.
-        let mut by_layer: BTreeMap<&str, Vec<Rect>> = BTreeMap::new();
+        // Check 4: shapes nearer than marker_space to any disjoint band of this marker.
+        let mut by_layer: BTreeMap<&str, Vec<(Rect, Vec<usize>)>> = BTreeMap::new();
         for (idx, s) in shapes.iter().enumerate() {
-            if tech.is_mos_marker(s.layer) || overlapping_shape_indices.contains(&idx) {
+            if tech.is_mos_marker(s.layer) {
                 continue;
             }
-            if m_rects.iter().any(|b| s.rect.overlaps(b)) {
+            let mut excluded = shape_bands.get(&idx).cloned().unwrap_or_default();
+            for (bi, brects) in band_comps.iter().enumerate() {
+                if !excluded.contains(&bi) && brects.iter().any(|b| s.rect.overlaps(b)) {
+                    excluded.insert(bi);
+                }
+            }
+            if excluded.len() == band_count {
                 continue;
             }
-            by_layer.entry(s.layer).or_default().push(s.rect);
+            by_layer
+                .entry(s.layer)
+                .or_default()
+                .push((s.rect, excluded.into_iter().collect()));
         }
         for (layer, mut outside) in by_layer {
             let space = tech.marker_space(&m.layer, layer)?;
             if space <= 0 {
                 continue;
             }
-            outside.sort_by_key(|r| (r.x0, r.y0, r.x1, r.y1));
+            outside.sort_by(|(ra, ea), (rb, eb)| {
+                (ra.x0, ra.y0, ra.x1, ra.y1, ea).cmp(&(rb.x0, rb.y0, rb.x1, rb.y1, eb))
+            });
             outside.dedup();
-            let mut worst: BTreeMap<usize, u128> = BTreeMap::new();
-            meeting::each(&outside, m_rects, space.into(), |i, j| {
-                if closer(&outside[i], &m_rects[j], space) {
-                    let d = distance_nm(&outside[i], &m_rects[j]);
+            let outside_rects: Vec<Rect> = outside.iter().map(|(r, _)| *r).collect();
+            let mut worst: BTreeMap<(i64, i64, i64, i64), (Rect, u128)> = BTreeMap::new();
+            meeting::each(&outside_rects, m_rects, space.into(), |i, j| {
+                if outside[i].1.contains(&band_of[j]) {
+                    return;
+                }
+                if closer(&outside_rects[i], &m_rects[j], space) {
+                    let r = outside_rects[i];
+                    let d = distance_nm(&r, &m_rects[j]);
                     worst
-                        .entry(i)
-                        .and_modify(|prev| *prev = (*prev).min(d))
-                        .or_insert(d);
+                        .entry((r.x0, r.y0, r.x1, r.y1))
+                        .and_modify(|prev| prev.1 = prev.1.min(d))
+                        .or_insert((r, d));
                 }
             });
-            for (i, actual) in worst {
+            for (_, (rect, actual)) in worst {
                 found.push(format!(
-                    "{layer} {} stands {actual} nm from MOSFET marker {}, below its {space} nm \
+                    "{layer} {rect} stands {actual} nm from MOSFET marker {}, below its {space} nm \
                      outside space",
-                    outside[i], m.layer
+                    m.layer
                 ));
             }
         }

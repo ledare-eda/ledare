@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use geometry::{Rect, Side};
 use meeting::spanned;
-use relaxed_fill::{POLY_TO_COMP, notched, poly_blocked};
+use relaxed_fill::{POLY_TO_COMP, notched_with_space, poly_blocked};
 use relaxed_pads::{Mirror, key_order, mirror_groups, stated_axes};
 use relaxed_room::{
     Failure, Kept, Near, Room, blocker, closer, narrow_corner, offsets, reach, squares_meet, strip,
@@ -247,7 +247,7 @@ fn cap_poly_blocked_under_band(
             continue;
         }
         let own_space = view.drawn_space("poly", Some(layer), room.least)?;
-        let mut max_space = own_space;
+        let mut max_space = own_space.max(tech.drawn_space("poly", Some(layer), room.least)?);
         for m in tech.mos_markers() {
             max_space = max_space.max(tech.under([m.layer.as_str()])?.drawn_space(
                 "poly",
@@ -437,28 +437,14 @@ fn strips_conflict(
     if tech.mos_markers().is_empty() {
         return Ok(!cap_blocker(tech, room, gate_a, a, &index_of([b]))?.is_empty());
     }
-    let mut markers = relaxed_room::markers_covering(tech, &gate_a.rect, full_near)?;
-    markers.extend(relaxed_room::markers_covering(
-        tech,
-        &gate_b.rect,
-        full_near,
-    )?);
-    let pair_view = if markers.is_empty() {
-        None
-    } else {
-        Some(tech.under(markers)?)
-    };
-    let pair_tech = pair_view.as_ref().unwrap_or(tech);
-    let space = pair_tech.space("poly", None)?;
-    let other_near = index_of([b]);
-    if !blocker(
+    if !relaxed_room::pair_blocker_at(
         tech,
         room,
         a.metal(),
-        &[a.rect],
-        &other_near,
-        space.into(),
-        false,
+        &gate_a.rect,
+        b.metal(),
+        &gate_b.rect,
+        full_near,
     )?
     .is_empty()
     {
@@ -468,7 +454,16 @@ fn strips_conflict(
         if narrow_corner(&a.rect, &b.rect) {
             return Ok(true);
         }
-        if notched(pair_tech, room, a.metal(), b.metal(), &[a.rect, b.rect])? {
+        let pair_space =
+            relaxed_room::pair_layer_space(tech, "poly", &gate_a.rect, &gate_b.rect, full_near)?;
+        if notched_with_space(
+            tech,
+            room,
+            a.metal(),
+            b.metal(),
+            &[a.rect, b.rect],
+            pair_space,
+        )? {
             return Ok(true);
         }
     }
@@ -555,19 +550,9 @@ fn cap_blocker(
         return Ok(CORNER_NECK);
     }
     for other in &same {
-        let pair_view = if tech.mos_markers().is_empty() {
-            None
-        } else {
-            let mut markers = gate_markers.clone();
-            markers.extend(relaxed_room::markers_covering(tech, &other.rect, near)?);
-            if markers.is_empty() {
-                None
-            } else {
-                Some(tech.under(markers)?)
-            }
-        };
-        let pair_tech = pair_view.as_ref().unwrap_or(active_tech);
-        if notched(pair_tech, room, strip.metal(), other.metal(), &metal)? {
+        let pair_space =
+            relaxed_room::pair_layer_space(tech, "poly", &gate.rect, &other.rect, near)?;
+        if notched_with_space(tech, room, strip.metal(), other.metal(), &metal, pair_space)? {
             return Ok(CAP_NOTCH);
         }
     }
