@@ -148,12 +148,13 @@ different physical questions:
 
 - **`only` (isolated):** only devices in group `g` receive mismatch; every other
   device receives no dealt draw (`mm_* = 0`). Measures how much spread group `g`
-  generates by itself. Together with `y_0`, a disjoint covering partition of all
-  eligible varying devices in the testbench checks finite-sample linear
-  superposition seed by seed:
+  generates by itself (`dy_g(k) = y_g(k) - y_0(k)`). Together with the zero-draw
+  baseline `y_0(k)`, a disjoint covering partition of all eligible varying
+  devices in the testbench checks finite-sample linear superposition seed by
+  seed:
 
   ```text
-  r(k) = (y_full(k) - y_0) - sum_g (y_g(k) - y_0)
+  r(k) = dy_full(k) - sum_g dy_g(k)
   ```
 
 - **`without` (leave-one-out / complement):** every eligible varying device
@@ -179,8 +180,8 @@ different physical questions:
   measurements), and evaluates `d_g(k) = y_full(k) - y_0(k)`.
 
 - **`both`:** runs both `only` and `without` for every group. Where a group's
-  isolated `sigma(y_g)` and marginal `sigma(d_g)` diverge, the report directly
-  surfaces nonlinear or operating-point coupling.
+  isolated mismatch spread `sigma(dy_g)` and marginal `sigma(d_g)` diverge, the
+  report directly surfaces nonlinear or operating-point coupling.
 
 ### Groups, fixture placements, and defaults
 
