@@ -136,6 +136,24 @@ stand between them.
 | Equal numbers of pins, spaced alike, paired by layer | yes | no |
 | Pins touch, no notch or neck, cuts carried across | yes | no |
 
+### What it moves
+
+`line_up` moves what `meet` moves today, and nothing finer:
+
+| `b`'s row | `b` names | What moves |
+| -- | -- | -- |
+| No axis: `cells("X1 X2")` | the row, `contact_set(row, net)` | the whole row, by `dx` |
+| Mirrored: `cells("XP \| XN", mirrored = ["XP"])` | a half, `contact_set(left(row), net)` or `right(row)` | that half by `dx` and the other by `-dx`, so the halves spread apart or close up as images and the row stays on the axis |
+| Mirrored, named whole | refused | it would leave the axis |
+| A lone cell with an axis of its own | refused unless `dx` is 0 | its axis stays on the frame's |
+
+A row's cells stand side by side as one; no statement moves one cell of a row,
+or one half without its image. A set is all of its row's or half's pins on its
+net; `inner` and `outer` aren't taken. Where a lone cell on its own axis is to
+stand under another row's pins, the other row is lined up with it instead: with
+`meet` only where the lone cell's row is above, as `meet`'s `a` is the upper
+row; with `line_up` in either order.
+
 ### Where it moves the row
 
 `b`'s row moves by the `dx` that puts the middle of the span of `b`'s pins at
