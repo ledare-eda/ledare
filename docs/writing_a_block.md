@@ -1573,16 +1573,23 @@ currents, high-voltage wells, hot carriers and diode bias—with one JUnit case
 per check and `--test_filter=<key>` to run a subset (for example
 `bazel test :inverter_sky130A_signoff --test_filter=drc`), and an image of the
 layout (`:inverter_sky130A_render`, tagged manual; see
-[Looking at a layout](#looking-at-a-layout)). Each check of the layout, as each
-spec check, is a build action that writes its report, whether or not the layout
-passes, and a small test that reads it and judges it by what the block lists
-(below): the reports are `inverter_sky130A_<check>_report.binpb` in `bazel-bin`
-(of `:inverter_sky130A_lvs_report`, `_symmetry_report` and `_matching_report`,
-and of every check that the PDK lists, runs of
-`:inverter_sky130A_signoff_reports`, whose output group of a check's key,
-`--output_groups=drc`, builds that check's report alone), and each test writes
-its reports, marked with what the block lists (DRC's rules are printed beside
-each rule instead), as textproto to its outputs, `<check>_report.txtpb` in
+[Looking at a layout](#looking-at-a-layout)). Every block and variant (laid-out
+or layoutless) also declares a whole-hierarchy sign-off test per PDK,
+`:inverter_sky130A_signoff_tree` (tagged `manual` and outside
+`:inverter_signoff_tests` and `//blocks:signoff_tests`), which runs the sign-off
+judge once for every distinct target in its effective hierarchy—its layout judge
+for laid-out targets and its circuit-only judge for layoutless targets,
+including children from other packages or repositories—writing one JUnit
+`<testsuite>` per target. Each check of the layout, as each spec check, is a
+build action that writes its report, whether or not the layout passes, and a
+small test that reads it and judges it by what the block lists (below): the
+reports are `inverter_sky130A_<check>_report.binpb` in `bazel-bin` (of
+`:inverter_sky130A_lvs_report`, `_symmetry_report` and `_matching_report`, and
+of every check that the PDK lists, runs of `:inverter_sky130A_signoff_reports`,
+whose output group of a check's key, `--output_groups=drc`, builds that check's
+report alone), and each test writes its reports, marked with what the block
+lists (DRC's rules are printed beside each rule instead), as textproto to its
+outputs, `<check>_report.txtpb` in
 `bazel-testlogs/blocks/inverter/inverter_sky130A_<test>/test.outputs/` (under
 `inverter_sky130A_signoff` for PDK-listed checks). So a change to what the block
 lists reruns only its tests, and a check runs once for its test and whatever
@@ -2622,15 +2629,17 @@ forms, and LVS identity.
 
 The parent's targets read more of a child than its target: what the child's own
 macro made beside it, `<child>_schematic`, `<child>_schematic_circuits`,
-`<child>_block_under_test_files`, and `<child>_cells` for a parent with a layout
-and `<child>_schematic_views` for a drawn one, which the parent's macro names by
+`<child>_block_under_test_files`, `<child>_<pdk>_child_baselines` for each PDK
+in `processes`, and `<child>_cells` for a parent with a layout and
+`<child>_schematic_views` for a drawn one, which the parent's macro names by
 labels that it derives from the child's. Bazel checks those labels from Ledare's
 package, where the macros are defined, which sees every target that they make. A
 child named through an alias of the BUILD file's own is then the alias's name:
 declare an alias of each of those beside it, visible to Ledare's package (with
-`tags = ["manual"]` on `<alias>_block_under_test_files`), as a variant or sweep
-whose `block` is an alias needs `<alias>_facts`, `<alias>_schematic`,
-`<alias>_measurement_types`, and `<alias>_block_under_test_files`:
+`tags = ["manual"]` on `<alias>_block_under_test_files` and
+`<alias>_<pdk>_child_baselines`), as a variant or sweep whose `block` is an
+alias needs `<alias>_facts`, `<alias>_schematic`, `<alias>_measurement_types`,
+`<alias>_block_under_test_files`, and `<alias>_<pdk>_child_baselines`:
 
 ```python
 alias(
@@ -2653,6 +2662,13 @@ alias(
 alias(
     name = "leaf_alias_block_under_test_files",
     actual = ":leaf_block_under_test_files",
+    tags = ["manual"],
+    visibility = ["@ledare//ledare:__pkg__"],
+)
+
+alias(
+    name = "leaf_alias_gf180mcuD_child_baselines",
+    actual = ":leaf_gf180mcuD_child_baselines",
     tags = ["manual"],
     visibility = ["@ledare//ledare:__pkg__"],
 )
@@ -2849,6 +2865,19 @@ a filter that names no key listed by a PDK judges nothing on that PDK and
 passes. To build only one check's report without judging the rest, pass
 `--output_groups=<key>` to `:<block>_<pdk>_signoff_reports` (for example
 `bazel build //blocks/inverter:inverter_sky130A_signoff_reports --output_groups=drc`).
+
+To sign off a single block together with every distinct target in its effective
+hierarchy—including children from other packages or external repositories, which
+`bazel test //...` does not run—name its `manual` tree sign-off test (kept
+outside `//blocks:signoff_tests` and `<block>_signoff_tests` so wildcard runs do
+not re-judge descendants at every ancestor):
+
+```sh
+bazel test //blocks/buffer:buffer_gf180mcuD_signoff_tree
+```
+
+Like `:<block>_<pdk>_signoff`, it honours `--test_filter=<key>` across every
+target in the tree and writes one JUnit `<testsuite>` per distinct target.
 
 The suites include later variant declarations and select tests without analyzing
 an unfinished block's unusable `name` target. They are `manual`, so

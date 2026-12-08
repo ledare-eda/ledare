@@ -33,7 +33,10 @@ package(
 proto_library(
     name = "sized_proto",
     srcs = ["sized.proto"],
-    visibility = ["//ledare/tests/child_forms_test:__pkg__"],
+    visibility = [
+        "//ledare/tests/child_forms_test:__pkg__",
+        "//ledare/tests/other_repository_test:__pkg__",
+    ],
     deps = [
         "//ledare:parameters_proto",
         "//ledare:units_proto",
@@ -46,6 +49,7 @@ py_proto_library(
     visibility = [
         "//ledare:__pkg__",
         "//ledare/tests/child_forms_test:__pkg__",
+        "//ledare/tests/other_repository_test:__pkg__",
         "//ledare/tests/variant_test:__subpackages__",
     ],
     deps = [":sized_proto"],
@@ -89,6 +93,7 @@ ledare_block(
     verification = ":sized_verification",
     visibility = [
         "//ledare/tests/child_forms_test:__pkg__",
+        "//ledare/tests/other_repository_test:__pkg__",
         "//ledare/tests/variant_test:__subpackages__",
     ],
     deps = [

@@ -7,7 +7,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
-load("//ledare:block_info_test.bzl", "block_info_test", "block_under_test_files_test", "fake_block_under_test_files")
+load("//ledare:block_info_test.bzl", "block_info_test", "block_under_test_files_test", "child_baselines_test", "fake_block_under_test_files", "fake_child_baselines")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:layout_check_test.bzl", "check_arguments_test", "gds_test", "layout_action_test")
 load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_exceptions", "ledare_layout_edit", "ledare_variant", "ledare_verification", "rules_for_tests")
@@ -1124,12 +1124,14 @@ check_arguments_test(
         "--pdk-list",
         "--pdk-manifest",
         "--report",
+        "--self-inputs",
         "--signoff-report",
     ],
     global_arguments = [
         "--pdk-list=$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].list,
         "--block=//ledare/tests/known_failure_test:unfinished",
         "--pdk-manifest=$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].runfiles_manifest,
+        ("--self-inputs=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/gf180mcuD/effective_inputs.binpb"),
     ],
     target_under_test = ":unfinished_gf180mcuD_signoff_arguments",
 )
@@ -1171,12 +1173,14 @@ check_arguments_test(
         "--pdk-list",
         "--pdk-manifest",
         "--report",
+        "--self-inputs",
         "--signoff-report",
     ],
     global_arguments = [
         "--pdk-list=$(rlocationpath %s)" % PDK_TARGETS["sky130A"].list,
         "--block=//ledare/tests/known_failure_test:unfinished",
         "--pdk-manifest=$(rlocationpath %s)" % PDK_TARGETS["sky130A"].runfiles_manifest,
+        ("--self-inputs=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/sky130A/effective_inputs.binpb"),
     ],
     target_under_test = ":unfinished_sky130A_signoff_arguments",
 )
@@ -1346,6 +1350,7 @@ check_arguments_test(
             ("--listed-guidelines=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/%s/guidelines.binpb") % pdk,
             ("--transient-figures=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/%s/transient_figures.binpb") % pdk,
             ("--estimates=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/%s/estimates_table.binpb") % pdk,
+            ("--self-inputs=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/%s/effective_inputs.binpb") % pdk,
         ]
     ],
     data = [
@@ -1370,6 +1375,7 @@ check_arguments_test(
         "--listed-guidelines",
         "--matching-config",
         "--report",
+        "--self-inputs",
         "--simulator-facts",
         "--transient-figures",
     ],
@@ -2545,6 +2551,7 @@ rules_for_tests.signoff_arguments(
     name = "mismatched_parent_overcurrents_arguments",
     testonly = True,
     block = ":mismatched_parent_overcurrents",
+    child_baselines = {"mismatched": ":mismatched_gf180mcuD_child_baselines"},
     reports = ":mismatched_parent_gf180mcuD_signoff_reports",
     tags = ["manual"],
 )
@@ -2556,9 +2563,11 @@ check_arguments_test(
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_electromigration_report.binpb"),
         ("--listed=electromigration|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_overcurrents_exceptions_extract/gf180mcuD/electromigration.binpb"),
         ("--listed-child=//ledare/tests/known_failure_test:mismatched|electromigration|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_child_overcurrents_exceptions_extract/gf180mcuD/electromigration.binpb"),
+        ("--child-report=mismatched|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_report.binpb"),
     ],
     entries = ["electromigration"],
     files = [
+        "--child-report",
         "--listed",
         "--listed-child",
         "--report",
@@ -4014,12 +4023,14 @@ check_arguments_test(
         "--pdk-list",
         "--pdk-manifest",
         "--report",
+        "--self-inputs",
         "--signoff-report",
     ],
     global_arguments = [
         "--pdk-list=$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].list,
         "--block=//ledare/tests/known_failure_test:unfinished_file",
         "--pdk-manifest=$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].runfiles_manifest,
+        ("--self-inputs=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_exceptions_extract/gf180mcuD/effective_inputs.binpb"),
     ],
     target_under_test = ":unfinished_file_gf180mcuD_signoff_arguments",
 )
@@ -4061,12 +4072,14 @@ check_arguments_test(
         "--pdk-list",
         "--pdk-manifest",
         "--report",
+        "--self-inputs",
         "--signoff-report",
     ],
     global_arguments = [
         "--pdk-list=$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].list,
         "--block=//ledare/tests/known_failure_test:unfinished_file_variant",
         "--pdk-manifest=$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].runfiles_manifest,
+        ("--self-inputs=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_variant_exceptions_extract/gf180mcuD/effective_inputs.binpb"),
     ],
     target_under_test = ":unfinished_file_variant_gf180mcuD_signoff_arguments",
 )
@@ -4285,6 +4298,211 @@ fails_to_build_test(
     name = "wrong_process_but_files_test",
     message = "//ledare/tests/known_failure_test:mismatched has no parameters on sky130A, only on gf180mcuD",
     target_under_test = ":wrong_process_but_files",
+)
+
+# `name_<pdk>_child_baselines` and `name_<pdk>_signoff_tree`: testonly/manual
+# attributes, provider structure for laid-out/layoutless/library targets, and
+# refusals of mismatched aliases, wrong PDK, missing/unknown children, and
+# layout/report mismatches.
+[
+    fail("%s must be testonly and manual" % target)
+    for target in (
+        "mismatched_gf180mcuD_child_baselines",
+        "mismatched_parent_gf180mcuD_child_baselines",
+        "unjudged_gf180mcuD_child_baselines",
+        "unjudged_library_gf180mcuD_child_baselines",
+    )
+    if existing_rule(target) == None or not existing_rule(target).get("testonly") or "manual" not in existing_rule(target).get("tags", [])
+]
+
+[
+    fail("%s must be manual and outside ledare_check_signoff" % target)
+    for target in (
+        "mismatched_gf180mcuD_signoff_tree",
+        "mismatched_parent_gf180mcuD_signoff_tree",
+        "unjudged_gf180mcuD_signoff_tree",
+    )
+    if existing_rule(target) == None or "manual" not in existing_rule(target).get("tags", []) or "ledare_check_signoff" in existing_rule(target).get("tags", [])
+]
+
+child_baselines_test(
+    name = "mismatched_child_baselines_test",
+    arguments = "ledare/tests/known_failure_test/mismatched_gf180mcuD_signoff_arguments.args",
+    block = "//ledare/tests/known_failure_test:mismatched",
+    effective_inputs = "ledare/tests/known_failure_test/mismatched_exceptions_extract/gf180mcuD/effective_inputs.binpb",
+    has_layout = True,
+    label = "@@//ledare/tests/known_failure_test:mismatched",
+    pdk = "gf180mcuD",
+    target_under_test = ":mismatched_gf180mcuD_child_baselines",
+)
+
+child_baselines_test(
+    name = "mismatched_parent_child_baselines_test",
+    arguments = "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_signoff_arguments.args",
+    block = "//ledare/tests/known_failure_test:mismatched_parent",
+    child_targets = {"mismatched": ":mismatched_gf180mcuD_child_baselines"},
+    children = {"mismatched": "//ledare/tests/known_failure_test:mismatched"},
+    effective_inputs = "ledare/tests/known_failure_test/mismatched_parent_exceptions_extract/gf180mcuD/effective_inputs.binpb",
+    has_layout = True,
+    label = "@@//ledare/tests/known_failure_test:mismatched_parent",
+    pdk = "gf180mcuD",
+    target_under_test = ":mismatched_parent_gf180mcuD_child_baselines",
+    validations = ["ledare/tests/known_failure_test/mismatched_parent_exceptions_extract/electromigration_opt_out.binpb"],
+)
+
+child_baselines_test(
+    name = "unjudged_child_baselines_test",
+    arguments = "ledare/tests/known_failure_test/unjudged_gf180mcuD_circuit_signoff_arguments.args",
+    block = "//ledare/tests/known_failure_test:unjudged",
+    effective_inputs = "ledare/tests/known_failure_test/unjudged_exceptions_extract/gf180mcuD/effective_inputs.binpb",
+    has_layout = False,
+    label = "@@//ledare/tests/known_failure_test:unjudged",
+    pdk = "gf180mcuD",
+    target_under_test = ":unjudged_gf180mcuD_child_baselines",
+)
+
+child_baselines_test(
+    name = "unjudged_library_child_baselines_test",
+    arguments = "ledare/tests/known_failure_test/unjudged_gf180mcuD_circuit_signoff_arguments.args",
+    block = "//ledare/tests/known_failure_test:unjudged",
+    effective_inputs = "ledare/tests/known_failure_test/unjudged_exceptions_extract/gf180mcuD/effective_inputs.binpb",
+    has_layout = False,
+    label = "@@//ledare/tests/known_failure_test:unjudged",
+    pdk = "gf180mcuD",
+    target_under_test = ":unjudged_library_gf180mcuD_child_baselines",
+)
+
+rules_for_tests.child_baselines(
+    name = "mismatched_child_baselines_wrong_child",
+    testonly = True,
+    arguments = ":mismatched_parent_gf180mcuD_signoff_arguments",
+    block = ":mismatched_parent",
+    children = {"mismatched": ":unfinished_gf180mcuD_child_baselines"},
+    pdk = "gf180mcuD",
+    reports = ":mismatched_parent_gf180mcuD_signoff_reports",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "mismatched_child_baselines_wrong_child_test",
+    message = "child `mismatched`'s child_baselines is @@//ledare/tests/known_failure_test:unfinished's, not @@//ledare/tests/known_failure_test:mismatched's",
+    target_under_test = ":mismatched_child_baselines_wrong_child",
+)
+
+fake_child_baselines(
+    name = "other_repo_mismatched_child_baselines",
+    testonly = True,
+    block = "//ledare/tests/known_failure_test:mismatched",
+    label = "@@other_repo//ledare/tests/known_failure_test:mismatched",
+    pdk = "gf180mcuD",
+    tags = ["manual"],
+)
+
+rules_for_tests.child_baselines(
+    name = "cross_repo_mismatched_child_baselines",
+    testonly = True,
+    arguments = ":mismatched_parent_gf180mcuD_signoff_arguments",
+    block = ":mismatched_parent",
+    children = {"mismatched": ":other_repo_mismatched_child_baselines"},
+    pdk = "gf180mcuD",
+    reports = ":mismatched_parent_gf180mcuD_signoff_reports",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "cross_repo_mismatched_child_baselines_test",
+    message = "child `mismatched`'s child_baselines is @@other_repo//ledare/tests/known_failure_test:mismatched's, not @@//ledare/tests/known_failure_test:mismatched's",
+    target_under_test = ":cross_repo_mismatched_child_baselines",
+)
+
+fake_child_baselines(
+    name = "wrong_pdk_mismatched_child_baselines",
+    testonly = True,
+    block = "//ledare/tests/known_failure_test:mismatched",
+    label = "@@//ledare/tests/known_failure_test:mismatched",
+    pdk = "sky130A",
+    tags = ["manual"],
+)
+
+rules_for_tests.child_baselines(
+    name = "wrong_pdk_child_baselines",
+    testonly = True,
+    arguments = ":mismatched_parent_gf180mcuD_signoff_arguments",
+    block = ":mismatched_parent",
+    children = {"mismatched": ":wrong_pdk_mismatched_child_baselines"},
+    pdk = "gf180mcuD",
+    reports = ":mismatched_parent_gf180mcuD_signoff_reports",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "wrong_pdk_child_baselines_test",
+    message = "child `mismatched`'s child_baselines is on sky130A, not gf180mcuD",
+    target_under_test = ":wrong_pdk_child_baselines",
+)
+
+rules_for_tests.child_baselines(
+    name = "missing_child_baselines",
+    testonly = True,
+    arguments = ":mismatched_parent_gf180mcuD_signoff_arguments",
+    block = ":mismatched_parent",
+    pdk = "gf180mcuD",
+    reports = ":mismatched_parent_gf180mcuD_signoff_reports",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "missing_child_baselines_test",
+    message = "missing child_baselines for child `mismatched` (//ledare/tests/known_failure_test:mismatched)",
+    target_under_test = ":missing_child_baselines",
+)
+
+rules_for_tests.child_baselines(
+    name = "unknown_child_baselines",
+    testonly = True,
+    arguments = ":mismatched_gf180mcuD_signoff_arguments",
+    block = ":mismatched",
+    children = {"extra": ":unfinished_gf180mcuD_child_baselines"},
+    pdk = "gf180mcuD",
+    reports = ":mismatched_gf180mcuD_signoff_reports",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "unknown_child_baselines_test",
+    message = "unexpected child_baselines for unknown child field `extra` of //ledare/tests/known_failure_test:mismatched",
+    target_under_test = ":unknown_child_baselines",
+)
+
+rules_for_tests.child_baselines(
+    name = "unjudged_with_reports_child_baselines",
+    testonly = True,
+    arguments = ":unjudged_gf180mcuD_circuit_signoff_arguments",
+    block = ":unjudged_library",
+    pdk = "gf180mcuD",
+    reports = ":mismatched_gf180mcuD_signoff_reports",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "unjudged_with_reports_child_baselines_test",
+    message = "//ledare/tests/known_failure_test:unjudged has no layout, so child_baselines takes no `reports`",
+    target_under_test = ":unjudged_with_reports_child_baselines",
+)
+
+rules_for_tests.signoff_arguments(
+    name = "circuit_only_with_child_baselines",
+    testonly = True,
+    block = ":unjudged_library",
+    child_baselines = {"x": ":mismatched_gf180mcuD_child_baselines"},
+    reports = ":unjudged_gf180mcuD_circuit_signoff_reports",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "circuit_only_with_child_baselines_test",
+    message = "circuit-only sign-off inherits no child baselines",
+    target_under_test = ":circuit_only_with_child_baselines",
 )
 
 license_check(name = "license_query")

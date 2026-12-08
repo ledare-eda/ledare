@@ -6,7 +6,7 @@ a block of its own: one transistor drawn from its stick diagram, whose
 targets //ledare/tests/other_repository_test holds to what a block of
 another repository needs (BUILD.bazel there)."""
 
-_BUILD = """load("@ledare//ledare:ledare.bzl", "ledare_block")
+_BUILD = """load("@ledare//ledare:ledare.bzl", "ledare_block", "ledare_verification")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -21,6 +21,97 @@ ledare_block(
     pdks = {"gf180mcuD": "@ledare//pdks/gf180mcuD"},
     schematic = "cell.schi.star",
 )
+
+# A finished block of another repository, with a zero-simulation spec and
+# exceptions, plus a hand-written alias forwarding its companion targets
+# including `<alias>_<pdk>_child_baselines` for cross-repository deduplication
+# tests.
+ledare_verification(
+    name = "finished_cell_verification",
+    bench = "finished_cell.bench",
+    parameters_message = "ledare.NoParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "finished_cell.spec",
+    deps = ["@ledare//ledare:parameters_proto"],
+)
+
+ledare_block(
+    name = "finished_cell",
+    exceptions = "finished_cell_exceptions.txtpb",
+    layout = "cell.stk",
+    parameters_files = {"gf180mcuD": "parameters.txtpb"},
+    parameters_message = "ledare.NoParameters",
+    pdks = {"gf180mcuD": "@ledare//pdks/gf180mcuD"},
+    schematic = "cell.schi.star",
+    verification = ":finished_cell_verification",
+)
+
+alias(
+    name = "finished_cell_alias",
+    actual = ":finished_cell",
+)
+
+[
+    alias(
+        name = "finished_cell_alias" + suffix,
+        actual = ":finished_cell" + suffix,
+        tags = ["manual"] if suffix in (
+            "_block_under_test_files",
+            "_gf180mcuD_child_baselines",
+        ) else [],
+        visibility = ["//visibility:public"],
+    )
+    for suffix in [
+        "_block_under_test_files",
+        "_cells",
+        "_gf180mcuD_child_baselines",
+        "_schematic",
+        "_schematic_circuits",
+        "_schematic_views",
+    ]
+]
+"""
+
+_BENCH = """bench(
+    measurements = {},
+)
+"""
+
+_SPEC = """spec(
+    no_dc_state = "a fixture of another repository, which simulates nothing",
+    no_activity = "a fixture of another repository, which simulates nothing",
+    tests = {
+        "area": test(
+            expect = [between(layout().area, q("1e-12 m^2"), q("2000e-12 m^2"), label = "area")],
+        ),
+    },
+)
+"""
+
+_EXCEPTIONS = """# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "finished_cell"
+
+unchecked {
+  check: "electromigration"
+  why: "a fixture of another repository, which simulates nothing: its spec declares no DC state and no activity"
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  why: "a fixture whose subject isn't the butted taps"
+  item { name: "M1" }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  why: "the lowering finds no room for a second cut at its vias"
+  item { name: "s: via1" at_most: 1 }
+  item { name: "s: via2" at_most: 1 }
+}
 """
 
 _SCHEMATIC = '''"""One transistor, its source tied to the bulk, of another module's
@@ -72,6 +163,9 @@ def _other_repository_fixture_impl(rctx):
     rctx.file("cell/cell.schi.star", _SCHEMATIC)
     rctx.file("cell/cell.stk", _DIAGRAM)
     rctx.file("cell/parameters.txtpb", _PARAMETERS)
+    rctx.file("cell/finished_cell.bench", _BENCH)
+    rctx.file("cell/finished_cell.spec", _SPEC)
+    rctx.file("cell/finished_cell_exceptions.txtpb", _EXCEPTIONS)
 
     # Its golden file, which the test reads and `--update` writes: empty,
     # as no test here reads it, and an update is refused.

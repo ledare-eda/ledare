@@ -90,12 +90,14 @@ reason-free `EffectiveInputs` File (`name_exceptions_extract`): every estimate
 that the target declines there, every figure that it overrides (both scalar
 and named multi-figure), its transient figures, and every check key that it
 opts out of (including checks following another via `opt_out_follows`). Every
-target has them on every process, empty files where it states none or has no
-`exceptions` file, at the same paths. For a variant with `inherit_estimates`,
-this is its block's `inheritable_effective_inputs` (never inheriting `unchecked`
-opt-outs), overlaid by a sweep's own declines and overrides (`<sweep>_estimates`)
-for a sweep's variant. None of its files reach the runfiles of what depends on
-the block.""",
+target has them on every process, written as 0-byte empty `EffectiveInputs`
+proto3 files at the same paths when it states none or names no `exceptions`
+file (so gaining a first `exceptions` file that changes no effective inputs
+changes neither path nor bytes). For a variant with `inherit_estimates`, this
+is its block's `inheritable_effective_inputs` filtered to the variant's
+`processes` (never inheriting `unchecked` opt-outs), overlaid by a sweep's own
+declines and overrides (`<sweep>_estimates`) for a sweep's variant. None of its
+files reach the runfiles of what depends on the block.""",
         "electromigration_opt_out": """For a target with an `exceptions` file,
 the extracted `CheckExceptions` File holding only whether `electromigration`
 opts out (no items or reason), which the children test reads so edits to
@@ -160,9 +162,10 @@ of what depends on the block.""",
         "inheritable_effective_inputs": """Dict from process to the extracted
 binary reason-free `EffectiveInputs` File identical to `effective_inputs`
 except `unchecked` is always empty: what a `ledare_variant(inherit_estimates =
-True)` or a sweep inherits from its base block so `unchecked` opt-outs are
-never inherited. Every target has them on every process, empty files where it
-states none or has no `exceptions` file, at the same paths. None of its files
+True)` or a sweep inherits from its base block (filtered to the variant's
+`processes`) so `unchecked` opt-outs are never inherited. Every target has them
+on every process, written as 0-byte empty `EffectiveInputs` proto3 files at the
+same paths when it states none or names no `exceptions` file. None of its files
 reach the runfiles of what depends on the block.""",
         "label": """The repository-qualified Label of this block or variant
 (`Label("@@%s%s" % (ctx.label.repo_name, ctx.attr.block))`), uniquely
@@ -336,6 +339,42 @@ spec.""",
     },
 )
 
+LedareChildBaselinesInfo = provider(
+    doc = """A block's or variant's per-PDK sign-off baseline inputs and its
+effective children's, gathered by `name_<pdk>_child_baselines` for parents'
+sign-off tests, sign-off tables, sign-off views, and whole-hierarchy tree
+sign-off tests (`name_<pdk>_signoff_tree`).
+
+Returned by a `testonly`, `manual` target with the block's visibility, as
+`name_cells` and `name_block_under_test_files` have. A layoutless target has
+`has_layout = False` and `reports = None` (layoutless children give no
+inheritance baseline to parents), while still carrying its own circuit-only
+sign-off `arguments` and effective `children` for `_signoff_tree`.""",
+    fields = {
+        "arguments": """Struct of `file` (the `.args` File of
+`name_<pdk>_signoff_arguments` when `has_layout`, or
+`name_<pdk>_circuit_signoff_arguments` otherwise) and `runfiles` (its
+`DefaultInfo.default_runfiles`), read by `name_<pdk>_signoff_tree`.""",
+        "block": """The block's label, as its LedareBlockInfo's `block`, e.g.
+"//blocks/inverter:inverter".""",
+        "children": """Dict from each field of this target's effective children
+(for a variant, its block's with its own `children` in their places, in
+`LedareBlockInfo.children` order) to that child's `LedareChildBaselinesInfo`
+on `pdk`.""",
+        "effective_inputs": """The File of this target's reason-free binary
+`EffectiveInputs` on `pdk` (`info.effective_inputs[pdk]`). Never carries any
+`why` reasons or check shortfalls.""",
+        "has_layout": "Whether this target has a layout (`bool(info.layout)`).",
+        "label": """The repository-qualified canonical Label of this block or
+variant, as its LedareBlockInfo's `label`, used for deduplication across
+repositories and hand-written aliases.""",
+        "pdk": "The process name.",
+        "reports": """This target's `LedareSignoffReportsInfo` on `pdk` when
+`has_layout` is True (`name_<pdk>_signoff_reports`), or None when `has_layout`
+is False.""",
+    },
+)
+
 def check_process(info, pdk):
     """Fails unless `pdk` is one of the processes of the block of `info`.
 
@@ -437,5 +476,77 @@ def effective_child_block_under_test_files(label, info, base, children):
                 field,
                 found[field].label,
                 child.info.label,
+            ))
+    return {field: found[field] for field in info.children}
+
+def effective_child_baselines(label, info, base, children, pdk):
+    """Resolves and validates `info`'s effective children's `LedareChildBaselinesInfo` on `pdk`.
+
+    Merges `base`'s children (for a variant) with `children` (the target's own
+    declared children), then checks that the resulting fields, canonical
+    repository-qualified labels, and process names match `info.children` on
+    `pdk` exactly.
+
+    Args:
+      label: Label of the rule target calling this helper, for errors.
+      info: The block's or variant's LedareBlockInfo.
+      base: Optional target carrying `LedareChildBaselinesInfo` (the base
+        block's `<base>_<pdk>_child_baselines` for a variant, or None).
+      children: Dict from child field to target carrying
+        `LedareChildBaselinesInfo` (the target's own declared children).
+      pdk: Process name that every merged baseline must match.
+
+    Returns:
+      Dict from each field in `info.children` (in `info.children` order) to
+      its `LedareChildBaselinesInfo`.
+    """
+    check_process(info, pdk)
+    found = {}
+    if base:
+        base_baselines = base[LedareChildBaselinesInfo]
+        if base_baselines.pdk != pdk:
+            fail("%s: base child_baselines is on %s, not %s" % (
+                label,
+                base_baselines.pdk,
+                pdk,
+            ))
+        found = dict(base_baselines.children)
+    for field, target in children.items():
+        child_baselines = target[LedareChildBaselinesInfo]
+        if child_baselines.pdk != pdk:
+            fail("%s: child `%s`'s child_baselines is on %s, not %s" % (
+                label,
+                field,
+                child_baselines.pdk,
+                pdk,
+            ))
+        found[field] = child_baselines
+    for field in found:
+        if field not in info.children:
+            fail("%s: unexpected child_baselines for unknown child field `%s` of %s" % (
+                label,
+                field,
+                info.block,
+            ))
+    for field, child in info.children.items():
+        if field not in found:
+            fail("%s: missing child_baselines for child `%s` (%s)" % (
+                label,
+                field,
+                child.info.block,
+            ))
+        if found[field].label != child.info.label:
+            fail("%s: child `%s`'s child_baselines is %s's, not %s's" % (
+                label,
+                field,
+                found[field].label,
+                child.info.label,
+            ))
+        if found[field].pdk != pdk:
+            fail("%s: child `%s`'s child_baselines is on %s, not %s" % (
+                label,
+                field,
+                found[field].pdk,
+                pdk,
             ))
     return {field: found[field] for field in info.children}

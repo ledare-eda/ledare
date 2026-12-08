@@ -1,0 +1,15 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+edition = "2023";
+
+package ledare.tests.other_repository_test;
+
+import "ledare/parameters.proto";
+import "ledare/tests/variant_test/sized.proto";
+
+message AliasParentParameters {
+  ledare.NoParameters aliased_ext = 1 [features.field_presence = LEGACY_REQUIRED];
+  ledare.NoParameters direct_ext = 2 [features.field_presence = LEGACY_REQUIRED];
+  ledare.tests.variant_test.SizedParameters local_other_pkg = 3 [features.field_presence = LEGACY_REQUIRED];
+}

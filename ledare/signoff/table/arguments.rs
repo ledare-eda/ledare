@@ -33,6 +33,14 @@
 //! --config=<family>|<rlocation>  after --process: the configuration of the
 //!                                run of a report family whose lines read it
 //!                                (`drc`, `signoff`, `electromigration`)
+//! --self-inputs=<rlocation>      after --process: this target's reason-free
+//!                                `EffectiveInputs` `.binpb`
+//! --child-inputs=<field>|<target>|<rlocation>
+//!                                after --process: a direct laid-out child's
+//!                                reason-free `EffectiveInputs` `.binpb`
+//! --child-report=<field>|<family>|<rlocation>
+//!                                after --process: a direct laid-out child's
+//!                                report `.binpb` for `family`
 //! --data=<path>                  where to write the table's data, its
 //!                                `SignoffTable`, binary, a path taken as
 //!                                `--output` is
@@ -96,6 +104,14 @@ pub struct Process {
     pub facts: Option<String>,
     pub matching: Option<String>,
     pub configs: Vec<(String, String)>,
+    /// This target's reason-free `EffectiveInputs` `.binpb` (`--self-inputs`).
+    pub self_inputs: Option<String>,
+    /// Direct laid-out children's reason-free `EffectiveInputs` `.binpb`:
+    /// `(field, target, path)` from `--child-inputs=<field>|<target>|<path>`.
+    pub child_inputs: Vec<(String, String, String)>,
+    /// Direct laid-out children's reports by family:
+    /// `(field, family, path)` from `--child-report=<field>|<family>|<path>`.
+    pub child_reports: Vec<(String, String, String)>,
 }
 
 impl Process {
@@ -224,7 +240,7 @@ impl Block {
 }
 
 /// The flags that name a process's file, which come after `--process`.
-const PROCESS_FLAGS: [&str; 9] = [
+const PROCESS_FLAGS: [&str; 12] = [
     "--report",
     "--listed",
     "--listed-guidelines",
@@ -234,6 +250,9 @@ const PROCESS_FLAGS: [&str; 9] = [
     "--simulator-facts",
     "--matching-config",
     "--config",
+    "--self-inputs",
+    "--child-inputs",
+    "--child-report",
 ];
 
 /// The options and the block that `argv` give, its files of arguments read
@@ -290,6 +309,20 @@ pub fn parse(argv: &[String]) -> Result<(Options, Block), String> {
         }
     }
     for process in &block.processes {
+        if !process.child_inputs.is_empty() && process.self_inputs.is_none() {
+            return Err(format!(
+                "--child-inputs for {} requires --self-inputs",
+                process.pdk
+            ));
+        }
+        for (field, family, _) in &process.child_reports {
+            if !process.child_inputs.iter().any(|(f, _, _)| f == field) {
+                return Err(format!(
+                    "--child-report of {field}|{family} for {} requires --child-inputs for {field}",
+                    process.pdk
+                ));
+            }
+        }
         if process.listed.is_empty() {
             continue;
         }
@@ -340,6 +373,70 @@ fn of_process(
                 ));
             }
             process.configs.push((family.to_string(), path.to_string()));
+        }
+        "--self-inputs" => {
+            if value.is_empty() {
+                return Err(format!("{argument} isn't --self-inputs=<rlocation>"));
+            }
+            if process.self_inputs.is_some() {
+                return Err(format!(
+                    "{argument}: --self-inputs of {} is given already",
+                    process.pdk
+                ));
+            }
+            process.self_inputs = Some(value.to_string());
+        }
+        "--child-inputs" => {
+            let parts: Vec<&str> = value.split('|').collect();
+            let [field, target, path] = parts.as_slice() else {
+                return Err(format!(
+                    "{argument} isn't --child-inputs=<field>|<target>|<rlocation>"
+                ));
+            };
+            if field.is_empty() || target.is_empty() || path.is_empty() {
+                return Err(format!(
+                    "{argument} isn't --child-inputs=<field>|<target>|<rlocation>"
+                ));
+            }
+            if process.child_inputs.iter().any(|(f, _, _)| f == field) {
+                return Err(format!(
+                    "{argument}: --child-inputs of {field} of {} is given already",
+                    process.pdk
+                ));
+            }
+            process.child_inputs.push((
+                (*field).to_string(),
+                (*target).to_string(),
+                (*path).to_string(),
+            ));
+        }
+        "--child-report" => {
+            let parts: Vec<&str> = value.split('|').collect();
+            let [field, family, path] = parts.as_slice() else {
+                return Err(format!(
+                    "{argument} isn't --child-report=<field>|<family>|<rlocation>"
+                ));
+            };
+            if field.is_empty() || family.is_empty() || path.is_empty() {
+                return Err(format!(
+                    "{argument} isn't --child-report=<field>|<family>|<rlocation>"
+                ));
+            }
+            if process
+                .child_reports
+                .iter()
+                .any(|(f, fam, _)| f == field && fam == family)
+            {
+                return Err(format!(
+                    "{argument}: --child-report of {field}|{family} of {} is given already",
+                    process.pdk
+                ));
+            }
+            process.child_reports.push((
+                (*field).to_string(),
+                (*family).to_string(),
+                (*path).to_string(),
+            ));
         }
         _ => {
             let given = match name {

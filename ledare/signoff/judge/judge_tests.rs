@@ -2906,3 +2906,496 @@ fn list_estimates_exempt_non_judge_entries_in_signoff_family() {
     let cases = parse_xml_cases(&xml);
     assert_eq!(cases, vec![("well_bias".into(), "passed", None)]);
 }
+
+#[test]
+fn baseline_arguments_parse_and_refusals() {
+    use crate::arguments::{ChildInputsArg, ChildReportArg};
+
+    let raw: Vec<String> = [
+        "--pdk-list=_main/toy_list.binpb",
+        "--block=//blocks/buf:buf",
+        "--self-inputs=_main/buf_inputs.binpb",
+        "--child-inputs=first|//blocks/inv:inv|_main/inv_inputs.binpb",
+        "--child-inputs=second|//blocks/buf:inv_x3|_main/inv_x3_inputs.binpb",
+        "--entry=redundant_cuts",
+        "--report=_main/buf_signoff.binpb",
+        "--child-report=first|_main/inv_signoff.binpb",
+        "--child-report=second|_main/inv_x3_signoff.binpb",
+        "--entry=well_bias",
+        "--report=_main/buf_signoff.binpb",
+        "--child-report=first|_main/inv_signoff.binpb",
+    ]
+    .iter()
+    .map(|s| (*s).to_owned())
+    .collect();
+    let parsed = parse_slice(&raw).expect("parse baselines");
+    assert_eq!(
+        parsed.global.self_inputs.as_deref(),
+        Some("_main/buf_inputs.binpb")
+    );
+    assert_eq!(
+        parsed.global.child_inputs,
+        vec![
+            ChildInputsArg {
+                field: "first".into(),
+                target: "//blocks/inv:inv".into(),
+                path: "_main/inv_inputs.binpb".into(),
+            },
+            ChildInputsArg {
+                field: "second".into(),
+                target: "//blocks/buf:inv_x3".into(),
+                path: "_main/inv_x3_inputs.binpb".into(),
+            },
+        ]
+    );
+    assert_eq!(
+        parsed.entry("redundant_cuts").unwrap().child_reports,
+        vec![
+            ChildReportArg {
+                field: "first".into(),
+                path: "_main/inv_signoff.binpb".into(),
+            },
+            ChildReportArg {
+                field: "second".into(),
+                path: "_main/inv_x3_signoff.binpb".into(),
+            },
+        ]
+    );
+    assert_eq!(
+        parsed.entry("well_bias").unwrap().child_reports,
+        vec![ChildReportArg {
+            field: "first".into(),
+            path: "_main/inv_signoff.binpb".into(),
+        }]
+    );
+
+    for bad in [
+        // Empty or duplicate --self-inputs.
+        vec!["--pdk-list=l", "--block=//b:b", "--self-inputs="],
+        vec![
+            "--pdk-list=l",
+            "--block=//b:b",
+            "--self-inputs=a",
+            "--self-inputs=b",
+        ],
+        // Malformed or duplicate --child-inputs.
+        vec![
+            "--pdk-list=l",
+            "--block=//b:b",
+            "--self-inputs=a",
+            "--child-inputs=only_two|//b:c",
+        ],
+        vec![
+            "--pdk-list=l",
+            "--block=//b:b",
+            "--self-inputs=a",
+            "--child-inputs=f||p",
+        ],
+        vec![
+            "--pdk-list=l",
+            "--block=//b:b",
+            "--self-inputs=a",
+            "--child-inputs=f|//b:c|p1",
+            "--child-inputs=f|//b:c|p2",
+        ],
+        // --child-inputs without --self-inputs.
+        vec!["--pdk-list=l", "--block=//b:b", "--child-inputs=f|//b:c|p"],
+        // Global baseline flags after --entry.
+        vec![
+            "--pdk-list=l",
+            "--block=//b:b",
+            "--entry=well_bias",
+            "--self-inputs=a",
+        ],
+        vec![
+            "--pdk-list=l",
+            "--block=//b:b",
+            "--self-inputs=a",
+            "--entry=well_bias",
+            "--child-inputs=f|//b:c|p",
+        ],
+        // --child-report before --entry, malformed, duplicate, or undeclared child.
+        vec![
+            "--pdk-list=l",
+            "--block=//b:b",
+            "--self-inputs=a",
+            "--child-inputs=f|//b:c|p",
+            "--child-report=f|r",
+        ],
+        vec![
+            "--pdk-list=l",
+            "--block=//b:b",
+            "--self-inputs=a",
+            "--child-inputs=f|//b:c|p",
+            "--entry=well_bias",
+            "--child-report=f",
+        ],
+        vec![
+            "--pdk-list=l",
+            "--block=//b:b",
+            "--self-inputs=a",
+            "--child-inputs=f|//b:c|p",
+            "--entry=well_bias",
+            "--child-report=f|",
+        ],
+        vec![
+            "--pdk-list=l",
+            "--block=//b:b",
+            "--self-inputs=a",
+            "--child-inputs=f|//b:c|p",
+            "--entry=well_bias",
+            "--child-report=f|r1",
+            "--child-report=f|r2",
+        ],
+        vec![
+            "--pdk-list=l",
+            "--block=//b:b",
+            "--self-inputs=a",
+            "--entry=well_bias",
+            "--child-report=unknown|r1",
+        ],
+        // Child baselines forbidden in --circuit-only mode.
+        vec![
+            "--pdk-list=l",
+            "--block=//b:b",
+            "--circuit-only",
+            "--self-inputs=a",
+            "--child-inputs=f|//b:c|p",
+        ],
+    ] {
+        let owned: Vec<String> = bad.into_iter().map(str::to_owned).collect();
+        assert!(
+            parse_slice(&owned).is_err(),
+            "expected refusal for {owned:?}"
+        );
+    }
+}
+
+#[test]
+fn tree_arguments_parse_and_refusals() {
+    use crate::arguments::{Command, TreeTargetArgs, parse_command_slice};
+
+    let raw: Vec<String> = [
+        "--tree",
+        "--target-args=@@//blocks/inv:inv|_main/inv.args",
+        "--target-args=@@+ext//cell:cell|+ext/cell.args",
+        "--filter=well_bias",
+    ]
+    .iter()
+    .map(|s| (*s).to_owned())
+    .collect();
+    let Command::Tree(tree) = parse_command_slice(&raw).expect("parse tree") else {
+        panic!("expected Command::Tree");
+    };
+    assert_eq!(tree.filter.as_deref(), Some("well_bias"));
+    assert_eq!(
+        tree.targets,
+        vec![
+            TreeTargetArgs {
+                label: "@@//blocks/inv:inv".into(),
+                args_path: "_main/inv.args".into(),
+            },
+            TreeTargetArgs {
+                label: "@@+ext//cell:cell".into(),
+                args_path: "+ext/cell.args".into(),
+            },
+        ]
+    );
+
+    for bad in [
+        // --tree without any --target-args.
+        vec!["--tree"],
+        // Duplicate --tree.
+        vec!["--tree", "--tree", "--target-args=@@//a:a|_main/a.args"],
+        // Duplicate canonical label refused.
+        vec![
+            "--tree",
+            "--target-args=@@//a:a|_main/a.args",
+            "--target-args=@@//a:a|_main/a2.args",
+        ],
+        // Malformed --target-args.
+        vec!["--tree", "--target-args=@@//a:a"],
+        vec!["--tree", "--target-args=|a.args"],
+        vec!["--tree", "--target-args=@@//a:a|"],
+        vec!["--tree", "--target-args=a|b|c"],
+        // Non-tree flag mixed into --tree mode.
+        vec![
+            "--tree",
+            "--block=//a:a",
+            "--target-args=@@//a:a|_main/a.args",
+        ],
+        // --target-args without --tree.
+        vec![
+            "--pdk-list=l",
+            "--block=//a:a",
+            "--target-args=@@//a:a|_main/a.args",
+        ],
+    ] {
+        let owned: Vec<String> = bad.into_iter().map(str::to_owned).collect();
+        assert!(
+            parse_command_slice(&owned).is_err(),
+            "expected refusal for {owned:?}"
+        );
+    }
+
+    // parse_slice refuses --tree inside a target's own .args file.
+    assert!(parse_slice(&["--tree".to_owned()]).is_err());
+}
+
+#[test]
+fn render_suites_xml_aggregates_multiple_suites() {
+    let suites = vec![
+        Suite {
+            name: "//blocks/inv:inv (toy)".into(),
+            cases: vec![
+                Case {
+                    name: "well_bias".into(),
+                    duration: Duration::from_millis(10),
+                    outcome: CaseOutcome::Passed,
+                },
+                Case {
+                    name: "drc".into(),
+                    duration: Duration::from_millis(5),
+                    outcome: CaseOutcome::Skipped {
+                        reason: "excluded by filter".into(),
+                    },
+                },
+            ],
+        },
+        Suite {
+            name: "@@+ext//cell:cell (toy)".into(),
+            cases: vec![
+                Case {
+                    name: "well_bias".into(),
+                    duration: Duration::from_millis(20),
+                    outcome: CaseOutcome::Failed {
+                        message: "bad well".into(),
+                        details: "details here".into(),
+                        signoff: Vec::new(),
+                    },
+                },
+                Case {
+                    name: "drc".into(),
+                    duration: Duration::from_millis(15),
+                    outcome: CaseOutcome::Errored {
+                        class: "ValueError".into(),
+                        message: "missing".into(),
+                        details: "ValueError: missing".into(),
+                    },
+                },
+            ],
+        },
+    ];
+    let xml = junit::render_suites_xml(&suites);
+    let doc = roxmltree::Document::parse(&xml).expect("valid multi-suite XML");
+    let root = doc.root_element();
+    assert_eq!(root.tag_name().name(), "testsuites");
+    assert_eq!(root.attribute("tests"), Some("4"));
+    assert_eq!(root.attribute("failures"), Some("1"));
+    assert_eq!(root.attribute("errors"), Some("1"));
+    assert_eq!(root.attribute("skipped"), Some("1"));
+    let ts: Vec<_> = root
+        .children()
+        .filter(|n| n.has_tag_name("testsuite"))
+        .collect();
+    assert_eq!(ts.len(), 2);
+    assert_eq!(ts[0].attribute("name"), Some("//blocks/inv:inv (toy)"));
+    assert_eq!(ts[0].attribute("tests"), Some("2"));
+    assert_eq!(ts[0].attribute("failures"), Some("0"));
+    assert_eq!(ts[0].attribute("skipped"), Some("1"));
+    assert_eq!(ts[1].attribute("name"), Some("@@+ext//cell:cell (toy)"));
+    assert_eq!(ts[1].attribute("tests"), Some("2"));
+    assert_eq!(ts[1].attribute("failures"), Some("1"));
+    assert_eq!(ts[1].attribute("errors"), Some("1"));
+}
+
+#[test]
+fn tree_mode_judges_multiple_targets_with_isolated_outputs_and_mixed_verdicts() {
+    let mut ws = Workspace::new("tree_mode");
+    let mut wb_entry = tool_entry("well_bias", CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF);
+    wb_entry.circuit_mode = true;
+    let rc_entry = tool_entry("redundant_cuts", CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF);
+    let list_rloc = ws.write_proto(
+        "_main/list.binpb",
+        &PdkList {
+            name: "toy".into(),
+            checks: vec![wb_entry, rc_entry],
+            ..Default::default()
+        },
+    );
+    let clean_leaf = ws.write_proto(
+        "_main/leaf_signoff.binpb",
+        &SignoffReport {
+            cell: "leaf_cell".into(),
+            pdk: "toy".into(),
+            checked: vec!["well_bias".into(), "redundant_cuts".into()],
+            ..Default::default()
+        },
+    );
+    let clean_top = ws.write_proto(
+        "_main/top_signoff.binpb",
+        &SignoffReport {
+            cell: "top_cell".into(),
+            pdk: "toy".into(),
+            checked: vec!["well_bias".into()],
+            ..Default::default()
+        },
+    );
+    let failing_mid = ws.write_proto(
+        "_main/mid_signoff.binpb",
+        &SignoffReport {
+            cell: "mid_cell".into(),
+            pdk: "toy".into(),
+            checked: vec!["well_bias".into(), "redundant_cuts".into()],
+            findings: vec![SignoffFinding {
+                hazard: "well_bias".into(),
+                item: "M1".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+
+    let leaf_args = ws.write_bytes(
+        "_main/leaf.args",
+        format!(
+            "--pdk-list={list_rloc}\n--block=//cell:cell\n\
+             --entry=well_bias\n--report={clean_leaf}\n\
+             --entry=redundant_cuts\n--report={clean_leaf}\n"
+        )
+        .as_bytes(),
+    );
+    let top_circuit_args = ws.write_bytes(
+        "_main/top.args",
+        format!(
+            "--pdk-list={list_rloc}\n--block=//blocks/top:top\n--circuit-only\n\
+             --entry=well_bias\n--report={clean_top}\n"
+        )
+        .as_bytes(),
+    );
+    let mid_fail_args = ws.write_bytes(
+        "_main/mid.args",
+        format!(
+            "--pdk-list={list_rloc}\n--block=//blocks/mid:mid\n\
+             --entry=well_bias\n--report={failing_mid}\n\
+             --entry=redundant_cuts\n--report={failing_mid}\n"
+        )
+        .as_bytes(),
+    );
+
+    // 1. All-passing tree with mixed layout + circuit-only targets and external repo label.
+    let pass_tree_args = ws.write_bytes(
+        "_main/pass_tree.args",
+        format!(
+            "--tree\n\
+             --target-args=@@+ext//cell:cell|{leaf_args}\n\
+             --target-args=@@//blocks/top:top|{top_circuit_args}\n"
+        )
+        .as_bytes(),
+    );
+    let pass_xml = ws.dir.join("tree_pass.xml");
+    let (status, stdout, stderr) =
+        ws.run_judge(&[format!("@{pass_tree_args}")], None, Some(&pass_xml));
+    assert_eq!(status, 0, "stdout={stdout}\nstderr={stderr}");
+    assert!(
+        stdout.contains("=== @@+ext//cell:cell ==="),
+        "stdout={stdout}"
+    );
+    assert!(
+        stdout.contains("=== //blocks/top:top ==="),
+        "stdout={stdout}"
+    );
+    assert!(
+        stdout.contains(
+            "PASS @@+ext//cell:cell (toy, layout): 2 passed, 0 failed, 0 errored, 0 skipped"
+        ),
+        "stdout={stdout}"
+    );
+    assert!(
+        stdout.contains(
+            "PASS //blocks/top:top (toy, circuit-only): 1 passed, 0 failed, 0 errored, 1 skipped"
+        ),
+        "stdout={stdout}"
+    );
+
+    // Verify isolated output subdirectories hold distinct reports.
+    let outputs = ws.dir.join("outputs");
+    let leaf_dir = target_output_dir(&outputs, 0, "@@+ext//cell:cell");
+    let top_dir = target_output_dir(&outputs, 1, "@@//blocks/top:top");
+    assert_ne!(leaf_dir, top_dir);
+    let leaf_txt = std::fs::read_to_string(leaf_dir.join("signoff_report.txtpb")).unwrap();
+    let top_txt = std::fs::read_to_string(top_dir.join("signoff_report.txtpb")).unwrap();
+    assert!(leaf_txt.contains("leaf_cell"), "leaf_txt={leaf_txt}");
+    assert!(top_txt.contains("top_cell"), "top_txt={top_txt}");
+
+    // Verify multi-suite JUnit XML.
+    let xml_text = std::fs::read_to_string(&pass_xml).unwrap();
+    let doc = roxmltree::Document::parse(&xml_text).unwrap();
+    let root = doc.root_element();
+    assert_eq!(root.attribute("tests"), Some("4"));
+    assert_eq!(root.attribute("failures"), Some("0"));
+    assert_eq!(root.attribute("skipped"), Some("1"));
+    let suites: Vec<_> = root
+        .children()
+        .filter(|n| n.has_tag_name("testsuite"))
+        .collect();
+    assert_eq!(suites.len(), 2);
+    assert_eq!(suites[0].attribute("name"), Some("@@+ext//cell:cell (toy)"));
+    assert_eq!(suites[1].attribute("name"), Some("//blocks/top:top (toy)"));
+
+    // 2. One target fails while others pass: all targets are judged, exit 1.
+    let fail_tree_args = ws.write_bytes(
+        "_main/fail_tree.args",
+        format!(
+            "--tree\n\
+             --target-args=@@+ext//cell:cell|{leaf_args}\n\
+             --target-args=@@//blocks/mid:mid|{mid_fail_args}\n\
+             --target-args=@@//blocks/top:top|{top_circuit_args}\n"
+        )
+        .as_bytes(),
+    );
+    let fail_xml = ws.dir.join("tree_fail.xml");
+    let (status, stdout, stderr) =
+        ws.run_judge(&[format!("@{fail_tree_args}")], None, Some(&fail_xml));
+    assert_eq!(status, 1, "stdout={stdout}\nstderr={stderr}");
+    assert!(
+        stdout.contains(
+            "FAIL //blocks/mid:mid (toy, layout): 1 passed, 1 failed, 0 errored, 0 skipped"
+        ),
+        "stdout={stdout}"
+    );
+    assert!(
+        stdout.contains(
+            "PASS //blocks/top:top (toy, circuit-only): 1 passed, 0 failed, 0 errored, 1 skipped"
+        ),
+        "stdout={stdout}"
+    );
+    let fail_xml_text = std::fs::read_to_string(&fail_xml).unwrap();
+    let fail_doc = roxmltree::Document::parse(&fail_xml_text).unwrap();
+    let fail_root = fail_doc.root_element();
+    assert_eq!(fail_root.attribute("tests"), Some("6"));
+    assert_eq!(fail_root.attribute("failures"), Some("1"));
+
+    // 3. TESTBRIDGE_TEST_ONLY filter applies across every target in the tree:
+    // filtering to `redundant_cuts` skips `well_bias` on mid, so the tree passes.
+    let filtered_xml = ws.dir.join("tree_filtered.xml");
+    let (status, stdout, stderr) = ws.run_judge(
+        &[format!("@{fail_tree_args}")],
+        Some("redundant_cuts"),
+        Some(&filtered_xml),
+    );
+    assert_eq!(status, 0, "stdout={stdout}\nstderr={stderr}");
+
+    // 4. Nested `@` inside a target's `.args` file is refused in tree mode.
+    let nested_args = ws.write_bytes("_main/nested.args", b"@_main/leaf.args\n");
+    let nested_tree = ws.write_bytes(
+        "_main/nested_tree.args",
+        format!("--tree\n--target-args=@@//a:a|{nested_args}\n").as_bytes(),
+    );
+    let (status, _, stderr) = ws.run_judge(&[format!("@{nested_tree}")], None, None);
+    assert_eq!(status, 1);
+    assert!(
+        stderr.contains("a file of arguments names no other"),
+        "stderr={stderr}"
+    );
+}

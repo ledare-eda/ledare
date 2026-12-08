@@ -108,6 +108,49 @@ class EffectiveInputsIntegrationTest(unittest.TestCase):
         self.assertEqual(list(swept.transient_figures), [])
         self.assertEqual(list(swept.unchecked), [])
 
+    def test_dual_pdk_opt_out_followers_differ_by_pdk(self) -> None:
+        base_dir = _PACKAGE / "effective_dual_pdk_exceptions_extract"
+        gf_full = _read_effective(base_dir / "gf180mcuD" / "effective_inputs.binpb")
+        gf_inh = _read_effective(
+            base_dir / "gf180mcuD" / "inheritable_effective_inputs.binpb"
+        )
+        sky_full = _read_effective(base_dir / "sky130A" / "effective_inputs.binpb")
+        sky_inh = _read_effective(
+            base_dir / "sky130A" / "inheritable_effective_inputs.binpb"
+        )
+
+        # Each PDK carries its own declines and overrides, and drops
+        # `unchecked` in `inheritable_effective_inputs.binpb`.
+        self.assertEqual(list(gf_full.declined), [])
+        self.assertEqual(
+            [
+                (ov.estimate, [(f.name, f.value) for f in ov.figures])
+                for ov in gf_full.overridden
+            ],
+            [("estimated_resistor_mismatch", [("", 2.2)])],
+        )
+        self.assertEqual(list(sky_full.declined), ["estimated_well_bias"])
+        self.assertEqual(list(sky_full.overridden), [])
+        self.assertEqual(list(gf_inh.declined), list(gf_full.declined))
+        self.assertEqual(list(gf_inh.overridden), list(gf_full.overridden))
+        self.assertEqual(list(sky_inh.declined), list(sky_full.declined))
+        self.assertEqual(list(sky_inh.overridden), list(sky_full.overridden))
+        self.assertEqual(list(gf_inh.unchecked), [])
+        self.assertEqual(list(sky_inh.unchecked), [])
+
+        # `electromigration` opt-out followers differ across PDKs: sky130A
+        # implements `high_voltage_wells` and `preferred_resistor_currents`,
+        # whereas gf180mcuD leaves them unimplemented.
+        gf_unchecked = set(gf_full.unchecked)
+        sky_unchecked = set(sky_full.unchecked)
+        self.assertEqual(list(gf_full.unchecked), sorted(gf_full.unchecked))
+        self.assertEqual(list(sky_full.unchecked), sorted(sky_full.unchecked))
+        self.assertNotIn("high_voltage_wells", gf_unchecked)
+        self.assertNotIn("preferred_resistor_currents", gf_unchecked)
+        self.assertIn("high_voltage_wells", sky_unchecked)
+        self.assertIn("preferred_resistor_currents", sky_unchecked)
+        self.assertNotEqual(gf_unchecked, sky_unchecked)
+
 
 if __name__ == "__main__":
     unittest.main()

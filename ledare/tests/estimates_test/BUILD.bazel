@@ -718,6 +718,7 @@ ledare_exceptions(
     src = "effective_inputs_exceptions.txtpb",
     targets = [
         ":effective_base",
+        ":effective_dual_pdk",
         ":effective_em_unchecked",
     ],
 )
@@ -856,12 +857,114 @@ block_info_test(
     transient_figures_files = {"gf180mcuD": "ledare/tests/estimates_test/resistor_overridden_exceptions_extract/gf180mcuD/transient_figures.binpb"},
 )
 
+# Two-PDK `EffectiveInputs` + subset-PDK `inherit_estimates = True` regression:
+# `effective_dual_pdk` spans both `gf180mcuD` and `sky130A` (whose
+# `electromigration` opt-outs expand to different `opt_out_follows` follower
+# sets), while `effective_dual_pdk_sky130A_only` inherits estimates on
+# `["sky130A"]` alone and omits `gf180mcuD` from `effective_inputs` and
+# `inheritable_effective_inputs`.
+rules_for_tests.facts(
+    name = "effective_dual_pdk_facts",
+    exceptions = "@@//ledare/tests/estimates_test:effective_inputs_shared_exceptions",
+    has_layout = True,
+    has_spec = True,
+    pdks = {
+        "gf180mcuD": PDKS["gf180mcuD"],
+        "sky130A": PDKS["sky130A"],
+    },
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    target = "effective_dual_pdk",
+    visibility = ["//ledare:__pkg__"],
+)
+
+rules_for_tests.exceptions_extract(
+    name = "effective_dual_pdk_exceptions_extract",
+    exceptions = ":effective_inputs_shared_exceptions",
+    facts = ":effective_dual_pdk_facts",
+)
+
+rules_for_tests.block(
+    name = "effective_dual_pdk",
+    block = "//ledare/tests/estimates_test:effective_dual_pdk",
+    exceptions = ":effective_dual_pdk_exceptions_extract",
+    facts = ":effective_dual_pdk_facts",
+    parameters_files = {
+        "gf180mcuD": "//ledare/tests/chain_fixture:stage_gf180mcuD_parameters_binary",
+        "sky130A": "//ledare/tests/chain_fixture:stage_sky130A_parameters_binary",
+    },
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    requirements_files = {
+        "gf180mcuD": "//ledare/tests/chain_fixture:stage_gf180mcuD_requirements_binary",
+        "sky130A": "//ledare/tests/chain_fixture:stage_sky130A_requirements_binary",
+    },
+    deps = ["//ledare/tests/chain_fixture:stage"],
+)
+
+rules_for_tests.facts(
+    name = "effective_dual_pdk_sky130A_only_facts",
+    base_facts = ":effective_dual_pdk_facts",
+    has_layout = False,
+    has_spec = True,
+    processes = ["sky130A"],
+    target = "effective_dual_pdk_sky130A_only",
+)
+
+rules_for_tests.exceptions_extract(
+    name = "effective_dual_pdk_sky130A_only_exceptions_extract",
+    facts = ":effective_dual_pdk_sky130A_only_facts",
+)
+
+rules_for_tests.block(
+    name = "effective_dual_pdk_sky130A_only",
+    block = "//ledare/tests/estimates_test:effective_dual_pdk_sky130A_only",
+    exceptions = ":effective_dual_pdk_sky130A_only_exceptions_extract",
+    facts = ":effective_dual_pdk_sky130A_only_facts",
+    inherit_estimates = True,
+    layoutless = True,
+    parameters_files = {
+        "sky130A": "//ledare/tests/chain_fixture:stage_sky130A_parameters_binary",
+    },
+    processes = ["sky130A"],
+    requirements_files = {
+        "sky130A": "//ledare/tests/chain_fixture:stage_sky130A_requirements_binary",
+    },
+    deps = [":effective_dual_pdk"],
+)
+
+block_info_test(
+    name = "effective_dual_pdk_sky130A_only_block_info_test",
+    block = "//ledare/tests/estimates_test:effective_dual_pdk_sky130A_only",
+    effective_inputs = {"sky130A": "ledare/tests/estimates_test/effective_dual_pdk_exceptions_extract/sky130A/inheritable_effective_inputs.binpb"},
+    estimates_extraction = "ledare/tests/estimates_test/effective_dual_pdk_exceptions_extract",
+    generator = "ledare/tests/chain_fixture/stage_generator.binpb",
+    inheritable_effective_inputs = {"sky130A": "ledare/tests/estimates_test/effective_dual_pdk_exceptions_extract/sky130A/inheritable_effective_inputs.binpb"},
+    parameters_files = {"sky130A": "ledare/tests/chain_fixture/stage_sky130A_parameters.binpb"},
+    parameters_message = "ledare.tests.chain_fixture.StageParameters",
+    processes = ["sky130A"],
+    reasons = True,
+    requirements_files = {"sky130A": "ledare/tests/chain_fixture/stage_sky130A_requirements.binpb"},
+    script = "ledare/tests/chain_fixture/stage.schi.star",
+    simulation_stages = 1,
+    sources = [],
+    spec = "ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/chain_fixture/stage_verification_hooks_spec.binpb",
+    symmetry_stages = 3,
+    target_under_test = ":effective_dual_pdk_sky130A_only",
+    transient_figures_files = {"sky130A": "ledare/tests/estimates_test/effective_dual_pdk_exceptions_extract/sky130A/transient_figures.binpb"},
+)
+
 py_test(
     name = "effective_inputs_test",
     size = "small",
     srcs = ["effective_inputs_test.py"],
     data = [
         ":effective_base_exceptions_extract",
+        ":effective_dual_pdk_exceptions_extract",
         ":effective_em_unchecked_exceptions_extract",
         ":resistor_declining_estimates",
         ":resistor_exceptions_extract",
@@ -1056,11 +1159,15 @@ alias(
     alias(
         name = "resistor_alias" + suffix,
         actual = ":resistor" + suffix,
-        tags = ["manual"] if suffix == "_block_under_test_files" else [],
+        tags = ["manual"] if suffix in (
+            "_block_under_test_files",
+            "_gf180mcuD_child_baselines",
+        ) else [],
         visibility = ["//ledare:__pkg__"],
     )
     for suffix in [
         "_block_under_test_files",
+        "_gf180mcuD_child_baselines",
         "_schematic",
         "_schematic_circuits",
         "_schematic_views",
@@ -1235,7 +1342,10 @@ build_test(
     alias(
         name = "parent_elsewhere" + suffix,
         actual = ":parent" + suffix,
-        tags = ["manual"] if suffix == "_block_under_test_files" else [],
+        tags = ["manual"] if suffix in (
+            "_block_under_test_files",
+            "_gf180mcuD_child_baselines",
+        ) else [],
         visibility = [
             "//ledare:__pkg__",
             "//ledare/tests/estimates_test/elsewhere:__pkg__",
@@ -1245,6 +1355,7 @@ build_test(
         "",
         "_block_under_test_files",
         "_facts",
+        "_gf180mcuD_child_baselines",
         "_measurement_types",
         "_schematic",
     ]
