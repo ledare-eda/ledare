@@ -2701,6 +2701,16 @@ const GATES_FACING: &str = "                upper := row(\"MA\", sd = \"up\"),
                 ground := rail(\"vss\"),
 ";
 
+/// GATES_FACING's rows with a wire whose two joins state `cuts` that
+/// differ, which the rule that joins two rows' joins on one via by a reach
+/// doesn't take (reach.rs), so that a pair too near for a via each and not
+/// aligned keeps the refusal.
+const GATES_FACING_UNTAKEN: &str = "                upper := row(\"MA\", sd = \"up\"),
+                t_bias := track(wire(\"bias\", gate(upper, \"bias\", cuts = \"two_x\"), gate(lower, \"bias\", cuts = \"two_y\"))),
+                lower := row(\"M0\", sd = \"down\"),
+                ground := rail(\"vss\"),
+";
+
 /// The window of the contact named `name` among `rows`'.
 pub(super) fn window_named(rows: &Rows, name: &str) -> cell_rust_proto::ledare::Rect {
     rows.rows
@@ -2848,8 +2858,15 @@ fn a_column_in_brackets_with_one_of_two_gate_straps_that_share_a_via_is_refused(
 #[test]
 fn gate_straps_too_near_for_a_via_each_and_not_aligned_are_refused() {
     // 490 nm apart across, centre to centre, each window one escape wide:
-    // two vias' via1 cuts need 520 nm, and the windows don't overlap.
-    let refused = gates_facing_at(490, Some(230)).err().unwrap_or_default();
+    // two vias' via1 cuts need 520 nm, and the windows don't overlap. The
+    // rule takes the pair, a wire of the two joins alone, on one via by a
+    // reach; where it doesn't, their `cuts` differing, it is refused.
+    let (found, _) = gates_facing_at(490, Some(230)).unwrap();
+    assert_eq!(landings(&found).len(), 1);
+    let text = layout("upper, lower, ground", GATES_FACING_UNTAKEN);
+    let refused = gates_facing_on(&text, 490, Some(230))
+        .err()
+        .unwrap_or_default();
     let message = "one of `upper`'s gate straps of \"bias\" and one of `lower`'s gate straps of \
                    \"bias\", which the wire of \"bias\" on `t_bias` takes, stand too near across \
                    for a via each and not aligned for one via that both share: their vias can \
@@ -2866,8 +2883,14 @@ fn gate_straps_too_near_for_a_via_each_and_not_aligned_are_refused() {
 fn gate_straps_that_overlap_too_little_for_one_via_are_refused_as_too_near() {
     // Windows one escape wide that overlap by 60 nm: one via can't stand on
     // both, as it did when any overlap took them as facing, which the
-    // lowering then found contradictory.
-    let refused = gates_facing_at(170, Some(230)).err().unwrap_or_default();
+    // lowering then found contradictory. Where the rule doesn't take them,
+    // their `cuts` differing, they are refused; it takes the plain wire.
+    let (found, _) = gates_facing_at(170, Some(230)).unwrap();
+    assert_eq!(landings(&found).len(), 1);
+    let text = layout("upper, lower, ground", GATES_FACING_UNTAKEN);
+    let refused = gates_facing_on(&text, 170, Some(230))
+        .err()
+        .unwrap_or_default();
     let message = "one of `upper`'s gate straps of \"bias\" and one of `lower`'s gate straps of \
                    \"bias\", which the wire of \"bias\" on `t_bias` takes, stand too near across \
                    for a via each and not aligned for one via that both share: their vias can \
@@ -2879,12 +2902,12 @@ fn gate_straps_that_overlap_too_little_for_one_via_are_refused_as_too_near() {
     assert_eq!(refused, [message, message], "{refused:#?}");
 }
 
-/// GATES_FACING expanded with both gate straps' windows one escape wide,
-/// 230 nm on gf180mcuD's m1, `lower`'s left edge `left` nm right of
+/// GATES_FACING_UNTAKEN expanded with both gate straps' windows one escape
+/// wide, 230 nm on gf180mcuD's m1, `lower`'s left edge `left` nm right of
 /// `upper`'s, and each strap's contact marked as a matched device's metal
 /// where `marked`, of the upper and the lower, says.
 fn gates_marked_at(left: i64, marked: (bool, bool)) -> Result<Expanded, Vec<String>> {
-    let text = layout("upper, lower, ground", GATES_FACING);
+    let text = layout("upper, lower, ground", GATES_FACING_UNTAKEN);
     expanded_on_edited_rows(&text, |rows| {
         let upper = window_named(rows, "upper.bias.gate.0");
         for c in rows.rows.iter_mut().flat_map(|r| r.contacts.iter_mut()) {
@@ -2907,7 +2930,9 @@ fn gate_straps_of_matched_devices_need_their_matched_pads_apart() {
     // gf180mcuD's matched figure of m1 around a via1 is 120 nm on every
     // side, so a marked join's via has a pad of 260 + 2 x 120 = 500 nm on
     // m1, and an unmarked one's the least pad, 260 nm: two pads stand half
-    // of each and m1's space of 230 nm apart, centre to centre.
+    // of each and m1's space of 230 nm apart, centre to centre. Of two joins
+    // whose `cuts` differ, which the rule that joins them by a reach
+    // doesn't take: refused under the figure, a via each at it.
     let refusal = |most: i64, need: i64, why: &str| {
         format!(
             "one of `upper`'s gate straps of \"bias\" and one of `lower`'s gate straps of \

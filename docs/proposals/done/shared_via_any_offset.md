@@ -20,13 +20,16 @@ a pair in the margin on one via, and the wire's and its columns' pins where the
 lowering puts the track, as the user decided on 2026-12-07 ([Decided](#decided),
 3); it moved none of this repository's blocks. The figures are of main
 `11413a0ae`, from probes run by hand through the lowering's end-to-end fixtures
-([What was measured](#what-was-measured)).
+([What was measured](#what-was-measured)). Done: the [follow-up](#follow-up) of
+2026-12-07 replaced step 3's order beyond the turn, both passes' rules for which
+join keeps the via and the condition that the wire keep a run, by one
+construction and one rule of the wire's stops, as the user decided that day.
 
 A wire that takes a gate strap of the row above and one of the row below,
 `wire("a", a_pin, gate(pmos, "a"), gate(nmos, "a"))`, draws where the two straps
 stand one above the other, and where they stand far apart. Between the two it
 fails: the straps are too far off for one via and too near for two
-([stick_format.md](../stick_format.md#wires-and-joins)). How far apart they
+([stick_format.md](../../stick_format.md#wires-and-joins)). How far apart they
 stand is nothing that the diagram writes. It follows from the devices' fingers
 and sizes and from the PDK.
 
@@ -67,8 +70,8 @@ An author meets this as a failure that depends on a number they never wrote:
   under a condition, and its cell is a track taller there.
 
 A stick diagram says what joins what, and the lowering finds the places
-([stick_format.md](../stick_format.md#what-a-stick-diagram-does-not-say)). Here
-the author has to learn a rule of the vias to write the topology.
+([stick_format.md](../../stick_format.md#what-a-stick-diagram-does-not-say)).
+Here the author has to learn a rule of the vias to write the topology.
 
 ## What
 
@@ -151,35 +154,41 @@ via4, 800 nm cuts 800 nm apart, asks 1600 nm of a wire on metal 5.
 
 ### Which join keeps the via
 
-The via stays at one of the two joins, by the wire's stops in their order along
+**Superseded by the [follow-up](#follow-up),** after which the join that is the
+wire's first or last stop reaches the other's via, and where both are, or
+neither, the lower one reaches the upper one's; no mark, `cuts` or statement
+chooses ([stick_format.md](../../stick_format.md#wires-and-joins)). This section
+keeps the rule as proposed and as steps 3 to 5 built it.
+
+The via stayed at one of the two joins, by the wire's stops in their order along
 the track: the stops as the expansion has them once two written joins of one
 placed terminal are one stop and aligned joins share theirs, a column's and an
 end's at an edge among them (expansion/run.rs).
 
-- **One of the two is the wire's first or last stop:** it keeps its via and the
-  other reaches. The wire's run on its own metal then spans what its text lists,
-  from its first join to its last, as it does with a via each.
-- **Neither is:** the run passes over both whichever keeps the via, and the
-  upper join keeps it, as an aligned via is the upper one's today.
-- **Both are,** a wire of the two joins alone: it would have no run, and keeps
-  today's rule ([below](#which-pairs-it-takes)).
+- **One of the two was the wire's first or last stop:** it kept its via and the
+  other reached. The wire's run on its own metal then spanned what its text
+  lists, from its first join to its last, as it does with a via each.
+- **Neither was:** the run passed over both whichever kept the via, and the
+  upper join kept it, as an aligned via is the upper one's.
+- **Both were,** a wire of the two joins alone: it would have had no run, and
+  kept today's rule ([below](#which-pairs-it-takes)).
 
 No other stop of the wire stands between the two joins of a pair that the rule
-takes ([below](#which-pairs-it-takes)), so these three are all the cases. A pin
-that is the wire's piece at an edge, `pin = "left"`, is the piece from that edge
-to the first stop that is left once the two joins share a via: the kept via
-where the pair stands next to the edge, and the stop nearer the edge where one
-does.
+takes ([below](#which-pairs-it-takes)), so these three were all the cases. A pin
+that is the wire's piece at an edge, `pin = "left"`, was the piece from that
+edge to the first stop that was left once the two joins shared a via: the kept
+via where the pair stood next to the edge, and the stop nearer the edge where
+one did.
 
-As built, that is of the first pass, under what two vias need. The second pass,
-past it and under the hand-off (step 5), keeps the reaching join's stop on the
-run, a junction that its turn holds across, so the run doesn't depend on which
-join keeps the via, and keeps the via of the join whose own via the shared one
-is drawn as: the one whose contact is marked where the other's isn't, where the
-PDK's figure widens the via, the one whose own `cuts` the other's don't state,
-and the one that a `no_end_pads` names by its label where none names the other.
-Where these ask for both, the pair keeps a via each; where none asks, the three
-cases above decide. The lowering chooses the run's height, and with it where the
+That was of the first pass, under what two vias need. The second pass, past it
+and under the hand-off (step 5), kept the reaching join's stop on the run, a
+junction that its turn holds across, so the run didn't depend on which join kept
+the via, and kept the via of the join whose own via the shared one is drawn as:
+the one whose contact is marked where the other's isn't, where the PDK's figure
+widens the via, the one whose own `cuts` the other's don't state, and the one
+that a `no_end_pads` named by its label where none named the other. Where these
+asked for both, the pair kept a via each; where none asked, the three cases
+above decided. The lowering chooses the run's height, and with it where the
 wire's and its columns' pins stand ([Decided](#decided), 3).
 
 ### Which pairs it takes
@@ -216,11 +225,13 @@ neither refused nor recorded.
   another kind can: a contact of the wire's net between two gate straps, which
   has a via of its own and a pad on the escapes' metal where the piece would
   run. Such a pair keeps today's rule.
-- **The wire keeps a run.** Once its written joins are resolved to their placed
-  terminals and the sharing is applied, it still has two distinct stops on its
-  own metal at least. A wire whose only two stops are the two joins has no run
-  once they are one via, and its run is what `pin = True` exports and what a
-  `width` statement of its net on its layer sizes.
+- **The wire kept a run,** until the [follow-up](#follow-up) dropped this
+  condition and gave a wire of the two joins alone a run from the kept via to
+  the reaching join's stop. Once its written joins were resolved to their placed
+  terminals and the sharing applied, it still had two distinct stops on its own
+  metal at least. A wire whose only two stops were the two joins had no run once
+  they were one via, and its run is what `pin = True` exports and what a `width`
+  statement of its net on its layer sizes.
 - **No column stands in brackets with either join.** A column in brackets stands
   at or between its brackets' vias, and where it stands with one via for two
   isn't said yet. A column written beside both joins, as the latch's
@@ -239,9 +250,10 @@ neither refused nor recorded.
   same pair or of another, would ask for the via at two places across. A
   `mirror_y` of four rows maps the wire of one channel to the wire of another
   with the two rows' parts exchanged: the two agree where each pair has its
-  wire's first or last stop, as the outer join keeps the via in both, and not
-  where the upper join keeps it. Where this fails of any pair among those that
-  the statements link, all of them keep today's rule.
+  wire's first or last stop, as the outer join kept the via in both and, since
+  the [follow-up](#follow-up), reaches in both, and not where the upper join
+  keeps it. Where this fails of any pair among those that the statements link,
+  all of them keep today's rule.
 
 For a statement each of the two joins is the shared via, one point, as two
 aligned joins are today: a symmetry statement's point, and the via that a join's
@@ -271,8 +283,8 @@ has to clear it.
   written as the diagram's rows, and stays so.
 - **The three forms are the PDK's via rules, not the language's.** The language
   says that a wire joins what it lists on its track. The
-  [routing decision](../internal/decisions/routing.md) "Two rows' contacts, or
-  two rows' gate straps, that face each other on one wire share one via, ..."
+  [routing decision](../../internal/decisions/routing.md) "Two rows' contacts,
+  or two rows' gate straps, that face each other on one wire share one via, ..."
   rejected a word for the aligned case on the same ground: facing joins share a
   via already.
 
@@ -450,6 +462,28 @@ estimate at 125 °C, GF180MCU's derating with temperature applied to SKY130's
 figure at 90 °C (`estimated_electromigration_at_125c`). With a via each, the
 busier via holds 0.22 and 0.43 of the same figures. The piece and each escape
 carry one drain's current. All six pass.
+
+Measured again after the [follow-up](#follow-up), on 2026-12-07, by the same
+extraction, the resistors of each drain's path to the pin of `out` solved with
+the other drain open, and the same check. MB, the wire's last stop, now reaches
+the via of MA, which keeps it; the placements are the same:
+
+| PDK | Drain | A via each | Short piece | Long piece |
+| -- | -- | -- | -- | -- |
+| gf180mcuD | MA, keeping | 6.84 Ω | 6.88 Ω | 8.25 Ω |
+| gf180mcuD | MB, reaching | 6.97 Ω | 6.83 Ω | 6.74 Ω |
+| sky130A | MA, keeping | 37.27 Ω | 37.25 Ω | 37.22 Ω |
+| sky130A | MB, reaching | 37.44 Ω | 37.06 Ω | 37.07 Ω |
+
+MB's path, which the piece now joins, is 0.15 and 0.23 Ω shorter than with a via
+of its own on gf180mcuD, and 0.38 and 0.37 Ω on sky130A: the kept via stands at
+MA's drain, nearer the column, so MB's path along m2 is shorter by more than the
+piece adds. As before, the placements differ in more than the piece, and MA's
+path, which no piece joins, measures 6.84 to 8.25 Ω on gf180mcuD. The one via
+carries 0.050 mA a cut on gf180mcuD, 0.28 of via1's 0.18 mA at 125 °C, and 0.050
+mA a cut on sky130A, 0.46 of 0.108 mA, where the busier of two vias carries 0.22
+and 0.43 of the same figures. All six pass sign-off, the electromigration check
+among it. The drawn metal that the reach adds wasn't measured again.
 
 ### Not measured
 
@@ -640,8 +674,8 @@ prototype the second first.
    after:
 
    - a wire of the two joins alone loses its run, and with it a `pin = True` and
-     a `width` statement's only segment, which is why the rule above keeps such
-     a wire on today's rule;
+     a `width` statement's only segment, which is why the rule above kept such a
+     wire on today's rule until the [follow-up](#follow-up);
    - a pin at an edge is the piece to the wire's next stop, which is another
      stop once the nearer join reaches, so its exported rectangle changes;
    - a parent's via lands on an exported run. The rule for which join keeps the
@@ -686,7 +720,9 @@ prototype the second first.
    of the margin, 1,776 cases of the gate straps' fixture on both PDKs at every
    10 nm, drew every case on one stack (its coverage in the routing decision
    "Two rows' contacts, or two rows' gate straps, that face each other on one
-   wire share one via, ..."). No golden changed.
+   wire share one via, ..."). No golden changed. The [follow-up](#follow-up)
+   replaced the keeping join by the mark, `cuts` and statements, the via each
+   where they asked for both, and the via each of a wire of the two joins alone.
 
 ## Decided
 
@@ -724,11 +760,11 @@ By the user, on 2026-12-06, and the third on 2026-12-07.
    How the proposal reads this, which is its own and not part of what was
    decided: a pair of contacts is excepted where either of the two is a MOSFET's
    source or drain on a net stated resistance-critical
-   ([intents.md](../intents.md#resistance-critical-nets)), and also where either
-   is of a device in a matched group, as [the open question](#open) is the same
-   of both. It goes by those intents and not by `Contact.matched`, which follows
-   the enclosure: a `no_matched_enclosures` statement clears it, and that
-   statement says nothing of a piece in one row's leg.
+   ([intents.md](../../intents.md#resistance-critical-nets)), and also where
+   either is of a device in a matched group, as [the open question](#open) is
+   the same of both. It goes by those intents and not by `Contact.matched`,
+   which follows the enclosure: a `no_matched_enclosures` statement clears it,
+   and that statement says nothing of a piece in one row's leg.
 
 3. **A pair in the margin draws on one via whatever its wire or its columns
    export, and their pins stand where the lowering puts the track,** which may
@@ -740,6 +776,55 @@ By the user, on 2026-12-06, and the third on 2026-12-07.
    harder and that layouts don't fail for reasons that the author can't foresee.
    A rule that kept a via each on a wire that exports a pin, built in review,
    was undone by it.
+
+## Follow-up
+
+By the user, on 2026-12-07, after a study by prototype of simpler rules, by the
+same aims as [Decided](#decided), 3: the simplest rules that fail nothing that
+draws, no harder blocks, and no failures for reasons that the author can't
+foresee. Built as the follow-up of step 5.
+
+1. **One construction in both passes.** Every pair that the rule takes keeps the
+   reaching join's stop on the run, a junction that a distance of 0 holds at its
+   turn, so the run spans at least what the wire lists whichever join keeps the
+   via. Step 3's order beyond the turn went.
+2. **The wire's stops alone choose the keeping join.** The join that is the
+   wire's first or last stop reaches the other's via; where both are, or
+   neither, the lower one reaches the upper one's. No mark, `cuts` or statement
+   chooses: the shared via takes the `cuts` that either join states, a
+   `no_end_pads` that names either join names it, and the via takes the matched
+   enclosure where either is marked. So there are no conflicts, and no via each
+   for them. The rule keeps the via inside the run, which the uncontacted NAND
+   needed: with the NMOS straps keeping, its two wires' vias stood at their
+   runs' ends, 600 nm apart, and the rows 655 nm farther apart than with the
+   contact kept; with the PMOS straps keeping, the cell is 5.215 by 6.070 um
+   against 5.215 by 6.725 um, 0.395 um under the contacted NAND's 6.465 um.
+3. **No condition that the wire keep a run, and short runs fixed in the
+   expansion.** A wire of the two joins alone has a run, from the kept via to
+   the reaching join's stop. Where that stop is the wire's first or last, a tail
+   ends the run past it, away from the kept via, by a segment that the lowering
+   draws a grid step long at least and as long as the run's least area or its
+   pin's least length needs. Without it, gf180mcuD's wires of the two joins
+   alone failed in the lowering at short offsets, unmarked from 10 to 180 nm and
+   pinned with a strap marked from 10 to 90 nm; with it they draw.
+
+Measured by sweeps of both passes every 10 nm, on both PDKs, by every marking,
+either join on the right, nine forms of a wire of gate straps and five of
+drains: every one of 15,316 placements drew on one stack, where today's rules
+drew 11,272 of them, none lost. Rejected, each with what it failed: the upper
+join always keeping (a `mirror_y` of four rows whose pairs drew was refused, as
+the statement maps one channel's upper join to the other's lower one, and so
+"the marked join, else the upper"); step 5's rule for both passes, a conflict
+refused (56 placements of conflicting marks, `cuts` and statements that drew
+were refused); the wire's end keeping, step 3's rule for both passes (it fails
+nothing, and leaves the NAND 0.655 um taller); the marked join first (it fails
+nothing, and nothing needs it: the unmarked strap keeping drew in every
+one-marked case, step 5's shortfalls at 610 to 640 nm among them); a wire of the
+two joins alone keeping no junction, its one stop the kept via (it refused the
+`pin = True` and failed the `width` of 852 cases that drew with a via each); and
+a one-sided `Distance` in the IR, a lowering change, where a directed segment
+says the same (decisions/routing.md, "Two rows' contacts, or two rows' gate
+straps, that face each other on one wire share one via, ...").
 
 ## Open
 
@@ -772,9 +857,8 @@ By the user, on 2026-12-06, and the third on 2026-12-07.
 - **The pairs that the rule doesn't take**
   ([Which pairs it takes](#which-pairs-it-takes)): several candidates, another
   stop of the wire between the two joins, a column in brackets, `cuts` that
-  differ, pairs whose images don't reach the same way, and a wire of the two
-  joins alone, whose run on the wire's metal and whose pin are still to be said.
-  Each keeps the band until a later change gives it a rule.
+  differ, and pairs whose images don't reach the same way. Each keeps the band
+  until a later change gives it a rule.
 
 ## To watch
 

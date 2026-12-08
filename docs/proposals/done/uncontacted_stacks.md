@@ -8,9 +8,9 @@ SPDX-License-Identifier: Apache-2.0
 Status: done on 2026-12-07: steps 1 to 4a built, and step 4b has nothing to do
 in this repository. Proposed on 2026-12-06 (#255), and built, as the user
 decided ([The user's decisions](#the-users-decisions)), after step 3 of
-[shared_via_any_offset.md](../shared_via_any_offset.md) (#266), on which its
-step 4 depended ([Steps](#steps)); the extraction's fix of a net's last
-resistor, which steps 3 and 4 needed, merged as #259. What remains is under
+[shared_via_any_offset.md](shared_via_any_offset.md) (#266), on which its step 4
+depended ([Steps](#steps)); the extraction's fix of a net's last resistor, which
+steps 3 and 4 needed, merged as #259. What remains is under
 [Left for later](#left-for-later).
 
 - **Step 1, the experiments** (#258, [Step 1's results](#step-1s-results)).
@@ -903,7 +903,7 @@ it reads as a contact and stands apart from the names as `~`, `/` and `|` do.
   overlap across the track, so the lowering puts them in a lane each, and the
   NAND stands 6.725 um tall, not step 1's 6.070 um ([Acceptance](#acceptance)).
   This was passed to the workstream of
-  [shared_via_any_offset.md](../shared_via_any_offset.md) as a possible
+  [shared_via_any_offset.md](shared_via_any_offset.md) as a possible
   improvement; its measuring case is this proposal's NAND,
   `ledare/layout/stick/cases/uncontacted_nand.stk`.
 

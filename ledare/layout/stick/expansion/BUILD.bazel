@@ -897,6 +897,7 @@ filegroup(
         "testdata/gates_offset.stk",
         "testdata/gates_offset_m3.stk",
         "testdata/gates_offset_twice.stk",
+        "testdata/gates_offset_untaken.stk",
         "testdata/gates_shared_and_apart.stk",
         "testdata/gates_shared_and_apart_split.stk",
         "testdata/gates_shared_and_apart_wide.stk",
