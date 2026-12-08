@@ -57,6 +57,7 @@ py_binary(
         "//ledare/pdk",
         "//ledare/pdk:testing",
         "//ledare/schematic",
+        "//ledare/signoff:finish_placed",
         "//ledare/signoff:fixture_files",
         "//ledare/signoff:placed_rows",
     ],
@@ -78,6 +79,10 @@ check_fixtures(
             "gf180mcuD",
             "sky130A",
         ],
+        "flared_butted_down": ["gf180mcuD"],
+        "flared_butted_dummies": ["gf180mcuD"],
+        "flared_butted_up": ["gf180mcuD"],
+        "flared_unbutted_up": ["gf180mcuD"],
         "framed": [
             "gf180mcuD",
             "sky130A",

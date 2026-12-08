@@ -318,3 +318,86 @@ fn it_runs_by_the_pdks_figures_or_ledares_estimate() {
         assert_eq!(entry.held as usize, nets.len());
     }
 }
+
+/// Flared narrow rows on gf180mcuD stay within Ledare's 305 nm estimate
+/// (zero over-limit findings, `ratio <= 1.0` for every diffusion item) at:
+/// - `355 nm` ordinary and `415 nm` butted equal-width boundaries,
+/// - Case B flared steps (`220 ~ 300 nm` ordinary and butted),
+/// - 2-cut Case A steps (`385 ~ 890 nm` butted),
+/// - and `220 ~ 830 nm` butted (exact `305 nm` / `ratio = 1.0`).
+#[test]
+fn narrow_flared_boundaries_and_steps_have_zero_over_limit_findings() {
+    let findings = found("flared_within_limit_gf180mcuD", &estimated(), true);
+    assert!(!findings.is_empty());
+    let by_item: BTreeMap<&str, &SignoffFinding> =
+        findings.iter().map(|f| (f.item.as_str(), f)).collect();
+    for item in [
+        "d355: diff",
+        "s355: diff",
+        "d415: diff",
+        "step_220_300: diff",
+        "bstep_220_300: diff",
+        "step_385_890: diff",
+        "step_220_830: diff",
+        "vss: diff",
+    ] {
+        assert!(by_item.contains_key(item), "missing {item}: {by_item:?}");
+    }
+    for f in &findings {
+        assert_eq!(f.limit, 0.305, "{}", f.item);
+        assert!(f.guideline, "{}", f.item);
+        assert!(
+            f.ratio <= 1.0,
+            "{}: value={} ratio={} exceeds 1.0",
+            f.item,
+            f.value,
+            f.ratio
+        );
+    }
+    let step_220_830 = by_item["step_220_830: diff"];
+    assert!(close(step_220_830.value, 0.305), "{}", step_220_830.value);
+    assert!(close(step_220_830.ratio, 1.0), "{}", step_220_830.ratio);
+}
+
+/// Off-axis `385 ~ 830 nm` butted steps in the mixed-run `385 385 ~ 830 nm`
+/// fixture report the expected `385 nm > 305 nm` (`ratio > 1.0`)
+/// `estimated_contact_coverage` guideline finding, matching unchanged straight
+/// `420 ~ 830 nm` butted step behavior (`420 nm > 305 nm`), while the
+/// deduplicated centered `830 nm` shared-axis cut on `tail` stays at `305 nm`
+/// (`ratio = 1.0`).
+#[test]
+fn off_axis_385_830_butted_step_reports_expected_estimated_contact_coverage() {
+    let rep = report(PACKAGE, "flared_mixed_run_385_830_gf180mcuD");
+    let cc: BTreeMap<&str, &SignoffFinding> = rep
+        .findings
+        .iter()
+        .filter(|f| f.hazard == HAZARD)
+        .map(|f| (f.item.as_str(), f))
+        .collect();
+    for item in ["s2: diff", "rc: diff"] {
+        let f = cc
+            .get(item)
+            .unwrap_or_else(|| panic!("missing {item}: {cc:?}"));
+        assert_eq!(f.estimate, "estimated_contact_coverage", "{item}");
+        assert!(f.guideline, "{item}");
+        assert!(close(f.value, 0.385), "{item}: {}", f.value);
+        assert!(close(f.limit, 0.305), "{item}: {}", f.limit);
+        assert!(f.ratio > 1.0, "{item}: {}", f.ratio);
+    }
+    let tail = cc["tail: diff"];
+    assert_eq!(tail.estimate, "estimated_contact_coverage");
+    assert!(close(tail.value, 0.305), "tail: {}", tail.value);
+    assert!(close(tail.ratio, 1.0), "tail: {}", tail.ratio);
+    for item in ["s1: diff", "ra: diff", "vss: diff"] {
+        let f = cc[item];
+        assert!(f.ratio <= 1.0, "{item}: {} / {}", f.value, f.limit);
+    }
+
+    // Matching unchanged straight 420 ~ 830 nm butted step baseline (`420 nm`).
+    let straight = widest("straight_420_830_butted");
+    assert!(
+        close(straight["step_420_830: diff"], 0.42),
+        "{:?}",
+        straight
+    );
+}

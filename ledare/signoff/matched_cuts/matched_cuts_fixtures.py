@@ -46,6 +46,7 @@ from collections.abc import Callable, Sequence
 from ledare import parameters_pb2, units_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, Shape
+from ledare.layout.geometry import Rect
 from ledare.layout.rows.matched_cuts_testing import unheld
 from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.tech import Tech
@@ -58,7 +59,7 @@ from ledare.schematic.intents import (
     moderate_match,
 )
 from ledare.schematic.procedural.testing import schematic_script
-from ledare.schematic.schematic import Block, Netlist, inp, out
+from ledare.schematic.schematic import Block, Netlist, ground, inout, inp, out
 from ledare.signoff import finish_placed, fixture_files
 from ledare.signoff.fixture_files import Fixture
 
@@ -501,9 +502,186 @@ def _critical(pdk: Pdk) -> Block:
     return _pair(pdk, matched=False, critical="d3")
 
 
+def _step_cell(
+    pdk: Pdk,
+    narrow_w: int,
+    wide_w: int,
+    *,
+    butted: bool,
+    match_wide: bool = False,
+    under_target: str = "",
+) -> tuple[Block, Cell]:
+    """Finished cell for a stepped join `MA ~ MB` (`narrow_w ~ wide_w`) on
+    gf180mcuD: `MA` is matched (paired with `MA2` of equal size in a second
+    row), `MB` is unmatched unless `match_wide` is set (paired with `MB2` in a
+    third row, with `MA` sorting before `MB`). With `under_target` `"outer"` or
+    `"shared"`, narrows the `m1` enclosure on `MA`'s outer diffusion contact or
+    on the shared Case A `"x"` contact to 20 nm (well below CO.6iii's 120 nm)."""
+    core = pdk.device_class("core")
+    length = core.min_length_nm
+    netlist = Netlist()
+    s_a = "b" if butted else "s1"
+    s_a2 = "b" if butted else "s2"
+    d_b = "b" if butted else "d3"
+    netlist.add("MA", core.nmos(w=narrow_w, l=length), d="x", g="g1", s=s_a, b="b")
+    netlist.add("MB", core.nmos(w=wide_w, l=length), d=d_b, g="g3", s="x", b="b")
+    netlist.add("MA2", core.nmos(w=narrow_w, l=length), d="d2", g="g2", s=s_a2, b="b")
+    netlist.add_intents(*moderate_match(("MA", "MA2")))
+    if match_wide:
+        s_b2 = "b" if butted else "sb2"
+        netlist.add(
+            "MB2", core.nmos(w=wide_w, l=length), d="db2", g="gb2", s=s_b2, b="b"
+        )
+        netlist.add_intents(*moderate_match(("MB", "MB2")))
+    ports = [inout(n) for n in sorted(set(netlist.nets) - {"b"})] + [ground("b")]
+    suffix = "_both" if match_wide else ("_butted" if butted else "")
+    block = netlist.build(f"step_{narrow_w}_{wide_w}{suffix}", ports)
+
+    butt = ", butted = True" if butted else ""
+    rows_decl = [
+        'rail1 := rail("b")',
+        f'r1 := row("MA ~ MB", sd = "up"{butt})',
+        'rail2 := rail("b")',
+        f'r2 := row("MA2", sd = "up"{butt})',
+    ]
+    if match_wide:
+        rows_decl += [
+            'rail3 := rail("b")',
+            f'r3 := row("MB2", sd = "up"{butt})',
+        ]
+    drawing = finish_placed.rows(
+        block,
+        "step_matched_cuts.stk",
+        pdk,
+        finish_placed.frame_of(*rows_decl),
+    )
+    tech = Tech(pdk)
+    width = tech.width("m1")
+    drawn: list[Shape] = []
+    rail_by_row = {
+        "r1": drawing.pins["rail1.rail"].rect,
+        "r2": drawing.pins["rail2.rail"].rect,
+    }
+    if match_wide:
+        rail_by_row["r3"] = drawing.pins["rail3.rail"].rect
+    for key, shape in drawing.pins.items():
+        if key.startswith("rail"):
+            continue
+        row_name, net = key.split(".")[0], key.split(".")[1]
+        if net == "b":
+            rail_rect = rail_by_row[row_name]
+            x = shape.rect.cx
+            drawn += finish_placed.wire(
+                tech, "b", "m1", (x, shape.rect.y0 + width // 2), (x, rail_rect.cy)
+            )
+        else:
+            drawing.pin(net, "m1", shape.rect)
+    # Connect rails together clear to the right of all rows so "b" is one
+    # connected net for `finish`.
+    rails = [rail_by_row[k] for k in sorted(rail_by_row)]
+    x_join = max(s.rect.x1 for s in drawing.shapes) + 1000
+    for r in rails:
+        drawn += finish_placed.wire(
+            tech, "b", "m1", (r.x1 - width // 2, r.cy), (x_join, r.cy)
+        )
+    for upper, lower in zip(rails, rails[1:]):
+        drawn += finish_placed.wire(
+            tech, "b", "m1", (x_join, upper.cy), (x_join, lower.cy)
+        )
+    drawing.pin("b", "m1", rails[-1])
+    drawing.add_shapes(drawn)
+    cell = drawing.finish()
+
+    if under_target:
+        # Locate MA's channel (first row `r1`, narrow_w tall, left-most channel
+        # in the top row `r1`).
+        r1_channels = [
+            s.rect
+            for s in cell.shapes
+            if s.layer == "diff" and s.net == "" and s.rect.height == narrow_w
+        ]
+        # `r1` is above `r2`, so MA's channel has the highest y0.
+        ma_ch = max(r1_channels, key=lambda r: r.y0)
+        if under_target == "outer":
+            target_net = s_a
+            # MA's outer contact on `s_a` sits to the left of `ma_ch` in `r1`.
+            target_cut = min(
+                (
+                    s.rect
+                    for s in cell.shapes
+                    if s.layer == "contact"
+                    and s.net == target_net
+                    and s.rect.x1 <= ma_ch.x0
+                    and s.rect.y1 >= ma_ch.y0
+                    and s.rect.y0 <= ma_ch.y1 + 200
+                ),
+                key=lambda r: ma_ch.x0 - r.x1,
+            )
+        else:
+            assert under_target == "shared", under_target
+            target_net = "x"
+            (target_cut,) = [
+                s.rect
+                for s in cell.shapes
+                if s.layer == "contact" and s.net == target_net
+            ]
+        # Narrow every overlapping m1 shape on `target_net` on its left edge to
+        # leave exactly 20 nm enclosure past `target_cut.x0`.
+        trimmed: list[Shape] = []
+        for s in cell.shapes:
+            if s.layer == "m1" and s.net == target_net and s.rect.overlaps(target_cut):
+                new_x0 = max(s.rect.x0, target_cut.x0 - 20)
+                trimmed.append(
+                    s.replace(rect=Rect(new_x0, s.rect.y0, s.rect.x1, s.rect.y1))
+                )
+            else:
+                trimmed.append(s)
+        cell.shapes = trimmed
+    return block, cell
+
+
+def _step(
+    narrow_w: int,
+    wide_w: int,
+    *,
+    butted: bool,
+    match_wide: bool = False,
+    under_target: str = "",
+) -> fixture_files.Case:
+    def case(name: str) -> Fixture:
+        pdk = fixture_pdk(name)
+        block, cell = _step_cell(
+            pdk,
+            narrow_w,
+            wide_w,
+            butted=butted,
+            match_wide=match_wide,
+            under_target=under_target,
+        )
+        return _of(cell, block, name)
+
+    return case
+
+
 _QUAD = "M1 M2 M3 M4"
 
 CASES: dict[str, fixture_files.Case] = {
+    "flared_step_220_700": _step(220, 700, butted=False),
+    "flared_step_220_700_under_outer": _step(
+        220, 700, butted=False, under_target="outer"
+    ),
+    "flared_step_220_700_under_shared": _step(
+        220, 700, butted=False, under_target="shared"
+    ),
+    "flared_step_220_830_butted": _step(220, 830, butted=True),
+    "flared_step_220_830_butted_under_outer": _step(
+        220, 830, butted=True, under_target="outer"
+    ),
+    "flared_step_220_830_butted_under_shared": _step(
+        220, 830, butted=True, under_target="shared"
+    ),
+    "straight_step_420_1500_narrow": _step(420, 1500, butted=False),
+    "straight_step_420_1500_both": _step(420, 1500, butted=False, match_wide=True),
     "pair": _transistors(fixture_pdk, _matched),
     "pair_unheld": _transistors(_unheld, _matched),
     "plain_unheld": _transistors(_unheld, _unmatched),

@@ -302,3 +302,70 @@ fn it_runs_by_the_pdks_answer() {
     };
     assert_eq!(found("rows_u_up_gf180mcuD", &unchecked), Vec::new());
 }
+
+/// Narrow 220 nm flared devices on gf180mcuD produce exact SH.6 U findings:
+/// - 3-finger contacted `M1`: item `"M1"`, value = 3, `devices = ["M1"]`,
+///   mouth = 0.5 um (`280 + 2 * 110 nm`), walls = 0.14 um (`360 - 220 nm`),
+///   placed at the first finger's channel top.
+/// - Adjacent narrow fingers joined by a bare uncontacted region (`M1 M2`):
+///   one combined U with item `"M1/M2"`, value = 1, `devices = ["M1", "M2"]`.
+/// - Generated row dummies (`dummies = 1`): exact item `"M1"` (value = 2,
+///   `devices = ["M1"]`) plus `"dummy1"` (value = 2, `devices = []`,
+///   `nets = []`).
+#[test]
+fn narrow_flared_devices_bare_joins_and_generated_dummies_report_exact_sh6_us() {
+    let rule = sh6();
+
+    // 1. Standalone 3-finger 220 nm contacted flared device.
+    let dev_us = us_of("flared_device_gf180mcuD");
+    assert_eq!(dev_us.len(), 3);
+    for u in &dev_us {
+        assert_eq!(u.mouth(), 500);
+        assert_eq!(u.walls, (140, 140));
+    }
+    let u = ("0.5", "0.14", "0.14");
+    assert_eq!(
+        found("flared_device_gf180mcuD", &rule),
+        [finding("M1", &[u, u, u])]
+    );
+    assert_eq!(
+        placed("flared_device_gf180mcuD"),
+        [(floor_middle(&dev_us[0]), vec!["M1".to_owned()], Vec::new())]
+    );
+
+    // 2. Two 220 nm fingers joined by a bare uncontacted region -> 1 combined U.
+    let bare_us = us_of("flared_bare_gf180mcuD");
+    assert_eq!(bare_us.len(), 1);
+    assert_eq!(bare_us[0].walls, (140, 140));
+    let bare_whole = found_whole("flared_bare_gf180mcuD", &rule);
+    assert_eq!(bare_whole.len(), 1);
+    assert_eq!(bare_whole[0].item, "M1/M2");
+    assert_eq!(bare_whole[0].value, 1.0);
+    assert_eq!(bare_whole[0].devices, ["M1", "M2"]);
+    assert!(bare_whole[0].nets.is_empty());
+
+    // 3. Narrow 220 nm 2-finger device with generated dummies (`dummies = 1`).
+    let dummy_whole = found_whole("flared_dummies_gf180mcuD", &rule);
+    let summary: Vec<(&str, f64, Vec<&str>, Vec<&str>)> = dummy_whole
+        .iter()
+        .map(|f| {
+            (
+                f.item.as_str(),
+                f.value,
+                f.devices.iter().map(String::as_str).collect(),
+                f.nets.iter().map(String::as_str).collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        summary,
+        [
+            ("M1", 2.0, vec!["M1"], vec![]),
+            ("dummy1", 2.0, vec![], vec![]),
+        ]
+    );
+    assert_eq!(
+        found("flared_dummies_gf180mcuD", &rule),
+        [finding("M1", &[u, u]), finding("dummy1", &[u, u])]
+    );
+}

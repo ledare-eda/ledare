@@ -1259,5 +1259,46 @@ fn unsafe_placement_names_conservatively_clear_child_holders() {
     }
 }
 
+/// On a finished narrow 220 nm flared cell (`flared_nfet_gf180mcuD`, ordinary
+/// 2-finger M1 and butted 2-finger M2), the full EM solver routes the combined
+/// current from both narrow necks through the single shared contacted flared
+/// pad on `d1` and `d2` (0.1 mA each) and sums both devices' sources onto `vss`
+/// (0.2 mA).
+#[test]
+fn narrow_flared_cell_carries_combined_current_from_both_necks() {
+    let flared = fixture("flared_nfet_gf180mcuD");
+    let current = 0.1 * MA;
+    let state = held(&[
+        (
+            "M1",
+            &[("d", current), ("s", -current), ("g", 0.0), ("b", 0.0)],
+        ),
+        (
+            "M2",
+            &[("d", current), ("s", -current), ("g", 0.0), ("b", 0.0)],
+        ),
+    ]);
+    let (report, problems) = measured(&flared, 125.0, vec![(at("on", TT), state)]).unwrap();
+    assert!(problems.is_empty(), "{problems:?}");
+    let total = carried(&report);
+    assert!(almost(total["d1"], current, 7), "{total:?}");
+    assert!(almost(total["d2"], current, 7), "{total:?}");
+    assert!(almost(total["vss"], 2.0 * current, 7), "{total:?}");
+    for net in ["d1", "d2"] {
+        let net_report = report.nets.iter().find(|n| n.net == net).expect(net);
+        let contact = net_report
+            .layers
+            .iter()
+            .find(|l| l.layer == "contact")
+            .expect("contact layer");
+        let worst = contact.worst.as_option().expect("worst contact");
+        assert!(
+            almost(worst.value_ma, 0.1, 7),
+            "{net}: single shared flared contact must carry full 0.1 mA from both necks, got {}",
+            worst.value_ma
+        );
+    }
+}
+
 #[path = "check_stored_tests.rs"]
 mod stored;

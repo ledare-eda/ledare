@@ -94,7 +94,7 @@ from typing import Any
 from ledare import units, units_pb2
 from ledare.child import Child
 from ledare.circuit import circuit_pb2
-from ledare.layout.cell import Cell, Nets
+from ledare.layout.cell import Cell, Nets, Shape
 from ledare.layout.devices import passives
 from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
@@ -103,8 +103,8 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 from ledare.pdk import testing as pdk_testing
 from ledare.schematic.procedural.testing import schematic_script
-from ledare.schematic.schematic import Block, Netlist, inout
-from ledare.signoff import fixture_files, placed_rows, pool_readings
+from ledare.schematic.schematic import Block, Netlist, ground, inout
+from ledare.signoff import finish_placed, fixture_files, placed_rows, pool_readings
 from ledare.signoff.electromigration import electromigration_report_pb2
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Measured
@@ -814,6 +814,67 @@ def _protection(name: str) -> Fixture:
     return Fixture(cell.library(name), block.package, pdk)
 
 
+def _flared_nfet(name: str) -> Fixture:
+    """Finished narrow 220 nm flared NMOS cell on gf180mcuD: 2-finger ordinary
+    M1 (`d1`, `g1`, `vss`) and 2-finger butted M2 (`d2`, `g2`, `vss`), so EM
+    merges touching/overlapping flared diff (and butted tap) rectangles into
+    one connected region per diffusion island carrying current from both necks."""
+    pdk = pdk_testing.load(name)
+    core = pdk.device_class("core")
+    length = core.min_length_nm
+    netlist = Netlist()
+    two = core.nmos(w=220 * 2, l=length, fingers=2)
+    netlist.add("M1", two, d="d1", g="g1", s="vss", b="vss")
+    netlist.add("M2", two, d="d2", g="g2", s="vss", b="vss")
+    block = netlist.build(
+        "flared_nfet",
+        [inout("d1"), inout("g1"), inout("d2"), inout("g2"), ground("vss")],
+    )
+    drawing = finish_placed.rows(
+        block,
+        "flared_nfet.stk",
+        pdk,
+        finish_placed.frame_of(
+            'r1 := row("M1", sd = "down")',
+            'rail1 := rail("vss")',
+            'r2 := row("M2", sd = "down", butted = True)',
+            'rail2 := rail("vss")',
+        ),
+    )
+    tech = Tech(pdk)
+    width = tech.width("m1")
+    rail1 = drawing.pins["rail1.rail"].rect
+    rail2 = drawing.pins["rail2.rail"].rect
+    drawn: list[Shape] = []
+    for key, shape in drawing.pins.items():
+        if key.startswith(("rail1.", "rail2.")):
+            continue
+        row_name, net = key.split(".")[0], key.split(".")[1]
+        if net == "vss":
+            rail_rect = rail1 if row_name == "r1" else rail2
+            drawn += finish_placed.wire(
+                tech,
+                "vss",
+                "m1",
+                (shape.rect.cx, shape.rect.y1 - width // 2),
+                (shape.rect.cx, rail_rect.cy),
+            )
+        else:
+            drawing.pin(net, "m1", shape.rect)
+    x_join = max(s.rect.x1 for s in drawing.shapes) + 1000
+    for r in (rail1, rail2):
+        drawn += finish_placed.wire(
+            tech, "vss", "m1", (r.x1 - width // 2, r.cy), (x_join, r.cy)
+        )
+    drawn += finish_placed.wire(
+        tech, "vss", "m1", (x_join, rail1.cy), (x_join, rail2.cy)
+    )
+    drawing.pin("vss", "m1", rail2)
+    drawing.add_shapes(drawn)
+    cell = drawing.finish()
+    return Fixture(cell.library(name), block.package, pdk)
+
+
 def _diode(name: str) -> Fixture:
     """`diode`'s circuit alone, which the crate's test draws no cell of."""
     pdk = pdk_testing.load(name)
@@ -867,6 +928,7 @@ CASES: Mapping[str, fixture_files.Case] = {
     "passives_parent": _passives_parent,
     "placed_finger": _placed_finger,
     "diode_parent": _diode_parent,
+    "flared_nfet": _flared_nfet,
     "protection": _protection,
     "diode": _diode,
     **{

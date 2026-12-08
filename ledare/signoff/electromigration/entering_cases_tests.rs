@@ -3848,3 +3848,82 @@ fn shared_top_layer_capacitors_preserve_matched_class_signature() {
         "{words}"
     );
 }
+
+/// On a finished narrow 220 nm flared cell (`flared_nfet_gf180mcuD`), EM
+/// merges touching/overlapping flared diffusion rectangles (`base` + `pad`,
+/// plus abutted `tap` on the butted row) into one connected region per island,
+/// and routes current from both narrow necks into that single region.
+#[test]
+fn flared_diffusion_rectangles_merge_into_one_connected_em_region() {
+    let f = fixture("flared_nfet");
+    let flat = Flat::of(&f.tree, &f.package).expect("flat cell");
+    let shapes = &flat.shapes;
+    let grouped = regions(shapes);
+
+    // Both ordinary shared drain `d1` and butted shared drain `d2` consist of
+    // 2 overlapping flared `diff` rectangles (`base` + `pad`) merged into 1
+    // connected EM region.
+    for (net, expected_pad_h) in [("d1", 360), ("d2", 420)] {
+        let indices: Vec<usize> = shapes
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| &*s.layer == "diff" && &*s.net == net)
+            .map(|(i, _)| i)
+            .collect();
+        assert_eq!(indices.len(), 2, "{net}: expected [base, pad] diff rects");
+        let mut heights: Vec<i64> = indices.iter().map(|&i| shapes[i].rect.height()).collect();
+        heights.sort_unstable();
+        assert_eq!(heights, [220, expected_pad_h], "{net}");
+        let region_ids: HashSet<usize> = indices.iter().map(|&i| grouped[&i]).collect();
+        assert_eq!(
+            region_ids.len(),
+            1,
+            "{net}: overlapping flared diff rects must merge into 1 region: {region_ids:?}"
+        );
+    }
+
+    // Both fingers of M1 enter the single merged `d1` region (half each), and
+    // both fingers of M2 enter the single merged `d2` region (half each).
+    let found = inlets(&f.tree, &f.package, &f.pdk, &flat, false).expect("inlets");
+    for (dev, net) in [("M1", "d1"), ("M2", "d2")] {
+        let dev_d: Vec<_> = found
+            .inlets
+            .iter()
+            .filter(|i| i.device == dev && i.terminal == "d")
+            .collect();
+        assert_eq!(dev_d.len(), 2, "{dev}: expected 2 finger drain inlets");
+        let inlet_regions: HashSet<i64> = dev_d.iter().map(|i| i.region).collect();
+        assert_eq!(
+            inlet_regions.len(),
+            1,
+            "{dev} ({net}): both necks must feed 1 merged flared region: {inlet_regions:?}"
+        );
+    }
+    // On the butted row `M2`, each outer flared `vss` diffusion island (`base` +
+    // `pad`) merges with its abutted `tap` into one connected `vss` region.
+    let vss_butted_taps: Vec<usize> = shapes
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| &*s.layer == "tap" && &*s.net == "vss" && s.rect.height() == 420)
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(
+        vss_butted_taps.len(),
+        2,
+        "expected 2 outer butted 420 nm taps"
+    );
+    for tap_idx in vss_butted_taps {
+        let tap_region = grouped[&tap_idx];
+        let merged_diffs = shapes
+            .iter()
+            .enumerate()
+            .filter(|(i, s)| {
+                &*s.layer == "diff" && &*s.net == "vss" && grouped.get(i) == Some(&tap_region)
+            })
+            .count();
+        assert_eq!(
+            merged_diffs, 2,
+            "outer butted tap must merge with both base and flared pad diff rects"
+        );
+    }
+}

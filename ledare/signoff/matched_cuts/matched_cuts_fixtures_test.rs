@@ -21,7 +21,7 @@ use std::collections::BTreeSet;
 
 use geometry::Rect;
 use pdk_rust_proto::ledare::MatchedCuts;
-use report_rust_proto::ledare::{SignoffFinding, StatedMatchedCuts};
+use report_rust_proto::ledare::{SignoffFinding, StatedMatchedCuts, finding_part};
 use signoff_fixtures::{cells, flat, geometry, report, signoff};
 
 const PACKAGE: &str = "ledare/signoff/matched_cuts";
@@ -651,7 +651,7 @@ fn a_resistor_with_an_end_on_the_net_is_drawn_and_held() {
 
 /// The fixtures whose reports the program wrote whole, all but the one
 /// whose strip isn't found.
-const REPORTED: [&str; 36] = [
+const REPORTED: [&str; 44] = [
     "chain_gf180mcuD",
     "chain_sky130A",
     "chain_critical_gf180mcuD",
@@ -665,6 +665,12 @@ const REPORTED: [&str; 36] = [
     "critical_unheld_sky130A",
     "declined_all_sky130A",
     "declined_named_sky130A",
+    "flared_step_220_700_gf180mcuD",
+    "flared_step_220_700_under_outer_gf180mcuD",
+    "flared_step_220_700_under_shared_gf180mcuD",
+    "flared_step_220_830_butted_gf180mcuD",
+    "flared_step_220_830_butted_under_outer_gf180mcuD",
+    "flared_step_220_830_butted_under_shared_gf180mcuD",
     "minimal_sky130A",
     "minimal_unheld_sky130A",
     "mirrored_sky130A",
@@ -686,6 +692,8 @@ const REPORTED: [&str; 36] = [
     "quad_both_gf180mcuD",
     "quad_m1m2_gf180mcuD",
     "quad_m3m4_gf180mcuD",
+    "straight_step_420_1500_both_gf180mcuD",
+    "straight_step_420_1500_narrow_gf180mcuD",
     "turned_sky130A",
     "two_pairs_sky130A",
 ];
@@ -712,4 +720,161 @@ fn the_reports_hold_the_cells_findings() {
             "{fixture}"
         );
     }
+}
+
+/// Matched narrow `220 nm` device sharing a Case A step with an unmatched wider
+/// neighbor (`220 ~ 700 nm` ordinary and `220 ~ 830 nm` butted) owns BOTH its
+/// flared outer contact AND the shared Case A contact on `"x"` (while leaving
+/// the unmatched wide neighbor's own cuts unowned), passes at CO.6iii's
+/// `0.12 um` enclosure, and catches deliberate `20 nm` under-enclosure at BOTH
+/// the outer contact and that shared Case A cut.
+#[test]
+fn narrow_flared_case_a_steps_own_outer_and_shared_cuts_and_catch_under_enclosure() {
+    for (base, outer_net, unmatched_net) in [
+        ("flared_step_220_700", "s1", "d3"),
+        ("flared_step_220_830_butted", "b", "g3"),
+    ] {
+        let good = format!("{base}_gf180mcuD");
+        let cuts = held(&good);
+        assert_eq!(devices(&cuts), BTreeSet::from(["MA", "MA2"]), "{good}");
+        assert!(
+            !nets(&cuts).contains(unmatched_net),
+            "{good}: unmatched wide neighbor's net {unmatched_net} must not be held"
+        );
+        // MA owns its outer contact and the shared Case A cut on "x".
+        assert!(
+            cuts.iter()
+                .any(|c| c.net == outer_net && c.owners == ["MA"] && c.layer == "contact"),
+            "{good}: expected MA outer contact on {outer_net}: {cuts:?}"
+        );
+        let shared: Vec<&Held> = cuts
+            .iter()
+            .filter(|c| c.net == "x" && c.layer == "contact")
+            .collect();
+        assert_eq!(shared.len(), 1, "{good}: {shared:?}");
+        assert_eq!(shared[0].owners, ["MA"], "{good}");
+
+        // Clean baseline passes CO.6iii (`value == 0.12`, `ratio == 1.0`).
+        let clean = found(&good);
+        assert_eq!(clean.len(), 1, "{good}: {clean:?}");
+        assert!(close(clean[0].value, 0.12), "{good}: {}", clean[0].value);
+        assert!(close(clean[0].ratio, 1.0), "{good}: {}", clean[0].ratio);
+
+        // Deliberate 20 nm under-enclosure at BOTH outer and shared cuts is caught.
+        for (which, expected_net) in [("under_outer", outer_net), ("under_shared", "x")] {
+            let bad = format!("{base}_{which}_gf180mcuD");
+            let bad_found = found(&bad);
+            assert_eq!(items(&bad_found), ["MA: contact"], "{bad}");
+            assert!(
+                close(bad_found[0].value, 0.02),
+                "{bad}: {}",
+                bad_found[0].value
+            );
+            assert!(
+                close(bad_found[0].ratio, 6.0),
+                "{bad}: {}",
+                bad_found[0].ratio
+            );
+            // Verify the failing cut is on the intended net.
+            let Some(finding_part::Detail::MatchedCut(mc)) = &bad_found[0].parts[0].detail else {
+                panic!("{bad}: expected matched_cut part: {:?}", bad_found[0].parts);
+            };
+            let bad_cut_rect = mc.cut.as_option().expect("failing matched_cut rect");
+            let target_rect = Rect {
+                x0: bad_cut_rect.x0,
+                y0: bad_cut_rect.y0,
+                x1: bad_cut_rect.x1,
+                y1: bad_cut_rect.y1,
+            };
+            assert!(
+                cuts.iter()
+                    .any(|c| c.net == expected_net && c.rect == target_rect),
+                "{bad}: failing cut {target_rect:?} must be on net {expected_net}"
+            );
+        }
+    }
+}
+
+/// Unchanged straight `420 ~ 1500 nm` step preservation regression:
+/// - When only `MA` (`420 nm`) is matched, `MA` owns ONLY the bottom cut on
+///   `"x"` (1 of the 3 cuts, never expanding to the upper two).
+/// - When both `MA` (`420 nm`) and `MB` (`1500 nm`) are matched with `MA`
+///   sorting first, the 3 cuts on `"x"` (bottom to top) have exact owners
+///   `["MA", "MB"]`, `["MB"]`, `["MB"]`.
+#[test]
+fn straight_420_1500_step_preserves_cut_sets_and_owners() {
+    let ma_channel_y0 = |fixture: &str| -> i64 {
+        // MA sits in the top row `r1` with channel height 420 nm.
+        flat(PACKAGE, fixture)
+            .iter()
+            .filter(|s| s.layer == "diff" && s.net.is_empty() && s.rect.height() == 420)
+            .map(|s| s.rect.y0)
+            .max()
+            .unwrap_or_else(|| panic!("{fixture}: missing MA 420 nm channel"))
+    };
+    let drawn_x_rel = |fixture: &str, ch_y0: i64| -> Vec<(i64, i64, i64, i64)> {
+        let mut rects: Vec<(i64, i64, i64, i64)> = flat(PACKAGE, fixture)
+            .iter()
+            .filter(|s| s.layer == "contact" && s.net == "x")
+            .map(|s| (s.rect.x0, s.rect.x1, s.rect.y0 - ch_y0, s.rect.y1 - ch_y0))
+            .collect();
+        rects.sort();
+        rects
+    };
+
+    let narrow_y0 = ma_channel_y0("straight_step_420_1500_narrow_gf180mcuD");
+    let both_y0 = ma_channel_y0("straight_step_420_1500_both_gf180mcuD");
+
+    // Pin the complete drawn 3-cut set on `"x"` in BOTH fixtures before
+    // verifying ownership separately, so losing either unowned upper cut in
+    // the narrow-only fixture cannot pass.
+    let drawn_narrow = drawn_x_rel("straight_step_420_1500_narrow_gf180mcuD", narrow_y0);
+    let drawn_both = drawn_x_rel("straight_step_420_1500_both_gf180mcuD", both_y0);
+    assert_eq!(drawn_narrow.len(), 3, "{drawn_narrow:?}");
+    assert_eq!(drawn_narrow, drawn_both);
+    let drawn_y_spans: Vec<(i64, i64)> = drawn_narrow
+        .iter()
+        .map(|&(_, _, y0, y1)| (y0, y1))
+        .collect();
+    assert_eq!(drawn_y_spans, [(170, 390), (640, 860), (1110, 1330)]);
+
+    let narrow_x: Vec<Held> = held("straight_step_420_1500_narrow_gf180mcuD")
+        .into_iter()
+        .filter(|c| c.net == "x" && c.layer == "contact")
+        .collect();
+    assert_eq!(narrow_x.len(), 1, "{narrow_x:?}");
+    assert_eq!(narrow_x[0].owners, ["MA"]);
+    assert_eq!(
+        (
+            narrow_x[0].rect.x0,
+            narrow_x[0].rect.x1,
+            narrow_x[0].rect.y0 - narrow_y0,
+            narrow_x[0].rect.y1 - narrow_y0,
+        ),
+        drawn_narrow[0]
+    );
+
+    let mut both_x: Vec<Held> = held("straight_step_420_1500_both_gf180mcuD")
+        .into_iter()
+        .filter(|c| c.net == "x" && c.layer == "contact")
+        .collect();
+    both_x.sort_by_key(|c| c.rect.y0);
+    assert_eq!(both_x.len(), 3, "{both_x:?}");
+    let both_rel: Vec<(i64, i64, i64, i64)> = both_x
+        .iter()
+        .map(|c| {
+            (
+                c.rect.x0,
+                c.rect.x1,
+                c.rect.y0 - both_y0,
+                c.rect.y1 - both_y0,
+            )
+        })
+        .collect();
+    assert_eq!(both_rel, drawn_both);
+    let owners: Vec<Vec<&str>> = both_x
+        .iter()
+        .map(|c| c.owners.iter().map(String::as_str).collect())
+        .collect();
+    assert_eq!(owners, [vec!["MA", "MB"], vec!["MB"], vec!["MB"]]);
 }

@@ -243,3 +243,61 @@ fn it_runs_by_the_pdks_answer() {
         Some(butted_taps::Answer::Limits(_))
     ));
 }
+
+/// Narrow flared rows on gf180mcuD attribute outer butted taps to the live
+/// devices (including left-only single-finger butt `ML`, NMOS/PMOS `220 nm`,
+/// mirrored `355 nm` pair `MA | MB`, and dummy-bridged attribution across
+/// `dummies = 2`), while leaving source-off-bulk `MD` unheld.
+#[test]
+fn narrow_flared_butted_taps_and_dummy_bridged_attribution() {
+    let rule = lu8();
+    let expected: Vec<(String, &'static str)> = [
+        ("MA", "left"),
+        ("MB", "right"),
+        ("ML", "left"),
+        ("MP", "left"),
+        ("MP", "right"),
+        ("MS", "left"),
+        ("MS", "right"),
+    ]
+    .into_iter()
+    .map(|(d, s)| (d.to_string(), s))
+    .collect();
+
+    // Unbutted narrow flared rows report every live outer bulk device.
+    let (found_unbutted, butted_flags) = ends("flared_unbutted_up_gf180mcuD");
+    assert_eq!(found_unbutted, expected);
+    assert!(butted_flags.iter().all(|b| !b));
+    let findings = cells(PACKAGE, "flared_unbutted_up_gf180mcuD")
+        .butted_taps(&rule)
+        .expect("the findings");
+    let items: Vec<&str> = findings.iter().map(|f| f.item.as_str()).collect();
+    assert_eq!(items, ["MA", "MB", "ML", "MP", "MS"]);
+
+    // Butted narrow flared rows (turned up and down, and with `dummies = 2`
+    // bridging the outer butted taps to the live devices) attribute every outer
+    // butted tap to its live device with zero findings.
+    for fixture in [
+        "flared_butted_up_gf180mcuD",
+        "flared_butted_down_gf180mcuD",
+        "flared_butted_dummies_gf180mcuD",
+    ] {
+        let (found, flags) = ends(fixture);
+        assert_eq!(found, expected, "{fixture}");
+        assert!(flags.iter().all(|b| *b), "{fixture}: {flags:?}");
+        let findings = cells(PACKAGE, fixture)
+            .butted_taps(&rule)
+            .expect("the findings");
+        assert_eq!(findings, Vec::new(), "{fixture}");
+    }
+
+    // Confirm `flared_butted_dummies_gf180mcuD` actually has generated dummies
+    // between the outer taps and the live fingers.
+    let dummies = cells(PACKAGE, "flared_butted_dummies_gf180mcuD")
+        .fingers()
+        .expect("fingers")
+        .iter()
+        .filter(|f| f.dummy)
+        .count();
+    assert!(dummies >= 16, "expected generated dummies, got {dummies}");
+}
