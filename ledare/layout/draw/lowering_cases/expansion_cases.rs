@@ -84,6 +84,7 @@ pub const CELLS_FIXTURES: &[&str] = &[
     "cells_most_gap_pin",
     "cells_most_gap_pin_tight",
     "cells_order_pin_shared",
+    "cells_order_pin_shared_chain",
     "cells_order_pin_shared_reversed",
     "cells_order_pin_via",
     "cells_twin_columns",

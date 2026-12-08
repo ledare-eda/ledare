@@ -1861,6 +1861,68 @@ provenance:
   metal.strips.X1.4: cells_order_pin_shared.stk:21:17: the metal on "mid" of `strips`'s cells on a metal of the routing, as the rows place it
   metal.strips.X1.5: cells_order_pin_shared.stk:21:17: the metal on "mid" of `strips`'s cells on a metal of the routing, as the rows place it
 
+== cells_order_pin_shared_chain.stk
+nodes:
+  boundary feed.top on m3 side TOP
+  boundary down.bottom on m3 side BOTTOM
+  junction feed@high on m3
+  junction middle@high on m3
+  junction feed@low on m3
+  junction up@low on m3
+  pin down@strap.bias.strips-down source strips.XK.p native_area off
+  pin up@strap.bias.strips-down source strips.XK.p native_area off
+segments:
+  feed/high-top on m3: feed@high up to feed.top
+  feed/low-high on m3: feed@low up to feed@high
+  up/strips-low on m3: up@strap.bias.strips-down up to up@low
+  down/bottom-strips on m3: down.bottom up to down@strap.bias.strips-down
+  high.bias/feed-middle on m3: feed@high right to middle@high
+  low.bias/feed-up on m3: feed@low right to up@low
+accesses:
+exports:
+  bias at feed/high-top
+orders:
+  left_of(feed, middle)/feed/high-top/middle@high: feed/high-top left of middle@high on m3, own, labelled left_of(feed, middle)
+  above(high, low)/high.bias/feed-middle/low.bias/feed-up: high.bias/feed-middle above low.bias/feed-up on m3, own, labelled above(high, low)
+  above(high, strips)/high.bias/feed-middle/up@strap.bias.strips-down: high.bias/feed-middle above up@strap.bias.strips-down, own, labelled above(high, strips)
+  above(high, strips)/high.bias/feed-middle/row.strips: high.bias/feed-middle above row.strips, own, labelled above(high, strips)
+  above(low, strips)/low.bias/feed-up/up@strap.bias.strips-down: low.bias/feed-up above up@strap.bias.strips-down, own, labelled above(low, strips)
+  above(low, strips)/low.bias/feed-up/row.strips: low.bias/feed-up above row.strips, own, labelled above(low, strips)
+  left_of(down, middle)/down/bottom-strips/middle@high: down/bottom-strips left of middle@high on m3, labelled left_of(down, middle)
+  left_of(middle, up)/middle@high/up/strips-low: middle@high left of up/strips-low on m3, labelled left_of(middle, up)
+withins:
+  left_end(strips), up, right_end(strips)/up/strips-low: up/strips-low within row.strips, by its points, labelled left_end(strips), up, right_end(strips)
+  left_end(strips), down, right_end(strips)/down/bottom-strips: down/bottom-strips within row.strips, by its points, labelled left_end(strips), down, right_end(strips)
+provenance:
+  feed.top: cells_order_pin_shared_chain.stk:14:17: the end of `feed` at the cell's top edge
+  down.bottom: cells_order_pin_shared_chain.stk:18:17: the end of `down` at the cell's bottom edge
+  feed@high: cells_order_pin_shared_chain.stk:22:44: the junction where `feed` joins the wire of "bias" on `high`
+  middle@high: cells_order_pin_shared_chain.stk:22:50: the junction where `middle` joins the wire of "bias" on `high`
+  feed@low: cells_order_pin_shared_chain.stk:23:43: the junction where `feed` joins the wire of "bias" on `low`
+  up@low: cells_order_pin_shared_chain.stk:23:49: the junction where `up` joins the wire of "bias" on `low`
+  down@strap.bias.strips-down: cells_order_pin_shared_chain.stk:27:32: the pin of `down` on one of `strips`'s pins of "bias", which it stands on on its own metal, m3
+  up@strap.bias.strips-down: cells_order_pin_shared_chain.stk:27:32: the pin of `up` on one of `strips`'s pins of "bias", which it stands on on its own metal, m3
+  feed/high-top: cells_order_pin_shared_chain.stk:14:17: a piece of `feed`
+  feed/low-high: cells_order_pin_shared_chain.stk:14:17: a piece of `feed`
+  up/strips-low: cells_order_pin_shared_chain.stk:16:17: a piece of `up`
+  down/bottom-strips: cells_order_pin_shared_chain.stk:18:17: a piece of `down`
+  high.bias/feed-middle: cells_order_pin_shared_chain.stk:22:31: a piece of the wire of "bias" on `high`
+  low.bias/feed-up: cells_order_pin_shared_chain.stk:23:30: a piece of the wire of "bias" on `low`
+  left_of(feed, middle)/feed/high-top/middle@high: cells_order_pin_shared_chain.stk:17:17: the order of `feed` left of `middle`, as `columns` writes them and their metal on m3 overlaps in height
+  above(high, low)/high.bias/feed-middle/low.bias/feed-up: cells_order_pin_shared_chain.stk:23:17: the order of `high` above `low`, as the frame's lines write them and both have wires on m3
+  above(high, strips)/high.bias/feed-middle/up@strap.bias.strips-down: cells_order_pin_shared_chain.stk:22:17: the order of `high` above the strap strap.bias.strips-down, which stands at the height of `strips`, the nearest band below it in `rows`
+  above(high, strips)/high.bias/feed-middle/row.strips: cells_order_pin_shared_chain.stk:22:17: the order of `high` above `strips`, the nearest band below it in `rows`
+  above(low, strips)/low.bias/feed-up/up@strap.bias.strips-down: cells_order_pin_shared_chain.stk:23:17: the order of `low` above the strap strap.bias.strips-down, which stands at the height of `strips`, the nearest band below it in `rows`
+  above(low, strips)/low.bias/feed-up/row.strips: cells_order_pin_shared_chain.stk:23:17: the order of `low` above `strips`, the nearest band below it in `rows`
+  left_of(down, middle)/down/bottom-strips/middle@high: cells_order_pin_shared_chain.stk:32:9: the order that the statement left_of(down, middle) states
+  left_of(middle, up)/middle@high/up/strips-low: cells_order_pin_shared_chain.stk:33:9: the order that the statement left_of(middle, up) states
+  left_end(strips), up, right_end(strips)/up/strips-low: cells_order_pin_shared_chain.stk:16:17: the hold of `up` within the width of `strips`, as `columns` writes it between the band's ends
+  left_end(strips), down, right_end(strips)/down/bottom-strips: cells_order_pin_shared_chain.stk:18:17: the hold of `down` within the width of `strips`, as `columns` writes it between the band's ends
+  native.strips.XK.p: cells_order_pin_shared_chain.stk:24:17: the support of one of `strips`'s pins of "bias", as the rows place it
+  row.strips: cells_order_pin_shared_chain.stk:24:17: the bound of `strips`, as the rows place it
+  metal.strips.XK.0: cells_order_pin_shared_chain.stk:24:17: the metal on "bias" of `strips`'s cells on a metal of the routing, as the rows place it
+  metal.strips.XK.1: cells_order_pin_shared_chain.stk:24:17: the metal on "bias" of `strips`'s cells on a metal of the routing, as the rows place it
+
 == cells_order_pin_shared_reversed.stk
 nodes:
   boundary b_left.top on m3 side TOP
@@ -5259,6 +5321,113 @@ provenance:
   native.ground.rail: ends_when.stk:21:17: the rail of `ground`, as the rows place it
   row.ground: ends_when.stk:21:17: the bound of `ground`, as the rows place it
   metal.ground.vss: ends_when.stk:21:17: the metal on "vss" of `ground`, as the rows place it
+
+== foreign_column_drop.stk
+nodes:
+  pin tail.tail.sd.1 source tail.tail.sd.1 native_area auto
+  via t_left.tail/tail.tail.sd.1.via m1 to m2
+  via drop_l m2 to m3
+  via pin_m4@ground m1 to m4
+  pin ground.right_end source ground.rail native_area off
+  boundary pin_m4.bottom on m4 side BOTTOM
+  pin pair.outn.sd.2 source pair.outn.sd.2 native_area auto
+  via t_mid.outn/pair.outn.sd.2.via m1 to m2
+  via nbr@t_mid m2 to m3
+  via drop_r m2 to m3
+  boundary t_right.tail.right on m2 side RIGHT
+segments:
+  t_left.tail/tail.tail.sd.1.escape on m1: tail.tail.sd.1 up to t_left.tail/tail.tail.sd.1.via
+  t_left.tail/tail.tail.sd.1-drop on m2: t_left.tail/tail.tail.sd.1.via right to drop_l
+  ground/right_end-pin_m4 on m1: ground.right_end right to pin_m4@ground, continues
+  pin_m4/bottom-ground on m4: pin_m4.bottom up to pin_m4@ground
+  drop/t_right-t_left on m3: drop_r up to drop_l
+  t_mid.outn/pair.outn.sd.2.escape on m1: pair.outn.sd.2 up to t_mid.outn/pair.outn.sd.2.via
+  t_mid.outn/nbr-pair.outn.sd.2 on m2: nbr@t_mid right to t_mid.outn/pair.outn.sd.2.via
+  t_right.tail/drop-right on m2: drop_r right to t_right.tail.right
+accesses:
+  t_left.tail/tail.tail.sd.1 of tail.tail.sd.1 at t_left.tail/tail.tail.sd.1.via up, envelope [t_left.tail/tail.tail.sd.1.via]
+  t_mid.outn/pair.outn.sd.2 of pair.outn.sd.2 at t_mid.outn/pair.outn.sd.2.via up, envelope [t_mid.outn/pair.outn.sd.2.via]
+exports:
+  vss at pin_m4/bottom-ground
+orders:
+  left_of(drop, nbr)/drop/t_right-t_left/nbr@t_mid: drop/t_right-t_left left of nbr@t_mid on m3, own, labelled left_of(drop, nbr)
+  left_of(pin_m4, pair)/pin_m4/bottom-ground/row.pair: pin_m4/bottom-ground left of row.pair, own, labelled left_of(pin_m4, pair)
+  left_of(pin_m4, mid_vss)/pin_m4/bottom-ground/row.mid_vss: pin_m4/bottom-ground left of row.mid_vss, own, labelled left_of(pin_m4, mid_vss)
+  left_of(drop, pair)/drop/t_right-t_left/row.pair: drop/t_right-t_left left of row.pair, own, labelled left_of(drop, pair)
+  left_of(drop, mid_vss)/drop/t_right-t_left/row.mid_vss: drop/t_right-t_left left of row.mid_vss, own, labelled left_of(drop, mid_vss)
+  above(t_left, tail)/t_left.tail/tail.tail.sd.1-drop/row.tail: t_left.tail/tail.tail.sd.1-drop above row.tail, own, labelled above(t_left, tail)
+  above(t_mid, pair)/t_mid.outn/nbr-pair.outn.sd.2/row.pair: t_mid.outn/nbr-pair.outn.sd.2 above row.pair, own, labelled above(t_mid, pair)
+  above(load, t_right)/row.load/t_right.tail/drop-right: row.load above t_right.tail/drop-right, own, labelled above(load, t_right)
+provenance:
+  tail.tail.sd.1: foreign_column_drop.stk:12:46: one of `tail`'s contacts of "tail"
+  t_left.tail/tail.tail.sd.1.via: foreign_column_drop.stk:12:46: the via of the wire of "tail" on `t_left` over one of `tail`'s contacts of "tail"
+  drop_l: foreign_column_drop.stk:12:70: the via where `drop` joins the wire of "tail" on `t_left`
+  pin_m4@ground: foreign_column_drop.stk:14:39: the via where `pin_m4` lands on `ground`
+  ground.right_end: foreign_column_drop.stk:14:17: the pin at `ground`'s right end
+  pin_m4.bottom: foreign_column_drop.stk:19:17: the end of `pin_m4` at the cell's bottom edge
+  pair.outn.sd.2: foreign_column_drop.stk:26:50: one of `pair`'s contacts of "outn"
+  t_mid.outn/pair.outn.sd.2.via: foreign_column_drop.stk:26:50: the via of the wire of "outn" on `t_mid` over one of `pair`'s contacts of "outn"
+  nbr@t_mid: foreign_column_drop.stk:26:45: the via where `nbr` joins the wire of "outn" on `t_mid`
+  drop_r: foreign_column_drop.stk:39:47: the via where `drop` joins the wire of "tail" on `t_right`
+  t_right.tail.right: foreign_column_drop.stk:39:34: the end of the wire of "tail" on `t_right` at the cell's right edge
+  t_left.tail/tail.tail.sd.1.escape: foreign_column_drop.stk:12:46: the escape from one of `tail`'s contacts of "tail" to the wire of "tail" on `t_left`
+  t_left.tail/tail.tail.sd.1-drop: foreign_column_drop.stk:12:33: a piece of the wire of "tail" on `t_left`
+  ground/right_end-pin_m4: foreign_column_drop.stk:14:17: `ground`'s metal taken on beyond its right end
+  pin_m4/bottom-ground: foreign_column_drop.stk:19:17: a piece of `pin_m4`
+  drop/t_right-t_left: foreign_column_drop.stk:20:17: a piece of `drop`
+  t_mid.outn/pair.outn.sd.2.escape: foreign_column_drop.stk:26:50: the escape from one of `pair`'s contacts of "outn" to the wire of "outn" on `t_mid`
+  t_mid.outn/nbr-pair.outn.sd.2: foreign_column_drop.stk:26:32: a piece of the wire of "outn" on `t_mid`
+  t_right.tail/drop-right: foreign_column_drop.stk:39:34: a piece of the wire of "tail" on `t_right`
+  t_left.tail/tail.tail.sd.1: foreign_column_drop.stk:12:46: the access from the wire of "tail" on `t_left` to one of `tail`'s contacts of "tail"
+  t_mid.outn/pair.outn.sd.2: foreign_column_drop.stk:26:50: the access from the wire of "outn" on `t_mid` to one of `pair`'s contacts of "outn"
+  left_of(drop, nbr)/drop/t_right-t_left/nbr@t_mid: foreign_column_drop.stk:21:17: the order of `drop` left of `nbr`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(pin_m4, pair)/pin_m4/bottom-ground/row.pair: foreign_column_drop.stk:19:17: the order of `pin_m4` left of the left end of `pair`, as `columns` writes them
+  left_of(pin_m4, mid_vss)/pin_m4/bottom-ground/row.mid_vss: foreign_column_drop.stk:19:17: the order of `pin_m4` left of the left end of `mid_vss`, as `columns` writes them
+  left_of(drop, pair)/drop/t_right-t_left/row.pair: foreign_column_drop.stk:20:17: the order of `drop` left of the left end of `pair`, as `columns` writes them
+  left_of(drop, mid_vss)/drop/t_right-t_left/row.mid_vss: foreign_column_drop.stk:20:17: the order of `drop` left of the left end of `mid_vss`, as `columns` writes them
+  above(t_left, tail)/t_left.tail/tail.tail.sd.1-drop/row.tail: foreign_column_drop.stk:12:17: the order of `t_left` above `tail`, the nearest band below it in `rows`
+  above(t_mid, pair)/t_mid.outn/nbr-pair.outn.sd.2/row.pair: foreign_column_drop.stk:26:17: the order of `t_mid` above `pair`, the nearest band below it in `rows`
+  above(load, t_right)/row.load/t_right.tail/drop-right: foreign_column_drop.stk:39:17: the order of `t_right` below `load`, the nearest band above it in `rows`
+  native.tail.bias.gate.0: foreign_column_drop.stk:13:17: the support of one of `tail`'s gate straps of "bias", as the rows place it
+  native.tail.tail.sd.1: foreign_column_drop.stk:13:17: the support of one of `tail`'s contacts of "tail", as the rows place it
+  native.tail.vss.sd.2: foreign_column_drop.stk:13:17: the support of one of `tail`'s contacts of "vss", as the rows place it
+  native.tail.vss.sd.3: foreign_column_drop.stk:13:17: the support of one of `tail`'s contacts of "vss", as the rows place it
+  row.tail: foreign_column_drop.stk:13:17: the bound of `tail`, as the rows place it
+  metal.tail.bias: foreign_column_drop.stk:13:17: the metal on "bias" of `tail`, as the rows place it
+  metal.tail.tail: foreign_column_drop.stk:13:17: the metal on "tail" of `tail`, as the rows place it
+  metal.tail.vss: foreign_column_drop.stk:13:17: the metal on "vss" of `tail`, as the rows place it
+  native.ground.rail: foreign_column_drop.stk:14:17: the rail of `ground`, as the rows place it
+  row.ground: foreign_column_drop.stk:14:17: the bound of `ground`, as the rows place it
+  metal.ground.vss: foreign_column_drop.stk:14:17: the metal on "vss" of `ground`, as the rows place it
+  native.pair.inn.gate.0: foreign_column_drop.stk:27:17: the support of one of `pair`'s gate straps of "inn", as the rows place it
+  native.pair.inp.gate.1: foreign_column_drop.stk:27:17: the support of one of `pair`'s gate straps of "inp", as the rows place it
+  native.pair.outn.sd.2: foreign_column_drop.stk:27:17: the support of one of `pair`'s contacts of "outn", as the rows place it
+  native.pair.outp.sd.3: foreign_column_drop.stk:27:17: the support of one of `pair`'s contacts of "outp", as the rows place it
+  native.pair.tail.sd.4: foreign_column_drop.stk:27:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.5: foreign_column_drop.stk:27:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.6: foreign_column_drop.stk:27:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  row.pair: foreign_column_drop.stk:27:17: the bound of `pair`, as the rows place it
+  metal.pair.inn: foreign_column_drop.stk:27:17: the metal on "inn" of `pair`, as the rows place it
+  metal.pair.inp: foreign_column_drop.stk:27:17: the metal on "inp" of `pair`, as the rows place it
+  metal.pair.outn: foreign_column_drop.stk:27:17: the metal on "outn" of `pair`, as the rows place it
+  metal.pair.outp: foreign_column_drop.stk:27:17: the metal on "outp" of `pair`, as the rows place it
+  metal.pair.tail: foreign_column_drop.stk:27:17: the metal on "tail" of `pair`, as the rows place it
+  native.mid_vss.rail: foreign_column_drop.stk:28:17: the rail of `mid_vss`, as the rows place it
+  row.mid_vss: foreign_column_drop.stk:28:17: the bound of `mid_vss`, as the rows place it
+  metal.mid_vss.vss: foreign_column_drop.stk:28:17: the metal on "vss" of `mid_vss`, as the rows place it
+  native.roof.rail: foreign_column_drop.stk:37:17: the rail of `roof`, as the rows place it
+  row.roof: foreign_column_drop.stk:37:17: the bound of `roof`, as the rows place it
+  metal.roof.vdd: foreign_column_drop.stk:37:17: the metal on "vdd" of `roof`, as the rows place it
+  native.load.outn.gate.0: foreign_column_drop.stk:38:17: the support of one of `load`'s gate straps of "outn", as the rows place it
+  native.load.outn.sd.1: foreign_column_drop.stk:38:17: the support of one of `load`'s contacts of "outn", as the rows place it
+  native.load.outp.sd.2: foreign_column_drop.stk:38:17: the support of one of `load`'s contacts of "outp", as the rows place it
+  native.load.vdd.sd.3: foreign_column_drop.stk:38:17: the support of one of `load`'s contacts of "vdd", as the rows place it
+  native.load.vdd.sd.4: foreign_column_drop.stk:38:17: the support of one of `load`'s contacts of "vdd", as the rows place it
+  native.load.vdd.sd.5: foreign_column_drop.stk:38:17: the support of one of `load`'s contacts of "vdd", as the rows place it
+  row.load: foreign_column_drop.stk:38:17: the bound of `load`, as the rows place it
+  metal.load.outn: foreign_column_drop.stk:38:17: the metal on "outn" of `load`, as the rows place it
+  metal.load.outp: foreign_column_drop.stk:38:17: the metal on "outp" of `load`, as the rows place it
+  metal.load.vdd: foreign_column_drop.stk:38:17: the metal on "vdd" of `load`, as the rows place it
 
 == frames_mirror_y.stk
 nodes:
@@ -12662,6 +12831,8 @@ segments:
 accesses:
   t_out.tail/tail.tail.sd.1 of tail.tail.sd.1 at t_out.tail/tail.tail.sd.1.via up, envelope [t_out.tail/tail.tail.sd.1.via]
 orders:
+  left_of(pair, c)/row.pair/c@t_out: row.pair left of c@t_out, own, labelled left_of(pair, c)
+  left_of(ground, c)/row.ground/c@t_out: row.ground left of c@t_out, own, labelled left_of(ground, c)
   above(t_out, tail)/t_out.tail/c-tail.tail.sd.1/row.tail: t_out.tail/c-tail.tail.sd.1 above row.tail, own, labelled above(t_out, tail)
   left_of(inner(contact_set(right(pair), "tail")), c)/native.pair.tail.sd.5/c@t_out: native.pair.tail.sd.5 left of c@t_out, own, labelled left_of(inner(contact_set(right(pair), "tail")), c)
 provenance:
@@ -12671,6 +12842,8 @@ provenance:
   t_out.tail/tail.tail.sd.1.escape: part_left_of_frames.stk:23:48: the escape from one of `tail`'s contacts of "tail" to the wire of "tail" on `t_out`
   t_out.tail/c-tail.tail.sd.1: part_left_of_frames.stk:23:32: a piece of the wire of "tail" on `t_out`
   t_out.tail/tail.tail.sd.1: part_left_of_frames.stk:23:48: the access from the wire of "tail" on `t_out` to one of `tail`'s contacts of "tail"
+  left_of(pair, c)/row.pair/c@t_out: part_left_of_frames.stk:10:17: the order of `c` right of the right end of `pair`, as `columns` writes them
+  left_of(ground, c)/row.ground/c@t_out: part_left_of_frames.stk:10:17: the order of `c` right of the right end of `ground`, as `columns` writes them
   above(t_out, tail)/t_out.tail/c-tail.tail.sd.1/row.tail: part_left_of_frames.stk:23:17: the order of `t_out` above `tail`, the nearest band below it in `rows`
   left_of(inner(contact_set(right(pair), "tail")), c)/native.pair.tail.sd.5/c@t_out: part_left_of_frames.stk:31:9: the order of `c` right of `pair`'s contact pair.tail.sd.5, which the statement left_of(inner(contact_set(right(pair), "tail")), c) states
   native.pair.inn.gate.0: part_left_of_frames.stk:13:17: the support of one of `pair`'s gate straps of "inn", as the rows place it
@@ -16368,6 +16541,9 @@ exports:
 orders:
   left_of(a, b)/a/t-top/b/t-top: a/t-top left of b/t-top on m3, own, labelled left_of(a, b)
   above(t, tail)/t.mid/chain.R1.b-chain.R2.a/row.tail: t.mid/chain.R1.b-chain.R2.a above row.tail, own, labelled above(t, tail)
+withins:
+  left_end(chain), a, right_end(chain)/a/t-top: a/t-top within row.chain, by its points, labelled left_end(chain), a, right_end(chain)
+  left_end(chain), b, right_end(chain)/b/t-top: b/t-top within row.chain, by its points, labelled left_end(chain), b, right_end(chain)
 provenance:
   chain.R1.b: wire_pin_landed.stk:14:54: one of `chain`'s terminals of "mid"
   t.mid/chain.R1.b.via: wire_pin_landed.stk:14:54: the via of the wire of "mid" on `t` on one of `chain`'s terminals of "mid"
@@ -16382,6 +16558,8 @@ provenance:
   b/t-top: wire_pin_landed.stk:25:17: a piece of `b`
   left_of(a, b)/a/t-top/b/t-top: wire_pin_landed.stk:25:17: the order of `a` left of `b`, as `columns` writes them and their metal on m3 overlaps in height
   above(t, tail)/t.mid/chain.R1.b-chain.R2.a/row.tail: wire_pin_landed.stk:14:30: the order of `t` above `tail`, the nearest band below its row `pair`
+  left_end(chain), a, right_end(chain)/a/t-top: wire_pin_landed.stk:24:17: the hold of `a` within the width of `chain`, as `columns` writes it between the band's ends
+  left_end(chain), b, right_end(chain)/b/t-top: wire_pin_landed.stk:25:17: the hold of `b` within the width of `chain`, as `columns` writes it between the band's ends
   native.pair.inn.gate.0: wire_pin_landed.stk:12:17: the support of one of `pair`'s gate straps of "inn", as the rows place it
   native.pair.inp.gate.1: wire_pin_landed.stk:12:17: the support of one of `pair`'s gate straps of "inp", as the rows place it
   native.pair.outn.sd.2: wire_pin_landed.stk:12:17: the support of one of `pair`'s contacts of "outn", as the rows place it

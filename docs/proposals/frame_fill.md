@@ -171,6 +171,27 @@ and of the reports cited. Built so far across these pull requests:
   the row through any connected outer dummies while keeping the live device as
   the finding's owner, eliminating the cross-frame false positive on `fd_ota`'s
   `M14` and holding interior frames' row ends.
+- **#331 (step 13):** frame span and orders for columns whose landings are all
+  in other frames in Stick's front end (`checks.rs`, `shield.rs`, `symmetry.rs`)
+  and expansion (`orders.rs`). A column declared in frame `f` with no own-frame
+  landings and at least one foreign landing falls back to full-frame span
+  `(-1, lines[f].len())` in `f` regardless of `to` wherever heights remain
+  unresolved, while authored vertical relations (`above`, frame band/track
+  order, and horizontal wire/strap run membership) rule out proven disjoint
+  column and band pairs and two such columns landing solely in one shared
+  foreign frame `lf` compare in `lf`; explicit `left_of` checks bound relations
+  and run membership across all frames including foreign via endpoints (backed
+  by expansion's emitted-graph conflict check); `most_gap` stays on proven
+  `span_in_frame` spans; `shield` evaluates a foreign-only signal column landing
+  solely in one neighbouring frame `lf` across `lf`'s heights (using proven
+  `span_in_frame(..., lf)` for candidate shields while still checking any
+  in-between metal whose height can't be ruled out); and `ColumnMetal` carries
+  height spans on runs, joins, and pins so `Bound::Columns`, `Bound::End`, and
+  `withins` emit for multi-frame drops, single-`to` foreign-only columns, and
+  single-station foreign-only columns. Covered by front-end, expansion, and
+  dual-PDK drawn lowering tests (`foreign_column_orders.stk`,
+  `foreign_column_probes.stk`, `foreign_column_drop.stk`, `expansion_e5.rs`),
+  with zero block layout goldens moved.
 
 <!-- steps 13-14 land from their own branches. -->
 
@@ -1920,7 +1941,81 @@ it, but the diagram's rows and tracks are fixed in its text.
     fingers, and follows connected diffusion within the row through any
     connected outer dummies while keeping the live device as the end's owner.
 
-<!-- Steps 13-14 land from their own branches. -->
+13. **A column in a frame whose landings are all in other frames keeps its frame
+    span and orders.** A problem met in step 4b on `fd_ota`: a column declared
+    in frame `f` whose landings are all in other frames — whether a no-`to` drop
+    column spanning two neighbouring frames (such as `cm_ccr`) or a single-`to`
+    pin column landing in another frame (such as `vss_pin`, `to = "bottom"`) —
+    had no own-frame landings in `checks.rs::Index::new`, so `index.span` either
+    stayed empty or collapsed to the single-edge degenerate span `(-1, -1)` /
+    `(len, len)`. That silently dropped every `Bound::End` against frame `f`'s
+    bands, every `Bound::Columns` against frame `f`'s same-layer columns, and
+    `clear`, `left_of`, and `most_gap` checks; in the expansion, `column_metal`,
+    `facing_on`, and `end_items` likewise left single-station and single-`to`
+    foreign-only columns without emitted orders.
+
+    - **Front end (`ledare/layout/stick/frontend/checks.rs`, `shield.rs`,
+      `symmetry.rs`).** Give a column declared in frame `f` with no own-frame
+      landings and at least one landing in another frame
+      (`Index::foreign_only_frame`) the conservative full-frame fallback span
+      `(-1, lines[f].len())` in `f` regardless of `to` for unresolved heights,
+      while building a lazy, linear-sized vertical partial order
+      (`VerticalOrder`, constructed only on the first cross-frame query with
+      per-(track, layer) entry/exit hub chains and anchor-memoized forward and
+      reverse reachability so single-frame diagrams pay nothing and large
+      multi-frame diagrams stay linear) from each frame's band/track order,
+      horizontal wire/strap run membership, and authored `above` statements so
+      proven vertical separation rules out overlap before emitting
+      `Bound::Columns`, `Bound::End`, or `unordered` checks, and `clear` skips
+      its horizontal proof only when a column is proven entirely above or
+      entirely below the whole cleared interval (`Index::reaches_interval`).
+      Where two columns of `f` are both foreign-only in the same single foreign
+      frame `lf`, compare their overlap (`Index::columns_overlap`) and
+      `most_gap` vertical spans in `lf` rather than treating both as spanning
+      all of `f`, so vertically disjoint columns in `lf` do not gain false
+      `Bound::Columns` constraints. Check single explicit `left_of` statements
+      against the bound relation and run membership across all frames, including
+      foreign via endpoints (`orderable_layers_of`, `bound_columns_forced`),
+      leaving multi-statement cycles to expansion's exact emitted-graph check so
+      columns joined at one shared cell pin (`runs_meet_joined`) do not trigger
+      false front-end cycles. Keep mixed columns (landing in both `f` and
+      another frame) on their own-frame span `span_in_frame(id, f)`, keep
+      `most_gap` on proven `span_in_frame` spans so a foreign-only column does
+      not trigger false `most_gap` refusals against unrelated heights, evaluate
+      `shield` in a signal column's shared foreign landing frame `lf` (requiring
+      proven `span_in_frame(other, lf)` for candidate shields while still
+      checking any in-between column or via whose height against `lf` can't be
+      ruled out), align `column_has_vertical_segment` with the expansion's
+      `!made.pieces.is_empty()` (`distinct_lines + to.len() >= 2`), and include
+      non-flush foreign landing vias in `orderable_layers_of` /
+      `guaranteed_orderable_layers`.
+    - **Expansion (`ledare/layout/stick/expansion/orders.rs`).** Mirror the
+      front end in `Expander::column_metal_in`: a foreign-only column's runs,
+      joins, and pins span `(-1, isize::MAX / 2)` in `f` (even with a single
+      `to` edge), and `columns_order` compares two columns that share one
+      foreign frame `lf` via `column_metal_in(..., lf)`. `ColumnMetal`'s `joins`
+      and `pins` carry `(top, bottom)` spans so `runs_meet_joined`, `facing_on`,
+      and `end_items` match by interval overlap (`t1 <= b2 && t2 <= b1`),
+      emitting `Bound::Columns`, `Bound::End`, and `withins` for multi-frame
+      drops, single-`to` foreign-only columns, and single-station foreign-only
+      columns, backed by `check_explicit_left_of_conflicts` finding cycles in
+      the combined graph of bound orders, `withins`, horizontal segments, and
+      explicit `left_of` statements and reporting every authored statement on
+      the cycle.
+    - **Fixtures and tests.** Update
+      `check_fixtures/clear_strap_frames_unbound.stk` (giving `v` an own-frame
+      track above `top` so it stays genuinely unbound against `pair` rather than
+      relying on the missing foreign-only span) and the expansion goldens for
+      `part_left_of_frames.stk` (which now emits `left_of(pair, c)` and
+      `left_of(ground, c)`) and `wire_pin_landed.stk` (which now emits `withins`
+      holding `a` and `b` within `row.chain`). Add front-end unit and check
+      fixtures (`foreign_column_orders.stk`, `foreign_column_probes.stk`),
+      expansion unit and golden fixtures (`foreign_column_drop.stk`), and a
+      dual-PDK drawn lowering test in `expansion_e5.rs` verifying drawn
+      coordinates follow `columns` order with no manual `left_of`. No existing
+      block layout golden moves.
+
+<!-- Step 14 lands from its own branch. -->
 
 15. **ngspice's KLU refactors anew where pivots grow.** Carries
     `third_party/ngspice/klu_refactor_rgrowth.patch` on ngspice 47 so `SMPluFac`
@@ -2079,6 +2174,22 @@ moves its Ledare pin. That is unverified until it does.
   (including interior ends facing frame gaps), and follows connected diffusion
   within the row through any connected outer dummies while keeping the live
   device as the finding's owner.
+- routing.md, Stick written orders (step 13): a column declared in frame `f`
+  whose landings are all in other frames falls back to full-frame span
+  `(-1, lines[f].len())` in `f` for `Bound::End`, `Bound::Columns`, `clear`, and
+  `left_of` wherever heights remain unresolved after authored vertical relations
+  (`above` and horizontal wire/strap run membership), while two such columns
+  whose landings lie solely in one shared foreign frame compare by their spans
+  and metal in that frame; `most_gap` stays on proven `span_in_frame` spans (in
+  the shared foreign frame when both columns land solely there, else in `f`);
+  `left_of` checks bound relations and run membership including foreign via
+  endpoints; `shield` evaluates a foreign-only signal column landing solely in
+  one neighbouring frame across that frame's heights while still checking any
+  in-between metal whose height can't be ruled out; and the expansion's
+  `column_metal_in`, `facing_on`, and `end_items` carry matching spans so
+  `columns`, `left_end`, `right_end`, and `withins` emit for every foreign-only
+  column. `stick_format.md` ("What the order binds", "Each variant checks")
+  documents the same rules.
 - `ledare/toolbox/ngspice/docs/decisions.md` (step 15): adopts the KLU
   `klu_rgrowth` re-factorization patch (`klu_refactor_rgrowth.patch`) that the
   metered-transient entry had kept open for when a deck showed the defect, with

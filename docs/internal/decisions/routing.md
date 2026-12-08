@@ -9968,6 +9968,98 @@ where neighbours alone were 726); the items' pads in the bound orders (a pad
 held a space from what it doesn't face); a client rule of the completion's
 (proposals/done/lowering.md, "The orders' completion").
 
+**A column declared in frame `f` whose landings are all in other frames falls
+back to full-frame span `(-1, lines[f].len())` in `f` for unresolved heights —
+yielding where authored vertical relations (`above`, run membership) prove
+vertical separation, and comparing two columns landing solely in one shared
+foreign frame in that frame — while explicit `left_of` checks bound relations
+and run membership including foreign vias, `shield` evaluates shared-foreign
+coverage against unresolved in-between metal, and expansion mirrors the span in
+its runs, joins, and pins.** Heights of another frame's lines have no fixed
+relation to `f`'s lines in the text (stick_format.md, "The layout and its
+frames"), so a column declared in `f` whose landings are all in other frames may
+stand at any height of `f` that the diagram's vertical relations do not rule out
+— whether it is a drop column spanning two neighbouring frames with no `to`, a
+single-`to` column (such as `to = "bottom"` landing on a neighbour frame's
+rail), or a single-station column landing once in another frame. Before step 13
+of proposals/frame_fill.md, `checks.rs::Index::new` collected only landings in
+`f`, leaving `index.span` empty for no-`to` foreign-only columns and collapsing
+single-`to` ones to `(-1, -1)` or `(len, len)`, which silently dropped every
+`Bound::End`, `Bound::Columns`, `clear`, and `left_of` relation; likewise
+`orders.rs::column_metal` dropped foreign joins and gave single-`to`
+foreign-only runs a degenerate edge span. Giving every foreign-only column
+(`Index::foreign_only_frame`) the full-frame fallback span
+`(-1, lines[f].len())` on its own layer in `f` binds it against bands of `f`
+(unless released by `unordered`) and same-layer columns of `f` wherever heights
+remain unresolved. Before applying that fallback, `checks.rs::VerticalOrder`
+(built lazily on the first cross-frame query, with `O(T * |layers|)` per-(track,
+layer) entry/exit hub chains and anchor-memoized forward/reverse reachability so
+single-frame diagrams pay nothing and large multi-frame diagrams stay linear)
+builds a strict/weak partial order from cell edges (`Top`, `Bottom`), each
+frame's band/track order (giving each physical band distinct top/bottom bounds
+and following `orders.rs`'s rules for row-owned tracks and passive body rails),
+horizontal wire and strap run membership, and authored `above` statements (on
+layers where both sides carry non-flush metal, or unconditionally for
+cross-frame joins of one column), omitting `Bound::Columns`, `Bound::End`, and
+`unordered` relations where every vertical station of one extent is strictly
+above every station of the other, and letting `clear` skip its horizontal proof
+only when a column is proven entirely above or entirely below the whole cleared
+interval (`Index::reaches_interval`, matching `finish/stated_metal.rs`). Where
+two columns of `f` are both foreign-only in the same single foreign frame `lf`,
+both `checks.rs::columns_overlap` and `orders.rs::columns_order` compare them in
+`lf` instead, so vertically disjoint columns landing in `lf` (such as top and
+bottom differential stubs) keep no false overlap order between them while
+overlapping ones still order on every shared layer of their runs and vias. Mixed
+columns that land both in `f` and in another frame keep their own-frame span
+(`span_in_frame(id, f)`), as their own-frame landings already place them in `f`.
+Explicit `left_of` statements (`checks.rs::Checker::ordered`) check single
+statements against the bound relation and run membership across all frames,
+including foreign via endpoints (`orderable_layers_of`, `bound_columns_forced`,
+and same-column run checks), while `orders.rs::check_explicit_left_of_conflicts`
+is the single combined-graph cycle check over emitted vertical runs, bound
+orders, `withins`, horizontal segments, and all explicit `left_of` statements,
+reporting every authored statement on each cycle so flush-cell-pin, cross-frame,
+and multi-statement reversals are refused without the front end inventing false
+bound edges where two columns meet only on one shared cell pin
+(`runs_meet_joined`). Checks whose refusal or acceptance relies on proven
+coverage at a specific height — `most_gap`'s front-end impossibility check
+(`checks.rs`) and candidate shield columns of the shield net `by`
+(`shield.rs::beside`) — read proven `span_in_frame` spans rather than the
+synthetic full-frame span: `most_gap` uses `lf` for a shared-foreign pair and
+`f` otherwise; `shield` evaluates a foreign-only signal column whose landings
+all lie in one neighbouring frame `lf` across `lf`'s heights, requiring proven
+`span_in_frame(other, lf)` for candidate shields while checking any non-shield
+column or via (including neighbouring-metal columns in `between`) whose height
+against `lf` cannot be ruled out via `column_may_reach_line_in_frame` /
+`via_disjoint_from_line`. `column_has_vertical_segment` counts distinct landing
+lines across all frames plus `to` edges (`>= 2`) to match the expansion's
+`!made.pieces.is_empty()`, and `orderable_layers_of` /
+`guaranteed_orderable_layers` include non-flush foreign landing vias. In the
+expansion (`orders.rs`), `ColumnMetal`'s `joins` and `pins` carry height spans
+`(isize, isize)` — `(at, at)` for own-frame stations and `(-1, isize::MAX / 2)`
+for foreign-only columns — and `column_metal_in` gives every run of a
+foreign-only column `(-1, isize::MAX / 2)`, so `runs_meet_joined`, `facing_on`,
+and `end_items` match by interval overlap (`t1 <= b2 && t2 <= b1`). *Rejected:*
+applying the whole-frame fallback blindly without consulting authored `above`
+and run membership (it overrode vertical separation proved by the diagram,
+refusing valid reversed `left_of` between disjoint local/foreign single-station
+columns and forcing false `Bound::End` orders against separated bands);
+filtering `left_of` via endpoints to the declaring frame alone (it let reversed
+foreign vias pass the front end and emit contradictory opposite-x orders in
+expansion); evaluating `shield` for a shared-foreign signal column only in its
+declaring frame (it refused valid flanking shields proved in the shared landing
+frame); projecting a foreign landing's lower via-pad layers across the entire
+height of `f` in `metal_of` (it would force a higher-layer foreign-only column
+against every unrelated lower-layer column in `f`, whereas own-layer fallback
+plus shared-foreign-frame comparison keeps lower-layer via conflicts exact in
+the shared frame and leaves explicit `left_of(via, ...)` available across
+frames); comparing two columns in one shared foreign frame as full-frame in `f`
+(it would invent `Bound::Columns` orders between vertically disjoint columns in
+that foreign frame, breaking stacked top/bottom columns such as under
+`mirror_y(columns = {a: b})`); leaving single-`to` foreign-only columns on their
+degenerate `(-1, -1)` or `(len, len)` span (it still missed every band and
+same-layer column of `f`, as on `wire_pin_landed.stk` and `fd_ota`'s `vss_pin`).
+
 **A diagram names some of a set's contacts or gate straps by their distance from
 the frame's axis, never by a count from the left: `inner(set, n)` and
 `outer(set, n)` of a half's set, nested; `over` and `left_of` take such a part,

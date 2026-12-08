@@ -6235,3 +6235,1245 @@ fn subcell_top_to_bottom_devices_defers_diffusion_to_geometry_excludes_instances
         part_borrowed.left_to_right_devices
     );
 }
+
+#[test]
+fn a_column_whose_landings_are_all_in_other_frames_keeps_its_orders() {
+    // A drop column in the middle frame whose landings are all in the
+    // left and right frames, and a single-`to` column whose only landing is
+    // in another frame, both get full-frame spans in their own frame so
+    // `Bound::Columns` and `Bound::End` are emitted (and `unordered` still
+    // releases named bands alone). Two foreign-only columns landing only in
+    // the same single foreign frame compare by their spans in that frame:
+    // disjoint heights emit no `Bound::Columns` between them, while
+    // overlapping heights do.
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(r0),
+                right_end(r0),
+            ],
+            rows = [
+                t0 := track(wire(\"x\", drop_l := via(drop), to = \"left\")),
+                r0 := rail(\"vss\", pin_m4),
+            ],
+        ),
+        frame(
+            columns = [
+                pin_m4 := column(\"vss\", layer = \"m4\", to = \"bottom\", pin = \"bottom\"),
+                drop := column(\"x\"),
+                nbr := column(\"y\"),
+                left_end(r1, r2),
+                own_m4 := column(\"vss\", layer = \"m4\"),
+                right_end(r1, r2),
+                f_top := column(\"a\"),
+                f_bot := column(\"b\", unordered = [r2]),
+                f_span := column(\"c\"),
+            ],
+            rows = [
+                t1 := track(wire(\"y\", nbr, to = \"right\")),
+                r1 := rail(\"vss\", own_m4),
+                r2 := rail(\"vss\"),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(r3),
+                right_end(r3),
+            ],
+            rows = [
+                t_a := track(wire(\"a\", f_top, to = \"right\"), wire(\"c\", f_span, to = \"right\")),
+                r3 := rail(\"vss\"),
+                t_b := track(
+                    wire(\"b\", f_bot, to = \"right\"),
+                    wire(\"c\", f_span, to = \"right\"),
+                    wire(\"x\", drop_r := via(drop), to = \"right\"),
+                ),
+            ],
+        ),
+    ],
+    align = \"top\",
+    statements = [
+        above(drop_l, drop_r),
+    ],
+)
+";
+    let document = read(text, &schema()).unwrap();
+    let facts = Facts {
+        module: schematic(&["a", "b", "c", "x", "y", "vss"]),
+        devices: Default::default(),
+        ports: [(
+            "vss".to_string(),
+            Port {
+                role: Role::Ground,
+                edge: None,
+            },
+        )]
+        .into(),
+        groups: Vec::new(),
+        resistance_critical: Default::default(),
+        placed: Vec::new(),
+        pairs: Vec::new(),
+        images: Default::default(),
+        pdk: PdkLayers {
+            layers: ["m1", "m2", "m3", "m4"].map(String::from).into(),
+            metals: ["m1", "m2", "m3", "m4"].map(String::from).to_vec(),
+            ..Default::default()
+        },
+        cut: false,
+        diode_bodies: Default::default(),
+        units: Default::default(),
+        capacitors: Default::default(),
+    };
+    let pdk = Pdk::new("gf180mcuD");
+    let values = evaluate(&document, &unset(), pdk.clone()).unwrap();
+    let switches = switches(&document, &unset(), pdk);
+    let variant = resolve(&document, &switches, &values, &facts).unwrap();
+    let id = |label: &str| {
+        let at = variant
+            .things
+            .iter()
+            .position(|t| t.label.as_deref() == Some(label))
+            .unwrap_or_else(|| panic!("{label}"));
+        variant::Id(at as u32)
+    };
+    use variant::{Against, Bound};
+    let has_cols = |l: &str, r: &str, layer: &str| {
+        variant.bound.iter().any(|b| {
+            matches!(
+                b,
+                Bound::Columns { left, right, layers }
+                    if *left == id(l) && *right == id(r) && layers.iter().any(|x| x == layer)
+            )
+        })
+    };
+    let has_end = |c: &str, band: &str, want: Against| {
+        variant.bound.iter().any(|b| {
+            matches!(
+                b,
+                Bound::End { column, band: bb, against }
+                    if *column == id(c) && *bb == id(band) && *against == want
+            )
+        })
+    };
+    // Foreign-only multi-frame `drop` binds against `nbr` on m3 and against
+    // its frame's bands `r1`, `r2` on the left.
+    assert!(has_cols("drop", "nbr", "m3"));
+    assert!(has_end("drop", "r1", Against::Left));
+    assert!(has_end("drop", "r2", Against::Left));
+    // Single-`to` foreign-only `pin_m4` binds against `own_m4` on m4 and
+    // against `r1`, `r2` on the left.
+    assert!(has_cols("pin_m4", "own_m4", "m4"));
+    assert!(has_end("pin_m4", "r1", Against::Left));
+    assert!(has_end("pin_m4", "r2", Against::Left));
+    // `f_top` and `f_bot` land only in frame 2 at disjoint heights (`t_a`
+    // vs `t_b`), so no `Bound::Columns` forces them apart, while both bind
+    // against `f_span` (which spans `t_a..t_b` in frame 2) and against
+    // `nbr` (own-frame). `f_bot`'s `unordered = [r2]` releases `r2` alone.
+    assert!(!has_cols("f_top", "f_bot", "m3"));
+    assert!(has_cols("f_top", "f_span", "m3"));
+    assert!(has_cols("f_bot", "f_span", "m3"));
+    assert!(has_cols("nbr", "f_top", "m3"));
+    assert!(has_end("f_top", "r1", Against::Right));
+    assert!(has_end("f_top", "r2", Against::Right));
+    assert!(has_end("f_bot", "r1", Against::Right));
+    assert!(!has_end("f_bot", "r2", Against::Right));
+}
+
+#[test]
+fn foreign_only_column_keeps_most_gap_and_shield_sound() {
+    // A foreign-only column's synthetic full-frame span must not cause false
+    // `most_gap` refusals against an own-frame column (their runs are in
+    // unrelated frames and may not overlap in y) and must not falsely credit
+    // a foreign-only `vss` column as shielding an own-frame signal column,
+    // while two overlapping columns in one shared foreign frame still fail an
+    // impossible `most_gap`.
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(r0),
+                right_end(r0),
+            ],
+            rows = [
+                t0 := track(wire(\"x\", drop_l := via(drop), to = \"left\")),
+                r0 := rail(\"vss\", sh_l),
+            ],
+        ),
+        frame(
+            columns = [
+                drop := column(\"x\"),
+                sh_l := column(\"vss\"),
+                sig := column(\"y\"),
+                sh_r := column(\"vss\", to = [\"top\", \"bottom\"]),
+                left_end(r1),
+                right_end(r1),
+                f_a := column(\"a\"),
+                f_b := column(\"b\"),
+            ],
+            rows = [
+                t1_top := track(wire(\"y\", sig, to = \"right\")),
+                r1 := rail(\"vss\", sh_r),
+                t1_bot := track(wire(\"y\", sig, to = \"right\")),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(r2),
+                right_end(r2),
+            ],
+            rows = [
+                t_a := track(
+                    wire(\"a\", f_a, to = \"right\"),
+                    wire(\"b\", f_b, to = \"right\"),
+                ),
+                r2 := rail(\"vss\"),
+                t_b := track(
+                    wire(\"a\", f_a, to = \"right\"),
+                    wire(\"b\", f_b, to = \"right\"),
+                    wire(\"x\", drop_r := via(drop), to = \"right\"),
+                ),
+            ],
+        ),
+    ],
+    align = \"top\",
+    statements = [
+        above(drop_l, drop_r),
+        most_gap(drop, sig, 0),
+        most_gap(f_a, f_b, 0),
+        shield(\"y\", by = \"vss\"),
+    ],
+)
+";
+    let document = read(text, &schema()).unwrap();
+    let facts = Facts {
+        module: schematic(&["a", "b", "x", "y", "vss"]),
+        devices: Default::default(),
+        ports: [(
+            "vss".to_string(),
+            Port {
+                role: Role::Ground,
+                edge: None,
+            },
+        )]
+        .into(),
+        groups: Vec::new(),
+        resistance_critical: Default::default(),
+        placed: Vec::new(),
+        pairs: Vec::new(),
+        images: Default::default(),
+        pdk: PdkLayers {
+            layers: ["m1", "m2", "m3", "m4"].map(String::from).into(),
+            metals: ["m1", "m2", "m3", "m4"].map(String::from).to_vec(),
+            min_widths: [("m3".to_string(), 280)].into(),
+            min_spaces: [("m3".to_string(), 280)].into(),
+            ..Default::default()
+        },
+        cut: false,
+        diode_bodies: Default::default(),
+        units: Default::default(),
+        capacitors: Default::default(),
+    };
+    let pdk = Pdk::new("gf180mcuD");
+    let values = evaluate(&document, &unset(), pdk.clone()).unwrap();
+    let switches = switches(&document, &unset(), pdk);
+    let err = resolve(&document, &switches, &values, &facts).unwrap_err();
+    let messages: Vec<&str> = err.iter().map(|d| d.message.as_str()).collect();
+    // `most_gap(drop, sig, 0)` must NOT be falsely refused.
+    assert!(
+        !messages
+            .iter()
+            .any(|m| m.contains("most_gap") && m.contains("`drop`") && m.contains("`sig`")),
+        "unexpected false most_gap refusal for drop vs sig: {messages:?}"
+    );
+    // `most_gap(f_a, f_b, 0)` MUST be refused (overlapping runs in shared foreign frame 2).
+    assert!(
+        messages
+            .iter()
+            .any(|m| m.contains("`f_a`") && m.contains("`f_b`") && m.contains("most_gap")),
+        "expected most_gap refusal for f_a vs f_b, got {messages:?}"
+    );
+    // Foreign-only `sh_l` must NOT falsely satisfy `shield("y", by = "vss")`
+    // on `sig`'s left (leaving foreign-only aggressor `drop` caught on the
+    // left), while own-frame `sh_r` satisfies `sig`'s right.
+    assert!(
+        messages.iter().any(|m| m.contains("doesn't shield `sig`")
+            && m.contains("left")
+            && m.contains("`drop`")),
+        "expected shield refusal on sig's left catching drop past foreign-only sh_l, got {messages:?}"
+    );
+    assert!(
+        !messages
+            .iter()
+            .any(|m| m.contains("doesn't shield `sig`") && m.contains("right")),
+        "unexpected shield refusal on sig's right (sh_r spans frame 1): {messages:?}"
+    );
+}
+
+#[test]
+fn foreign_column_respects_authored_vertical_separation() {
+    // Review P1 (`disjoint-probe`, `disjoint-reverse`): when authored `above`
+    // statements and horizontal wire run membership prove a foreign-only
+    // column vertically disjoint from an own-frame column or band, the
+    // conservative full-frame fallback yields so no false `Bound::Columns`,
+    // `Bound::End`, or `clear` refusal is emitted and an explicit reversed
+    // `left_of` is accepted. Unresolved heights and ineffective `above`
+    // layers keep the conservative fallback.
+    let facts = Facts {
+        module: schematic(&["a", "b", "c", "x", "vss"]),
+        devices: [(
+            "M1".to_string(),
+            Device {
+                kind: DeviceKind::Mosfet,
+                terminals: [("d", "x"), ("g", "c"), ("s", "vss"), ("b", "vss")]
+                    .map(|(t, n)| (t.to_string(), n.to_string()))
+                    .into(),
+            },
+        )]
+        .into(),
+        ports: [(
+            "vss".to_string(),
+            Port {
+                role: Role::Ground,
+                edge: None,
+            },
+        )]
+        .into(),
+        groups: Vec::new(),
+        resistance_critical: Default::default(),
+        placed: Vec::new(),
+        pairs: Vec::new(),
+        images: Default::default(),
+        pdk: PdkLayers {
+            layers: ["m1", "m2", "m3", "m4", "m5"].map(String::from).into(),
+            metals: ["m1", "m2", "m3", "m4", "m5"].map(String::from).to_vec(),
+            ..Default::default()
+        },
+        cut: false,
+        diode_bodies: Default::default(),
+        units: Default::default(),
+        capacitors: Default::default(),
+    };
+    let build = |extra_stmts: &str, foreign_inside: bool, label_vias: (bool, bool, bool)| {
+        let cols = if foreign_inside {
+            "                left_end(band_above, band_below),\n\
+             \x20               foreign_probe := column(\"b\"),\n\
+             \x20               local_probe := column(\"a\"),\n\
+             \x20               aux_col := column(\"a\"),\n\
+             \x20               right_end(band_above, band_below),"
+        } else {
+            "                foreign_probe := column(\"b\"),\n\
+             \x20               local_probe := column(\"a\"),\n\
+             \x20               aux_col := column(\"a\"),\n\
+             \x20               left_end(band_above, band_below),\n\
+             \x20               right_end(band_above, band_below),"
+        };
+        let local_j = if label_vias.0 {
+            "local_v := via(local_probe)"
+        } else {
+            "local_probe"
+        };
+        let aux_j = if label_vias.1 {
+            "aux_v := via(aux_col)"
+        } else {
+            "aux_col"
+        };
+        let foreign_j = if label_vias.2 {
+            "foreign_v := via(foreign_probe)"
+        } else {
+            "foreign_probe"
+        };
+        format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+{cols}
+            ],
+            rows = [
+                band_above := row(\"M1\", sd = \"up\"),
+                t_local := track(wire(\"a\", {local_j}, {aux_j}, to = \"right\")),
+                band_below := rail(\"vss\"),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(r2),
+                right_end(r2),
+            ],
+            rows = [
+                r2 := rail(\"vss\"),
+                t_foreign := track(wire(\"b\", {foreign_j}, to = \"right\")),
+            ],
+        ),
+    ],
+    align = \"top\",
+    statements = [
+{extra_stmts}    ],
+)
+"
+        )
+    };
+    let run = |src: &str| {
+        let document = read(src, &schema()).unwrap();
+        let pdk = Pdk::new("gf180mcuD");
+        let values = evaluate(&document, &unset(), pdk.clone()).unwrap();
+        let switches = switches(&document, &unset(), pdk);
+        resolve(&document, &switches, &values, &facts)
+    };
+    let check_bounds = |variant: &Variant| {
+        let id = |label: &str| {
+            let at = variant
+                .things
+                .iter()
+                .position(|t| t.label.as_deref() == Some(label))
+                .unwrap_or_else(|| panic!("{label}"));
+            variant::Id(at as u32)
+        };
+        let has_col = |l: &str, r: &str| {
+            variant.bound.iter().any(|b| {
+                matches!(
+                    b,
+                    variant::Bound::Columns { left, right, .. }
+                        if *left == id(l) && *right == id(r)
+                )
+            })
+        };
+        let has_end = |c: &str, band: &str| {
+            variant.bound.iter().any(|b| {
+                matches!(
+                    b,
+                    variant::Bound::End { column, band: bb, .. }
+                        if *column == id(c) && *bb == id(band)
+                )
+            })
+        };
+        (
+            has_col("foreign_probe", "local_probe"),
+            has_end("foreign_probe", "band_above"),
+            has_end("foreign_probe", "band_below"),
+        )
+    };
+
+    // 1. Direct `above(local_v, foreign_v, layers = ["m3"])`:
+    //    - separates `foreign_probe` from `local_probe` and from `band_above`
+    //      (which is strictly above `t_local` in frame 0),
+    //    - leaves `band_below` unresolved (still bound),
+    //    - accepts reversed `left_of(local_probe, foreign_probe, layers = ["m3"])`.
+    let v = run(&build(
+        "        above(local_v, foreign_v, layers = [\"m3\"]),\n\
+         \x20       left_of(local_probe, foreign_probe, layers = [\"m3\"]),\n",
+        false,
+        (true, false, true),
+    ))
+    .expect("disjoint reversed left_of should pass");
+    assert_eq!(check_bounds(&v), (false, false, true));
+
+    // 2. `clear(band_above)` does NOT refuse `foreign_probe` written between
+    //    its ends when `above(local_v, foreign_v, layers = ["m3"])` proves
+    //    `foreign_probe` strictly below `band_above`, and DOES refuse it when
+    //    the `above` is omitted.
+    assert!(
+        run(&build(
+            "        above(local_v, foreign_v, layers = [\"m3\"]),\n\
+             \x20       clear(band_above),\n",
+            true,
+            (true, false, true),
+        ))
+        .is_ok()
+    );
+    let errs = run(&build(
+        "        clear(band_above),\n",
+        true,
+        (false, false, false),
+    ))
+    .unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|d| d.message.contains("`foreign_probe`") && d.message.contains("clear")),
+        "{errs:?}"
+    );
+
+    // 3. Horizontal wire run membership: `above(aux_v, foreign_v, layers = ["m3"])`
+    //    separates `local_probe` (on the same wire run as `aux_v`) and
+    //    `band_above` from `foreign_probe`.
+    let v = run(&build(
+        "        above(aux_v, foreign_v, layers = [\"m3\"]),\n\
+         \x20       left_of(local_probe, foreign_probe, layers = [\"m3\"]),\n",
+        false,
+        (false, true, true),
+    ))
+    .expect("wire-run propagated disjoint reversed left_of should pass");
+    assert_eq!(check_bounds(&v), (false, false, true));
+
+    // 4. Unresolved control (no `above`): falls back conservatively — emits
+    //    `Bound::Columns` and both `Bound::End`s, and refuses reversed `left_of`.
+    let v = run(&build("", false, (false, false, false))).unwrap();
+    assert_eq!(check_bounds(&v), (true, true, true));
+    let errs = run(&build(
+        "        left_of(local_probe, foreign_probe, layers = [\"m3\"]),\n",
+        false,
+        (false, false, false),
+    ))
+    .unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|d| d.message.contains("against the written order")),
+        "{errs:?}"
+    );
+
+    // 5. Ineffective `above` on `layers = ["m5"]` (neither m2-m3 via has m5):
+    //    leaves heights unresolved, so the conservative fallback holds and
+    //    reversed `left_of` is still refused.
+    let errs = run(&build(
+        "        above(local_v, foreign_v, layers = [\"m5\"]),\n\
+         \x20       left_of(local_probe, foreign_probe, layers = [\"m3\"]),\n",
+        false,
+        (true, false, true),
+    ))
+    .unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|d| d.message.contains("against the written order")),
+        "{errs:?}"
+    );
+}
+
+#[test]
+fn reversed_left_of_on_foreign_vias_is_refused() {
+    // Review P2 (`reversed-foreign-vias`): `left_of` naming foreign vias
+    // against `Bound::Columns` (or transitive `Bound::End` / same-column run)
+    // is refused at the authored statement, while an order restricted to a
+    // layer neither endpoint carries is still accepted.
+    let facts = Facts {
+        module: schematic(&["a", "b", "c", "vss"]),
+        devices: Default::default(),
+        ports: [(
+            "vss".to_string(),
+            Port {
+                role: Role::Ground,
+                edge: None,
+            },
+        )]
+        .into(),
+        groups: Vec::new(),
+        resistance_critical: Default::default(),
+        placed: Vec::new(),
+        pairs: Vec::new(),
+        images: Default::default(),
+        pdk: PdkLayers {
+            layers: ["m1", "m2", "m3", "m4", "m5"].map(String::from).into(),
+            metals: ["m1", "m2", "m3", "m4", "m5"].map(String::from).to_vec(),
+            ..Default::default()
+        },
+        cut: false,
+        diode_bodies: Default::default(),
+        units: Default::default(),
+        capacitors: Default::default(),
+    };
+    let build = |stmt: &str, label_nb_t: bool, label_far: bool| {
+        let nb_t_j = if label_nb_t {
+            "nb_cl_t := via(nb_cl)"
+        } else {
+            "nb_cl"
+        };
+        let far_j = if label_far {
+            "far_v := via(far_m4)"
+        } else {
+            "far_m4"
+        };
+        format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(r0),
+                right_end(r0),
+            ],
+            rows = [
+                t_top := track(
+                    wire(\"a\", cm_ccr_t := via(cm_ccr), to = \"left\"),
+                    wire(\"b\", {nb_t_j}, to = \"left\"),
+                ),
+                r0 := rail(\"vss\"),
+            ],
+        ),
+        frame(
+            columns = [
+                cm_ccr := column(\"a\"),
+                nb_cl := column(\"b\"),
+                left_end(r1),
+                right_end(r1),
+                far_m4 := column(\"c\", layer = \"m4\"),
+            ],
+            rows = [
+                t_mid := track(wire(\"b\", nb_cl, to = \"right\")),
+                r1 := rail(\"vss\"),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(r2),
+                right_end(r2),
+            ],
+            rows = [
+                r2 := rail(\"vss\"),
+                t_bot := track(
+                    wire(\"a\", cm_ccr_b := via(cm_ccr), to = \"right\"),
+                    wire(\"c\", {far_j}, to = \"right\"),
+                ),
+            ],
+        ),
+    ],
+    align = \"top\",
+    statements = [
+        above(cm_ccr_t, cm_ccr_b),
+{stmt}    ],
+)
+"
+        )
+    };
+    let run = |stmt: &str, label_nb_t: bool, label_far: bool| {
+        let src = build(stmt, label_nb_t, label_far);
+        let document = read(&src, &schema()).unwrap();
+        let pdk = Pdk::new("gf180mcuD");
+        let values = evaluate(&document, &unset(), pdk.clone()).unwrap();
+        let switches = switches(&document, &unset(), pdk);
+        resolve(&document, &switches, &values, &facts)
+    };
+
+    // Direct foreign-via reversal on m3, mixed via-vs-column reversal, and m2
+    // via-pad reversal are all refused against `Bound::Columns(cm_ccr, nb_cl)`.
+    for stmt in [
+        "        left_of(nb_cl_t, cm_ccr_t, layers = [\"m3\"]),\n",
+        "        left_of(nb_cl_t, cm_ccr, layers = [\"m3\"]),\n",
+        "        left_of(nb_cl_t, cm_ccr_t, layers = [\"m2\"]),\n",
+    ] {
+        let errs = run(stmt, true, false).unwrap_err();
+        assert!(
+            errs.iter().any(|d| d.message.contains("`nb_cl`")
+                && d.message.contains("`cm_ccr`")
+                && d.message.contains("against the written order")),
+            "expected refusal for {stmt:?}, got {errs:?}"
+        );
+    }
+
+    // Layer neither endpoint carries (`m5`) is accepted.
+    assert!(
+        run(
+            "        left_of(nb_cl_t, cm_ccr_t, layers = [\"m5\"]),\n",
+            true,
+            false
+        )
+        .is_ok()
+    );
+
+    // Two vias of the same column contradict its vertical run.
+    let errs = run(
+        "        left_of(cm_ccr_t, cm_ccr_b, layers = [\"m3\"]),\n",
+        false,
+        false,
+    )
+    .unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|d| d.message.contains("same column `cm_ccr`")
+                && d.message.contains("contradicts its vertical run")),
+        "{errs:?}"
+    );
+
+    // Transitive `Bound::End`-forced reversal across `r1` (`cm_ccr` left of
+    // `r1`, `far_m4` right of `r1`, no direct `Bound::Columns` because m3 vs m4).
+    let errs = run(
+        "        left_of(far_v, cm_ccr_t, layers = [\"m2\"]),\n",
+        false,
+        true,
+    )
+    .unwrap_err();
+    assert!(
+        errs.iter().any(|d| d.message.contains("`far_m4`")
+            && d.message.contains("`cm_ccr`")
+            && d.message.contains("bound order of `columns`")),
+        "{errs:?}"
+    );
+}
+
+#[test]
+fn shield_evaluates_shared_foreign_frame_and_catches_in_between_metal() {
+    // Review P2 (`shared-foreign-shield`): a foreign-only signal column whose
+    // landings all lie in one neighbouring frame evaluates shield coverage in
+    // that frame, accepting shields proven to span it there while still
+    // catching any in-between aggressor whose height cannot be ruled out.
+    let facts = Facts {
+        module: schematic(&["a", "y", "vss"]),
+        devices: Default::default(),
+        ports: [(
+            "vss".to_string(),
+            Port {
+                role: Role::Ground,
+                edge: None,
+            },
+        )]
+        .into(),
+        groups: Vec::new(),
+        resistance_critical: Default::default(),
+        placed: Vec::new(),
+        pairs: Vec::new(),
+        images: Default::default(),
+        pdk: PdkLayers {
+            layers: ["m1", "m2", "m3", "m4", "m5"].map(String::from).into(),
+            metals: ["m1", "m2", "m3", "m4", "m5"].map(String::from).to_vec(),
+            ..Default::default()
+        },
+        cut: false,
+        diode_bodies: Default::default(),
+        units: Default::default(),
+        capacitors: Default::default(),
+    };
+    let build = |sh_l_decl: &str,
+                 between_col: &str,
+                 extra_f1_row: &str,
+                 extra_f2_row: &str,
+                 extra_stmt: &str,
+                 label_sig1: bool| {
+        let sig1_j = if label_sig1 {
+            "sig_v1 := via(sig)"
+        } else {
+            "sig"
+        };
+        format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(r1),
+                right_end(r1),
+                {sh_l_decl}
+{between_col}                sig := column(\"y\"),
+                sh_r := column(\"vss\", to = \"top\"),
+            ],
+            rows = [
+{extra_f1_row}                r1 := rail(\"vss\"),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(r2),
+                right_end(r2),
+            ],
+            rows = [
+                t_sig1 := track(wire(\"y\", {sig1_j}, to = \"right\")),
+                t_sig2 := track(wire(\"y\", sig, to = \"right\")),
+                r2 := rail(\"vss\", sh_l, sh_r),
+{extra_f2_row}            ],
+        ),
+    ],
+    align = \"top\",
+    statements = [
+{extra_stmt}        shield(\"y\", by = \"vss\"),
+    ],
+)
+"
+        )
+    };
+    let run = |src: &str| {
+        let document = read(src, &schema()).unwrap();
+        let pdk = Pdk::new("gf180mcuD");
+        let values = evaluate(&document, &unset(), pdk.clone()).unwrap();
+        let switches = switches(&document, &unset(), pdk);
+        resolve(&document, &switches, &values, &facts)
+    };
+
+    // 1. Clean shared-foreign-frame shielding passes.
+    assert!(
+        run(&build(
+            "sh_l := column(\"vss\", to = \"top\"),",
+            "",
+            "",
+            "",
+            "",
+            false,
+        ))
+        .is_ok()
+    );
+
+    // 2. Left shield stopping short of `t_sig1` (no `to = "top"`) fails at
+    //    `t_sig1` in frame 1 (not in frame 0).
+    let errs = run(&build("sh_l := column(\"vss\"),", "", "", "", "", false)).unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|d| d.message.contains("doesn't shield `sig`") && d.message.contains("`t_sig1`")),
+        "{errs:?}"
+    );
+
+    // 3. Unresolved own-frame same-layer aggressor written between `sh_l` and
+    //    `sig` is caught on the left.
+    let errs = run(&build(
+        "sh_l := column(\"vss\", to = \"top\"),",
+        "                agg := column(\"a\"),\n",
+        "                t_agg := track(wire(\"a\", agg, to = \"right\")),\n",
+        "",
+        "",
+        false,
+    ))
+    .unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|d| d.message.contains("doesn't shield `sig`") && d.message.contains("`agg`")),
+        "{errs:?}"
+    );
+
+    // 4. Same own-frame aggressor ruled out by `above(agg_v, sig_v1)` passes.
+    assert!(
+        run(&build(
+            "sh_l := column(\"vss\", to = \"top\"),",
+            "                agg := column(\"a\"),\n",
+            "                t_agg := track(wire(\"a\", agg_v := via(agg), to = \"right\")),\n",
+            "",
+            "        above(agg_v, sig_v1),\n",
+            true,
+        ))
+        .is_ok()
+    );
+
+    // 5. Unresolved own-frame neighbouring-metal (m4) aggressor (on an m4 wire
+    //    so it has no m3 via) written between `sh_l` and `sig` is caught by
+    //    `between`.
+    let errs = run(&build(
+        "sh_l := column(\"vss\", to = \"top\"),",
+        "                agg_m4 := column(\"a\", layer = \"m4\"),\n",
+        "                t_agg := track(wire(\"a\", agg_m4, layer = \"m4\", to = \"right\")),\n",
+        "",
+        "",
+        false,
+    ))
+    .unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|d| d.message.contains("`agg_m4`") && d.message.contains("neighbouring metal")),
+        "{errs:?}"
+    );
+
+    // 6. Unresolved own-frame m5 via spanning m3 written between `sh_l` and
+    //    `sig` is caught by `beside`'s via check.
+    let errs = run(&build(
+        "sh_l := column(\"vss\", to = \"top\"),",
+        "                agg_m5 := column(\"a\", layer = \"m5\"),\n",
+        "                t_agg := track(wire(\"a\", agg_m5, to = \"right\")),\n",
+        "",
+        "",
+        false,
+    ))
+    .unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|d| d.message.contains("doesn't shield `sig`") && d.message.contains("`agg_m5`")),
+        "{errs:?}"
+    );
+
+    // 7. Aggressor landing only in the shared foreign frame at a track strictly
+    //    below `sig`'s span does not break shielding.
+    assert!(
+        run(&build(
+            "sh_l := column(\"vss\", to = \"top\"),",
+            "                agg_low := column(\"a\"),\n",
+            "",
+            "                t_low := track(wire(\"a\", agg_low, to = \"right\")),\n",
+            "",
+            false,
+        ))
+        .is_ok()
+    );
+}
+
+#[test]
+fn clear_refuses_foreign_column_between_tracks_in_cleared_interval() {
+    // Re-review P2 (`clear-crossing-forced-x`, `clear-crossing-gap`,
+    // `clear-upper-only`, `clear-lower-only`): `clear` skips the horizontal
+    // proof for a foreign-only column only when it is proven entirely above or
+    // entirely below the whole cleared interval — never when two `above`
+    // statements place it between two tracks inside the cleared region.
+    let make_mos = |d: &str, g: &str| Device {
+        kind: DeviceKind::Mosfet,
+        terminals: [("d", d), ("g", g), ("s", "vss"), ("b", "vss")]
+            .map(|(t, n)| (t.to_string(), n.to_string()))
+            .into(),
+    };
+    let facts = Facts {
+        module: schematic(&["d1", "g1", "d2", "g2", "agg", "vss"]),
+        devices: [
+            ("M1".to_string(), make_mos("d1", "g1")),
+            ("M2".to_string(), make_mos("d2", "g2")),
+        ]
+        .into(),
+        ports: [(
+            "vss".to_string(),
+            Port {
+                role: Role::Ground,
+                edge: None,
+            },
+        )]
+        .into(),
+        groups: Vec::new(),
+        resistance_critical: Default::default(),
+        placed: Vec::new(),
+        pairs: Vec::new(),
+        images: Default::default(),
+        pdk: PdkLayers {
+            layers: ["m1", "m2", "m3", "m4"].map(String::from).into(),
+            metals: ["m1", "m2", "m3", "m4"].map(String::from).to_vec(),
+            ..Default::default()
+        },
+        cut: false,
+        diode_bodies: Default::default(),
+        units: Default::default(),
+        capacitors: Default::default(),
+    };
+    let run = |src: &str| {
+        let document = read(src, &schema()).unwrap();
+        let pdk = Pdk::new("gf180mcuD");
+        let values = evaluate(&document, &unset(), pdk.clone()).unwrap();
+        let switches = switches(&document, &unset(), pdk);
+        resolve(&document, &switches, &values, &facts)
+    };
+
+    // 1. Forced inside `upper..ground_l` between `t_high` and `t_low` by two
+    //    `above` statements and flanking full-height ground columns -> refused.
+    let forced_x = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower, ground_l),
+                left_ground := column(\"vss\", to = [\"top\", \"bottom\"]),
+                aggressor := column(\"agg\"),
+                right_ground := column(\"vss\", to = [\"top\", \"bottom\"]),
+                right_end(upper, lower, ground_l),
+            ],
+            rows = [
+                upper := row(\"M1\", sd = \"up\"),
+                t_high := track(wire(\"vss\", v_high := via(left_ground), right_ground)),
+                t_low := track(wire(\"vss\", v_low := via(left_ground), right_ground)),
+                lower := row(\"M2\", sd = \"up\"),
+                ground_l := rail(\"vss\"),
+            ],
+        ),
+        frame(
+            columns = [left_end(ground_r), right_end(ground_r)],
+            rows = [
+                ground_r := rail(\"vss\"),
+                t_aggressor := track(wire(\"agg\", v_aggressor := via(aggressor), to = \"right\")),
+            ],
+        ),
+    ],
+    align = \"top\",
+    statements = [
+        above(v_high, v_aggressor, layers = [\"m3\"]),
+        above(v_aggressor, v_low, layers = [\"m3\"]),
+        left_of(left_ground, aggressor, layers = [\"m3\"]),
+        left_of(aggressor, right_ground, layers = [\"m3\"]),
+        clear(upper, ground_l),
+    ],
+)
+";
+    let errs = run(forced_x).unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|d| d.message.contains("`aggressor`") && d.message.contains("stands within")),
+        "{errs:?}"
+    );
+
+    // 2. Unflanked `aggressor` sitting in the gap between `t_high` and `t_low`
+    //    within `clear(upper, ground_l)` -> refused as unproven outside ends.
+    let crossing_gap = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower, ground_l),
+                aggressor := column(\"agg\"),
+                right_end(upper, lower, ground_l),
+                marker := column(\"vss\"),
+            ],
+            rows = [
+                upper := row(\"M1\", sd = \"up\"),
+                t_high := track(wire(\"vss\", v_high := via(marker), to = \"right\")),
+                t_low := track(wire(\"vss\", v_low := via(marker), to = \"right\")),
+                lower := row(\"M2\", sd = \"up\"),
+                ground_l := rail(\"vss\"),
+            ],
+        ),
+        frame(
+            columns = [left_end(ground_r), right_end(ground_r)],
+            rows = [
+                ground_r := rail(\"vss\"),
+                t_aggressor := track(wire(\"agg\", v_aggressor := via(aggressor), to = \"right\")),
+            ],
+        ),
+    ],
+    align = \"top\",
+    statements = [
+        above(v_high, v_aggressor, layers = [\"m3\"]),
+        above(v_aggressor, v_low, layers = [\"m3\"]),
+        clear(upper, ground_l),
+    ],
+)
+";
+    let errs = run(crossing_gap).unwrap_err();
+    assert!(
+        errs.iter().any(
+            |d| d.message.contains("`aggressor`") && d.message.contains("isn't proven outside")
+        ),
+        "{errs:?}"
+    );
+
+    // 3. Same `aggressor` proven strictly below `upper` passes `clear(upper)`.
+    let below_upper = crossing_gap.replace("clear(upper, ground_l),", "clear(upper),");
+    assert!(run(&below_upper).is_ok());
+
+    // 4. `aggressor` proven entirely above `upper` passes `clear(upper, ground_l)`.
+    let above_all = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower, ground_l),
+                aggressor := column(\"agg\"),
+                right_end(upper, lower, ground_l),
+                marker := column(\"vss\"),
+            ],
+            rows = [
+                t_above := track(wire(\"vss\", v_above := via(marker), to = \"right\")),
+                upper := row(\"M1\", sd = \"up\"),
+                lower := row(\"M2\", sd = \"up\"),
+                ground_l := rail(\"vss\"),
+            ],
+        ),
+        frame(
+            columns = [left_end(ground_r), right_end(ground_r)],
+            rows = [
+                t_aggressor := track(wire(\"agg\", v_aggressor := via(aggressor), to = \"right\")),
+                ground_r := rail(\"vss\"),
+            ],
+        ),
+    ],
+    align = \"top\",
+    statements = [
+        above(v_aggressor, v_above, layers = [\"m3\"]),
+        clear(upper, ground_l),
+    ],
+)
+";
+    assert!(run(above_all).is_ok());
+}
+
+#[test]
+fn shared_cell_pin_reversed_explicit_chain_passes_frontend() {
+    // Re-review P2 (`wide-shared-pin-cycle`): two m3 columns (`up`, `down`)
+    // leaving one wide cell pin in opposite directions take no `left_of(up,
+    // down)` in expansion (`runs_meet_joined`), so multi-statement `left_of`
+    // cycle detection lives in expansion's exact emitted-graph check rather
+    // than the front end, letting `down < middle < up` pass `resolve`.
+    let facts = Facts {
+        module: schematic(&["bias"]),
+        devices: [(
+            "XK".to_string(),
+            Device {
+                kind: DeviceKind::Instance,
+                terminals: [("p".to_string(), "bias".to_string())].into(),
+            },
+        )]
+        .into(),
+        ports: [(
+            "bias".to_string(),
+            Port {
+                role: Role::Signal,
+                edge: Some("top"),
+            },
+        )]
+        .into(),
+        groups: Vec::new(),
+        resistance_critical: Default::default(),
+        placed: Vec::new(),
+        pairs: Vec::new(),
+        images: Default::default(),
+        pdk: PdkLayers {
+            layers: ["m1", "m2", "m3", "m4"].map(String::from).into(),
+            metals: ["m1", "m2", "m3", "m4"].map(String::from).to_vec(),
+            ..Default::default()
+        },
+        cut: false,
+        diode_bodies: Default::default(),
+        units: Default::default(),
+        capacitors: Default::default(),
+    };
+    let src = "layout(
+    frames = [
+        frame(
+            columns = [
+                feed := column(\"bias\", to = \"top\", pin = \"top\"),
+                left_end(strips),
+                up := column(\"bias\"),
+                middle := column(\"bias\"),
+                down := column(\"bias\", to = \"bottom\"),
+                right_end(strips),
+            ],
+            rows = [
+                high := track(wire(\"bias\", feed, middle, layer = \"m3\")),
+                low := track(wire(\"bias\", feed, up, layer = \"m3\")),
+                strips := cells(\"XK\"),
+            ],
+            straps = [
+                strap(\"bias\", [contacts(strips, \"bias\"), up, down], layer = \"m3\"),
+            ],
+        ),
+    ],
+    statements = [
+        left_of(down, middle),
+        left_of(middle, up),
+    ],
+)
+";
+    let document = read(src, &schema()).unwrap();
+    let pdk = Pdk::new("gf180mcuD");
+    let values = evaluate(&document, &unset(), pdk.clone()).unwrap();
+    let switches = switches(&document, &unset(), pdk);
+    assert!(
+        resolve(&document, &switches, &values, &facts).is_ok(),
+        "valid chain down < middle < up across a shared cell pin must pass front-end check"
+    );
+}
+
+#[test]
+fn vertical_order_is_lazy_on_single_frame_and_linear_at_1000_tracks() {
+    // Re-review P3 (`bench/tracks-1000.stk`):
+    // 1. On a 1,000-track single-frame diagram, `VerticalOrder` is never built
+    //    (0 edges, 0 cached anchors).
+    // 2. On a 1,000-track two-frame diagram with a foreign-only column,
+    //    `VerticalOrder` stays linear in graph size (`O(T)` track-layer hub
+    //    edges instead of `O(T^2)`), caches reachability only for the foreign
+    //    column's anchor (`<= 2` anchors instead of 1,000+), and still proves
+    //    exact separation for tracks above the `above` pivot while binding
+    //    unresolved tracks below it.
+    let facts = Facts {
+        module: schematic(&["vss", "sig"]),
+        devices: Default::default(),
+        ports: [(
+            "vss".to_string(),
+            Port {
+                role: Role::Ground,
+                edge: None,
+            },
+        )]
+        .into(),
+        groups: Vec::new(),
+        resistance_critical: Default::default(),
+        placed: Vec::new(),
+        pairs: Vec::new(),
+        images: Default::default(),
+        pdk: PdkLayers {
+            layers: ["m1", "m2", "m3"].map(String::from).into(),
+            metals: ["m1", "m2", "m3"].map(String::from).to_vec(),
+            ..Default::default()
+        },
+        cut: false,
+        diode_bodies: Default::default(),
+        units: Default::default(),
+        capacitors: Default::default(),
+    };
+    const N: usize = 1000;
+
+    let mut single =
+        String::from("layout(\n    frames = [\n        frame(\n            columns = [\n");
+    for i in 0..N {
+        single.push_str(&format!("                c{i:04} := column(\"vss\"),\n"));
+    }
+    single.push_str("                left_end(ground),\n                right_end(ground),\n            ],\n            rows = [\n");
+    for i in 0..N {
+        single.push_str(&format!(
+            "                t{i:04} := track(wire(\"vss\", c{i:04}, to = \"right\")),\n"
+        ));
+    }
+    single.push_str(
+        "                ground := rail(\"vss\"),\n            ],\n        ),\n    ],\n)\n",
+    );
+
+    let doc_single = read(&single, &schema()).unwrap();
+    let pdk = Pdk::new("gf180mcuD");
+    let vals_single = evaluate(&doc_single, &unset(), pdk.clone()).unwrap();
+    let sw_single = switches(&doc_single, &unset(), pdk.clone());
+    let var_single = resolve(&doc_single, &sw_single, &vals_single, &facts).unwrap();
+    let ix_single = crate::checks::Index::new(&var_single, &facts);
+    assert!(!ix_single.vertical_built());
+    assert_eq!(ix_single.vertical_edge_count(), 0);
+    assert_eq!(ix_single.vertical_cached_anchors(), 0);
+
+    // Two-frame 1,000-track diagram with one foreign-only column separated
+    // below `t0500` via `above(v0500, v_f, layers = ["m3"])`.
+    let mut multi = String::from(
+        "layout(\n    frames = [\n        frame(\n            columns = [\n                f_col := column(\"sig\"),\n",
+    );
+    for i in 0..N {
+        multi.push_str(&format!("                c{i:04} := column(\"vss\"),\n"));
+    }
+    multi.push_str("                left_end(ground),\n                right_end(ground),\n            ],\n            rows = [\n");
+    for i in 0..N {
+        if i == 500 {
+            multi.push_str(
+                "                t0500 := track(wire(\"vss\", v0500 := via(c0500), to = \"right\")),\n",
+            );
+        } else {
+            multi.push_str(&format!(
+                "                t{i:04} := track(wire(\"vss\", c{i:04}, to = \"right\")),\n"
+            ));
+        }
+    }
+    multi.push_str("                ground := rail(\"vss\"),\n            ],\n        ),\n");
+    multi.push_str(
+        "        frame(\n\
+             columns = [left_end(r2), right_end(r2)],\n\
+             rows = [\n\
+                 r2 := rail(\"vss\"),\n\
+                 t_f := track(wire(\"sig\", v_f := via(f_col), to = \"right\")),\n\
+             ],\n\
+         ),\n\
+     ],\n\
+     align = \"top\",\n\
+     statements = [\n\
+         above(v0500, v_f, layers = [\"m3\"]),\n\
+     ],\n\
+ )\n",
+    );
+
+    let doc_multi = read(&multi, &schema()).unwrap();
+    let vals_multi = evaluate(&doc_multi, &unset(), pdk.clone()).unwrap();
+    let sw_multi = switches(&doc_multi, &unset(), pdk);
+    let var_multi = resolve(&doc_multi, &sw_multi, &vals_multi, &facts).unwrap();
+    let ix_multi = crate::checks::Index::new(&var_multi, &facts);
+    assert!(ix_multi.vertical_built());
+    // Linear O(N) edges (hub chain + wire/via/band edges ~ 8*N), nowhere near
+    // quadratic O(N^2) (~500,000).
+    assert!(
+        ix_multi.vertical_edge_count() < 15_000,
+        "expected linear vertical edge count at N={N}, got {}",
+        ix_multi.vertical_edge_count()
+    );
+    // Reachability cached only at `f_col`'s single foreign station anchor.
+    assert!(
+        ix_multi.vertical_cached_anchors() <= 2,
+        "expected O(1) cached BFS anchors at N={N}, got {}",
+        ix_multi.vertical_cached_anchors()
+    );
+    // Exact semantic split: `c0000..=c0500` are strictly above `v_f` (no
+    // `Bound::Columns`), while `c0501..c1000` remain unresolved (bound).
+    let f_id = variant::Id(
+        var_multi
+            .things
+            .iter()
+            .position(|t| t.label.as_deref() == Some("f_col"))
+            .unwrap() as u32,
+    );
+    let bound_against_f: usize = ix_multi
+        .column_pairs
+        .iter()
+        .filter(|(l, _, _)| *l == f_id)
+        .count();
+    assert_eq!(bound_against_f, N - 501);
+}

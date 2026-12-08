@@ -2219,6 +2219,13 @@ Left to right, the lowering keeps the written order between
 - a column and the end of a band that it passes or joins, but a band that its
   `unordered` names (see [Row ends](#row-ends)).
 
+A column declared in one frame whose landings are all in other frames has no
+heights of its own in its frame, so its own layer spans the whole frame against
+its frame's bands and other columns wherever authored vertical relations
+(`above` and horizontal run membership) do not separate them — except two such
+columns whose landings all lie in one other frame, which compare by their
+heights and landings in that frame.
+
 Between anything else the order says only how a view draws them. Against
 contacts and gate vias a column is placed only by `over`, by the wires and
 straps that list it, and by `left_of` against a set of contacts or a part of one
@@ -3847,9 +3854,11 @@ schematic; a row of cells that calls a subcell places no instance, and its
   that a wire, rail or strap takes included), or is `by`'s pin, or joins the
   contacts of `by` of a row of cells that a `pass_through` passes as `by`'s pin,
   its instances' or its subcell's; no column of another net than `net` and `by`
-  on a neighbouring metal is written between the column and that metal. Metal of
-  `net`'s own is passed over, and metal whose side the written order doesn't
-  bind is `finish`'s.
+  on a neighbouring metal is written between the column and that metal. Where a
+  column's landings all lie in one neighbouring frame, its coverage is checked
+  at that frame's heights while still holding any in-between metal whose height
+  can't be ruled out. Metal of `net`'s own is passed over, and metal whose side
+  the written order doesn't bind is `finish`'s.
 - **Clears:** a `clear`'s bands are of one frame; a row of transistors is among
   them, and no row of resistors, capacitors or cells; no column, wire, strap or
   join of a net that isn't theirs (their devices' terminals and bulks, and their

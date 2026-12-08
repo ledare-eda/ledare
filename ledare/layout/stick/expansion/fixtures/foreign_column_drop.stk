@@ -1,0 +1,47 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(tail, ground),
+                right_end(tail, ground),
+            ],
+            rows = [
+                t_left := track(wire("tail", contacts(tail, "tail"), drop_l := via(drop))),
+                tail := row("M0", sd = "up"),
+                ground := rail("vss", pin_m4),
+            ],
+        ),
+        frame(
+            columns = [
+                pin_m4 := column("vss", layer = "m4", to = "bottom", pin = "bottom"),
+                drop := column("tail"),
+                nbr := column("outn"),
+                left_end(pair, mid_vss),
+                right_end(pair, mid_vss),
+            ],
+            rows = [
+                t_mid := track(wire("outn", nbr, contacts(pair, "outn"))),
+                pair := row("M1 M2", sd = "up"),
+                mid_vss := rail("vss"),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(roof, load),
+                right_end(roof, load),
+            ],
+            rows = [
+                roof := rail("vdd"),
+                load := row("M3 M4", sd = "down"),
+                t_right := track(wire("tail", drop_r := via(drop), to = "right")),
+            ],
+        ),
+    ],
+    align = "top",
+    statements = [
+        above(drop_l, drop_r),
+    ],
+)

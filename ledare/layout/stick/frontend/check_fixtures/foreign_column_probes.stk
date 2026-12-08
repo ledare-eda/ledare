@@ -1,0 +1,77 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(tail, ground),
+                right_end(tail, ground),
+            ],
+            rows = [
+                t_left := track(
+                    wire("tail", contacts(tail, "tail"), drop_l := via(drop)),
+                    wire("outn", nbr_f := via(nbr), to = "left"),
+                ),
+                tail := row("M0", sd = "up"),
+                ground := rail("vss"),
+            ],
+        ),
+        frame(
+            columns = [
+                drop := column("tail"),
+                nbr := column("outn"),
+                disjoint_f := column("bias"),
+                disjoint_l := column("mid"),
+                left_end(pair, mid_vss),
+                right_end(pair, mid_vss),
+                sh_l := column("vss", to = "top"),
+                sig_ok := column("outp"),
+                sh_m := column("vss", to = "top"),
+                agg := column("inn"),
+                sig_bad := column("inp"),
+                sh_r := column("vss", to = "top"),
+            ],
+            rows = [
+                t_mid := track(
+                    wire("outn", nbr, contacts(pair, "outn")),
+                    wire("inn", agg, to = "right"),
+                ),
+                pair := row("M1 | M2", sd = "up"),
+                t_local := track(wire("mid", local_v := via(disjoint_l), to = "right")),
+                mid_vss := rail("vss"),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(load, roof),
+                right_end(load, roof),
+            ],
+            rows = [
+                t_sig1 := track(
+                    wire("outp", sig_ok, to = "right"),
+                    wire("inp", sig_bad, to = "right"),
+                ),
+                t_sig2 := track(
+                    wire("outp", sig_ok, to = "right"),
+                    wire("inp", sig_bad, to = "right"),
+                ),
+                t_right := track(
+                    wire("tail", drop_r := via(drop), to = "right"),
+                    wire("bias", foreign_v := via(disjoint_f), to = "right"),
+                ),
+                load := row("M3 | M4", sd = "down"),
+                roof := rail("vss", sh_l, sh_m, sh_r),
+            ],
+        ),
+    ],
+    align = "top",
+    statements = [
+        above(drop_l, drop_r),
+        above(local_v, foreign_v, layers = ["m3"]),
+        left_of(disjoint_l, disjoint_f, layers = ["m3"]),
+        left_of(nbr_f, drop_l, layers = ["m3"]),
+        shield("outp", by = "vss"),
+        shield("inp", by = "vss"),
+    ],
+)
