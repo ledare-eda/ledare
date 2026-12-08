@@ -1087,6 +1087,31 @@ def _stage1_input(ctx, message, descriptor_sets):
         return compiled, src.short_path, _origins(ctx.attr.file, compiled, src.short_path)
     return None, None, None
 
+def _refuse_unstated_form_child(target, field, child_info, is_variant, layoutless):
+    """Fails with a targeted diagnostic when an effective child carries `child_forms` and is not stated."""
+    carried = format_child_forms(child_info.child_forms)
+    if not is_variant:
+        fail("%s: child `%s` (%s) carries child_forms (%s), which a ledare_block cannot state (only a layoutless ledare_variant may state child_forms as \"schematic\"): name a plain child target that carries no forms, or use a layoutless ledare_variant" % (
+            target,
+            field,
+            child_info.block,
+            carried,
+        ))
+    if not layoutless:
+        fail("%s: child `%s` (%s) carries child_forms (%s), which a variant with a layout cannot state (only a layoutless ledare_variant may state child_forms as \"schematic\"): name a plain child target that carries no forms, or state `layout = False` and `child_forms`" % (
+            target,
+            field,
+            child_info.block,
+            carried,
+        ))
+    fail("%s: child `%s` (%s) carries child_forms (%s), which must be stated explicitly by its parent: state `\"%s\": \"schematic\"` in `child_forms`, or name a plain child target that carries no forms" % (
+        target,
+        field,
+        child_info.block,
+        carried,
+        field,
+    ))
+
 def _check_extracted_child_form(target, field, child_info, processes):
     """Checks that a child stated as `"extracted"` has parameters, layout, and spec on every process."""
     for pdk in processes:
@@ -1098,6 +1123,15 @@ def _check_extracted_child_form(target, field, child_info, processes):
                 pdk,
                 ", ".join(child_info.processes),
             ))
+        if getattr(child_info, "carries_forms", False):
+            fail("%s: child_forms states \"extracted\" for child `%s` (%s) on %s, but %s carries child_forms (%s) and has no layout; state \"schematic\" instead, or name a laid-out child target" % (
+                target,
+                field,
+                child_info.block,
+                pdk,
+                child_info.block,
+                format_child_forms(child_info.child_forms),
+            ))
         if not child_info.layout:
             fail("%s: child_forms states \"extracted\" for child `%s` (%s) on %s, but %s has no layout" % (
                 target,
@@ -1108,6 +1142,33 @@ def _check_extracted_child_form(target, field, child_info, processes):
             ))
         if not child_info.spec:
             fail("%s: child_forms states \"extracted\" for child `%s` (%s) on %s, but %s has no spec" % (
+                target,
+                field,
+                child_info.block,
+                pdk,
+                child_info.block,
+            ))
+
+def _check_schematic_child_form(target, field, child_info, processes):
+    """Checks that a child stated as `"schematic"` carries forms and has parameters and spec on every process."""
+    if not getattr(child_info, "carries_forms", False):
+        fail("%s: child_forms states \"schematic\" for child `%s` (%s), which carries no child_forms: omit `%s` from child_forms, as a child without forms is already a plain schematic" % (
+            target,
+            field,
+            child_info.block,
+            field,
+        ))
+    for pdk in processes:
+        if pdk not in child_info.processes:
+            fail("%s: child_forms states \"schematic\" for child `%s` (%s), which has no parameters on %s (only on %s)" % (
+                target,
+                field,
+                child_info.block,
+                pdk,
+                ", ".join(child_info.processes),
+            ))
+        if not child_info.spec:
+            fail("%s: child_forms states \"schematic\" for child `%s` (%s) on %s, but %s has no spec" % (
                 target,
                 field,
                 child_info.block,
@@ -1147,18 +1208,17 @@ def _check_child_forms(target, base_block, layoutless, processes, children, chil
                     ", ".join(["`%s`" % each for each in children]) or "none",
                 ))
             child_info = children[field].info
-            if form == "schematic" and not getattr(child_info, "carries_forms", False):
-                fail("%s: child_forms states \"schematic\" for child `%s` (%s), which carries no child_forms: omit `%s` from child_forms, as a child without forms is already a plain schematic" % (
-                    target,
-                    field,
-                    child_info.block,
-                    field,
-                ))
-            if form == "extracted":
+            if form == "schematic":
+                _check_schematic_child_form(target, field, child_info, processes)
+            elif form == "extracted":
                 _check_extracted_child_form(target, field, child_info, processes)
     for field, child in children.items():
         if getattr(child.info, "carries_forms", False):
             stated = child_forms.get(field)
+            if stated == "schematic":
+                if not is_variant or not layoutless:
+                    _refuse_unstated_form_child(target, field, child.info, is_variant, layoutless)
+                continue
             if stated == "extracted":
                 fail("%s: child `%s` (%s) carries child_forms (%s), so it has no layout and cannot be simulated as \"extracted\"" % (
                     target,
@@ -1166,19 +1226,7 @@ def _check_child_forms(target, base_block, layoutless, processes, children, chil
                     child.info.block,
                     format_child_forms(child.info.child_forms),
                 ))
-            if stated == "schematic":
-                fail("%s: child `%s` (%s) carries child_forms (%s); simulating a child that carries child_forms as \"schematic\" isn't supported yet" % (
-                    target,
-                    field,
-                    child.info.block,
-                    format_child_forms(child.info.child_forms),
-                ))
-            fail("%s: child `%s` (%s) carries child_forms (%s), which must be stated explicitly by its parent (only a layoutless ledare_variant may state child_forms, and a child carrying forms isn't supported yet): name a child target that carries no forms" % (
-                target,
-                field,
-                child.info.block,
-                format_child_forms(child.info.child_forms),
-            ))
+            _refuse_unstated_form_child(target, field, child.info, is_variant, layoutless)
 
 def _child_variants(target, base, children, sweep, layoutless, cells = [], circuits = [], child_forms = {}, processes = []):
     """A variant's children: its block's, with its own in place of some.
@@ -1201,8 +1249,9 @@ def _child_variants(target, base, children, sweep, layoutless, cells = [], circu
         a layout, which its layout's action places (`_children_of`).
       circuits: Their `name_schematic_circuits`.
       child_forms: Optional stated `child_forms` dict so a child override
-        stated as `"extracted"` reports the child-form diagnostic naming the
-        child field and process before generic checks mask it.
+        stated as `"extracted"` or `"schematic"` (or carrying forms unstated)
+        reports the child-form diagnostic naming the child field and process
+        before generic checks mask it.
       processes: Processes checked for `child_forms`, when non-empty.
 
     Returns:
@@ -1229,8 +1278,15 @@ def _child_variants(target, base, children, sweep, layoutless, cells = [], circu
                 child.info.block,
                 replaced.block,
             ))
-        if child_forms.get(field) == "extracted" and processes:
+        stated = child_forms.get(field)
+        if stated and not layoutless:
+            fail("%s: child_forms is only valid on a ledare_variant with `layout = False`" % target)
+        if stated == "extracted" and processes:
             _check_extracted_child_form(target, field, child.info, processes)
+        elif stated == "schematic" and processes:
+            _check_schematic_child_form(target, field, child.info, processes)
+        elif getattr(child.info, "carries_forms", False) and stated != "schematic":
+            _refuse_unstated_form_child(target, field, child.info, True, layoutless)
         if not child.info.spec:
             fail("%s: its child in `%s`, %s, has no spec, so nothing can judge it, and no other block can use it until it has one" % (target, field, child.info.block))
         if not layoutless and not child.info.layout:
@@ -1301,6 +1357,8 @@ def _block_parameters_impl(ctx):
         # refuses in its place.
         for field, target in ctx.attr.children.items():
             child = target[LedareBlockInfo]
+            if getattr(child, "carries_forms", False):
+                _refuse_unstated_form_child(ctx.attr.source, field, child, False, ctx.attr.layoutless)
             if not child.spec:
                 fail("%s: its child in `%s`, %s, has no spec, so nothing can judge it, and no other block can use it until it has one" % (ctx.attr.source, field, child.block))
 
@@ -3503,9 +3561,10 @@ def _block_impl(ctx):
 
     # Check `child_forms` and effective children carrying forms
     # (proposals/child_forms.md): only a layoutless variant may carry forms,
-    # every stated field must exist and be valid, `"schematic"` is refused on a
-    # child without forms, `"extracted"` requires layout+spec on every process,
-    # and until Step 6 any effective child carrying forms is refused.
+    # every stated field must exist and be valid, `"schematic"` is allowed only
+    # on a child that carries forms (and refused on plain children), `"extracted"`
+    # requires layout+spec on every process, and any effective child carrying
+    # forms must be stated as `"schematic"` by a layoutless variant.
     child_forms = dict(ctx.attr.child_forms)
     _check_child_forms(
         ctx.attr.block,

@@ -47,9 +47,9 @@ variant's is its own, e.g. "//blocks/buffer:inverter_x3".""",
 (`bool(child_forms)`): True only on a layoutless `ledare_variant` whose
 `child_forms` dict is non-empty; False on every other block and variant.""",
         "child_forms": """Dict from a field of the block's children to the
-form in which this target simulates it (`"extracted"`, ...), as stated in
-`ledare_variant`'s `child_forms`; empty dict on every target that carries no
-forms.""",
+form in which this target simulates it (`"extracted"`, or `"schematic"` for a
+child that carries forms), as stated in `ledare_variant`'s `child_forms`;
+empty dict on every target that carries no forms.""",
         "children": """Dict from a field of the block's parameters to
 the child that fills it in, for a parent (`ledare_block`'s `children`): a
 struct of the child's `info`, its own LedareBlockInfo, whole, from which

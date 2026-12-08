@@ -367,14 +367,16 @@ fn parse_args_validates_flags_and_sorts_children() {
     let args = parse_args([
         "--parent=p.binpb".to_owned(),
         "--declarations=d.binpb".to_owned(),
-        "--child=second|extracted|//b:inv2|c2.binpb".to_owned(),
+        "--child=second|schematic|//b:buf|c2.binpb".to_owned(),
         "--child=first|extracted|//b:inv1|c1.binpb".to_owned(),
         "--out=out.binpb".to_owned(),
     ])
     .unwrap();
     assert_eq!(args.children.len(), 2);
     assert_eq!(args.children[0].field, "first");
+    assert_eq!(args.children[0].form, FormKind::Extracted);
     assert_eq!(args.children[1].field, "second");
+    assert_eq!(args.children[1].form, FormKind::Schematic);
 
     // Refuses unsupported forms and duplicate fields.
     assert!(
@@ -397,13 +399,31 @@ fn parse_args_validates_flags_and_sorts_children() {
     );
 }
 
+fn extracted_child(field: &str, target: &str, block: BlockUnderTest) -> ChildInput {
+    ChildInput {
+        field: field.to_owned(),
+        form: FormKind::Extracted,
+        target: target.to_owned(),
+        block,
+    }
+}
+
+fn schematic_child(field: &str, target: &str, block: BlockUnderTest) -> ChildInput {
+    ChildInput {
+        field: field.to_owned(),
+        form: FormKind::Schematic,
+        target: target.to_owned(),
+        block,
+    }
+}
+
 #[test]
 fn splices_both_extracted_children_drops_unused_clears_intents_and_aggregates_stress() {
     let (parent, decls) = make_buffer_parent("gf180mcuD", false);
-    let c1 = ChildInput {
-        field: "first".to_owned(),
-        target: "//blocks/inverter:inverter".to_owned(),
-        block: make_extracted_child(
+    let c1 = extracted_child(
+        "first",
+        "//blocks/inverter:inverter",
+        make_extracted_child(
             "gf180mcuD",
             "//blocks/inverter:inverter",
             "inverter_1111",
@@ -414,11 +434,11 @@ fn splices_both_extracted_children_drops_unused_clears_intents_and_aggregates_st
             vec!["with the PDK package's rough estimate of the diffusion's stress".to_owned()],
             "sha111",
         ),
-    };
-    let c2 = ChildInput {
-        field: "second".to_owned(),
-        target: "//blocks/buffer:inverter_x3".to_owned(),
-        block: make_extracted_child(
+    );
+    let c2 = extracted_child(
+        "second",
+        "//blocks/buffer:inverter_x3",
+        make_extracted_child(
             "gf180mcuD",
             "//blocks/buffer:inverter_x3",
             "inverter_2222",
@@ -429,7 +449,7 @@ fn splices_both_extracted_children_drops_unused_clears_intents_and_aggregates_st
             vec!["with the PDK package's rough estimate of the diffusion's stress".to_owned()],
             "sha222",
         ),
-    };
+    );
 
     let out = splice(parent.clone(), &decls, &[c1, c2]).unwrap();
     let pkg = out.dut.testbench.as_option().unwrap();
@@ -523,10 +543,10 @@ fn splices_both_extracted_children_drops_unused_clears_intents_and_aggregates_st
 #[test]
 fn partial_splice_keeps_unswapped_child_and_parent_schematic_resting() {
     let (parent, decls) = make_buffer_parent("gf180mcuD", false);
-    let c1 = ChildInput {
-        field: "first".to_owned(),
-        target: "//blocks/inverter:inverter".to_owned(),
-        block: make_extracted_child(
+    let c1 = extracted_child(
+        "first",
+        "//blocks/inverter:inverter",
+        make_extracted_child(
             "gf180mcuD",
             "//blocks/inverter:inverter",
             "inverter_1111",
@@ -537,7 +557,7 @@ fn partial_splice_keeps_unswapped_child_and_parent_schematic_resting() {
             vec!["with the PDK package's rough estimate of the diffusion's stress".to_owned()],
             "sha111",
         ),
-    };
+    );
     let out = splice(parent, &decls, &[c1]).unwrap();
     let pkg = out.dut.testbench.as_option().unwrap();
     let names: BTreeSet<&str> = pkg.modules.iter().map(|m| m.name.as_str()).collect();
@@ -561,10 +581,10 @@ fn partial_splice_keeps_unswapped_child_and_parent_schematic_resting() {
 #[test]
 fn unplaced_field_swaps_nothing_and_records_unplaced() {
     let (parent, decls) = make_buffer_parent("gf180mcuD", false);
-    let unused = ChildInput {
-        field: "unused".to_owned(),
-        target: "//blocks/other:other".to_owned(),
-        block: make_extracted_child(
+    let unused = extracted_child(
+        "unused",
+        "//blocks/other:other",
+        make_extracted_child(
             "gf180mcuD",
             "//blocks/other:other",
             "other_9999",
@@ -575,7 +595,7 @@ fn unplaced_field_swaps_nothing_and_records_unplaced() {
             vec!["resting of unused".to_owned()],
             "sha999",
         ),
-    };
+    );
     let out = splice(parent, &decls, &[unused]).unwrap();
     let pkg = out.dut.testbench.as_option().unwrap();
     assert!(!pkg.modules.iter().any(|m| m.name == "other_9999_extracted"));
@@ -594,10 +614,10 @@ fn unplaced_field_swaps_nothing_and_records_unplaced() {
 #[test]
 fn refuses_mismatched_source_schematic_top() {
     let (parent, decls) = make_buffer_parent("sky130A", false);
-    let wrong = ChildInput {
-        field: "first".to_owned(),
-        target: "//blocks/inverter:other".to_owned(),
-        block: make_extracted_child(
+    let wrong = extracted_child(
+        "first",
+        "//blocks/inverter:other",
+        make_extracted_child(
             "sky130A",
             "//blocks/inverter:other",
             "inverter_wrong",
@@ -608,7 +628,7 @@ fn refuses_mismatched_source_schematic_top() {
             vec![],
             "sha",
         ),
-    };
+    );
     let err = splice(parent, &decls, &[wrong]).unwrap_err().to_string();
     assert!(err.contains("first"), "{err}");
     assert!(err.contains("inverter_1111"), "{err}");
@@ -618,10 +638,10 @@ fn refuses_mismatched_source_schematic_top() {
 #[test]
 fn refuses_port_mismatch_on_swapped_instance() {
     let (parent, decls) = make_buffer_parent("sky130A", false);
-    let bad_ports = ChildInput {
-        field: "first".to_owned(),
-        target: "//blocks/inverter:inverter".to_owned(),
-        block: make_extracted_child(
+    let bad_ports = extracted_child(
+        "first",
+        "//blocks/inverter:inverter",
+        make_extracted_child(
             "sky130A",
             "//blocks/inverter:inverter",
             "inverter_1111",
@@ -632,7 +652,7 @@ fn refuses_port_mismatch_on_swapped_instance() {
             vec![],
             "sha",
         ),
-    };
+    );
     let err = splice(parent, &decls, &[bad_ports])
         .unwrap_err()
         .to_string();
@@ -668,16 +688,8 @@ fn duplicate_module_allowed_when_equal_and_refused_when_different() {
         vec![],
         "sha1",
     );
-    let c1 = ChildInput {
-        field: "first".to_owned(),
-        target: "//blocks/inverter:inverter".to_owned(),
-        block: ext.clone(),
-    };
-    let c2 = ChildInput {
-        field: "second".to_owned(),
-        target: "//blocks/inverter:inverter".to_owned(),
-        block: ext.clone(),
-    };
+    let c1 = extracted_child("first", "//blocks/inverter:inverter", ext.clone());
+    let c2 = extracted_child("second", "//blocks/inverter:inverter", ext.clone());
     // Identical module and annotations deduplicate cleanly; fingers sum over both placements
     // and target label is deduplicated.
     let ok = splice(parent.clone(), &decls, &[c1.clone(), c2]).unwrap();
@@ -697,11 +709,7 @@ fn duplicate_module_allowed_when_equal_and_refused_when_different() {
         .unwrap()
         .places[0]
         .device = "X99".to_owned();
-    let c2_diff = ChildInput {
-        field: "second".to_owned(),
-        target: "//blocks/inverter:other_layout".to_owned(),
-        block: diff_ann,
-    };
+    let c2_diff = extracted_child("second", "//blocks/inverter:other_layout", diff_ann);
     let err = splice(parent, &decls, &[c1, c2_diff])
         .unwrap_err()
         .to_string();
@@ -713,10 +721,10 @@ fn duplicate_module_allowed_when_equal_and_refused_when_different() {
 #[test]
 fn stress_check_refuses_differing_mosfet_scales_but_ignores_passive_only_child() {
     let (parent, decls) = make_buffer_parent("gf180mcuD", false);
-    let mos_half = ChildInput {
-        field: "first".to_owned(),
-        target: "//blocks/inverter:inv_half".to_owned(),
-        block: make_extracted_child(
+    let mos_half = extracted_child(
+        "first",
+        "//blocks/inverter:inv_half",
+        make_extracted_child(
             "gf180mcuD",
             "//blocks/inverter:inv_half",
             "inverter_1111",
@@ -727,11 +735,11 @@ fn stress_check_refuses_differing_mosfet_scales_but_ignores_passive_only_child()
             vec![],
             "sha1",
         ),
-    };
-    let mos_full = ChildInput {
-        field: "second".to_owned(),
-        target: "//blocks/buffer:inverter_x3".to_owned(),
-        block: make_extracted_child(
+    );
+    let mos_full = extracted_child(
+        "second",
+        "//blocks/buffer:inverter_x3",
+        make_extracted_child(
             "gf180mcuD",
             "//blocks/buffer:inverter_x3",
             "inverter_2222",
@@ -742,7 +750,7 @@ fn stress_check_refuses_differing_mosfet_scales_but_ignores_passive_only_child()
             vec![],
             "sha2",
         ),
-    };
+    );
     let err = splice(parent.clone(), &decls, &[mos_half.clone(), mos_full])
         .unwrap_err()
         .to_string();
@@ -775,11 +783,7 @@ fn stress_check_refuses_differing_mosfet_scales_but_ignores_passive_only_child()
         "cdac_2222_extracted",
         &["a", "y", "vdd", "gnd"],
     )];
-    let passive = ChildInput {
-        field: "second".to_owned(),
-        target: "//blocks/cdac:cdac".to_owned(),
-        block: passive_block,
-    };
+    let passive = extracted_child("second", "//blocks/cdac:cdac", passive_block);
     let ok = splice(parent.clone(), &decls, &[mos_half.clone(), passive]).unwrap();
     let report = ok.report.as_option().unwrap();
     assert_eq!(report.stressed.len(), 1);
@@ -793,10 +797,10 @@ fn stress_check_refuses_differing_mosfet_scales_but_ignores_passive_only_child()
     // MOSFET-bearing child with zero stress-eligible fingers (sa=sb=0, so
     // `report.stressed` is empty while `Annotated.stress_scale = Some(1.0)` is
     // still written onto its MOSFET X card) must be REFUSED beside a 0.5 child.
-    let mos_zero_fingers_default = ChildInput {
-        field: "second".to_owned(),
-        target: "//blocks/inverter:inv_zero_fingers".to_owned(),
-        block: make_extracted_child(
+    let mos_zero_fingers_default = extracted_child(
+        "second",
+        "//blocks/inverter:inv_zero_fingers",
+        make_extracted_child(
             "gf180mcuD",
             "//blocks/inverter:inv_zero_fingers",
             "inverter_2222",
@@ -807,7 +811,7 @@ fn stress_check_refuses_differing_mosfet_scales_but_ignores_passive_only_child()
             vec![],
             "sha_zero",
         ),
-    };
+    );
     let err = splice(
         parent.clone(),
         &decls,
@@ -821,10 +825,10 @@ fn stress_check_refuses_differing_mosfet_scales_but_ignores_passive_only_child()
 
     // Same zero-eligible-finger MOSFET child at scale 1.0 beside a default-1.0
     // MOSFET child with 4 eligible fingers succeeds, preserving fingers = 4.
-    let mos_default_four = ChildInput {
-        field: "first".to_owned(),
-        target: "//blocks/inverter:inv_default".to_owned(),
-        block: make_extracted_child(
+    let mos_default_four = extracted_child(
+        "first",
+        "//blocks/inverter:inv_default",
+        make_extracted_child(
             "gf180mcuD",
             "//blocks/inverter:inv_default",
             "inverter_1111",
@@ -835,7 +839,7 @@ fn stress_check_refuses_differing_mosfet_scales_but_ignores_passive_only_child()
             vec![],
             "sha_def",
         ),
-    };
+    );
     let ok = splice(
         parent.clone(),
         &decls,
@@ -850,10 +854,10 @@ fn stress_check_refuses_differing_mosfet_scales_but_ignores_passive_only_child()
     // Default 1 (`own_scale = 0.0`) beside explicit 1 (`own_scale = 1.0`)
     // write the same numeric scale (`ledare_stress=1`) and must succeed in both
     // field orders, summing fingers and normalizing to default 1.
-    let mos_explicit_one = ChildInput {
-        field: "second".to_owned(),
-        target: "//blocks/inverter:inv_explicit_one".to_owned(),
-        block: make_extracted_child(
+    let mos_explicit_one = extracted_child(
+        "second",
+        "//blocks/inverter:inv_explicit_one",
+        make_extracted_child(
             "gf180mcuD",
             "//blocks/inverter:inv_explicit_one",
             "inverter_2222",
@@ -864,7 +868,7 @@ fn stress_check_refuses_differing_mosfet_scales_but_ignores_passive_only_child()
             vec![],
             "sha_one",
         ),
-    };
+    );
     let ok = splice(
         parent.clone(),
         &decls,
@@ -884,10 +888,10 @@ fn stress_check_refuses_differing_mosfet_scales_but_ignores_passive_only_child()
     );
 
     // Reverse order: explicit 1 in `first`, default 1 in `second`.
-    let first_explicit_one = ChildInput {
-        field: "first".to_owned(),
-        target: "//blocks/inverter:inv_explicit_one".to_owned(),
-        block: make_extracted_child(
+    let first_explicit_one = extracted_child(
+        "first",
+        "//blocks/inverter:inv_explicit_one",
+        make_extracted_child(
             "gf180mcuD",
             "//blocks/inverter:inv_explicit_one",
             "inverter_1111",
@@ -898,11 +902,11 @@ fn stress_check_refuses_differing_mosfet_scales_but_ignores_passive_only_child()
             vec![],
             "sha_one",
         ),
-    };
-    let second_default = ChildInput {
-        field: "second".to_owned(),
-        target: "//blocks/inverter:inv_default".to_owned(),
-        block: make_extracted_child(
+    );
+    let second_default = extracted_child(
+        "second",
+        "//blocks/inverter:inv_default",
+        make_extracted_child(
             "gf180mcuD",
             "//blocks/inverter:inv_default",
             "inverter_2222",
@@ -913,7 +917,7 @@ fn stress_check_refuses_differing_mosfet_scales_but_ignores_passive_only_child()
             vec![],
             "sha_def",
         ),
-    };
+    );
     let ok = splice(
         parent.clone(),
         &decls,
@@ -927,10 +931,10 @@ fn stress_check_refuses_differing_mosfet_scales_but_ignores_passive_only_child()
 
     // MOSFET child with Annotated.stress_scale = None beside one with Some(0.5)
     // is refused.
-    let mos_none_scale = ChildInput {
-        field: "second".to_owned(),
-        target: "//blocks/inverter:inv_no_scale".to_owned(),
-        block: make_extracted_child(
+    let mos_none_scale = extracted_child(
+        "second",
+        "//blocks/inverter:inv_no_scale",
+        make_extracted_child(
             "gf180mcuD",
             "//blocks/inverter:inv_no_scale",
             "inverter_2222",
@@ -941,7 +945,7 @@ fn stress_check_refuses_differing_mosfet_scales_but_ignores_passive_only_child()
             vec![],
             "sha_none",
         ),
-    };
+    );
     let err = splice(parent, &decls, &[mos_half, mos_none_scale])
         .unwrap_err()
         .to_string();
@@ -969,10 +973,10 @@ fn multi_placement_of_one_field_weights_stress_fingers() {
         child: "first".to_owned(),
         ..Default::default()
     })));
-    let c1 = ChildInput {
-        field: "first".to_owned(),
-        target: "//blocks/inverter:inverter".to_owned(),
-        block: make_extracted_child(
+    let c1 = extracted_child(
+        "first",
+        "//blocks/inverter:inverter",
+        make_extracted_child(
             "gf180mcuD",
             "//blocks/inverter:inverter",
             "inverter_1111",
@@ -983,7 +987,7 @@ fn multi_placement_of_one_field_weights_stress_fingers() {
             vec![],
             "sha1",
         ),
-    };
+    );
     let out = splice(parent, &decls, &[c1]).unwrap();
     let report = out.report.as_option().unwrap();
     assert_eq!(report.stressed[0].fingers, 4);
@@ -996,10 +1000,10 @@ fn multi_placement_of_one_field_weights_stress_fingers() {
 #[test]
 fn refuses_declined_vs_default_stress_pdk_mismatch_and_failed_lvs() {
     let (parent, decls) = make_buffer_parent("gf180mcuD", false);
-    let declined = ChildInput {
-        field: "first".to_owned(),
-        target: "//blocks/inverter:inv_declined".to_owned(),
-        block: make_extracted_child(
+    let declined = extracted_child(
+        "first",
+        "//blocks/inverter:inv_declined",
+        make_extracted_child(
             "gf180mcuD",
             "//blocks/inverter:inv_declined",
             "inverter_1111",
@@ -1010,11 +1014,11 @@ fn refuses_declined_vs_default_stress_pdk_mismatch_and_failed_lvs() {
             vec![],
             "sha1",
         ),
-    };
-    let default_stress = ChildInput {
-        field: "second".to_owned(),
-        target: "//blocks/buffer:inverter_x3".to_owned(),
-        block: make_extracted_child(
+    );
+    let default_stress = extracted_child(
+        "second",
+        "//blocks/buffer:inverter_x3",
+        make_extracted_child(
             "gf180mcuD",
             "//blocks/buffer:inverter_x3",
             "inverter_2222",
@@ -1025,17 +1029,17 @@ fn refuses_declined_vs_default_stress_pdk_mismatch_and_failed_lvs() {
             vec![],
             "sha2",
         ),
-    };
+    );
     let err = splice(parent.clone(), &decls, &[declined, default_stress])
         .unwrap_err()
         .to_string();
     assert!(err.contains("disagree on stress estimate"), "{err}");
     assert!(err.contains("declined"), "{err}");
 
-    let wrong_pdk = ChildInput {
-        field: "first".to_owned(),
-        target: "//blocks/inverter:inverter".to_owned(),
-        block: make_extracted_child(
+    let wrong_pdk = extracted_child(
+        "first",
+        "//blocks/inverter:inverter",
+        make_extracted_child(
             "sky130A",
             "//blocks/inverter:inverter",
             "inverter_1111",
@@ -1046,7 +1050,7 @@ fn refuses_declined_vs_default_stress_pdk_mismatch_and_failed_lvs() {
             vec![],
             "sha1",
         ),
-    };
+    );
     let err = splice(parent.clone(), &decls, &[wrong_pdk])
         .unwrap_err()
         .to_string();
@@ -1077,13 +1081,789 @@ fn refuses_declined_vs_default_stress_pdk_mismatch_and_failed_lvs() {
     let err = splice(
         parent,
         &decls,
-        &[ChildInput {
-            field: "first".to_owned(),
-            target: "//blocks/inverter:inverter".to_owned(),
-            block: bad_lvs,
-        }],
+        &[extracted_child(
+            "first",
+            "//blocks/inverter:inverter",
+            bad_lvs,
+        )],
     )
     .unwrap_err()
     .to_string();
     assert!(err.contains("LVS did not pass"), "{err}");
+}
+
+/// Builds a 3-level parent schematic placing `buffer_aaaa` (field `"buffer"`)
+/// and `inverter_1111` (field `"inverter"`). When `two_buffers` is true, places
+/// two instances (`XBUF1`, `XBUF2`) of field `"buffer"`.
+fn make_depth_parent(pdk: &str, two_buffers: bool) -> (BlockUnderTest, Declarations) {
+    let (buf_plain, _) = make_buffer_parent(pdk, false);
+    let buf_pkg = buf_plain.schematic.as_option().unwrap().clone();
+    let mut instances = vec![
+        Instance {
+            name: "XBUF1".to_owned(),
+            module: "buffer_aaaa".to_owned(),
+            connections: vec![
+                conn("a", "a"),
+                conn("y", "n1"),
+                conn("vdd", "vdd"),
+                conn("gnd", "gnd"),
+            ],
+            ..Default::default()
+        },
+        Instance {
+            name: "XINV".to_owned(),
+            module: "inverter_1111".to_owned(),
+            connections: vec![
+                conn("a", "n1"),
+                conn("y", "y"),
+                conn("vdd", "vdd"),
+                conn("gnd", "gnd"),
+            ],
+            ..Default::default()
+        },
+    ];
+    let mut decl_parts = vec![
+        Part {
+            name: "XBUF1".to_owned(),
+            part: Some(part::Part::Instance(Box::new(DeclaredInstance {
+                child: "buffer".to_owned(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        },
+        Part {
+            name: "XINV".to_owned(),
+            part: Some(part::Part::Instance(Box::new(DeclaredInstance {
+                child: "inverter".to_owned(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        },
+    ];
+    let mut nets = vec![
+        "a".to_owned(),
+        "n1".to_owned(),
+        "y".to_owned(),
+        "vdd".to_owned(),
+        "gnd".to_owned(),
+    ];
+    if two_buffers {
+        nets.push("n2".to_owned());
+        instances.push(Instance {
+            name: "XBUF2".to_owned(),
+            module: "buffer_aaaa".to_owned(),
+            connections: vec![
+                conn("a", "n1"),
+                conn("y", "n2"),
+                conn("vdd", "vdd"),
+                conn("gnd", "gnd"),
+            ],
+            ..Default::default()
+        });
+        decl_parts.push(Part {
+            name: "XBUF2".to_owned(),
+            part: Some(part::Part::Instance(Box::new(DeclaredInstance {
+                child: "buffer".to_owned(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+    }
+    let top = Module {
+        name: "top_cccc".to_owned(),
+        kind: module::Kind::MANUFACTURABLE.into(),
+        ports: vec![port("a"), port("y"), port("vdd"), port("gnd")],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets,
+            instances,
+            intents: vec![Intent {
+                kind: Some(intent::Kind::Symmetry(Box::new(SymmetryPair {
+                    a: "XBUF1".to_owned(),
+                    b: "XINV".to_owned(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let mut modules = vec![top];
+    modules.extend(buf_pkg.modules);
+    let pkg = Package {
+        top: "top_cccc".to_owned(),
+        modules,
+        ..Default::default()
+    };
+    let parent = BlockUnderTest {
+        pdk: MessageField::some(test_pdk(pdk)),
+        dut: MessageField::some(compile::Fixture {
+            testbench: MessageField::some(pkg.clone()),
+            ..Default::default()
+        }),
+        schematic: MessageField::some(pkg),
+        report: MessageField::some(SpecReport {
+            block: "//top:top_spliced".to_owned(),
+            pdk: pdk.to_owned(),
+            module: "top_cccc".to_owned(),
+            netlist: spec_report::Netlist::SCHEMATIC.into(),
+            resting: vec![
+                "without the PDK package's rough estimate of the diffusion's stress".to_owned(),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let decls = Declarations {
+        module: "top".to_owned(),
+        parts: decl_parts,
+        ..Default::default()
+    };
+    (parent, decls)
+}
+
+/// Builds a spliced 2-level `buffer` `BlockUnderTest` with both stages
+/// extracted at `scale` (`own_scale` = 0.0 for default 1.0, else `scale`).
+fn make_spliced_buffer(
+    pdk: &str,
+    stress_scale: Option<f64>,
+    inv1_stressed: Vec<ChosenStress>,
+    inv2_stressed: Vec<ChosenStress>,
+) -> (BlockUnderTest, BlockUnderTest) {
+    let (buf_parent, buf_decls) = make_buffer_parent(pdk, false);
+    let inv1_but = make_extracted_child(
+        pdk,
+        "//blocks/inverter:inverter",
+        "inverter_1111",
+        "inverter_1111_extracted",
+        &["a", "y", "vdd", "gnd"],
+        stress_scale,
+        inv1_stressed,
+        vec!["with the PDK package's rough estimate of the diffusion's stress".to_owned()],
+        "sha111",
+    );
+    let inv2_but = make_extracted_child(
+        pdk,
+        "//blocks/buffer:inverter_x3",
+        "inverter_2222",
+        "inverter_2222_extracted",
+        &["a", "y", "vdd", "gnd"],
+        stress_scale,
+        inv2_stressed,
+        vec!["with the PDK package's rough estimate of the diffusion's stress".to_owned()],
+        "sha222",
+    );
+    let buf_spliced = splice(
+        buf_parent,
+        &buf_decls,
+        &[
+            extracted_child("first", "//blocks/inverter:inverter", inv1_but.clone()),
+            extracted_child("second", "//blocks/buffer:inverter_x3", inv2_but),
+        ],
+    )
+    .unwrap();
+    (buf_spliced, inv1_but)
+}
+
+#[test]
+fn three_level_splice_deduplicates_shared_extracted_module_and_preserves_leaf_stress_targets() {
+    let (buf_spliced, inv1_but) = make_spliced_buffer(
+        "gf180mcuD",
+        Some(1.0),
+        vec![stress_record(2, false, 0.0)],
+        vec![stress_record(6, false, 0.0)],
+    );
+    let buf_spliced_top = buf_spliced.dut.testbench.as_option().unwrap().top.clone();
+    let (top_parent, top_decls) = make_depth_parent("gf180mcuD", false);
+
+    let out = splice(
+        top_parent,
+        &top_decls,
+        &[
+            schematic_child("buffer", "//blocks/buffer:buffer_ext", buf_spliced),
+            extracted_child("inverter", "//blocks/inverter:inverter", inv1_but),
+        ],
+    )
+    .unwrap();
+
+    let pkg = out.dut.testbench.as_option().unwrap();
+    assert!(pkg.top.starts_with("top_"));
+    assert_eq!(pkg.top.len(), "top_".len() + 12);
+    assert_ne!(pkg.top, "top_cccc");
+
+    // Shared `inverter_1111_extracted` deduplicated cleanly across `buffer` and `inverter`;
+    // unused schematic modules dropped.
+    let names: BTreeSet<&str> = pkg.modules.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(
+        names,
+        BTreeSet::from([
+            pkg.top.as_str(),
+            buf_spliced_top.as_str(),
+            "inverter_1111_extracted",
+            "inverter_2222_extracted",
+        ])
+    );
+    assert_eq!(out.dut.annotated.len(), 2);
+
+    let top = dut_records::top_module(pkg).unwrap();
+    let Some(module::Body::Netlist(nl)) = &top.body else {
+        panic!("expected netlist top");
+    };
+    assert!(nl.intents.is_empty());
+    let inst_mods: BTreeMap<&str, &str> = nl
+        .instances
+        .iter()
+        .map(|i| (i.name.as_str(), i.module.as_str()))
+        .collect();
+    assert_eq!(
+        inst_mods,
+        BTreeMap::from([
+            ("XBUF1", buf_spliced_top.as_str()),
+            ("XINV", "inverter_1111_extracted"),
+        ])
+    );
+
+    // Report records nested ChildForm tree, no own LVS, leaf stress targets, and clear resting lines.
+    let report = out.report.as_option().unwrap();
+    assert_eq!(
+        report.netlist,
+        EnumValue::from(spec_report::Netlist::SCHEMATIC)
+    );
+    assert!(!report.lvs.is_set());
+    assert_eq!(report.child_forms.len(), 2);
+
+    let buf_cf = &report.child_forms[0];
+    assert_eq!(buf_cf.field, "buffer");
+    assert_eq!(buf_cf.target, "//blocks/buffer:buffer_ext");
+    assert_eq!(buf_cf.form, EnumValue::from(child_form::Form::SCHEMATIC));
+    assert_eq!(buf_cf.module, buf_spliced_top);
+    assert!(buf_cf.lvs_cell.is_empty());
+    assert!(buf_cf.lvs_gds_sha256.is_empty());
+    assert!(!buf_cf.unplaced);
+    assert_eq!(buf_cf.children.len(), 2);
+    assert_eq!(buf_cf.children[0].field, "first");
+    assert_eq!(buf_cf.children[0].lvs_gds_sha256, "sha111");
+    assert_eq!(buf_cf.children[1].field, "second");
+    assert_eq!(buf_cf.children[1].lvs_gds_sha256, "sha222");
+
+    let inv_cf = &report.child_forms[1];
+    assert_eq!(inv_cf.field, "inverter");
+    assert_eq!(inv_cf.target, "//blocks/inverter:inverter");
+    assert_eq!(inv_cf.form, EnumValue::from(child_form::Form::EXTRACTED));
+    assert_eq!(inv_cf.module, "inverter_1111_extracted");
+    assert_eq!(inv_cf.lvs_gds_sha256, "sha111");
+    assert!(inv_cf.children.is_empty());
+
+    assert_eq!(
+        report.resting,
+        vec![
+            "with inverter as extracted from its layout, and buffer as its schematic with its \
+             children's forms; the wiring between top's children isn't drawn",
+            "buffer: with first and second as extracted from their layouts; the wiring between \
+             buffer's children isn't drawn",
+            "buffer: first: with the PDK package's rough estimate of the diffusion's stress",
+            "buffer: second: with the PDK package's rough estimate of the diffusion's stress",
+            "inverter: with the PDK package's rough estimate of the diffusion's stress",
+        ]
+    );
+
+    // Leaf extracted targets preserved (NOT intermediate `//blocks/buffer:buffer_ext`) and
+    // fingers summed across both children (8 + 2 = 10).
+    assert_eq!(report.stressed.len(), 1);
+    assert_eq!(report.stressed[0].fingers, 10);
+    assert_eq!(
+        report.stressed[0].children,
+        vec!["//blocks/buffer:inverter_x3", "//blocks/inverter:inverter"]
+    );
+}
+
+#[test]
+fn three_level_splice_weights_grandchild_fingers_and_words_schematic_only_parents() {
+    let (buf_spliced, inv1_but) = make_spliced_buffer(
+        "gf180mcuD",
+        Some(1.0),
+        vec![stress_record(2, false, 0.0)],
+        vec![stress_record(6, false, 0.0)],
+    );
+    // Two placements of `buffer` (2 * 8 = 16) + one placement of `inverter` (2) = 18.
+    let (top_parent, top_decls) = make_depth_parent("gf180mcuD", true);
+    let out = splice(
+        top_parent,
+        &top_decls,
+        &[
+            schematic_child("buffer", "//blocks/buffer:buffer_ext", buf_spliced.clone()),
+            extracted_child("inverter", "//blocks/inverter:inverter", inv1_but),
+        ],
+    )
+    .unwrap();
+    let report = out.report.as_option().unwrap();
+    assert_eq!(report.stressed.len(), 1);
+    assert_eq!(report.stressed[0].fingers, 18);
+    assert_eq!(
+        report.stressed[0].children,
+        vec!["//blocks/buffer:inverter_x3", "//blocks/inverter:inverter"]
+    );
+
+    // Schematic-only parent (leaving `inverter` as plain schematic): keeps parent schematic
+    // resting because unswapped `inverter_1111` still has schematic MOSFETs, and lead line
+    // names only `buffer` as schematic.
+    let (top_single, decls_single) = make_depth_parent("gf180mcuD", false);
+    let sch_only = splice(
+        top_single,
+        &decls_single,
+        &[schematic_child(
+            "buffer",
+            "//blocks/buffer:buffer_ext",
+            buf_spliced,
+        )],
+    )
+    .unwrap();
+    let report = sch_only.report.as_option().unwrap();
+    assert_eq!(
+        report.resting[0],
+        "with buffer as its schematic with its children's forms; the wiring between top's \
+         children isn't drawn"
+    );
+    assert_eq!(
+        report.resting[1],
+        "without the PDK package's rough estimate of the diffusion's stress"
+    );
+    assert_eq!(report.stressed[0].fingers, 8);
+
+    // Plural schematic lead line check.
+    let plural_lead = child_forms_resting_lead(
+        "top",
+        &[
+            ChildForm {
+                field: "a".to_owned(),
+                form: child_form::Form::SCHEMATIC.into(),
+                ..Default::default()
+            },
+            ChildForm {
+                field: "b".to_owned(),
+                form: child_form::Form::SCHEMATIC.into(),
+                ..Default::default()
+            },
+        ],
+    );
+    assert_eq!(
+        plural_lead,
+        "with a and b as their schematics with their children's forms; the wiring between top's \
+         children isn't drawn"
+    );
+}
+
+#[test]
+fn three_level_splice_refuses_conflicting_module_or_annotation_across_children() {
+    let (buf_spliced, inv1_but) = make_spliced_buffer("sky130A", None, vec![], vec![]);
+    let (top_parent, top_decls) = make_depth_parent("sky130A", false);
+
+    // Differing Annotated on shared extracted module `inverter_1111_extracted`.
+    let mut diff_ann = inv1_but.clone();
+    diff_ann.dut.as_option_mut().unwrap().annotated[0]
+        .places
+        .as_option_mut()
+        .unwrap()
+        .places[0]
+        .device = "X99".to_owned();
+    let err = splice(
+        top_parent.clone(),
+        &top_decls,
+        &[
+            schematic_child("buffer", "//blocks/buffer:buffer_ext", buf_spliced.clone()),
+            extracted_child("inverter", "//blocks/inverter:other_layout", diff_ann),
+        ],
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(err.contains("inverter_1111_extracted"), "{err}");
+    assert!(err.contains("buffer"), "{err}");
+    assert!(err.contains("inverter"), "{err}");
+
+    // Differing Module body (extra card) on shared extracted module `inverter_1111_extracted`.
+    let mut diff_mod = inv1_but;
+    if let Some(module::Body::Cards(ref mut cards)) = diff_mod
+        .dut
+        .as_option_mut()
+        .unwrap()
+        .testbench
+        .as_option_mut()
+        .unwrap()
+        .modules[0]
+        .body
+    {
+        cards.cards.push(cards::Card {
+            name: "C_EXTRA".to_owned(),
+            element: Some(cards::card::Element::Capacitor(Box::new(cards::Ideal {
+                nets: vec!["a".to_owned(), "gnd".to_owned()],
+                value: "1f".to_owned(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+    }
+    let err = splice(
+        top_parent,
+        &top_decls,
+        &[
+            schematic_child("buffer", "//blocks/buffer:buffer_ext", buf_spliced),
+            extracted_child("inverter", "//blocks/inverter:other_layout", diff_mod),
+        ],
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(err.contains("inverter_1111_extracted"), "{err}");
+    assert!(err.contains("buffer"), "{err}");
+    assert!(err.contains("inverter"), "{err}");
+}
+
+#[test]
+fn three_level_splice_enforces_stress_scale_across_grandchildren_and_siblings() {
+    let (top_parent, top_decls) = make_depth_parent("gf180mcuD", false);
+
+    // Case 1: grandchild inside `buffer` chooses scale 0.5 while sibling `inverter` chooses default 1.
+    let (buf_half, _) = make_spliced_buffer(
+        "gf180mcuD",
+        Some(0.5),
+        vec![stress_record(2, false, 0.5)],
+        vec![stress_record(6, false, 0.5)],
+    );
+    let inv_default = make_extracted_child(
+        "gf180mcuD",
+        "//blocks/inverter:inverter",
+        "inverter_1111",
+        "inverter_1111_extracted",
+        &["a", "y", "vdd", "gnd"],
+        Some(1.0),
+        vec![stress_record(2, false, 0.0)],
+        vec![],
+        "sha111",
+    );
+    // Avoid module-name collision on `inverter_1111_extracted` by letting the
+    // sibling carry a distinct extracted module name while still checking stress.
+    let mut inv_default_distinct = inv_default.clone();
+    {
+        let pkg = inv_default_distinct
+            .dut
+            .as_option_mut()
+            .unwrap()
+            .testbench
+            .as_option_mut()
+            .unwrap();
+        pkg.top = "inverter_sib_extracted".to_owned();
+        pkg.modules[0].name = "inverter_sib_extracted".to_owned();
+        inv_default_distinct.dut.as_option_mut().unwrap().annotated[0].module =
+            "inverter_sib_extracted".to_owned();
+    }
+    let err = splice(
+        top_parent.clone(),
+        &top_decls,
+        &[
+            schematic_child("buffer", "//blocks/buffer:buffer_half", buf_half),
+            extracted_child(
+                "inverter",
+                "//blocks/inverter:inverter",
+                inv_default_distinct.clone(),
+            ),
+        ],
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(err.contains("disagree on stress estimate"), "{err}");
+    assert!(err.contains("buffer"), "{err}");
+    assert!(err.contains("inverter"), "{err}");
+
+    // Case 2: grandchild inside `buffer` has zero stress-eligible fingers
+    // (`report.stressed` empty) but carries `Annotated.stress_scale = Some(1.0)` on
+    // MOSFET cards; sibling `inverter` carries scale 0.5 -> refused.
+    let (buf_zero_fingers, _) = make_spliced_buffer("gf180mcuD", Some(1.0), vec![], vec![]);
+    let mut inv_half_distinct = make_extracted_child(
+        "gf180mcuD",
+        "//blocks/inverter:inv_half",
+        "inverter_1111",
+        "inverter_sib_half_extracted",
+        &["a", "y", "vdd", "gnd"],
+        Some(0.5),
+        vec![stress_record(2, false, 0.5)],
+        vec![],
+        "sha_half",
+    );
+    let err = splice(
+        top_parent.clone(),
+        &top_decls,
+        &[
+            schematic_child("buffer", "//blocks/buffer:buffer_zero", buf_zero_fingers),
+            extracted_child(
+                "inverter",
+                "//blocks/inverter:inv_half",
+                inv_half_distinct.clone(),
+            ),
+        ],
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(err.contains("disagree on MOSFET stress scale"), "{err}");
+    assert!(err.contains("ledare_stress=1"), "{err}");
+    assert!(err.contains("ledare_stress=0.5"), "{err}");
+
+    // Case 3: `buffer` carries ONLY a passive-only extracted grandchild (no MOSFET
+    // X cards, even with `stress_scale = Some(1.0)`); sibling `inverter` at scale 0.5
+    // must succeed cleanly.
+    let (buf_plain, buf_decls) = make_buffer_parent("gf180mcuD", false);
+    let mut passive_gc = make_extracted_child(
+        "gf180mcuD",
+        "//blocks/cdac:cdac",
+        "inverter_2222",
+        "cdac_2222_extracted",
+        &["a", "y", "vdd", "gnd"],
+        Some(1.0),
+        vec![],
+        vec![],
+        "sha_cdac",
+    );
+    passive_gc
+        .dut
+        .as_option_mut()
+        .unwrap()
+        .testbench
+        .as_option_mut()
+        .unwrap()
+        .modules = vec![passive_cards_module(
+        "cdac_2222_extracted",
+        &["a", "y", "vdd", "gnd"],
+    )];
+    let buf_passive = splice(
+        buf_plain,
+        &buf_decls,
+        &[extracted_child("second", "//blocks/cdac:cdac", passive_gc)],
+    )
+    .unwrap();
+    // Keep `inv_half_distinct` distinct from `buffer`'s unswapped schematic `inverter_1111`.
+    inv_half_distinct.report.as_option_mut().unwrap().block =
+        "//blocks/inverter:inv_half".to_owned();
+    let ok = splice(
+        top_parent,
+        &top_decls,
+        &[
+            schematic_child("buffer", "//blocks/buffer:buffer_passive", buf_passive),
+            extracted_child("inverter", "//blocks/inverter:inv_half", inv_half_distinct),
+        ],
+    )
+    .unwrap();
+    let report = ok.report.as_option().unwrap();
+    assert_eq!(report.stressed.len(), 1);
+    assert_eq!(report.stressed[0].own_scale, 0.5);
+    assert_eq!(report.stressed[0].fingers, 2);
+    assert_eq!(
+        report.stressed[0].children,
+        vec!["//blocks/inverter:inv_half"]
+    );
+}
+
+#[test]
+fn unplaced_schematic_child_and_mixed_unplaced_resting_lines() {
+    let (buf_spliced, _) = make_spliced_buffer(
+        "gf180mcuD",
+        Some(1.0),
+        vec![stress_record(2, false, 0.0)],
+        vec![stress_record(6, false, 0.0)],
+    );
+    let (top_parent, top_decls) = make_depth_parent("gf180mcuD", false);
+
+    // Unplaced schematic child alone.
+    let out = splice(
+        top_parent.clone(),
+        &top_decls,
+        &[schematic_child(
+            "unused",
+            "//blocks/buffer:buffer_ext",
+            buf_spliced.clone(),
+        )],
+    )
+    .unwrap();
+    let report = out.report.as_option().unwrap();
+    assert!(report.stressed.is_empty());
+    assert_eq!(report.child_forms.len(), 1);
+    assert_eq!(
+        report.child_forms[0].form,
+        EnumValue::from(child_form::Form::SCHEMATIC)
+    );
+    assert!(report.child_forms[0].unplaced);
+    assert!(report.child_forms[0].module.is_empty());
+    assert!(report.child_forms[0].children.is_empty());
+    assert_eq!(
+        report.resting[0],
+        "with unused stated as schematic, not placed; the wiring between top's children isn't \
+         drawn"
+    );
+
+    // Placed schematic child + unplaced schematic child.
+    let placed_plus_unplaced = splice(
+        top_parent,
+        &top_decls,
+        &[
+            schematic_child("buffer", "//blocks/buffer:buffer_ext", buf_spliced.clone()),
+            schematic_child("unused", "//blocks/buffer:buffer_ext", buf_spliced),
+        ],
+    )
+    .unwrap();
+    assert_eq!(
+        placed_plus_unplaced.report.as_option().unwrap().resting[0],
+        "with buffer as its schematic with its children's forms (unused not placed); the wiring \
+         between top's children isn't drawn"
+    );
+
+    // Mixed unplaced extracted + unplaced schematic lead line.
+    let mixed_unplaced = child_forms_resting_lead(
+        "top",
+        &[
+            ChildForm {
+                field: "a".to_owned(),
+                form: child_form::Form::EXTRACTED.into(),
+                unplaced: true,
+                ..Default::default()
+            },
+            ChildForm {
+                field: "b".to_owned(),
+                form: child_form::Form::SCHEMATIC.into(),
+                unplaced: true,
+                ..Default::default()
+            },
+        ],
+    );
+    assert_eq!(
+        mixed_unplaced,
+        "with a stated as extracted and b stated as schematic, not placed; the wiring between \
+         top's children isn't drawn"
+    );
+}
+
+#[test]
+fn refuses_invalid_schematic_child_inputs() {
+    let (top_parent, top_decls) = make_depth_parent("gf180mcuD", false);
+
+    // Plain schematic child carrying no `child_forms` is refused.
+    let (plain_buf, _) = make_buffer_parent("gf180mcuD", false);
+    let err = splice(
+        top_parent.clone(),
+        &top_decls,
+        &[schematic_child(
+            "buffer",
+            "//blocks/buffer:buffer",
+            plain_buf,
+        )],
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(err.contains("carries no child_forms"), "{err}");
+
+    // Extracted child passed with form = Schematic is refused.
+    let ext_buf = make_extracted_child(
+        "gf180mcuD",
+        "//blocks/buffer:buffer",
+        "buffer_aaaa",
+        "buffer_aaaa_extracted",
+        &["a", "y", "vdd", "gnd"],
+        Some(1.0),
+        vec![],
+        vec![],
+        "sha_buf",
+    );
+    let err = splice(
+        top_parent,
+        &top_decls,
+        &[schematic_child("buffer", "//blocks/buffer:buffer", ext_buf)],
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(err.contains("must have a SCHEMATIC netlist"), "{err}");
+}
+
+#[test]
+fn schematic_child_own_mosfets_not_duplicated_as_unprefixed_parent_resting() {
+    let parent_resting_line = "without the PDK package's rough estimate of the diffusion's stress";
+    let child_prefixed_line = format!("buffer: {parent_resting_line}");
+
+    // `buffer` splices only `first` as extracted and leaves `second` as plain
+    // schematic (containing schematic MOSFETs), so `buffer`'s own resting
+    // carries `parent_resting_line`.
+    let (buf_plain, buf_decls) = make_buffer_parent("gf180mcuD", false);
+    let inv1_ext = make_extracted_child(
+        "gf180mcuD",
+        "//blocks/inverter:inverter",
+        "inverter_1111",
+        "inverter_1111_extracted",
+        &["a", "y", "vdd", "gnd"],
+        Some(1.0),
+        vec![stress_record(2, false, 0.0)],
+        vec![],
+        "sha111",
+    );
+    let buf_partial = splice(
+        buf_plain,
+        &buf_decls,
+        &[extracted_child(
+            "first",
+            "//blocks/inverter:inverter",
+            inv1_ext.clone(),
+        )],
+    )
+    .unwrap();
+    let buf_resting = &buf_partial.report.as_option().unwrap().resting;
+    assert!(
+        buf_resting.iter().any(|l| l == parent_resting_line),
+        "partial buffer must keep its own schematic MOSFET resting line: {buf_resting:#?}"
+    );
+
+    // Grandparent places `buffer` as `"schematic"` AND `inverter` as `"extracted"`:
+    // the grandparent itself has NO unswapped schematic MOSFETs, so the unprefixed
+    // `without ...` line must NOT be duplicated above `buffer: without ...`.
+    let (top_parent, top_decls) = make_depth_parent("gf180mcuD", false);
+    let all_swapped = splice(
+        top_parent.clone(),
+        &top_decls,
+        &[
+            schematic_child(
+                "buffer",
+                "//blocks/buffer:buffer_partial",
+                buf_partial.clone(),
+            ),
+            extracted_child("inverter", "//blocks/inverter:inverter", inv1_ext),
+        ],
+    )
+    .unwrap();
+    let resting_all = &all_swapped.report.as_option().unwrap().resting;
+    assert!(
+        !resting_all.iter().any(|l| l == parent_resting_line),
+        "grandparent without own schematic MOSFETs must not duplicate unprefixed resting line: \
+         {resting_all:#?}"
+    );
+    assert!(
+        resting_all.iter().any(|l| l == &child_prefixed_line),
+        "grandparent must retain child-prefixed resting line: {resting_all:#?}"
+    );
+
+    // Grandparent places ONLY `buffer` as `"schematic"`, leaving `inverter` as an
+    // unswapped plain schematic child with MOSFETs: BOTH unprefixed and
+    // `buffer:`-prefixed resting lines must appear.
+    let kept_plain = splice(
+        top_parent,
+        &top_decls,
+        &[schematic_child(
+            "buffer",
+            "//blocks/buffer:buffer_partial",
+            buf_partial,
+        )],
+    )
+    .unwrap();
+    let resting_kept = &kept_plain.report.as_option().unwrap().resting;
+    assert!(
+        resting_kept.iter().any(|l| l == parent_resting_line),
+        "grandparent with unswapped schematic MOSFET child must keep unprefixed resting line: \
+         {resting_kept:#?}"
+    );
+    assert!(
+        resting_kept.iter().any(|l| l == &child_prefixed_line),
+        "grandparent must also keep child-prefixed resting line: {resting_kept:#?}"
+    );
 }

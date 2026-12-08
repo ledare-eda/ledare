@@ -1553,6 +1553,21 @@ def _runner_first(ctx, info, of_data, pdk, cells, name):
                         pdk,
                     ))
                 child_but = found_child.extracted[pdk]
+            elif form == "schematic":
+                if not found_child.carries_forms:
+                    fail("%s: child_forms states \"schematic\" for child `%s` (%s), which carries no child_forms" % (
+                        ctx.label,
+                        field,
+                        child_target,
+                    ))
+                if not found_child.has_spec or pdk not in found_child.schematic:
+                    fail("%s: child_forms states \"schematic\" for child `%s` (%s) on %s, but it has no schematic block under test there" % (
+                        ctx.label,
+                        field,
+                        child_target,
+                        pdk,
+                    ))
+                child_but = found_child.schematic[pdk]
             else:
                 fail("%s: child_forms states unsupported form %r for child `%s` (%s)" % (
                     ctx.label,

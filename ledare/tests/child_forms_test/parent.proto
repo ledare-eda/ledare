@@ -6,6 +6,7 @@ edition = "2023";
 package ledare.tests.child_forms_test;
 
 import "ledare/quantity/quantity.proto";
+import "ledare/tests/chain_fixture/chain_fixture.proto";
 import "ledare/tests/variant_test/sized.proto";
 
 message ParentParameters {
@@ -24,6 +25,17 @@ message GrandparentParameters {
 }
 
 message GrandparentRequirements {
+  ledare.Quantity min_v = 1 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "V"
+  ];
+}
+
+message ChainParentParameters {
+  ledare.tests.chain_fixture.ChainParameters chain = 1 [features.field_presence = LEGACY_REQUIRED];
+}
+
+message ChainParentRequirements {
   ledare.Quantity min_v = 1 [
     features.field_presence = LEGACY_REQUIRED,
     (ledare.dimension) = "V"
