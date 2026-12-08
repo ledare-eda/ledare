@@ -56,6 +56,7 @@ fn room(least_spaces: Vec<Relaxation>) -> Room {
         least_spaces,
         deck_plates: DeckPlates::default(),
         plate_metal: PlateMetal::default(),
+        wide_metal: Default::default(),
     }
 }
 

@@ -1042,6 +1042,24 @@ impl Finishing<'_, '_> {
             })?;
             separations.push((key.clone(), held));
         }
+        let wide_layers: HashSet<&str> = rules
+            .layers
+            .iter()
+            .filter(|l| {
+                tech.wide_stubs(&l.name)
+                    .is_ok_and(|w| w != tech::WideStubs::Region)
+            })
+            .map(|l| l.name.as_str())
+            .collect();
+        let wide_metal: Vec<Kept> = if wide_layers.is_empty() {
+            Vec::new()
+        } else {
+            shapes
+                .iter()
+                .filter(|s| wide_layers.contains(s.layer.as_str()))
+                .map(kept)
+                .collect()
+        };
         Ok(Room {
             bbox: box_,
             least: shared.least,
@@ -1054,6 +1072,7 @@ impl Finishing<'_, '_> {
             least_spaces: shared.spaces.clone(),
             deck_plates: plates.into(),
             plate_metal: plate_metal.into(),
+            wide_metal: wide_metal.into(),
         })
     }
 

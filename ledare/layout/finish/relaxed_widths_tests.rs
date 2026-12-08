@@ -165,6 +165,7 @@ fn room(bbox: Rect) -> Room {
         least_spaces: vec![],
         deck_plates: DeckPlates::default(),
         plate_metal: PlateMetal::default(),
+        wide_metal: Default::default(),
     }
 }
 
@@ -1833,5 +1834,64 @@ fn the_check_skips_widened_lines_and_lines_without_room() {
         &finished(&shapes, &found),
         &[],
     );
+    assert!(findings.is_empty(), "{findings:?}");
+}
+
+#[test]
+fn a_line_beside_a_wide_stub_keeps_the_wide_metal_space() {
+    // gf180mcuD m5: a wide plate of net `top` with a narrow stub on its left,
+    // and a least-width (440 nm) m5 line of net `bot` 600 nm left of the stub
+    // (tight against the 600 nm wide-metal space, well above m5's 506 nm
+    // relaxed space). `bot` widens left (away from the stub) instead of right
+    // into the stub's 600 nm space; when pinned on the left too, it withholds
+    // with `WIDE_STUB_SPACE` and `room_findings` reports no unexplained line.
+    let gf = gf();
+    let plate = drawn("m5", 0, 0, 12_000, 12_000, "top");
+    let stub = drawn("m5", -1_000, 5_000, 0, 6_000, "top");
+    let bot = drawn("m5", -2_040, 4_000, -1_600, 7_000, "bot");
+    let left_plate = drawn("m5", -15_640, 0, -3_640, 12_000, "other");
+    let left_stub = drawn("m5", -3_640, 5_000, -2_640, 6_000, "other");
+    let bbox = r(-20_000, -5_000, 15_000, 15_000);
+
+    let to_kept = |orig: &[Drawn]| -> Vec<Kept> {
+        orig.iter()
+            .map(|d| kept(&d.shape.layer, d.shape.rect, &d.shape.net))
+            .collect()
+    };
+
+    // Free on the left: widens left (away from the stub) by the full 45 nm.
+    let mut free = Scene::of(vec![plate.clone(), stub.clone(), bot.clone()], bbox);
+    free.room.wide_metal = to_kept(&free.originals).into();
+    let found = free.widths(&gf);
+    assert_eq!(found.widened.len(), 1);
+    assert_eq!(found.widened[0].strips, [r(-2_085, 4_000, -2_040, 7_000)]);
+
+    // Flanked on both sides by wide stubs at 600 nm (above 506 nm relaxed
+    // space): neither side has room -> withheld naming `WIDE_STUB_SPACE`, and
+    // `room_findings` sees no room.
+    let mut tight = Scene::of(vec![plate, stub, bot, left_plate, left_stub], bbox);
+    let obstacles = to_kept(&tight.originals);
+    tight.room.wide_metal = obstacles.clone().into();
+    let found = tight.widths(&gf);
+    assert!(found.widened.is_empty(), "{found:?}");
+    assert_eq!(
+        found.outcomes,
+        [(2, format!("no room: {}", relaxed_room::WIDE_STUB_SPACE))]
+    );
+    let mut near = Near::new();
+    for s in obstacles {
+        near.add(s);
+    }
+    let findings = room_findings(
+        &gf,
+        &gf,
+        &tight.room,
+        &[tight.originals[2].clone()],
+        &[],
+        &[(tight.originals[2].clone(), found.outcomes[0].1.clone())],
+        &near,
+        &[],
+    )
+    .expect("room_findings");
     assert!(findings.is_empty(), "{findings:?}");
 }

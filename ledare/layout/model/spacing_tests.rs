@@ -1437,3 +1437,70 @@ fn two_arrays_one_above_the_other_read_the_pairs_at_their_seam_alone() {
         assert_eq!(found, Ok(s - 100), "up {up}");
     }
 }
+
+#[test]
+fn wide_zones_blocks_other_and_attached_on_whole_and_halo() {
+    // gf180mcuD m5 (WHOLE): raw 34.5 um MIM top plate and corner pad
+    // protruding 30 nm left toward bot's widened m5 strip (595 nm vs 600 nm).
+    let gf = gf180(|_| {});
+    let plate = shape("m5", -16_910, 31_490, 16_910, 65_210, "top");
+    let stub = shape("m5", 16_910, 48_000, 17_500, 49_000, "top");
+    let m4_wide = shape("m4", 0, 0, 12_000, 12_000, "p");
+    let zones = wide_zones(&gf, &[plate, stub, m4_wide]).unwrap();
+    // m4 is WideStubs::Region, so only m5 produces a zone.
+    assert_eq!(zones.len(), 1);
+    let z = &zones[0];
+    assert_eq!((z.layer(), z.net(), z.space()), ("m5", "top", 600));
+    assert!(z.has_member(&plate.rect));
+    assert!(z.has_member(&stub.rect));
+    assert!(z.touches(&Rect::new(-16_940, 31_435, -16_500, 31_880)));
+    // blocks_other checks existing held stub edges at 595 vs 600 nm.
+    assert!(z.blocks_other(&Rect::new(18_095, 48_000, 18_600, 49_000)));
+    assert!(!z.blocks_other(&Rect::new(18_100, 48_000, 18_600, 49_000)));
+    // blocks_attached checks the 30 nm proud corner pad against bot's strip.
+    let pad = Rect::new(-16_940, 31_435, -16_500, 31_880);
+    let bot_595 = Rect::new(-17_560, 31_000, -17_535, 65_700);
+    let bot_600 = Rect::new(-17_560, 31_000, -17_540, 65_700);
+    assert!(z.blocks_attached(&[pad], &[], &[bot_595]));
+    assert!(!z.blocks_attached(&[pad], &[], &[bot_600]));
+    // A pad wholly inside the plate exposes no new edge.
+    let inside = Rect::new(-16_800, 32_000, -16_400, 32_400);
+    assert!(!z.blocks_attached(&[inside], &[], &[bot_595]));
+
+    // sky130A m3 (HALO): attached pad clipped to 400 nm halo and measured
+    // against other metal outside pdk_halo.
+    let sky = sky130(|_| {});
+    let sky_plate = shape("m3", -4_000, -4_000, 0, 0, "p");
+    let sky_stub = shape("m3", 0, -500, 450, 0, "p");
+    let sky_zones = wide_zones(&sky, &[sky_plate, sky_stub]).unwrap();
+    assert_eq!(sky_zones.len(), 1);
+    let sz = &sky_zones[0];
+    // Tip of a pad past the 400 nm halo (at x = 450..600) is not held.
+    let tip_pad = Rect::new(400, -500, 600, 0);
+    let past_halo_other = Rect::new(910, -500, 1_400, 0); // 310 nm from tip, 510 nm from halo
+    assert!(!sz.blocks_attached(&[tip_pad], &[], &[past_halo_other]));
+    // Side inside halo (x = 0..400) IS held to 400 nm outside pdk_halo.
+    let halo_pad = Rect::new(-100, -500, 350, 50);
+    let outside_pdk_390 = Rect::new(95, 440, 450, 1_400); // 390 nm above y = 50, extends past pdk_halo x = 400
+    assert!(sz.blocks_attached(&[halo_pad], &[], &[outside_pdk_390]));
+    // Island whose bottom edge lies wholly inside pdk_halo is skipped, matching
+    // sky130A's m3.3c deck (`other_metal_is_measured_outside_the_pdks_halo_as_the_deck_does`).
+    assert!(!sz.blocks_other(&Rect::new(95, 390, 395, 1_390)));
+    assert!(sz.blocks_other(&Rect::new(95, 390, 405, 1_390)));
+}
+
+#[test]
+fn wide_stub_reports_carry_members_and_region() {
+    let gf = gf180(|_| {});
+    let shapes = [
+        shape("m5", 0, 0, 6_000, 12_000, "p"),
+        shape("m5", 6_000, 0, 12_000, 12_000, "p"),
+        shape("m5", 12_000, 5_500, 13_000, 6_500, "p"),
+        shape("m5", 13_520, 5_250, 14_120, 6_750, "q"),
+    ];
+    let reports = wide_stub_reports(&gf, &shapes).unwrap();
+    assert_eq!(reports.len(), 1);
+    assert_eq!((reports[0].stub, reports[0].other), (2, 3));
+    assert_eq!(reports[0].members, vec![0, 1, 2]);
+    assert_eq!(reports[0].region, vec![Rect::new(0, 0, 12_000, 12_000)]);
+}

@@ -705,6 +705,7 @@ rust_test(
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/layout/model:child_cells_rust",
         "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:spacing_rust",
         "//ledare/layout/model:tech_rust",
         "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/rows:placement_rust_proto",

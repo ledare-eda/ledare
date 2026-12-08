@@ -30,6 +30,10 @@ use tech::{Error, LeastRows, Tech};
 /// capacitor's bottom plate as its decks grow it (`near_plate`).
 pub const PLATE_SPACE: &str = "the MIM plate's space";
 
+/// Why G13 adds no metal that stands, or grows a wide piece's stub, within
+/// a layer's wide-metal space (`near_wide_stub`, `wide_stub_breaks`).
+pub const WIDE_STUB_SPACE: &str = "the wide metal's space";
+
 /// The side of a grid square that `Near` files shapes by.
 const BIN: i64 = 2000;
 
@@ -394,6 +398,126 @@ impl std::ops::Deref for PlateMetal {
     }
 }
 
+/// A layer's pre-existing wide pieces (`spacing::WideZone`) indexed across x
+/// for fast per-candidate checks (`near_wide_stub`).
+struct LayerWide {
+    zones: Vec<spacing::WideZone>,
+    member_xs: Intervals,
+    held_zones: Vec<usize>,
+    held_xs: Intervals,
+    most_space: i128,
+}
+
+/// The metal drawn before a G13 pass on layers whose sign-off decks hold a
+/// stub of wide metal to the wide metal's space (`Room::wide_metal`), in
+/// the order given, lazily indexed into `spacing::WideZone`s when
+/// `near_wide_stub` first asks so a room that never checks such a layer
+/// (e.g. end caps on poly) does no geometry work.
+pub struct WideMetal {
+    shapes: Vec<Kept>,
+    layers: OnceCell<Result<BTreeMap<String, LayerWide>, Error>>,
+}
+
+impl WideMetal {
+    /// Each layer's wide zones, built when first asked for.
+    fn layers(&self, tech: &Tech) -> Result<&BTreeMap<String, LayerWide>, Failure> {
+        let built = self.layers.get_or_init(|| {
+            let viewed: Vec<spacing::Shape<'_>> = self
+                .shapes
+                .iter()
+                .map(|s| spacing::Shape {
+                    layer: &s.layer,
+                    rect: s.rect,
+                    net: &s.net,
+                })
+                .collect();
+            let zones = spacing::wide_zones(tech, &viewed)?;
+            let mut by_layer: BTreeMap<String, Vec<spacing::WideZone>> = BTreeMap::new();
+            for zone in zones {
+                by_layer
+                    .entry(zone.layer().to_string())
+                    .or_default()
+                    .push(zone);
+            }
+            let map = by_layer
+                .into_iter()
+                .map(|(layer, zones)| {
+                    let member_xs = Intervals::of(zones.iter().map(|z| {
+                        let b = z.member_bounds();
+                        (b.x0, b.x1)
+                    }));
+                    let mut held_zones = Vec::new();
+                    let mut held_spans = Vec::new();
+                    for (k, z) in zones.iter().enumerate() {
+                        if let Some(hb) = z.held_bounds() {
+                            held_zones.push(k);
+                            held_spans.push((hb.x0, hb.x1));
+                        }
+                    }
+                    let held_xs = Intervals::of(held_spans.into_iter());
+                    let most_space = zones
+                        .iter()
+                        .map(|z| i128::from(z.space().unsigned_abs()))
+                        .max()
+                        .unwrap_or(0);
+                    (
+                        layer,
+                        LayerWide {
+                            zones,
+                            member_xs,
+                            held_zones,
+                            held_xs,
+                            most_space,
+                        },
+                    )
+                })
+                .collect();
+            Ok(map)
+        });
+        built.as_ref().map_err(|e| Failure::Tech(e.clone()))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn indexed(&self) -> bool {
+        self.layers.get().is_some()
+    }
+}
+
+impl From<Vec<Kept>> for WideMetal {
+    fn from(shapes: Vec<Kept>) -> WideMetal {
+        WideMetal {
+            shapes,
+            layers: OnceCell::new(),
+        }
+    }
+}
+
+impl Default for WideMetal {
+    fn default() -> WideMetal {
+        WideMetal::from(Vec::new())
+    }
+}
+
+impl Clone for WideMetal {
+    fn clone(&self) -> WideMetal {
+        WideMetal::from(self.shapes.clone())
+    }
+}
+
+impl std::fmt::Debug for WideMetal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.shapes.fmt(f)
+    }
+}
+
+impl std::ops::Deref for WideMetal {
+    type Target = [Kept];
+
+    fn deref(&self) -> &[Kept] {
+        &self.shapes
+    }
+}
+
 /// What G13's added metal keeps clear of besides the shapes near it
 /// (the old relaxed_rules.py's `Room`): the cell's box, the layout's own option of
 /// the rows' figures kept at the least (`least`, the rules' `least_rows` as
@@ -403,8 +527,9 @@ impl std::ops::Deref for PlateMetal {
 /// pairs of nets on a layer, the gates that it keeps off, the larger
 /// spaces that capacitors' bottom plates keep, the `least_spaces`
 /// statements (`Relaxation`s, the crate `statements`' copy, whose `covers`
-/// reads them), and the MIM capacitors' bottom plates as their decks grow
-/// them with the metal on and near them.
+/// reads them), the MIM capacitors' bottom plates as their decks grow
+/// them with the metal on and near them, and the metal drawn before the
+/// pass on layers whose decks hold wide-metal stubs.
 #[derive(Clone, Debug)]
 pub struct Room {
     pub bbox: Rect,
@@ -418,6 +543,7 @@ pub struct Room {
     pub least_spaces: Vec<Relaxation>,
     pub deck_plates: DeckPlates,
     pub plate_metal: PlateMetal,
+    pub wide_metal: WideMetal,
 }
 
 thread_local! {
@@ -1327,6 +1453,9 @@ fn blocker_in(
     if near_plate(tech, room, line.layer, strips, near)? {
         return Ok(PLATE_SPACE.into());
     }
+    if near_wide_stub(tech, room, line, strips, near)? {
+        return Ok(WIDE_STUB_SPACE.into());
+    }
     Ok(String::new())
 }
 
@@ -1768,6 +1897,381 @@ pub fn plate_breaks(tech: &Tech, room: &Room, added: &[Metal<'_>]) -> Result<Vec
                 .iter()
                 .enumerate()
                 .filter(|(_, s)| s.layer == layer && s.rect == r)
+                .map(|(j, _)| j),
+        );
+    }
+    Ok(result.into_iter().collect())
+}
+
+/// Whether `strips`, metal that G13 would add beside `line`, would stand
+/// nearer a wide piece's held stub than the layer's wide-metal space, or
+/// would attach to a wide piece of its net and create a held edge nearer
+/// another shape in `near` (whatever its net, outside the piece) than that
+/// space, or would stand nearer an earlier-round / competing addition in
+/// `near` that attaches to a wide piece. All wide-metal rule semantics
+/// (`Tech::wide_stubs`, halos, and `pdk_halo`) live in `spacing::WideZone`.
+pub fn near_wide_stub(
+    tech: &Tech,
+    room: &Room,
+    line: Metal<'_>,
+    strips: &[Rect],
+    near: &Near,
+) -> Result<bool, Failure> {
+    if strips.is_empty() || room.wide_metal.is_empty() {
+        return Ok(false);
+    }
+    if tech.wide_stubs(line.layer)? == tech::WideStubs::Region {
+        return Ok(false);
+    }
+    let Some(layer_wide) = room.wide_metal.layers(tech)?.get(line.layer) else {
+        return Ok(false);
+    };
+    let Some(strips_bbox) = Rect::bounding(strips.iter().copied()) else {
+        return Ok(false);
+    };
+    // Zones of `line.net` that `strips` joins (directly, or through an
+    // earlier-round same-net addition in `near`).
+    let mut attached_zones: Vec<usize> = Vec::new();
+    if !line.net.is_empty() {
+        layer_wide.member_xs.within(
+            i128::from(strips_bbox.x0),
+            i128::from(strips_bbox.x1),
+            |k| {
+                let zone = &layer_wide.zones[k];
+                if zone.net() == line.net && strips.iter().any(|s| zone.touches(s)) {
+                    attached_zones.push(k);
+                }
+            },
+        );
+        for s in near.near(&[line.layer], &strips_bbox, 0) {
+            if s.net != line.net || !strips.iter().any(|r| r.touches(&s.rect)) {
+                continue;
+            }
+            layer_wide
+                .member_xs
+                .within(i128::from(s.rect.x0), i128::from(s.rect.x1), |k| {
+                    let zone = &layer_wide.zones[k];
+                    if zone.net() == line.net && !zone.has_member(&s.rect) && zone.touches(&s.rect)
+                    {
+                        attached_zones.push(k);
+                    }
+                });
+        }
+        attached_zones.sort_unstable();
+        attached_zones.dedup();
+    }
+    // Check A: `strips` against pre-existing held stub edges of any zone it
+    // does not join (another net, or a disconnected piece of the same net).
+    let mut held_candidates: Vec<usize> = Vec::new();
+    for s in strips {
+        layer_wide.held_xs.within(
+            i128::from(s.x0) - layer_wide.most_space,
+            i128::from(s.x1) + layer_wide.most_space,
+            |idx| held_candidates.push(layer_wide.held_zones[idx]),
+        );
+    }
+    held_candidates.sort_unstable();
+    held_candidates.dedup();
+    for k in held_candidates {
+        if attached_zones.binary_search(&k).is_ok() {
+            continue;
+        }
+        let zone = &layer_wide.zones[k];
+        if strips.iter().any(|s| zone.blocks_other(s)) {
+            return Ok(true);
+        }
+    }
+    // Check B: `strips` attaching to a wide piece of `line.net`, creating a
+    // new held edge nearer a shape in `near` outside that piece than the
+    // wide-metal space.
+    for &k in &attached_zones {
+        let zone = &layer_wide.zones[k];
+        let mut attached: Vec<Rect> = strips.to_vec();
+        if !zone.has_member(&line.rect)
+            && !attached.contains(&line.rect)
+            && strips.iter().any(|s| s.touches(&line.rect))
+        {
+            attached.push(line.rect);
+        }
+        let attached_bbox =
+            Rect::bounding(attached.iter().copied()).expect("attached is non-empty");
+        let mut extra_same: Vec<Rect> = Vec::new();
+        let mut others: Vec<Rect> = Vec::new();
+        for s in near.near(&[line.layer], &attached_bbox, zone.space()) {
+            if s.net == zone.net() {
+                if zone.has_member(&s.rect) {
+                    continue;
+                }
+                if zone.touches(&s.rect) {
+                    if attached.iter().any(|a| a.touches(&s.rect)) {
+                        extra_same.push(s.rect);
+                    }
+                    continue;
+                }
+                if attached.iter().any(|a| a.touches(&s.rect)) {
+                    continue;
+                }
+            }
+            others.push(s.rect);
+        }
+        if zone.blocks_attached(&attached, &extra_same, &others) {
+            return Ok(true);
+        }
+    }
+    // Check C: `strips` against an earlier-round or competing addition in
+    // `near` that attaches to a wide piece of its net (not yet a pre-pass
+    // member of that zone).
+    let mut checked_other: HashSet<(usize, Rect)> = HashSet::new();
+    for other in near.near(&[line.layer], &strips_bbox, layer_wide.most_space) {
+        if other.net.is_empty() {
+            continue;
+        }
+        if other.net == line.net && strips.iter().any(|s| s.touches(&other.rect)) {
+            continue;
+        }
+        let mut zones_of_other: Vec<usize> = Vec::new();
+        layer_wide
+            .member_xs
+            .within(i128::from(other.rect.x0), i128::from(other.rect.x1), |k| {
+                zones_of_other.push(k)
+            });
+        zones_of_other.sort_unstable();
+        zones_of_other.dedup();
+        for k in zones_of_other {
+            if attached_zones.binary_search(&k).is_ok() {
+                continue;
+            }
+            let zone = &layer_wide.zones[k];
+            if zone.net() != other.net || zone.has_member(&other.rect) || !zone.touches(&other.rect)
+            {
+                continue;
+            }
+            if !checked_other.insert((k, other.rect)) {
+                continue;
+            }
+            let extra_same: Vec<Rect> = near
+                .near(&[line.layer], &other.rect, 0)
+                .into_iter()
+                .filter(|s| {
+                    s.net == zone.net()
+                        && s.rect != other.rect
+                        && !zone.has_member(&s.rect)
+                        && s.rect.touches(&other.rect)
+                        && zone.touches(&s.rect)
+                })
+                .map(|s| s.rect)
+                .collect();
+            if zone.blocks_attached(&[other.rect], &extra_same, strips) {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
+/// The minimal set of additions on any touching path in `pool` from a seed
+/// (`seeds[i] == true`) to `target`, ranked by set size then sorted
+/// `(layer, x0, y0, x1, y1)` so the attribution never depends on input order
+/// (analogous to `grow`).
+fn shortest_bridge<'p>(
+    pool: &[(Rect, Option<usize>)],
+    seeds: &[bool],
+    target: usize,
+    place: impl Fn(usize) -> (&'p str, Rect),
+) -> Option<BTreeSet<usize>> {
+    type Rank<'p> = (usize, Vec<(&'p str, i64, i64, i64, i64)>);
+    let rank = |owed: &BTreeSet<usize>| -> Rank<'p> {
+        let mut places: Vec<(&str, i64, i64, i64, i64)> = owed
+            .iter()
+            .map(|&i| {
+                let (layer, r) = place(i);
+                (layer, r.x0, r.y0, r.x1, r.y1)
+            })
+            .collect();
+        places.sort();
+        (owed.len(), places)
+    };
+    let mut order: Vec<usize> = (0..pool.len()).collect();
+    order.sort_by_key(|&k| pool[k].0.x0);
+    let mut beside: Vec<Vec<usize>> = vec![Vec::new(); pool.len()];
+    for (n, &a) in order.iter().enumerate() {
+        for &b in &order[n + 1..] {
+            if pool[b].0.x0 > pool[a].0.x1 {
+                break;
+            }
+            if pool[a].0.touches(&pool[b].0) {
+                beside[a].push(b);
+                beside[b].push(a);
+            }
+        }
+    }
+    let mut owed: Vec<Option<BTreeSet<usize>>> = vec![None; pool.len()];
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for (i, (_, owner)) in pool.iter().enumerate() {
+            let mut paths: Vec<BTreeSet<usize>> = Vec::new();
+            if seeds[i] {
+                paths.push(BTreeSet::new());
+            }
+            paths.extend(beside[i].iter().filter_map(|&j| owed[j].clone()));
+            let mut best: Option<(Rank<'p>, BTreeSet<usize>)> = None;
+            for path in paths {
+                let ranked = rank(&path);
+                if best.as_ref().is_none_or(|(b, _)| ranked < *b) {
+                    best = Some((ranked, path));
+                }
+            }
+            let Some((_, mut best)) = best else {
+                continue;
+            };
+            if let Some(owner) = owner {
+                best.insert(*owner);
+            }
+            let better = match &owed[i] {
+                None => true,
+                Some(known) => rank(&best) < rank(known),
+            };
+            if better {
+                owed[i] = Some(best);
+                changed = true;
+            }
+        }
+    }
+    owed[target].clone()
+}
+
+/// The additions, by their place in `added`, that introduce a violation of
+/// `spacing::wide_stubs` on the geometry that G13 leaves (`Room::wide_metal`
+/// together with `added`), in ascending order, ignoring pairs that already
+/// violated the rule at the same or a smaller distance before G13, and
+/// expanding each blamed addition to every addition of the same layer,
+/// rectangle and net (analogous to `plate_breaks`).
+pub fn wide_stub_breaks(
+    tech: &Tech,
+    room: &Room,
+    added: &[Metal<'_>],
+) -> Result<Vec<usize>, Failure> {
+    if added.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut active_layers: BTreeSet<&str> = BTreeSet::new();
+    for s in added {
+        if tech.wide_stubs(s.layer)? != tech::WideStubs::Region {
+            active_layers.insert(s.layer);
+        }
+    }
+    if active_layers.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut base: Vec<spacing::Shape<'_>> = Vec::new();
+    for s in room.wide_metal.iter() {
+        if active_layers.contains(s.layer.as_str()) {
+            base.push(spacing::Shape {
+                layer: &s.layer,
+                rect: s.rect,
+                net: &s.net,
+            });
+        }
+    }
+    let base_len = base.len();
+    let mut active_added: Vec<usize> = Vec::new();
+    let mut combined: Vec<spacing::Shape<'_>> = base.clone();
+    for (i, s) in added.iter().enumerate() {
+        if active_layers.contains(s.layer) {
+            active_added.push(i);
+            combined.push(spacing::Shape {
+                layer: s.layer,
+                rect: s.rect,
+                net: s.net,
+            });
+        }
+    }
+    let after = spacing::wide_stub_reports(tech, &combined)?;
+    if after.is_empty() {
+        return Ok(Vec::new());
+    }
+    let before: HashMap<(usize, usize), u128> = if base.is_empty() {
+        HashMap::new()
+    } else {
+        let mut map: HashMap<(usize, usize), u128> = HashMap::new();
+        for r in spacing::wide_stub_reports(tech, &base)? {
+            map.entry((r.stub, r.other))
+                .and_modify(|sq| *sq = (*sq).min(r.squared))
+                .or_insert(r.squared);
+        }
+        map
+    };
+    let mut broken: BTreeSet<usize> = BTreeSet::new();
+    for report in &after {
+        if report.stub < base_len
+            && report.other < base_len
+            && before
+                .get(&(report.stub, report.other))
+                .is_some_and(|&sq| sq <= report.squared)
+        {
+            continue;
+        }
+        let mut involved: BTreeSet<usize> = BTreeSet::new();
+        if report.other >= base_len {
+            involved.insert(active_added[report.other - base_len]);
+        }
+        if report.stub >= base_len {
+            involved.insert(active_added[report.stub - base_len]);
+        }
+        let layer = combined[report.wide].layer;
+        let base_rects: Vec<Rect> = report
+            .members
+            .iter()
+            .filter(|&&m| m < base_len)
+            .map(|&m| combined[m].rect)
+            .collect();
+        let base_region = spacing::wide_region(tech, layer, &base_rects)?;
+        if !base_region.is_empty() {
+            let pool: Vec<(Rect, Option<usize>)> = report
+                .members
+                .iter()
+                .map(|&m| {
+                    let owner = (m >= base_len).then(|| active_added[m - base_len]);
+                    (combined[m].rect, owner)
+                })
+                .collect();
+            let seeds: Vec<bool> = report
+                .members
+                .iter()
+                .map(|&m| m < base_len && base_region.iter().any(|r| combined[m].rect.overlaps(r)))
+                .collect();
+            if let Some(stub_pos) = report.members.iter().position(|&m| m == report.stub)
+                && let Some(owed) =
+                    shortest_bridge(&pool, &seeds, stub_pos, |i| (added[i].layer, added[i].rect))
+            {
+                involved.extend(owed);
+            }
+        }
+        if involved.is_empty() {
+            for &m in &report.members {
+                if m >= base_len && report.region.iter().any(|r| combined[m].rect.overlaps(r)) {
+                    involved.insert(active_added[m - base_len]);
+                }
+            }
+        }
+        if involved.is_empty() {
+            for &m in &report.members {
+                if m >= base_len {
+                    involved.insert(active_added[m - base_len]);
+                }
+            }
+        }
+        broken.extend(involved);
+    }
+    let mut result: BTreeSet<usize> = BTreeSet::new();
+    for &i in &broken {
+        let (layer, r, net) = (added[i].layer, added[i].rect, added[i].net);
+        result.extend(
+            added
+                .iter()
+                .enumerate()
+                .filter(|(_, s)| s.layer == layer && s.rect == r && s.net == net)
                 .map(|(j, _)| j),
         );
     }

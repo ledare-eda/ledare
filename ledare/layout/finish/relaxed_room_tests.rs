@@ -66,6 +66,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -92,6 +93,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -118,6 +120,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -141,6 +144,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![],
             s("m2", 19720, 2000, 20000, 12000, "a"),
@@ -164,6 +168,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![],
             s("m2", 19640, 2000, 19920, 12000, "a"),
@@ -187,6 +192,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![],
             s("m2", 19640, 2000, 19920, 12000, "a"),
@@ -215,6 +221,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -238,6 +245,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![s("m2", 5590, 2000, 5870, 12000, "b")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -261,6 +269,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![s("via1", 5300, 5000, 5560, 5260, "c")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -284,6 +293,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![
                 s("via1", 5300, 5000, 5560, 5260, "c"),
@@ -310,6 +320,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![s("m2", 5280, 11900, 5910, 12600, "a")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -333,6 +344,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![s("m2", 5410, 4000, 5690, 9000, "a")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -356,6 +368,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![s("m2", 5410, 4000, 5690, 9000, "a")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -379,6 +392,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![s("m2", 5630, 2000, 5910, 12000, "b")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -402,6 +416,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![s("m2", 5605, 2000, 5885, 12000, "b")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -431,6 +446,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 }],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![s("m2", 5605, 2000, 5885, 12000, "b")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -457,6 +473,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![s("m2", 5630, 2000, 5910, 12000, "b")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -492,6 +509,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                     s("m4", 5600, 2400, 6060, 2680, "bot"),
                 ]
                 .into(),
+                wide_metal: WideMetal::default(),
             },
             vec![
                 s("capm", 0, 0, 5000, 5000, "top"),
@@ -520,6 +538,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![
                 s("m1", 3300, 1000, 3440, 9000, "b"),
@@ -546,6 +565,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![s("m1", 1400, 0, 4400, 3000, "b")],
             s("m1", 1000, 1000, 1140, 9000, "a"),
@@ -569,6 +589,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 least_spaces: vec![],
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
+                wide_metal: WideMetal::default(),
             },
             vec![s("m1", 1400, 0, 4390, 3000, "b")],
             s("m1", 1000, 1000, 1140, 9000, "a"),
@@ -616,6 +637,7 @@ fn stated_room() -> Room {
         }],
         deck_plates: DeckPlates::default(),
         plate_metal: PlateMetal::default(),
+        wide_metal: WideMetal::default(),
     }
 }
 
@@ -686,6 +708,7 @@ fn plate() -> (Room, Near) {
             s("m4", 5600, 2400, 6060, 2680, "bot"),
         ]
         .into(),
+        wide_metal: WideMetal::default(),
     };
     let drawn = near(vec![
         s("capm", 0, 0, 5000, 5000, "top"),
@@ -973,6 +996,7 @@ fn room_of_plates(tech: &Tech, shapes: &[Kept]) -> Room {
         least_spaces: vec![],
         deck_plates: deck_plates.into(),
         plate_metal: plate_metal.into(),
+        wide_metal: WideMetal::default(),
     }
 }
 
@@ -1263,6 +1287,7 @@ fn plates_room(plates: Vec<Plate>, metal: Vec<Kept>) -> Room {
         least_spaces: vec![],
         deck_plates: plates.into(),
         plate_metal: metal.into(),
+        wide_metal: WideMetal::default(),
     }
 }
 
@@ -1800,4 +1825,206 @@ fn the_plates_and_metal_are_kept_when_a_reading_first_asks() {
     assert!(copy.deck_plates.layers.get().is_none());
     assert!(copy.plate_metal.layers.get().is_none());
     assert_eq!(near_plate(&gf, &copy, "m4", &rects, &drawn), Ok(true));
+}
+
+fn wide_room(bbox: Rect, wide_metal: Vec<Kept>) -> Room {
+    Room {
+        bbox,
+        least: LeastRows::default(),
+        pins: vec![],
+        abutting: vec![],
+        allowed: vec![],
+        separations: vec![],
+        keep_off: vec![],
+        capacitor_bases: Bases::default(),
+        least_spaces: vec![],
+        deck_plates: DeckPlates::default(),
+        plate_metal: PlateMetal::default(),
+        wide_metal: wide_metal.into(),
+    }
+}
+
+#[test]
+fn near_wide_stub_blocks_attached_other_same_net_and_earlier_round_additions() {
+    let gf = tech("GF180MCUD");
+    let plate = s("m5", -16_910, 31_490, 16_910, 65_210, "top");
+    let stub = s("m5", 16_910, 48_000, 17_500, 49_000, "top");
+    let bot_595 = s("m5", -17_560, 31_000, -17_535, 65_700, "bot");
+    let same_595 = s("m5", -17_560, 31_000, -17_535, 32_000, "top");
+    let room = wide_room(
+        r(-30_000, 20_000, 30_000, 75_000),
+        vec![plate.clone(), stub.clone(), bot_595.clone()],
+    );
+    let drawn = near(vec![plate.clone(), stub.clone(), bot_595.clone()]);
+
+    // Check B: 30 nm proud corner pad on top's wide m5 plate comes 595 nm from bot (< 600 nm).
+    let pad = s("m5", -16_940, 31_435, -16_500, 31_880, "top");
+    assert_eq!(
+        blocker(&gf, &room, pad.metal(), &[pad.rect], &drawn, 460, false),
+        Ok(WIDE_STUB_SPACE.into())
+    );
+    // 5 nm narrower protrusion (600 nm gap) is allowed.
+    let pad_ok = s("m5", -16_935, 31_435, -16_500, 31_880, "top");
+    assert_eq!(
+        blocker(
+            &gf,
+            &room,
+            pad_ok.metal(),
+            &[pad_ok.rect],
+            &drawn,
+            460,
+            false
+        ),
+        Ok(String::new())
+    );
+    // Check B also catches a disconnected same-net piece 595 nm from the attached pad.
+    let same_drawn = near(vec![plate.clone(), stub.clone(), same_595.clone()]);
+    assert_eq!(
+        near_wide_stub(&gf, &room, pad.metal(), &[pad.rect], &same_drawn),
+        Ok(true)
+    );
+
+    // Check A: another net's addition (and a disconnected same-net addition) < 600 nm
+    // from top's pre-existing stub on the right is blocked; at 600 nm it passes.
+    let q_595 = s("m5", 18_095, 48_000, 18_600, 49_000, "q");
+    let q_600 = s("m5", 18_100, 48_000, 18_600, 49_000, "q");
+    assert_eq!(
+        blocker(&gf, &room, q_595.metal(), &[q_595.rect], &drawn, 460, false),
+        Ok(WIDE_STUB_SPACE.into())
+    );
+    assert_eq!(
+        blocker(&gf, &room, q_600.metal(), &[q_600.rect], &drawn, 460, false),
+        Ok(String::new())
+    );
+    let top_disc_595 = s("m5", 18_095, 48_000, 18_600, 49_000, "top");
+    assert_eq!(
+        near_wide_stub(
+            &gf,
+            &room,
+            top_disc_595.metal(),
+            &[top_disc_595.rect],
+            &drawn
+        ),
+        Ok(true)
+    );
+
+    // Check C: an earlier-round addition attached to top's plate blocks a competing or
+    // later-round addition on bot within 600 nm (even when `near` holds only the rival).
+    let rival_top = s("m5", -16_940, 31_435, -16_500, 31_880, "top");
+    let alone_top = near(vec![rival_top]);
+    let bot_cand = s("m5", -17_960, 31_435, -17_535, 31_880, "bot");
+    assert_eq!(
+        near_wide_stub(&gf, &room, bot_cand.metal(), &[bot_cand.rect], &alone_top),
+        Ok(true)
+    );
+    let bot_clear = s("m5", -17_960, 31_435, -17_540, 31_880, "bot");
+    assert_eq!(
+        near_wide_stub(&gf, &room, bot_clear.metal(), &[bot_clear.rect], &alone_top),
+        Ok(false)
+    );
+}
+
+#[test]
+fn near_wide_stub_honors_sky130a_halo_and_lazy_indexing() {
+    let sky = tech("SKY130A");
+    let plate = s("m3", -4_000, -2_000, 0, 2_000, "p");
+    let stub = s("m3", 0, -500, 450, 500, "p");
+    let island = s("m3", 760, -250, 1_260, 250, "q");
+    let room = wide_room(
+        r(-10_000, -10_000, 10_000, 10_000),
+        vec![plate.clone(), stub.clone(), island.clone()],
+    );
+    assert!(!room.wide_metal.indexed());
+    // `wide_stub_breaks` leaves the `OnceCell` unindexed.
+    assert_eq!(wide_stub_breaks(&sky, &room, &[]), Ok(vec![]));
+    assert!(!room.wide_metal.indexed());
+
+    let drawn = near(vec![plate, stub, island]);
+    // Pad extending past the 400 nm halo stays 310 nm from island (above m3's 300 nm space):
+    // tip is outside the halo and sides within the halo are > 400 nm from island.
+    let past_tip = s("m3", 400, -250, 450, 250, "p");
+    assert_eq!(
+        near_wide_stub(&sky, &room, past_tip.metal(), &[past_tip.rect], &drawn),
+        Ok(false)
+    );
+    assert!(room.wide_metal.indexed());
+    // Clone drops the cached index until asked.
+    let copy = room.clone();
+    assert!(!copy.wide_metal.indexed());
+
+    // Addition within 400 nm of stub's held side inside the halo (360, 100 -> 373.6 nm < 400 nm)
+    // is blocked.
+    let inside_halo_q = s("m3", 760, 600, 1_260, 1_100, "q");
+    assert_eq!(
+        near_wide_stub(
+            &sky,
+            &copy,
+            inside_halo_q.metal(),
+            &[inside_halo_q.rect],
+            &drawn,
+        ),
+        Ok(true)
+    );
+    assert!(copy.wide_metal.indexed());
+}
+
+#[test]
+fn wide_stub_breaks_attributes_direct_bridged_and_newly_wide_additions() {
+    let gf = tech("GF180MCUD");
+    let plate = s("m5", 0, 0, 12_000, 12_000, "p");
+    let far_pad = Metal {
+        layer: "m5",
+        rect: r(-30, 5_000, 400, 5_440),
+        net: "p",
+    };
+
+    // 1. Transitive bridge: pre-existing stub + pre-existing other are clean alone;
+    //    adding a bridge connects stub to plate -> ONLY the bridge is blamed, not `far_pad`.
+    let disc_stub = s("m5", 12_500, 5_500, 13_000, 6_500, "p");
+    let other = s("m5", 13_520, 5_250, 14_120, 6_750, "q");
+    let bridge_room = wide_room(
+        r(-5_000, -5_000, 20_000, 20_000),
+        vec![plate.clone(), disc_stub.clone(), other.clone()],
+    );
+    let bridge = Metal {
+        layer: "m5",
+        rect: r(12_000, 5_500, 12_500, 6_500),
+        net: "p",
+    };
+    assert_eq!(
+        wide_stub_breaks(&gf, &bridge_room, &[far_pad, bridge]),
+        Ok(vec![1])
+    );
+
+    // 2. Widening a 9.98 um plate to 10.01 um creates a wide region for the first time:
+    //    only the widening strip is blamed.
+    let narrow_plate = s("m5", 20, 0, 10_000, 10_500, "p");
+    let attached_stub = s("m5", 10_000, 5_000, 10_500, 6_000, "p");
+    let q_near = s("m5", 11_020, 5_000, 11_620, 6_000, "q");
+    let narrow_room = wide_room(
+        r(-5_000, -5_000, 20_000, 20_000),
+        vec![narrow_plate, attached_stub, q_near],
+    );
+    let widen = Metal {
+        layer: "m5",
+        rect: r(-10, 0, 20, 10_500),
+        net: "p",
+    };
+    let bystander = Metal {
+        layer: "m5",
+        rect: r(-5_000, -5_000, -4_500, -4_500),
+        net: "r",
+    };
+    assert_eq!(
+        wide_stub_breaks(&gf, &narrow_room, &[bystander, widen]),
+        Ok(vec![1])
+    );
+
+    // 3. Pre-existing violation is never blamed on an unrelated addition.
+    let pre_stub = s("m5", 12_000, 5_500, 13_000, 6_500, "p");
+    let pre_room = wide_room(
+        r(-5_000, -5_000, 20_000, 20_000),
+        vec![plate, pre_stub, other],
+    );
+    assert_eq!(wide_stub_breaks(&gf, &pre_room, &[far_pad]), Ok(vec![]));
 }

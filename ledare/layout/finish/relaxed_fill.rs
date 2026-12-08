@@ -27,8 +27,8 @@ use geometry::{Rect, Side};
 use joined::{Joined, Pieces, Token};
 use meeting::spanned;
 use relaxed_room::{
-    Failure, Kept, Metal, Near, PLATE_SPACE, Room, argument, blocker, edge, offsets, reach, rect,
-    squared, strip,
+    Failure, Kept, Metal, Near, PLATE_SPACE, Room, WIDE_STUB_SPACE, argument, blocker, edge,
+    offsets, reach, rect, squared, strip,
 };
 use tech::Tech;
 
@@ -60,6 +60,7 @@ pub const FILL_ROOM: &str = ", whose fill has no room beside other nets";
 pub const FILL_COMP: &str = ", whose fill would stand too near diffusion";
 pub const FILL_PLATE: &str = ", beside a capacitor's bottom plate, which a fill would join";
 pub const FILL_PLATE_SPACE: &str = ", whose fill would stand within the MIM plate's space";
+pub const FILL_WIDE_STUB_SPACE: &str = ", whose fill would stand within the wide metal's space";
 pub const FILL_GATE: &str = ", whose fill would stand over a transistor's gate";
 pub const FILL_APART: &str = ", beside more of its net that its layer doesn't join it to, which \
                               a fill would join there";
@@ -804,10 +805,10 @@ pub fn pad_blocker(
     {
         return Ok("same-net corner neck".into());
     }
-    // A MIM plate's space is judged last, with the pad's fill, so that what
-    // else stops the pad keeps its words.
+    // A MIM plate's space and a wide piece's stub space are judged last, with
+    // the pad's fill, so that what else stops the pad keeps its words.
     let why = blocker(tech, room, pad, &[pad.rect], near, space.into(), false)?;
-    if !why.is_empty() && why != PLATE_SPACE {
+    if !why.is_empty() && why != PLATE_SPACE && why != WIDE_STUB_SPACE {
         return Ok("metal or cut spacing, or abutment".into());
     }
     // A poly pad keeps the PDK's poly-to-diffusion space from diffusion and
@@ -883,6 +884,8 @@ pub fn notch_fill(
                 if !why.is_empty() {
                     let clause = if why == PLATE_SPACE {
                         FILL_PLATE_SPACE
+                    } else if why == WIDE_STUB_SPACE {
+                        FILL_WIDE_STUB_SPACE
                     } else {
                         FILL_ROOM
                     };
@@ -890,6 +893,7 @@ pub fn notch_fill(
                 }
             } else {
                 let mut plate = false;
+                let mut wide_stub = false;
                 for s in new.iter().chain(&each) {
                     if s.net == fill.net {
                         continue;
@@ -899,6 +903,8 @@ pub fn notch_fill(
                     if !why.is_empty() {
                         if why == PLATE_SPACE {
                             plate = true;
+                        } else if why == WIDE_STUB_SPACE {
+                            wide_stub = true;
                         } else {
                             return Ok((Vec::new(), FILL_ROOM.into()));
                         }
@@ -906,6 +912,9 @@ pub fn notch_fill(
                 }
                 if plate {
                     return Ok((Vec::new(), FILL_PLATE_SPACE.into()));
+                }
+                if wide_stub {
+                    return Ok((Vec::new(), FILL_WIDE_STUB_SPACE.into()));
                 }
             }
         }
@@ -1015,9 +1024,10 @@ pub fn notch_fill(
         .into_iter()
         .map(|i| near.shapes()[i].clone())
         .collect();
-    // A MIM plate's space is the fill's last reason, after every other, as
-    // it is a line's and a pad's.
+    // A MIM plate's space and a wide piece's stub space are the fill's last
+    // reasons, after every other, as they are a line's and a pad's.
     let mut plate = false;
+    let mut wide_stub = false;
     for fill in &fills {
         // A capacitor's bottom plate, by its layer and rectangle, as
         // Python's dict of them is keyed.
@@ -1046,10 +1056,11 @@ pub fn notch_fill(
             fill_tech.space(&layer, None)?.into(),
             false,
         )?;
-        if !why.is_empty() && why != PLATE_SPACE {
+        if !why.is_empty() && why != PLATE_SPACE && why != WIDE_STUB_SPACE {
             return Ok((Vec::new(), FILL_ROOM.into()));
         }
         plate |= why == PLATE_SPACE;
+        wide_stub |= why == WIDE_STUB_SPACE;
         if poly_blocked(tech, room, fill.metal(), near)? {
             return Ok((Vec::new(), FILL_COMP.into()));
         }
@@ -1059,6 +1070,9 @@ pub fn notch_fill(
     }
     if plate {
         return Ok((Vec::new(), FILL_PLATE_SPACE.into()));
+    }
+    if wide_stub {
+        return Ok((Vec::new(), FILL_WIDE_STUB_SPACE.into()));
     }
     Ok((fills, String::new()))
 }

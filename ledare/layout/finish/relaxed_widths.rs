@@ -25,8 +25,8 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use geometry::{Rect, Side};
 use joined::Shape;
 use relaxed_room::{
-    Failure, Kept, Metal, Near, PLATE_SPACE, Room, apart, blocker, edge, plate_breaks, reach, rect,
-    strip,
+    Failure, Kept, Metal, Near, PLATE_SPACE, Room, WIDE_STUB_SPACE, apart, blocker, edge,
+    plate_breaks, reach, rect, strip, wide_stub_breaks,
 };
 use statements::Relaxation;
 use tech::{Error, Tech};
@@ -1296,15 +1296,16 @@ pub fn widen_lines(
         }
     }
     // The strips that, on the finished geometry, break a MIM capacitor's
-    // space from its bottom plate as its decks grow it go without, each with
-    // its unit, as a unit widens alike or not at all, again until none
-    // does: each round withholds a unit, or ends.
-    let mut withheld: HashSet<usize> = HashSet::new();
+    // space from its bottom plate as its decks grow it, or a layer's
+    // wide-metal stub space, go without, each with its unit, as a unit widens
+    // alike or not at all, again until none does: each round withholds a
+    // unit, or ends.
+    let mut withheld: HashMap<usize, &'static str> = HashMap::new();
     for _ in 0..=accepted.len() {
         let mut added: Vec<Metal<'_>> = Vec::new();
         let mut by: Vec<usize> = Vec::new();
         for choice in &accepted {
-            if withheld.contains(&choice.unit) {
+            if withheld.contains_key(&choice.unit) {
                 continue;
             }
             for (&line, strips) in units[choice.unit].lines.iter().zip(&choice.strips) {
@@ -1323,21 +1324,30 @@ pub fn widen_lines(
             .into_iter()
             .map(|k| by[k])
             .collect();
+        if !broken.is_empty() {
+            for unit in broken {
+                withheld.entry(unit).or_insert(PLATE_SPACE);
+            }
+            continue;
+        }
+        let broken: HashSet<usize> = wide_stub_breaks(tech, room, &added)?
+            .into_iter()
+            .map(|k| by[k])
+            .collect();
         if broken.is_empty() {
             break;
         }
-        withheld.extend(broken);
+        for unit in broken {
+            withheld.entry(unit).or_insert(WIDE_STUB_SPACE);
+        }
     }
     let mut widened = Vec::new();
     for choice in &accepted {
         let unit = &units[choice.unit];
         let attempt = &attempts_of[choice.unit][choice.index];
-        if withheld.contains(&choice.unit) {
+        if let Some(&why) = withheld.get(&choice.unit) {
             for &line in &unit.lines {
-                reasons.insert(
-                    originals[line].shape.clone(),
-                    format!("no room: {PLATE_SPACE}"),
-                );
+                reasons.insert(originals[line].shape.clone(), format!("no room: {why}"));
             }
             continue;
         }
