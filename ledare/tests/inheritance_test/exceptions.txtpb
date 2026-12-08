@@ -22,6 +22,9 @@ target: "cap_fan_leaf"
 target: "cap_fan_parent"
 target: "rr_leaf"
 target: "rr_parent"
+target: "gd_leaf"
+target: "gd_parent"
+target: "gd_parent_pruned_fill_base"
 
 unchecked {
   check: "electromigration"
@@ -265,4 +268,32 @@ guideline_decline {
   target: "rr_leaf"
   why: "m3 stub on sig crosses R1's poly_high body for routing_over_resistors fixture"
   item { name: "R1" }
+}
+
+# Step 5 fixture: package-deck guideline inheritance (DMF.1_Metal4 on
+# gf180mcuD).
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "gd_leaf"
+  why: "wide PMOS fixture whose subject is package-deck guideline inheritance"
+  item { name: "MP1" }
+}
+
+guideline_decline {
+  check: "tap_contacts"
+  pdk: "gf180mcuD"
+  target: "gd_leaf"
+  why: "wide 24-finger PMOS beside one tap rail so gd_leaf receives m4 fill"
+  item { name: "n-well of MP1" at_most: 2.0 }
+}
+
+guideline_decline {
+  guideline: "DMF.1"
+  pdk: "gf180mcuD"
+  target: "gd_leaf"
+  target: "gd_parent_pruned_fill_base"
+  why: "two parallel square turns on m4 for Step 5 package-deck guideline inheritance fixture"
+  output { name: "DMF.1_Metal4" count: 2 }
 }

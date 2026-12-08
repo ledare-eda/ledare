@@ -3,7 +3,7 @@
 
 //! Shared pool-check and electromigration inheritance comparison for the
 //! sign-off judge, the sign-off table, and the sign-off view
-//! (`docs/proposals/inherited_shortfalls.md`, Step 4).
+//! (`docs/proposals/done/inherited_shortfalls.md`, Step 4).
 //!
 //! Covers all eight participating pool checks:
 //! - `electromigration` (per over-limit `WireCurrent`)

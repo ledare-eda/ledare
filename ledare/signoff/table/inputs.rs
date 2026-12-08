@@ -218,13 +218,14 @@ pub fn unfinishing_keys(list: &PdkList) -> BTreeSet<String> {
 }
 
 /// One direct laid-out child's decoded baseline on a process: its declared
-/// field, Bazel target, reason-free `EffectiveInputs`, sign-off report, and
-/// pool-check reports.
+/// field, Bazel target, reason-free `EffectiveInputs`, DRC report, sign-off
+/// report, and pool-check reports.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ChildBaselineInputs {
     pub field: String,
     pub target: String,
     pub inputs: EffectiveInputs,
+    pub drc: Option<DrcReport>,
     pub signoff: Option<SignoffReport>,
     pub electromigration: Option<ElectromigrationReport>,
     pub voltages: Option<VoltagesReport>,
@@ -721,6 +722,15 @@ pub fn read_process(
             }
             Ok(())
         };
+        let drc: Option<DrcReport> = binary(
+            "DrcReport",
+            &child_paths("drc"),
+            |r: &DrcReport| &r.cell,
+            find,
+        )?;
+        if let Some(ref rep) = drc {
+            check_child_pdk("drc", &rep.pdk)?;
+        }
         let signoff: Option<SignoffReport> = binary(
             "SignoffReport",
             &child_paths("signoff"),
@@ -806,6 +816,7 @@ pub fn read_process(
             field: field.clone(),
             target: target.clone(),
             inputs,
+            drc,
             signoff,
             electromigration,
             voltages,

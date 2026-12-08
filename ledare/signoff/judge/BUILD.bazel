@@ -66,6 +66,7 @@ rust_library(
         "//ledare/signoff:report_rust_proto",
         "//ledare/signoff/answers_tests:answers_program_rust",
         "//ledare/signoff/drc:drc_report_rust_proto",
+        "//ledare/signoff/guidelines:guidelines_rust",
         "//ledare/signoff/reading_tests:reading_program_rust",
         "//ledare/signoff/reading_tests:tests_program_rust",
         "//ledare/spec:holds_rust_proto",
@@ -90,6 +91,7 @@ rust_binary(
 rust_test(
     name = "judge_rust_test",
     size = "small",
+    aliases = {"//third_party/drc:report_rust_proto": "drc_proto"},
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md); the tests set the environment.
     args = ["--test-threads=1"],
@@ -111,6 +113,7 @@ rust_test(
         "//ledare/pdk:manifest_rust_proto",
         "//ledare/pdk:signoff_tool_rust_proto",
         "//ledare/quantity:quantity_rust_proto",
+        "//ledare/signoff:placement_transform_rust_proto",
         "//ledare/signoff/diode_bias:diode_bias_report_rust_proto",
         "//ledare/signoff/drc:judge_config_rust_proto",
         "//ledare/signoff/electromigration:electromigration_report_rust_proto",
@@ -119,6 +122,7 @@ rust_test(
         "//ledare/signoff/poly_currents:poly_currents_report_rust_proto",
         "//ledare/signoff/resistor_currents:resistor_currents_report_rust_proto",
         "//ledare/signoff/voltages:voltages_report_rust_proto",
+        "//third_party/drc:report_rust_proto",
         "@crates//:roxmltree",
         "@rules_rust//rust/runfiles",
     ],

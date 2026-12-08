@@ -171,6 +171,14 @@ def _signoff_arguments_impl(ctx):
                 if signoff_run:
                     args.append("--signoff-report=" + rlocationpath(ctx, signoff_run.report))
                     files.append(signoff_run.report)
+                for field, child_bl in laid_out_children:
+                    child_signoff = child_bl.reports.families.get("signoff")
+                    if child_signoff:
+                        args.append("--child-signoff-report=%s|%s" % (
+                            field,
+                            rlocationpath(ctx, child_signoff.report),
+                        ))
+                        files.append(child_signoff.report)
         elif shape == "signoff":
             # The sign-off tool's configuration, filled, whose hazards'
             # sources the judge's summary names.

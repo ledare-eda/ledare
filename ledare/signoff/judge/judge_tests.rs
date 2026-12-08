@@ -5319,3 +5319,542 @@ fn judge_step_4_pool_checks_inheritance_all_rules_and_tree() {
     assert_eq!(status, 1, "diode_bias must never inherit:\n{stdout}");
     assert!(!stdout.contains("diode_bias: takes"), "stdout={stdout}");
 }
+
+#[test]
+fn step_5_child_signoff_report_argument_validation() {
+    let base = vec![
+        "--pdk-list=list.binpb".to_owned(),
+        "--block=//b:parent".to_owned(),
+        "--self-inputs=self.binpb".to_owned(),
+        "--child-inputs=c1|//b:child|c1.binpb".to_owned(),
+        "--entry=drc".to_owned(),
+        "--child-signoff-report=c1|c1_so.binpb".to_owned(),
+    ];
+    let parsed = parse_slice(&base).expect("valid --child-signoff-report");
+    assert_eq!(parsed.entries[0].child_signoff_reports.len(), 1);
+    assert_eq!(parsed.entries[0].child_signoff_reports[0].field, "c1");
+    assert_eq!(
+        parsed.entries[0].child_signoff_reports[0].path,
+        "c1_so.binpb"
+    );
+
+    // Before --entry refused.
+    let before = vec![
+        "--pdk-list=list.binpb".to_owned(),
+        "--block=//b:parent".to_owned(),
+        "--child-signoff-report=c1|c1_so.binpb".to_owned(),
+    ];
+    assert!(
+        parse_slice(&before)
+            .unwrap_err()
+            .contains("give --entry=<key> first")
+    );
+
+    // Duplicate field refused.
+    let mut dup = base.clone();
+    dup.push("--child-signoff-report=c1|other.binpb".to_owned());
+    assert!(parse_slice(&dup).unwrap_err().contains("given already"));
+
+    // Missing --child-inputs for field refused.
+    let no_ci = vec![
+        "--pdk-list=list.binpb".to_owned(),
+        "--block=//b:parent".to_owned(),
+        "--self-inputs=self.binpb".to_owned(),
+        "--entry=drc".to_owned(),
+        "--child-signoff-report=c1|c1_so.binpb".to_owned(),
+    ];
+    assert!(
+        parse_slice(&no_ci)
+            .unwrap_err()
+            .contains("requires --child-inputs for c1")
+    );
+
+    // --circuit-only refused.
+    let circ = vec![
+        "--pdk-list=list.binpb".to_owned(),
+        "--block=//b:parent".to_owned(),
+        "--circuit-only".to_owned(),
+        "--entry=drc".to_owned(),
+        "--child-signoff-report=c1|c1_so.binpb".to_owned(),
+    ];
+    assert!(
+        parse_slice(&circ)
+            .unwrap_err()
+            .contains("--child-signoff-report cannot be used with --circuit-only")
+    );
+}
+
+#[test]
+fn step_5_drc_package_deck_guideline_and_g13_inheritance() {
+    use cell_rust_proto::ledare::Rect as CellRect;
+    use drc_proto::drc::{Place as DrcPlace, Rule as DrcRule, Violation as DrcViolation};
+    use drc_report_rust_proto::ledare::{DirectPlacement, GuidelineOrigin};
+    use exceptions_rust_proto::ledare::EffectiveInputs;
+    use placement_transform_rust_proto::ledare::PlacementTransform;
+    use report_rust_proto::ledare::{G13LineFinding, RemovedFill, TestedChild};
+
+    let mut ws = Workspace::new("step5_drc_guidelines");
+    let manifest = ws.write_toy_pdk(0, &[], PackageGuidelines::default(), true);
+    let decks = ws.write_proto(
+        "_main/toy_decks.binpb",
+        &ConfiguredDecks {
+            pdk: "toy".into(),
+            decks: vec![ConfiguredDeck {
+                id: "klayout_drc".into(),
+                runner: Some(Runner::KlayoutDrc(Box::new(KlayoutDrc {
+                    source: Some(KlayoutSource::Deck("toy.drc".into())),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let list_path = ws.write_proto(
+        "_main/list.binpb",
+        &PdkList {
+            name: "toy".into(),
+            checks: vec![CheckEntry {
+                key: "drc".into(),
+                kind: Some(CheckKind::Tool(Box::new(CheckTool {
+                    shape: CheckToolShape::CHECK_TOOL_SHAPE_DRC.into(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let empty_inputs = ws.write_proto("_main/inputs.binpb", &EffectiveInputs::default());
+
+    let klayout_deck = DrcDeck {
+        kind: 2.into(),
+        deck: "toy.drc".into(),
+        ..Default::default()
+    };
+    let child_drc = ws.write_proto(
+        "_main/child_drc.binpb",
+        &DrcReport {
+            pdk: "toy".into(),
+            cell: "child_c".into(),
+            decks: vec![klayout_deck.clone()],
+            guidelines: vec![DrcRule {
+                name: "PL.3b_LV".into(),
+                guideline: "PL.3b".into(),
+                kind: 1.into(),
+                violations: vec![DrcViolation {
+                    places: vec![DrcPlace {
+                        cell: "child_c".into(),
+                        role: "marker".into(),
+                        value: "box: (0.1,0.2;0.3,0.4)".into(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            guideline_findings: 1,
+            guideline_origins: vec![GuidelineOrigin {
+                source: 2.into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let child_g13 = G13LineFinding {
+        cell: "child_c".into(),
+        net: "n1".into(),
+        layer: "m1".into(),
+        line: Some(CellRect {
+            x0: 0,
+            y0: 0,
+            x1: 230,
+            y1: 1000,
+            ..Default::default()
+        })
+        .into(),
+        target_width_nm: 300,
+        drawn_width_nm: 230,
+        ..Default::default()
+    };
+    let child_so = ws.write_proto(
+        "_main/child_so.binpb",
+        &SignoffReport {
+            pdk: "toy".into(),
+            cell: "child_c".into(),
+            g13_lines: vec![child_g13.clone()],
+            ..Default::default()
+        },
+    );
+
+    // Parent places child_c at XC with rot=180, mirror=true, translate=(1000, 2000).
+    // Child box (100,200;300,400) nm maps to (700,2200;900,2400) nm = (0.7,2.2;0.9,2.4) um.
+    let parent_drc = ws.write_proto(
+        "_main/parent_drc.binpb",
+        &DrcReport {
+            pdk: "toy".into(),
+            cell: "parent_c".into(),
+            decks: vec![klayout_deck.clone()],
+            guidelines: vec![DrcRule {
+                name: "PL.3b_LV".into(),
+                guideline: "PL.3b".into(),
+                kind: 1.into(),
+                violations: vec![DrcViolation {
+                    places: vec![DrcPlace {
+                        cell: "parent_c".into(),
+                        role: "marker".into(),
+                        value: "box: (0.7,2.2;0.9,2.4)".into(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            guideline_findings: 1,
+            guideline_origins: vec![GuidelineOrigin {
+                source: 2.into(),
+                ..Default::default()
+            }],
+            placements: vec![DirectPlacement {
+                instance: "XC".into(),
+                cell: "child_c".into(),
+                transform: Some(PlacementTransform {
+                    x: 1000,
+                    y: 2000,
+                    rotation: 180,
+                    mirror: true,
+                    ..Default::default()
+                })
+                .into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let parent_so = ws.write_proto(
+        "_main/parent_so.binpb",
+        &SignoffReport {
+            pdk: "toy".into(),
+            cell: "parent_c".into(),
+            tested_children: vec![TestedChild {
+                instance: "XC".into(),
+                field: "c1".into(),
+                target: "//b:child".into(),
+                ..Default::default()
+            }],
+            g13_lines: vec![child_g13.clone()],
+            ..Default::default()
+        },
+    );
+
+    // 1. Clean parent inherits BOTH PL.3b (1) and G13 (1) -> passes with 2 inherited.
+    let (status, stdout, stderr) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_path}"),
+            "--block=//b:parent".into(),
+            format!("--pdk-manifest={manifest}"),
+            format!("--self-inputs={empty_inputs}"),
+            format!("--child-inputs=c1|//b:child|{empty_inputs}"),
+            "--entry=drc".into(),
+            format!("--report={parent_drc}"),
+            format!("--decks={decks}"),
+            format!("--config={TOY_JUDGE}"),
+            format!("--signoff-report={parent_so}"),
+            format!("--child-report=c1|{child_drc}"),
+            format!("--child-signoff-report=c1|{child_so}"),
+        ],
+        None,
+        None,
+    );
+    assert_eq!(status, 0, "stdout={stdout}\nstderr={stderr}");
+    assert!(
+        stdout.contains(
+            "drc: takes `//b:child` (XC) as its own sign-off judges it (2 findings inherited)"
+        ),
+        "stdout={stdout}"
+    );
+
+    // 2. Stale parent declines for PL.3b and G13 fail naming `//b:child`.
+    let stale_declines = ws.write_proto(
+        "_main/stale_declines.binpb",
+        &GuidelineDeclines {
+            declines: vec![
+                ExtractedGuideline {
+                    guideline: "PL.3b".into(),
+                    why: "restated".into(),
+                    outputs: vec![GuidelineOutput {
+                        name: Some("PL.3b_LV".into()),
+                        count: Some(1),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                ExtractedGuideline {
+                    guideline: "G13".into(),
+                    why: "restated".into(),
+                    outputs: vec![GuidelineOutput {
+                        name: Some("G13_m1".into()),
+                        count: Some(1),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+    );
+    let (status, stdout, _) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_path}"),
+            "--block=//b:parent".into(),
+            format!("--pdk-manifest={manifest}"),
+            format!("--self-inputs={empty_inputs}"),
+            format!("--child-inputs=c1|//b:child|{empty_inputs}"),
+            "--entry=drc".into(),
+            format!("--report={parent_drc}"),
+            format!("--decks={decks}"),
+            format!("--config={TOY_JUDGE}"),
+            format!("--listed-guidelines={stale_declines}"),
+            format!("--signoff-report={parent_so}"),
+            format!("--child-report=c1|{child_drc}"),
+            format!("--child-signoff-report=c1|{child_so}"),
+        ],
+        None,
+        None,
+    );
+    assert_eq!(status, 1, "stale declines must fail:\n{stdout}");
+    assert!(
+        stdout.contains(
+            "PL.3b: decline has no own findings, which is `//b:child`'s, as its own sign-off \
+             finds it; remove it"
+        ),
+        "stdout={stdout}"
+    );
+    assert!(
+        stdout.contains(
+            "G13: decline has no own findings, which is `//b:child`'s, as its own sign-off \
+             finds it; remove it"
+        ),
+        "stdout={stdout}"
+    );
+
+    // 3. Pruned fill on XC blocks PL.3b (fails parent!) while G13 still inherits (1 finding).
+    let parent_so_pruned = ws.write_proto(
+        "_main/parent_so_pruned.binpb",
+        &SignoffReport {
+            pdk: "toy".into(),
+            cell: "parent_c".into(),
+            tested_children: vec![TestedChild {
+                instance: "XC".into(),
+                field: "c1".into(),
+                target: "//b:child".into(),
+                ..Default::default()
+            }],
+            removed_fill: vec![RemovedFill {
+                path: "XC".into(),
+                ..Default::default()
+            }],
+            g13_lines: vec![child_g13],
+            ..Default::default()
+        },
+    );
+    let (status, stdout, _) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_path}"),
+            "--block=//b:parent".into(),
+            format!("--pdk-manifest={manifest}"),
+            format!("--self-inputs={empty_inputs}"),
+            format!("--child-inputs=c1|//b:child|{empty_inputs}"),
+            "--entry=drc".into(),
+            format!("--report={parent_drc}"),
+            format!("--decks={decks}"),
+            format!("--config={TOY_JUDGE}"),
+            format!("--signoff-report={parent_so_pruned}"),
+            format!("--child-report=c1|{child_drc}"),
+            format!("--child-signoff-report=c1|{child_so}"),
+        ],
+        None,
+        None,
+    );
+    assert_eq!(status, 1, "pruned fill must block PL.3b:\n{stdout}");
+    assert!(
+        stdout.contains("PL.3b: 1 undeclined guideline finding(s)"),
+        "stdout={stdout}"
+    );
+    assert!(
+        stdout.contains(
+            "drc: takes `//b:child` (XC) as its own sign-off judges it (1 finding inherited)"
+        ),
+        "stdout={stdout}"
+    );
+
+    // 4. Configured `relaxed_widths` (DFM.2) and `end_pads` (DMF.5) stay
+    // conservatively parent-owned even when matching the child's standalone
+    // DRC markers.
+    let pkg_cfg = ws.write_proto(
+        "_main/pkg_judge.binpb",
+        &DrcJudgeConfig {
+            package_guidelines: Some(PackageGuidelines {
+                relaxed_widths: vec!["DFM.2".into()],
+                end_pads: vec!["DMF.5".into()],
+                ..Default::default()
+            })
+            .into(),
+            ..Default::default()
+        },
+    );
+    let child_dfm_drc = ws.write_proto(
+        "_main/child_dfm_drc.binpb",
+        &DrcReport {
+            pdk: "toy".into(),
+            cell: "child_c".into(),
+            decks: vec![klayout_deck.clone()],
+            guidelines: vec![
+                DrcRule {
+                    name: "DFM.2_Metal1".into(),
+                    guideline: "DFM.2".into(),
+                    kind: 1.into(),
+                    violations: vec![DrcViolation {
+                        places: vec![DrcPlace {
+                            cell: "child_c".into(),
+                            role: "marker".into(),
+                            value: "box: (0,0;0.23,1)".into(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                DrcRule {
+                    name: "DMF.5_Via1_Metal1".into(),
+                    guideline: "DMF.5".into(),
+                    kind: 1.into(),
+                    violations: vec![DrcViolation {
+                        places: vec![DrcPlace {
+                            cell: "child_c".into(),
+                            role: "marker".into(),
+                            value: "box: (0,0;0.26,0.26)".into(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            guideline_findings: 2,
+            guideline_origins: vec![
+                GuidelineOrigin {
+                    source: 2.into(),
+                    ..Default::default()
+                };
+                2
+            ],
+            ..Default::default()
+        },
+    );
+    let parent_dfm_drc = ws.write_proto(
+        "_main/parent_dfm_drc.binpb",
+        &DrcReport {
+            pdk: "toy".into(),
+            cell: "parent_c".into(),
+            decks: vec![klayout_deck],
+            guidelines: vec![
+                DrcRule {
+                    name: "DFM.2_Metal1".into(),
+                    guideline: "DFM.2".into(),
+                    kind: 1.into(),
+                    violations: vec![DrcViolation {
+                        places: vec![DrcPlace {
+                            cell: "parent_c".into(),
+                            role: "marker".into(),
+                            value: "box: (1,2;1.23,3)".into(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                DrcRule {
+                    name: "DMF.5_Via1_Metal1".into(),
+                    guideline: "DMF.5".into(),
+                    kind: 1.into(),
+                    violations: vec![DrcViolation {
+                        places: vec![DrcPlace {
+                            cell: "parent_c".into(),
+                            role: "marker".into(),
+                            value: "box: (1,2;1.26,2.26)".into(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            guideline_findings: 2,
+            guideline_origins: vec![
+                GuidelineOrigin {
+                    source: 2.into(),
+                    ..Default::default()
+                };
+                2
+            ],
+            placements: vec![DirectPlacement {
+                instance: "XC".into(),
+                cell: "child_c".into(),
+                transform: Some(PlacementTransform {
+                    x: 1000,
+                    y: 2000,
+                    rotation: 0,
+                    mirror: false,
+                    ..Default::default()
+                })
+                .into(),
+                subtree_cells: vec!["child_c".into()],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let parent_so_no_g13 = ws.write_proto(
+        "_main/parent_so_no_g13.binpb",
+        &SignoffReport {
+            pdk: "toy".into(),
+            cell: "parent_c".into(),
+            tested_children: vec![TestedChild {
+                instance: "XC".into(),
+                field: "c1".into(),
+                target: "//b:child".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let (status, stdout, _) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_path}"),
+            "--block=//b:parent".into(),
+            format!("--pdk-manifest={manifest}"),
+            format!("--self-inputs={empty_inputs}"),
+            format!("--child-inputs=c1|//b:child|{empty_inputs}"),
+            "--entry=drc".into(),
+            format!("--report={parent_dfm_drc}"),
+            format!("--decks={decks}"),
+            format!("--config={pkg_cfg}"),
+            format!("--signoff-report={parent_so_no_g13}"),
+            format!("--child-report=c1|{child_dfm_drc}"),
+            format!("--child-signoff-report=c1|{child_so}"),
+        ],
+        None,
+        None,
+    );
+    assert_eq!(status, 1, "DFM.2 & DMF.5 must stay parent-owned:\n{stdout}");
+    assert!(
+        stdout.contains("DFM.2: 1 undeclined guideline finding(s)"),
+        "stdout={stdout}"
+    );
+    assert!(
+        stdout.contains("DMF.5: 1 undeclined guideline finding(s)"),
+        "stdout={stdout}"
+    );
+    assert!(!stdout.contains("drc: takes"), "stdout={stdout}");
+}

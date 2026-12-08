@@ -452,8 +452,8 @@ with its circuit-only judge, in isolated output subdirectories with one JUnit
 `<testsuite>` per target), so `bazel test //...` judges each in-repo level once
 while naming `<name>_<pdk>_signoff_tree` signs off one block together with its
 entire hierarchy including children from external repositories
-(proposals/inherited_shortfalls.md, step 2). *Rejected:* lists of variants or
-PDKs maintained beside their declarations, or a `cquery` of every package's
+(proposals/done/inherited_shortfalls.md, step 2). *Rejected:* lists of variants
+or PDKs maintained beside their declarations, or a `cquery` of every package's
 `:all` that fails on those unusable targets; the aggregates in a package of
 their own (it would need a second list of the blocks, as a package's
 `subpackages` finds only its own); one suite of a package,
@@ -1397,8 +1397,8 @@ through `<name>_<pdk>_child_baselines`): unchanged fields keep the base's
 baselines, replaced fields take their replacements', and neither the base
 block's own verdict nor a replaced child enters its merged baselines, its
 sign-off arguments, or its `<name>_<pdk>_signoff_tree`
-(proposals/inherited_shortfalls.md, step 2). It must be in place of a child of
-the block's, of that child's code, its generator file the same File, as the
+(proposals/done/inherited_shortfalls.md, step 2). It must be in place of a child
+of the block's, of that child's code, its generator file the same File, as the
 block's generator file, which the variant shares, holds its child's generator;
 with a spec; and with a layout where the variant has one. `verification` names a
 `ledare_verification` whose spec of data, hooks and libraries the variant's
@@ -1556,7 +1556,7 @@ as both `effective_inputs` and `inheritable_effective_inputs` (overlaid by
 their own exceptions file, preserving the base's transient figures and empty
 `unchecked`), so inheriting estimates never leaks a base block's `unchecked`
 opt-outs while giving downstream readers a single `EffectiveInputs` file per
-target and process (proposals/inherited_shortfalls.md, step 1). *Rejected*
+target and process (proposals/done/inherited_shortfalls.md, step 1). *Rejected*
 (decision 5): one attribute by PDK for both, an entry without a value declining
 (a missing value would be the difference); the declines as keys of `unchecked`,
 with the opposite rule for those keys (a reader would have to tell the rule by a
@@ -1577,11 +1577,11 @@ the process, where a file per reader reruns those that read the estimate);
 choosing the PDK's shared answers file at analysis where a block takes no
 planned estimate (a rule can't read the extraction's file, and choosing by
 whether the block has exceptions would rerun its pools when it gained its
-first). *Rejected* (inherited_shortfalls.md, step 1): passing a base block's
-full `EffectiveInputs` to `inherit_estimates` variants (would leak the base's
-`unchecked` opt-outs onto variants that do not inherit opt-outs), or stripping
-`unchecked` in a separate action per variant (adds an extra action where the
-extraction already writes all target outputs).
+first). *Rejected* (proposals/done/inherited_shortfalls.md, step 1): passing a
+base block's full `EffectiveInputs` to `inherit_estimates` variants (would leak
+the base's `unchecked` opt-outs onto variants that do not inherit opt-outs), or
+stripping `unchecked` in a separate action per variant (adds an extra action
+where the extraction already writes all target outputs).
 
 **Blocks declare their groups at the levels their targets ask for, and list what
 their layouts fall short of, each with why.** Every block whose transistors must

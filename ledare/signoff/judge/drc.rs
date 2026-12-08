@@ -19,24 +19,25 @@ use std::io::Write;
 use std::path::Path;
 
 use answers_program::drc::{
-    answers_raised, checked_rules, copytree, drc_guideline_problems, exists, known_from,
-    print_drc_rules, read_drc_report, read_judge, write_drc_report,
+    answers_raised, checked_rules, copytree, drc_guideline_problems_with_inheritance, exists,
+    known_from, print_drc_rules, read_drc_report, read_judge, write_drc_report,
 };
-use answers_program::signoff::read_signoff_report;
 use answers_reading::{DRC, Known, deck_name, drc_problems};
 use decks_rust_proto::drc::{
     Deck as ConfiguredDeck, Decks as ConfiguredDecks, deck::Runner, klayout_drc::Source,
 };
 use drc_report_rust_proto::ledare::DrcReport;
+use guidelines::{GuidelineChildBaseline, GuidelineInheritanceInputs};
 use list_rust_proto::ledare::CheckEntry;
 use pdk_rust_proto::ledare::DeckRules;
 use signoff_rust_proto::ledare::PackageGuidelines;
-use tests_program::files::{Raised, bytes_of, print_problems, runfile};
+use tests_program::files::{Raised, bytes_of, print, print_problems, runfile};
 
 use crate::arguments::{EntryArgs, ParsedArgs};
 use crate::common::{
     DescriptorCache, EntryVerdict, check_pdk, decoded_full, missing_report_problem,
 };
+use crate::signoff::SignoffRunCache;
 
 /// Cached evaluation state for one shared `DrcReport` run.
 struct LoadedDrcRun {
@@ -51,10 +52,12 @@ struct LoadedDrcRun {
     has_lyrdb: bool,
 }
 
-/// Cache of loaded DRC runs keyed by `(report_rlocation, manifest_rlocation)`.
+/// Cache of loaded DRC runs keyed by `(report_rlocation, manifest_rlocation)`
+/// and direct children's standalone `DrcReport`s keyed by rlocation.
 #[derive(Default)]
 pub(crate) struct DrcRunCache {
     runs: HashMap<(String, String), LoadedDrcRun>,
+    child_reports: HashMap<String, DrcReport>,
     written_reports: usize,
     copied_files: HashSet<String>,
     /// The runs, by the same key, of which an entry has been judged, so
@@ -207,7 +210,7 @@ impl DrcRunCache {
     /// Validates the entry's manifest against `expected_pdk`, then loads and
     /// evaluates a shared DRC run once per unique `(report_rlocation, manifest_rlocation)`.
     #[allow(clippy::too_many_arguments)]
-    fn load_or_get(
+    fn ensure_loaded(
         &mut self,
         expected_pdk: &str,
         report_rlocation: &str,
@@ -220,7 +223,7 @@ impl DrcRunCache {
         descriptors: &mut DescriptorCache,
         outputs: &Path,
         out: &mut dyn Write,
-    ) -> Result<&LoadedDrcRun, Raised> {
+    ) -> Result<(String, String), Raised> {
         // Validate every selected entry's manifest before reusing any cached run.
         descriptors.get_for_pdk(manifest_rlocation, expected_pdk)?;
         let cache_key = (report_rlocation.to_owned(), manifest_rlocation.to_owned());
@@ -324,7 +327,29 @@ impl DrcRunCache {
                 },
             );
         }
-        Ok(self.runs.get(&cache_key).expect("inserted loaded DRC run"))
+        Ok(cache_key)
+    }
+
+    fn ensure_child_report(
+        &mut self,
+        expected_pdk: &str,
+        report_rlocation: &str,
+    ) -> Result<(), Raised> {
+        if !self.child_reports.contains_key(report_rlocation) {
+            let report = read_drc_report(report_rlocation)?;
+            check_pdk(
+                expected_pdk,
+                &report.pdk,
+                &format!("child DRC report {report_rlocation}"),
+            )?;
+            self.child_reports
+                .insert(report_rlocation.to_owned(), report);
+        }
+        Ok(())
+    }
+
+    fn cached_child_report(&self, report_rlocation: &str) -> Option<&DrcReport> {
+        self.child_reports.get(report_rlocation)
     }
 }
 
@@ -337,6 +362,7 @@ pub(crate) fn judge_drc_entry(
     entry_args: Option<&EntryArgs>,
     all_args: &ParsedArgs,
     drc_cache: &mut DrcRunCache,
+    signoff_cache: &mut SignoffRunCache,
     descriptors: &mut DescriptorCache,
     outputs: &Path,
     out: &mut dyn Write,
@@ -348,6 +374,15 @@ pub(crate) fn judge_drc_entry(
         return Err(Raised::new(
             "ValueError",
             format!("{key}: DRC check does not take --estimates or --owns-estimate"),
+        ));
+    }
+    if key != DRC
+        && let Some(ea) = entry_args
+        && !ea.child_signoff_reports.is_empty()
+    {
+        return Err(Raised::new(
+            "ValueError",
+            format!("{key}: only `drc` takes --child-signoff-report"),
         ));
     }
 
@@ -412,10 +447,22 @@ pub(crate) fn judge_drc_entry(
         ));
     }
 
+    // Pre-populate cached child DRC reports before borrowing `run` from
+    // `drc_cache` so package-deck guideline inheritance can borrow both
+    // `run.report` and `drc_cache.child_reports` immutably.
+    if key == DRC
+        && !all_args.global.circuit_only
+        && let Some(ea) = entry_args
+    {
+        for cr in &ea.child_reports {
+            drc_cache.ensure_child_report(expected_pdk, &cr.path)?;
+        }
+    }
+
     let first_of_run = drc_cache
         .count_judged
         .insert((report_rlocation.to_owned(), manifest_rlocation.to_owned()));
-    let run = drc_cache.load_or_get(
+    let cache_key = drc_cache.ensure_loaded(
         expected_pdk,
         report_rlocation,
         manifest_rlocation,
@@ -428,6 +475,10 @@ pub(crate) fn judge_drc_entry(
         outputs,
         out,
     )?;
+    let run = drc_cache
+        .runs
+        .get(&cache_key)
+        .expect("inserted loaded DRC run");
 
     let decked_refs: Vec<(&str, DeckRules)> = run
         .decked
@@ -489,7 +540,7 @@ pub(crate) fn judge_drc_entry(
         problems.extend(drc_found.iter().filter(is_count).cloned());
     }
 
-    // Package-deck guidelines belong to the `drc` entry.
+    // Package-deck guidelines and G13 belong to the `drc` entry.
     if key == DRC {
         let guideline_refs: Vec<&str> = entry_args
             .map(|a| a.listed_guidelines.iter().map(String::as_str).collect())
@@ -498,30 +549,100 @@ pub(crate) fn judge_drc_entry(
             .and_then(|a| a.signoff_report.as_deref())
             .filter(|s| !s.is_empty());
         if let Some(path) = signoff_report {
-            let secondary = read_signoff_report(path)?;
-            check_pdk(
-                expected_pdk,
-                &secondary.pdk,
-                &format!("DRC --signoff-report {path}"),
-            )?;
+            signoff_cache.load_tested_signoff_report(expected_pdk, path)?;
         }
+        if !all_args.global.circuit_only {
+            if let Some(self_path) = all_args.global.self_inputs.as_deref() {
+                signoff_cache.ensure_effective_inputs(self_path)?;
+            }
+            for ci in &all_args.global.child_inputs {
+                signoff_cache.ensure_effective_inputs(&ci.path)?;
+            }
+            if let Some(ea) = entry_args {
+                for csr in &ea.child_signoff_reports {
+                    signoff_cache.ensure_child_report(expected_pdk, &csr.path)?;
+                }
+            }
+        }
+        let parent_signoff = signoff_report.and_then(|p| signoff_cache.cached_signoff_report(p));
+        let inheritance = if !all_args.global.circuit_only {
+            let child_drc_args = entry_args
+                .map(|a| a.child_reports.as_slice())
+                .unwrap_or(&[]);
+            let child_so_args = entry_args
+                .map(|a| a.child_signoff_reports.as_slice())
+                .unwrap_or(&[]);
+            let children: Vec<GuidelineChildBaseline<'_>> = all_args
+                .global
+                .child_inputs
+                .iter()
+                .filter_map(|ci| {
+                    let inputs = signoff_cache.cached_effective_inputs(&ci.path)?;
+                    let drc = child_drc_args
+                        .iter()
+                        .find(|cr| cr.field == ci.field)
+                        .and_then(|cr| drc_cache.cached_child_report(&cr.path));
+                    let signoff = child_so_args
+                        .iter()
+                        .find(|csr| csr.field == ci.field)
+                        .and_then(|csr| signoff_cache.cached_child_report(&csr.path));
+                    Some(GuidelineChildBaseline {
+                        field: ci.field.as_str(),
+                        target: ci.target.as_str(),
+                        inputs,
+                        drc,
+                        signoff,
+                    })
+                })
+                .collect();
+            GuidelineInheritanceInputs {
+                self_inputs: all_args
+                    .global
+                    .self_inputs
+                    .as_deref()
+                    .and_then(|p| signoff_cache.cached_effective_inputs(p)),
+                children,
+            }
+        } else {
+            GuidelineInheritanceInputs::default()
+        };
         let needs_g13_signoff = run.has_g13_rules
             || !run.package_guidelines.relaxed_widths.is_empty()
             || !run.package_guidelines.end_pads.is_empty();
-        let guideline_problems = drc_guideline_problems(
+        let guideline_outcome = drc_guideline_problems_with_inheritance(
             &run.report,
             &run.package_guidelines,
             &guideline_refs,
-            signoff_report,
+            parent_signoff,
+            &inheritance,
         )?;
+        for child in &guideline_outcome.inheritance.all_inherited_children {
+            let what = if child.count == 1 {
+                "finding"
+            } else {
+                "findings"
+            };
+            print(
+                out,
+                &format!(
+                    "  {DRC}: takes `{}` ({}) as its own sign-off judges it ({} {what} inherited)",
+                    child.target,
+                    child.instances.join(", "),
+                    child.count
+                ),
+            )?;
+        }
         let missing_g13_report = "G13: the geometric sign-off it needs has no report";
         if signoff_report.is_none()
             && needs_g13_signoff
-            && !guideline_problems.iter().any(|p| p == missing_g13_report)
+            && !guideline_outcome
+                .problems
+                .iter()
+                .any(|p| p == missing_g13_report)
         {
             problems.push(missing_g13_report.to_owned());
         }
-        problems.extend(guideline_problems);
+        problems.extend(guideline_outcome.problems);
     }
 
     let heading = if key == DRC {

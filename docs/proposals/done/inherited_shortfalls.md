@@ -5,32 +5,37 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: a parent answers for what it adds to its children's shortfalls
 
-Status: proposed on 2026-12-08, from a bug report of the downstream SAR ADC
-project and a discussion with the user, whose decisions are recorded in
-[The user's decisions](#the-users-decisions). Steps 1a, 1b, 1c (#345,
-`cd8829984`), 2a (#350, `03c214b5c`), 2b (#358, `c32339188`), and 3 (#365,
-`26f3335d4`) have landed on `main`, and Step 4 (pool checks and
-electromigration: `electromigration`, `voltages`, `hot_carriers`,
-`resistor_currents`, `preferred_resistor_currents`, `poly_currents`,
-`narrow_poly`, and `high_voltage_wells`, with `diode_bias` excluded and
-`blocks/buffer` cleaned up on both PDKs—all four `gf180mcuD` `hot_carriers`
-items and three `sky130A` `hot_carriers` items removed, while `sky130A`
-`X1:MN: V_DS` stays parent-owned at 2.0593 V vs `inverter`'s 2.0510 V and
-`sky130A` `mid: PMOS forward bias` stays at 0.1099 V vs `inverter`'s 0.1016 V)
-is implemented on this branch. Step 5 remains open.
-[What the files show](#what-the-files-show) counts entries in that project's
-exceptions files and in Ledare's own; nothing was run for it. Revised the same
-day after an independent review, which asked for findings to be matched by what
-they measure rather than by item, for the child's exact target and the check
-that it applies, for the guarantee that makes the rule hold through levels, and
-for a build that gives the parent its children's reports without a cycle.
-Revised again after its second round, which made a parent's own verdict
-provisional and the hierarchy's tree test the one that accepts it, compared each
-target's effective figures component by component, and resolved a variant's
-children at analysis. Revised a third time after its third round, which carried
-every effective figure, named overrides included, to the readers, kept the
-failures that no listing can accept at every level, and drew the boundary at a
-target without a layout.
+Status: done on 2026-12-08 (Steps 1–5 landed). Proposed on 2026-12-08 (#335,
+`61f3d66d8`), from a bug report of the downstream SAR ADC project and a
+discussion with the user, whose decisions are recorded in
+[The user's decisions](#the-users-decisions). Step 1a (#341, `4b42c1446`)
+extracted reason-free `EffectiveInputs` per target and PDK; Step 1b (#344,
+`242461266`) recorded `SignoffReport` holder provenance and `tested_children`;
+Step 1c (#345, `cd8829984`) recorded exact-field children and per-finding
+provenance in pool readings and reports; Step 2a (#350, `03c214b5c`) added
+`child_baselines`, wired sign-off baseline arguments, and added the manual
+`<name>_<pdk>_signoff_tree` test; Step 2b (#358, `c32339188`) implemented shared
+inheritance for `redundant_cuts`, `well_bias`, and `matched_cuts`; Step 3 (#365,
+`26f3335d4`) extended it to the cell geometry checks (`tap_contacts`,
+`contact_coverage`, `routing_over_resistors`, `mos_capacitor_area`, and
+`speed_critical_fanout`); Step 4 (#369, `20309b0b1`) added the shared
+`pool_inheritance` engine across the eight participating pool checks
+(`electromigration`, `voltages`, `hot_carriers`, `resistor_currents`,
+`preferred_resistor_currents`, `poly_currents`, `narrow_poly`, and
+`high_voltage_wells`, with `diode_bias` excluded) and cleaned up `blocks/buffer`
+on both PDKs (all four `gf180mcuD` `hot_carriers` items and three `sky130A`
+`hot_carriers` items removed, while `sky130A` `X1:MN: V_DS` stays parent-owned
+at 2.0593 V vs `inverter`'s 2.0510 V and `sky130A` `mid: PMOS forward bias`
+stays at 0.1099 V vs `inverter`'s 0.1016 V); and Step 5 settled
+[Open question 1](#open-questions) empirically, added `DrcReport.placements` via
+`drc_adapt` (with zero DRC/signoff reruns), audited and aligned `G13` and
+`DMF.5`, implemented the single shared `guidelines::inheritance` engine across
+judge, sign-off table, and sign-off view, added unit and real KLayout end-to-end
+fixtures (`gd_leaf` / `gd_parent`), recorded the durable decisions in
+`docs/internal/decisions/`, and moved this proposal to `docs/proposals/done/`.
+Sections below preserve the original proposal text as written before
+implementation (historical framing and pre-implementation citations unless
+noted).
 
 ## What
 
@@ -42,7 +47,7 @@ use add or make worse, and what lies in no cell that a child's own test checks.
 
 - **It is the matching test's rule, for every check.** The matching test already
   decides so for a placed block's groups
-  ([signoff.md, The matching test](../internal/decisions/signoff.md#the-matching-test):
+  ([signoff.md, The matching test](../../internal/decisions/signoff.md#the-matching-test):
   "A placed block's groups are measured in the parent, and a shortfall is the
   block's only where the block's own test checks the cell placed"). This
   proposal gives the same rule to the sign-off checks of the cell and the
@@ -517,23 +522,23 @@ not a step of this proposal.
 
 | Entry | Change |
 | -- | -- |
-| [signoff.md, The tap distance](../internal/decisions/signoff.md#the-tap-distance): "The sign-off checks that read the cell or the circuit are one action a layout, ..." | "A parent lists a shortfall in its children's cells as its own" is replaced by the rule above; the rejection of a child's listing read by its parent stays, as the rule reads the child's measurement |
-| [signoff.md, The tap contacts, the contact coverage, the redundant cuts and the matched cuts](../internal/decisions/signoff.md#the-tap-contacts-the-contact-coverage-the-redundant-cuts-and-the-matched-cuts): "The redundant cuts hold every connection to two cuts: ..." | A parent's item pins its own part; a stated cut is inherited by its holder and drawing; an unstated one fails as today; a stick diagram's reasons in a parent's table are the child's |
+| [signoff.md, The tap distance](../../internal/decisions/signoff.md#the-tap-distance): "The sign-off checks that read the cell or the circuit are one action a layout, ..." | "A parent lists a shortfall in its children's cells as its own" is replaced by the rule above; the rejection of a child's listing read by its parent stays, as the rule reads the child's measurement |
+| [signoff.md, The tap contacts, the contact coverage, the redundant cuts and the matched cuts](../../internal/decisions/signoff.md#the-tap-contacts-the-contact-coverage-the-redundant-cuts-and-the-matched-cuts): "The redundant cuts hold every connection to two cuts: ..." | A parent's item pins its own part; a stated cut is inherited by its holder and drawing; an unstated one fails as today; a stick diagram's reasons in a parent's table are the child's |
 | The same section: the matched cuts' entry | A matched device's cuts in a child are the child's by the rule; the deck's and Ledare's judges still agree on shared cuts |
-| [signoff.md, The well bias](../internal/decisions/signoff.md#the-well-bias): "The well bias is held on the circuit, ..." | The bullet "A parent lists its children's devices that break the rule as its own" and its rejected alternative are replaced: a body on the child's own net is the child's; one on a child's port is held by its cause where the parent joins it |
-| [signoff.md, The electromigration test](../internal/decisions/signoff.md#the-electromigration-test): "A block of blocks is measured flat, ..., and every shortfall that it finds is its own, in a child's cell too" | A wire's cross-sections or a cut array wholly in a child's tested cell, carrying no more than the child's own test finds them carrying, are the child's; the rejected "only where the child's own test finds it by as much" becomes the rule; `children_of` names the field's own target |
-| [signoff.md, The voltage check](../internal/decisions/signoff.md#the-voltage-check): "A block's devices are held to the PDK's voltage figures at its use's supplies: ..." | "A parent's devices are measured flat, a child's among them, and the parent lists what falls short of them" holds of what the parent's states add or make worse, under the same figures |
+| [signoff.md, The well bias](../../internal/decisions/signoff.md#the-well-bias): "The well bias is held on the circuit, ..." | The bullet "A parent lists its children's devices that break the rule as its own" and its rejected alternative are replaced: a body on the child's own net is the child's; one on a child's port is held by its cause where the parent joins it |
+| [signoff.md, The electromigration test](../../internal/decisions/signoff.md#the-electromigration-test): "A block of blocks is measured flat, ..., and every shortfall that it finds is its own, in a child's cell too" | A wire's cross-sections or a cut array wholly in a child's tested cell, carrying no more than the child's own test finds them carrying, are the child's; the rejected "only where the child's own test finds it by as much" becomes the rule; `children_of` names the field's own target |
+| [signoff.md, The voltage check](../../internal/decisions/signoff.md#the-voltage-check): "A block's devices are held to the PDK's voltage figures at its use's supplies: ..." | "A parent's devices are measured flat, a child's among them, and the parent lists what falls short of them" holds of what the parent's states add or make worse, under the same figures |
 | The same section: "A switching block lists each node that its activities kick past a rail, ..." and "A finding keeps every node that may put it where it is worst, ..." | A node and its cause in a child are matched in the child's frame, and a listing of an inherited one is stale |
-| [signoff.md, Reports and their tests](../internal/decisions/signoff.md#reports-and-their-tests): "A check's action measures, and its test judges by what the block lists" | The children's reports and reason-free effective inputs reach the tests, the table and the view through `child_baselines`; a parent's test reads no child's listing; the tree test judges every level |
+| [signoff.md, Reports and their tests](../../internal/decisions/signoff.md#reports-and-their-tests): "A check's action measures, and its test judges by what the block lists" | The children's reports and reason-free effective inputs reach the tests, the table and the view through `child_baselines`; a parent's test reads no child's listing; the tree test judges every level |
 | The same section: "A target without a layout has a circuit-only sign-off, ..." | A target without a layout gives its parents no baseline and inherits nothing; its tree test runs its circuit-only judge |
-| [blocks.md, All blocks](../internal/decisions/blocks.md#all-blocks): "Generated checks have a tag per check and aggregate suites over the real blocks and their variants" | Each block and variant also declares `<name>_<pdk>_signoff_tree`, `manual`, outside the aggregate suites, and `<name>_<pdk>_child_baselines` |
-| [blocks.md, All blocks](../internal/decisions/blocks.md#all-blocks): the entries on a variant's children and its block's (`_child_variants`) | A variant's baselines are merged from its block's and its replacements' by field, as its children are |
-| [blocks.md, All blocks](../internal/decisions/blocks.md#all-blocks): "A block declines one of Ledare's estimates in its exceptions file ..." | The extraction also writes a reason-free file of a target's effective inputs, declines, scalar and named overrides, transient figures and what a variant inherits, which its parents' readers read |
-| [signoff.md, The sign-off report](../internal/decisions/signoff.md#the-sign-off-report): "A sign-off report's findings are flat, ..." | Each finding records its parts, their holders and atoms |
-| [signoff.md, The sign-off table](../internal/decisions/signoff.md#the-sign-off-table): "Each process has separate Rules and Guidelines parts; ..." and the DRC entries on hierarchical counts | A deck's marker in a child's cell is the child's by its rule and shapes, and the pins count the rest |
+| [blocks.md, All blocks](../../internal/decisions/blocks.md#all-blocks): "Generated checks have a tag per check and aggregate suites over the real blocks and their variants" | Each block and variant also declares `<name>_<pdk>_signoff_tree`, `manual`, outside the aggregate suites, and `<name>_<pdk>_child_baselines` |
+| [blocks.md, All blocks](../../internal/decisions/blocks.md#all-blocks): the entries on a variant's children and its block's (`_child_variants`) | A variant's baselines are merged from its block's and its replacements' by field, as its children are |
+| [blocks.md, All blocks](../../internal/decisions/blocks.md#all-blocks): "A block declines one of Ledare's estimates in its exceptions file ..." | The extraction also writes a reason-free file of a target's effective inputs, declines, scalar and named overrides, transient figures and what a variant inherits, which its parents' readers read |
+| [signoff.md, The sign-off report](../../internal/decisions/signoff.md#the-sign-off-report): "A sign-off report's findings are flat, ..." | Each finding records its parts, their holders and atoms |
+| [signoff.md, The sign-off table](../../internal/decisions/signoff.md#the-sign-off-table): "Each process has separate Rules and Guidelines parts; ..." and the DRC entries on hierarchical counts | A deck's marker in a child's cell is the child's by its rule and shapes, and the pins count the rest |
 | The same section: "A line of the sign-off table is rated OK, Not OK, Not followed, ..." | A line names what it inherits, and is rated as if the parent had listed it, by each item's basis |
-| [signoff.md, The matching test](../internal/decisions/signoff.md#the-matching-test): "A placed block's groups are measured in the parent, ..." | Unchanged; cited as the rule that the others now share |
-| [decisions.md, Sign-off](../internal/decisions.md#sign-off): "A check's accepted shortfalls and opt-outs live in the target's exceptions file; ...", "A layout's wires and cuts are held to the PDK's electromigration limits" and "Every connection is two cuts at least, ..." | "in a child's cell too" becomes "where the parent adds to it"; a parent's single cuts are its own parts |
+| [signoff.md, The matching test](../../internal/decisions/signoff.md#the-matching-test): "A placed block's groups are measured in the parent, ..." | Unchanged; cited as the rule that the others now share |
+| [decisions.md, Sign-off](../../internal/decisions.md#sign-off): "A check's accepted shortfalls and opt-outs live in the target's exceptions file; ...", "A layout's wires and cuts are held to the PDK's electromigration limits" and "Every connection is two cuts at least, ..." | "in a child's cell too" becomes "where the parent adds to it"; a parent's single cuts are its own parts |
 
 ## Risks
 
@@ -573,6 +578,52 @@ not a step of this proposal.
    marker that the parent's context caused in the child's variant from the
    child's own. Step 5 measures before it changes anything; where they can't,
    every marker stays the parent's.
+
+   *Settled empirically in Step 5:*
+
+   - Both PDKs' package guideline decks run completely flat
+     (`place.cell == report.cell`, `variant == ""`, `first_placement == None`)
+     and preserve exact unrounded KLayout primitives in `Place.value` (`box`,
+     `polygon`, `edge`, and `edge-pair` with `|` for symmetric width/space pairs
+     and `/` for asymmetric pairs) at 1 nm DBU.
+   - On `//blocks/dac_comparator` (`gf180mcuD`, `dac_comparator_ffcbd9f75c6f`
+     placing `XC` = `strongarm_61abf781cf2f`, `XN` = `cdac_3df8c4808b9a`, and
+     mirrored/180° `XP` = `cdac_3df8c4808b9a`; `removed_fill` empty): 2,378 /
+     2,378 guideline markers run flat; exact integer femtometre `T⁻¹`
+     canonicalization matches 2,366 / 2,366 child markers (`196` on `XC`,
+     `1,085` on `XN`, `1,085` on mirrored `XP`) with 0 ambiguous and 0 missed,
+     leaving exactly the 12 parent-drawn markers (`4 DMF.5`, `4 V1.3iii`,
+     `4 V1.4iii`). On `sky130A`, `dac_comparator`, `cdac`, and `strongarm` all
+     have 0 guideline findings.
+   - On synthetic hierarchical child-marker fixtures placed across all 8 D4
+     orientations: `gf180mcuD` (`DF.1b` `edge-pair:` with `|`, `DFM.2_Metal1`
+     `polygon:`, `PL.3b_LV` `polygon:`, `SH.4` `edge:`) ran 64 / 64 markers flat
+     and matched 64 / 64 under exact `T⁻¹`, while parent-caused `DFM.2_Metal1`
+     interaction markers (2 flat, 0 in child) and replaced `DF.1b` markers at
+     equal count (1 in parent, 1 in child) matched 0; `sky130A`
+     (`PRECISION_ROUTING_m2`, `x.23f`, `x.18_via`, and `floating_m2.drc`'s
+     `m2.3c` using `connect` + `evaluate_nets`) ran 40 / 40 markers flat
+     (including `m2.3c`) and matched 40 / 40 under exact `T⁻¹`, while
+     parent-caused `PRECISION_ROUTING_m2` matched 0. Any future deep-mode
+     `variant != ""` marker fails closed, and deep non-variant markers require
+     the marker's cell to appear in `DirectPlacement.subtree_cells` of a single
+     direct placement across the entire layout.
+   - *Conservative exclusion for `DFM.2` (`package.relaxed_widths`) and
+     unexplained `BLOCK` `DMF.5` (`package.end_pads`):* per the rule above
+     ("where they can't, every marker stays the parent's"), `metal_margin.drc`
+     emits single wires without naming their qualifying neighbor pair (so a
+     parent can replace a wire's partner and re-trigger the exact same child
+     wire polygon via a new parent-involving pair), and `dmf5.drc` emits only
+     the cut polygon while measuring the attached wire 500 nm away (while
+     `records.rs` does not emit `end_pad_landings` on unexplained `BLOCK` cuts,
+     so parent metal can widen the attached wire without changing the cut
+     polygon or its `BLOCK` source). Unexplained `DFM.2` and unexplained `BLOCK`
+     `DMF.5` markers therefore stay parent-owned, while stated `least_widths`,
+     `no_end_pads`, `no_notch_fill`, `GENERATED` `pad_blocker` (all via
+     `SignoffReport`), unexplained `G13` findings (across all
+     `DirectPlacement.subtree_cells` occurrences), and all other package-deck
+     guidelines (`DMF.1`, `DF.1b`, `PL.3b`, `SH.4`, `sky130A`'s guidelines,
+     etc.) follow the inheritance rules.
 
 ## Not chosen
 

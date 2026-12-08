@@ -1050,3 +1050,59 @@ fn consistent_validates_unimplemented_entries() {
             .any(|p| p.contains("must not appear as a row among findings"))
     );
 }
+
+#[test]
+fn gate_enforces_inherited_item_contract_for_package_guidelines_and_g13() {
+    use signoff_table_rust_proto::ledare::signoff::table::{Inherited, Rating, Sentence};
+
+    let inh_proto = Inherited {
+        target: "//blocks/child:child".into(),
+        instances: vec!["XC".into()],
+        count: 1,
+        table: "../child/child_signoff.md".into(),
+        ..Default::default()
+    };
+    let inh_sentence = Sentence {
+        words: crate::signoff::inherited_words(&inh_proto),
+        of: Some(Says::Inherited(Box::new(inh_proto))),
+        ..Default::default()
+    };
+    let pkg_line = Line {
+        family: Family::PACKAGE_GUIDELINE.into(),
+        key: "PL.3b".into(),
+        basis: signoff_table_rust_proto::ledare::signoff::table::Basis::GUIDELINE.into(),
+        check: "PL.3b".into(),
+        by: "The DRC package's guideline deck (PL.3b)".into(),
+        checked_by: CheckedBy {
+            deck_guideline: "PL.3b".into(),
+            ..Default::default()
+        }
+        .into(),
+        result: inh_sentence.words.clone(),
+        rating: Rating::NOT_FOLLOWED.into(),
+        sentences: vec![inh_sentence],
+        joined: true,
+        items: vec![Item {
+            item: "PL.3b_LV".into(),
+            detail: "block".into(),
+            over: true,
+            accepted_by: "inherited".into(),
+            places: vec![Place {
+                cell: "XC".into(),
+                child: "//blocks/child:child".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    assert_eq!(consistent_line(&pkg_line), Vec::<String>::new());
+
+    // Mutating places to empty, adding non-empty frame, or dropping child fails gate.
+    let no_places = consistent_changed(&pkg_line, |l| l.items[0].places.clear());
+    assert!(!no_places.is_empty());
+    let framed = consistent_changed(&pkg_line, |l| l.items[0].places[0].frame = "child_c".into());
+    assert!(!framed.is_empty());
+    let no_child = consistent_changed(&pkg_line, |l| l.items[0].places[0].child.clear());
+    assert!(!no_child.is_empty());
+}

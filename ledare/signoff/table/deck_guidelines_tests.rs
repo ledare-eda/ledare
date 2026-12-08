@@ -874,3 +874,452 @@ fn the_kept_rules_of_every_field() {
         });
     }
 }
+
+#[test]
+fn package_guidelines_inheritance_generic_dfm2_and_dmf5_pass_gate() {
+    use drc_report_rust_proto::ledare::DirectPlacement;
+    use exceptions_rust_proto::ledare::EffectiveInputs;
+    use guidelines::{GuidelineChildBaseline, GuidelineInheritanceInputs};
+    use placement_transform_rust_proto::ledare::PlacementTransform;
+    use report_rust_proto::ledare::{StatedLeastWidth, TestedChild};
+    use signoff_table_rust_proto::ledare::signoff::table::sentence::Of as Says;
+
+    let block = Block {
+        label: "//blocks/parent:parent".into(),
+        ..Block::default()
+    };
+    let inputs = EffectiveInputs::default();
+    let child_drc = DrcReport {
+        pdk: "gf180mcuD".into(),
+        cell: "child_c".into(),
+        guidelines: vec![
+            Rule {
+                violations: vec![Violation {
+                    places: vec![DrcPlace {
+                        cell: "child_c".into(),
+                        role: "marker".into(),
+                        value: "box: (0.1,0.2;0.3,0.4)".into(),
+                        bounds_nm: DrcRect {
+                            x0: 100,
+                            y0: 200,
+                            x1: 300,
+                            y1: 400,
+                            ..Default::default()
+                        }
+                        .into(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..output("PL.3b_LV", "PL.3b")
+            },
+            Rule {
+                violations: vec![Violation {
+                    places: vec![DrcPlace {
+                        cell: "child_c".into(),
+                        role: "marker".into(),
+                        value: "box: (0,0;0.23,1)".into(),
+                        bounds_nm: DrcRect {
+                            x0: 0,
+                            y0: 0,
+                            x1: 230,
+                            y1: 1000,
+                            ..Default::default()
+                        }
+                        .into(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..output("DFM.2_Metal1", "DFM.2")
+            },
+            Rule {
+                violations: vec![Violation {
+                    places: vec![DrcPlace {
+                        cell: "child_c".into(),
+                        role: "marker".into(),
+                        value: "box: (0,0;0.26,0.26)".into(),
+                        bounds_nm: DrcRect {
+                            x0: 0,
+                            y0: 0,
+                            x1: 260,
+                            y1: 260,
+                            ..Default::default()
+                        }
+                        .into(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..output("DMF.5_Via1_Metal1", "DMF.5")
+            },
+        ],
+        guideline_findings: 3,
+        guideline_origins: vec![
+            GuidelineOrigin {
+                source: SOURCE_BLOCK.into(),
+                ..Default::default()
+            };
+            3
+        ],
+        ..Default::default()
+    };
+    let child_so = SignoffReport {
+        pdk: "gf180mcuD".into(),
+        cell: "child_c".into(),
+        ..Default::default()
+    };
+    let parent_drc = DrcReport {
+        pdk: "gf180mcuD".into(),
+        cell: "parent_c".into(),
+        guidelines: vec![
+            // Wholly inherited PL.3b
+            Rule {
+                violations: vec![Violation {
+                    places: vec![DrcPlace {
+                        cell: "parent_c".into(),
+                        role: "marker".into(),
+                        value: "box: (1.1,2.2;1.3,2.4)".into(),
+                        bounds_nm: DrcRect {
+                            x0: 1100,
+                            y0: 2200,
+                            x1: 1300,
+                            y1: 2400,
+                            ..Default::default()
+                        }
+                        .into(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..output("PL.3b_LV", "PL.3b")
+            },
+            // Mixed DFM.2: 1 inherited + 1 parent stated + 1 parent declined
+            Rule {
+                violations: vec![
+                    Violation {
+                        places: vec![DrcPlace {
+                            cell: "parent_c".into(),
+                            role: "marker".into(),
+                            value: "box: (1,2;1.23,3)".into(),
+                            bounds_nm: DrcRect {
+                                x0: 1000,
+                                y0: 2000,
+                                x1: 1230,
+                                y1: 3000,
+                                ..Default::default()
+                            }
+                            .into(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                    Violation {
+                        places: vec![DrcPlace {
+                            cell: "parent_c".into(),
+                            role: "marker".into(),
+                            value: "box: (5,5;5.23,6)".into(),
+                            bounds_nm: DrcRect {
+                                x0: 5000,
+                                y0: 5000,
+                                x1: 5230,
+                                y1: 6000,
+                                ..Default::default()
+                            }
+                            .into(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                    Violation {
+                        places: vec![DrcPlace {
+                            cell: "parent_c".into(),
+                            role: "marker".into(),
+                            value: "box: (8,8;8.23,9)".into(),
+                            bounds_nm: DrcRect {
+                                x0: 8000,
+                                y0: 8000,
+                                x1: 8230,
+                                y1: 9000,
+                                ..Default::default()
+                            }
+                            .into(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                ],
+                ..output("DFM.2_Metal1", "DFM.2")
+            },
+            // Mixed DMF.5: 1 inherited BLOCK + 1 own BLOCK
+            Rule {
+                violations: vec![
+                    Violation {
+                        places: vec![DrcPlace {
+                            cell: "parent_c".into(),
+                            role: "marker".into(),
+                            value: "box: (1,2;1.26,2.26)".into(),
+                            bounds_nm: DrcRect {
+                                x0: 1000,
+                                y0: 2000,
+                                x1: 1260,
+                                y1: 2260,
+                                ..Default::default()
+                            }
+                            .into(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                    Violation {
+                        places: vec![DrcPlace {
+                            cell: "parent_c".into(),
+                            role: "marker".into(),
+                            value: "box: (9,9;9.26,9.26)".into(),
+                            bounds_nm: DrcRect {
+                                x0: 9000,
+                                y0: 9000,
+                                x1: 9260,
+                                y1: 9260,
+                                ..Default::default()
+                            }
+                            .into(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                ],
+                ..output("DMF.5_Via1_Metal1", "DMF.5")
+            },
+        ],
+        guideline_findings: 6,
+        guideline_origins: vec![
+            GuidelineOrigin {
+                source: SOURCE_BLOCK.into(),
+                ..Default::default()
+            };
+            6
+        ],
+        placements: vec![DirectPlacement {
+            instance: "XC".into(),
+            cell: "child_c".into(),
+            transform: Some(PlacementTransform {
+                x: 1000,
+                y: 2000,
+                rotation: 0,
+                mirror: false,
+                ..Default::default()
+            })
+            .into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let parent_so = SignoffReport {
+        pdk: "gf180mcuD".into(),
+        cell: "parent_c".into(),
+        tested_children: vec![TestedChild {
+            instance: "XC".into(),
+            field: "c1".into(),
+            target: "//blocks/child:child".into(),
+            ..Default::default()
+        }],
+        stated_least_widths: vec![StatedLeastWidth {
+            cell: "parent_c".into(),
+            layer: "m1".into(),
+            line: Some(Rect {
+                x0: 5000,
+                y0: 5000,
+                x1: 5230,
+                y1: 6000,
+                ..Default::default()
+            })
+            .into(),
+            why: "tight bus".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let pkg = Package {
+        relaxed_widths: vec!["DFM.2".into()],
+        end_pads: vec!["DMF.5".into()],
+        ..Package::default()
+    };
+    let inh = GuidelineInheritanceInputs {
+        self_inputs: Some(&inputs),
+        children: vec![GuidelineChildBaseline {
+            field: "c1",
+            target: "//blocks/child:child",
+            inputs: &inputs,
+            drc: Some(&child_drc),
+            signoff: Some(&child_so),
+        }],
+    };
+    let declines = vec![
+        (
+            "DFM.2".into(),
+            vec![("DFM.2_Metal1".into(), 2)],
+            "parent wire".into(),
+        ),
+        (
+            "DMF.5".into(),
+            vec![("DMF.5_Via1_Metal1".into(), 2)],
+            "parent cut".into(),
+        ),
+    ];
+    let lines = package_guidelines_with_inheritance(
+        &parent_drc,
+        &declines,
+        &pkg,
+        Some(&parent_so),
+        &block,
+        &inh,
+    )
+    .expect("lines");
+    assert_eq!(lines.len(), 3);
+    for line in &lines {
+        assert_eq!(line.rating.as_known(), Some(Rating::NOT_FOLLOWED));
+        assert_eq!(
+            crate::gate::consistent_line(line),
+            Vec::<String>::new(),
+            "key={} result={}",
+            line.key,
+            line.result
+        );
+    }
+
+    // Generic package-deck guideline (PL.3b) inherits cleanly with relative link.
+    let pl3b = lines.iter().find(|l| l.key == "PL.3b").unwrap();
+    assert!(
+        pl3b.sentences
+            .iter()
+            .any(|s| matches!(s.of, Some(Says::Inherited(_)))),
+        "expected Inherited sentence on PL.3b: {}",
+        pl3b.result
+    );
+    assert!(
+        pl3b.result.contains("../child/child_signoff.md"),
+        "expected relative child link on PL.3b: {}",
+        pl3b.result
+    );
+    assert_eq!(pl3b.items.len(), 1);
+    assert_eq!(pl3b.items[0].accepted_by, "inherited");
+    assert_eq!(pl3b.items[0].places[0].cell, "XC");
+    assert_eq!(pl3b.items[0].places[0].child, "//blocks/child:child");
+    assert!(pl3b.items[0].places[0].frame.is_empty());
+
+    // Unexplained DFM.2 and BLOCK DMF.5 stay conservatively parent-owned (no
+    // Inherited sentence, accepted only by parent's own least_widths/decline).
+    for key in ["DFM.2", "DMF.5"] {
+        let row = lines.iter().find(|l| l.key == key).unwrap();
+        assert!(
+            !row.sentences
+                .iter()
+                .any(|s| matches!(s.of, Some(Says::Inherited(_)))),
+            "{key} must stay parent-owned: {}",
+            row.result
+        );
+        assert!(
+            row.items.iter().all(|i| i.accepted_by != "inherited"),
+            "{key} items must not be inherited: {:?}",
+            row.items
+        );
+    }
+    let dfm2 = lines.iter().find(|l| l.key == "DFM.2").unwrap();
+    assert_eq!(dfm2.items.len(), 3);
+    assert_eq!(dfm2.items[0].accepted_by, "guideline_decline");
+    assert_eq!(dfm2.items[1].accepted_by, "least_widths");
+    assert_eq!(dfm2.items[2].accepted_by, "guideline_decline");
+    let dmf5 = lines.iter().find(|l| l.key == "DMF.5").unwrap();
+    assert_eq!(dmf5.items.len(), 2);
+    assert!(
+        dmf5.items
+            .iter()
+            .all(|i| i.accepted_by == "guideline_decline")
+    );
+}
+
+#[test]
+fn dmf5_unknown_item_stays_unaccepted_with_block_decline_and_passes_gate() {
+    let report = DrcReport {
+        cell: "parent_c".into(),
+        pdk: "gf180mcuD".into(),
+        guideline_findings: 2,
+        guidelines: vec![Rule {
+            title: "Route end pads".into(),
+            violations: vec![
+                Violation {
+                    places: vec![DrcPlace {
+                        cell: "parent_c".into(),
+                        role: "marker".into(),
+                        value: "box: (1,2;1.26,2.26)".into(),
+                        bounds_nm: DrcRect {
+                            x0: 1000,
+                            y0: 2000,
+                            x1: 1260,
+                            y1: 2260,
+                            ..Default::default()
+                        }
+                        .into(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                Violation {
+                    places: vec![DrcPlace {
+                        cell: "parent_c".into(),
+                        role: "marker".into(),
+                        value: "box: (5,6;5.26,6.26)".into(),
+                        bounds_nm: DrcRect {
+                            x0: 5000,
+                            y0: 6000,
+                            x1: 5260,
+                            y1: 6260,
+                            ..Default::default()
+                        }
+                        .into(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            ..output("DMF.5_Via1_Metal1", "DMF.5")
+        }],
+        guideline_origins: vec![
+            GuidelineOrigin {
+                source: SOURCE_BLOCK.into(),
+                ..Default::default()
+            },
+            GuidelineOrigin {
+                source: SOURCE_UNKNOWN.into(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let decline: Decline = (
+        "DMF.5".into(),
+        vec![("DMF.5_Via1_Metal1".into(), 1)],
+        "hand-drawn pad".into(),
+    );
+    let found = package_guidelines(&report, &[decline], &end_pads(), None).expect("lines");
+    assert_eq!(found.len(), 1);
+    let linked = crate::accepts::link(found[0].clone());
+    assert_eq!(
+        crate::gate::consistent_line(&found[0]),
+        Vec::<String>::new(),
+        "result={}",
+        found[0].result
+    );
+    assert_eq!(linked.items.len(), 2);
+    // BLOCK item is accepted by the block decline and linked to the decline sentence.
+    assert_eq!(linked.items[0].detail, "block");
+    assert_eq!(linked.items[0].accepted_by, "guideline_decline");
+    assert_eq!(linked.items[0].accepted, "hand-drawn pad");
+    assert!(linked.items[0].acceptance.is_some());
+    // UNKNOWN item stays strictly unaccepted (never linked to the decline).
+    assert_eq!(linked.items[1].detail, "unknown");
+    assert!(linked.items[1].accepted_by.is_empty());
+    assert!(linked.items[1].accepted.is_empty());
+    assert_eq!(linked.items[1].acceptance, None);
+}

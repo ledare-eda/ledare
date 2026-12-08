@@ -88,7 +88,7 @@ buffa_rust_library(
 
 # Shared pool-check and electromigration inheritance comparison for the
 # sign-off judge, sign-off table, and sign-off view
-# (`docs/proposals/inherited_shortfalls.md`, Step 4), a judge's crate that
+# (`docs/proposals/done/inherited_shortfalls.md`, Step 4), a judge's crate that
 # links no `:configs_rust` or measuring crate
 # (`reading_signoff_crates_test`, `reading_measuring_crates_test`).
 rust_library(

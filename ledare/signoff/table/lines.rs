@@ -42,7 +42,7 @@ use signoff_tool_rust_proto::ledare::SignoffToolConfig;
 
 use crate::arguments::Block;
 use crate::deck_guidelines::{
-    intent_scope_and_disagreements, package_guidelines, package_of, scoped,
+    intent_scope_and_disagreements, package_guidelines_with_inheritance, package_of, scoped,
 };
 use crate::diode_bias::diode_bias_line;
 use crate::drc::{deck_line, drc_line_with_omissions, drc_verdict};
@@ -54,7 +54,7 @@ use crate::hot_carriers::hot_carriers_line_with_inheritance;
 use crate::inputs::ProcessInputs;
 use crate::matching::matching_lines_with_list;
 use crate::poly::poly_currents_line_with_inheritance;
-use crate::relaxed::{G13, ROWS, g13_line, gaps_alike_line, rows_line};
+use crate::relaxed::{G13, ROWS, g13_line_with_inheritance, gaps_alike_line, rows_line};
 use crate::resistor_currents::resistor_currents_line_with_inheritance;
 use crate::signoff::{Section, signoff_line_with_inheritance_and_problems};
 use crate::spec::spec_line;
@@ -296,6 +296,26 @@ fn need<'a, T>(found: &'a Option<T>, check: &str) -> Result<&'a T, String> {
     found
         .as_ref()
         .ok_or_else(|| format!("no report of {check}"))
+}
+
+/// Builds `GuidelineInheritanceInputs` for package-deck guideline and G13
+/// inheritance from the parent's `self_inputs` and loaded direct child
+/// baselines on this process.
+fn guideline_inheritance_for(inputs: &ProcessInputs) -> guidelines::GuidelineInheritanceInputs<'_> {
+    guidelines::GuidelineInheritanceInputs {
+        self_inputs: inputs.self_inputs.as_ref(),
+        children: inputs
+            .child_baselines
+            .iter()
+            .map(|cb| guidelines::GuidelineChildBaseline {
+                field: cb.field.as_str(),
+                target: cb.target.as_str(),
+                inputs: &cb.inputs,
+                drc: cb.drc.as_ref(),
+                signoff: cb.signoff.as_ref(),
+            })
+            .collect(),
+    }
 }
 
 /// Builds `PoolInheritanceInputs` for one pool report type `R` from the
@@ -836,9 +856,17 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
                 }
             }
         }
+        let guideline_inh = guideline_inheritance_for(inputs);
         if has_drc_tool {
             let drc = need(&reports.drc, "drc")?;
-            for line in package_guidelines(drc, &accepted, &package, reports.signoff.as_ref())? {
+            for line in package_guidelines_with_inheritance(
+                drc,
+                &accepted,
+                &package,
+                reports.signoff.as_ref(),
+                block,
+                &guideline_inh,
+            )? {
                 found.push(Slot::line(line));
             }
         }
@@ -858,7 +886,16 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
             for (of, (percent, source)) in G13.iter().zip(g13) {
                 if let Some(percent) = percent {
                     let signoff = need(&reports.signoff, "signoff")?;
-                    let made = g13_line(signoff, &accepted, percent, source, of.kind)?;
+                    let made = g13_line_with_inheritance(
+                        signoff,
+                        reports.drc.as_ref(),
+                        &accepted,
+                        percent,
+                        source,
+                        of.kind,
+                        block,
+                        &guideline_inh,
+                    )?;
                     found.push(Slot::line(made));
                 }
             }

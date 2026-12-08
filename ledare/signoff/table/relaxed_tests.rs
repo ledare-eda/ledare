@@ -930,3 +930,243 @@ fn the_gaps_of_every_int64_width() {
         "{found:?}"
     );
 }
+
+#[test]
+fn g13_inheritance_two_level_and_mixed_kinds_pass_gate() {
+    use drc_report_rust_proto::ledare::{DirectPlacement, DrcReport};
+    use exceptions_rust_proto::ledare::EffectiveInputs;
+    use guidelines::{GuidelineChildBaseline, GuidelineInheritanceInputs};
+    use placement_transform_rust_proto::ledare::PlacementTransform;
+    use report_rust_proto::ledare::TestedChild;
+    use signoff_table_rust_proto::ledare::signoff::table::sentence::Of as Says;
+
+    let block = Block {
+        label: "//blocks/parent:parent".into(),
+        ..Block::default()
+    };
+    let inputs = EffectiveInputs::default();
+    let child_width = G13LineFinding {
+        cell: "child_c".into(),
+        net: "local_clk".into(),
+        layer: "m1".into(),
+        line: Some(Rect {
+            x0: 10,
+            y0: 20,
+            x1: 240,
+            y1: 520,
+            ..Default::default()
+        })
+        .into(),
+        target_width_nm: 300,
+        drawn_width_nm: 230,
+        scope: "sub".into(),
+        ..Default::default()
+    };
+    let child_space = G13LineFinding {
+        cell: "child_c".into(),
+        net: "local_a".into(),
+        layer: "m2".into(),
+        kind: "space".into(),
+        ..Default::default()
+    };
+    let child_so = SignoffReport {
+        pdk: "gf180mcuD".into(),
+        cell: "child_c".into(),
+        g13_lines: vec![child_width.clone(), child_space.clone()],
+        ..Default::default()
+    };
+    let parent_so = SignoffReport {
+        pdk: "gf180mcuD".into(),
+        cell: "parent_c".into(),
+        tested_children: vec![TestedChild {
+            instance: "XC".into(),
+            field: "c1".into(),
+            target: "//blocks/child:child".into(),
+            ..Default::default()
+        }],
+        g13_lines: vec![
+            child_width,
+            child_space,
+            G13LineFinding {
+                cell: "parent_c".into(),
+                net: "top_net".into(),
+                layer: "m1".into(),
+                target_width_nm: 300,
+                drawn_width_nm: 230,
+                statement: "least_widths".into(),
+                why: "own width".into(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let parent_drc = DrcReport {
+        pdk: "gf180mcuD".into(),
+        cell: "parent_c".into(),
+        placements: vec![DirectPlacement {
+            instance: "XC".into(),
+            cell: "child_c".into(),
+            transform: Some(PlacementTransform {
+                x: 1000,
+                y: 2000,
+                rotation: 0,
+                mirror: false,
+                ..Default::default()
+            })
+            .into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let inh = GuidelineInheritanceInputs {
+        self_inputs: Some(&inputs),
+        children: vec![GuidelineChildBaseline {
+            field: "c1",
+            target: "//blocks/child:child",
+            inputs: &inputs,
+            drc: None,
+            signoff: Some(&child_so),
+        }],
+    };
+
+    let width_line = g13_line_with_inheritance(
+        &parent_so,
+        Some(&parent_drc),
+        &[],
+        10,
+        SOURCE,
+        "",
+        &block,
+        &inh,
+    )
+    .expect("width line");
+    assert_eq!(
+        crate::gate::consistent_line(&width_line),
+        Vec::<String>::new()
+    );
+    assert_eq!(width_line.items.len(), 2);
+    assert_eq!(width_line.items[0].accepted_by, "inherited");
+    assert!(
+        width_line.items[0].places[0].nets.is_empty(),
+        "inherited G13 place must omit child-local nets"
+    );
+    assert_eq!(width_line.items[0].places[0].cell, "XC");
+    assert_eq!(
+        width_line.items[0].places[0]
+            .box_nm
+            .as_option()
+            .map(|b| (b.x0, b.y0, b.x1, b.y1)),
+        Some((1010, 2020, 1240, 2520))
+    );
+    assert_eq!(width_line.items[1].accepted_by, "least_widths");
+
+    // Space line counts ONLY its 1 inherited space finding (not the width finding).
+    let space_line = g13_line_with_inheritance(
+        &parent_so,
+        Some(&parent_drc),
+        &[],
+        10,
+        SOURCE,
+        "space",
+        &block,
+        &inh,
+    )
+    .expect("space line");
+    assert_eq!(
+        crate::gate::consistent_line(&space_line),
+        Vec::<String>::new()
+    );
+    assert!(space_line.sentences.iter().any(|s| matches!(
+        &s.of,
+        Some(Says::Inherited(inh)) if inh.count == 1 && inh.instances == ["XC"]
+    )));
+
+    // Nested middle-child G13 (`line.cell = "leaf_c"` inside verified `XM`
+    // placing `mid_c` with `subtree_cells = ["leaf_c", "mid_c"]`) inherits with
+    // `box_nm` unset (never emitting a bogus transform) and passes the gate.
+    let nested_g13 = G13LineFinding {
+        cell: "leaf_c".into(),
+        net: "leaf_n".into(),
+        layer: "m1".into(),
+        line: Some(Rect {
+            x0: 10,
+            y0: 20,
+            x1: 240,
+            y1: 520,
+            ..Default::default()
+        })
+        .into(),
+        target_width_nm: 300,
+        drawn_width_nm: 230,
+        ..Default::default()
+    };
+    let mid_so = SignoffReport {
+        pdk: "gf180mcuD".into(),
+        cell: "mid_c".into(),
+        g13_lines: vec![nested_g13.clone()],
+        ..Default::default()
+    };
+    let top_so = SignoffReport {
+        pdk: "gf180mcuD".into(),
+        cell: "top_c".into(),
+        tested_children: vec![TestedChild {
+            instance: "XM".into(),
+            field: "m1".into(),
+            target: "//blocks/mid:mid".into(),
+            ..Default::default()
+        }],
+        g13_lines: vec![nested_g13],
+        ..Default::default()
+    };
+    let top_drc = DrcReport {
+        pdk: "gf180mcuD".into(),
+        cell: "top_c".into(),
+        placements: vec![DirectPlacement {
+            instance: "XM".into(),
+            cell: "mid_c".into(),
+            transform: Some(PlacementTransform {
+                x: 4000,
+                y: 5000,
+                rotation: 90,
+                mirror: false,
+                ..Default::default()
+            })
+            .into(),
+            subtree_cells: vec!["leaf_c".into(), "mid_c".into()],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mid_inh = GuidelineInheritanceInputs {
+        self_inputs: Some(&inputs),
+        children: vec![GuidelineChildBaseline {
+            field: "m1",
+            target: "//blocks/mid:mid",
+            inputs: &inputs,
+            drc: None,
+            signoff: Some(&mid_so),
+        }],
+    };
+    let nested_line = g13_line_with_inheritance(
+        &top_so,
+        Some(&top_drc),
+        &[],
+        10,
+        SOURCE,
+        "",
+        &block,
+        &mid_inh,
+    )
+    .expect("nested line");
+    assert_eq!(
+        crate::gate::consistent_line(&nested_line),
+        Vec::<String>::new(),
+        "result={}",
+        nested_line.result
+    );
+    assert_eq!(nested_line.items.len(), 1);
+    assert_eq!(nested_line.items[0].accepted_by, "inherited");
+    assert_eq!(nested_line.items[0].places[0].cell, "XM");
+    assert_eq!(nested_line.items[0].places[0].child, "//blocks/mid:mid");
+    assert!(nested_line.items[0].places[0].box_nm.as_option().is_none());
+}

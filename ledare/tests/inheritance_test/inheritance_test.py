@@ -671,6 +671,86 @@ class InheritanceTest(unittest.TestCase):
         ]
         self.assertEqual(failed_checks, ["routing_over_resistors"], out)
 
+    def test_step_5_package_deck_guideline_inheritance_replaces_and_pruned_fill(
+        self,
+    ) -> None:
+        assert _ARGS is not None
+
+        # 1. Clean mirrored parent passes judge + tree, inheriting X1's two
+        # DMF.1_Metal4 markers without restating DMF.1 in its exceptions file.
+        rc, out, err, _ = _run_judge(_ARGS.gd_parent_args)
+        self.assertEqual(rc, 0, f"gd_parent stdout:\n{out}\nstderr:\n{err}")
+        self.assertIn(
+            "drc: takes `//ledare/tests/inheritance_test:gd_leaf` (X1) as its own sign-off "
+            "judges it (2 findings inherited)",
+            out,
+        )
+        rc, out, err, _ = _run_judge(_ARGS.gd_parent_tree_args)
+        self.assertEqual(rc, 0, f"gd_parent tree stdout:\n{out}\nstderr:\n{err}")
+
+        # Table consistency and sign-off view agree: DMF.1 row is Not followed
+        # with 2 inherited items and the Inherited legend.
+        rc, out, err = _run_consistency(
+            "//ledare/tests/inheritance_test:gd_parent_signoff_table",
+            _ARGS.gd_parent_table,
+            _ARGS.gd_parent_table_args,
+        )
+        self.assertEqual(rc, 0, f"gd_parent consistency failed:\n{out}\n{err}")
+        html, page = _read_view_json(_ARGS.gd_parent_view)
+        self.assertIn("<dt>Inherited</dt>", html)
+        dmf1_row = _find_row(page, "Bus turns")
+        self.assertEqual(dmf1_row["rating"], "Not followed")
+        self.assertEqual(len(dmf1_row["items"]), 2)
+        self.assertTrue(
+            all(it.get("accepted_label") == "inherited" for it in dmf1_row["items"]),
+            f"expected inherited items on DMF.1: {dmf1_row}",
+        )
+
+        # 2. Restating DMF.1 on the parent fails with the child-naming stale error.
+        rc, out, err, _ = _run_judge(_ARGS.gd_parent_restates_args)
+        self.assertNotEqual(rc, 0, f"gd_parent_restates must fail:\n{out}")
+        self.assertIn(
+            "DMF.1: decline has no own findings, which is "
+            "`//ledare/tests/inheritance_test:gd_leaf`'s, as its own sign-off finds it; "
+            "remove it",
+            out,
+        )
+
+        # 3. Replacing X1's 2 DMF.1_Metal4 markers with 2 parent-owned markers at
+        # equal count (2 == 2) fails `drc` alone (not inherited!).
+        rc, out, err, root = _run_judge(_ARGS.gd_parent_replaces_args)
+        self.assertNotEqual(rc, 0, f"gd_parent_replaces must fail:\n{out}")
+        self.assertIn("DMF.1: 2 undeclined guideline finding(s)", out)
+        self.assertNotIn("drc: takes `", out)
+        failed_checks = [
+            tc.attrib["name"]
+            for tc in root.iter("testcase")
+            if tc.find("failure") is not None
+        ]
+        self.assertEqual(failed_checks, ["drc"], out)
+
+        # 4. Parent-pruned fill on X1 genuinely populates SignoffReport.removed_fill
+        # and blocks package-deck guideline inheritance under Rule 2.
+        pruned_report = report_pb2.SignoffReport.FromString(
+            _runfile(_ARGS.gd_parent_pruned_fill_report).read_bytes()
+        )
+        pruned_paths = {rf.path for rf in pruned_report.removed_fill if rf.layers}
+        self.assertIn(
+            "X1",
+            pruned_paths,
+            f"expected gd_parent_pruned_fill to prune X1's fill: {pruned_report.removed_fill}",
+        )
+        rc, out, err, root = _run_judge(_ARGS.gd_parent_pruned_fill_args)
+        self.assertNotEqual(rc, 0, f"gd_parent_pruned_fill must fail:\n{out}")
+        self.assertIn("DMF.1: 2 undeclined guideline finding(s)", out)
+        self.assertNotIn("drc: takes `", out)
+        failed_checks = [
+            tc.attrib["name"]
+            for tc in root.iter("testcase")
+            if tc.find("failure") is not None
+        ]
+        self.assertEqual(failed_checks, ["drc"], out)
+
 
 def _parse_args(argv: list[str]) -> tuple[argparse.Namespace, list[str]]:
     parser = argparse.ArgumentParser()
@@ -746,6 +826,15 @@ def _parse_args(argv: list[str]) -> tuple[argparse.Namespace, list[str]]:
         "--rr-parent-view",
         "--rr-parent-restates-args",
         "--rr-parent-adds-crossing-args",
+        "--gd-parent-args",
+        "--gd-parent-tree-args",
+        "--gd-parent-table",
+        "--gd-parent-table-args",
+        "--gd-parent-view",
+        "--gd-parent-restates-args",
+        "--gd-parent-replaces-args",
+        "--gd-parent-pruned-fill-args",
+        "--gd-parent-pruned-fill-report",
     ):
         parser.add_argument(flag, required=True)
     return parser.parse_known_args(argv)

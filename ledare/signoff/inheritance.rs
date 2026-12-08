@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Shared sign-off inheritance comparison for the sign-off judge, the sign-off
-//! table, and the sign-off view (`docs/proposals/inherited_shortfalls.md`).
+//! table, and the sign-off view (`docs/proposals/done/inherited_shortfalls.md`).
 //!
 //! A finding part (or stated single cut / matched-cut waiver) in a placed
 //! child's cell belongs to that child, and is excluded from the parent's owned
