@@ -426,9 +426,9 @@ message Line {
 // reduction over them is held: its identity, its measurement and the
 // conditions whose calls it reads.
 message GroupCell {
-  // The axes that it keeps and its values of them, as a report's condition
-  // says them, "ss, vdd 1.98 V, over temperature" (reading::words,
-  // `describe_condition`).
+  // The axes that it keeps and its values of them, then every axis that its
+  // reductions collapse, as its record says them, "ss, vdd 1.98 V, over
+  // temperature", "over input" (reading::words, `describe_group_condition`).
   string name = 1;
   // Its measurement, as a condition's cell's, its `condition` unset.
   Cell cell = 2;

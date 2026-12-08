@@ -5680,10 +5680,10 @@ condition is, has none of them: the view tells a group's measurement by its mark
 before it joins a condition (results.rs), so that the view's action, which fails
 on a measurement of none of its test's conditions, takes it, and gives the line
 `Line.groups` (`GroupCell`, bench_view.proto), in the report's order, each its
-name, the group's condition as `describe_condition` says it, "ss, vdd 1.98 V,
-over temperature", its cell, ranked among the groups by the report's own order,
-and the page's indices of the test's conditions whose calls its group and its
-reductions' members read, directly or through earlier reductions
+name, as its record says it (`describe_group_condition`), "ss, vdd 1.98 V, over
+temperature", "over input", its cell, ranked among the groups by the report's
+own order, and the page's indices of the test's conditions whose calls its group
+and its reductions' members read, directly or through earlier reductions
 (`ConditionMember.conditions`), which link it to the conditions' calls, and
 `Line.worst_group`, the summary's worst's group, its condition's cells left
 empty and `worst` none. The page's data (results_html.rs) gives a line of groups

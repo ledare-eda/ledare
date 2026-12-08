@@ -1121,8 +1121,8 @@ mod join {
         assert_eq!(
             groups,
             [
-                ("tt, vdd 1.8 V, over temperature", &[0, 1][..], 34.0),
-                ("ss, vdd 1.8 V, over temperature", &[2, 3][..], 31.0),
+                ("tt, over temperature", &[0, 1][..], 34.0),
+                ("ss, over temperature", &[2, 3][..], 31.0),
             ]
         );
         assert_eq!((line.groups[0].cell.rank, line.groups[1].cell.rank), (2, 1));

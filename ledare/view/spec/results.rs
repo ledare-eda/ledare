@@ -95,8 +95,8 @@ fn identity(
 }
 
 /// Each group's place of a line of `grouped`, its group's measurements in
-/// the report's order, of `conditions`, its test's: its condition in
-/// words, its measurement's cell, in `unit`, and the test's conditions
+/// the report's order, of `conditions`, its test's: its condition in words,
+/// as its record says it, its measurement's cell, in `unit`, and the test's conditions
 /// whose calls its reductions' members read, directly or through earlier
 /// reductions, by the page's indices of them (`Condition.indices`).
 fn group_cells(
@@ -130,7 +130,7 @@ fn group_cells(
                 name: measurement
                     .condition
                     .as_option()
-                    .and_then(|c| reading::words::describe_condition(c).ok())
+                    .and_then(|c| reading::words::describe_group_condition(c, group).ok())
                     .unwrap_or_default(),
                 cell: buffa::MessageField::some(cell),
                 conditions: read.into_iter().collect(),
