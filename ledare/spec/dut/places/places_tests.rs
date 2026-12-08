@@ -1852,3 +1852,158 @@ fn units_passive_size_mismatches_pool_counts_reversed_plates_and_passthrough() {
         ])
     );
 }
+
+#[test]
+fn units_preserves_refusal_order_with_cards_leaf() {
+    use circuit_rust_proto::ledare::{
+        Cards, Device, Instance, Module, Netlist, Package, device, module,
+    };
+
+    let pdk = Pdk::default();
+    let facts = SimulatorFacts::default();
+    let empty_cards = Cards::default();
+    let cards_leaf = Module {
+        name: "sub_cards".into(),
+        body: Some(module::Body::Cards(Box::default())),
+        ..Default::default()
+    };
+
+    // 1. Cards child before unresolved sibling -> unresolved sibling's KeyError.
+    let cards_then_missing = Package {
+        top: "top".into(),
+        modules: vec![
+            Module {
+                name: "top".into(),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    instances: vec![
+                        Instance {
+                            name: "C1".into(),
+                            module: "sub_cards".into(),
+                            ..Default::default()
+                        },
+                        Instance {
+                            name: "U1".into(),
+                            module: "missing".into(),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            cards_leaf.clone(),
+        ],
+        ..Default::default()
+    };
+    assert_eq!(
+        units(
+            &empty_cards,
+            &cards_then_missing,
+            &pdk,
+            &facts,
+            &[],
+            &[],
+            None
+        )
+        .unwrap_err(),
+        Error::Names(Raised::new("KeyError", "'missing'")),
+    );
+
+    // 2. Ideal device in top + Cards child -> AttributeError: cell before NamesError.
+    let ideal_with_cards = Package {
+        top: "top".into(),
+        modules: vec![
+            Module {
+                name: "top".into(),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    devices: vec![Device {
+                        name: "Rideal".into(),
+                        kind: Some(device::Kind::IdealResistor(Box::default())),
+                        ..Default::default()
+                    }],
+                    instances: vec![Instance {
+                        name: "C1".into(),
+                        module: "sub_cards".into(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            cards_leaf.clone(),
+        ],
+        ..Default::default()
+    };
+    assert_eq!(
+        units(
+            &empty_cards,
+            &ideal_with_cards,
+            &pdk,
+            &facts,
+            &[],
+            &[],
+            None
+        )
+        .unwrap_err(),
+        Error::Names(Raised::new("AttributeError", "cell")),
+    );
+
+    // 3. Valid hierarchy + Cards child + unknown place device -> place's KeyError before NamesError.
+    let valid_with_cards = Package {
+        top: "top".into(),
+        modules: vec![
+            Module {
+                name: "top".into(),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    instances: vec![Instance {
+                        name: "C1".into(),
+                        module: "sub_cards".into(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            cards_leaf,
+        ],
+        ..Default::default()
+    };
+    let missing_place = vec![Place {
+        device: "no_such_device".into(),
+        polarity: Polarity::Nmos,
+        x: 0.0,
+        y: 0.0,
+        instance: "X0".into(),
+    }];
+    assert_eq!(
+        units(
+            &empty_cards,
+            &valid_with_cards,
+            &pdk,
+            &facts,
+            &missing_place,
+            &[],
+            None,
+        )
+        .unwrap_err(),
+        Error::Names(Raised::new("KeyError", "'no_such_device'")),
+    );
+
+    // 4. Valid hierarchy + Cards child + valid places -> flat-walk NamesError.
+    assert_eq!(
+        units(
+            &empty_cards,
+            &valid_with_cards,
+            &pdk,
+            &facts,
+            &[],
+            &[],
+            None
+        )
+        .unwrap_err(),
+        Error::Names(Raised::new(
+            net_names::NAMES_ERROR,
+            "sub_cards has no netlist",
+        )),
+    );
+}

@@ -16,7 +16,7 @@
 //! with Python's RecursionError, where places.py walked a few hundred levels
 //! further, to Python's recursion limit: deliberately, as the shared net-name
 //! walk in `ledare/circuit/net_names.rs` (which DUT units call through
-//! `net_names::schematic_devices_with_paths`, and the extraction tool and
+//! `net_names::walk_schematic_with_paths`, and the extraction tool and
 //! sign-off's symmetry check call through `net_names::schematic_devices` and
 //! `net_names::dummy_devices`) and the drawing program
 //! (ledare/layout/draw/row_cells.rs's `LEVELS`) refuse one
@@ -735,12 +735,12 @@ pub fn units(
     let mut varying: HashSet<&str> = facts.mismatch_cells.iter().map(String::as_str).collect();
     varying.extend(estimated.iter().map(String::as_str));
 
-    let walked = net_names::schematic_devices_with_paths(package).map_err(Error::Names)?;
+    let walked = net_names::walk_schematic_with_paths(package).map_err(Error::Names)?;
 
     let mut found: Vec<Unit> = Vec::new();
     {
         let mut cells: HashMap<&str, &str> = HashMap::new();
-        for entry in &walked {
+        for entry in &walked.devices {
             cells.insert(entry.path.as_str(), entry.device.cell.as_str());
         }
 
@@ -770,6 +770,10 @@ pub fn units(
         }
     }
 
+    if let Some(err) = walked.no_netlist {
+        return Err(Error::Names(err));
+    }
+
     let mut extracted_cells: HashMap<String, String> = HashMap::new();
     for cap in &pdk.capacitor_classes {
         if !cap.extracted_cell.is_empty() {
@@ -785,7 +789,7 @@ pub fn units(
     let mut schematic_passives: HashMap<String, SchematicPassive> = HashMap::new();
     let mut passive_order: Vec<SchematicPassive> = Vec::new();
 
-    for entry in walked {
+    for entry in walked.devices {
         let passive = match &entry.message.kind {
             Some(device::Kind::PdkCapacitor(cap)) => {
                 if !varying.contains(cap.cell.as_str()) {

@@ -1284,4 +1284,62 @@ fn schematic_devices_with_paths_preserves_hierarchy_error_precedence() {
         schematic_devices(&kindless_before_missing).unwrap_err(),
         Raised::new("ValueError", "device 'D0' has no kind")
     );
+
+    // Cards child before unresolved sibling: `walk_schematic_with_paths` and
+    // `schematic_devices_with_paths` treat the Cards module as a leaf during
+    // the hierarchy walk and report `KeyError: 'missing'`, whereas
+    // `schematic_devices` reports `NamesError` on the first child.
+    let cards_mod = Module {
+        name: "sub_cards".into(),
+        body: Some(Body::Cards(Box::default())),
+        ..Default::default()
+    };
+    let cards_before_missing = Package {
+        top: "top".into(),
+        modules: vec![
+            module(
+                "top",
+                &[],
+                Vec::new(),
+                vec![
+                    instance("C1", "sub_cards", &[]),
+                    instance("U1", "missing", &[]),
+                ],
+            ),
+            cards_mod.clone(),
+        ],
+        ..Default::default()
+    };
+    assert_eq!(
+        schematic_devices_with_paths(&cards_before_missing).unwrap_err(),
+        Raised::new("KeyError", "'missing'")
+    );
+    assert_eq!(
+        schematic_devices(&cards_before_missing).unwrap_err(),
+        Raised::new(NAMES_ERROR, "sub_cards has no netlist")
+    );
+
+    // Ideal device in top alongside a Cards child: `AttributeError: cell`
+    // beats `NamesError: sub_cards has no netlist`.
+    let ideal_with_cards = Package {
+        top: "top".into(),
+        modules: vec![
+            module(
+                "top",
+                &[],
+                vec![Device {
+                    name: "Rideal".into(),
+                    kind: Some(Kind::IdealResistor(Box::default())),
+                    ..Default::default()
+                }],
+                vec![instance("C1", "sub_cards", &[])],
+            ),
+            cards_mod,
+        ],
+        ..Default::default()
+    };
+    assert_eq!(
+        schematic_devices_with_paths(&ideal_with_cards).unwrap_err(),
+        Raised::new("AttributeError", "cell")
+    );
 }

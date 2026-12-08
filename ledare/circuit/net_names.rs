@@ -296,27 +296,54 @@ struct Frame<'a> {
 /// as it gives none again where it has room for its levels below.
 pub fn schematic_devices(package: &Package) -> Result<Vec<Device>, Raised> {
     let mut found = Vec::new();
-    walk::<false, false>(package, None, |_, _, device| found.push(device))?;
+    let _ = walk::<false, false>(package, None, |_, _, device| found.push(device))?;
     Ok(found)
+}
+
+/// Result of [`walk_schematic_with_paths`]: every device visited across
+/// `Body::Netlist` modules in DFS order, plus the first `NamesError` for any
+/// visited module without a `Netlist` body (`Cards` or `None`) so callers
+/// whose own checks run before flat-netlist verification (`dut_places::units`)
+/// can report that error at the exact stage it belonged to.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WalkedSchematic<'a> {
+    pub devices: Vec<SchematicDevice<'a>>,
+    pub no_netlist: Option<Raised>,
 }
 
 /// The devices of `package`'s top module and of the modules that it
 /// instantiates, each with its slash-separated instance path (`"M1"`,
 /// `"X1/R1"`), its protobuf message, and its flat netlist [`Device`]: the same
 /// depth-first walk, `LEVELS` depth limit, cycle guard, and refusals as
-/// [`schematic_devices`], completing the hierarchy walk before reporting
-/// device-level cell/kind refusals so hierarchy errors (`KeyError`,
-/// `NamesError`, `RecursionError`) retain precedence for `dut_places::units`.
-pub fn schematic_devices_with_paths(package: &Package) -> Result<Vec<SchematicDevice<'_>>, Raised> {
-    let mut found = Vec::new();
-    walk::<true, true>(package, None, |path_prefix, message, device| {
-        found.push(SchematicDevice {
+/// [`schematic_devices`], completing the full hierarchy walk (treating modules
+/// without a `Netlist` body as leaves) before returning device-level cell/kind
+/// errors, and carrying any `no_netlist` refusal in [`WalkedSchematic::no_netlist`].
+pub fn walk_schematic_with_paths(package: &Package) -> Result<WalkedSchematic<'_>, Raised> {
+    let mut devices = Vec::new();
+    let no_netlist = walk::<true, true>(package, None, |path_prefix, message, device| {
+        devices.push(SchematicDevice {
             path: format!("{path_prefix}{}", message.name),
             message,
             device,
         });
     })?;
-    Ok(found)
+    Ok(WalkedSchematic {
+        devices,
+        no_netlist,
+    })
+}
+
+/// The devices of `package`'s top module and of the modules that it
+/// instantiates, each with its slash-separated instance path (`"M1"`,
+/// `"X1/R1"`), its protobuf message, and its flat netlist [`Device`]: calls
+/// [`walk_schematic_with_paths`] and refuses any module without a `Netlist`
+/// body after hierarchy and device checks.
+pub fn schematic_devices_with_paths(package: &Package) -> Result<Vec<SchematicDevice<'_>>, Raised> {
+    let walked = walk_schematic_with_paths(package)?;
+    if let Some(err) = walked.no_netlist {
+        return Err(err);
+    }
+    Ok(walked.devices)
 }
 
 /// The dummies that the cells of `package`'s top module and of the modules
@@ -329,17 +356,25 @@ pub fn dummy_devices(
     dummies: &HashMap<String, Vec<Message>>,
 ) -> Result<Vec<Device>, Raised> {
     let mut found = Vec::new();
-    walk::<false, false>(package, Some(dummies), |_, _, device| found.push(device))?;
+    let _ = walk::<false, false>(package, Some(dummies), |_, _, device| found.push(device))?;
     Ok(found)
 }
 
 /// The devices of each module of the walk (names.py's `_flat`): its
 /// netlist's, or of `dummies`, those that its cell reports.
-fn walk<'a, const TRACK_PATH: bool, const DEFER_DEVICE_ERRORS: bool>(
+///
+/// When `DEFER_NON_HIERARCHY_ERRORS` is `false`, any module without a
+/// `Netlist` body or device without a PDK cell returns immediately. When
+/// `true`, modules without a `Netlist` body are treated as leaves during the
+/// hierarchy walk (recording the first `NamesError`), device cell/terminal
+/// errors are deferred until the full hierarchy walk succeeds, and the
+/// recorded `NamesError` (if any) is returned as `Ok(Some(err))` once both
+/// hierarchy and device checks succeed.
+fn walk<'a, const TRACK_PATH: bool, const DEFER_NON_HIERARCHY_ERRORS: bool>(
     package: &'a Package,
     dummies: Option<&'a HashMap<String, Vec<Message>>>,
     mut emit: impl FnMut(&str, &'a Message, Device),
-) -> Result<(), Raised> {
+) -> Result<Option<Raised>, Raised> {
     let modules: HashMap<&str, &Module> = package
         .modules
         .iter()
@@ -367,6 +402,7 @@ fn walk<'a, const TRACK_PATH: bool, const DEFER_DEVICE_ERRORS: bool>(
         .collect();
     let mut count = 0usize;
     let mut first_device_error: Option<Raised> = None;
+    let mut first_no_netlist: Option<Raised> = None;
     // The path's flat prefix, its optional slash-separated instance prefix,
     // its active modules, and of each module whose walk gave no devices, how
     // many levels it went below it.
@@ -389,49 +425,54 @@ fn walk<'a, const TRACK_PATH: bool, const DEFER_DEVICE_ERRORS: bool>(
             if stack.len() >= LEVELS || !active.insert(std::ptr::from_ref(frame.module)) {
                 return Err(recursion());
             }
-            let Some(Body::Netlist(netlist)) = &frame.module.body else {
+            if let Some(Body::Netlist(netlist)) = &frame.module.body {
+                let own: &[Message] = match dummies {
+                    None => &netlist.devices,
+                    Some(dummies) => dummies.get(&frame.module.name).map_or(&[], Vec::as_slice),
+                };
+                for device in own {
+                    count += 1;
+                    if DEFER_NON_HIERARCHY_ERRORS && first_device_error.is_some() {
+                        continue;
+                    }
+                    let cell = match device_cell(device) {
+                        Ok(cell) => cell.to_owned(),
+                        Err(err) if DEFER_NON_HIERARCHY_ERRORS => {
+                            first_device_error = Some(err);
+                            continue;
+                        }
+                        Err(err) => return Err(err),
+                    };
+                    let terminals = match devices::terminals(device)
+                        .map_err(|unsupported| Raised::new("ValueError", unsupported.0))
+                    {
+                        Ok(terminals) => terminals,
+                        Err(err) if DEFER_NON_HIERARCHY_ERRORS => {
+                            first_device_error = Some(err);
+                            continue;
+                        }
+                        Err(err) => return Err(err),
+                    };
+                    let flat = Device {
+                        name: format!("{}{}", &prefix[..frame.prefix], device.name),
+                        cell,
+                        nets: terminals
+                            .iter()
+                            .map(|(_, net)| bound(&frame, net).flat(&prefix))
+                            .collect(),
+                        nodes: Vec::new(),
+                    };
+                    emit(&slash[..frame.slash], device, flat);
+                }
+            } else if DEFER_NON_HIERARCHY_ERRORS {
+                first_no_netlist.get_or_insert_with(|| {
+                    Raised::new(NAMES_ERROR, format!("{} has no netlist", frame.module.name))
+                });
+            } else {
                 return Err(Raised::new(
                     NAMES_ERROR,
                     format!("{} has no netlist", frame.module.name),
                 ));
-            };
-            let own: &[Message] = match dummies {
-                None => &netlist.devices,
-                Some(dummies) => dummies.get(&frame.module.name).map_or(&[], Vec::as_slice),
-            };
-            for device in own {
-                count += 1;
-                if DEFER_DEVICE_ERRORS && first_device_error.is_some() {
-                    continue;
-                }
-                let cell = match device_cell(device) {
-                    Ok(cell) => cell.to_owned(),
-                    Err(err) if DEFER_DEVICE_ERRORS => {
-                        first_device_error = Some(err);
-                        continue;
-                    }
-                    Err(err) => return Err(err),
-                };
-                let terminals = match devices::terminals(device)
-                    .map_err(|unsupported| Raised::new("ValueError", unsupported.0))
-                {
-                    Ok(terminals) => terminals,
-                    Err(err) if DEFER_DEVICE_ERRORS => {
-                        first_device_error = Some(err);
-                        continue;
-                    }
-                    Err(err) => return Err(err),
-                };
-                let flat = Device {
-                    name: format!("{}{}", &prefix[..frame.prefix], device.name),
-                    cell,
-                    nets: terminals
-                        .iter()
-                        .map(|(_, net)| bound(&frame, net).flat(&prefix))
-                        .collect(),
-                    nodes: Vec::new(),
-                };
-                emit(&slash[..frame.slash], device, flat);
             }
             stack.push(frame);
         }
@@ -440,13 +481,14 @@ fn walk<'a, const TRACK_PATH: bool, const DEFER_DEVICE_ERRORS: bool>(
         let Some(frame) = stack.last_mut() else {
             return match first_device_error {
                 Some(err) => Err(err),
-                None => Ok(()),
+                None => Ok(first_no_netlist),
             };
         };
-        let Some(Body::Netlist(netlist)) = &frame.module.body else {
-            unreachable!("a frame on the stack has a netlist");
+        let instances = match &frame.module.body {
+            Some(Body::Netlist(netlist)) => netlist.instances.as_slice(),
+            _ => &[],
         };
-        let Some(instance) = netlist.instances.get(frame.next) else {
+        let Some(instance) = instances.get(frame.next) else {
             let done = stack.pop().expect("the frame above");
             active.remove(&std::ptr::from_ref(done.module));
             if count == done.found {
