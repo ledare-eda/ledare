@@ -9,10 +9,15 @@ target: "axis_script"
 target: "capacitors_beside"
 target: "cells_axis"
 target: "cells_pairs"
+target: "different_net_rails"
 target: "edge_script"
 target: "heights"
 target: "pairs_beside"
 target: "rail_axis"
+target: "self_image_cap_axis"
+target: "subcells_aligned_script"
+target: "subcells_axes_bottom"
+target: "subcells_axes_rail"
 target: "wiring_mirrored"
 
 unchecked {
@@ -119,6 +124,91 @@ guideline_decline {
        "row's own instead, as capacitor_pairs_test's `beside` draws its "
        "transistors"
   item { name: "M0" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "different_net_rails"
+  why: "each stands alone in its row, a source at an end, where the rows "
+       "could butt a tap; its source is tied to its body by a rail of its "
+       "row's own instead, as axes_level draws them"
+  item { name: "M1" }
+  item { name: "M2" }
+  item { name: "M3" }
+  item { name: "M4" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "self_image_cap_axis"
+  why: "each stands alone in its row, a source at an end, where the rows "
+       "could butt a tap; its source is tied to its body by a rail of its "
+       "row's own instead, as capacitors_beside draws its transistors"
+  item { name: "M1" }
+  item { name: "M2" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "subcells_aligned_script"
+  why: "each pair's row and the bias device's stand alone, a source at an "
+       "end, where the rows could butt a tap; its source is tied to its body "
+       "by a rail of its own instead, as cells_axis draws them"
+  item { name: "M1" }
+  item { name: "M2" }
+  item { name: "M3" }
+  item { name: "M4" }
+  item { name: "M5" }
+  item { name: "M7" }
+  item { name: "M8" }
+  item { name: "M9" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "subcells_axes_bottom"
+  why: "each pair's row and the bias device's stand alone, a source at an "
+       "end, where the rows could butt a tap; its source is tied to its body "
+       "by a rail of its own instead, as cells_axis draws them"
+  item { name: "M1" }
+  item { name: "M2" }
+  item { name: "M3" }
+  item { name: "M5" }
+  item { name: "M6" }
+  item { name: "M7" }
+  item { name: "M8" }
+  item { name: "M9" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "subcells_axes_rail"
+  why: "each pair's row and the bias device's stand alone, a source at an "
+       "end, where the rows could butt a tap; its source is tied to its body "
+       "by a rail of its own instead, as cells_axis draws them"
+  item { name: "M1" }
+  item { name: "M2" }
+  item { name: "M3" }
+  item { name: "M4" }
+  item { name: "M5" }
+  item { name: "M7" }
+  item { name: "M8" }
+  item { name: "M9" }
+}
+
+guideline_decline {
+  check: "tap_contacts"
+  pdk: "sky130A"
+  target: "different_net_rails"
+  why: "the n-well's taps are its frame's rails, each a row's own, fewer per "
+       "channel area than the guideline asks of a wide PMOS pair, as "
+       "heights declines tap_contacts on sky130A"
+  item { name: "n-well of M3" at_most: 1.39 }
 }
 
 guideline_decline {

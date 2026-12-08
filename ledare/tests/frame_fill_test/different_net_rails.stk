@@ -1,0 +1,60 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Two frames mirrored top to bottom whose self-image axis rails are of different nets (vss on the
+    left, vdd on the right) and different frame heights, aligned at their horizontal axes by
+    `align_axes(left, right)` with no inter-frame strap between them (proposals/frame_fill.md, step
+    11).
+"""
+
+layout(
+    frames = [
+        left := frame(
+            columns = [
+                vss_a := column("vss"),
+                left_end(rail_au, upper_a, ground_a, lower_a, rail_al),
+                right_end(rail_au, upper_a, ground_a, lower_a, rail_al),
+            ],
+            rows = [
+                rail_au := rail("vss", contacts(upper_a, "vss"), vss_a),
+                t_aon := track(wire("outn1", contacts(upper_a, "outn1"), to = "left", pin = True)),
+                upper_a := row("M1", sd = "up"),
+                t_agp := track(wire("inp1", gate(upper_a, "inp1"), to = "left", pin = True)),
+                ground_a := rail("vss", vss_a, pin = True),
+                t_agn := track(wire("inn1", gate(lower_a, "inn1"), to = "left", pin = True)),
+                lower_a := row("M2", sd = "down"),
+                t_aop := track(wire("outp1", contacts(lower_a, "outp1"), to = "left", pin = True)),
+                rail_al := rail("vss", contacts(lower_a, "vss"), vss_a),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic()),
+            ],
+        ),
+        right := frame(
+            columns = [
+                left_end(rail_bu, upper_b, power_b, lower_b, rail_bl),
+                right_end(rail_bu, upper_b, power_b, lower_b, rail_bl),
+                vdd_b := column("vdd"),
+            ],
+            rows = [
+                rail_bu := rail("vdd", contacts(upper_b, "vdd"), vdd_b),
+                t_bon := track(wire("outn2", contacts(upper_b, "outn2"), to = "right", pin = True)),
+                upper_b := row("M3", sd = "up"),
+                t_bgp := track(wire("inp2", gate(upper_b, "inp2"), to = "right", pin = True)),
+                power_b := rail("vdd", vdd_b, pin = True),
+                t_bgn := track(wire("inn2", gate(lower_b, "inn2"), to = "right", pin = True)),
+                lower_b := row("M4", sd = "down"),
+                t_bop := track(wire("outp2", contacts(lower_b, "outp2"), to = "right", pin = True)),
+                rail_bl := rail("vdd", contacts(lower_b, "vdd"), vdd_b),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic()),
+            ],
+        ),
+    ],
+    statements = [
+        align_axes(left, right),
+        least_gap(left, right, 6000),
+    ],
+)

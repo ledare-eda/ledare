@@ -42,6 +42,8 @@ from ledare.tests.frame_fill_test.frame_fill_pb2 import FrameFillParameters
 _PDKS = ("gf180mcuD", "sky130A")
 _LOADS = "//ledare/tests/frame_fill_test:rail_axis"
 _HEIGHTS = "//ledare/tests/frame_fill_test:heights"
+_CAPS = "//ledare/tests/frame_fill_test:capacitors_beside"
+_CELLS = "//ledare/tests/frame_fill_test:cells_axis"
 
 
 class _Files:
@@ -49,8 +51,13 @@ class _Files:
 
     no_source: Path
     disagree: Path
+    parity: Path
+    pair_only: Path
+    unsettled_subcell: Path
     loads_descriptors: Path
     heights_descriptors: Path
+    caps_descriptors: Path
+    cells_descriptors: Path
     programs: diagram.Programs
 
 
@@ -108,13 +115,43 @@ class RefusalsTest(unittest.TestCase):
                     words,
                 )
 
+    def test_align_axes_refuses_grid_parity_mismatch(self) -> None:
+        for pdk in _PDKS:
+            with self.subTest(pdk=pdk):
+                words = _refusal(_Files.parity, _CELLS, _Files.cells_descriptors, pdk)
+                self.assertIn("can't stand level on the", words)
+                self.assertIn("grid parity", words)
+
+    def test_align_axes_refuses_passive_row_pair_only_frame(self) -> None:
+        for pdk in _PDKS:
+            with self.subTest(pdk=pdk):
+                words = _refusal(_Files.pair_only, _CAPS, _Files.caps_descriptors, pdk)
+                self.assertIn("only by a pair of passive rows", words)
+                self.assertIn("subcell", words)
+
+    def test_align_axes_refuses_subcell_without_recorded_axis(self) -> None:
+        for pdk in _PDKS:
+            with self.subTest(pdk=pdk):
+                words = _refusal(
+                    _Files.unsettled_subcell,
+                    _CELLS,
+                    _Files.cells_descriptors,
+                    pdk,
+                )
+                self.assertIn("records no horizontal axis", words)
+
 
 def main(argv: list[str]) -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--no-source", required=True)
     p.add_argument("--disagree", required=True)
+    p.add_argument("--parity", required=True)
+    p.add_argument("--pair-only", required=True)
+    p.add_argument("--unsettled-subcell", required=True)
     p.add_argument("--loads-descriptors", required=True)
     p.add_argument("--heights-descriptors", required=True)
+    p.add_argument("--caps-descriptors", required=True)
+    p.add_argument("--cells-descriptors", required=True)
     p.add_argument("--stick-declarations", required=True)
     p.add_argument("--stick-expand", required=True)
     p.add_argument("--pdk-descriptors", required=True)
@@ -122,8 +159,13 @@ def main(argv: list[str]) -> None:
     args, rest = p.parse_known_args(argv[1:])
     _Files.no_source = _runfile(args.no_source)
     _Files.disagree = _runfile(args.disagree)
+    _Files.parity = _runfile(args.parity)
+    _Files.pair_only = _runfile(args.pair_only)
+    _Files.unsettled_subcell = _runfile(args.unsettled_subcell)
     _Files.loads_descriptors = _runfile(args.loads_descriptors)
     _Files.heights_descriptors = _runfile(args.heights_descriptors)
+    _Files.caps_descriptors = _runfile(args.caps_descriptors)
+    _Files.cells_descriptors = _runfile(args.cells_descriptors)
     _Files.programs = diagram.Programs(
         _runfile(args.stick_declarations),
         _runfile(args.stick_expand),

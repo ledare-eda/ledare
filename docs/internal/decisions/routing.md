@@ -12371,12 +12371,13 @@ diagram's file and line (`mirror_bank.stk:12`). A layout of one frame is
   before it, is refused at its place.
 - A frame's gaps are stated only where a gap statement states one of them, the
   others `auto`, as `place_rows` reads omitted gaps.
-- The frames stand level as `align` says, or else at the rails that the layout's
-  straps join across them, directly or through each other, a row of resistors'
-  body by its row's name: one group of one rail of each frame, as
-  `place_frames`'s `align` is one tuple. Straps that join separate groups, or a
-  group of more or fewer rails than one of each frame, are refused, as a
-  constraint that the diagram didn't write or one that the placement can't hold.
+- The frames stand level as `align` says, or as `align_axes(...)` says, or else
+  at the rails that the layout's straps join across them, directly or through
+  each other, a row of resistors' or diode's body by its row's name: one group
+  of one rail of each frame, as `place_frames`'s `align` is one tuple. Straps
+  that join separate groups, or a group of more or fewer rails than one of each
+  frame, are refused, as a constraint that the diagram didn't write or one that
+  the placement can't hold.
 - A row of resistors' body takes none of a tap row's options, which its row of
   Python's states none of either: `resolve` refuses `contact_rows`, `width` and
   `ring` on it, and the expansion refuses them rather than drop them.
@@ -12407,6 +12408,46 @@ placement draws a row of resistors' tap itself, and Python's `resistors(...)`
 states none); a substrate tap as a statement of the diagram's that the drawing
 step draws after the lowering, a field of `Expanded` (rows.md, "Taps are rows.
 ...", gives why).
+
+**Frames side by side align at their horizontal (`mirror_y`) axes through one
+single-row anchor per frame: Stick's `align_axes(*items)` and procedural
+scripts' widened `place_rows(..., align = (...))`.** In Stick diagrams,
+`align_axes(*items)` in `layout(statements = [...])` takes two or more `Frame`
+and `Rail` references (including resistor/diode body rails, with `when` and
+`why`). Each `Frame` resolves to its whole-frame `mirror_y` (without `within`)'s
+single-row placement-time axis anchor: a self-image tap rail, a single-subcell
+`cells` row (`mirror_y(..., axis = row)`, reading `Geometry.twice_axis_y`
+through its placement transform, refusing unset axes and quarter turns), or a
+self-image passive row (`DeclaredFrame.images` with `a == b`, reading its netted
+bounding box `y0 + y1`). A frame whose only placement-time axis source is a pair
+of passive rows (`a != b`) or a correspondence (free or pin-anchored) is refused
+with the remedy to add a rail on the axis or wrap the frame in a subcell. When
+`align_axes` covers every frame, expansion emits `Declarations.align` as a row
+tuple (refusing a redundant `layout(align = ...)`) and reuses
+`placed::Align::Named`. When it covers a subset, expansion combines it with
+`layout(align = "top" | "bottom")` or inter-frame rail straps into a rooted
+spanning tree of `n - 1` single-row links (`Declarations.align_links` ->
+`placed::Align::Links`), deduplicating identical rail links and refusing cycles
+on different rows or unreached frames. `place_frames_linked` resolves every link
+in topological order from frame `0`, checks `2 * grid` parity
+(`(twice_ref - twice_own) % (2 * grid) == 0`, keeping the existing rail-parity
+error wording when all named rows are rails), and computes all vertical frame
+offsets before the left-to-right horizontal facing loop; `place_again` preserves
+both `align_links` and each frame's `images`. Lowering (`row_places`,
+`least_gaps`, `apart_in_solve`), `centroids`, and the logical view read
+`placed::align_links` in topological order so every alignment constraint stays a
+2-variable difference equality and widening a gap inside an intermediate frame
+carries its linked subtree without artificially pinning intermediate rows.
+Procedural scripts widen only the existing per-frame row-name tuple
+`place_rows(..., align = (...))` so each string entry remains strictly a row
+name (never colliding with a rail named `"top"` or `"bottom"`). *Rejected:* a
+`layout(align = "axis")` shorthand in Stick (second spelling beside
+`align_axes`); a two-row `MIDPOINT(upper, lower)` anchor with 3-/4-variable
+`Constraints::summed` alignment constraints (widens the constraint solver and
+room/centroid machinery for a narrow case cleanly solved by an axis rail or
+subcell); `align = "axis"` or `align_axes = [...]` in procedural scripts;
+restricting `AlignLink` to `reference < frame` (forbids valid non-monotone
+strap+axis trees like `bias -- right -- left`).
 
 ## Procedural layouts
 

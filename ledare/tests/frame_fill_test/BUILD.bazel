@@ -63,6 +63,10 @@ _FIXTURES = {
     # Two frames side by side, each holding a subcell that draws its pair
     # about its own axis (R1 cut into subcells).
     "cells_pairs": "two_pairs.schi.star",
+    # Step 11's fixtures: aligning frames side by side at their horizontal axes.
+    # Two `mirror_y` frames with different-net axis rails (vss and vdd) aligned
+    # by `align_axes(left, right)` with no inter-frame strap.
+    "different_net_rails": "complementary_pairs.schi.star",
     # Two frames mirrored top to bottom, of two heights, level at their top
     # rails, each mirrored about its own axis.
     "heights": "tall_pairs.schi.star",
@@ -72,6 +76,16 @@ _FIXTURES = {
     # A frame of two bias devices of two sizes about a tie, whose `mirror_y`
     # pairs no node: its tie alone establishes its axis height.
     "rail_axis": "loads.schi.star",
+    # A transistor frame with a rail axis beside a capacitor frame whose axis
+    # is a self-image capacitor row (`a == b`), aligned by `align_axes`.
+    "self_image_cap_axis": "self_image_cap.schi.star",
+    # Two subcells of deliberately different heights aligned by
+    # `align_axes(left, right)` with mirrored wires between them, beside an
+    # unmirrored bias frame aligned at the bottom (`align = "bottom"`).
+    "subcells_axes_bottom": "aligned_subcells.schi.star",
+    # The same two subcells aligned directly with the unmirrored bias frame's
+    # ground rail by `align_axes(left, right, ground_c)`.
+    "subcells_axes_rail": "aligned_subcells.schi.star",
     # A tail's frame whose wiring a whole frame's `mirror_x` states mirrored
     # though it holds no pair of devices, beside its pair's frame.
     "wiring_mirrored": "tail.schi.star",
@@ -83,10 +97,13 @@ _FIXTURES = {
 # correspondence of its lower half's image (axis.stk.star), or a free
 # `mirror_y` correspondence that pairs the vss rail's end at the right edge
 # with itself, a boundary whose height the lowering holds on the free
-# centre (edge_axis.stk.star).
+# centre (edge_axis.stk.star); plus step 11's procedural script aligning
+# two subcells of different heights with an unmirrored bias frame's rail
+# via `place_rows(..., align = ("stage_a", "stage_b", "ground_c"))`.
 _SCRIPTS = {
     "axis_script": ("axis.stk.star", "units.schi.star"),
     "edge_script": ("edge_axis.stk.star", "units.schi.star"),
+    "subcells_aligned_script": ("subcells_aligned_script.stk.star", "aligned_subcells.schi.star"),
 }
 
 ledare_exceptions(
@@ -137,16 +154,26 @@ py_test(
     args = [
         "--no-source=$(rlocationpath no_source.stk)",
         "--disagree=$(rlocationpath sources_disagree.stk)",
+        "--parity=$(rlocationpath align_axes_parity.stk)",
+        "--pair-only=$(rlocationpath align_axes_pair_only.stk)",
+        "--unsettled-subcell=$(rlocationpath align_axes_unsettled_subcell.stk)",
         "--loads-descriptors=$(rlocationpath :rail_axis_parameters_descriptors)",
         "--heights-descriptors=$(rlocationpath :heights_parameters_descriptors)",
+        "--caps-descriptors=$(rlocationpath :capacitors_beside_parameters_descriptors)",
+        "--cells-descriptors=$(rlocationpath :cells_axis_parameters_descriptors)",
         "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
         "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
         "--draw=$(rlocationpath //ledare/layout/draw:draw_for_tests)",
     ],
     data = [
+        "align_axes_pair_only.stk",
+        "align_axes_parity.stk",
+        "align_axes_unsettled_subcell.stk",
         "no_source.stk",
         "sources_disagree.stk",
+        ":capacitors_beside_parameters_descriptors",
+        ":cells_axis_parameters_descriptors",
         ":heights_parameters_descriptors",
         ":rail_axis_parameters_descriptors",
         "//ledare/layout/draw:draw_for_tests",
@@ -156,6 +183,8 @@ py_test(
     ],
     python_version = PYTHON_VERSION,
     deps = [
+        ":capacitors_beside_description",
+        ":cells_axis_description",
         ":frame_fill_py_pb2",
         ":heights_description",
         ":rail_axis_description",
