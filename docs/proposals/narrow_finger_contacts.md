@@ -552,19 +552,25 @@ recording their bounding rectangles in `active` for `Row.active`:
        ordinary with cut at `y = 240–460 nm`, or `220 ~ 830 nm` butted with cut
        at `y = 305–525 nm`), the matched finger's channel touches only `narrow`,
        so both checks must reach `wide`'s contact through same-net diffusion:
-       - In `matched_cuts.rs` (`finger_lands:143-194`), expand channel-adjacent
-         non-empty-net `"diff"` shapes through
-         `cut_connections::pieces(&diff_rects, &diff_nets)`—mirroring what
-         `finger_lands` already does for `"poly"` at lines `146–154`. Because
-         channels carry `net == ""` and butted taps are drawn on `"tap"`
-         (`mos.rs:992`), same-net `"diff"` pieces stay strictly inside each
-         source/drain diffusion island (never crossing a gate channel or pulling
-         in a tap). `cuts(...)` then reaches the shared contact on `wide` and
-         checks its matched enclosure. On existing straight stepped rows (such
-         as `420 ~ 1500 nm`), `mos.rs:1548`
-         (`region_matched = group.matched || following.matched`) already draws
-         every contact in the shared column with matched enclosure, so no false
-         findings are introduced.
+       - In `matched_cuts.rs` (`finger_lands:143-194`, `cuts:248`), for each
+         channel-adjacent non-empty-net `"diff"` rectangle `r`
+         (`r.touches(c) && !r.overlaps(c)`), first check whether `r` directly
+         overlaps any cut on a `cut_layer` whose `below` contains `"diff"` (as
+         today). **Only when `r` directly overlaps zero cuts**, expand `r` to
+         its connected same-net `"diff"` piece via
+         `cut_connections::pieces(&diff_rects, &diff_nets)`—mirroring `"poly"`
+         at lines `146–154`. Because channels carry `net == ""` and butted taps
+         are drawn on `"tap"` (`mos.rs:992`), same-net `"diff"` pieces stay
+         strictly inside each source/drain diffusion island (never crossing a
+         gate channel or pulling in a tap). Every existing straight row—
+         including `420 ~ 1500 nm`, whether only the narrow finger is matched or
+         both fingers are matched with narrow sorting first (where `narrow`
+         already overlaps the bottom cut)—retains its exact cut sets, owners,
+         and per-cut judgements bit-for-bit, genuinely uncontacted bare
+         diffusion still finds zero cuts, and matched narrow Case A fingers
+         (`220 ~ 700 nm` ordinary, `220 ~ 830 nm` butted—plus any future PDK
+         with `w <= diff_ends`) reach `wide`'s shared cut and check its matched
+         enclosure.
        - In `matching` (`cell.rs:495`, `matching_measures.rs:364, 987-1033`),
          carry each non-empty-net `"diff"` shape's net ID on
          `Measured.diffusion` (channels with `net == ""` and taps on `"tap"` are
@@ -611,23 +617,33 @@ recording their bounding rectangles in `active` for `Row.active`:
   preserves its `bare` record for contact-coverage sign-off
   (`ledare/signoff/cells/cells.rs:1079`).
 - **Actionable width-diagnostic rule (placement and direct `mos_row`):**
-  - A finger of width `w` is accepted for flaring whenever `w > 0` and the PDK
-    provides the contact, `diff`-over-`contact`, and `poly`-to-`diff` rules
-    (plus `butted` rules when `butted=True`).
+  - Schematic construction (`ledare/pdk/pdk_classes.rs:247`) continues to
+    enforce each device class's `min_finger_width_nm` (`220 nm` core and
+    `300 nm` thick-oxide on `gf180mcuD`; `420 nm` on `sky130A`). At the row
+    drawer layer (`mos::narrow_fingers` and `mos_row`, including direct callers
+    that bypass schematic class validation), a finger of width `w` is accepted
+    for flaring whenever `w >= tech.width("diff")?` (`220 nm` `DF.1a` on
+    `gf180mcuD`, `150 nm` on `sky130A`) and the PDK provides the contact,
+    `diff`-over-`contact`, and `poly`-to-`diff` rules (plus `butted` rules when
+    `butted=True`). Thus direct `mos_row` calls can never emit a neck narrower
+    than the PDK's minimum `diff` width (e.g., `215 nm` on `gf180mcuD` is
+    refused), while device-class minima above `tech.width("diff")` remain the
+    caller's / schematic layer's responsibility (`pdk_classes.rs:247`).
   - Both `mos::narrow_fingers` (called by `native.rs:3213`) and the draw-time
     width checks in `mos_row` (`mos.rs:1323-1336`) and `butted_tap`
     (`mos.rs:940-954`) stop refusing narrow widths that flare to `pad_h`
     (`220–355 nm` ordinary and `220–415 nm` butted on `gf180mcuD`).
   - `mos::check_butted_row` (refusing `butted=True` on PDKs without `butted`
-    rules or rows with no outer end on bulk), non-positive width refusal
-    (`w <= 0`), and the `FrameProblems` structured multi-frame diagnostic
-    plumbing from #307 stay intact.
+    rules or rows with no outer end on bulk), below-`min_diff_width` /
+    non-positive width refusal (`w < tech.width("diff")`), and the
+    `FrameProblems` structured multi-frame diagnostic plumbing from #307 stay
+    intact.
   - Existing width-refusal fixtures (`native_tests.rs`, `frames_tests.rs`,
     `devices_tests.rs`) are updated to test flaring at `220–355 nm` /
     `220–415 nm` and keep `FrameProblems` / `narrow_fingers` coverage using
-    explicitly un-drawable synthetic fixtures (e.g. non-positive width or
-    missing contact rules). Both StrongARM size-variant goldens
-    (`strongarm_size_variants_golden.txtpb` and
+    widths below `tech.width("diff")` (e.g. `215 nm` on `gf180mcuD` or
+    non-positive width) or missing contact rules. Both StrongARM size-variant
+    goldens (`strongarm_size_variants_golden.txtpb` and
     `strongarm_four_tracks_size_variants_golden.txtpb`, entry
     `gf180mcuD reset fingers+1` where `MD7`/`MD8` have `250 nm` fingers) will
     intentionally update in Step 1 because row placement now accepts those
@@ -749,26 +765,29 @@ message FlaredSourceDrain {
    uncontacted joins, `head_contact_top` preserving straight rows,
    `head_spacing`, `row.top`, flared-only `untaken_pads` growth box preserving
    straight stepped rows, `finish::unbutted` outer-edge `x0`/`x1` check,
-   `matched_cuts::finger_lands` same-net `"diff"` piece expansion,
+   `matched_cuts::finger_lands` zero-direct-cut same-net `"diff"` fallback,
    `matching_measures::contact_places` `on.is_empty()` same-net diffusion
-   fallback, and `mos::narrow_fingers`). Update width-refusal fixtures and the
-   two StrongARM size-variant goldens; verify zero existing repo block GDS
-   changes. Add unit tests in `devices_tests.rs`, `native_tests.rs`,
-   `building_tests.rs`, `frames_tests.rs`, `techniques_tests.rs`,
-   `matched_cuts_tests.rs`, and `matching_measures_tests.rs` (covering
-   `undummied`, `unbutted`, `unmarked_sharing`, Case A steps where `narrow`
-   misses the wide cut (`220 ~ 830 nm` butted and `220 ~ 700 nm` ordinary,
-   verifying direct net assignment on both `[wide, narrow]` rectangles without
-   `regions_diff` failing, shared-cut ownership and deliberate under-enclosure
-   detection in `matched_cuts`, and non-zero shared-contact measurement in
-   `matching` when the `220 nm` device is matched and the wider neighbor is
+   fallback, and `mos::narrow_fingers` enforcing `w >= tech.width("diff")`).
+   Update width-refusal fixtures and the two StrongARM size-variant goldens;
+   verify zero existing repo block GDS changes. Add unit tests in
+   `devices_tests.rs`, `native_tests.rs`, `building_tests.rs`,
+   `frames_tests.rs`, `techniques_tests.rs`, `matched_cuts_tests.rs`, and
+   `matching_measures_tests.rs` (covering `undummied`, `unbutted`,
+   `unmarked_sharing`, Case A steps where `narrow` misses the wide cut
+   (`220 ~ 830 nm` butted and `220 ~ 700 nm` ordinary, verifying direct net
+   assignment on both `[wide, narrow]` rectangles without `regions_diff`
+   failing, shared-cut ownership and deliberate under-enclosure detection in
+   `matched_cuts`, and exact `matching` values—`count = 1`, `offset = 240 nm`
+   ordinary / `305 nm` butted, `widest = 220 nm`, and exact gate-to-cut
+   distances—when the `220 nm` device is matched and the wider neighbor is
    unmatched), an untaken outer contact on `220 nm` `gf180mcuD`, a straight
-   `420 ~ 1500 nm` `untaken_pads` and `matching` preservation regression, a
-   mixed-run 3-finger `385 nm` `axis="shared"` row with joined gate head—both
-   with matching head heights and with an isolated ordinary `385 nm` middle
-   group on one half creating a `20 nm` `head_contact_top` difference—built via
-   an unmarked asymmetric net boundary and bulk-facing outer ends on both
-   halves, a mixed-run flared row with a straight shared axis
+   `420 ~ 1500 nm` `untaken_pads`, `matching`, and `matched_cuts` preservation
+   regression (both narrow-only matched and both-matched with narrow sorting
+   first), a mixed-run 3-finger `385 nm` `axis="shared"` row with joined gate
+   head—both with matching head heights and with an isolated ordinary `385 nm`
+   middle group on one half creating a `20 nm` `head_contact_top`
+   difference—built via an unmarked asymmetric net boundary and bulk-facing
+   outer ends on both halves, a mixed-run flared row with a straight shared axis
    (`385 385 ~ 830 nm` with an unmarked `385`–`385` boundary sharing on only one
    half, verifying a single deduplicated centered `830 nm` shared-axis cut at
    `y = 305–525 nm`), a straight mirrored `830 ~ 500 nm` mixed-run regression
@@ -786,8 +805,8 @@ message FlaredSourceDrain {
 3. **Step 3 — Routed DRC, extraction, LVS, and sign-off qualification:** Extend
    `rows_check_test.py`, `check_test.py`, and sign-off fixture tests on
    `gf180mcuD` (plus straight `420 nm` NMOS/PMOS ordinary and butted guards on
-   `sky130A`, and a straight `420 ~ 1500 nm` stepped matching regression)
-   covering:
+   `sky130A`, and straight `420 ~ 1500 nm` stepped `matching` and `matched_cuts`
+   preservation regressions) covering:
    - Boundary widths (`220, 225, 300, 355, 360, 415, 420 nm`), NMOS and PMOS,
      ordinary and `butted=True`, odd multi-finger and left-only/right-only
      butts, `dummies > 0` + `butted=True` + `matched=True`, mixed-run 3-finger
@@ -813,15 +832,20 @@ message FlaredSourceDrain {
      `385 nm > 305 nm` / `ratio > 1.0` `estimated_contact_coverage` guideline
      finding at the off-axis `385 ~ 830 nm` butted step of the
      `385 385 ~ 830 nm` mixed-run fixture, matching unchanged straight
-     `420 ~ 830 nm` butted step behavior), `matching` (asserting non-zero
-     contact counts and distances on flared outer ends and on a matched `220 nm`
-     device sharing a Case A step with an unmatched `700 nm` ordinary or
-     `830 nm` butted neighbor, plus unchanged straight `420 ~ 1500 nm` stepped
-     behavior), `matched_cuts` (asserting outer contact ownership and shared-cut
-     ownership on matched `220 ~ 700 nm` ordinary / `220 ~ 830 nm` butted steps
-     where the wider neighbor is unmatched, plus negative fixtures with
-     deliberate under-enclosure at both the outer contact and that shared Case A
-     cut), and `electromigration`.
+     `420 ~ 830 nm` butted step behavior), `matching` (asserting exact contact
+     counts, offsets, uncovered gate spans, and gate-to-cut distances on flared
+     outer ends and on a matched `220 nm` device sharing a Case A step with an
+     unmatched `700 nm` ordinary \[`count = 1`, `offset = 240 nm`,
+     `widest = 220 nm`, exact gate-to-cut gaps\] or `830 nm` butted
+     \[`count = 1`, `offset = 305 nm`, `widest = 220 nm`, exact gate-to-cut
+     gaps\] neighbor, plus unchanged straight `420 ~ 1500 nm` stepped behavior),
+     `matched_cuts` (asserting outer contact ownership and shared-cut ownership
+     on matched `220 ~ 700 nm` ordinary / `220 ~ 830 nm` butted steps where the
+     wider neighbor is unmatched, negative fixtures with deliberate
+     under-enclosure at both the outer contact and that shared Case A cut, and
+     unchanged cut sets and owners on straight `420 ~ 1500 nm`—both when only
+     `420 nm` is matched and when both are matched with `420 nm` sorting first),
+     and `electromigration`.
    - A `manual` qualification target running the exhaustive 5 nm grid sweep
      (`220–355 nm` ordinary, `220–415 nm` butted) through production rows +
      sign-off DRC/LVS.
