@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:block_info_test.bzl", "block_under_test_files_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//LICENSES:lint.bzl", "license_check")
@@ -79,6 +80,18 @@ test_suite(
         _CELL + ":cell_judging_imports_test",
         _CELL + ":cell_signoff_imports_test",
     ],
+)
+
+# A block of another repository carries its report label (`//cell:cell`) in
+# `block` and its canonical repository-qualified Label in `label`.
+block_under_test_files_test(
+    name = "cell_block_under_test_files_test",
+    block = "//cell:cell",
+    has_layout = True,
+    has_spec = False,
+    label = "@@+other_repository_fixture+ledare_other_repository_fixture//cell:cell",
+    processes = ["gf180mcuD"],
+    target_under_test = _CELL + ":cell_block_under_test_files",
 )
 
 license_check(name = "license_query")

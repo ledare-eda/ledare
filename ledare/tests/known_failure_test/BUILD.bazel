@@ -7,7 +7,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
-load("//ledare:block_info_test.bzl", "block_info_test")
+load("//ledare:block_info_test.bzl", "block_info_test", "block_under_test_files_test", "fake_block_under_test_files")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:layout_check_test.bzl", "check_arguments_test", "gds_test", "layout_action_test")
 load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_exceptions", "ledare_layout_edit", "ledare_variant", "ledare_verification", "rules_for_tests")
@@ -4118,6 +4118,173 @@ gds_test(
     gds = "ledare/tests/known_failure_test/unfinished_file_gf180mcuD.gds",
     target_under_test = ":unfinished_file_gf180mcuD_gds",
     validations = ["ledare/tests/known_failure_test/unfinished_file_exceptions_extract/electromigration_opt_out.binpb"],
+)
+
+# `name_block_under_test_files`: exposes each block's per-process
+# `BlockUnderTest` files (pre-layout and, with a layout, post-layout; empty
+# without a spec) and its effective children's providers, testonly and manual.
+[
+    fail("%s must be testonly and manual" % target)
+    for target in (
+        "mismatched_block_under_test_files",
+        "mismatched_parent_block_under_test_files",
+        "unjudged_block_under_test_files",
+        "unjudged_library_block_under_test_files",
+    )
+    if existing_rule(target) == None or not existing_rule(target).get("testonly") or "manual" not in existing_rule(target).get("tags", [])
+]
+
+block_under_test_files_test(
+    name = "mismatched_block_under_test_files_test",
+    block = "//ledare/tests/known_failure_test:mismatched",
+    extracted = {"gf180mcuD": "ledare/tests/known_failure_test/mismatched_gf180mcuD_postlayout_simulations/block_under_test.binpb"},
+    has_layout = True,
+    has_spec = True,
+    processes = ["gf180mcuD"],
+    schematic = {"gf180mcuD": "ledare/tests/known_failure_test/mismatched_gf180mcuD_simulations/block_under_test.binpb"},
+    target_under_test = ":mismatched_block_under_test_files",
+)
+
+block_under_test_files_test(
+    name = "mismatched_parent_block_under_test_files_test",
+    block = "//ledare/tests/known_failure_test:mismatched_parent",
+    child_targets = {"mismatched": ":mismatched_block_under_test_files"},
+    children = {"mismatched": "//ledare/tests/known_failure_test:mismatched"},
+    extracted = {"gf180mcuD": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_postlayout_simulations/block_under_test.binpb"},
+    has_layout = True,
+    has_spec = True,
+    processes = ["gf180mcuD"],
+    schematic = {"gf180mcuD": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_simulations/block_under_test.binpb"},
+    target_under_test = ":mismatched_parent_block_under_test_files",
+    validations = ["ledare/tests/known_failure_test/mismatched_parent_exceptions_extract/electromigration_opt_out.binpb"],
+)
+
+block_under_test_files_test(
+    name = "unjudged_block_under_test_files_test",
+    block = "//ledare/tests/known_failure_test:unjudged",
+    has_layout = False,
+    has_spec = False,
+    processes = ["gf180mcuD"],
+    target_under_test = ":unjudged_block_under_test_files",
+)
+
+block_under_test_files_test(
+    name = "unjudged_library_block_under_test_files_test",
+    block = "//ledare/tests/known_failure_test:unjudged",
+    has_layout = False,
+    has_spec = False,
+    processes = ["gf180mcuD"],
+    target_under_test = ":unjudged_library_block_under_test_files",
+)
+
+# Refusals of `_block_under_test_files`: mismatched child alias, missing child,
+# unknown child field, wrong process, and pools on a spec-less block.
+rules_for_tests.block_under_test_files(
+    name = "mismatched_child_but_files",
+    testonly = True,
+    block = ":mismatched_parent",
+    children = {"mismatched": ":unfinished_block_under_test_files"},
+    extracted_pools = {"gf180mcuD": ":mismatched_parent_gf180mcuD_postlayout_simulations"},
+    schematic_pools = {"gf180mcuD": ":mismatched_parent_gf180mcuD_simulations"},
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "mismatched_child_but_files_test",
+    message = "child `mismatched`'s block_under_test_files is @@//ledare/tests/known_failure_test:unfinished's, not @@//ledare/tests/known_failure_test:mismatched's",
+    target_under_test = ":mismatched_child_but_files",
+)
+
+# Cross-repository alias mismatch: a target with the exact same report `block`
+# string (`//ledare/tests/known_failure_test:mismatched`) in a different
+# repository is refused by the repository-qualified `label` comparison.
+fake_block_under_test_files(
+    name = "other_repo_mismatched_but_files",
+    testonly = True,
+    block = "//ledare/tests/known_failure_test:mismatched",
+    label = "@@other_repo//ledare/tests/known_failure_test:mismatched",
+    tags = ["manual"],
+)
+
+alias(
+    name = "mismatched_cross_repo_alias_block_under_test_files",
+    actual = ":other_repo_mismatched_but_files",
+    tags = ["manual"],
+)
+
+rules_for_tests.block_under_test_files(
+    name = "cross_repo_mismatched_child_but_files",
+    testonly = True,
+    block = ":mismatched_parent",
+    children = {"mismatched": ":mismatched_cross_repo_alias_block_under_test_files"},
+    extracted_pools = {"gf180mcuD": ":mismatched_parent_gf180mcuD_postlayout_simulations"},
+    schematic_pools = {"gf180mcuD": ":mismatched_parent_gf180mcuD_simulations"},
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "cross_repo_mismatched_child_but_files_test",
+    message = "child `mismatched`'s block_under_test_files is @@other_repo//ledare/tests/known_failure_test:mismatched's, not @@//ledare/tests/known_failure_test:mismatched's",
+    target_under_test = ":cross_repo_mismatched_child_but_files",
+)
+
+rules_for_tests.block_under_test_files(
+    name = "missing_child_but_files",
+    testonly = True,
+    block = ":mismatched_parent",
+    extracted_pools = {"gf180mcuD": ":mismatched_parent_gf180mcuD_postlayout_simulations"},
+    schematic_pools = {"gf180mcuD": ":mismatched_parent_gf180mcuD_simulations"},
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "missing_child_but_files_test",
+    message = "missing block_under_test_files for child `mismatched` (//ledare/tests/known_failure_test:mismatched)",
+    target_under_test = ":missing_child_but_files",
+)
+
+rules_for_tests.block_under_test_files(
+    name = "unknown_child_but_files",
+    testonly = True,
+    block = ":mismatched",
+    children = {"extra": ":unfinished_block_under_test_files"},
+    extracted_pools = {"gf180mcuD": ":mismatched_gf180mcuD_postlayout_simulations"},
+    schematic_pools = {"gf180mcuD": ":mismatched_gf180mcuD_simulations"},
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "unknown_child_but_files_test",
+    message = "unexpected block_under_test_files for unknown child field `extra` of //ledare/tests/known_failure_test:mismatched",
+    target_under_test = ":unknown_child_but_files",
+)
+
+rules_for_tests.block_under_test_files(
+    name = "unjudged_with_pool_but_files",
+    testonly = True,
+    block = ":unjudged_library",
+    schematic_pools = {"gf180mcuD": ":mismatched_gf180mcuD_simulations"},
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "unjudged_with_pool_but_files_test",
+    message = "//ledare/tests/known_failure_test:unjudged has no spec, so it has no block-under-test files",
+    target_under_test = ":unjudged_with_pool_but_files",
+)
+
+rules_for_tests.block_under_test_files(
+    name = "wrong_process_but_files",
+    testonly = True,
+    block = ":mismatched",
+    schematic_pools = {"sky130A": ":mismatched_gf180mcuD_simulations"},
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "wrong_process_but_files_test",
+    message = "//ledare/tests/known_failure_test:mismatched has no parameters on sky130A, only on gf180mcuD",
+    target_under_test = ":wrong_process_but_files",
 )
 
 license_check(name = "license_query")

@@ -22,7 +22,7 @@ load("//ledare/sweep:sweep_parts.bzl", _sweep_child = "sweep_child", _sweep_entr
 load("//ledare/tables:tables.bzl", "ledare_table")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
 load(":block_attributes.bzl", "in_package", "layout_golden_problem", "processes_of", "written")
-load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process", "exposed_by")
+load(":block_info.bzl", "LedareBlockInfo", "LedareBlockUnderTestFilesInfo", "check_layout", "check_process", "exposed_by")
 load(":dependency_test.bzl", "no_dependency_test", "no_judging_test")
 load(":layout_file.bzl", "layout_problem")
 load(":listing.bzl", "ESTIMATE_KINDS", "LINE_BREAKS", "check_unsimulated", "unsimulated_arguments", "unsimulated_words")
@@ -741,6 +741,108 @@ _block_schematic_views = rule(
     attrs = {
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         "circuits": attr.label_list(mandatory = True, providers = [_SchematicCircuitInfo]),
+    },
+)
+
+def _block_under_test_files_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    if (ctx.attr.schematic_pools or ctx.attr.extracted_pools) and not info.spec:
+        fail("%s: %s has no spec, so it has no block-under-test files" % (ctx.label, info.block))
+    if ctx.attr.extracted_pools and not info.layout:
+        check_layout(info)
+    for pdk in ctx.attr.schematic_pools:
+        check_process(info, pdk)
+    for pdk in ctx.attr.extracted_pools:
+        check_process(info, pdk)
+    schematic = {
+        pdk: ctx.attr.schematic_pools[pdk][RunnerPoolInfo].block_under_test
+        for pdk in info.processes
+        if pdk in ctx.attr.schematic_pools
+    }
+    extracted = {
+        pdk: ctx.attr.extracted_pools[pdk][RunnerPoolInfo].block_under_test
+        for pdk in info.processes
+        if pdk in ctx.attr.extracted_pools
+    }
+    children = dict(ctx.attr.base[LedareBlockUnderTestFilesInfo].children) if ctx.attr.base else {}
+    for field, target in ctx.attr.children.items():
+        children[field] = target[LedareBlockUnderTestFilesInfo]
+    for field in children:
+        if field not in info.children:
+            fail("%s: unexpected block_under_test_files for unknown child field `%s` of %s" % (
+                ctx.label,
+                field,
+                info.block,
+            ))
+    for field, child in info.children.items():
+        if field not in children:
+            fail("%s: missing block_under_test_files for child `%s` (%s)" % (
+                ctx.label,
+                field,
+                child.info.block,
+            ))
+        if children[field].label != child.info.label:
+            fail("%s: child `%s`'s block_under_test_files is %s's, not %s's" % (
+                ctx.label,
+                field,
+                children[field].label,
+                child.info.label,
+            ))
+    ordered_children = {field: children[field] for field in info.children}
+    own_files = [schematic[pdk] for pdk in info.processes if pdk in schematic] + [
+        extracted[pdk]
+        for pdk in info.processes
+        if pdk in extracted
+    ]
+    output_groups = {
+        "extracted": depset(extracted.values()),
+        "schematic": depset(schematic.values()),
+    }
+    validation = _output_group_validation(ctx.attr.block)
+    if validation:
+        output_groups["_validation"] = validation
+    return [
+        DefaultInfo(files = depset(own_files)),
+        LedareBlockUnderTestFilesInfo(
+            block = info.block,
+            carries_forms = False,
+            children = ordered_children,
+            extracted = extracted,
+            has_layout = bool(info.layout),
+            has_spec = bool(info.spec),
+            label = info.label,
+            processes = info.processes,
+            schematic = schematic,
+        ),
+        OutputGroupInfo(**output_groups),
+    ]
+
+# A block's or variant's `BlockUnderTest` files on each of its processes,
+# `name_block_under_test_files`, gathered from its spec checks' pools
+# (`RunnerPoolInfo.block_under_test`) along with its effective children's
+# `LedareBlockUnderTestFilesInfo` providers (inherited from `base` for a variant,
+# overlaid with its own `children`), for parents that simulate a child in a
+# stated form. Every block and variant has one (testonly, manual, with the
+# block's visibility, as `name_cells` has), with empty dicts where it has no
+# spec or no layout, so that a parent never names a target that its child
+# doesn't have.
+_block_under_test_files = rule(
+    implementation = _block_under_test_files_impl,
+    attrs = {
+        # For a variant, its base block's `<base>_block_under_test_files`, from
+        # which it inherits the block's children's providers; None for a block.
+        "base": attr.label(providers = [LedareBlockUnderTestFilesInfo]),
+        # The block's `name` (`name_library` for an unfinished block or one
+        # without a spec), whose LedareBlockInfo names it and its children.
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # The target's own declared children's `<child>_block_under_test_files`,
+        # keyed by parameter field.
+        "children": attr.string_keyed_label_dict(providers = [LedareBlockUnderTestFilesInfo]),
+        # Its `name_<pdk>_postlayout_simulations` by process, when the target
+        # has both a spec and a layout.
+        "extracted_pools": attr.string_keyed_label_dict(providers = [RunnerPoolInfo]),
+        # Its `name_<pdk>_simulations` by process, when the target has a spec.
+        "schematic_pools": attr.string_keyed_label_dict(providers = [RunnerPoolInfo]),
     },
 )
 
@@ -3264,6 +3366,9 @@ def _block_impl(ctx):
                     pdk_info.label,
                 ))
 
+    # Its `block` holds no repository, which this target's label does.
+    target_label = Label("@@%s%s" % (ctx.label.repo_name, ctx.attr.block))
+
     # Nothing here reaches the runfiles of what depends on the block: a
     # check that needs a file gets it from this provider, as the matching
     # test gets the parameter files of the blocks that it knows as drawn by
@@ -3277,8 +3382,8 @@ def _block_impl(ctx):
         estimate_reasons = estimate_reasons,
         exceptions = exceptions_info.checks,
         guideline_files = exceptions_info.guidelines,
-        # Its `block` holds no repository, which this target's label does.
-        owner = base.owner if base else Label("@@%s%s" % (ctx.label.repo_name, ctx.attr.block)),
+        label = target_label,
+        owner = base.owner if base else target_label,
         generator = shared.generator,
         generator_identity = shared.generator_identity,
         layout = shared.layout,
@@ -4390,6 +4495,21 @@ def _children_views(children):
     """
     return _distinct([child.same_package_label(child.name + "_schematic_views") for child in children.values()])
 
+def _children_block_under_test_files(children):
+    """The children's `name_block_under_test_files` targets, keyed by field.
+
+    Args:
+      children: Dict from a field of the parent's parameters to the child's
+        target.
+
+    Returns:
+      Dict from each field to that child's `name_block_under_test_files` label.
+    """
+    return {
+        field: child.same_package_label(child.name + "_block_under_test_files")
+        for field, child in children.items()
+    }
+
 def _distinct(labels):
     """`labels`, Labels, without repeats, in their order.
 
@@ -4584,6 +4704,17 @@ def _library(name, package, visibility, spec = True, unsimulated = {}, unfinishe
         actual = ":" + name + "_facts",
         testonly = testonly,
         visibility = [Label("//ledare:__pkg__")] + _private(),
+    )
+
+    # Alias `<name>_library_block_under_test_files` to `<name>_block_under_test_files`
+    # so a variant or sweep naming `:<name>_library` finds its base's files
+    # by `<block>_block_under_test_files`. Manual so wildcard builds skip it.
+    native.alias(
+        name = library + "_block_under_test_files",
+        actual = ":" + name + "_block_under_test_files",
+        testonly = True,
+        tags = ["manual"],
+        visibility = [Label("//ledare:__pkg__")] + _UNFINISHED_USERS + _private(),
     )
     return library, _UNFINISHED_USERS + _private()
 
@@ -4846,6 +4977,7 @@ def _ledare_block_impl(
         raw_parameters_files = raw_parameters_files,
         raw_requirements_files = raw_requirements_files,
         stages = simulation_stages,
+        children = children,
     )
 
     # The circuit that the block's generator builds from its parameters,
@@ -5379,6 +5511,11 @@ and once, for all PDKs:
 * `name_cells`: the cells of `name_<pdk>_gds` on each of its PDKs,
   none without a layout, which the `name` of a block that names it as
   a child depends on. Manual.
+* `name_block_under_test_files`: the `BlockUnderTest` files of its spec checks'
+  pools (`RunnerPoolInfo.block_under_test`) on each of its PDKs (pre-layout
+  and, with a layout, post-layout; empty without a spec) and its effective
+  children's `LedareBlockUnderTestFilesInfo`, for parents that simulate a child
+  in a stated form. Test-only, manual, with the block's visibility.
 
 * `name_layout_golden` (only when `layout_golden` is set): a test that
   what the layout draws from the parameters on each PDK has the hashes
@@ -5412,7 +5549,8 @@ each is visible to //ledare's package too, where the macros are defined,
 which names another block's targets by labels that it derives from a
 child's or a variant's block's (`<child>_schematic`,
 `<child>_schematic_circuits`, `<child>_cells`, `<child>_schematic_views`,
-`<block>_schematic`, `<block>_measurement_types`): a BUILD file that names
+`<child>_block_under_test_files`, `<block>_schematic`, `<block>_measurement_types`,
+`<block>_block_under_test_files`): a BUILD file that names
 an alias as a child or as a variant's block declares an alias of each of
 those beside it that grants `//ledare:__pkg__` its visibility
 (docs/writing_a_block.md, "Blocks of blocks").
@@ -5968,6 +6106,8 @@ def _ledare_variant_impl(
         stages = simulation_stages or DEFAULT_STAGES,
         tests = tests or [],
         layout_manual = bool(layout_manual),
+        base = block,
+        children = children,
     )
 
 ledare_variant = macro(
@@ -5999,7 +6139,7 @@ variant's `name` as `ledare_block` makes a block's from its own
 `name_<pdk>_parameters_binary`, `name_<pdk>_parameters_file_binary`,
 `name_<pdk>_schematic_circuit`, `name_<pdk>_requirements`,
 `name_<pdk>_requirements_binary`, `name_<pdk>_requirements_file_binary`,
-`name_description`, `name_<pdk>_children`,
+`name_description`, `name_block_under_test_files`, `name_<pdk>_children`,
 `name_signoff_table`, `name_<pdk>_signoff_data`, `name_<pdk>_signoff_view`,
 `name_<pdk>_info_view` and
 `name_qualification_table`, which render its tables and interactive views,
@@ -9881,7 +10021,9 @@ def _block_checks(
         testonly = None,
         stages = DEFAULT_STAGES,
         tests = [],
-        layout_manual = False):
+        layout_manual = False,
+        base = None,
+        children = {}):
     """Every check of a block, its sweep and its description.
 
     And its parameters in binary and its circuit from its schematic alone,
@@ -9968,6 +10110,12 @@ def _block_checks(
         sweep's variant whose layout can't be drawn (`rules_for_tests.sweep`'s
         `layout_manual`), whose spec check before layout a test holds to
         build and pass all the same; with `manual` and `layout`.
+      base: For a variant, the Label of its base block (`ledare_variant`'s
+        `block`), from whose `<base>_block_under_test_files` its
+        `name_block_under_test_files` inherits the block's children's providers;
+        None for a block.
+      children: Dict from child field to child target Label declared directly
+        on this block or variant, used by `name_block_under_test_files`.
     """
 
     # What its tests are tagged beside each one's check's tag.
@@ -10012,6 +10160,22 @@ def _block_checks(
         testonly = testonly,
         block = block,
         circuits = [":%s_%s_schematic_circuit" % (name, pdk) for pdk in processes],
+        visibility = cells_visibility,
+    )
+
+    # Its `BlockUnderTest` files on each process (pre-layout and, with a
+    # layout, post-layout) and its effective children's, for parents that
+    # simulate a child in a stated form. Test-only, as its pools are, manual,
+    # and with the block's visibility, as `name_cells` has.
+    _block_under_test_files(
+        name = name + "_block_under_test_files",
+        testonly = True,
+        block = block,
+        base = base.same_package_label(base.name + "_block_under_test_files") if base else None,
+        children = _children_block_under_test_files(children),
+        schematic_pools = {pdk: ":%s_%s_simulations" % (name, pdk) for pdk in processes} if spec else {},
+        extracted_pools = {pdk: ":%s_%s_postlayout_simulations" % (name, pdk) for pdk in processes} if (spec and draws) else {},
+        tags = ["manual"],
         visibility = cells_visibility,
     )
 
@@ -11319,6 +11483,7 @@ def _info_view_targets(name, block, processes, drawn_schematic, layout, spec):
 # Blocks use the macros.
 rules_for_tests = struct(
     block = _block,
+    block_under_test_files = _block_under_test_files,
     layout_edit = _layout_edit,
     exceptions_extract = _exceptions_extract,
     facts = _facts,

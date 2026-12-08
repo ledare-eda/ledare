@@ -5,7 +5,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ledare:block_info_test.bzl", "block_info_test")
+load("//ledare:block_info_test.bzl", "block_info_test", "block_under_test_files_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:layout_check_test.bzl", "layout_action_test")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_variant", "ledare_verification", "rules_for_tests")
@@ -693,6 +693,85 @@ fails_to_build_test(
     name = "parameters_user_test",
     message = "depends on testonly target '//ledare/tests/variant_test:sized_description'",
     target_under_test = ":parameters_user",
+)
+
+# `name_block_under_test_files` is testonly and manual on every block and
+# variant, so non-testonly code cannot depend on it; layoutless blocks and
+# variants expose only pre-layout files, while laid-out variants expose both
+# pre-layout and post-layout files. `block_under_test_files_non_testonly_user`
+# targets `:unspecified_block_under_test_files` (which has no spec pools) so
+# its `testonly = False` edge doesn't trim `TestConfiguration` into a pool's
+# `map_directory` templates that normal tests analyze in the same build.
+[
+    fail("%s must be testonly and manual" % target)
+    for target in (
+        "sized_block_under_test_files",
+        "sized_long_block_under_test_files",
+        "sized_undrawn_block_under_test_files",
+        "unlaid_block_under_test_files",
+        "unspecified_block_under_test_files",
+    )
+    if existing_rule(target) == None or not existing_rule(target).get("testonly") or "manual" not in existing_rule(target).get("tags", [])
+]
+
+filegroup(
+    name = "block_under_test_files_non_testonly_user",
+    testonly = False,
+    srcs = [":unspecified_block_under_test_files"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "block_under_test_files_testonly_test",
+    message = "depends on testonly target '//ledare/tests/variant_test:unspecified_block_under_test_files'",
+    target_under_test = ":block_under_test_files_non_testonly_user",
+)
+
+block_under_test_files_test(
+    name = "sized_long_block_under_test_files_test",
+    block = "//ledare/tests/variant_test:sized_long",
+    extracted = {"gf180mcuD": "ledare/tests/variant_test/sized_long_gf180mcuD_postlayout_simulations/block_under_test.binpb"},
+    has_layout = True,
+    has_spec = True,
+    processes = ["gf180mcuD"],
+    schematic = {"gf180mcuD": "ledare/tests/variant_test/sized_long_gf180mcuD_simulations/block_under_test.binpb"},
+    target_under_test = ":sized_long_block_under_test_files",
+)
+
+block_under_test_files_test(
+    name = "sized_undrawn_block_under_test_files_test",
+    block = "//ledare/tests/variant_test:sized_undrawn",
+    has_layout = False,
+    has_spec = True,
+    processes = ["gf180mcuD"],
+    schematic = {"gf180mcuD": "ledare/tests/variant_test/sized_undrawn_gf180mcuD_simulations/block_under_test.binpb"},
+    target_under_test = ":sized_undrawn_block_under_test_files",
+)
+
+block_under_test_files_test(
+    name = "unlaid_block_under_test_files_test",
+    block = "//ledare/tests/variant_test:unlaid",
+    has_layout = False,
+    has_spec = True,
+    processes = ["gf180mcuD"],
+    schematic = {"gf180mcuD": "ledare/tests/variant_test/unlaid_gf180mcuD_simulations/block_under_test.binpb"},
+    target_under_test = ":unlaid_block_under_test_files",
+)
+
+rules_for_tests.block_under_test_files(
+    name = "sized_undrawn_with_extracted_but_files",
+    testonly = True,
+    base = ":sized_block_under_test_files",
+    block = ":sized_undrawn",
+    extracted_pools = {"gf180mcuD": ":sized_gf180mcuD_postlayout_simulations"},
+    schematic_pools = {"gf180mcuD": ":sized_undrawn_gf180mcuD_simulations"},
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "sized_undrawn_with_extracted_but_files_test",
+    message = "//ledare/tests/variant_test:sized_undrawn has no layout, a stick diagram or a procedural layout, to draw or check",
+    target_under_test = ":sized_undrawn_with_extracted_but_files",
 )
 
 # The lines of its targets' tables that each case is about, as the

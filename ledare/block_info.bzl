@@ -138,6 +138,10 @@ variant's is its block's.""",
 `GuidelineDeclines` File (`name_exceptions_extract`), for a target with an
 `exceptions` file; empty otherwise. None of its files reach the runfiles
 of what depends on the block.""",
+        "label": """The repository-qualified Label of this block or variant
+(`Label("@@%s%s" % (ctx.label.repo_name, ctx.attr.block))`), uniquely
+identifying it across repositories: unlike `block`, which omits the repository
+for reports, and unlike `owner`, which variants share with their base block.""",
         "layout": """The block's layout: for a block drawn from its stick
 diagram, the diagram's short path, "blocks/mirror_bank/mirror_bank.stk",
 with `diagram` set; for one drawn from its procedural layout, the
@@ -263,6 +267,46 @@ measurement of that kind, nor plan their simulations, getting the kinds alone
 (the runner's `--unsimulated`, ledare/spec/simulation.bzl and
 report.bzl), and the sign-off and qualification tables say why. Empty for
 none; a variant's is its own.""",
+    },
+)
+
+LedareBlockUnderTestFilesInfo = provider(
+    doc = """A block's or variant's `BlockUnderTest` files by process, and its
+effective children's, gathered by `name_block_under_test_files` from its spec
+checks' pools (`RunnerPoolInfo.block_under_test`) for parents that simulate a
+child in a stated form (decisions/specs.md, "A block's `BlockUnderTest` files
+reach its parents through `name_block_under_test_files`, ...").
+
+Returned by a `testonly`, `manual` target with the block's visibility, as
+`name_cells` has. Depending on it reads only `RunnerPoolInfo.block_under_test`
+— the file written by each pool's first action (`LedareBlockUnderTest`) — so
+building it or reading a child's file from a parent's pool executes none of the
+child's simulations, compiles or runner plans.""",
+    fields = {
+        "block": """The block's label, as its LedareBlockInfo's `block`, e.g.
+"//blocks/inverter:inverter".""",
+        "carries_forms": """Whether this target states any child forms of its
+own (False until `child_forms` is introduced on layoutless variants).""",
+        "children": """Dict from each field of this target's effective children
+(for a variant, its block's with its own `children` in their places, in
+`LedareBlockInfo.children` order) to that child's
+`LedareBlockUnderTestFilesInfo`.""",
+        "extracted": """Dict from each process in `processes` on which this
+target has a post-layout spec check (both a spec and a layout) to the File of
+that check's `BlockUnderTest` (`RunnerPoolInfo.block_under_test` of
+`name_<pdk>_postlayout_simulations`), in `processes` order; empty for a target
+without a layout or without a spec.""",
+        "has_layout": "Whether this target has a layout (`bool(info.layout)`).",
+        "has_spec": "Whether this target has a spec (`bool(info.spec)`).",
+        "label": """The repository-qualified Label of this block or variant, as
+its LedareBlockInfo's `label`.""",
+        "processes": """The target's processes, in the order of its
+`LedareBlockInfo.processes`.""",
+        "schematic": """Dict from each process in `processes` on which this
+target has a pre-layout spec check (a spec) to the File of that check's
+`BlockUnderTest` (`RunnerPoolInfo.block_under_test` of
+`name_<pdk>_simulations`), in `processes` order; empty for a target without a
+spec.""",
     },
 )
 

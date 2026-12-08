@@ -4676,6 +4676,52 @@ the PDK's descriptor (as "Every spec assumes the gradients that
 `blocks/process.txtpb` states, ..." rejects) or in the runner (the framework's,
 which doesn't make the assumption).
 
+**A block's `BlockUnderTest` files reach its parents through
+`name_block_under_test_files`, a `testonly`, `manual` target per block and
+variant with the block's visibility that returns
+`LedareBlockUnderTestFilesInfo`.** Each block (`ledare_block`) and variant
+(`ledare_variant`, and a sweep's variant via `_VARIANT_TARGETS` in
+`ledare/sweep/sweep_parts.bzl`) declares `<name>_block_under_test_files` in
+`_block_checks` (and an unfinished or spec-less block's `_library()` exposes the
+matching `manual`, `testonly` alias `<name>_library_block_under_test_files` at
+library visibility). The rule reads `RunnerPoolInfo.block_under_test` from each
+process's `name_<pdk>_simulations` (when the target has a spec) and
+`name_<pdk>_postlayout_simulations` (when it has both a spec and a layout),
+returning `LedareBlockUnderTestFilesInfo` (`ledare/block_info.bzl`) with
+`block`, `label` (the repository-qualified `Label` carried on both
+`LedareBlockInfo` and `LedareBlockUnderTestFilesInfo` so child alias matching
+cannot confuse two blocks sharing `//package:name` across repositories or a
+variant with its same-owner base block), `processes`, `has_spec`, `has_layout`,
+`carries_forms`, `schematic`, `extracted`, and `children`, and exposing only the
+target's own `block_under_test.binpb` files in `DefaultInfo` and in
+`OutputGroupInfo` (`schematic` and `extracted`, forwarding `_validation` from
+the block when present). Because Bazel builds only the actions that produce the
+requested artifacts, depending on a pool target for
+`RunnerPoolInfo.block_under_test` executes only layout, extraction, LVS, and
+`LedareBlockUnderTest` — zero `LedareSimulate`, `LedareCompile`, or
+`LedareRunnerPlan` actions — and leaves every existing check byte-for-byte
+unchanged. Each target also propagates its effective children's
+`LedareBlockUnderTestFilesInfo` (a block from its `children`, a variant merging
+its `children` overrides over its `base` block's
+`<base>_block_under_test_files`), so a variant that inherits children from a
+base block in another package still reaches their `testonly` `BlockUnderTest`
+files without widening their visibility or creating cycles; and a child named
+through an alias needs a sibling `<alias>_block_under_test_files` alias, as for
+`<alias>_cells` and `<alias>_schematic_circuits` (whose mismatch is refused at
+analysis by checking each child provider's repository-qualified `label` against
+`LedareBlockInfo.children`). A spec-less block still declares the target (with
+empty `schematic` and `extracted` dicts and its children's providers) and a
+layoutless block or variant carries an empty `extracted` dict, so parents and
+variants can inspect them uniformly and emit targeted analysis-time refusals
+(step 3 of `docs/proposals/child_forms.md`). *Rejected:* placing
+`BlockUnderTest` files on `LedareBlockInfo` (the block's `name` is not
+`testonly`, whereas its spec pools are); duplicating `LedareBlockUnderTest`
+actions outside the spec pools (would run the same work twice and risk drifting
+from the child's own check); having a parent depend directly on a child's
+private `name_<pdk>_postlayout_simulations` target (exposes internal pool
+targets across packages and breaks for variants that inherit children from a
+base block in another package).
+
 **A fixture's testbench is built as `Netlist.build` builds a drawn testbench, so
 that its request is the Python bench's: a module of kind TESTBENCH whose one
 port is the ground, `gnd`, every Python testbench's, onto which the fixture's
