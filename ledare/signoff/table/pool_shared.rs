@@ -126,6 +126,19 @@ pub fn rated(line: &Line, rating: Rating) -> Rating {
     }
 }
 
+/// Whether `actual` matches `expected`, allowing `Rating::NOT_OK` and
+/// `Rating::NOT_FOLLOWED` interchangeably on shortfall/failing lines because
+/// `PdkList.item_basis` can override individual items' basis in either
+/// direction (`lines::finish_listed_slot`).
+pub fn rating_matches(actual: Option<Rating>, expected: Rating) -> bool {
+    match expected {
+        Rating::NOT_OK | Rating::NOT_FOLLOWED => {
+            matches!(actual, Some(Rating::NOT_OK | Rating::NOT_FOLLOWED))
+        }
+        other => actual == Some(other),
+    }
+}
+
 /// What a line of `shape` is rated, where that alone decides it: Not OK of
 /// a failing test's (Not followed of a guideline's), Unchecked of the
 /// block's opt-out and of a declined estimate's, Unlisted of the report's

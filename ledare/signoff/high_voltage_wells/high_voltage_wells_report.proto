@@ -14,6 +14,7 @@ package ledare;
 
 import "ledare/layout/cell.proto";
 import "ledare/pdk/high_voltage_well_rule.proto";
+import "ledare/signoff/placement_transform.proto";
 
 // What the check measured: each net that a well of the rule's layer is on,
 // its highest voltage at the DC states and over the activities' periods
@@ -129,4 +130,8 @@ message WellPart {
   // the block's own top frame when `instance` is empty), canonically sorted by
   // (x0, y0, x1, y1) and deduplicated.
   repeated Rect rects = 6;
+  // When `instance` is non-empty and `rects` was transformed into
+  // `instance`'s frame: `instance`'s rigid placement transform in the
+  // reporting cell's top-cell frame. Unset when `instance` is empty.
+  PlacementTransform transform = 7;
 }

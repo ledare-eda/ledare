@@ -48,6 +48,7 @@ use em_network::{
 };
 pub use em_network::{MESH_ASPECT, MESH_SIZE};
 use geometry::Transform;
+use placement_transform_rust_proto::ledare::PlacementTransform;
 use signoff_numpy::sum;
 use tech::{Resistances, Tech};
 
@@ -103,6 +104,7 @@ pub struct Run {
     pub exit: String,
     pub shapes: Vec<String>,
     pub local_shapes: Vec<ProtoRect>,
+    pub transform: Option<PlacementTransform>,
     pub instance: String,
     pub instance_net: String,
     pub drop_mv: f64,
@@ -908,7 +910,7 @@ impl<'a> Net<'a> {
                 run_rects.extend(poly_runs.drawn.crossed(sec));
             }
             let (mut instance, mut instance_net) = run_holder.unwrap_or_default();
-            let local_shapes =
+            let (local_shapes, transform) =
                 poly_runs
                     .drawn
                     .resolve_rects(&run_rects, &mut instance, &mut instance_net);
@@ -949,6 +951,7 @@ impl<'a> Net<'a> {
                     .map(|r| r.to_string())
                     .collect(),
                 local_shapes,
+                transform,
                 instance,
                 instance_net,
                 drop_mv: shown,

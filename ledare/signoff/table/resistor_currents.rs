@@ -502,7 +502,7 @@ pub fn problems(line: &Line) -> Vec<String> {
             Rating::UNCHECKED
         }
     });
-    if rating != Some(expected) {
+    if !crate::pool_shared::rating_matches(rating, expected) {
         say("its rating isn't its items'");
     }
     // What checked it.

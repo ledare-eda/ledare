@@ -12,6 +12,7 @@ package ledare;
 
 import "ledare/layout/cell.proto";
 import "ledare/pdk/estimated_figure.proto";
+import "ledare/signoff/placement_transform.proto";
 
 // How the current in a layout's wires and cuts compares with the PDK's
 // electromigration limits, at the DC states and over the periods of the
@@ -221,6 +222,11 @@ message WireCurrent {
   // block's own top-cell frame when `instance` is empty), distinguishing
   // distinct cross-sections through the same drawn metal rectangle(s).
   CrossSectionSpan local_span = 24;
+  // On `LayerCurrent.over` only, when `instance` is non-empty and
+  // `local_shapes` / `local_span` were transformed into `instance`'s frame:
+  // `instance`'s rigid placement transform in the reporting cell's top-cell
+  // frame. Unset when `instance` is empty and unset on `LayerCurrent.worst`.
+  PlacementTransform transform = 26;
   // For a wire over its limit, for a reader: `child`, where its own
   // known_violations lists `instance_net` and the layer too. The
   // shortfall counts against this layout all the same, whose

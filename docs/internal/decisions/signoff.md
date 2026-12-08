@@ -6755,7 +6755,11 @@ lifetime check):
     the finding's `estimate` and `transient_figure` (for overshoot transients),
     confirming the child's raw finding still fails under the child's own
     `EffectiveInputs`, and requiring zero-tolerance `<=` on peak voltage, ratio,
-    `beyond_v`, and `past` (`fraction` and `seconds`) simultaneously.
+    `beyond_v`, and `past` (`fraction` and `seconds`) simultaneously. Transient
+    findings judged against an overridden `own_figure` fail closed (never
+    inherit) because `past` duration is measured against the raw limit rather
+    than the overridden figure, and `(parent.past == None, child.past == Some)`
+    likewise fails closed.
   - `hot_carriers`: matches per failing `HotCarrierFinding` (`V_DS`,
     `bidirectional`, `aging_critical`), requiring `aging_critical_from_child`
     for `aging_critical`, matching `EffectiveInputs` on all `report.estimated`
@@ -6770,16 +6774,29 @@ lifetime check):
     `critical`).
   - `high_voltage_wells`: splits per unmarked `WellPart` on a failing
     `WellFinding` by `(local_net, above_v, rects)` under matching rule well and
-    marker, with exact `<=` on `volts` and `beyond_v`.
+    marker, with exact `<=` on `volts` and `beyond_v`. Both inherited items and
+    mixed-residual origins lift child-frame `WellPart.rects` back through
+    `WellPart.transform` into parent top-cell coordinates.
   - `diode_bias`: excluded from inheritance; no listing accepts a forward-biased
     diode over its figure, so every level judges every diode.
-- **Geometric 3-level boundary:** Because geometric pool report protos
-  (`electromigration`, `poly_currents`/`narrow_poly`, `high_voltage_wells`)
-  carry no nested `CellTransform`, a child baseline atom must have
-  `instance.is_empty()` so its coordinates are guaranteed to be in the child's
-  own top-cell frame, failing closed otherwise. Circuit-level pool checks
-  (`hot_carriers`, `voltages`, `resistor_currents`,
-  `preferred_resistor_currents`) chain cleanly across 3+ levels.
+- **3-level geometric chaining via `PlacementTransform`:** Geometric pool report
+  protos (`WireCurrent`, `PolyRun`, and `WellPart`) carry an optional
+  `PlacementTransform` (`ledare/signoff/placement_transform.proto`, same fields
+  and rigid transform convention as `CellTransform` in `report.proto`, avoiding
+  changes to `cell.proto` or `report.proto`) whenever `instance` is non-empty
+  (unset on `LayerCurrent.worst` and when `instance` is empty). When indexing a
+  direct child baseline, `pool_inheritance` lifts child-held atoms
+  (`!instance.is_empty()`) through their recorded `PlacementTransform`—including
+  exact rational/float/diagonal `CrossSectionSpan` lifting—into the direct
+  child's top-cell frame, enabling 3-level (`Top -> Mid -> Leaf`) chaining for
+  all eight participating pool checks while failing closed whenever `transform`
+  is unset, invalid, or overflows.
+- **Symmetric `PdkList.item_basis` on pool lines:** `table/lines.rs` applies
+  per-item `PdkList.item_basis` overrides symmetrically across `Family::SIGNOFF`
+  and all pool-check families (including `voltages` rows and `accepted_as`
+  aliases): rule-basis over items on a guideline check keep `Rating::NOT_OK`,
+  while a rule check whose over items are all guideline-basis (with no `Failure`
+  or `STALE_FORWARD_BIAS` sentence) rates `Rating::NOT_FOLLOWED`.
 - **Measured `blocks/buffer` outcome:** Comparing `blocks/buffer` against
   `blocks/inverter` (`X1`) and `blocks/buffer:inverter_x3` (`X2`) on both PDKs:
   on `gf180mcuD` all four `hot_carriers` items (`X1:MN`, `X1:MP`, `X2:MN`,

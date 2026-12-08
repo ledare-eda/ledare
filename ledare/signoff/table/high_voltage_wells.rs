@@ -22,11 +22,10 @@
 use std::collections::HashMap;
 
 use high_voltage_wells_reading::{Marks, apply_marks, known_problems_with_notes, preflight};
-use high_voltage_wells_report_rust_proto::ledare::{
-    HighVoltageWellsReport as Report, WellFinding, WellPart,
-};
+use high_voltage_wells_report_rust_proto::ledare::{HighVoltageWellsReport as Report, WellFinding};
 use pool_inheritance::{
     InheritedWellPart, PoolInheritanceInputs, PoolOutcome, inherit_high_voltage_wells,
+    well_part_parent_origin_um,
 };
 use python_format::format_g;
 use signoff_table_rust_proto::ledare::signoff::table::{
@@ -78,13 +77,6 @@ fn counted(finding: &WellFinding) -> String {
     )
 }
 
-/// Lower-left corner of a `WellPart`'s rectangles in µm, if any.
-fn well_part_origin_um(part: &WellPart) -> Option<(f64, f64)> {
-    let x0 = part.rects.iter().map(|r| r.x0).min()?;
-    let y0 = part.rects.iter().map(|r| r.y0).min()?;
-    Some((x0 as f64 / 1000.0, y0 as f64 / 1000.0))
-}
-
 /// Each item of the line: each net that a well is on, with what the block
 /// lists of it by its name, splitting inherited unmarked `WellPart`s into
 /// separate `INHERITED` items (alongside a parent-owned item when the same
@@ -132,7 +124,7 @@ fn items(
             let (x_um, y_um) = f
                 .parts
                 .get(inh.part)
-                .and_then(well_part_origin_um)
+                .and_then(well_part_parent_origin_um)
                 .unwrap_or((f.x_um, f.y_um));
             found.push(Item {
                 item: f.item.clone(),
@@ -395,7 +387,7 @@ pub fn problems(line: &Line) -> Vec<String> {
     } else {
         Rating::OK
     });
-    if line.rating.as_known() != Some(expected) {
+    if !crate::pool_shared::rating_matches(line.rating.as_known(), expected) {
         say("its rating isn't its items'");
     }
     let by = checked_by(line);

@@ -249,6 +249,7 @@ rust_test(
         "//ledare/exceptions",
         "//ledare/pdk:high_voltage_well_rule_rust_proto",
         "//ledare/quantity:quantity_rust_proto",
+        "//ledare/signoff:placement_transform_rust_proto",
         "//ledare/signoff/hot_carriers:hot_carriers_config_rust_proto",
         "//ledare/signoff/poly_currents:poly_currents_config_rust_proto",
         "//ledare/signoff/voltages:voltages_config_rust_proto",

@@ -1,0 +1,25 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Rigid placement transform of a direct child instance in its parent cell's
+// coordinate frame, shared by geometric pool-check reports (`WireCurrent`,
+// `PolyRun`, `WellPart`) so multi-level (`Top -> Mid -> Leaf`) inheritance can
+// lift child-owned geometric atoms into the direct child's top-cell frame and
+// display parent-frame coordinates without modifying `cell.proto` or
+// `report.proto`.
+
+syntax = "proto3";
+
+package ledare;
+
+// The rigid placement transform of a direct child instance (`instance`) in the
+// reporting cell's top-cell coordinate frame (same fields and convention as
+// `CellTransform` in `ledare/signoff/report.proto`: mirror y first when
+// `mirror` is true, then rotate CCW by `rotation` degrees in {0, 90, 180,
+// 270}, then translate by `(x, y)` in nm).
+message PlacementTransform {
+  int64 x = 1;
+  int64 y = 2;
+  int32 rotation = 3;
+  bool mirror = 4;
+}

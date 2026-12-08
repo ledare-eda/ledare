@@ -27,14 +27,19 @@
 //!    fill, so `SignoffReport.removed_fill` retains the baseline.
 //! 3. **The same finding**: the atom matches a failing atom in the child's own
 //!    report in the child's own top-cell frame. For geometric pool checks
-//!    (`electromigration`, `poly_currents`/`narrow_poly`, `high_voltage_wells`)
-//!    whose protos carry no nested `CellTransform`, a child baseline atom must
-//!    have `instance.is_empty()` so its coordinates are guaranteed to be in the
-//!    child's own top-cell frame (failing closed otherwise).
+//!    (`electromigration`, `poly_currents`/`narrow_poly`, `high_voltage_wells`),
+//!    child-owned atoms (`instance.is_empty()`) are already in the child's
+//!    top-cell frame, while nested child atoms (`!instance.is_empty()`) are
+//!    lifted into the direct child's top-cell frame through their recorded
+//!    `PlacementTransform` (enabling 3-level `Top -> Mid -> Leaf` chaining and
+//!    failing closed if `transform` is unset, invalid, or overflows).
 //! 4. **The same effective inputs**: parent and child agree exactly on every
 //!    estimate (declined status and overridden figures) and every applicable
 //!    `transient_figure` relevant to the finding, and the child's raw finding
-//!    still falls short under the child's own `EffectiveInputs`.
+//!    still falls short under the child's own `EffectiveInputs`. Transient
+//!    voltage findings judged against an overridden `own_figure` fail closed
+//!    because `past` duration is measured against the raw limit, not the
+//!    overridden figure.
 //! 5. **No worse, without tolerance**: exact comparison (`<=` / `>=`, finite)
 //!    on every component (including both peak and duty/duration on `voltages`).
 //! 6. **A valid baseline**: the child did not opt out (`unchecked`), its report
@@ -50,6 +55,7 @@ use exceptions_rust_proto::ledare::EffectiveInputs;
 use high_voltage_wells_report_rust_proto::ledare::{HighVoltageWellsReport, WellPart};
 use hot_carriers_report_rust_proto::ledare::HotCarriersReport;
 use listing::{Dict, Taken};
+use placement_transform_rust_proto::ledare::PlacementTransform;
 use poly_currents_report_rust_proto::ledare::PolyCurrentsReport;
 use pool_reading::InheritanceNotes;
 use python_format::format_general;
@@ -272,6 +278,98 @@ fn sorted_rects(rects: &[Rect]) -> Vec<RectKey> {
     out.sort_unstable();
     out.dedup();
     out
+}
+
+/// Applies `PlacementTransform` (mirror y first when `mirror`, then CCW
+/// rotation by `rotation` in `{0, 90, 180, 270}`, then translate by `(x, y)`),
+/// failing closed (`None`) on invalid rotation or 64-bit overflow.
+fn transform_point(t: &PlacementTransform, x: i64, y: i64) -> Option<(i64, i64)> {
+    let xi = i128::from(x);
+    let yi = if t.mirror {
+        -i128::from(y)
+    } else {
+        i128::from(y)
+    };
+    let (rx, ry) = match t.rotation {
+        0 => (xi, yi),
+        90 => (-yi, xi),
+        180 => (-xi, -yi),
+        270 => (yi, -xi),
+        _ => return None,
+    };
+    let tx = i64::try_from(rx + i128::from(t.x)).ok()?;
+    let ty = i64::try_from(ry + i128::from(t.y)).ok()?;
+    Some((tx, ty))
+}
+
+fn apply_placement_rect(t: &PlacementTransform, r: &Rect) -> Option<RectKey> {
+    let (ax, ay) = transform_point(t, r.x0, r.y0)?;
+    let (bx, by) = transform_point(t, r.x1, r.y1)?;
+    Some((ax.min(bx), ay.min(by), ax.max(bx), ay.max(by)))
+}
+
+/// Returns canonically sorted `(x0, y0, x1, y1)` rectangles in the reporting
+/// cell's top-cell frame: unchanged when `instance` is empty, or lifted through
+/// `transform` when `instance` is non-empty (failing closed when `rects` is
+/// empty or `transform` is unset/invalid/overflows).
+fn lift_rects(
+    rects: &[Rect],
+    instance: &str,
+    transform: Option<&PlacementTransform>,
+) -> Option<Vec<RectKey>> {
+    if rects.is_empty() {
+        return None;
+    }
+    if instance.is_empty() {
+        return Some(sorted_rects(rects));
+    }
+    let t = transform?;
+    let mut out: Vec<RectKey> = rects
+        .iter()
+        .map(|r| apply_placement_rect(t, r))
+        .collect::<Option<_>>()?;
+    out.sort_unstable();
+    out.dedup();
+    Some(out)
+}
+
+fn gcd_u64(mut a: u64, mut b: u64) -> u64 {
+    while b != 0 {
+        let r = a % b;
+        a = b;
+        b = r;
+    }
+    a
+}
+
+fn canonical_rational(floor: i128, rem: u64, den: u64) -> Option<(i128, u64, u64)> {
+    if den == 0 {
+        return None;
+    }
+    let extra = rem / den;
+    let rem = rem % den;
+    let floor = floor.checked_add(i128::from(extra))?;
+    if rem == 0 {
+        Some((floor, 0, 1))
+    } else {
+        let g = gcd_u64(rem, den);
+        Some((floor, rem / g, den / g))
+    }
+}
+
+fn neg_rational(floor: i128, rem: u64, den: u64) -> Option<(i128, u64, u64)> {
+    let (f, r, d) = canonical_rational(floor, rem, den)?;
+    if r == 0 {
+        Some((f.checked_neg()?, 0, 1))
+    } else {
+        Some((f.checked_neg()?.checked_sub(1)?, d - r, d))
+    }
+}
+
+fn add_rational_i64(floor: i128, rem: u64, den: u64, offset: i64) -> Option<(i64, u64, u64)> {
+    let (f, r, d) = canonical_rational(floor, rem, den)?;
+    let out_f = i64::try_from(f.checked_add(i128::from(offset))?).ok()?;
+    Some((out_f, r, d))
 }
 
 /// Returns whether parent and child have identical effective inputs on estimate
@@ -500,30 +598,173 @@ enum SpanKey {
 fn span_key(span: &CrossSectionSpan) -> Option<SpanKey> {
     match span.axis.as_str() {
         "x" | "y" => {
+            let (low_nm, high_nm) = (span.low_nm.min(span.high_nm), span.low_nm.max(span.high_nm));
             if span.at_den > 0 {
+                if span.at_rem >= span.at_den {
+                    return None;
+                }
+                let (f, rem, den) =
+                    canonical_rational(i128::from(span.at_floor_nm), span.at_rem, span.at_den)?;
+                let floor_nm = i64::try_from(f).ok()?;
                 Some(SpanKey::AxisRational {
                     axis: span.axis.clone(),
-                    floor_nm: span.at_floor_nm,
-                    rem: span.at_rem,
-                    den: span.at_den,
-                    low_nm: span.low_nm,
-                    high_nm: span.high_nm,
+                    floor_nm,
+                    rem,
+                    den,
+                    low_nm,
+                    high_nm,
                 })
             } else {
                 Some(SpanKey::AxisFloat {
                     axis: span.axis.clone(),
                     at_bits: finite_bits(span.at_nm)?,
-                    low_nm: span.low_nm,
-                    high_nm: span.high_nm,
+                    low_nm,
+                    high_nm,
                 })
             }
         }
-        "diagonal" => Some(SpanKey::Diagonal {
-            x0_nm: span.x0_nm,
-            y0_nm: span.y0_nm,
-            x1_nm: span.x1_nm,
-            y1_nm: span.y1_nm,
-        }),
+        "diagonal" => {
+            let ((x0_nm, y0_nm), (x1_nm, y1_nm)) =
+                if (span.x0_nm, span.y0_nm) <= (span.x1_nm, span.y1_nm) {
+                    ((span.x0_nm, span.y0_nm), (span.x1_nm, span.y1_nm))
+                } else {
+                    ((span.x1_nm, span.y1_nm), (span.x0_nm, span.y0_nm))
+                };
+            Some(SpanKey::Diagonal {
+                x0_nm,
+                y0_nm,
+                x1_nm,
+                y1_nm,
+            })
+        }
+        _ => None,
+    }
+}
+
+/// Lifts a `CrossSectionSpan` from a nested child's frame into the reporting
+/// cell's top-cell frame via `t` (exact inverse of `measuring::transform_span_exact`).
+fn transform_span_key(span: &CrossSectionSpan, t: &PlacementTransform) -> Option<SpanKey> {
+    match span.axis.as_str() {
+        axis @ ("x" | "y") => {
+            let (low_nm, high_nm) = match axis {
+                "x" => {
+                    let (ax, ay) = transform_point(t, 0, span.low_nm)?;
+                    let (bx, by) = transform_point(t, 0, span.high_nm)?;
+                    match t.rotation {
+                        0 | 180 => (ay.min(by), ay.max(by)),
+                        90 | 270 => (ax.min(bx), ax.max(bx)),
+                        _ => return None,
+                    }
+                }
+                "y" => {
+                    let (ax, ay) = transform_point(t, span.low_nm, 0)?;
+                    let (bx, by) = transform_point(t, span.high_nm, 0)?;
+                    match t.rotation {
+                        0 | 180 => (ax.min(bx), ax.max(bx)),
+                        90 | 270 => (ay.min(by), ay.max(by)),
+                        _ => return None,
+                    }
+                }
+                _ => unreachable!(),
+            };
+            if span.at_den > 0 {
+                if span.at_rem >= span.at_den {
+                    return None;
+                }
+                let exact =
+                    canonical_rational(i128::from(span.at_floor_nm), span.at_rem, span.at_den)?;
+                let (out_axis, (floor_nm, rem, den)) = match axis {
+                    "x" => match t.rotation {
+                        0 => ("x", add_rational_i64(exact.0, exact.1, exact.2, t.x)?),
+                        90 => ("y", add_rational_i64(exact.0, exact.1, exact.2, t.y)?),
+                        180 => {
+                            let neg = neg_rational(exact.0, exact.1, exact.2)?;
+                            ("x", add_rational_i64(neg.0, neg.1, neg.2, t.x)?)
+                        }
+                        270 => {
+                            let neg = neg_rational(exact.0, exact.1, exact.2)?;
+                            ("y", add_rational_i64(neg.0, neg.1, neg.2, t.y)?)
+                        }
+                        _ => return None,
+                    },
+                    "y" => {
+                        let my = if t.mirror {
+                            neg_rational(exact.0, exact.1, exact.2)?
+                        } else {
+                            exact
+                        };
+                        match t.rotation {
+                            0 => ("y", add_rational_i64(my.0, my.1, my.2, t.y)?),
+                            90 => {
+                                let neg = neg_rational(my.0, my.1, my.2)?;
+                                ("x", add_rational_i64(neg.0, neg.1, neg.2, t.x)?)
+                            }
+                            180 => {
+                                let neg = neg_rational(my.0, my.1, my.2)?;
+                                ("y", add_rational_i64(neg.0, neg.1, neg.2, t.y)?)
+                            }
+                            270 => ("x", add_rational_i64(my.0, my.1, my.2, t.x)?),
+                            _ => return None,
+                        }
+                    }
+                    _ => unreachable!(),
+                };
+                Some(SpanKey::AxisRational {
+                    axis: out_axis.to_owned(),
+                    floor_nm,
+                    rem,
+                    den,
+                    low_nm,
+                    high_nm,
+                })
+            } else {
+                if !span.at_nm.is_finite() {
+                    return None;
+                }
+                let at = span.at_nm;
+                let (out_axis, out_at) = match axis {
+                    "x" => match t.rotation {
+                        0 => ("x", at + t.x as f64),
+                        90 => ("y", at + t.y as f64),
+                        180 => ("x", -at + t.x as f64),
+                        270 => ("y", -at + t.y as f64),
+                        _ => return None,
+                    },
+                    "y" => {
+                        let my = if t.mirror { -at } else { at };
+                        match t.rotation {
+                            0 => ("y", my + t.y as f64),
+                            90 => ("x", -my + t.x as f64),
+                            180 => ("y", -my + t.y as f64),
+                            270 => ("x", my + t.x as f64),
+                            _ => return None,
+                        }
+                    }
+                    _ => unreachable!(),
+                };
+                Some(SpanKey::AxisFloat {
+                    axis: out_axis.to_owned(),
+                    at_bits: finite_bits(out_at)?,
+                    low_nm,
+                    high_nm,
+                })
+            }
+        }
+        "diagonal" => {
+            let (ax, ay) = transform_point(t, span.x0_nm, span.y0_nm)?;
+            let (bx, by) = transform_point(t, span.x1_nm, span.y1_nm)?;
+            let ((x0_nm, y0_nm), (x1_nm, y1_nm)) = if (ax, ay) <= (bx, by) {
+                ((ax, ay), (bx, by))
+            } else {
+                ((bx, by), (ax, ay))
+            };
+            Some(SpanKey::Diagonal {
+                x0_nm,
+                y0_nm,
+                x1_nm,
+                y1_nm,
+            })
+        }
         _ => None,
     }
 }
@@ -551,21 +792,38 @@ fn wire_atom_key(
     layer: &str,
     estimate: &str,
     wire: &WireCurrent,
+    lift_if_placed: bool,
 ) -> Option<WireAtomKey> {
-    if wire.local_shapes.is_empty() {
-        return None;
-    }
+    let local_shapes = if lift_if_placed {
+        lift_rects(
+            &wire.local_shapes,
+            &wire.instance,
+            wire.transform.as_option(),
+        )?
+    } else {
+        if wire.local_shapes.is_empty() {
+            return None;
+        }
+        sorted_rects(&wire.local_shapes)
+    };
     let (_, limit, _) = electromigration_reading::judged_of(wire);
     if !limit.is_finite() || limit <= 0.0 {
         return None;
     }
+    let span_of = |s: &CrossSectionSpan| -> Option<SpanKey> {
+        if lift_if_placed && !wire.instance.is_empty() {
+            transform_span_key(s, wire.transform.as_option()?)
+        } else {
+            span_key(s)
+        }
+    };
     let local_span = if wire.cuts == 0 {
         // Metal cross-sections must carry an exact local_span so two distinct
         // cross-sections through the same drawn rectangle never alias.
-        Some(span_key(wire.local_span.as_option()?)?)
+        Some(span_of(wire.local_span.as_option()?)?)
     } else {
         match wire.local_span.as_option() {
-            Some(s) => Some(span_key(s)?),
+            Some(s) => Some(span_of(s)?),
             None => None,
         }
     };
@@ -578,7 +836,7 @@ fn wire_atom_key(
         figure: effective_em_figure(wire).to_owned(),
         limit_bits: finite_bits(limit)?,
         estimate: estimate.to_owned(),
-        local_shapes: sorted_rects(&wire.local_shapes),
+        local_shapes,
         local_span,
     })
 }
@@ -586,8 +844,9 @@ fn wire_atom_key(
 struct PreparedEmChild {
     columns: BTreeSet<String>,
     estimated_derating_bits: Option<u64>,
-    /// Keyed by `WireAtomKey` -> worst `(judged_value_ma, judged_ratio)` across
-    /// matching own-frame (`cw.instance.is_empty()`) child over-limit wires.
+    /// Keyed by `WireAtomKey` (in the direct child's top-cell frame, with
+    /// nested child atoms lifted via `transform`) -> worst
+    /// `(judged_value_ma, judged_ratio)` across matching over-limit wires.
     wires: HashMap<WireAtomKey, (f64, f64)>,
 }
 
@@ -632,14 +891,8 @@ pub fn inherit_electromigration(
                         continue;
                     }
                     for cw in &clayer.over {
-                        // Geometric frame safety: `local_shapes` / `local_span`
-                        // are in `child`'s top-cell frame only when `cw` is
-                        // child-top-owned (`cw.instance.is_empty()`).
-                        if !cw.instance.is_empty() {
-                            continue;
-                        }
                         let Some(key) =
-                            wire_atom_key(&cnet.net, &clayer.layer, &clayer.estimate, cw)
+                            wire_atom_key(&cnet.net, &clayer.layer, &clayer.estimate, cw, true)
                         else {
                             continue;
                         };
@@ -703,8 +956,13 @@ pub fn inherit_electromigration(
                         && parent_derating_bits == child_prep.estimated_derating_bits;
 
                     if est_ok
-                        && let Some(key) =
-                            wire_atom_key(&pw.instance_net, &player.layer, &player.estimate, pw)
+                        && let Some(key) = wire_atom_key(
+                            &pw.instance_net,
+                            &player.layer,
+                            &player.estimate,
+                            pw,
+                            false,
+                        )
                         && let Some(&(c_val, c_ratio)) = child_prep.wires.get(&key)
                     {
                         let (p_val, _, p_ratio) = electromigration_reading::judged_of(pw);
@@ -928,8 +1186,8 @@ impl ChildVoltageValue {
         }
         let peak_ok = p.volts <= self.volts && p.beyond_v <= self.beyond_v && p.ratio <= self.ratio;
         let duty_ok = match (p.past.as_option(), self.past) {
-            (None, _) => true,
-            (Some(_), None) => false,
+            (None, None) => true,
+            (None, Some(_)) | (Some(_), None) => false,
             (Some(pp), Some((cf, cs))) => {
                 pp.fraction.is_finite()
                     && pp.seconds.is_finite()
@@ -942,8 +1200,8 @@ impl ChildVoltageValue {
 
     fn worse_message(&self, p: &VoltageFinding) -> String {
         let duty_worse = match (p.past.as_option(), self.past) {
-            (None, _) => false,
-            (Some(_), None) => true,
+            (None, None) => false,
+            (None, Some(_)) | (Some(_), None) => true,
             (Some(pp), Some((cf, cs))) => !(pp.fraction <= cf && pp.seconds <= cs),
         };
         let peak = format!(
@@ -1024,6 +1282,7 @@ pub fn inherit_voltages(
                     if !cf.over
                         || !cf.unchecked.is_empty()
                         || !cf.stated.is_empty()
+                        || (list == voltages_reading::List::Transients && cf.own_figure)
                         || voltages_reading::needs_statement(&held, cf)
                     {
                         continue;
@@ -1086,6 +1345,7 @@ pub fn inherit_voltages(
             if pf.over
                 && pf.unchecked.is_empty()
                 && pf.stated.is_empty()
+                && !(list == voltages_reading::List::Transients && pf.own_figure)
                 && !voltages_reading::needs_statement(parent_report, pf)
                 && let Some((child_inputs, child_prep)) =
                     prepared.resolve(&pf.instance, &pf.field, &pf.child)
@@ -1624,11 +1884,11 @@ pub fn inherit_poly_currents(
                 if !cr.over || (narrow && !cr.critical) {
                     continue;
                 }
-                // Geometric frame safety: `local_shapes` is in `child`'s top
-                // frame only when `cr.instance.is_empty()`.
-                if !cr.instance.is_empty() || cr.local_shapes.is_empty() {
+                let Some(local_shapes) =
+                    lift_rects(&cr.local_shapes, &cr.instance, cr.transform.as_option())
+                else {
                     continue;
-                }
+                };
                 let (c_ma_um, c_drop) = poly_currents_reading::judged_of(cr);
                 if !c_ma_um.is_finite()
                     || !c_drop.is_finite()
@@ -1640,7 +1900,7 @@ pub fn inherit_poly_currents(
                 let key = PolyRunAtomKey {
                     net: cnet.item.clone(),
                     limit_bits,
-                    local_shapes: sorted_rects(&cr.local_shapes),
+                    local_shapes,
                 };
                 runs.entry(key).or_default().push(ChildPolyRunValue {
                     ma_per_um: c_ma_um,
@@ -1830,12 +2090,15 @@ struct PreparedWellsChild {
     parts: HashMap<WellPartAtomKey, (f64, f64)>,
 }
 
-fn well_part_origin_um(part: &WellPart) -> Option<(f64, f64)> {
-    part.rects
-        .iter()
-        .map(|r| (r.x0, r.y0))
-        .min()
-        .map(|(x0, y0)| (x0 as f64 / 1000.0, y0 as f64 / 1000.0))
+/// Lower-left corner `(min_x0_um, min_y0_um)` of `part`'s rectangles in the
+/// reporting cell's top-cell frame. When `part.instance` is non-empty, lifts
+/// `part.rects` through `part.transform` into the parent frame; returns `None`
+/// if `rects` is empty or `transform` is unset, invalid, or overflows.
+pub fn well_part_parent_origin_um(part: &WellPart) -> Option<(f64, f64)> {
+    let rects = lift_rects(&part.rects, &part.instance, part.transform.as_option())?;
+    let x0 = rects.iter().map(|r| r.0).min()?;
+    let y0 = rects.iter().map(|r| r.1).min()?;
+    Some((x0 as f64 / 1000.0, y0 as f64 / 1000.0))
 }
 
 /// Shared inheritance comparison for `high_voltage_wells` (used identically by
@@ -1880,15 +2143,17 @@ pub fn inherit_high_voltage_wells(
                     continue;
                 };
                 for cp in &cf.parts {
-                    // Geometric frame safety: `rects` is in `child`'s top frame
-                    // only when `cp.instance.is_empty()`.
-                    if cp.marked || !cp.instance.is_empty() || cp.rects.is_empty() {
+                    if cp.marked {
                         continue;
                     }
+                    let Some(rects) = lift_rects(&cp.rects, &cp.instance, cp.transform.as_option())
+                    else {
+                        continue;
+                    };
                     let key = WellPartAtomKey {
                         net: cf.item.clone(),
                         above_v_bits,
-                        rects: sorted_rects(&cp.rects),
+                        rects,
                     };
                     parts
                         .entry(key)
@@ -1971,8 +2236,8 @@ pub fn inherit_high_voltage_wells(
             }
             if !matched_inherited {
                 own_unmarked += 1;
-                if first_own_origin.is_none() && part.instance.is_empty() {
-                    first_own_origin = well_part_origin_um(part);
+                if own_unmarked == 1 {
+                    first_own_origin = well_part_parent_origin_um(part);
                 }
                 residual_parts.push(part.clone());
             }

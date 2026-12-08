@@ -1417,3 +1417,954 @@ fn high_voltage_wells_splits_per_unmarked_well_part() {
     assert!(out_higher.residual.wells[0].falls_short);
     assert!(out_higher.worse_than_child.contains_key("vdd_hv"));
 }
+
+// =========================================================================
+// 9. Round-1 review regressions: transient own_figure fail-closed, D4
+//    span/rect round-trip + 3-level geometric chaining, and parent-frame
+//    high-voltage well origins.
+// =========================================================================
+
+#[test]
+fn voltage_transient_shared_override_and_missing_past_fail_closed() {
+    let eff_override = EffectiveInputs {
+        overridden: vec![EffectiveEstimateOverride {
+            estimate: "estimated_gate_body_voltage".into(),
+            figures: vec![ExtractedEstimateFigure {
+                name: String::new(),
+                value: 2.0,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let tc = [tested("X1", "stage", "//b:child")];
+
+    // 1. Shared tighter override on a Transients finding where parent has
+    //    `past == None` (didn't exceed the raw limit) and child has `past == Some`:
+    //    MUST fail closed (not inherited) because parent's duty past the tighter
+    //    overridden figure was never measured!
+    let make_tr = |item: &str,
+                   inst: &str,
+                   local_item: &str,
+                   volts: f64,
+                   own_figure: bool,
+                   past: Option<(f64, f64)>| VoltageFinding {
+        item: item.into(),
+        device: if inst.is_empty() {
+            "MN".into()
+        } else {
+            format!("{inst}:MN")
+        },
+        kind: "nmos".into(),
+        device_class: "core".into(),
+        quantity: "V_GB".into(),
+        volts,
+        limit_v: 2.0,
+        ratio: volts / 2.0,
+        beyond_v: volts - 0.001,
+        over: true,
+        estimate: if own_figure {
+            "estimated_gate_body_voltage".into()
+        } else {
+            String::new()
+        },
+        own_figure,
+        past: past
+            .map(|(fraction, seconds)| TimePast {
+                fraction,
+                seconds,
+                ..Default::default()
+            })
+            .into(),
+        instance: inst.into(),
+        field: if inst.is_empty() {
+            String::new()
+        } else {
+            "stage".into()
+        },
+        child: if inst.is_empty() {
+            String::new()
+        } else {
+            "//b:child".into()
+        },
+        local_device: if inst.is_empty() {
+            String::new()
+        } else {
+            "MN".into()
+        },
+        local_item: local_item.into(),
+        ..Default::default()
+    };
+
+    let child_ov = VoltagesReport {
+        cell: "child".into(),
+        pdk: "gf180mcuD".into(),
+        transients: vec![make_tr("MN: V_GB", "", "", 3.0, true, Some((0.05, 5e-9)))],
+        ..Default::default()
+    };
+    let parent_ov_no_past = VoltagesReport {
+        cell: "parent".into(),
+        pdk: "gf180mcuD".into(),
+        transients: vec![make_tr("X1:MN: V_GB", "X1", "MN: V_GB", 2.5, true, None)],
+        ..Default::default()
+    };
+    let out_no_past = inherit_voltages(
+        &parent_ov_no_past,
+        &PoolInheritanceInputs {
+            tested_children: &tc,
+            self_inputs: Some(&eff_override),
+            children: vec![PoolChildBaseline {
+                field: "stage",
+                target: "//b:child",
+                inputs: &eff_override,
+                report: &child_ov,
+            }],
+        },
+    );
+    assert!(
+        out_no_past.inherited.is_empty(),
+        "shared override transient with parent past==None must fail closed"
+    );
+
+    // 2. Shared tighter override on a Transients finding where BOTH parent and
+    //    child have `past == Some` (measured against the raw limit, not the
+    //    tighter override): MUST ALSO fail closed!
+    let parent_ov_both_past = VoltagesReport {
+        cell: "parent".into(),
+        pdk: "gf180mcuD".into(),
+        transients: vec![make_tr(
+            "X1:MN: V_GB",
+            "X1",
+            "MN: V_GB",
+            2.9,
+            true,
+            Some((0.02, 2e-9)),
+        )],
+        ..Default::default()
+    };
+    let out_both_past = inherit_voltages(
+        &parent_ov_both_past,
+        &PoolInheritanceInputs {
+            tested_children: &tc,
+            self_inputs: Some(&eff_override),
+            children: vec![PoolChildBaseline {
+                field: "stage",
+                target: "//b:child",
+                inputs: &eff_override,
+                report: &child_ov,
+            }],
+        },
+    );
+    assert!(
+        out_both_past.inherited.is_empty(),
+        "shared override transient with both past==Some must fail closed"
+    );
+
+    // 3. Even without `own_figure`, `ChildVoltageValue::covers` rejects
+    //    `(parent.past == None, child.past == Some)`!
+    let eff_plain = EffectiveInputs::default();
+    let child_raw = VoltagesReport {
+        cell: "child".into(),
+        pdk: "gf180mcuD".into(),
+        transients: vec![make_tr("MN: V_GB", "", "", 3.0, false, Some((0.05, 5e-9)))],
+        ..Default::default()
+    };
+    let parent_raw_no_past = VoltagesReport {
+        cell: "parent".into(),
+        pdk: "gf180mcuD".into(),
+        transients: vec![make_tr("X1:MN: V_GB", "X1", "MN: V_GB", 2.5, false, None)],
+        ..Default::default()
+    };
+    let out_covers = inherit_voltages(
+        &parent_raw_no_past,
+        &PoolInheritanceInputs {
+            tested_children: &tc,
+            self_inputs: Some(&eff_plain),
+            children: vec![PoolChildBaseline {
+                field: "stage",
+                target: "//b:child",
+                inputs: &eff_plain,
+                report: &child_raw,
+            }],
+        },
+    );
+    assert!(
+        out_covers.inherited.is_empty(),
+        "(None, Some) on past must fail closed"
+    );
+    assert!(out_covers.worse_than_child.contains_key("X1:MN: V_GB"));
+
+    // 4. DC `Terminals` with a shared `own_figure` override has no duty component
+    //    and STILL inherits cleanly.
+    let child_dc = VoltagesReport {
+        cell: "child".into(),
+        pdk: "gf180mcuD".into(),
+        terminals: vec![make_tr("MN: V_GB", "", "", 2.8, true, None)],
+        ..Default::default()
+    };
+    let parent_dc = VoltagesReport {
+        cell: "parent".into(),
+        pdk: "gf180mcuD".into(),
+        terminals: vec![make_tr("X1:MN: V_GB", "X1", "MN: V_GB", 2.5, true, None)],
+        ..Default::default()
+    };
+    let out_dc = inherit_voltages(
+        &parent_dc,
+        &PoolInheritanceInputs {
+            tested_children: &tc,
+            self_inputs: Some(&eff_override),
+            children: vec![PoolChildBaseline {
+                field: "stage",
+                target: "//b:child",
+                inputs: &eff_override,
+                report: &child_dc,
+            }],
+        },
+    );
+    assert_eq!(out_dc.inherited.len(), 1);
+    assert!(out_dc.residual.terminals.is_empty());
+}
+
+#[test]
+fn placement_transform_d4_round_trip_on_rects_and_all_span_kinds() {
+    let inv_of = |t: &PlacementTransform| -> PlacementTransform {
+        let rot = if t.mirror {
+            t.rotation
+        } else {
+            (360 - t.rotation) % 360
+        };
+        let linear = PlacementTransform {
+            x: 0,
+            y: 0,
+            rotation: rot,
+            mirror: t.mirror,
+            ..Default::default()
+        };
+        let (ix, iy) = transform_point(&linear, -t.x, -t.y).expect("inverse origin");
+        PlacementTransform {
+            x: ix,
+            y: iy,
+            rotation: rot,
+            mirror: t.mirror,
+            ..Default::default()
+        }
+    };
+    let key_to_proto = |k: &SpanKey| -> CrossSectionSpan {
+        match k {
+            SpanKey::AxisRational {
+                axis,
+                floor_nm,
+                rem,
+                den,
+                low_nm,
+                high_nm,
+            } => CrossSectionSpan {
+                axis: axis.clone(),
+                at_nm: *floor_nm as f64 + (*rem as f64 / *den as f64),
+                at_floor_nm: *floor_nm,
+                at_rem: *rem,
+                at_den: *den,
+                low_nm: *low_nm,
+                high_nm: *high_nm,
+                ..Default::default()
+            },
+            SpanKey::AxisFloat {
+                axis,
+                at_bits,
+                low_nm,
+                high_nm,
+            } => CrossSectionSpan {
+                axis: axis.clone(),
+                at_nm: f64::from_bits(*at_bits),
+                low_nm: *low_nm,
+                high_nm: *high_nm,
+                ..Default::default()
+            },
+            SpanKey::Diagonal {
+                x0_nm,
+                y0_nm,
+                x1_nm,
+                y1_nm,
+            } => CrossSectionSpan {
+                axis: "diagonal".into(),
+                x0_nm: *x0_nm,
+                y0_nm: *y0_nm,
+                x1_nm: *x1_nm,
+                y1_nm: *y1_nm,
+                ..Default::default()
+            },
+        }
+    };
+
+    let spans = vec![
+        // Rational X: positive, negative, integer, zero
+        CrossSectionSpan {
+            axis: "x".into(),
+            at_floor_nm: 123,
+            at_rem: 1,
+            at_den: 4,
+            low_nm: -50,
+            high_nm: 410,
+            ..Default::default()
+        },
+        CrossSectionSpan {
+            axis: "x".into(),
+            at_floor_nm: -17,
+            at_rem: 3,
+            at_den: 4,
+            low_nm: 100,
+            high_nm: 900,
+            ..Default::default()
+        },
+        axis_span("x", -50, -300, 200),
+        axis_span("x", 0, 0, 100),
+        // Rational Y: positive, negative, integer
+        CrossSectionSpan {
+            axis: "y".into(),
+            at_floor_nm: 77,
+            at_rem: 2,
+            at_den: 3,
+            low_nm: -200,
+            high_nm: 350,
+            ..Default::default()
+        },
+        CrossSectionSpan {
+            axis: "y".into(),
+            at_floor_nm: -1,
+            at_rem: 5,
+            at_den: 8,
+            low_nm: 10,
+            high_nm: 80,
+            ..Default::default()
+        },
+        axis_span("y", 0, -40, 40),
+        // Float fallback X and Y (at_den == 0)
+        CrossSectionSpan {
+            axis: "x".into(),
+            at_nm: 12.5,
+            low_nm: -10,
+            high_nm: 90,
+            ..Default::default()
+        },
+        CrossSectionSpan {
+            axis: "y".into(),
+            at_nm: -0.5,
+            low_nm: 20,
+            high_nm: 120,
+            ..Default::default()
+        },
+        // Diagonal
+        CrossSectionSpan {
+            axis: "diagonal".into(),
+            x0_nm: -100,
+            y0_nm: 250,
+            x1_nm: 400,
+            y1_nm: -50,
+            ..Default::default()
+        },
+    ];
+    let sample_rect = rect(-120, 40, 380, 610);
+
+    for rotation in [0, 90, 180, 270] {
+        for mirror in [false, true] {
+            let fwd = PlacementTransform {
+                x: 4200,
+                y: -1750,
+                rotation,
+                mirror,
+                ..Default::default()
+            };
+            let inv = inv_of(&fwd);
+
+            let (rx0, ry0, rx1, ry1) = apply_placement_rect(&inv, &sample_rect).expect("inv rect");
+            let back_r = apply_placement_rect(&fwd, &rect(rx0, ry0, rx1, ry1)).expect("fwd rect");
+            assert_eq!(
+                back_r,
+                (
+                    sample_rect.x0,
+                    sample_rect.y0,
+                    sample_rect.x1,
+                    sample_rect.y1
+                ),
+                "rect round-trip failed for rot={rotation} mirror={mirror}"
+            );
+
+            for span in &spans {
+                let orig = span_key(span).expect("orig span_key");
+                let local_key = transform_span_key(span, &inv).expect("inv span");
+                let local_proto = key_to_proto(&local_key);
+                let lifted = transform_span_key(&local_proto, &fwd).expect("fwd span");
+                assert_eq!(
+                    lifted, orig,
+                    "span round-trip failed for rot={rotation} mirror={mirror} span={span:?}"
+                );
+            }
+        }
+    }
+
+    // Invalid rotation and overflow fail closed.
+    let bad_rot = PlacementTransform {
+        rotation: 45,
+        ..Default::default()
+    };
+    assert!(apply_placement_rect(&bad_rot, &sample_rect).is_none());
+    assert!(transform_span_key(&spans[0], &bad_rot).is_none());
+    let overflow = PlacementTransform {
+        x: i64::MAX,
+        ..Default::default()
+    };
+    assert!(apply_placement_rect(&overflow, &rect(10, 0, 20, 10)).is_none());
+    assert!(transform_span_key(&spans[0], &overflow).is_none());
+}
+
+#[test]
+fn three_level_geometric_chaining_works_for_em_poly_and_wells() {
+    // Leaf placed inside Mid at (x=10_000, y=5_000, rot=90, mirror=true):
+    // For (x, y) in Leaf: yi = -y, rot90 -> (-yi, x) = (y, x), + (10_000, 5_000).
+    let leaf_in_mid = PlacementTransform {
+        x: 10_000,
+        y: 5_000,
+        rotation: 90,
+        mirror: true,
+        ..Default::default()
+    };
+    let leaf_rect = rect(100, 200, 500, 800);
+    // In Mid's top-cell frame:
+    // (100, 200) -> (10_200, 5_100), (500, 800) -> (10_800, 5_500).
+    let rect_in_mid = rect(10_200, 5_100, 10_800, 5_500);
+    // Leaf exact rational span: X = 300 + 1/4, Y in [200, 800].
+    // Under (rot=90, mirror=true, +10000, +5000):
+    // X=a -> Y = a + ty = 5300 + 1/4, X in [10_200, 10_800].
+    let span_in_leaf = CrossSectionSpan {
+        axis: "x".into(),
+        at_nm: 300.25,
+        at_floor_nm: 300,
+        at_rem: 1,
+        at_den: 4,
+        low_nm: 200,
+        high_nm: 800,
+        ..Default::default()
+    };
+    let span_in_mid = CrossSectionSpan {
+        axis: "y".into(),
+        at_nm: 5300.25,
+        at_floor_nm: 5300,
+        at_rem: 1,
+        at_den: 4,
+        low_nm: 10_200,
+        high_nm: 10_800,
+        ..Default::default()
+    };
+    let diag_in_leaf = CrossSectionSpan {
+        axis: "diagonal".into(),
+        x0_nm: 100,
+        y0_nm: 200,
+        x1_nm: 500,
+        y1_nm: 800,
+        ..Default::default()
+    };
+    let diag_in_mid = CrossSectionSpan {
+        axis: "diagonal".into(),
+        x0_nm: 10_200,
+        y0_nm: 5_100,
+        x1_nm: 10_800,
+        y1_nm: 5_500,
+        ..Default::default()
+    };
+
+    let eff = EffectiveInputs::default();
+    let tc_top = [tested("XM", "mid", "//b:mid")];
+
+    // 1. Electromigration: metal wire (rational span) + diagonal wire + via cut.
+    let mut mid_wire = em_wire(
+        2.0,
+        1.0,
+        0,
+        "XL",
+        "leaf",
+        "//b:leaf",
+        "n_leaf",
+        vec![leaf_rect.clone()],
+        Some(span_in_leaf.clone()),
+    );
+    mid_wire.transform = MessageField::some(leaf_in_mid.clone());
+    let mut mid_diag = em_wire(
+        1.8,
+        1.0,
+        0,
+        "XL",
+        "leaf",
+        "//b:leaf",
+        "n_leaf",
+        vec![leaf_rect.clone()],
+        Some(diag_in_leaf),
+    );
+    mid_diag.transform = MessageField::some(leaf_in_mid.clone());
+    let mut mid_cut = em_wire(
+        1.6,
+        1.0,
+        2,
+        "XL",
+        "leaf",
+        "//b:leaf",
+        "n_leaf",
+        vec![leaf_rect.clone()],
+        None,
+    );
+    mid_cut.transform = MessageField::some(leaf_in_mid.clone());
+
+    let mid_em = ElectromigrationReport {
+        cell: "mid".into(),
+        pdk: "gf180mcuD".into(),
+        states: vec!["dc".into()],
+        nets: vec![NetCurrent {
+            net: "XL/n_leaf".into(),
+            layers: vec![
+                LayerCurrent {
+                    layer: "m1".into(),
+                    worst: MessageField::some(mid_wire.clone()),
+                    over: vec![mid_wire, mid_diag],
+                    ..Default::default()
+                },
+                LayerCurrent {
+                    layer: "via1".into(),
+                    worst: MessageField::some(mid_cut.clone()),
+                    over: vec![mid_cut],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    // Top sees the exact same Leaf atoms expressed in Mid's frame via XM's inverse.
+    let top_wire = em_wire(
+        1.9,
+        1.0,
+        0,
+        "XM",
+        "mid",
+        "//b:mid",
+        "XL/n_leaf",
+        vec![rect_in_mid.clone()],
+        Some(span_in_mid),
+    );
+    let top_diag = em_wire(
+        1.7,
+        1.0,
+        0,
+        "XM",
+        "mid",
+        "//b:mid",
+        "XL/n_leaf",
+        vec![rect_in_mid.clone()],
+        Some(diag_in_mid),
+    );
+    let top_cut = em_wire(
+        1.5,
+        1.0,
+        2,
+        "XM",
+        "mid",
+        "//b:mid",
+        "XL/n_leaf",
+        vec![rect_in_mid.clone()],
+        None,
+    );
+
+    let top_em = ElectromigrationReport {
+        cell: "top".into(),
+        pdk: "gf180mcuD".into(),
+        states: vec!["dc".into()],
+        nets: vec![NetCurrent {
+            net: "XM/XL/n_leaf".into(),
+            layers: vec![
+                LayerCurrent {
+                    layer: "m1".into(),
+                    worst: MessageField::some(top_wire.clone()),
+                    over: vec![top_wire, top_diag],
+                    ..Default::default()
+                },
+                LayerCurrent {
+                    layer: "via1".into(),
+                    worst: MessageField::some(top_cut.clone()),
+                    over: vec![top_cut],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let out_em = inherit_electromigration(
+        &top_em,
+        &PoolInheritanceInputs {
+            tested_children: &tc_top,
+            self_inputs: Some(&eff),
+            children: vec![PoolChildBaseline {
+                field: "mid",
+                target: "//b:mid",
+                inputs: &eff,
+                report: &mid_em,
+            }],
+        },
+    );
+    assert_eq!(
+        out_em.inherited.len(),
+        3,
+        "all 3 EM atoms chain Top->Mid->Leaf"
+    );
+    assert!(out_em.residual.nets[0].layers[0].over.is_empty());
+    assert!(out_em.residual.nets[0].layers[1].over.is_empty());
+
+    // Missing transform on Mid's child-held wires fails closed!
+    let mut mid_em_no_t = mid_em.clone();
+    for layer in &mut mid_em_no_t.nets[0].layers {
+        for w in &mut layer.over {
+            w.transform = MessageField::none();
+        }
+    }
+    let out_em_fail = inherit_electromigration(
+        &top_em,
+        &PoolInheritanceInputs {
+            tested_children: &tc_top,
+            self_inputs: Some(&eff),
+            children: vec![PoolChildBaseline {
+                field: "mid",
+                target: "//b:mid",
+                inputs: &eff,
+                report: &mid_em_no_t,
+            }],
+        },
+    );
+    assert!(
+        out_em_fail.inherited.is_empty(),
+        "EM 3-level without transform must fail closed"
+    );
+
+    // 2. Poly currents & narrow_poly 3-level chaining + missing-transform fail closed.
+    let mid_poly = PolyCurrentsReport {
+        cell: "mid".into(),
+        pdk: "gf180mcuD".into(),
+        poly_shapes: 1,
+        least_um: 0.15,
+        drop_limit_mv: 1.0,
+        nets: vec![PolyNet {
+            item: "XL/g_leaf".into(),
+            limit: 0.1,
+            ratio: 2.0,
+            over: true,
+            runs: vec![PolyRun {
+                ma_per_um: 0.2,
+                narrowest_um: 0.15,
+                ratio: 2.0,
+                over: true,
+                drop_mv: 5.0,
+                critical: true,
+                instance: "XL".into(),
+                field: "leaf".into(),
+                child: "//b:leaf".into(),
+                instance_net: "g_leaf".into(),
+                local_shapes: vec![leaf_rect.clone()],
+                transform: MessageField::some(leaf_in_mid.clone()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let top_poly = PolyCurrentsReport {
+        cell: "top".into(),
+        pdk: "gf180mcuD".into(),
+        poly_shapes: 1,
+        least_um: 0.15,
+        drop_limit_mv: 1.0,
+        nets: vec![PolyNet {
+            item: "XM/XL/g_leaf".into(),
+            limit: 0.1,
+            ratio: 1.8,
+            over: true,
+            runs: vec![PolyRun {
+                ma_per_um: 0.18,
+                narrowest_um: 0.15,
+                ratio: 1.8,
+                over: true,
+                drop_mv: 4.5,
+                critical: true,
+                instance: "XM".into(),
+                field: "mid".into(),
+                child: "//b:mid".into(),
+                instance_net: "XL/g_leaf".into(),
+                local_shapes: vec![rect_in_mid.clone()],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    for check in [poly_currents_reading::CHECK, poly_currents_reading::NARROW] {
+        let out_poly = inherit_poly_currents(
+            &top_poly,
+            check,
+            &PoolInheritanceInputs {
+                tested_children: &tc_top,
+                self_inputs: Some(&eff),
+                children: vec![PoolChildBaseline {
+                    field: "mid",
+                    target: "//b:mid",
+                    inputs: &eff,
+                    report: &mid_poly,
+                }],
+            },
+        );
+        assert_eq!(
+            out_poly.inherited.len(),
+            1,
+            "{check}: expected 3-level chain"
+        );
+        assert!(!out_poly.residual.nets[0].over);
+
+        let mut mid_poly_no_t = mid_poly.clone();
+        mid_poly_no_t.nets[0].runs[0].transform = MessageField::none();
+        let out_poly_fail = inherit_poly_currents(
+            &top_poly,
+            check,
+            &PoolInheritanceInputs {
+                tested_children: &tc_top,
+                self_inputs: Some(&eff),
+                children: vec![PoolChildBaseline {
+                    field: "mid",
+                    target: "//b:mid",
+                    inputs: &eff,
+                    report: &mid_poly_no_t,
+                }],
+            },
+        );
+        assert!(
+            out_poly_fail.inherited.is_empty(),
+            "{check}: missing transform must fail closed"
+        );
+    }
+
+    // 3. High-voltage wells 3-level chaining + missing-transform fail closed.
+    let rule = HighVoltageWellRule {
+        well: "nwell".into(),
+        marker: "dualgate".into(),
+        ..Default::default()
+    };
+    let mid_hvw = HighVoltageWellsReport {
+        cell: "mid".into(),
+        pdk: "gf180mcuD".into(),
+        rule: MessageField::some(rule.clone()),
+        well_count: 1,
+        wells: vec![WellFinding {
+            item: "XL/vdd_hv".into(),
+            wells: 1,
+            marked: 0,
+            volts: 5.0,
+            beyond_v: 4.999,
+            above_v: 3.63,
+            high: true,
+            falls_short: true,
+            parts: vec![WellPart {
+                instance: "XL".into(),
+                field: "leaf".into(),
+                child: "//b:leaf".into(),
+                local_net: "vdd_hv".into(),
+                marked: false,
+                rects: vec![leaf_rect],
+                transform: MessageField::some(leaf_in_mid),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let top_hvw = HighVoltageWellsReport {
+        cell: "top".into(),
+        pdk: "gf180mcuD".into(),
+        rule: MessageField::some(rule),
+        well_count: 1,
+        wells: vec![WellFinding {
+            item: "XM/XL/vdd_hv".into(),
+            wells: 1,
+            marked: 0,
+            volts: 4.9,
+            beyond_v: 4.899,
+            above_v: 3.63,
+            high: true,
+            falls_short: true,
+            parts: vec![WellPart {
+                instance: "XM".into(),
+                field: "mid".into(),
+                child: "//b:mid".into(),
+                local_net: "XL/vdd_hv".into(),
+                marked: false,
+                rects: vec![rect_in_mid],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let out_hvw = inherit_high_voltage_wells(
+        &top_hvw,
+        &PoolInheritanceInputs {
+            tested_children: &tc_top,
+            self_inputs: Some(&eff),
+            children: vec![PoolChildBaseline {
+                field: "mid",
+                target: "//b:mid",
+                inputs: &eff,
+                report: &mid_hvw,
+            }],
+        },
+    );
+    assert_eq!(out_hvw.inherited.len(), 1);
+    assert!(!out_hvw.residual.wells[0].falls_short);
+
+    let mut mid_hvw_no_t = mid_hvw;
+    mid_hvw_no_t.wells[0].parts[0].transform = MessageField::none();
+    let out_hvw_fail = inherit_high_voltage_wells(
+        &top_hvw,
+        &PoolInheritanceInputs {
+            tested_children: &tc_top,
+            self_inputs: Some(&eff),
+            children: vec![PoolChildBaseline {
+                field: "mid",
+                target: "//b:mid",
+                inputs: &eff,
+                report: &mid_hvw_no_t,
+            }],
+        },
+    );
+    assert!(out_hvw_fail.inherited.is_empty());
+}
+
+#[test]
+fn high_voltage_wells_uses_parent_frame_origins_for_inherited_and_mixed_residual() {
+    let rule = HighVoltageWellRule {
+        well: "nwell".into(),
+        marker: "dualgate".into(),
+        ..Default::default()
+    };
+    // Child well is an L-shape of two rects in child frame:
+    // rA = (0, 500, 1000, 2000), rB = (200, 0, 1500, 600).
+    // Bounding origin in child frame is (0, 0) nm.
+    // Under transform (x=20_000, y=10_000, rot=90, mirror=false):
+    // (x, y) -> (-y + 20_000, x + 10_000):
+    // rA -> (18_000, 10_000, 19_500, 11_000)
+    // rB -> (19_400, 10_200, 20_000, 11_500)
+    // Bounding origin in parent frame is (18_000, 10_000) nm = (18.0, 10.0) um!
+    let t_x1 = PlacementTransform {
+        x: 20_000,
+        y: 10_000,
+        rotation: 90,
+        mirror: false,
+        ..Default::default()
+    };
+    let part_x1 = WellPart {
+        instance: "X1".into(),
+        field: "c1".into(),
+        child: "//b:child1".into(),
+        local_net: "vdd".into(),
+        marked: false,
+        rects: vec![rect(0, 500, 1000, 2000), rect(200, 0, 1500, 600)],
+        transform: MessageField::some(t_x1),
+        ..Default::default()
+    };
+    assert_eq!(well_part_parent_origin_um(&part_x1), Some((18.0, 10.0)));
+
+    // Second unmarked well is held by a non-inherited child X2 translated to (40_000, 30_000)
+    // with rect (1000, 2000, 3000, 4000) -> parent-frame origin (41.0, 32.0) um!
+    let part_x2 = WellPart {
+        instance: "X2".into(),
+        field: "c2".into(),
+        child: "//b:child2".into(),
+        local_net: "vdd".into(),
+        marked: false,
+        rects: vec![rect(1000, 2000, 3000, 4000)],
+        transform: MessageField::some(PlacementTransform {
+            x: 40_000,
+            y: 30_000,
+            rotation: 0,
+            mirror: false,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    assert_eq!(well_part_parent_origin_um(&part_x2), Some((41.0, 32.0)));
+
+    let child1_rep = HighVoltageWellsReport {
+        cell: "child1".into(),
+        pdk: "gf180mcuD".into(),
+        rule: MessageField::some(rule.clone()),
+        well_count: 1,
+        wells: vec![WellFinding {
+            item: "vdd".into(),
+            wells: 1,
+            marked: 0,
+            volts: 5.0,
+            beyond_v: 4.999,
+            above_v: 3.63,
+            high: true,
+            falls_short: true,
+            parts: vec![WellPart {
+                marked: false,
+                rects: part_x1.rects.clone(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let parent_rep = HighVoltageWellsReport {
+        cell: "parent".into(),
+        pdk: "gf180mcuD".into(),
+        rule: MessageField::some(rule),
+        well_count: 2,
+        wells: vec![WellFinding {
+            item: "vdd_hv".into(),
+            wells: 2,
+            marked: 0,
+            volts: 4.9,
+            beyond_v: 4.899,
+            above_v: 3.63,
+            high: true,
+            falls_short: true,
+            x_um: 18.0,
+            y_um: 10.0,
+            parts: vec![part_x1, part_x2],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let eff = EffectiveInputs::default();
+    let tc = [
+        tested("X1", "c1", "//b:child1"),
+        tested("X2", "c2", "//b:child2"),
+    ];
+    let out = inherit_high_voltage_wells(
+        &parent_rep,
+        &PoolInheritanceInputs {
+            tested_children: &tc,
+            self_inputs: Some(&eff),
+            children: vec![PoolChildBaseline {
+                field: "c1",
+                target: "//b:child1",
+                inputs: &eff,
+                report: &child1_rep,
+            }],
+        },
+    );
+    assert_eq!(out.inherited.len(), 1);
+    assert!(out.residual.wells[0].falls_short);
+    assert_eq!(out.residual.wells[0].parts.len(), 1);
+    // Residual origin MUST point to X2's parent-frame origin (41.0, 32.0), NOT X1's (18.0, 10.0)
+    // and NOT X2's child-local (1.0, 2.0)!
+    assert_eq!(out.residual.wells[0].x_um, 41.0);
+    assert_eq!(out.residual.wells[0].y_um, 32.0);
+}

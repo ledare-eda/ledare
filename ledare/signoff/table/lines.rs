@@ -29,13 +29,14 @@
 use std::collections::HashSet;
 
 use list_rust_proto::ledare::{
-    CheckBasis, CheckOmission, CheckToolShape, PdkList, SpecHeldPurposeKind, SpecHeldPurposeSource,
-    check_entry::Kind as CheckKind,
+    CheckBasis, CheckEntry, CheckOmission, CheckToolShape, PdkList, SpecHeldPurposeKind,
+    SpecHeldPurposeSource, check_entry::Kind as CheckKind,
 };
 use rules_rust_proto::drc::{GuidelinePurpose, PurposeAttribution, PurposeSource};
 use signoff_rust_proto::ledare::{Omission, SpecHeldGuideline};
 use signoff_table_rust_proto::ledare::signoff::table::{
-    Basis, Family, Item, Line, Purpose, Rating, UnimplementedEntry,
+    Basis, Family, Item, Line, Purpose, Rating, UnimplementedEntry, note::Kind as NoteKind,
+    sentence::Of as Says,
 };
 use signoff_tool_rust_proto::ledare::SignoffToolConfig;
 
@@ -493,6 +494,94 @@ fn titled_voltage_line(mut line: Line, check_title: &str) -> Line {
     line
 }
 
+/// Families whose per-item basis overrides (`PdkList.item_basis`) determine
+/// whether a shortfall line keeps `Rating::NOT_OK` on a guideline check or
+/// becomes `Rating::NOT_FOLLOWED` on a rule check.
+fn supports_item_basis_rating(family: Option<Family>) -> bool {
+    matches!(
+        family,
+        Some(
+            Family::SIGNOFF
+                | Family::ELECTROMIGRATION
+                | Family::VOLTAGES
+                | Family::RESISTOR_CURRENTS
+                | Family::POLY_CURRENTS
+                | Family::HOT_CARRIERS
+                | Family::DIODE_BIAS
+                | Family::HIGH_VOLTAGE_WELLS
+        )
+    )
+}
+
+/// The exceptions section for `item` under `entry`, consulting `item_basis`
+/// on `item.item` first and falling back to `item.accepted_as` (for example a
+/// voltage node-cause entry `"out: overshoot"`).
+fn item_section(entry: &CheckEntry, item: &Item) -> Section {
+    if !item.accepted_as.is_empty() && !entry.item_basis.contains_key(&item.item) {
+        Section::listed(entry, &item.accepted_as)
+    } else {
+        Section::listed(entry, &item.item)
+    }
+}
+
+/// Finalizes a listed check's `Line` into a `Slot`, applying check basis and
+/// symmetric `PdkList.item_basis` rating rules for both `Family::SIGNOFF` and
+/// pool-check lines:
+/// - On a guideline check, any rated over item with rule basis keeps
+///   `Rating::NOT_OK` (`Slot::line_keeping_rating`).
+/// - On a rule check with no `Failure` or `STALE_FORWARD_BIAS` sentence and
+///   at least one rated over item, if every rated over item has guideline
+///   basis, the rating becomes `Rating::NOT_FOLLOWED`.
+fn finish_listed_slot(
+    entry: &CheckEntry,
+    signoff_tool: &SignoffToolConfig,
+    mut line: Line,
+) -> Result<Slot, String> {
+    let is_guideline = entry.basis.as_known() == Some(CheckBasis::CHECK_BASIS_GUIDELINE);
+    let family = line.family.as_known();
+    let rated_over =
+        |i: &Item| i.over && (family != Some(Family::VOLTAGES) || crate::voltages::rated(i));
+    let mut preserve_not_ok = false;
+    if is_guideline {
+        line = as_guideline(&entry.key, signoff_tool, line)?;
+        if supports_item_basis_rating(family)
+            && line.rating.as_known() == Some(Rating::NOT_OK)
+            && line
+                .items
+                .iter()
+                .filter(|i| rated_over(i))
+                .any(|i| item_section(entry, i) == Section::KnownViolations)
+        {
+            preserve_not_ok = true;
+        }
+    } else if supports_item_basis_rating(family)
+        && line.rating.as_known() == Some(Rating::NOT_OK)
+        && !line
+            .sentences
+            .iter()
+            .any(|s| matches!(s.of, Some(Says::Failure(_))))
+        && !(family == Some(Family::VOLTAGES) && line.sentences.iter().any(|s| {
+            matches!(
+                &s.of,
+                Some(Says::Note(note)) if note.kind.as_known() == Some(NoteKind::STALE_FORWARD_BIAS)
+            )
+        }))
+        && line.items.iter().any(rated_over)
+        && line
+            .items
+            .iter()
+            .filter(|i| rated_over(i))
+            .all(|i| item_section(entry, i) == Section::GuidelineDeclines)
+    {
+        line.rating = Rating::NOT_FOLLOWED.into();
+    }
+    Ok(if preserve_not_ok {
+        Slot::line_keeping_rating(line)
+    } else {
+        Slot::line(line)
+    })
+}
+
 /// Every place of the table's lines on a process, in the PDK list's order.
 pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String> {
     let reports = &inputs.reports;
@@ -654,11 +743,8 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
                         circuit,
                         &inh,
                     )? {
-                        let mut line = titled_voltage_line(line, &entry.title);
-                        if is_guideline {
-                            line = as_guideline(hazard, &inputs.signoff_tool, line)?;
-                        }
-                        found.push(Slot::line(line));
+                        let line = titled_voltage_line(line, &entry.title);
+                        found.push(finish_listed_slot(entry, &inputs.signoff_tool, line)?);
                     }
                     continue;
                 } else {
@@ -726,43 +812,7 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
         if !entry.title.is_empty() {
             line.check = entry.title.clone();
         }
-        let mut preserve_not_ok = false;
-        if is_guideline {
-            line = as_guideline(hazard, &inputs.signoff_tool, line)?;
-            if line.family.as_known() == Some(Family::SIGNOFF)
-                && line.rating.as_known() == Some(Rating::NOT_OK)
-                && line
-                    .items
-                    .iter()
-                    .filter(|i| i.over)
-                    .any(|i| Section::listed(entry, &i.item) == Section::KnownViolations)
-            {
-                preserve_not_ok = true;
-            }
-        } else if line.family.as_known() == Some(Family::SIGNOFF)
-            && line.rating.as_known() == Some(Rating::NOT_OK)
-            && !line.sentences.iter().any(|s| {
-                matches!(
-                    s.of,
-                    Some(
-                        signoff_table_rust_proto::ledare::signoff::table::sentence::Of::Failure(_)
-                    )
-                )
-            })
-            && line.items.iter().any(|i| i.over)
-            && line
-                .items
-                .iter()
-                .filter(|i| i.over)
-                .all(|i| Section::listed(entry, &i.item) == Section::GuidelineDeclines)
-        {
-            line.rating = Rating::NOT_FOLLOWED.into();
-        }
-        found.push(if preserve_not_ok {
-            Slot::line_keeping_rating(line)
-        } else {
-            Slot::line(line)
-        });
+        found.push(finish_listed_slot(entry, &inputs.signoff_tool, line)?);
     }
 
     if block.spec {

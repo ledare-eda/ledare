@@ -37,6 +37,7 @@ fn run_of(net: &str, ma_per_um: f64, narrowest_um: f64, drop_mv: f64) -> Run {
         exit: "e".to_string(),
         shapes: Vec::new(),
         local_shapes: Vec::new(),
+        transform: None,
         instance: String::new(),
         instance_net: String::new(),
         drop_mv,

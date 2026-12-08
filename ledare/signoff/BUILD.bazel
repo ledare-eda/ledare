@@ -68,6 +68,24 @@ rust_test(
     edition = RUST_EDITION,
 )
 
+# Rigid placement transform shared by geometric pool-check reports
+# (`WireCurrent`, `PolyRun`, `WellPart`) so multi-level inheritance and
+# parent-frame coordinates work without modifying `cell.proto` or `report.proto`.
+proto_library(
+    name = "placement_transform_proto",
+    srcs = ["placement_transform.proto"],
+)
+
+py_proto_library(
+    name = "placement_transform_py_pb2",
+    deps = [":placement_transform_proto"],
+)
+
+buffa_rust_library(
+    name = "placement_transform_rust_proto",
+    proto = ":placement_transform_proto",
+)
+
 # Shared pool-check and electromigration inheritance comparison for the
 # sign-off judge, sign-off table, and sign-off view
 # (`docs/proposals/inherited_shortfalls.md`, Step 4), a judge's crate that
@@ -85,6 +103,7 @@ rust_library(
     tags = ["judges"],
     deps = [
         ":items_rust",
+        ":placement_transform_rust_proto",
         ":pool_reading_rust",
         ":report_rust_proto",
         "//ledare:exceptions_rust_proto",
