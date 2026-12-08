@@ -427,11 +427,12 @@ py_test(
 )
 
 # A switch's control in a transient: the double tail comparator's extraction
-# on gf180mcuD with switches at its inputs completes its offset scans for the
-# compiled `R`+`G`-first form, the `direct` reading, and (with
-# `klu_refactor_rgrowth.patch`) the older `vcvs` and `conductance` forms that
-# previously aborted or took >5 % more time points on stock KLU
-# (switch_ngspice_transient_test.py).
+# on gf180mcuD with switches at its inputs completes its offset scans with the
+# compiled `R`+`G`-first form matching the `direct` reading's time points
+# exactly, and (with `klu_refactor_rgrowth.patch`) the older `vcvs` and
+# `conductance` forms that previously aborted or took 8–17 % more time points
+# on stock KLU also completing cleanly within 5 % of that count across
+# platforms (switch_ngspice_transient_test.py).
 py_test(
     name = "switch_ngspice_transient_test",
     # 45 s beside three ngspice tests at 3 jobs (38 s alone); four times that

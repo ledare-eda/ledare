@@ -484,8 +484,10 @@ simulator") and of this change's regression:
     step-2 VCVS form: both the `vcvs` form (typical corner grounded and at 1 V,
     and seed 12) and the `conductance` form (seed 12) now complete the double
     tail comparator's scans cleanly in the same 25,082 time points as the
-    compiled deck and the direct reading (`switch_ngspice_transient_test.py`
-    holds all of them to match). The deck compiler keeps the `R`+`G`
+    compiled deck and the direct reading on Linux x86-64
+    (`switch_ngspice_transient_test.py` holds the compiled deck to match the
+    direct reading exactly and holds `vcvs` and `conductance` to complete within
+    5 % of that count across platforms). The deck compiler keeps the `R`+`G`
     control-first form unchanged so existing compiled decks do not churn.
 - **The control's node, resistor and source named with a `#`,**
   `<name>#control`, `R<name>#control` and `G<name>#control` (`switch_control`),
