@@ -2413,3 +2413,40 @@ fn sweep_table_lists_postlayout_subsets_once() {
     );
     assert!(!clean.contains('†'), "{clean}");
 }
+
+/// A column of an expectation that reduces over its test's conditions, held
+/// at groups of them, says so in the legend, whose failures are of groups;
+/// a table of none says nothing of groups.
+#[test]
+fn a_column_of_a_reduction_over_conditions_counts_groups() {
+    let directory = Directory::new();
+    let found = reports(&directory, "base");
+    let record = assembled(
+        &["base"],
+        &loaded(&found),
+        &BTreeMap::new(),
+        &BTreeMap::new(),
+    );
+    let plain = self::table(&record, false);
+    assert!(!plain.contains("groups"), "{plain}");
+    let mut record = record;
+    let schematic = record.variants[0].schematic.get_or_insert_default();
+    let summary = &mut schematic.expectations[0];
+    summary.passed = false;
+    summary.failures = 2;
+    summary
+        .worst
+        .get_or_insert_default()
+        .group
+        .get_or_insert_default()
+        .kept = vec!["corner".to_owned()];
+    let text = self::table(&record, false);
+    assert!(
+        text.contains(
+            "Of an expectation that reduces over its test's conditions, its worst group's value, and '!n': fails at n groups."
+        ),
+        "{text}"
+    );
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(split(lines[1]).last(), Some(&"0!2"));
+}

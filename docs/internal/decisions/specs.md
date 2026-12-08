@@ -471,37 +471,43 @@ the field then fail).
 
 **A report's condition records its temperature, its supply and the block's own
 dimensions as quantities, and prints each as recorded, its unit after its value;
-a sweep takes quantities, which a test reads through `value_in`.**
-measurement.proto's `Condition` holds `temperature`, of dimension `degC`, `vdd`,
-of `V`, and `swept`, a `NamedQuantity` of each block-specific dimension, a name
-and a quantity of dimension `any`, each in the unit that its sweep states; the
-numbers `temperature_c`, `supply` and `values` are reserved, numbers and names,
-so that no reader reads a number where a quantity now is. `NamedQuantity` is a
-message of its own, as `NamedValue` is the state that tests' measurements keep
-(the recorded stages that `spec/merge/copy_test.py` replays).
-`sweep(name, *values)` takes quantities of one dimension, a fraction of the
-supply, as the double tail's `common_mode`, or an index, as the current DAC's
-`output_case`, in `1`, a current in `A`, and `condition[name]` gives them, which
-a test reads in the unit that it names, `value_in(condition["iin"], "A")`; so a
-figure that a bench is given from a condition converts as a requirement's does.
-`conditions.Condition` keeps its `temperature_c` and `vdd`, numbers in °C and V,
-as benches give them to circuits, and its swept values as their names, values
-and units, no message that a test could change in a frozen condition, as
-`condition[name]` makes a quantity of each that is the test's own; two
-conditions are one where their values are, in the same unit: 2e-05 A and 20 uA
-are two, each recorded as stated. A condition prints, in reports, the spec
-test's log and its cases' names, the tables and the checks that key their
-readings by it (`reading.describe_condition`, `conditions.Condition.describe`),
-with its value as before, `:g`, and its unit joined as a measurement's is
-(`prefixes.joined`), none of a number's, `1`: "ss, 125 °C, vdd 1.62 V, iin=2e-05
-A", "tt, 27 °C, vdd 1.8 V, common_mode=0.5"; temperature and supply print as
-they did. *Rejected:* the prefix that `with_prefix` chooses, as tables write
-figures ("iin=20 uA" of a sweep in A; a condition is where the spec measured, as
-it states it, and a writer who wants µA sweeps in µA); a condition's values
-compared in their normative unit (two conditions would be one whose reports
-state either unit); `NamedValue` with a quantity beside its number (tests' state
-would carry a report's field); the condition's numbers kept with a unit string
-beside each (a unit that nothing checks).
+a sweep takes quantities, which a test reads through `value_in`.** A group's
+measurement of a reduction over conditions records the axes that the group keeps
+alone, the others absent, and its passive corner where it keeps it, the typical
+one too, and `describe_condition` says the corner, the temperature and the
+supply that it lacks after the rest, "ss, vdd 1.62 V, over temperature" ("A
+reduction over a test's conditions is held at each group of the axes that its
+expectation keeps, ..."). measurement.proto's `Condition` holds `temperature`,
+of dimension `degC`, `vdd`, of `V`, and `swept`, a `NamedQuantity` of each
+block-specific dimension, a name and a quantity of dimension `any`, each in the
+unit that its sweep states; the numbers `temperature_c`, `supply` and `values`
+are reserved, numbers and names, so that no reader reads a number where a
+quantity now is. `NamedQuantity` is a message of its own, as `NamedValue` is the
+state that tests' measurements keep (the recorded stages that
+`spec/merge/copy_test.py` replays). `sweep(name, *values)` takes quantities of
+one dimension, a fraction of the supply, as the double tail's `common_mode`, or
+an index, as the current DAC's `output_case`, in `1`, a current in `A`, and
+`condition[name]` gives them, which a test reads in the unit that it names,
+`value_in(condition["iin"], "A")`; so a figure that a bench is given from a
+condition converts as a requirement's does. `conditions.Condition` keeps its
+`temperature_c` and `vdd`, numbers in °C and V, as benches give them to
+circuits, and its swept values as their names, values and units, no message that
+a test could change in a frozen condition, as `condition[name]` makes a quantity
+of each that is the test's own; two conditions are one where their values are,
+in the same unit: 2e-05 A and 20 uA are two, each recorded as stated. A
+condition prints, in reports, the spec test's log and its cases' names, the
+tables and the checks that key their readings by it
+(`reading.describe_condition`, `conditions.Condition.describe`), with its value
+as before, `:g`, and its unit joined as a measurement's is (`prefixes.joined`),
+none of a number's, `1`: "ss, 125 °C, vdd 1.62 V, iin=2e-05 A", "tt, 27 °C, vdd
+1.8 V, common_mode=0.5"; temperature and supply print as they did. *Rejected:*
+the prefix that `with_prefix` chooses, as tables write figures ("iin=20 uA" of a
+sweep in A; a condition is where the spec measured, as it states it, and a
+writer who wants µA sweeps in µA); a condition's values compared in their
+normative unit (two conditions would be one whose reports state either unit);
+`NamedValue` with a quantity beside its number (tests' state would carry a
+report's field); the condition's numbers kept with a unit string beside each (a
+unit that nothing checks).
 
 **The crate evaluates expressions of quantities from a tree that the parser of
 the file that holds them builds, never from text, and checks the tree's units
@@ -650,10 +656,13 @@ kept in a product (`1*V` is `V`, spelled longer).
 
 ## Expectations
 
-**Specs record expectations at declared conditions.** A check uses
-Arrange-Act-Assert code; expectations record values, limits and margins without
-aborting at the first failure. Its `SpecReport` supports qualification, sweeps
-and optimization. *Rejected:* plain assertions (pass/fail alone loses margins);
+**Specs record expectations at declared conditions, or at groups of them.** A
+check uses Arrange-Act-Assert code; expectations record values, limits and
+margins without aborting at the first failure; an expectation that reads a
+reduction over its test's conditions records one measurement a group of them ("A
+reduction over a test's conditions is held at each group of the axes that its
+expectation keeps, ..."). Its `SpecReport` supports qualification, sweeps and
+optimization. *Rejected:* plain assertions (pass/fail alone loses margins);
 specs as lists of data-only checks (too weak for conditions, statistics and
 functional checks).
 
@@ -4024,6 +4033,75 @@ value names its own); a reduction over conditions of a path across a collection
 read as each element's reduction (two reductions in one expression, which the
 proposal reads as a derived value's and then the spread's).
 
+**A reduction over a test's conditions is held at each group of the axes that
+its expectation keeps, a case of the check of its own, evaluated from the
+planned inputs of the group, and its measurement records the group's condition,
+of the kept axes alone, and the record of every reduction over conditions that
+it reads (`Measurement.group`) (proposals/spec_reductions.md, step 5).** An
+expectation whose value or a bound reads a reduction over conditions, itself or
+through derived values (`axes::reads_over_conditions`), is held at each group of
+the axes that its value and its bounds keep, the operands of one comparison: a
+case each, named by its test, its label and the group's index,
+`<class>.test_<name>.<label>[<index>]`, which the report action deals with the
+conditions' cases by their sorted names (`Shard::dealt`); its test's conditions'
+cases keep their names and their order and run its other expectations, and a
+test whose expectations all read one has none. A shard's report holds a test's
+groups' measurements after its conditions', of each such expectation in its
+order, each group in the order of its first condition. A case
+(`Evaluation::group`) reads at the group's first condition what its expectation
+reads beside its reductions, which varies over none of the axes that they
+collapsed; a reduction reads its argument at each member's first condition, the
+calls of the test's condition index, its measures and samples, and an earlier
+reduction at the group that the member is of, each group of each once a case,
+cached by the derived value and its group's first condition. A member's value
+keeps a value that is no number, as a collection's member does; one that has
+none, of a call that failed or a figure that its type left unset, fails the
+reduction and with it the case, which records the test's error at the group's
+condition, naming the reduction's group and the member's point, as an
+expectation's error at a condition does, as the proposal's "Its plan" allows;
+the members' values are of one kind, each in the first's unit. The members'
+order, which names a tie and the first that is no number, is that of their first
+conditions in the test's resolved conditions, the order in which conditions.py
+lists them, as a collection's is its keys'; the value and its greatest, least
+and no-number member are a collection's reduction's (`reduced_over`, as
+`reduce_of`). `Measurement.group` (`Group`) holds the kept axes, in the order of
+the condition's own and then the block's by name, the group's conditions by
+their indices, and each reduction over conditions that the expectation reads
+(`ConditionReduction`): those that it reads itself first, in the order that it
+reads them, its value's before its bounds', each followed by those that its
+members read, each group of each once, so that a member names the records of the
+earlier reductions that it reads by their positions (`ConditionMember.reads`),
+and its calls follow from its conditions' indices; of each, its kind, the
+derived value that it gave, its `over` and `per`, its group's values of `per`,
+its value and unit, and every member, its point of the collapsed axes, each
+written, a nominal one too, the test's conditions that have it, its value, and,
+where its argument is a derived value of a collection's reduction read alone,
+that reduction's record (`CollectionReduction`), which a reading of the derived
+value keeps for it; the positions of the greatest and the least, or of the first
+that is no number. The measurement's condition is its group's first condition's
+as a report records one, but each axis of the test's that the group doesn't keep
+absent and a kept passive corner written, the typical one too
+(`group_condition`). Its readers take it: summaries and merges by test and label
+need no change; `describe_condition` writes the corner, the temperature and the
+supply that a condition lacks after the rest, "ss, vdd 1.62 V, over
+temperature", which the report's words, the datasheet, the sign-off table and
+reading.py show; the datasheet counts a group's evaluations as groups, "5
+groups", and says what its worst is in a sentence of its legend where a row is a
+group's, and a sweep's table in a sentence of its legend where a column is,
+"'!n': fails at n groups", so that a table of none keeps its bytes. *Rejected:*
+the expectation evaluated at each of its group's conditions and the worst kept
+(a group gives one value, which its conditions share); a group's error recorded
+as a measurement of no value (a value of no unit, which the expectation core
+refuses, where the test's error names the member's point); a failed member's
+record kept in the group's record beside a value (a measurement that the error
+leaves unrecorded would hold it nowhere); the records nested, each reduction's
+members holding their earlier reductions' records (a record read by several
+members would be repeated); the members ordered by their values or by their
+points' words (a tie and the first value that is no number would be named by
+what no reader sees in the conditions' order); a group's condition with its
+collapsed axes at their first condition's values (a reader would take it for one
+of its test's, as the proposal's "What a report keeps" refuses).
+
 **A spec's formula may bind a dict by key,
 `swings = {"clk": clock_swing, "outp": output_swing}`, which an expectation's
 value across a collection reads by its bare name, each element's figure times
@@ -6710,18 +6788,22 @@ plan's sessions; what its sessions simulated and read back of a finger's stress,
 each distinct session once; each test's measurements at each condition, the
 tests in their names' order, each named `test_<name>`, and so in the chosen
 mismatches' tests, where the plan's ids name the spec's tests without the
-prefix; and the summaries and text of the crate `reports`.** So a sharded
-check's report, its shards' merged in their indices' order by the merge that the
-reading has (`reading.merge`), was the Python check's, the errors', the
-summaries' and which of the worst cases that tie is kept among them, which no
-global order of the measurements would keep
-(`//ledare/spec/runner:runner_test`). Each expectation is evaluated natively
-(`evaluation.rs`): its value, then its limit, each an expression typed in the
-units of its names' values and evaluated by the quantity crate, a measure's
-figures read from its call's extraction by its id, and a statistic of a
-population from its samples' or cases' figures in their order: `sigma` and
-`mean` as the crate's estimates, with the estimate's arithmetic ("An expression
-of a Monte Carlo statistic is the estimate's arithmetic, ..."), and a
+prefix; and the summaries and text of the crate `reports`.** A test's
+expectation that reads a reduction over its conditions is a case of each group
+of them that it keeps, `<class>.test_<name>.<label>[<index>]`, dealt with the
+conditions' cases by the sorted names, its measurements after those of its
+test's conditions ("A reduction over a test's conditions is held at each group
+of the axes that its expectation keeps, ..."). So a sharded check's report, its
+shards' merged in their indices' order by the merge that the reading has
+(`reading.merge`), was the Python check's, the errors', the summaries' and which
+of the worst cases that tie is kept among them, which no global order of the
+measurements would keep (`//ledare/spec/runner:runner_test`). Each expectation
+is evaluated natively (`evaluation.rs`): its value, then its limit, each an
+expression typed in the units of its names' values and evaluated by the quantity
+crate, a measure's figures read from its call's extraction by its id, and a
+statistic of a population from its samples' or cases' figures in their order:
+`sigma` and `mean` as the crate's estimates, with the estimate's arithmetic ("An
+expression of a Monte Carlo statistic is the estimate's arithmetic, ..."), and a
 sensitivity to a gradient as the worst over the direction, a quantity; then
 stated, made and recorded by the crate `expectations`. Every expression of an
 expectation — its value and every bound of its limit, `within_relative`'s

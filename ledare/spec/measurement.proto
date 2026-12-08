@@ -125,6 +125,88 @@ message Measurement {
   // which member or members set `value`, in the collection's members' order.
   // Unset for every other expectation.
   CollectionReduction collection_reduction = 15;
+
+  // Of an expectation whose value or a bound reads a reduction over its
+  // test's conditions, itself or through derived values, the group of
+  // conditions that the measurement is of, which marks it as a group's:
+  // `condition` then records the axes that the group keeps alone, those that
+  // a reduction collapsed absent, so that no reader takes it for one of its
+  // test's conditions. Unset for every other expectation.
+  Group group = 16;
+}
+
+// The group of a test's conditions that a measurement is of, and the
+// reductions over conditions that its expectation reads
+// (proposals/spec_reductions.md, "What a report keeps").
+message Group {
+  // The axes of the test's conditions that the group keeps, the value's and
+  // the bounds', in the order of the condition's own, `corner`,
+  // `passive_corner`, `temperature`, `supply`, then the block's own by name:
+  // the axes that `Measurement.condition` records.
+  repeated string kept = 1;
+  // The test's conditions of the group, by their indices among its resolved
+  // conditions, in their order: the first is the one at which what the
+  // expectation reads beside its reductions is read.
+  repeated int32 conditions = 2;
+  // Each reduction over conditions that the expectation's value or a bound
+  // reads, itself or through derived values, each group of each once: those
+  // that it reads itself first, in the order that it reads them, its value's
+  // before its bounds', each followed by those that its members read.
+  repeated ConditionReduction reductions = 3;
+}
+
+// A reduction over a test's conditions at one of its groups: `greatest`,
+// `least` or `peak_to_peak` of a figure at each point of the axes that it
+// collapses, of the conditions alike in every axis that it keeps.
+message ConditionReduction {
+  ReductionKind kind = 1;
+  // The derived value that it gave, by its name; empty of the expectation's
+  // own value.
+  string derived = 2;
+  // The axes that it collapses and those that it keeps, as its spec names
+  // them.
+  repeated string over = 3;
+  repeated string per = 4;
+  // Its group's values of the axes that it keeps, those of `per` alone.
+  Condition group = 5;
+  // Its value, in `unit`: of `greatest` and `least` its first member's unit,
+  // of `peak_to_peak` its differences' (`K` of `degC`, `dB` of a level);
+  // `unit` empty of a number.
+  double value = 6;
+  string unit = 7;
+  // Every point of the axes that it collapses that the group's conditions
+  // plan, its members, in the order of their first conditions.
+  repeated ConditionMember members = 8;
+  // The positions in `members` of the greatest and of the least, of those
+  // that tie the first in the members' order; unset where `nan` is set, and
+  // of the kind that names one alone the other. Of `peak_to_peak` of members
+  // that are all one infinity, both the first, the value no number.
+  optional int32 greatest = 9;
+  optional int32 least = 10;
+  // Where a member is no number, the position of the first such, and the
+  // value no number.
+  optional int32 nan = 11;
+}
+
+// A member of a reduction over conditions: a point of the axes that it
+// collapses, and its value there.
+message ConditionMember {
+  // Its values of the axes that the reduction collapses, those alone, each
+  // written, a nominal one too.
+  Condition point = 1;
+  // The test's conditions that have the point, by their indices, in their
+  // order; its value is read at the first, whose calls are the test's,
+  // the condition's index, each measure's and its sample's.
+  repeated int32 conditions = 2;
+  // Its value, in the reduction's `unit`.
+  double value = 3;
+  // Where its value is a derived value of a collection's `greatest`,
+  // `least` or `peak_to_peak`, read alone, the member or members that set
+  // it.
+  CollectionReduction collection = 4;
+  // The earlier reductions over conditions that its value reads, by their
+  // positions in `Group.reductions`, each group that it reads.
+  repeated int32 reads = 5;
 }
 
 // Which reduction across a collection or over conditions produced a value.
@@ -148,8 +230,8 @@ enum ReductionKind {
 // (so `peak_to_peak` computes `inf - inf = NaN`), both `greatest` and `least`
 // name the first member in that order and `nan` is unset.
 //
-// Shared with condition reductions (step 5), where each group member whose
-// value comes from a collection reduction embeds this message directly.
+// A member of a reduction over conditions whose value is a derived value of
+// a collection's reduction holds its record (`ConditionMember.collection`).
 message CollectionReduction {
   ReductionKind kind = 1;
   // How many members the collection had.

@@ -98,6 +98,11 @@ _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 #   spec keeps the spec's descriptors (`DataSpec.descriptors`), which include
 #   measurement.proto. The manifest and the planned operating_point requests
 #   kept their bytes.
+# - `_EXPECTED_HOOKS_SPEC_SHA256` was recorded again when
+#   ledare/spec/measurement.proto gained `Measurement.group` (`Group`,
+#   `ConditionReduction`, `ConditionMember`; spec_reductions step 5): the
+#   hooks' spec keeps the spec's descriptors, which include measurement.proto.
+#   The manifest and the planned operating_point requests kept their bytes.
 _EXPECTED_MANIFEST_SHA256 = (
     "e4ad2fff9c69b0139fa97f91fc82b3b68f7d2b809beaf5b832c272b5361da171"
 )
@@ -105,7 +110,7 @@ _EXPECTED_OPERATING_POINT_REQUESTS_SHA256 = (
     "7bfa0dc5d2a7edbc021fbc48c7c698222ae604229d67643e97deef2a5141a1c9"
 )
 _EXPECTED_HOOKS_SPEC_SHA256 = (
-    "d812a3a3720c1d5f19f173627e4ada8c0fa20abaa1f9dc570a05258f0cb939ad"
+    "b1e5d75421a05b269ed7d444d44beded43c325d51bb5b89cfdd842639823c411"
 )
 
 

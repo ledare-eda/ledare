@@ -208,13 +208,36 @@ fn a_condition_is_its_corners_temperature_supply_and_dimensions() {
         Ok("ss, passives hl, 27 °C, vdd 1.62 V, iin=2e-05 A, vcm=0.5, sample 7".to_owned())
     );
     // Its temperature first, as quantity.py's `value_in` refused it.
-    described.temperature = MessageField::none();
-    described.vdd = MessageField::none();
+    described.temperature = MessageField::some(Quantity::default());
+    described.vdd = MessageField::some(Quantity::default());
     assert_eq!(
         describe_condition(&described),
         Err(Fault::Quantity(
             quantity::value_in(&Quantity::default(), "degC").expect_err("no value")
         ))
+    );
+}
+
+#[test]
+fn a_groups_condition_says_the_axes_that_it_lacks_after_the_rest() {
+    // A group of a reduction over conditions records the axes that it
+    // keeps alone.
+    let mut described = condition();
+    described.temperature = MessageField::none();
+    assert_eq!(
+        describe_condition(&described),
+        Ok("ss, vdd 1.62 V, over temperature".to_owned())
+    );
+    described.vdd = MessageField::none();
+    described.passive_corner = "tt".to_owned();
+    assert_eq!(
+        describe_condition(&described),
+        Ok("ss, passives tt, over temperature and supply".to_owned())
+    );
+    let whole = Condition::default();
+    assert_eq!(
+        describe_condition(&whole),
+        Ok("over corner, temperature and supply".to_owned())
     );
 }
 

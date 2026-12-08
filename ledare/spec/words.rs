@@ -166,16 +166,34 @@ pub fn describe_limit(limit: &Limit) -> String {
 /// iin=2e-05 A", its swept dimensions each in its recorded unit, no unit of
 /// a number's, with its passive corner where it isn't the typical one, and
 /// its Monte Carlo sample's number, if any; refused where its temperature
-/// or its supply lacks its value or its unit, or doesn't convert.
+/// or its supply lacks its value or its unit, or doesn't convert. A group's
+/// condition of a reduction over conditions lacks the axes that it
+/// collapsed, of which its corner, its temperature and its supply are said
+/// after the rest, "ss, vdd 1.62 V, over temperature", "over corner,
+/// temperature and supply".
 pub fn describe_condition(condition: &Condition) -> Result<String, Fault> {
-    let mut parts = vec![condition.corner.clone()];
+    let mut parts = Vec::new();
+    let mut over = Vec::new();
+    if condition.corner.is_empty() {
+        over.push("corner");
+    } else {
+        parts.push(condition.corner.clone());
+    }
     if !condition.passive_corner.is_empty() {
         parts.push(format!("passives {}", condition.passive_corner));
     }
-    let temperature = quantity::value_in(&condition.temperature, "degC")?;
-    let vdd = quantity::value_in(&condition.vdd, "V")?;
-    parts.push(format!("{} °C", format_g(temperature)));
-    parts.push(format!("vdd {} V", format_general(vdd, 4)));
+    if condition.temperature.is_set() {
+        let temperature = quantity::value_in(&condition.temperature, "degC")?;
+        parts.push(format!("{} °C", format_g(temperature)));
+    } else {
+        over.push("temperature");
+    }
+    if condition.vdd.is_set() {
+        let vdd = quantity::value_in(&condition.vdd, "V")?;
+        parts.push(format!("vdd {} V", format_general(vdd, 4)));
+    } else {
+        over.push("supply");
+    }
     for swept in &condition.swept {
         let quantity = &*swept.quantity;
         let value = format_g(quantity.value.unwrap_or(0.0));
@@ -184,6 +202,11 @@ pub fn describe_condition(condition: &Condition) -> Result<String, Fault> {
     }
     if condition.sample != 0 {
         parts.push(format!("sample {}", condition.sample));
+    }
+    match over.as_slice() {
+        [] => {}
+        [one] => parts.push(format!("over {one}")),
+        [rest @ .., last] => parts.push(format!("over {} and {last}", rest.join(", "))),
     }
     Ok(parts.join(", "))
 }

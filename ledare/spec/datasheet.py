@@ -216,6 +216,9 @@ def render(
             number = notes.setdefault(note, len(notes) + 1)
             if number not in cell_marks.setdefault((column, subset.test), []):
                 cell_marks[(column, subset.test)].append(number)
+    # Whether a row is of an expectation held at groups of its test's
+    # conditions, which the legend then says.
+    grouped = False
     for (test, label), by_column in sorted(rows.items()):
         marked = "".join(_mark(number) for number in sorted(marks.get(test, [])))
         cells = [test.removeprefix("test_") + marked, label]
@@ -237,7 +240,18 @@ def render(
             worst = summary.worst
             status = "pass" if summary.passed else "**FAIL**"
             subset = subsets.get((column, test))
-            if subset is not None and subset.subset_conditions < subset.full_conditions:
+            # Of an expectation that reads a reduction over conditions, its
+            # evaluations are its groups of the test's conditions.
+            if worst.HasField("group"):
+                grouped = True
+                counted = (
+                    "1 group"
+                    if summary.evaluations == 1
+                    else f"{summary.evaluations} groups"
+                )
+            elif (
+                subset is not None and subset.subset_conditions < subset.full_conditions
+            ):
                 counted = f"{summary.evaluations}/{subset.full_conditions} conditions"
             else:
                 conditions = "condition" if summary.evaluations == 1 else "conditions"
@@ -284,6 +298,13 @@ def render(
         "the limit is checked against. Of several values, every one of which "
         "an expectation holds to its limit, it gives how many there are and the "
         "one nearest failing, by its key or position: the worst of 8, at [3]."
+        + (
+            " Of an expectation that reduces over its test's conditions, the "
+            "worst of its groups: each of the conditions alike in the axes that "
+            "it keeps."
+            if grouped
+            else ""
+        )
     )
     for pdks, lead in (
         (

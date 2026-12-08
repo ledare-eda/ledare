@@ -6936,3 +6936,287 @@ fn report_records_postlayout_subsets() {
         4
     );
 }
+
+/// The test `response` of `TESTS`' conditions and its gains (`gains`),
+/// at (tt, 1.0) 3, (tt, the cap) 4, (ss, 1.0) 5 and (ss, the cap) 6, with
+/// `derived` and `expect`.
+fn over_conditions(derived: &str, expect: &str) -> String {
+    format!(
+        r#"
+        "response": test(
+            conditions = corners("tt", "ss") * supplies(1.0, 1.1, 1.2),
+            measures = [gain := bench().gain],
+            derived = [{derived}],
+            expect = [{expect}],
+        ),
+"#
+    )
+}
+
+/// The measurements of `report` of `label`, in their order.
+fn labelled<'r>(report: &'r SpecReport, label: &str) -> Vec<&'r Measurement> {
+    report
+        .measurements
+        .iter()
+        .filter(|m| m.label == label)
+        .collect()
+}
+
+#[test]
+fn a_reduction_over_conditions_records_a_measurement_a_group_after_the_conditions() {
+    let pool = pool();
+    let tests = over_conditions(
+        r#"spread := peak_to_peak(gain.gain, over = "supply", per = "corner")"#,
+        r#"
+                at_least(gain.gain, q("2 V/V"), label = "gain"),
+                at_most(spread, q("0.5 V/V"), label = "spread"),
+                at_most(greatest(gain.gain, over = ["corner", "supply"]), q("5.5 V/V"), label = "most"),
+            "#,
+    );
+    let found = simple_report(&tests, &extracted(&pool, &gains()));
+    assert_eq!(found.errors, Vec::new());
+    let labels: Vec<&str> = found
+        .measurements
+        .iter()
+        .map(|m| m.label.as_str())
+        .collect();
+    // The conditions' cases first, in their order, then each expectation's
+    // groups, in its order.
+    assert_eq!(
+        labels,
+        ["gain", "gain", "gain", "gain", "spread", "spread", "most"]
+    );
+    assert!(labelled(&found, "gain").iter().all(|m| !m.group.is_set()));
+    let spread = labelled(&found, "spread");
+    // At each corner, the spread over its two supplies, 4 - 3 and 6 - 5.
+    assert_eq!(
+        spread
+            .iter()
+            .map(|m| (m.value, m.passed))
+            .collect::<Vec<_>>(),
+        [(1.0, false), (1.0, false)]
+    );
+    let tt = spread[0];
+    let condition = tt.condition.as_option().expect("its condition");
+    // The group's condition keeps its corner, and lacks the supply that it
+    // collapses; the temperature, which the test doesn't state, is the
+    // nominal one, which every condition of the group has.
+    assert_eq!(condition.corner, "tt");
+    assert!(!condition.vdd.is_set());
+    assert_eq!(condition.temperature.as_option(), Some(&q(27.0, "degC")));
+    let group = tt.group.as_option().expect("a group's");
+    assert_eq!(group.kept, ["corner"]);
+    assert_eq!(group.conditions, [0, 1]);
+    let [reduction] = group.reductions.as_slice() else {
+        panic!("one reduction: {:?}", group.reductions);
+    };
+    assert_eq!(reduction.kind, EnumValue::from(ReductionKind::PEAK_TO_PEAK));
+    assert_eq!(reduction.derived, "spread");
+    assert_eq!(reduction.over, ["supply"]);
+    assert_eq!(reduction.per, ["corner"]);
+    assert_eq!(reduction.group.corner, "tt");
+    assert_eq!((reduction.value, reduction.unit.as_str()), (1.0, "V/V"));
+    let members: Vec<(Option<&Quantity>, Vec<i32>, f64)> = reduction
+        .members
+        .iter()
+        .map(|m| (m.point.vdd.as_option(), m.conditions.clone(), m.value))
+        .collect();
+    assert_eq!(
+        members,
+        [
+            (Some(&q(1.8, "V")), vec![0], 3.0),
+            (Some(&q(1.95, "V")), vec![1], 4.0),
+        ]
+    );
+    assert!(reduction.members.iter().all(|m| m.point.corner.is_empty()));
+    assert_eq!(
+        (reduction.greatest, reduction.least, reduction.nan),
+        (Some(1), Some(0), None)
+    );
+    // One group of the whole test: no axis kept, the expectation's own
+    // value its record, the greatest at (ss, the cap).
+    let [most] = labelled(&found, "most")[..] else {
+        panic!("one measurement of most");
+    };
+    assert_eq!((most.value, most.passed), (6.0, false));
+    let condition = most.condition.as_option().expect("its condition");
+    assert!(condition.corner.is_empty() && !condition.vdd.is_set());
+    let group = most.group.as_option().expect("a group's");
+    assert!(group.kept.is_empty());
+    assert_eq!(group.conditions, [0, 1, 2, 3]);
+    assert_eq!(group.reductions[0].derived, "");
+    assert_eq!(group.reductions[0].greatest, Some(3));
+    assert_eq!(group.reductions[0].members.len(), 4);
+}
+
+#[test]
+fn a_reduction_reads_an_earlier_ones_groups_at_its_members() {
+    let pool = pool();
+    let tests = over_conditions(
+        r#"
+                spread := peak_to_peak(gain.gain, over = "supply", per = "corner"),
+                widest := greatest(spread, over = "corner"),
+            "#,
+        r#"at_most(widest, q("2 V/V"), label = "widest")"#,
+    );
+    let mut gains = gains();
+    gains.insert("response/3/gain/0".to_string(), 7.5);
+    let found = simple_report(&tests, &extracted(&pool, &gains));
+    assert_eq!(found.errors, Vec::new());
+    let [widest] = labelled(&found, "widest")[..] else {
+        panic!("one measurement");
+    };
+    // tt's spread 1, ss's 2.5.
+    assert_eq!(widest.value, 2.5);
+    let group = widest.group.as_option().expect("a group's");
+    let order: Vec<(&str, &str)> = group
+        .reductions
+        .iter()
+        .map(|r| (r.derived.as_str(), r.group.corner.as_str()))
+        .collect();
+    // The widest first, then the spreads that its members read, each group
+    // once.
+    assert_eq!(order, [("widest", ""), ("spread", "tt"), ("spread", "ss")]);
+    let reads: Vec<&[i32]> = group.reductions[0]
+        .members
+        .iter()
+        .map(|m| m.reads.as_slice())
+        .collect();
+    assert_eq!(reads, [&[1][..], &[2][..]]);
+    let points: Vec<&str> = group.reductions[0]
+        .members
+        .iter()
+        .map(|m| m.point.corner.as_str())
+        .collect();
+    assert_eq!(points, ["tt", "ss"]);
+    assert_eq!(group.reductions[0].greatest, Some(1));
+}
+
+#[test]
+fn a_members_collection_reduction_its_ties_and_a_value_that_is_no_number() {
+    let pool = pool();
+    // Each member's value a derived value of a collection's greatest, read
+    // alone, records the member that set it: the levels' tail, its gain.
+    let tests = over_conditions(
+        r#"
+                most := greatest(gain.levels),
+                spread := peak_to_peak(most, over = "corner", per = "supply"),
+            "#,
+        r#"at_most(spread, q("3 V"), label = "spread")"#,
+    );
+    let found = simple_report(&tests, &extracted(&pool, &gains()));
+    assert_eq!(found.errors, Vec::new());
+    let spread = labelled(&found, "spread");
+    assert_eq!(
+        spread.iter().map(|m| m.value).collect::<Vec<_>>(),
+        [2.0, 2.0]
+    );
+    let reduction = &spread[0].group.reductions[0];
+    let collection = reduction.members[0]
+        .collection
+        .as_option()
+        .expect("its record");
+    assert_eq!(collection.greatest.as_deref(), Some("tail"));
+    // A tie names the first in the members' order; a member that is no
+    // number makes the value none, naming the first such, which fails as a
+    // value that is no number does.
+    let mut tied = gains();
+    tied.insert("response/1/gain/0".to_string(), 3.0);
+    tied.insert("response/3/gain/0".to_string(), f64::NAN);
+    let tests = over_conditions(
+        "",
+        r#"at_least(least(gain.gain, over = "supply", per = "corner"), q("1 V/V"), label = "low")"#,
+    );
+    let found = simple_report(&tests, &extracted(&pool, &tied));
+    assert_eq!(found.errors, Vec::new());
+    let low = labelled(&found, "low");
+    assert_eq!(low[0].value, 3.0);
+    assert_eq!(low[0].group.reductions[0].least, Some(0));
+    assert!(low[1].value.is_nan() && !low[1].passed);
+    let reduction = &low[1].group.reductions[0];
+    assert_eq!((reduction.nan, reduction.least), (Some(1), None));
+}
+
+#[test]
+fn a_member_that_gives_no_value_fails_its_group_naming_its_point() {
+    let pool = pool();
+    let mut responses = extracted(&pool, &gains());
+    let refused = responses
+        .responses
+        .iter_mut()
+        .find(|r| r.id == "response/3/gain/0")
+        .expect("the call");
+    refused.outcome = Some(protocol::response::Outcome::Error(
+        "the type raised".to_string(),
+    ));
+    let tests = over_conditions(
+        r#"spread := peak_to_peak(gain.gain, over = "supply", per = "corner")"#,
+        r#"at_most(spread, q("2 V/V"), label = "spread")"#,
+    );
+    let found = simple_report(&tests, &responses);
+    // A test whose expectations all read a reduction over conditions has
+    // no case of a condition, so the refused call fails its group alone.
+    assert_eq!(labelled(&found, "spread").len(), 1);
+    let [error] = found.errors.as_slice() else {
+        panic!("one error: {:?}", found.errors);
+    };
+    assert_eq!(
+        error.message,
+        "test.spec:10:24: peak_to_peak(...) over supply at corner ss: its member at supply 1.08333 gives no value: test.spec:10:47: response/3/gain/0: the type raised"
+    );
+    let condition = error.condition.as_option().expect("the group's");
+    assert_eq!(condition.corner, "ss");
+    assert!(!condition.vdd.is_set());
+}
+
+#[test]
+fn a_groups_cases_are_dealt_to_shards_by_their_names_with_the_conditions() {
+    let pool = pool();
+    let tests = over_conditions(
+        r#"spread := peak_to_peak(gain.gain, over = "supply", per = "corner")"#,
+        r#"
+                at_least(gain.gain, q("2 V/V"), label = "gain"),
+                at_most(spread, q("2 V/V"), label = "spread"),
+            "#,
+    );
+    let responses = extracted(&pool, &gains());
+    let whole = simple_report(&tests, &responses);
+    let mut dealt = Vec::new();
+    for index in 0..2 {
+        let shard = shard_report(
+            &tests,
+            &responses,
+            &reported(),
+            &Preparation::default(),
+            no_stages(),
+            Shard { index, count: 2 },
+        )
+        .expect("a shard's report");
+        dealt.push(
+            shard
+                .measurements
+                .iter()
+                .map(|m| (m.label.clone(), m.condition.corner.clone()))
+                .collect::<Vec<_>>(),
+        );
+    }
+    // Six cases, four of conditions and two of groups, by their sorted
+    // names: test_response.spread[0000] and [0001] after
+    // test_response[0003].
+    assert_eq!(
+        dealt,
+        [
+            vec![
+                ("gain".to_string(), "tt".to_string()),
+                ("gain".to_string(), "ss".to_string()),
+                ("spread".to_string(), "tt".to_string()),
+            ],
+            vec![
+                ("gain".to_string(), "tt".to_string()),
+                ("gain".to_string(), "ss".to_string()),
+                ("spread".to_string(), "ss".to_string()),
+            ],
+        ]
+    );
+    assert_eq!(whole.measurements.len(), 6);
+}

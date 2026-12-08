@@ -4718,12 +4718,10 @@ fn a_reductions_groups_are_of_the_resolved_conditions_held_before_any_solve() {
             expect = [at_most(peak_to_peak(gain.gain, over = "supply", per = "corner"), q("1 V/V"), label = "spread")],
         ),
 "#;
-    assert_eq!(
-        grouped(capped),
-        [
-            "test.spec: test response reduces over its conditions, which this runner doesn't evaluate yet"
-        ]
-    );
+    let types = [probe(false)];
+    let unsimulated: [String; 0] = [];
+    let found = planned(capped, &types, 1, &unsimulated).expect("its groups hold");
+    assert_eq!(found["probe"].requests.requests.len(), 4);
     // A group of one point, and groups of unlike points, are refused, of a
     // derived value's reduction as of an expectation's.
     let one = r#"

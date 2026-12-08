@@ -430,15 +430,8 @@ pub fn plan(check: &Check) -> Result<BTreeMap<String, PlannedType>, Vec<String>>
                 .map_err(|why| vec![why])?;
             let points = groups::Points::of(TestAxes::of(&expanded), &effective.full_conditions)
                 .map_err(|why| vec![format!("{}: test {}: {why}", check.spec_file, test.name)])?;
-            let refused = groups::held(test, &points, &spec_formulas);
-            if refused.is_empty() {
-                grouped.push(format!(
-                    "{}: test {} reduces over its conditions, which this runner doesn't evaluate yet",
-                    check.spec_file, test.name
-                ));
-            }
             grouped.extend(
-                refused
+                groups::held(test, &points, &spec_formulas)
                     .into_iter()
                     .map(|why| format!("{}: {why}", check.spec_file)),
             );

@@ -9,8 +9,9 @@
 //! sessions simulated and read back of Ledare's estimates of a finger's
 //! stress, as each stage's index and its sessions' records give it
 //! (`record_netlisted_stress`, `record_read_back`); each test's
-//! measurements and errors at each of its conditions, the tests in their
-//! names' order; and its summaries, the expectation core's (`summarize`). A
+//! measurements and errors at each of its conditions, then at each group of
+//! them of each expectation that reads a reduction over conditions, the
+//! tests in their names' order; and its summaries, the expectation core's (`summarize`). A
 //! check of several shards writes a report of each, its cases dealt to them
 //! round-robin (`Shard`), which the readers merge in their shards' order
 //! (ledare/spec/reading.py).
@@ -24,15 +25,17 @@ use preparation_rust_proto::ledare::spec::Preparation;
 use result_rust_proto::ledare::sim::Record;
 use simulator_facts_rust_proto::ledare::SimulatorFacts;
 use spec_format::Formulas;
-use spec_format::model::{Spec, Test};
+use spec_format::axes::{self, TestAxes};
+use spec_format::model::{Expectation, Spec, Test};
 use spec_report_rust_proto::ledare::{
     CappedTest, ChosenMismatch, LeftToLayout, PostlayoutSubset, SampleSubset, SpecReport, TestError,
 };
 
 use crate::BlockUnderTest;
 use crate::conditions::{SUPPLY_CLASS, above_cap, supply_cap, value_in};
-use crate::evaluation::Evaluation;
+use crate::evaluation::{Evaluation, Grouping, group_condition};
 use crate::figures::Extracted;
+use crate::groups::Points;
 use crate::plan::{EffectiveTest, Tests, checked, effective_test, is_extracted, pdk_matches};
 use crate::results::Unread;
 use crate::scope::Messages;
@@ -97,6 +100,94 @@ fn case_name(class: &str, test: &str, index: usize) -> String {
     format!("{class}.test_{test}[{index:04}]")
 }
 
+/// The name that deals a test's case of its expectation `label` at its
+/// group `index` to a shard, `<class>.test_<name>.<label>[<index>]`: by its
+/// test, its label and the group, as a condition's is by its index.
+fn group_case_name(class: &str, test: &str, label: &str, index: usize) -> String {
+    format!("{class}.test_{test}.{label}[{index:04}]")
+}
+
+/// A test's cases: of each condition, where an expectation reads no
+/// reduction over conditions, and of each group of each that does, the
+/// axes that it keeps, its value's and its bounds', and its groups' test's
+/// conditions, by their indices; and its conditions' points.
+struct Cases<'t> {
+    at_conditions: bool,
+    grouped: Vec<GroupedCases<'t>>,
+    points: Option<Points>,
+}
+
+/// An expectation that reads a reduction over conditions, the axes that it
+/// keeps, and each of its groups' conditions, by their indices.
+type GroupedCases<'t> = (&'t Expectation, Vec<String>, Vec<Vec<usize>>);
+
+/// `test`'s cases, of its resolved `conditions`, of `expanded`, the
+/// spec's `formulas`.
+fn cases<'t>(
+    test: &'t Test,
+    conditions: &[crate::conditions::Condition],
+    expanded: &spec_format::Expanded,
+    formulas: &Formulas,
+) -> Result<Cases<'t>, String> {
+    let grouped: Vec<&Expectation> = test
+        .expectations
+        .iter()
+        .filter(|found| axes::reads_over_conditions(test, found))
+        .collect();
+    let at_conditions = grouped.len() < test.expectations.len();
+    if grouped.is_empty() {
+        return Ok(Cases {
+            at_conditions,
+            grouped: Vec::new(),
+            points: None,
+        });
+    }
+    let test_axes = TestAxes::of(expanded);
+    let reaches = axes::derived(&test_axes, formulas, test);
+    let scope = axes::Scope {
+        axes: &test_axes,
+        formulas,
+        test,
+        derived: &reaches,
+    };
+    let kept: Vec<Vec<String>> = grouped
+        .iter()
+        .map(|found| {
+            let varies = scope.expectation(found).varies;
+            test_axes
+                .axes
+                .iter()
+                .filter(|axis| varies.contains(*axis))
+                .cloned()
+                .collect()
+        })
+        .collect();
+    let points = Points::of(test_axes, conditions)?;
+    let grouped = grouped
+        .into_iter()
+        .zip(kept)
+        .map(|(found, kept)| {
+            let groups = points
+                .groups(&[], &kept)
+                .into_iter()
+                .map(|group| {
+                    group
+                        .members
+                        .into_iter()
+                        .flat_map(|m| m.conditions)
+                        .collect()
+                })
+                .collect();
+            (found, kept, groups)
+        })
+        .collect();
+    Ok(Cases {
+        at_conditions,
+        grouped,
+        points: Some(points),
+    })
+}
+
 /// `check`'s report, what its plan simulated found through `stages`, each
 /// stage's index, and its sessions' records of their read-backs read from
 /// their results; or why it can't be written, which fails the report
@@ -139,18 +230,29 @@ pub fn report(check: &Check, stages: &Stages) -> Result<SpecReport, String> {
     let formulas = Formulas::of(&check.spec.formulas, check.spec_file)?;
     let extracted = is_extracted(block);
     let mut planned: Vec<(&Test, EffectiveTest)> = Vec::with_capacity(tests.len());
+    let mut test_cases = Vec::new();
     for test in &tests {
         let effective = effective_test(test, &formulas, check.spec_file, pdk, extracted)?;
+        let expanded = formulas.expanded(&test.conditions, &test.added, check.spec_file)?;
+        test_cases.push(cases(test, &effective.full_conditions, &expanded, &formulas)?);
         planned.push((*test, effective));
     }
     let mut names: Vec<String> = block.cases.iter().map(|case| case.name.clone()).collect();
-    for (test, effective) in &planned {
-        names.extend(
-            effective
-                .run_indices
-                .iter()
-                .map(|&index| case_name(class, &test.name, index)),
-        );
+    for ((test, effective), found) in planned.iter().zip(&test_cases) {
+        if found.at_conditions {
+            names.extend(
+                effective
+                    .run_indices
+                    .iter()
+                    .map(|&index| case_name(class, &test.name, index)),
+            );
+        }
+        for (expectation, _, groups) in &found.grouped {
+            names.extend(
+                (0..groups.len())
+                    .map(|index| group_case_name(class, &test.name, &expectation.label, index)),
+            );
+        }
     }
     let named: Vec<&str> = names.iter().map(String::as_str).collect();
     let dealt = check.shard.dealt(&named)?;
@@ -190,9 +292,11 @@ pub fn report(check: &Check, stages: &Stages) -> Result<SpecReport, String> {
         block,
         extracted: check.extracted,
     };
-    for (test, effective) in planned {
-        for index in effective.run_indices {
-            if !dealt.contains(case_name(class, &test.name, index).as_str()) {
+    for ((test, effective), found) in planned.into_iter().zip(&test_cases) {
+        let resolved = &effective.full_conditions;
+        for index in effective.run_indices.iter().copied() {
+            if !found.at_conditions || !dealt.contains(case_name(class, &test.name, index).as_str())
+            {
                 continue;
             }
             let condition = &effective.full_conditions[index];
@@ -206,6 +310,44 @@ pub fn report(check: &Check, stages: &Stages) -> Result<SpecReport, String> {
                     message,
                     ..Default::default()
                 });
+            }
+        }
+        // Its groups' cases after its conditions', of each expectation that
+        // reads a reduction over conditions, in its order.
+        let Some(points) = &found.points else {
+            continue;
+        };
+        let vdds = resolved
+            .iter()
+            .map(|condition| condition.vdd(pdk))
+            .collect::<Result<Vec<f64>, String>>()?;
+        let grouping = Grouping {
+            conditions: resolved,
+            vdds: &vdds,
+            points,
+        };
+        for (expectation, kept, groups) in &found.grouped {
+            for (index, members) in groups.iter().enumerate() {
+                let name = group_case_name(class, &test.name, &expectation.label, index);
+                if !dealt.contains(name.as_str()) {
+                    continue;
+                }
+                let recorded = evaluation.group(test, expectation, kept, members, &grouping);
+                report.measurements.extend(recorded.measurements);
+                if let Some(message) = recorded.error {
+                    let first = members[0];
+                    report.errors.push(TestError {
+                        test: format!("test_{}", test.name),
+                        condition: MessageField::some(group_condition(
+                            &resolved[first],
+                            vdds[first],
+                            &points.axes,
+                            kept,
+                        )),
+                        message,
+                        ..Default::default()
+                    });
+                }
             }
         }
     }

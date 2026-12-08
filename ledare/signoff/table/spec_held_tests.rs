@@ -610,6 +610,28 @@ fn quantity(value: f64, unit: &str) -> MessageField<Quantity, buffa::Inline<Quan
     })
 }
 
+/// An error at a group of a test's conditions, of a reduction over them,
+/// whose condition lacks the axes that it collapsed, says them so.
+#[test]
+fn an_error_at_a_group_of_conditions_says_the_axes_that_it_lacks() {
+    let (before, mut after) = reports(Held::default());
+    after[0].errors.push(TestError {
+        test: "test_drop".to_string(),
+        condition: MessageField::some(Condition {
+            corner: "ss".to_string(),
+            vdd: quantity(1.62, "V"),
+            ..Default::default()
+        }),
+        message: "no operating point".to_string(),
+        ..Default::default()
+    });
+    let found = lines_of(&estimated(), &(before, after), &plain(), true);
+    assert_eq!(
+        of(&found, "Top metal").result,
+        "`drop` [ss, vdd 1.62 V, over temperature] errs after layout: no operating point"
+    );
+}
+
 /// A spread whose test errs after layout and a drop whose test errs at
 /// another condition: Not followed, with the error; a stage that doesn't
 /// evaluate a holding limit, with no error, leaves it Unchecked.
