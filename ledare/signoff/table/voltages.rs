@@ -1267,10 +1267,11 @@ pub fn voltages_lines_with_inheritance(
             // `residual_covers` (and `finding.known_by`), without letting an
             // inherited finding's cause node pollute a residual row when both
             // share `finding.item`. Track inherited findings separately in
-            // `inherited_by_entry`, matching `(l, k) == (list, idx)` against
-            // `held_covers`, so stale listings that covered only inherited
-            // findings route strictly to the row holding those inherited
-            // findings.
+            // `inherited_by_entry` using `held_covers` (matching `inherit_voltages`
+            // and the judge), so stale listings that covered only inherited
+            // findings — including when a passing DC finding on the same item
+            // supplied the covering node cause — route strictly to the row
+            // holding those inherited findings.
             if finding.over {
                 over_by_item
                     .entry(finding.item.clone())
@@ -1309,9 +1310,6 @@ pub fn voltages_lines_with_inheritance(
                         .get(&finding.item)
                         .map_or(&[][..], Vec::as_slice)
                     {
-                        if (l, k) != (list, idx) {
-                            continue;
-                        }
                         let what = cause(finding)
                             .map_err(|NoKind(kind)| ledare_literals::quoted(&kind))?;
                         let node = &voltages_reading::list(&held, l)[k].causes[c].node;

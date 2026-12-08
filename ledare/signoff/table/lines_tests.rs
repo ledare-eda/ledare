@@ -3693,6 +3693,113 @@ fn pool_table_parent_frame_well_origins_item_basis_and_stale_transient_node_rout
             "transients row must not receive DC's unaccepted X1:MN: V_GS failure: {}",
             tr_split.result
         );
+
+        // Round-3: passing DC `X1:MN: V_GS` (3.629 V < 3.63 V, `over == false`)
+        // with a larger cause excursion on `dc_node` alongside an inherited
+        // over-limit transient (3.635 V failing duty, cause `out`): `coverage(&held)`
+        // selects `dc_node` to cover the inherited transient, so stale
+        // `"dc_node: overshoot"` MUST route to `Transients` (not `Gate and channel`).
+        let mut on_pass_dc = on.clone();
+        let pv = on_pass_dc
+            .reports
+            .voltages
+            .as_mut()
+            .expect("parent voltages");
+        pv.supply_v = 3.3;
+        pv.terminals = vec![VoltageFinding {
+            item: "X1:MN: V_GS".into(),
+            device: "X1:MN".into(),
+            kind: "nmos".into(),
+            device_class: "core".into(),
+            quantity: "V_GS".into(),
+            volts: 3.629,
+            limit_v: 3.63,
+            ratio: 3.629 / 3.63,
+            beyond_v: 3.628,
+            over: false,
+            state: "dc".into(),
+            condition: "tt, 125 C".into(),
+            sources: vec!["GF180MCU manual".into()],
+            causes: vec![VoltageCause {
+                node: "dc_node".into(),
+                volts: 3.629,
+                beyond_v: 0.9,
+                ..Default::default()
+            }],
+            instance: "X1".into(),
+            field: "c".into(),
+            child: "//blocks/child:child".into(),
+            local_device: "MN".into(),
+            local_item: "MN: V_GS".into(),
+            ..Default::default()
+        }];
+        let mut tr_duty = make_tr("X1:MN: V_GS", "X1", "MN: V_GS", 3.635, 0.02, "out", "mid");
+        tr_duty.time_s = Some(5e-9);
+        tr_duty.causes[0].volts = 3.635;
+        tr_duty.causes[0].beyond_v = 0.2;
+        pv.transients = vec![tr_duty];
+        let mut child_tr = make_tr("MN: V_GS", "", "", 3.65, 0.03, "mid", "");
+        child_tr.time_s = Some(5e-9);
+        child_tr.causes[0].volts = 3.65;
+        child_tr.causes[0].beyond_v = 0.2;
+        on_pass_dc.child_baselines[0]
+            .voltages
+            .as_mut()
+            .expect("child voltages")
+            .transients = vec![child_tr];
+        let mut stale_dc_node = Dict::new();
+        stale_dc_node.set(
+            "dc_node: overshoot",
+            Entry {
+                why: "stale listing whose node came from passing DC on same item".into(),
+                at_most: Some(1.2),
+            },
+        );
+        on_pass_dc
+            .listed
+            .listed_entries
+            .set("voltages", stale_dc_node);
+
+        let found_pass_dc =
+            slots(&block(true, false), &on_pass_dc).expect("passing DC + inherited transient");
+        check_table(&found_pass_dc);
+        let tr_pass_dc = found_pass_dc
+            .iter()
+            .filter_map(Slot::listed)
+            .find(|l| l.key == "voltages" && l.part == "transients")
+            .expect("transients row");
+        assert!(
+            tr_pass_dc
+                .sentences
+                .iter()
+                .any(|s| matches!(s.of, Some(Says::Failure(_)))
+                    && s.words.contains("dc_node: overshoot")
+                    && s.words.contains("//blocks/child:child")),
+            "expected stale dc_node: overshoot failure on transients row: {}",
+            tr_pass_dc.result
+        );
+        assert!(
+            tr_pass_dc
+                .sentences
+                .iter()
+                .any(|s| matches!(s.of, Some(Says::Inherited(_)))),
+            "expected Says::Inherited on transients row: {}",
+            tr_pass_dc.result
+        );
+        let gate_pass_dc = found_pass_dc
+            .iter()
+            .filter_map(Slot::listed)
+            .find(|l| l.key == "voltages" && l.part == "gate and channel")
+            .expect("gate and channel row");
+        assert_eq!(gate_pass_dc.rating.as_known(), Some(Rating::OK));
+        assert!(
+            !gate_pass_dc
+                .sentences
+                .iter()
+                .any(|s| matches!(s.of, Some(Says::Failure(_)))),
+            "passing gate and channel row must not receive stale dc_node: overshoot: {}",
+            gate_pass_dc.result
+        );
     }
 }
 
