@@ -4,8 +4,8 @@
 .subckt cell_2dc0fca4aeb4 in out vdd vss
 XX1 in vss child_435c60fde039
 XX2 out vdd child_435c60fde039
-XMN out in vss vss nfet_03v3 w=0.44u l=0.28u nf=2 m=1 ad=0.1144p pd=1.48u as=0.1936p ps=2.64u par=1
-XMP out in vdd vdd pfet_03v3 w=0.44u l=0.28u nf=2 m=1 ad=0.1144p pd=1.48u as=0.1936p ps=2.64u par=1
+XMN out in vss vss nfet_03v3 w=0.44u l=0.28u nf=2 m=1 ad=0.178p pd=1.88u as=0.3076p ps=3.32u par=1
+XMP out in vdd vdd pfet_03v3 w=0.44u l=0.28u nf=2 m=1 ad=0.178p pd=1.88u as=0.3076p ps=3.32u par=1
 .ends cell_2dc0fca4aeb4
 
 .subckt child_435c60fde039 a b
