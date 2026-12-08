@@ -2321,4 +2321,166 @@ fn wide_stub_breaks_is_order_independent_mirror_invariant_and_scales() {
     let dup_room = wide_room(r(-5_000, -5_000, 20_000, 4_010_000), dup_base);
     let expected: Vec<usize> = (0..2_000).collect();
     assert_eq!(wide_stub_breaks(&gf, &dup_room, &dup_added), Ok(expected));
+
+    // 7. Check C marks every visited shape of a disconnected same-net component
+    //    so a long chain near a candidate strip is traversed once, not once per
+    //    nearby rectangle.
+    let far_plate = s("m5", 0, 0, 12_000, 12_000, "p");
+    let mut chain_base = vec![far_plate.clone()];
+    let mut disc_near = Near::new();
+    disc_near.add(far_plate);
+    let chain_len = 200;
+    for k in 0..chain_len {
+        let x0 = 50_000 + k * 500;
+        let seg = s("m5", x0, 0, x0 + 500, 500, "p");
+        chain_base.push(seg.clone());
+        disc_near.add(seg);
+    }
+    let disc_room = wide_room(r(-5_000, -5_000, 200_000, 20_000), chain_base);
+    let long_q = r(50_000, 900, 50_000 + chain_len * 500, 1_400);
+    WIDE_REACH_STEPS.with(|c| c.set(0));
+    assert_eq!(
+        near_wide_stub(
+            &gf,
+            &disc_room,
+            Metal {
+                layer: "m5",
+                rect: long_q,
+                net: "q",
+            },
+            &[long_q],
+            &disc_near,
+        ),
+        Ok(false)
+    );
+    let steps = WIDE_REACH_STEPS.with(|c| c.get());
+    assert_eq!(steps, chain_len as usize);
+
+    // 8. Two pre-pass wide pieces of the same net already joined elsewhere by
+    //    an earlier-round bridge: a pad on the first piece 550 nm from the
+    //    second piece's stub (Check A) or earlier-round extension (Check C)
+    //    passes `near_wide_stub` in both orientations, while an unbridged pair
+    //    still rejects it.
+    for reflect in [false, true] {
+        let tx = |rect: Rect| {
+            if reflect {
+                r(-rect.x1, rect.y0, -rect.x0, rect.y1)
+            } else {
+                rect
+            }
+        };
+        let p1 = tx(r(0, 0, 12_000, 12_000));
+        let p2 = tx(r(14_000, 0, 26_000, 12_000));
+        let stub2 = tx(r(12_600, 5_000, 14_000, 7_000));
+        let ext2 = tx(r(12_600, 8_000, 14_000, 10_000));
+        let bridge = tx(r(12_000, 0, 14_000, 1_000));
+        let pad_stub = tx(r(12_000, 5_700, 12_050, 6_300)); // 550 nm from stub2
+        let pad_ext = tx(r(12_000, 8_700, 12_050, 9_300)); // 550 nm from ext2
+        let kept = |rect: Rect| Kept {
+            layer: "m5".into(),
+            rect,
+            net: "p".into(),
+            relaxed_strip: false,
+        };
+        let merged_room = wide_room(
+            r(-30_000, -5_000, 30_000, 20_000),
+            vec![kept(p1), kept(p2), kept(stub2)],
+        );
+        let mut unbridged_near = Near::new();
+        for rect in [p1, p2, stub2, ext2] {
+            unbridged_near.add(kept(rect));
+        }
+        assert_eq!(
+            near_wide_stub(
+                &gf,
+                &merged_room,
+                Metal {
+                    layer: "m5",
+                    rect: p1,
+                    net: "p",
+                },
+                &[pad_stub],
+                &unbridged_near,
+            ),
+            Ok(true),
+            "unbridged Check A reflect={reflect}"
+        );
+        assert_eq!(
+            near_wide_stub(
+                &gf,
+                &merged_room,
+                Metal {
+                    layer: "m5",
+                    rect: p1,
+                    net: "p",
+                },
+                &[pad_ext],
+                &unbridged_near,
+            ),
+            Ok(true),
+            "unbridged Check C reflect={reflect}"
+        );
+        let mut bridged_near = unbridged_near.clone();
+        bridged_near.add(kept(bridge));
+        assert_eq!(
+            near_wide_stub(
+                &gf,
+                &merged_room,
+                Metal {
+                    layer: "m5",
+                    rect: p1,
+                    net: "p",
+                },
+                &[pad_stub],
+                &bridged_near,
+            ),
+            Ok(false),
+            "bridged Check A reflect={reflect}"
+        );
+        assert_eq!(
+            near_wide_stub(
+                &gf,
+                &merged_room,
+                Metal {
+                    layer: "m5",
+                    rect: p1,
+                    net: "p",
+                },
+                &[pad_ext],
+                &bridged_near,
+            ),
+            Ok(false),
+            "bridged Check C reflect={reflect}"
+        );
+        assert_eq!(
+            wide_stub_breaks(
+                &gf,
+                &merged_room,
+                &[
+                    Metal {
+                        layer: "m5",
+                        rect: bridge,
+                        net: "p",
+                    },
+                    Metal {
+                        layer: "m5",
+                        rect: pad_stub,
+                        net: "p",
+                    },
+                    Metal {
+                        layer: "m5",
+                        rect: ext2,
+                        net: "p",
+                    },
+                    Metal {
+                        layer: "m5",
+                        rect: pad_ext,
+                        net: "p",
+                    },
+                ],
+            ),
+            Ok(vec![]),
+            "bridged exact check reflect={reflect}"
+        );
+    }
 }

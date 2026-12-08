@@ -136,6 +136,9 @@ thread_local! {
     pub(crate) static REACHES_READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     pub(crate) static REACHES_GROWN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     pub(crate) static METAL_READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// Shapes popped by `zones_reached_by` on this thread, which tests count
+    /// to guard against repeatedly traversing disconnected same-net pieces.
+    pub(crate) static WIDE_REACH_STEPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// Counts a reading of `counter` (`REACHES_READ`, `REACHES_GROWN`,
@@ -1947,6 +1950,11 @@ pub fn near_wide_stub(
         zones_reached_by(layer_wide, near, line.layer, line.net, &start_seeds);
     // Check A: `strips` against pre-existing held stub edges of any zone it
     // does not join (another net, or a disconnected piece of the same net).
+    let mut reach_seeds: Vec<Rect> = strips.to_vec();
+    if !reach_seeds.contains(&line.rect) && strips.iter().any(|s| s.touches(&line.rect)) {
+        reach_seeds.push(line.rect);
+    }
+    let mut merged_zones: Vec<usize> = Vec::new();
     let mut held_candidates: Vec<usize> = Vec::new();
     for s in strips {
         layer_wide.held_xs.within(
@@ -1963,6 +1971,21 @@ pub fn near_wide_stub(
         }
         let zone = &layer_wide.zones[k];
         if strips.iter().any(|s| zone.blocks_other(s)) {
+            if zone.net() == line.net
+                && !attached_zones.is_empty()
+                && same_net_reaches_zone_collect(
+                    near,
+                    line.layer,
+                    line.net,
+                    &reach_seeds,
+                    zone,
+                    &[],
+                    &mut Vec::new(),
+                )
+            {
+                merged_zones.push(k);
+                continue;
+            }
             return Ok(true);
         }
     }
@@ -2066,15 +2089,15 @@ pub fn near_wide_stub(
         }
         let (zones_of_other, mut chain) =
             zones_reached_by(layer_wide, near, line.layer, &other.net, &[other.rect]);
-        if zones_of_other.is_empty() {
-            continue;
-        }
         for &r in &chain {
             seen_other.insert((other.net.clone(), r));
         }
+        if zones_of_other.is_empty() {
+            continue;
+        }
         if zones_of_other
             .iter()
-            .any(|k| attached_zones.binary_search(k).is_ok())
+            .any(|k| attached_zones.binary_search(k).is_ok() || merged_zones.contains(k))
         {
             continue;
         }
@@ -2088,6 +2111,20 @@ pub fn near_wide_stub(
         attached_other.dedup();
         let zone = &layer_wide.zones[k];
         if zone.blocks_attached(&attached_other, &[], strips) {
+            if zone.net() == line.net
+                && !attached_zones.is_empty()
+                && same_net_reaches_zone_collect(
+                    near,
+                    line.layer,
+                    line.net,
+                    &reach_seeds,
+                    zone,
+                    &[],
+                    &mut Vec::new(),
+                )
+            {
+                continue;
+            }
             return Ok(true);
         }
     }
@@ -2130,6 +2167,8 @@ fn zones_reached_by(
     let mut visited: HashSet<Rect> = seeds.iter().copied().collect();
     let mut queue: VecDeque<Rect> = seeds.iter().copied().collect();
     while let Some(cur) = queue.pop_front() {
+        #[cfg(test)]
+        count(&WIDE_REACH_STEPS);
         layer_wide
             .member_xs
             .within(i128::from(cur.x0) - 1, i128::from(cur.x1) + 1, |k| {
