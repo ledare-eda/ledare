@@ -11190,35 +11190,38 @@ held to the joint's checks and its pin's contract, where today's rules drew
 gate straps and drains drawn past the reaching join, the gate straps' cells with
 no violation of the mandatory DRC before `finish`; and the lowering cases'
 scenarios, each drawn whichever join keeps. One case fails either way round, by
-where the via stands and not by the rule: matched straps 260 nm apart on
-gf180mcuD, the keeping join stating `cuts = "two_x"`, and another strap beside
-it, where the lowering finds no room for the wide via and names the strap in its
-way ("native metal rules out every room for its cuts: ... obstructs the selected
-access lane"). Step 3's rule failed it with the strap beside the upper join, and
-this rule fails its mirror image, with the strap beside the lower one; without
-the stated `cuts`, or of unmarked straps, both draw. The user decided on
-2026-12-07 to keep the stops alone and accept it (review round 1 of #320, probed
-both ways round), rather than a second lowering with the other join keeping, or
-the stated `cuts` choosing the keeper. No block's expansion golden or layout
-golden changed (`//framework_tests/...` and the blocks' 31 layout golden tests),
-as no block has a pair in the band or the margin; the fixtures
-`gates_reached_diagram` and `drains_reached` redraw, the PMOS strap and the
-drain nearer the column keeping the via, and sign off again. *Rejected*
-(2026-12-07, each measured by the same sweeps and probes): the upper join always
-keeping (a `mirror_y` of four rows maps one channel's upper join to the other's
-lower one, so the images refused the pairs, 250 nm apart, that the stops took
-alike, which drew; "the marked join, else the upper" fails the same of unmarked
-straps); step 5's rule for both passes, a conflict refused (of the probe's
-conflicting marks, `cuts` and statements, 56 placements that drew on one stack
-were refused, 44 on gf180mcuD from 100 to 600 nm and 12 on sky130A, in words
-that don't say what disagrees); the wire's end keeping, step 3's rule for both
-passes (it fails nothing, and leaves the NAND 0.655 um taller); the marked join
-first, else the stops (it fails nothing, and nothing needs it, as above); a wire
-of the two joins alone keeping no junction, its one stop the kept via, as two
-aligned joins' (it refused the `pin = True` and failed the `width` of 852 margin
-cases that drew with a via each); the junction held at or beyond the reaching
-join by a one-sided `Distance` (a new relation of the IR and the lowering's,
-which a directed segment states with what the IR has).
+where the via stands and not by the rule: gate straps 260 nm apart on gf180mcuD,
+one strap of the pair marked, the keeping join stating `cuts = "two_x"`, and
+another net's strap beside the keeping one, where the lowering finds no room for
+the wide via and names the strap in its way ("native metal rules out every room
+for its cuts: ... obstructs the selected access lane"). With `nb`'s gate strap
+beside the lower strap, step 3's rule drew it, the upper one keeping, and this
+rule refuses it, the lower one keeping, blocked by `nb`; with `bias`'s gate
+strap beside the upper strap, step 3's rule refused it, the upper one keeping,
+blocked by `bias`, and this rule draws it. Without the stated `cuts`, or of
+unmarked straps, both draw. The user decided on 2026-12-07 to keep the stops
+alone and accept it (review round 1 of #320, probed both ways round), rather
+than a second lowering with the other join keeping, or the stated `cuts`
+choosing the keeper. No block's expansion golden or layout golden changed
+(`//framework_tests/...` and the blocks' 31 layout golden tests), as no block
+has a pair in the band or the margin; the fixtures `gates_reached_diagram` and
+`drains_reached` redraw, the PMOS strap and the drain nearer the column keeping
+the via, and sign off again. *Rejected* (2026-12-07, each measured by the same
+sweeps and probes): the upper join always keeping (a `mirror_y` of four rows
+maps one channel's upper join to the other's lower one, so the images refused
+the pairs, 250 nm apart, that the stops took alike, which drew; "the marked
+join, else the upper" fails the same of unmarked straps); step 5's rule for both
+passes, a conflict refused (of the probe's conflicting marks, `cuts` and
+statements, 56 placements that drew on one stack were refused, 44 on gf180mcuD
+from 100 to 600 nm and 12 on sky130A, in words that don't say what disagrees);
+the wire's end keeping, step 3's rule for both passes (it fails nothing, and
+leaves the NAND 0.655 um taller); the marked join first, else the stops (it
+fails nothing, and nothing needs it, as above); a wire of the two joins alone
+keeping no junction, its one stop the kept via, as two aligned joins' (it
+refused the `pin = True` and failed the `width` of 852 margin cases that drew
+with a via each); the junction held at or beyond the reaching join by a
+one-sided `Distance` (a new relation of the IR and the lowering's, which a
+directed segment states with what the IR has).
 
 Beyond those bounds what the lowering draws decides, which the escapes' least
 figures don't give: under a wire on m3, gf180mcuD's matched gate straps' stacks
