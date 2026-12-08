@@ -414,7 +414,7 @@ fn device_class_refusals_read_mos_classes_with_no_hardcoded_name() {
         )]
     );
 
-    // A fixture descriptor whose class entry names a marker is still refused in step 1.
+    // A fixture descriptor whose class entry names a marker is drawn in step 3.
     let marked = fx::varied("gf180mcuD", |pdk| {
         let layout = pdk.layout.get_or_insert_default();
         layout.layers.push(Layer {
@@ -447,16 +447,7 @@ fn device_class_refusals_read_mos_classes_with_no_hardcoded_name() {
             ..Default::default()
         });
     });
-    assert_eq!(
-        on(&marked, "thick_oxide"),
-        [(
-            "rows[0]".to_string(),
-            "M1 is a thick_oxide device, whose layout on gf180mcuD needs marker dualgate, which \
-             rows do not draw yet"
-                .to_string(),
-            "its rows draw core".to_string(),
-        )]
-    );
+    assert_eq!(on(&marked, "thick_oxide"), []);
 
     // A descriptor whose unmarked class is named "thin" accepts "thin" and refuses "core".
     let renamed = fx::varied("gf180mcuD", |pdk| {

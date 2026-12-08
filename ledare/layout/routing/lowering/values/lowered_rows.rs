@@ -216,6 +216,7 @@ pub struct Frame {
     pub cells: Vec<String>,
     pub fill_markers: Vec<(String, Rect, u32)>,
     pub bridges: Vec<Bridge>,
+    pub device_class: String,
 }
 
 /// A fill exclusion that an `exclude_fill` group's statement draws over the
@@ -254,6 +255,9 @@ pub struct Rows {
     /// gaps' leasts don't hold, each a least between two rows' offsets
     /// (placed.proto's `Rows.beyond`).
     pub beyond: Vec<Apart>,
+    /// The bounds that keep every contributor of a MOSFET marker band inside
+    /// the band's outer-row edges (placed.proto's `Rows.marker_bounds`).
+    pub marker_bounds: Vec<Apart>,
     pub stated: Vec<Gap>,
     pub frame_gaps: Vec<Gap>,
     pub align: Option<Align>,

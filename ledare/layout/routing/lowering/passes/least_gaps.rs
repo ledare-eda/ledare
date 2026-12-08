@@ -589,6 +589,16 @@ fn gaps_held<S: Solver + Clone>(
             "",
         )?;
     }
+    for apart in &placed.marker_bounds {
+        freed.add(
+            &format!("$row.{}", apart.lower),
+            &format!("$row.{}", apart.upper),
+            i128::from(apart.least),
+            &apart.reason,
+            &[],
+            "",
+        )?;
+    }
     Ok(())
 }
 

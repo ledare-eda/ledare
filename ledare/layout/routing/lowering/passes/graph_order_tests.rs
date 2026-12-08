@@ -636,6 +636,7 @@ fn native_request(
                 stepped: Vec::new(),
                 least: Vec::new(),
                 beyond: Vec::new(),
+                marker_bounds: Vec::new(),
                 stated: Vec::new(),
                 frame_gaps: Vec::new(),
                 align: None,

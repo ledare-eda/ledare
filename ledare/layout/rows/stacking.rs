@@ -314,22 +314,37 @@ pub(crate) fn asking_more(
     present: &BTreeSet<&str>,
 ) -> Result<Vec<bool>> {
     let spaces = own_spaces(tech, least_rows, shapes)?;
-    let mut by_layer: BTreeMap<&str, (i64, i64)> = BTreeMap::new();
+    let present_markers: Vec<&str> = present
+        .iter()
+        .copied()
+        .filter(|l| tech.is_mos_marker(l))
+        .collect();
+    let mut by_layer: BTreeMap<&str, (i64, i64, bool)> = BTreeMap::new();
     let mut found = Vec::with_capacity(shapes.len());
     for (s, space) in shapes.iter().zip(spaces) {
         let layer = s.layer.as_str();
-        let (least, held) = match by_layer.get(layer) {
+        let (least, held, marked) = match by_layer.get(layer) {
             Some(&known) => known,
             None => {
+                let mut marker_concerns = tech.is_mos_marker(layer);
+                if !marker_concerns {
+                    for &m in &present_markers {
+                        if tech.marker_affects_layer(m, layer)? {
+                            marker_concerns = true;
+                            break;
+                        }
+                    }
+                }
                 let known = (
                     ordinary(tech, least_rows, layer)?,
                     seams::beyond_pieces(tech, least_rows, layer, present)?,
+                    marker_concerns,
                 );
                 by_layer.insert(layer, known);
                 known
             }
         };
-        found.push(space > least || held > least);
+        found.push(marked || space > least || held > least);
     }
     Ok(found)
 }
@@ -444,7 +459,10 @@ pub(crate) fn seam_holds(
         for &j in &edge_b {
             let (s, t) = (&a[i], &b[j]);
             if s.layer == t.layer && s.rect.touches(&t.rect) {
-                if s.net != t.net || clipped(&s.rect) != clipped(&t.rect) {
+                if tech.is_mos_marker(&s.layer)
+                    || s.net != t.net
+                    || clipped(&s.rect) != clipped(&t.rect)
+                {
                     return Ok(false);
                 }
                 touching.insert((i, j));
@@ -483,7 +501,7 @@ pub(crate) fn seam_holds(
         asking_more(tech, least_rows, b, &present)?,
     );
     let exempt = |i: usize, j: usize| {
-        (a[i].layer == b[j].layer && union_a[i] == union_b[j])
+        (!tech.is_mos_marker(&a[i].layer) && a[i].layer == b[j].layer && union_a[i] == union_b[j])
             || (!at_a(&a[i].rect) && !at_b(&b[j].rect) && !more_a[i] && !more_b[j])
     };
     Ok(seams::apart(tech, least_rows, a, b, up, &exempt)? == 0)

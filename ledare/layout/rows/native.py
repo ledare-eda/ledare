@@ -600,6 +600,7 @@ class NativeFrame:
     envelope: Rect
     extent: Rect
     shapes: tuple[Shape, ...] = field(default=(), repr=False)
+    device_class: str = ""
 
 
 @dataclass(frozen=True)
@@ -745,6 +746,7 @@ class NativeRows:
     # ``least`` doesn't hold, each a least between two rows' offsets that a
     # lowering keeps (placed.proto's `Rows.beyond`).
     beyond: tuple[Apart, ...] = ()
+    marker_bounds: tuple[Apart, ...] = ()
 
     @property
     def matched(self) -> frozenset[str]:
@@ -1205,6 +1207,9 @@ def _view(
             for c in rows.placed_channels
         ),
         beyond=tuple(Apart(a.lower, a.upper, a.least, a.reason) for a in rows.beyond),
+        marker_bounds=tuple(
+            Apart(a.lower, a.upper, a.least, a.reason) for a in rows.marker_bounds
+        ),
         diodes=MappingProxyType({c.name: c.count for c in found.diodes}),
     )
 
@@ -1226,6 +1231,7 @@ def _frames(
                 _rect(f.envelope),
                 _rect(f.extent),
                 shapes[start:end],
+                f.device_class,
             )
         )
         start = end

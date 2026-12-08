@@ -210,6 +210,7 @@ pub fn request_rows(placed: &Placed, cells: &[(Shape, String)]) -> Rows {
                 cells: f.cells.clone(),
                 fill_markers: f.fill_markers.clone(),
                 bridges: f.bridges.clone(),
+                device_class: f.device_class.clone(),
                 ..Default::default()
             };
             start = end;
@@ -282,6 +283,7 @@ pub fn request_rows(placed: &Placed, cells: &[(Shape, String)]) -> Rows {
         stepped: rows.stepped.clone(),
         least: rows.least.clone(),
         beyond: rows.beyond.clone(),
+        marker_bounds: rows.marker_bounds.clone(),
         stated: rows.stated.clone(),
         frame_gaps: rows.frame_gaps.clone(),
         align: rows.align.clone(),

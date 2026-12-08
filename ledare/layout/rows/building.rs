@@ -517,6 +517,7 @@ fn build_halves(
         top,
         active,
         kind: left.kind.clone(),
+        device_class: left.device_class.clone(),
         net: String::new(),
         rail: None,
         contact_rows: 1,

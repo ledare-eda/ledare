@@ -1198,6 +1198,7 @@ fn placed_message(p: &Placement) -> message::Placed {
                         ..Default::default()
                     })
                     .collect(),
+                device_class: f.device_class.clone(),
                 ..Default::default()
             })
             .collect(),
@@ -1357,6 +1358,17 @@ fn placed_message(p: &Placement) -> message::Placed {
         least: p.least.clone(),
         beyond: p
             .beyond
+            .iter()
+            .map(|a| view::Apart {
+                lower: a.lower.clone(),
+                upper: a.upper.clone(),
+                least: a.least,
+                reason: a.reason.clone(),
+                ..Default::default()
+            })
+            .collect(),
+        marker_bounds: p
+            .marker_bounds
             .iter()
             .map(|a| view::Apart {
                 lower: a.lower.clone(),

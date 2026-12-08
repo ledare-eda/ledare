@@ -169,6 +169,7 @@ impl Again {
             top: active.y1,
             active,
             kind: self.kind.clone(),
+            device_class: String::new(),
             net: String::new(),
             rail: None,
             contact_rows: self.contact_rows,

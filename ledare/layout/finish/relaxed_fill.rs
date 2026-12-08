@@ -133,6 +133,35 @@ impl NetMetal for Among<'_, '_> {
     }
 }
 
+/// The view of `tech` under MOSFET markers in `shapes` covering `rect`, or
+/// `None` when none cover it (or `tech` declares no MOSFET markers).
+fn view_under_metals(
+    tech: &Tech,
+    rect: &Rect,
+    shapes: &[Metal<'_>],
+) -> Result<Option<Tech>, Failure> {
+    if tech.mos_markers().is_empty() {
+        return Ok(None);
+    }
+    let mut markers = Vec::new();
+    for m in tech.mos_markers() {
+        let covering: Vec<Rect> = shapes
+            .iter()
+            .filter(|s| s.layer == m.layer && s.rect.overlaps(rect))
+            .map(|s| s.rect)
+            .collect();
+        if !covering.is_empty()
+            && geometry::covered(rect, covering.iter().map(|r| Ok::<Rect, Failure>(*r)))?
+        {
+            markers.push(m.layer.as_str());
+        }
+    }
+    if markers.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(tech.under(markers)?))
+}
+
 /// The landings of `cut` that the end-pad guideline reads, on the
 /// conductors that it names for the cut, each with the pad that it asks
 /// for there (the old relaxed_rules.py's `end_pad_candidates_at_cut`, the crate
@@ -142,8 +171,9 @@ pub fn end_pad_candidates(
     cut: Metal<'_>,
     shapes: &[Metal<'_>],
 ) -> Result<Vec<(String, Rect, Rect)>, Failure> {
+    let view = view_under_metals(tech, &cut.rect, shapes)?;
     end_pad_candidates_in(
-        tech,
+        view.as_ref().unwrap_or(tech),
         cut,
         &Among {
             net: cut.net,
@@ -259,8 +289,9 @@ pub fn enclosure_candidates(
     cut: Metal<'_>,
     shapes: &[Metal<'_>],
 ) -> Result<Vec<(String, Rect, Rect)>, Failure> {
+    let view = view_under_metals(tech, &cut.rect, shapes)?;
     enclosure_candidates_in(
-        tech,
+        view.as_ref().unwrap_or(tech),
         cut,
         &Among {
             net: cut.net,
@@ -566,11 +597,16 @@ fn between(a: &Rect, b: &Rect) -> Option<Rect> {
     (x0 < x1 && y0 < y1).then(|| Rect::new(x0, y0, x1, y1))
 }
 
-/// The space that two shapes of one net keep where they stand apart: their
-/// layer's, or its wide metal's, or a capacitor's bottom plate's
+/// The space that two shapes of one net keep where they stand apart: `space`,
+/// or their layer's wide metal's, or a capacitor's bottom plate's
 /// (the old relaxed_rules.py's `_same_space`).
-fn same_space(tech: &Tech, room: &Room, a: Metal<'_>, b: Metal<'_>) -> Result<i64, Failure> {
-    let space = tech.space(a.layer, None)?;
+fn same_space_of(
+    tech: &Tech,
+    room: &Room,
+    a: Metal<'_>,
+    b: Metal<'_>,
+    space: i64,
+) -> Result<i64, Failure> {
     let (aw, ah) = a.rect.spans();
     let wide_a = tech.wide_space(a.layer, argument(aw.min(ah))?)?;
     let (bw, bh) = b.rect.spans();
@@ -593,8 +629,24 @@ pub fn notched(
     b: Metal<'_>,
     metal: &[Rect],
 ) -> Result<bool, Failure> {
+    let space = tech.space(a.layer, None)?;
+    notched_with_space(tech, room, a, b, metal, space)
+}
+
+/// [`notched`] using `space` as the pair's layer spacing (e.g., the larger of
+/// the two shapes' independent covering-marker views).
+pub fn notched_with_space(
+    tech: &Tech,
+    room: &Room,
+    a: Metal<'_>,
+    b: Metal<'_>,
+    metal: &[Rect],
+    space: i64,
+) -> Result<bool, Failure> {
     let (dx, dy) = offsets(&a.rect, &b.rect);
-    if (dx, dy) == (0, 0) || !relaxed_room::nearer(dx, dy, same_space(tech, room, a, b)?.into()) {
+    if (dx, dy) == (0, 0)
+        || !relaxed_room::nearer(dx, dy, same_space_of(tech, room, a, b, space)?.into())
+    {
         return Ok(false);
     }
     match between(&a.rect, &b.rect) {
@@ -623,7 +675,7 @@ pub fn same_near(
             tech,
             room,
             shape.layer,
-            tech.space(shape.layer, None)?.into(),
+            relaxed_room::max_layer_space(tech, shape.layer)?.into(),
         )?;
         for i in near.indices(&[shape.layer], &shape.rect, distance) {
             if near.shapes()[i].net == shape.net {
@@ -672,17 +724,41 @@ pub fn poly_blocked(
     if shape.layer != "poly" {
         return Ok(false);
     }
+    if tech.mos_markers().is_empty() {
+        for layer in ["diff", "tap"] {
+            if !tech.has(layer) {
+                continue;
+            }
+            let space = tech.drawn_space("poly", Some(layer), room.least)?;
+            let blocked = near
+                .near(&[layer], &shape.rect, space)
+                .into_iter()
+                .any(|other| relaxed_room::closer(&shape.rect, &other.rect, space));
+            if blocked {
+                return Ok(true);
+            }
+        }
+        return Ok(false);
+    }
+    let shape_view = relaxed_room::view_under(tech, &shape.rect, near)?;
+    let shape_tech = shape_view.as_ref().unwrap_or(tech);
     for layer in ["diff", "tap"] {
         if !tech.has(layer) {
             continue;
         }
-        let space = tech.drawn_space("poly", Some(layer), room.least)?;
-        let blocked = near
-            .near(&[layer], &shape.rect, space)
-            .into_iter()
-            .any(|other| relaxed_room::closer(&shape.rect, &other.rect, space));
-        if blocked {
-            return Ok(true);
+        let own_space = shape_tech.drawn_space("poly", Some(layer), room.least)?;
+        let mut max_space = own_space.max(tech.drawn_space("poly", Some(layer), room.least)?);
+        for m in tech.mos_markers() {
+            let view = tech.under([m.layer.as_str()])?;
+            max_space = max_space.max(view.drawn_space("poly", Some(layer), room.least)?);
+        }
+        for other in near.near(&[layer], &shape.rect, max_space) {
+            let other_view = relaxed_room::view_under(tech, &other.rect, near)?;
+            let other_tech = other_view.as_ref().unwrap_or(tech);
+            let space = own_space.max(other_tech.drawn_space("poly", Some(layer), room.least)?);
+            if relaxed_room::closer(&shape.rect, &other.rect, space) {
+                return Ok(true);
+            }
         }
     }
     Ok(false)
@@ -708,7 +784,9 @@ pub fn pad_blocker(
     pad: Metal<'_>,
     near: &Near,
 ) -> Result<String, Failure> {
-    let space = tech.space(pad.layer, None)?;
+    let pad_view = relaxed_room::view_under(tech, &pad.rect, near)?;
+    let pad_tech = pad_view.as_ref().unwrap_or(tech);
+    let space = pad_tech.space(pad.layer, None)?;
     let same: Vec<&Kept> = near
         .near(&[pad.layer], &pad.rect, space)
         .into_iter()
@@ -728,15 +806,7 @@ pub fn pad_blocker(
     }
     // A MIM plate's space is judged last, with the pad's fill, so that what
     // else stops the pad keeps its words.
-    let why = blocker(
-        tech,
-        room,
-        pad,
-        &[pad.rect],
-        near,
-        tech.space(pad.layer, None)?.into(),
-        false,
-    )?;
+    let why = blocker(tech, room, pad, &[pad.rect], near, space.into(), false)?;
     if !why.is_empty() && why != PLATE_SPACE {
         return Ok("metal or cut spacing, or abutment".into());
     }
@@ -794,28 +864,49 @@ pub fn notch_fill(
             each.extend(fills);
         }
         for fill in &each {
-            let mut others = Near::new();
-            for s in new.iter().chain(&each) {
-                if s.net != fill.net {
-                    others.add(s.clone());
+            if tech.mos_markers().is_empty() {
+                let mut others = Near::new();
+                for s in new.iter().chain(&each) {
+                    if s.net != fill.net {
+                        others.add(s.clone());
+                    }
                 }
-            }
-            let why = blocker(
-                tech,
-                room,
-                fill.metal(),
-                &[fill.rect],
-                &others,
-                tech.space(&fill.layer, None)?.into(),
-                false,
-            )?;
-            if !why.is_empty() {
-                let clause = if why == PLATE_SPACE {
-                    FILL_PLATE_SPACE
-                } else {
-                    FILL_ROOM
-                };
-                return Ok((Vec::new(), clause.into()));
+                let why = blocker(
+                    tech,
+                    room,
+                    fill.metal(),
+                    &[fill.rect],
+                    &others,
+                    tech.space(&fill.layer, None)?.into(),
+                    false,
+                )?;
+                if !why.is_empty() {
+                    let clause = if why == PLATE_SPACE {
+                        FILL_PLATE_SPACE
+                    } else {
+                        FILL_ROOM
+                    };
+                    return Ok((Vec::new(), clause.into()));
+                }
+            } else {
+                let mut plate = false;
+                for s in new.iter().chain(&each) {
+                    if s.net == fill.net {
+                        continue;
+                    }
+                    let why =
+                        relaxed_room::pair_blocker(tech, room, fill.metal(), s.metal(), near)?;
+                    if !why.is_empty() {
+                        if why == PLATE_SPACE {
+                            plate = true;
+                        } else {
+                            return Ok((Vec::new(), FILL_ROOM.into()));
+                        }
+                    }
+                }
+                if plate {
+                    return Ok((Vec::new(), FILL_PLATE_SPACE.into()));
+                }
             }
         }
         return Ok((each, String::new()));
@@ -860,7 +951,16 @@ pub fn notch_fill(
             // them sorted.
             let mut gaps: BTreeSet<(i64, i64, i64, i64)> = BTreeSet::new();
             for (shape, other) in pairs {
-                if !notched(tech, room, shape.metal(), other.metal(), &rects)? {
+                let pair_space =
+                    relaxed_room::pair_layer_space(tech, &layer, &shape.rect, &other.rect, near)?;
+                if !notched_with_space(
+                    tech,
+                    room,
+                    shape.metal(),
+                    other.metal(),
+                    &rects,
+                    pair_space,
+                )? {
                     continue;
                 }
                 let gap = between(&shape.rect, &other.rect);
@@ -877,7 +977,16 @@ pub fn notch_fill(
                 } else {
                     gap.spans().0
                 };
-                if run < i128::from(tech.width(&layer)?) {
+                let pair_width = if tech.mos_markers().is_empty() {
+                    tech.width(&layer)?
+                } else {
+                    let view_a = relaxed_room::view_under(tech, &shape.rect, near)?;
+                    let tech_a = view_a.as_ref().unwrap_or(tech);
+                    let view_b = relaxed_room::view_under(tech, &other.rect, near)?;
+                    let tech_b = view_b.as_ref().unwrap_or(tech);
+                    tech_a.width(&layer)?.max(tech_b.width(&layer)?)
+                };
+                if run < i128::from(pair_width) {
                     return Ok((Vec::new(), NARROW_NOTCH.into()));
                 }
                 gaps.insert((gap.x0, gap.y0, gap.x1, gap.y1));
@@ -926,13 +1035,15 @@ pub fn notch_fill(
         {
             return Ok((Vec::new(), FILL_NECK.into()));
         }
+        let fill_view = relaxed_room::view_under(tech, &fill.rect, near)?;
+        let fill_tech = fill_view.as_ref().unwrap_or(tech);
         let why = blocker(
             tech,
             room,
             fill.metal(),
             &[fill.rect],
             near,
-            tech.space(&layer, None)?.into(),
+            fill_tech.space(&layer, None)?.into(),
             false,
         )?;
         if !why.is_empty() && why != PLATE_SPACE {

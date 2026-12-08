@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use geometry::{Rect, Side};
 use meeting::spanned;
-use relaxed_fill::{POLY_TO_COMP, notched, poly_blocked};
+use relaxed_fill::{POLY_TO_COMP, notched_with_space, poly_blocked};
 use relaxed_pads::{Mirror, key_order, mirror_groups, stated_axes};
 use relaxed_room::{
     Failure, Kept, Near, Room, blocker, closer, narrow_corner, offsets, reach, squares_meet, strip,
@@ -115,19 +115,23 @@ pub fn end_cap_candidates(
     gates: &[Kept],
     shapes: &[Kept],
 ) -> Result<Vec<Candidate>, Failure> {
-    let Some(relaxed) = tech.relaxed_end_cap()? else {
+    if tech.relaxed_end_cap()?.is_none() {
         return Ok(Vec::new());
-    };
-    let least = tech.extension("poly", "diff")?;
-    let near = index_of(
-        shapes
-            .iter()
-            .filter(|s| s.layer == "poly" || s.layer == "diff"),
-    );
+    }
+    let has_markers = !tech.mos_markers().is_empty();
+    let near = index_of(shapes.iter().filter(|s| {
+        s.layer == "poly" || s.layer == "diff" || (has_markers && tech.is_mos_marker(&s.layer))
+    }));
     let mut result = Vec::new();
     for number in in_key_order(gates) {
         let gate = &gates[number];
         let g = &gate.rect;
+        let view = relaxed_room::view_under(tech, g, &near)?;
+        let active = view.as_ref().unwrap_or(tech);
+        let Some(relaxed) = active.relaxed_end_cap()? else {
+            continue;
+        };
+        let least = active.extension("poly", "diff")?;
         let diffusion: Vec<Rect> = near.near(&["diff"], g, 0).iter().map(|d| d.rect).collect();
         let Some((vertical, low, high)) = crossing(g, &diffusion) else {
             continue;
@@ -170,6 +174,302 @@ pub fn end_cap_candidates(
     Ok(result)
 }
 
+/// Whether two rectangles overlap or share an edge segment of positive length
+/// (not merely a point corner).
+fn shares_area_or_edge(a: &Rect, b: &Rect) -> bool {
+    if !a.touches(b) {
+        return false;
+    }
+    let corner_only = (a.x1 == b.x0 || b.x1 == a.x0) && (a.y1 == b.y0 || b.y1 == a.y0);
+    !corner_only
+}
+
+/// Whether `rect` stands nearer than `distance` (Euclidean) to the axis-aligned
+/// line segment `[x0, x1] x [y0, y1]` (where `x0 == x1` or `y0 == y1`).
+fn segment_closer(rect: &Rect, x0: i64, y0: i64, x1: i64, y1: i64, distance: i64) -> bool {
+    let gap = |low: i64, high: i64| -> u128 {
+        let found = i128::from(high) - i128::from(low);
+        if found > 0 { found.unsigned_abs() } else { 0 }
+    };
+    let dx = gap(rect.x1, x0).max(gap(x1, rect.x0));
+    let dy = gap(rect.y1, y0).max(gap(y1, rect.y0));
+    relaxed_room::nearer(dx, dy, distance.into())
+}
+
+/// The largest poly-to-poly space across base `tech` and all MOSFET markers.
+fn max_poly_space(tech: &Tech) -> Result<i64, Failure> {
+    let mut space = tech.space("poly", None)?;
+    for m in tech.mos_markers() {
+        space = space.max(tech.under([m.layer.as_str()])?.space("poly", None)?);
+    }
+    Ok(space)
+}
+
+/// Diffusion and tap clearance for an end-cap `strip` of `gate` standing under
+/// one or more MOSFET marker bands (`view` is the gate's class view):
+/// - Every tap and every diffusion outside `gate`'s own merged diffusion
+///   component is held to `max(view_strip, view_other)` poly-to-diffusion/tap
+///   drawn space.
+/// - `gate`'s own merged diffusion component (union of native rectangles) is
+///   held to `view`'s poly-to-diffusion drawn space against every exposed
+///   boundary segment EXCEPT the straight edge that `gate` crosses on `strip`'s
+///   side (held by the end-cap extension rule).
+fn cap_poly_blocked_under_band(
+    tech: &Tech,
+    view: &Tech,
+    room: &Room,
+    gate: &Kept,
+    strip: &Kept,
+    near: &Near,
+) -> Result<bool, Failure> {
+    let mut own_diff: HashSet<usize> = HashSet::new();
+    let mut queue: Vec<usize> = Vec::new();
+    for idx in near.indices(&["diff"], &gate.rect, 0) {
+        if near.shapes()[idx].rect.overlaps(&gate.rect) && own_diff.insert(idx) {
+            queue.push(idx);
+        }
+    }
+    while let Some(u) = queue.pop() {
+        let r = near.shapes()[u].rect;
+        for v in near.indices(&["diff"], &r, 0) {
+            if !own_diff.contains(&v) && shares_area_or_edge(&r, &near.shapes()[v].rect) {
+                own_diff.insert(v);
+                queue.push(v);
+            }
+        }
+    }
+    if own_diff.is_empty() {
+        return poly_blocked(tech, room, strip.metal(), near);
+    }
+    // Check taps and every diffusion shape outside the gate's merged component.
+    for layer in ["diff", "tap"] {
+        if !tech.has(layer) {
+            continue;
+        }
+        let own_space = view.drawn_space("poly", Some(layer), room.least)?;
+        let mut max_space = own_space.max(tech.drawn_space("poly", Some(layer), room.least)?);
+        for m in tech.mos_markers() {
+            max_space = max_space.max(tech.under([m.layer.as_str()])?.drawn_space(
+                "poly",
+                Some(layer),
+                room.least,
+            )?);
+        }
+        for idx in near.indices(&[layer], &strip.rect, max_space) {
+            if layer == "diff" && own_diff.contains(&idx) {
+                continue;
+            }
+            let other = &near.shapes()[idx];
+            let other_view = relaxed_room::view_under(tech, &other.rect, near)?;
+            let other_tech = other_view.as_ref().unwrap_or(tech);
+            let space = own_space.max(other_tech.drawn_space("poly", Some(layer), room.least)?);
+            if closer(&strip.rect, &other.rect, space) {
+                return Ok(true);
+            }
+        }
+    }
+    let comp_rects: Vec<Rect> = own_diff.iter().map(|&i| near.shapes()[i].rect).collect();
+    if comp_rects.iter().any(|r| r.overlaps(&strip.rect)) {
+        return Ok(true);
+    }
+    let Some((vertical, low, high)) = crossing(&gate.rect, &comp_rects) else {
+        return poly_blocked(tech, room, strip.metal(), near);
+    };
+    let poly_diff = view.drawn_space("poly", Some("diff"), room.least)?;
+    let radius = u128::from(poly_diff.unsigned_abs());
+    let local: Vec<Rect> = comp_rects
+        .iter()
+        .copied()
+        .filter(|r| {
+            r.overlaps(&gate.rect) || {
+                let (dx, dy) = offsets(r, &strip.rect);
+                dx <= radius && dy <= radius
+            }
+        })
+        .collect();
+    let mut xs: Vec<i64> = Vec::with_capacity(local.len() * 2);
+    let mut ys: Vec<i64> = Vec::with_capacity(local.len() * 2);
+    for r in &local {
+        xs.push(r.x0);
+        xs.push(r.x1);
+        ys.push(r.y0);
+        ys.push(r.y1);
+    }
+    xs.sort_unstable();
+    xs.dedup();
+    ys.sort_unstable();
+    ys.dedup();
+    if xs.len() < 2 || ys.len() < 2 {
+        return Ok(false);
+    }
+    let nx = xs.len() - 1;
+    let ny = ys.len() - 1;
+    let mut filled = vec![false; nx * ny];
+    for r in &local {
+        let ix0 = xs.binary_search(&r.x0).expect("x0");
+        let ix1 = xs.binary_search(&r.x1).expect("x1");
+        let iy0 = ys.binary_search(&r.y0).expect("y0");
+        let iy1 = ys.binary_search(&r.y1).expect("y1");
+        for ix in ix0..ix1 {
+            for iy in iy0..iy1 {
+                filled[ix * ny + iy] = true;
+            }
+        }
+    }
+    let is_filled = |ix: usize, iy: usize| filled[ix * ny + iy];
+    let top_cap = vertical && strip.rect.y0 >= high;
+    let bottom_cap = vertical && strip.rect.y1 <= low;
+    let right_cap = !vertical && strip.rect.x0 >= high;
+    let left_cap = !vertical && strip.rect.x1 <= low;
+
+    // Exposed horizontal boundary segments.
+    for (iy, &y) in ys.iter().enumerate() {
+        let mut run: Option<(i64, i64, bool)> = None;
+        for ix in 0..nx {
+            let below = iy > 0 && is_filled(ix, iy - 1);
+            let above = iy < ny && is_filled(ix, iy);
+            let cur = if below != above {
+                Some((xs[ix], xs[ix + 1], below))
+            } else {
+                None
+            };
+            match (run, cur) {
+                (Some((rx0, rx1, r_below)), Some((cx0, cx1, c_below)))
+                    if rx1 == cx0 && r_below == c_below =>
+                {
+                    run = Some((rx0, cx1, r_below));
+                }
+                (Some((rx0, rx1, r_below)), next) => {
+                    let exempt = (top_cap
+                        && y == high
+                        && r_below
+                        && rx0 <= gate.rect.x0
+                        && gate.rect.x1 <= rx1)
+                        || (bottom_cap
+                            && y == low
+                            && !r_below
+                            && rx0 <= gate.rect.x0
+                            && gate.rect.x1 <= rx1);
+                    if !exempt && segment_closer(&strip.rect, rx0, y, rx1, y, poly_diff) {
+                        return Ok(true);
+                    }
+                    run = next;
+                }
+                (None, next) => run = next,
+            }
+        }
+        if let Some((rx0, rx1, r_below)) = run {
+            let exempt =
+                (top_cap && y == high && r_below && rx0 <= gate.rect.x0 && gate.rect.x1 <= rx1)
+                    || (bottom_cap
+                        && y == low
+                        && !r_below
+                        && rx0 <= gate.rect.x0
+                        && gate.rect.x1 <= rx1);
+            if !exempt && segment_closer(&strip.rect, rx0, y, rx1, y, poly_diff) {
+                return Ok(true);
+            }
+        }
+    }
+
+    // Exposed vertical boundary segments.
+    for (ix, &x) in xs.iter().enumerate() {
+        let mut run: Option<(i64, i64, bool)> = None;
+        for iy in 0..ny {
+            let left = ix > 0 && is_filled(ix - 1, iy);
+            let right = ix < nx && is_filled(ix, iy);
+            let cur = if left != right {
+                Some((ys[iy], ys[iy + 1], left))
+            } else {
+                None
+            };
+            match (run, cur) {
+                (Some((ry0, ry1, r_left)), Some((cy0, cy1, c_left)))
+                    if ry1 == cy0 && r_left == c_left =>
+                {
+                    run = Some((ry0, cy1, r_left));
+                }
+                (Some((ry0, ry1, r_left)), next) => {
+                    let exempt = (right_cap
+                        && x == high
+                        && r_left
+                        && ry0 <= gate.rect.y0
+                        && gate.rect.y1 <= ry1)
+                        || (left_cap
+                            && x == low
+                            && !r_left
+                            && ry0 <= gate.rect.y0
+                            && gate.rect.y1 <= ry1);
+                    if !exempt && segment_closer(&strip.rect, x, ry0, x, ry1, poly_diff) {
+                        return Ok(true);
+                    }
+                    run = next;
+                }
+                (None, next) => run = next,
+            }
+        }
+        if let Some((ry0, ry1, r_left)) = run {
+            let exempt = (right_cap
+                && x == high
+                && r_left
+                && ry0 <= gate.rect.y0
+                && gate.rect.y1 <= ry1)
+                || (left_cap && x == low && !r_left && ry0 <= gate.rect.y0 && gate.rect.y1 <= ry1);
+            if !exempt && segment_closer(&strip.rect, x, ry0, x, ry1, poly_diff) {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
+/// Whether two proposed end-cap strips conflict with each other, reading their
+/// gates' marker views from `full_near`.
+fn strips_conflict(
+    tech: &Tech,
+    room: &Room,
+    gate_a: &Kept,
+    a: &Kept,
+    gate_b: &Kept,
+    b: &Kept,
+    full_near: &Near,
+) -> Result<bool, Failure> {
+    if tech.mos_markers().is_empty() {
+        return Ok(!cap_blocker(tech, room, gate_a, a, &index_of([b]))?.is_empty());
+    }
+    if !relaxed_room::pair_blocker_at(
+        tech,
+        room,
+        a.metal(),
+        &gate_a.rect,
+        b.metal(),
+        &gate_b.rect,
+        full_near,
+    )?
+    .is_empty()
+    {
+        return Ok(true);
+    }
+    if a.net == b.net {
+        if narrow_corner(&a.rect, &b.rect) {
+            return Ok(true);
+        }
+        let pair_space =
+            relaxed_room::pair_layer_space(tech, "poly", &gate_a.rect, &gate_b.rect, full_near)?;
+        if notched_with_space(
+            tech,
+            room,
+            a.metal(),
+            b.metal(),
+            &[a.rect, b.rect],
+            pair_space,
+        )? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// What stops `gate`'s end cap's `strip` among the shapes `near` it, ""
 /// if nothing does (the old relaxed_rules.py's `_cap_blocker`): the cell's box,
 /// an implant other than the one over the gate's channel that touches it,
@@ -204,7 +504,19 @@ fn cap_blocker(
             }
         }
     }
-    let space = tech.space("poly", None)?;
+    let gate_markers = relaxed_room::markers_covering(tech, &gate.rect, near)?;
+    if !gate_markers.is_empty()
+        && !relaxed_room::inside_markers(tech, &gate_markers, "poly", &strip.rect, near)?
+    {
+        return Ok(SPACING);
+    }
+    let view = if gate_markers.is_empty() {
+        None
+    } else {
+        Some(tech.under(gate_markers.iter().copied())?)
+    };
+    let active_tech = view.as_ref().unwrap_or(tech);
+    let space = active_tech.space("poly", None)?;
     let why = blocker(
         tech,
         room,
@@ -217,8 +529,13 @@ fn cap_blocker(
     if !why.is_empty() {
         return Ok(SPACING);
     }
+    let same_search = if tech.mos_markers().is_empty() {
+        space
+    } else {
+        max_poly_space(tech)?
+    };
     let same: Vec<&Kept> = near
-        .near(&["poly"], &strip.rect, space)
+        .near(&["poly"], &strip.rect, same_search)
         .into_iter()
         .filter(|other| other.net == strip.net)
         .collect();
@@ -233,11 +550,17 @@ fn cap_blocker(
         return Ok(CORNER_NECK);
     }
     for other in &same {
-        if notched(tech, room, strip.metal(), other.metal(), &metal)? {
+        let pair_space =
+            relaxed_room::pair_layer_space(tech, "poly", &gate.rect, &other.rect, near)?;
+        if notched_with_space(tech, room, strip.metal(), other.metal(), &metal, pair_space)? {
             return Ok(CAP_NOTCH);
         }
     }
-    if poly_blocked(tech, room, strip.metal(), near)? {
+    if !gate_markers.is_empty() {
+        if cap_poly_blocked_under_band(tech, active_tech, room, gate, strip, near)? {
+            return Ok(POLY_TO_COMP);
+        }
+    } else if poly_blocked(tech, room, strip.metal(), near)? {
         return Ok(POLY_TO_COMP);
     }
     Ok("")
@@ -442,10 +765,10 @@ pub fn end_caps(
             // The group's strips keep their room from each other too.
             'pairs: for i in 0..group.len() {
                 for j in i + 1..group.len() {
-                    let (g, _, a) = group[i];
-                    let (_, _, b) = group[j];
+                    let (ga, _, a) = group[i];
+                    let (gb, _, b) = group[j];
                     if a.rect.overlaps(&b.rect)
-                        || !cap_blocker(room_tech, room, &gates[*g], a, &index_of([b]))?.is_empty()
+                        || strips_conflict(room_tech, room, &gates[*ga], a, &gates[*gb], b, &near)?
                     {
                         whys = vec![SPACING; group.len()];
                         break 'pairs;
@@ -479,15 +802,22 @@ pub fn end_caps(
             gates_of.push(*g);
         }
     }
+    let poly_space = max_poly_space(tech)?;
     for (i, s) in index.shapes().iter().enumerate() {
-        let space = tech.space("poly", None)?;
-        let distance = reach(room_tech, room, "poly", space.into())?;
+        let distance = reach(room_tech, room, "poly", poly_space.into())?;
         for j in index.indices(&["poly"], &s.rect, distance) {
             if j <= i || owners[j] == owners[i] {
                 continue;
             }
-            let other = index_of([&index.shapes()[j]]);
-            if !cap_blocker(room_tech, room, &gates[gates_of[i]], s, &other)?.is_empty() {
+            if strips_conflict(
+                room_tech,
+                room,
+                &gates[gates_of[i]],
+                s,
+                &gates[gates_of[j]],
+                &index.shapes()[j],
+                &near,
+            )? {
                 for number in [owners[i], owners[j]] {
                     contested.entry(number).or_insert(CONTESTED_CAP);
                 }
@@ -591,10 +921,9 @@ pub fn end_cap_findings(
     outcomes: &[(Kept, String, String)],
     statements: &[Relaxation],
 ) -> Result<Vec<Finding>, Failure> {
-    let Some(relaxed) = tech.relaxed_end_cap()? else {
+    if tech.relaxed_end_cap()?.is_none() {
         return Ok(Vec::new());
-    };
-    let least = tech.extension("poly", "diff")?;
+    }
     let near = index_of(finished);
     let mut why: HashMap<(&Kept, &str), &str> = HashMap::new();
     for (gate, end, reason) in outcomes {
@@ -608,6 +937,12 @@ pub fn end_cap_findings(
         if !cap_blocker(room_tech, room, gate, &s, &near)?.is_empty() {
             continue;
         }
+        let view = relaxed_room::view_under(tech, &gate.rect, &near)?;
+        let active = view.as_ref().unwrap_or(tech);
+        let Some(relaxed) = active.relaxed_end_cap()? else {
+            continue;
+        };
+        let least = active.extension("poly", "diff")?;
         let stated = statements
             .iter()
             .find(|s| s.nets.is_empty() || s.nets.contains(&gate.net));

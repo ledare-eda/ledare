@@ -168,6 +168,7 @@ class Row:
     active: Rect
     # "nmos", "pmos", "ptap" or "ntap".
     kind: str
+    device_class: str = ""
     # For tap rows: the net, the rail on "m1" that straps can reach, and
     # how many rows of contacts the tap holds (mos.rs's `tap_row`).
     net: str = ""

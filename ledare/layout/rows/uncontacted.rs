@@ -202,7 +202,7 @@ pub fn joins(
     nodes: &BTreeMap<String, [String; 2]>,
 ) -> Result<Vec<usize>> {
     let figures = &tech.pdk().source_drain;
-    if figures.uncontacted_nm <= 0 || nodes.is_empty() {
+    if tech.uncontacted_nm() <= 0 || nodes.is_empty() {
         return Ok(Vec::new());
     }
     let widest = figures.widest_uncontacted_nm;

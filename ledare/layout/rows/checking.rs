@@ -246,6 +246,51 @@ pub fn native_problems(
             drawable = false;
         }
     }
+    let mut first_class: Option<(&str, &str)> = None;
+    let mut mixed_classes = false;
+    for &(k, row) in &transistors {
+        let Some(name) = row.names().find(|n| devices.contains_key(*n)) else {
+            continue;
+        };
+        let cls = devices[name].device_class.as_str();
+        match first_class {
+            None => first_class = Some((name.as_str(), cls)),
+            Some((first_dev, first_cls)) if cls != first_cls => {
+                problems.push(Problem::new(
+                    path(k),
+                    format!("{first_dev} is a {first_cls} device and {name} is a {cls} device"),
+                    "a frame's transistors are all of one class; each class takes a frame of its \
+                     own",
+                ));
+                mixed_classes = true;
+                drawable = false;
+            }
+            Some(_) => {}
+        }
+    }
+    if !mixed_classes
+        && cells
+        && let Some((_, cls)) = first_class
+        && let Some(entry) = tech.mos_class_layout(cls)
+        && !entry.markers.is_empty()
+    {
+        let markers: Vec<&str> = entry.markers.iter().map(String::as_str).collect();
+        let noun = if markers.len() == 1 {
+            "marker"
+        } else {
+            "markers"
+        };
+        problems.push(Problem::new(
+            "",
+            format!(
+                "a frame of {cls} transistors ({noun} {}) cannot also hold passive rows or rows \
+                 of cells",
+                and(&markers)
+            ),
+            "put passive rows and rows of cells in a frame of their own",
+        ));
+        drawable = false;
+    }
     problems.extend(fingers(&transistors, devices));
     problems.extend(mirrored(&transistors, devices));
     if drawable && (!transistors.is_empty() || cells) {
@@ -270,32 +315,16 @@ pub(crate) fn undrawable_class(
     } else {
         format!("its rows draw {}", and(&drawable))
     };
-    let wrong = match tech.mos_class_layout(device_class) {
-        Some(entry) => {
-            let markers: Vec<&str> = entry.markers.iter().map(String::as_str).collect();
-            let noun = if markers.len() == 1 {
-                "marker"
-            } else {
-                "markers"
-            };
-            format!(
-                "{name} is a {device_class} device, whose layout on {} needs {noun} {}, which \
-                 rows do not draw yet",
-                tech.name(),
-                and(&markers)
-            )
-        }
-        None => format!(
-            "{name} is a {device_class} device, which {}'s layout rules give no layout",
-            tech.name()
-        ),
-    };
+    let wrong = format!(
+        "{name} is a {device_class} device, which {}'s layout rules give no layout",
+        tech.name()
+    );
     Some((wrong, valid))
 }
 
 /// What is wrong with the devices that `row` names, and what would be
-/// valid: names that aren't drawable MOSFETs of the schematic, and devices of
-/// both polarities.
+/// valid: names that aren't drawable MOSFETs of the schematic, devices of
+/// both polarities, and devices of more than one class.
 fn row_devices(tech: &Tech, row: &Transistors, devices: &Devices) -> Vec<(String, String)> {
     let mut found = Vec::new();
     let names = once(row.names());
@@ -331,6 +360,17 @@ fn row_devices(tech: &Tech, row: &Transistors, devices: &Devices) -> Vec<(String
                     polarity_name(polarity(&devices[*other]))
                 ),
                 "a row's transistors are all NMOS or all PMOS, so give them rows of their own"
+                    .to_string(),
+            ));
+        }
+        let c = &devices[first].device_class;
+        if let Some(&other) = known.iter().find(|n| devices[**n].device_class != *c) {
+            found.push((
+                format!(
+                    "{first} is a {c} device and {other} is a {} device",
+                    devices[other].device_class
+                ),
+                "a row's transistors are all of one class; each class takes a frame of its own"
                     .to_string(),
             ));
         }

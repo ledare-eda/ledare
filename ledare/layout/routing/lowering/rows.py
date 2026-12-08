@@ -159,6 +159,7 @@ class Frame:
     envelope: Rect
     extent: Rect
     shapes: tuple[Shape, ...]
+    device_class: str = ""
 
 
 @dataclass(frozen=True)
@@ -200,6 +201,7 @@ class Rows:
     matched_groups: tuple[MatchedGroup, ...] = ()
     placed_channels: tuple[PlacedChannels, ...] = ()
     beyond: tuple[Apart, ...] = ()
+    marker_bounds: tuple[Apart, ...] = ()
 
     @property
     def matched(self) -> frozenset[str]:

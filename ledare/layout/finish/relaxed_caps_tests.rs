@@ -1240,3 +1240,108 @@ fn every_word_of_the_relaxed_passes_is_the_old_pythons() {
         assert_eq!(word, text, "{name}");
     }
 }
+
+#[test]
+fn marked_end_cap_lowering_poly_diff_space_sees_unmarked_diff_within_base_space() {
+    use buffa::MessageField;
+    use pdk_rust_proto::ledare::{GdsLayer, Layer, MarkerSpace, MosClassLayout, MosMarker, Rule};
+
+    let gf_base = gf();
+    let mut pdk = gf_base.pdk().clone();
+    let layout = pdk.layout.get_or_insert_default();
+    layout.layers.push(Layer {
+        name: "mark_low".into(),
+        gds: MessageField::some(GdsLayer {
+            layer: 214,
+            datatype: 0,
+            ..Default::default()
+        }),
+        min_width_nm: 400,
+        min_space_nm: 400,
+        ..Default::default()
+    });
+    layout.mos_markers.push(MosMarker {
+        layer: "mark_low".into(),
+        diffusion_enclosure_nm: 20,
+        poly_enclosure_nm: 20,
+        rules: vec![Rule {
+            layer: "poly".into(),
+            other: "diff".into(),
+            space_nm: Some(40),
+            ..Default::default()
+        }],
+        outside: ["diff", "poly", "nwell"]
+            .into_iter()
+            .map(|l| MarkerSpace {
+                layer: l.into(),
+                space_nm: 20,
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    });
+    layout.mos_classes = vec![
+        MosClassLayout {
+            device_class: "core".into(),
+            markers: vec![],
+            ..Default::default()
+        },
+        MosClassLayout {
+            device_class: "thick_oxide".into(),
+            markers: vec!["mark_low".into()],
+            ..Default::default()
+        },
+    ];
+    let tech = Tech::new(pdk).expect("valid mark_low tech");
+
+    // Gate's free bottom end cap grows down to y0=-245 inside mark_low (y0=-270).
+    // An unmarked diff obstacle at y1=-315 stands 70 nm away (40 < 70 < base drawn)
+    // and must block the cap with POLY_TO_COMP; at base drawn space the cap draws.
+    let test_room = room(vec![]);
+    let base_poly_diff = tech
+        .drawn_space("poly", Some("diff"), test_room.least)
+        .expect("base poly-diff drawn space");
+    assert!(base_poly_diff > 70);
+    let base_gate = gate("a", 0);
+    let g_shape = base_gate[0].clone();
+    let band = s("mark_low", -1000, -270, 1000, 2000, "");
+    let diff_close = s("diff", -200, -600, 200, -315, "other");
+    let diff_clear = s("diff", -200, -600, 200, -245 - base_poly_diff, "other");
+    let images = HashMap::new();
+
+    let obs_close = with(&base_gate, &[band.clone(), diff_close]);
+    let found_close = end_caps(
+        &tech,
+        &tech,
+        &test_room,
+        std::slice::from_ref(&g_shape),
+        &obs_close,
+        &images,
+        &[],
+        &[],
+    )
+    .expect("close end_caps");
+    assert_eq!(found_close.len(), 1);
+    assert!(
+        found_close[0].strip.is_none() && found_close[0].why == POLY_TO_COMP,
+        "marked end cap lowering poly-diff to 40 must still see unmarked diff at 70 nm (< base 100): {found_close:?}"
+    );
+
+    let obs_clear = with(&base_gate, &[band, diff_clear]);
+    let found_clear = end_caps(
+        &tech,
+        &tech,
+        &test_room,
+        std::slice::from_ref(&g_shape),
+        &obs_clear,
+        &images,
+        &[],
+        &[],
+    )
+    .expect("clear end_caps");
+    assert_eq!(found_clear.len(), 1);
+    assert!(
+        found_clear[0].strip.is_some(),
+        "marked end cap 100 nm from unmarked diff must draw: {found_clear:?}"
+    );
+}

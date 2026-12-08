@@ -591,9 +591,27 @@ impl Finishing<'_, '_> {
                     rect_id: i,
                 })
                 .collect();
+            let stack_class = cells
+                .iter()
+                .filter_map(|row| row.transistors.as_ref())
+                .flat_map(|t| t.left.iter().chain(t.right.iter().flatten()))
+                .find_map(|name| {
+                    mosfets
+                        .iter()
+                        .find(|(n, _)| n == name)
+                        .map(|(_, m)| m.device_class.as_str())
+                })
+                .filter(|cls| !cls.is_empty());
             let tech = &self.inputs.tech;
             let least = self.least_rows();
             let figures = || -> Result<(i64, i64), Stop> {
+                let view = match stack_class {
+                    Some(cls) if tech.draws_mos_class(cls) => {
+                        Some(tech.of_class(cls).map_err(|e| self.rules_failed(e))?)
+                    }
+                    _ => None,
+                };
+                let tech = view.as_ref().unwrap_or(tech);
                 let width = tech.width("poly").map_err(|e| self.rules_failed(e))?;
                 let end = devices::mos::dimensions(tech, least, width)
                     .map_err(|e| self.devices_failed(e))?

@@ -1329,9 +1329,10 @@ fn gf180_dualgate_55_0_is_accepted_and_views_follow_markers() {
     assert!(base.is_mos_marker("dualgate"));
     assert!(!base.is_mos_marker("poly"));
     assert_eq!(base.uncontacted_nm(), 260);
-    assert_eq!(base.drawable_mos_classes(), ["core"]);
+    assert_eq!(base.drawable_mos_classes(), ["core", "thick_oxide"]);
     assert!(base.draws_mos_class("core"));
-    assert!(!base.draws_mos_class("thick_oxide"));
+    assert!(base.draws_mos_class("thick_oxide"));
+    assert_eq!(base.base_mos_class(), Some("core"));
 
     // core's view is the base rules.
     let core = base.of_class("core").expect("core view");

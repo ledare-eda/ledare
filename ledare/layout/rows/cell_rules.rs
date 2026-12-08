@@ -211,19 +211,41 @@ fn space_of(
     present: &BTreeSet<&str>,
     by_pieces: bool,
 ) -> Result<i64, tech::Error> {
+    let mut best = 0;
+    if tech.is_mos_marker(layer) {
+        best = best.max(tech.marker_space(layer, other)?);
+    } else if tech.is_mos_marker(other) {
+        best = best.max(tech.marker_space(other, layer)?);
+    }
     let (here, there) = (aliases(tech, layer), aliases(tech, other));
     let one = here.iter().any(|l| there.contains(l));
-    let mut best = 0;
-    if one {
-        for l in &here {
-            best = best.max(own(tech, least, l, by_pieces)?);
+    let active_markers: Vec<&str> = present
+        .iter()
+        .copied()
+        .filter(|l| tech.is_mos_marker(l))
+        .collect();
+    let marked = if active_markers.is_empty() {
+        None
+    } else {
+        Some(tech.under(active_markers)?)
+    };
+    let mut check_view = |view: &Tech| -> Result<(), tech::Error> {
+        if one {
+            for l in &here {
+                best = best.max(own(view, least, l, by_pieces)?);
+            }
         }
-    }
-    for a in &here {
-        for b in &there {
-            let ruled = [tech.rule_space(a, b), tech.rule_space(b, a)];
-            best = best.max(ruled.into_iter().flatten().max().unwrap_or(0));
+        for a in &here {
+            for b in &there {
+                let ruled = [view.rule_space(a, b), view.rule_space(b, a)];
+                best = best.max(ruled.into_iter().flatten().max().unwrap_or(0));
+            }
         }
+        Ok(())
+    };
+    check_view(tech)?;
+    if let Some(marked) = &marked {
+        check_view(marked)?;
     }
     // A MIM capacitor's top plate and a cut on its plate cut's GDS layer,
     // by the rule that the lowering's proof reads too.

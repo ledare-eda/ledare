@@ -1170,6 +1170,7 @@ fn two_rows(framed: Option<&Shape>) -> Rows {
             cells: Vec::new(),
             fill_markers: Vec::new(),
             bridges: Vec::new(),
+            device_class: String::new(),
         })
         .into_iter()
         .collect();
@@ -1185,6 +1186,7 @@ fn two_rows(framed: Option<&Shape>) -> Rows {
         stepped: Vec::new(),
         least: Vec::new(),
         beyond: Vec::new(),
+        marker_bounds: Vec::new(),
         stated: Vec::new(),
         frame_gaps: Vec::new(),
         align: None,

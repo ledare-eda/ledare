@@ -14,7 +14,7 @@ use super::*;
 /// `finish`'s checks, in base's order, each with the facts that it runs on,
 /// in the order read; connectivity and the metal's areas run where no
 /// problem was found.
-const EXPECTED_CHECKS: [(&str, &[&str]); 36] = [
+const EXPECTED_CHECKS: [(&str, &[&str]); 37] = [
     ("owned", &[]),
     ("cells", &[]),
     ("excluded_areas", &[]),
@@ -37,6 +37,7 @@ const EXPECTED_CHECKS: [(&str, &[&str]); 36] = [
     ("plates", &["no_straddle"]),
     ("shared_plates", &["shared_plate"]),
     ("wide_stubs", &["wide_stubs"]),
+    ("mos_markers", &["mos_markers"]),
     ("unfound_names", &[]),
     ("unreached", &["block"]),
     ("short_of_edges", &[]),
@@ -77,7 +78,7 @@ const EXPECTED_RECORDS: [&str; 19] = [
 ];
 
 /// Every fact, as the expected checks name them.
-const EVERY_FACT: [Fact; 18] = [
+const EVERY_FACT: [Fact; 19] = [
     Fact::FillExclusionLimit,
     Fact::ForwardBiased,
     Fact::LatchupMark,
@@ -88,6 +89,7 @@ const EVERY_FACT: [Fact; 18] = [
     Fact::NoStraddle,
     Fact::SharedPlate,
     Fact::WideStubs,
+    Fact::MosMarkers,
     Fact::Block,
     Fact::Abutting,
     Fact::NativeRows,

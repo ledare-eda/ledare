@@ -213,6 +213,7 @@ pub struct Row {
     pub top: i64,
     pub active: Rect,
     pub kind: String,
+    pub device_class: String,
     pub net: String,
     pub rail: Option<Rect>,
     pub contact_rows: i64,
@@ -387,18 +388,23 @@ fn past(d: &Dimensions, layer: &str) -> Result<i64> {
 /// it, whose end regions' straps are `left`'s and `right`'s: `d`'s, or as
 /// far apart as keeps those straps their layers' space, where they reach
 /// further.
+#[allow(clippy::too_many_arguments)]
 fn apart(
     tech: &Tech,
     least: LeastRows,
     d: &Dimensions,
     left: &Dimensions,
+    left_group: &Group,
     right: &Dimensions,
+    right_group: &Group,
 ) -> Result<i64> {
     let mut gap = d.gap;
     for layer in &d.straps {
         gap = gap
             .max(tech.drawn_space(layer, None, least)? + past(left, layer)? + past(right, layer)?);
     }
+    let head_need = separate_head_spacing(tech, least, d, left, left_group, right, right_group)?;
+    gap = gap.max(minus(minus(head_need, left.end)?, right.end)?);
     let even = 2 * tech.grid();
     Ok(ceil(gap, even)? * even)
 }
@@ -775,7 +781,9 @@ fn pitches(tech: &Tech, least: LeastRows, length: i64, contact: i64) -> Result<D
         let reach = plus(*at(&widths, layer)?, tech.drawn_space(layer, None, least)?)?;
         shared = shared.max(minus(reach, length)?);
     }
-    shared = shared.max(tech.space("poly", None)?);
+    shared = shared
+        .max(tech.space("poly", None)?)
+        .max(tech.uncontacted_nm());
     let even = times(2, tech.grid())?;
     // Even, so that contacts centred in shared regions are on the grid.
     shared = times(ceil(shared, even)?, even)?;
@@ -1013,7 +1021,7 @@ struct Butt {
 }
 
 /// The PDK's butted taps for rows of dimensions `d` (mos.py's `_butt`).
-fn butt(tech: &Tech, d: &Dimensions) -> Result<Butt> {
+fn butt(tech: &Tech, least: LeastRows, d: &Dimensions) -> Result<Butt> {
     let rules = butted_rules(tech)?;
     let mut space = rules.contact_space_nm.max(d.diff_sides);
     let layers = std::iter::once("contact").chain(d.straps.iter().map(String::as_str));
@@ -1030,12 +1038,14 @@ fn butt(tech: &Tech, d: &Dimensions) -> Result<Butt> {
         .enclosure("tap", "contact")?
         .sides
         .max(rules.contact_space_nm);
+    let poly_to_tap = tech.drawn_space("poly", Some("tap"), least)?;
     Ok(Butt {
         tap: tech.snap_up(rules.tap_length_nm.max(space + d.contact + far))?,
         region: tech.snap_up(
             rules
                 .gate_space_nm
-                .max(space + d.contact + d.contact_to_gate),
+                .max(space + d.contact + d.contact_to_gate)
+                .max(poly_to_tap),
         )?,
         space,
     })
@@ -1062,6 +1072,14 @@ fn butted_tap(
     region: &[Shape],
 ) -> Result<Rect> {
     let limits = butted_width_limits(tech)?;
+    let min_tap = tech.width("tap")?;
+    if width < min_tap || butt.tap < min_tap {
+        let short = width.min(butt.tap);
+        return Err(Error::Mos(format!(
+            "a butted tap on {} would be {short} nm wide, below the tap minimum width of {min_tap} nm",
+            tech.name()
+        )));
+    }
     if width < limits.edge {
         return Err(Error::Mos(format!(
             "fingers {width} nm wide are too narrow to butt a tap on {} (a butting edge is at least {} nm)",
@@ -1323,7 +1341,7 @@ pub fn uncontacted_joins(
     marks: &[String],
     joins: &[usize],
 ) -> Result<Vec<usize>> {
-    if joins.is_empty() || tech.pdk().source_drain.uncontacted_nm <= 0 {
+    if joins.is_empty() || tech.uncontacted_nm() <= 0 {
         return Ok(Vec::new());
     }
     let mut found: Vec<usize> = Vec::new();
@@ -1385,6 +1403,14 @@ fn drawn(
                 b.first()?
             )));
         }
+    }
+    let device_class = groups[0].device_class.clone();
+    if let Some(other) = groups.iter().find(|g| g.device_class != device_class) {
+        return Err(Error::Mos(format!(
+            "a row's transistors must all be of one class: {} is {} and {} is {}; each class \
+             takes a frame of its own",
+            groups[0].device, device_class, other.device, other.device_class
+        )));
     }
     let mut groups: Vec<Group> = groups.to_vec();
     let holds_matched = tech.holds_matched_cuts()?;
@@ -1512,7 +1538,7 @@ fn drawn(
 
     let mut butt_found: Option<Butt> = None;
     if options.butted {
-        butt_found = Some(butt(tech, &bd)?);
+        butt_found = Some(butt(tech, least, &bd)?);
     }
     // A butted end region holds its contacts' column at least as far from
     // its gate as the group's own end would, a matched group's as far as its
@@ -1651,9 +1677,12 @@ fn drawn(
             &options.widths,
             if any_matched { Some(&m) } else { None },
             &flared_samples,
+            options.butted,
         )?,
     };
-    let head_bottom = minus(minus(head_contact_top, d.contact)?, poly_contact.sides)?;
+    let head_top = plus(head_contact_top, poly_contact.sides)?;
+    let head_bottom = minus(minus(head_contact_top, d.contact)?, poly_contact.sides)?
+        .min(tech.snap_down(minus(head_top, tech.width("poly")?)?)?);
     let mut heads: Vec<GroupHead> = Vec::new();
     // By end, in the order first reached: the "m1" pads of the regions that
     // are only the dummies', left to right, and of the region they share
@@ -1707,7 +1736,15 @@ fn drawn(
                 }
                 x = plus(
                     x,
-                    apart(tech, least, &d, &eff_dims[index - 1], &eff_dims[index])?,
+                    apart(
+                        tech,
+                        least,
+                        &d,
+                        &eff_dims[index - 1],
+                        previous,
+                        &eff_dims[index],
+                        group,
+                    )?,
                 )?;
             }
             let outer = match butt_found {
@@ -2192,6 +2229,19 @@ fn drawn(
                     past(last, layer)?,
                 )?)?);
             }
+            let head_need = separate_head_spacing(
+                tech,
+                least,
+                &d,
+                last,
+                &groups[count - 1],
+                last,
+                &groups[count - 1],
+            )?;
+            let two_ends = times(2, last.end)?;
+            if head_need > two_ends {
+                half = half.max(tech.snap_up(ceil(minus(head_need, two_ends)?, 2)?)?);
+            }
             x = plus(x, half)?;
         }
     }
@@ -2445,6 +2495,7 @@ fn drawn(
         top,
         active: active_box,
         kind: if polarity == NMOS { "nmos" } else { "pmos" }.to_string(),
+        device_class,
         net: String::new(),
         rail: None,
         contact_rows: 1,
@@ -2502,7 +2553,7 @@ fn sketched(
     options: &RowOptions,
     joins: &[usize],
 ) -> Result<Sketch> {
-    let figure = tech.snap_up(tech.pdk().source_drain.uncontacted_nm)?;
+    let figure = tech.snap_up(tech.uncontacted_nm())?;
     let provisional = Placed {
         lengths: joins.iter().map(|&j| (j, figure)).collect(),
         offsets: Vec::new(),
@@ -2520,7 +2571,7 @@ fn sketch_of(
     if joins.is_empty() {
         return drawn(tech, least, groups, options, &[], None);
     }
-    let figure = tech.snap_up(tech.pdk().source_drain.uncontacted_nm)?;
+    let figure = tech.snap_up(tech.uncontacted_nm())?;
     let provisional = Placed {
         lengths: joins.iter().map(|&j| (j, figure)).collect(),
         offsets: Vec::new(),
@@ -2726,7 +2777,7 @@ fn placed_sketches(
     sketches: &[&Sketch],
     joins: &[usize],
 ) -> Result<Vec<Placed>> {
-    let figure = tech.pdk().source_drain.uncontacted_nm;
+    let figure = tech.uncontacted_nm();
     let grid = tech.grid();
     let Some(first) = sketches.first() else {
         return Ok(Vec::new());
@@ -3152,14 +3203,19 @@ fn head_contact_top(
     widths: &[i64],
     matched: Option<&Dimensions>,
     flared_samples: &[(i64, &Dimensions, bool)],
+    butted: bool,
 ) -> Result<i64> {
     let d = matched.unwrap_or(d);
     let held = matched.is_some();
     let poly_contact = tech.enclosure("poly", "contact")?;
     let rules = &tech.pdk().layout.mos;
+    let mut poly_clearance = tech.drawn_space("poly", Some("diff"), least)?;
+    if butted {
+        poly_clearance = poly_clearance.max(tech.drawn_space("poly", Some("tap"), least)?);
+    }
     let mut below = rules
         .poly_contact_to_diff_nm
-        .max(tech.drawn_space("poly", Some("diff"), least)? + poly_contact.sides);
+        .max(poly_clearance + poly_contact.sides);
     let clearance = rules.poly_contact_to_pplus_nm;
     if clearance != 0 {
         below = below.max(clearance + tech.enclosure("pplus", "diff")?.sides);
@@ -3270,6 +3326,33 @@ fn stepped(
     Ok((length, column, vec![wide, narrow]))
 }
 
+/// The gate-to-gate spacing required for two separately drawn heads (`a` and
+/// `b`, with effective dimensions `own_a` and `own_b`) to clear each other on
+/// poly and (when matched) on the row's strap layers.
+fn separate_head_spacing(
+    tech: &Tech,
+    least: LeastRows,
+    d: &Dimensions,
+    own_a: &Dimensions,
+    a: &Group,
+    own_b: &Dimensions,
+    b: &Group,
+) -> Result<i64> {
+    let mut need =
+        tech.space("poly", None)? + overhang(tech, own_a, a)? + overhang(tech, own_b, b)?;
+    if a.matched || b.matched {
+        for layer in &d.straps {
+            need = need.max(
+                tech.drawn_space(layer, None, least)?
+                    + strap_overhang(tech, own_a, a, layer)?
+                    + strap_overhang(tech, own_b, b, layer)?,
+            );
+        }
+    }
+    let even = 2 * tech.grid();
+    Ok(ceil(need, even)? * even)
+}
+
 /// The length of the region shared by groups `a` (effective dimensions `own_a`)
 /// and `b` (effective dimensions `own_b`), of a row whose strap layers are `d.straps`:
 /// enough for their heads to be apart, if they are on different gate nets.
@@ -3289,19 +3372,7 @@ fn head_spacing(
         return Ok(spacing);
     }
     let (own_other, other) = b.unwrap_or((own_a, a));
-    let mut need =
-        tech.space("poly", None)? + overhang(tech, own_a, a)? + overhang(tech, own_other, other)?;
-    if a.matched || other.matched {
-        for layer in &d.straps {
-            need = need.max(
-                tech.drawn_space(layer, None, least)?
-                    + strap_overhang(tech, own_a, a, layer)?
-                    + strap_overhang(tech, own_other, other, layer)?,
-            );
-        }
-    }
-    let even = 2 * tech.grid();
-    need = ceil(need, even)? * even;
+    let need = separate_head_spacing(tech, least, d, own_a, a, own_other, other)?;
     Ok(spacing.max(need))
 }
 
@@ -3314,10 +3385,21 @@ fn overhang(tech: &Tech, d: &Dimensions, group: &Group) -> Result<i64> {
 /// gates, centred on them, on either side.
 fn span_overhang(tech: &Tech, d: &Dimensions, span: i64) -> Result<i64> {
     let enclosure = tech.enclosure("poly", "contact")?;
-    let head = plus(d.contact, times(2, enclosure.ends)?)?;
-    Ok(tech
-        .snap_up(floor(plus(minus(head, span)?, 1)?, 2)?)?
-        .max(0))
+    let raw_head = plus(d.contact, times(2, enclosure.ends)?)?;
+    let base_overhang = tech
+        .snap_up(floor(plus(minus(raw_head, span)?, 1)?, 2)?)?
+        .max(0);
+    if raw_head >= tech.width("poly")? {
+        return Ok(base_overhang);
+    }
+    let (shapes, _) = draw_head(tech, d, "", 0, span, 0, false, 1)?;
+    let reach = most(
+        shapes
+            .iter()
+            .filter(|s| s.layer == "poly")
+            .map(|s| (-s.rect.x0).max(s.rect.x1 - span)),
+    )?;
+    Ok(base_overhang.max(reach).max(0))
 }
 
 /// How far a group's head's strap on `layer` reaches past its outer gates,
@@ -3490,13 +3572,20 @@ fn draw_head_at(
         region = Rect::checked(region.x0, minus(contact_top, tall)?, region.x1, contact_top)?;
         contacts = primitives::cuts(tech, "contact", &region, net, None)?;
     }
+    let min_poly = tech.width("poly")?;
     let bounds = bounding(contacts.iter().map(|c| c.rect))?;
-    let head = Rect::checked(
-        x0.min(minus(bounds.x0, enclosure.ends)?),
-        minus(bounds.y0, enclosure.sides)?,
-        x1.max(plus(bounds.x1, enclosure.ends)?),
-        plus(bounds.y1, enclosure.sides)?,
-    )?;
+    let head_y1 = plus(bounds.y1, enclosure.sides)?;
+    let head_y0 =
+        minus(bounds.y0, enclosure.sides)?.min(tech.snap_down(minus(head_y1, min_poly)?)?);
+    let mut head_x0 = x0.min(minus(bounds.x0, enclosure.ends)?);
+    let mut head_x1 = x1.max(plus(bounds.x1, enclosure.ends)?);
+    let head_w = minus(head_x1, head_x0)?;
+    if head_w < min_poly {
+        let grow = tech.snap_up(floor(plus(minus(min_poly, head_w)?, 1)?, 2)?)?;
+        head_x0 = minus(head_x0, grow)?;
+        head_x1 = plus(head_x1, grow)?;
+    }
+    let head = Rect::checked(head_x0, head_y0, head_x1, head_y1)?;
     let mut shapes = vec![Shape::new("poly", head, net)];
     shapes.extend(contacts.iter().cloned());
     let (stack, pad) = strap_stack(tech, &contacts, d, net, false, matched, cuts, None)?;
@@ -3662,6 +3751,7 @@ pub fn tap_row(
         top,
         active: tap,
         kind: kind.to_string(),
+        device_class: String::new(),
         net: net.to_string(),
         rail: Some(rail),
         contact_rows,
