@@ -523,6 +523,24 @@ def validate_gf180_dualgate_ledger(
                 f"marker {dualgate.layer} outside {out.layer!r} cites "
                 f"{out.rule!r}, expected {expected_rule!r}"
             )
+    # Effective outside clearances for every contributor (including Ledare's
+    # uncited DV.3-figure choices for poly and nwell) must match DV.3 via
+    # `Tech.marker_space`, catching both lowered values and uncited GDS aliases
+    # that would override the effective clearance.
+    dv3_nm = _um_to_nm(by_key["15_Dualgate40_1.csv:5:DV.3"].figure)
+    for target in ("diff", "tap", "poly", "nwell"):
+        effective_nm = tech.marker_space("dualgate", target)
+        if effective_nm != dv3_nm:
+            raise AssertionError(
+                f"marker {dualgate.layer} effective outside space to {target!r} "
+                f"is {effective_nm} nm, expected DV.3's {dv3_nm} nm"
+            )
+    for out in dualgate.outside:
+        if out.space_nm != dv3_nm:
+            raise AssertionError(
+                f"marker {dualgate.layer} outside {out.layer!r} is "
+                f"{out.space_nm} nm, expected DV.3's {dv3_nm} nm"
+            )
     seen_cites: set[str] = set()
     for cite in dualgate.cites:
         if cite not in known_rule_ids:
@@ -654,6 +672,22 @@ class MosMarkersLedgerTest(unittest.TestCase):
         del missing_cite.layout.mos_markers[0].cites[0]
         with self.assertRaisesRegex(AssertionError, "DV.6"):
             validate_gf180_dualgate_ledger(missing_cite, self.ledger)
+
+        # Lowering Ledare's uncited outside clearances for poly or nwell fails.
+        for idx, target in ((2, "poly"), (3, "nwell")):
+            low_outside = _gf180_dualgate_fixture()
+            low_outside.layout.mos_markers[0].outside[idx].space_nm = 1
+            with self.assertRaisesRegex(AssertionError, target):
+                validate_gf180_dualgate_ledger(low_outside, self.ledger)
+
+        # Adding an uncited GDS alias (`resistor` on Poly2 30/0) at 999 nm
+        # raises the effective poly clearance and must fail.
+        alias_override = _gf180_dualgate_fixture()
+        alias = alias_override.layout.mos_markers[0].outside.add()
+        alias.layer = "resistor"
+        alias.space_nm = 999
+        with self.assertRaisesRegex(AssertionError, "poly"):
+            validate_gf180_dualgate_ledger(alias_override, self.ledger)
 
 
 if __name__ == "__main__":

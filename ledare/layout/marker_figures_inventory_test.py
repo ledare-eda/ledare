@@ -209,6 +209,17 @@ INVENTORY: dict[str, InventoryEntry] = {
             }
         ),
     ),
+    # --- Procedural scripts ---
+    "ledare/layout/procedural/rules.rs": InventoryEntry(
+        view="base view (procedural script rules() API)",
+        reads=frozenset(
+            {
+                ("dynamic_enclosure", "*", "*"),
+                ("dynamic_pair_space", "*"),
+                ("dynamic_width",),
+            }
+        ),
+    ),
     # --- Routing lowering ---
     "ledare/layout/routing/lowering/passes/graph_footprints.rs": InventoryEntry(
         view="base view (routing metals/cuts only)",
@@ -354,7 +365,7 @@ _TECH_METHODS = (
 )
 
 _CALL_RE = re.compile(
-    rf"(?:([A-Za-z0-9_]+)\s*\.\s*({_TECH_METHODS})\s*\("
+    rf"(?:(?<!\.)\.\s*({_TECH_METHODS})\s*\("
     rf"|\bTech\s*::\s*({_TECH_METHODS}|uncontacted_nm)\s*\("
     rf"|\b(spacing::layer_space|layer_space|spacing::shapes_space|shapes_space"
     rf"|seams::space|cell_rules::space)\s*\("
@@ -464,12 +475,12 @@ def scan_rust_reads(source: str) -> set[ReadKind]:
     text = _strip_rust_comments(source)
     reads: set[ReadKind] = set()
     for match in _CALL_RE.finditer(text):
-        if match.group(5) == "uncontacted_nm":
+        if match.group(4) == "uncontacted_nm":
             reads.add(("uncontacted_nm",))
             continue
-        method = match.group(2)
-        assoc_method = match.group(3)
-        helper_fn = match.group(4)
+        method = match.group(1)
+        assoc_method = match.group(2)
+        helper_fn = match.group(3)
         raw_args = _extract_paren(text, match.end())
         args = _split_args(raw_args)
         if helper_fn is not None:
@@ -777,6 +788,11 @@ class MarkerFiguresInventoryTest(unittest.TestCase):
                 "tech_assoc_uncontacted_nm",
                 "fn f(tech: &Tech) { let _ = Tech::uncontacted_nm(tech); }",
                 "('uncontacted_nm',)",
+            ),
+            (
+                "chained_of_class_space",
+                'fn f(tech: &Tech) { let _ = tech.of_class("thick_oxide")?.space("poly", Some("diff")); }',
+                "('pair_space', 'diff', 'poly')",
             ),
         ):
             with self.subTest(case=label):
