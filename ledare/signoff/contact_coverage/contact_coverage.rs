@@ -328,12 +328,6 @@ fn spans_of(
     spans
 }
 
-fn push_unique_rect(into: &mut Vec<Rect>, r: Rect) {
-    if !into.contains(&r) {
-        into.push(r);
-    }
-}
-
 fn push_unique_held(into: &mut Vec<HeldRect>, item: HeldRect) {
     if !into.contains(&item) {
         into.push(item);
@@ -632,16 +626,12 @@ fn runs_of(
         let mut run_cuts: Vec<HeldRect> = Vec::new();
         for &n in &part {
             segments.extend_from_slice(&node_segments[n]);
-            for &c in &node_cuts[n] {
-                push_unique_held(&mut run_cuts, c);
-            }
+            run_cuts.extend_from_slice(&node_cuts[n]);
         }
         let mut run_channels: Vec<HeldRect> = Vec::new();
         if let Some(beside) = beside_channels {
             for &s in &participating {
-                for &ch in &beside[s] {
-                    push_unique_held(&mut run_channels, ch);
-                }
+                run_channels.extend_from_slice(&beside[s]);
             }
         }
         let holder = shape_holders.and_then(|sh| {
@@ -653,14 +643,12 @@ fn runs_of(
             let channels_ok = run_channels.iter().all(|&(_, h)| h == Some(first_h));
             (shapes_ok && cuts_ok && channels_ok).then_some(first_h)
         });
-        let mut cuts: Vec<Rect> = Vec::with_capacity(run_cuts.len());
-        for (r, _) in run_cuts {
-            push_unique_rect(&mut cuts, r);
-        }
-        let mut channels: Vec<Rect> = Vec::with_capacity(run_channels.len());
-        for (r, _) in run_channels {
-            push_unique_rect(&mut channels, r);
-        }
+        let mut cuts: Vec<Rect> = run_cuts.into_iter().map(|(r, _)| r).collect();
+        cuts.sort_unstable_by_key(|r| (r.y0, r.x0, r.y1, r.x1));
+        cuts.dedup();
+        let mut channels: Vec<Rect> = run_channels.into_iter().map(|(r, _)| r).collect();
+        channels.sort_unstable_by_key(|r| (r.y0, r.x0, r.y1, r.x1));
+        channels.dedup();
         found.push(DetailedRun {
             run: Run {
                 length,

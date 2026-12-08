@@ -19,6 +19,7 @@ fn cut(owners: &[&str], x: i64) -> MatchedCut {
         rect: rect(x, 0, x + 260, 260),
         net: "rail".to_string(),
         owners: owners.iter().map(|o| o.to_string()).collect(),
+        external_fallback: false,
     }
 }
 
@@ -1385,7 +1386,7 @@ fn matched_cuts_flared_fallback_preserves_child_and_clears_parent_enclosure() {
             CellMessage {
                 name: "child".to_string(),
                 body: Some(cell::Body::Geometry(Box::new(Geometry {
-                    shapes: base_child_shapes,
+                    shapes: base_child_shapes.clone(),
                     ..Default::default()
                 }))),
                 ..Default::default()
@@ -1413,6 +1414,128 @@ fn matched_cuts_flared_fallback_preserves_child_and_clears_parent_enclosure() {
         panic!("expected MatchedCut detail");
     };
     assert_eq!((pm.enclosure_nm, pm.required_nm), (60, 120));
+
+    // Case 3: Move ONLY the wide `diff` rectangle (x = 1000..1500) to the parent on
+    // `net_d`, keeping channel, narrow `diff`, `contact`, and `m1` all in child `X1`.
+    // The standalone child has NO diffusion path to `drain_cut`, so the full layout
+    // still measures it while BOTH finding attribution and stated-cut attribution
+    // (`no_matched_enclosures`) MUST clear child ownership (`instance == ""`).
+    let wide_diff_rect = rect(1000, -100, 1500, 400);
+    let mut child_without_wide_diff: Vec<_> = base_child_shapes
+        .into_iter()
+        .filter(|s| {
+            !(s.layer == "diff"
+                && s.rect.as_option().is_some_and(|r| {
+                    (r.x0, r.y0, r.x1, r.y1)
+                        == (
+                            wide_diff_rect.x0,
+                            wide_diff_rect.y0,
+                            wide_diff_rect.x1,
+                            wide_diff_rect.y1,
+                        )
+                }))
+        })
+        .collect();
+    child_without_wide_diff.push(shape_msg("m1", rect(1100, 0, 1400, 300), "d"));
+
+    let parent_wide_diff_lib = Library {
+        top: "top".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![
+            CellMessage {
+                name: "top".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: vec![shape_msg("diff", wide_diff_rect, "net_d")],
+                    placements: vec![Placement {
+                        name: "X1".to_string(),
+                        cell: "child".to_string(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            CellMessage {
+                name: "child".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: child_without_wide_diff.clone(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let parent_wide = Cells::read(
+        parent_wide_diff_lib.encode_to_vec(),
+        parent_pkg.encode_to_vec(),
+        &pdk_bytes,
+    )
+    .expect("parent_wide reads");
+    let wide_found = parent_wide.matched_findings(&hazard).unwrap();
+    assert_eq!(wide_found.len(), 1);
+    assert_eq!(wide_found[0].item, "X1:M1: contact");
+    assert_eq!(wide_found[0].parts.len(), 1);
+    assert_eq!(
+        wide_found[0].parts[0].instance, "",
+        "fallback cut bridged by parent wide diff must clear child finding attribution"
+    );
+    assert_eq!(wide_found[0].parts[0].transform, MessageField::none());
+    let Some(report_rust_proto::ledare::finding_part::Detail::MatchedCut(wm)) =
+        &wide_found[0].parts[0].detail
+    else {
+        panic!("expected MatchedCut detail");
+    };
+    assert_eq!(wm.cut.as_option(), Some(&proto_rect(&drain_cut)));
+    assert_eq!((wm.enclosure_nm, wm.required_nm), (40, 120));
+
+    // Stated-cut path (`no_matched_enclosures` on `M1` inside child `X1`):
+    // - When child holds the wide diff pad too, stated cut retains `instance == "X1"`.
+    // - When parent holds the wide diff pad, the waived cut still counts (`cuts == 1`),
+    //   while stated-cut attribution clears (`instance == ""`).
+    let child_waiver = vec![parameters_rust_proto::ledare::NoMatchedEnclosures {
+        devices: vec!["M1".to_string()],
+        why: Some("waive flared narrow finger".to_string()),
+        ..Default::default()
+    }];
+    let mut stated_child_lib = placed_lib;
+    if let Some(cell::Body::Geometry(g)) = &mut stated_child_lib.cells[1].body {
+        g.no_matched_enclosures = child_waiver.clone();
+    }
+    let stated_child_cells = Cells::read(
+        stated_child_lib.encode_to_vec(),
+        parent_pkg.encode_to_vec(),
+        &pdk_bytes,
+    )
+    .expect("stated_child_cells reads");
+    let stated_child = stated_child_cells.matched_stated(&hazard).unwrap();
+    assert_eq!(stated_child.len(), 1);
+    assert_eq!(stated_child[0].cuts, 1);
+    assert_eq!(stated_child[0].instance, "X1");
+    assert_eq!(stated_child[0].local_devices, ["M1"]);
+
+    let mut stated_parent_wide_lib = parent_wide_diff_lib;
+    if let Some(cell::Body::Geometry(g)) = &mut stated_parent_wide_lib.cells[1].body {
+        g.no_matched_enclosures = child_waiver;
+    }
+    let stated_parent_wide_cells = Cells::read(
+        stated_parent_wide_lib.encode_to_vec(),
+        parent_pkg.encode_to_vec(),
+        &pdk_bytes,
+    )
+    .expect("stated_parent_wide_cells reads");
+    let stated_parent_wide = stated_parent_wide_cells.matched_stated(&hazard).unwrap();
+    assert_eq!(stated_parent_wide.len(), 1);
+    assert_eq!(
+        stated_parent_wide[0].cuts, 1,
+        "waived fallback cut must remain counted in full-layout measurement"
+    );
+    assert_eq!(
+        stated_parent_wide[0].instance, "",
+        "fallback cut bridged by parent wide diff must clear child stated-cut attribution"
+    );
+    assert_eq!(stated_parent_wide[0].local_path, "");
+    assert!(stated_parent_wide[0].local_devices.is_empty());
 }
 
 /// Routing over resistors across all 8 placement orientations produces holder-frame

@@ -50,6 +50,7 @@ pub struct MatchedCut {
     pub rect: Rect,
     pub net: String,
     pub owners: Vec<String>,
+    pub external_fallback: bool,
 }
 
 /// Matched resistors of a class that the PDK's layout draws whose strip
@@ -316,7 +317,7 @@ impl Cells {
     fn find_matched_cuts(&self) -> Result<MatchedCache, Failure> {
         let read = self.matched_layers_read(None);
         let reading = self.reading(Some(&read))?;
-        let layers = reading.matched_layers();
+        let (layers, layer_holders) = reading.matched_layers_with_holders(&self.holders);
         let fingers = self.fingers()?;
         let package = self.package()?;
         let modules = modules(package);
@@ -424,11 +425,12 @@ impl Cells {
         let channels: Vec<Rect> = held.iter().map(|f| f.channel).collect();
         let lands: Vec<Vec<matched_cuts::Land>> =
             heads.iter().map(|(_, lands, ..)| lands.clone()).collect();
-        let found = matched_cuts::cuts(
+        let found = matched_cuts::cuts_with_holders(
             &channels,
             &lands,
             &owners,
             &layers,
+            Some(&layer_holders),
             &cut_layers,
             &straps,
             STRAPS_TOP,
@@ -441,6 +443,7 @@ impl Cells {
                 rect: cut.rect,
                 net: cut.net,
                 owners: cut.owners.iter().map(|&o| devices[o].clone()).collect(),
+                external_fallback: cut.external_fallback,
             })
             .collect();
         Ok(MatchedCache {
@@ -891,11 +894,15 @@ impl Cells {
         let mut asked = matched_cuts::Enclosures::with_holders(layers, layer_holders);
         let mut found = Vec::new();
         for cut in held {
-            let cut_holder = cache
-                .cut_holders
-                .get(&(cut.layer.clone(), cut.rect))
-                .copied()
-                .flatten();
+            let cut_holder = if cut.external_fallback {
+                None
+            } else {
+                cache
+                    .cut_holders
+                    .get(&(cut.layer.clone(), cut.rect))
+                    .copied()
+                    .flatten()
+            };
             for (layer, figure) in rules.get(cut.layer.as_str()).map_or(&[][..], Vec::as_slice) {
                 let (value, enc_holder) = asked
                     .enclosure_with_holder(&cut.rect, &cut.net, layer, true, cut_holder)
