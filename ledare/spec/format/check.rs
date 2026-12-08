@@ -57,6 +57,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use quantity::evaluator::{Binary, Checked, Expr, Node, Value, check as check_units, evaluate};
 use quantity_from_python::Location;
 
+use crate::axes::{self, Reach, TestAxes};
 use crate::diagnostic::{At, Diagnostic, File, listed};
 use crate::elements::{self, SWITCH_VALUES};
 use crate::estimates::{Operand, analysis};
@@ -66,9 +67,9 @@ use crate::expression::{
 };
 use crate::formulas::{Expanded, Factor, Formulas};
 use crate::model::{
-    Bench, Binding, Element, Expectation, Expression, Fixture, FixtureUse, Formula, Instance,
-    Keyed, Reference, Source, Spec, Table, Test, argument, axis, element, expectation, formula,
-    measure, source,
+    AxisNames, Bench, Binding, Element, Expectation, Expression, Fixture, FixtureUse, Formula,
+    Instance, Keyed, Reference, Source, Spec, Table, Test, argument, axis, element, expectation,
+    formula, measure, source,
 };
 use crate::names::RENAMED;
 use crate::roles::{Binds, ElementKind, Role, chained_input, driver_child};
@@ -959,6 +960,9 @@ enum Kind {
     },
     /// A product of conditions.
     Conditions,
+    /// A list of axes' names, which a reduction over conditions' `over` and
+    /// `per` alone read.
+    Axes,
     /// What didn't check, whose diagnostics say why.
     Unknown,
 }
@@ -1838,6 +1842,7 @@ impl Checker<'_> {
                 "{root} is a formula of conditions, which an expression doesn't read: a test's conditions read it, as conditions = {root}"
             ))),
             Kind::Unknown => Err(None),
+            Kind::Axes => Err(Some(crate::names::axes_read(root))),
             Kind::Keyed { .. } if !rest.is_empty() => Err(Some(format!(
                 "{root} is a dict by key, which has no fields: {}",
                 crate::names::keyed_read(root)
@@ -2621,6 +2626,7 @@ impl Checker<'_> {
                 }
                 Some(formula::Value::Table(table)) => self.table(file, index, &bound.name, table),
                 Some(formula::Value::Keyed(keyed)) => self.keyed(file, index, &bound.name, keyed),
+                Some(formula::Value::Axes(_)) => Kind::Axes,
                 None => Kind::Unknown,
             };
             if let Some(facts) = self.formulas.get_mut(&file) {
@@ -4376,6 +4382,15 @@ impl Checker<'_> {
         if let Some(Err(Some((at, why)))) = &expanded {
             self.error(file, *at, why.clone());
         }
+        // The axes of its conditions, which its reductions over conditions
+        // name, where they expand.
+        let test_axes = match &expanded {
+            Some(Ok(expanded)) => Some(TestAxes::of(expanded)),
+            _ => None,
+        };
+        // Each derived value's axes, as far as it is found, which those
+        // below it and the expectations read.
+        let mut derived_reach: Vec<Reach> = Vec::with_capacity(test.derived.len());
         // The axes and `points` columns of the block's own that every one
         // of its conditions assigns, each once, and its conditions, where
         // they expand; else none known, as a diagnostic says why.
@@ -4522,6 +4537,7 @@ impl Checker<'_> {
                 + usize::from(entry.peak_to_peak);
             if reductions > 1 {
                 derived_facts.push(DerivedKind::Unknown);
+                derived_reach.push(Reach::default());
                 continue;
             }
             let test_scope = TestScope {
@@ -4532,7 +4548,42 @@ impl Checker<'_> {
                 read_derived: &read_derived,
             };
             let scope = Scope::Test(&test_scope);
-            let kind = if reductions == 1 {
+            let kind = if let Some(over) = entry.over.as_option()
+                && (entry.greatest || entry.least || entry.peak_to_peak)
+            {
+                let word = if entry.greatest {
+                    "greatest"
+                } else if entry.least {
+                    "least"
+                } else {
+                    "peak_to_peak"
+                };
+                let reduced = self.reduced_over(
+                    word,
+                    expr,
+                    &scope,
+                    test,
+                    test_axes.as_ref(),
+                    &derived_reach,
+                    over,
+                    entry.per.as_option(),
+                    at(&entry.place),
+                );
+                match reduced {
+                    Some(valued) => DerivedKind::Typed(DerivedFacts {
+                        unit: if entry.peak_to_peak {
+                            quantity::difference_unit(&valued.unit).unwrap_or(valued.unit)
+                        } else {
+                            valued.unit
+                        },
+                        number: valued.number,
+                        estimate: false,
+                        sigma: false,
+                        fixed: false,
+                    }),
+                    None => DerivedKind::Unknown,
+                }
+            } else if reductions == 1 {
                 let word = if entry.sum {
                     "sum"
                 } else if entry.greatest {
@@ -4571,6 +4622,33 @@ impl Checker<'_> {
                     None => DerivedKind::Unknown,
                 }
             };
+            // What it reads beside a reduction over conditions' result
+            // varies over none of the axes that the reduction collapsed;
+            // a reduction's own argument is held so where it is checked.
+            if let Some(axes) = &test_axes
+                && matches!(kind, DerivedKind::Typed(_))
+            {
+                let held = entry.over.is_set() || {
+                    let operands = self.operands(test, axes, &derived_reach, &[expr]);
+                    self.uncollapsed(at(&entry.place), &operands)
+                };
+                let reach = match self.formulas.get(&file) {
+                    // What reads a derived value refused here is refused
+                    // here alone.
+                    _ if !held => Reach::default(),
+                    Some(facts) => axes::Scope {
+                        axes,
+                        formulas: &facts.formulas,
+                        test,
+                        derived: &derived_reach,
+                    }
+                    .derived_value(index),
+                    None => Reach::default(),
+                };
+                derived_reach.push(reach);
+            } else {
+                derived_reach.push(Reach::default());
+            }
             if let Some(conditions) = &conditions {
                 for read in self.take_reads() {
                     self.swept_where_read(test, &read, conditions);
@@ -4636,6 +4714,46 @@ impl Checker<'_> {
                 }
                 self.crossed_value(file, "sum", &expectation.value, &scope, false)
                     .map(|v| (v.unit, v.sigma))
+            } else if let Some(over) = expectation.over.as_option()
+                && (expectation.greatest || expectation.least || expectation.peak_to_peak)
+            {
+                // One measurement a group of the test's conditions.
+                let word = if expectation.greatest {
+                    "greatest"
+                } else if expectation.least {
+                    "least"
+                } else {
+                    "peak_to_peak"
+                };
+                if label.contains("{}") {
+                    self.error(
+                        file,
+                        at(&expectation.place),
+                        format!(
+                            "{label}: {word}(...)'s expectation over the test's conditions is one measurement a group, which records the group's condition beside its label: a label without {{}}, as \"spread\""
+                        ),
+                    );
+                }
+                let reduced = self
+                    .reduced_over(
+                        word,
+                        &expectation.value,
+                        &scope,
+                        test,
+                        test_axes.as_ref(),
+                        &derived_reach,
+                        over,
+                        expectation.per.as_option(),
+                        at(&expectation.place),
+                    )
+                    .map(|v| (v.unit, v.sigma));
+                if expectation.peak_to_peak {
+                    reduced.map(|(unit, sigma)| {
+                        (quantity::difference_unit(&unit).unwrap_or(unit), sigma)
+                    })
+                } else {
+                    reduced
+                }
             } else if expectation.greatest || expectation.least || expectation.peak_to_peak {
                 let (word, what) = if expectation.greatest {
                     ("greatest", "greatest figure")
@@ -4816,6 +4934,14 @@ impl Checker<'_> {
                     format!("{label} has no limit"),
                 ),
             }
+            // Its value and its bounds are operands of one comparison: what
+            // reads a reduction over conditions' result reads nothing that
+            // varies over an axis that it collapsed.
+            if let Some(axes) = &test_axes
+                && (value.is_some() || !expectation.over.is_set())
+            {
+                self.compared(test, axes, &derived_reach, expectation);
+            }
             if let Some(conditions) = &conditions {
                 for read in self.take_reads() {
                     self.swept_where_read(test, &read, conditions);
@@ -4851,6 +4977,324 @@ impl Checker<'_> {
                 );
             }
         }
+    }
+
+    /// The axes that each name that `expressions` read varies over and
+    /// those that it collapsed, of `test`, whose conditions have `axes` and
+    /// whose derived values above have `derived`, with where each name
+    /// stands and how it is written.
+    fn operands(
+        &self,
+        test: &Test,
+        axes: &TestAxes,
+        derived: &[Reach],
+        expressions: &[&Expression],
+    ) -> Vec<(Reach, Option<At>, String)> {
+        let Some(facts) = self.formulas.get(&File::Spec) else {
+            return Vec::new();
+        };
+        let scope = axes::Scope {
+            axes,
+            formulas: &facts.formulas,
+            test,
+            derived,
+        };
+        let mut found = Vec::new();
+        for expression in expressions {
+            let Ok(converted) = crate::expression::tree(expression, true) else {
+                continue;
+            };
+            for (path, location) in converted.names() {
+                found.push((
+                    scope.name(path),
+                    crate::expression::at(expression, location),
+                    crate::expression::shown(path),
+                ));
+            }
+        }
+        found
+    }
+
+    /// That no operand of `operands`, read together at `place`, varies over
+    /// an axis that a reduction over conditions among them collapsed: what
+    /// reads a reduction's result reads it at the groups that the
+    /// reduction keeps, where what varies over a collapsed axis has no one
+    /// value (proposals/spec_reductions.md, "Rules", "An expression's
+    /// axes").
+    fn uncollapsed(&mut self, place: Option<At>, operands: &[(Reach, Option<At>, String)]) -> bool {
+        let mut held = true;
+        let mut collapsed = BTreeSet::new();
+        for (reach, _, _) in operands {
+            collapsed.extend(reach.collapsed.iter().cloned());
+        }
+        for (reach, found, shown) in operands {
+            let crossed: Vec<&String> = reach.varies.intersection(&collapsed).collect();
+            if crossed.is_empty() {
+                continue;
+            }
+            held = false;
+            self.error(
+                File::Spec,
+                found.or(place),
+                format!(
+                    "{shown} varies over {}, which a reduction over conditions read beside it collapsed: what reads a reduction's result reads nothing that varies over an axis that it collapsed, itself or through a formula or a derived value, as the result has one value across that axis",
+                    listed(&crossed)
+                ),
+            );
+        }
+        held
+    }
+
+    /// That `expectation`'s value and its limit's bounds, of `test` whose
+    /// conditions have `axes`, read as one comparison, vary over no axis
+    /// that a reduction over conditions that one of them reads collapsed:
+    /// of a value that is a reduction over conditions, the reduction as one
+    /// operand of the axes that it keeps, its argument held apart.
+    fn compared(
+        &mut self,
+        test: &Test,
+        axes: &TestAxes,
+        derived: &[Reach],
+        expectation: &Expectation,
+    ) {
+        let mut operands = Vec::new();
+        match (expectation.over.as_option(), self.formulas.get(&File::Spec)) {
+            (Some(_), Some(facts)) => {
+                let scope = axes::Scope {
+                    axes,
+                    formulas: &facts.formulas,
+                    test,
+                    derived,
+                };
+                let value = Expectation {
+                    limit: None,
+                    ..expectation.clone()
+                };
+                operands.push((
+                    scope.expectation(&value),
+                    at(&expectation.place),
+                    format!("{}'s value", expectation.label),
+                ));
+            }
+            (Some(_), None) => {}
+            (None, _) => {
+                let mut values: Vec<&Expression> =
+                    expectation.value.as_option().into_iter().collect();
+                values.extend(
+                    expectation
+                        .entries
+                        .iter()
+                        .filter_map(|e| e.value.as_option()),
+                );
+                operands.extend(self.operands(test, axes, derived, &values));
+            }
+        }
+        let bounds = axes::bounds(expectation);
+        operands.extend(self.operands(test, axes, derived, &bounds));
+        self.uncollapsed(at(&expectation.place), &operands);
+    }
+
+    /// The unit of the figure that `word`, `greatest`, `least` or
+    /// `peak_to_peak`, reduces over the conditions of `test`, `expression`,
+    /// in `scope`, of `over` and `per`, at `place`: a figure at each
+    /// condition, typed as a derived value's is, of no path across a
+    /// collection, no statistic of Monte Carlo samples or of a gradient's
+    /// cases; in a test whose conditions have `axes`, of which every
+    /// product sweeps each of the block's own, and of which its argument
+    /// varies over one or more, each named once, in `over` or in `per`, and
+    /// no other; else none, each error a diagnostic.
+    #[allow(clippy::too_many_arguments)]
+    fn reduced_over(
+        &mut self,
+        word: &str,
+        expression: &Expression,
+        scope: &Scope,
+        test: &Test,
+        axes: Option<&TestAxes>,
+        derived: &[Reach],
+        over: &AxisNames,
+        per: Option<&AxisNames>,
+        place: Option<At>,
+    ) -> Option<Valued> {
+        let file = File::Spec;
+        // A path across a collection is typed as each element's figure, so
+        // that one is refused in the words of a reduction over conditions,
+        // which reduces one figure at each condition.
+        self.crossable.set(true);
+        self.crossings.borrow_mut().clear();
+        let valued = self.estimated_value(file, expression, scope, true);
+        self.crossable.set(false);
+        let crossings = std::mem::take(&mut *self.crossings.borrow_mut());
+        if let Some(path) = crossings.first() {
+            self.error(
+                file,
+                At::of(&expression.place),
+                format!(
+                    "{word}(...) over the test's conditions reduces one figure at each condition, and {path} reads across a collection: reduce the collection first, in a derived value, as kick := greatest({path}), and reduce that over the conditions, one reduction an expression"
+                ),
+            );
+            return None;
+        }
+        if let Some((population, read)) = population_read(test, expression) {
+            let why = match population {
+                Population::MonteCarlo => {
+                    "a statistic of Monte Carlo samples, an estimate, which it doesn't reduce: hold the statistic at each condition apart"
+                }
+                Population::Gradients => {
+                    "a statistic of the gradients' cases, which a reduction over conditions doesn't reduce: hold the sensitivity at each condition apart"
+                }
+            };
+            self.error(
+                file,
+                read.or_else(|| At::of(&expression.place)),
+                format!("{word}(...) over the test's conditions reduces one figure at each condition, and this reads {why}"),
+            );
+            return None;
+        }
+        let valued = valued?;
+        // Where the conditions don't expand, a diagnostic says why.
+        let axes = axes?;
+        if !axes.partial.is_empty() {
+            self.error(
+                file,
+                place,
+                format!(
+                    "test {}'s products of conditions sweep {} in some and not in others, and a test in which only some products sweep an axis of the block's own holds no reduction over conditions: sweep it in every product, or give the others a test of their own",
+                    test.name,
+                    listed(&axes.partial)
+                ),
+            );
+            return None;
+        }
+        let operands = self.operands(test, axes, derived, &[expression]);
+        if !self.uncollapsed(place, &operands) {
+            return None;
+        }
+        let mut argument = Reach::default();
+        for (reach, _, _) in &operands {
+            argument.join(reach);
+        }
+        let varies: Vec<&String> = axes
+            .axes
+            .iter()
+            .filter(|axis| argument.varies.contains(*axis))
+            .collect();
+        if varies.is_empty() {
+            self.error(
+                file,
+                At::of(&expression.place).or(place),
+                format!(
+                    "{word}(...) over the test's conditions reduces a figure that varies over them, and this varies over none of test {}'s axes{}: a value that varies over no condition has no axis to name",
+                    test.name,
+                    if axes.axes.is_empty() {
+                        String::new()
+                    } else {
+                        format!(", {}", listed(&axes.axes))
+                    }
+                ),
+            );
+            return None;
+        }
+        let mut named: Vec<String> = Vec::new();
+        let mut ok = true;
+        for (keyword, written) in [("over", Some(over)), ("per", per)] {
+            let Some(written) = written else {
+                continue;
+            };
+            let names: Vec<(String, Option<At>)> = match written.formula.as_option() {
+                Some(formula) => {
+                    let listed_names = self
+                        .formulas
+                        .get(&file)
+                        .and_then(|facts| facts.formulas.axes(&formula.name));
+                    match listed_names {
+                        Some(names) => names
+                            .into_iter()
+                            .map(|name| (name, at(&formula.place)))
+                            .collect(),
+                        None => {
+                            self.error(
+                                file,
+                                at(&formula.place),
+                                format!(
+                                    "{} is no formula of a list of axes' names, which {keyword} reads by its name, as kept = [\"corner\", \"temperature\"]",
+                                    formula.name
+                                ),
+                            );
+                            ok = false;
+                            continue;
+                        }
+                    }
+                }
+                None => written
+                    .names
+                    .iter()
+                    .map(|name| (name.name.clone(), at(&name.place)))
+                    .collect(),
+            };
+            for (name, found) in names {
+                let quoted = crate::print::quote(&name);
+                if named.contains(&name) {
+                    self.error(
+                        file,
+                        found.or(place),
+                        format!(
+                            "{quoted} is named twice: over and per name each axis that {word}(...)'s argument varies over once, in one of them"
+                        ),
+                    );
+                    ok = false;
+                    continue;
+                }
+                named.push(name.clone());
+                if let Some(axis) = axes.assigned.get(&name)
+                    && *axis != name
+                {
+                    self.error(
+                        file,
+                        found.or(place),
+                        format!(
+                            "{quoted} is a column of the points axis {q_axis}, which is read and is no axis: name the axis, {q_axis}",
+                            q_axis = crate::print::quote(axis)
+                        ),
+                    );
+                    ok = false;
+                    continue;
+                }
+                if !argument.varies.contains(&name) {
+                    let message = if axes.axes.contains(&name) {
+                        format!(
+                            "{word}(...)'s argument doesn't vary over {quoted}: over and per name the axes that it varies over, {}",
+                            listed(&varies)
+                        )
+                    } else {
+                        format!(
+                            "test {}'s conditions have no axis {quoted}: over and per name the axes that {word}(...)'s argument varies over, {}",
+                            test.name,
+                            listed(&varies)
+                        )
+                    };
+                    self.error(file, found.or(place), message);
+                    ok = false;
+                }
+            }
+        }
+        let missing: Vec<&String> = varies
+            .iter()
+            .copied()
+            .filter(|axis| !named.contains(axis))
+            .collect();
+        if ok && !missing.is_empty() {
+            self.error(
+                file,
+                At::of(&expression.place).or(place),
+                format!(
+                    "{word}(...)'s argument varies over {}, which neither over nor per names: name each axis that it varies over in one of them, those that it collapses in over and those that it keeps in per",
+                    listed(&missing)
+                ),
+            );
+            ok = false;
+        }
+        ok.then_some(valued)
     }
 
     /// That `read`, of a derived value or an expectation of `test`, whose
@@ -5141,6 +5585,34 @@ impl Checker<'_> {
             | None => {}
         }
     }
+}
+
+/// The population whose statistic `expression`, of `test`, reads, itself
+/// or through the derived values that it reads, with where it reads the
+/// first, if it reads one.
+fn population_read(test: &Test, expression: &Expression) -> Option<(Population, Option<At>)> {
+    let mut stack = vec![expression];
+    let mut seen = BTreeSet::new();
+    while let Some(next) = stack.pop() {
+        let Ok(converted) = crate::expression::tree(next, true) else {
+            continue;
+        };
+        if let Some(read) = converted.statistics.first() {
+            return Some((read.statistic.population, read.at));
+        }
+        for (path, _) in converted.names() {
+            if test.measures.iter().any(|m| m.name == path[0]) {
+                continue;
+            }
+            if let Some(index) = test.derived.iter().position(|d| d.name == path[0])
+                && seen.insert(index)
+                && let Some(value) = test.derived[index].value.as_option()
+            {
+                stack.push(value);
+            }
+        }
+    }
+    None
 }
 
 /// Each power of `tree` whose exponent reads a name of `formulas`, by its

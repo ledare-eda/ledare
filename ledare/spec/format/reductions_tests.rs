@@ -1,0 +1,471 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! The reader's, the printer's and the checker's tests of reductions over a
+//! test's conditions, `peak_to_peak(..., over = ..., per = ...)`
+//! (proposals/spec_reductions.md, step 5): the proposal's worked examples,
+//! the comparator's kickback and a spread over temperature, as fixtures,
+//! and each rule's refusal at its place.
+
+use crate::tests::{BENCH, SPEC, diagnostics, replaced};
+use crate::{File, format, read_spec};
+
+/// `SPEC` with `test`, a test's entry, before its `area` test, and
+/// `formulas` above it.
+fn spec_with_test(formulas: &str, test: &str) -> String {
+    let spec = replaced(
+        SPEC,
+        "        \"area\": test(",
+        &format!("{test}\n        \"area\": test("),
+    );
+    if formulas.is_empty() {
+        spec
+    } else {
+        format!("{formulas}\n\n{spec}")
+    }
+}
+
+/// The supply current's test of the proposal's spread over temperature,
+/// whose expectations are `expect`.
+fn drift(conditions: &str, expect: &str) -> String {
+    spec_with_test(
+        "",
+        &format!(
+            "        \"drift\": test(\n            conditions = {conditions},\n            measures = [levels := bench().levels],\n            expect = [\n                {expect},\n            ],\n        ),"
+        ),
+    )
+}
+
+const PVT: &str = "corners(\"tt\", \"ss\") * temperatures(-40, 27, 125) * supplies(0.9, 1.1)";
+
+#[test]
+fn a_spread_over_temperature_reads_in_its_three_readings() {
+    // The proposal's three readings of the Miller OTA's supply current:
+    // a drift at a fixed supply, a variation over one part's operating
+    // range and a total over parts.
+    let spec = drift(
+        PVT,
+        "at_most(\n                    peak_to_peak(levels.currents[\"VDD\"], over = \"temperature\", per = [\"corner\", \"supply\"]),\n                    q(\"5 uA\"),\n                    label = \"drift\",\n                ),\n                at_most(\n                    peak_to_peak(levels.currents[\"VDD\"], over = [\"temperature\", \"supply\"], per = \"corner\"),\n                    q(\"10 uA\"),\n                    label = \"variation\",\n                ),\n                at_most(\n                    peak_to_peak(levels.currents[\"VDD\"], over = [\"corner\", \"temperature\", \"supply\"]),\n                    q(\"20 uA\"),\n                    label = \"total\",\n                )",
+    );
+    assert_eq!(diagnostics(BENCH, &spec), Vec::<String>::new());
+    let model = read_spec(&spec).expect("reads");
+    let test = model
+        .tests
+        .iter()
+        .find(|test| test.name == "drift")
+        .expect("drift");
+    let names = |axes: &crate::model::AxisNames| -> Vec<String> {
+        axes.names.iter().map(|name| name.name.clone()).collect()
+    };
+    let drift = &test.expectations[0];
+    assert!(drift.peak_to_peak);
+    assert_eq!(names(&drift.over), ["temperature"]);
+    assert_eq!(names(&drift.per), ["corner", "supply"]);
+    let total = &test.expectations[2];
+    assert_eq!(names(&total.over), ["corner", "temperature", "supply"]);
+    assert!(!total.per.is_set());
+    // The canonical text writes one name as a string and several as a list,
+    // `over` before `per`, and reads back to the same model.
+    let printed = format(&spec, File::Spec).expect("formats");
+    for written in [
+        "over = \"temperature\",\n                        per = [\"corner\", \"supply\"],\n",
+        "over = [\"temperature\", \"supply\"],\n                        per = \"corner\",\n",
+    ] {
+        assert!(printed.contains(written), "{printed}");
+    }
+    let listed_one = spec.replace("per = \"corner\"", "per = [\"corner\"]");
+    assert_eq!(format(&listed_one, File::Spec).expect("formats"), printed);
+}
+
+#[test]
+fn an_added_axis_is_an_error_until_a_list_names_it() {
+    // At corners and temperatures, the nominal supply, a spread over the
+    // temperature at each corner reads; adding supplies to the conditions
+    // makes it an error that names the supply in neither list, until the
+    // author states which list it is in.
+    let expect = "at_most(peak_to_peak(levels.currents[\"VDD\"], over = \"temperature\", per = \"corner\"), q(\"5 uA\"), label = \"drift\")";
+    let before = drift(
+        "corners(\"tt\", \"ss\") * temperatures(-40, 27, 125)",
+        expect,
+    );
+    assert_eq!(diagnostics(BENCH, &before), Vec::<String>::new());
+    let added = drift(PVT, expect);
+    assert_eq!(
+        diagnostics(BENCH, &added),
+        [
+            "spec:45:38: peak_to_peak(...)'s argument varies over supply, which neither over nor per names: name each axis that it varies over in one of them, those that it collapses in over and those that it keeps in per"
+        ]
+    );
+    for (over, per) in [
+        ("\"temperature\"", "[\"corner\", \"supply\"]"),
+        ("[\"temperature\", \"supply\"]", "\"corner\""),
+    ] {
+        let named = drift(
+            PVT,
+            &format!(
+                "at_most(peak_to_peak(levels.currents[\"VDD\"], over = {over}, per = {per}), q(\"5 uA\"), label = \"drift\")"
+            ),
+        );
+        assert_eq!(
+            diagnostics(BENCH, &named),
+            Vec::<String>::new(),
+            "{over} {per}"
+        );
+    }
+}
+
+#[test]
+fn the_comparator_s_kickback_reduces_over_its_input_axis() {
+    // The comparator's stimulus, a gain code and an input together, is one
+    // axis of points, over which its kickback's spread is one value of the
+    // whole test; a derived value reduces each run's comparisons first, as
+    // an expression holds one reduction, and the threshold, one value a
+    // run, is reduced in place.
+    let test = |over: &str| {
+        format!(
+            "        \"kickback\": test(\n            conditions = points(\n                \"input\",\n                columns = [\"g2\", \"common_mode\"],\n                rows = [[q(\"0 1\"), q(\"0 1\")], [q(\"0 1\"), q(\"0.5 1\")], [q(\"1 1\"), q(\"0 1\")], [q(\"1 1\"), q(\"0.5 1\")]],\n            ),\n            measures = [run := bench().settling],\n            derived = [kick := greatest(abs(run.levels))],\n            expect = [\n                at_most(peak_to_peak(kick, over = {over}), q(\"200 uV\"), label = \"kickback_variation\"),\n                at_most(peak_to_peak(run.kick, over = {over}), q(\"200 uV\"), label = \"offset_variation\"),\n            ],\n        ),"
+        )
+    };
+    let spec = spec_with_test("", &test("\"input\""));
+    assert_eq!(diagnostics(BENCH, &spec), Vec::<String>::new());
+    // The request's own reading, over the common mode, names a column of
+    // the axis, which is read and is no axis.
+    let column = spec_with_test("", &test("\"common_mode\""));
+    assert_eq!(
+        diagnostics(BENCH, &column),
+        [
+            "spec:50:51: \"common_mode\" is a column of the points axis \"input\", which is read and is no axis: name the axis, \"input\"",
+            "spec:51:55: \"common_mode\" is a column of the points axis \"input\", which is read and is no axis: name the axis, \"input\"",
+        ]
+    );
+    // Of four sweeps, over the common mode alone names the gain's axes in
+    // neither list; with them in per, the checker takes it, and the runner
+    // holds its groups to cover the same points where it plans.
+    let swept = |over: &str, per: &str| {
+        spec_with_test(
+            "",
+            &format!(
+                "        \"kickback\": test(\n            conditions = sweep(\"g2\", q(\"0 1\"), q(\"1 1\")) * sweep(\"common_mode\", q(\"0 1\"), q(\"0.5 1\")),\n            measures = [run := bench().settling],\n            expect = [at_most(peak_to_peak(run.kick, over = {over}{per}), q(\"200 uV\"), label = \"offset_variation\")],\n        ),"
+            ),
+        )
+    };
+    assert_eq!(
+        diagnostics(BENCH, &swept("\"common_mode\"", "")),
+        [
+            "spec:44:44: peak_to_peak(...)'s argument varies over g2, which neither over nor per names: name each axis that it varies over in one of them, those that it collapses in over and those that it keeps in per"
+        ]
+    );
+    assert_eq!(
+        diagnostics(BENCH, &swept("\"common_mode\"", ", per = \"g2\"")),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_formula_of_axes_names_is_read_by_over_and_per_alone() {
+    let spec = |expect: &str| {
+        spec_with_test(
+            "kept = [\"corner\", \"supply\"]",
+            &format!(
+                "        \"drift\": test(\n            conditions = {PVT},\n            measures = [levels := bench().levels],\n            expect = [{expect}],\n        ),"
+            ),
+        )
+    };
+    let read = spec(
+        "at_most(peak_to_peak(levels.currents[\"VDD\"], over = \"temperature\", per = kept), q(\"5 uA\"), label = \"drift\")",
+    );
+    assert_eq!(diagnostics(BENCH, &read), Vec::<String>::new());
+    let printed = format(&read, File::Spec).expect("formats");
+    assert!(
+        printed.starts_with("kept = [\"corner\", \"supply\"]\n"),
+        "{printed}"
+    );
+    assert!(printed.contains("per = kept)"), "{printed}");
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &spec("at_most(levels.currents[\"VDD\"], q(\"5 uA\"), label = \"drift\")")
+        ),
+        ["spec:1:1: the formula kept is read nowhere: read it, or remove it"]
+    );
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &spec("at_most(levels.currents[\"VDD\"] * kept, q(\"5 uA\"), label = \"drift\")")
+        ),
+        [
+            "spec:46:56: kept is a list of axes' names, which a reduction over conditions reads as its over or per, as peak_to_peak(op.currents[\"VDD\"], over = \"temperature\", per = kept), and no expression"
+        ]
+    );
+    let other = spec_with_test(
+        "kept = q(\"1 V\")",
+        &format!(
+            "        \"drift\": test(\n            conditions = {PVT},\n            measures = [levels := bench().levels],\n            expect = [at_most(peak_to_peak(levels.currents[\"VDD\"], over = \"temperature\", per = kept), q(\"5 uA\") * kept / q(\"1 V\"), label = \"drift\")],\n        ),"
+        ),
+    );
+    assert_eq!(
+        diagnostics(BENCH, &other),
+        [
+            "spec:46:96: kept is no formula of a list of axes' names, which per reads by its name, as kept = [\"corner\", \"temperature\"]"
+        ]
+    );
+    // A bench binds none, and a list is of names alone, one or more.
+    let refused = [
+        (
+            "kept = [\"corner\", 3]",
+            "spec:1:19: a formula of a list is of axes' names, each a string, as kept = [\"corner\", \"temperature\"], which a reduction's over and per read",
+        ),
+        (
+            "kept = []",
+            "spec:1:8: a formula of a list of axes' names names one or more, as kept = [\"corner\", \"temperature\"]: it is empty",
+        ),
+    ];
+    for (formula, why) in refused {
+        let text = format!("{formula}\n\n{SPEC}");
+        assert_eq!(diagnostics(BENCH, &text), [why], "{formula}");
+    }
+    let bench = format!("kept = [\"corner\"]\n\n{BENCH}");
+    assert_eq!(
+        diagnostics(&bench, SPEC),
+        [
+            "bench:1:8: kept binds a list of axes' names, which a spec's reductions over conditions read: a bench has no expectations"
+        ]
+    );
+}
+
+#[test]
+fn what_reads_a_reductions_result_varies_over_no_axis_that_it_collapsed() {
+    let spec = |derived: &str, expect: &str| {
+        spec_with_test(
+            "",
+            &format!(
+                "        \"drift\": test(\n            conditions = {PVT},\n            measures = [levels := bench().levels],\n            derived = [\n                spread := peak_to_peak(levels.currents[\"VDD\"], over = \"supply\", per = [\"corner\", \"temperature\"]),\n                {derived}\n            ],\n            expect = [{expect}],\n        ),"
+            ),
+        )
+    };
+    // A bound may read the result as a value may, and what reads a kept
+    // axis reads it as today; a second reduction reads the first's groups.
+    for (derived, expect) in [
+        (
+            "",
+            "at_most(spread, q(\"1 uA\") + q(\"1 nA/K\") * (condition().temperature - q(\"-50 degC\")), label = \"drift\")",
+        ),
+        ("", "at_most(q(\"1 uA\"), spread, label = \"floor\")"),
+        (
+            "total := peak_to_peak(spread, over = \"temperature\", per = \"corner\"),",
+            "at_most(total, q(\"5 uA\"), label = \"drift\")",
+        ),
+        (
+            "scaled := spread / q(\"1 A\"),",
+            "at_most(peak_to_peak(scaled, over = [\"corner\", \"temperature\"]), q(\"0.1 A/A\"), label = \"drift\")",
+        ),
+    ] {
+        assert_eq!(
+            diagnostics(BENCH, &spec(derived, expect)),
+            Vec::<String>::new(),
+            "{derived} {expect}"
+        );
+    }
+    let refused = [
+        (
+            "",
+            "at_most(spread, condition().vdd * q(\"1 uA/V\"), label = \"drift\")",
+            "spec:48:39: condition().vdd varies over supply, which a reduction over conditions read beside it collapsed: what reads a reduction's result reads nothing that varies over an axis that it collapsed, itself or through a formula or a derived value, as the result has one value across that axis",
+        ),
+        (
+            "",
+            "at_most(spread - levels.currents[\"VIN\"], q(\"1 uA\"), label = \"drift\")",
+            "spec:48:40: levels.currents[\"VIN\"] varies over supply, which a reduction over conditions read beside it collapsed: what reads a reduction's result reads nothing that varies over an axis that it collapsed, itself or through a formula or a derived value, as the result has one value across that axis",
+        ),
+        (
+            "per_volt := spread / condition().vdd,",
+            "at_most(per_volt, q(\"1 uA/V\"), label = \"drift\")",
+            "spec:46:38: condition().vdd varies over supply, which a reduction over conditions read beside it collapsed: what reads a reduction's result reads nothing that varies over an axis that it collapsed, itself or through a formula or a derived value, as the result has one value across that axis",
+        ),
+        (
+            "total := peak_to_peak(spread, over = \"supply\", per = \"corner\"),",
+            "at_most(total, q(\"5 uA\"), label = \"drift\")",
+            "spec:46:54: peak_to_peak(...)'s argument doesn't vary over \"supply\": over and per name the axes that it varies over, corner and temperature",
+        ),
+    ];
+    let got: Vec<Vec<String>> = refused
+        .iter()
+        .map(|(derived, expect, _)| diagnostics(BENCH, &spec(derived, expect)))
+        .collect();
+    let want: Vec<Vec<String>> = refused
+        .iter()
+        .map(|(_, _, why)| vec![why.to_string()])
+        .collect();
+    assert_eq!(got, want);
+}
+
+#[test]
+fn a_reduction_over_conditions_names_each_axis_of_its_argument_once() {
+    let one = |conditions: &str, expect: &str| drift(conditions, expect);
+    let refused = [
+        (
+            PVT,
+            "at_most(peak_to_peak(levels.currents[\"VDD\"], over = \"temperature\", per = [\"corner\", \"supply\", \"temperature\"]), q(\"5 uA\"), label = \"drift\")",
+            "spec:45:111: \"temperature\" is named twice: over and per name each axis that peak_to_peak(...)'s argument varies over once, in one of them",
+        ),
+        (
+            PVT,
+            "at_most(peak_to_peak(levels.currents[\"VDD\"], over = [\"temperature\", \"voltage\"], per = [\"corner\", \"supply\"]), q(\"5 uA\"), label = \"drift\")",
+            "spec:45:85: test drift's conditions have no axis \"voltage\": over and per name the axes that peak_to_peak(...)'s argument varies over, corner, temperature and supply",
+        ),
+        (
+            PVT,
+            "at_most(least(levels.currents[\"VDD\"], over = \"temperature\", per = [\"corner\", \"supply\"]), q(\"5 uA\"), label = \"drift_{}\")",
+            "spec:45:125: drift_{}: least(...)'s expectation over the test's conditions is one measurement a group, which records the group's condition beside its label: a label without {}, as \"spread\"",
+        ),
+        (
+            "corners(\"tt\", \"ss\") * sweep(\"iin\", q(\"1 uA\"), q(\"2 uA\")) + corners(\"ff\")",
+            "at_most(peak_to_peak(levels.currents[\"VDD\"], over = \"corner\", per = \"iin\"), q(\"5 uA\"), label = \"drift\")",
+            "spec:45:112: test drift's products of conditions sweep iin in some and not in others, and a test in which only some products sweep an axis of the block's own holds no reduction over conditions: sweep it in every product, or give the others a test of their own",
+        ),
+    ];
+    let got: Vec<Vec<String>> = refused
+        .iter()
+        .map(|(conditions, expect, _)| diagnostics(BENCH, &one(conditions, expect)))
+        .collect();
+    let want: Vec<Vec<String>> = refused
+        .iter()
+        .map(|(_, _, why)| vec![why.to_string()])
+        .collect();
+    assert_eq!(got, want);
+    // Each axis named that the argument doesn't vary over is refused, as
+    // condition().vdd varies over the supply alone.
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &one(
+                PVT,
+                "at_most(greatest(condition().vdd, over = \"temperature\", per = \"corner\"), q(\"5 V\"), label = \"drift\")"
+            )
+        ),
+        [
+            "spec:45:58: greatest(...)'s argument doesn't vary over \"temperature\": over and per name the axes that it varies over, supply",
+            "spec:45:79: greatest(...)'s argument doesn't vary over \"corner\": over and per name the axes that it varies over, supply",
+        ]
+    );
+    // A figure that varies over no condition, of a test without conditions,
+    // has no axis to name.
+    let settled = replaced(
+        SPEC,
+        "expect = [at_most(step.kick, r().max_offset, label = \"kick\")],",
+        "expect = [at_most(peak_to_peak(step.kick, over = \"temperature\"), r().max_offset, label = \"kick\")],",
+    );
+    assert_eq!(
+        diagnostics(BENCH, &settled),
+        [
+            "spec:48:44: peak_to_peak(...) over the test's conditions reduces a figure that varies over them, and this varies over none of test settled's axes: a value that varies over no condition has no axis to name"
+        ]
+    );
+    // Of Monte Carlo samples, or of the gradients' cases, a reduction over
+    // conditions takes no statistic, itself or through a derived value.
+    let offset = |expect: &str| {
+        replaced(
+            SPEC,
+            "at_most(3 * sigma(offsets.offset), r().max_offset, label = \"offset_3sigma\"),",
+            expect,
+        )
+    };
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &offset(
+                "at_most(peak_to_peak(3 * sigma(offsets.offset), over = \"temperature\"), r().max_offset, label = \"offset_3sigma\"),"
+            )
+        ),
+        [
+            "spec:32:42: peak_to_peak(...) over the test's conditions reduces one figure at each condition, and this reads a statistic of Monte Carlo samples, an estimate, which it doesn't reduce: hold the statistic at each condition apart"
+        ]
+    );
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &offset(
+                "at_most(greatest(threshold_sensitivity(cases.offset), over = \"temperature\"), r().max_offset, label = \"offset_3sigma\"),"
+            )
+        ),
+        [
+            "spec:32:34: greatest(...) over the test's conditions reduces one figure at each condition, and this reads a statistic of the gradients' cases, which a reduction over conditions doesn't reduce: hold the sensitivity at each condition apart"
+        ]
+    );
+    // The supply is the condition's own, which no axis of the block's is
+    // named.
+    let supply = drift(
+        "sweep(\"supply\", q(\"1 V\"), q(\"2 V\"))",
+        "at_most(levels.currents[\"VDD\"], q(\"5 uA\"), label = \"current\")",
+    );
+    assert_eq!(
+        diagnostics(BENCH, &supply),
+        [
+            "spec:42:32: \"supply\" is the condition's own: an axis of the block's is named apart from the condition's dimensions and fields, corner, passive_corner, temperature_c, supply_scale, use_supply_scale, sample, mismatch, process, vdd, temperature and supply"
+        ]
+    );
+}
+
+#[test]
+fn the_reader_reads_over_and_per_on_the_three_words_alone() {
+    let refused = [
+        (
+            "at_most(peak_to_peak(levels.currents[\"VDD\"], per = \"corner\"), q(\"5 uA\"), label = \"drift\")",
+            "spec:45:25: per names the axes that a reduction over the test's conditions keeps, beside over, which names those that it collapses: write over too, as peak_to_peak(op.currents[\"VDD\"], over = \"temperature\", per = \"corner\")",
+        ),
+        (
+            "at_most(sum(levels.currents, over = \"temperature\"), q(\"5 uA\"), label = \"drift\")",
+            "spec:45:46: sum(...) adds a collection's figures, and takes no over or per: a sum over the test's conditions is refused, as its corners are no population; over them a spec reduces with greatest(...), least(...) or peak_to_peak(...)",
+        ),
+        (
+            "at_most(peak_to_peak(levels.currents[\"VDD\"], over = []), q(\"5 uA\"), label = \"drift\")",
+            "spec:45:69: over = [] collapses no axis: a reduction over conditions collapses one or more",
+        ),
+        (
+            "at_most(peak_to_peak(levels.currents[\"VDD\"], over = \"temperature\", per = []), q(\"5 uA\"), label = \"drift\")",
+            "spec:45:90: per = [] keeps no axis: leave per out where a reduction keeps none",
+        ),
+        (
+            "at_most(peak_to_peak(levels.currents[\"VDD\"], over = 3), q(\"5 uA\"), label = \"drift\")",
+            "spec:45:69: over names the axes of the test's conditions that a reduction collapses: an axis's name, \"temperature\", a list of them, [\"corner\", \"supply\"], or a formula of a list of them by its name",
+        ),
+        (
+            "at_most(peak_to_peak(levels.currents[\"VDD\"], over = \"temperature\", by = \"corner\"), q(\"5 uA\"), label = \"drift\")",
+            "spec:45:84: peak_to_peak has no keyword by: its keywords are over and per, of a reduction over the test's conditions, as peak_to_peak(op.currents[\"VDD\"], over = \"temperature\", per = [\"corner\", \"supply\"])",
+        ),
+        (
+            "at_most(peak_to_peak(levels.currents[\"VDD\"], over = \"temperature\", over = \"corner\"), q(\"5 uA\"), label = \"drift\")",
+            "spec:45:84: over is given twice",
+        ),
+        (
+            "at_most(peak_to_peak(levels.currents[\"VDD\"], over = \"temp erature\"), q(\"5 uA\"), label = \"drift\")",
+            "spec:45:69: \"temp erature\" is no name of an axis: a name is a lower-case letter, then lower-case letters, digits and underscores, as \"follower\"",
+        ),
+    ];
+    let got: Vec<Vec<String>> = refused
+        .iter()
+        .map(|(expect, _)| diagnostics(BENCH, &drift(PVT, expect)))
+        .collect();
+    let want: Vec<Vec<String>> = refused
+        .iter()
+        .map(|(_, why)| vec![why.to_string()])
+        .collect();
+    assert_eq!(got, want);
+    // In a derived value as in an expectation, and of a reduction across a
+    // collection none.
+    let derived = spec_with_test(
+        "",
+        &format!(
+            "        \"drift\": test(\n            conditions = {PVT},\n            measures = [levels := bench().levels],\n            derived = [spread := least(levels.currents[\"VDD\"], over = [\"corner\", \"temperature\", \"supply\"])],\n            expect = [at_most(spread, q(\"5 uA\"), label = \"drift\")],\n        ),"
+        ),
+    );
+    assert_eq!(diagnostics(BENCH, &derived), Vec::<String>::new());
+    let model = read_spec(&derived).expect("reads");
+    let entry = &model
+        .tests
+        .iter()
+        .find(|t| t.name == "drift")
+        .expect("drift")
+        .derived[0];
+    assert!(entry.least && entry.over.is_set() && !entry.per.is_set());
+}

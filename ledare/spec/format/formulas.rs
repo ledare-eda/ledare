@@ -177,6 +177,9 @@ enum Held {
     /// Conditions, a sum of products, expanded where they expand, and how
     /// many axes they expand to.
     Conditions(Option<(Expanded, usize)>),
+    /// A list of axes' names, which a reduction over conditions' `over` and
+    /// `per` read.
+    Axes(Vec<String>),
     /// Nothing, as a model may leave a formula, which its structure refuses.
     Unset,
 }
@@ -304,6 +307,9 @@ impl Formulas {
                         }
                     }
                 }
+                Some(formula::Value::Axes(axes)) => {
+                    Held::Axes(axes.names.iter().map(|name| name.name.clone()).collect())
+                }
                 None => Held::Unset,
             };
             found.entries.push(Entry {
@@ -377,6 +383,55 @@ impl Formulas {
             }
             _ => None,
         }
+    }
+
+    /// The axes' names of the formula of a list of them named `name`, in
+    /// their written order, where the file binds one (`Held::Axes`).
+    pub fn axes(&self, name: &str) -> Option<Vec<String>> {
+        match &self.entries[self.index(name)?].held {
+            Held::Axes(names) => Some(names.clone()),
+            _ => None,
+        }
+    }
+
+    /// What the formula named `name` reads of the condition, itself or
+    /// through the formulas that it reads, each read as `axes::read` names
+    /// it, an axis of the condition's own or a name that a block's axis
+    /// assigns (`axes::Read`); none where the file binds no formula of a
+    /// value, a table or a dict by key of that name.
+    pub fn condition_reads(&self, name: &str) -> BTreeSet<crate::axes::Read> {
+        let mut found = BTreeSet::new();
+        let Some(at) = self.index(name) else {
+            return found;
+        };
+        let mut seen = BTreeSet::new();
+        let mut stack = vec![at];
+        while let Some(next) = stack.pop() {
+            if !seen.insert(next) {
+                continue;
+            }
+            let trees: Vec<&Expr<Location>> = match &self.entries[next].held {
+                Held::Value { tree, .. } => tree.iter().collect(),
+                Held::Table { key, cases, .. } => key
+                    .iter()
+                    .chain(cases.iter().filter_map(|(_, tree)| tree.as_ref()))
+                    .collect(),
+                Held::Keyed { entries, .. } => entries
+                    .iter()
+                    .filter_map(|(_, tree)| tree.as_ref())
+                    .collect(),
+                Held::Conditions(_) | Held::Axes(_) | Held::Unset => Vec::new(),
+            };
+            for tree in trees {
+                for (path, _) in names(tree) {
+                    if let Some(read) = crate::axes::read(path) {
+                        found.insert(read);
+                    }
+                }
+            }
+            stack.extend(self.reads(next));
+        }
+        found
     }
 
     /// Whether the formula of index `at` stands for a literal.
@@ -521,6 +576,14 @@ impl Formulas {
                         at,
                         format!(
                             "{name} is a formula of a dict by key, not of conditions: a product of conditions reads formulas of conditions, as pvt = corners() * temperatures(-40, 27, 125)"
+                        ),
+                    )));
+                }
+                Held::Axes(_) => {
+                    return Err(Some((
+                        at,
+                        format!(
+                            "{name} is a formula of a list of axes' names, not of conditions: a product of conditions reads formulas of conditions, as pvt = corners() * temperatures(-40, 27, 125)"
                         ),
                     )));
                 }
@@ -680,6 +743,9 @@ impl<'f> Values<'f> {
             }
             Held::Keyed { .. } => {
                 return Err(placed(file, &place, &crate::names::keyed_read(&entry.name)));
+            }
+            Held::Axes(_) => {
+                return Err(placed(file, &place, &crate::names::axes_read(&entry.name)));
             }
             Held::Value { .. } | Held::Table { .. } | Held::Unset => {
                 return Err(placed(
@@ -848,6 +914,24 @@ pub(crate) fn read_in_spec(spec: &Spec) -> BTreeSet<String> {
         for found in axes {
             if let Some(axis::Kind::Formula(name)) = &found.kind {
                 read.insert(name.name.clone());
+            }
+        }
+    }
+    // The formulas of lists of axes' names that reductions over conditions
+    // name as their `over` or `per`.
+    for test in &spec.tests {
+        let named = test
+            .derived
+            .iter()
+            .flat_map(|entry| [&entry.over, &entry.per])
+            .chain(
+                test.expectations
+                    .iter()
+                    .flat_map(|expectation| [&expectation.over, &expectation.per]),
+            );
+        for axes in named {
+            if let Some(formula) = axes.as_option().and_then(|axes| axes.formula.as_option()) {
+                read.insert(formula.name.clone());
             }
         }
     }

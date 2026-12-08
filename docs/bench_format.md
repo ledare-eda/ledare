@@ -217,6 +217,10 @@ spec(
   as at a table's cases. Nothing else reads it: no expression outside a value
   across a collection, no field of it, `swings["clk"]`, no other formula, and no
   bench, which has no expectations.
+- A spec's formula may be a list of axes' names,
+  `kept = ["corner", "temperature"]`, which a reduction over a test's
+  conditions' `over` and `per` alone read by its bare name, `per = kept`
+  ([A spec](#a-spec)): no expression and no bench reads one.
 - Where a number is written in place, an axis's values, `pvt(...)`'s and
   `samples`, no formula stands, as no expression does.
 - A formula is bound once, a bench's apart from its fixtures, reads neither
@@ -941,6 +945,47 @@ spec(
   `Measurement.collection_reduction` unset.) A formula's dict by key weighs each
   element by its own key's value, `sum(abs(layout().coupling["inp"]) * swings)`
   ([Formulas](#formulas)).
+- A reduction over the test's conditions is `greatest(...)`, `least(...)` or
+  `peak_to_peak(...)` with `over`, the axes of the conditions that it collapses,
+  and `per`, those that it keeps, left out where it keeps none, as an
+  expectation's or a derived value's whole value:
+  `peak_to_peak(op.currents["VDD"], over = "temperature", per = ["corner", "supply"])`
+  is, at each corner and supply, the spread over the temperatures. The
+  conditions alike in every axis of `per` form a group, which gives one value.
+  Its argument is a figure at each condition: it crosses no collection, which a
+  derived value reduces first,
+  `kick := greatest(abs(run.comparisons[1:].kickback))`, and reads no statistic
+  of Monte Carlo samples or of the gradients' cases. The axes are the
+  condition's own, `corner`, `passive_corner`, `temperature` and `supply`, which
+  a test's conditions have where any of their products states one, a product
+  that states none being at its nominal value; and the block's own, a
+  `sweep(...)`'s name or a `points(...)` table's, never a column, which they
+  have where every product sweeps it, so that a test in which only some products
+  sweep one holds no reduction over conditions. `over` and `per` name each axis
+  that the argument varies over once, in one of them, and no other: a measure's
+  figure varies over every axis of its test's conditions; a read of the
+  condition over its axis, where the test has it, `condition().vdd` and
+  `condition().supply_scale` the supply, `condition().temperature` the
+  temperature and `condition()["iin"]` its axis; a formula over what it reads;
+  and a derived value that a reduction over conditions gave over the axes of its
+  `per`. So a test that later sweeps another axis makes the reduction an error
+  until a list names it, a choice in the spec's text. Each list is an axis's
+  name, `"temperature"`, a list of them, `["corner", "supply"]`, or a spec's
+  formula of a list of axes' names by its name ([Formulas](#formulas)).
+  `sum(...)` takes neither, as a sum over conditions is refused. What reads a
+  reduction's result reads nothing that varies over an axis that it collapsed,
+  itself or through a formula or a derived value: a derived value's operands,
+  and an expectation's value and its bounds together, so that
+  `at_most(spread, condition().vdd * ...)` of a spread over the supply is
+  refused, and a bound may read a spread as a value may. `greatest` and `least`
+  give their argument's unit and `peak_to_peak` its differences', and the label
+  names no key. Where the check is planned, before anything simulates, the
+  groups are of the conditions as they resolve, a supply above the PDK's cap at
+  the cap: two values equal in one unit are one point, and a table of points'
+  row is one by its columns' values. Every group covers the same points of the
+  collapsed axes, by their values, not their count, and at least two, so that a
+  spread over unlike sets is a test of its own each; and a test whose resolved
+  conditions hold one point twice holds no reduction over conditions.
 - A statistic reads one figure of its population, or an expression of its
   figures, which each sample or case gives a value of before the statistic takes
   them: `3 * sigma(dividers.voltages["out"] / condition().vdd) / target`, each

@@ -20,6 +20,7 @@ use buffa_descriptor::reflect::{DynamicMessage, ReflectMessageMut, Value as Fiel
 use buffa_descriptor::{DescriptorPool, FieldDescriptor};
 use pdk_rust_proto::ledare::Pdk;
 use quantity::evaluator::Value;
+use spec_format::axes::TestAxes;
 use spec_format::model::{
     Bench, Expression, Fixture, Instance, Measure, Reference, Spec, Test, argument, measure,
 };
@@ -31,6 +32,7 @@ use crate::compile;
 use crate::conditions::{
     Condition, gradients, has_duplicate_authored, monte_carlo, overridden, resolve,
 };
+use crate::groups;
 use crate::hooks::fixture_of;
 use crate::limit_units;
 use crate::lookup::{LookupCache, base_fixture_view, insert_view_probe};
@@ -416,10 +418,35 @@ pub fn plan(check: &Check) -> Result<BTreeMap<String, PlannedType>, Vec<String>>
         .ok_or_else(|| vec!["the block under test names no PDK".to_string()])?;
     let extracted = is_extracted(check.block);
     let mut planned_tests: Vec<(&Test, EffectiveTest)> = Vec::with_capacity(tests.len());
+    let mut grouped = Vec::new();
     for test in tests {
         let effective = effective_test(test, &spec_formulas, check.spec_file, pdk, extracted)
             .map_err(|why| vec![why])?;
+        // A reduction over conditions' groups, of the conditions as they
+        // resolve, the PDK's cap among them, held before any solve.
+        if spec_format::axes::reduces_over_conditions(test) {
+            let expanded = spec_formulas
+                .expanded(&test.conditions, &test.added, check.spec_file)
+                .map_err(|why| vec![why])?;
+            let points = groups::Points::of(TestAxes::of(&expanded), &effective.full_conditions)
+                .map_err(|why| vec![format!("{}: test {}: {why}", check.spec_file, test.name)])?;
+            let refused = groups::held(test, &points, &spec_formulas);
+            if refused.is_empty() {
+                grouped.push(format!(
+                    "{}: test {} reduces over its conditions, which this runner doesn't evaluate yet",
+                    check.spec_file, test.name
+                ));
+            }
+            grouped.extend(
+                refused
+                    .into_iter()
+                    .map(|why| format!("{}: {why}", check.spec_file)),
+            );
+        }
         planned_tests.push((test, effective));
+    }
+    if !grouped.is_empty() {
+        return Err(grouped);
     }
     let full_for_limits: Vec<(&Test, Vec<Condition>)> = planned_tests
         .iter()

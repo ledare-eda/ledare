@@ -36,6 +36,7 @@ buffa_rust_library(
 rust_library(
     name = "format",
     srcs = [
+        "axes.rs",
         "check.rs",
         "diagnostic.rs",
         "elements.rs",
@@ -52,6 +53,7 @@ rust_library(
         "prose.rs",
         "prose_tests.rs",
         "read.rs",
+        "reductions_tests.rs",
         "roles.rs",
         "schema.rs",
         "structure.rs",

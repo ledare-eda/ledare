@@ -38,6 +38,7 @@
 //!   file's shape alone, as the reader does, prints it, and reads what it
 //!   printed back before giving it, which `spec_fmt` runs in `//:format`.
 
+pub mod axes;
 mod check;
 mod diagnostic;
 mod elements;
@@ -63,6 +64,8 @@ mod geometry_tests;
 mod print_tests;
 #[cfg(test)]
 mod prose_tests;
+#[cfg(test)]
+mod reductions_tests;
 #[cfg(test)]
 mod tests;
 

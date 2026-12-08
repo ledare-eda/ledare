@@ -3947,7 +3947,7 @@ fn greatest_least_and_peak_to_peak_reduce_a_collection_to_one_figure() {
         ),
         (
             "at_most(peak_to_peak(step.levels, over = \"temperature\"), r().max_offset, label = \"kick\")",
-            "spec:48:31: peak_to_peak(...) takes the greatest less the least of the figures of one path across a collection's elements, or of an expression of it, as peak_to_peak(cycles.cycles[1:].kickback) or peak_to_peak(curve.current_budget)",
+            "spec:48:44: peak_to_peak(...) over the test's conditions reduces one figure at each condition, and step.levels reads across a collection: reduce the collection first, in a derived value, as kick := greatest(step.levels), and reduce that over the conditions, one reduction an expression",
         ),
         (
             "at_most(greatest(3 * sigma(steps.levels)), r().max_offset, label = \"levels\")",
@@ -6250,7 +6250,7 @@ fn an_axis_is_named_as_a_test_is_and_its_values_are_quantities_written_in_place(
     assert_eq!(
         swept("sweep(\"vdd\", q(\"1 V\"))"),
         [
-            "spec:7:48: \"vdd\" is the condition's own: an axis of the block's is named apart from the condition's dimensions and fields, corner, passive_corner, temperature_c, supply_scale, use_supply_scale, sample, mismatch, process, vdd and temperature"
+            "spec:7:48: \"vdd\" is the condition's own: an axis of the block's is named apart from the condition's dimensions and fields, corner, passive_corner, temperature_c, supply_scale, use_supply_scale, sample, mismatch, process, vdd, temperature and supply"
         ]
     );
     assert_eq!(
@@ -6340,7 +6340,7 @@ fn a_model_s_axis_is_held_to_the_reader_s_rules() {
         [
             "condition()[\"level\"] reads an axis of the block's own, which no test of the spec sweeps: sweep it in the conditions of the tests that read it, as sweep(\"level\", q(\"5 uA\"), q(\"20 uA\"))",
             "an axis's value is a quantity written in place, as q(\"5 uA\"): levels is a name, and a formula stands where an expression does, which this isn't",
-            "\"sample\" is the condition's own: an axis of the block's is named apart from the condition's dimensions and fields, corner, passive_corner, temperature_c, supply_scale, use_supply_scale, sample, mismatch, process, vdd and temperature",
+            "\"sample\" is the condition's own: an axis of the block's is named apart from the condition's dimensions and fields, corner, passive_corner, temperature_c, supply_scale, use_supply_scale, sample, mismatch, process, vdd, temperature and supply",
             "an axis's value is a quantity written in place, as q(\"5 uA\") or q(\"-1 1\"), which nothing computes",
             "condition()[\"level\"] reads an axis of the block's own, which no test of the spec sweeps: sweep it in the conditions of the tests that read it, as sweep(\"level\", q(\"5 uA\"), q(\"20 uA\"))",
         ]

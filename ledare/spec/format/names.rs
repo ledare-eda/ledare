@@ -175,9 +175,11 @@ pub fn doc_refusal(doc: &str) -> Option<String> {
 }
 
 /// The condition's own dimensions, which conditions.py's `sweep` reserves,
-/// and its fields that an expression reads, `condition().vdd`: no axis of a
-/// block's is named so, so that a report's condition, which records both,
-/// reads each as one thing.
+/// its fields that an expression reads, `condition().vdd`, and the names of
+/// its own axes that a reduction over conditions names, `corner`,
+/// `passive_corner`, `temperature` and `supply`: no axis of a block's is
+/// named so, so that a report's condition, which records both, reads each
+/// as one thing, and `over` and `per` name each axis apart.
 pub const CONDITION_OWN: &[&str] = &[
     "corner",
     "passive_corner",
@@ -189,7 +191,64 @@ pub const CONDITION_OWN: &[&str] = &[
     "process",
     "vdd",
     "temperature",
+    "supply",
 ];
+
+/// The names of the condition's own axes, as a reduction over conditions
+/// names them in `over` and `per`, in the order in which a report's words
+/// and a group's identity write them: before the block's own axes.
+pub const OWN_AXES: &[&str] = &["corner", "passive_corner", "temperature", "supply"];
+
+/// What a reduction's keywords are, as the reader's refusals say.
+pub const OVER_PER: &str = "its keywords are over and per, of a reduction over the test's conditions, as peak_to_peak(op.currents[\"VDD\"], over = \"temperature\", per = [\"corner\", \"supply\"])";
+
+/// What `per` without `over` is refused with.
+pub const PER_ALONE: &str = "per names the axes that a reduction over the test's conditions keeps, beside over, which names those that it collapses: write over too, as peak_to_peak(op.currents[\"VDD\"], over = \"temperature\", per = \"corner\")";
+
+/// What `sum(...)` over conditions is refused with.
+pub const NO_SUM_OVER: &str = "sum(...) adds a collection's figures, and takes no over or per: a sum over the test's conditions is refused, as its corners are no population; over them a spec reduces with greatest(...), least(...) or peak_to_peak(...)";
+
+/// How `keyword`, `over` or `per`, names its axes, as a refusal says.
+pub fn axis_names_are(keyword: &str) -> String {
+    let what = if keyword == "per" {
+        "keeps"
+    } else {
+        "collapses"
+    };
+    format!(
+        "{keyword} names the axes of the test's conditions that a reduction {what}: an axis's name, \"temperature\", a list of them, [\"corner\", \"supply\"], or a formula of a list of them by its name"
+    )
+}
+
+/// Why `keyword`, `over` or `per`, of no axis is refused.
+pub fn axis_names_empty(keyword: &str) -> String {
+    if keyword == "per" {
+        "per = [] keeps no axis: leave per out where a reduction keeps none".to_string()
+    } else {
+        "over = [] collapses no axis: a reduction over conditions collapses one or more".to_string()
+    }
+}
+
+/// What a formula of a list of axes' names is, as its refusals say.
+pub const AXES_FORMULA: &str = "a formula of a list is of axes' names, each a string, as kept = [\"corner\", \"temperature\"], which a reduction's over and per read";
+
+/// What a formula of an empty list is refused with.
+pub const AXES_FORMULA_EMPTY: &str = "a formula of a list of axes' names names one or more, as kept = [\"corner\", \"temperature\"]: it is empty";
+
+/// Why a bench binds no list of axes' names.
+pub fn axes_in_bench(name: &str) -> String {
+    format!(
+        "{name} binds a list of axes' names, which a spec's reductions over conditions read: a bench has no expectations"
+    )
+}
+
+/// What a formula of a list of axes' names is read by, which the checker
+/// refuses of any expression.
+pub fn axes_read(name: &str) -> String {
+    format!(
+        "{name} is a list of axes' names, which a reduction over conditions reads as its over or per, as peak_to_peak(op.currents[\"VDD\"], over = \"temperature\", per = {name}), and no expression"
+    )
+}
 
 /// Why `name` can't be an axis of a block's own, `sweep("iin", ...)`, if it
 /// can't: it is a name, as a test's is, and none of the condition's own.

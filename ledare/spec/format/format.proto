@@ -69,8 +69,10 @@ message Reference {
 // temperatures(-40, 27, 125)`, and which its tests' conditions read, as
 // `conditions = pvt * supplies(0.9, 1.0, 1.1)`; or, of a spec, for a dict by
 // key, `swings = {"outp": output_swing, ...}`, which an expectation's value
-// across a collection reads at each of its keys (`Keyed`). It reads the
-// formulas bound above it. Its place is its name's.
+// across a collection reads at each of its keys (`Keyed`); or, of a spec,
+// for a list of axes' names, `kept = ["corner", "temperature"]`, which a
+// reduction over conditions' `over` and `per` alone read, `per = kept`. It
+// reads the formulas bound above it. Its place is its name's.
 message Formula {
   string name = 1;
   Place place = 2;
@@ -79,7 +81,19 @@ message Formula {
     Conditions conditions = 4;
     Table table = 5;
     Keyed keyed = 6;
+    Names axes = 7;
   }
+}
+
+// The axes of a test's conditions that a reduction over conditions names,
+// its `over`, which it collapses, or its `per`, which it keeps: each axis's
+// name written in place, `"temperature"` or `["corner", "supply"]`, of the
+// condition's own, `corner`, `passive_corner`, `temperature` and `supply`,
+// or the block's own, a sweep's name or a table of points'; or a spec's
+// formula of a list of axes' names, by its name, `kept`, and then no names.
+message AxisNames {
+  repeated Reference names = 1;
+  Reference formula = 2;
 }
 
 // A dict of values by key, a spec's formula, `swings = {"clk": clock_swing,
@@ -642,6 +656,10 @@ message Derived {
   bool greatest = 5;
   bool least = 6;
   bool peak_to_peak = 7;
+  // Of `greatest`, `least` or `peak_to_peak`, a reduction over the test's
+  // conditions in place of a collection's, as Expectation's.
+  AxisNames over = 8;
+  AxisNames per = 9;
 }
 
 // An expectation: a value held to a limit, by its label in the report.
@@ -702,6 +720,15 @@ message Expectation {
   // `K` of `degC`, `dB` of a level); its report records the two members that
   // set it (`CollectionReduction`), or the first NaN member.
   bool peak_to_peak = 18;
+  // Of `greatest`, `least` or `peak_to_peak`, a reduction over the test's
+  // conditions in place of a collection's: the axes that it collapses,
+  // `over`, at least one, and those that it keeps, `per`, unset where it
+  // keeps none, `peak_to_peak(op.currents["VDD"], over = "temperature", per
+  // = ["corner", "supply"])`. Its value is then a figure at each condition,
+  // which reads across no collection, and the conditions alike in every
+  // axis of `per` form a group, which gives one value.
+  AxisNames over = 19;
+  AxisNames per = 20;
   // The figures of `each` written as a dict in the file,
   // `each({"low": low.dc_gain, "high": high.dc_gain})`, each key a name and
   // its value an expression as an expectation's value is, by their keys in

@@ -21,8 +21,7 @@ use quantity::evaluator::{Binary, Node};
 use crate::diagnostic::{At, Diagnostic, File};
 use crate::expression;
 use crate::model::{
-    Axis, Bench, Conditions, Expectation, Expression, FixtureUse, Formula, Place, Reason,
-    Reference, Spec, argument, axis, expectation, formula, label, measure, wire_step,
+    Axis, Bench, Conditions, Expectation, Expression, FixtureUse, Formula, Place, Reason, Reference, Spec, argument, axis, expectation, formula, label, measure, wire_step, AxisNames,
 };
 use crate::names::{self, Key, LEAST_SAMPLES};
 use crate::print;
@@ -192,6 +191,56 @@ impl Structure {
         }
     }
 
+    /// That a reduction over conditions' axes, `over` and `per`, of an entry
+    /// at `place` that is `greatest(...)`, `least(...)` or
+    /// `peak_to_peak(...)` where `reduced`, stand beside one of them alone,
+    /// `per` beside `over`, each of one name or more or a formula's name, and
+    /// each name an axis's, in the reader's words.
+    fn over(
+        &mut self,
+        place: &Place,
+        reduced: bool,
+        over: Option<&AxisNames>,
+        per: Option<&AxisNames>,
+    ) {
+        if (over.is_some() || per.is_some()) && !reduced {
+            self.error(
+                place,
+                "over and per are a reduction over the test's conditions, greatest(...), least(...) or peak_to_peak(...): set one of them, or unset over and per",
+            );
+        }
+        if per.is_some() && over.is_none() {
+            self.error(place, names::PER_ALONE);
+        }
+        for (keyword, axes) in [("over", over), ("per", per)] {
+            let Some(axes) = axes else {
+                continue;
+            };
+            match axes.formula.as_option() {
+                Some(formula) => {
+                    self.identifier(&formula.place, &formula.name);
+                    if !axes.names.is_empty() {
+                        self.error(
+                            place,
+                            format!(
+                                "{keyword} names its axes written in place or by a formula, not both: unset its names or its formula"
+                            ),
+                        );
+                    }
+                }
+                None if axes.names.is_empty() => {
+                    self.error(place, names::axis_names_empty(keyword));
+                }
+                None => {}
+            }
+            for name in &axes.names {
+                if let Some(why) = names::refusal(&name.name, "an axis", Key::Name, true) {
+                    self.error(&name.place, why);
+                }
+            }
+        }
+    }
+
     /// What the reader refuses of the model as the format writes it, each at
     /// its expression's place (print.rs, `faults`): so that the model prints
     /// as a text that reads.
@@ -283,6 +332,19 @@ impl Structure {
                             self.error(&case.place, names::table_twice(case.key));
                         }
                         seen.push(case.key);
+                    }
+                }
+                Some(formula::Value::Axes(_)) if !conditions => {
+                    self.error(&bound.place, names::axes_in_bench(&bound.name));
+                }
+                Some(formula::Value::Axes(axes)) => {
+                    if axes.names.is_empty() {
+                        self.error(&bound.place, names::AXES_FORMULA_EMPTY);
+                    }
+                    for name in &axes.names {
+                        if let Some(why) = names::refusal(&name.name, "an axis", Key::Name, true) {
+                            self.error(&name.place, why);
+                        }
                     }
                 }
                 Some(formula::Value::Keyed(_)) if !conditions => {
@@ -922,6 +984,12 @@ pub fn spec(spec: &Spec) -> Vec<Diagnostic> {
                     ),
                 );
             }
+            structure.over(
+                &derived.place,
+                derived.greatest || derived.least || derived.peak_to_peak,
+                derived.over.as_option(),
+                derived.per.as_option(),
+            );
         }
         if let Some(after) = test.after_layout.as_option() {
             if !after.conditions.is_empty() || !after.added.is_empty() {
@@ -956,6 +1024,12 @@ pub fn spec(spec: &Spec) -> Vec<Diagnostic> {
                 );
             }
             structure.each(expectation);
+            structure.over(
+                &expectation.place,
+                expectation.greatest || expectation.least || expectation.peak_to_peak,
+                expectation.over.as_option(),
+                expectation.per.as_option(),
+            );
         }
     }
     structure.canonical(print::faults_spec(spec));
