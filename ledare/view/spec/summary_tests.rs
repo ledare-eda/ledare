@@ -64,11 +64,11 @@ fn a_checks_measurements_are_laid_out_by_their_tests_conditions() {
         assert_eq!(cell.margin, measurement.margin);
     }
     let text = summary::render(&view);
-    assert!(text.contains(
-        "Results before layout, schematic (amp_0): 1 of 1 expectations pass; 4 not checked"
-    ));
     // Its test erred at its fourth condition, which measured nothing: no
-    // pass, and where.
+    // pass, in its line and in the headline alike, and where.
+    assert!(text.contains(
+        "Results before layout, schematic (amp_0): 0 of 1 expectations pass; 4 not checked"
+    ));
     assert!(text.contains(
         "response/gain: limit ≥ 30 dB; worst 31 dB at tt, 125 °C; margin +1 dB; ERROR at ss, 125 °C, vdd 1.8 V: the solver didn't converge"
     ));

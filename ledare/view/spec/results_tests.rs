@@ -5396,6 +5396,17 @@ mod groups {
                 .ends_with("; ERROR at ss, over temperature: its member gives no value"),
             "{words}"
         );
+        // The headline counts the spread as its line says it, no pass,
+        // though its one measured group passed and its summary with it.
+        assert!(of.passed);
+        assert!(
+            words.contains("): 1 of 2 expectations pass; "),
+            "{}",
+            words
+                .lines()
+                .find(|l| l.starts_with("Results"))
+                .unwrap_or(&words)
+        );
         // The page's data carries the error's label, its fourth field.
         let mut data = String::new();
         crate::results_html::json(&found, &mut data, false);
@@ -5405,6 +5416,66 @@ mod groups {
                 && err.contains("\"its member gives no value\",\"spread\"]]"),
             "{}",
             &err[..err.len().min(200)]
+        );
+    }
+
+    #[test]
+    fn two_expectations_held_at_groups_under_one_label_keep_every_evaluation() {
+        // Two bounds of the proposal's spread over temperature at each
+        // corner, under one label: four evaluations, two a group, of which
+        // ss's upper bound fails; the line is of several expectations, and
+        // keeps each group's evaluations, the report's worst and verdict.
+        let spec = spec(
+            "",
+            "                at_most(peak_to_peak(gain.gain, over = \"temperature\", per = \"corner\"), q(\"3 dB\"), label = \"span\"),\n                at_least(peak_to_peak(gain.gain, over = \"temperature\", per = \"corner\"), q(\"0.5 dB\"), label = \"span\"),\n",
+        );
+        let at_least = |corner: &str, conditions: &[i32], value: f64| {
+            let mut m = spread("span", corner, 1.8, conditions, value, 0.5);
+            m.limit = MessageField::some(Limit {
+                kind: Some(limit::Kind::AtLeast(0.5)),
+                ..Default::default()
+            });
+            m.margin = value - 0.5;
+            m.passed = value >= 0.5;
+            m
+        };
+        let measurements = vec![
+            spread("span", "tt", 1.8, &[0, 1], 1.0, 3.0),
+            spread("span", "ss", 1.8, &[2, 3], 4.0, 3.0),
+            at_least("tt", &[0, 1], 1.0),
+            at_least("ss", &[2, 3], 4.0),
+        ];
+        let found = view(
+            spec,
+            measurements.clone(),
+            vec![summary("span", &measurements)],
+            Vec::new(),
+            Vec::new(),
+        );
+        let (_, of) = line(&found, "span");
+        assert!(!of.unowned.is_empty());
+        let groups: Vec<(&str, bool, usize)> = of
+            .groups
+            .iter()
+            .map(|g| (g.name.as_str(), g.cell.measured, g.cell.evaluations.len()))
+            .collect();
+        assert_eq!(
+            groups,
+            [
+                ("tt, over temperature", true, 2),
+                ("ss, over temperature", true, 2)
+            ]
+        );
+        assert_eq!(of.worst_group, Some(1));
+        assert_eq!((of.evaluations, of.failures, of.passed), (4, 1, false));
+        // Its worst cell, the failing upper bound's, ranks first.
+        let ss = of.groups[1].cell.as_option().expect("ss's cell");
+        assert_eq!((ss.value, ss.passed, ss.rank), (4.0, false, 1));
+        let words = crate::summary::render(&found);
+        assert!(
+            said(&words, "span")
+                .ends_with("worst 4 dB at ss, over temperature; margin -1 dB; FAIL at 1 of 4"),
+            "{words}"
         );
     }
 }

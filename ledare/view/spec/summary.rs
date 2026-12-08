@@ -441,7 +441,18 @@ fn results_text(view: &BenchView, results: &proto::Results) -> String {
     } else {
         "before layout, schematic"
     };
-    let passing = results.lines.iter().filter(|l| l.passed).count();
+    // A line passes as its own verdict says (`line_words`): of one that its
+    // test's error or a group's errs, no pass, though its summary passed.
+    let passing = results
+        .lines
+        .iter()
+        .filter(|l| {
+            l.passed
+                && !line_words(l, &crate::results::line_errors(results, l))
+                    .1
+                    .starts_with("ERROR")
+        })
+        .count();
     let checked = results.lines.iter().filter(|l| l.checked).count();
     let unchecked = results.lines.len() - checked;
     let _ = writeln!(

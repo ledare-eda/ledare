@@ -94,27 +94,31 @@ fn identity(
     key
 }
 
-/// What the groups of a line read beside its measurements: its
-/// expectation's planned groups, its test's conditions' points, resolved
-/// conditions and PDK, and its test's errors.
+/// What the groups of a line read beside its measurements: the planned
+/// groups of each expectation that it is of, held at groups, its test's
+/// conditions' points, resolved conditions and PDK, and its test's errors.
 struct PlannedGroups<'p> {
-    case: &'p spec_runner::report::GroupedCases<'p>,
+    cases: Vec<&'p spec_runner::report::GroupedCases<'p>>,
     points: Option<&'p spec_runner::groups::Points>,
     resolved: &'p [spec_fixtures::conditions::Condition],
     pdk: &'p pdk_rust_proto::ledare::Pdk,
     errors: Vec<&'p spec_report_rust_proto::ledare::TestError>,
 }
 
-/// Each group's place of a line of `grouped`, its group's measurements in
+/// Each group's place of a line of `grouped`, its groups' measurements in
 /// the report's order, of `conditions`, its test's, of every group that
-/// `planned` plans, in its order: its name, as its record says it, its
-/// measurement's cell, in `unit`, or of a group that no measurement is of
-/// why, its expectation's error at the group, which the report records with
-/// the expectation's label and the group's conditions, else no measurement,
-/// as of a check that left its test out; the page's indices of the test's
-/// conditions whose calls its reductions' members read, directly or
-/// through earlier reductions; and its own conditions by the runner's
-/// indices, its identity.
+/// `planned` plans, of each of its expectations in their order, a group of
+/// one identity once, as two expectations that share a label may hold it at
+/// one group each: its name, as its record says it, its worst
+/// measurement's cell, in `unit`, ranked among the groups by the report's
+/// own order, with each of its measurements' evaluations where it has
+/// several, or of a group that no measurement is of why, its expectation's
+/// error at the group, which the report records with the expectation's
+/// label and the group's conditions, else no measurement, as of a check
+/// that left its test out; the page's indices of the test's conditions
+/// whose calls its reductions' members read, directly or through earlier
+/// reductions; and its own conditions by the runner's indices, its
+/// identity.
 fn group_cells(
     grouped: &[&Measurement],
     unit: &str,
@@ -129,35 +133,61 @@ fn group_cells(
             .position(|c| c.indices.contains(&index))
             .and_then(|at| u32::try_from(at).ok())
     };
-    let ranked = worst_first(grouped);
-    let mut ranks = vec![0_u32; grouped.len()];
-    for (rank, at) in ranked.into_iter().enumerate() {
-        ranks[at] = u32::try_from(rank + 1).unwrap_or(u32::MAX);
+    // Each group of each case, of one identity once, with the case that
+    // plans it first.
+    let mut places: Vec<(&spec_runner::report::GroupedCases, &Vec<usize>)> = Vec::new();
+    for case in &planned.cases {
+        for members in &case.groups {
+            if !places.iter().any(|(_, seen)| *seen == members) {
+                places.push((case, members));
+            }
+        }
     }
-    let case = planned.case;
-    case.groups
+    let mut shown: Vec<(usize, &Measurement)> = Vec::new();
+    let mut cells: Vec<proto::GroupCell> = places
         .iter()
-        .map(|members| {
+        .enumerate()
+        .map(|(place, (case, members))| {
             let indices: Vec<i32> = members
                 .iter()
                 .map(|&i| i32::try_from(i).unwrap_or(i32::MAX))
                 .collect();
-            let at = grouped.iter().position(|m| m.group.conditions == indices);
-            match at {
-                Some(at) => {
-                    let measurement = grouped[at];
+            let identity: Vec<u32> = members
+                .iter()
+                .map(|&i| u32::try_from(i).unwrap_or(u32::MAX))
+                .collect();
+            // Its measurements, each that differs from the others once.
+            let mut of: Vec<&Measurement> = Vec::new();
+            for measurement in grouped.iter().filter(|m| m.group.conditions == indices) {
+                if !of.iter().any(|m| same_record(m, measurement)) {
+                    of.push(measurement);
+                }
+            }
+            let ranked = worst_first(&of);
+            match ranked.first() {
+                Some(&first) => {
+                    let measurement = of[first];
                     let group = &*measurement.group;
                     let mut read: BTreeSet<u32> = BTreeSet::new();
-                    for index in group.conditions.iter().chain(
-                        group
-                            .reductions
-                            .iter()
-                            .flat_map(|r| r.members.iter().flat_map(|m| m.conditions.iter())),
-                    ) {
-                        read.extend(page(*index));
+                    for m in &of {
+                        let group = &*m.group;
+                        for index in group.conditions.iter().chain(
+                            group
+                                .reductions
+                                .iter()
+                                .flat_map(|r| r.members.iter().flat_map(|m| m.conditions.iter())),
+                        ) {
+                            read.extend(page(*index));
+                        }
                     }
                     let mut cell = cell_of(measurement, 0, unit, ratio);
-                    cell.rank = ranks[at];
+                    if of.len() > 1 {
+                        cell.evaluations = ranked
+                            .iter()
+                            .map(|at| evaluation_text(of[*at], unit))
+                            .collect();
+                    }
+                    shown.push((place, measurement));
                     proto::GroupCell {
                         name: measurement
                             .condition
@@ -166,10 +196,7 @@ fn group_cells(
                             .unwrap_or_default(),
                         cell: buffa::MessageField::some(cell),
                         conditions: read.into_iter().collect(),
-                        indices: members
-                            .iter()
-                            .map(|&i| u32::try_from(i).unwrap_or(u32::MAX))
-                            .collect(),
+                        indices: identity,
                         ..Default::default()
                     }
                 }
@@ -219,16 +246,22 @@ fn group_cells(
                             .collect::<BTreeSet<u32>>()
                             .into_iter()
                             .collect(),
-                        indices: members
-                            .iter()
-                            .map(|&i| u32::try_from(i).unwrap_or(u32::MAX))
-                            .collect(),
+                        indices: identity,
                         ..Default::default()
                     }
                 }
             }
         })
-        .collect()
+        .collect();
+    // Each measured place's rank in the report's own order, of the
+    // measurement that it shows.
+    let measurements: Vec<&Measurement> = shown.iter().map(|(_, m)| *m).collect();
+    for (rank, at) in worst_first(&measurements).into_iter().enumerate() {
+        if let Some(cell) = cells[shown[at].0].cell.as_option_mut() {
+            cell.rank = u32::try_from(rank + 1).unwrap_or(u32::MAX);
+        }
+    }
+    cells
 }
 
 /// The identity of `condition`, a recorded one (`identity`).
@@ -1783,21 +1816,34 @@ impl Filler<'_> {
                 // Of an expectation held at groups, every group that the
                 // runner plans, a place of its own each, one that no
                 // measurement is of with its test's error at its condition.
-                let case = match found {
-                    Owner::Of(i, _) => planned
-                        .as_ref()
-                        .and_then(|p| p.grouped.iter().find(|case| case.index == *i)),
-                    Owner::Unowned(_) => None,
+                // Of a label that several of the spec's expectations share,
+                // as two bounds of one spread may, each of them that is held
+                // at groups, so that every grouped evaluation of the line
+                // keeps a place, and its worst and verdict are the report's.
+                let cases: Vec<&spec_runner::report::GroupedCases> = match (found, planned.as_ref())
+                {
+                    (Owner::Of(i, _), Some(planned)) => planned
+                        .grouped
+                        .iter()
+                        .filter(|case| case.index == *i)
+                        .collect(),
+                    (Owner::Unowned(_), Some(planned)) => planned
+                        .grouped
+                        .iter()
+                        .filter(|case| case.expectation.label == **label)
+                        .collect(),
+                    (_, None) => Vec::new(),
                 };
-                let (groups, worst_group, reduced) = match (case, planned.as_ref()) {
+                let (groups, worst_group, reduced) = match (cases.first(), planned.as_ref()) {
                     (Some(case), Some(planned)) => {
+                        let kept = case.kept.clone();
                         let groups = group_cells(
                             &grouped,
                             &unit,
                             &ratio,
                             conditions,
                             &PlannedGroups {
-                                case,
+                                cases: cases.clone(),
                                 points: planned.points.as_ref(),
                                 resolved: &resolved_conditions,
                                 pdk: self.pdk,
@@ -1821,13 +1867,13 @@ impl Filler<'_> {
                                 })
                             })
                             .map_or(-1, |i| i32::try_from(i).unwrap_or(-1));
-                        let counted = i32::try_from(case.groups.len()).unwrap_or(i32::MAX);
+                        let counted = i32::try_from(groups.len()).unwrap_or(i32::MAX);
                         // Its words of the groups that it keeps, of the
                         // count that is planned, and of each reduction that
                         // it reads, as a measured group's record says.
                         let record = grouped.first().map_or_else(
                             || measurement_rust_proto::ledare::Group {
-                                kept: case.kept.clone(),
+                                kept,
                                 ..Default::default()
                             },
                             |first| (*first.group).clone(),

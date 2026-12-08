@@ -5680,7 +5680,11 @@ condition is, has none of them: the view tells a group's measurement by its mark
 before it joins a condition (results.rs), so that the view's action, which fails
 on a measurement of none of its test's conditions, takes it, and gives the line
 `Line.groups` (`GroupCell`, bench_view.proto), every group that the runner plans
-for its expectation (`spec_runner::report::cases`, the runner's own), of a check
+for its expectation (`spec_runner::report::cases`, the runner's own), or of a
+label that several of the spec's expectations held at groups share, as two
+bounds of one spread may, for each of them, a group of one identity once, its
+measurements' evaluations each listed and its cell its worst's, so that the line
+keeps every grouped evaluation and the report's worst and verdict, of a check
 that runs an `after_layout` subset those that it runs whole, as the runner's
 post-layout cases are, in their order, each its name, as its record says it
 (`describe_group_condition`), "ss, vdd 1.98 V, over temperature", "over input",
@@ -5712,14 +5716,16 @@ the calls that it reads, or of an expectation that reads no measure, as a
 reduction of `condition().temperature` reads no call, the conditions that it
 reads; a group that erred errs its line, with its name and why, in its row, the
 text summary, the page's fallback and the tightness ranking alike, though no
-group measured (results.rs, `erred_groups`); and a group's error, which carries
-its expectation's label through the view (`Problem.label`, the page's data's
-error's fourth field, of a group's error alone), is of its own line alone, in
-the summary's verdict, the fallback and the page (results.rs, `line_errors`),
-and of no condition's cell, as another expectation's group is none of a line's,
-and a group's condition, as of a collapsed passive corner, may read as one of
-the test's. The text summary, the page's fallback and the tightness ranking read
-a line of groups' worst group's cell and name by the same rule as a condition's
+group measured (results.rs, `erred_groups`), and the summary's headline counts a
+line as passing as its own verdict says, so that a line that a group's error or
+its test's errs is no pass there either; and a group's error, which carries its
+expectation's label through the view (`Problem.label`, the page's data's error's
+fourth field, of a group's error alone), is of its own line alone, in the
+summary's verdict, the fallback and the page (results.rs, `line_errors`), and of
+no condition's cell, as another expectation's group is none of a line's, and a
+group's condition, as of a collapsed passive corner, may read as one of the
+test's. The text summary, the page's fallback and the tightness ranking read a
+line of groups' worst group's cell and name by the same rule as a condition's
 (results.rs, `worst_of`, `line_cells`), the fallback the worst group's name
 beside the line's, a limit that differs by group the worst group's, said to be
 that, "limit by group, ≤ 5.94 uA at the worst", and a line of groups is judged
