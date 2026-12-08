@@ -309,13 +309,20 @@ specified declaratively by four parts:
   `message SiteContext { repeated SiteChoice active = 1; }` (empty =
   unconditional),
   `enum GuardMode { GUARD_ALL = 0; GUARD_SC_BYPASS = 1; GUARD_SC_STOPPED = 2; GUARD_SC_REACHES = 3; GUARD_DECIDE_ALL = 4; GUARD_DECIDE_BYPASS = 5; GUARD_DECIDE_ACTIVE = 6; GUARD_DECIDE_REACHES = 7; GUARD_NON_BYPASSED = 8; GUARD_ZERO_CROSSINGS = 9; }`,
-  `message ActivationGuard { SiteContext context = 1; GuardMode mode = 2; uint32 reach_step = 3; }`
+  `message ActivationGuard { SiteContext context = 1; GuardMode mode = 2; uint32 reach_step = 3; bool negated = 4; }`
   (serialized wire guard for the `SingleCut`/`Decide` -> `ConstraintFailure` ->
   `RoomRequest` -> `least_gaps::room` boundary, where room-build predicates such
-  as `use_framed` do not yet exist—carrying both site conjunction `context` and
+  as `use_framed` do not yet exist—carrying site conjunction `context`,
   pass/mode activation predicate `mode` + optional `reach_step` for
-  `GUARD_SC_REACHES` / `GUARD_DECIDE_REACHES`, default `GUARD_ALL` with empty
-  `context` = unconditional; room-local exclusions and witnesses inside
+  `GUARD_SC_REACHES` / `GUARD_DECIDE_REACHES`, and optional `negated` complement
+  flag (`false` default: `pass_gate(mode) && inner(mode, reach_step, context)`;
+  `true`: `pass_gate(mode) && !inner(mode, reach_step, context)`, where
+  `pass_gate` is `g_decide` for `GUARD_DECIDE_*` and `1` for
+  `SingleCut`/`GUARD_ALL`/`GUARD_NON_BYPASSED`—losslessly representing
+  complement guards such as `$binary.proxy_off.<k>` = `1 - g_proxy` over
+  multi-site conjunctions without Cartesian disjunction expansion!), default
+  `GUARD_ALL` with empty `context` and `negated = false` = unconditional;
+  room-local exclusions and witnesses inside
   `needed_room`/`room_of`/`lowest_room` extend this in-process with factored
   room-build predicate bits via `RoomGuard`, detailed below),
   `GuardedOrder { ledare.routing.SpatialOrder order = 1; ActivationGuard guard = 2; }`,
@@ -339,8 +346,8 @@ specified declaratively by four parts:
   `{GUARD_DECIDE_ALL, GUARD_DECIDE_ACTIVE, GUARD_DECIDE_BYPASS}` in
   `decide_bypassable_excluded` and `decide_stopped`—with `step = 0` requiring
   `GUARD_DECIDE_ACTIVE`, `step >= 1` in `single_cut_stopped` / `decide_stopped`,
-  and `guard.reach_step = 0` so `act(guard)` depends strictly acyclically on
-  `g(guard.context)`, `g_decide`, and `g_dec_bypass`),
+  `guard.reach_step = 0`, and `guard.negated = false` so `act(guard)` depends
+  strictly acyclically on `g(guard.context)`, `g_decide`, and `g_dec_bypass`),
   `GuardedCrossings { repeated SiteContext excluded = 1; repeated SiteContext single_cut_bypassed = 2; repeated StagedContext bypassable_excluded = 3; repeated StagedContext single_cut_stopped = 4; repeated SiteContext decide_excluded = 5; repeated SiteContext decide_bypassed = 6; repeated StagedContext decide_bypassable_excluded = 7; repeated StagedContext decide_stopped = 8; repeated GuardedCrossing crossings = 9; repeated RoundConflict single_cut_prop_stops = 10; repeated RoundConflict decide_prop_stops = 11; }`
   (component-factored exclusions + strictly pass-scoped `kept_off`-bypass and
   `Decide`-entry predicates + ordered post-discovery precedence + scoped
@@ -432,11 +439,18 @@ specified declaratively by four parts:
   `Allowed(excluded, single_cut_bypassed, bypassable_excluded, single_cut_stopped, decide_excluded, decide_bypassed, decide_bypassable_excluded, decide_stopped, empty)`
   over `Eligible(graph)` under its `scope`), and
   `GuardedConflict { ActivationGuard guard = 1; Conflict conflict = 2; }`; add
-  `ActivationGuard guard = 10;` to `ConflictRow` (`lowering.proto:473`, unset =
-  unconditional `GUARD_ALL` with empty `context`, leaving siteless graphs
-  unchanged so `least_gaps::across_rows` can scope direct guarded conflict rows
-  by both site conjunction and pass/mode predicate to surviving assignments);
-  add `repeated GuardedOrder guarded_orders = 8;`,
+  `ActivationGuard guard = 10;` and `string enforcement = 11;` to `ConflictRow`
+  (`lowering.proto:473`: `guard` unset = unconditional `GUARD_ALL` with empty
+  `context` and `negated = false`, `enforcement` empty = unconditional, leaving
+  siteless graphs unchanged—preserving BOTH the exact native implication column
+  `metric::Row.enforcement` for codecs and diagnostic formatting in
+  `metric.py:249-256` / `_relation` at `metric.py:872` (rendering
+  `when <enforcement> = 1: <relation>` whenever `row.enforcement` is non-empty
+  so a guarded constant row like `g => $zero >= 1` renders its antecedent rather
+  than unconditional `0 >= 1`!) AND the exact `ActivationGuard` (including
+  `negated = true` for complements like `$binary.proxy_off.<k>`) so
+  `least_gaps::across_rows` can scope direct guarded conflict rows to surviving
+  assignments); add `repeated GuardedOrder guarded_orders = 8;`,
   `GuardedCrossings guarded_crossings = 9;`, and
   `repeated GuardedConflict witnesses = 10;` to `ConstraintFailure`
   (`lowering.proto:920`, keeping fields `6`/`7` unchanged for siteless graphs,
@@ -456,13 +470,16 @@ specified declaratively by four parts:
   wire-compatible and unchanged so trace replay reconstructs native
   `enforcement_column` rows and call hashes).
 - **Codecs:** update both Rust (`reading.rs`, `lowering_rust_proto`,
-  `values/encoding.rs:692`, `draw/lowering.rs:1997`, `results_messages`,
-  `solve/traces.rs:73`, `solve/replay.rs:81, 93`) and Python (`graph.py`,
-  `graph_messages.py`, `lowering/messages.py:1375-1420`, `results.py`) graph,
-  decision, `ConflictRow`, `ConstraintFailure`, and `RoomRequest` codecs to
-  round-trip and validate `sites`, `site_choices`, `ActivationGuard`
-  (`ConflictRow.guard`, `GuardedOrder.guard`, `GuardedConflict.guard`,
-  `StagedContext.guard`), `guarded_orders`, `guarded_crossings` (preserving
+  `values/encoding.rs:692`, `values/messages.rs`, `draw/lowering.rs:1997`,
+  `results_messages`, `solve/traces.rs:73`, `solve/replay.rs:81, 93, 258`) and
+  Python (`graph.py`, `graph_messages.py`, `lowering/messages.py:1375-1420`,
+  `metric.py:249-256, 872`, `results.py`) graph, decision, `ConflictRow`,
+  `ConstraintFailure`, and `RoomRequest` codecs and formatters to round-trip,
+  validate, and render `sites`, `site_choices`, `ActivationGuard` (including
+  `negated` on `ConflictRow.guard`, `GuardedOrder.guard`,
+  `GuardedConflict.guard`, `StagedContext.guard`), `ConflictRow.enforcement`
+  (rendered with its `when <enforcement> = 1:` antecedent in `metric.py`),
+  `guarded_orders`, `guarded_crossings` (preserving
   `HasField("guarded_crossings")` / `MessageField` presence, `excluded`,
   `single_cut_bypassed`, `bypassable_excluded` (with `guard`, `step`, `b2_mode`,
   and `prop_round`), `single_cut_stopped` (with `guard` and `step`),
@@ -780,36 +797,61 @@ access envelope or crossing in one alternative can change a non-site target's
   `stop_lower`, or `track_y`), leaving the raw endpoint terms in the objective
   would leak `±shared_endpoint` from the inactive alternative into `wire_length`
   and bias shared coordinates. Therefore:
-  - **Guarded optional segment lengths (`graph_footprints.rs:1684`):** for every
-    optional segment `seg` of `(s, alt)` with
-    `!held(&seg.start) && !held(&seg.end)`, introduce one nonnegative auxiliary
-    length variable **`$len.<seg>`** (instead of adding
-    `after.along`/`before.along` directly to `constraints.objective`) with
-    tightened big-M bounds over the bounding span `M_seg` under guard
+  - **Guarded optional segment lengths & native anchoring treatment
+    (`graph_footprints.rs:1684`, `cpsat.cc:951-964`,
+    `metric.rs:684-702, 1317-1345`, `replay.rs:263`):** for every optional
+    segment `seg` of `(s, alt)` with `!held(&seg.start) && !held(&seg.end)`,
+    introduce one nonnegative auxiliary length variable **`$len.<seg>`**
+    (instead of adding `after.along`/`before.along` directly to
+    `constraints.objective`) with explicit native column bounds
+    **`column_lower = 0, column_upper = cpsat::BOX`** (matching the exact
+    maximum distance `kBox/2 - (-kBox/2) = kBox` between two anchored endpoints,
+    enforced in `Arrays::of` at `metric.rs:684-702` and `replay::feasible` at
+    `replay.rs:263`, with `MostActivity` reach `cpsat::BOX` identical to an
+    unbounded column!) and tightened big-M bounds over the bounding span `M_seg`
+    (up to `cpsat::BOX` so valid anchored spans are never clipped) under guard
     `b = b[s, alt]`: `$len.<seg> >= 0`, `$len.<seg> <= M_seg * b`,
     `$len.<seg> >= (after.along - before.along) - M_seg * (1 - b)`, and
     `$len.<seg> <= (after.along - before.along) + M_seg * (1 - b)`, registered
     in `Constraints.determined` against `{b[s, alt], before.along, after.along}`
-    and added as `($len.<seg>, +1)` to `constraints.objective`. Register
-    `$len.<seg>` and its four length rows via `constraints.transient` (never
-    pushed to `Added`): `assembly.rs:1527` reads `wire_length` *before* `settle`
+    and added as `($len.<seg>, +1)` to `constraints.objective`. Because
+    `$len.<seg>` has explicit `[0, kBox]` column bounds (`own == true` in
+    `cpsat.cc:958`), anchored endpoints such as `-3*kBox/8` and `+3*kBox/8`
+    (yielding `$len.<seg> = 3*kBox/4 > kBox/2`) never trigger a false
+    `Outcome::kUnanchored`! Update `metric.rs:1338` to match `cpsat.cc:958`'s
+    exact `!own` filter (`column_lower == NO_LOWER || column_upper == NO_UPPER`,
+    so `$len.<seg>` never leaks into `Error::Unanchored(names)`), and after an
+    `Optimal` solve with optional segments, check every **active** optional
+    segment's (`b[s, alt] == 1`) endpoints `before.along` and `after.along`
+    against `[-kBox/2, +kBox/2]` (matching base Ledare's `levels.lead_columns`
+    anchoring check at `cpsat.cc:956` even when `whole == false`, while never
+    checking inactive segments' endpoints). Register `$len.<seg>` and its four
+    length rows via `constraints.transient` (never pushed to `Added`):
+    `assembly.rs:1527` reads `wire_length` *before* `settle`
     (`assembly.rs:1544`) drops transient auxiliaries, and `Constraints::freed`
     (`lowest_room`, which minimizes row/frame gaps rather than
     `constraints.objective`) drops them cleanly so a pinned-domain `M_seg` never
     falsely caps a freed row or frame gap. Thus `$len.<seg>` equals the exact
     materialized segment length `after.along - before.along` when `b == 1` and
     equals identically `0` when `b == 0` (even when the shared endpoint moves
-    freely), matching `draw_pass`'s unconditional `wire_length` identically;
+    freely), matching `draw_pass`'s unconditional `wire_length` and materialized
+    anchoring semantics identically;
   - **Guarded cell-edge/`$box.*` bounds and optional reaching pulls
-    (`graph_rows.rs:2028, 2539`, `constraints.rs:1773, 1849`):** guard every
-    optional node/pad's `$top`/`$bottom`/`$left`/`$right`/`$box.*` edge-bound
-    rows by `b[s, alt]` via tightened big-M (recomputed with freed-domain big-M
-    bounds if replayed in `Constraints::freed`, so inactive `$zero`-pinned pads
-    never pull cell edges or `$box.*` toward `0` when the active cell sits away
-    from the origin). For any optional reaching pull `$reach.*` belonging to
-    `(s, alt)` (`graph_rows.rs:2539`, `constraints.rs:1773`), pinning `$reach.*`
+    (`graph_rows.rs:2028, 2539`, `constraints.rs:1773, 1849`,
+    `cpsat.cc:951-964`):** guard every optional node/pad's
+    `$top`/`$bottom`/`$left`/`$right`/`$box.*` edge-bound rows by `b[s, alt]`
+    via tightened big-M (recomputed with freed-domain big-M bounds if replayed
+    in `Constraints::freed`, so inactive `$zero`-pinned pads never pull cell
+    edges or `$box.*` toward `0` when the active cell sits away from the
+    origin). For any optional reaching pull `$reach.*` belonging to `(s, alt)`
+    (`graph_rows.rs:2539`, `constraints.rs:1773`), keep base Ledare's unbounded
+    native column domain `(kNoLower, kNoUpper)` (`own == false` in
+    `cpsat.cc:958`, matching base `at_least_apart` so active `$reach.*` receives
+    the exact same `[-kBox/2, +kBox/2]` anchoring check as the materialized
+    branch, while inactive `$reach.* == 0` lies strictly inside
+    `[-kBox/2, +kBox/2]` and never triggers `Unanchored`!); pinning `$reach.*`
     to `0` while keeping unguarded `gap >= |a - b|` would force `a == b` on an
-    inactive branch; instead, **guard both defining inequalities** alongside
+    inactive branch, so instead **guard both defining inequalities** alongside
     `0 <= $reach.* <= M_reach * b` under `b = b[s, alt]`:
     `$reach.* + (a - b_coord) + M_reach * (1 - b) >= 0` and
     `$reach.* - (a - b_coord) + M_reach * (1 - b) >= 0` (active:
@@ -1335,35 +1377,45 @@ access envelope or crossing in one alternative can change a non-site target's
            Instead:
            - for every proxy `$crossing.k` with classification guard
              `g_proxy = g(C_proxy) AND (1 - g_pre_ko_cycle)`:
-             - guard **BOTH** the **transient non-negativity lower bound**
-               **`sign * ($crossing.k - (edge.variable + offset)) >= 0`** (never
-               relaxed by big-M!) **AND** the **transient gating upper bound**
-               **`sign * ($crossing.k - (edge.variable + offset)) <= deepest * act_opt`**
-               (where `act_opt = opt[i]` for a multi-option guarded choice with
-               `sum_i opt[i] == g_proxy`, `act_opt = g_proxy` for a sole
-               remaining option, and `act_opt = 0` for an option pruned in the
-               pinned build; in every case `act_opt <= g_proxy`) by
-               **`enforcement_column = g_proxy`** (omitted/unconditional when
-               `g_proxy == 1` statically);
+             - **preserve base `kept_beyond`'s exact `[0, deepest]` interval on
+               every active classification (`keep_off.rs:543-562`):** guard the
+               two `add_wide` bounds
+               **`0 <= sign * ($crossing.k - (edge.variable + offset)) <= deepest`**
+               by **`enforcement_column = g_proxy`** (omitted/unconditional when
+               `g_proxy == 1` statically)—do **NOT** add a tighter
+               `<= deepest * act_opt` upper bound for unchosen or pruned
+               options! Because branch-specific MP.10 rows `row(M, C_B)` already
+               exclude absent branches via `enforcement_column = g_active`,
+               keeping base `kept_beyond`'s exact `[0, deepest]` interval when
+               `g_proxy == 1` both prevents negative penetration (`>= 0`, zero
+               negative credit subsidizing other crossings!) AND preserves exact
+               base feasibility when an active, unchosen/pruned proxy has an
+               edge past `kBox` (for example, `sign = -1`,
+               `edge.variable + offset = kBox + 1`, and `deepest = kBox/2 + 1`,
+               where base `kept_beyond` lets `$crossing.k` sit inside the box at
+               `kBox/2` if the budget allows that depth, whereas forcing
+               `$crossing.k == kBox + 1` would make a feasible branch
+               infeasible!);
              - whenever `g_proxy` is non-constant, define the complement binary
                **`$binary.proxy_off.<k>`**
                (`$binary.proxy_off.<k> + g_proxy == 1`, registered in
                `Constraints.determined` against `{g_proxy}`) and emit the
                **inactive-proxy pin `0 <= $crossing.k <= 0`** with
-               **`enforcement_column = $binary.proxy_off.<k>`** (and likewise
-               `(1 - g_room) => $crossing.k == 0` on `Constraints::freed`
-               replay!). Thus when `g_proxy == 0` (classification absent), every
-               row coupling `$crossing.k` to `edge.variable + offset` or to an
-               MP.10 budget is inactive and `$crossing.k` is pinned to exact
-               `0 in [-kBox/2, +kBox/2]`—100% independent of
-               `edge.variable + offset` and never `Unanchored`; and when
-               `g_proxy == 1` (classification active), the `$crossing.k == 0`
-               pin is inactive and both transient bounds are active, forcing
-               exact **`$crossing.k == edge.variable + offset`** (zero
-               penetration, zero negative credit, and zero constraint on
-               `edge.variable`) whenever `act_opt == 0` (unchosen or pruned
-               option inside an active classification) and `[0, deepest]`
-               whenever `act_opt == 1`;
+               **`enforcement_column = $binary.proxy_off.<k>`** and
+               `ConflictRow.guard = ActivationGuard { context: C_proxy, mode: GUARD_NON_BYPASSED / GUARD_DECIDE_ACTIVE, negated: true }`
+               (and likewise `(1 - g_room) => $crossing.k == 0` on
+               `Constraints::freed` replay!). Thus when `g_proxy == 0`
+               (classification absent), every row coupling `$crossing.k` to
+               `edge.variable + offset` or to an MP.10 budget is inactive and
+               `$crossing.k` is pinned to exact `0 in [-kBox/2, +kBox/2]`—100%
+               independent of `edge.variable + offset` and never `Unanchored`;
+               and when `g_proxy == 1` (classification active), the
+               `$crossing.k == 0` pin is inactive and the active rows on
+               `$crossing.k` are **row-for-row identical to materialized base
+               Ledare**
+               (`0 <= sign * ($crossing.k - (edge.variable + offset)) <= deepest`,
+               zero negative credit, and full base `[0, deepest]` box slack even
+               on unchosen/pruned options);
            - **full native `enforcement_column` plumbing across C++, Rust,
              narrowing, and trace replay:**
              - extend `cpsat::Rows` (`cpsat.h:73`, `cpsat_c.h`, `cpsat_c.cc`,
@@ -1433,7 +1485,11 @@ access envelope or crossing in one alternative can change a non-site target's
                   (`terms: [(g, 1)], lower: 0, upper: Some(0), enforcement: None`)
                   into `Arrays::of` and `Narrow` (avoiding both a false 1-row
                   contradiction and `cpsat.cc:1035`'s empty-row error, and
-                  mapping any core hit back to the original guarded row);
+                  mapping any core hit back to the original guarded row with its
+                  `enforcement` column and `ConflictRow.guard`—including
+                  `negated: true` for complements like `$binary.proxy_off.<k>`—
+                  preserved into `ConflictRow` and rendered with its
+                  `when <enforcement> = 1:` antecedent in `metric.py:249-256`!);
                3. include `r.enforcement.iter().cloned()` in `conflict_of`'s
                   column-name `BTreeSet` (`metric.rs:1389-1394`) and in
                   `chain`'s variable sets (`metric.rs:1640`) so guard-only
@@ -1511,18 +1567,26 @@ access envelope or crossing in one alternative can change a non-site target's
                pre-solve `ConstraintError`s and refusals, while excluding
                `E_oversized` contexts from the CP-SAT solve at `s_solve`
                (preventing an invalid point that violates the omitted row),
-               letting valid sibling branches solve cleanly, and returning the
-               exact base solve-time **`Error::Fault`
+               letting valid sibling branches solve cleanly, and following the
+               **single unified aggregate refusal rule** (`SingleCut` / `Decide`
+               stage refusal vs. `NoRoom`): returning the exact base solve-time
+               **`Error::Fault`
                (`Failure::Refused { kind: RefusedKind::Fault }`)** matching
-               `cpsat.cc:225` / `metric.rs:1277` / `passes.rs:155` if **every**
-               assignment reaching `s_oversized` hits `E_oversized`; and
+               `cpsat.cc:225` / `metric.rs:1277` / `passes.rs:155` **if and only
+               if ZERO eligible assignments succeed and ZERO terminate with a
+               recoverable `ConstraintError`** (so when `{S=a}` stops with a
+               late difference cycle at `s_pre_solve_diff` while `{S=b}` hits
+               `E_oversized` at `s_oversized`, `{S=b}` is excluded at
+               `s_oversized` and `{S=a}` carries its `ConstraintError` into
+               `room_of` rather than aborting the request with `Error::Fault`!);
+               and
            - on `Constraints::freed` replay, all branch transient MP.10 /
-             `equal_statements` rows and transient `<= deepest * act_opt` bounds
-             drop automatically, while the recorded guarded `[0, deepest]`
-             `Added::Add` bounds replay with `enforcement_column = g_room`
-             paired with `(1 - g_room) => $crossing.k == 0`, restoring every
-             active proxy's `[0, deepest]` bounds and unpruned `Added::OneOf`
-             options intact while keeping absent proxies pinned to `0`.
+             `equal_statements` rows drop automatically, while the recorded
+             guarded `[0, deepest]` `Added::Add` bounds replay with
+             `enforcement_column = g_room` paired with
+             `(1 - g_room) => $crossing.k == 0`, restoring every active proxy's
+             `[0, deepest]` bounds and unpruned `Added::OneOf` options intact
+             while keeping absent proxies pinned to `0`.
     - **Guard `propagated` and `stated_choices`
       (`keep_off.rs:1805-1837, 1927-1984, 2075-2088`, `constraints.rs:831, 889`,
       `assembly.rs:443, 2662, 2674`):** tag each pending keep-off choice with
@@ -1795,10 +1859,13 @@ access envelope or crossing in one alternative can change a non-site target's
            `row_places::span_held` (`assembly.rs:1068`), do **not** emit
            `g(C_cycle) == 0` or record `C_cycle` in `F_sc`/`F_dec` ahead of
            `span_held`: let `span_held` refuse first (`s_span_held`), and emit
-           `K_fixed_cycle`'s exclusion/diagnostic only at the solve boundary
-           (`s_solve > s_span_held`, returning `Error::Constraint` with the
-           preserved cycle diagnostic when every surviving assignment fails the
-           solve);
+           `K_fixed_cycle`'s exclusion/diagnostic at the final
+           `Constraints::check_differences()?` step **`s_pre_solve_diff`**
+           (`s_span_held < s_pre_solve_diff < s_oversized < s_solve`,
+           `constraints.rs:1211, 2085`—strictly ahead of `E_oversized` and
+           `s_solve`, returning `Error::Constraint` with the preserved cycle
+           diagnostic when every surviving assignment fails at or past
+           `s_pre_solve_diff`);
        - in **freed-domain `lowest_room` (`least_gaps.rs:334-341`)** (where
          `freed.least` runs immediately after fixed `access_bounds` with no
          `held_sides` or `span_held` in between): emit the exact factored
@@ -2150,9 +2217,27 @@ entered via `Lowered::Decided` when `Graph.sites` is non-empty per
          Every emptiness check and every pass-scoped
          **`compatible_with_surviving(guard: ActivationGuard, S)`** check (which
          intersects `S` with the exact partition/reach branch named by
-         `guard.mode` and `guard.reach_step` before testing `guard.context`)
-         evaluates in polynomial component-factored checks on the
-         symmetry-quotiented hypergraph of `Eligible(graph)` (never `2^k`!):
+         `guard.mode` and `guard.reach_step` before testing `guard.context`—and
+         when `guard.negated == true`, evaluates
+         `pass_gate(mode) && !inner(mode, reach_step, context)` by testing the
+         union of the pass's bypass branch, if any, and the active branch with
+         `guard.context` added to the avoided exclusion set `E`, without
+         disjunctive blowup!) decomposes by connected components of the
+         symmetry-quotiented exclusion hypergraph of `Eligible(graph)`—avoiding
+         Cartesian expansion **across independent components** (`k` independent
+         components are solved independently rather than multiplied as `2^k`).
+         Because a single connected component with `>= 3` alternatives per site
+         and pair exclusions can encode graph 3-coloring (NP-complete),
+         satisfiability within a connected component is **not** claimed
+         polynomial in general: isolated/single-super-node components check in
+         `O(|alts|)`, and multi-site connected components run an **exact,
+         budgeted Boolean/finite-domain satisfiability check** (backtracking
+         with unit propagation or CP-SAT under an explicit `Limits` budget
+         slice, returning a three-valued result: `Surviving::Some(witness)`,
+         `Surviving::Empty` only when a component is proved unsatisfiable, or
+         `Surviving::BudgetExhausted` -> `Error::WorkLimit` /
+         `Error::OutOfBudget` / `Room.undetermined`, **never** conflating budget
+         exhaustion with an empty surviving set!):
        - **symmetry and joint-structural consistency:** if mirrored sites
          satisfy `S == T` and `{S=b}` is excluded, `S` and `T` share one
          symmetry super-node `{(a, a), (b, b)}`, excluding `{S=b}` leaves only
@@ -2481,16 +2566,38 @@ entered via `Lowered::Decided` when `Graph.sites` is non-empty per
             at 0.6% + 0.6% MP.10. Partition `S_K'` completely into
             **completed-`choices_of` witnesses `W_K`**, post-solve refusals
             **`E_post_solve_refused`**, and **assumption-proven failure clauses
-            `F_solve ⊆ F_sc`** (at final step `s_solve > s_span_held`):
-            - *Phase 1 (enumerate completed `choices_of` outcomes):* while `K`'s
-              dry `SingleCut` solve (using `SingleCut`'s actual row-span /
-              objective and tie-breaks so `realized` and `via_choices` see the
-              exact dry coordinates)—with temporary Phase 1 blocking clauses
+            `F_solve ⊆ F_sc`** (at final step
+            `s_solve > s_oversized > s_pre_solve_diff > s_span_held`):
+            - *Phase 1 (enumerate assignment-stable completed `choices_of`
+              outcomes across both dry solves,
+              `assembly.rs:1146-1188, 1507-1523`):* while `K`'s dry `SingleCut`
+              solve (using `SingleCut`'s actual row-span / objective and
+              tie-breaks, ordering site choice binaries ahead of `order_ties` /
+              `row_ties`)—with temporary Phase 1 blocking clauses
               `{ not A : A in W_K U E_post_solve_refused } U { g(C_fp) == 0 : C_fp in F_solve }`—is
-              **feasible**, extract `A_K = sites(solution)`, run **`realized`
-              (`assembly.rs:2702`, `realization.rs:281`)**, and on
-              `Ok(Realized::Dried(first))` run **`via_choices::room_targets`,
-              `stated_vias`, and `cut_choices` (`passes.rs:1296-1324`)**:
+              **feasible**:
+              - **Lock the site assignment across both dry solves:** when solve
+                1 (`assembly.rs:1151`,
+                `constraints.decide(..., /*whole=*/false)`) runs, extract
+                **`A_K = sites(solve_1_point)`** directly from solve 1's
+                solution and **pin `b[s, A_K[s]] == 1` for every `s in V_K`
+                right alongside `free_rows` and `own_variables` in
+                `constraints.release(&[], &[], &held)`
+                (`assembly.rs:1175-1186`)** before running solve 2
+                (`assembly.rs:1514`, `constraints.solve()`)! Thus solve 2 can
+                **never** switch to a different alternative at `A_K`'s pinned
+                row offsets (and if solve 1's fast path `Chosen::Options` at
+                `assembly.rs:1083` skipped solve 1 with no row pinning, solve 2
+                is the sole dry solve so `A_K = sites(solve_2_point)` directly).
+                Both solves therefore establish the **exact same assignment
+                `A_K`** at `A_K`'s own optimal row offsets (if verifying a
+                point-dependent post-solve refusal when site binaries tied with
+                `row_ties`, confirm on fixed `A_K` before recording in
+                `E_post_solve_refused`);
+              - run **`realized` (`assembly.rs:2702`, `realization.rs:281`)** on
+                `A_K`'s locked solve-2 point, and on
+                `Ok(Realized::Dried(first))` run **`via_choices::room_targets`,
+                `stated_vias`, and `cut_choices` (`passes.rs:1296-1324`)**:
               - if `realized` returns `Ok(Realized::Dried(..))` **AND**
                 `room_targets`, `stated_vias`, and `cut_choices` all return
                 **`Ok`**: add `A_K` to **`W_K`** (`choices_of` `Succeeded`,
@@ -2737,12 +2844,15 @@ entered via `Lowered::Decided` when `Graph.sites` is non-empty per
                    **`E_oversized`** (`cpsat.cc:195-232`, at **`s_oversized`**
                    strictly after `s_pre_solve_diff` and before `s_solve`):
                    `Fault` refusal -> `E_dec_byp` (omitted from `cpsat::Rows` so
-                   valid sibling branches solve cleanly while returning base
-                   `Error::Fault` if every reaching assignment hits
-                   `E_oversized`), followed by CP-SAT solve (`1090-1523`)
-                   `ConstraintError` (at **`s_solve`**; needed in `F_dec` only
-                   if a mode-compatible post-solve refusal at step 14 follows,
-                   proved via clean-model Phase 2 assumptions);
+                   valid sibling branches solve cleanly; returning base
+                   `Error::Fault` only under the unified aggregate refusal rule
+                   when every `Decide`-entering assignment ends in a
+                   non-preempted refusal with `E_oversized` winning AND no
+                   `Allowed_SC_Bypass`/`Allowed_SC` assignment survives!),
+                   followed by CP-SAT solve (`1090-1523`) `ConstraintError` (at
+                   **`s_solve`**; needed in `F_dec` only if a mode-compatible
+                   post-solve refusal at step 14 follows, proved via clean-model
+                   Phase 2 assumptions);
                14. Post-solve decision construction from the selected point
                    (`assembly.rs:1162-1170, 1469`, `row_places.rs:1511`):
                    `decided_levels` (`1167`, objective levels past 64 bits),
@@ -3229,7 +3339,9 @@ entered via `Lowered::Decided` when `Graph.sites` is non-empty per
             **`S_room`** is the exact non-refused subset of `S_single` (tested
             cleanly by `compatible_with_surviving(..., S_room)` over the same
             factored branches on the symmetry-quotiented component hypergraph of
-            `Eligible(graph)` with zero `2^k` enumeration).
+            `Eligible(graph)` with zero cross-component Cartesian expansion and
+            exact budgeted per-component satisfiability checks returning
+            `WorkLimit`/`undetermined` on budget exhaustion).
           - **Whole-assignment `Added` selection via `use_framed`:** every
             component's pinned-row framed `built` `Added` operations are guarded
             by **`act(C) AND use_framed`** (with Stage B framed `keep_off`
@@ -3901,14 +4013,19 @@ Nothing touches `stick/expansion/` until PR #312, the unmerged Rule-E follow-up
        `Added::OneOf` and sole-option `Added::Add` (`constraints.rs:831, 889`)
        with equal-coverage/MP.10 rows kept transient
        (`keep_off.rs:1827, 2579, 3209`), the 2-variable `$crossing.k` proxy
-       preserving `Rounds` propagation (`keep_off.rs:2073`), enforcing **exact
-       zero penetration** on active classifications (`g_proxy == 1`) via
-       `enforcement_column = g_proxy` on both the transient `>= 0` lower bound
-       and the transient `<= deepest * act_opt` upper bound (explicitly testing
-       that an unchosen or inactive crossing proxy cannot take negative
-       penetration to subsidize another active crossing past MP.10's 1% budget,
-       `keep_off.rs:3150`) while pinning absent classifications (`g_proxy == 0`)
-       to `$crossing.k == 0` via `$binary.proxy_off.<k>` (explicitly testing an
+       preserving `Rounds` propagation (`keep_off.rs:2073`), preserving base
+       `kept_beyond`'s exact `[0, deepest]` interval (`keep_off.rs:543-562`) on
+       active classifications (`g_proxy == 1`) via
+       `enforcement_column = g_proxy`—explicitly testing **BOTH** that an active
+       unchosen proxy cannot take negative penetration (`>= 0`) to subsidize
+       another active crossing past MP.10's 1% budget (`keep_off.rs:3150`)
+       **AND** an **active, unchosen/pruned MP.10 proxy regression**
+       (`sign = -1`, `edge.variable + offset = kBox + 1`,
+       `deepest = kBox/2 + 1`, budget allowing that depth—verifying
+       `$crossing.k` can sit inside the box at `kBox/2` identically to base
+       `kept_beyond` instead of being falsely forced outside
+       `[-kBox, kBox]`)—while pinning absent classifications (`g_proxy == 0`) to
+       `$crossing.k == 0` via `$binary.proxy_off.<k>` (explicitly testing an
        **absent-branch finite-box proxy & per-alternative diagnostic
        regression** where an absent branch's `edge.variable + offset` lies
        outside `[-kBox, kBox]`, `cpsat.h:40`, verifying the active sibling
@@ -3916,12 +4033,22 @@ Nothing touches `stick/expansion/` until PR #312, the unmerged Rule-E follow-up
        `cpsat.cc:960`, passes Rust `Arrays::broken` at `metric.rs:738`, and in
        per-alternative diagnostics resolves `enforcement` guards first and
        substitutes `$crossing.k -> 0` without producing a false 1-row
-       contradiction), **per-branch `enforcement_column` MP.10
-       numeric-acceptance, branch-local `MostActivity` rejection, `conflict_of`
-       / `Narrow` guard-aware preprocessing, and single-/multi-worker
+       contradiction), **derived-length `$len.<seg>` & guarded `$reach.*`
+       anchoring regressions** (`cpsat.cc:951-964`,
+       `metric.rs:684-702, 1317-1345`: anchored endpoints at `-3*kBox/8` and
+       `+3*kBox/8` yielding `$len.<seg> = 3*kBox/4 > kBox/2` matching the
+       materialized `Optimal` result via `[0, kBox]` native bounds; active
+       unanchored optional endpoints at `+3*kBox/4` and `+3*kBox/4 + 10`
+       returning `Unanchored` naming the endpoints even with `whole = false`;
+       and guarded optional `$reach.*` matching base anchoring when active while
+       never triggering `Unanchored` when inactive at `0`), **per-branch
+       `enforcement_column` MP.10 numeric-acceptance, branch-local
+       `MostActivity` rejection, `conflict_of` / `Narrow` / `ConflictRow`
+       guard-aware preprocessing & formatting, and single-/multi-worker
        `trace.proto` round-trip regressions** (`keep_off.rs:3150-3211`,
        `cpsat.cc:195-232, 1132-1160`, `metric.rs:482, 738, 1361-1668`,
-       `constraints.rs:1211, 1808, 2085`, `trace.proto:60`, `traces.rs:73`,
+       `metric.py:249-256, 872`, `constraints.rs:1211, 1808, 2085`,
+       `lowering.proto:473`, `trace.proto:60`, `traces.rs:73`,
        `replay.rs:81, 93, 258, 331`: (i) two mutually exclusive classifications
        on a 5 nm grid with two proxies each, pinned gate edges, and cover
        lengths `3,000,000,000` vs. `3,000,000,005`—individually normalizing to
@@ -3932,40 +4059,52 @@ Nothing touches `stick/expansion/` until PR #312, the unmerged Rule-E follow-up
        `kMostActivity = 2^62` omitted from `cpsat::Rows` into `E_oversized` so
        its valid sibling branch solves cleanly while an all-oversized graph
        returns the exact base solve-time `Error::Fault`
-       (`Failure::Refused { kind: RefusedKind::Fault }`), **plus a combined
-       late-cycle + oversized-row regression** where a branch has BOTH an
-       unqueried fixed-edge cycle (`assembly.rs:599-601`, caught by final
-       `check_differences()` at `s_pre_solve_diff`, `constraints.rs:1211, 2085`)
-       AND an oversized MP.10 row (`E_oversized` at `s_oversized`), verifying
-       `s_pre_solve_diff < s_oversized` returns the cycle `ConstraintError`
-       first, (iii) a **guard-aware `IntegerMetric::conflict_of` & `Narrow`
-       regression** covering: guard-only connection (`g => x <= 0`, `x >= 1`,
-       `g == 1`) uniting `g` and `x` via `row.enforcement` in `Narrow` and
-       preserving guard-only columns in `conflict_of`'s `names` construction to
-       return the exact 3-row core rather than `Outcome::kOptimal`; opposite
-       halves with distinct guards (`g => x >= 0`, `h => x <= 0`, matching
-       `reason`, `g = 0`, `h = 1`, `x >= 1`) staying unmerged in
-       `metric::constraints` (`metric.rs:1600`) and remaining infeasible; a
-       guarded constant row after `$zero` stripping (`g => $zero >= 1`)
-       retaining its implication `g == 0` instead of returning a false
-       unconditional 1-row contradiction; and `conflict_of` setting
-       `chooses = true` to skip unconditional Farkas `certificates` whenever any
-       core row carries `enforcement: Some(_)`, and (iv) a **`trace.proto`
-       `Row.enforcement` single-worker and parallel (`workers > 1`) round trip**
-       verifying `traces::row` -> `replay::row_of` reconstructs
-       `Arrays.enforcement`, matches `row_hashes`, checks exact 128-bit
-       `Arrays::broken`, honors `row.enforcement` in `replay::feasible` /
-       `solve_matches_parallel` (`replay.rs:258, 331`) on a valid guarded point
-       (`g = 0`, `x = 1`, `g => x <= 0`), and matches replayed solve/narrow
-       verdicts), and restoring active proxies' original guarded `[0, deepest]`
-       depth bounds on `Constraints::freed` replay even for a pinned-pruned
-       option (`constraints.rs:1891`) while keeping absent proxies pinned to
-       `0`, a **same-round Stage B2 `propagated` closure-reach, empty-stop-list,
-       conflict-only refusal, & wire-round-trip regression**
-       (`keep_off.rs:1927-1984, 2075-2088`: (i) component `S` becomes `stuck` in
-       round `r` while unrelated component `T` has a sole option whose
-       `found.add` at `2081` overflows 64 bits in `closure(r + 1)` on a 5 nm
-       grid—verifying `g_prop_reaches_take(r) == 0` suppresses `T`'s
+       (`Failure::Refused { kind: RefusedKind::Fault }`), **plus BOTH a
+       same-alternative combined late-cycle + oversized-row regression** (a
+       single branch with an unqueried fixed-edge cycle at `s_pre_solve_diff`
+       and an oversized MP.10 row at `s_oversized` returning the cycle
+       `ConstraintError` first) **AND a mixed-alternative late-cycle +
+       oversized-row regression** (`{S=a}` stopped by a late fixed-edge cycle at
+       `s_pre_solve_diff` while `{S=b}` hits `E_oversized` at `s_oversized`,
+       verifying `{S=b}` is excluded while `{S=a}` carries its `ConstraintError`
+       into `room_of` instead of returning `Error::Fault`!), (iii) a
+       **guard-aware `IntegerMetric::conflict_of`, `Narrow`, `ConflictRow`
+       codec, & Python formatter regression** covering: guard-only connection
+       (`g => x <= 0`, `x >= 1`, `g == 1`) uniting `g` and `x` via
+       `row.enforcement` in `Narrow` and preserving guard-only columns in
+       `conflict_of`'s `names` construction to return the exact 3-row core
+       rather than `Outcome::kOptimal`; opposite halves with distinct guards
+       (`g => x >= 0`, `h => x <= 0`, matching `reason`, `g = 0`, `h = 1`,
+       `x >= 1`) staying unmerged in `metric::constraints` (`metric.rs:1600`)
+       and remaining infeasible; a guarded constant row after `$zero` stripping
+       (`g => $zero >= 1`) retaining its implication `g == 0` instead of
+       returning a false unconditional 1-row contradiction, round-tripping
+       `ConflictRow.enforcement` and `ConflictRow.guard` (including
+       `negated: true` for a multi-site `$binary.proxy_off.<k>` complement!)
+       through Rust and Python codecs, rendering `when <enforcement> = 1:` in
+       `metric.py:249-256` / `_relation` (never printing unconditional
+       `0 >= 1`), and checking `compatible_with_surviving` with `negated: true`
+       in `room_of`; and `conflict_of` setting `chooses = true` to skip
+       unconditional Farkas `certificates` whenever any core row carries
+       `enforcement: Some(_)`, and (iv) a **`trace.proto` `Row.enforcement`
+       single-worker and parallel (`workers > 1`) round trip** verifying
+       `traces::row` -> `replay::row_of` reconstructs `Arrays.enforcement`,
+       matches `row_hashes`, checks exact 128-bit `Arrays::broken`, honors
+       `row.enforcement` in `replay::feasible` / `solve_matches_parallel`
+       (`replay.rs:258, 331`) on a valid guarded point (`g = 0`, `x = 1`,
+       `g => x <= 0`), and matches replayed solve/narrow verdicts), and
+       restoring active proxies' original guarded `[0, deepest]` depth bounds on
+       `Constraints::freed` replay even for a pinned-pruned option
+       (`constraints.rs:1891`) while keeping absent proxies pinned to `0`, a
+       **budgeted component-availability exhaustion regression** (verifying a
+       tight budget cap on a multi-site component satisfiability check returns
+       `WorkLimit` / `OutOfBudget` (`Room.undetermined`) rather than `NoRoom` or
+       `Stopped::Failed(Refused)`), a **same-round Stage B2 `propagated`
+       closure-reach, empty-stop-list, conflict-only refusal, & wire-round-trip
+       regression** (`keep_off.rs:1927-1984, 2075-2088`: (i) component `S`
+       becomes `stuck` in round `r` while unrelated component `T` has a sole
+       option whose `found.add` at `2081` overflows 64 bits in `closure(r + 1)`
+       on a 5 nm grid—verifying `g_prop_reaches_take(r) == 0` suppresses `T`'s
        closure-time refusal on `(S, T)` so base `one_of(left = None)` runs
        instead, and asserting across the full `GuardedCrossings` ->
        `needed_room` / `room_of` wire round trip via `decode_guarded_crossings`
@@ -4179,22 +4318,31 @@ Nothing touches `stick/expansion/` until PR #312, the unmerged Rule-E follow-up
        `g_fixed_cycle == 1` at `576`/`638` (`constraints.rs:2109`) ahead of
        later refusals, while a Stage 2 access active in `C_cycle` that fails a
        pre-query structural check (`graph_rows.rs:530-572` or `unjoinable`
-       `630`) returns **`Refused`** ahead of `g_fixed_cycle`, (v) **post-solve
-       `choices_of` refusals** from either `realized` (`realization.rs:281`
-       moved native metal no longer covering an access window) OR
-       post-`Realized::Dried` **`via_choices::room_targets`, `stated_vias`, or
-       `cut_choices` (`passes.rs:1297, 1299, 1322`)** kept out of `W_K` and
-       `F_sc` and routed into `decide_excluded` (leaving `Allowed_SC_Bypass` and
-       `Allowed_SC` untouched while blocking both `Allowed_Dec` and
-       `Allowed_Dec_Bypass`), (vi) a **full `!dry` `Decide` post-Stage-D
-       refusal-to-`room_of` & nested `opened_orders` test** (separate from
-       build-only `deciding(..., false, true)` at `passes.rs:1416`): two
-       assignments complete `SingleCut` (`g_decide == 1`), full `Decide`
-       (`passes.rs:412`) refuses one at (a) `array_rule::selected` cluster-order
-       restatement (`array_rule.rs:774-804`), (b) nested `open_orders`
-       `forced`/`pairs` `differences`/`add` (`open_orders.rs:931-1010`),
-       `held_open` late order restatement (`1725`, `401`), or `r.kept()?` 64-bit
-       row narrowing (`1747`)—preserving exact interleaving against earlier
+       `630`) returns **`Refused`** ahead of `g_fixed_cycle`, (v)
+       **assignment-stable dry `SingleCut` solve-1 -> solve-2 witness &
+       post-solve `choices_of` refusal regressions**
+       (`assembly.rs:1146-1188, 1507-1523`, `realization.rs:281`,
+       `passes.rs:1297, 1299, 1322`): (a) `{S=a}` wins solve 1 (`spans`) while
+       `{S=b}` has shorter `wire_length` at `{S=a}`'s pinned row
+       offsets—verifying pinning `A_K = sites(solve_1_point)` right alongside
+       `free_rows` at `assembly.rs:1175-1186` locks solve 2, `realized`, and
+       `via_choices` to `{S=a}` and classifies `{S=b}` at `{S=b}`'s own row
+       offsets in the next Phase 1 iteration, and (b) post-solve `choices_of`
+       refusals from either `realized` (`realization.rs:281` moved native metal
+       no longer covering an access window) OR post-`Realized::Dried`
+       **`via_choices::room_targets`, `stated_vias`, or `cut_choices`
+       (`passes.rs:1297, 1299, 1322`)** kept out of `W_K` and `F_sc` and routed
+       into `decide_excluded` (leaving `Allowed_SC_Bypass` and `Allowed_SC`
+       untouched while blocking both `Allowed_Dec` and `Allowed_Dec_Bypass`),
+       (vi) a **full `!dry` `Decide` post-Stage-D refusal-to-`room_of` & nested
+       `opened_orders` test** (separate from build-only
+       `deciding(..., false, true)` at `passes.rs:1416`): two assignments
+       complete `SingleCut` (`g_decide == 1`), full `Decide` (`passes.rs:412`)
+       refuses one at (a) `array_rule::selected` cluster-order restatement
+       (`array_rule.rs:774-804`), (b) nested `open_orders` `forced`/`pairs`
+       `differences`/`add` (`open_orders.rs:931-1010`), `held_open` late order
+       restatement (`1725`, `401`), or `r.kept()?` 64-bit row narrowing
+       (`1747`)—preserving exact interleaving against earlier
        `first_ruled_out`/`distance`/`explaining` `ConstraintError`s, (c) a fixed
        access lane in `bounds_by_option` (`assembly.rs:1400`,
        `graph_rows.rs:693`), or (d) post-solve `decided_levels` / `decided_pass`
