@@ -426,8 +426,18 @@ cc_binary(
     ],
 )
 
-# Direct SMP/KLU unit test binary for klu_refactor_rgrowth.patch, run by
-# //third_party/ngspice:klu_refactor_rgrowth_test.
+# Direct SMP/KLU unit test binaries for klu_refactor_rgrowth.patch, run by
+# //third_party/ngspice:klu_refactor_rgrowth_test. klu_diagnostics.c is exposed
+# as text (same pattern as inpcom_text for cards) so the test can interpose
+# klu_rgrowth portably across Linux and macOS linkers without modifying
+# production sources. The _ld64 variant recompiles klusmp.c with
+# -mlong-double-64 on x86_64 to exercise binary64 long double (Apple arm64).
+cc_library(
+    name = "klu_diagnostics_text",
+    testonly = True,
+    textual_hdrs = ["src/maths/KLU/klu_diagnostics.c"],
+)
+
 cc_binary(
     name = "klu_refactor_rgrowth_unit_test",
     testonly = True,
@@ -441,6 +451,32 @@ cc_binary(
     deps = [
         ":executable_files",
         ":headers",
+        ":klu_diagnostics_text",
+        ":libngspice",
+    ],
+)
+
+cc_binary(
+    name = "klu_refactor_rgrowth_unit_test_ld64",
+    testonly = True,
+    srcs = [
+        "src/maths/KLU/klusmp.c",
+        "@ledare//third_party/ngspice:klu_refactor_rgrowth_unit_test.c",
+    ],
+    copts = COPTS + select({
+        "@platforms//cpu:x86_64": ["-mlong-double-64"],
+        "//conditions:default": [],
+    }),
+    local_defines = [
+        "EXPECT_LONG_DOUBLE_64",
+        "HAVE_CONFIG_H",
+        "SIMULATOR",
+    ],
+    visibility = ["@ledare//third_party/ngspice:__pkg__"],
+    deps = [
+        ":executable_files",
+        ":headers",
+        ":klu_diagnostics_text",
         ":libngspice",
     ],
 )

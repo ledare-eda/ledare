@@ -1803,49 +1803,55 @@ the user chose to carry the patch (frame fill proposal, step 15):
   0 trips and matches SPARSE within `3.70e-6` and `8.46e-5`.
 
 *Mechanism and chosen thresholds (`src/include/ngspice/klu.h`,
-`src/maths/KLU/klusmp.c`, `src/maths/ni/niiter.c`):* outside an active
-`klu_refine` real DC solve (`KLUskipRgrowth == 0`, set from `CKTkluRefineActive`
-in `niiter.c`), `SMPreorder` initializes `KLUrgrowthFloor` to
-`max(1e-4, 1e-2 * rg_initial)` (escalating immediately if `rg_initial < 1e-4` or
-the diagnostic fails; `1e-4` when skipped), and `SMPluFac` checks `klu_rgrowth`
-against `KLUrgrowthFloor` after each successful `klu_refactor`. Diagnostic
-failures and non-finite or non-positive `rgrowth` values are kept distinct from
-positive measured growth and never lower `KLUrgrowthFloor` to `0.0`. When
-`rgrowth` falls below `KLUrgrowthFloor` (or the diagnostic fails),
-`klu_escalate_factor` allocates each candidate `klu_factor` before freeing the
-previous `KLUmatrixNumeric` so an allocation failure (`KLU_OUT_OF_MEMORY` ->
-`E_NOMEM`) or singular replacement (`KLU_SINGULAR` -> `E_SINGULAR`) never leaves
-`KLUmatrixNumeric` null (and `NIiter` sets `NISHOULDREORDER` on KLU `SMPluFac`
-errors), retains the highest measured `rgrowth` across `saved_tol` and
-`{0.1, 0.5, 1.0}` (skipping rungs `<= saved_tol`) until `rgrowth >= 1e-2` or the
-ladder is exhausted, and always restores `Common->tol` (including on error
-paths). If no valid positive `rgrowth` is obtained, `SMPluFac`/`SMPreorder`
-returns `E_BADMATRIX`. If the ladder is exhausted with severe growth still
-present (`0 < rg_post < 1e-4`), `KLUrgrowthFloor` is lowered to
+`src/include/ngspice/smpdefs.h`, `src/maths/KLU/klusmp.c`,
+`src/maths/sparse/spsmp.c`, `src/maths/ni/niiter.c`,
+`src/spicelib/analysis/tfanal.c`, `src/spicelib/analysis/cktop.c`,
+`src/spicelib/analysis/dctran.c`):* outside an active `klu_refine` real DC solve
+(`KLUskipRgrowth == 0`, set from `CKTkluRefineActive` in `niiter.c`),
+`SMPreorder` initializes `KLUrgrowthFloor` to `max(1e-4, 1e-2 * rg_initial)`
+(escalating immediately if `rg_initial < 1e-4` or the diagnostic fails; `1e-4`
+when skipped), and `SMPluFac` checks `klu_rgrowth` against `KLUrgrowthFloor`
+after each successful `klu_refactor`. Diagnostic failures and non-finite or
+non-positive `rgrowth` values are kept distinct from positive measured growth
+and never lower `KLUrgrowthFloor` to `0.0`. When `rgrowth` falls below
+`KLUrgrowthFloor` (or the diagnostic fails), `klu_escalate_factor` allocates
+each candidate `klu_factor` before freeing the previous `KLUmatrixNumeric` so an
+allocation failure (`KLU_OUT_OF_MEMORY` -> `E_NOMEM`) or singular replacement
+(`KLU_SINGULAR` -> `E_SINGULAR`) never leaves `KLUmatrixNumeric` null (and
+`NIiter` sets `NISHOULDREORDER` on KLU `SMPluFac` errors), retains the highest
+measured `rgrowth` across `saved_tol` and `{0.1, 0.5, 1.0}` (skipping rungs
+`<= saved_tol`) until `rgrowth >= 1e-2` or the ladder is exhausted, and always
+restores `Common->tol` (including on error paths). If no valid positive
+`rgrowth` is obtained, `SMPluFac`/`SMPreorder` returns `E_BADMATRIX` with an
+explicit message. If the ladder is exhausted with severe growth still present
+(`0 < rg_post < 1e-4`), `KLUrgrowthFloor` is lowered to
 `max(DBL_MIN, 1e-2 * rg_post)` (preventing per-iteration thrashing while staying
-strictly positive) and `KLUrgrowthCheckResidual` arms a `long double`
-componentwise residual check in `SMPsolve`
-(`|Ax - b|_i <= 1e-6 * (|A||x| + |b|)_i`, kept armed on later refactors whose
-`rgrowth` remains `< 1e-4`) so `NIiter` rejects corrupted solves with
-`E_BADMATRIX` and `NISHOULDREORDER` instead of silently accepting a wrong
-solution (such as equal-magnitude pivots where `tol = 1.0` still keeps the
-diagonal). The `1e-4` absolute floor sits well below the minimum transient
-`klu_rgrowth` observed across the 9 existing post-layout blocks checked
-(`>= 1.24e-3`, 0 trips; even if a rare corner dips toward the `1.9e-6` transient
-floor seen in the 2026-12-06 9,090-request survey above, re-pivoting once is
-safe and catches pivot collapse before stalling); the 100× relative drop
-(`1e-2 * rg`) catches `sky130A`'s mid-ramp collapse (`0.365` to `1.29e-3`); the
-`{0.1, 0.5, 1.0}` ladder targeting `1e-2` stops at `0.1` on `gf180mcuD`
-(avoiding `0.5`'s fill-in), reaches `0.5` on `sky130A`, and falls back to strict
-partial pivoting (`1.0`) if needed; and skipping while `CKTkluRefineActive == 1`
-preserves bit-identity during DC dynamic gmin stepping (where the 2026-12-06
-survey logged `rgrowth < 1e-9` in 723 of 7,680 sessions, including `miller_ota`
-at `1e-9` and `folded_cascode` at `2.2e-13`; the bypass relies on `klu_refine`'s
-best-effort double-double GMRES and `klu_refine_kcl=on` in Ledare's decks to
-catch unconverged nonlinear residuals rather than guaranteeing accuracy for
-every bare `klu_refine=apply` solve) and keeps `fd_ota` `sky130A`'s `tranop` and
-trailing `op` fast (~3.4 s instead of ~38 s), while still protecting unrefined
-DC solves.
+strictly positive) and `KLUrgrowthCheckResidual` arms a power-of-two
+row-normalized componentwise residual check in `SMPsolve`
+(`|Ax - b|_i <= 1e-6 * (|A||x| + |b|)_i`, overflow- and underflow-safe even
+where `long double` is binary64 as on Apple arm64, kept armed on later refactors
+whose `rgrowth` remains `< 1e-4`). `SMPsolve` returns its status directly to
+every real-solve caller compiled under KLU (`NIiter` and both `SMPsolve` call
+sites in `TFanal`, plus `TFanal`'s `CKTop`), setting a one-line backward-error
+message in `errMsg` on residual failure, and `CKTop` and `DCtran` preserve KLU
+failure causes through retry exhaustion (with bounded retries on persistent
+`E_NOMEM`) instead of overwriting them with `E_ITERLIM` or `Timestep too small`.
+The `1e-4` absolute floor sits well below the minimum transient `klu_rgrowth`
+observed across the 9 existing post-layout blocks checked (`>= 1.24e-3`, 0
+trips; even if a rare corner dips toward the `1.9e-6` transient floor seen in
+the 2026-12-06 9,090-request survey above, re-pivoting once is safe and catches
+pivot collapse before stalling); the 100× relative drop (`1e-2 * rg`) catches
+`sky130A`'s mid-ramp collapse (`0.365` to `1.29e-3`); the `{0.1, 0.5, 1.0}`
+ladder targeting `1e-2` stops at `0.1` on `gf180mcuD` (avoiding `0.5`'s
+fill-in), reaches `0.5` on `sky130A`, and falls back to strict partial pivoting
+(`1.0`) if needed; and skipping while `CKTkluRefineActive == 1` preserves
+bit-identity during DC dynamic gmin stepping (where the 2026-12-06 survey logged
+`rgrowth < 1e-9` in 723 of 7,680 sessions, including `miller_ota` at `1e-9` and
+`folded_cascode` at `2.2e-13`; the bypass relies on `klu_refine`'s best-effort
+double-double GMRES and `klu_refine_kcl=on` in Ledare's decks to catch
+unconverged nonlinear residuals rather than guaranteeing accuracy for every bare
+`klu_refine=apply` solve) and keeps `fd_ota` `sky130A`'s `tranop` and trailing
+`op` fast (~3.4 s instead of ~38 s), while still protecting unrefined DC solves.
 
 *Effect on existing blocks and tests:* across 60 extracted post-layout decks
 from 9 existing blocks (13 block–PDK pairs: `miller_ota`, `mirror_bank`,
@@ -1863,16 +1869,20 @@ Alternating user+sys CPU overhead on healthy extracted transients measured +3.44
 % on `miller_ota` `sky130A` (4 decks: 15.57 s to 16.10 s) and +2.35 % on
 `folded_cascode` `gf180mcuD` (4 decks: 11.12 s to 11.38 s).
 `//third_party/ngspice:klu_refactor_rgrowth_test` (with direct SMP/KLU unit
-tests in `third_party/ngspice/klu_refactor_rgrowth_unit_test.c`) regresses
-immediate `Common->tol` restoration on success and error paths,
-`KLU_OUT_OF_MEMORY` fault injection preserving `KLUmatrixNumeric` and returning
-`E_NOMEM`, singular replacement factorization inside
-`klu_refactor_check_rgrowth`, diagnostic-failure and zero-growth floor
-invariants, equal-pivot exhausted-ladder OP rejection (`N = 56, eps = 1.0`) and
-accurate OP acceptance (`N = 26, eps = 1.0`), decaying-diagonal recovery at
-stock `pivrel`, every rung of the `{0.1, 0.5, 1.0}` ladder against SPARSE
-(including mid-transient ramped diagonals and explicit `pivrel`), unrefined DC
-protection and `klu_refine` DC isolation, and healthy RC parity.
+tests in `third_party/ngspice/klu_refactor_rgrowth_unit_test.c` in both native
+and `-mlong-double-64` binary64 variants, and the standalone reproducer
+`third_party/ngspice/klu_refactor_rgrowth_repro.cir`) regresses exact ladder
+rung traces and immediate `Common->tol` restoration, `KLU_OUT_OF_MEMORY` fault
+injection preserving `KLUmatrixNumeric` and returning `E_NOMEM`, singular
+replacement factorization inside `klu_refactor_check_rgrowth`, false/`NaN`
+`klu_rgrowth` diagnostic fault injection vs zero-growth floor invariants,
+`6e307`/`1e-305` row-normalized residual scaling, equal-pivot exhausted-ladder
+OP and transient cause preservation (`N = 56, eps = 1.0` vs
+`N = 26, eps = 1.0`), `.tf` rejection across `CKTop` and both `SMPsolve` sites,
+the standalone reproducer against SPARSE, decaying-diagonal recovery at stock
+`pivrel`, static and step-jump Wilkinson escalations across `{0.1, 0.5, 1.0}`
+and explicit `pivrel`, unrefined DC protection and `klu_refine` DC isolation,
+and healthy RC parity.
 
 *Limits:* changing the simulator binary reruns every simulation on the merge
 train. On `fd_ota` `sky130A`, `tol = 0.5` expands LU fill-in to ~1.1 M non-zeros

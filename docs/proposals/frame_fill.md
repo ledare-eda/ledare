@@ -120,7 +120,7 @@ and of the reports cited. Built so far across these pull requests:
   the finding's owner, eliminating the cross-frame false positive on `fd_ota`'s
   `M14` and holding interior frames' row ends.
 
-<!-- steps 12-14 land from their own branches. -->
+<!-- steps 13-14 land from their own branches. -->
 
 - **#332 (step 15):** ngspice's KLU interface
   (`third_party/ngspice/klu_refactor_rgrowth.patch`) checks `klu_rgrowth` after
@@ -128,12 +128,15 @@ and of the reports cited. Built so far across these pull requests:
   factors anew with `klu_factor` while keeping the prior `Numeric` object until
   a replacement succeeds (escalating `Common->tol` through `{0.1, 0.5, 1.0}`
   until `rgrowth >= 1e-2` and restoring `Common->tol`) where `rgrowth` falls
-  below `max(1e-4, 1e-2 * rg_initial)`, and verifies the linear residual if
-  severe growth remains after exhausting the ladder. Unblocks `fd_ota`'s
-  post-layout transients while leaving the measured healthy decks (60 sampled
-  extracted post-layout decks across 9 blocks and 3 full Bazel post-layout
-  specs) bit-identical with zero trips. Regressed by
-  `//third_party/ngspice:klu_refactor_rgrowth_test` and recorded in
+  below `max(1e-4, 1e-2 * rg_initial)`, verifies the power-of-two row-normalized
+  linear residual if severe growth remains after exhausting the ladder, returns
+  solve status from `SMPsolve` to every KLU real-solve caller (`NIiter`,
+  `TFanal`), and preserves KLU failure causes through `CKTop` and `DCtran`.
+  Unblocks `fd_ota`'s post-layout transients while leaving the measured healthy
+  decks (60 sampled extracted post-layout decks across 9 blocks and 3 full Bazel
+  post-layout specs) bit-identical with zero trips. Regressed by
+  `//third_party/ngspice:klu_refactor_rgrowth_test` (with standalone reproducer
+  `third_party/ngspice/klu_refactor_rgrowth_repro.cir`) and recorded in
   `ledare/toolbox/ngspice/docs/decisions.md`.
 
 A block's fill follows its symmetry where the symmetry is stated: a frame of a

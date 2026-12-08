@@ -377,55 +377,75 @@ changes the simulator binary; not upstreamed.
 
 [`klu_refactor_rgrowth.patch`](klu_refactor_rgrowth.patch) checks KLU's
 reciprocal pivot growth (`klu_rgrowth`) after `klu_refactor` in `SMPluFac` and
-after `klu_factor` in `SMPreorder` (`src/maths/KLU/klusmp.c`,
-`src/include/ngspice/klu.h`, `src/maths/ni/niiter.c`, carrying dated Lumiary AB
-modification notices in the patched LGPL files) and factors anew with fresh
-pivoting (`klu_factor`) when pivots grow beyond a per-matrix floor. In stock
-ngspice 47, `SMPreorder` calls `klu_factor` once at `Common->tol = pivrel`
-(`1e-3` by default), and subsequent iterations call `SMPluFac` -> `klu_refactor`
-keeping that pivot order. On extracted RC networks whose Jacobian shifts across
-time steps, keeping the initial pivot order can drive `klu_rgrowth` down by
-orders of magnitude, causing Newton iterations to stall or abort with
-`Timestep too small`. Outside an active `klu_refine=apply` real DC solve (where
-`KLUskipRgrowth` is set so dynamic gmin stepping's small `rgrowth` values do not
-trip re-factorization, relying on `klu_refine`'s best-effort double-double GMRES
-and `klu_refine_kcl=on` in Ledare's decks to catch unconverged nonlinear
-residuals rather than guaranteeing accuracy for every bare `klu_refine=apply`
-solve), `SMPreorder` initializes `KLUrgrowthFloor` to
-`max(1e-4, 1e-2 * rg_initial)` (escalating immediately if `rg_initial < 1e-4` or
-the diagnostic fails) and `SMPluFac` compares `klu_rgrowth` against
-`KLUrgrowthFloor` after each successful `klu_refactor`. Diagnostic failures and
-non-finite or non-positive `rgrowth` values are kept distinct from positive
-measured growth and never lower `KLUrgrowthFloor` to `0.0`. When `rgrowth` drops
-below `KLUrgrowthFloor` (or the diagnostic fails), the patch allocates each
-candidate `klu_factor` before freeing the previous `KLUmatrixNumeric` so an
-allocation failure (`KLU_OUT_OF_MEMORY` -> `E_NOMEM`) or singular replacement
-(`KLU_SINGULAR` -> `E_SINGULAR`) never leaves `KLUmatrixNumeric` null (and
-`NIiter` sets `NISHOULDREORDER` on KLU `SMPluFac` errors), retains the highest
-measured `rgrowth` across `saved_tol` and `{0.1, 0.5, 1.0}` (skipping values
+after `klu_factor` in `SMPreorder` (`src/include/ngspice/klu.h`,
+`src/include/ngspice/smpdefs.h`, `src/maths/KLU/klusmp.c`,
+`src/maths/sparse/spsmp.c`, `src/maths/ni/niiter.c`,
+`src/spicelib/analysis/tfanal.c`, `src/spicelib/analysis/cktop.c`,
+`src/spicelib/analysis/dctran.c`, carrying dated Lumiary AB modification notices
+in the patched LGPL files) and factors anew with fresh pivoting (`klu_factor`)
+when pivots grow beyond a per-matrix floor. On unpatched ngspice 47 with
+`.options klu`, `SMPreorder` factors the matrix once at `Common->tol = pivrel`
+(`1e-3` by default), and every subsequent Newton iteration calls `SMPluFac` ->
+`klu_refactor` keeping those old pivots with no growth check; when an RC
+network's Jacobian shifts as the timestep or bias changes, reciprocal pivot
+growth (`klu_rgrowth`) can collapse by orders of magnitude, corrupting linear
+solves and causing transients to stall or abort with `Timestep too small` where
+SPARSE 1.3 solves cleanly.
+[`klu_refactor_rgrowth_repro.cir`](klu_refactor_rgrowth_repro.cir) is a small
+self-contained 8-node RC + VCCS reproducer (no PDK or external models) that
+aborts at `t = 4.0379e-10 s` on unpatched ngspice 47 with `.options klu` and
+solves matching SPARSE 1.3 with the patch.
+
+Outside an active `klu_refine=apply` real DC solve (where `KLUskipRgrowth` is
+set so dynamic gmin stepping's small `rgrowth` values do not trip
+re-factorization, relying on `klu_refine`'s best-effort double-double GMRES and
+`klu_refine_kcl=on` in Ledare's decks to catch unconverged nonlinear residuals
+rather than guaranteeing accuracy for every bare `klu_refine=apply` solve),
+`SMPreorder` initializes `KLUrgrowthFloor` to `max(1e-4, 1e-2 * rg_initial)`
+(escalating immediately if `rg_initial < 1e-4` or the diagnostic fails) and
+`SMPluFac` compares `klu_rgrowth` against `KLUrgrowthFloor` after each
+successful `klu_refactor`. Diagnostic failures and non-finite or non-positive
+`rgrowth` values are kept distinct from positive measured growth and never lower
+`KLUrgrowthFloor` to `0.0`. When `rgrowth` drops below `KLUrgrowthFloor` (or the
+diagnostic fails), the patch allocates each candidate `klu_factor` before
+freeing the previous `KLUmatrixNumeric` so an allocation failure
+(`KLU_OUT_OF_MEMORY` -> `E_NOMEM`) or singular replacement (`KLU_SINGULAR` ->
+`E_SINGULAR`) never leaves `KLUmatrixNumeric` null (and `NIiter` sets
+`NISHOULDREORDER` on KLU `SMPluFac` errors), retains the highest measured
+`rgrowth` across `saved_tol` and `{0.1, 0.5, 1.0}` (skipping values
 `<= saved_tol`) until `rgrowth >= 1e-2` or the ladder is exhausted, and always
 restores `Common->tol`. If no valid positive `rgrowth` is obtained, `SMPluFac`
-or `SMPreorder` returns `E_BADMATRIX`. If the ladder is exhausted with severe
-growth remaining (`0 < rgrowth < 1e-4`), the patch updates `KLUrgrowthFloor` to
-`max(DBL_MIN, 1e-2 * rg_post)` and arms a `long double` componentwise residual
-check in `SMPsolve` (`|Ax - b|_i <= 1e-6 * (|A||x| + |b|)_i`, kept armed on
-subsequent refactors whose `rgrowth` stays `< 1e-4`), rejecting corrupted solves
-with `E_BADMATRIX` and `NISHOULDREORDER` in `NIiter` instead of silently
-accepting a wrong solution.
+or `SMPreorder` returns `E_BADMATRIX` with an explicit diagnostic message. If
+the ladder is exhausted with severe growth remaining (`0 < rgrowth < 1e-4`), the
+patch updates `KLUrgrowthFloor` to `max(DBL_MIN, 1e-2 * rg_post)` and arms a
+row-normalized componentwise residual check in `SMPsolve`
+(`|Ax - b|_i <= 1e-6 * (|A||x| + |b|)_i`, scaling each row by a common power of
+two so sums never overflow or underflow even where `long double` is binary64 as
+on Apple arm64, and kept armed on subsequent refactors whose `rgrowth` stays
+`< 1e-4`). `SMPsolve` returns its status (`0` or `E_BADMATRIX`/`E_NOMEM` with a
+one-line backward-error message in `errMsg`) to every real-solve caller compiled
+under KLU (`NIiter` and both `SMPsolve` sites in `TFanal`, plus `TFanal`'s
+initial `CKTop`), and `CKTop` and `DCtran` preserve KLU failure causes through
+retry exhaustion (with bounded retries on persistent `E_NOMEM`) instead of
+overwriting them with `E_ITERLIM` or `Timestep too small`.
 [`klu_refactor_rgrowth_test`](klu_refactor_rgrowth_test.py) (together with its
 direct SMP/KLU unit test
-[`klu_refactor_rgrowth_unit_test.c`](klu_refactor_rgrowth_unit_test.c)), which
-fails without the patch, exercises immediate `Common->tol` restoration on
-success and error paths, `KLU_OUT_OF_MEMORY` fault injection preserving
-`KLUmatrixNumeric` and reporting `E_NOMEM`, singular replacement factorization
-inside `klu_refactor_check_rgrowth`, diagnostic-failure and zero-growth floor
-invariants, equal-pivot exhausted-ladder rejection (`N = 56, eps = 1.0`) versus
-accurate acceptance (`N = 26, eps = 1.0`), decaying-diagonal recovery at stock
-`pivrel`, each rung of the `{0.1, 0.5, 1.0}` escalation ladder against SPARSE
-(including mid-transient ramped diagonals and explicit `pivrel`), `klu_refine`
-DC isolation and unrefined DC protection, and healthy RC transient parity. Like
-`op_soundness.patch` and `klu_refine.patch`, this patch changes the simulator
-binary, so every simulation reruns; not upstreamed.
+[`klu_refactor_rgrowth_unit_test.c`](klu_refactor_rgrowth_unit_test.c) in both
+native and `-mlong-double-64` binary64 variants, and
+[`klu_refactor_rgrowth_repro.cir`](klu_refactor_rgrowth_repro.cir)), which fails
+without the patch, exercises exact ladder rung traces and immediate
+`Common->tol` restoration, `KLU_OUT_OF_MEMORY` fault injection preserving
+`KLUmatrixNumeric` and reporting `E_NOMEM`, singular replacement factorization,
+false/`NaN` `klu_rgrowth` diagnostic fault injection vs zero-growth floor
+invariants, overflow- and underflow-safe `6e307`/`1e-305` residual scaling,
+equal-pivot exhausted-ladder OP and transient cause preservation
+(`N = 56, eps = 1.0` vs `N = 26, eps = 1.0`), `.tf` rejection across `CKTop` and
+both `SMPsolve` sites, the standalone reproducer against SPARSE,
+decaying-diagonal recovery, static and step-jump Wilkinson escalations across
+`{0.1, 0.5, 1.0}` and explicit `pivrel`, `klu_refine` DC isolation and unrefined
+DC protection, and healthy RC transient parity. Like `op_soundness.patch` and
+`klu_refine.patch`, this patch changes the simulator binary, so every simulation
+reruns; not upstreamed.
 
 [`show_exact.patch`](show_exact.patch) lets `show` print each name whole and
 each real value in 17 significant digits, which read back to the same double,
@@ -624,7 +644,10 @@ its file's own).
     if the release fixes it, and run
     `//third_party/ngspice:numparse_int_range_test`.
 10. Check that `klu_refactor_rgrowth.patch` still applies cleanly on top of
-    `klu_refine.patch` (`src/include/ngspice/klu.h`, `src/maths/KLU/klusmp.c`,
-    `src/maths/ni/niiter.c`), check whether upstream added pivot-growth checking
-    after `klu_refactor`, and run
+    `klu_refine.patch` (`src/include/ngspice/klu.h`,
+    `src/include/ngspice/smpdefs.h`, `src/maths/KLU/klusmp.c`,
+    `src/maths/sparse/spsmp.c`, `src/maths/ni/niiter.c`,
+    `src/spicelib/analysis/tfanal.c`, `src/spicelib/analysis/cktop.c`,
+    `src/spicelib/analysis/dctran.c`), check whether upstream added pivot-growth
+    checking after `klu_refactor` (or new `SMPsolve` callers), and run
     `//third_party/ngspice:klu_refactor_rgrowth_test`.

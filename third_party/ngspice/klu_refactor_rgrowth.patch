@@ -1,16 +1,21 @@
 SPDX-FileCopyrightText: Lumiary AB
-SPDX-FileCopyrightText: 1985 Thomas L. Quarles
+SPDX-FileCopyrightText: 1985, 1988 Thomas L. Quarles
+SPDX-FileCopyrightText: 1985-1990 Kenneth S. Kundert and the University of California
 SPDX-FileCopyrightText: 1990 Regents of the University of California
-SPDX-FileCopyrightText: 2001 AlansFixes
+SPDX-FileCopyrightText: 2000, 2001 AlansFixes
 SPDX-FileCopyrightText: 2004-2009 Timothy A. Davis
+SPDX-FileCopyrightText: 2005 Paolo Nenzi
 SPDX-FileCopyrightText: 2020 Francesco Lannutti
-SPDX-License-Identifier: BSD-3-Clause AND LGPL-2.1-or-later
+SPDX-FileCopyrightText: 2023 Vyacheslav Shevchuk
+SPDX-License-Identifier: BSD-3-Clause AND HPND AND LGPL-2.1-or-later
 
 Source: ngspice 47.
 
 Factors KLU anew with fresh pivoting when klu_refactor or SMPreorder shows
-pivot growth (klu_rgrowth), and verifies the linear residual if severe growth
-remains after exhausting the pivot-tolerance ladder.
+pivot growth (klu_rgrowth), verifies the linear residual if severe growth
+remains after exhausting the pivot-tolerance ladder, returns solve status from
+SMPsolve to every real-solve caller, and preserves KLU failure causes through
+analysis drivers.
 
 In ngspice's KLU interface (src/maths/KLU/klusmp.c), SMPreorder calls
 klu_factor once with Common->tol = pivrel (1e-3 by default), and subsequent
@@ -35,11 +40,16 @@ E_NOMEM) or singular replacement (KLU_SINGULAR -> E_SINGULAR) never leaves
 KLUmatrixNumeric NULL, always restores Common->tol, and retains the highest
 measured rgrowth across saved_tol and {0.1, 0.5, 1.0} (skipping rungs
 <= saved_tol) until rgrowth >= 1e-2 or the ladder is exhausted. If no valid
-positive rgrowth is obtained, SMPluFac/SMPreorder returns E_BADMATRIX; if the
-ladder is exhausted with severe growth still present (0 < rgrowth < 1e-4),
-KLUrgrowthCheckResidual triggers a long-double componentwise residual check in
-SMPsolve (|Ax - b|_i <= 1e-6 * (|A||x| + |b|)_i) and NIiter rejects the step
-with E_BADMATRIX (and sets NISHOULDREORDER) if the solve was corrupted.
+positive rgrowth is obtained, SMPluFac/SMPreorder returns E_BADMATRIX with an
+explicit message. If the ladder is exhausted with severe growth still present
+(0 < rgrowth < 1e-4), KLUrgrowthCheckResidual triggers an overflow- and
+underflow-safe power-of-two row-normalized componentwise residual check in
+SMPsolve (|Ax - b|_i <= 1e-6 * (|A||x| + |b|)_i), returning E_BADMATRIX with a
+one-line backward-error message from SMPsolve. All real SMPsolve callers in KLU
+builds (NIiter and TFanal, plus TFanal's CKTop) check the returned status, and
+CKTop and DCtran preserve KLU failure causes (E_BADMATRIX and bounded-retry
+E_NOMEM) through retry exhaustion instead of overwriting them with E_ITERLIM or
+E_TIMESTEP.
 
 diff --git a/src/include/ngspice/klu.h b/src/include/ngspice/klu.h
 --- a/src/include/ngspice/klu.h
@@ -59,15 +69,27 @@ diff --git a/src/include/ngspice/klu.h b/src/include/ngspice/klu.h
      unsigned int KLUloadDiagGmin:1 ;                /* KLU flag to load Diag Gmin */
 +    unsigned int KLUskipRgrowth:1 ;                 /* KLU flag to skip rgrowth check under klu_refine */
 +    unsigned int KLUrgrowthCheckResidual:1 ;        /* KLU flag to verify solve residual after severe growth */
-+    int KLUsolveError ;                             /* Non-zero error code from post-solve residual check */
++    unsigned int KLUerrMsgOwned:1 ;                 /* KLU flag tracking errMsg set by pivot-growth checks */
 +    double KLUrgrowthFloor ;                        /* KLU reciprocal pivot growth floor for refactor */
  
  #ifdef CIDER
      int *KLUmatrixColCOOforCIDER ;             /* KLU Col Index for COO storage (for CIDER) */
+diff --git a/src/include/ngspice/smpdefs.h b/src/include/ngspice/smpdefs.h
+--- a/src/include/ngspice/smpdefs.h
++++ b/src/include/ngspice/smpdefs.h
+@@ -68,7 +68,7 @@
+ void SMPcaSolve(SMPmatrix *Matrix, double RHS[], double iRHS[],
+ 		double Spare[], double iSpare[]);
+ void SMPcSolve( SMPmatrix *, double [], double [], double [], double []);
+-void SMPsolve( SMPmatrix *, double [], double []);
++int SMPsolve( SMPmatrix *, double [], double []);
+ int SMPmatSize( SMPmatrix *);
+ int SMPnewMatrix( SMPmatrix *, int );
+ void SMPdestroy( SMPmatrix *);
 diff --git a/src/maths/KLU/klusmp.c b/src/maths/KLU/klusmp.c
 --- a/src/maths/KLU/klusmp.c
 +++ b/src/maths/KLU/klusmp.c
-@@ -1,12 +1,18 @@
+@@ -1,15 +1,25 @@
  /* KLU to SMP Interface
   * Francesco Lannutti
   * July 2020
@@ -81,12 +103,19 @@ diff --git a/src/maths/KLU/klusmp.c b/src/maths/KLU/klusmp.c
  #include <assert.h>
  #include <stdio.h>
 +#include <float.h>
++#include <limits.h>
  #include <math.h>
 +#include <string.h>
  #include "ngspice/spmatrix.h"
  #include "../sparse/spdefs.h"
  #include "ngspice/smpdefs.h"
-@@ -25,6 +31,212 @@
++#include "ngspice/iferrmsg.h"
++#include "ngspice/memory.h"
++#include "ngspice/stringutil.h"
+ #include "ngspice/fteext.h"
+ 
+ #if defined (_MSC_VER)
+@@ -25,6 +35,321 @@
  #include "ngspice/mif.h"
  #include "ngspice/evt.h"
  
@@ -95,6 +124,27 @@ diff --git a/src/maths/KLU/klusmp.c b/src/maths/KLU/klusmp.c
 +#define KLU_RGROWTH_REL_THRESH     1.0e-2
 +#define KLU_RGROWTH_FACTOR_TARGET  1.0e-2
 +#define KLU_RGROWTH_RESID_REL_TOL  1.0e-6L
++
++static void
++klu_clear_owned_errmsg (KLUmatrix *klu)
++{
++    if (klu->KLUerrMsgOwned) {
++        if (errMsg != NULL) {
++            FREE (errMsg) ;
++        }
++        klu->KLUerrMsgOwned = 0 ;
++    }
++}
++
++static void
++klu_set_errmsg (KLUmatrix *klu, const char *msg)
++{
++    if (errMsg != NULL) {
++        FREE (errMsg) ;
++    }
++    errMsg = copy (msg) ;
++    klu->KLUerrMsgOwned = (errMsg != NULL) ? 1 : 0 ;
++}
 +
 +static int
 +klu_check_rgrowth_diag (KLUmatrix *klu, klu_numeric *numeric, double *rg_out)
@@ -202,6 +252,10 @@ diff --git a/src/maths/KLU/klusmp.c b/src/maths/KLU/klusmp.c
 +    if (!best_rg_valid || best_rg <= 0.0) {
 +        klu->KLUrgrowthFloor = KLU_RGROWTH_ABS_THRESH ;
 +        klu->KLUrgrowthCheckResidual = 0 ;
++        klu_set_errmsg (klu,
++                        !best_rg_valid
++                            ? "KLU reciprocal pivot-growth diagnostic failed"
++                            : "KLU reciprocal pivot growth remained zero after pivot-growth escalation") ;
 +        return E_BADMATRIX ;
 +    }
 +    klu->KLUmatrixCommon->status = KLU_OK ;
@@ -232,6 +286,9 @@ diff --git a/src/maths/KLU/klusmp.c b/src/maths/KLU/klusmp.c
 +    return klu_escalate_factor (klu, 1, rg_valid, rg) ;
 +}
 +
++/* Verify componentwise backward error |Ax - b|_i <= tol * (|A||x| + |b|)_i
++ * normalizing each row by a common power of two so products and denominators
++ * never overflow or underflow even where long double is binary64 (e.g. arm64). */
 +static int
 +klu_verify_solve_residual (KLUmatrix *klu, const double *rhs_b)
 +{
@@ -239,76 +296,157 @@ diff --git a/src/maths/KLU/klusmp.c b/src/maths/KLU/klusmp.c
 +    int i, j, p ;
 +    long double *res ;
 +    long double *scale ;
++    int *row_exp ;
 +    int err = 0 ;
++    int nonfinite = 0 ;
++    double max_rel = 0.0 ;
 +
 +    res = (long double *) malloc ((size_t) n * sizeof (long double)) ;
 +    scale = (long double *) malloc ((size_t) n * sizeof (long double)) ;
-+    if (res == NULL || scale == NULL) {
++    row_exp = (int *) malloc ((size_t) n * sizeof (int)) ;
++    if (res == NULL || scale == NULL || row_exp == NULL) {
 +        free (res) ;
 +        free (scale) ;
++        free (row_exp) ;
 +        return E_NOMEM ;
 +    }
 +
 +    for (i = 0 ; i < n ; i++) {
++        res[i] = 0.0L ;
++        scale[i] = 0.0L ;
++        row_exp[i] = INT_MIN ;
 +        if (!isfinite (rhs_b[i])) {
++            nonfinite = 1 ;
 +            err = E_BADMATRIX ;
 +            goto done ;
 +        }
-+        res[i] = -(long double) rhs_b[i] ;
-+        scale[i] = fabsl ((long double) rhs_b[i]) ;
++        if (rhs_b[i] != 0.0) {
++            int eb ;
++            (void) frexp (rhs_b[i], &eb) ;
++            row_exp[i] = eb ;
++        }
++    }
++
++    /* Pass 1: find maximum binary exponent per row across A*x and b. */
++    for (j = 0 ; j < n ; j++) {
++        double xj = klu->KLUmatrixIntermediate[j] ;
++        int ex = 0 ;
++        int pend = klu->KLUmatrixAp[j + 1] ;
++
++        if (!isfinite (xj)) {
++            nonfinite = 1 ;
++            err = E_BADMATRIX ;
++            goto done ;
++        }
++        if (xj != 0.0) {
++            (void) frexp (xj, &ex) ;
++        }
++        for (p = klu->KLUmatrixAp[j] ; p < pend ; p++) {
++            double aij = klu->KLUmatrixAx[p] ;
++            if (!isfinite (aij)) {
++                nonfinite = 1 ;
++                err = E_BADMATRIX ;
++                goto done ;
++            }
++            if (xj != 0.0 && aij != 0.0) {
++                int ea ;
++                int row = klu->KLUmatrixAi[p] ;
++                (void) frexp (aij, &ea) ;
++                if (ea + ex > row_exp[row]) {
++                    row_exp[row] = ea + ex ;
++                }
++            }
++        }
++    }
++
++    /* Pass 2: accumulate each row scaled by 2^(-row_exp[row]). */
++    for (i = 0 ; i < n ; i++) {
++        if (rhs_b[i] != 0.0) {
++            int eb ;
++            double mb = frexp (rhs_b[i], &eb) ;
++            long double sb = (long double) ldexp (mb, eb - row_exp[i]) ;
++            res[i] = -sb ;
++            scale[i] = (sb < 0.0L) ? -sb : sb ;
++        }
 +    }
 +
 +    for (j = 0 ; j < n ; j++) {
 +        double xj = klu->KLUmatrixIntermediate[j] ;
-+        long double lxj, abs_xj ;
++        int ex ;
++        double mx ;
 +        int pend ;
 +
-+        if (!isfinite (xj)) {
-+            err = E_BADMATRIX ;
-+            goto done ;
++        if (xj == 0.0) {
++            continue ;
 +        }
-+        lxj = (long double) xj ;
-+        abs_xj = fabsl (lxj) ;
++        mx = frexp (xj, &ex) ;
 +        pend = klu->KLUmatrixAp[j + 1] ;
 +        for (p = klu->KLUmatrixAp[j] ; p < pend ; p++) {
-+            int row = klu->KLUmatrixAi[p] ;
-+            long double aij = (long double) klu->KLUmatrixAx[p] ;
-+            res[row] += aij * lxj ;
-+            scale[row] += fabsl (aij) * abs_xj ;
++            double aij = klu->KLUmatrixAx[p] ;
++            int row, ea ;
++            double ma ;
++            long double term ;
++
++            if (aij == 0.0) {
++                continue ;
++            }
++            row = klu->KLUmatrixAi[p] ;
++            ma = frexp (aij, &ea) ;
++            term = (long double) ldexp (ma, (ea + ex) - row_exp[row]) *
++                   (long double) mx ;
++            res[row] += term ;
++            scale[row] += (term < 0.0L) ? -term : term ;
 +        }
 +    }
 +
 +    for (i = 0 ; i < n ; i++) {
-+        long double abs_r = fabsl (res[i]) ;
-+        if (!isfinite (res[i]) || !isfinite (scale[i])) {
++        long double abs_r = (res[i] < 0.0L) ? -res[i] : res[i] ;
++        if (!isfinite ((double) res[i]) || !isfinite ((double) scale[i])) {
++            nonfinite = 1 ;
 +            err = E_BADMATRIX ;
-+            goto done ;
++            break ;
 +        }
 +        if (abs_r > KLU_RGROWTH_RESID_REL_TOL * scale[i]) {
++            double rel = (scale[i] > 0.0L) ? (double) (abs_r / scale[i]) : HUGE_VAL ;
++            if (rel > max_rel) {
++                max_rel = rel ;
++            }
 +            err = E_BADMATRIX ;
-+            goto done ;
 +        }
 +    }
 +
 +done:
++    if (err == E_BADMATRIX) {
++        if (nonfinite) {
++            klu_set_errmsg (klu,
++                            "KLU linear solve residual is non-finite after pivot-growth escalation") ;
++        } else {
++            char msg[160] ;
++            snprintf (msg, sizeof (msg),
++                      "KLU linear solve backward error %.3e exceeds tolerance %.0e after pivot-growth escalation",
++                      max_rel, (double) KLU_RGROWTH_RESID_REL_TOL) ;
++            klu_set_errmsg (klu, msg) ;
++        }
++    }
 +    free (res) ;
 +    free (scale) ;
++    free (row_exp) ;
 +    return err ;
 +}
 +
  static int
  CircuitIsDigital (void)
  {
-@@ -579,6 +791,8 @@
+@@ -579,6 +904,8 @@
  
      if (Matrix->CKTkluMODE)
      {
++        klu_clear_owned_errmsg (Matrix->SMPkluMatrix) ;
 +        Matrix->SMPkluMatrix->KLUrgrowthCheckResidual = 0 ;
-+        Matrix->SMPkluMatrix->KLUsolveError = 0 ;
          if (CircuitIsDigital() && Matrix->SMPkluMatrix->KLUmatrixN == 0) {
            // XSPICE pure digital circuits produce empty KLU matrix
            return 0 ;
-@@ -605,6 +819,9 @@
+@@ -605,6 +932,9 @@
                  }
                  return E_SINGULAR ;
              }
@@ -318,7 +456,7 @@ diff --git a/src/maths/KLU/klusmp.c b/src/maths/KLU/klusmp.c
              if (Matrix->SMPkluMatrix->KLUmatrixCommon->status == KLU_EMPTY_MATRIX)
              {
                  fprintf (stderr, "Error (ReFactor): KLU Matrix is empty\n") ;
-@@ -616,7 +833,7 @@
+@@ -616,7 +946,7 @@
              }
              return 1;
          } else {
@@ -327,7 +465,7 @@ diff --git a/src/maths/KLU/klusmp.c b/src/maths/KLU/klusmp.c
          }
      } else {
          spSetReal (Matrix->SPmatrix) ;
-@@ -758,49 +975,67 @@
+@@ -758,49 +1088,67 @@
  {
      if (Matrix->CKTkluMODE)
      {
@@ -335,8 +473,8 @@ diff --git a/src/maths/KLU/klusmp.c b/src/maths/KLU/klusmp.c
 +        KLUmatrix *klu = Matrix->SMPkluMatrix ;
 +        klu_numeric *cand ;
 +
++        klu_clear_owned_errmsg (klu) ;
 +        klu->KLUrgrowthCheckResidual = 0 ;
-+        klu->KLUsolveError = 0 ;
 +        if (CircuitIsDigital() && klu->KLUmatrixN == 0) {
            // XSPICE pure digital circuits produce empty KLU matrix
            return 0 ;
@@ -416,41 +554,51 @@ diff --git a/src/maths/KLU/klusmp.c b/src/maths/KLU/klusmp.c
              return 0 ;
          }
      } else {
-@@ -964,52 +1199,81 @@
+@@ -954,7 +1302,7 @@
+  * SMPsolve()
+  */
+ 
+-void
++int
+ SMPsolve (SMPmatrix *Matrix, double RHS[], double Spare[])
+ {
+     int ret ;
+@@ -964,56 +1312,87 @@
  
      if (Matrix->CKTkluMODE)
      {
 -        if (CircuitIsDigital() && Matrix->SMPkluMatrix->KLUmatrixN == 0) {
 +        KLUmatrix *klu = Matrix->SMPkluMatrix ;
 +        double *saved_rhs = NULL ;
++        int solve_error = 0 ;
 +
-+        klu->KLUsolveError = 0 ;
++        klu_clear_owned_errmsg (klu) ;
 +        if (CircuitIsDigital() && klu->KLUmatrixN == 0) {
            // XSPICE pure digital circuits produce empty KLU matrix
-           return ;
+-          return ;
++          return 0 ;
++        }
++
++        for (i = 0 ; i < klu->KLUmatrixN ; i++) {
++            if (klu->KLUmatrixNodeCollapsingNewToOld [i + 1] != 0) {
++                klu->KLUmatrixIntermediate [i] = RHS [klu->KLUmatrixNodeCollapsingNewToOld [i + 1]] ;
++            }
          }
  
 -        for (i = 0 ; i < Matrix->SMPkluMatrix->KLUmatrixN ; i++) {
 -            if (Matrix->SMPkluMatrix->KLUmatrixNodeCollapsingNewToOld [i + 1] != 0) {
 -                Matrix->SMPkluMatrix->KLUmatrixIntermediate [i] = RHS [Matrix->SMPkluMatrix->KLUmatrixNodeCollapsingNewToOld [i + 1]] ;
-+        for (i = 0 ; i < klu->KLUmatrixN ; i++) {
-+            if (klu->KLUmatrixNodeCollapsingNewToOld [i + 1] != 0) {
-+                klu->KLUmatrixIntermediate [i] = RHS [klu->KLUmatrixNodeCollapsingNewToOld [i + 1]] ;
++        if (klu->KLUrgrowthCheckResidual && klu->KLUmatrixN > 0) {
++            saved_rhs = (double *) malloc ((size_t) klu->KLUmatrixN * sizeof (double)) ;
++            if (saved_rhs == NULL) {
++                return E_NOMEM ;
              }
++            memcpy (saved_rhs, klu->KLUmatrixIntermediate,
++                    (size_t) klu->KLUmatrixN * sizeof (double)) ;
          }
  
 -        ret = klu_solve (Matrix->SMPkluMatrix->KLUmatrixSymbolic, Matrix->SMPkluMatrix->KLUmatrixNumeric, (int)Matrix->SMPkluMatrix->KLUmatrixN, 1,
 -                         Matrix->SMPkluMatrix->KLUmatrixIntermediate, Matrix->SMPkluMatrix->KLUmatrixCommon) ;
-+        if (klu->KLUrgrowthCheckResidual && klu->KLUmatrixN > 0) {
-+            saved_rhs = (double *) malloc ((size_t) klu->KLUmatrixN * sizeof (double)) ;
-+            if (saved_rhs != NULL) {
-+                memcpy (saved_rhs, klu->KLUmatrixIntermediate,
-+                        (size_t) klu->KLUmatrixN * sizeof (double)) ;
-+            } else {
-+                klu->KLUsolveError = E_NOMEM ;
-+            }
-+        }
-+
 +        ret = klu_solve (klu->KLUmatrixSymbolic, klu->KLUmatrixNumeric, (int)klu->KLUmatrixN, 1,
 +                         klu->KLUmatrixIntermediate, klu->KLUmatrixCommon) ;
  
@@ -496,16 +644,16 @@ diff --git a/src/maths/KLU/klusmp.c b/src/maths/KLU/klusmp.c
 +            if (klu->KLUrgrowthCheckResidual) {
 +                if (klu->KLUmatrixCommon != NULL &&
 +                    klu->KLUmatrixCommon->status == KLU_SINGULAR) {
-+                    klu->KLUsolveError = E_SINGULAR ;
++                    solve_error = E_SINGULAR ;
 +                } else if (klu->KLUmatrixCommon != NULL &&
 +                           klu->KLUmatrixCommon->status == KLU_OUT_OF_MEMORY) {
-+                    klu->KLUsolveError = E_NOMEM ;
++                    solve_error = E_NOMEM ;
 +                } else {
-+                    klu->KLUsolveError = E_BADMATRIX ;
++                    solve_error = E_BADMATRIX ;
 +                }
 +            }
 +        } else if (saved_rhs != NULL) {
-+            klu->KLUsolveError = klu_verify_solve_residual (klu, saved_rhs) ;
++            solve_error = klu_verify_solve_residual (klu, saved_rhs) ;
          }
 +        free (saved_rhs) ;
  
@@ -522,14 +670,20 @@ diff --git a/src/maths/KLU/klusmp.c b/src/maths/KLU/klusmp.c
 +                RHS [klu->KLUmatrixNodeCollapsingNewToOld [i + 1]] = klu->KLUmatrixIntermediate [i] ;
              }
          }
++        return solve_error ;
      } else {
-@@ -1111,6 +1375,10 @@
+         spSolve (Matrix->SPmatrix, RHS, RHS, NULL, NULL) ;
++        return 0 ;
+     }
+ }
+ 
+@@ -1111,6 +1490,10 @@
  //        Matrix->SMPkluMatrix->KLUmatrixNodeCollapsingOldToNew = NULL ;
          Matrix->SMPkluMatrix->KLUmatrixNodeCollapsingNewToOld = NULL ;
          Matrix->SMPkluMatrix->KLUmatrixDiag = NULL ;
 +        Matrix->SMPkluMatrix->KLUskipRgrowth = 0 ;
 +        Matrix->SMPkluMatrix->KLUrgrowthCheckResidual = 0 ;
-+        Matrix->SMPkluMatrix->KLUsolveError = 0 ;
++        Matrix->SMPkluMatrix->KLUerrMsgOwned = 0 ;
 +        Matrix->SMPkluMatrix->KLUrgrowthFloor = KLU_RGROWTH_ABS_THRESH ;
  
          /* Initialize the KLU Common Data Structure */
@@ -584,22 +738,237 @@ diff --git a/src/maths/ni/niiter.c b/src/maths/ni/niiter.c
                      /* CKTload(ckt); */
                      /* SMPprint(ckt->CKTmatrix, stdout); */
                      /* seems to be singular - pass the bad news up */
-@@ -288,6 +294,18 @@
-             SMPsolve(ckt->CKTmatrix, ckt->CKTrhs, ckt->CKTrhsSpare);
+@@ -285,9 +291,20 @@
+                 NIkluRefineSaveRhs(ckt);
+ #endif
+             startTime = SPfrontEnd->IFseconds();
+-            SMPsolve(ckt->CKTmatrix, ckt->CKTrhs, ckt->CKTrhsSpare);
++            error = SMPsolve(ckt->CKTmatrix, ckt->CKTrhs, ckt->CKTrhsSpare);
              ckt->CKTstat->STATsolveTime +=
                  SPfrontEnd->IFseconds() - startTime;
++            if (error) {
 +#ifdef KLU
-+            if (ckt->CKTkluMODE &&
-+                ckt->CKTmatrix->SMPkluMatrix->KLUsolveError != 0) {
-+                error = ckt->CKTmatrix->SMPkluMatrix->KLUsolveError;
-+                ckt->CKTmatrix->SMPkluMatrix->KLUsolveError = 0;
-+                ckt->CKTniState |= NISHOULDREORDER;
++                if (ckt->CKTkluMODE) {
++                    ckt->CKTniState |= NISHOULDREORDER;
++                }
++#endif
 +                ckt->CKTstat->STATnumIter += iterno;
 +                FREE(OldCKTstate0);
 +                *out_iters = iterno;
 +                return(error);
 +            }
-+#endif
  #ifdef STEPDEBUG
              /*XXXX*/
              if (ckt->CKTrhs[0] != 0.0)
+diff --git a/src/maths/sparse/spsmp.c b/src/maths/sparse/spsmp.c
+--- a/src/maths/sparse/spsmp.c
++++ b/src/maths/sparse/spsmp.c
+@@ -244,12 +244,13 @@
+ /*
+  * SMPsolve()
+  */
+-void
++int
+ SMPsolve(SMPmatrix *Matrix, double RHS[], double Spare[])
+ {
+     NG_IGNORE(Spare);
+ 
+     spSolve( Matrix->SPmatrix, RHS, RHS, NULL, NULL );
++    return 0;
+ }
+ 
+ #ifdef CIDER
+diff --git a/src/spicelib/analysis/cktop.c b/src/spicelib/analysis/cktop.c
+--- a/src/spicelib/analysis/cktop.c
++++ b/src/spicelib/analysis/cktop.c
+@@ -44,8 +44,12 @@
+             (ckt->CKTnumGminSteps <= 0) && (ckt->CKTnumSrcSteps <= 0);
+ #endif
+         converged = NIiter (ckt, iterlim);
++        if (converged == E_NOMEM)
++            converged = NIiter (ckt, iterlim);
+         if (converged == 0)
+             return converged;   /* successfull */
++        if (converged == E_NOMEM)
++            goto op_failed;
+     } else {
+         converged = 1;          /* the 'go directly to gmin stepping' option */
+     }
+@@ -63,7 +67,7 @@
+             /* first the old gmin, then the new gmin */
+             else {
+                 converged = dynamic_gmin(ckt, firstmode, continuemode, iterlim);
+-                if(converged != 0) {
++                if(converged != 0 && converged != E_NOMEM) {
+                     converged = new_gmin(ckt, firstmode, continuemode, iterlim);
+                 }
+ 
+@@ -74,6 +78,8 @@
+         }
+         if (converged == 0) /* If gmin-stepping worked... move out */
+             return converged;
++        if (converged == E_NOMEM)
++            goto op_failed;
+     }
+ 
+     /* ... otherwise try stepping sources ...
+@@ -91,6 +97,7 @@
+             return converged;
+     }
+ 
++op_failed:
+ #ifdef XSPICE
+     /* gtri - wbk - add convergence problem reporting flags */
+     ckt->enh->conv_debug.last_NIiter_call = MIF_FALSE;
+@@ -220,7 +227,7 @@
+                 ckt->CKTdiagGmin /= factor;
+             }
+         } else {
+-            if (factor < 1.00005) {
++            if (converged == E_NOMEM || factor < 1.00005) {
+                 if (ft_ngdebug)
+                     SPfrontEnd->IFerrorf (ERR_WARNING, "Last gmin step failed");
+                 break;          /* failed */
+@@ -411,7 +418,7 @@
+             }
+         }
+         else {
+-            if (factor < 1.00005) {
++            if (converged == E_NOMEM || factor < 1.00005) {
+                 if (ft_ngdebug)
+                     SPfrontEnd->IFerrorf(ERR_WARNING, "Last gmin step failed");
+                 break;          /* failed */
+@@ -470,7 +477,7 @@
+ gillespie_src (CKTcircuit *ckt, long int firstmode,
+                long int continuemode, int iterlim)
+ {
+-    int converged, i, iters;
++    int converged, i, iters, last_error = 0;
+     double ConvFact;
+     CKTnode *n;
+     double gminstart = ckt->CKTgmin;
+@@ -493,10 +500,12 @@
+     if (ft_ngdebug)
+         fprintf (stderr, "Supplies reduced to %8.4f%% ", ckt->CKTsrcFact * 100);
+     converged = NIiter (ckt, ckt->CKTdcTrcvMaxIter);
++    if (converged != 0)
++        last_error = converged;
+ 
+     /*  If this doesn't work, try gmin stepping as well for the first solution */
+ 
+-    if (converged != 0) {
++    if (converged != 0 && converged != E_NOMEM) {
+         if (ft_ngdebug)
+             fprintf (stderr, "\n");
+ 
+@@ -519,6 +528,7 @@
+             converged = NIiter (ckt, ckt->CKTdcTrcvMaxIter);
+ 
+             if (converged != 0) {
++                last_error = converged;
+                 ckt->CKTdiagGmin = ckt->CKTgshunt;
+                 if (ft_ngdebug)
+                     SPfrontEnd->IFerrorf (ERR_WARNING, "gmin step failed");
+@@ -606,8 +616,8 @@
+                     "gmin raised to %8.4e\n", ckt->CKTgmin);
+             }*/
+             else {
+-
+-                if (ckt->CKTsrcFact - ConvFact < 1e-8)
++                last_error = converged;
++                if (converged == E_NOMEM || ckt->CKTsrcFact - ConvFact < 1e-8)
+                     break;
+ 
+                 raise /= 10;
+@@ -644,7 +654,7 @@
+     if (ConvFact != 1) {
+         ckt->CKTcurrentAnalysis = DOING_TRAN;
+         SPfrontEnd->IFerrorf (ERR_WARNING, "source stepping failed");
+-        return E_ITERLIM;
++        return (last_error != 0) ? last_error : E_ITERLIM;
+     } else {
+         SPfrontEnd->IFerrorf (ERR_INFO, "Source stepping completed");
+         return 0;
+diff --git a/src/spicelib/analysis/dctran.c b/src/spicelib/analysis/dctran.c
+--- a/src/spicelib/analysis/dctran.c
++++ b/src/spicelib/analysis/dctran.c
+@@ -81,6 +81,8 @@
+     double startTime;
+     int startIters;
+     int converged;
++    int last_ni_error = 0;
++    int nomem_retries = 0;
+     int firsttime;
+     int error;
+ #ifdef WANT_SENSE2
+@@ -707,6 +709,17 @@
+ #endif
+         /* Central solver step */
+         converged = NIiter(ckt,ckt->CKTtranMaxIter);
++        last_ni_error = converged;
++        if (converged == 0) {
++            nomem_retries = 0;
++        } else if (converged == E_NOMEM && ++nomem_retries > 3) {
++            UPDATE_STATS(DOING_TRAN);
++            SPfrontEnd->OUTendPlot(job->TRANplot);
++            job->TRANplot = NULL;
++            UPDATE_STATS(0);
++            ckt->CKTag[0] = ckt->CKTag[1] = 0.;
++            return(E_NOMEM);
++        }
+ 
+         ckt->CKTstat->STATtimePts ++;
+         ckt->CKTmode = (ckt->CKTmode&MODEUIC)|MODETRAN | MODEINITPRED;
+@@ -904,6 +917,16 @@
+ #endif
+             } else {
+                 UPDATE_STATS(DOING_TRAN);
++#ifdef KLU
++                if (ckt->CKTkluMODE &&
++                    (last_ni_error == E_BADMATRIX || last_ni_error == E_NOMEM)) {
++                    SPfrontEnd->OUTendPlot(job->TRANplot);
++                    job->TRANplot = NULL;
++                    UPDATE_STATS(0);
++                    ckt->CKTag[0] = ckt->CKTag[1] = 0.;
++                    return(last_ni_error);
++                }
++#endif
+                 errMsg = CKTtrouble(ckt, "Timestep too small");
+                 SPfrontEnd->OUTendPlot(job->TRANplot);
+                 job->TRANplot = NULL;
+diff --git a/src/spicelib/analysis/tfanal.c b/src/spicelib/analysis/tfanal.c
+--- a/src/spicelib/analysis/tfanal.c
++++ b/src/spicelib/analysis/tfanal.c
+@@ -45,6 +45,8 @@
+             (ckt->CKTmode & MODEUIC) | MODEDCOP | MODEINITJCT,
+             (ckt->CKTmode & MODEUIC) | MODEDCOP | MODEINITFLOAT,
+             ckt->CKTdcMaxIter);
++    if (converged != 0)
++        return converged;
+ 
+     ptr = CKTfndDev(ckt, job->TFinSrc);
+ 
+@@ -84,7 +86,9 @@
+     }
+ 
+ 
+-    SMPsolve(ckt->CKTmatrix,ckt->CKTrhs,ckt->CKTrhsSpare);
++    error = SMPsolve(ckt->CKTmatrix,ckt->CKTrhs,ckt->CKTrhsSpare);
++    if (error)
++        return error;
+     ckt->CKTrhs[0]=0;
+ 
+     /* make a UID for the transfer function output */
+@@ -147,7 +151,11 @@
+     } else {
+         ckt->CKTrhs[outsrc] += 1;
+     }
+-    SMPsolve(ckt->CKTmatrix,ckt->CKTrhs,ckt->CKTrhsSpare);
++    error = SMPsolve(ckt->CKTmatrix,ckt->CKTrhs,ckt->CKTrhsSpare);
++    if (error) {
++        SPfrontEnd->OUTendPlot (plotptr);
++        return error;
++    }
+     ckt->CKTrhs[0]=0;
+     if (job->TFoutIsV) {
+         outputs[2] = ckt->CKTrhs[job->TFoutNeg->number] -

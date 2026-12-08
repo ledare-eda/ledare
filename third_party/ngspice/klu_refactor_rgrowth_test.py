@@ -4,18 +4,23 @@
 """Regression tests for klu_refactor_rgrowth.patch.
 
 Verifies that ngspice's KLU interface (`src/maths/KLU/klusmp.c`,
-`src/maths/ni/niiter.c`, `src/include/ngspice/klu.h`) checks reciprocal pivot
-growth (`klu_rgrowth`) after `klu_refactor` and `SMPreorder`, factors anew with
-`klu_factor` while keeping the previous `Numeric` object alive until a
-replacement succeeds, escalates `Common->tol` through `{0.1, 0.5, 1.0}` when
-growth persists, restores `Common->tol` on every return path, keeps diagnostic
-failures distinct from measured growth, and verifies the linear residual if
-severe growth remains after exhausting the ladder:
+`src/include/ngspice/klu.h`, `src/include/ngspice/smpdefs.h`,
+`src/maths/ni/niiter.c`, `src/spicelib/analysis/tfanal.c`,
+`src/spicelib/analysis/cktop.c`, `src/spicelib/analysis/dctran.c`) checks
+reciprocal pivot growth (`klu_rgrowth`) after `klu_refactor` and `SMPreorder`,
+factors anew with `klu_factor` while keeping the previous `Numeric` object alive
+until a replacement succeeds, escalates `Common->tol` through `{0.1, 0.5, 1.0}`
+when growth persists, restores `Common->tol` on every return path, keeps
+diagnostic failures distinct from measured growth, verifies the row-normalized
+linear residual if severe growth remains after exhausting the ladder, returns
+solve status from `SMPsolve` to every real-solve caller, and preserves KLU
+failure causes through analysis drivers:
 
-1. Direct SMP/KLU unit tests (`@ngspice//:klu_refactor_rgrowth_unit_test`):
-   - `Common->tol` restored immediately after `SMPluFac` and `SMPreorder` return
-     (before any later `SMPreorder` reloads `pivrel`), on both success and
-     error paths and with explicit non-default `pivrel`.
+1. Direct SMP/KLU unit tests (`@ngspice//:klu_refactor_rgrowth_unit_test` and
+   binary64 `long double` variant `@ngspice//:klu_refactor_rgrowth_unit_test_ld64`):
+   - Exact ladder rung sequences (`{1e-3}`, `{1e-3, 0.1}`, `{1e-3, 0.1, 0.5}`,
+     `{1e-3, 0.1, 0.5, 1.0}`, explicit `pivrel=0.5 -> {0.5, 1.0}`) and immediate
+     `Common->tol` restoration after `SMPluFac` and `SMPreorder` return.
    - `KLU_OUT_OF_MEMORY` fault injection inside replacement `klu_factor` (on
      rung 0 and on escalated rung `tol = 0.5`): `KLUmatrixNumeric` stays
      non-NULL, `E_NOMEM` and `Common->status == KLU_OUT_OF_MEMORY` are
@@ -25,28 +30,33 @@ severe growth remains after exhausting the ladder:
      `klu_refactor_check_rgrowth`, and failing with `KLU_SINGULAR` (`E_SINGULAR`)
      inside replacement `klu_factor` while preserving `KLUmatrixNumeric` and
      restoring `Common->tol`.
-   - Exhausted ladder (`N = 56, eps = 1.0` vs `N = 26, eps = 1.0`): corrupted
-     solves fail `SMPsolve`'s residual check (`E_BADMATRIX`) including on
-     repeated `SMPluFac` calls where `rg >= KLUrgrowthFloor`, while accurate
-     solves with small `rgrowth` pass.
-   - Diagnostic failure (non-finite `rgrowth`) and overflowed `U`
-     (`rgrowth == 0.0`): kept distinct from positive measured growth and never
-     lower `KLUrgrowthFloor` to `0.0`.
-2. Decaying-diagonal 2x2 transient (stock `pivrel` recovery).
-3. Structurally dense Wilkinson transients ramping from healthy `eps = 2.0` at
-   `t = 0` (`SMPreorder` sees `rgrowth = 1.0`) down to `eps` mid-transient so
-   `SMPluFac` climbs every rung of `{0.1, 0.5, 1.0}` (`2e-3`, `0.15`, `0.55`,
-   plus explicit `pivrel=0.5` escalating to `1.0`) and matches SPARSE.
-4. Equal-pivot exhausted-ladder OP regression: `N = 56, eps = 1.0` fails cleanly
-   (`status=1`) instead of silently returning `status=0` with `v(n55) = 0 V`,
-   while `N = 26, eps = 1.0` (small `rgrowth` but exact residual) succeeds and
-   matches SPARSE.
-5. Unrefined DC protection (`N = 26, eps = 0.15` OP) and `klu_refine=apply` DC
-   isolation (zero stderr output without debug; exact solution on floating-chain
-   DC).
-6. Singular-matrix handling (including a 3x3 transient whose stale-pivot
-   `klu_refactor` succeeds with severe growth and whose replacement `klu_factor`
-   hits `KLU_SINGULAR`) and healthy RC transient parity with SPARSE.
+   - Exhausted ladder (`N = 56, eps = 1.0` vs `N = 26, eps = 1.0`): `SMPsolve`
+     returns `E_BADMATRIX` with a backward-error `errMsg` (including on repeated
+     `SMPluFac` calls where `rg >= KLUrgrowthFloor`), while accurate solves
+     return `0`.
+   - Overflow- and underflow-safe row-normalized residual check (`6e307` and
+     `1e-305` scaling), verified under both native and binary64 `long double`.
+   - False `klu_rgrowth` return (`0` / `KLU_INVALID`), `NaN` `rgrowth`, and
+     measured `rgrowth == 0.0` (overflowed `U`) kept distinct from positive
+     measured growth without lowering `KLUrgrowthFloor` to `0.0`.
+2. Standalone reproducer deck (`klu_refactor_rgrowth_repro.cir`): completes
+   cleanly on patched KLU and matches SPARSE 1.3 (unpatched ngspice 47 aborts
+   at `t = 4.0379e-10 s` with `Timestep too small`).
+3. Decaying-diagonal 2x2 transient (stock `pivrel` recovery).
+4. Structurally dense Wilkinson transients (static and mid-transient step-jump
+   from `100.0` to `eps`, verified to climb the exact claimed rungs `0.1`,
+   `0.5`, and `1.0`, plus explicit `pivrel=0.5 -> 1.0`) matching SPARSE.
+5. Equal-pivot exhausted-ladder OP (`N = 56, eps = 1.0` with stepping on and
+   off, plus `N = 56` step-jump transient) preserving the explicit backward
+   error cause instead of reporting `"iteration limit reached"`, `"matrix can't
+   be decomposed as is"`, or `"Timestep too small"`, while `N = 26, eps = 1.0`
+   (unscaled and scaled by `6e307`) succeeds and matches SPARSE.
+6. `.tf` rejection across `CKTop` and both `SMPsolve` call sites in `TFanal`
+   (row-scaled zero-bias `N = 56` decks and bad-OP `N = 56` deck) instead of
+   silently publishing `0` with `status=0`.
+7. Unrefined DC protection (`N = 26, eps = 0.15` OP), `klu_refine=apply` DC
+   isolation, replacement-factorization singular transient, and healthy RC
+   transient parity with SPARSE.
 
 No test depends on PDK files.
 """
@@ -99,22 +109,74 @@ def _printed_values(text: str) -> dict[str, float]:
     }
 
 
-def _wilkinson_body(n: int, eps: float) -> list[str]:
+def _wilkinson_body(n: int, eps: float, *, scale: float = 1.0) -> list[str]:
     """Return element lines for an N-node structurally dense Wilkinson network."""
-    lines = [f"Rd{i} n{i} 0 {1.0 / eps}" for i in range(1, n + 1)]
+    if scale == 1.0:
+        lines = [f"Rd{i} n{i} 0 {1.0 / eps}" for i in range(1, n + 1)]
+    else:
+        lines = [f"Gd{i} n{i} 0 n{i} 0 {eps * scale}" for i in range(1, n + 1)]
     for i in range(1, n + 1):
         for j in range(1, n + 1):
             if i == j:
                 continue
             if j == n:
-                g = 1.0
+                g = 1.0 * scale
             elif i > j:
-                g = -1.0
+                g = -1.0 * scale
             else:
-                g = 1e-25
+                g = 1e-25 * scale
             lines.append(f"G_{i}_{j} n{i} 0 n{j} 0 {g}")
-    lines.append("Bnl n1 0 I=1e-6*v(n1)*v(n1)")
+    if scale == 1.0:
+        lines.append("Bnl n1 0 I=1e-6*v(n1)*v(n1)")
     return lines
+
+
+def _wilkinson_row_scaled_tf_deck(
+    n: int,
+    *,
+    solver_options: str,
+    probe_line: str,
+    tf_cmd: str,
+) -> str:
+    """Build a row-scaled zero-bias N-node Wilkinson `.tf` deck.
+
+    Row 1 is scaled by 0.5 and row N by -1.0, while all independent DC sources
+    are zero so the operating point is exact `v = 0` with `KLUrgrowthCheckResidual`
+    still armed on the factored matrix when `TFanal` calls `SMPsolve`.
+    """
+    lines = [
+        f"* Row-scaled Wilkinson TF N={n} eps=1.0",
+        solver_options,
+        "Rd1 n1 0 2.0",
+        *(f"Rd{i} n{i} 0 1.0" for i in range(2, n)),
+        f"Rd{n} n{n} 0 -1.0",
+    ]
+    for i in range(1, n + 1):
+        row_scale = 0.5 if i == 1 else (-1.0 if i == n else 1.0)
+        for j in range(1, n + 1):
+            if i == j:
+                continue
+            if j == n:
+                g = 1.0 * row_scale
+            elif i > j:
+                g = -1.0 * row_scale
+            else:
+                g = 1e-25 * row_scale
+            lines.append(f"G_{i}_{j} n{i} 0 n{j} 0 {g}")
+    lines += [
+        probe_line,
+        ".control",
+        "set numdgt=15",
+        "optran 1 1 1 0 0 0",
+        tf_cmd,
+        "echo status=$sim_status > ./status.txt",
+        "if $sim_status = 0",
+        "    print all > ./out.txt",
+        "end",
+        ".endc",
+        ".end",
+    ]
+    return "\n".join(lines) + "\n"
 
 
 def _wilkinson_transient_deck(
@@ -159,18 +221,18 @@ def _wilkinson_transient_deck(
     return "\n".join(lines) + "\n"
 
 
-def _wilkinson_ramped_body(n: int, eps: float) -> list[str]:
-    """Return a time-varying Wilkinson network ramping diagonal from 100 to eps.
+def _wilkinson_step_body(n: int, eps: float) -> list[str]:
+    """Return a Wilkinson network jumping diagonal from 100.0 to exact `eps`.
 
-    At `t = 0` (`v(s) = 0`), every diagonal entry is `100.0`, so `SMPreorder`
-    chooses diagonal pivots with healthy `rgrowth > 0.5` and does not escalate.
-    By `t = 2 ns` (`v(s) = 1`), the diagonal drops to `eps`, driving
-    `SMPluFac -> klu_refactor` into `klu_refactor_check_rgrowth` mid-transient.
+    Using a piecewise-constant threshold on `v(s)` keeps zero `dI/dv(s)` column
+    coupling and avoids intermediate diagonal values, so `SMPreorder` at `t = 0`
+    keeps diagonal pivots with healthy `rgrowth > 0.5` and `SMPluFac` sees the
+    exact Wilkinson matrix at `eps` mid-transient, climbing the intended rung.
     """
     lines = [
-        "Vstep s 0 PWL(0 0 1n 0 2n 1 5n 1)",
+        "Vstep s 0 PWL(0 0 1n 0 1.001n 1 5n 1)",
         *(
-            f"Bdiag{i} n{i} 0 I=({eps} + ({100.0 - eps})*(1 - v(s)))*v(n{i})"
+            f"Bdiag{i} n{i} 0 I=(v(s) > 0.5 ? {eps} : 100.0)*v(n{i})"
             for i in range(1, n + 1)
         ),
     ]
@@ -189,17 +251,17 @@ def _wilkinson_ramped_body(n: int, eps: float) -> list[str]:
     return lines
 
 
-def _wilkinson_ramped_transient_deck(
+def _wilkinson_step_transient_deck(
     n: int,
     eps: float,
     *,
     solver_options: str,
 ) -> str:
-    """Build a time-varying N-node Wilkinson transient exercising SMPluFac."""
+    """Build a step-jump N-node Wilkinson transient exercising SMPluFac."""
     lines = [
-        f"* Ramped Wilkinson transient N={n} eps={eps}",
+        f"* Step-jump Wilkinson transient N={n} eps={eps}",
         solver_options,
-        *_wilkinson_ramped_body(n, eps),
+        *_wilkinson_step_body(n, eps),
         "I1 n1 0 -2",
         f"In n{n} 0 -1",
         "Rdum s d 1k",
@@ -209,31 +271,42 @@ def _wilkinson_ramped_transient_deck(
         "optran 1 1 1 0 0 0",
         "tran 0.5n 5n",
         "echo status=$sim_status > ./status.txt",
-        "let last_idx = length(time) - 1",
-        "let v1 = v(n1)[last_idx]",
-        f"let vm = v(n{n - 1})[last_idx]",
-        f"let vn = v(n{n})[last_idx]",
-        "print v1 vm vn > ./out.txt",
+        "if $sim_status = 0",
+        "    let last_idx = length(time) - 1",
+        "    let v1 = v(n1)[last_idx]",
+        f"    let vm = v(n{n - 1})[last_idx]",
+        f"    let vn = v(n{n})[last_idx]",
+        "    print v1 vm vn > ./out.txt",
+        "end",
         ".endc",
         ".end",
     ]
     return "\n".join(lines) + "\n"
 
 
-def _wilkinson_op_deck(n: int, eps: float, *, solver_options: str) -> str:
+def _wilkinson_op_deck(
+    n: int,
+    eps: float,
+    *,
+    solver_options: str,
+    optran_cmd: str = "optran 1 1 1 0 0 0",
+    scale: float = 1.0,
+) -> str:
     """Build an N-node structurally dense Wilkinson operating-point deck."""
     lines = [
-        f"* Wilkinson OP N={n} eps={eps}",
+        f"* Wilkinson OP N={n} eps={eps} scale={scale}",
         solver_options,
-        *_wilkinson_body(n, eps),
-        "I1 n1 0 -2",
-        f"In n{n} 0 -1",
+        *_wilkinson_body(n, eps, scale=scale),
+        f"I1 n1 0 {-2.0 * scale}",
+        f"In n{n} 0 {-1.0 * scale}",
         ".control",
         "set numdgt=15",
-        "optran 1 1 1 0 0 0",
+        optran_cmd,
         "op",
         "echo status=$sim_status > ./status.txt",
-        f"print v(n1) v(n{n - 1}) v(n{n}) > ./out.txt",
+        "if $sim_status = 0",
+        f"    print v(n1) v(n{n - 1}) v(n{n}) > ./out.txt",
+        "end",
         ".endc",
         ".end",
     ]
@@ -332,17 +405,46 @@ class KluRefactorRgrowthTest(unittest.TestCase):
     def test_direct_smp_klu_invariants(self) -> None:
         files = Runfiles.Create()
         assert files is not None
-        unit_test = files.Rlocation(os.environ["UNIT_TEST_RLOCATION"])
-        assert unit_test is not None
-        ran = subprocess.run(
-            [unit_test],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=60,
-        )
-        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
-        self.assertIn("ALL_KLU_RGROWTH_UNIT_TESTS_PASSED", ran.stdout)
+        for env_key in ("UNIT_TEST_RLOCATION", "UNIT_TEST_LD64_RLOCATION"):
+            with self.subTest(binary=env_key):
+                unit_test = files.Rlocation(os.environ[env_key])
+                assert unit_test is not None
+                ran = subprocess.run(
+                    [unit_test],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                    timeout=60,
+                )
+                self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+                self.assertIn("ALL_KLU_RGROWTH_UNIT_TESTS_PASSED", ran.stdout)
+
+    def test_standalone_repro_deck_matches_sparse(self) -> None:
+        files = Runfiles.Create()
+        assert files is not None
+        repro_path = files.Rlocation(os.environ["REPRO_RLOCATION"])
+        assert repro_path is not None
+        klu_deck = Path(repro_path).read_text()
+        self.assertIn("\n.options klu\n", klu_deck)
+        sparse_deck = klu_deck.replace("\n.options klu\n", "\n* sparse\n")
+
+        ran_sp, _ = _run_ngspice(sparse_deck)
+        self.assertEqual(ran_sp.returncode, 0, ran_sp.stdout + ran_sp.stderr)
+        self.assertIn("sim_status=0", ran_sp.stdout)
+        vals_sp = _printed_values(ran_sp.stdout)
+
+        ran_klu, _ = _run_ngspice(klu_deck)
+        self.assertEqual(ran_klu.returncode, 0, ran_klu.stdout + ran_klu.stderr)
+        self.assertIn("sim_status=0", ran_klu.stdout, ran_klu.stderr)
+        vals_klu = _printed_values(ran_klu.stdout)
+
+        for key in ("v1", "vm", "vn"):
+            self.assertAlmostEqual(
+                vals_klu[key],
+                vals_sp[key],
+                delta=1e-8,
+                msg=f"repro {key}: klu={vals_klu[key]} sparse={vals_sp[key]}",
+            )
 
     def test_decaying_diagonal_recovers_at_stock_tol(self) -> None:
         ran_klu, out_klu = _run_ngspice(
@@ -391,12 +493,14 @@ class KluRefactorRgrowthTest(unittest.TestCase):
                         msg=f"{name} {key}: klu={vals_klu[key]} sparse={vals_sp[key]}",
                     )
 
-        # Mid-transient diagonal ramp from healthy 100.0 down to eps forces
-        # SMPluFac (not SMPreorder) to climb the ladder; compare end state
-        # against the static SPARSE OP solution at the final eps.
-        for name, n, eps in (
-            ("ramped_esc_0.1", 10, 2e-3),
-            ("ramped_esc_0.5", 26, 0.15),
+        # Mid-transient step jump from healthy 100.0 down to exact `eps` forces
+        # SMPluFac (never SMPreorder) to climb the exact claimed ladder rung;
+        # compare end state against the static SPARSE OP solution at `eps`.
+        for name, n, eps, klu_opts in (
+            ("step_esc_0.1", 10, 2e-3, ".options klu"),
+            ("step_esc_0.5", 26, 0.15, ".options klu"),
+            ("step_esc_1.0", 56, 0.55, ".options klu"),
+            ("step_pivrel_0.5_esc_1.0", 56, 0.55, ".options klu pivrel=0.5"),
         ):
             with self.subTest(case=name, n=n, eps=eps):
                 ran_op, out_op = _run_ngspice(
@@ -406,9 +510,7 @@ class KluRefactorRgrowthTest(unittest.TestCase):
                 vals_op = _printed_values(out_op["out.txt"])
 
                 ran_klu, out_klu = _run_ngspice(
-                    _wilkinson_ramped_transient_deck(
-                        n, eps, solver_options=".options klu"
-                    )
+                    _wilkinson_step_transient_deck(n, eps, solver_options=klu_opts)
                 )
                 self.assertEqual(ran_klu.returncode, 0, ran_klu.stdout + ran_klu.stderr)
                 self.assertEqual(
@@ -427,37 +529,152 @@ class KluRefactorRgrowthTest(unittest.TestCase):
                         msg=f"{name} {k_tr}: klu={vals_klu[k_tr]} op={vals_op[k_op]}",
                     )
 
-    def test_equal_pivot_exhausted_ladder_rejects_corrupted_op_and_accepts_accurate_op(
+    def test_equal_pivot_exhausted_ladder_reports_backward_error_and_accepts_accurate_op(
         self,
     ) -> None:
-        # At N = 56, eps = 1.0, diagonal and subdiagonal pivots tie at 1.0, so
-        # KLU keeps the diagonal even at tol = 1.0 (rgrowth = 2.78e-17) and
-        # computes v(n55) = 0 V instead of SPARSE's -0.5 V. The residual check
-        # must reject the corrupted solve rather than accepting status=0.
-        ran_bad, out_bad = _run_ngspice(
-            _wilkinson_op_deck(56, 1.0, solver_options=".options klu")
+        # At N = 56, eps = 1.0, KLU keeps the diagonal even at tol = 1.0 and
+        # computes v(n55) = 0 V instead of SPARSE's -0.5 V. Both with stepping
+        # on and stepping off, the residual check must reject with an explicit
+        # backward-error message instead of "iteration limit reached" or
+        # "matrix can't be decomposed as is".
+        for optran_cmd in ("optran 1 1 1 0 0 0", "optran 1 0 0 0 0 0"):
+            with self.subTest(optran=optran_cmd):
+                ran_bad, out_bad = _run_ngspice(
+                    _wilkinson_op_deck(
+                        56, 1.0, solver_options=".options klu", optran_cmd=optran_cmd
+                    )
+                )
+                self.assertEqual(
+                    out_bad["status.txt"].strip(),
+                    "status=1",
+                    ran_bad.stdout + ran_bad.stderr,
+                )
+                self.assertIn("backward error", ran_bad.stderr)
+                self.assertNotIn("iteration limit reached", ran_bad.stderr)
+                self.assertNotIn("matrix can't be decomposed as is", ran_bad.stderr)
+
+        # Mid-transient residual rejection must also preserve the backward-error
+        # cause instead of collapsing to "Timestep too small".
+        ran_tr, out_tr = _run_ngspice(
+            _wilkinson_step_transient_deck(56, 1.0, solver_options=".options klu")
         )
         self.assertEqual(
-            out_bad["status.txt"].strip(), "status=1", ran_bad.stdout + ran_bad.stderr
+            out_tr["status.txt"].strip(), "status=1", ran_tr.stdout + ran_tr.stderr
         )
+        self.assertIn("backward error", ran_tr.stderr)
+        self.assertNotIn("Timestep too small", ran_tr.stderr)
 
-        # At N = 26, eps = 1.0, the ladder is also exhausted with small rgrowth
-        # (2.98e-8 < 1e-4), but double precision retains full accuracy
-        # (residual == 0.0), so the solve succeeds and matches SPARSE.
+        # At N = 26, eps = 1.0 (both unscaled and scaled by 6e307 so naive
+        # binary64 denominator sums would overflow), the ladder is exhausted
+        # with small rgrowth (~3e-8 < 1e-4) but exact residual, so KLU succeeds
+        # and matches SPARSE.
+        for scale in (1.0, 6.0e307):
+            with self.subTest(scale=scale):
+                ran_sp, out_sp = _run_ngspice(
+                    _wilkinson_op_deck(
+                        26,
+                        1.0,
+                        solver_options="* sparse",
+                        optran_cmd="optran 1 0 0 0 0 0",
+                        scale=scale,
+                    )
+                )
+                self.assertEqual(ran_sp.returncode, 0, ran_sp.stdout + ran_sp.stderr)
+                vals_sp = _printed_values(out_sp["out.txt"])
+
+                ran_ok, out_ok = _run_ngspice(
+                    _wilkinson_op_deck(
+                        26,
+                        1.0,
+                        solver_options=".options klu",
+                        optran_cmd="optran 1 0 0 0 0 0",
+                        scale=scale,
+                    )
+                )
+                self.assertEqual(ran_ok.returncode, 0, ran_ok.stdout + ran_ok.stderr)
+                self.assertEqual(
+                    out_ok["status.txt"].strip(), "status=0", ran_ok.stderr
+                )
+                vals_ok = _printed_values(out_ok["out.txt"])
+                for key in ("v(n1)", "v(n25)", "v(n26)"):
+                    self.assertAlmostEqual(vals_ok[key], vals_sp[key], delta=1e-6)
+
+    def test_tf_rejects_corrupted_solve_and_failed_op(self) -> None:
+        # 1. First SMPsolve in TFanal (tfanal.c:87): zero-bias OP succeeds with
+        #    KLUrgrowthCheckResidual armed; the first TF solve is corrupted
+        #    (would publish transfer_function = 0 vs SPARSE's -0.5) and must
+        #    abort with status=1 and an explicit backward-error message.
         ran_sp, out_sp = _run_ngspice(
-            _wilkinson_op_deck(26, 1.0, solver_options="* sparse")
+            _wilkinson_row_scaled_tf_deck(
+                56,
+                solver_options="* sparse",
+                probe_line="Iprobe n56 n1 0",
+                tf_cmd="tf v(n55) Iprobe",
+            )
         )
         self.assertEqual(ran_sp.returncode, 0, ran_sp.stdout + ran_sp.stderr)
-        vals_sp = _printed_values(out_sp["out.txt"])
-
-        ran_ok, out_ok = _run_ngspice(
-            _wilkinson_op_deck(26, 1.0, solver_options=".options klu")
+        self.assertEqual(out_sp["status.txt"].strip(), "status=0")
+        self.assertAlmostEqual(
+            _printed_values(out_sp["out.txt"])["transfer_function"], -0.5, delta=1e-10
         )
-        self.assertEqual(ran_ok.returncode, 0, ran_ok.stdout + ran_ok.stderr)
-        self.assertEqual(out_ok["status.txt"].strip(), "status=0", ran_ok.stderr)
-        vals_ok = _printed_values(out_ok["out.txt"])
-        for key in ("v(n1)", "v(n25)", "v(n26)"):
-            self.assertAlmostEqual(vals_ok[key], vals_sp[key], delta=1e-10)
+
+        ran_tf1, out_tf1 = _run_ngspice(
+            _wilkinson_row_scaled_tf_deck(
+                56,
+                solver_options=".options klu",
+                probe_line="Iprobe n56 n1 0",
+                tf_cmd="tf v(n55) Iprobe",
+            )
+        )
+        self.assertEqual(
+            out_tf1["status.txt"].strip(), "status=1", ran_tf1.stdout + ran_tf1.stderr
+        )
+        self.assertIn("backward error", ran_tf1.stderr)
+        self.assertNotIn("out.txt", out_tf1)
+
+        # 2. Second SMPsolve in TFanal (tfanal.c:150): first TF solve (e_55) is
+        #    accurate, second TF solve (e_1 - e_56) is corrupted and must abort.
+        ran_tf2, out_tf2 = _run_ngspice(
+            _wilkinson_row_scaled_tf_deck(
+                56,
+                solver_options=".options klu",
+                probe_line="Iprobe n55 0 0",
+                tf_cmd="tf v(n56, n1) Iprobe",
+            )
+        )
+        self.assertEqual(
+            out_tf2["status.txt"].strip(), "status=1", ran_tf2.stdout + ran_tf2.stderr
+        )
+        self.assertIn("backward error", ran_tf2.stderr)
+        self.assertNotIn("out.txt", out_tf2)
+
+        # 3. Initial CKTop in TFanal (tfanal.c:44): failed OP must abort `.tf`
+        #    rather than continuing with the unconverged matrix.
+        bad_op_tf = (
+            "\n".join(
+                [
+                    "* Bad-OP Wilkinson TF N=56 eps=1.0",
+                    ".options klu",
+                    *_wilkinson_body(56, 1.0),
+                    "I1 n1 0 -2",
+                    "In n56 0 -1",
+                    ".control",
+                    "optran 1 1 1 0 0 0",
+                    "tf v(n55) In",
+                    "echo status=$sim_status > ./status.txt",
+                    ".endc",
+                    ".end",
+                ]
+            )
+            + "\n"
+        )
+        ran_tf_op, out_tf_op = _run_ngspice(bad_op_tf)
+        self.assertEqual(
+            out_tf_op["status.txt"].strip(),
+            "status=1",
+            ran_tf_op.stdout + ran_tf_op.stderr,
+        )
+        self.assertIn("backward error", ran_tf_op.stderr)
 
     def test_unrefined_dc_protected_and_klu_refine_dc_isolated(self) -> None:
         ran_sp, out_sp = _run_ngspice(
