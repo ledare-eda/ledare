@@ -1054,11 +1054,11 @@ its result's message, as the resistor-load preamplifier's `Headroom` and
 `Recovery` hold theirs by node. A protobuf map has no order, and upb's iterates
 in an order that differs from one process to the next (its hash seed moves with
 ASLR), so `each(headroom.voltages)` would record a report's measurements in
-another order at every run. So a test gives `each` and `every` the map sorted by
-key, `dict(sorted(m.items()))`, or, where the block already lists the keys in an
-order of its own, as the mirror bank's outputs, which its bench reads from its
-circuit, in that list's order. A spec of data states the order by its form, one
-rule of `each`'s and `worst`'s forms: a path across a result's map,
+another order at every run. So a Python test gives `each` and `every` the map
+sorted by key, `dict(sorted(m.items()))`, or, where the block already lists the
+keys in an order of its own, as the mirror bank's outputs, which its bench reads
+from its circuit, in that list's order. A spec of data states the order by its
+form, one rule of `each`'s and `worst`'s forms: a path across a result's map,
 `each(headroom.voltages)`, which has no order of its own, reads in its keys'
 order, sorted by their code points as Python sorts strs, which is the order of
 the Python specs that it replaces (the resistor-load preamplifier's,
@@ -2750,7 +2750,7 @@ activity's transient states, as the Python spec's did, and which the hooks give
 the checks' `Tran` where it is set. *Rejected:* maps by name (no order); the
 compiler's types, as Stick's model is (the proposal's "Rejected"); a field for
 everything of the inventory now (fixtures that a program generates, stimuli from
-files, `every`, `each` and functional checks, a sweep's own dimensions), which
+files, `worst`, `each` and functional checks, a sweep's own dimensions), which
 each port adds when it needs it.
 
 **An expression is held as its text, as its file writes it, with the place of

@@ -27,7 +27,7 @@ places, each in its own way:
 
 | The values are | Written as | Handled by |
 | -- | -- | -- |
-| A collection in one result (cycles, codes, outputs) | a path across it | `each` and `every`, which hold each member; `sum`, which adds them |
+| A collection in one result (cycles, codes, outputs) | a path across it | `each` and `every` (`worst` since step 1), which hold each member; `sum`, which adds them |
 | Monte Carlo samples | `monte_carlo(...)` around the measure | `sigma`, `mean` |
 | The cases of a gradient | `gradients(...)` around the measure | `threshold_sensitivity`, `current_factor_sensitivity` |
 | The test's conditions | `conditions = ...` | nothing: each is held alone, the report keeps each, and the summary the worst |
@@ -518,7 +518,7 @@ Every expectation of the 19 specs under `blocks/`, by its value's form:
 | -- | -- |
 | A figure of a measure, or arithmetic of them | 119 |
 | The layout's size | 23 |
-| `every` across a collection, 2 of a statistic | 21 |
+| `every` (`worst` since step 1) across a collection, 2 of a statistic | 21 |
 | `each` across a collection: 2 of a statistic, 4 of a gradient sensitivity, 1 with a limit of each key's own | 18 |
 | `each` of a dict written in the file | 12 |
 | `sum` across the layout's coupling | 3 |
