@@ -904,24 +904,28 @@ spec(
   keeps its file's unit. When the target's checks are planned, a `between`,
   `within` or `within_relative` (including over `each`, `every` or `sum`) whose
   required operands have exact scalar units fixed by the target's files (`p()`,
-  `r()`, `pdk()`, `process()`, `layout()`, `schematic()`), its planned sweeps
-  (`condition()["<axis>"]`), non-population measures' declared fields and plain
-  value formulas of those is checked before anything simulates — both bounds for
-  `between`, target and tolerance for `within`, and target alone for
-  `within_relative` (so `within_relative` with a scalar target and a crossing
-  fraction such as `each(...)` is still checked). The exclusions — tables, keyed
-  dicts, crossing bounds, statistics and unset fields — apply only to the
-  operands each rule needs. A plan refusal establishes a mismatch in those
-  resolved bound units before simulating (even if a run would have stopped
-  earlier for another reason before reaching that expectation), naming the
-  source of any file, sweep or declared-field unit in parentheses (such as
+  `r()`, `pdk()`, `process()`, `layout()` from the target's `BlockUnderTest`,
+  and `schematic()`), its planned sweeps (`condition()["<axis>"]`),
+  non-population measures' declared fields (typed from each field's declared
+  unit, or `nm` for `ledare.Length`) and plain value formulas of those is
+  checked before anything simulates — both bounds for `between`, target and
+  tolerance for `within`, and target alone for `within_relative` (so
+  `within_relative` with a scalar target and a crossing fraction such as
+  `each(...)` is still checked). The exclusions — tables, keyed dicts, crossing
+  bounds, statistics and unset file fields — apply only to the operands each
+  rule needs. A plan refusal establishes a mismatch in those resolved bound
+  units before simulating (even if a run would have stopped earlier for another
+  reason before reaching that expectation), naming the source of any file,
+  sweep, layout or declared-field unit in parentheses (such as
   `(r().min_dc_gain is in dB)`); under `each(...)`, a plan refusal names the
-  label as written (its template) rather than expanding `{}`. Whenever a run
-  records cleanly, planning accepts. Every other unit check — including required
-  operands that read a table, keyed dict, crossing bound, statistic or unset
-  field, `at_least` and `at_most` runtime unit checks, and one-unit-per-label
-  checks across expectations or conditions — is deferred to recording after
-  simulating, where it is checked if the expectation is reached.
+  label as written (its template) rather than expanding `{}`. The same plan-time
+  refusal applies where bench tests and characterization scripts plan a spec's
+  tests in process (`data_run.calls`, through `runner_extension.rs`). Whenever a
+  run records cleanly, planning accepts. Every other unit check — including
+  required operands that read a table, keyed dict, crossing bound, statistic or
+  unset file field, `at_least` and `at_most` runtime unit checks, and
+  one-unit-per-label checks across expectations or conditions — is deferred to
+  recording after simulating, where it is checked if the expectation is reached.
 
 ## Axes of the block's own
 
