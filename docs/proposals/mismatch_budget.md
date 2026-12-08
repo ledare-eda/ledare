@@ -110,12 +110,32 @@ numerical differences between the ordinary and mismatch paths could contaminate
 the superposition residual `r(k)`.
 
 Instead, `y_0` runs as an explicit **zero-draw** invocation on the **same
-mismatch model set**: `sample = 1`, `mismatch = true`, `session_seeds = [1]`,
-and `MismatchMask { none: true }`. This keeps the exact same mismatch model
-copy, `per_instance` subcircuit topology, `par` unit-count parameters, stress
-read-back, and measurement configuration (executing however many adaptive stages
-that measurement invocation needs, once per condition, without simulating unused
-seeds of a multi-seed chunk).
+mismatch model set** using `MismatchMask { none: true }`, keeping the exact same
+mismatch model copy, `per_instance` subcircuit topology, `par` unit-count
+parameters, stress read-back, and measurement configuration (executing however
+many adaptive stages that measurement invocation needs):
+
+- **Seed-invariant measurements (the common case):** Because Ledare exposes
+  `condition().sample` to bench expressions
+  ([scope.rs:830](../../ledare/spec/runner/scope.rs)) and evaluates fixtures and
+  measurement parameters at each sample's condition
+  ([plan.rs:329](../../ledare/spec/runner/plan.rs)), `budget-plan` checks
+  whether the built testbench, evaluated measurement parameters, and target
+  inner expression are invariant across seeds `1..=N`. When they are
+  seed-invariant, `budget-plan` plans **one** `ZeroDraw` invocation per
+  condition (`sample = 1`, `mismatch = true`, `session_seeds = [1]`,
+  `MismatchMask { none: true }`), broadcasts `y_0` across `k = 1..=N`, and
+  normalizes any `without`-all arm to that single invocation
+  (`sigma_without_g = 0`, `d_g(k) = y_full(k) - y_0`).
+- **Seed-dependent measurements:** When a bench's fixture, measurement
+  parameters, or inner expression vary with `condition().sample`, `budget-plan`
+  does **not** broadcast seed 1's baseline. Instead it plans paired `ZeroDraw`
+  invocations at every seed `k = 1..=N` (`sample = k`, `mismatch = true`,
+  `session_seeds = [k]`, `MismatchMask { none: true }`) producing `y_0(k)`,
+  computes `dy(k) = y(k) - y_0(k)` and
+  `r(k) = (y_full(k) - y_0(k)) - sum_g (y_g(k) - y_0(k))`, and evaluates any
+  `without`-all arm as `y_without_all(k) = y_0(k)` (whose spread is
+  `sigma(y_0)`, not forced to `0`).
 
 ### Two modes: `only` and `without`
 
@@ -150,8 +170,9 @@ different physical questions:
 
   If a `without` group covers **every** eligible varying device in the
   testbench, it is valid (not refused): it represents the fully matched
-  intervention, shares the `none = true` single-seed baseline `y_0`, yields
-  `sigma_without_g = 0`, and evaluates `d_g(k) = y_full(k) - y_0`.
+  intervention, shares the `none = true` baseline (`y_0` for seed-invariant
+  measurements with `sigma_without_g = 0`, or paired `y_0(k)` for seed-dependent
+  measurements), and evaluates `d_g(k) = y_full(k) - y_0(k)`.
 
 - **`both`:** runs both `only` and `without` for every group. Where a group's
   isolated `sigma(y_g)` and marginal `sigma(d_g)` diverge, the report directly
@@ -291,34 +312,49 @@ contract in `adapt.rs`, `deck.rs`, and `netlister.rs`:
    be non-empty, have no leading/trailing `'/'` or empty segment (`"//"`), be
    strictly sorted with no duplicates, and have no entry shadowed by an ancestor
    prefix already listed.
-4. **Existence check against the testbench:** Walk the testbench's actual
-   instance and device paths (schematic modules and extracted `Units`). Refuse
-   any path in `only` or `without` that matches no instance or device in the
-   testbench (preventing a typo in `only` from silently turning into zero draws,
-   or a typo in `without` from silently leaving every draw enabled).
+4. **Existence check against the full schematic tree:** Walk the testbench's
+   actual instance and device paths. For schematic modules, walk `Body::Netlist`
+   directly; for extracted modules (`Body::Cards`), extracted `Units` record
+   only devices in `pool_cells` (`places.rs:735`), so a real nominal-only leaf
+   (such as a diode or non-varying cell) or a nominal-only child has no `Unit`
+   records. Therefore, whenever an extracted module carries
+   `Annotated.schematic` (as every real Ledare extracted block does,
+   `block_under_test.rs:633`), the compiler validates **instance and device path
+   existence** against `Annotated.schematic` rooted at that placement's
+   testbench prefix, and uses `Units` (filtered by `varying_cells`) strictly to
+   determine which devices can receive mismatch draws. Refuse any path in `only`
+   or `without` that matches no existing instance or device path (preventing a
+   typo in `only` from silently turning into zero draws, or a typo in `without`
+   from silently leaving every draw enabled). Under this rule, a group naming
+   both a varying device and a real nominal-only device passes identically
+   before and after extraction.
 5. **Selection emptiness:**
    - `none = true` is an explicit zero-draw run and succeeds with 0 draws.
    - `only` that selects zero eligible varying devices (`varying_cells`) is
      refused (use `none = true` for intentional zero-draw).
    - `without` that excludes all eligible varying devices is **allowed** and
      produces a zero-draw deck (matching `none = true`).
-6. **Whole-pool enforcement for extracted passives:** Factor the pure passive
-   pool grouping (`PoolKey`: kind, cell, flat nets, whole-nm `(w, l)` via
+6. **Whole-pool enforcement for extracted passives (and reduced raw contract
+   without `Annotated.schematic`):** Factor the pure passive pool grouping
+   (`PoolKey`: kind, cell, flat nets, whole-nm `(w, l)` via
    `net_names::walk_schematic_with_paths`) from
    [places.rs](../../ledare/spec/dut/places/places.rs) into a shared crate under
    `//ledare/circuit` (no dependency on `//ledare/spec`) taking
    `(package: &Package, pool_cells: &HashSet<&str>)`. Both `places::units` and
    the compiler call it:
    - Whenever `mismatch_mask` is `only` or `without` on an extracted module
-     (`Body::Cards`) whose `Annotated.schematic` is present (all real Ledare
-     extracted blocks carry `Annotated.schematic`), `netlister.rs` computes the
-     module's multi-device passive pools over `pool_cells` and **refuses** any
-     mask that splits a multi-device pool (selects some members and excludes
-     others), naming the pool's devices.
-   - If a synthetic unit-test fixture passes `Body::Cards` + `Units` without
-     `Annotated.schematic`, the raw compiler documents that pool-split detection
-     requires `Annotated.schematic` and still enforces `Unit` existence and card
-     validation.
+     (`Body::Cards`) whose `Annotated.schematic` is present, `netlister.rs`
+     computes the module's multi-device passive pools over `pool_cells` and
+     **refuses** any mask that splits a multi-device pool (selects some members
+     and excludes others), naming the pool's devices.
+   - **Reduced contract for synthetic inputs without `Annotated.schematic`:** If
+     a direct compiler caller supplies `Body::Cards` + `Units` without
+     `Annotated.schematic`, the compiler has no full schematic tree under that
+     placement: path existence can only be checked against `Units` (nominal-only
+     devices without unit records cannot be distinguished from typos) and
+     passive pool splits cannot be detected. All real Ledare extracted blocks
+     carry `Annotated.schematic`, so the full contract always applies through
+     the budget interface.
    - Single-device pools (such as `charge_pump`'s `C1` on `vbp`/`vss` and `C2`
      on `vbn`/`vss`) are unaffected and work cleanly both before and after
      layout.
@@ -360,8 +396,10 @@ When `!self.is_selected(full_device)`:
 
 ### Session merging and solver cache reuse
 
-Bazel's solver cache (`//ledare/sim/sessions:solve` under path mapping) is keyed
-strictly by **final `SessionRequest` bytes** (plus model set and solver binary).
+Bazel's solver cache (`//ledare/sim/sessions:solve` under path mapping) hits
+only when the **final `SessionRequest` bytes** are identical under the **same
+solver action inputs** (model set, solver binary, and solver inputs,
+[decisions/netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md#running-bench-measurements-in-bazel)).
 Exact caching behavior follows from
 [deck.rs:255](../../ledare/toolbox/ngspice/compile/deck.rs),
 [batch.rs:725](../../ledare/toolbox/ngspice/compile/batch.rs), and
@@ -369,21 +407,26 @@ Exact caching behavior follows from
 
 - **Non-shareable analyses (`Tran`, `Dc`, `Noise`):** `deck::shares` returns
   `false` (`shared == 0`, no `preparation_merge` key). Each Monte Carlo seed
-  chunk is its own standalone `SessionRequest`. Therefore:
+  chunk is its own standalone `SessionRequest`. Therefore, under the same solver
+  action inputs:
   - the budget's unmasked full baseline produces byte-identical final
-    `SessionRequest`s to the block's spec pool and hits Bazel's session cache;
-  - adding or editing group B leaves group A's final `SessionRequest`s
-    byte-identical and cached;
+    `SessionRequest`s to the block's spec pool;
+  - editing an explicit group B leaves every **other unchanged explicit group
+    A** (and `"fixture"`, if present) with byte-identical final
+    `SessionRequest`s — while the automatic `"rest"` group changes whenever the
+    union of explicit groups changes and resimulates accordingly;
   - different syntactic masks that lower to the same effective deck (such as
     `without` covering all varying devices vs `none = true` on the same
     `session_seeds`) deduplicate by `deck::request_digest`.
 - **Shareable analyses (`Op`, `Ac`):** `deck::shares` returns `true` and
   `batch.rs` merges all fresh members in a stage sharing a
-  `preparation_merge::key` (which hashes the shared `.subckt` prefix and seed
-  seams). Distinct effective masks have distinct `.subckt` `mm_*` bindings and
-  therefore **never merge into the same session** — editing group B never
-  invalidates group A's sessions. The budget's full baseline hits the block's
-  spec pool cache when the merged member set (and thus the final
+  `preparation_merge::key` (which hashes the shared `.subckt` prefix, seed
+  seams, and `.spiceinit`). Distinct effective masks have distinct `.subckt`
+  `mm_*` bindings and therefore **never merge into the same session** — so
+  editing explicit group B leaves unchanged explicit group A's final
+  `SessionRequest`s byte-identical (again with `"rest"` recomputed when the
+  explicit union changes). The budget's full baseline reuses the block's spec
+  pool session only when the merged member set (and thus the final
   `SessionRequest`) is identical; when the spec pool merged additional unrelated
   OP/AC tests into the same session, the budget's full baseline solves its own
   smaller session rather than pulling unrelated tests into the budget pool.
@@ -430,17 +473,47 @@ value expression and its limit expression:
   referencing a second population measure (`monte_carlo` or `gradients`), are
   refused.
 
-### Pairing, failures, and `each` / `every`
+### Failure boundary, adaptive round isolation, and `each` / `every`
 
-- **No silent seed dropping:** Measurement extractors can fail on a subset of
-  seeds even after computing the target quantity (for example,
-  `offset_cancellation.py` checks iteration sanity after reading `offset`).
-  Dropping a failed seed in one arm would break seed-for-seed pairing and bias
-  `sigma` and `r(k)`. Instead, any extraction error, nonconvergent search, or
-  missing/non-finite scalar figure marks that `(condition, key, arm)` row as
-  `ERROR` with the exact failing seed(s) and error message, and marks any
-  derived metric depending on that arm (`r(k)`, `d_g(k)`, shares) as `ERROR`
-  while still reporting every healthy arm and condition in the table.
+- **Solver action failure boundary:** As in ordinary spec pools and
+  `ledare_sweep`, a failing Bazel solver action in `//ledare/sim/sessions:solve`
+  ([solver/main.rs:85](../../ledare/toolbox/ngspice/solver/main.rs) — e.g., an
+  ngspice crash, simulation abort, timeout, or solver-level stress read-back
+  failure) exits non-zero before producing results and fails the Bazel build at
+  the solver action. Per-arm error isolation applies to failures that occur
+  **after** solver actions succeed.
+- **Per-call error propagation across adaptive rounds (`advance` and
+  `gather`):** In ordinary spec pools, `rounds::advances`
+  ([rounds.rs:254](../../ledare/spec/runner/rounds.rs)) aborts the action if
+  `stage_results` fails for any invocation, and `rounds::gather`
+  ([rounds.rs:384](../../ledare/spec/runner/rounds.rs)) fails the round on any
+  measurement `Outcome::Error` or stage-budget exhaustion. A budget pool passes
+  a companion `BudgetErrors` file (`budget_errors_<stage>.binpb`, mapping failed
+  `invocation_id -> error`) through `budget-gather`, `budget-advance`, and
+  `budget-report` (leaving ordinary `Preparation` bytes and ordinary spec pools'
+  fail-fast behavior untouched):
+  - in **`budget-gather`**, when a measurement type returns `Outcome::Error`,
+    returns no outcome, or exhausts `max_stages`, the runner records
+    `id -> error` in `BudgetErrors`, marks that invocation `complete = true`
+    with no further stage simulations, and continues gathering all healthy
+    invocations;
+  - in **`budget-advance`**, invocations already recorded in `BudgetErrors` are
+    skipped; if `stage_results` fails for an active invocation (missing
+    plot/vector or runner-level read-back error), `budget-advance` records
+    `id -> error` in `BudgetErrors` and omits that invocation from the next
+    `Requests` while advancing healthy invocations;
+  - in **`budget-extract` / `budget-report`**, invocations already in
+    `BudgetErrors` are not sent to extractors, and `BudgetErrors` merges with
+    extractor refusals (`Extracted::refusal`, such as `offset_cancellation.py`
+    failing an iteration sanity check after reading `offset`) and scalar
+    evaluation errors.
+- **No silent seed dropping:** Dropping a failed seed in one arm would break
+  seed-for-seed pairing and bias `sigma` and `r(k)`. Any terminal per-call error
+  from `BudgetErrors`, extraction refusal, or missing/non-finite scalar figure
+  marks that `(condition, key, arm)` row as `ERROR` with the exact failing
+  seed(s) and error message, and marks any derived metric depending on that arm
+  (`r(k)`, `d_g(k)`, shares) as `ERROR` while still reporting every healthy arm
+  and condition in the table.
 - **Multi-key pairing (`each` / `every`):** Every healthy arm at a condition
   must produce the **exact same key set**, and all values for a given key across
   seeds and arms must convert to one normative unit via Ledare's
@@ -461,12 +534,12 @@ zero-spread series report `sigma = 0`.
 | -- | -- | -- |
 | Full estimate | `sigma_full` (and `c * sigma_full` if expectation is `c * sigma(...)`) | Directly comparable to group point estimates (e.g. `0.830 mV` schematic 3-sigma on `charge_pump`) |
 | Full 95% bound & limit | One-sided 95% bound toward the expectation's actual limit via `limits::measure` (`at_most`, `at_least`, `between`, `within`, `within_relative`), plus judged key marker for `every(...)` | Uses `recording.rs`'s exact bound direction; when `samples` is overridden, explicitly labeled **diagnostic** (`N=<override>` vs `spec N=<spec>`) rather than a qualification verdict |
-| Zero-draw baseline | `y_0` from `MismatchMask { none: true }` (when `only`/`both` or `without`-all runs) | Same model set, topology, and adaptive measurement path as masked arms |
-| Isolated spread (`only`) | `sigma_g` (and `c * sigma_g`), plus mean shift `mean(y_g) - y_0` | `0` when constant; mean shift surfaces 2nd-order rectification |
+| Zero-draw baseline | `y_0` (or paired `y_0(k)` for seed-dependent benches) from `MismatchMask { none: true }` (when `only`/`both` or `without`-all runs) | Same model set, topology, and adaptive measurement path as masked arms |
+| Isolated spread (`only`) | `sigma_g` (and `c * sigma_g`), plus mean shift `mean(y_g - y_0)` | `0` when constant; mean shift surfaces 2nd-order rectification |
 | Isolated share (`only`, disjoint cover) | `sigma_g^2 / sum_j(sigma_j^2)` | Normalized to 100%; unset / `—` if `sum_j(sigma_j^2) == 0`. Never divides by `sigma_full^2` because finite-sample cross-covariances on small `N` (8–12) make `sum(sigma_g^2)` differ from `sigma_full^2` even in linear circuits |
-| Linear projection share (`only`, disjoint cover) | `cov(dy_g, dy_full) / var(dy_full)` (sample covariance/variance with `N - 1`, `dy = y - y_0`) | Unset / `—` if `var(dy_full) == 0`. Can be negative or >100% on finite samples; sums to `1 - cov(r, y_full) / var(y_full)`, so a sum near 100% can coexist with a large `r` and must always be read beside the additivity residual |
-| Additivity residual (`only`, disjoint cover) | `max_k abs(r(k))` and `rms(r)` for `r(k) = (y_full(k) - y_0) - sum_g (y_g(k) - y_0)`, plus `sqrt(sum_g(sigma_g^2))` | Finite-sample superposition check (up to solver/numerical tolerance); comparing `sqrt(sum_g(sigma_g^2))` to `sigma_full` separates finite-sample cross-terms from nonlinearity |
-| Spread without `g` (`without`) | `sigma_without_g` (and `c * sigma_without_g`) | Spread under the intervention with `g` matched (can exceed `sigma_full` on finite samples or under anti-correlated cancellation); `0` when `g` covers all varying devices |
+| Linear projection share (`only`, disjoint cover) | `cov(dy_g, dy_full) / var(dy_full)` (sample covariance/variance with `N - 1`, `dy(k) = y(k) - y_0(k)`) | Unset / `—` if `var(dy_full) == 0`. Can be negative or >100% on finite samples; sums to `1 - cov(r, y_full) / var(y_full)`, so a sum near 100% can coexist with a large `r` and must always be read beside the additivity residual |
+| Additivity residual (`only`, disjoint cover) | `max_k abs(r(k))` and `rms(r)` for `r(k) = (y_full(k) - y_0(k)) - sum_g (y_g(k) - y_0(k))`, plus `sqrt(sum_g(sigma_g^2))` | Finite-sample superposition check (up to solver/numerical tolerance); comparing `sqrt(sum_g(sigma_g^2))` to `sigma_full` separates finite-sample cross-terms from nonlinearity |
+| Spread without `g` (`without`) | `sigma_without_g` (and `c * sigma_without_g`) | Spread under the intervention with `g` matched (can exceed `sigma_full` on finite samples or under anti-correlated cancellation); `0` when `g` covers all varying devices on a seed-invariant measurement (`sigma(y_0)` if seed-dependent) |
 | Marginal effect (`without`) | `sigma(d_g)` and `rms(d_g)` for `d_g(k) = y_full(k) - y_without_g(k)` | Group `g`'s effect at the full mismatched operating point |
 | Provenance | `schematic` vs `extracted`, sample count `N` (and spec `N` if overridden), per-arm applied `ChosenMismatch` estimates/added cells, and block-level explicit declines/overrides (retained in header as in `report.rs:322`) | Notes when `block` leaves `monte_carlo` unsimulated in CI |
 
@@ -484,23 +557,36 @@ load("@ledare//ledare/mismatch_budget:mismatch_budget.bzl", "ledare_mismatch_bud
 
 ### Constructibility across packages, repositories, `child_forms`, and `pool_gate`
 
-1. **Pre-built `BlockUnderTest` via `LedareBlockUnderTestFilesInfo`:** Rather
+1. **Defined in `//ledare:ledare.bzl`, re-exported from
+   `//ledare/mismatch_budget:mismatch_budget.bzl`:** In Bazel symbolic macros, a
+   derived companion label
+   (`block.same_package_label(block.name + "_block_under_test_files")`) is
+   visibility-checked from the package that **defines** the symbolic macro, not
+   the calling package
+   ([symbolic_block_macros.md](done/symbolic_block_macros.md)). Private
+   companions created by `ledare_block` and `ledare_variant` (including
+   `<name>_library_block_under_test_files`,
+   [ledare.bzl:4966-4971](../../ledare/ledare.bzl)) are visible to `//ledare`,
+   which defines those macros — just as `ledare_sweep` is defined in
+   `//ledare:ledare.bzl` and re-exported from `//ledare/sweep:sweep.bzl`
+   ([sweep.bzl](../../ledare/sweep/sweep.bzl)). Defining the
+   `ledare_mismatch_budget` symbolic macro (and its `inherit_attrs` carrier) in
+   `//ledare:ledare.bzl` and re-exporting it from
+   `@ledare//ledare/mismatch_budget:mismatch_budget.bzl` gives it visibility to
+   private companion targets of both `//visibility:private` blocks and
+   authorized `_library` targets across packages and downstream repositories.
+2. **Pre-built `BlockUnderTest` via `LedareBlockUnderTestFilesInfo`:** Rather
    than referencing package-private `circuit`, `layout`, `extraction`, or `lvs`
-   targets, `ledare_mismatch_budget` derives
-   `block.same_package_label(block.name + "_block_under_test_files")` — the
-   existing `manual`, `testonly` target declared with the block's own visibility
-   for every `ledare_block`, `ledare_variant`, and unfinished `name_library`
-   target (`name_library_block_under_test_files`,
-   [block_info.bzl](../../ledare/block_info.bzl),
-   [ledare.bzl:4966-4971](../../ledare/ledare.bzl)). Reading
-   `LedareBlockUnderTestFilesInfo.schematic[pdk]` or `.extracted[pdk]` works
-   across packages and Bazel repositories, handles layoutless variants carrying
-   `child_forms` transparently (their spliced `BlockUnderTest` is already in
-   `.schematic[pdk]`), and executes zero simulations or runner plans of
-   `block`'s own spec pool. Bench, spec, descriptors, and measurement types come
-   from `block[LedareBlockInfo].spec_data`
+   targets, `ledare_mismatch_budget` reads
+   `LedareBlockUnderTestFilesInfo.schematic[pdk]` or `.extracted[pdk]` from
+   `<block>_block_under_test_files`
+   ([block_info.bzl](../../ledare/block_info.bzl)). This handles layoutless
+   variants carrying `child_forms` transparently (their spliced `BlockUnderTest`
+   is already in `.schematic[pdk]`) and executes zero simulations or runner
+   plans of `block`'s own spec pool. Bench, spec, descriptors, and measurement
+   types come from `block[LedareBlockInfo].spec_data`
    ([runner.bzl](../../ledare/spec/runner/runner.bzl)).
-2. **Loading-time schedule (`simulation_stages`) and `layout`:** Because Bazel
+3. **Loading-time schedule (`simulation_stages`) and `layout`:** Because Bazel
    macros declare round targets at loading time before providers are read,
    `ledare_mismatch_budget` follows `ledare_sweep`'s exact loading-time
    contract:
@@ -517,12 +603,12 @@ load("@ledare//ledare/mismatch_budget:mismatch_budget.bzl", "ledare_mismatch_bud
      (failing with a message suggesting `layout = False` if the block has no
      layout). Pass `layout = False` for layoutless blocks (including layoutless
      variants with `child_forms`) or schematic-only budgets.
-3. **No umbrella `<name>` target:** The macro exposes explicit
+4. **No umbrella `<name>` target:** The macro exposes explicit
    `<name>_schematic` and (when `layout = True`) `<name>_extracted` targets — no
    umbrella `<name>` target. Declaring `layout = True` is therefore free until
    you explicitly build `<name>_extracted`, avoiding accidental 2x simulation
    cost or post-layout failures while iterating on the schematic.
-4. **Authorized `_library` targets and `unsimulated`:** Passing an unfinished
+5. **Authorized `_library` targets and `unsimulated`:** Passing an unfinished
    `name_library` target is allowed (diagnosing a failing unfinished block is a
    primary use case, and every budget target is `testonly = True` and `manual`).
    Blocks without a spec (`!info.spec`) are refused at analysis time. If a block
@@ -530,7 +616,7 @@ load("@ledare//ledare/mismatch_budget:mismatch_budget.bzl", "ledare_mismatch_bud
    not pass `--unsimulated=monte_carlo` and still runs the requested standalone
    budget on demand, noting in the report that the block's spec checks leave
    `monte_carlo` unsimulated.
-5. **Excluded from `pool_gate` by rule kind:** `pool_gate` queries
+6. **Excluded from `pool_gate` by rule kind:** `pool_gate` queries
    `kind("^(spec|symmetry|electromigration|channel)_simulations rule$", ...)`
    including `manual` targets, and `unlisted.bzl` forbids `no-pool-gate` outside
    `//ledare/tests/` ([gate/lib.rs:65](../../ledare/spec/gate/lib.rs),
@@ -539,6 +625,29 @@ load("@ledare//ledare/mismatch_budget:mismatch_budget.bzl", "ledare_mismatch_bud
    `mismatch_budget_simulations`), sharing `_pool_targets` and the round runner
    implementation in [simulation.bzl](../../ledare/spec/simulation.bzl) while
    remaining outside `pool_gate`'s qualification query by construction.
+
+### Condition filtering (`where`)
+
+`where` (`string_dict`, default `{}`) narrows the spec test's **already-resolved
+test conditions** (`conditions::resolve`,
+[conditions.rs:257](../../ledare/spec/runner/conditions.rs), after PDK supply
+capping and deduplication, and **before** any measurement instance's `at(...)`
+override in `conditions::overridden`, `conditions.rs:429`):
+
+- **Built-in keys:**
+  - `"corner"`: corner string matching `Condition.corner` (e.g. `"tt"`, `"ff"`);
+  - `"passive_corner"`: passive corner string matching
+    `Condition.passive_corner` (e.g. `"tt"`, `"hl"`);
+  - `"temperature"`: Ledare quantity string of dimension `degC` (e.g.
+    `"27 degC"`, `"-20 degC"`), compared numerically in `degC`;
+  - `"supply"`: dimensionless scale string (`"1.0"`, `"1.1"`, or `"1.0 1"`),
+    compared against the capped `Condition.supply_scale`.
+- **Swept axis keys:** any block-specific axis swept by the test (e.g. `"g2"`,
+  `"common_mode"`, `"iin"`), parsed as a Ledare quantity string
+  (`"<number> <unit>"`, matching `.spec`'s `q(...)` syntax) and compared in the
+  axis's canonical unit via `quantity::value_in`.
+- Unknown keys, dimension/unit mismatches, unparseable quantities, or a filter
+  matching zero resolved test conditions are refused during planning.
 
 ### Macro attributes and generated targets
 
@@ -684,13 +793,14 @@ to existing simulation requests, session digests, or ordinary spec reports.
    `MismatchMask` (`only`, `without`, `none`) and `PathList` to
    `ledare/sim/compile/compile.proto`; thread through `adapt.rs`, `deck.rs`, and
    `netlister.rs`. Enforce the full compiler boundary contract (unset `oneof`,
-   `none = false`, empty `paths`, non-canonical paths, unknown testbench paths,
-   zero-match `only`, allowed `without`-all, unconditional extracted card/cell
-   validation, preserved `par`, placement-aware `note_declined`, and extracted
-   whole-pool enforcement via `passive_pools_rust` whenever
-   `Annotated.schematic` is present). Add unit tests in `netlister_tests.rs`,
-   `deck_tests.rs`, and `batch_tests.rs` plus end-to-end ngspice tests on both
-   `sky130A` and `gf180mcuD` verifying:
+   `none = false`, empty `paths`, non-canonical paths, existence validation
+   against `Annotated.schematic` under extracted placements with `Units`
+   supplying eligible draws, zero-match `only`, allowed `without`-all,
+   unconditional extracted card/cell validation, preserved `par`,
+   placement-aware `note_declined`, and extracted whole-pool enforcement via
+   `passive_pools_rust` whenever `Annotated.schematic` is present). Add unit
+   tests in `netlister_tests.rs`, `deck_tests.rs`, and `batch_tests.rs` plus
+   end-to-end ngspice tests on both `sky130A` and `gf180mcuD` verifying:
 
    - **absent-mask compatibility regression:** byte-identical final
      `SessionRequest`s, session digests, and ordinary `SpecReport`s when
@@ -698,31 +808,40 @@ to existing simulation requests, session digests, or ordinary spec reports.
    - exact bit-for-bit match of active device draws against an unmasked deck;
    - `none = true` single-seed (`session_seeds = [1]`) zero-draw deck on
      `mismatch_models` matching `without`-all;
+   - a group containing both a varying device and a real nominal-only device
+     (e.g. a diode or non-varying cell) succeeding identically on schematic and
+     extracted modules with `Annotated.schematic`, while genuine typos are
+     refused;
    - multi-copy `per_instance` cloning under a mask selecting one copy;
    - `gf180mcuD` stress read-back (`ledare_sign = -1`) verified numerically in
      both sign passes on both selected and excluded stressed MOSFETs;
    - both a non-shareable transient cohort (exact final `SessionRequest` match
-     for unmasked full baseline and per-mask isolation) and a shareable OP/AC
-     cohort (distinct masks never merging into one session).
+     for unmasked full baseline and unchanged explicit-group isolation under the
+     same solver action inputs) and a shareable OP/AC cohort (distinct masks
+     never merging into one session).
 
 3. **Budget protos, planning, and reporting (`ledare/mismatch_budget/` +
-   `spec_runner`).** Define `MismatchBudgetConfig`, `BudgetPlan`, and
-   `MismatchBudgetReport` in `ledare/mismatch_budget/mismatch_budget.proto`. Add
-   `budget-plan` and `budget-report` subcommands to `spec_runner` (and typed
-   call-ID schema lookup in `figures.rs`):
+   `spec_runner`).** Define `MismatchBudgetConfig`, `BudgetPlan`,
+   `BudgetErrors`, and `MismatchBudgetReport` in
+   `ledare/mismatch_budget/mismatch_budget.proto`. Add `budget-plan`,
+   `budget-advance`, `budget-gather`, and `budget-report` subcommands (or
+   `--budget-plan` mode) to `spec_runner`, plus typed call-ID schema lookup in
+   `figures.rs`:
 
    - validate `test`, `label` (single `sigma(...)` over one `monte_carlo(...)`
-     measure), `where` filter against resolved conditions, `samples` range
-     (`2 <= N <= MOST_SAMPLES`), path existence, non-empty `only` against
-     `varying_cells`, reserved names (`rest`, `fixture`), default placed
-     children (refusing omitted `groups` on leaf blocks and explicit
+     measure), `where` filter against resolved pre-`at(...)` conditions,
+     `samples` range (`2 <= N <= MOST_SAMPLES`), path existence, non-empty
+     `only` against `varying_cells`, reserved names (`rest`, `fixture`), default
+     placed children (refusing omitted `groups` on leaf blocks and explicit
      `groups = {}`), actual testbench `Dut` vs non-DUT (`fixture`) placement
-     resolution, `without`-all normalization to `none = true`, and post-layout
-     pool splitting over `pool_cells`;
-   - plan `Full`, `ZeroDraw` (`none = true`, `session_seeds = [1]`),
-     `NominalDependency`, and masked arms through `BudgetPlan` with unique
-     collision-free call IDs surviving multi-stage `advance` / `gather` /
-     `extract`;
+     resolution, seed-invariance of measurement inputs (single `ZeroDraw` vs
+     paired per-seed `ZeroDraw`), `without`-all handling, and post-layout pool
+     splitting over `pool_cells`;
+   - plan `Full`, `ZeroDraw`, `NominalDependency`, and masked arms through
+     `BudgetPlan` with unique collision-free call IDs surviving multi-stage
+     `advance` / `gather` / `extract`, and carry terminal per-call errors across
+     adaptive rounds in `BudgetErrors` so healthy calls finish and reach
+     `budget-report`;
    - evaluate per-sample expressions via `evaluation.rs` and
      `statistics::samples` / `statistics::sigma` (allowing zero spread), compute
      full 95% bounds via `limits::measure` (marking overridden-`N` bounds as
@@ -732,26 +851,31 @@ to existing simulation requests, session digests, or ordinary spec reports.
 
    Cover all branches in `ledare/spec/runner/` and `ledare/mismatch_budget/`
    unit tests, including multi-expectation tests, scalar dependency measures,
-   `driver(dut())` fixtures, zero-spread groups, `without`-all in `both` mode,
-   failed-seed error propagation, undefined-denominator shares, `each`/`every`,
-   and `where` filtering.
+   seed-dependent (`condition().sample`) benches, `driver(dut())` fixtures,
+   zero-spread groups, `without`-all in `both` mode, one adaptive seed failing
+   (`Outcome::Error` / stage exhaustion) while another seed finishes extraction,
+   undefined-denominator shares, `each`/`every`, and `where` filtering (with
+   supply capping and pre-`at(...)` timing).
 
 4. **Bazel rule (`mismatch_budget_simulations`), macro
    (`ledare_mismatch_budget`), and framework tests.** Add
    `_mismatch_budget_round` and `mismatch_budget_simulations` in
    `ledare/spec/simulation.bzl` consuming `LedareBlockUnderTestFilesInfo`
-   directly (keeping distinct rule kinds outside `pool_gate`), and expose
-   `ledare_mismatch_budget` in `ledare/mismatch_budget/mismatch_budget.bzl`
-   using the `inherit_attrs` carrier pattern for `groups`, `samples`, and
-   `simulation_stages` with explicit `<name>_schematic*` and `<name>_extracted*`
-   targets (no umbrella `<name>`). Add:
+   directly (keeping distinct rule kinds outside `pool_gate`), define the
+   `ledare_mismatch_budget` symbolic macro (and its `inherit_attrs` carrier) in
+   `//ledare:ledare.bzl`, and re-export it from
+   `ledare/mismatch_budget/mismatch_budget.bzl` with explicit
+   `<name>_schematic*` and `<name>_extracted*` targets (no umbrella `<name>`).
+   Add:
 
    - a `pool_gate` regression test in `ledare/spec/gate/` verifying that
      `mismatch_budget_simulations` targets checked into a block package are not
      selected by `pool_gate`'s query;
-   - integration tests in `framework_tests/private/` exercising a leaf block
-     with explicit groups, a hierarchical block with default placed children,
-     cross-package access (including a layoutless `child_forms` variant and a
+   - integration tests in `framework_tests/private/` and
+     `framework_tests/public_api/` exercising a `//visibility:private` block in
+     its own package, a leaf block with explicit groups, a hierarchical block
+     with default placed children, cross-package and downstream-repository
+     access (including a layoutless `child_forms` variant and an authorized
      `_library` target), schematic and extracted runs, and final
      `SessionRequest` cache reuse on a transient block.
 
