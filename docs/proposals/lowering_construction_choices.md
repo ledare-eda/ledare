@@ -6,11 +6,12 @@ SPDX-License-Identifier: Apache-2.0
 # Proposal: declarative construction catalogues chosen by the lowering
 
 Status: proposed on 2026-12-07 (decided on 2026-12-08) against `main`, following
-[shared_via_any_offset.md](shared_via_any_offset.md) (moved to `done/` by PR
-#320), [frame_fill.md](frame_fill.md), and the exact 128-bit bound propagation
-landed in PR #312 (`bfad44e52`). Design choices are recorded in
-[Decided](#decided); Step 0 starts once the in-flight lowering speedup work
-(`cpsat.cc` exact simplification) and PR #320 land on `main`.
+[shared_via_any_offset.md](done/shared_via_any_offset.md) (PR #320,
+`280275b08`), [frame_fill.md](frame_fill.md), the exact 128-bit bound
+propagation landed in PR #312 (`bfad44e52`), and the `cpsat.cc` exact
+simplification landed in PR #330 (`2acd0bf36`). Design choices are recorded in
+[Decided](#decided); with PR #320 and PR #330 on `main`, Step 0 is ready to
+start.
 
 Stick diagrams state topology and design intent, while the lowering solves exact
 coordinates against a PDK's actual rules
@@ -40,8 +41,8 @@ through a **declarative construction catalogue**:
 
 ## Why
 
-The history of [shared_via_any_offset.md](shared_via_any_offset.md) (PRs #206,
-#247, #254, #266, #270, #272, and its Rule-E follow-up) and
+The history of [shared_via_any_offset.md](done/shared_via_any_offset.md) (PRs
+#206, #247, #254, #266, #270, #272, and PR #320) and
 [frame_fill.md](frame_fill.md) (Step 5b) shows the same structural failure mode
 repeating across features:
 
@@ -60,12 +61,12 @@ repeating across features:
    | Rail-end / strap check (Step 5b) | "metal 1 stays separate" | Needed another `Expanded` failure note (`RunOnUnder`) |
 
    PR #320 (the Rule-E follow-up to
-   [shared_via_any_offset.md](shared_via_any_offset.md)) simplified the keeper
-   rule to "stops alone decide" and closed the 15,316-placement sweep, yet still
-   hit the fundamental ceiling of expansion-time keeper selection on two refused
-   corner cases: a matched pair with `cuts = "two_x"` next to another net's gate
-   strap (where *any* fixed keeper rule puts the wide via in the cramped lane
-   for one mirror orientation), and a 4-row
+   [shared_via_any_offset.md](done/shared_via_any_offset.md)) simplified the
+   keeper rule to "stops alone decide" and closed the 15,316-placement sweep,
+   yet still hit the fundamental ceiling of expansion-time keeper selection on
+   two refused corner cases: a matched pair with `cuts = "two_x"` next to
+   another net's gate strap (where *any* fixed keeper rule puts the wide via in
+   the cramped lane for one mirror orientation), and a 4-row
    `mirror_y(columns = {c1: c2, d1: d2})` layout with paired columns on both
    sides (where the stops tie-breaker maps a keeping strap to a reaching strap
    and refuses all four joins). Each fix added another approximation or
@@ -75,7 +76,7 @@ repeating across features:
 
 2. **Lowering legality rules are pattern-enumerated instead of general.** When a
    plain L-turn (`junction` + `segment`) was tried directly in
-   [shared_via_any_offset.md](shared_via_any_offset.md#a-turn-as-the-graph-can-already-say-it),
+   [shared_via_any_offset.md](done/shared_via_any_offset.md#a-turn-as-the-graph-can-already-say-it),
    it failed in three places inside the lowering: `one_conductor` did not join
    two escapes connected through a piece, notch fill was asymmetric, and least
    area was checked on the short piece alone. Step 2 worked around all three
@@ -740,11 +741,11 @@ Step 4 switches `stick/expansion/` over to the catalogue:
 
 ## Steps
 
-PR #312 (`bfad44e52`) and the `frame_fill.md` expansion PRs (`#302`, `#306`,
-`#310`, `#327`) are already on `main`. Step 0 starts once the in-flight lowering
-speedup work (`cpsat.cc` exact simplification) and PR #320 land on `main` (which
-also moves `shared_via_any_offset.md` to `done/` and lands the 32-target sweep
-baseline). Nothing touches `stick/expansion/` until Steps 0–3 pass.
+PR #312 (`bfad44e52`), the `frame_fill.md` expansion PRs (`#302`, `#306`,
+`#310`, `#327`), PR #320 (`280275b08`, moving `shared_via_any_offset.md` to
+`done/` and landing the 32-target sweep baseline), and PR #330 (`2acd0bf36`,
+`cpsat.cc` exact simplification) are on `main`, so Step 0 is unblocked. Nothing
+touches `stick/expansion/` until Steps 0–3 pass.
 
 0. **Gate — Stage 2 lowering-only vertical slice (throwaway prototype).** Add
    optional per-row `enforcement_literal` to `cpsat.h`/`cpsat.cc` (on top of the
