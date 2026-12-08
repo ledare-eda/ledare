@@ -644,7 +644,8 @@ py_test(
 
 # Acceptance tests for row-named `exclude_fill` on gf180mcuD
 # (docs/proposals/done/parallel_passives.md, step 2b): split capacitor keeping DE.4's
-# 20 um, interleaved/unnamed-block/side-by-side-frame refusals naming both,
+# 20 um, interleaved/unnamed-block refusals naming both, a statement across
+# frames side by side refused at placement,
 # rail-between/block-with-passive/spaced-blocks accepted cases through DRC and
 # LVS, and diagram-vs-script exclusion parity (fill_exclusion_rows_test.py).
 # Small (short timeout), in ten shards (one test each): each shard runs at
