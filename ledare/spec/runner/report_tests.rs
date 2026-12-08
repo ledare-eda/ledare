@@ -4075,6 +4075,9 @@ fn plan_accepts_every_cleanly_recorded_run() {
         if let Some((val, unit)) = case.threshold_gradient {
             blk.threshold_gradient = MessageField::some(q(val, unit));
         }
+        if case.name.starts_with("layout_width_um_") {
+            blk.width = MessageField::some(q(5.0, "um"));
+        }
         blk.coupling.insert(
             "ibias".to_string(),
             Coupling {
@@ -4193,6 +4196,14 @@ fn plan_accepts_every_cleanly_recorded_run() {
                                                     )),
                                                 ),
                                                 ("errors", Field::List(error_items)),
+                                                (
+                                                    "channel_length",
+                                                    Field::Message(message(
+                                                        &pool,
+                                                        "ledare.Length",
+                                                        vec![("um", Field::F64(0.18))],
+                                                    )),
+                                                ),
                                             ],
                                         )
                                         .encode_to_vec(),
@@ -5476,14 +5487,348 @@ spec(
                 expected_plan_errors: 1,
             },
         },
+        // Measured `ledare.Length` figure (stored in `um` inside `Length`, read
+        // in `nm` by the runner): accepted in `nm` bounds and refused in `um`
+        // bounds at both plan and run, independent of how the checker types
+        // exact lengths.
+        Case {
+            name: "measured_length_nm_between_accepted",
+            spec_src: r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "len": test(
+            measures = [m := bench().gain],
+            expect = [between(m.channel_length, m.channel_length, q("500 nm"), label = "len")],
+        ),
+    },
+)
+"#
+            .to_string(),
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothAccept,
+        },
+        Case {
+            name: "measured_length_nm_within_accepted",
+            spec_src: r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "len": test(
+            measures = [m := bench().gain],
+            expect = [within(m.channel_length, m.channel_length, q("5 nm"), label = "len")],
+        ),
+    },
+)
+"#
+            .to_string(),
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothAccept,
+        },
+        Case {
+            name: "measured_length_um_between_refused",
+            spec_src: r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "len": test(
+            measures = [m := bench().gain],
+            expect = [between(m.channel_length, m.channel_length, q("1 um"), label = "len")],
+        ),
+    },
+)
+"#
+            .to_string(),
+            requirements: vec![],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothRefuse {
+                message: "len: a range's bounds are in one unit, not in nm and um",
+                expected_plan_errors: 1,
+            },
+        },
+        // `layout().width` stated in `um` on `BlockUnderTest`: resolved from
+        // `BlockUnderTest` via `Scope::named` rather than a fixed `m` unit.
+        // Paired with `r().span` in `um` so `23feb7cd7`'s static checker defers
+        // exact-unit checking while plan and run both resolve `layout().width`
+        // in `um` (bare `layout().width` in `um` is also tested directly
+        // against `plan` and `report` below).
+        Case {
+            name: "layout_width_um_within_accepted",
+            spec_src: r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "w": test(
+            expect = [within(q("5 um"), layout().width + (r().span - r().span), q("1 um"), label = "width")],
+        ),
+    },
+)
+"#
+            .to_string(),
+            requirements: vec![("span", 1.0, "um")],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothAccept,
+        },
+        Case {
+            name: "layout_width_um_m_tolerance_refused",
+            spec_src: r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "w": test(
+            expect = [within(q("5 um"), layout().width + (r().span - r().span), q("1 m"), label = "width")],
+        ),
+    },
+)
+"#
+            .to_string(),
+            requirements: vec![("span", 1.0, "um")],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothRefuse {
+                message: "width: a tolerance about a target in um is in um, the unit of its differences, not in m",
+                expected_plan_errors: 1,
+            },
+        },
     ];
 
     assert_eq!(
         cases.len(),
-        56,
-        "expected all 41 #305 cases plus 15 extra probes"
+        61,
+        "expected all 41 #305 cases plus 20 extra probes"
     );
     for case in &cases {
         run_case(case);
     }
+}
+
+/// Direct plan-vs-report parity for bare `layout().width` stated in `um` on
+/// `BlockUnderTest` and bare measured `ledare.Length` (`m.channel_length`),
+/// verifying `limit_units.rs` resolves both to the exact units the run reads
+/// (`um` from `BlockUnderTest`, `nm` from `scope::length_of`) with provenance,
+/// independent of how `spec_format::check` types lengths or `layout()`.
+#[test]
+fn plan_and_report_agree_on_measured_length_and_layout_width_um() {
+    use crate::plan::{Check as PlanCheck, plan as plan_spec};
+
+    let pool = pool();
+    let bench = bench();
+    let types = [probe(false)];
+    let msgs = messages(&pool);
+    let mut blk = reported();
+    blk.width = MessageField::some(q(5.0, "um"));
+
+    let run_pair = |spec_src: &str,
+                    with_measure: bool|
+     -> (Result<(), Vec<String>>, Result<Vec<String>, String>) {
+        let parsed = spec_format::read_spec(spec_src).expect("spec parses");
+        let plan_result = plan_spec(&PlanCheck {
+            bench: &bench,
+            bench_file: "test.bench",
+            spec: &parsed,
+            spec_file: "test.spec",
+            types: &types,
+            pool: pool.clone(),
+            messages: &msgs,
+            block: &blk,
+            stages: 1,
+            unsimulated: &[],
+            defers_layout: false,
+        })
+        .map(|_| ());
+        let responses = if with_measure {
+            protocol::Responses {
+                responses: vec![protocol::Response {
+                    id: "t/0/m/0".to_string(),
+                    outcome: Some(protocol::response::Outcome::Result(Box::new(
+                        protocol::Packed {
+                            type_name: RESULT.to_string(),
+                            payload: message(
+                                &pool,
+                                RESULT,
+                                vec![
+                                    ("gain", quantity(&pool, 100.0, "V/V")),
+                                    (
+                                        "channel_length",
+                                        Field::Message(message(
+                                            &pool,
+                                            "ledare.Length",
+                                            vec![("um", Field::F64(0.18))],
+                                        )),
+                                    ),
+                                ],
+                            )
+                            .encode_to_vec(),
+                            ..Default::default()
+                        },
+                    ))),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }
+        } else {
+            protocol::Responses::default()
+        };
+        let expected_results = ExpectedResults::new(&parsed, &bench, &types);
+        let extracted =
+            Extracted::new(pool.clone(), &expected_results, &responses).expect("extractions");
+        let rep = report(
+            &Check {
+                spec: &parsed,
+                spec_file: "test.spec",
+                messages: &msgs,
+                block: &blk,
+                plan: &Preparation::default(),
+                extracted: &extracted,
+                unsimulated: &[],
+                shard: Shard::WHOLE,
+                defers_layout: false,
+            },
+            &no_stages(),
+        )
+        .map(|r| r.errors.into_iter().map(|e| e.message).collect());
+        (plan_result, rep)
+    };
+
+    // Bare `layout().width` stated in `um`: `between` and `within` in `um`
+    // record cleanly and plan accepts; `m` bounds are refused by both plan
+    // (with `(layout().width is in um)` provenance) and report.
+    for ok_spec in [
+        r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(expect = [between(q("5 um"), layout().width, q("10 um"), label = "w")]),
+    },
+)
+"#,
+        r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(expect = [within(q("5 um"), layout().width, q("1 um"), label = "w")]),
+    },
+)
+"#,
+    ] {
+        let (plan_res, rep_res) = run_pair(ok_spec, false);
+        assert!(plan_res.is_ok(), "expected plan accept, got {plan_res:?}");
+        assert_eq!(rep_res, Ok(vec![]), "expected clean report");
+    }
+
+    for (bad_spec, core_msg) in [
+        (
+            r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(expect = [between(q("1 um"), layout().width, q("10 m"), label = "w")]),
+    },
+)
+"#,
+            "w: a range's bounds are in one unit, not in um and m",
+        ),
+        (
+            r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(expect = [within(q("5 um"), layout().width, q("1 m"), label = "w")]),
+    },
+)
+"#,
+            "w: a tolerance about a target in um is in um, the unit of its differences, not in m",
+        ),
+    ] {
+        let (plan_res, rep_res) = run_pair(bad_spec, false);
+        let plan_errs = plan_res.expect_err("expected plan refusal");
+        assert_eq!(plan_errs.len(), 1, "{plan_errs:?}");
+        assert!(
+            plan_errs[0].ends_with(&format!("{core_msg} (layout().width is in um)")),
+            "unexpected plan error: {plan_errs:?}"
+        );
+        let rep_errs = rep_res.expect("report returns errors");
+        assert_eq!(rep_errs.len(), 1, "{rep_errs:?}");
+        assert!(
+            rep_errs[0].ends_with(core_msg),
+            "unexpected report error: {rep_errs:?}"
+        );
+    }
+
+    // Bare measured `ledare.Length` (`m.channel_length`): `between` and
+    // `within` in `nm` record cleanly and plan accepts; `um` bounds are refused
+    // by both plan (with `(m.channel_length is in nm)` provenance) and report.
+    for ok_spec in [
+        r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [between(m.channel_length, m.channel_length, q("500 nm"), label = "len")],
+        ),
+    },
+)
+"#,
+        r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [within(m.channel_length, m.channel_length, q("5 nm"), label = "len")],
+        ),
+    },
+)
+"#,
+    ] {
+        let (plan_res, rep_res) = run_pair(ok_spec, true);
+        assert!(plan_res.is_ok(), "expected plan accept, got {plan_res:?}");
+        assert_eq!(rep_res, Ok(vec![]), "expected clean report");
+    }
+
+    let bad_len = r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [between(m.channel_length, m.channel_length, q("1 um"), label = "len")],
+        ),
+    },
+)
+"#;
+    let (plan_res, rep_res) = run_pair(bad_len, true);
+    let plan_errs = plan_res.expect_err("expected plan refusal");
+    assert_eq!(plan_errs.len(), 1, "{plan_errs:?}");
+    assert!(
+        plan_errs[0].ends_with(
+            "len: a range's bounds are in one unit, not in nm and um (m.channel_length is in nm)"
+        ),
+        "unexpected plan error: {plan_errs:?}"
+    );
+    let rep_errs = rep_res.expect("report returns errors");
+    assert_eq!(rep_errs.len(), 1, "{rep_errs:?}");
+    assert!(
+        rep_errs[0].ends_with("len: a range's bounds are in one unit, not in nm and um"),
+        "unexpected report error: {rep_errs:?}"
+    );
 }

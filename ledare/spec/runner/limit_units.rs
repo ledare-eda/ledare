@@ -33,7 +33,9 @@ use expectations::recording::{
 use quantity::evaluator::{Binary, Checked, Expr, Node, Unary};
 use quantity_from_python::Location;
 use spec_format::model::{Expectation, Expression, Spec, Test, expectation, formula};
-use spec_format::{Across, CONDITION, Formulas, PARAMETERS, PDK, PROCESS, REQUIREMENTS, Values};
+use spec_format::{
+    Across, CONDITION, Formulas, LAYOUT, PARAMETERS, PDK, PROCESS, REQUIREMENTS, Values,
+};
 
 use crate::conditions::Condition;
 use crate::plan::Check;
@@ -746,7 +748,9 @@ impl Resolver<'_> {
             return None;
         };
         // Non-population measure's non-crossed figure whose field states a
-        // dimension other than `"any"`.
+        // dimension other than `"any"`. Exact lengths (`ledare.Length`) are
+        // always read in `"nm"` by the runner (`scope::length_of`), independent
+        // of how the static checker types them.
         if let Some(measure) = self.test_measures.get(root.as_str()) {
             let MeasureKind::Scalar(result_message) = measure else {
                 return None;
@@ -754,22 +758,23 @@ impl Resolver<'_> {
             let reading =
                 spec_format::read_path(&self.check.pool, result_message, root, rest, Across::Never)
                     .ok()?;
-            if reading.crossed.is_some()
-                || reading.condition
-                || reading.unit == quantity::ANY
-                || quantity::check_unit(&reading.unit).is_err()
-            {
+            if reading.crossed.is_some() || reading.condition {
+                return None;
+            }
+            let unit = if reading.length {
+                "nm".to_string()
+            } else {
+                reading.unit
+            };
+            if unit == quantity::ANY || quantity::check_unit(&unit).is_err() {
                 return None;
             }
             let sources = if reading.number {
                 Vec::new()
             } else {
-                vec![(spec_format::shown(path), reading.unit.clone())]
+                vec![(spec_format::shown(path), unit.clone())]
             };
-            return Some(BoundUnit {
-                unit: reading.unit,
-                sources,
-            });
+            return Some(BoundUnit { unit, sources });
         }
         // Pre-resolved `Held::Value` formula lookup (no recursion).
         if let Some(&idx) = self.formula_indices.get(root.as_str()) {
@@ -831,7 +836,7 @@ fn resolve_framework_name(scope: &Scope<'_>, path: &[String]) -> Option<BoundUni
         PARAMETERS | REQUIREMENTS | PDK if !is_number => {
             vec![(spec_format::shown(path), value.unit.clone())]
         }
-        PROCESS => vec![(spec_format::shown(path), value.unit.clone())],
+        PROCESS | LAYOUT => vec![(spec_format::shown(path), value.unit.clone())],
         CONDITION if spec_format::axis_of(path).is_some() => {
             vec![(spec_format::shown(path), value.unit.clone())]
         }

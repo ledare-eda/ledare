@@ -3511,18 +3511,21 @@ iff it is not a crossing bound (`!each`), converts with
 `spec_format::tree(bound, true)` with no statistics and earlier literal aliases
 substituted in place (matching `Formulas::in_place`), every name resolves to an
 exact unit — a non-population measure's non-crossed figure via
-`spec_format::read_path(..., Across::Never)` whose unit is not `"any"`, a plain
-value formula (`formula::Value::Expression` / `Held::Value`) resolved
-iteratively in written order (`0..spec.formulas.len()`, with no recursion across
-formulas, sparse caching of reached axis-independent formulas across the spec,
-and one reused sparse working map cleared per distinct axis signature for
-reached axis-dependent formulas so memory stays linear in the formulas read
-rather than `formulas × signatures`; `Held::Table`, `Held::Keyed`,
-`Held::Conditions`, `Held::Unset` and anything that reaches one are treated as
-`Unknown`), or a framework name (`p()`, `r()`, `pdk()`, `condition()`,
-`condition()["<axis>"]`, `layout()`, `process()`, `schematic()`) read through
-`Scope::named` on the same `Messages` and `BlockUnderTest` the run reads (unset
-or unreadable is `Unknown`, never an error) — and
+`spec_format::read_path(..., Across::Never)` whose unit is not `"any"` (with
+`reading.length` resolved to `"nm"`, matching `scope::length_of`, independent of
+how the static checker types exact lengths), a plain value formula
+(`formula::Value::Expression` / `Held::Value`) resolved iteratively in written
+order (`0..spec.formulas.len()`, with no recursion across formulas, sparse
+caching of reached axis-independent formulas across the spec, and one reused
+sparse working map cleared per distinct axis signature for reached
+axis-dependent formulas so memory stays linear in the formulas read rather than
+`formulas × signatures`; `Held::Table`, `Held::Keyed`, `Held::Conditions`,
+`Held::Unset` and anything that reaches one are treated as `Unknown`), or a
+framework name (`p()`, `r()`, `pdk()`, `condition()`, `condition()["<axis>"]`,
+`layout()`, `process()`, `schematic()`) read through `Scope::named` on the same
+`Messages` and `BlockUnderTest` the run reads (unset or unreadable is `Unknown`,
+never an error; `layout()` figures carry provenance since a `BlockUnderTest` can
+state them in units such as `um`) — and
 `quantity::evaluator::check(&tree, &units)` succeeds (a `check` error is
 `Unknown`). Eligibility applies only to the operands each rule needs: `between`
 requires both bounds known, `within` requires target and tolerance known, and

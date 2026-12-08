@@ -113,6 +113,9 @@ message ProbeResult {
   ProbeStep step = 10;
   // A slope per percent, for static/runtime slope-multiplication regressions.
   ledare.Quantity slope = 11 [(ledare.dimension) = "dB/%"];
+  // An exact length figure, read in `nm` by the runner regardless of how the
+  // static checker types lengths.
+  ledare.Length channel_length = 12;
 }
 
 message ProbeStep {
