@@ -156,6 +156,38 @@ the PDK's figure, and the rows don't hold the contact coverage's estimate, whose
 subject is a contacted region's feed: signoff.md, "Where the sources' and
 drains' figure is Ledare's estimate, ...").
 
+**Pre-layout `ad`/`as`/`pd`/`ps` for flared narrow fingers reads a class-scoped
+`DeviceClass.flared_source_drain` (`FlaredSourceDrain`) descriptor bridge,
+populated only for classes with qualified flared-contact row geometry and held
+equal to `mos::flared_dimensions` by `source_drain_test.py`
+([proposals/done/narrow_finger_contacts.md](../../proposals/done/narrow_finger_contacts.md)).**
+As with `SourceDrain`'s `shared_nm` and `end_nm`, `ledare/toolbox/ngspice` stays
+independent of `ledare/layout` by reading canonical default unbutted
+source/drain geometry from the PDK descriptor (an explicit, test-enforced
+exception to the derived-figure rule above). Because different device classes on
+one PDK can have different poly-to-diffusion clearance rules (`PL.5a`/`PL.5b` =
+`100 nm` for gf180mcuD LV `core` vs `PL.5a_MV`/`PL.5b_MV` = `300 nm` for MV
+`thick_oxide`, whose row support is deferred), `FlaredSourceDrain` (`width_nm`,
+`neck_nm`, `end_nm`, `shared_nm`) lives on `DeviceClass` rather than globally on
+`SourceDrain`. `gf180mcuD` populates it on `core` only
+(`width_nm: 360, neck_nm: 110, end_nm: 470, shared_nm: 580`) and omits it on
+`thick_oxide` so legal `300 nm` `nfet_06v0`/`pfet_06v0` devices stay on the
+straight `SourceDrain` formula; `sky130A` omits it on all classes since its
+`420 nm` minimum finger width needs no flaring. `spice_writer.rs` resolves
+`m.cell` against `pdk.device_classes`, validates that `flared_source_drain` is
+either absent/all-zero or a consistent positive set (`width_nm > 0`,
+`neck_nm > 0`, `end_nm > neck_nm`, `shared_nm > 2 * neck_nm`), and applies the
+dog-bone area and perimeter formula only when `width < width_nm`, keeping
+pre-layout estimates independent of layout statements (`pdk_files_test.py` and
+`spice_writer_tests.rs` enforce the validation, and `source_drain_test.py` holds
+`core.flared_source_drain` equal to `mos.flared_dimensions` and asserts
+`thick_oxide` and `sky130A` omit it). *Rejected:* placing flared fields globally
+on `SourceDrain` (would apply core's `110 nm` neck to `300 nm` `thick_oxide`
+devices while thick-oxide rows are deferred); depending on `ledare/layout` from
+`ledare/toolbox/ngspice` (couples schematic netlisting to the layout crate);
+re-deriving flared geometry inside `spice_writer.rs` from `LayoutRules`
+(duplicates `mos.rs` rules and risks silent drift).
+
 **Devices by role.** Blocks ask the PDK for a device class (`core`,
 `thick_oxide`, ...; `pdk.device_class`) instead of naming its cells, so that one
 generator serves every PDK. Escape hatch: a block may use a PDK-specific cell by

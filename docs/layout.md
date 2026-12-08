@@ -472,6 +472,24 @@ placed = place_rows([
   diffusion where a `~` or a `.` stands, and none where a `/` does. The matching
   test reads a step as the wider finger's diffusion end, and the narrower's
   diffusion as running on.
+- Where a transistor finger is narrower than a straight contact column fits in
+  diffusion (`220–355 nm` ordinary and `220–415 nm` with `butted=True` on
+  gf180mcuD; driven from the PDK's contact, diffusion-enclosure,
+  poly-to-diffusion, and butting rules on any PDK, while all supported sky130A
+  widths `>= 420 nm` stay straight), each contacted source/drain region keeps a
+  short neck at the finger's width beside each gate (at poly's drawn space to
+  diffusion, `110 nm` default or `100 nm` under `least_spaces(layers="poly")` on
+  gf180mcuD) and flares upward from `y = 0` ("dog-bone") around the contact
+  column to the region's required pad height. Bare uncontacted shared regions
+  (below) have no contact and do not flare; `.` keeps the contact and flares
+  when narrow. When two different narrow widths share diffusion via `~` or `.`,
+  the region flares if both are narrower than the pad height, and uses a normal
+  step into the wider finger's contact column when the wider finger holds a
+  straight column. Schematic construction still enforces each device class's
+  minimum finger width (`220 nm` core on gf180mcuD, `420 nm` on sky130A), and
+  row placement refuses fingers narrower than the PDK's minimum diffusion width.
+  On gf180mcuD, each gate between two taller flared pads forms a U-shaped COMP
+  outline that `u_shaped_diffusion` reports under SH.6 (see [Checks](#checks)).
 - A region of diffusion shared between two transistors whose net nothing else
   joins, a series node such as a NAND's inner node or the node between a current
   source and its switch, is drawn without a contact, its strap or its pad, as
@@ -726,11 +744,15 @@ meeting the row's at the butting edge. The descriptor gives the figures
 the butting edge (GF180MCU's NP.4a and PP.4a, 0.32 um; SKY130's poly.6, 0.30
 um); every contact on a run of diffusion that a tap butts within it by the PDK's
 figure on every side, as GF180MCU's deck holds every contact on butted COMP
-(CO.5a and CO.5b, 0.1 um), so that fingers in those runs are 0.42 um wide at
-least on gf180mcuD, the row's other runs, behind a `/`, as they were; the tap's
-own column of contacts as far from the edge, its straps joined to the region's;
-the tap at least the PDK's length (NP.6, 0.22 um; difftap.4, 0.29 um); and the
-butting edge at least DF.11's 0.3 um.
+(CO.5a and CO.5b, 0.1 um), so that fingers narrower than that contact-column
+height (`220–415 nm` on gf180mcuD, down to the PDK's minimum diffusion width)
+flare each contacted region upward from `y = 0` to `0.42 um` and draw the
+abutted tap at that flared height (meeting both the tap contact column and
+DF.11's 0.3 um minimum butting edge), while runs behind a `/` that no tap butts
+use the ordinary pad height (`0.36 um` on gf180mcuD); the tap's own column of
+contacts as far from the edge, its straps joined to the region's; the tap at
+least the PDK's length (NP.6, 0.22 um; difftap.4, 0.29 um); and the butting edge
+at least DF.11's 0.3 um.
 
 - A butted row stands next to no row of its implant, of transistors or of taps,
   nor to another butted row, with no passive row between: put a tap row of its
@@ -2563,12 +2585,14 @@ The U-shaped diffusion reports every U of a block's own diffusion and taps,
 merged as a deck merges COMP, on gf180mcuD against SH.6, "No U-shaped COMP,
 especially when X \<1.0um and/or Y\<0.5um", the shallow Us too, which the DRC
 package's guideline deck leaves out: the rows draw one where a `~` stands on
-each side of a group narrower than both its neighbours (see [Rows](#rows)); a
-hole's outline is no U's. An item is the devices on the U's floor, which the
-block may decline with why and the count of its Us in its exceptions file
-(`guideline_decline` under `u_shaped_diffusion`,
-`item { name: "M7/MD7" at_most: 1 }`), so that a U more under it fails the
-decline; sky130A answers it unchecked:
+each side of a group narrower than both its neighbours, and on each narrow
+flared ("dog-bone") finger between two taller flared pads (see [Rows](#rows)); a
+hole's outline is no U's. Flared narrow fingers have no dog-bone exemption. An
+item is the devices on the U's floor (or a generated row dummy's name such as
+`dummy1` when `dummies > 0` draws a flared dummy), which the block may decline
+with why and the count of its Us in its exceptions file (`guideline_decline`
+under `u_shaped_diffusion`, `item { name: "M7/MD7" at_most: 1 }`), so that a U
+more under it fails the decline; sky130A answers it unchecked:
 
 ```text
   u_shaped_diffusion: M7/MD7: breaks the rule; a U of COMP with a mouth 1.3 um wide between walls 1.5 and 0.2 um deep, M7/MD7's diffusion narrower than its neighbours' on both sides; SH.6 advises against U-shaped COMP
@@ -2588,7 +2612,11 @@ of its net that touch it where no cut does, so an L of li is measured from its
 nearest cut around the corner. The rows draw such a column in every source and
 drain and li only over cuts, so today's blocks meet them: sky130A's by far, and
 gf180mcuD's at 0.29 µm at worst, where a region's leftover length is too short
-for another contact.
+for another contact. Equal-width flared narrow regions and flared
+narrow-to-narrow steps also stay within gf180mcuD's 0.305 µm estimate; a narrow
+finger stepped (`~` or `.`) into a wider single-cut finger inherits the same
+stretched path as a straight step (widen the wider partner to hold two cuts or
+decline the guideline).
 
 The redundant cuts hold each connection by one cut, between a piece of its
 conductor below and one above, whether or not a second would fit: SKY130's x.18,
