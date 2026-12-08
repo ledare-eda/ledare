@@ -1018,7 +1018,11 @@ spec(
   group's condition, which holds no record, is said by the corner, the
   temperature and the supply that its condition lacks, as the datasheet and the
   sign-off table say it; and the datasheet and a sweep's table count a group's
-  expectation's evaluations in groups.
+  expectation's evaluations in groups. A test's `after_layout(conditions = ...)`
+  runs each group of its reductions over conditions whole or not at all, which
+  the plan holds on both checks: after layout a reduction covers the points that
+  it covers before layout, and the post-layout check runs and reports the groups
+  that it keeps.
 - A statistic reads one figure of its population, or an expression of its
   figures, which each sample or case gives a value of before the statistic takes
   them: `3 * sigma(dividers.voltages["out"] / condition().vdd) / target`, each

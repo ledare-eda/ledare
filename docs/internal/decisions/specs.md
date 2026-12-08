@@ -4105,19 +4105,31 @@ the rest, and of a collapsed passive corner or axis of the block's own nothing,
 which the error's message names; the datasheet counts a group's evaluations as
 groups, "5 groups", and says what its worst is in a sentence of its legend where
 a row is a group's, and a sweep's table in a sentence of its legend where a
-column is, "'!n': fails at n groups", so that a table of none keeps its bytes.
-*Rejected:* the expectation evaluated at each of its group's conditions and the
-worst kept (a group gives one value, which its conditions share); a group's
-error recorded as a measurement of no value (a value of no unit, which the
-expectation core refuses, where the test's error names the member's point); a
-failed member's record kept in the group's record beside a value (a measurement
-that the error leaves unrecorded would hold it nowhere); the records nested,
-each reduction's members holding their earlier reductions' records (a record
-read by several members would be repeated); the members ordered by their values
-or by their points' words (a tie and the first value that is no number would be
-named by what no reader sees in the conditions' order); a group's condition with
-its collapsed axes at their first condition's values (a reader would take it for
-one of its test's, as the proposal's "What a report keeps" refuses).
+column is, "'!n': fails at n groups", so that a table of none keeps its bytes. A
+test's `after_layout` subset of its conditions, which the check after layout
+runs alone ("A test may narrow its post-layout conditions ..."), runs each group
+of each of its reductions over conditions whole or not at all, which the plan
+holds on both checks, as it holds the subset itself, before any solve
+(`groups::whole_after_layout`): after layout a group covers the points that it
+covers before layout, one claim under its label at both stages, the subset
+dropping whole groups alone; the check after layout deals and runs the group
+cases of the groups that it runs, their conditions by their indices in the full
+list, beside the subset's conditions' cases. *Rejected:* a group of an
+`after_layout` subset over the points that the subset keeps (a spread over fewer
+points after layout would be another claim under its label, which its value
+could only shrink); the expectation evaluated at each of its group's conditions
+and the worst kept (a group gives one value, which its conditions share); a
+group's error recorded as a measurement of no value (a value of no unit, which
+the expectation core refuses, where the test's error names the member's point);
+a failed member's record kept in the group's record beside a value (a
+measurement that the error leaves unrecorded would hold it nowhere); the records
+nested, each reduction's members holding their earlier reductions' records (a
+record read by several members would be repeated); the members ordered by their
+values or by their points' words (a tie and the first value that is no number
+would be named by what no reader sees in the conditions' order); a group's
+condition with its collapsed axes at their first condition's values (a reader
+would take it for one of its test's, as the proposal's "What a report keeps"
+refuses).
 
 **A spec's formula may bind a dict by key,
 `swings = {"clk": clock_swing, "outp": output_swing}`, which an expectation's
@@ -8042,19 +8054,23 @@ condition counts, any reduced sample counts, and `why` (leaving
 `signoff/table/spec_held.rs`, `view/signoff`, `view/spec`, and `sweep/render.rs`
 (marking affected post-layout cells with keyed footnotes, naming variants when
 not all share a note, and switching the legend to `"checked conditions"`) all
-surface it (staying byte-identical when empty). When cross-condition reductions
-(`over`/`per`, `docs/proposals/spec_reductions.md`) land,
-`after_layout.conditions` must keep the complete `over` slice for every `per`
-group it includes or be refused at plan time. *Rejected:* dynamic worst-K
-selection from the pre-layout report (serializes post-layout behind pre-layout
-in Bazel, busts caches on margin ties, and misses parasitic-only failures);
-seeded random condition sampling (can miss known extremes and shuffles caches);
-spec-wide post-layout overrides (weakens fast AC/OP tests); flat `postlayout_*`
-keywords or per-measure `monte_carlo(..., after_layout = N)` (splits coupled
-settings and `why`); PDK-agnostic-only subsets without `pdks` (would narrow fast
-PDKs like `gf180mcuD`); and per-test matrix solver overrides
-(`transient_solver`, dropped after extraction pruning and tuned KLU made KLU
-faster than SPARSE on `fd_ota`, ~43 s vs ~68 s per deck).
+surface it (staying byte-identical when empty). Of a test that reduces over its
+conditions (`over`/`per`, proposals/spec_reductions.md, step 5),
+`after_layout.conditions` keeps the complete `over` slice of every `per` group
+that it includes, each group run whole or not at all, or the plan refuses it on
+both checks (`groups::whole_after_layout`), and the post-layout check runs and
+reports those whole groups' cases alone ("A reduction over a test's conditions
+is held at each group of the axes that its expectation keeps, ..."). *Rejected:*
+dynamic worst-K selection from the pre-layout report (serializes post-layout
+behind pre-layout in Bazel, busts caches on margin ties, and misses
+parasitic-only failures); seeded random condition sampling (can miss known
+extremes and shuffles caches); spec-wide post-layout overrides (weakens fast
+AC/OP tests); flat `postlayout_*` keywords or per-measure
+`monte_carlo(..., after_layout = N)` (splits coupled settings and `why`);
+PDK-agnostic-only subsets without `pdks` (would narrow fast PDKs like
+`gf180mcuD`); and per-test matrix solver overrides (`transient_solver`, dropped
+after extraction pruning and tuned KLU made KLU faster than SPARSE on `fd_ota`,
+~43 s vs ~68 s per deck).
 
 **A spec bounds power with a fixed limit on what its bench measures.** A block's
 power is its supply current where it idles, or for a block that switches the

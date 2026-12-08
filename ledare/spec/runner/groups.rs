@@ -366,3 +366,40 @@ pub fn held(test: &Test, points: &Points, formulas: &Formulas) -> Vec<String> {
     }
     errors
 }
+
+/// That `test`'s `after_layout` subset, its conditions by their indices in
+/// `points`, runs each group of each of its reductions over conditions whole
+/// or not at all: so that a group after layout covers the points that it
+/// covers before layout, one claim under its label at both stages, the
+/// subset dropping whole groups alone; each refusal in words.
+pub fn whole_after_layout(
+    test: &Test,
+    points: &Points,
+    formulas: &Formulas,
+    subset: &[usize],
+) -> Vec<String> {
+    let mut errors = Vec::new();
+    for (what, over, per) in reductions(test) {
+        let over = axes::names(over, formulas);
+        let per = per
+            .map(|per| axes::names(per, formulas))
+            .unwrap_or_default();
+        for group in points.groups(&over, &per) {
+            let conditions: Vec<usize> = group
+                .members
+                .iter()
+                .flat_map(|member| member.conditions.iter().copied())
+                .collect();
+            let run = conditions.iter().filter(|c| subset.contains(c)).count();
+            if run > 0 && run < conditions.len() {
+                errors.push(format!(
+                    "{what}: after_layout runs {run} of the {} conditions of its group at {} and not the rest, and a reduction over conditions after layout covers the points that it covers before layout: narrow after layout by whole groups, the axes that it keeps, or give the reduction a test of its own",
+                    conditions.len(),
+                    words(&group.key)
+                ));
+                break;
+            }
+        }
+    }
+    errors
+}

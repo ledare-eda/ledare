@@ -236,7 +236,17 @@ pub fn report(check: &Check, stages: &Stages) -> Result<SpecReport, String> {
     for test in &tests {
         let effective = effective_test(test, &formulas, check.spec_file, pdk, extracted)?;
         let expanded = formulas.expanded(&test.conditions, &test.added, check.spec_file)?;
-        test_cases.push(cases(test, &effective.full_conditions, &expanded, &formulas)?);
+        let mut found = cases(test, &effective.full_conditions, &expanded, &formulas)?;
+        // Of a check that runs a subset of the test's conditions, the groups
+        // that it runs, each whole, as the plan holds them.
+        for (_, _, groups) in &mut found.grouped {
+            groups.retain(|members| {
+                members
+                    .iter()
+                    .all(|member| effective.run_indices.contains(member))
+            });
+        }
+        test_cases.push(found);
         planned.push((*test, effective));
     }
     let mut names: Vec<String> = block.cases.iter().map(|case| case.name.clone()).collect();

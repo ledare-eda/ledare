@@ -7384,3 +7384,72 @@ fn a_record_read_again_is_reused_by_its_position_earlier_or_later() {
     assert_eq!(reads(0), [vec![1], vec![2]]);
     assert_eq!(reads(3), [vec![1], vec![2]]);
 }
+
+#[test]
+fn after_layout_runs_a_reductions_whole_groups_dealt_with_its_conditions() {
+    use spec_report_rust_proto::ledare::spec_report::Netlist;
+    // A spread over the temperature at each corner, narrowed after layout to
+    // ss's whole group: the extracted check runs ss's two conditions and its
+    // group, not tt's.
+    let tests = r#"
+        "response": test(
+            conditions = corners("tt", "ss") * temperatures(27, 85),
+            measures = [gain := bench().gain],
+            after_layout = after_layout(
+                conditions = corners("ss") * temperatures(27, 85),
+                pdks = ["test"],
+                why = "the slow corner alone after layout",
+            ),
+            expect = [
+                at_least(gain.gain, q("2 V/V"), label = "gain"),
+                at_most(peak_to_peak(gain.gain, over = "temperature", per = "corner"), q("5 V/V"), label = "spread"),
+            ],
+        ),
+    "#;
+    let pool = pool();
+    let parsed = spec(tests);
+    let mut block = reported();
+    block.report.as_option_mut().unwrap().netlist = EnumValue::from(Netlist::EXTRACTED);
+    let mut gains = BTreeMap::new();
+    gains.insert("response/2/gain/0".to_string(), 5.0);
+    gains.insert("response/3/gain/0".to_string(), 6.5);
+    let responses = extracted(&pool, &gains);
+    let whole = report_of(
+        &parsed,
+        &responses,
+        &block,
+        &Preparation::default(),
+        no_stages(),
+        Shard::WHOLE,
+    )
+    .expect("extracted report");
+    assert_eq!(whole.errors, Vec::new());
+    let found: Vec<(&str, &str, f64)> = whole
+        .measurements
+        .iter()
+        .map(|m| (m.label.as_str(), m.condition.corner.as_str(), m.value))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("gain", "ss", 5.0),
+            ("gain", "ss", 6.5),
+            ("spread", "ss", 1.5)
+        ]
+    );
+    // Three cases, two of conditions and one of a group, each in one shard.
+    let mut measured = 0;
+    for index in 0..2 {
+        let shard = report_of(
+            &parsed,
+            &responses,
+            &block,
+            &Preparation::default(),
+            no_stages(),
+            Shard { index, count: 2 },
+        )
+        .expect("a shard's report");
+        measured += shard.measurements.len();
+    }
+    assert_eq!(measured, 3);
+}
