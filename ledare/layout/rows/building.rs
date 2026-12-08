@@ -204,6 +204,9 @@ pub fn build_mos_with(
         untaken: untaken.to_vec(),
         uncontacted: row.uncontacted.clone(),
         placed: None,
+        axis_butted: false,
+        axis_matched: false,
+        head_contact_top: None,
     };
     if !row.symmetric {
         let mut asked = options(&widths.groups);
@@ -255,6 +258,34 @@ fn half_heads(
     })
 }
 
+/// Whether `row` contains any group whose finger width is below its pre-flare
+/// straight contact-column / butted-tap minimum width (on either half of a
+/// mirrored row), matching `mos::group_min_widths`.
+pub(crate) fn newly_admitted(tech: &Tech, row: &MosRow) -> Result<bool> {
+    let left_mins =
+        mos::group_min_widths(tech, &row.groups, &row.marks, row.butted, row.symmetric)?;
+    if row
+        .groups
+        .iter()
+        .zip(&left_mins)
+        .any(|(g, &min)| g.width < min)
+    {
+        return Ok(true);
+    }
+    if row.symmetric {
+        let right_mins = mos::group_min_widths(tech, &row.images, &row.marks, row.butted, true)?;
+        if row
+            .images
+            .iter()
+            .zip(&right_mins)
+            .any(|(g, &min)| g.width < min)
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// A mirrored row ([`build_mos`]), each half drawing `heads[i]`, its own
 /// heads that keep one cut, by their places among its own
 /// (`RowOptions::heads`); and its halves' heads among its gate terminals
@@ -302,6 +333,38 @@ fn build_halves(
         asked(&widths.groups, heads[0]),
         asked(&widths.images, heads[1]),
     ];
+    if axis == "shared" && newly_admitted(tech, row)? {
+        let axis_butted = row.butted
+            && (mos::last_in_butted_run(&row.groups, &row.marks, true, true)?
+                || mos::last_in_butted_run(&row.images, &row.marks, true, true)?);
+        let axis_matched = last.matched || image_last.matched;
+        for a in &mut asked {
+            a.axis_butted = axis_butted;
+            a.axis_matched = axis_matched;
+        }
+        if join {
+            let common = mos::shared_uncontacted_joins(
+                tech,
+                (&row.groups, &asked[0]),
+                (&row.images, &asked[1]),
+            )?;
+            asked[0].uncontacted = common.clone();
+            asked[1].uncontacted = common;
+            let left_top = mos::row_head_contact_top(tech, least, &row.groups, &asked[0])?;
+            let right_top = mos::row_head_contact_top(tech, least, &row.images, &asked[1])?;
+            let unified_top = left_top.min(right_top);
+            asked[0].head_contact_top = Some(unified_top);
+            asked[1].head_contact_top = Some(unified_top);
+            let left_head = mos::joined_head_spec(tech, least, &row.groups, &asked[0])?;
+            let right_head = mos::joined_head_spec(tech, least, &row.images, &asked[1])?;
+            if left_head != right_head {
+                for a in &mut asked {
+                    a.join = false;
+                    a.head_contact_top = None;
+                }
+            }
+        }
+    }
     // The halves' heads beside their regions without a contact, placed as
     // one problem over both, each half's in its own frame.
     if let Some((left, right)) = mos::placed_halves(
@@ -380,9 +443,9 @@ fn build_halves(
     }
     let active = Rect::checked(
         left.active.x0.min(-right.active.x1),
-        left.active.y0,
+        left.active.y0.min(right.active.y0),
         left.active.x1.max(-right.active.x0),
-        left.active.y1,
+        left.active.y1.max(right.active.y1),
     )?;
     // The right half's dummy groups that it was given stand by their index
     // among the images, after the groups.

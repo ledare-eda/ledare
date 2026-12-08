@@ -765,25 +765,52 @@ fn multi_frame_narrow_fingers_report_both_frames_in_procedural_layout() {
     use crate::Inputs;
     use crate::testing::{NAME, package, parameters, pdk, rendered};
 
-    let mut circuit = package();
-    for m in &mut circuit.modules {
-        let Some(module::Body::Netlist(ref mut body)) = m.body else {
-            continue;
-        };
-        for d in &mut body.devices {
-            if let Some(device::Kind::Mosfet(ref mut mos)) = d.kind {
-                if d.name == "M1" {
-                    mos.finger_width_nm = 220;
-                } else if d.name == "M3" {
-                    mos.finger_width_nm = 250;
+    let with_widths = |w1: i64, w3: i64| {
+        let mut circuit = package();
+        for m in &mut circuit.modules {
+            let Some(module::Body::Netlist(ref mut body)) = m.body else {
+                continue;
+            };
+            for d in &mut body.devices {
+                if let Some(device::Kind::Mosfet(ref mut mos)) = d.kind {
+                    if d.name == "M1" {
+                        mos.finger_width_nm = w1;
+                    } else if d.name == "M3" {
+                        mos.finger_width_nm = w3;
+                    }
                 }
             }
         }
-    }
+        circuit
+    };
     let text = program(&format!(
         "{FRAMES}place_rows([left, right], align = \"top\")\n"
     ));
-    let given = Inputs::new(NAME, text.clone(), parameters(), circuit, pdk()).expect("inputs");
+
+    // Flared narrow widths (220 nm, 250 nm) place cleanly across both frames.
+    let flared = Inputs::new(
+        NAME,
+        text.clone(),
+        parameters(),
+        with_widths(220, 250),
+        pdk(),
+    )
+    .expect("inputs");
+    assert!(
+        run(&flared).is_ok(),
+        "expected 220 nm and 250 nm to flare cleanly in multi-frame procedural layout"
+    );
+
+    // Widths below minimum diffusion width (220 nm on gf180mcuD) report
+    // structured per-frame diagnostics across both frames.
+    let given = Inputs::new(
+        NAME,
+        text.clone(),
+        parameters(),
+        with_widths(200, 215),
+        pdk(),
+    )
+    .expect("inputs");
     let shown = rendered(&text, &given);
     assert!(
         !shown.contains("a fault of Ledare's"),
@@ -791,15 +818,15 @@ fn multi_frame_narrow_fingers_report_both_frames_in_procedural_layout() {
     );
     assert!(
         shown.contains(
-            "M1 has fingers 220 nm wide, too narrow for contacts on gf180mcuD (at least 360 nm); \
-             widen its fingers to at least 360 nm"
+            "M1 has fingers 200 nm wide, narrower than minimum diffusion width on gf180mcuD \
+             (at least 220 nm); widen its fingers to at least 220 nm"
         ),
         "missing M1 diagnostic:\n{shown}"
     );
     assert!(
         shown.contains(
-            "M3 has fingers 250 nm wide, too narrow for contacts on gf180mcuD (at least 360 nm); \
-             widen its fingers to at least 360 nm"
+            "M3 has fingers 215 nm wide, narrower than minimum diffusion width on gf180mcuD \
+             (at least 220 nm); widen its fingers to at least 220 nm"
         ),
         "missing M3 diagnostic:\n{shown}"
     );

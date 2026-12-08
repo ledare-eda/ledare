@@ -361,7 +361,7 @@ pub struct Measured {
     pub units: Vec<Unit>,
     pub metal: Vec<(String, Vec<Shape>)>,
     pub under: Vec<(String, Vec<Shape>)>,
-    pub diffusion: Vec<Rect>,
+    pub diffusion: Vec<(Rect, u32)>,
     pub contacts: Vec<Rect>,
     /// The nets and drawings that the shapes name, by their indices.
     pub names: Vec<String>,
@@ -371,6 +371,10 @@ pub struct Measured {
     ids: HashMap<String, u32>,
     /// Each device's units' indices, by its path and its name.
     units_of: HashMap<String, HashMap<String, Vec<usize>>>,
+    /// Connected same-net diffusion component index per `diffusion` entry.
+    diffusion_component: Vec<usize>,
+    /// Indices into `diffusion` belonging to each connected same-net component.
+    diffusion_members: Vec<Vec<usize>>,
 }
 
 /// The indices of `items` by their path and their device.
@@ -401,18 +405,49 @@ fn of_path<'m>(
         .map_or(&[], Vec::as_slice)
 }
 
+/// Group non-empty-net diffusion rectangles by net ID and connected component
+/// (`geometry::regions`: touching or overlapping), returning each rectangle's
+/// component index and each component's rectangle indices.
+fn diffusion_components(
+    diffusion: &[(Rect, u32)],
+    names: &[String],
+) -> (Vec<usize>, Vec<Vec<usize>>) {
+    let mut by_net: HashMap<u32, Vec<usize>> = HashMap::new();
+    for (i, &(_, net)) in diffusion.iter().enumerate() {
+        if names.get(net as usize).map(String::as_str) != Some("") {
+            by_net.entry(net).or_default().push(i);
+        }
+    }
+    let mut component = vec![usize::MAX; diffusion.len()];
+    let mut members: Vec<Vec<usize>> = Vec::new();
+    for indices in by_net.into_values() {
+        let rects: Vec<Rect> = indices.iter().map(|&i| diffusion[i].0).collect();
+        for group in geometry::regions(&rects) {
+            let comp = members.len();
+            let mut comp_indices: Vec<usize> = group.into_iter().map(|k| indices[k]).collect();
+            comp_indices.sort_unstable();
+            for &i in &comp_indices {
+                component[i] = comp;
+            }
+            members.push(comp_indices);
+        }
+    }
+    (component, members)
+}
+
 impl Measured {
     pub fn new(
         fingers: Vec<Finger>,
         units: Vec<Unit>,
         metal: Vec<(String, Vec<Shape>)>,
         under: Vec<(String, Vec<Shape>)>,
-        diffusion: Vec<Rect>,
+        diffusion: Vec<(Rect, u32)>,
         contacts: Vec<Rect>,
         names: Vec<String>,
     ) -> Measured {
         let by_device = by_path(&fingers, |f| (&f.path, &f.device));
         let units_of = by_path(&units, |u| (&u.path, &u.device));
+        let (diffusion_component, diffusion_members) = diffusion_components(&diffusion, &names);
         Measured {
             fingers,
             units,
@@ -426,7 +461,23 @@ impl Measured {
             names,
             by_device,
             units_of,
+            diffusion_component,
+            diffusion_members,
         }
+    }
+
+    fn connected_diffusion(&self, seed: &[usize]) -> Vec<usize> {
+        let mut seen_comp: HashSet<usize> = HashSet::new();
+        let mut out: Vec<usize> = Vec::new();
+        for &i in seed {
+            let comp = self.diffusion_component[i];
+            if comp == usize::MAX {
+                out.push(i);
+            } else if seen_comp.insert(comp) {
+                out.extend_from_slice(&self.diffusion_members[comp]);
+            }
+        }
+        out
     }
 
     fn name(&self, id: u32) -> &str {
@@ -994,10 +1045,11 @@ fn contact_places(f: &Finger, measured: &Measured) -> Vec<(Role, [Num; 5])> {
     };
     let mut places = Vec::new();
     for first in [true, false] {
-        let regions: Vec<&Rect> = (measured.diffusion.iter())
-            .filter(|r| on_side(ch, r, f.direction, first))
+        let adjacent: Vec<usize> = (measured.diffusion.iter().enumerate())
+            .filter(|(_, (r, _))| on_side(ch, r, f.direction, first))
+            .map(|(i, _)| i)
             .collect();
-        if regions.is_empty() {
+        if adjacent.is_empty() {
             continue;
         }
         let side = match (along_y, first) {
@@ -1011,12 +1063,32 @@ fn contact_places(f: &Finger, measured: &Measured) -> Vec<(Role, [Num; 5])> {
             Some(source) if source == side => Role::Source,
             Some(_) => Role::Drain,
         };
-        let on: Vec<&Rect> = (measured.contacts.iter())
-            .filter(|c| regions.iter().any(|r| c.overlaps(r)))
+        let mut on: Vec<&Rect> = (measured.contacts.iter())
+            .filter(|c| {
+                adjacent
+                    .iter()
+                    .any(|&i| c.overlaps(&measured.diffusion[i].0))
+            })
             .collect();
+        // Only when channel-adjacent diffusion overlaps zero contacts, expand
+        // to connected same-net diffusion components (e.g., narrow side of a
+        // Case A step whose cut lies on `wide`).
         if on.is_empty() {
-            let far = (regions.iter())
-                .map(|r| if along_y { r.spans().0 } else { r.spans().1 })
+            let expanded = measured.connected_diffusion(&adjacent);
+            on = (measured.contacts.iter())
+                .filter(|c| {
+                    expanded
+                        .iter()
+                        .any(|&i| c.overlaps(&measured.diffusion[i].0))
+                })
+                .collect();
+        }
+        if on.is_empty() {
+            let far = (adjacent.iter())
+                .map(|&i| {
+                    let r = &measured.diffusion[i].0;
+                    if along_y { r.spans().0 } else { r.spans().1 }
+                })
                 .max()
                 .unwrap_or(0);
             places.push((

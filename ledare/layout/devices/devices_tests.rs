@@ -2760,10 +2760,12 @@ fn a_shared_region_s_lone_cuts_are_the_wider_group_s() {
     );
 }
 
-/// `mos::narrow_fingers` enforces the butted tap's own contact-enclosure and
-/// edge-length limits at the butted ends, the butted diffusion-run limit on
-/// shared neighbours in a butted run, and the ordinary contact limit on
-/// runs separated by `/`.
+/// `mos::group_min_widths` computes the pre-flare contact-column and butted-tap
+/// limits per group (tap-contact enclosure and edge length at butted ends,
+/// butted diffusion-run limit on shared neighbours, ordinary limit behind `/`),
+/// while `mos::narrow_fingers` accepts widths `>= tech.width("diff")` for
+/// flaring and refuses widths below `tech.width("diff")` (or PDKs missing
+/// contact rules).
 #[test]
 fn narrow_fingers_checks_butted_tap_enclosure_and_edge_limits_at_ends() {
     let mk = |device: &str, s: &str, d: &str, width: i64| Group {
@@ -2801,37 +2803,31 @@ fn narrow_fingers_checks_butted_tap_enclosure_and_edge_limits_at_ends() {
         mk("M4", "n5", "vss", 480),
     ];
     let marks = vec![mos::SHARE.into(), mos::BREAK.into(), mos::BREAK.into()];
-    let found = mos::narrow_fingers(&t_tap, &groups, &marks, true, false).unwrap();
     assert_eq!(
-        found,
-        vec![
-            mos::NarrowFinger {
-                group: 0,
-                device: "M1".into(),
-                width: 480,
-                least: 520,
-                reason: "too narrow for a butted tap's contacts on gf180mcuD (at least 520 nm)"
-                    .into(),
-            },
-            mos::NarrowFinger {
-                group: 1,
-                device: "M2".into(),
-                width: 400,
-                least: 420,
-                reason: "too narrow for the contacts of a butted run of diffusion on gf180mcuD, \
-                         each within it by 100 nm (at least 420 nm)"
-                    .into(),
-            },
-            mos::NarrowFinger {
-                group: 3,
-                device: "M4".into(),
-                width: 480,
-                least: 520,
-                reason: "too narrow for a butted tap's contacts on gf180mcuD (at least 520 nm)"
-                    .into(),
-            },
-        ]
+        mos::group_min_widths(&t_tap, &groups, &marks, true, false).unwrap(),
+        vec![520, 420, 360, 520]
     );
+    // All four are >= tech.width("diff") (220 nm), so flaring accepts them and
+    // draws outer taps at 520 nm while M2 flares to 420 nm and M3 stays 360 nm.
+    assert!(
+        mos::narrow_fingers(&t_tap, &groups, &marks, true, false)
+            .unwrap()
+            .is_empty()
+    );
+    let drawn = mos::mos_row(
+        &t_tap,
+        least_rows(),
+        &groups,
+        &RowOptions {
+            marks: marks.clone(),
+            butted: true,
+            widths: vec![360, 400, 480],
+            ..RowOptions::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(drawn.butts.len(), 2);
+    assert!(drawn.butts.iter().all(|b| b.y0 == 0 && b.y1 == 520));
 
     // Case 2: butted edge_length_nm (560 nm) exceeds both butted-run (420 nm)
     // and tap-contact (420 nm) limits at the butted end.
@@ -2845,17 +2841,759 @@ fn narrow_fingers_checks_butted_tap_enclosure_and_edge_limits_at_ends() {
         .edge_length_nm = 560;
     let t_edge = Tech::new(pdk).unwrap();
     let end_groups = [mk("M1", "vss", "n1", 500), mk("M2", "n1", "n2", 420)];
-    let found =
-        mos::narrow_fingers(&t_edge, &end_groups, &[mos::SHARE.into()], true, false).unwrap();
+    assert_eq!(
+        mos::group_min_widths(&t_edge, &end_groups, &[mos::SHARE.into()], true, false).unwrap(),
+        vec![560, 420]
+    );
+    assert!(
+        mos::narrow_fingers(&t_edge, &end_groups, &[mos::SHARE.into()], true, false)
+            .unwrap()
+            .is_empty()
+    );
+    let drawn = mos::mos_row(
+        &t_edge,
+        least_rows(),
+        &end_groups,
+        &RowOptions {
+            marks: vec![mos::SHARE.into()],
+            butted: true,
+            widths: vec![420, 500],
+            ..RowOptions::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(drawn.butts.len(), 1);
+    assert_eq!((drawn.butts[0].y0, drawn.butts[0].y1), (0, 560));
+
+    // Case 3: widths below tech.width("diff") (220 nm on gf180mcuD), including
+    // non-positive widths, are refused by both `narrow_fingers` and `mos_row`.
+    let gf = tech("gf180mcuD");
+    let too_narrow = [mk("M1", "vss", "n1", 215), mk("M2", "n1", "vss", 0)];
+    let found = mos::narrow_fingers(&gf, &too_narrow, &[], true, false).unwrap();
     assert_eq!(
         found,
-        vec![mos::NarrowFinger {
-            group: 0,
-            device: "M1".into(),
-            width: 500,
-            least: 560,
-            reason: "too narrow to butt a tap on gf180mcuD (a butting edge is at least 560 nm)"
-                .into(),
-        }]
+        vec![
+            mos::NarrowFinger {
+                group: 0,
+                device: "M1".into(),
+                width: 215,
+                least: 220,
+                reason: "narrower than minimum diffusion width on gf180mcuD (at least 220 nm)"
+                    .into(),
+            },
+            mos::NarrowFinger {
+                group: 1,
+                device: "M2".into(),
+                width: 0,
+                least: 220,
+                reason: "narrower than minimum diffusion width on gf180mcuD (at least 220 nm)"
+                    .into(),
+            },
+        ]
+    );
+    let err = mos::mos_row(
+        &gf,
+        least_rows(),
+        &[mk("M1", "vss", "n1", 215)],
+        &RowOptions::default(),
+    )
+    .unwrap_err();
+    assert_eq!(
+        err,
+        Error::Mos(
+            "fingers 215 nm wide are narrower than minimum diffusion width on gf180mcuD (at least 220 nm)"
+                .into()
+        )
+    );
+
+    // Case 4: missing diff-over-contact enclosure rules are still refused by
+    // `narrow_fingers`.
+    let mut no_contact_enc = descriptor("gf180mcuD");
+    no_contact_enc
+        .layout
+        .get_or_insert_default()
+        .rules
+        .retain(|r| !(r.layer == "diff" && r.other == "contact"));
+    let t_no_contact = Tech::new(no_contact_enc).unwrap();
+    assert!(
+        mos::narrow_fingers(
+            &t_no_contact,
+            &[mk("M1", "vss", "n1", 220)],
+            &[],
+            false,
+            false
+        )
+        .is_err()
+    );
+}
+
+/// Helper building a gf180mcuD core NMOS group with explicit terminals and size.
+fn gf_nmos(
+    device: &str,
+    s: &str,
+    d: &str,
+    g: &str,
+    width: i64,
+    fingers: i64,
+    matched: bool,
+) -> Group {
+    Group {
+        device: device.into(),
+        d: d.into(),
+        g: g.into(),
+        s: s.into(),
+        b: "vss".into(),
+        cell: "nfet_03v3".into(),
+        device_class: "core".into(),
+        polarity: mos::NMOS,
+        width,
+        length: 280,
+        fingers,
+        flipped: false,
+        dummy: false,
+        matched,
+    }
+}
+
+/// `mos::flared_dimensions` reports canonical default unbutted dog-bone
+/// dimensions on gf180mcuD (both default and `least_spaces(layers="poly")`)
+/// and sky130A.
+#[test]
+fn flared_dimensions_helper_matches_gf180mcu_dogbone_geometry() {
+    let gf = tech("gf180mcuD");
+    assert_eq!(
+        mos::flared_dimensions(&gf, least_rows(), 280).unwrap(),
+        mos::FlaredDimensions {
+            width_nm: 360,
+            neck_nm: 110,
+            end_nm: 470,
+            shared_nm: 580,
+        }
+    );
+    assert_eq!(
+        mos::flared_dimensions(&gf, LeastRows::of(["poly"]), 280).unwrap(),
+        mos::FlaredDimensions {
+            width_nm: 360,
+            neck_nm: 100,
+            end_nm: 460,
+            shared_nm: 560,
+        }
+    );
+    let sky = tech("sky130A");
+    let sky_flared = mos::flared_dimensions(&sky, least_rows(), 150).unwrap();
+    assert_eq!(sky_flared.width_nm, 290);
+    assert!(sky_flared.neck_nm > 0);
+    assert!(sky_flared.end_nm > sky_flared.neck_nm);
+    assert!(sky_flared.shared_nm > sky_flared.end_nm);
+}
+
+/// Equal-width narrow rows flare contacted pads on ordinary and `butted=true`
+/// runs (including odd multi-finger left/right single-side butts, `dummies > 0`
+/// with `butted=true` and `matched=true`), keep bare uncontacted joins
+/// straight while `.` forces a contact and flares, and ensure `row.top` clears
+/// flared pads and straps even when `pad_h > w + endcap`.
+#[test]
+fn narrow_equal_width_rows_flare_pads_butts_dummies_bare_joins_and_row_top() {
+    let gf = tech("gf180mcuD");
+
+    // 1. Ordinary 220 nm and 355 nm rows: 2-finger flared geometry.
+    for w in [220, 355] {
+        let g = gf_nmos("M1", "s", "d", "g", w, 2, false);
+        let opts = RowOptions {
+            widths: vec![w],
+            ..RowOptions::default()
+        };
+        let row = mos::mos_row(&gf, least_rows(), &[g], &opts).unwrap();
+        assert_eq!(row.active.y0, 0, "w={w}");
+        assert_eq!(row.active.y1, 360, "w={w}");
+        // Left outer end: 470 nm long (`base` 0..w + `pad` 0..360); internal
+        // shared "d": 580 nm long (`base` 0..w + `pad` 0..360).
+        let d_diffs: Vec<Rect> = row
+            .shapes
+            .iter()
+            .filter(|s| s.layer == "diff" && s.net == "d")
+            .map(|s| s.rect)
+            .collect();
+        assert_eq!(d_diffs.len(), 2, "w={w}: base + pad: {d_diffs:?}");
+        assert!(d_diffs.iter().any(|r| r.height() == w && r.width() == 580));
+        assert!(
+            d_diffs
+                .iter()
+                .any(|r| r.height() == 360 && r.width() == 360)
+        );
+        // Every contact on s/d is enclosed by some diff pad by >= 70 nm.
+        for c in row
+            .shapes
+            .iter()
+            .filter(|s| s.layer == "contact" && (s.net == "s" || s.net == "d"))
+        {
+            assert!(
+                row.shapes.iter().any(|s| {
+                    s.layer == "diff"
+                        && s.net == c.net
+                        && s.rect.x0 + 70 <= c.rect.x0
+                        && s.rect.x1 - 70 >= c.rect.x1
+                        && s.rect.y0 + 70 <= c.rect.y0
+                        && s.rect.y1 - 70 >= c.rect.y1
+                }),
+                "w={w}: contact {c:?} not enclosed"
+            );
+        }
+    }
+
+    // 2. Butted 220 nm and 415 nm: odd multi-finger left-only and right-only
+    // butts plus matched dummies.
+    for w in [220, 415] {
+        // Left-only butt: 3 fingers (s=vss on left, d on right).
+        let left_only = gf_nmos("M1", "vss", "d", "g", w, 3, false);
+        let row_l = mos::mos_row(
+            &gf,
+            least_rows(),
+            &[left_only],
+            &RowOptions {
+                butted: true,
+                widths: vec![w],
+                ..RowOptions::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(row_l.butts.len(), 1, "w={w}: left-only butt");
+        assert_eq!((row_l.butts[0].y0, row_l.butts[0].y1), (0, 420), "w={w}");
+        assert_eq!(row_l.active.y1, 420, "w={w}");
+        // Right-only butt: 3 fingers flipped (d on left, s=vss on right).
+        let mut right_only = gf_nmos("M1", "vss", "d", "g", w, 3, false);
+        right_only.flipped = true;
+        let row_r = mos::mos_row(
+            &gf,
+            least_rows(),
+            &[right_only],
+            &RowOptions {
+                butted: true,
+                widths: vec![w],
+                ..RowOptions::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(row_r.butts.len(), 1, "w={w}: right-only butt");
+        assert_eq!((row_r.butts[0].y0, row_r.butts[0].y1), (0, 420), "w={w}");
+        assert_eq!(row_r.active.y1, 420, "w={w}");
+        assert_eq!(
+            row_l.end, row_r.end,
+            "w={w}: symmetric left/right butt span"
+        );
+
+        // Dummies > 0 with butted=true and matched=true.
+        let dm = gf_nmos("M1", "vss", "d", "g", w, 2, true);
+        let row_dm = mos::mos_row(
+            &gf,
+            least_rows(),
+            &[dm],
+            &RowOptions {
+                butted: true,
+                dummies: 1,
+                widths: vec![w],
+                ..RowOptions::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(row_dm.butts.len(), 2, "w={w}: both dummy outer ends butted");
+        assert!(row_dm.butts.iter().all(|b| b.y0 == 0 && b.y1 == 420));
+        assert_eq!(row_dm.active.y1, 420, "w={w}");
+    }
+
+    // 3. Bare uncontacted join stays straight without flaring; `.` (KEEP)
+    // forces a contact and flares to 360 nm.
+    let pair = [
+        gf_nmos("M1", "s1", "mid", "g1", 220, 1, false),
+        gf_nmos("M2", "mid", "d2", "g2", 220, 1, false),
+    ];
+    let bare = mos::mos_row(
+        &gf,
+        least_rows(),
+        &pair,
+        &RowOptions {
+            uncontacted: vec![0],
+            widths: vec![220],
+            ..RowOptions::default()
+        },
+    )
+    .unwrap();
+    let mid_bare_diff: Vec<Rect> = bare
+        .shapes
+        .iter()
+        .filter(|s| s.layer == "diff" && s.net == "mid")
+        .map(|s| s.rect)
+        .collect();
+    assert_eq!(mid_bare_diff.len(), 1, "bare join is one straight rect");
+    assert_eq!(mid_bare_diff[0].height(), 220);
+    assert_eq!(
+        mid_bare_diff[0].width(),
+        gf.pdk().source_drain.uncontacted_nm
+    );
+    assert!(
+        !bare
+            .shapes
+            .iter()
+            .any(|s| s.layer == "contact" && s.net == "mid")
+    );
+
+    let kept = mos::mos_row(
+        &gf,
+        least_rows(),
+        &pair,
+        &RowOptions {
+            marks: vec![mos::KEEP.into()],
+            uncontacted: vec![0],
+            widths: vec![220],
+            ..RowOptions::default()
+        },
+    )
+    .unwrap();
+    let mid_kept_diff: Vec<Rect> = kept
+        .shapes
+        .iter()
+        .filter(|s| s.layer == "diff" && s.net == "mid")
+        .map(|s| s.rect)
+        .collect();
+    assert_eq!(mid_kept_diff.len(), 2, "`.` forces contact and flares");
+    assert!(mid_kept_diff.iter().any(|r| r.height() == 360));
+    assert!(
+        kept.shapes
+            .iter()
+            .any(|s| s.layer == "contact" && s.net == "mid")
+    );
+
+    // 4. Synthetic PDK where pad_h (520 nm) > w + poly endcap (220 + 220 = 440):
+    // `row.top` clears both `active.y1` and every S/D strap's `y1`.
+    let mut tall_pad = descriptor("gf180mcuD");
+    for rule in &mut tall_pad.layout.get_or_insert_default().rules {
+        if rule.layer == "diff" && rule.other == "contact" {
+            rule.end_enclosure_nm = Some(150);
+        }
+    }
+    let t_tall = Tech::new(tall_pad).unwrap();
+    let row_tall = mos::mos_row(
+        &t_tall,
+        least_rows(),
+        &[gf_nmos("M1", "s", "d", "g", 220, 1, false)],
+        &RowOptions {
+            widths: vec![220],
+            ..RowOptions::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(row_tall.active.y1, 520);
+    let max_sd_strap_y1 = row_tall
+        .terminals
+        .iter()
+        .filter(|t| t.side == "sd")
+        .map(|t| t.strap.y1)
+        .max()
+        .unwrap();
+    assert!(
+        row_tall.top >= row_tall.active.y1 && row_tall.top >= max_sd_strap_y1,
+        "row.top={} active.y1={} max_sd_strap_y1={}",
+        row_tall.top,
+        row_tall.active.y1,
+        max_sd_strap_y1
+    );
+    assert!(row_tall.top >= 520);
+}
+
+/// Unequal-width `~` and `.` joins in both orientations:
+/// - Case B (`220 ~ 300`, `300 ~ 220`, `220 . 300`, `300 . 220`) across all
+///   four `least_spaces` combinations emits `[base, wide_step, pad]` with
+///   explicit net and a centered on-grid contact.
+/// - Case A (`220 ~ 700` ordinary, `220 ~ 830` butted, both orientations) keeps
+///   exact `[wide, narrow]` geometry and emits both with the shared net
+///   directly even when `narrow` misses the wide cut.
+#[test]
+fn narrow_unequal_width_joins_case_a_and_case_b_both_orientations() {
+    let gf = tech("gf180mcuD");
+    // `length = spacing.max(flared_shared).max(step_len)`:
+    // default: max(520, 580, 600) = 600
+    // poly:    max(520, 560, 590) = 590
+    // diff:    max(520, 580, 550) = 580
+    // both:    max(520, 560, 540) = 560
+    let least_cases = [
+        (LeastRows::default(), 600, 110),
+        (LeastRows::of(["poly"]), 590, 100),
+        (LeastRows::of(["diff"]), 580, 110),
+        (LeastRows::of(["poly", "diff"]), 560, 100),
+    ];
+
+    // Case B: 220 ~ 300 and 300 ~ 220, with both `~` and `.`.
+    for (least, expected_len, neck) in least_cases {
+        for mark in [mos::SHARE, mos::KEEP] {
+            for (wl, wr) in [(220, 300), (300, 220)] {
+                let groups = [
+                    gf_nmos("ML", "s", "x", "g", wl, 1, false),
+                    gf_nmos("MR", "x", "d", "g", wr, 1, false),
+                ];
+                let row = mos::mos_row(
+                    &gf,
+                    least,
+                    &groups,
+                    &RowOptions {
+                        marks: vec![mark.into()],
+                        widths: vec![220, 300],
+                        ..RowOptions::default()
+                    },
+                )
+                .unwrap();
+                let x_diffs: Vec<Rect> = row
+                    .shapes
+                    .iter()
+                    .filter(|s| s.layer == "diff" && s.net == "x")
+                    .map(|s| s.rect)
+                    .collect();
+                assert_eq!(
+                    x_diffs.len(),
+                    3,
+                    "least={least:?} mark={mark} {wl}/{wr}: expected [base, wide_step, pad], got {x_diffs:?}"
+                );
+                let base = x_diffs.iter().find(|r| r.height() == 220).unwrap();
+                let wide_step = x_diffs.iter().find(|r| r.height() == 300).unwrap();
+                let pad = x_diffs.iter().find(|r| r.height() == 360).unwrap();
+                assert_eq!(base.width(), expected_len, "least={least:?} {wl}/{wr}");
+                assert_eq!(wide_step.width(), expected_len - neck);
+                if wl > wr {
+                    assert_eq!(wide_step.x0, base.x0);
+                    assert_eq!(wide_step.x1, base.x1 - neck);
+                } else {
+                    assert_eq!(wide_step.x0, base.x0 + neck);
+                    assert_eq!(wide_step.x1, base.x1);
+                }
+                assert_eq!(pad.x0, base.x0 + neck);
+                assert_eq!(pad.x1, base.x1 - neck);
+                let cuts: Vec<Rect> = row
+                    .shapes
+                    .iter()
+                    .filter(|s| s.layer == "contact" && s.net == "x")
+                    .map(|s| s.rect)
+                    .collect();
+                assert_eq!(cuts.len(), 1);
+                assert_eq!(cuts[0].x0 + cuts[0].x1, base.x0 + base.x1);
+            }
+        }
+    }
+
+    // Case A: 220 ~ 700 ordinary and 220 ~ 830 butted (both orientations).
+    for (wide_w, butted, expected_cut_y) in [(700, false, (240, 460)), (830, true, (305, 525))] {
+        for (wl, wr) in [(220, wide_w), (wide_w, 220)] {
+            let (s_l, d_r) = if butted { ("vss", "vss") } else { ("s", "d") };
+            let groups = [
+                gf_nmos("ML", s_l, "x", "g", wl, 1, false),
+                gf_nmos("MR", "x", d_r, "g", wr, 1, false),
+            ];
+            let row = mos::mos_row(
+                &gf,
+                least_rows(),
+                &groups,
+                &RowOptions {
+                    marks: vec![mos::SHARE.into()],
+                    butted,
+                    widths: vec![220, wide_w],
+                    ..RowOptions::default()
+                },
+            )
+            .unwrap();
+            let x_diffs: Vec<Rect> = row
+                .shapes
+                .iter()
+                .filter(|s| s.layer == "diff" && s.net == "x")
+                .map(|s| s.rect)
+                .collect();
+            assert_eq!(
+                x_diffs.len(),
+                2,
+                "Case A {wl}~{wr} butted={butted}: expected exact [wide, narrow], got {x_diffs:?}"
+            );
+            let wide = x_diffs.iter().find(|r| r.height() == wide_w).unwrap();
+            let narrow = x_diffs.iter().find(|r| r.height() == 220).unwrap();
+            let cuts: Vec<Rect> = row
+                .shapes
+                .iter()
+                .filter(|s| s.layer == "contact" && s.net == "x")
+                .map(|s| s.rect)
+                .collect();
+            assert_eq!(cuts.len(), 1);
+            assert_eq!((cuts[0].y0, cuts[0].y1), expected_cut_y);
+            // Narrow misses the wide cut vertically, yet received explicit net "x".
+            assert!(narrow.y1 < cuts[0].y0);
+            assert!(wide.contains(&cuts[0]));
+        }
+    }
+}
+
+/// Untaken outer contact on 220 nm gf180mcuD grows within the flared box
+/// `Rect(0, 0, 470, 360)` to >= M1.3 minimum area while keeping M1.2a drawn
+/// space; straight `420 ~ 1500 nm` untaken shared pad stays strictly inside its
+/// wide-side diffusion rectangle.
+#[test]
+fn untaken_outer_contact_on_220nm_flared_and_straight_420_1500_preservation() {
+    let gf = tech("gf180mcuD");
+    let min_area = gf.area("m1").unwrap();
+    let m1_drawn = gf.drawn_space("m1", None, least_rows()).unwrap();
+
+    // 1. 220 nm outer untaken contact on "s".
+    let g = gf_nmos("M1", "s", "d", "g", 220, 1, false);
+    let row = mos::mos_row(
+        &gf,
+        least_rows(),
+        &[g],
+        &RowOptions {
+            widths: vec![220],
+            untaken: vec!["s".into()],
+            ..RowOptions::default()
+        },
+    )
+    .unwrap();
+    let s_pads: Vec<Rect> = row
+        .shapes
+        .iter()
+        .filter(|s| s.layer == "m1" && s.net == "s")
+        .map(|s| s.rect)
+        .collect();
+    assert_eq!(s_pads.len(), 1, "one m1 pad on untaken s: {s_pads:?}");
+    let s_pad = s_pads[0];
+    let outer_box = Rect::new(0, 0, 470, 360);
+    assert!(
+        outer_box.contains(&s_pad),
+        "s_pad {s_pad:?} must fit inside {outer_box:?}"
+    );
+    assert!(
+        s_pad.width() * s_pad.height() >= min_area,
+        "s_pad area {} < M1.3 {}",
+        s_pad.width() * s_pad.height(),
+        min_area
+    );
+    assert!(
+        s_pad.y1 > 220,
+        "expected pad growth above 220 nm finger width inside 360 nm flared box: {s_pad:?}"
+    );
+    // Keeps M1.2a drawn space from every other M1 shape.
+    for other in row
+        .shapes
+        .iter()
+        .filter(|s| s.layer == "m1" && s.net != "s")
+    {
+        let dist2 = s_pad.squared_distance(&other.rect).unwrap();
+        assert!(
+            dist2 >= (m1_drawn as u128) * (m1_drawn as u128),
+            "s_pad {s_pad:?} too close to {other:?} (dist2={dist2}, need>={})",
+            m1_drawn * m1_drawn
+        );
+    }
+
+    // 2. Straight 420 ~ 1500 nm untaken shared net "x": pad stays strictly
+    // inside the wide-side diffusion rectangle (never grows across narrow side).
+    let stepped_pair = [
+        gf_nmos("ML", "s", "x", "g", 420, 1, false),
+        gf_nmos("MR", "x", "d", "g", 1500, 1, false),
+    ];
+    let straight = mos::mos_row(
+        &gf,
+        least_rows(),
+        &stepped_pair,
+        &RowOptions {
+            marks: vec![mos::SHARE.into()],
+            widths: vec![420, 1500],
+            untaken: vec!["x".into()],
+            ..RowOptions::default()
+        },
+    )
+    .unwrap();
+    let x_pads: Vec<Rect> = straight
+        .shapes
+        .iter()
+        .filter(|s| s.layer == "m1" && s.net == "x")
+        .map(|s| s.rect)
+        .collect();
+    assert_eq!(x_pads.len(), 1, "one m1 pad on untaken x: {x_pads:?}");
+    let x_pad = x_pads[0];
+    let wide_diff = straight
+        .shapes
+        .iter()
+        .find(|s| s.layer == "diff" && s.net == "x" && s.rect.height() == 1500)
+        .unwrap()
+        .rect;
+    assert!(
+        wide_diff.contains(&x_pad),
+        "straight 420~1500 untaken pad {x_pad:?} escaped wide rect {wide_diff:?}"
+    );
+}
+
+/// Ordinary Case A-only `500 ~ 220 ~ 500 nm` row (one finger per group, zero
+/// flared pads emitted): `head_contact_top` clamps `220 nm` to `360 nm` and
+/// draws cleanly without rejecting `220 < 360`.
+#[test]
+fn ordinary_case_a_only_500_220_500_clamps_head_contact_top_with_zero_flared_pads() {
+    let gf = tech("gf180mcuD");
+    let row_groups = [
+        gf_nmos("M1", "s", "x1", "g1", 500, 1, false),
+        gf_nmos("M2", "x1", "x2", "g2", 220, 1, false),
+        gf_nmos("M3", "x2", "d", "g3", 500, 1, false),
+    ];
+    let opts = RowOptions {
+        marks: vec![mos::SHARE.into(), mos::SHARE.into()],
+        widths: vec![220, 500],
+        ..RowOptions::default()
+    };
+    let drawn = mos::mos_row(&gf, least_rows(), &row_groups, &opts).unwrap();
+    // Zero flared pads emitted: every diff rect has height 220 or 500.
+    assert!(
+        drawn
+            .shapes
+            .iter()
+            .filter(|s| s.layer == "diff")
+            .all(|s| s.rect.height() == 220 || s.rect.height() == 500),
+        "unexpected flared pad in Case A-only row"
+    );
+    // `head_contact_top` equals the 360 nm-clamped equivalent.
+    let top_220 = mos::row_head_contact_top(&gf, least_rows(), &row_groups, &opts).unwrap();
+    let opts_360 = RowOptions {
+        widths: vec![360, 500],
+        ..opts
+    };
+    let top_360 = mos::row_head_contact_top(&gf, least_rows(), &row_groups, &opts_360).unwrap();
+    assert_eq!(top_220, top_360);
+}
+
+/// The `830 nm` gf180mcuD straight unmatched `butted=true` row keeps the exact
+/// straight `head_contact_top` computed from `&d`'s 2-contact sample at
+/// `y = 70 nm` (matching the ordinary 830 nm row, unchanged from pre-flaring).
+#[test]
+fn straight_830nm_gf180mcu_butted_head_contact_top_boundary_preserved() {
+    let gf = tech("gf180mcuD");
+    let g = gf_nmos("M1", "vss", "d", "g", 830, 2, false);
+    let opts_ord = RowOptions {
+        butted: false,
+        widths: vec![830],
+        ..RowOptions::default()
+    };
+    let opts_butt = RowOptions {
+        butted: true,
+        widths: vec![830],
+        ..RowOptions::default()
+    };
+    let top_ord =
+        mos::row_head_contact_top(&gf, least_rows(), std::slice::from_ref(&g), &opts_ord).unwrap();
+    let top_butt =
+        mos::row_head_contact_top(&gf, least_rows(), std::slice::from_ref(&g), &opts_butt).unwrap();
+    assert_eq!(top_butt, top_ord);
+    // The drawn butted 830 nm row itself places 1 centered contact (y = 305..525)
+    // in its S/D regions, while its gate head keeps the exact straight `top_ord`.
+    let drawn = mos::mos_row(&gf, least_rows(), &[g], &opts_butt).unwrap();
+    let d_cuts: Vec<Rect> = drawn
+        .shapes
+        .iter()
+        .filter(|s| s.layer == "contact" && s.net == "d")
+        .map(|s| s.rect)
+        .collect();
+    assert_eq!(d_cuts.len(), 1);
+    assert_eq!((d_cuts[0].y0, d_cuts[0].y1), (305, 525));
+    let gate_cut_top = drawn
+        .shapes
+        .iter()
+        .filter(|s| s.layer == "contact" && s.net == "g")
+        .map(|s| s.rect.y1)
+        .max()
+        .unwrap();
+    assert_eq!(gate_cut_top, top_ord);
+}
+
+/// Direct `sky130A` Rust geometry regressions where `limits.tap_contacts`
+/// (`410 nm`) exceeds `limits.run` (`290 nm`):
+/// - `500 ~ 350 nm` butted: `group_min_widths = [410, 290]`, zero flaring.
+/// - Single-group `350 nm` butted: tap-butting outer end & tap flare to
+///   `410 nm`, while internal/non-tap regions stay straight at `350 nm`.
+#[test]
+fn sky130a_direct_geometry_regressions_where_tap_contacts_exceeds_run() {
+    let sky = tech("sky130A");
+    let mk = |device: &str, s: &str, d: &str, width: i64, fingers: i64| Group {
+        device: device.into(),
+        d: d.into(),
+        g: "g".into(),
+        s: s.into(),
+        b: "vss".into(),
+        cell: "sky130_fd_pr__nfet_01v8".into(),
+        device_class: "core".into(),
+        polarity: mos::NMOS,
+        width,
+        length: 150,
+        fingers,
+        flipped: false,
+        dummy: false,
+        matched: false,
+    };
+
+    // 1. `500 ~ 350 nm` butted: zero flaring (`500 >= 410` and `350 >= 290`).
+    let pair = [mk("M1", "vss", "x", 500, 1), mk("M2", "x", "d", 350, 1)];
+    let marks = vec![mos::SHARE.into()];
+    assert_eq!(
+        mos::group_min_widths(&sky, &pair, &marks, true, false).unwrap(),
+        vec![410, 290]
+    );
+    let drawn_pair = mos::mos_row(
+        &sky,
+        least_rows(),
+        &pair,
+        &RowOptions {
+            marks,
+            butted: true,
+            widths: vec![350, 500],
+            ..RowOptions::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(drawn_pair.butts.len(), 1);
+    assert_eq!((drawn_pair.butts[0].y0, drawn_pair.butts[0].y1), (0, 500));
+    assert!(
+        drawn_pair
+            .shapes
+            .iter()
+            .filter(|s| s.layer == "diff")
+            .all(|s| s.rect.height() == 350 || s.rect.height() == 500)
+    );
+
+    // 2. Single-group `350 nm` butted (3 fingers: left end on `vss` butts tap,
+    // internal `d` and `vss` and right end `d` do not butt a tap).
+    let single = [mk("M1", "vss", "d", 350, 3)];
+    assert_eq!(
+        mos::group_min_widths(&sky, &single, &[], true, false).unwrap(),
+        vec![410]
+    );
+    let drawn_single = mos::mos_row(
+        &sky,
+        least_rows(),
+        &single,
+        &RowOptions {
+            butted: true,
+            widths: vec![350],
+            ..RowOptions::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(drawn_single.butts.len(), 1);
+    assert_eq!(
+        (drawn_single.butts[0].y0, drawn_single.butts[0].y1),
+        (0, 410)
+    );
+    // Tap-butting outer `vss` end flares to 410 nm; internal `d` and right `d`
+    // regions stay straight at 350 nm.
+    assert!(
+        drawn_single
+            .shapes
+            .iter()
+            .any(|s| s.layer == "diff" && s.net == "vss" && s.rect.height() == 410)
+    );
+    assert!(
+        drawn_single
+            .shapes
+            .iter()
+            .filter(|s| s.layer == "diff" && s.net == "d")
+            .all(|s| s.rect.height() == 350),
+        "internal/non-tap regions must stay straight at 350 nm"
     );
 }
