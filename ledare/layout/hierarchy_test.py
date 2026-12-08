@@ -425,12 +425,12 @@ def crowded_rails_layout(pdk: pdk_lib.Pdk) -> Cell:
 
 
 class PlacedLandingTest(unittest.TestCase):
-    def test_a_parent_explains_the_landing_that_it_draws_alone(self) -> None:
+    def test_a_parent_leaves_a_blocks_unreached_conductor_alone(self) -> None:
         """A parent's m2 lands on a placed block's via, whose m1 is the
         block's alone, and which the block keeps unpadded by its own
-        statement: the parent's finishing reads the block's m1 end there,
-        which it may pad where it has room, but its own statement of m1
-        gives it no reason, as the parent draws no m1 there."""
+        statement: the parent draws no m1 there, so its finishing leaves
+        the block's m1 end and statement as the block judged them, drawing
+        no m1 pad and recording no m1 outcome at the block's cut."""
         pdk = pdk_testing.load("gf180mcuD")
         cell = lands_layout(pdk)
         (placed,) = cell.instances
@@ -446,7 +446,8 @@ class PlacedLandingTest(unittest.TestCase):
             if s.layer == "via1"
         }
         theirs = [o for o in cell.end_pad_outcomes if o.cut.rect in cuts]
-        self.assertIn("m1", {o.metal for o in theirs})
+        self.assertNotIn("m1", {o.metal for o in theirs})
+        self.assertEqual([s for s in cell.shapes if s.layer == "m1"], [])
         self.assertEqual(
             [o.statement_why for o in theirs if o.statement_why], [], theirs
         )
