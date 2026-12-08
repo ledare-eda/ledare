@@ -20,9 +20,9 @@
 //    with severe growth, entering `klu_refactor_check_rgrowth`, and failing
 //    with `KLU_SINGULAR` (`E_SINGULAR`) inside replacement `klu_factor`.
 // 4. Exhausted ladder (`N = 56, eps = 1.0` vs `N = 26, eps = 1.0`): `SMPsolve`
-//    directly returns `E_BADMATRIX` with an explicit backward-error `errMsg`
-//    (including on repeated `SMPluFac` calls where `rg >= KLUrgrowthFloor`),
-//    while accurate solves return `0`.
+//    directly returns `E_BADMATRIX` before modifying `RHS` (including on
+//    repeated `SMPluFac` calls where `rg >= KLUrgrowthFloor`), while accurate
+//    solves return `0`.
 // 5. Row-normalized residual scaling under extreme matrix/RHS scaling
 //    (`6e307` overflow stress and `1e-305` underflow stress, plus `6e307`
 //    corrupted rejection), verified under both native and binary64
@@ -31,6 +31,13 @@
 //    non-finite (`NAN`) `rgrowth`, and measured zero `rgrowth` (overflowed `U`)
 //    kept distinct from valid positive growth without lowering
 //    `KLUrgrowthFloor` to `0.0`.
+// 7. Global `errMsg` is never written, cleared, or freed across `SMPreorder`,
+//    `SMPluFac`, and `SMPsolve` calls (preventing stale messages or freeing an
+//    unrelated subsystem's `errMsg`).
+// 8. Any rejected non-empty `klu_solve` (`ret == 0` with `KLUmatrixNumeric ==
+//    NULL`, `KLUmatrixCommon == NULL`, or stale `KLU_EMPTY_MATRIX` on `N > 0`,
+//    even when `KLUrgrowthCheckResidual == 0`) returns an error before touching
+//    `RHS`, while empty-matrix (`N == 0`, `KLU_EMPTY_MATRIX`) succeeds.
 
 #include <math.h>
 #include <stdio.h>
@@ -475,9 +482,9 @@ static int TestSingularDuringReplacementFactorization(void) {
 
 static int TestExhaustedLadderChecksResidual(void) {
   // Subtest A: N = 56, eps = 1.0 exhausts the ladder across all 4 rungs and
-  // produces a corrupted solve; SMPsolve must return E_BADMATRIX with an
-  // explicit backward-error errMsg on both the initial exhausted-ladder solve
-  // and on a repeated SMPluFac call where rg >= KLUrgrowthFloor.
+  // produces a corrupted solve; SMPsolve must return E_BADMATRIX before
+  // touching RHS (leaving errMsg NULL) on both the initial exhausted-ladder
+  // solve and on a repeated SMPluFac call where rg >= KLUrgrowthFloor.
   {
     const int n = 56;
     const double want[4] = {1e-3, 0.1, 0.5, 1.0};
@@ -503,22 +510,26 @@ static int TestExhaustedLadderChecksResidual(void) {
     CHECK(klu->KLUrgrowthCheckResidual == 1);
     CHECK(klu->KLUrgrowthFloor > 0.0);
 
+    rhs[0] = 42.0;
     rhs[1] = 2.0;
     rhs[n] = 1.0;
     CHECK(SMPsolve(&mat, rhs, spare) == E_BADMATRIX);
-    CHECK(errMsg != NULL && strstr(errMsg, "backward error") != NULL);
+    CHECK(errMsg == NULL);
+    CHECK(rhs[0] == 42.0 && rhs[1] == 2.0 && rhs[n] == 1.0);
 
     // Repeat SMPluFac (now rg >= KLUrgrowthFloor, but rg < 1e-4): residual
     // check must stay armed and keep rejecting the corrupted solve.
     CHECK(SMPluFac(&mat, 1e-13, 0.0) == 0);
     CHECK(klu->KLUrgrowthCheckResidual == 1);
     memset(rhs, 0, (size_t)(n + 1) * sizeof(double));
+    rhs[0] = 42.0;
     rhs[1] = 2.0;
     rhs[n] = 1.0;
     CHECK(SMPsolve(&mat, rhs, spare) == E_BADMATRIX);
-    CHECK(errMsg != NULL && strstr(errMsg, "backward error") != NULL);
+    CHECK(errMsg == NULL);
+    CHECK(rhs[0] == 42.0 && rhs[1] == 2.0 && rhs[n] == 1.0);
 
-    // Solving a zero RHS is exact (residual == 0) and must clear owned errMsg.
+    // Solving a zero RHS is exact (residual == 0).
     memset(rhs, 0, (size_t)(n + 1) * sizeof(double));
     CHECK(SMPsolve(&mat, rhs, spare) == 0);
     CHECK(errMsg == NULL);
@@ -623,7 +634,7 @@ static int TestScaledResidualOverflowAndUnderflowSafe(void) {
     rhs[1] = 2.0 * s;
     rhs[n] = 1.0 * s;
     CHECK(SMPsolve(&mat, rhs, spare) == E_BADMATRIX);
-    CHECK(errMsg != NULL && strstr(errMsg, "backward error") != NULL);
+    CHECK(errMsg == NULL);
 
     SMPdestroy(&mat);
     free(a);
@@ -681,8 +692,8 @@ static int TestDiagnosticFailureAndZeroGrowthDistinct(void) {
 
   // 1. False diagnostic return (klu_rgrowth returns 0, status = KLU_INVALID)
   //    across all rungs: must fail with E_BADMATRIX, keep KLUmatrixNumeric
-  //    non-NULL, restore Common->tol, keep KLUrgrowthFloor >= 1e-4, and set
-  //    errMsg naming the diagnostic failure.
+  //    non-NULL, restore Common->tol, keep KLUrgrowthFloor >= 1e-4, and leave
+  //    errMsg untouched.
   g_rgrowth_fail_status = KLU_INVALID;
   g_rgrowth_fail_remaining = 100;
   CHECK(SMPluFac(&mat, 1e-13, 0.0) == E_BADMATRIX);
@@ -691,7 +702,7 @@ static int TestDiagnosticFailureAndZeroGrowthDistinct(void) {
   CHECK(klu->KLUmatrixCommon->tol == 1e-3);
   CHECK(klu->KLUrgrowthFloor >= 1e-4);
   CHECK(klu->KLUrgrowthCheckResidual == 0);
-  CHECK(errMsg != NULL && strstr(errMsg, "diagnostic failed") != NULL);
+  CHECK(errMsg == NULL);
 
   // 2. Single transient false diagnostic return on SMPluFac: triggers fresh
   //    factorization and recovers cleanly on the replacement's diagnostic.
@@ -729,7 +740,7 @@ static int TestDiagnosticFailureAndZeroGrowthDistinct(void) {
   CHECK(klu->KLUrgrowthFloor >= 1e-4);
   CHECK(klu->KLUmatrixCommon->tol == 1e-3);
   CHECK(klu->KLUmatrixNumeric != NULL);
-  CHECK(errMsg != NULL && strstr(errMsg, "remained zero") != NULL);
+  CHECK(errMsg == NULL);
   CHECK(SMPluFac(&mat, 1e-13, 0.0) == E_BADMATRIX);
   CHECK(klu->KLUrgrowthFloor >= 1e-4);
 
@@ -750,6 +761,171 @@ static int TestDiagnosticFailureAndZeroGrowthDistinct(void) {
   return 0;
 }
 
+static int TestErrMsgNotMutatedOrFreedAcrossCalls(void) {
+  const char* foreign_text = "unrelated subsystem error";
+  char* foreign = (char*)malloc(strlen(foreign_text) + 1);
+  CHECK(foreign != NULL);
+  strcpy(foreign, foreign_text);
+  errMsg = foreign;
+
+  // 1. Healthy SMPreorder / SMPluFac / SMPsolve and failing diagnostic /
+  //    zero-growth paths must never free, overwrite, or clear foreign errMsg.
+  {
+    SMPmatrix mat;
+    const double a_ok[4] = {20.0, 10.0, 10.0, 10.0};
+    const double a_zero_rg[4] = {1.0, 1e308, -1.0, 1e308};
+    double rhs[3] = {0.0, 30.0, 20.0};
+    double spare[3] = {0.0, 0.0, 0.0};
+
+    CHECK(InitDenseMatrix(&mat, 2) == 0);
+    KLUmatrix* klu = mat.SMPkluMatrix;
+    FillDense(&mat, 2, a_ok);
+    CHECK(SMPreorder(&mat, 1e-13, 1e-3, 0.0) == 0);
+    CHECK(errMsg == foreign && strcmp(errMsg, foreign_text) == 0);
+
+    g_rgrowth_fail_status = KLU_INVALID;
+    g_rgrowth_fail_remaining = 100;
+    CHECK(SMPluFac(&mat, 1e-13, 0.0) == E_BADMATRIX);
+    g_rgrowth_fail_remaining = 0;
+    CHECK(errMsg == foreign && strcmp(errMsg, foreign_text) == 0);
+
+    klu->KLUmatrixCommon->scale = 0;
+    FillDense(&mat, 2, a_zero_rg);
+    CHECK(SMPluFac(&mat, 1e-13, 0.0) == E_BADMATRIX);
+    CHECK(errMsg == foreign && strcmp(errMsg, foreign_text) == 0);
+
+    klu->KLUmatrixCommon->scale = 2;
+    FillDense(&mat, 2, a_ok);
+    CHECK(SMPreorder(&mat, 1e-13, 1e-3, 0.0) == 0);
+    CHECK(SMPsolve(&mat, rhs, spare) == 0);
+    CHECK(errMsg == foreign && strcmp(errMsg, foreign_text) == 0);
+
+    SMPdestroy(&mat);
+  }
+
+  // 2. Exhausted-ladder residual rejection followed by a passing solve must
+  //    never touch foreign errMsg (and with errMsg == NULL must leave NULL so
+  //    a later error from another subsystem cannot inherit a stale message).
+  {
+    const int n = 56;
+    SMPmatrix mat;
+    double* a = (double*)malloc((size_t)(n * n) * sizeof(double));
+    double* rhs = (double*)calloc((size_t)(n + 1), sizeof(double));
+    double* spare = (double*)calloc((size_t)(n + 1), sizeof(double));
+    CHECK(a != NULL && rhs != NULL && spare != NULL);
+    CHECK(InitDenseMatrix(&mat, n) == 0);
+
+    FillWilkinson(a, n, 1.0);
+    FillDense(&mat, n, a);
+    CHECK(SMPreorder(&mat, 1e-13, 1e-3, 0.0) == 0);
+    rhs[1] = 2.0;
+    rhs[n] = 1.0;
+    CHECK(SMPsolve(&mat, rhs, spare) == E_BADMATRIX);
+    CHECK(errMsg == foreign && strcmp(errMsg, foreign_text) == 0);
+
+    memset(rhs, 0, (size_t)(n + 1) * sizeof(double));
+    CHECK(SMPsolve(&mat, rhs, spare) == 0);
+    CHECK(errMsg == foreign && strcmp(errMsg, foreign_text) == 0);
+
+    errMsg = NULL;
+    free(foreign);
+    rhs[1] = 2.0;
+    rhs[n] = 1.0;
+    CHECK(SMPsolve(&mat, rhs, spare) == E_BADMATRIX);
+    CHECK(errMsg == NULL);
+
+    SMPdestroy(&mat);
+    free(a);
+    free(rhs);
+    free(spare);
+  }
+  return 0;
+}
+
+static int TestRejectedKluSolveReturnsErrorBeforeWritingRhs(void) {
+  SMPmatrix mat;
+  const double a_ok[4] = {20.0, 10.0, 10.0, 10.0};
+  double rhs[3] = {7.0, 1.25, -2.5};
+  double spare[3] = {0.0, 0.0, 0.0};
+
+  CHECK(InitDenseMatrix(&mat, 2) == 0);
+  KLUmatrix* klu = mat.SMPkluMatrix;
+  FillDense(&mat, 2, a_ok);
+  CHECK(SMPreorder(&mat, 1e-13, 1e-3, 0.0) == 0);
+  CHECK(klu->KLUrgrowthCheckResidual == 0);
+
+  klu_numeric* saved_num = klu->KLUmatrixNumeric;
+  klu_common* saved_common = klu->KLUmatrixCommon;
+  CHECK(saved_num != NULL && saved_common != NULL);
+
+  // 1. Residual checking OFF, KLUmatrixNumeric == NULL -> klu_solve returns 0
+  //    with KLU_INVALID; SMPsolve must return E_BADMATRIX before touching RHS.
+  klu->KLUmatrixIntermediate[0] = 999.0;
+  klu->KLUmatrixIntermediate[1] = -888.0;
+  klu->KLUmatrixNumeric = NULL;
+  int rc = SMPsolve(&mat, rhs, spare);
+  klu->KLUmatrixNumeric = saved_num;
+  CHECK(rc == E_BADMATRIX);
+  CHECK(rhs[0] == 7.0 && rhs[1] == 1.25 && rhs[2] == -2.5);
+
+  // 2. Residual checking OFF, KLUmatrixCommon == NULL -> returns E_BADMATRIX
+  //    before touching RHS.
+  rhs[0] = 3.0;
+  rhs[1] = 4.5;
+  rhs[2] = -6.25;
+  klu->KLUmatrixCommon = NULL;
+  rc = SMPsolve(&mat, rhs, spare);
+  klu->KLUmatrixCommon = saved_common;
+  CHECK(rc == E_BADMATRIX);
+  CHECK(rhs[0] == 3.0 && rhs[1] == 4.5 && rhs[2] == -6.25);
+
+  // 3. Residual checking OFF, stale KLU_EMPTY_MATRIX on non-empty matrix
+  //    (KLUmatrixN == 2) -> klu_solve returns 0; SMPsolve must still return
+  //    E_BADMATRIX before touching RHS.
+  rhs[0] = 11.0;
+  rhs[1] = 12.0;
+  rhs[2] = 13.0;
+  klu->KLUmatrixCommon->status = KLU_EMPTY_MATRIX;
+  rc = SMPsolve(&mat, rhs, spare);
+  klu->KLUmatrixCommon->status = KLU_OK;
+  CHECK(rc == E_BADMATRIX);
+  CHECK(rhs[0] == 11.0 && rhs[1] == 12.0 && rhs[2] == 13.0);
+
+  // 4. Restored healthy matrix solves accurately.
+  rhs[0] = 0.0;
+  rhs[1] = 30.0;
+  rhs[2] = 20.0;
+  CHECK(SMPsolve(&mat, rhs, spare) == 0);
+  CHECK(fabs(rhs[1] - 1.0) < 1e-12);
+  CHECK(fabs(rhs[2] - 1.0) < 1e-12);
+  SMPdestroy(&mat);
+
+  // 5. Empty matrix (KLUmatrixN == 0, KLU_EMPTY_MATRIX) still returns 0,
+  //    matching SMPpreOrder/SMPreorder/SMPluFac and SPARSE, whereas invalid
+  //    status on N == 0 returns E_BADMATRIX.
+  {
+    SMPmatrix empty_mat;
+    double empty_rhs[1] = {5.0};
+    double empty_spare[1] = {0.0};
+    memset(&empty_mat, 0, sizeof(empty_mat));
+    empty_mat.CKTkluMODE = CKTkluON;
+    empty_mat.CKTkluMemGrowFactor = 1.2;
+    CHECK(SMPnewMatrix(&empty_mat, 0) == 0);
+    SMPconvertCOOtoCSC(&empty_mat);
+    CHECK(SMPpreOrder(&empty_mat) == 0);
+    CHECK(empty_mat.SMPkluMatrix->KLUmatrixN == 0);
+    CHECK(empty_mat.SMPkluMatrix->KLUmatrixCommon->status == KLU_EMPTY_MATRIX);
+    CHECK(SMPsolve(&empty_mat, empty_rhs, empty_spare) == 0);
+
+    empty_rhs[0] = 5.0;
+    empty_mat.SMPkluMatrix->KLUmatrixCommon->status = KLU_OK;
+    CHECK(SMPsolve(&empty_mat, empty_rhs, empty_spare) == E_BADMATRIX);
+    CHECK(empty_rhs[0] == 5.0);
+    SMPdestroy(&empty_mat);
+  }
+  return 0;
+}
+
 int main(void) {
   if (TestLadderRungsAndImmediateTolRestore() != 0) return 1;
   if (TestOomDuringReplacementKeepsNumericAndReportsEnomem() != 0) return 1;
@@ -757,6 +933,8 @@ int main(void) {
   if (TestExhaustedLadderChecksResidual() != 0) return 1;
   if (TestScaledResidualOverflowAndUnderflowSafe() != 0) return 1;
   if (TestDiagnosticFailureAndZeroGrowthDistinct() != 0) return 1;
+  if (TestErrMsgNotMutatedOrFreedAcrossCalls() != 0) return 1;
+  if (TestRejectedKluSolveReturnsErrorBeforeWritingRhs() != 0) return 1;
   printf("ALL_KLU_RGROWTH_UNIT_TESTS_PASSED\n");
   return 0;
 }

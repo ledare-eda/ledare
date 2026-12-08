@@ -5,16 +5,16 @@
 
 Verifies that ngspice's KLU interface (`src/maths/KLU/klusmp.c`,
 `src/include/ngspice/klu.h`, `src/include/ngspice/smpdefs.h`,
-`src/maths/ni/niiter.c`, `src/spicelib/analysis/tfanal.c`,
-`src/spicelib/analysis/cktop.c`, `src/spicelib/analysis/dctran.c`) checks
-reciprocal pivot growth (`klu_rgrowth`) after `klu_refactor` and `SMPreorder`,
-factors anew with `klu_factor` while keeping the previous `Numeric` object alive
-until a replacement succeeds, escalates `Common->tol` through `{0.1, 0.5, 1.0}`
-when growth persists, restores `Common->tol` on every return path, keeps
-diagnostic failures distinct from measured growth, verifies the row-normalized
-linear residual if severe growth remains after exhausting the ladder, returns
-solve status from `SMPsolve` to every real-solve caller, and preserves KLU
-failure causes through analysis drivers:
+`src/maths/sparse/spsmp.c`, `src/maths/ni/niiter.c`,
+`src/spicelib/analysis/tfanal.c`) checks reciprocal pivot growth (`klu_rgrowth`)
+after `klu_refactor` and `SMPreorder`, factors anew with `klu_factor` while
+keeping the previous `Numeric` object alive until a replacement succeeds,
+escalates `Common->tol` through `{0.1, 0.5, 1.0}` when growth persists,
+restores `Common->tol` on every return path, keeps diagnostic failures distinct
+from measured growth, verifies the row-normalized linear residual if severe
+growth remains after exhausting the ladder, and returns solve status from
+`SMPsolve` to every real-solve caller (`NIiter` and `TFanal`) without modifying
+`CKTop`/`DCtran` retry behaviour or global `errMsg`:
 
 1. Direct SMP/KLU unit tests (`@ngspice//:klu_refactor_rgrowth_unit_test` and
    binary64 `long double` variant `@ngspice//:klu_refactor_rgrowth_unit_test_ld64`):
@@ -31,7 +31,7 @@ failure causes through analysis drivers:
      inside replacement `klu_factor` while preserving `KLUmatrixNumeric` and
      restoring `Common->tol`.
    - Exhausted ladder (`N = 56, eps = 1.0` vs `N = 26, eps = 1.0`): `SMPsolve`
-     returns `E_BADMATRIX` with a backward-error `errMsg` (including on repeated
+     returns `E_BADMATRIX` before modifying `RHS` (including on repeated
      `SMPluFac` calls where `rg >= KLUrgrowthFloor`), while accurate solves
      return `0`.
    - Overflow- and underflow-safe row-normalized residual check (`6e307` and
@@ -39,6 +39,12 @@ failure causes through analysis drivers:
    - False `klu_rgrowth` return (`0` / `KLU_INVALID`), `NaN` `rgrowth`, and
      measured `rgrowth == 0.0` (overflowed `U`) kept distinct from positive
      measured growth without lowering `KLUrgrowthFloor` to `0.0`.
+   - Global `errMsg` lifetime: `SMPreorder`, `SMPluFac`, and `SMPsolve` never
+     mutate, clear, or free `errMsg` across calls.
+   - Rejected non-empty `klu_solve` calls (`KLUmatrixNumeric == NULL`,
+     `KLUmatrixCommon == NULL`, stale `KLU_EMPTY_MATRIX` on `N > 0`, even with
+     `KLUrgrowthCheckResidual == 0`) return `E_BADMATRIX` before modifying
+     `RHS`, while empty-matrix (`N == 0`, `KLU_EMPTY_MATRIX`) still succeeds.
 2. Standalone reproducer deck (`klu_refactor_rgrowth_repro.cir`): completes
    cleanly on patched KLU and matches SPARSE 1.3 (unpatched ngspice 47 aborts
    at `t = 4.0379e-10 s` with `Timestep too small`).
@@ -47,16 +53,16 @@ failure causes through analysis drivers:
    from `100.0` to `eps`, verified to climb the exact claimed rungs `0.1`,
    `0.5`, and `1.0`, plus explicit `pivrel=0.5 -> 1.0`) matching SPARSE.
 5. Equal-pivot exhausted-ladder OP (`N = 56, eps = 1.0` with stepping on and
-   off, plus `N = 56` step-jump transient) preserving the explicit backward
-   error cause instead of reporting `"iteration limit reached"`, `"matrix can't
-   be decomposed as is"`, or `"Timestep too small"`, while `N = 26, eps = 1.0`
-   (unscaled and scaled by `6e307`) succeeds and matches SPARSE.
+   off, plus `N = 56` step-jump transient) rejecting corrupted solves with
+   `status=1`, while `N = 26, eps = 1.0` (unscaled and scaled by `6e307`)
+   succeeds and matches SPARSE.
 6. `.tf` rejection across `CKTop` and both `SMPsolve` call sites in `TFanal`
    (row-scaled zero-bias `N = 56` decks and bad-OP `N = 56` deck) instead of
    silently publishing `0` with `status=0`.
 7. Unrefined DC protection (`N = 26, eps = 0.15` OP), `klu_refine=apply` DC
-   isolation, replacement-factorization singular transient, and healthy RC
-   transient parity with SPARSE.
+   isolation, pure-digital XSPICE empty-matrix KLU success,
+   replacement-factorization singular transient, and healthy RC transient
+   parity with SPARSE.
 
 No test depends on PDK files.
 """
@@ -400,6 +406,20 @@ print vmid vout > ./out.txt
 .end
 """
 
+_PURE_DIGITAL_XSPICE_KLU_DECK = """* Pure-digital XSPICE empty-matrix circuit succeeds under KLU
+.options klu
+a1 d_in d_out inv1
+.model inv1 d_inverter
+a2 [d_in] src1
+.model src1 d_source(input_file="/dev/null")
+.control
+optran 1 1 1 0 0 0
+op
+echo status=$sim_status > ./status.txt
+.endc
+.end
+"""
+
 
 class KluRefactorRgrowthTest(unittest.TestCase):
     def test_direct_smp_klu_invariants(self) -> None:
@@ -529,14 +549,13 @@ class KluRefactorRgrowthTest(unittest.TestCase):
                         msg=f"{name} {k_tr}: klu={vals_klu[k_tr]} op={vals_op[k_op]}",
                     )
 
-    def test_equal_pivot_exhausted_ladder_reports_backward_error_and_accepts_accurate_op(
+    def test_equal_pivot_exhausted_ladder_rejects_corrupted_solve_and_accepts_accurate_op(
         self,
     ) -> None:
         # At N = 56, eps = 1.0, KLU keeps the diagonal even at tol = 1.0 and
         # computes v(n55) = 0 V instead of SPARSE's -0.5 V. Both with stepping
-        # on and stepping off, the residual check must reject with an explicit
-        # backward-error message instead of "iteration limit reached" or
-        # "matrix can't be decomposed as is".
+        # on and stepping off, the residual check must reject the corrupted
+        # solve with status=1 rather than accepting v(n55) = 0 V.
         for optran_cmd in ("optran 1 1 1 0 0 0", "optran 1 0 0 0 0 0"):
             with self.subTest(optran=optran_cmd):
                 ran_bad, out_bad = _run_ngspice(
@@ -549,20 +568,17 @@ class KluRefactorRgrowthTest(unittest.TestCase):
                     "status=1",
                     ran_bad.stdout + ran_bad.stderr,
                 )
-                self.assertIn("backward error", ran_bad.stderr)
-                self.assertNotIn("iteration limit reached", ran_bad.stderr)
-                self.assertNotIn("matrix can't be decomposed as is", ran_bad.stderr)
+                self.assertNotIn("out.txt", out_bad)
 
-        # Mid-transient residual rejection must also preserve the backward-error
-        # cause instead of collapsing to "Timestep too small".
+        # Mid-transient residual rejection must also abort with status=1 rather
+        # than accepting the corrupted solve.
         ran_tr, out_tr = _run_ngspice(
             _wilkinson_step_transient_deck(56, 1.0, solver_options=".options klu")
         )
         self.assertEqual(
             out_tr["status.txt"].strip(), "status=1", ran_tr.stdout + ran_tr.stderr
         )
-        self.assertIn("backward error", ran_tr.stderr)
-        self.assertNotIn("Timestep too small", ran_tr.stderr)
+        self.assertNotIn("out.txt", out_tr)
 
         # At N = 26, eps = 1.0 (both unscaled and scaled by 6e307 so naive
         # binary64 denominator sums would overflow), the ladder is exhausted
@@ -603,7 +619,7 @@ class KluRefactorRgrowthTest(unittest.TestCase):
         # 1. First SMPsolve in TFanal (tfanal.c:87): zero-bias OP succeeds with
         #    KLUrgrowthCheckResidual armed; the first TF solve is corrupted
         #    (would publish transfer_function = 0 vs SPARSE's -0.5) and must
-        #    abort with status=1 and an explicit backward-error message.
+        #    abort with status=1 and E_BADMATRIX.
         ran_sp, out_sp = _run_ngspice(
             _wilkinson_row_scaled_tf_deck(
                 56,
@@ -629,7 +645,7 @@ class KluRefactorRgrowthTest(unittest.TestCase):
         self.assertEqual(
             out_tf1["status.txt"].strip(), "status=1", ran_tf1.stdout + ran_tf1.stderr
         )
-        self.assertIn("backward error", ran_tf1.stderr)
+        self.assertIn("matrix can't be decomposed as is", ran_tf1.stderr)
         self.assertNotIn("out.txt", out_tf1)
 
         # 2. Second SMPsolve in TFanal (tfanal.c:150): first TF solve (e_55) is
@@ -645,7 +661,7 @@ class KluRefactorRgrowthTest(unittest.TestCase):
         self.assertEqual(
             out_tf2["status.txt"].strip(), "status=1", ran_tf2.stdout + ran_tf2.stderr
         )
-        self.assertIn("backward error", ran_tf2.stderr)
+        self.assertIn("matrix can't be decomposed as is", ran_tf2.stderr)
         self.assertNotIn("out.txt", out_tf2)
 
         # 3. Initial CKTop in TFanal (tfanal.c:44): failed OP must abort `.tf`
@@ -674,7 +690,12 @@ class KluRefactorRgrowthTest(unittest.TestCase):
             "status=1",
             ran_tf_op.stdout + ran_tf_op.stderr,
         )
-        self.assertIn("backward error", ran_tf_op.stderr)
+
+    def test_pure_digital_xspice_empty_matrix_succeeds(self) -> None:
+        ran, out = _run_ngspice(_PURE_DIGITAL_XSPICE_KLU_DECK)
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertEqual(out["status.txt"].strip(), "status=0", ran.stderr)
+        self.assertEqual(ran.stderr.strip(), "")
 
     def test_unrefined_dc_protected_and_klu_refine_dc_isolated(self) -> None:
         ran_sp, out_sp = _run_ngspice(

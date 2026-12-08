@@ -117,15 +117,17 @@ py_test(
 # (native long double and -mlong-double-64 binary64 variant covering immediate
 # Common->tol restoration, exact ladder rung traces, OOM fault injection keeping
 # KLUmatrixNumeric non-NULL and reporting E_NOMEM, singular replacement
-# factorization, exhausted-ladder residual rejection and repeated-refactor
-# checks, 6e307 overflow-safe / 1e-305 underflow-safe row-normalized residual
-# scaling, and false/NaN klu_rgrowth diagnostic fault injection vs zero-growth
-# floor invariants) plus end-to-end ngspice CLI tests (standalone repro deck
+# factorization, exhausted-ladder residual rejection before modifying RHS and
+# repeated-refactor checks, 6e307 overflow-safe / 1e-305 underflow-safe
+# row-normalized residual scaling, false/NaN klu_rgrowth diagnostic fault
+# injection vs zero-growth floor invariants, global errMsg non-mutation across
+# calls, and rejected non-empty klu_solve error returns before touching RHS vs
+# empty-matrix success) plus end-to-end ngspice CLI tests (standalone repro deck
 # klu_refactor_rgrowth_repro.cir against SPARSE, decaying-diagonal recovery,
 # static and step-jump Wilkinson escalation across 0.1 / 0.5 / 1.0 and explicit
-# pivrel, equal-pivot N=56 eps=1.0 OP rejection with and without stepping and
-# transient cause preservation, .tf rejection at CKTop and both SMPsolve sites,
-# 6e307-scaled N=26 eps=1.0 OP, klu_refine DC isolation and unrefined DC
+# pivrel, equal-pivot N=56 eps=1.0 OP and transient rejection, .tf rejection at
+# CKTop and both SMPsolve sites, 6e307-scaled N=26 eps=1.0 OP, pure-digital
+# XSPICE empty-matrix KLU success, klu_refine DC isolation and unrefined DC
 # protection, replacement-factorization singular transient, and healthy RC
 # parity). Measured < 3 s uncached on Linux x86_64.
 py_test(
