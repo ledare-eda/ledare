@@ -5729,35 +5729,52 @@ test error (results.rs, `line_errors`): a group's stands in its own group's cell
 alone, and in no condition's cell, as a group's condition, as of a collapsed
 passive corner, may read as one of the test's, and a refused label's errs its
 own line alone (`Line.refused`), as its verdict in its row, the summary, the
-fallback, the ranking and the headline. What a line of several expectations
-reduces is said of each grouping by its own count, or of several "several
-groupings: ...", in the view and in the spec test's summary alike, each as its
-expectation's records say it. The text summary, the page's fallback and the
-tightness ranking read a line of groups' worst group's cell and name by the same
-rule as a condition's (results.rs, `worst_of`, `line_cells`), the fallback the
-worst group's name beside the line's, a limit that differs by group the worst
-group's, said to be that, "limit by group, ≤ 5.94 uA at the worst", and a line
-of groups is judged by margin where its groups' measurements record no relative
-margin, as a line of conditions is by its conditions'. What it reduces is said
-back in words (reading::words, `describe_group`), by its group's record: the
-axes that it keeps and its groups' count, "at each corner and supply (15
-groups)", "of the whole test (1 group)", then each reduction that the
-expectation reads itself, those that no member reads, "spread, the peak-to-peak
-over 3 points of temperature", and of a reduction of earlier reductions the
-earlier one of its first member, one level, "widest, the greatest over 2 points
-of corner, of spread, the peak-to-peak over 2 points of supply"; the view counts
-the groups that the runner plans, and the spec test's summary, which reads the
-report alone, those that it measured, each in place of its conditions' count. An
-expectation's value as the view writes it keeps a reduction's `over` and `per`.
-framework_tests' spec_view_blocks_test holds a group's measurement to the place
-of its line's groups of its identity and its summary's worst to the line's worst
-group. *Rejected:* a group's value in each of its conditions' cells (a reader
-would take a condition's cell for the group's, as the proposal's "What a report
-keeps" refuses, and the report's order would rank a group once a condition); a
-line's cells indexed by its groups (what draws a line by its conditions, its
-grid, its strip and its values across them, would name a group by a condition);
-the argument's expression in the words (the report records the reduction and its
-derived value's name, not the expression, and the line's claim writes it).
+fallback, the ranking and the headline. A row's identity is the expectation that
+it is of, by its position, and of `each(...)` its key, everywhere: its rows are
+built of the report's labels each with the expectations that it is of, a group's
+as its records name them, a condition's as `owner` finds them, and an
+expectation that no row is of has its placeholder alone, of an expectation held
+at groups that erred a row of each of its declared keys, or of the collection's
+keys where the view has them, else its template's, which its errors err; a line
+names its expectation by a key, its label or of a label that another expectation
+of the test has too its label and its position, `{}_budget#1`
+(`expectation_key`), by which the page's data holds each expectation apart, with
+its label to show (`lb`); a row that erred, at a condition or at a group, is
+checked and failed, in its verdict and in the headline, as the page shows it;
+and every refusal of a label, of two units or of two kinds, errs its own line
+alone. Labels serve display, the report's own key of a summary and its
+measurements, a row's pairing with its own across the two checks, whose labels
+are a row each, and a line of conditions' identity, `owner`'s. What a line of
+several expectations reduces is said of each grouping by its own count,What a
+line of several expectations reduces is said of each grouping by its own count,
+or of several "several groupings: ...", in the view and in the spec test's
+summary alike, each as its expectation's records say it. The text summary, the
+page's fallback and the tightness ranking read a line of groups' worst group's
+cell and name by the same rule as a condition's (results.rs, `worst_of`,
+`line_cells`), the fallback the worst group's name beside the line's, a limit
+that differs by group the worst group's, said to be that, "limit by group, ≤
+5.94 uA at the worst", and a line of groups is judged by margin where its
+groups' measurements record no relative margin, as a line of conditions is by
+its conditions'. What it reduces is said back in words (reading::words,
+`describe_group`), by its group's record: the axes that it keeps and its groups'
+count, "at each corner and supply (15 groups)", "of the whole test (1 group)",
+then each reduction that the expectation reads itself, those that no member
+reads, "spread, the peak-to-peak over 3 points of temperature", and of a
+reduction of earlier reductions the earlier one of its first member, one level,
+"widest, the greatest over 2 points of corner, of spread, the peak-to-peak over
+2 points of supply"; the view counts the groups that the runner plans, and the
+spec test's summary, which reads the report alone, those that it measured, each
+in place of its conditions' count. An expectation's value as the view writes it
+keeps a reduction's `over` and `per`. framework_tests' spec_view_blocks_test
+holds a group's measurement to the place of its line's groups of its identity
+and its summary's worst to the line's worst group. *Rejected:* a group's value
+in each of its conditions' cells (a reader would take a condition's cell for the
+group's, as the proposal's "What a report keeps" refuses, and the report's order
+would rank a group once a condition); a line's cells indexed by its groups (what
+draws a line by its conditions, its grid, its strip and its values across them,
+would name a group by a condition); the argument's expression in the words (the
+report records the reduction and its derived value's name, not the expression,
+and the line's claim writes it).
 
 **A line's figures are its type's (`show`) and its calls' saved curves, within a
 budget, each limit, reference line and marker on the axes of the panel that it

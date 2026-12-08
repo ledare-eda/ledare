@@ -360,7 +360,11 @@ export function model() {
 function benchRows() {
   const rows = [];
   for (const [name, test] of Object.entries(data.tests)) {
-    for (const [label, spec] of Object.entries(test.e || {})) {
+    // Each expectation by its key, which is its label but of a label that
+    // another expectation of the test has too (results.rs,
+    // `expectation_key`), whose label it gives apart (`lb`).
+    for (const [key, spec] of Object.entries(test.e || {})) {
+      const label = spec.lb || key;
       const members = spec.mb && spec.mb.length ? spec.mb : null;
       const lines = members
         ? members.map(([l, v, m, claim]) => [l, { ...spec, m, v, claim }])

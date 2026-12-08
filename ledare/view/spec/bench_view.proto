@@ -386,10 +386,13 @@ message Line {
   // The unit of a difference of its values, in which `Cell.unit_margin` is:
   // the unit's own, or "dB" of a level and "K" of degC.
   string difference_unit = 12;
-  // The spec's expectation that it is of, by its label, and of `each(...)`
-  // its key (results.rs, `owner`); or why it is of none, or of several,
-  // which the page says rather than guess. Explicit presence distinguishes an
-  // empty map key from none.
+  // The spec's expectation that it is of, by its key: its label, or of a
+  // label that another expectation of the test has too its label and its
+  // position, `{}_budget#1` (results.rs, `expectation_key`), as a label is no
+  // expectation's identity; and of `each(...)` its key, the expectation's
+  // record's of a line of groups (`Group.key`), else `owner`'s; or why it is
+  // of none, or of several, which the page says rather than guess. Explicit
+  // presence distinguishes an empty map key from none.
   string expectation = 13;
   optional string key = 14;
   string unowned = 15;

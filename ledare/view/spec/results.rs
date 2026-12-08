@@ -106,23 +106,6 @@ struct PlannedGroups<'p> {
     errors: Vec<&'p spec_report_rust_proto::ledare::TestError>,
 }
 
-/// The labels of `expectation`'s measurements that the spec gives, an
-/// `each({...})`'s members' or its own literal one; none of a label of
-/// keys that only a run knows.
-fn labels_of(expectation: &proto::Expectation) -> Vec<&str> {
-    if !expectation.members.is_empty() {
-        expectation
-            .members
-            .iter()
-            .map(|m| m.label.as_str())
-            .collect()
-    } else if expectation.label.contains("{}") {
-        Vec::new()
-    } else {
-        vec![expectation.label.as_str()]
-    }
-}
-
 /// Each group's place of a line of `grouped`, its groups' measurements in
 /// the report's order, of `conditions`, its test's, with the expectation
 /// that it is of: of each expectation of `planned` in their order, every
@@ -402,8 +385,35 @@ pub(crate) fn expectation_of<'t>(
     }
 }
 
+/// The key of `test`'s expectation at `index` by which the view's lines
+/// and its page's data name it (`Line.expectation`): its label, as the spec
+/// writes it, where no other expectation of the test has that label, else
+/// its label and its position, `{}_budget#1`, as a label is no
+/// expectation's identity.
+pub(crate) fn expectation_key(test: &proto::Test, index: usize) -> String {
+    let label = &test.expectations[index].label;
+    if test
+        .expectations
+        .iter()
+        .filter(|e| e.label == *label)
+        .count()
+        > 1
+    {
+        format!("{label}#{index}")
+    } else {
+        label.clone()
+    }
+}
+
+/// The index of `test`'s expectation whose key is `key`
+/// (`expectation_key`).
+pub(crate) fn expectation_index(test: &proto::Test, key: &str) -> Option<usize> {
+    (0..test.expectations.len()).find(|&index| expectation_key(test, index) == key)
+}
+
 /// The expectation of `test` that `line` is of, as the reader found it
-/// (`expectation_of` of its `expectation` and `key`, `owner`'s).
+/// (`expectation_of` of its `expectation`, by its key, and its `key`,
+/// `owner`'s).
 pub(crate) fn line_expectation<'t>(
     test: &'t proto::Test,
     line: &proto::Line,
@@ -411,12 +421,18 @@ pub(crate) fn line_expectation<'t>(
     if line.expectation.is_empty() {
         return None;
     }
-    let index = test
-        .expectations
-        .iter()
-        .position(|e| e.label == line.expectation)?;
+    let index = expectation_index(test, &line.expectation)?;
     expectation_of(test, &Owner::Of(index, line.key.clone()))
 }
+
+/// The expectations that a row is of, each by its position among its
+/// test's and of `each(...)` its key, in their order.
+type Owners = Vec<(usize, Option<String>)>;
+
+/// A row of a test's results: its label, as shown, the spec's expectation
+/// that it is of alone, if one, the owner that the reader found, and the
+/// expectations that it is of.
+type Row<'s> = (String, Option<&'s Expectation>, Owner, Owners);
 
 /// Which expectation of a test a report's line is of (`owner`): its index
 /// among the test's, and of `each(...)` its key; or why it is of none.
@@ -440,6 +456,37 @@ pub(crate) fn owner(
     keys: &dyn Fn(usize) -> Option<Vec<String>>,
     label: &str,
 ) -> Owner {
+    let (found, refused) = candidates(test, keys, label);
+    match found.as_slice() {
+        [(index, key)] => Owner::Of(*index, key.clone()),
+        [] if refused.is_empty() => Owner::Unowned(format!(
+            "the report's line {label} is of no expectation of the spec"
+        )),
+        [] => Owner::Unowned(format!(
+            "the report's line {label} is of no expectation of the spec: {}",
+            refused.join("; ")
+        )),
+        _ => {
+            let names: Vec<&str> = found
+                .iter()
+                .map(|(i, _)| test.expectations[*i].label.as_str())
+                .collect();
+            Owner::Unowned(format!(
+                "the report's line {label} is of several of the spec's expectations: {}",
+                names.join(", ")
+            ))
+        }
+    }
+}
+
+/// Each expectation of `test` whose measurements the spec labels `label`,
+/// as `owner` finds them, by its index and of `each(...)` its key, and why
+/// each pattern that gives the label is none of them.
+fn candidates(
+    test: &proto::Test,
+    keys: &dyn Fn(usize) -> Option<Vec<String>>,
+    label: &str,
+) -> (Vec<(usize, Option<String>)>, Vec<String>) {
     let mut found: Vec<(usize, Option<String>)> = Vec::new();
     for (i, expectation) in test.expectations.iter().enumerate() {
         if !expectation.label.contains("{}") && expectation.label == label {
@@ -478,26 +525,7 @@ pub(crate) fn owner(
             )),
         }
     }
-    match found.as_slice() {
-        [(index, key)] => Owner::Of(*index, key.clone()),
-        [] if refused.is_empty() => Owner::Unowned(format!(
-            "the report's line {label} is of no expectation of the spec"
-        )),
-        [] => Owner::Unowned(format!(
-            "the report's line {label} is of no expectation of the spec: {}",
-            refused.join("; ")
-        )),
-        _ => {
-            let names: Vec<&str> = found
-                .iter()
-                .map(|(i, _)| test.expectations[*i].label.as_str())
-                .collect();
-            Owner::Unowned(format!(
-                "the report's line {label} is of several of the spec's expectations: {}",
-                names.join(", ")
-            ))
-        }
-    }
+    (found, refused)
 }
 
 /// A unit with the prefix in which a line's values are written: that of its
@@ -794,7 +822,9 @@ pub(crate) fn align_stated(
             let Some((limit, unit)) = tests
                 .iter()
                 .find(|t| t.name == line.test)
-                .and_then(|t| t.expectations.iter().find(|e| e.label == line.expectation))
+                .and_then(|t| {
+                    expectation_index(t, &line.expectation).and_then(|i| t.expectations.get(i))
+                })
                 .and_then(stated_limit)
             else {
                 continue;
@@ -1656,65 +1686,141 @@ impl Filler<'_> {
                 })
                 .collect();
             let keys = |i: usize| collections.get(&i).cloned();
-            // Each label that the report holds of the test, in the spec's
-            // order of its expectations.
-            // Each with the expectation that it is of (`owner`), the spec's
-            // model's, by its index among the test's, and its key.
-            let mut labels: Vec<(&str, Option<&Expectation>, Owner)> = Vec::new();
+            // The test's rows, each its label, as shown, and the expectations
+            // that it is of, by their positions among the test's and of
+            // `each(...)` their keys: of a group's measurements the ones that
+            // their records name (`Group.expectation`, `Group.key`), as a
+            // label is no expectation's identity; of a measurement at a
+            // condition the one whose label, a member's or a pattern's with
+            // the collection's keys, it is (`candidates`).
             let of_test = || {
                 report
                     .expectations
                     .iter()
                     .filter(|s| same_test(&s.test, &test.name))
             };
-            for (i, expectation) in spec_test.expectations.iter().enumerate() {
-                for summary in of_test() {
-                    let found = owner(test, &keys, &summary.label);
-                    if matches!(found, Owner::Of(j, _) if j == i)
-                        && !labels.iter().any(|(l, ..)| *l == summary.label)
-                    {
-                        labels.push((&summary.label, Some(expectation), found));
+            let owners_of = |label: &str| -> Owners {
+                let mut found: Owners = Vec::new();
+                for m in report.measurements.iter().filter(|m| {
+                    same_test(&m.test, &test.name) && m.label == label && m.group.is_set()
+                }) {
+                    let Ok(at) = usize::try_from(m.group.expectation) else {
+                        continue;
+                    };
+                    let key = (!m.group.key.is_empty()).then(|| m.group.key.clone());
+                    if !found.contains(&(at, key.clone())) {
+                        found.push((at, key));
                     }
                 }
-                if !labels
-                    .iter()
-                    .any(|(_, e, _)| e.is_some_and(|e| std::ptr::eq(e, expectation)))
-                    && !of_test().any(|s| s.label == expectation.label)
-                {
-                    // A label that the report holds no measurement of; one
-                    // that it holds but that is of several expectations is
-                    // the report's line of none, below.
-                    labels.push((&expectation.label, Some(expectation), Owner::Of(i, None)));
+                for owner in candidates(test, &keys, label).0 {
+                    if !found.iter().any(|(at, _)| *at == owner.0) {
+                        found.push(owner);
+                    }
                 }
-            }
-            // The report's lines of no expectation of the spec, or of
-            // several: shown as such, never guessed.
+                found.sort();
+                found
+            };
+            // The labels that the report holds of the test, its summaries'
+            // in their order, then those that it keeps the measurements of
+            // but gives no summary, as of a label of different units, each
+            // with its owners.
+            let mut reported: Vec<(String, Owners)> = Vec::new();
             for summary in of_test() {
-                let found = owner(test, &keys, &summary.label);
-                if matches!(found, Owner::Unowned(_))
-                    && !labels.iter().any(|(l, ..)| *l == summary.label)
-                {
-                    labels.push((&summary.label, None, found));
+                if !reported.iter().any(|(l, _)| *l == summary.label) {
+                    reported.push((summary.label.clone(), owners_of(&summary.label)));
                 }
             }
-            // The report's lines that it keeps the measurements of but gives
-            // no summary, as of a label of different units: lines still.
             for measurement in report
                 .measurements
                 .iter()
                 .filter(|m| same_test(&m.test, &test.name))
             {
-                if labels.iter().any(|(l, ..)| *l == measurement.label) {
+                if !reported.iter().any(|(l, _)| *l == measurement.label) {
+                    reported.push((measurement.label.clone(), owners_of(&measurement.label)));
+                }
+            }
+            // Its found owner, as `owner` says it: of one expectation, it
+            // and its key; else of none or several, why.
+            let found_of = |label: &str, owners: &[(usize, Option<String>)]| -> Owner {
+                match owners {
+                    [(index, key)] => Owner::Of(*index, key.clone()),
+                    _ => owner(test, &keys, label),
+                }
+            };
+            // The test's group errors, by the expectation that each records.
+            let erred_at: BTreeSet<usize> = report
+                .errors
+                .iter()
+                .filter(|e| same_test(&e.test, &test.name) && !e.group_conditions.is_empty())
+                .filter_map(|e| e.expectation.and_then(|at| usize::try_from(at).ok()))
+                .collect();
+            // Each row in the spec's order of its expectations: of each, the
+            // rows that are of it alone, then, of one that no row is of, its
+            // placeholder; then the rows of several expectations or of none,
+            // as the report gives them, never guessed.
+            let mut labels: Vec<Row> = Vec::new();
+            let is_of = |owners: &[(usize, Option<String>)], i: usize| {
+                owners.iter().any(|(at, _)| *at == i)
+            };
+            for (i, expectation) in spec_test.expectations.iter().enumerate() {
+                for (label, owners) in &reported {
+                    if matches!(owners.as_slice(), [(at, _)] if *at == i) {
+                        labels.push((
+                            label.clone(),
+                            Some(expectation),
+                            found_of(label, owners),
+                            owners.clone(),
+                        ));
+                    }
+                }
+                if reported.iter().any(|(_, owners)| is_of(owners, i)) {
                     continue;
                 }
-                let found = owner(test, &keys, &measurement.label);
-                let expectation = match &found {
-                    Owner::Of(i, _) => spec_test.expectations.get(*i),
-                    Owner::Unowned(_) => None,
-                };
-                labels.push((&measurement.label, expectation, found));
+                // Of an expectation held at groups that erred, as its
+                // errors record it: a row of each of its labels, its
+                // members' or, of a pattern, the collection's keys where the
+                // view has them, else its own, which its errors err.
+                let shown = test.expectations.get(i);
+                let grouped_error = erred_at.contains(&i);
+                match (shown, grouped_error) {
+                    (Some(shown), true) if !shown.members.is_empty() => {
+                        for member in &shown.members {
+                            let key = Some(member.key.clone());
+                            labels.push((
+                                member.label.clone(),
+                                Some(expectation),
+                                Owner::Of(i, key.clone()),
+                                vec![(i, key)],
+                            ));
+                        }
+                    }
+                    (Some(shown), true) if shown.label.contains("{}") && keys(i).is_some() => {
+                        for key in keys(i).unwrap_or_default() {
+                            let key = Some(key);
+                            labels.push((
+                                shown.label.replacen("{}", key.as_deref().unwrap_or(""), 1),
+                                Some(expectation),
+                                Owner::Of(i, key.clone()),
+                                vec![(i, key)],
+                            ));
+                        }
+                    }
+                    _ => labels.push((
+                        expectation.label.clone(),
+                        Some(expectation),
+                        Owner::Of(i, None),
+                        vec![(i, None)],
+                    )),
+                }
             }
-            for (label, expectation, found) in &labels {
+            for (label, owners) in &reported {
+                if owners.len() != 1 {
+                    labels.push((label.clone(), None, found_of(label, owners), owners.clone()));
+                }
+            }
+            for (label, expectation, found, row_owners) in &labels {
+                let label: &str = label.as_str();
+                let label = &label;
                 // A group's measurements, of an expectation that reads a
                 // reduction over conditions, told by their mark before any
                 // joins a condition: each a place of its own (`groups`).
@@ -1867,21 +1973,18 @@ impl Filler<'_> {
                 // spec each whose label, or member's, the line is, which a
                 // line of no measurement has alone; a label is no
                 // expectation's identity, as several may share one.
-                let mut owners: BTreeSet<usize> = grouped
+                let owners: BTreeSet<usize> = row_owners
                     .iter()
-                    .filter_map(|m| usize::try_from(m.group.expectation).ok())
+                    .map(|(at, _)| *at)
+                    .filter(|at| {
+                        grouped
+                            .iter()
+                            .any(|m| usize::try_from(m.group.expectation).ok() == Some(*at))
+                            || planned
+                                .as_ref()
+                                .is_some_and(|p| p.grouped.iter().any(|case| case.index == *at))
+                    })
                     .collect();
-                if let Some(planned) = planned.as_ref() {
-                    for case in &planned.grouped {
-                        if test
-                            .expectations
-                            .get(case.index)
-                            .is_some_and(|of| labels_of(of).contains(label))
-                        {
-                            owners.insert(case.index);
-                        }
-                    }
-                }
                 let owned: Vec<(usize, Option<&spec_runner::report::GroupedCases>)> = owners
                     .iter()
                     .map(|&owner| {
@@ -1977,14 +2080,24 @@ impl Filler<'_> {
                     .find(|e| {
                         same_test(&e.test, &test.name)
                             && e.label == **label
+                            && e.condition.is_unset()
                             && e.group_conditions.is_empty()
-                            && e.expectation.is_none()
                     })
                     .map(|e| e.message.clone())
                     .unwrap_or_default();
                 if !groups.is_empty() {
                     cells.clear();
                 }
+                // Whether a measurement erred at a condition of it, or a
+                // group of it erred, which its verdict says.
+                let real = |cell: &proto::Cell| {
+                    !cell.measured
+                        && !cell.error.is_empty()
+                        && cell.error != crate::fill::NO_MEASUREMENT
+                        && cell.error != crate::fill::NOT_RUN_AFTER_LAYOUT
+                };
+                let erred_line = cells.iter().any(real)
+                    || groups.iter().filter_map(|g| g.cell.as_option()).any(real);
                 lines.push(proto::Line {
                     test: test.name.clone(),
                     label: (*label).to_string(),
@@ -2013,7 +2126,10 @@ impl Filler<'_> {
                         .iter()
                         .chain(&grouped)
                         .any(|m| m.no_relative_margin),
-                    checked: summary.is_some() || mixed || !refused.is_empty(),
+                    // Of a line that erred, at a condition or at a group, an
+                    // evaluation that failed, as its verdict says, though no
+                    // summary counts it.
+                    checked: summary.is_some() || mixed || !refused.is_empty() || erred_line,
                     mixed: if mixed {
                         mixed_words(&measurements)
                     } else {
@@ -2021,12 +2137,10 @@ impl Filler<'_> {
                     },
                     difference_unit: differences,
                     expectation: match found {
-                        Owner::Of(i, _) => test
-                            .expectations
-                            .get(*i)
-                            .map(|e| e.label.clone())
-                            .unwrap_or_default(),
-                        Owner::Unowned(_) => String::new(),
+                        Owner::Of(i, _) if *i < test.expectations.len() => {
+                            expectation_key(test, *i)
+                        }
+                        _ => String::new(),
                     },
                     key: match found {
                         Owner::Of(_, key) => key.clone(),

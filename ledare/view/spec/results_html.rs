@@ -211,10 +211,19 @@ pub fn json(view: &BenchView, out: &mut String, saved_curves: bool) {
                     )
                 })
                 .collect();
+            // By its key, which its lines name it by (`Line.expectation`):
+            // its label, or of a label that another expectation of the test
+            // has too its label and its position, with its label to show.
+            let key = crate::results::expectation_key(test, k);
+            let shown = if key == e.label {
+                String::new()
+            } else {
+                format!(",\"lb\":{}", js(&e.label))
+            };
             let _ = write!(
                 out,
-                "{}:{{\"m\":[{}],\"v\":{},\"k\":{},\"claim\":{},\"h\":{},\"rl\":{},\"lim\":{},\"mb\":[{}]}}",
-                js(&e.label),
+                "{}:{{\"m\":[{}],\"v\":{},\"k\":{},\"claim\":{},\"h\":{},\"rl\":{},\"lim\":{},\"mb\":[{}]{shown}}}",
+                js(&key),
                 measures.join(","),
                 js(&e.value),
                 js(&e.kind),

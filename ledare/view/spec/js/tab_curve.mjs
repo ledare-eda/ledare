@@ -168,7 +168,14 @@ export function fieldLimits(row, measure, pick) {
       if (lo === null && hi === null) continue;
       raw.push({
         label: line.l,
+        // Its expectation by its key, which tells siblings apart, and the
+        // template that names them, its label (results.rs,
+        // `expectation_key`; results_html.rs, `lb`).
         expectation: line.e || null,
+        template:
+          (line.e && (((data.tests[line.t] || {}).e || {})[line.e] || {}).lb) ||
+          line.e ||
+          null,
         field: line.fl.f,
         panel,
         side,
@@ -226,7 +233,7 @@ export function fieldLimits(row, measure, pick) {
     const first = bucket[0];
     const entry = {
       ...strip(first),
-      label: collapsedLabel(first.expectation, first.field),
+      label: collapsedLabel(first.template, first.field),
     };
     found.push(entry);
     const key = entry.panel + "|" + entry.label;

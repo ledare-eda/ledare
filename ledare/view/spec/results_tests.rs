@@ -5170,7 +5170,8 @@ mod groups {
             Vec::new(),
         );
         let (at, spread) = line(&found, "spread");
-        assert!(!spread.checked);
+        // Errored, so evaluated and failed, though no summary counts it.
+        assert!(spread.checked);
         assert_eq!(
             crate::results::erred_groups(spread),
             [("over corner and temperature", "its member gives no value")]
@@ -5698,18 +5699,191 @@ mod groups {
         let results = found.schematic.as_option().expect("results");
         let (at, spread) = line(&found, "spread");
         let (_, gain) = line(&found, "gain");
-        assert_eq!(spread.refused, why);
+        // Its refusal, as the merge makes it again of the measurements.
+        assert!(spread.refused.starts_with(why), "{}", spread.refused);
         assert!(spread.checked);
         assert!(crate::results::line_errors(results, gain).is_empty());
         assert_eq!(crate::results::tightest_first(results)[at].1, 0);
         let words = crate::summary::render(&found);
         assert!(
-            said(&words, "spread").ends_with(&format!("; ERROR: {why}")),
+            said(&words, "spread").contains(&format!("; ERROR: {why}")),
             "{words}"
         );
         assert!(said(&words, "gain").ends_with("; pass"), "{words}");
         assert!(words.contains("): 1 of 2 expectations pass"), "{words}");
         assert!(row(&found, "spread").contains(">✕ error<"));
         assert!(!row(&found, "gain").contains("error"));
+    }
+
+    /// The tests' spec with `response`'s expectations `expect`, beside the
+    /// derived values `derived`.
+    fn derived_spec(derived: &str, expect: &str) -> &'static str {
+        Box::leak(
+            spec("", expect)
+                .replace(
+                    "            measures = [gain := bench().gain],\n",
+                    &format!("            measures = [gain := bench().gain],\n            derived = [{derived}],\n"),
+                )
+                .into_boxed_str(),
+        )
+    }
+
+    #[test]
+    fn an_each_whose_every_group_erred_errs_a_row_of_each_declared_key() {
+        // each({"span": ..., "idle": ...}) against the gain's greatest over
+        // the whole test, whose one group erred: no measurement, one error
+        // of its expectation; a row of each key, each errs, counted failed.
+        let spec = derived_spec(
+            "swing := greatest(gain.gain, over = [\"corner\", \"temperature\"])",
+            "                at_most(each({\"span\": q(\"1 dB\"), \"idle\": q(\"2 dB\")}), swing, label = \"{}\"),\n",
+        );
+        let found = view(
+            spec,
+            Vec::new(),
+            Vec::new(),
+            vec![erred(
+                "{}",
+                0,
+                "tt",
+                &[0, 1, 2, 3],
+                "its member gives no value",
+            )],
+            Vec::new(),
+        );
+        let rows: Vec<(&str, &str, bool, usize)> = found
+            .schematic
+            .as_option()
+            .expect("results")
+            .lines
+            .iter()
+            .filter(|l| l.test == "response")
+            .map(|l| {
+                (
+                    l.label.as_str(),
+                    l.key.as_deref().unwrap_or(""),
+                    l.checked,
+                    crate::results::erred_groups(l).len(),
+                )
+            })
+            .collect();
+        assert_eq!(rows, [("span", "span", true, 1), ("idle", "idle", true, 1)]);
+        let words = crate::summary::render(&found);
+        assert!(said(&words, "span").contains("; ERROR at "), "{words}");
+        assert!(said(&words, "idle").contains("; ERROR at "), "{words}");
+        assert!(words.contains("): 0 of 2 expectations pass; "), "{words}");
+    }
+
+    #[test]
+    fn two_expectations_of_one_template_keep_their_own_rows_and_metadata() {
+        // Two grouped each({...}) of disjoint keys under "{}_budget": each
+        // row is its expectation's and its key's, in the view and in the
+        // page's data, and no template row stands beside them.
+        let spec = derived_spec(
+            "swing := greatest(gain.gain, over = \"temperature\", per = \"corner\")",
+            "                at_most(each({\"first\": q(\"1 dB\")}), swing, label = \"{}_budget\"),\n                at_most(each({\"second\": q(\"2 dB\")}), swing, label = \"{}_budget\"),\n",
+        );
+        let budget = |label: &str, expectation: i32, key: &str, value: f64| {
+            let mut m = of(spread(label, "tt", 1.8, &[0, 1], value, 30.0), expectation);
+            m.group.as_option_mut().expect("a group").key = key.into();
+            m
+        };
+        let first = budget("first_budget", 0, "first", 1.0);
+        let second = budget("second_budget", 1, "second", 2.0);
+        let found = view(
+            spec,
+            vec![first.clone(), second.clone()],
+            vec![
+                summary("first_budget", &[first]),
+                summary("second_budget", &[second]),
+            ],
+            Vec::new(),
+            Vec::new(),
+        );
+        let rows: Vec<(&str, &str, &str)> = found
+            .schematic
+            .as_option()
+            .expect("results")
+            .lines
+            .iter()
+            .filter(|l| l.test == "response")
+            .map(|l| {
+                (
+                    l.label.as_str(),
+                    l.expectation.as_str(),
+                    l.key.as_deref().unwrap_or(""),
+                )
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("first_budget", "{}_budget#0", "first"),
+                ("second_budget", "{}_budget#1", "second"),
+            ]
+        );
+        // Each row's own member: its value and claim.
+        let test = found
+            .tests
+            .iter()
+            .find(|t| t.name == "response")
+            .expect("response");
+        let results = found.schematic.as_option().expect("results");
+        let values: Vec<String> = results
+            .lines
+            .iter()
+            .filter(|l| l.test == "response")
+            .map(|l| {
+                crate::results::line_expectation(test, l)
+                    .map(|e| e.value.clone())
+                    .unwrap_or_default()
+            })
+            .collect();
+        assert_eq!(values, ["q(\"1 dB\")", "q(\"2 dB\")"]);
+        let mut data = String::new();
+        crate::results_html::json(&found, &mut data, false);
+        assert!(data.contains("\"{}_budget#0\":{"), "two keys");
+        assert!(data.contains("\"{}_budget#1\":{"), "two keys");
+        assert!(data.contains("\"lb\":\"{}_budget\""), "its label");
+        assert!(!data.contains("\"l\":\"{}_budget\""), "no template row");
+    }
+
+    #[test]
+    fn a_label_of_two_units_that_the_run_refused_is_one_row_that_errs_alone() {
+        // Two grouped bounds of span, in uA and in mA: refused, of the label,
+        // one row, which errs; the gain's row is none of it.
+        let spec = spec(
+            "",
+            "                at_least(gain.gain, r().min_gain, label = \"gain\", doc = \"In dB.\"),\n                at_most(peak_to_peak(gain.gain, over = \"temperature\", per = \"corner\"), q(\"3 dB\"), label = \"span\"),\n                at_most(peak_to_peak(gain.gain, over = \"temperature\", per = \"corner\"), q(\"3 dB\"), label = \"span\"),\n",
+        );
+        let gains: Vec<Measurement> = [("tt", -40.0), ("tt", 125.0), ("ss", -40.0), ("ss", 125.0)]
+            .into_iter()
+            .map(|(corner, t)| measured("response", "gain", corner, t, 34.0, 30.0))
+            .collect();
+        let mut in_ma = of(spread("span", "ss", 1.8, &[2, 3], 0.001, 0.003), 2);
+        in_ma.unit = "mA".into();
+        let mut in_ua = of(spread("span", "tt", 1.8, &[0, 1], 1.0, 3.0), 1);
+        in_ua.unit = "uA".into();
+        let mut measurements = gains.clone();
+        measurements.extend([in_ua, in_ma]);
+        let found = view(
+            spec,
+            measurements,
+            vec![summary("gain", &gains)],
+            Vec::new(),
+            Vec::new(),
+        );
+        let results = found.schematic.as_option().expect("results");
+        let spans: Vec<&proto::Line> = results.lines.iter().filter(|l| l.label == "span").collect();
+        assert_eq!(spans.len(), 1, "{spans:?}");
+        assert!(
+            spans[0].refused.contains("is recorded in mA and in uA"),
+            "{}",
+            spans[0].refused
+        );
+        let (_, gain) = line(&found, "gain");
+        assert!(crate::results::line_errors(results, gain).is_empty());
+        let words = crate::summary::render(&found);
+        assert!(said(&words, "gain").ends_with("; pass"), "{words}");
+        assert!(said(&words, "span").contains("; ERROR: "), "{words}");
     }
 }

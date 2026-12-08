@@ -65,9 +65,14 @@ fn a_checks_measurements_are_laid_out_by_their_tests_conditions() {
     }
     let text = summary::render(&view);
     // Its test erred at its fourth condition, which measured nothing: no
-    // pass, in its line and in the headline alike, and where.
+    // pass, in its line and in the headline alike, and where; and its high
+    // level, which no condition measured but the error errs too, as the
+    // page shows it, counted and failed, never unchecked.
     assert!(text.contains(
-        "Results before layout, schematic (amp_0): 0 of 1 expectations pass; 4 not checked"
+        "Results before layout, schematic (amp_0): 0 of 2 expectations pass; 3 not checked"
+    ));
+    assert!(text.contains(
+        "response/high: limit unavailable; worst no value at ; margin ; ERROR at ss, 125 °C, vdd 1.8 V: the solver didn't converge"
     ));
     assert!(text.contains(
         "response/gain: limit ≥ 30 dB; worst 31 dB at tt, 125 °C; margin +1 dB; ERROR at ss, 125 °C, vdd 1.8 V: the solver didn't converge"
