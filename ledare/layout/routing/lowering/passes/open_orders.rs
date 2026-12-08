@@ -1594,7 +1594,14 @@ pub fn opened_orders<S: Solver + Clone>(
         })
         .collect();
     let pieces = proofs::pin_pieces(given.terminals, given.base_shapes, &[]).0;
-    let rail_sides = proofs::rail_sides(request, graph, given.runs, given.terminals, &sources_of);
+    let rail_sides = proofs::rail_sides(
+        request,
+        graph,
+        given.runs,
+        given.terminals,
+        &sources_of,
+        tech,
+    );
     let one = |a: &Footprint, b: &Footprint| {
         one_conductor(
             a,

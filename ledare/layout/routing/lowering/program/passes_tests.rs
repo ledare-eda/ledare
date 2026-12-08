@@ -12631,7 +12631,8 @@ mod over_cells {
             );
         }
         // Same-side straps pinned 70 nm apart in x (300 - 230 < 230 nm):
-        // must fail (not treated as one conductor).
+        // must fail with an unproven separation or constraint conflict
+        // (not treated as one conductor, and not an unrelated refusal).
         let crowded = build(
             &[
                 ("c_top1", [0, 800, 230, 1200]),
@@ -12642,10 +12643,48 @@ mod over_cells {
                 ("s_top2", "c_top2", "r_top2", DOWN),
             ],
         );
-        assert!(
-            first_of(&crowded).is_err(),
-            "same-side straps 70 nm apart must fail"
-        );
+        match first_of(&crowded) {
+            Err(Stopped::Failed(f))
+                if matches!(f.as_ref(), Failure::Unproven(_) | Failure::Constraint(_)) => {}
+            other => panic!("same-side straps 70 nm apart must fail separation: {other:?}"),
+        }
+
+        // Thin sky130A m1 cell rail (230 nm < 280 nm m1.3a wide_space):
+        // opposing straps pinned 135 nm apart in x (220 to 355, overlapping
+        // in y inside the rail) must NOT be exempted and must fail separation,
+        // while a 280 nm rail (== wide_space) lowers cleanly.
+        let thin_or_ok = |rail_top: i64| {
+            let mut m = bare(&["vss"]);
+            rail_rows(&mut m, 0, rail_top);
+            let rail_shape = shape("m1", "vss", rect(0, 0, 1000, rail_top));
+            m.placed.get_or_insert_default().shapes.push(rail_shape);
+            for (cname, r) in [
+                ("c_top", rect(0, 800, 220, 1200)),
+                ("c_bot", rect(355, -1200, 495, -800)),
+            ] {
+                let s = shape("m1", "vss", r);
+                m.pins.push(request_pin(cname, s.clone()));
+                m.placed.get_or_insert_default().shapes.push(s);
+                graph(&mut m).nodes.push(pin(cname, cname, NativeArea::OFF));
+            }
+            graph(&mut m).nodes.extend([
+                pin("r_top", "tap.rail", NativeArea::OFF),
+                pin("r_bot", "tap.rail", NativeArea::OFF),
+            ]);
+            graph(&mut m).segments.extend([
+                segment("s_top", "m1", "c_top", "r_top", DOWN, 220, false),
+                segment("s_bot", "m1", "c_bot", "r_bot", UP, 140, false),
+            ]);
+            m
+        };
+        match first_of(&thin_or_ok(230)) {
+            Err(Stopped::Failed(f))
+                if matches!(f.as_ref(), Failure::Unproven(_) | Failure::Constraint(_)) => {}
+            other => panic!("230 nm thin sky130A rail must keep separation check: {other:?}"),
+        }
+        let d_ok = drawn(&thin_or_ok(280));
+        assert_eq!(box_of(&d_ok, "s_top", "m1").0, 0);
+        assert_eq!(box_of(&d_ok, "s_bot", "m1").0, 355);
         // Same-side straps with room to move in x: must be kept >= 230 nm apart.
         let movable = build(
             &[

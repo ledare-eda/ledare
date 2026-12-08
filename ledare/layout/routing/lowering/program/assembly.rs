@@ -1613,6 +1613,7 @@ fn near_pairs<S: Solver + Clone>(
         &read.runs,
         &read.terminals,
         &sources,
+        read.tech,
     );
     let widths = assembled.order_spaces.widths.clone();
     let given = sides::Near {

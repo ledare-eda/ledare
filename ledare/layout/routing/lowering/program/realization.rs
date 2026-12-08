@@ -206,6 +206,7 @@ pub fn filled(given: &Given<'_>, footprints: &mut Vec<Footprint>) -> Result<One,
         given.runs,
         given.terminals,
         &sources,
+        given.tech,
     );
     let one = One {
         sources,

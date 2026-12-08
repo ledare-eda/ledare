@@ -1835,35 +1835,77 @@ pub struct RailEntry {
 /// run's owner (its first segment's name).
 pub type RailSides = Ordered<String, Vec<RailEntry>>;
 
-/// For each straight run of `runs` that meets a rail of `request`
+/// For each straight run of `runs` that meets an on-grid rail of `request`
 /// (`Rows::rails`) at its low or high end on the rail's layer and
 /// perpendicular to the rail, the rail's source, layer and entry side
-/// (`rail_sides`).
+/// (`rail_sides`), where the rail is thick enough across to keep exterior
+/// corners on its two sides at least the layer's largest same-layer space
+/// apart (including `wide_space_nm` for wide-metal / attached-edge rules).
 ///
-/// A rail pin's window holds each end cap at it within the rail's rectangle
-/// (`graph_footprints::window`): a vertical run whose low end is pinned on a
-/// horizontal rail stays above the rail's bottom edge (`RailSide::High`),
-/// while one whose high end is pinned on it stays below its top edge
-/// (`RailSide::Low`), both within the rail's span along `x`; for an upright
-/// rail (`upright == true`) and a horizontal run, the same holds with `x`
-/// and `y` swapped. A run that passes through a rail pin at an interior
-/// point only, or a run parallel to the rail, is not recorded: it may
-/// protrude on both sides or form an unshielded corner at the rail's end. A
-/// run bridging two rails records both ends, one entry per rail.
+/// For an on-grid rail pin, the pin window holds each end cap at it within
+/// the rail's rectangle (`graph_footprints::window`): a vertical run whose
+/// low end is pinned on a horizontal rail stays above the rail's bottom edge
+/// (`RailSide::High`), while one whose high end is pinned on it stays below
+/// its top edge (`RailSide::Low`), both within the rail's span along `x`;
+/// for an upright rail (`upright == true`) and a horizontal run, the same
+/// holds with `x` and `y` swapped. Requiring both the rail and the pin
+/// window to lie on `tech.grid()` and be at least `max(min_space_nm,
+/// wide_space_nm)` thick across guarantees that opposing external shafts
+/// stay at least that distance apart even inside a wide-metal attached-edge
+/// halo (such as SKY130's `m1.3a` / `m3.3c` or GF180MCU's `MT.2b`) and
+/// prevents off-grid window snapping from protruding past a rail edge. A run
+/// that passes through a rail pin at an interior point only, or a run
+/// parallel to the rail, is not recorded: it may protrude on both sides or
+/// form an unshielded corner at the rail's end. A run bridging two rails
+/// records both ends, one entry per rail.
 pub fn rail_sides(
     request: &Request,
     graph: &Graph,
     runs: &[Vec<Segment>],
     terminals: &Ordered<String, Shape>,
     sources: &Ordered<String, String>,
+    tech: &Tech,
 ) -> RailSides {
     let mut found = Ordered::new();
     let Some(native) = request.placed.native_rows.as_ref() else {
         return found;
     };
-    let rails: HashMap<&str, (&str, bool)> = native
+    let grid = tech.grid();
+    if grid <= 0 {
+        return found;
+    }
+    let on_grid = |r: &Rect| -> bool {
+        r.x0 % grid == 0 && r.y0 % grid == 0 && r.x1 % grid == 0 && r.y1 % grid == 0
+    };
+    let thickness = |r: &Rect, upright: bool| -> i128 {
+        if upright {
+            i128::from(r.x1) - i128::from(r.x0)
+        } else {
+            i128::from(r.y1) - i128::from(r.y0)
+        }
+    };
+    let required_space = |layer: &str| -> Option<i128> {
+        let rule = tech.layer(layer).ok()?;
+        if rule.min_space_nm <= 0 {
+            return None;
+        }
+        let wide = if rule.wide_width_nm > 0 {
+            i128::from(rule.wide_space_nm)
+        } else {
+            0
+        };
+        Some(i128::from(rule.min_space_nm).max(wide))
+    };
+    let rails: HashMap<&str, (&str, bool, i128)> = native
         .rails()
-        .map(|(rail, upright)| (rail.name.as_str(), (rail.shape.layer.as_str(), upright)))
+        .filter_map(|(rail, upright)| {
+            let layer = rail.shape.layer.as_str();
+            let space = required_space(layer)?;
+            if !on_grid(&rail.shape.rect) || thickness(&rail.shape.rect, upright) < space {
+                return None;
+            }
+            Some((rail.name.as_str(), (layer, upright, space)))
+        })
         .collect();
     if rails.is_empty() {
         return found;
@@ -1881,11 +1923,15 @@ pub fn rail_sides(
     let rail_of = |endpoint: &str, layer: &str| -> Option<(&str, bool)> {
         let pin = *alias.get(endpoint).unwrap_or(&endpoint);
         let source = sources.get(pin)?;
-        let &(rail_layer, upright) = rails.get(source.as_str())?;
+        let &(rail_layer, upright, space) = rails.get(source.as_str())?;
         if rail_layer != layer {
             return None;
         }
-        if !terminals.get(pin).is_some_and(|t| t.layer == layer) {
+        let terminal = terminals.get(pin)?;
+        if terminal.layer != layer
+            || !on_grid(&terminal.rect)
+            || thickness(&terminal.rect, upright) < space
+        {
             return None;
         }
         Some((source.as_str(), upright))

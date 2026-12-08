@@ -210,18 +210,19 @@ def _rail_rect(drawing: diagram_drawer.DrawnLayout, row_name: str) -> Rect:
     raise AssertionError(f"row {row_name!r} has no rail")
 
 
-def _contact_xs(
-    drawing: diagram_drawer.DrawnLayout, row_name: str, net: str
-) -> list[int]:
-    assert drawing.lowered_rows is not None
-    for row in drawing.lowered_rows.rows:
-        if row.name == row_name:
-            return sorted(
-                (c.shape.rect.x0 + c.shape.rect.x1) // 2
-                for c in row.contacts
-                if c.shape.net == net
-            )
-    raise AssertionError(f"row {row_name!r} not found")
+def _strap_x_spans(
+    drawing: diagram_drawer.DrawnLayout, rail: Rect, net: str, side: str
+) -> list[tuple[int, int]]:
+    spans: list[tuple[int, int]] = []
+    for shape in drawing.cell.shapes:
+        if shape.layer != "m1" or shape.net != net:
+            continue
+        r = shape.rect
+        if side == "above" and r.y0 < rail.y1 < r.y1 and r.y0 >= rail.y0:
+            spans.append((r.x0, r.x1))
+        elif side == "below" and r.y0 < rail.y0 < r.y1 and r.y1 <= rail.y1:
+            spans.append((r.x0, r.x1))
+    return sorted(spans)
 
 
 def _check_drc_and_lvs(name: str, pdk: pdks.Pdk, block: Block, cell: Cell) -> None:
@@ -265,16 +266,15 @@ class OpposingRailStrapsTest(unittest.TestCase):
             2 * m1.min_width_nm + m1.min_space_nm,
             f"expected default rail height < 2*w+s on {PDK}, got {rail.y1 - rail.y0}",
         )
-        self.assertEqual(
-            _contact_xs(drawn, "out_p", "vss"),
-            _contact_xs(drawn, "out_n", "vss"),
-        )
+        above = _strap_x_spans(drawn, rail, "vss", "above")
+        below = _strap_x_spans(drawn, rail, "vss", "below")
+        self.assertTrue(above and above == below, f"above={above} below={below}")
         _check_drc_and_lvs("aligned_axis_rail", pdk, block, drawn.cell)
 
     def test_offset_opposing_straps_on_default_height_rail(self) -> None:
         # Two 4-finger NMOS rows with gate lengths differing by 100 nm above
-        # and below one default-height vss tap rail: opposing outer straps
-        # land offset in x by less than m1 width + space (neither x nor y
+        # and below one default-height vss tap rail: opposing outer routed
+        # straps land offset in x by less than m1 min_space (neither x nor y
         # separation inside the rail is possible), and DRC + LVS pass.
         pdk, block, drawn = _draw_text("offset_rail", offset_pair, _OFFSET_DIAGRAM)
         m1 = drawn.tech.layer("m1")
@@ -284,15 +284,17 @@ class OpposingRailStrapsTest(unittest.TestCase):
             2 * m1.min_width_nm + m1.min_space_nm,
             f"expected default rail height < 2*w+s on {PDK}, got {rail.y1 - rail.y0}",
         )
-        top_xs = _contact_xs(drawn, "fol_p", "vss")
-        bot_xs = _contact_xs(drawn, "snk_p", "vss")
+        above = _strap_x_spans(drawn, rail, "vss", "above")
+        below = _strap_x_spans(drawn, rail, "vss", "below")
+        self.assertTrue(above and below, f"above={above} below={below}")
         self.assertTrue(
             any(
-                0 < abs(tx - bx) < m1.min_width_nm + m1.min_space_nm
-                for tx in top_xs
-                for bx in bot_xs
+                (ax0, ax1) != (bx0, bx1) and max(bx0 - ax1, ax0 - bx1) < m1.min_space_nm
+                for ax0, ax1 in above
+                for bx0, bx1 in below
             ),
-            f"expected nearby offset opposing straps on {PDK}: top={top_xs}, bot={bot_xs}",
+            f"expected offset opposing routed straps within m1 space on {PDK}: "
+            f"above={above}, below={below}",
         )
         _check_drc_and_lvs("offset_rail", pdk, block, drawn.cell)
 

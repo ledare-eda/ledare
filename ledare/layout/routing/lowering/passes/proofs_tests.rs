@@ -3701,7 +3701,14 @@ fn opposing_perpendicular_runs_on_a_rail_are_one_conductor_and_same_side_are_not
         vec![segment("s2_top", "m1", "r2_top", "j_top", UP, 240, false)],
         vec![segment("s2_bot", "m1", "j_bot", "r2_bot", UP, 240, false)],
     ];
-    scene.rail_sides = rail_sides(&req, &scene.graph, &runs, &scene.terminals, &scene.sources);
+    scene.rail_sides = rail_sides(
+        &req,
+        &scene.graph,
+        &runs,
+        &scene.terminals,
+        &scene.sources,
+        &scene.tech,
+    );
     scene.held = held(
         &req,
         &scene.graph,
@@ -3814,27 +3821,28 @@ fn opposing_perpendicular_runs_on_a_rail_are_one_conductor_and_same_side_are_not
 
 #[test]
 fn opposing_horizontal_runs_on_an_upright_rail_are_one_conductor_and_same_side_are_not() {
-    // A row of cells' upright rail pin on m3 (upright = true, 360 nm wide by
-    // 2000 nm tall on sky130A, where m3 width and space are 300 nm).
+    // A row of cells' upright rail pin on m3 (upright = true, 400 nm wide by
+    // 2000 nm tall on sky130A, where m3 min_space is 300 nm and wide_space is
+    // 400 nm, so 400 nm >= max(300, 400) while 400 < 2*300 + 300 = 900).
     // Opposing horizontal runs (from left vs from right) are one conductor
     // with zero lacks (aligned and offset in y); same-side horizontal runs
     // and vertical (parallel) runs are not.
     use request_testing::graph::segment::Direction::{DOWN, LEFT, UP};
     use request_testing::{request_pin, shape};
     let mut m = first("sky130A");
-    let rail_rect = Rect::new(-180, -1000, 180, 1000);
-    let rail_msg = shape("m3", "vss", rect(-180, -1000, 180, 1000));
+    let rail_rect = Rect::new(-200, -1000, 200, 1000);
+    let rail_msg = shape("m3", "vss", rect(-200, -1000, 200, 1000));
     *m.placed
         .get_or_insert_default()
         .native_rows
         .get_or_insert_default() = placed_rust_proto::ledare::rows::Rows {
         rows: vec![placed_rust_proto::ledare::rows::Row {
             name: "cells".into(),
-            envelope: buffa::MessageField::some(rect(-180, -1000, 180, 1000)),
+            envelope: buffa::MessageField::some(rect(-200, -1000, 200, 1000)),
             contacts: vec![placed_rust_proto::ledare::rows::Contact {
                 name: "cells.X.vss".into(),
                 shape: buffa::MessageField::some(rail_msg.clone()),
-                region: buffa::MessageField::some(rect(-180, -1000, 180, 1000)),
+                region: buffa::MessageField::some(rect(-200, -1000, 200, 1000)),
                 kind: buffa::EnumValue::from(placed_rust_proto::ledare::rows::contact::Kind::RAIL),
                 upright: true,
                 ..Default::default()
@@ -3871,7 +3879,14 @@ fn opposing_horizontal_runs_on_an_upright_rail_are_one_conductor_and_same_side_a
         vec![segment("vert_u", "m3", "p_v1", "j_u", UP, 300, false)],
         vec![segment("vert_d", "m3", "j_u", "p_v2", DOWN, 300, false)],
     ];
-    scene.rail_sides = rail_sides(&req, &scene.graph, &runs, &scene.terminals, &scene.sources);
+    scene.rail_sides = rail_sides(
+        &req,
+        &scene.graph,
+        &runs,
+        &scene.terminals,
+        &scene.sources,
+        &scene.tech,
+    );
     let fp = |owner: &str, r: (i64, i64, i64, i64), p: &str| fixed_box(owner, "m3", "vss", r, &[p]);
     let left1 = fp("left1", (-900, 0, 120, 300), "p_l1");
     let left2 = fp("left2", (-900, 100, 120, 400), "p_l2");
@@ -3909,5 +3924,149 @@ fn opposing_horizontal_runs_on_an_upright_rail_are_one_conductor_and_same_side_a
     assert_eq!(
         names(&scene.proof(&[left1, left2], &[])),
         vec![named_lack("left1", "m3", "left2")]
+    );
+}
+
+#[test]
+fn thin_and_off_grid_rails_do_not_exempt_opposing_runs() {
+    // A rail thinner than max(min_space_nm, wide_space_nm) (such as a 230 nm
+    // sky130A m1 cell rail where m1.3a wide_space is 280 nm, or a 360 nm
+    // sky130A m3 rail where m3.3c wide_space is 400 nm) can expose opposing
+    // exterior corners to an attached-edge wide-metal DRC violation, and an
+    // off-grid rail can snap an endcap past a rail edge. Neither qualifies
+    // for `rail_sides`.
+    use request_testing::graph::segment::Direction::{LEFT, UP};
+    use request_testing::{request_pin, shape};
+
+    let check_case = |layer: &str,
+                      upright: bool,
+                      rail_r: Rect,
+                      upper_box: (i64, i64, i64, i64),
+                      lower_box: (i64, i64, i64, i64),
+                      expect_exempt: bool| {
+        let mut m = first("sky130A");
+        let rail_msg = shape(
+            layer,
+            "vss",
+            rect(rail_r.x0, rail_r.y0, rail_r.x1, rail_r.y1),
+        );
+        *m.placed
+            .get_or_insert_default()
+            .native_rows
+            .get_or_insert_default() = placed_rust_proto::ledare::rows::Rows {
+            rows: vec![placed_rust_proto::ledare::rows::Row {
+                name: "cells".into(),
+                envelope: buffa::MessageField::some(rect(
+                    rail_r.x0, rail_r.y0, rail_r.x1, rail_r.y1,
+                )),
+                contacts: vec![placed_rust_proto::ledare::rows::Contact {
+                    name: "cells.X.vss".into(),
+                    shape: buffa::MessageField::some(rail_msg.clone()),
+                    region: buffa::MessageField::some(rect(
+                        rail_r.x0, rail_r.y0, rail_r.x1, rail_r.y1,
+                    )),
+                    kind: buffa::EnumValue::from(
+                        placed_rust_proto::ledare::rows::contact::Kind::RAIL,
+                    ),
+                    upright,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        m.pins.push(request_pin("cells.X.vss", rail_msg));
+        let req = request(&m);
+        let mut scene = Physical::new("sky130A");
+        scene.base.push(Shape::new(layer, rail_r, "vss"));
+        for p in ["p_a", "p_b"] {
+            scene
+                .graph
+                .nodes
+                .push(pin(p, "cells.X.vss", NativeArea::OFF));
+            scene
+                .terminals
+                .insert(p.into(), Shape::new(layer, rail_r, "vss"));
+            scene.sources.insert(p.into(), "cells.X.vss".into());
+        }
+        scene
+            .graph
+            .nodes
+            .extend([junction("j_a", layer, false), junction("j_b", layer, false)]);
+        let (dir_a, dir_b) = if upright { (LEFT, RIGHT) } else { (DOWN, UP) };
+        let runs = vec![
+            vec![segment("s_a", layer, "j_a", "p_a", dir_a, 140, false)],
+            vec![segment("s_b", layer, "j_b", "p_b", dir_b, 140, false)],
+        ];
+        scene.rail_sides = rail_sides(
+            &req,
+            &scene.graph,
+            &runs,
+            &scene.terminals,
+            &scene.sources,
+            &scene.tech,
+        );
+        let fa = fixed_box("s_a", layer, "vss", upper_box, &["p_a"]);
+        let fb = fixed_box("s_b", layer, "vss", lower_box, &["p_b"]);
+        let pieces = scene.pieces();
+        let exempt = one_conductor(
+            &fa,
+            &fb,
+            &scene.continued,
+            &scene.sources,
+            &scene.held,
+            &pieces,
+            &scene.rail_sides,
+        );
+        assert_eq!(exempt, expect_exempt, "layer={layer} rail={rail_r:?}");
+        let lacks = names(&scene.proof(&[fa, fb], &[]));
+        if expect_exempt {
+            assert!(lacks.is_empty(), "layer={layer} rail={rail_r:?}: {lacks:?}");
+        } else {
+            assert_eq!(
+                lacks,
+                vec![named_lack("s_a", layer, "s_b")],
+                "layer={layer} rail={rail_r:?}"
+            );
+        }
+    };
+
+    // Counterexample: 230 nm sky130A m1 cell rail (< 280 nm m1.3a wide space)
+    // with upper strap (0, 10, 220, 880) and lower strap (355, -800, 495, 140):
+    // must NOT be exempted.
+    check_case(
+        "m1",
+        false,
+        Rect::new(0, 0, 1000, 230),
+        (0, 10, 220, 880),
+        (355, -800, 495, 140),
+        false,
+    );
+    // Boundary: 280 nm sky130A m1 cell rail (== 280 nm wide space): exempted.
+    check_case(
+        "m1",
+        false,
+        Rect::new(0, 0, 1000, 280),
+        (0, 10, 220, 880),
+        (355, -800, 495, 140),
+        true,
+    );
+    // Thin upright sky130A m3 rail: 360 nm < 400 nm m3.3c wide space: NOT exempted.
+    check_case(
+        "m3",
+        true,
+        Rect::new(-180, -1000, 180, 1000),
+        (-120, 0, 900, 300),
+        (-900, 100, 120, 400),
+        false,
+    );
+    // Off-grid 360 nm sky130A m1 rail (y0 = -178, y1 = 182 on 5 nm grid): NOT exempted.
+    check_case(
+        "m1",
+        false,
+        Rect::new(0, -178, 1000, 182),
+        (0, -60, 220, 880),
+        (355, -800, 495, 60),
+        false,
     );
 }
