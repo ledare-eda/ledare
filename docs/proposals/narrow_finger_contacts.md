@@ -329,36 +329,55 @@ same geometry to **both** `sketched(...)` and `drawn(...)`:
     `past(dims, layer)` and `apart(...)` preserve their edge-to-strap clearances
     unchanged (using each end group's effective `Dimensions`).
   - **`axis="shared"` mirrored assembly and joined gate heads
-    (`building.rs:285-415`, `mos.rs:1764-1771`):** Because `build_halves` draws
-    the left and right halves independently, an unmarked boundary whose facing
-    nets match on one half and differ on the other can put the axis-facing group
-    in a butted run on only one half (even when both halves have bulk-facing
-    outer ends as required by `check_butted_row`). When the axis-facing group is
-    narrow enough to flare in a butted run (`last.width < butted_pad_h`, e.g.,
-    `< 420 nm` on `gf180mcuD`), the two halves would otherwise disagree on the
-    central region (`640 nm` flared vs `520 nm` straight at `385 nm`) and on
-    internal pitches (`640 nm` vs `520 nm`, causing `mos.rs:1764-1771`'s joined
-    head reflection to draw two misaligned cut arrays `15 nm` apart). Moreover,
-    even with equal horizontal spans, if the ordinary half still contains an
-    isolated ordinary group whose contacts sit lower than the butted half's
-    `420 nm` pads (e.g., an isolated ordinary `385 nm` middle group whose cuts
-    start at `y = 80 nm` vs `100 nm` on the left half's `420 nm` pads), the two
-    halves would compute `head_contact_top` `20 nm` apart vertically and emit
-    overlapping joined-head cut arrays that `unique` cannot deduplicate.
-    Therefore, before calling `placed_halves` or `mos_row`:
-    1. **Scoped `axis_butted` propagation:** Only when `axis == "shared"` AND
-       `last.width < butted_pad_h` (so all-straight rows such as a mixed-run
-       `830 ~ 500 nm` mirrored row are preserved bit-for-bit, keeping the
-       ordinary half's `830 nm` 2-contact column untouched), `build_halves`
-       propagates
-       `axis_butted = left_last_in_butted_run || right_last_in_butted_run` to
-       **both** halves' entire axis-touching diffusion run (via `RowOptions`),
-       and agrees on `axis_matched = last.matched || image_last.matched` for the
-       central shared-axis region. Both halves' axis-touching runs then use the
-       same `pad_h`, internal pitch, and `axis_region` (a multiple of
-       `2 * grid`), emitting identical symmetric central `base`, `pad`,
-       `contact`, and `strap` shapes centered at `x = 0` (after shifting by
-       `-half.end`).
+    (`building.rs:285-415`, `mos.rs:1613-1634, 1764-1771`):** Because
+    `build_halves` draws the left and right halves independently, an unmarked
+    boundary whose facing nets match on one half and differ on the other can put
+    the axis-touching diffusion run in a butted run on only one half (even when
+    both halves have bulk-facing outer ends as required by `check_butted_row`).
+    On a newly supported flared row, this can cause two kinds of shared-axis
+    collisions:
+    - When the axis-facing group is narrow enough to flare in a butted run
+      (`last.width < butted_pad_h`, e.g., `385 nm` on `gf180mcuD`), the two
+      halves would disagree on the central region (`640 nm` flared vs `520 nm`
+      straight) and on internal pitches (`640 nm` vs `520 nm`, causing
+      `mos.rs:1764-1771`'s joined head reflection to draw two misaligned cut
+      arrays `15 nm` apart).
+    - Even when the axis-facing group is straight (`last.width >= butted_pad_h`,
+      e.g., a mirrored `gf180mcuD` butted row with `385 385 ~ 830 nm` groups per
+      half whose unmarked `385`–`385` boundary shares diffusion on only one
+      half), the ordinary half would emit `830 nm` shared-axis cuts at
+      `y = 70–290` and `540–760 nm` while the butted half emits one centered cut
+      at `y = 305–525 nm`. All three survive `unique(shapes)` at `x = 0`,
+      leaving `15 nm` gaps against the `250 nm` minimum (`CO.2a`), and splitting
+      gate heads does not resolve those source/drain cuts.
+    - Moreover, even with equal horizontal spans, if the ordinary half still
+      contains an isolated ordinary group whose contacts sit lower than the
+      butted half's `420 nm` pads (e.g., an isolated ordinary `385 nm` middle
+      group whose cuts start at `y = 80 nm` vs `100 nm` on the left half's
+      `420 nm` pads), the two halves would compute `head_contact_top` `20 nm`
+      apart vertically and emit overlapping joined-head cut arrays that `unique`
+      cannot deduplicate. Therefore, before calling `placed_halves` or
+      `mos_row`:
+    1. **Scoped `axis_butted` and `axis_matched` propagation:** Whenever
+       `axis == "shared"` AND **either half has any flared region** (i.e., any
+       newly supported flared row—whether the axis-facing group itself is flared
+       or straight—while all-straight mirrored rows such as a mixed-run
+       `830 ~ 500 nm` row have zero flared regions on either half and are
+       preserved bit-for-bit, keeping the ordinary half's `830 nm` 2-contact
+       column untouched), `build_halves` computes
+       `axis_butted = left_last_in_butted_run || right_last_in_butted_run` and
+       `axis_matched = last.matched || image_last.matched`, propagates
+       `axis_butted` to **both** halves' entire axis-touching diffusion run (via
+       `RowOptions`), and uses the agreed `axis_matched` and `axis_butted` for
+       the central shared-axis region (`axis_region`, `head_spacing` when
+       `!options.join`, and `sd(...)` at `mos.rs:1613-1634`). Both halves'
+       axis-touching runs then share the same butted classification (`pad_h`,
+       internal pitches, and `CO.5a`/`CO.5b` enclosure across the shared active
+       island), and both halves emit identical symmetric central `base`,
+       optional `pad`, `contact`, and `strap` shapes centered at `x = 0` after
+       shifting by `-half.end` (including straight axis groups such as `830 nm`
+       in `385 385 ~ 830 nm`, where both halves emit the single centered
+       `y = 305–525 nm` cut and `unique(shapes)` deduplicates it cleanly).
     2. **Unified joined-head geometry (horizontal and vertical):** When
        `options.join` is true and either half has any flared region,
        `build_halves` computes one shared
@@ -610,17 +629,17 @@ message SourceDrain {
 1. **Step 1 — Native geometry, `finish`, and unit tests:** Implement
    single-source effective flared dimensions in `mos.rs` and `rows` (ordinary
    and `butted=True`, matched groups, `dummies > 0` with `butted=True` and odd
-   single-side butts, `axis="shared"` propagating `axis_butted` across the
-   merged axis-touching run with joined-head span agreement and `axis="gap"`,
-   flipped `sd="down"`, unequal-width `~` and `.` joins in both orientations
-   under default / `least_spaces(layers="poly")` /
-   `least_spaces(layers="diff")`, bare uncontacted joins, `head_contact_top`
-   preserving straight rows, `head_spacing`, `row.top`, flared-only
-   `untaken_pads` growth box preserving straight stepped rows,
-   `finish::unbutted` outer-edge `x0`/`x1` check, and `mos::narrow_fingers`).
-   Update width-refusal fixtures and the two StrongARM size-variant goldens;
-   verify zero existing repo block GDS changes. Add unit tests in
-   `devices_tests.rs`, `native_tests.rs`, `building_tests.rs`,
+   single-side butts, `axis="shared"` propagating `axis_butted` and
+   `axis_matched` across any newly supported flared row's axis-touching run with
+   unified joined-head geometry and `axis="gap"`, flipped `sd="down"`,
+   unequal-width `~` and `.` joins in both orientations under default /
+   `least_spaces(layers="poly")` / `least_spaces(layers="diff")`, bare
+   uncontacted joins, `head_contact_top` preserving straight rows,
+   `head_spacing`, `row.top`, flared-only `untaken_pads` growth box preserving
+   straight stepped rows, `finish::unbutted` outer-edge `x0`/`x1` check, and
+   `mos::narrow_fingers`). Update width-refusal fixtures and the two StrongARM
+   size-variant goldens; verify zero existing repo block GDS changes. Add unit
+   tests in `devices_tests.rs`, `native_tests.rs`, `building_tests.rs`,
    `frames_tests.rs`, and `techniques_tests.rs` (covering `undummied`,
    `unbutted`, `unmarked_sharing`, an untaken outer contact on `220 nm`
    `gf180mcuD`, a straight `420 ~ 1500 nm` `untaken_pads` regression, a
@@ -628,9 +647,12 @@ message SourceDrain {
    with matching head heights and with an isolated ordinary `385 nm` middle
    group on one half creating a `20 nm` `head_contact_top` difference—built via
    an unmarked asymmetric net boundary and bulk-facing outer ends on both
-   halves, a straight mirrored `830 ~ 500 nm` mixed-run regression verifying the
-   ordinary half's `830 nm` group keeps 2 contacts, and the `830 nm` `gf180mcuD`
-   straight butted `head_contact_top` boundary).
+   halves, a mixed-run flared row with a straight shared axis
+   (`385 385 ~ 830 nm` with an unmarked `385`–`385` boundary sharing on only one
+   half, verifying a single deduplicated centered `830 nm` shared-axis cut at
+   `y = 305–525 nm`), a straight mirrored `830 ~ 500 nm` mixed-run regression
+   verifying the ordinary half's `830 nm` group keeps 2 contacts, and the
+   `830 nm` `gf180mcuD` straight butted `head_contact_top` boundary).
 2. **Step 2 — Descriptor `SourceDrain` and pre-layout `spice_writer.rs`:** Add
    the four optional `flared_*` fields to `pdk.proto` and `gf180mcuD.txtpb`,
    implement flared area/perimeter and partial/inconsistent field rejection in
@@ -645,7 +667,8 @@ message SourceDrain {
    - Boundary widths (`220, 225, 300, 355, 360, 415, 420 nm`), NMOS and PMOS,
      ordinary and `butted=True`, odd multi-finger and left-only/right-only
      butts, `dummies > 0` + `butted=True` + `matched=True`, mixed-run 3-finger
-     `385 nm` `axis="shared"` with joined gate head, untaken outer contact
+     `385 nm` `axis="shared"` with joined gate head, mixed-run
+     `385 385 ~ 830 nm` straight-axis flared row, untaken outer contact
      (`M1.3`), `~` and `.` stepped joins, bare uncontacted joins,
      `least_spaces`, `sd="down"`, opposite-implant neighbors, and a guard ring
      near the tap-distance limit.
