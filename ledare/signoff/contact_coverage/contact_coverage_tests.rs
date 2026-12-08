@@ -239,3 +239,20 @@ fn a_chain_runs_from_its_nearest_cut() {
     let found = widest(&[along_x, along_y], &[mcon[0], overlap], true);
     assert!((found.squares - 8.0).abs() < 5e-8, "{}", found.squares);
 }
+
+/// A run whose doubled span exceeds `i64::MAX` returns `span_half_nm = None`
+/// instead of silently saturating to `i64::MAX`.
+#[test]
+fn doubled_span_overflow_returns_none_instead_of_saturating() {
+    let huge = rect(-(1i64 << 61), 0, 1i64 << 61, 400);
+    let layer = Layer {
+        items: vec![("a: diff".to_string(), vec![huge])],
+        cuts: vec![],
+        channels: None,
+        by_squares: false,
+    };
+    let measured = measured_runs(&layer, None);
+    assert_eq!(measured.len(), 1);
+    assert_eq!(measured[0].runs.len(), 1);
+    assert_eq!(measured[0].runs[0].span_half_nm, None);
+}

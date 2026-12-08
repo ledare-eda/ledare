@@ -882,7 +882,7 @@ fn tested_children_resolves_exact_field_without_borrowing_and_ignores_nested_sub
 
     // Case 6: Wrong PDK on `--tested` is refused.
     let bad_pdk = ChildInputs {
-        declarations: Some(decl_bytes),
+        declarations: Some(decl_bytes.clone()),
         tested: vec![TestedChildInput {
             field: "first".to_owned(),
             target: "//pkg:block".to_owned(),
@@ -893,6 +893,34 @@ fn tested_children_resolves_exact_field_without_borrowing_and_ignores_nested_sub
         .expect_err("wrong PDK refused");
     assert_eq!(err.class, "ValueError");
     assert!(err.words.contains("sky130A"), "{}", err.words);
+
+    // Case 7: Duplicate `--tested` entries for the same field are refused (both with
+    // and without `--declarations`) rather than silently overwriting the earlier entry.
+    for decl in [Some(decl_bytes), None] {
+        let dup_tested = ChildInputs {
+            declarations: decl,
+            tested: vec![
+                TestedChildInput {
+                    field: "first".to_owned(),
+                    target: "//pkg:block".to_owned(),
+                    cells: tested_child_bytes.clone(),
+                },
+                TestedChildInput {
+                    field: "first".to_owned(),
+                    target: "//pkg:other".to_owned(),
+                    cells: tested_child_bytes.clone(),
+                },
+            ],
+        };
+        let err = resolve_tested_children(&parent_tree, &matching_pkg, "gf180mcuD", &dup_tested)
+            .expect_err("duplicate --tested field refused");
+        assert_eq!(err.class, "ValueError");
+        assert!(
+            err.words.contains("first") && err.words.contains("twice"),
+            "{}",
+            err.words
+        );
+    }
 }
 
 /// Circuit-only mode (`measure_circuit`, no layout and no `--tested`) records

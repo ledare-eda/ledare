@@ -117,10 +117,10 @@ message SignoffReport {
   // top to bottom, or of a report written without the count's record.
   repeated MirroredFill mirrored_fill = 21;
   // Each direct (level-1) placement of a declared child field whose placed
-  // cell fingerprint matches that field's own tested layout cell on this PDK
-  // (`cell_fingerprint::fingerprints`), sorted by `instance`. Empty in
-  // circuit-only reports and when `--declarations`, `--child`, or `--tested`
-  // are absent.
+  // cell name, cell fingerprint (`cell_fingerprint::fingerprints`), and direct
+  // circuit instance module match that field's own tested layout cell on this
+  // PDK, sorted by `instance`. Empty in circuit-only reports and when
+  // `--declarations` or `--tested` are absent.
   repeated TestedChild tested_children = 22;
 }
 
@@ -593,7 +593,8 @@ message ContactCoveragePart {
   bool by_squares = 3;
   // For diffusion (`!by_squares`): exact doubled span and limit in
   // half-nanometres (`2 * nm`) so half-nm midpoints compare exactly with
-  // zero tolerance.
+  // zero tolerance. Left `0` (and child attribution cleared) if either doubled
+  // value would overflow `int64`.
   int64 span_half_nm = 4;
   int64 limit_half_nm = 5;
   // For conductors (`by_squares`): measured squares and limit in squares.

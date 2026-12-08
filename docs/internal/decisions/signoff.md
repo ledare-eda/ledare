@@ -7685,11 +7685,14 @@ zero-tolerance, child-frame matching without re-reading the layout
   hides a parent failure on the same item. `ContactCoveragePart` carries each
   disconnected run's axis-clipped `segments`, delimiting `cuts`, beside
   `channels`, and exact doubled-nanometre diffusion span (`span_half_nm`,
-  `limit_half_nm`). `MatchedCutPart` requires every participating matched device
-  served by the cut to belong to that single direct holder. `TapContactsPart`
-  reconstructs a child's standalone n-well region numbering (`"(2 of 2)"`) even
-  when a sibling well of the same child is merged with parent or other-child
-  geometry.
+  `limit_half_nm`, left `0` with child attribution cleared on `int64` overflow),
+  checking holder ownership across that run's own participating shapes,
+  delimiting cuts, and beside channels so a parent contact fixing one run never
+  clears child attribution on an untouched sibling run. `MatchedCutPart`
+  requires every participating matched device served by the cut to belong to
+  that single direct holder. `TapContactsPart` reconstructs a child's standalone
+  n-well region numbering (`"(2 of 2)"`) even when a sibling well of the same
+  child is merged with parent or other-child geometry.
 - `StatedSingleCuts.parts` (`StatedCutPart`) records each stated cut group's
   holder, verified `field`/`child`, holder-frame `local_item`, sorted
   holder-frame `cuts`, and drawing provenance (`block`, `subcell`, `cell`,

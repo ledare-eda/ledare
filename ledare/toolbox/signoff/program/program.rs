@@ -400,9 +400,9 @@ pub fn resolve_tested_children(
     if inputs.declarations.is_none() && inputs.tested.is_empty() {
         return Ok(Vec::new());
     }
-    let mut seen_fields: HashMap<&str, ()> = HashMap::new();
+    let mut seen_fields: std::collections::HashSet<&str> = std::collections::HashSet::new();
     for entry in &inputs.tested {
-        if seen_fields.insert(entry.field.as_str(), ()).is_some() {
+        if !seen_fields.insert(entry.field.as_str()) {
             return Err(Raised::new(
                 "ValueError",
                 format!("--tested gives field {:?} twice", entry.field),
@@ -443,11 +443,18 @@ pub fn resolve_tested_children(
         let child_tree = Tree::of(library, entry.cells.clone()).map_err(refused)?;
         let prints = cell_fingerprint::fingerprints(&child_tree)
             .map_err(|e| Raised::new("ValueError", e.to_string()))?;
-        if let Some(top_print) = prints.into_iter().next() {
-            expected_by_field.insert(
-                entry.field.as_str(),
-                (entry.target.as_str(), tested_top, top_print),
-            );
+        if let Some(top_print) = prints.into_iter().next()
+            && expected_by_field
+                .insert(
+                    entry.field.as_str(),
+                    (entry.target.as_str(), tested_top, top_print),
+                )
+                .is_some()
+        {
+            return Err(Raised::new(
+                "ValueError",
+                format!("--tested gives field {:?} twice", entry.field),
+            ));
         }
     }
     let top_instances = &tree.cells()[0].instances;
@@ -568,7 +575,7 @@ pub fn measure(files: &Files<'_>) -> Result<SignoffReport, Raised> {
 }
 
 /// As [`measure`], also resolving verified direct tested children from
-/// `children` (`--declarations`, `--child`, `--tested`).
+/// `children` (`--declarations`, `--tested`).
 pub fn measure_with_children(
     files: &Files<'_>,
     children: &ChildInputs,

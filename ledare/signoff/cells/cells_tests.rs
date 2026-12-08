@@ -3879,3 +3879,398 @@ fn contact_coverage_interior_cut_splits_single_shape_into_distinct_parts() {
     assert_eq!(shifted[0].parts.len(), 2);
     assert_ne!(shifted[0].parts, found[0].parts);
 }
+
+/// Adding a parent contact on one side of a child interior cut fixes only the
+/// lower run while leaving the untouched upper failing run attributed to the
+/// child (`instance == "X1"`), matching the child's standalone part; whereas a
+/// parent contact placed directly on the child's interior cut clears both
+/// runs' child ownership.
+#[test]
+fn contact_coverage_per_run_cut_holder_keeps_untouched_sibling_run_on_child() {
+    use cell_rust_proto::ledare::Placement;
+    use circuit_rust_proto::ledare::{Connection, Instance};
+    use signoff_rust_proto::ledare::{
+        ContactCoverage, ContactCoverageRules, contact_coverage as cc_answer,
+    };
+
+    let pdk = gf180();
+    let pdk_bytes = pdk.encode_to_vec();
+    let hazard = ContactCoverage {
+        answer: Some(cc_answer::Answer::Limits(Box::new(ContactCoverageRules {
+            diffusion_without_contact_nm: 1000,
+            ..Default::default()
+        }))),
+        source: "cc per-run holder test".to_string(),
+        guideline: true,
+        ..Default::default()
+    };
+
+    let child_geom = Geometry {
+        shapes: vec![
+            shape("diff", rect(0, 0, 500, 3000), "a"),
+            shape("diff", rect(500, 0, 700, 3000), ""),
+            shape("poly", rect(500, -300, 700, 3300), "g"),
+            shape("contact", rect(140, 1200, 360, 1400), "a"),
+        ],
+        ..Default::default()
+    };
+    let child_mod = Module {
+        name: "child".to_string(),
+        body: Some(module::Body::Netlist(Box::default())),
+        ..Default::default()
+    };
+
+    // Standalone child: two failing runs (lower 1,200 nm and upper 1,600 nm).
+    let standalone_lib = Library {
+        top: "child".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![CellMessage {
+            name: "child".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(child_geom.clone()))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let standalone_pkg = Package {
+        top: "child".to_string(),
+        modules: vec![child_mod.clone()],
+        ..Default::default()
+    };
+    let standalone = Cells::read(
+        standalone_lib.encode_to_vec(),
+        standalone_pkg.encode_to_vec(),
+        &pdk_bytes,
+    )
+    .expect("standalone reads");
+    let standalone_found = standalone.contact_coverage(&hazard, false, false).unwrap();
+    assert_eq!(standalone_found.len(), 1);
+    assert_eq!(standalone_found[0].parts.len(), 2);
+    let standalone_upper = standalone_found[0].parts[1].clone();
+
+    // Parent adds a contact at y = 200..400, fixing the lower 1,200 nm run into
+    // passing 200 nm and 800 nm runs while leaving the upper 1,600 nm run untouched.
+    let parent_with_cut = |parent_cut_y0: i64, parent_cut_y1: i64, every: bool| {
+        let lib = Library {
+            top: "top".to_string(),
+            pdk: "gf180mcuD".to_string(),
+            cells: vec![
+                CellMessage {
+                    name: "top".to_string(),
+                    body: Some(cell::Body::Geometry(Box::new(Geometry {
+                        shapes: vec![shape(
+                            "contact",
+                            rect(140, parent_cut_y0, 360, parent_cut_y1),
+                            "mid",
+                        )],
+                        placements: vec![Placement {
+                            name: "X1".to_string(),
+                            cell: "child".to_string(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                CellMessage {
+                    name: "child".to_string(),
+                    body: Some(cell::Body::Geometry(Box::new(child_geom.clone()))),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let pkg = Package {
+            top: "top".to_string(),
+            modules: vec![
+                Module {
+                    name: "top".to_string(),
+                    body: Some(module::Body::Netlist(Box::new(Netlist {
+                        instances: vec![Instance {
+                            name: "X1".to_string(),
+                            module: "child".to_string(),
+                            connections: vec![Connection {
+                                port: "a".to_string(),
+                                net: "mid".to_string(),
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                child_mod.clone(),
+            ],
+            ..Default::default()
+        };
+        let parent =
+            Cells::read(lib.encode_to_vec(), pkg.encode_to_vec(), &pdk_bytes).expect("reads");
+        parent.contact_coverage(&hazard, every, false).unwrap()
+    };
+
+    // Failing-only view: only the upper 1,600 nm run fails, and it stays attributed to X1.
+    let found = parent_with_cut(200, 400, false);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].parts.len(), 1);
+    assert_eq!(found[0].parts[0].instance, "X1");
+    let mut normalized = found[0].parts[0].clone();
+    normalized.instance.clear();
+    normalized.transform = MessageField::none();
+    assert_eq!(normalized, standalone_upper);
+
+    // Every-run view with a relaxed limit so all 3 runs are emitted: the two runs
+    // touching the parent cut belong to the parent (""), while the untouched upper
+    // run still belongs to X1.
+    let relaxed = ContactCoverage {
+        answer: Some(cc_answer::Answer::Limits(Box::new(ContactCoverageRules {
+            diffusion_without_contact_nm: 5000,
+            ..Default::default()
+        }))),
+        source: "cc per-run relaxed".to_string(),
+        guideline: true,
+        ..Default::default()
+    };
+    let all_lib = Library {
+        top: "top".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![
+            CellMessage {
+                name: "top".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: vec![shape("contact", rect(140, 200, 360, 400), "mid")],
+                    placements: vec![Placement {
+                        name: "X1".to_string(),
+                        cell: "child".to_string(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            CellMessage {
+                name: "child".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(child_geom.clone()))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let all_pkg = Package {
+        top: "top".to_string(),
+        modules: vec![
+            Module {
+                name: "top".to_string(),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    instances: vec![Instance {
+                        name: "X1".to_string(),
+                        module: "child".to_string(),
+                        connections: vec![Connection {
+                            port: "a".to_string(),
+                            net: "mid".to_string(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            child_mod.clone(),
+        ],
+        ..Default::default()
+    };
+    let all_parent = Cells::read(all_lib.encode_to_vec(), all_pkg.encode_to_vec(), &pdk_bytes)
+        .expect("all_parent reads");
+    let all_found = all_parent.contact_coverage(&relaxed, true, false).unwrap();
+    assert_eq!(all_found.len(), 1);
+    assert_eq!(all_found[0].parts.len(), 3);
+    assert_eq!(
+        all_found[0]
+            .parts
+            .iter()
+            .map(|p| p.instance.as_str())
+            .collect::<Vec<_>>(),
+        ["", "", "X1"],
+        "the two lower runs bounded by parent cut belong to parent; upper run keeps X1"
+    );
+
+    // A duplicate parent contact at the exact same coordinates as X1's interior cut
+    // (1200..1400) clears child ownership on BOTH runs bounded by that cut.
+    let dup = parent_with_cut(1200, 1400, false);
+    assert_eq!(dup.len(), 1);
+    assert_eq!(dup[0].parts.len(), 2);
+    assert!(
+        dup[0].parts.iter().all(|p| p.instance.is_empty()),
+        "duplicate parent cut on top of child cut must clear child ownership on both runs"
+    );
+}
+
+/// Two touching diffusion bars with an odd overlap span produce a half-nm join
+/// midpoint and an odd `span_half_nm` (`% 2 == 1`) that matches identically in
+/// the child's holder frame; and an overflowing `limit_nm * 2` clears child
+/// attribution and leaves `span_half_nm`/`limit_half_nm` unset (`0`) rather
+/// than saturating.
+#[test]
+fn contact_coverage_odd_half_nm_join_and_limit_overflow() {
+    use cell_rust_proto::ledare::Placement;
+    use circuit_rust_proto::ledare::{Connection, Instance};
+    use signoff_rust_proto::ledare::{
+        ContactCoverage, ContactCoverageRules, contact_coverage as cc_answer,
+    };
+
+    let pdk = gf180();
+    let pdk_bytes = pdk.encode_to_vec();
+    let hazard = ContactCoverage {
+        answer: Some(cc_answer::Answer::Limits(Box::new(ContactCoverageRules {
+            diffusion_without_contact_nm: 1000,
+            ..Default::default()
+        }))),
+        source: "cc odd half-nm test".to_string(),
+        guideline: true,
+        ..Default::default()
+    };
+
+    // Vertical bar (y = 0..1000, along_y = true) joined to horizontal bar
+    // (x = 400..1200, y = 0..301, along_y = false): midpoint y = 150.5 nm,
+    // longest path = (1000 - 150.5) + (1200 - 400) = 1649.5 nm -> 3299 half-nm.
+    let child_geom = Geometry {
+        shapes: vec![
+            shape("diff", rect(0, 0, 400, 1000), "a"),
+            shape("diff", rect(-200, 0, 0, 1000), ""),
+            shape("poly", rect(-200, -200, 0, 1200), "g1"),
+            shape("diff", rect(400, 0, 1200, 301), "a"),
+            shape("diff", rect(400, 301, 1200, 501), ""),
+            shape("poly", rect(200, 301, 1400, 501), "g2"),
+        ],
+        ..Default::default()
+    };
+    let child_mod = Module {
+        name: "child".to_string(),
+        body: Some(module::Body::Netlist(Box::default())),
+        ..Default::default()
+    };
+
+    let standalone_lib = Library {
+        top: "child".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![CellMessage {
+            name: "child".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(child_geom.clone()))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let standalone_pkg = Package {
+        top: "child".to_string(),
+        modules: vec![child_mod.clone()],
+        ..Default::default()
+    };
+    let standalone = Cells::read(
+        standalone_lib.encode_to_vec(),
+        standalone_pkg.encode_to_vec(),
+        &pdk_bytes,
+    )
+    .expect("standalone reads");
+    let standalone_found = standalone.contact_coverage(&hazard, false, false).unwrap();
+    assert_eq!(standalone_found.len(), 1);
+    assert_eq!(standalone_found[0].parts.len(), 1);
+    let Some(report_rust_proto::ledare::finding_part::Detail::ContactCoverage(cc)) =
+        &standalone_found[0].parts[0].detail
+    else {
+        panic!("expected ContactCoverage detail");
+    };
+    assert_eq!(cc.span_half_nm, 3299);
+    assert_eq!(cc.span_half_nm % 2, 1);
+    assert_eq!(cc.limit_half_nm, 2000);
+
+    let parent_lib = Library {
+        top: "top".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![
+            CellMessage {
+                name: "top".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    placements: vec![Placement {
+                        name: "X1".to_string(),
+                        cell: "child".to_string(),
+                        x: 5000,
+                        y: 3000,
+                        rotation: 90,
+                        mirror: true,
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            CellMessage {
+                name: "child".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(child_geom))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let parent_pkg = Package {
+        top: "top".to_string(),
+        modules: vec![
+            Module {
+                name: "top".to_string(),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    instances: vec![Instance {
+                        name: "X1".to_string(),
+                        module: "child".to_string(),
+                        connections: vec![Connection {
+                            port: "a".to_string(),
+                            net: "mid".to_string(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            child_mod,
+        ],
+        ..Default::default()
+    };
+    let parent = Cells::read(
+        parent_lib.encode_to_vec(),
+        parent_pkg.encode_to_vec(),
+        &pdk_bytes,
+    )
+    .expect("parent reads");
+    let found = parent.contact_coverage(&hazard, false, false).unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].parts.len(), 1);
+    assert_eq!(found[0].parts[0].instance, "X1");
+    let mut normalized = found[0].parts[0].clone();
+    normalized.instance.clear();
+    normalized.transform = MessageField::none();
+    assert_eq!(normalized, standalone_found[0].parts[0]);
+
+    // Overflowing `limit_nm * 2` (`i64::MAX`) leaves exact half-nm unset (0) and
+    // conservatively clears child attribution rather than saturating to i64::MAX.
+    let overflow_hazard = ContactCoverage {
+        answer: Some(cc_answer::Answer::Limits(Box::new(ContactCoverageRules {
+            diffusion_without_contact_nm: i64::MAX,
+            ..Default::default()
+        }))),
+        source: "cc overflow test".to_string(),
+        guideline: true,
+        ..Default::default()
+    };
+    let overflow_found = parent
+        .contact_coverage(&overflow_hazard, true, false)
+        .unwrap();
+    assert_eq!(overflow_found.len(), 1);
+    assert_eq!(overflow_found[0].parts.len(), 1);
+    assert_eq!(overflow_found[0].parts[0].instance, "");
+    let Some(report_rust_proto::ledare::finding_part::Detail::ContactCoverage(occ)) =
+        &overflow_found[0].parts[0].detail
+    else {
+        panic!("expected ContactCoverage detail");
+    };
+    assert_eq!((occ.span_half_nm, occ.limit_half_nm), (0, 0));
+}

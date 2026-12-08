@@ -1044,13 +1044,15 @@ fn coverage_parts(
         segments: Vec<Rect>,
         cuts: Vec<Rect>,
         channels: Vec<Rect>,
-        span_half_nm: i64,
+        span_half_nm: Option<i64>,
         run: contact_coverage::Run,
         key: f64,
     }
+    let limit_half_nm = limit_nm.checked_mul(2);
     let mut best_by_key: BTreeMap<PartKey, BestPart> = BTreeMap::new();
     for dr in runs {
-        let candidate = dr.holder.and_then(|inst_idx| {
+        let exact_half_ok = by_squares || (dr.span_half_nm.is_some() && limit_half_nm.is_some());
+        let candidate = dr.holder.filter(|_| exact_half_ok).and_then(|inst_idx| {
             let inv = holders.inverse(tree, inst_idx)?;
             let cell = holders.cell_of(tree, inst_idx);
             let mut local_net: Option<String> = None;
@@ -1146,32 +1148,41 @@ fn coverage_parts(
             }
         }
     }
-    let limit_half_nm = limit_nm.saturating_mul(2);
     best_by_key
         .into_iter()
-        .map(|((instance, local_item, ..), best)| FindingPart {
-            instance,
-            local_item,
-            transform: best
-                .inst
-                .map(|inst_idx| holders.proto_transform(tree, inst_idx))
-                .into(),
-            detail: Some(finding_part::Detail::ContactCoverage(Box::new(
-                ContactCoveragePart {
-                    layer: layer_name.to_owned(),
-                    shapes: best.shapes.iter().map(proto_rect).collect(),
-                    by_squares,
-                    span_half_nm: if by_squares { 0 } else { best.span_half_nm },
-                    limit_half_nm: if by_squares { 0 } else { limit_half_nm },
-                    squares: if by_squares { best.run.squares } else { 0.0 },
-                    limit_squares: if by_squares { limit_squares } else { 0.0 },
-                    segments: best.segments.iter().map(proto_rect).collect(),
-                    cuts: best.cuts.iter().map(proto_rect).collect(),
-                    channels: best.channels.iter().map(proto_rect).collect(),
-                    ..Default::default()
-                },
-            ))),
-            ..Default::default()
+        .map(|((instance, local_item, ..), best)| {
+            let (span_half_nm, limit_half_nm) = if by_squares {
+                (0, 0)
+            } else {
+                match (best.span_half_nm, limit_half_nm) {
+                    (Some(span), Some(limit)) => (span, limit),
+                    _ => (0, 0),
+                }
+            };
+            FindingPart {
+                instance,
+                local_item,
+                transform: best
+                    .inst
+                    .map(|inst_idx| holders.proto_transform(tree, inst_idx))
+                    .into(),
+                detail: Some(finding_part::Detail::ContactCoverage(Box::new(
+                    ContactCoveragePart {
+                        layer: layer_name.to_owned(),
+                        shapes: best.shapes.iter().map(proto_rect).collect(),
+                        by_squares,
+                        span_half_nm,
+                        limit_half_nm,
+                        squares: if by_squares { best.run.squares } else { 0.0 },
+                        limit_squares: if by_squares { limit_squares } else { 0.0 },
+                        segments: best.segments.iter().map(proto_rect).collect(),
+                        cuts: best.cuts.iter().map(proto_rect).collect(),
+                        channels: best.channels.iter().map(proto_rect).collect(),
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            }
         })
         .collect()
 }
