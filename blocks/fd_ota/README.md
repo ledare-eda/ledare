@@ -14,10 +14,10 @@ sibling, on both PDKs. Its ports are `inp`, `inn`, `outp`, `outn`, `vcm`, the
 level that its outputs' common mode is held at, `ibias`, a sink that draws the
 bias current out of it, `vdd` and `vss`.
 
-Its left-to-right layout is drawn as a stick diagram (`fd_ota.stk`, five frames
-side by side, one subcell per frame; see [Layout](#layout)), passing DRC, LVS,
-matching, symmetry, and sign-off on both PDKs with no fill-caused exception. A
-companion top-to-bottom layout is still planned.
+Its two stick diagrams (`fd_ota.stk`, left to right in five frames side by side,
+and `fd_ota_top_to_bottom.stk`, top to bottom in eight frames side by side
+aligned on one horizontal axis; see [Layout](#layout)) both pass DRC, LVS,
+matching, symmetry, and sign-off on both PDKs with no fill-caused exception.
 
 - `fd_ota.schi`: the schematic
   ([schematic_format.md](../../docs/schematic_format.md)), drawn: the bias at
@@ -29,13 +29,21 @@ companion top-to-bottom layout is still planned.
   subcell per frame (`bias_cell`, `input_stage`, `output_stage`,
   `compensation_stage`, `cmfb_stage`), with `fd_ota_layout_golden.txtpb` holding
   its layout hashes and bounding boxes on both PDKs.
+- `fd_ota_top_to_bottom.stk`: the top-to-bottom stick diagram
+  (`fd_ota_top_to_bottom`), eight frames side by side aligned at one shared
+  horizontal axis (`align_axes`), holding `bias` directly beside seven
+  `mirror_y`-only subcells (`input_stage`, `loads_stage`, `output_stage`,
+  `resistors_stage`, `compensation_stage`, `cmfb_stage`, `cmfb_loads_stage`),
+  with `fd_ota_top_to_bottom_layout_golden.txtpb` holding its layout hashes and
+  bounding boxes on both PDKs.
 - `fd_ota.proto`: the parameters and what a use requires.
 - `fd_ota.bench` and `fd_ota.spec`: the bench and the spec as data
   ([bench_format.md](../../docs/bench_format.md)), with Ledare's measurement
   types alone.
-- `parameters/<pdk>.txtpb` and `requirements/<pdk>.txtpb`: the sizes and the
-  use's own figures; what the SAR ADC states about the stage comes from
-  `SAR_ADC` ([sar_adc.bzl](../cdac/requirements/sar_adc.bzl)).
+- `parameters/<pdk>.txtpb`, `requirements/<pdk>.txtpb`, and
+  `requirements/fd_ota_top_to_bottom/<pdk>.txtpb`: the sizes and the use's own
+  figures; what the SAR ADC states about the stage comes from `SAR_ADC`
+  ([sar_adc.bzl](../cdac/requirements/sar_adc.bzl)).
 
 ## The circuit
 
@@ -216,11 +224,12 @@ Its own requirements (`requirements/<pdk>.txtpb`):
   the converter has no power budget that gives a fully differential stage its
   share. It is more than the single-ended stage's budget in `SAR_ADC`: two
   outputs each drive an array at the stage's speed.
-- `max_area`: what the left-to-right framed subcell layout took when the limit
-  was set (`11,806.9 µm²` on sky130A after the M16/M10 `SA`/`SB` fix and
-  `17,281.5 µm²` on gf180mcuD, now `15,010.6 µm²` with MP.9 plates), with a
-  quarter more (`14,759` and `21,602 µm²`), as no floorplan gives the stage
-  room.
+- `max_area`: what each framed subcell layout took when its limit was set, with
+  a quarter more, as no floorplan gives the stage room: `14,759` and
+  `21,602 µm²` for `fd_ota` (`11,806.9 µm²` on sky130A after the M16/M10
+  `SA`/`SB` fix and `17,281.5 µm²` on gf180mcuD, now `15,010.6 µm²` with MP.9
+  plates), and `16,937` and `27,889 µm²` for `fd_ota_top_to_bottom`
+  (`13,549.0 µm²` on sky130A and `22,311.2 µm²` on gf180mcuD).
 
 The latch that the first sizes met on sky130A, the outputs at the supply at fs
 (slow PMOS), -40 C and 0.9 of the supply (see [Sizing](#sizing)), stays a
@@ -809,5 +818,62 @@ Beyond the existing sky130A `voltages` known violation (see
   end while its right end is its drain on `nbias`, which cannot abut a `vss` tap
   (`substrate_b` and `ground_b` tie its substrate).
 
-A companion top-to-bottom stick diagram (each stage's halves mirrored about one
-shared horizontal axis) is still planned.
+### Top-to-bottom layout (`fd_ota_top_to_bottom`)
+
+The companion top-to-bottom layout (`fd_ota_top_to_bottom.stk`) shares
+`fd_ota.schi`, `parameters/<pdk>.txtpb`, and `:fd_ota_verification`, drawing
+eight frames side by side aligned at one shared horizontal axis with
+`align_axes(ground_b, input, loads, output, resistors, compensation, cmfb, cmfb_loads)`:
+
+- **`bias`**: bias mirrors `M8`, `M9`, and `M10` placed directly in the parent
+  frame with its `vss` rail `ground_b` on the shared axis; holds no pair and
+  states no symmetry, keeping the generator's own fill.
+- **`input` (`input_stage`)**: split tail `M5`/`M16` flanking the 2D
+  cross-coupled input quad `M1 M2` / `M2 M1` (`dummies = 1`) in a
+  `mirror_y`-only subcell (no `|`). The quad bridge tracks sit directly between
+  `well_u`/`well_l` and `quad1`/`quad2` with uniform column cut orientation
+  (`two_x` on gf180mcuD, `two_y` on sky130A), while only the `mirror_y`-paired
+  pin columns (`inp_p`/`inn_p`, `xa_p`/`xb_p`) traverse the tail rows.
+- **`loads` (`loads_stage`)**: 2D cross-coupled NMOS load quad `M3 M4` / `M4 M3`
+  (`dummies = 1`) across the axis `vss` tie `tie_l`, separated from `input` so
+  both `M1/M2` and `M3/M4` keep `compact_placement` and `common_centroid`
+  straddling the shared axis.
+- **`output` (`output_stage`)**: NMOS drivers `M6a`/`M6b` across the axis `vss`
+  tie `tie_o`, flanked by PMOS sources `M7a` above and `M7b` below.
+- **`resistors` (`resistors_stage`)**: quarter-turned sense resistors
+  `RCa`/`RCb` inside flanking `tie_r` and nulling resistors `RZa`/`RZb` outside,
+  with outward substrate taps (`tap = "up"` above, `tap = "down"` below) paired
+  top to bottom.
+- **`compensation` (`compensation_stage`)**: Miller capacitors `CCa` above and
+  `CCb` below `tie_cc` (`capacitors` rows, `exclude_fill` across `tie_cc` on
+  gf180mcuD for DE.4), separated from `resistors` so `RZa/RZb` and `RCa/RCb`
+  keep `proximity`.
+- **`cmfb` (`cmfb_stage`)**: split tail `M15` flanking the 2D cross-coupled NMOS
+  CMFB pair `M11 M12` / `M12 M11` (`dummies = 1`).
+- **`cmfb_loads` (`cmfb_loads_stage`)**: PMOS diode loads `M13`/`M14` across the
+  axis `vdd` tie `tie_cl` in one n-well (`same_well` and `proximity`).
+
+Each of the seven symmetric frames holds one `mirror_y`-only subcell (no `|`),
+pairs its differential columns in the subcells and inter-frame gaps with
+`mirror_y(columns = {...})`, and mirrors its fill strip top to bottom about the
+single shared horizontal axis (`twice_axis_y = 360` on gf180mcuD, `170` on
+sky130A; no `axis_x` on any strip). The parent routes all inter-frame supply,
+bias, and signal buses mirrored above and below the subcells (`vdd`/`vss` pinned
+full-height across four mirrored buses for gf180mcuD electromigration).
+
+Measured bounding boxes (`fd_ota_top_to_bottom_layout_golden.txtpb`):
+
+- `sky130A`: `290.875 × 46.580 µm = 13,549.0 µm²` (`max_area` limit
+  `16,937 µm²`).
+- `gf180mcuD`: `247.325 × 90.210 µm = 22,311.2 µm²` (`max_area` limit
+  `27,889 µm²`).
+
+DRC (0 rule violations on both PDKs), LVS, matching, symmetry (0 parasitic
+mismatches on both PDKs, zero fill-caused exceptions), sign-off, and pre-layout
+specs pass on both PDKs. `fd_ota_top_to_bottom_exceptions.txtpb` mirrors
+`fd_ota_exceptions.txtpb`'s sky130A `voltages` known violation, `CCa/CCb`
+matching entries, and gf180mcuD `source_tap_distance` decline, adding `M15`
+beside `M10` under the gf180mcuD `butted_taps` decline because splitting `M15`
+into separate upper and lower rows (`tail_cu`, `tail_cl`) makes each half a
+single-finger NMOS (`load.fingers = 1`) whose drain end (`ct`) cannot abut a
+`vss` tap.

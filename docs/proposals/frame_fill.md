@@ -54,6 +54,28 @@ and of the reports cited. Built so far across these pull requests:
   remains a known violation at the highest supply, with two ways to clear it in
   the block's README.
 
+- **step 4a (in progress, top-to-bottom `fd_ota_top_to_bottom`):**
+  `blocks/fd_ota/fd_ota_top_to_bottom.stk` draws eight frames side by side
+  aligned at one shared horizontal axis with
+  `align_axes(ground_b, input, loads, output, resistors, compensation, cmfb, cmfb_loads)`
+  (step 11): `bias` unmirrored directly in the parent frame with `ground_b` on
+  the axis (R3), beside seven `mirror_y`-only subcells with no `|` (step 9) —
+  `input_stage` (`M5`/`M16` + 2D `M1/M2` quad), `loads_stage` (2D `M3/M4` quad),
+  `output_stage` (`M6a/M6b` + `M7a/M7b`), `resistors_stage` (`RCa/RCb`,
+  `RZa/RZb` with opposite `tap = "up"`/`"down"`, step 8), `compensation_stage`
+  (`CCa`/`CCb` `capacitors` rows above/below `tie_cc`, `exclude_fill` on
+  gf180mcuD), `cmfb_stage` (`M15` + 2D `M11/M12` quad), and `cmfb_loads_stage`
+  (`M13`/`M14` in one well) — using `mirror_y(columns = {...})` (step 10) for
+  all differential subcell and gap columns (R2, R4). All transistor subcells
+  stay off `m5` on sky130A (step 14 workaround), and no column lands outside its
+  frame (no step 13 workaround needed). On both PDKs, pre-layout specs, DRC (0
+  rule violations), LVS, matching, symmetry (0 parasitic mismatches, 0
+  fill-caused exceptions), sign-off, `fd_ota_top_to_bottom_strips_test` (all
+  seven mirrored strips sharing one `twice_axis_y`, no `axis_x`), `max_area`,
+  and `fd_ota_top_to_bottom_layout_golden.txtpb` (`13,549.0 µm²` sky130A,
+  `22,311.2 µm²` gf180mcuD) pass; post-layout specs wait on step 15 alongside
+  step 4b.
+
 - **step 4b (draft PR #370, left-to-right `fd_ota`):**
   `blocks/fd_ota/fd_ota.stk` draws the five frames side by side with one subcell
   per frame (`bias_cell`, `input_stage`, `output_stage`, `compensation_stage`,
@@ -907,14 +929,19 @@ it, but the diagram's rows and tracks are fixed in its text.
 04. **The block.** `fd_ota` with both layouts, passing with no known violation
     that the fill causes. Each layout met a gap of Ledare's:
 
-    - **4a, top to bottom, was held.** Rows of resistors can't be top-to-bottom
-      images, as each draws its tap on one side. A paired resistor must then
-      stand in a row with an axis, and a row with an axis anywhere turns on the
-      pairs check for every transistor row, which counts a `mirror_y`'s
-      transistor rows as no pair (layout/rows/inputs.rs, `check_pairs_for`).
-      Probes of both resistor arrangements were refused on both PDKs. Resistor
-      rows as top-to-bottom images, which step 8 draws, unblock it; 4a is drawn
-      with a subcell per frame too, as its frames also stand side by side.
+    - **4a, top to bottom, was held until steps 8–11 landed.** Rows of resistors
+      couldn't be top-to-bottom images while each drew its tap on one side, and
+      `mirror_y`-only subcells, `mirror_y(columns = {...})`, and `align_axes`
+      were needed to cut the layout cleanly across one shared horizontal axis.
+      With steps 8–12 on `main`, `blocks/fd_ota/fd_ota_top_to_bottom.stk` draws
+      eight frames side by side (`bias` unmirrored directly on `ground_b` beside
+      seven `mirror_y`-only subcells with no `|`, aligned via `align_axes`, with
+      opposite resistor taps and `mirror_y(columns = {...})` differential gap
+      columns) and passes pre-layout specs, DRC, LVS, matching, symmetry (0
+      mismatches, 0 fill-caused exceptions), sign-off,
+      `fd_ota_top_to_bottom_strips_test`, and its layout golden on both PDKs
+      (`13,549.0 µm²` on sky130A, `22,311.2 µm²` on gf180mcuD); post-layout
+      specs wait on step 15 alongside 4b.
     - **4b, left to right, exceeded the lowering's limits drawn flat.** Each of
       its five frames lowers alone, but two together exhaust the decide pass's
       budget, and the full diagram left thousands of choices open, mostly tracks
