@@ -22,6 +22,16 @@ reports {
       context: "its body, an n-well, on vdd, a SIGNAL port; LU.9 asks for a SUPPLY port\'s net"
       devices: "MP"
       nets: "vdd"
+      parts {
+        local_item: "MP"
+        well_bias {
+          n_well: true
+          rule: "LU.9"
+          wanted_role: "SUPPLY"
+          actual_role: "SIGNAL"
+          local_net: "vdd"
+        }
+      }
     }
     checked: "well_bias"
   }
@@ -113,6 +123,15 @@ reports {
       context: "its body, an n-well, on tail, no port; LU.9 asks for a SUPPLY port\'s net"
       devices: "MP"
       nets: "tail"
+      parts {
+        local_item: "MP"
+        well_bias {
+          n_well: true
+          rule: "LU.9"
+          wanted_role: "SUPPLY"
+          local_net: "tail"
+        }
+      }
     }
     checked: "well_bias"
   }

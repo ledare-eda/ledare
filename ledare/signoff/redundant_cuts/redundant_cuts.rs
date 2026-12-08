@@ -83,7 +83,8 @@ pub const HAZARD: &str = "redundant_cuts";
 
 /// A cut of a held layer: the path of the cell that holds it, that cell's
 /// name, the scope of the drawing that drew it, its rectangle where it is
-/// in the top cell, its net as its cell names it, and as the top cell does.
+/// in the top cell, its net as its cell names it, as the top cell does, its
+/// walk serial, and its direct (level-1) holder instance index if any.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Cut {
     pub path: String,
@@ -92,12 +93,15 @@ pub struct Cut {
     pub rect: Rect,
     pub net: String,
     pub named: String,
+    pub serial: u64,
+    pub holder: Option<usize>,
 }
 
 /// A held cut layer as the check reads it: its name, the layers it joins,
 /// below in their order and above, its cuts, and the conductors of each
 /// layer below and of the layer above, each with its net as the top cell
-/// names it, "" for none.
+/// names it, "" for none, plus optional parallel direct holder indices for
+/// those conductors.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Layer {
     pub name: String,
@@ -106,6 +110,8 @@ pub struct Layer {
     pub cuts: Vec<Cut>,
     pub lows: Vec<(String, Vec<(Rect, String)>)>,
     pub highs: Vec<(Rect, String)>,
+    pub low_holders: Vec<(String, Vec<Option<usize>>)>,
+    pub high_holders: Vec<Option<usize>>,
 }
 
 /// What the cells state of single cuts: by each drawing's cell's path and
@@ -156,11 +162,13 @@ pub struct Unnamed {
 }
 
 /// What holds a cut that the rows drew by its size: its device, as its
-/// cell names it, "" of a dummy's region, "X1:MD3" of a placed block's, and
-/// its terminal (cell.proto's `SizedCut`).
+/// cell names it, "" of a dummy's region, "X1:MD3" of a placed block's,
+/// its unprefixed device name in its own cell (`local_device`), and its
+/// terminal (cell.proto's `SizedCut`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Sized {
     pub device: String,
+    pub local_device: String,
     pub terminal: String,
 }
 
@@ -198,8 +206,10 @@ impl Sized {
 /// cuts, or "", and the via that drew it, where the statement names it,
 /// else "", and where nothing accepts it, the routing's via that drew it,
 /// where the cell records it (`drawn`); and the drawing that drew it, the
-/// cell's path, its name and its scope, and its net as that drawing names
-/// it (`path`, `cell`, `scope`, `local`).
+/// cell's path, its name and its scope, its net as that drawing names
+/// it (`path`, `cell`, `scope`, `local`), its walk `serial`, its direct
+/// `holder` across the cut and overlapping conductors at both ends, and its
+/// sized-cut `(local_device, terminal)` when accepted by size.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Single {
     pub cut: Rect,
@@ -212,6 +222,9 @@ pub struct Single {
     pub cell: String,
     pub scope: String,
     pub local: String,
+    pub serial: u64,
+    pub holder: Option<usize>,
+    pub sized: Option<(String, String)>,
 }
 
 /// A finding of the check: its item, where its first single cut's centre
@@ -241,6 +254,83 @@ pub struct Stated {
     pub why: String,
     pub at: Vec<String>,
     pub singles: Vec<Rect>,
+}
+
+type LowLayer<'a> = (&'a [(Rect, String)], &'a [Option<usize>]);
+
+/// Lazily built spatial indices over a layer's conductors to check whether a
+/// cut's direct holder already holds an overlapping conductor at both ends of
+/// the connection (so the single-cut connection already exists inside that
+/// direct child alone, even when the parent lands a wire, via pad, or
+/// pass-through pin shape on one of the child's conductors).
+struct ConductorHolders<'a> {
+    lows: HashMap<&'a str, LowLayer<'a>>,
+    high_shapes: &'a [(Rect, String)],
+    high_holders: &'a [Option<usize>],
+    low_indices: HashMap<&'a str, cut_connections::Index>,
+    high_index: Option<cut_connections::Index>,
+}
+
+impl<'a> ConductorHolders<'a> {
+    fn new(layer: &'a Layer) -> ConductorHolders<'a> {
+        let mut low_shapes: HashMap<&'a str, &'a [(Rect, String)]> = HashMap::new();
+        for (name, shapes) in &layer.lows {
+            low_shapes.insert(name.as_str(), shapes.as_slice());
+        }
+        let mut low_holders: HashMap<&'a str, &'a [Option<usize>]> = HashMap::new();
+        for (name, holders) in &layer.low_holders {
+            low_holders.insert(name.as_str(), holders.as_slice());
+        }
+        let lows = low_shapes
+            .into_iter()
+            .map(|(name, shapes)| {
+                let holders = low_holders.get(name).copied().unwrap_or(&[]);
+                (name, (shapes, holders))
+            })
+            .collect();
+        ConductorHolders {
+            lows,
+            high_shapes: &layer.highs,
+            high_holders: &layer.high_holders,
+            low_indices: HashMap::new(),
+            high_index: None,
+        }
+    }
+
+    fn has_overlapping_from_holder(
+        index: &cut_connections::Index,
+        holders: &[Option<usize>],
+        cut: &Rect,
+        expected: usize,
+    ) -> bool {
+        for i in index.near(cut) {
+            if index.rects()[i].overlaps(cut) && holders.get(i).copied().flatten() == Some(expected)
+            {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn verify(&mut self, low_layer: &'a str, cut: &Rect, expected: Option<usize>) -> Option<usize> {
+        let inst = expected?;
+        let &(shapes, holders) = self.lows.get(low_layer)?;
+        if holders.len() != shapes.len() || self.high_holders.len() != self.high_shapes.len() {
+            return None;
+        }
+        let low_index = self.low_indices.entry(low_layer).or_insert_with(|| {
+            let rects: Vec<Rect> = shapes.iter().map(|(r, _)| *r).collect();
+            cut_connections::Index::new(&rects)
+        });
+        if !Self::has_overlapping_from_holder(low_index, holders, cut, inst) {
+            return None;
+        }
+        let high_index = self.high_index.get_or_insert_with(|| {
+            let rects: Vec<Rect> = self.high_shapes.iter().map(|(r, _)| *r).collect();
+            cut_connections::Index::new(&rects)
+        });
+        Self::has_overlapping_from_holder(high_index, self.high_holders, cut, inst).then_some(inst)
+    }
 }
 
 /// Each connection by one cut of `layers`, in their order and their
@@ -274,7 +364,8 @@ pub fn singles(layers: &[Layer], statements: &Statements) -> Vec<Single> {
             .iter()
             .map(|(r, net)| (*r, net.as_str()))
             .collect();
-        for (_, members) in cut_connections::connections(&rects, &lows, &highs) {
+        let mut conductor_holders = ConductorHolders::new(layer);
+        for (low_layer, members) in cut_connections::connections(&rects, &lows, &highs) {
             if members.len() != 1 {
                 continue;
             }
@@ -297,16 +388,19 @@ pub fn singles(layers: &[Layer], statements: &Statements) -> Vec<Single> {
                         .unwrap_or_default(),
                 ),
             };
+            let mut sized_info = None;
             if why.is_empty()
                 && let Some(sized) = statements.sized.get(&key)
             {
                 why = sized.reason(&layer.name);
+                sized_info = Some((sized.local_device.clone(), sized.terminal.clone()));
             }
             let drawn = if why.is_empty() {
                 statements.vias.get(&key).cloned()
             } else {
                 None
             };
+            let holder = conductor_holders.verify(low_layer, &cut.rect, cut.holder);
             found.push(Single {
                 cut: cut.rect,
                 layer: layer.name.clone(),
@@ -318,6 +412,9 @@ pub fn singles(layers: &[Layer], statements: &Statements) -> Vec<Single> {
                 cell: cut.cell.clone(),
                 scope: cut.scope.clone(),
                 local: cut.net.clone(),
+                serial: cut.serial,
+                holder,
+                sized: sized_info,
             });
         }
     }
@@ -332,6 +429,16 @@ pub fn singles(layers: &[Layer], statements: &Statements) -> Vec<Single> {
 /// size that sets them, by item and the reason, each with how many, the
 /// vias that drew them and the cuts.
 pub fn findings(layers: &[Layer], statements: &Statements) -> (Vec<Finding>, Vec<Stated>) {
+    let (found, stated) = findings_with_singles(layers, statements);
+    (found, stated.into_iter().map(|(s, _)| s).collect())
+}
+
+/// As [`findings`], returning each stated answer alongside its participating
+/// [`Single`] connections for holder and drawing provenance.
+pub fn findings_with_singles(
+    layers: &[Layer],
+    statements: &Statements,
+) -> (Vec<Finding>, Vec<(Stated, Vec<Single>)>) {
     let by_name: HashMap<&str, &Layer> = layers.iter().map(|l| (l.name.as_str(), l)).collect();
     let mut by_item: BTreeMap<String, Vec<Single>> = BTreeMap::new();
     let mut stated: BTreeMap<(String, String), Vec<Single>> = BTreeMap::new();
@@ -399,13 +506,16 @@ pub fn findings(layers: &[Layer], statements: &Statements) -> (Vec<Finding>, Vec
                 .collect();
             let mut cuts: Vec<Rect> = singles.iter().map(|s| s.cut).collect();
             cuts.sort_by_key(|r| (r.y0, r.x0));
-            Stated {
-                item,
-                cuts: singles.len(),
-                why,
-                at: at.into_iter().map(str::to_owned).collect(),
-                singles: cuts,
-            }
+            (
+                Stated {
+                    item,
+                    cuts: singles.len(),
+                    why,
+                    at: at.into_iter().map(str::to_owned).collect(),
+                    singles: cuts,
+                },
+                singles,
+            )
         })
         .collect();
     (result, answers)

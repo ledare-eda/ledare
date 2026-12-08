@@ -165,20 +165,75 @@ fn gate_beside(shape: &Rect, c: &Rect) -> Option<bool> {
     None
 }
 
+/// One connected uncontacted run of an item, with its participating shape
+/// indices (into the item's rectangle slice) and its single holder across
+/// those shapes and all overlapping cuts / beside channels, if any.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DetailedRun {
+    pub run: Run,
+    pub shapes: Vec<usize>,
+    pub holder: Option<usize>,
+}
+
+/// One measured item with its widest run (for top-level `SignoffFinding`) and
+/// all its connected runs (for `SignoffFinding.parts`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct MeasuredItem {
+    pub item: String,
+    pub widest: Run,
+    pub value: f64,
+    pub runs: Vec<DetailedRun>,
+}
+
+/// Optional parallel holder indices for [`measured_runs`].
+#[derive(Clone, Debug, Default)]
+pub struct Holders {
+    /// Parallel to `Layer.items`: each inner slice parallel to that item's shapes.
+    pub items: Vec<Vec<Option<usize>>>,
+    /// Parallel to `Layer.cuts`.
+    pub cuts: Vec<Option<usize>>,
+    /// Parallel to `Layer.channels` when present.
+    pub channels: Option<Vec<Option<usize>>>,
+}
+
 /// Whether each source or drain's gate runs along y: of `channels`, the
 /// first in their order beside one of its sides says so (`gate_beside`),
 /// as the Python's loop stopped at it; else its longer side's axis. Each
 /// shape keeps the first that the sweep has found so far, not every pair.
+/// When `holders` is given, also marks `crossed[i] = true` whenever any beside
+/// channel belongs to a different holder than shape `i`.
+#[cfg(test)]
 fn gates_along_y(shapes: &[Rect], channels: &[Rect]) -> Vec<bool> {
+    gates_along_y_with_holders(shapes, channels, None, None, None)
+}
+
+fn gates_along_y_with_holders(
+    shapes: &[Rect],
+    channels: &[Rect],
+    shape_holders: Option<&[Option<usize>]>,
+    channel_holders: Option<&[Option<usize>]>,
+    crossed: Option<&mut [bool]>,
+) -> Vec<bool> {
     let mut first: Vec<Option<(usize, bool)>> = vec![None; shapes.len()];
+    let mut crossed = crossed;
     counted(meeting::each(shapes, channels, 0, |i, k| {
         counted(1);
-        if first[i].is_some_and(|(held, _)| held < k) {
+        let already_earlier = first[i].is_some_and(|(held, _)| held < k);
+        let check_holder = match (shape_holders, channel_holders) {
+            (Some(sh), Some(ch)) => sh[i].is_some() && ch.get(k).copied().flatten() != sh[i],
+            _ => false,
+        };
+        if already_earlier && !check_holder {
             return;
         }
         if let Some(along_y) = gate_beside(&shapes[i], &channels[k]) {
-            kept();
-            first[i] = Some((k, along_y));
+            if check_holder && let Some(flags) = crossed.as_deref_mut() {
+                flags[i] = true;
+            }
+            if !already_earlier {
+                kept();
+                first[i] = Some((k, along_y));
+            }
         }
     }));
     shapes
@@ -197,8 +252,17 @@ fn gates_along_y(shapes: &[Rect], channels: &[Rect]) -> Vec<bool> {
 /// The stretches along each of `shapes` that `cuts` reach, each shape's
 /// merged, in order, clamped to it, along its axis, `along_y`: of the cuts
 /// that overlap it, found by the sweep, merged as they come, so that a
-/// shape under many cuts holds their union, not each.
-fn spans_of(shapes: &[Rect], cuts: &[Rect], along_y: &[bool]) -> Vec<Vec<(i128, i128)>> {
+/// shape under many cuts holds their union, not each. When holder slices are
+/// given, also marks `crossed[i] = true` if any cut overlapping shape `i`
+/// belongs to a different holder.
+fn spans_of(
+    shapes: &[Rect],
+    cuts: &[Rect],
+    along_y: &[bool],
+    shape_holders: Option<&[Option<usize>]>,
+    cut_holders: Option<&[Option<usize>]>,
+    crossed: Option<&mut [bool]>,
+) -> Vec<Vec<(i128, i128)>> {
     let axis = |i: usize, r: &Rect| -> (i128, i128) {
         if along_y[i] {
             (i128::from(r.y0), i128::from(r.y1))
@@ -208,10 +272,18 @@ fn spans_of(shapes: &[Rect], cuts: &[Rect], along_y: &[bool]) -> Vec<Vec<(i128, 
     };
     let mut spans: Vec<Vec<(i128, i128)>> = vec![Vec::new(); shapes.len()];
     let mut merged: Vec<usize> = vec![0; shapes.len()];
+    let mut crossed = crossed;
     counted(meeting::each(shapes, cuts, 0, |i, k| {
         counted(1);
         if !cuts[k].overlaps(&shapes[i]) {
             return;
+        }
+        if let (Some(sh), Some(ch), Some(flags)) =
+            (shape_holders, cut_holders, crossed.as_deref_mut())
+            && sh[i].is_some()
+            && ch.get(k).copied().flatten() != sh[i]
+        {
+            flags[i] = true;
         }
         let (low, high) = axis(i, &shapes[i]);
         let (c0, c1) = axis(i, &cuts[k]);
@@ -251,7 +323,8 @@ fn runs_of(
     spans: &[Vec<(i128, i128)>],
     along_y: &[bool],
     by_squares: bool,
-) -> Vec<Run> {
+    effective_holders: Option<&[Option<usize>]>,
+) -> Vec<DetailedRun> {
     let axis = |i: usize| -> (i128, i128) {
         let r = &shapes[i];
         if along_y[i] {
@@ -313,8 +386,13 @@ fn runs_of(
     }
     let mut ids: HashMap<(usize, i128), usize> = HashMap::new();
     let mut place: Vec<(Num, Num)> = Vec::new();
+    let mut node_shape: Vec<usize> = Vec::new();
     let mut edges: Vec<Vec<(usize, Num, f64)>> = Vec::new();
-    let mut node = |i: usize, p: Num, place: &mut Vec<(Num, Num)>, edges: &mut Vec<Vec<_>>| {
+    let mut node = |i: usize,
+                    p: Num,
+                    place: &mut Vec<(Num, Num)>,
+                    node_shape: &mut Vec<usize>,
+                    edges: &mut Vec<Vec<_>>| {
         *ids.entry((i, p.key())).or_insert_with(|| {
             let r = &shapes[i];
             let middle = if along_y[i] {
@@ -323,6 +401,7 @@ fn runs_of(
                 Num::Float(true_divide_wide(i128::from(r.y0) + i128::from(r.y1), 2))
             };
             place.push(if along_y[i] { (middle, p) } else { (p, middle) });
+            node_shape.push(i);
             edges.push(Vec::new());
             place.len() - 1
         })
@@ -349,8 +428,8 @@ fn runs_of(
                 let stops: Vec<Num> = stops.into_values().collect();
                 for pair in stops.windows(2) {
                     let (p, q) = (pair[0], pair[1]);
-                    let u = node(i, p, &mut place, &mut edges);
-                    let v = node(i, q, &mut place, &mut edges);
+                    let u = node(i, p, &mut place, &mut node_shape, &mut edges);
+                    let v = node(i, q, &mut place, &mut node_shape, &mut edges);
                     let length = q.minus(p);
                     link(u, v, length, length.over(width), &mut edges);
                 }
@@ -359,8 +438,8 @@ fn runs_of(
         }
     }
     for ((i, pi), (j, pj)) in joins {
-        let u = node(i, pi, &mut place, &mut edges);
-        let v = node(j, pj, &mut place, &mut edges);
+        let u = node(i, pi, &mut place, &mut node_shape, &mut edges);
+        let v = node(j, pj, &mut place, &mut node_shape, &mut edges);
         link(u, v, Num::Float(0.0), 0.0, &mut edges);
     }
     let mut found = Vec::new();
@@ -403,11 +482,25 @@ fn runs_of(
             Num::Int(n) => true_divide_wide(n, 2),
             Num::Float(f) => f / 2.0,
         };
-        found.push(Run {
-            length,
-            squares,
-            x: half(xu.plus(xv)),
-            y: half(yu.plus(yv)),
+        let mut participating: Vec<usize> = part.iter().map(|&n| node_shape[n]).collect();
+        participating.sort_unstable();
+        participating.dedup();
+        let holder = effective_holders.and_then(|eh| {
+            let first_h = eh.get(*participating.first()?).copied().flatten()?;
+            participating
+                .iter()
+                .all(|&s| eh.get(s).copied().flatten() == Some(first_h))
+                .then_some(first_h)
+        });
+        found.push(DetailedRun {
+            run: Run {
+                length,
+                squares,
+                x: half(xu.plus(xv)),
+                y: half(yu.plus(yv)),
+            },
+            shapes: participating,
+            holder,
         });
     }
     found
@@ -468,8 +561,11 @@ fn farthest(
 /// reaches, along each shape's axis, `along_y`: the contact coverage's Python's
 /// `runs`.
 pub fn runs(shapes: &[Rect], cuts: &[Rect], along_y: &[bool], by_squares: bool) -> Vec<Run> {
-    let spans = spans_of(shapes, cuts, along_y);
-    runs_of(shapes, &spans, along_y, by_squares)
+    let spans = spans_of(shapes, cuts, along_y, None, None, None);
+    runs_of(shapes, &spans, along_y, by_squares, None)
+        .into_iter()
+        .map(|d| d.run)
+        .collect()
 }
 
 /// Each item of `layer`, in their order, that has a run, with its widest,
@@ -479,13 +575,35 @@ pub fn runs(shapes: &[Rect], cuts: &[Rect], along_y: &[bool], by_squares: bool) 
 /// beside them are found in one sweep each; the shapes that touch, an
 /// item's alone.
 pub fn measured(layer: &Layer) -> Vec<(String, Run, f64)> {
+    measured_runs(layer, None)
+        .into_iter()
+        .map(|m| (m.item, m.widest, m.value))
+        .collect()
+}
+
+/// As [`measured`], returning every connected run of each measured item with
+/// its participating shape indices and single holder attribution.
+pub fn measured_runs(layer: &Layer, holders: Option<&Holders>) -> Vec<MeasuredItem> {
     let shapes: Vec<Rect> = layer
         .items
         .iter()
         .flat_map(|(_, rects)| rects.iter().copied())
         .collect();
+    let flat_holders: Option<Vec<Option<usize>>> = holders.map(|h| {
+        h.items
+            .iter()
+            .flat_map(|item_h| item_h.iter().copied())
+            .collect()
+    });
+    let mut crossed: Option<Vec<bool>> = flat_holders.as_ref().map(|h| vec![false; h.len()]);
     let along_y: Vec<bool> = match &layer.channels {
-        Some(channels) => gates_along_y(&shapes, channels),
+        Some(channels) => gates_along_y_with_holders(
+            &shapes,
+            channels,
+            flat_holders.as_deref(),
+            holders.and_then(|h| h.channels.as_deref()),
+            crossed.as_deref_mut(),
+        ),
         None => shapes
             .iter()
             .map(|r| {
@@ -494,7 +612,23 @@ pub fn measured(layer: &Layer) -> Vec<(String, Run, f64)> {
             })
             .collect(),
     };
-    let spans = spans_of(&shapes, &layer.cuts, &along_y);
+    let spans = spans_of(
+        &shapes,
+        &layer.cuts,
+        &along_y,
+        flat_holders.as_deref(),
+        holders.map(|h| h.cuts.as_slice()),
+        crossed.as_deref_mut(),
+    );
+    let effective_holders: Option<Vec<Option<usize>>> = match (flat_holders, crossed) {
+        (Some(sh), Some(cr)) => Some(
+            sh.into_iter()
+                .zip(cr)
+                .map(|(h, c)| if c { None } else { h })
+                .collect(),
+        ),
+        _ => None,
+    };
     let mut measured = Vec::new();
     let mut first = 0;
     for (item, rects) in &layer.items {
@@ -503,8 +637,9 @@ pub fn measured(layer: &Layer) -> Vec<(String, Run, f64)> {
         let found = runs_of(
             rects,
             &spans[range.clone()],
-            &along_y[range],
+            &along_y[range.clone()],
             layer.by_squares,
+            effective_holders.as_deref().map(|eh| &eh[range]),
         );
         // The first of the widest, as Python's `max` keeps it.
         let key = |run: &Run| {
@@ -515,9 +650,9 @@ pub fn measured(layer: &Layer) -> Vec<(String, Run, f64)> {
             }
         };
         let mut widest: Option<Run> = None;
-        for run in found {
-            if widest.is_none_or(|w| key(&run) > key(&w)) {
-                widest = Some(run);
+        for dr in &found {
+            if widest.is_none_or(|w| key(&dr.run) > key(&w)) {
+                widest = Some(dr.run);
             }
         }
         if let Some(run) = widest {
@@ -526,7 +661,12 @@ pub fn measured(layer: &Layer) -> Vec<(String, Run, f64)> {
             } else {
                 run.length / 1000.0
             };
-            measured.push((item.clone(), run, value));
+            measured.push(MeasuredItem {
+                item: item.clone(),
+                widest: run,
+                value,
+                runs: found,
+            });
         }
     }
     measured

@@ -19,13 +19,14 @@ use std::collections::HashMap;
 use buffa::Message;
 use cell_tree::{Refusal, Tree};
 use circuit_rust_proto::ledare::{Device, Package};
+use declarations_rust_proto::ledare::procedural::{Declarations, part as decl_part};
 use fill_mirrored_rust_proto::ledare::fill::FillMirrored;
 use fill_removed_rust_proto::ledare::fill::{FillRemoved, PathStep};
 use model_bins_rust_proto::ledare::ModelBins;
 use pdk_rust_proto::ledare::Pdk;
 use report_rust_proto::ledare::{
     MirroredFill, MirroredFillLayer, RemovedFill, RemovedLayer, SignoffError, SignoffReport,
-    UncheckedHazard,
+    TestedChild, UncheckedHazard,
 };
 use signoff_cells::{Cells, Failure, python};
 use signoff_tool_rust_proto::ledare::SignoffToolConfig;
@@ -362,9 +363,190 @@ fn begun<'f>(cell: &str, pdk: &str, filled: &'f Configured) -> Writing<'f> {
     }
 }
 
+/// Optional declared-child metadata passed to `report` so direct placements
+/// whose cells match their own declared field's tested layout can be recorded
+/// on `SignoffReport.tested_children` and attached onto finding/stated parts.
+#[derive(Clone, Debug, Default)]
+pub struct ChildInputs {
+    /// Serialized `ledare.procedural.Declarations` bytes (`--declarations`).
+    pub declarations: Option<Vec<u8>>,
+    /// Direct declared children as `(field, target)` (`--child`).
+    pub children: Vec<(String, String)>,
+    /// Each field's own tested layout cells as `(field, library_bytes)` (`--tested`).
+    pub tested: Vec<(String, Vec<u8>)>,
+}
+
+/// Resolves verified direct (level-1) tested children of `tree` on `pdk_name`
+/// (Proposal Rules 1 & 2): maps each direct instance in `tree.cells()[0]` to
+/// its exact declared field via `--declarations`, looks up that field's exact
+/// target in `--child` and tested library in `--tested`, and verifies that the
+/// placed cell's fingerprint matches that field's tested cell's fingerprint.
+pub fn resolve_tested_children(
+    tree: &Tree,
+    pdk_name: &str,
+    inputs: &ChildInputs,
+) -> Result<Vec<TestedChild>, Raised> {
+    if inputs.declarations.is_none() && inputs.children.is_empty() && inputs.tested.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut target_by_field: HashMap<&str, &str> = HashMap::new();
+    for (field, target) in &inputs.children {
+        if target_by_field
+            .insert(field.as_str(), target.as_str())
+            .is_some()
+        {
+            return Err(Raised::new(
+                "ValueError",
+                format!("--child gives field {field:?} twice"),
+            ));
+        }
+    }
+    let mut tested_by_field: HashMap<&str, &[u8]> = HashMap::new();
+    for (field, bytes) in &inputs.tested {
+        if tested_by_field
+            .insert(field.as_str(), bytes.as_slice())
+            .is_some()
+        {
+            return Err(Raised::new(
+                "ValueError",
+                format!("--tested gives field {field:?} twice"),
+            ));
+        }
+    }
+    let Some(decl_bytes) = &inputs.declarations else {
+        return Ok(Vec::new());
+    };
+    let declarations: Declarations = decoded(decl_bytes, "ledare.procedural.Declarations")?;
+    let mut field_by_instance: HashMap<&str, &str> = HashMap::new();
+    for part in &declarations.parts {
+        if let Some(decl_part::Part::Instance(inst)) = &part.part
+            && !part.name.is_empty()
+            && !inst.child.is_empty()
+        {
+            field_by_instance.insert(part.name.as_str(), inst.child.as_str());
+        }
+    }
+    // Validate every `--tested` library's PDK and decode cleanly even if a
+    // field has no placed instance, matching matching_report's PDK check.
+    let mut expected_print_by_field: HashMap<&str, String> = HashMap::new();
+    for (field, bytes) in &inputs.tested {
+        let library = Tree::decoded(bytes).map_err(refused)?;
+        if library.pdk != pdk_name {
+            return Err(Raised::new(
+                "ValueError",
+                format!(
+                    "--tested for field {field} has the cells of {} on {}, not on {pdk_name}",
+                    library.top, library.pdk
+                ),
+            ));
+        }
+        let child_tree = Tree::of(library, bytes.clone()).map_err(refused)?;
+        let prints = cell_fingerprint::fingerprints(&child_tree)
+            .map_err(|e| Raised::new("ValueError", e.to_string()))?;
+        if let Some(top_print) = prints.into_iter().next() {
+            expected_print_by_field.insert(field.as_str(), top_print);
+        }
+    }
+    let top_instances = &tree.cells()[0].instances;
+    if top_instances.is_empty() || expected_print_by_field.is_empty() {
+        return Ok(Vec::new());
+    }
+    // Count direct instance name occurrences so any ambiguous duplicate name is
+    // left unverified rather than attributed arbitrarily.
+    let mut name_counts: HashMap<&str, usize> = HashMap::new();
+    for inst in top_instances {
+        if !inst.name.is_empty() {
+            *name_counts.entry(inst.name.as_str()).or_insert(0) += 1;
+        }
+    }
+    let parent_prints = cell_fingerprint::fingerprints(tree)
+        .map_err(|e| Raised::new("ValueError", e.to_string()))?;
+    let mut verified: Vec<TestedChild> = Vec::new();
+    for inst in top_instances {
+        if inst.name.is_empty() || name_counts.get(inst.name.as_str()).copied() != Some(1) {
+            continue;
+        }
+        let Some(&field) = field_by_instance.get(inst.name.as_str()) else {
+            continue;
+        };
+        let Some(&target) = target_by_field.get(field) else {
+            continue;
+        };
+        let Some(expected) = expected_print_by_field.get(field) else {
+            continue;
+        };
+        if parent_prints.get(inst.cell).map(String::as_str) == Some(expected.as_str()) {
+            verified.push(TestedChild {
+                instance: inst.name.clone(),
+                field: field.to_owned(),
+                target: target.to_owned(),
+                ..Default::default()
+            });
+        }
+    }
+    verified.sort_by(|a, b| a.instance.cmp(&b.instance));
+    Ok(verified)
+}
+
+/// Populates `report.tested_children` and attaches `(field, child)` onto every
+/// finding part, stated single-cut part, and stated matched-cut record whose
+/// direct `instance` is verified.
+fn attach_tested_children(report: &mut SignoffReport, tested_children: Vec<TestedChild>) {
+    if tested_children.is_empty() {
+        return;
+    }
+    let by_instance: HashMap<&str, (&str, &str)> = tested_children
+        .iter()
+        .map(|tc| {
+            (
+                tc.instance.as_str(),
+                (tc.field.as_str(), tc.target.as_str()),
+            )
+        })
+        .collect();
+    for finding in &mut report.findings {
+        for part in &mut finding.parts {
+            if !part.instance.is_empty()
+                && let Some(&(field, target)) = by_instance.get(part.instance.as_str())
+            {
+                part.field = field.to_owned();
+                part.child = target.to_owned();
+            }
+        }
+    }
+    for stated in &mut report.stated {
+        for part in &mut stated.parts {
+            if !part.instance.is_empty()
+                && let Some(&(field, target)) = by_instance.get(part.instance.as_str())
+            {
+                part.field = field.to_owned();
+                part.child = target.to_owned();
+            }
+        }
+    }
+    for stated in &mut report.stated_matched_cuts {
+        if !stated.instance.is_empty()
+            && let Some(&(field, target)) = by_instance.get(stated.instance.as_str())
+        {
+            stated.field = field.to_owned();
+            stated.child = target.to_owned();
+        }
+    }
+    report.tested_children = tested_children;
+}
+
 /// The sign-off report of the layout of `files`, as main.py's `main` read
 /// the files and `measure` measured them.
 pub fn measure(files: &Files<'_>) -> Result<SignoffReport, Raised> {
+    measure_with_children(files, &ChildInputs::default())
+}
+
+/// As [`measure`], also resolving verified direct tested children from
+/// `children` (`--declarations`, `--child`, `--tested`).
+pub fn measure_with_children(
+    files: &Files<'_>,
+    children: &ChildInputs,
+) -> Result<SignoffReport, Raised> {
     let library = (files.cells)()?;
     let read = Tree::decoded(&library).map_err(refused)?;
     let circuit = (files.circuit)()?;
@@ -383,6 +565,7 @@ pub fn measure(files: &Files<'_>) -> Result<SignoffReport, Raised> {
     }
     let top = read.top.clone();
     let tree = Tree::of(read, library).map_err(refused)?;
+    let tested_children = resolve_tested_children(&tree, &pdk.name, children)?;
     let mut w = begun(&top, &pdk.name, &filled);
     let tech = Tech::new(pdk.clone()).map_err(|e| Raised::from(python::tech_error(&e)))?;
     let records = signoff_records::records(&tree, &tech).map_err(records_error)?;
@@ -528,6 +711,7 @@ pub fn measure(files: &Files<'_>) -> Result<SignoffReport, Raised> {
     // No later check reads the cells: their tree is released.
     drop(cells);
     circuit_checks(&mut w, &package, &pdk.name, files, Some(&drawn))?;
+    attach_tested_children(&mut w.found, tested_children);
     Ok(w.found)
 }
 

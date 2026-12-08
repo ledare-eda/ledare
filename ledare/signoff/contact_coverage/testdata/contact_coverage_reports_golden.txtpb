@@ -26,6 +26,20 @@ reports {
       source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
       guideline: true
       estimate: "estimated_contact_coverage"
+      parts {
+        local_item: "vdd: diff"
+        contact_coverage {
+          layer: "diff"
+          shapes {
+            x0: -580
+            y0: 3940
+            x1: -140
+            y1: 5940
+          }
+          span_nm: 250.0
+          limit_nm: 305
+        }
+      }
     }
     findings {
       hazard: "contact_coverage"
@@ -39,6 +53,20 @@ reports {
       source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
       guideline: true
       estimate: "estimated_contact_coverage"
+      parts {
+        local_item: "vss: diff"
+        contact_coverage {
+          layer: "diff"
+          shapes {
+            x0: -580
+            y0: 820
+            x1: -140
+            y1: 1820
+          }
+          span_nm: 250.0
+          limit_nm: 305
+        }
+      }
     }
     findings {
       hazard: "contact_coverage"
@@ -52,6 +80,34 @@ reports {
       source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
       guideline: true
       estimate: "estimated_contact_coverage"
+      parts {
+        local_item: "y: diff"
+        contact_coverage {
+          layer: "diff"
+          shapes {
+            x0: 140
+            y0: 820
+            x1: 580
+            y1: 1820
+          }
+          span_nm: 250.0
+          limit_nm: 305
+        }
+      }
+      parts {
+        local_item: "y: diff"
+        contact_coverage {
+          layer: "diff"
+          shapes {
+            x0: 140
+            y0: 3940
+            x1: 580
+            y1: 5940
+          }
+          span_nm: 250.0
+          limit_nm: 305
+        }
+      }
     }
     checked: "contact_coverage"
     estimated {
@@ -83,6 +139,20 @@ reports {
       unit: "um"
       source: "SkyWater\'s periphery rules, licon.12 and li.2"
       guideline: true
+      parts {
+        local_item: "vdd: diff"
+        contact_coverage {
+          layer: "diff"
+          shapes {
+            x0: -340
+            y0: 3400
+            x1: -75
+            y1: 5400
+          }
+          span_nm: 170.0
+          limit_nm: 5700
+        }
+      }
     }
     findings {
       hazard: "contact_coverage"
@@ -96,6 +166,21 @@ reports {
       source: "SkyWater\'s periphery rules, licon.12 and li.2"
       guideline: true
       context: "over the li\'s width"
+      parts {
+        local_item: "vdd: li"
+        contact_coverage {
+          layer: "li"
+          shapes {
+            x0: -300
+            y0: 3385
+            x1: -130
+            y1: 5415
+          }
+          by_squares: true
+          squares: 1.0
+          limit_squares: 10.0
+        }
+      }
     }
     checked: "contact_coverage"
   }

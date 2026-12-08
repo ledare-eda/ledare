@@ -52,6 +52,7 @@ rust_library(
         "advice_validation_tests.rs",
         "cells.rs",
         "cells_tests.rs",
+        "holders.rs",
         "matched.rs",
         "matched_tests.rs",
         "python.rs",

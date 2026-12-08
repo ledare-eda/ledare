@@ -54,7 +54,8 @@ use std::collections::HashMap;
 
 use circuit::modules::Modules;
 use circuit_rust_proto::ledare::{Device, Module, Mosfet, Package, device, module};
-use report_rust_proto::ledare::SignoffFinding;
+use num_bigint::BigInt;
+use report_rust_proto::ledare::{FindingPart, MosCapacitorPart, SignoffFinding, finding_part};
 use signoff_items::{ROOT, Walk};
 use signoff_rust_proto::ledare::__buffa::oneof::mos_capacitor_area::Answer;
 use signoff_rust_proto::ledare::MosCapacitorArea;
@@ -99,6 +100,13 @@ pub struct Capacitor {
     pub dummy: bool,
 }
 
+struct MeasuredCapacitor {
+    capacitor: Capacitor,
+    level1: Option<String>,
+    local_device: String,
+    exact_area_nm2: BigInt,
+}
+
 /// The MOS capacitors' finding of the circuit `package`, its top module
 /// the block's, with its cells' `dummies`: their gate area together against
 /// the figure, whether or not it exceeds it; none where the circuit has
@@ -111,18 +119,19 @@ pub fn findings(
     let Some(Answer::Limits(limits)) = &hazard.answer else {
         return Ok(Vec::new());
     };
-    let found = capacitors(package, dummies)?;
+    let found = measured_capacitors(package, dummies)?;
     if found.is_empty() {
         return Ok(Vec::new());
     }
-    let areas: Vec<f64> = found.iter().map(|c| c.area_um2).collect();
+    let areas: Vec<f64> = found.iter().map(|c| c.capacitor.area_um2).collect();
     let total = builtin_sum(&areas);
     let figure =
         quantity::value_in(&limits.at_most, "um^2").map_err(|e| Error::Quantity(e.to_string()))?;
     // The largest, and of those as large, the first by name: the first of
     // the least by (-area, name), as Python's `min` keeps it.
-    let mut largest = &found[0];
-    for capacitor in &found[1..] {
+    let mut largest = &found[0].capacitor;
+    for entry in &found[1..] {
+        let capacitor = &entry.capacitor;
         let order = (-capacitor.area_um2)
             .partial_cmp(&-largest.area_um2)
             .unwrap_or(Ordering::Equal)
@@ -139,6 +148,28 @@ pub fn findings(
     if figure == 0.0 {
         return Err(Error::ZeroDivision);
     }
+    let holder: Option<&str> = match found[0].level1.as_deref() {
+        Some(inst) if found.iter().all(|c| c.level1.as_deref() == Some(inst)) => Some(inst),
+        _ => None,
+    };
+    let mut part_devices: Vec<String> = Vec::new();
+    let mut part_dummies: Vec<String> = Vec::new();
+    let mut total_area_nm2 = BigInt::from(0);
+    for entry in &found {
+        total_area_nm2 += &entry.exact_area_nm2;
+        let name = if holder.is_some() {
+            entry.local_device.clone()
+        } else {
+            entry.capacitor.device.clone()
+        };
+        if entry.capacitor.dummy {
+            part_dummies.push(name);
+        } else {
+            part_devices.push(name);
+        }
+    }
+    part_devices.sort();
+    part_dummies.sort();
     Ok(vec![SignoffFinding {
         hazard: HAZARD.to_owned(),
         item: ITEM.to_owned(),
@@ -155,9 +186,22 @@ pub fn findings(
         ),
         devices: found
             .iter()
-            .filter(|c| !c.dummy)
-            .map(|c| c.device.clone())
+            .filter(|c| !c.capacitor.dummy)
+            .map(|c| c.capacitor.device.clone())
             .collect(),
+        parts: vec![FindingPart {
+            instance: holder.unwrap_or("").to_owned(),
+            local_item: ITEM.to_owned(),
+            detail: Some(finding_part::Detail::MosCapacitor(Box::new(
+                MosCapacitorPart {
+                    devices: part_devices,
+                    dummies: part_dummies,
+                    total_area_nm2: total_area_nm2.to_string(),
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        }],
         ..Default::default()
     }])
 }
@@ -193,6 +237,16 @@ type Net<'a> = (usize, &'a str);
 /// mos_capacitors.py's walk: a module, its devices, then its instances',
 /// each instance's module looked up where the walk reaches it.
 pub fn capacitors<'p>(package: &'p Package, dummies: &'p Dummies) -> Result<Vec<Capacitor>, Error> {
+    Ok(measured_capacitors(package, dummies)?
+        .into_iter()
+        .map(|entry| entry.capacitor)
+        .collect())
+}
+
+fn measured_capacitors<'p>(
+    package: &'p Package,
+    dummies: &'p Dummies,
+) -> Result<Vec<MeasuredCapacitor>, Error> {
     let modules = Modules::of(package);
     let module_named = |name: &str| {
         modules
@@ -237,10 +291,23 @@ pub fn capacitors<'p>(package: &'p Package, dummies: &'p Dummies) -> Result<Vec<
             let (d, s, g) = (net(&m.d), net(&m.s), net(&m.g));
             if d == s && s != g {
                 let path = path.get_or_insert_with(|| walk.path(at));
-                found.push(Capacitor {
-                    device: signoff_items::device(path, &device.name),
-                    area_um2: area_nm2(m) / 1e6,
-                    dummy: k >= own,
+                let full_device = signoff_items::device(path, &device.name);
+                let (level1, local_device) = match path.first() {
+                    Some(&inst) if !inst.is_empty() => (
+                        Some(inst.to_owned()),
+                        signoff_items::device(&path[1..], &device.name),
+                    ),
+                    _ => (None, full_device.clone()),
+                };
+                found.push(MeasuredCapacitor {
+                    capacitor: Capacitor {
+                        device: full_device,
+                        area_um2: area_nm2(m) / 1e6,
+                        dummy: k >= own,
+                    },
+                    level1,
+                    local_device,
+                    exact_area_nm2: exact_area_nm2(m),
                 });
             }
         }
@@ -256,8 +323,15 @@ pub fn capacitors<'p>(package: &'p Package, dummies: &'p Dummies) -> Result<Vec<
     }
     #[cfg(test)]
     PEAK.with(|p| p.set(walk.placements.peak()));
-    found.sort_by(|a, b| a.device.cmp(&b.device));
+    found.sort_by(|a, b| a.capacitor.device.cmp(&b.capacitor.device));
     Ok(found)
+}
+
+fn exact_area_nm2(m: &Mosfet) -> BigInt {
+    BigInt::from(m.finger_width_nm)
+        * BigInt::from(m.length_nm)
+        * BigInt::from(m.fingers.max(1))
+        * BigInt::from(m.multiplier.max(1))
 }
 
 /// A MOSFET's gate area in nm^2, its finger width times its length, times

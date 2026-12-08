@@ -29,6 +29,17 @@ reports {
       devices: "M3"
       devices: "M4"
       nets: "clk"
+      parts {
+        local_item: "clk"
+        speed_critical_fanout {
+          devices: "M1"
+          devices: "M2"
+          devices: "M3"
+          devices: "M4"
+          fanout: 4
+          limit: 10
+        }
+      }
     }
     checked: "speed_critical_fanout"
   }
@@ -53,6 +64,17 @@ reports {
       devices: "M3"
       devices: "M4"
       nets: "clk"
+      parts {
+        local_item: "clk"
+        speed_critical_fanout {
+          devices: "M1"
+          devices: "M2"
+          devices: "M3"
+          devices: "M4"
+          fanout: 4
+          limit: 10
+        }
+      }
     }
     checked: "speed_critical_fanout"
   }
@@ -83,6 +105,23 @@ reports {
       devices: "M9"
       devices: "M10"
       nets: "clk"
+      parts {
+        local_item: "clk"
+        speed_critical_fanout {
+          devices: "M1"
+          devices: "M2"
+          devices: "M3"
+          devices: "M4"
+          devices: "M5"
+          devices: "M6"
+          devices: "M7"
+          devices: "M8"
+          devices: "M9"
+          devices: "M10"
+          fanout: 10
+          limit: 10
+        }
+      }
     }
     checked: "speed_critical_fanout"
   }
@@ -114,6 +153,24 @@ reports {
       devices: "M10"
       devices: "M11"
       nets: "clk"
+      parts {
+        local_item: "clk"
+        speed_critical_fanout {
+          devices: "M1"
+          devices: "M2"
+          devices: "M3"
+          devices: "M4"
+          devices: "M5"
+          devices: "M6"
+          devices: "M7"
+          devices: "M8"
+          devices: "M9"
+          devices: "M10"
+          devices: "M11"
+          fanout: 11
+          limit: 10
+        }
+      }
     }
     checked: "speed_critical_fanout"
   }
@@ -146,6 +203,24 @@ reports {
       devices: "M10"
       devices: "M11"
       nets: "clk"
+      parts {
+        local_item: "clk"
+        speed_critical_fanout {
+          devices: "M1"
+          devices: "M2"
+          devices: "M3"
+          devices: "M4"
+          devices: "M5"
+          devices: "M6"
+          devices: "M7"
+          devices: "M8"
+          devices: "M9"
+          devices: "M10"
+          devices: "M11"
+          fanout: 11
+          limit: 10
+        }
+      }
     }
     checked: "speed_critical_fanout"
     estimated {

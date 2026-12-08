@@ -116,6 +116,35 @@ message SignoffReport {
   // lists as an ungraded note; empty where the top cell's fill wasn't mirrored
   // top to bottom, or of a report written without the count's record.
   repeated MirroredFill mirrored_fill = 21;
+  // Each direct (level-1) placement of a declared child field whose placed
+  // cell fingerprint matches that field's own tested layout cell on this PDK
+  // (`cell_fingerprint::fingerprints`), sorted by `instance`. Empty in
+  // circuit-only reports and when `--declarations`, `--child`, or `--tested`
+  // are absent.
+  repeated TestedChild tested_children = 22;
+}
+
+// A verified direct (level-1) placement of a declared child field
+// (`SignoffReport.tested_children`).
+message TestedChild {
+  // The direct instance name in the top cell ("X1").
+  string instance = 1;
+  // The exact declared child field name in the block's schematic.
+  string field = 2;
+  // The Bazel target of that field's block or variant.
+  string target = 3;
+}
+
+// A direct placement's rigid transform from its cell's frame into the top
+// cell's frame (as `Placement` in cell.proto: mirror about x if `mirror`, then
+// rotate counterclockwise by `rotation`, then translate by `(x, y)`). Recorded
+// on parts held by a direct instance so a grandparent can lift a part back into
+// its child's top-cell frame without re-reading the layout.
+message CellTransform {
+  int64 x = 1;
+  int64 y = 2;
+  int32 rotation = 3;
+  bool mirror = 4;
 }
 
 // The top cell's own fill mirrored across its drawn box's middle row as well
@@ -206,6 +235,19 @@ message StatedMatchedCuts {
   int32 cuts = 3;
   // The statement's reason.
   string why = 4;
+  // The direct (level-1) instance that holds the statement and every cut it
+  // waives (along with all contributing enclosing conductors); "" where the
+  // parent holds it or any waived cut crosses outside that instance.
+  string instance = 5;
+  // The declared child field and target of `instance` when verified against
+  // `--tested` (`SignoffReport.tested_children`); empty otherwise.
+  string field = 6;
+  string child = 7;
+  // When `instance` is non-empty, `path` and `devices` relative to `instance`'s
+  // own frame ("" and unprefixed device names for a direct child's own
+  // statement); empty when `instance` is "".
+  string local_path = 8;
+  repeated string local_devices = 9;
 }
 
 message StatedLeastWidth {
@@ -302,6 +344,46 @@ message StatedSingleCuts {
   // and then their left (`y0`, `x0`), so that a view can show where the
   // statement's cuts are.
   repeated Rect singles = 5;
+  // Per-holder and per-drawing provenance of these stated single cuts, sorted
+  // canonically, with holder-frame rectangles and local item names.
+  repeated StatedCutPart parts = 6;
+}
+
+// One holder-and-drawing group of stated single cuts (`StatedSingleCuts.parts`).
+message StatedCutPart {
+  // The direct (level-1) instance that holds every cut in `cuts` and every
+  // conductor shape directly overlapping them on both ends; "" where the
+  // parent holds them.
+  string instance = 1;
+  // The declared child field and target of `instance` when verified against
+  // `--tested` (`SignoffReport.tested_children`); empty otherwise.
+  string field = 2;
+  string child = 3;
+  // The item ("<net>: <layer>") in the holder's own net space (identical to
+  // `StatedSingleCuts.item` when `instance` is "").
+  string local_item = 4;
+  // The cut layer (e.g. "via1", "mcon").
+  string layer = 5;
+  // The single cuts in the holder's frame (top-cell frame when `instance` is
+  // "", or transformed via `instance`'s inverse transform), sorted by
+  // `(y0, x0, y1, x1)`.
+  repeated Rect cuts = 6;
+  // Drawing provenance in the holder's frame: placed block path below the
+  // holder ("" for the holder's own layout), subcell scope ("" for the
+  // layout's own drawing), source cell name, and statement via name ("" when
+  // stated whole or sized).
+  string block = 7;
+  string subcell = 8;
+  string cell = 9;
+  string via = 10;
+  // Whether the cut is accepted by `Geometry.sized_cuts` rather than a
+  // `single_cuts` statement, and what holds it in the holder's frame.
+  bool sized = 11;
+  string sized_device = 12;
+  string sized_terminal = 13;
+  // When `instance` is non-empty, `instance`'s placement transform into the
+  // top cell's frame; unset when `instance` is "".
+  CellTransform transform = 14;
 }
 
 // Why a check couldn't measure the cell.
@@ -399,6 +481,166 @@ message SignoffFinding {
   // alone, then each statement of nets whole that covers its cuts, with the
   // conflicts beside it. Empty of any other finding.
   repeated CutEdit edits = 22;
+  // Provenance and atom-level breakdown of this finding for checks that can
+  // find shortfalls in placed children. Empty for checks that only read the
+  // top cell's own shapes, unfinished-rule checks, and unstated redundant cuts.
+  repeated FindingPart parts = 23;
+}
+
+// One part of a `SignoffFinding`, attributed to a single direct (level-1)
+// instance or to the parent (`instance` empty).
+message FindingPart {
+  // The direct (level-1) instance that holds every atom of this part; "" where
+  // the parent holds it (including whenever shapes, nets, or regions cross
+  // outside one direct instance).
+  string instance = 1;
+  // The declared child field and target of `instance` when verified against
+  // `--tested` (`SignoffReport.tested_children`); empty in circuit-only reports
+  // or when `instance` is not a verified tested child.
+  string field = 2;
+  string child = 3;
+  // The finding's item in the holder's frame (identical to
+  // `SignoffFinding.item` when `instance` is "").
+  string local_item = 4;
+  // When `instance` is non-empty and the part carries layout geometry,
+  // `instance`'s placement transform into the top cell's frame; unset when
+  // `instance` is "" or for circuit-only checks.
+  CellTransform transform = 5;
+  oneof detail {
+    WellBiasPart well_bias = 6;
+    MatchedCutPart matched_cut = 7;
+    TapContactsPart tap_contacts = 8;
+    ContactCoveragePart contact_coverage = 9;
+    ResistorRoutingPart resistor_routing = 10;
+    MosCapacitorPart mos_capacitor = 11;
+    SpeedCriticalFanoutPart speed_critical_fanout = 12;
+  }
+}
+
+// Provenance and cause of a `well_bias` finding (device body or second ring).
+message WellBiasPart {
+  // Whether the body or second ring's taps are an n-well (rather than the
+  // substrate).
+  bool n_well = 1;
+  // Whether this finding is a second guard ring (rather than a device's body).
+  bool second_ring = 2;
+  // The PDK rule name that the finding breaks (e.g. "LU.9", "LU.10").
+  string rule = 3;
+  // The required port role ("SUPPLY" or "GROUND").
+  string wanted_role = 4;
+  // The actual top-level port role if the net reaches a top-level port; ""
+  // when the net is internal or not a port of the block.
+  string actual_role = 5;
+  // Whether the body's or ring's net leaves `instance` through a port of
+  // `instance` (false when `instance` is "" or the net is strictly internal to
+  // `instance`).
+  bool port_fed = 6;
+  // When `port_fed` is true, the port name on `instance` through which the net
+  // leaves; when `port_fed` is false, the net name in the holder's frame (as
+  // `signoff_items::device` formats it relative to `instance`).
+  string local_net = 7;
+  // For a second ring (`second_ring` is true), the ring it surrounds; empty
+  // for device bodies.
+  string around = 8;
+}
+
+// One matched cut's enclosure measurement on a conductor
+// (`FindingPart.matched_cut`).
+message MatchedCutPart {
+  // The cut layer (e.g. "contact", "via1").
+  string cut_layer = 1;
+  // The enclosing conductor layer (e.g. "m1", "poly").
+  string conductor = 2;
+  // The cut's rectangle in the holder's frame.
+  Rect cut = 3;
+  // Measured least enclosure in nm (-1 where `conductor` does not cover `cut`),
+  // capped at `REACH_NM` as the check measures it.
+  int64 enclosure_nm = 4;
+  // The PDK's required enclosure in nm.
+  int64 required_nm = 5;
+}
+
+// Provenance and exact atoms and areas of a `tap_contacts` region finding
+// (`FindingPart.tap_contacts`).
+message TapContactsPart {
+  // Devices with channels in this region, named in the holder's frame, sorted.
+  repeated string devices = 1;
+  // Tap contact rectangles in this region, in the holder's frame, sorted by
+  // `(y0, x0, y1, x1)`.
+  repeated Rect contacts = 2;
+  // Exact total tap contact area in nm^2 as a canonical decimal integer string
+  // (BigUint).
+  string tap_contact_area_nm2 = 3;
+  // Exact total channel area in nm^2 as a canonical decimal integer string
+  // (BigUint).
+  string channel_area_nm2 = 4;
+}
+
+// One connected uncontacted run measured by `contact_coverage`
+// (`FindingPart.contact_coverage`).
+message ContactCoveragePart {
+  // The conductor layer ("diff", "li", "m1", ...).
+  string layer = 1;
+  // Participating conductor shapes of this connected run, in the holder's
+  // frame, sorted by `(y0, x0, y1, x1)`.
+  repeated Rect shapes = 2;
+  // Whether this run is measured in squares (conductors) rather than nm
+  // (diffusion).
+  bool by_squares = 3;
+  // For diffusion (`!by_squares`): measured span in nm (`run.length`) and
+  // limit in nm (`diffusion_without_contact_nm`).
+  double span_nm = 4;
+  int64 limit_nm = 5;
+  // For conductors (`by_squares`): measured squares and limit in squares.
+  double squares = 6;
+  double limit_squares = 7;
+}
+
+// A shape on a named layer in the holder's frame
+// (`ResistorRoutingPart.crossings`).
+message LayerRect {
+  string layer = 1;
+  Rect rect = 2;
+}
+
+// One covered resistor strip measured by `routing_over_resistors`
+// (`FindingPart.resistor_routing`).
+message ResistorRoutingPart {
+  // The resistor strip's body rectangle in the holder's frame.
+  Rect body = 1;
+  // Unrelated conductor shapes overlapping `body`, in the holder's frame,
+  // sorted by `(layer, y0, x0, y1, x1)`.
+  repeated LayerRect crossings = 2;
+  // Exact union covered area of `body` in nm^2 as a canonical decimal integer
+  // string (BigUint).
+  string covered_area_nm2 = 3;
+  // Exact area of `body` in nm^2 as a canonical decimal integer string
+  // (BigUint).
+  string body_area_nm2 = 4;
+}
+
+// Provenance, atoms, and exact total gate area of `mos_capacitor_area`
+// (`FindingPart.mos_capacitor`).
+message MosCapacitorPart {
+  // Circuit MOSFETs wired as capacitors, named in the holder's frame, sorted.
+  repeated string devices = 1;
+  // Cell dummy MOSFETs wired as capacitors, named in the holder's frame,
+  // sorted.
+  repeated string dummies = 2;
+  // Exact total gate area in nm^2 as a canonical decimal integer string.
+  string total_area_nm2 = 3;
+}
+
+// Provenance, atoms, and exact fanout of `speed_critical_fanout`
+// (`FindingPart.speed_critical_fanout`).
+message SpeedCriticalFanoutPart {
+  // Devices whose gates this net drives, named in the holder's frame, in
+  // natural order (matching `SignoffFinding.devices` when `instance` is "").
+  repeated string devices = 1;
+  // Exact fanout count (`devices.len()`).
+  int64 fanout = 2;
+  // Exact PDK fanout limit (`SpeedCriticalFanoutRules.at_most`).
+  int64 limit = 3;
 }
 
 // A routing via that drew a redundant cut's finding's single cuts

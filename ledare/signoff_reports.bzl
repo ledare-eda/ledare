@@ -21,7 +21,7 @@ by its tool's filler, under the same output names (proposals/done/pdk_packages.m
 
 load("//ledare/layout:layout.bzl", "LedareCircuitInfo", "LedareLayoutInfo", "drc_actions")
 load("//ledare/spec:simulation.bzl", "declared_sets", "drawn_or_circuit", "result_directories")
-load(":block_info.bzl", "LedareBlockInfo", "check_process")
+load(":block_info.bzl", "LedareBlockInfo", "check_process", "child_arguments")
 load(":internal.bzl", "INTERNAL")
 load(":single_cpu.bzl", "single_cpu_action")
 
@@ -136,7 +136,7 @@ def _drc_run(ctx, tool, layout, stem):
     )
     return struct(report = report, files = files, outputs = [report, files])
 
-def _signoff_run(ctx, tool, drawn, stem, circuit_only):
+def _signoff_run(ctx, tool, info, drawn, pdk, stem, circuit_only):
     """The sign-off program's action, with today's output.
 
     `layout_signoff`'s of a layout's cells and circuit, or
@@ -183,6 +183,27 @@ def _signoff_run(ctx, tool, drawn, stem, circuit_only):
     removed = [fill_removed] if fill_removed else []
     fill_mirrored = getattr(drawn, "fill_mirrored", None)
     mirrored = [fill_mirrored] if fill_mirrored else []
+
+    # Direct declared children: schematic declarations, `--child` targets, and
+    # each child field's own tested layout cells on `pdk` so the report can
+    # record verified direct tested children (`SignoffReport.tested_children`).
+    child_args = []
+    child_files = []
+    if info.children:
+        if ctx.attr.schematic_circuit:
+            decl = ctx.attr.schematic_circuit[LedareCircuitInfo].declarations
+            if decl:
+                child_args.append("--declarations=" + decl.path)
+                child_files.append(decl)
+        given_children = child_arguments(info.children, pdk, lambda f: f.path, generators = False)
+        child_args.extend(given_children.args)
+        child_files.extend(given_children.files)
+        for field in sorted(info.children):
+            tested_cells = info.children[field].cells.get(pdk)
+            if tested_cells:
+                child_args.append("--tested=%s|%s" % (field, tested_cells.path))
+                child_files.append(tested_cells)
+
     single_cpu_action(
         ctx,
         runner = tool.program,
@@ -193,8 +214,8 @@ def _signoff_run(ctx, tool, drawn, stem, circuit_only):
             "--pdk-manifest=" + pdk_info.manifest.path,
             "--config=" + config.path,
             "--report=" + report.path,
-        ] + ["--fill_removed=" + f.path for f in removed] + ["--fill_mirrored=" + f.path for f in mirrored],
-        inputs = [drawn.cells, drawn.circuit, config, pdk_info.manifest, pdk_info.descriptor] + bins + removed + mirrored,
+        ] + ["--fill_removed=" + f.path for f in removed] + ["--fill_mirrored=" + f.path for f in mirrored] + child_args,
+        inputs = [drawn.cells, drawn.circuit, config, pdk_info.manifest, pdk_info.descriptor] + bins + removed + mirrored + child_files,
         outputs = [report],
         mnemonic = tool.mnemonic,
         progress_message = tool.progress_message,
@@ -452,7 +473,7 @@ def _signoff_reports_impl(ctx):
         elif tool.shape == "drc":
             made = _drc_run(ctx, tool, found.drawn, stem)
         elif tool.shape == "signoff":
-            made = _signoff_run(ctx, tool, found.drawn, stem, circuit_only)
+            made = _signoff_run(ctx, tool, info, found.drawn, pdk, stem, circuit_only)
         else:
             made = _pool_check_run(ctx, tool, family, info, found, pdk, stem)
         run = struct(
@@ -537,6 +558,10 @@ signoff_reports = rule(
         "prefix": attr.string(mandatory = True),
         # The pools' readings, `name_<pdk>_electromigration_readings`.
         "readings": attr.label(providers = [LedareReadingsInfo]),
+        # The block's `name_<pdk>_schematic_circuit`, whose declarations
+        # (`name_<pdk>_declarations.binpb`) the sign-off program reads for a
+        # block that places children.
+        "schematic_circuit": attr.label(providers = [LedareCircuitInfo]),
     },
 )
 

@@ -54,7 +54,9 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use circuit::intents::speed_critical;
 use circuit::modules::Modules;
 use circuit_rust_proto::ledare::{Instance, Module, Netlist, Package, device, module};
-use report_rust_proto::ledare::SignoffFinding;
+use report_rust_proto::ledare::{
+    FindingPart, SignoffFinding, SpeedCriticalFanoutPart, finding_part,
+};
 use signoff_items::{Placements, ROOT, natural};
 use signoff_rust_proto::ledare::__buffa::oneof::speed_critical_fanout::Answer;
 use signoff_rust_proto::ledare::SpeedCriticalFanout;
@@ -100,6 +102,13 @@ pub struct Net {
 /// that has it and its name there.
 type Joined<'a> = HashMap<&'a str, (usize, &'a str)>;
 
+struct MeasuredNet {
+    net: Net,
+    instance: String,
+    local_item: String,
+    local_devices: Vec<String>,
+}
+
 /// The speed-critical fanout's findings of the circuit `package`, its top
 /// module the block's: each stated net's fanout against the figure,
 /// whether or not it exceeds it; none where the circuit states none, or the
@@ -113,10 +122,11 @@ pub fn findings(
     };
     let figure = limits.at_most;
     let mut found = Vec::new();
-    for net in nets(package)? {
+    for entry in measured_nets(package)? {
         if figure == 0 {
             return Err(Error::ZeroDivision);
         }
+        let net = entry.net;
         let fanout = i64::try_from(net.devices.len()).expect("a count fits in 64 bits");
         found.push(SignoffFinding {
             hazard: HAZARD.to_owned(),
@@ -130,6 +140,19 @@ pub fn findings(
             context: named(&net.devices),
             nets: vec![net.net],
             devices: net.devices,
+            parts: vec![FindingPart {
+                instance: entry.instance,
+                local_item: entry.local_item,
+                detail: Some(finding_part::Detail::SpeedCriticalFanout(Box::new(
+                    SpeedCriticalFanoutPart {
+                        devices: entry.local_devices,
+                        fanout,
+                        limit: i64::from(figure),
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            }],
             ..Default::default()
         });
     }
@@ -271,6 +294,13 @@ fn ordered(names: Vec<String>) -> Vec<String> {
 /// instances' modules', depth first, as speed_critical_fanout.py walked
 /// them, and its errors so.
 pub fn nets(package: &Package) -> Result<Vec<Net>, Error> {
+    Ok(measured_nets(package)?
+        .into_iter()
+        .map(|entry| entry.net)
+        .collect())
+}
+
+fn measured_nets(package: &Package) -> Result<Vec<MeasuredNet>, Error> {
     let mut circuit = Circuit {
         modules: Modules::of(package),
         indexes: HashMap::new(),
@@ -299,17 +329,37 @@ pub fn nets(package: &Package) -> Result<Vec<Net>, Error> {
         pending.push(Step::Leave(at, module.name.as_str()));
         let netlist = circuit.see(module, at)?;
         for net in speed_critical(module) {
-            let driven = gates(&mut circuit, module, net, at)?;
+            let declaring_path = circuit.placements.path(at);
+            let has_holder = declaring_path.first().is_some_and(|s| !s.is_empty());
+            let (driven, local_driven) = gates(&mut circuit, module, net, at, has_holder)?;
             // By their natural order, and of those alike in it ("M1",
             // "M01"), by their names, where the Python kept a set's order.
             let devices = ordered(driven.into_iter().collect());
-            let mut item = circuit.placements.path(at);
-            item.push(net);
+            let local_devices = if has_holder {
+                ordered(local_driven.into_iter().collect())
+            } else {
+                devices.clone()
+            };
+            let mut item_parts = declaring_path.clone();
+            item_parts.push(net);
+            let item = item_parts.join("/");
+            let (instance, local_item) = if has_holder {
+                let mut local_parts = declaring_path[1..].to_vec();
+                local_parts.push(net);
+                (declaring_path[0].to_owned(), local_parts.join("/"))
+            } else {
+                (String::new(), item.clone())
+            };
             let (owner, outer) = joined.get(net).copied().unwrap_or((at, net));
-            found.push(Net {
-                item: item.join("/"),
-                net: signoff_items::device(&circuit.placements.path(owner), outer),
-                devices,
+            found.push(MeasuredNet {
+                net: Net {
+                    item,
+                    net: signoff_items::device(&circuit.placements.path(owner), outer),
+                    devices,
+                },
+                instance,
+                local_item,
+                local_devices,
             });
         }
         for instance in netlist.instances.iter().rev() {
@@ -328,12 +378,12 @@ pub fn nets(package: &Package) -> Result<Vec<Net>, Error> {
             pending.push(Step::Visit(Some(instance.module.as_str()), carried, inner));
         }
     }
-    let mut keyed: Vec<(Vec<signoff_items::NamePart>, Net)> = found
+    let mut keyed: Vec<(Vec<signoff_items::NamePart>, MeasuredNet)> = found
         .into_iter()
-        .map(|net| (natural(&net.item), net))
+        .map(|entry| (natural(&entry.net.item), entry))
         .collect();
     keyed.sort_by(|a, b| a.0.cmp(&b.0));
-    let found: Vec<Net> = keyed.into_iter().map(|(_, net)| net).collect();
+    let found: Vec<MeasuredNet> = keyed.into_iter().map(|(_, entry)| entry).collect();
     #[cfg(test)]
     PEAK.with(|p| p.set(circuit.placements.peak()));
     Ok(found)
@@ -341,15 +391,18 @@ pub fn nets(package: &Package) -> Result<Vec<Net>, Error> {
 
 /// The devices whose gates `net` of `module`, placed at `at`, drives: its
 /// own, and, through each port of a module that it places on `net`, that
-/// module's on the port's net, as items name them, each once. A module and
+/// module's on the port's net, as items name them, each once (and, when
+/// `has_holder`, in the level-1 holder's frame as well). A module and
 /// a net met again on their own branch are a [`Error::Recursion`].
 fn gates<'a>(
     circuit: &mut Circuit<'a>,
     module: &'a Module,
     net: &'a str,
     at: usize,
-) -> Result<BTreeSet<String>, Error> {
+    has_holder: bool,
+) -> Result<(BTreeSet<String>, BTreeSet<String>), Error> {
     let mut driven = BTreeSet::new();
+    let mut local_driven = BTreeSet::new();
     let mut active: HashSet<(&str, &str)> = HashSet::new();
     // The first step's placement is the nets' walk's, which it keeps.
     let mut pending: Vec<Step<'_, &str, (&str, &str)>> = vec![Step::Visit(None, net, at)];
@@ -383,6 +436,9 @@ fn gates<'a>(
             for device in gated {
                 count();
                 driven.insert(signoff_items::device(&path, device));
+                if has_holder {
+                    local_driven.insert(signoff_items::device(&path[1..], device));
+                }
             }
         }
         for (instance, port) in ports.into_iter().rev() {
@@ -391,7 +447,7 @@ fn gates<'a>(
             pending.push(Step::Visit(Some(instance.module.as_str()), port, inner));
         }
     }
-    Ok(driven)
+    Ok((driven, local_driven))
 }
 
 /// The most placements that a walk of `package`'s nets holds at once, for

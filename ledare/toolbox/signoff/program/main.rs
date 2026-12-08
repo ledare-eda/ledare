@@ -8,6 +8,7 @@
 //!     signoff report --cells=<path> --circuit=<path> --pdk-manifest=<path>
 //!         --config=<path> --report=<path> [--bins=<path>]
 //!         [--fill_removed=<path>] [--fill_mirrored=<path>]
+//!         [--declarations=<path>] [--child=<child>] [--tested=<tested>]
 //!     signoff circuit --circuit=<path> --pdk-manifest=<path> --config=<path>
 //!         --report=<path> [--bins=<path>]
 //!
@@ -52,13 +53,14 @@
 
 use std::cell::OnceCell;
 use std::ffi::{OsStr, OsString};
+use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 use std::process::ExitCode;
 
 use pdk_manifest::{Error as ManifestError, LoadedManifest};
 use signoff_command::{Help, Option_, Program, Refused, Stored, Style, parse_with};
 use signoff_program::files;
-use signoff_program::{Files, Raised};
+use signoff_program::{ChildInputs, Files, Raised};
 
 /// The program's commands and their options.
 const SIGNOFF: Program = Program {
@@ -100,8 +102,67 @@ fn options(command: &str) -> Vec<Option_> {
     if command == "report" {
         found.push(path("--fill_removed", false));
         found.push(path("--fill_mirrored", false));
+        found.push(path("--declarations", false));
+        found.push(Option_::appended("--child").path().metavar("<child>"));
+        found.push(Option_::appended("--tested").path().metavar("<tested>"));
     }
     found
+}
+
+fn parse_child_arg(raw: &OsStr) -> Result<(String, String), Raised> {
+    let mut parts = raw.as_bytes().splitn(4, |&b| b == b'|');
+    let (Some(field), Some(target), Some(identity), Some(params)) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
+        return Err(Raised::new(
+            "ValueError",
+            format!(
+                "--child={}: expected <field>|<target>|<generator_identity>|<parameters>",
+                raw.to_string_lossy()
+            ),
+        ));
+    };
+    let field = std::str::from_utf8(field)
+        .map_err(|_| Raised::new("ValueError", "--child field is not UTF-8"))?;
+    let target = std::str::from_utf8(target)
+        .map_err(|_| Raised::new("ValueError", "--child target is not UTF-8"))?;
+    if field.is_empty() || target.is_empty() || identity.is_empty() || params.is_empty() {
+        return Err(Raised::new(
+            "ValueError",
+            format!(
+                "--child={}: expected non-empty <field>|<target>|<generator_identity>|<parameters>",
+                raw.to_string_lossy()
+            ),
+        ));
+    }
+    Ok((field.to_owned(), target.to_owned()))
+}
+
+fn parse_tested_arg(raw: &OsStr) -> Result<(String, Vec<u8>), Raised> {
+    let bytes = raw.as_bytes();
+    let Some(bar) = bytes.iter().position(|&b| b == b'|') else {
+        return Err(Raised::new(
+            "ValueError",
+            format!(
+                "--tested={}: expected <field>|<cells_binpb>",
+                raw.to_string_lossy()
+            ),
+        ));
+    };
+    let field = std::str::from_utf8(&bytes[..bar])
+        .map_err(|_| Raised::new("ValueError", "--tested field is not UTF-8"))?;
+    let path = OsStr::from_bytes(&bytes[bar + 1..]);
+    if field.is_empty() || path.is_empty() {
+        return Err(Raised::new(
+            "ValueError",
+            format!(
+                "--tested={}: expected non-empty <field>|<cells_binpb>",
+                raw.to_string_lossy()
+            ),
+        ));
+    }
+    let data = files::read(path)?;
+    Ok((field.to_owned(), data))
 }
 
 fn manifest_raised(error: ManifestError) -> Raised {
@@ -141,6 +202,17 @@ fn run(args: &[OsString]) -> Result<Result<(), Raised>, Refused> {
     );
     let removed = option("--fill_removed");
     let mirrored = option("--fill_mirrored");
+    let declarations_path = option("--declarations");
+    let child_args: Vec<OsString> = given
+        .paths("--child")
+        .into_iter()
+        .map(OsStr::to_os_string)
+        .collect();
+    let tested_args: Vec<OsString> = given
+        .paths("--tested")
+        .into_iter()
+        .map(OsStr::to_os_string)
+        .collect();
     let manifest_cell: OnceCell<LoadedManifest> = OnceCell::new();
     let load_manifest = || -> Result<&LoadedManifest, Raised> {
         if let Some(loaded) = manifest_cell.get() {
@@ -181,7 +253,26 @@ fn run(args: &[OsString]) -> Result<Result<(), Raised>, Refused> {
         },
     };
     let found = match command {
-        "report" => signoff_program::measure(&files),
+        "report" => (|| -> Result<_, Raised> {
+            let declarations = match &declarations_path {
+                Some(p) => Some(files::read(p)?),
+                None => None,
+            };
+            let mut children = Vec::with_capacity(child_args.len());
+            for arg in &child_args {
+                children.push(parse_child_arg(arg)?);
+            }
+            let mut tested = Vec::with_capacity(tested_args.len());
+            for arg in &tested_args {
+                tested.push(parse_tested_arg(arg)?);
+            }
+            let child_inputs = ChildInputs {
+                declarations,
+                children,
+                tested,
+            };
+            signoff_program::measure_with_children(&files, &child_inputs)
+        })(),
         "circuit" => signoff_program::measure_circuit(&files),
         // The cells read and refused alone, with no report.
         _ => return Ok(signoff_program::read_cells(&files)),

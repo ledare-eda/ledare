@@ -362,7 +362,8 @@ class ProgramTest(unittest.TestCase):
         )
         everything = (
             f"usage: signoff report [-h] --cells=<path> {report} "
-            "[--fill_removed=<path>] [--fill_mirrored=<path>]\n"
+            "[--fill_removed=<path>] [--fill_mirrored=<path>] "
+            "[--declarations=<path>] [--child=<child>] [--tested=<tested>]\n"
             f"       signoff circuit [-h] {report}\n"
             "       signoff cells [-h] --cells=<path> --circuit=<path>\n"
         )
@@ -387,7 +388,8 @@ class ProgramTest(unittest.TestCase):
             "usage: signoff report [-h] --cells=<path> --circuit=<path> "
             "(--pdk-manifest=<path> | --descriptor=<path>) --config=<path> "
             "--report=<path> [--bins=<path>] [--fill_removed=<path>] "
-            "[--fill_mirrored=<path>]\n"
+            "[--fill_mirrored=<path>] [--declarations=<path>] "
+            "[--child=<child>] [--tested=<tested>]\n"
         )
         main = "usage: signoff [-h] {report,circuit,cells} ...\n"
         for argv, words in (
@@ -478,7 +480,13 @@ class ProgramTest(unittest.TestCase):
         drew (`unnamed`), again when those got their drawing and their net
         there, and again when those and the vias got their cells and the
         findings their edits (`edits`), which alone moved in them (17
-        files)."""
+        files); and every report that holds a finding of well bias, matched
+        cuts, tap contacts, contact coverage, routing over resistors, MOS
+        capacitor area or speed-critical fan-out, or a stated single or
+        matched cut, when those got their holder provenance parts (`parts` on
+        findings and stated single cuts, and holder fields on stated matched
+        cuts), which alone moved in them (22 files, all but gf180mcuD's
+        routing over resistors' report)."""
         for pdk in PDKS:
             where = TESTDATA / pdk
             cases = sorted(
@@ -521,8 +529,9 @@ class ProgramTest(unittest.TestCase):
     def test_a_circuit_s_report_alone_is_base_s(self) -> None:
         """Four fixtures' circuits' reports alone on both PDKs, the same
         bytes as main.py's `measure_circuit` gave of them, but their
-        findings' devices and nets (`devices`, `nets`), which the program
-        has since added and from whose output they were rewritten."""
+        findings' devices and nets (`devices`, `nets`) and their findings'
+        holder provenance parts (`parts`), which the program has since added
+        and from whose output they were rewritten (8 files)."""
         for pdk in PDKS:
             where = TESTDATA / pdk
             cases = sorted(

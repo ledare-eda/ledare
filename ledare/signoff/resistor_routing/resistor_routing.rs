@@ -118,6 +118,18 @@ fn share(covered: i128, area: u128) -> f64 {
     signoff_exact::divided(&(covered * 100u8), &BigUint::from(area))
 }
 
+/// One covered resistor strip with exact areas, crossing conductors, and
+/// direct holder attribution for `ResistorRoutingPart`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CoveredStrip {
+    pub body: Rect,
+    pub body_area_nm2: u128,
+    pub covered_area_nm2: u128,
+    pub crossings: Vec<(String, Rect)>,
+    pub holder: Option<usize>,
+    pub local_item: String,
+}
+
 /// The routing over resistors' findings of `strips`, the held resistors'
 /// of a finished cell, against the cell's `conductors`, in the order of
 /// `layers`, those under the metals first, then the wires: each item over
@@ -129,6 +141,21 @@ pub fn findings(
     conductors: &[Conductor],
     layers: &[String],
 ) -> Result<Vec<Finding>, AreaPast128Bits> {
+    Ok(findings_with_parts(strips, &[], conductors, &[], layers)?
+        .into_iter()
+        .map(|(f, _)| f)
+        .collect())
+}
+
+/// As [`findings`], returning all covered strips of each finding with their
+/// exact areas, crossing conductors, and holder attribution.
+pub fn findings_with_parts(
+    strips: &[Strip],
+    strip_holders: &[(Option<usize>, String)],
+    conductors: &[Conductor],
+    conductor_holders: &[Option<usize>],
+    layers: &[String],
+) -> Result<Vec<(Finding, Vec<CoveredStrip>)>, AreaPast128Bits> {
     let bodies: Vec<Rect> = strips.iter().map(|s| s.body).collect();
     let rects: Vec<Rect> = conductors.iter().map(|c| c.rect).collect();
     // Each strip's conductors of other nets over its body, kept as the
@@ -149,17 +176,29 @@ pub fn findings(
         held.sort_unstable();
     }
     let mut worst: BTreeMap<&str, Worst> = BTreeMap::new();
-    for (strip, near) in strips.iter().zip(near) {
+    let mut parts_by_item: BTreeMap<&str, Vec<CoveredStrip>> = BTreeMap::new();
+    for (strip_idx, (strip, near)) in strips.iter().zip(near).enumerate() {
         let body = strip.body;
         let mut crossing: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
         let mut covered: Vec<Rect> = Vec::new();
-        for c in near.into_iter().map(|k| &conductors[k]) {
+        let mut crossing_rects: Vec<(String, Rect)> = Vec::new();
+        let (strip_holder, local_item) = match strip_holders.get(strip_idx) {
+            Some((h, local)) => (*h, local.clone()),
+            None => (None, strip.item.clone()),
+        };
+        let mut all_in_holder = strip_holder.is_some();
+        for k in near {
+            let c = &conductors[k];
+            if all_in_holder && conductor_holders.get(k).copied().flatten() != strip_holder {
+                all_in_holder = false;
+            }
             covered.push(Rect {
                 x0: c.rect.x0.max(body.x0),
                 y0: c.rect.y0.max(body.y0),
                 x1: c.rect.x1.min(body.x1),
                 y1: c.rect.y1.min(body.y1),
             });
+            crossing_rects.push((c.layer.clone(), c.rect));
             crossing
                 .entry(c.layer.as_str())
                 .or_default()
@@ -169,7 +208,20 @@ pub fn findings(
             continue;
         }
         let union = geometry::union_area(&covered).ok_or(AreaPast128Bits)?;
-        let share = share(union, body.wide_area());
+        let covered_area_nm2 = u128::try_from(union).expect("an area isn't negative");
+        let body_area_nm2 = body.wide_area();
+        parts_by_item
+            .entry(strip.item.as_str())
+            .or_default()
+            .push(CoveredStrip {
+                body,
+                body_area_nm2,
+                covered_area_nm2,
+                crossings: crossing_rects,
+                holder: if all_in_holder { strip_holder } else { None },
+                local_item,
+            });
+        let share = share(union, body_area_nm2);
         if worst
             .get(strip.item.as_str())
             .is_some_and(|(held, ..)| *held >= share)
@@ -211,11 +263,17 @@ pub fn findings(
     });
     Ok(ranked
         .into_iter()
-        .map(|(item, (_, context, body))| Finding {
-            item: item.to_owned(),
-            x_um: python_format::true_divide(body.cx(), 1000),
-            y_um: python_format::true_divide(body.cy(), 1000),
-            context,
+        .map(|(item, (_, context, body))| {
+            let parts = parts_by_item.remove(item).unwrap_or_default();
+            (
+                Finding {
+                    item: item.to_owned(),
+                    x_um: python_format::true_divide(body.cx(), 1000),
+                    y_um: python_format::true_divide(body.cy(), 1000),
+                    context,
+                },
+                parts,
+            )
         })
         .collect())
 }

@@ -2342,3 +2342,911 @@ fn hand_drawn_stepped_end_and_l_elbow_match_main_end_calculation() {
     let items: Vec<&str> = findings.iter().map(|f| f.item.as_str()).collect();
     assert_eq!(items, ["A", "C"]);
 }
+
+/// Level-1 holder resolution via `Flat.serial` distinguishes a direct instance
+/// whose name contains `'/'` (`"a/b"`) from a direct instance `"a"` placing a
+/// subcell `"b"` inside it — with zero string-splitting ambiguity.
+#[test]
+fn holders_resolves_slash_in_instance_name_without_collision() {
+    use cell_rust_proto::ledare::Placement;
+
+    let leaf_slash = CellMessage {
+        name: "leaf_slash".to_string(),
+        body: Some(cell::Body::Geometry(Box::new(Geometry {
+            shapes: vec![shape("m1", rect(0, 0, 100, 100), "s")],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let leaf_nested = CellMessage {
+        name: "leaf_nested".to_string(),
+        body: Some(cell::Body::Geometry(Box::new(Geometry {
+            shapes: vec![shape("m2", rect(0, 0, 100, 100), "n")],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let mid = CellMessage {
+        name: "mid".to_string(),
+        body: Some(cell::Body::Geometry(Box::new(Geometry {
+            placements: vec![Placement {
+                name: "b".to_string(),
+                cell: "leaf_nested".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let top = CellMessage {
+        name: "top".to_string(),
+        body: Some(cell::Body::Geometry(Box::new(Geometry {
+            shapes: vec![shape("m3", rect(0, 0, 100, 100), "t")],
+            placements: vec![
+                Placement {
+                    name: "a/b".to_string(),
+                    cell: "leaf_slash".to_string(),
+                    ..Default::default()
+                },
+                Placement {
+                    name: "a".to_string(),
+                    cell: "mid".to_string(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let lib = Library {
+        top: "top".to_string(),
+        cells: vec![top, leaf_slash, mid, leaf_nested],
+        ..Default::default()
+    };
+    let tree = Tree::read(lib.encode_to_vec()).expect("tree reads");
+    let holders = holders::TopInstances::of(&tree);
+    let mut saw_top = false;
+    let mut saw_slash = false;
+    let mut saw_nested = false;
+    for flat in tree.flat(0) {
+        let flat = flat.expect("flat shape");
+        let layer = flat.message(&tree).layer.as_str();
+        match layer {
+            "m3" => {
+                assert_eq!(holders.holder_of(&tree, flat.serial), None);
+                saw_top = true;
+            }
+            "m1" => {
+                let idx = holders
+                    .holder_of(&tree, flat.serial)
+                    .expect("direct holder for a/b");
+                assert_eq!(tree.cells()[0].instances[idx].name, "a/b");
+                assert!(
+                    holders
+                        .relative_segments(&tree, idx, flat.serial)
+                        .is_empty()
+                );
+                saw_slash = true;
+            }
+            "m2" => {
+                let idx = holders
+                    .holder_of(&tree, flat.serial)
+                    .expect("direct holder for a -> b");
+                assert_eq!(tree.cells()[0].instances[idx].name, "a");
+                assert_eq!(holders.relative_segments(&tree, idx, flat.serial), ["b"]);
+                saw_nested = true;
+            }
+            other => panic!("unexpected layer {other}"),
+        }
+    }
+    assert!(saw_top && saw_slash && saw_nested);
+}
+
+/// Stated single cuts across all 8 placement orientations produce holder-frame
+/// cut rects and local items identical to the child's standalone report; shared
+/// port nets and renamed nets map accurately; a parent metal pad over a child's
+/// already-complete connection preserves child ownership; an unlanded child cut
+/// landed by parent metal or a parent-drawn cut belongs to the parent.
+#[test]
+fn redundant_cuts_provenance_orientations_ports_and_conductors() {
+    use cell_rust_proto::ledare::Placement;
+    use circuit_rust_proto::ledare::{Connection, Instance};
+
+    let pdk = gf180();
+    let pdk_bytes = pdk.encode_to_vec();
+    let hazard = redundant_hazard(&["via1", "via2"]);
+
+    // Child with stated single cuts:
+    // - `vdd`: complete m1 + via1 + m2
+    // - `a`: complete m2 + via2 + m3
+    // - `u`: UNLANDED via2 (only m2 + via2, NO m3 inside child)
+    let child_geom = Geometry {
+        shapes: vec![
+            shape("m1", rect(0, 0, 500, 500), "vdd"),
+            shape("via1", rect(120, 120, 380, 380), "vdd"),
+            shape("m2", rect(0, 0, 500, 500), "vdd"),
+            shape("m2", rect(1000, 200, 1500, 700), "a"),
+            shape("via2", rect(1120, 320, 1380, 580), "a"),
+            shape("m3", rect(1000, 200, 1500, 700), "a"),
+            shape("m2", rect(2000, 200, 2500, 700), "u"),
+            shape("via2", rect(2120, 320, 2380, 580), "u"),
+        ],
+        single_cuts: vec![single_cuts(
+            &["vdd", "a", "u"],
+            "child states single cuts",
+            &[],
+        )],
+        ..Default::default()
+    };
+    let child_mod = Module {
+        name: "child".to_string(),
+        body: Some(module::Body::Netlist(Box::default())),
+        ..Default::default()
+    };
+    let standalone_lib = Library {
+        top: "child".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![CellMessage {
+            name: "child".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(child_geom.clone()))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let standalone_pkg = Package {
+        top: "child".to_string(),
+        modules: vec![child_mod.clone()],
+        ..Default::default()
+    };
+    let standalone = Cells::read(
+        standalone_lib.encode_to_vec(),
+        standalone_pkg.encode_to_vec(),
+        &pdk_bytes,
+    )
+    .expect("standalone reads");
+    let (_, standalone_stated) = standalone.redundant_cuts(&hazard).unwrap();
+    // Standalone sees `a: via2` and `vdd: via1` (NOT `u: via2` because `u` has no m3).
+    assert_eq!(standalone_stated.len(), 2);
+    let standalone_map: std::collections::BTreeMap<String, Vec<cell_rust_proto::ledare::Rect>> =
+        standalone_stated
+            .iter()
+            .map(|s| {
+                assert_eq!(s.parts.len(), 1);
+                (s.parts[0].local_item.clone(), s.parts[0].cuts.clone())
+            })
+            .collect();
+
+    // All 8 orientations match standalone holder-frame cut rects and local items identically.
+    for rotation in [0_i32, 90, 180, 270] {
+        for mirror in [false, true] {
+            let parent_lib = Library {
+                top: "top".to_string(),
+                pdk: "gf180mcuD".to_string(),
+                cells: vec![
+                    CellMessage {
+                        name: "top".to_string(),
+                        body: Some(cell::Body::Geometry(Box::new(Geometry {
+                            placements: vec![Placement {
+                                name: "X1".to_string(),
+                                cell: "child".to_string(),
+                                x: 4200,
+                                y: -1900,
+                                rotation,
+                                mirror,
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    },
+                    CellMessage {
+                        name: "child".to_string(),
+                        body: Some(cell::Body::Geometry(Box::new(child_geom.clone()))),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            };
+            let parent_pkg = Package {
+                top: "top".to_string(),
+                modules: vec![
+                    Module {
+                        name: "top".to_string(),
+                        body: Some(module::Body::Netlist(Box::new(Netlist {
+                            instances: vec![Instance {
+                                name: "X1".to_string(),
+                                module: "child".to_string(),
+                                connections: vec![
+                                    Connection {
+                                        port: "vdd".to_string(),
+                                        net: "vdd".to_string(),
+                                        ..Default::default()
+                                    },
+                                    Connection {
+                                        port: "a".to_string(),
+                                        net: "mid".to_string(),
+                                        ..Default::default()
+                                    },
+                                ],
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    },
+                    child_mod.clone(),
+                ],
+                ..Default::default()
+            };
+            let parent = Cells::read(
+                parent_lib.encode_to_vec(),
+                parent_pkg.encode_to_vec(),
+                &pdk_bytes,
+            )
+            .expect("parent reads");
+            let (_, stated) = parent.redundant_cuts(&hazard).unwrap();
+            assert_eq!(stated.len(), 2, "rot={rotation} mirror={mirror}");
+            for s in &stated {
+                assert_eq!(s.parts.len(), 1);
+                let p = &s.parts[0];
+                assert_eq!(p.instance, "X1", "rot={rotation} mirror={mirror}");
+                assert_eq!(
+                    p.cuts, standalone_map[&p.local_item],
+                    "rot={rotation} mirror={mirror} item={}",
+                    p.local_item
+                );
+            }
+        }
+    }
+
+    // Shared `vdd` across X1 & X2, renamed `mid -> X2.a`, parent m3 pad over X2.a's
+    // complete via2 (keeps X2!), parent m3 landing on X2.u's unlanded via2 (clears to ""!),
+    // and parent's own stated via2 on `mid` (belongs to parent ""!).
+    let parent_lib = Library {
+        top: "top".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![
+            CellMessage {
+                name: "top".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: vec![
+                        // Parent m3 pad landing over X2's already-complete `a: via2` (offset +5000, 0).
+                        shape("m3", rect(6050, 250, 6450, 650), "mid"),
+                        // Parent m3 landing over X2's UNLANDED `u: via2` (offset +5000, 0).
+                        shape("m3", rect(7000, 200, 7500, 700), "unlanded"),
+                        // Parent's own stated single via2 on `mid`.
+                        shape("m2", rect(0, 5000, 500, 5500), "mid"),
+                        shape("via2", rect(120, 5120, 380, 5380), "mid"),
+                        shape("m3", rect(0, 5000, 500, 5500), "mid"),
+                    ],
+                    single_cuts: vec![single_cuts(&["mid"], "parent states mid", &[])],
+                    placements: vec![
+                        Placement {
+                            name: "X1".to_string(),
+                            cell: "child".to_string(),
+                            x: 0,
+                            y: 0,
+                            ..Default::default()
+                        },
+                        Placement {
+                            name: "X2".to_string(),
+                            cell: "child".to_string(),
+                            x: 5000,
+                            y: 0,
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            CellMessage {
+                name: "child".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(child_geom))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let parent_pkg = Package {
+        top: "top".to_string(),
+        modules: vec![
+            Module {
+                name: "top".to_string(),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    instances: vec![
+                        Instance {
+                            name: "X1".to_string(),
+                            module: "child".to_string(),
+                            connections: vec![
+                                Connection {
+                                    port: "vdd".to_string(),
+                                    net: "vdd".to_string(),
+                                    ..Default::default()
+                                },
+                                Connection {
+                                    port: "a".to_string(),
+                                    net: "in_a".to_string(),
+                                    ..Default::default()
+                                },
+                            ],
+                            ..Default::default()
+                        },
+                        Instance {
+                            name: "X2".to_string(),
+                            module: "child".to_string(),
+                            connections: vec![
+                                Connection {
+                                    port: "vdd".to_string(),
+                                    net: "vdd".to_string(),
+                                    ..Default::default()
+                                },
+                                Connection {
+                                    port: "a".to_string(),
+                                    net: "mid".to_string(),
+                                    ..Default::default()
+                                },
+                                Connection {
+                                    port: "u".to_string(),
+                                    net: "unlanded".to_string(),
+                                    ..Default::default()
+                                },
+                            ],
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            child_mod,
+        ],
+        ..Default::default()
+    };
+    let parent = Cells::read(
+        parent_lib.encode_to_vec(),
+        parent_pkg.encode_to_vec(),
+        &pdk_bytes,
+    )
+    .expect("parent reads");
+    let (_, stated) = parent.redundant_cuts(&hazard).unwrap();
+
+    // Shared `vdd: via1` has 2 parts: X1 and X2, both in child frame with local_item "vdd: via1".
+    let vdd = stated
+        .iter()
+        .find(|s| s.item == "vdd: via1")
+        .expect("vdd: via1");
+    assert_eq!(vdd.parts.len(), 2);
+    assert_eq!(
+        vdd.parts
+            .iter()
+            .map(|p| (p.instance.as_str(), p.local_item.as_str()))
+            .collect::<Vec<_>>(),
+        [("X1", "vdd: via1"), ("X2", "vdd: via1")]
+    );
+    assert_eq!(vdd.parts[0].cuts, standalone_map["vdd: via1"]);
+    assert_eq!(vdd.parts[1].cuts, standalone_map["vdd: via1"]);
+
+    // `mid: via2` from child (X2's already-complete via2 overlapped by parent m3 pad) KEEPS X2!
+    let mid_child = stated
+        .iter()
+        .find(|s| s.item == "mid: via2" && s.why == "child states single cuts")
+        .expect("mid: via2 child");
+    assert_eq!(mid_child.parts.len(), 1);
+    assert_eq!(mid_child.parts[0].instance, "X2");
+    assert_eq!(mid_child.parts[0].local_item, "a: via2");
+    assert_eq!(mid_child.parts[0].cuts, standalone_map["a: via2"]);
+
+    // `mid: via2` drawn by parent has `instance == ""`!
+    let mid_parent = stated
+        .iter()
+        .find(|s| s.item == "mid: via2" && s.why == "parent states mid")
+        .expect("mid: via2 parent");
+    assert_eq!(mid_parent.parts.len(), 1);
+    assert_eq!(mid_parent.parts[0].instance, "");
+    assert_eq!(mid_parent.parts[0].local_item, "mid: via2");
+
+    // `unlanded: via2` (X2 had no m3; parent drew m3 to land it) has `instance == ""`!
+    let unlanded = stated
+        .iter()
+        .find(|s| s.item == "unlanded: via2")
+        .expect("unlanded: via2");
+    assert_eq!(unlanded.parts.len(), 1);
+    assert_eq!(unlanded.parts[0].instance, "");
+    assert_eq!(unlanded.parts[0].local_item, "unlanded: via2");
+    assert_eq!(unlanded.parts[0].block, "X2");
+}
+
+/// Tap contacts across all 8 placement orientations match standalone holder-frame
+/// `TapContactsPart` identically; and when parent n-well merges with `X1`'s n-well
+/// while `X2`'s n-well stays isolated, `X1`'s finding clears holder (`instance = ""`)
+/// while `X2`'s finding keeps `instance = "X2"`.
+#[test]
+fn tap_contacts_provenance_orientations_and_merged_vs_isolated_nwell() {
+    use cell_rust_proto::ledare::Placement;
+    use circuit_rust_proto::ledare::{Connection, Instance};
+
+    let pdk = gf180();
+    let pdk_bytes = pdk.encode_to_vec();
+    let hazard = contacts_hazard(0.5);
+
+    // Child with a PMOS in an n-well whose single tap contact is well below 50% coverage.
+    let child_geom = Geometry {
+        shapes: vec![
+            shape("nwell", rect(-500, -500, 1700, 4000), "vdd"),
+            shape("diff", rect(0, 0, 500, 2000), "s"),
+            shape("diff", rect(500, 0, 700, 2000), ""),
+            shape("diff", rect(700, 0, 1200, 2000), "d"),
+            shape("poly", rect(500, -300, 700, 2300), "g"),
+            shape("pplus", rect(-100, -100, 1300, 2100), ""),
+            shape("tap", rect(0, 3000, 500, 3500), "vdd"),
+            shape("nplus", rect(-100, 2900, 600, 3600), ""),
+            shape("contact", rect(140, 3140, 360, 3360), "vdd"),
+        ],
+        ..Default::default()
+    };
+    let pmos = Device {
+        name: "MP".to_string(),
+        kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+            d: "d".to_string(),
+            g: "g".to_string(),
+            s: "s".to_string(),
+            b: "vdd".to_string(),
+            device_class: "pfet_03v3".to_string(),
+            finger_width_nm: 2000,
+            length_nm: 200,
+            fingers: 1,
+            multiplier: 1,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let child_mod = Module {
+        name: "child".to_string(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            devices: vec![pmos],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let standalone_lib = Library {
+        top: "child".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![CellMessage {
+            name: "child".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(child_geom.clone()))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let standalone_pkg = Package {
+        top: "child".to_string(),
+        modules: vec![child_mod.clone()],
+        ..Default::default()
+    };
+    let standalone = Cells::read(
+        standalone_lib.encode_to_vec(),
+        standalone_pkg.encode_to_vec(),
+        &pdk_bytes,
+    )
+    .expect("standalone reads");
+    let standalone_findings = standalone.tap_contacts(&hazard, false).unwrap();
+    assert_eq!(standalone_findings.len(), 1);
+    assert_eq!(standalone_findings[0].parts.len(), 1);
+    let mut standalone_part = standalone_findings[0].parts[0].clone();
+    standalone_part.instance.clear();
+    standalone_part.transform = MessageField::none();
+
+    // All 8 orientations produce holder-frame `TapContactsPart` identical to standalone.
+    for rotation in [0_i32, 90, 180, 270] {
+        for mirror in [false, true] {
+            let parent_lib = Library {
+                top: "top".to_string(),
+                pdk: "gf180mcuD".to_string(),
+                cells: vec![
+                    CellMessage {
+                        name: "top".to_string(),
+                        body: Some(cell::Body::Geometry(Box::new(Geometry {
+                            placements: vec![Placement {
+                                name: "X1".to_string(),
+                                cell: "child".to_string(),
+                                x: -2400,
+                                y: 6100,
+                                rotation,
+                                mirror,
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    },
+                    CellMessage {
+                        name: "child".to_string(),
+                        body: Some(cell::Body::Geometry(Box::new(child_geom.clone()))),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            };
+            let parent_pkg = Package {
+                top: "top".to_string(),
+                modules: vec![
+                    Module {
+                        name: "top".to_string(),
+                        body: Some(module::Body::Netlist(Box::new(Netlist {
+                            instances: vec![Instance {
+                                name: "X1".to_string(),
+                                module: "child".to_string(),
+                                connections: vec![Connection {
+                                    port: "vdd".to_string(),
+                                    net: "vdd".to_string(),
+                                    ..Default::default()
+                                }],
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    },
+                    child_mod.clone(),
+                ],
+                ..Default::default()
+            };
+            let parent = Cells::read(
+                parent_lib.encode_to_vec(),
+                parent_pkg.encode_to_vec(),
+                &pdk_bytes,
+            )
+            .expect("parent reads");
+            let found = parent.tap_contacts(&hazard, false).unwrap();
+            assert_eq!(found.len(), 1, "rot={rotation} mirror={mirror}");
+            assert_eq!(found[0].parts.len(), 1);
+            assert_eq!(found[0].parts[0].instance, "X1");
+            let mut normalized = found[0].parts[0].clone();
+            normalized.instance.clear();
+            normalized.transform = MessageField::none();
+            assert_eq!(
+                normalized, standalone_part,
+                "rot={rotation} mirror={mirror}"
+            );
+        }
+    }
+
+    // Parent draws an n-well overlapping X1's n-well (merging them), while X2's n-well
+    // stays isolated: X1's finding clears holder (`instance = ""`), X2 keeps `instance = "X2"`.
+    let parent_lib = Library {
+        top: "top".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![
+            CellMessage {
+                name: "top".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: vec![shape("nwell", rect(1500, 0, 2500, 1000), "vdd")],
+                    placements: vec![
+                        Placement {
+                            name: "X1".to_string(),
+                            cell: "child".to_string(),
+                            x: 0,
+                            y: 0,
+                            ..Default::default()
+                        },
+                        Placement {
+                            name: "X2".to_string(),
+                            cell: "child".to_string(),
+                            x: 10000,
+                            y: 0,
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            CellMessage {
+                name: "child".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(child_geom))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let parent_pkg = Package {
+        top: "top".to_string(),
+        modules: vec![
+            Module {
+                name: "top".to_string(),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    instances: vec![
+                        Instance {
+                            name: "X1".to_string(),
+                            module: "child".to_string(),
+                            connections: vec![Connection {
+                                port: "vdd".to_string(),
+                                net: "vdd".to_string(),
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        },
+                        Instance {
+                            name: "X2".to_string(),
+                            module: "child".to_string(),
+                            connections: vec![Connection {
+                                port: "vdd".to_string(),
+                                net: "vdd".to_string(),
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            child_mod,
+        ],
+        ..Default::default()
+    };
+    let parent = Cells::read(
+        parent_lib.encode_to_vec(),
+        parent_pkg.encode_to_vec(),
+        &pdk_bytes,
+    )
+    .expect("parent reads");
+    let found = parent.tap_contacts(&hazard, false).unwrap();
+    assert_eq!(found.len(), 2);
+    let f1 = found
+        .iter()
+        .find(|f| f.item == "n-well of X1:MP")
+        .expect("X1 n-well");
+    let f2 = found
+        .iter()
+        .find(|f| f.item == "n-well of X2:MP")
+        .expect("X2 n-well");
+    assert_eq!(f1.parts.len(), 1);
+    assert_eq!(f1.parts[0].instance, "");
+    assert_eq!(f1.parts[0].local_item, "n-well of X1:MP");
+
+    assert_eq!(f2.parts.len(), 1);
+    assert_eq!(f2.parts[0].instance, "X2");
+    let mut normalized_f2 = f2.parts[0].clone();
+    normalized_f2.instance.clear();
+    normalized_f2.transform = MessageField::none();
+    assert_eq!(normalized_f2, standalone_part);
+}
+
+/// Contact coverage across all 8 placement orientations matches standalone
+/// holder-frame `ContactCoveragePart` identically; and when an item has BOTH a
+/// worse failing run inside a child AND a failing run drawn by the parent,
+/// `SignoffFinding.parts` preserves BOTH parts.
+#[test]
+fn contact_coverage_provenance_orientations_and_child_plus_parent_failures() {
+    use cell_rust_proto::ledare::Placement;
+    use circuit_rust_proto::ledare::{Connection, Instance};
+    use signoff_rust_proto::ledare::{
+        ContactCoverage, ContactCoverageRules, contact_coverage as cc_answer,
+    };
+
+    let pdk = gf180();
+    let pdk_bytes = pdk.encode_to_vec();
+    let hazard = ContactCoverage {
+        answer: Some(cc_answer::Answer::Limits(Box::new(ContactCoverageRules {
+            diffusion_without_contact_nm: 1000,
+            ..Default::default()
+        }))),
+        source: "cc test".to_string(),
+        guideline: true,
+        ..Default::default()
+    };
+
+    // Child with a 2500 nm diffusion bar on port `y` beside a channel, only 1 contact at bottom
+    // -> failing span > 1000 nm!
+    let child_geom = Geometry {
+        shapes: vec![
+            shape("diff", rect(0, 0, 500, 2500), "y"),
+            shape("diff", rect(500, 0, 700, 2500), ""),
+            shape("poly", rect(500, -300, 700, 2800), "g"),
+            shape("contact", rect(140, 140, 360, 360), "y"),
+        ],
+        ..Default::default()
+    };
+    let child_mod = Module {
+        name: "child".to_string(),
+        body: Some(module::Body::Netlist(Box::default())),
+        ..Default::default()
+    };
+    let standalone_lib = Library {
+        top: "child".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![CellMessage {
+            name: "child".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(child_geom.clone()))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let standalone_pkg = Package {
+        top: "child".to_string(),
+        modules: vec![child_mod.clone()],
+        ..Default::default()
+    };
+    let standalone = Cells::read(
+        standalone_lib.encode_to_vec(),
+        standalone_pkg.encode_to_vec(),
+        &pdk_bytes,
+    )
+    .expect("standalone reads");
+    let standalone_findings = standalone.contact_coverage(&hazard, false, false).unwrap();
+    assert_eq!(standalone_findings.len(), 1);
+    assert_eq!(standalone_findings[0].parts.len(), 1);
+    let mut standalone_part = standalone_findings[0].parts[0].clone();
+    standalone_part.instance.clear();
+    standalone_part.transform = MessageField::none();
+
+    // All 8 orientations match standalone holder-frame `ContactCoveragePart` identically.
+    for rotation in [0_i32, 90, 180, 270] {
+        for mirror in [false, true] {
+            let parent_lib = Library {
+                top: "top".to_string(),
+                pdk: "gf180mcuD".to_string(),
+                cells: vec![
+                    CellMessage {
+                        name: "top".to_string(),
+                        body: Some(cell::Body::Geometry(Box::new(Geometry {
+                            placements: vec![Placement {
+                                name: "X1".to_string(),
+                                cell: "child".to_string(),
+                                x: 3300,
+                                y: -4400,
+                                rotation,
+                                mirror,
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    },
+                    CellMessage {
+                        name: "child".to_string(),
+                        body: Some(cell::Body::Geometry(Box::new(child_geom.clone()))),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            };
+            let parent_pkg = Package {
+                top: "top".to_string(),
+                modules: vec![
+                    Module {
+                        name: "top".to_string(),
+                        body: Some(module::Body::Netlist(Box::new(Netlist {
+                            instances: vec![Instance {
+                                name: "X1".to_string(),
+                                module: "child".to_string(),
+                                connections: vec![Connection {
+                                    port: "y".to_string(),
+                                    net: "mid".to_string(),
+                                    ..Default::default()
+                                }],
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    },
+                    child_mod.clone(),
+                ],
+                ..Default::default()
+            };
+            let parent = Cells::read(
+                parent_lib.encode_to_vec(),
+                parent_pkg.encode_to_vec(),
+                &pdk_bytes,
+            )
+            .expect("parent reads");
+            let found = parent.contact_coverage(&hazard, false, false).unwrap();
+            assert_eq!(found.len(), 1, "rot={rotation} mirror={mirror}");
+            assert_eq!(found[0].item, "mid: diff");
+            assert_eq!(found[0].parts.len(), 1);
+            assert_eq!(found[0].parts[0].instance, "X1");
+            let mut normalized = found[0].parts[0].clone();
+            normalized.instance.clear();
+            normalized.transform = MessageField::none();
+            assert_eq!(
+                normalized, standalone_part,
+                "rot={rotation} mirror={mirror}"
+            );
+        }
+    }
+
+    // Parent adds its OWN failing diff bar on `mid` (1600 nm -> smaller failing span than
+    // X1's 2500 nm bar): `mid: diff` keeps BOTH the worse child part AND the parent part!
+    let parent_lib = Library {
+        top: "top".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![
+            CellMessage {
+                name: "top".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: vec![
+                        shape("diff", rect(10000, 0, 10500, 1600), "mid"),
+                        shape("diff", rect(10500, 0, 10700, 1600), ""),
+                        shape("poly", rect(10500, -300, 10700, 1900), "pg"),
+                        shape("contact", rect(10140, 140, 10360, 360), "mid"),
+                    ],
+                    placements: vec![Placement {
+                        name: "X1".to_string(),
+                        cell: "child".to_string(),
+                        x: 0,
+                        y: 0,
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            CellMessage {
+                name: "child".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(child_geom))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let parent_pkg = Package {
+        top: "top".to_string(),
+        modules: vec![
+            Module {
+                name: "top".to_string(),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    instances: vec![Instance {
+                        name: "X1".to_string(),
+                        module: "child".to_string(),
+                        connections: vec![Connection {
+                            port: "y".to_string(),
+                            net: "mid".to_string(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            child_mod,
+        ],
+        ..Default::default()
+    };
+    let parent = Cells::read(
+        parent_lib.encode_to_vec(),
+        parent_pkg.encode_to_vec(),
+        &pdk_bytes,
+    )
+    .expect("parent reads");
+    let found = parent.contact_coverage(&hazard, false, false).unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].item, "mid: diff");
+    assert_eq!(found[0].parts.len(), 2);
+    let child_part = found[0]
+        .parts
+        .iter()
+        .find(|p| p.instance == "X1")
+        .expect("child part");
+    let parent_part = found[0]
+        .parts
+        .iter()
+        .find(|p| p.instance.is_empty())
+        .expect("parent part");
+    let mut norm_child = child_part.clone();
+    norm_child.instance.clear();
+    norm_child.transform = MessageField::none();
+    assert_eq!(norm_child, standalone_part);
+    assert_eq!(parent_part.local_item, "mid: diff");
+    let Some(report_rust_proto::ledare::finding_part::Detail::ContactCoverage(pc)) =
+        &parent_part.detail
+    else {
+        panic!("expected ContactCoverage detail");
+    };
+    assert_eq!(pc.layer, "diff");
+    assert_eq!(pc.shapes, [proto_rect(&rect(10000, 0, 10500, 1600))]);
+    assert!(pc.span_nm > pc.limit_nm as f64);
+}
