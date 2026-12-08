@@ -17,7 +17,10 @@ for a build that gives the parent its children's reports without a cycle.
 Revised again after its second round, which made a parent's own verdict
 provisional and the hierarchy's tree test the one that accepts it, compared each
 target's effective figures component by component, and resolved a variant's
-children at analysis.
+children at analysis. Revised a third time after its third round, which carried
+every effective figure, named overrides included, to the readers, kept the
+failures that no listing can accept at every level, and drew the boundary at a
+target without a layout.
 
 ## What
 
@@ -100,6 +103,9 @@ Out of scope:
 - **Variants.** A variant takes no entry of its block's (blocks.md, "No entry is
   inherited from the block, ..."). A child and its parent are other blocks, and
   a variant is the same block at other sizes; that stays.
+- **Circuit-only sign-offs.** A target without a layout on a PDK gives its
+  parents no baseline and inherits nothing from its children; its tree test
+  still runs its circuit-only judge ([Left for later](#left-for-later)).
 - **How fast a flat check of a large parent runs.** The checks stay flat. A
   chip's top still measures every shape; only the verdict changes.
 
@@ -276,10 +282,14 @@ or the size of what it contacts; each stated cut records its holder and the
 drawing that stated it, which `StatedSingleCuts` lacks today. An unstated single
 cut fails as today, whoever holds it, listed or not.
 
-Inheritance only decides which parts count against the parent's listing. Every
-judgment that reads the whole evidence runs before it, on all of it: the matched
-cuts' agreement with the deck on shared cuts, which fails and can't be declined,
-holds of a child's matched cuts as of the parent's.
+Inheritance only decides which parts count against the parent's listing, and
+only for findings that a listing can accept. Every judgment that a listing can't
+answer reads the whole evidence at every level, children's parts included, as
+today: an unstated single cut, the matched cuts' disagreement with the deck on
+shared cuts, a diode over its figure (the diode bias test refuses entries), a
+forward-biased junction that no statement names, and a report's errors. Such a
+finding in a child's cell fails the parent's own test too, whatever the child's
+report says.
 
 So a parent that adds no device, cut or well over its children, as the
 downstream probe adds wires alone, has none of their findings to list. A parent
@@ -295,18 +305,24 @@ exactly that.
   what the parent inherits is the child's verdict, not the parent's: a finding's
   holder can be a block below the one whose test must accept it, as where a
   middle block worsens a leaf's finding in the leaf's cell, and a child's exact
-  pins count its own parts and its inherited ones together. So the parent's test
+  pins hold its owned residual, the parts that remain its own after its own
+  inheritance, which only its children's reports decide. So the parent's test
   reads no child's listing, and its inheritance is provisional.
-- **The hierarchy's test accepts it.** `<name>_<pdk>_signoff_tree` runs the
-  sign-off judge on the block's own arguments and on those of every distinct
-  target in its effective hierarchy, each once, each with its own listing and
-  its own children's reports. It passes only where every level does, which by
-  the rule's comparison, which chains, is where the whole signs off. It is a
-  test of its own, as building a child's report doesn't run the child's test,
-  and `manual`, as `bazel test //...` runs every level's own sign-off test
-  already; it is what a project runs to sign off one block with everything in
-  it. The parent's table says that its inherited lines rest on its children's
-  sign-offs.
+- **The hierarchy's test accepts it.** `<name>_<pdk>_signoff_tree` runs, for
+  every distinct target in the block's effective hierarchy, the block's own
+  included, each once, the sign-off judge that the target has: of its layout's
+  sign-off, or of its circuit-only sign-off where it has no layout on the PDK,
+  each with its own listing and its own children's baselines. It passes only
+  where every level does, which by the rule's comparison, which chains, is where
+  the whole signs off. It is a test of its own, as building a child's report
+  doesn't run the child's test. It is `manual`: a project's `bazel test //...`
+  runs its own blocks' sign-off tests, but not those of children from another
+  repository, which the tree test covers when it is named; it is what a project
+  runs to sign off one block with everything in it. Its guarantee is the
+  PDK-listed sign-off judge's alone: matching, symmetry, LVS and the specs keep
+  their own tests. The parent's table says that its inherited lines rest on its
+  children's sign-offs, and the guide to writing a block says what the tree test
+  is for.
 - **Three levels, for instance.** A leaf lists a finding. A middle block worsens
   it in the leaf's cell and doesn't list it: the middle block's test fails, as
   the part is its own. A top that changes nothing of it matches the middle
@@ -328,11 +344,18 @@ exactly that.
   carry them. Each block and variant declares `<name>_<pdk>_child_baselines`, a
   `testonly` rule whose provider maps each field of its effective children to
   that field's target, its `<target>_<pdk>_signoff_reports` by check key, its
-  reason-free effective inputs (the estimates that it takes and the figures that
-  it overrides, as the actions already read them, and its figures for its
-  classes' transients, in a reason-free file that its extraction gains where
-  today's holds reasons), and, for the tree test, its own sign-off arguments and
-  its own baselines' provider, transitively. A block's macro knows its fields'
+  effective inputs, and, for the tree test, its own sign-off arguments and its
+  own baselines' provider, transitively. The effective inputs are a reason-free
+  file per target and PDK that its extraction gains: every estimate that it
+  declines, every figure that it overrides, scalar and named by estimate and
+  figure key, which today only the reason-bearing `EstimateReasons` holds, its
+  figures for its classes' transients, and what a variant takes of its block's
+  through `inherit_estimates`, so that each reader applies the child's figures
+  as the child's own test does. A child without a layout on the PDK gives no
+  baseline: inheriting from a circuit-only sign-off, by the circuit and its
+  simulation forms rather than a tested cell, is left for later, and its
+  findings in the parent are the parent's. A layoutless parent, whose sign-off
+  is circuit-only, inherits nothing either. A block's macro knows its fields'
   targets. A variant's macro knows only the fields that it replaces, as its
   children are resolved against its block's at analysis (`_child_variants`), so
   its rule takes its block's `<block>_<pdk>_child_baselines` and its
@@ -390,15 +413,17 @@ Each step is a PR that leaves the tree working and records its decisions in
    whose target's own test checks each holder's cell; the stated single cuts
    gain their holders and drawings. `children_of` names an instance's own
    field's target. The sign-off checks' action takes `--tested` and the fields.
-   Each target's extraction gains a reason-free file of its transient figures
-   where today's holds reasons. No verdict changes; the reports' goldens change.
+   Each target's extraction gains its reason-free file of effective inputs: its
+   declined estimates, its scalar and named overrides, its transient figures and
+   what a variant inherits of its block's. No verdict changes; the reports'
+   goldens change.
 2. **The verdict, for the counted checks.** The `child_baselines` targets, with
    a variant's merge; the children's reports and effective inputs reach the
    test, the table and the view; the judge's comparison, the table's sentences
-   and ratings, the view's marks and the `signoff_tree` tests. Turned on for
-   `redundant_cuts`, `well_bias` and `matched_cuts`. The buffer and the DAC
-   comparator drop their restated single cuts. The decisions below are rewritten
-   for these checks. Fixtures:
+   and ratings, the view's marks and the `signoff_tree` tests, and the guide to
+   writing a block's words on them. Turned on for `redundant_cuts`, `well_bias`
+   and `matched_cuts`. The buffer and the DAC comparator drop their restated
+   single cuts. The decisions below are rewritten for these checks. Fixtures:
    - a child placed twice, with a parent's stated single via on one placement's
      port net, listed as that part alone, and a copy with the via unstated,
      which fails listed or not;
@@ -416,7 +441,10 @@ Each step is a PR that leaves the tree working and records its decisions in
    - a child whose report holds a finding that its listing doesn't accept: the
      parent's test passes and its tree test fails;
    - on gf180mcuD, a child's matched cuts on which the deck and Ledare agree,
-     inherited, and a copy where they disagree, which still fails.
+     inherited, and a copy where they disagree, which still fails;
+   - a layoutless variant that replaces a child with a layoutless target, as
+     `depth_parent_spliced` does: it inherits nothing, and its tree test runs
+     each target's judge, circuit-only where it has no layout.
 3. **The figures of the cell.** `tap_contacts` and `contact_coverage`, and those
    of `guard_rings`, `narrow_poly`, `mos_capacitor_area`,
    `speed_critical_fanout` and `routing_over_resistors` whose findings step 1's
@@ -425,18 +453,23 @@ Each step is a PR that leaves the tree working and records its decisions in
    the child's; a mirrored placement, unchanged in the child's frame; a
    placement whose fill the parent pruned.
 4. **The pool's checks and electromigration.** `hot_carriers`, `voltages`,
-   `resistor_currents`, `preferred_resistor_currents`, `poly_currents`,
-   `diode_bias` and `high_voltage_wells` compare with the child's own report at
-   its own use, under the figures that its check held; electromigration's
-   `inner` becomes the verdict. The buffer's hot carrier items go where both
-   PDKs' reports show the inverters' own at least as high. Fixtures: a child's
-   wire driven harder than its own spec drives it; an overrun moved to another
-   cut of the same net and layer; one geometry placed as a block and as its
-   variant of other requirements; a child with its own transient figure and a
-   parent without one; a parent whose node stays under the child's peak but past
-   the DC figure for longer, under the same figures; a child that declines the
-   estimate behind a raw finding that the parent's check holds; a child that
-   opts out of the pool.
+   `resistor_currents`, `preferred_resistor_currents`, `poly_currents` and
+   `high_voltage_wells` compare with the child's own report at its own use,
+   under the figures that its check held; electromigration's `inner` becomes the
+   verdict. `diode_bias` takes no part: no listing accepts a diode over its
+   figure, so every level judges every diode, as today. The buffer's hot carrier
+   items go where both PDKs' reports show the inverters' own at least as high.
+   Fixtures: a child's wire driven harder than its own spec drives it; an
+   overrun moved to another cut of the same net and layer; one geometry placed
+   as a block and as its variant of other requirements; a child with its own
+   transient figure and a parent without one; a parent whose node stays under
+   the child's peak but past the DC figure for longer, under the same figures; a
+   child that declines the estimate behind a raw finding that the parent's check
+   holds; a child whose named override makes a raw finding pass its own check,
+   which gives no baseline, and a parent and child with the same named override
+   whose findings both still fail, which match; a child's diode over its figure,
+   and a child's forward-biased junction that no statement names, each failing
+   the parent's own test too; a child that opts out of the pool.
 5. **The package decks' guidelines.** It starts by measuring, on the DAC
    comparator and a fixture with a marker in a child's cell, whether both decks'
    reports hold enough of each marker to match it in the child's frame
@@ -478,6 +511,7 @@ not a step of this proposal.
 | [signoff.md, Reports and their tests](../internal/decisions/signoff.md#reports-and-their-tests): "A check's action measures, and its test judges by what the block lists" | The children's reports and reason-free effective inputs reach the tests, the table and the view through `child_baselines`; a parent's test reads no child's listing; the tree test judges every level |
 | [blocks.md, All blocks](../internal/decisions/blocks.md#all-blocks): "Generated checks have a tag per check and aggregate suites over the real blocks and their variants" | Each block and variant also declares `<name>_<pdk>_signoff_tree`, `manual`, outside the aggregate suites, and `<name>_<pdk>_child_baselines` |
 | [blocks.md, All blocks](../internal/decisions/blocks.md#all-blocks): the entries on a variant's children and its block's (`_child_variants`) | A variant's baselines are merged from its block's and its replacements' by field, as its children are |
+| [blocks.md, All blocks](../internal/decisions/blocks.md#all-blocks): "A block declines one of Ledare's estimates in its exceptions file ..." | The extraction also writes a reason-free file of a target's effective inputs, declines, scalar and named overrides, transient figures and what a variant inherits, which its parents' readers read |
 | [signoff.md, The sign-off report](../internal/decisions/signoff.md#the-sign-off-report): "A sign-off report's findings are flat, ..." | Each finding records its parts, their holders and atoms |
 | [signoff.md, The sign-off table](../internal/decisions/signoff.md#the-sign-off-table): "Each process has separate Rules and Guidelines parts; ..." and the DRC entries on hierarchical counts | A deck's marker in a child's cell is the child's by its rule and shapes, and the pins count the rest |
 | The same section: "A line of the sign-off table is rated OK, Not OK, Not followed, ..." | A line names what it inherits, and is rated as if the parent had listed it, by each item's basis |
@@ -498,7 +532,8 @@ not a step of this proposal.
   children's verdicts it takes as given.
 - **The tree test's cost.** It judges every level again, reading each level's
   reports, so a chip's tree test reads every block's reports. It is `manual`, so
-  `bazel test //...` judges each level once, in its own test.
+  a project's `bazel test //...` judges each of its own levels once, in its own
+  test.
 - **A wrong match.** A part that the action can't match is the parent's, so a
   gap there is strict, never lax. A wrong match could be lax; the fixtures of
   steps 2 to 4 cover parts across a port, a joined well, a moved overrun, a
@@ -536,9 +571,10 @@ not a step of this proposal.
   levels past what the lowest level accepted.
 - **A parent's test holding a child's own findings to the child's listing.** It
   is incomplete, as a finding's holder can be below the block that must accept
-  it, and it fails falsely against a child's exact pins, which count the child's
-  own and inherited parts together; and it would rerun the parent's test on
-  every edit of a child's reason.
+  it, and it fails falsely against a child's exact pins, which hold the child's
+  owned residual after its own inheritance, which the parent can't compute
+  without the child's children's reports; and it would rerun the parent's test
+  on every edit of a child's reason.
 - **A parent's test judging every level below,** reading every descendant's
   report and listing. It would make the parent's own test self-contained, but
   every level's own test would then judge every level below it again; the tree
@@ -562,6 +598,9 @@ not a step of this proposal.
 
 ## Left for later
 
+- **Inheriting from a circuit-only sign-off,** a child or parent without a
+  layout on the PDK, by its circuit and its simulation forms rather than a
+  tested cell.
 - **The sweeps' columns.** `signoff`, `volts`, `em` and `match` count findings
   with those that the block lists; whether they leave out inherited ones is the
   sweeps' question once the reports carry parts.
