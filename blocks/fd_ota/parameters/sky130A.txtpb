@@ -17,11 +17,14 @@ input {
   fingers: 16
 }
 # The NMOS unit: 20 uA in M10, three units of it in each load, two in the
-# CMFB amplifier's tail. 1 um long, as the Miller OTA's mirror.
+# CMFB amplifier's tail. 1 um long, as the Miller OTA's mirror. Four fingers
+# of 2 um, so that each load's twelve fall six to a place of the loads'
+# quad, an even number: each place then ends on vss at both ends, and the
+# row's dummies reach every finger (README.md, "Layout").
 load {
   w { um: 8 }
   l { um: 1 }
-  fingers: 2
+  fingers: 4
 }
 # The PMOS unit of the 20 uA bias diode, and its copies at the same current
 # density: 32 um at 1 um. Twice the Miller OTA's W/L, so that the tail M5
