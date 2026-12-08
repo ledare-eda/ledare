@@ -10,10 +10,10 @@ with the user that day ([The user's direction](#the-users-direction)), and
 revised the same day after five reviews of #288, which read the simulator's side
 ([Where the code stands](#where-the-code-stands)). Nothing is built; whether and
 when to build it is open ([Open](#open), 1). It does not wait on
-[block_under_test_in_rust.md](block_under_test_in_rust.md), written the same day
-([The splice](#the-splice)). The figures of this repository are of main
-`8d3e1dd98`; those of the downstream repository were read there on 2026-12-07,
-at its pin of Ledare, `35571c24d`, and not by this proposal's author
+[done/block_under_test_in_rust.md](done/block_under_test_in_rust.md), written
+the same day ([The splice](#the-splice)). The figures of this repository are of
+main `8d3e1dd98`; those of the downstream repository were read there on
+2026-12-07, at its pin of Ledare, `35571c24d`, and not by this proposal's author
 ([Not measured](#not-measured)).
 
 A block that places other blocks is simulated before its own layout with every
@@ -350,8 +350,8 @@ the message that the runner reads.
    take ([What the report records](#what-the-report-records)).
 
 The splice is a function of built messages, so it is the same whether Python or
-Rust writes them: it doesn't wait on block_under_test_in_rust.md, and adds no
-Python.
+Rust writes them: it doesn't wait on done/block_under_test_in_rust.md, and adds
+no Python.
 
 What the spliced top keeps of its intents is for step 1 to find. Its symmetric
 pairs name instances that are one module before and after. But hashing it
@@ -643,7 +643,7 @@ On 2026-12-07, in discussion. None of it is a decision to build.
    scale". It is "something that you can expand by hover or click, click is
    probably more consistent", as the sign-off view has one. What a click opens
    is scrolled into view.
-4. **Two proposals**, this one and block_under_test_in_rust.md.
+4. **Two proposals**, this one and done/block_under_test_in_rust.md.
 5. **Monte Carlo of an extracted child that is placed more than once is "more or
    less essential"**, said of whether its step must come before the feature is
    offered. So it is step 2, before the attribute.

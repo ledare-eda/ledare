@@ -11,7 +11,7 @@ package(
 )
 
 # The places of a block's MOSFET fingers and the units of an extracted block's
-# varying devices (docs/proposals/block_under_test_in_rust.md).
+# varying devices (docs/proposals/done/block_under_test_in_rust.md).
 rust_library(
     name = "places_rust",
     srcs = [

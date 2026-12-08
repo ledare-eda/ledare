@@ -5,7 +5,7 @@
 // of threshold voltage, in V/m, and of current factor, in %/mm, which a
 // spec's expressions read as `process().threshold_gradient` and
 // `process().current_factor_gradient`
-// (docs/proposals/block_under_test_in_rust.md).
+// (docs/proposals/done/block_under_test_in_rust.md).
 
 syntax = "proto3";
 

@@ -1699,8 +1699,8 @@ and refuses calls such as `open` and `eval` and the simulator's immediate API;
 code that reads files is testonly, which block code can't depend on; and ty
 checks it, warnings as errors. (The spec's determinism case was dropped when the
 block under test moved to Rust in step 2 of
-`docs/proposals/block_under_test_in_rust.md`, as every block's schematic is now
-built by Ledare's deterministic Rust front ends, and
+`docs/proposals/done/block_under_test_in_rust.md`, as every block's schematic is
+now built by Ledare's deterministic Rust front ends, and
 `<name>_generated_module_test` still holds any Python generator run to the
 build's circuit.) The checks catch mistakes, not determined circumvention. The
 rule is block code's, which the purity test reads: Ledare's own code that a

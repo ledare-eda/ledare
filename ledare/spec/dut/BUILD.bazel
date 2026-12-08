@@ -74,7 +74,7 @@ py_test(
 
 # Subprocess wrapper invoking `//ledare/spec/dut:block_under_test` from runfiles
 # for custom `dut_module` checks, benches' `bench_calls.py` scripts, and tests
-# (docs/proposals/block_under_test_in_rust.md, decision 5).
+# (docs/proposals/done/block_under_test_in_rust.md, decision 5).
 py_library(
     name = "program",
     testonly = True,
@@ -151,7 +151,7 @@ genrule(
 )
 
 # The extraction check, report records and wiring coupling of a block under
-# test, in Rust (docs/proposals/block_under_test_in_rust.md, step 1b): ports
+# test, in Rust (docs/proposals/done/block_under_test_in_rust.md, step 1b): ports
 # extracted.py's `of_extraction`, block.py's stress, resting, stressed,
 # mismatch choices and `layout_size`, stress.py's typed-card `fingers`, and
 # dut.py's `chosen_mismatch`, `stress_coefficients`, `coupling` and
@@ -205,7 +205,7 @@ rust_test(
 )
 
 # Writes `ledare.dut.BlockUnderTest` for the runner of benches and specs as
-# data, in Rust (docs/proposals/block_under_test_in_rust.md, step 1d-i): the
+# data, in Rust (docs/proposals/done/block_under_test_in_rust.md, step 1d-i): the
 # shared binary replacing each check's Python `dut.py` program.
 rust_binary(
     name = "block_under_test",

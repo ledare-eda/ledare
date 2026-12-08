@@ -3,7 +3,7 @@
 
 //! Writes `ledare.dut.BlockUnderTest` (`ledare/spec/dut/dut.proto`) for the
 //! runner of benches and specs as data, in Rust
-//! (`docs/proposals/block_under_test_in_rust.md`): the shared program that
+//! (`docs/proposals/done/block_under_test_in_rust.md`): the shared program that
 //! every spec check runs directly, and that custom `dut_module` checks, bench
 //! scripts, and tests invoke as a subprocess.
 //!
@@ -564,8 +564,9 @@ fn build(args: &Args) -> Result<BlockUnderTest, Error> {
     .map_err(|error| Error::new(error.to_string()))?;
 
     // The places case stays (dealt to a shard by the runner); the determinism
-    // case was dropped in step 2 (docs/proposals/block_under_test_in_rust.md,
-    // "The user's decisions", 4).
+    // case was dropped in step 2
+    // (docs/proposals/done/block_under_test_in_rust.md, "The user's
+    // decisions", 4).
     let mut cases = Vec::new();
     if !args.no_cases && is_extracted && raw_cells.is_some() {
         cases.push(BlockCase {
