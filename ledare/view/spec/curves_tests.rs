@@ -1854,3 +1854,39 @@ fn a_mismatch_condition_is_skipped_at_selection_for_curves_and_operating_points(
         vec![0.6]
     );
 }
+
+#[test]
+fn curves_calls_links_measures_read_through_derived_values() {
+    const DERIVED_SPEC: &str = r#"
+spec(
+    dc_states = {
+        "follower": dc_state(bench().follower, typical = True),
+    },
+    no_activity = "biased at DC",
+    no_steering = "a follower",
+    tests = {
+        "response": test(
+            conditions = corners("tt", "ss"),
+            measures = [gain := bench().gain],
+            derived = [
+                base := gain.gain,
+                shifted := base + q("1 V/V"),
+            ],
+            expect = [at_least(shifted, r().min_gain, label = "gain")],
+        ),
+    },
+)
+"#;
+    let view = crate::testing::made_of(DERIVED_SPEC, None, None).expect("view builds");
+    let line = crate::proto::Line {
+        test: "response".to_string(),
+        label: "gain".to_string(),
+        expectation: "gain".to_string(),
+        worst: 1,
+        ..Default::default()
+    };
+    let (all, first) = crate::curves::calls(&view, &[line], &[]);
+    let named: Vec<String> = all.iter().map(Call::id).collect();
+    assert_eq!(named, ["response/0/gain/0", "response/1/gain/0"]);
+    assert!(first.contains(&call("response", 1, "gain")));
+}

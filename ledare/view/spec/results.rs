@@ -30,7 +30,8 @@ use spec_format::estimates::{Operand, analysis};
 use spec_format::model::{Expectation, Test, measure};
 use spec_report_rust_proto::ledare::SpecReport;
 use spec_report_rust_proto::ledare::spec_report::Netlist;
-use spec_runner::figures::{ExpectedResults, decode_result};
+use spec_runner::evaluation::{DerivedCache, Evaluation, Figure};
+use spec_runner::figures::{ExpectedResults, Extracted, decode_result};
 
 use crate::fill::{Filler, Of, significant};
 use crate::proto;
@@ -787,9 +788,141 @@ pub(crate) const MERGED_SAMPLES_NOTE: &str = "This cell holds several conditions
 /// Why one condition's samples could not be read: a pool/extraction error (shown
 /// as an error) or a view-side inability to identify or evaluate the samples
 /// (shown as a plain note, never as a fault of the spec).
+#[derive(Clone)]
 enum SampleError {
     Extraction(String),
     View(String),
+}
+
+/// Renames every bare `Node::Name([from])` in `expr` to `[to]`.
+fn rename_marker(
+    expr: &mut quantity::evaluator::Expr<quantity_from_python::Location>,
+    from: &str,
+    to: &str,
+) {
+    use quantity::evaluator::Node;
+    let mut stack = vec![expr];
+    while let Some(node) = stack.pop() {
+        match &mut node.node {
+            Node::Name(path) if path.len() == 1 && path[0] == from => {
+                path[0] = to.to_string();
+            }
+            Node::Unary(_, inner) | Node::Convert(inner, _) => stack.push(inner),
+            Node::Binary(_, a, b) => {
+                stack.push(a);
+                stack.push(b);
+            }
+            Node::Call(_, args) => stack.extend(args.iter_mut()),
+            Node::Number(_) | Node::Quantity { .. } | Node::Name(_) => {}
+        }
+    }
+}
+
+/// Replaces every bare reference in `target.tree` to a derived entry in
+/// `spec_test.derived[..limit]` that carries a statistic (`stat_derived[idx]`
+/// is `Some`) with that entry's tree, appending its statistics under fresh
+/// markers.
+fn splice_derived_statistics(
+    target: &mut spec_format::Converted,
+    spec_test: &Test,
+    stat_derived: &[Option<spec_format::Converted>],
+    limit: usize,
+    next_marker: &mut usize,
+) {
+    use quantity::evaluator::Node;
+    let mut stack = vec![&mut target.tree];
+    while let Some(node) = stack.pop() {
+        let replacement = if let Node::Name(path) = &node.node {
+            if let [root] = path.as_slice()
+                && !spec_test.measures.iter().any(|m| m.name == *root)
+                && let Some(idx) = spec_test.derived[..limit]
+                    .iter()
+                    .position(|d| d.name == *root)
+                && let Some(child) = &stat_derived[idx]
+            {
+                let mut child_tree = child.tree.clone();
+                for read in &child.statistics {
+                    let fresh = format!("__spliced_statistic_{}__", *next_marker);
+                    *next_marker += 1;
+                    rename_marker(&mut child_tree, &read.marker, &fresh);
+                    let mut moved = read.clone();
+                    moved.marker = fresh;
+                    target.statistics.push(moved);
+                }
+                Some(child_tree)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        if let Some(child_tree) = replacement {
+            *node = child_tree;
+            continue;
+        }
+        match &mut node.node {
+            Node::Unary(_, inner) | Node::Convert(inner, _) => stack.push(inner),
+            Node::Binary(_, a, b) => {
+                stack.push(a);
+                stack.push(b);
+            }
+            Node::Call(_, args) => stack.extend(args.iter_mut()),
+            Node::Number(_) | Node::Quantity { .. } | Node::Name(_) => {}
+        }
+    }
+}
+
+/// Splices any `spec_test.derived` entry that (directly or transitively)
+/// holds a Monte Carlo statistic into `converted`, so expressions such as
+/// `3 * spread`, `abs(mu)` or `abs(mu + gradient_offset)` (where
+/// `spread := sigma(...)`, `mu := mean(...)`, and `gradient_offset` holds a
+/// gradient sensitivity) expose only the Monte Carlo statistic and preserve
+/// the inline expression's sample-axis shape.
+fn inline_derived_statistics(spec_test: &Test, converted: &mut spec_format::Converted) {
+    if spec_test.derived.is_empty() {
+        return;
+    }
+    let has_monte_carlo = |c: &spec_format::Converted| {
+        c.statistics
+            .iter()
+            .any(|read| read.statistic.population == spec_format::Population::MonteCarlo)
+    };
+    let mut stat_derived: Vec<Option<spec_format::Converted>> =
+        Vec::with_capacity(spec_test.derived.len());
+    let mut next_marker = 0usize;
+    for (idx, entry) in spec_test.derived.iter().enumerate() {
+        if entry.sum || entry.greatest || entry.least || entry.peak_to_peak {
+            stat_derived.push(None);
+            continue;
+        }
+        let Some(expr) = entry.value.as_option() else {
+            stat_derived.push(None);
+            continue;
+        };
+        let Ok(mut entry_conv) = spec_format::tree(expr, true) else {
+            stat_derived.push(None);
+            continue;
+        };
+        splice_derived_statistics(
+            &mut entry_conv,
+            spec_test,
+            &stat_derived,
+            idx,
+            &mut next_marker,
+        );
+        if has_monte_carlo(&entry_conv) {
+            stat_derived.push(Some(entry_conv));
+        } else {
+            stat_derived.push(None);
+        }
+    }
+    splice_derived_statistics(
+        converted,
+        spec_test,
+        &stat_derived,
+        spec_test.derived.len(),
+        &mut next_marker,
+    );
 }
 
 /// The indices of `measurements`, a line's at its conditions, worst first
@@ -1051,6 +1184,23 @@ impl Filler<'_> {
                 return Err(one(format!("{} is extracted twice", response.id)));
             }
         }
+        // Only build `Extracted` / `Evaluation` when at least one test uses
+        // `derived`, so the view reuses the runner's exact derived evaluator
+        // (including gradient sensitivities and collection reductions) with
+        // zero overhead on specs without `derived`.
+        let extracted_for_derived: Option<Extracted> =
+            if self.loaded.spec.tests.iter().any(|t| !t.derived.is_empty()) {
+                Some(Extracted::new(self.loaded.pool.clone(), &expected, &responses).map_err(one)?)
+            } else {
+                None
+            };
+        let derived_evaluation = extracted_for_derived.as_ref().map(|extracted| Evaluation {
+            spec_file: self.file(Of::Spec),
+            formulas: &self.loaded.spec_formulas,
+            messages: &self.loaded.messages,
+            block,
+            extracted,
+        });
 
         let mut lines = Vec::new();
         let mut returned = Vec::new();
@@ -1386,6 +1536,7 @@ impl Filler<'_> {
                         block,
                         &expected,
                         &outcomes,
+                        derived_evaluation.as_ref(),
                     )
                 });
                 if let Some(found) = found {
@@ -1760,16 +1911,66 @@ impl Filler<'_> {
         block: &spec_fixtures::BlockUnderTest,
         expected: &ExpectedResults,
         outcomes: &HashMap<&str, &Option<Outcome>>,
+        evaluation: Option<&Evaluation<'_>>,
     ) -> Option<Vec<proto::Samples>> {
-        let value = expectation.value.as_option()?;
+        let mut value = expectation.value.as_option()?;
         let mut converted = spec_format::tree(value, true).ok()?;
-        let literal_formulas =
-            spec_format::Values::new(&self.loaded.spec_formulas, self.file(Of::Spec));
-        literal_formulas.in_place(&mut converted.tree);
-        for read in &mut converted.statistics {
-            literal_formulas.in_place(&mut read.argument);
+        // Unwrap a chain of bare derived aliases so `statistic_text` names the
+        // underlying statistic expression (e.g. `spread := 3 * sigma(...)`,
+        // `alias := spread`).
+        let mut seen_derived: BTreeSet<usize> = BTreeSet::new();
+        while converted.statistics.is_empty() {
+            let quantity::evaluator::Node::Name(path) = &converted.tree.node else {
+                break;
+            };
+            let [root] = path.as_slice() else {
+                break;
+            };
+            if spec_test.measures.iter().any(|m| m.name == *root) {
+                break;
+            }
+            let Some(idx) = spec_test.derived.iter().position(|d| d.name == *root) else {
+                break;
+            };
+            let entry = &spec_test.derived[idx];
+            if !seen_derived.insert(idx)
+                || entry.sum
+                || entry.greatest
+                || entry.least
+                || entry.peak_to_peak
+            {
+                break;
+            }
+            let Some(next) = entry.value.as_option() else {
+                break;
+            };
+            let Ok(next_converted) = spec_format::tree(next, true) else {
+                break;
+            };
+            value = next;
+            converted = next_converted;
         }
-        let statistic = converted.statistics.first()?;
+        // Splice derived entries carrying a Monte Carlo statistic into
+        // compound expressions (e.g. `spread := sigma(offsets.offset)` read as
+        // `3 * spread`, or `mu := mean(offsets.offset)` read as
+        // `abs(mu + gradient_offset)`).
+        inline_derived_statistics(spec_test, &mut converted);
+        let visible_formula = |name: &str| {
+            !spec_test.measures.iter().any(|m| m.name == name)
+                && !spec_test.derived.iter().any(|d| d.name == name)
+        };
+        self.loaded
+            .spec_formulas
+            .in_place(&mut converted.tree, &visible_formula);
+        for read in &mut converted.statistics {
+            self.loaded
+                .spec_formulas
+                .in_place(&mut read.argument, &visible_formula);
+        }
+        let statistic = converted
+            .statistics
+            .iter()
+            .find(|read| read.statistic.population == spec_format::Population::MonteCarlo)?;
         let static_axis = sample_axis(&converted);
         let population = spec_test.measures.iter().find(|m| {
             matches!(m.population, Some(measure::Population::MonteCarlo(_)))
@@ -1899,6 +2100,10 @@ impl Filler<'_> {
             // every member of `worst(...)` does not re-decode the pool's results.
             let mut decoded_samples: Vec<Option<Result<DynamicMessage, String>>> =
                 vec![None; mc.samples as usize];
+            // Cache evaluated non-estimate derived values lazily once per
+            // condition across all samples and `sample_axis_at`, delegating
+            // evaluation to the runner's `Evaluation::derived`.
+            let mut derived_cache = DerivedCache::new(spec_test.derived.len());
             let mut read_raw = |target: Option<SampleMember<'_>>,
                                 hint: Option<&str>|
              -> Result<Vec<Value>, SampleError> {
@@ -1928,6 +2133,8 @@ impl Filler<'_> {
                         resolved_key.as_deref(),
                         expected,
                         outcomes,
+                        evaluation,
+                        &mut derived_cache,
                     )?;
                     if resolved_key.is_none() {
                         resolved_key = key;
@@ -2183,8 +2390,16 @@ impl Filler<'_> {
                     }),
                 }
             }
-            let axis =
-                self.sample_axis_at(&converted, &scope, runner, spec_test, expected, outcomes);
+            let axis = self.sample_axis_at(
+                &converted,
+                &scope,
+                runner,
+                spec_test,
+                expected,
+                outcomes,
+                evaluation,
+                &mut derived_cache,
+            );
             found.push(proto::Samples {
                 test: test.name.clone(),
                 label: label.to_string(),
@@ -2208,6 +2423,7 @@ impl Filler<'_> {
     /// `sample_axis` (with literal formulas already in place), plus
     /// `k * sigma(x)` where `k` is a non-literal formula or expression that
     /// evaluates to a positive finite number at `scope`.
+    #[allow(clippy::too_many_arguments)]
     fn sample_axis_at(
         &self,
         converted: &spec_format::Converted,
@@ -2216,6 +2432,8 @@ impl Filler<'_> {
         spec_test: &Test,
         expected: &ExpectedResults,
         outcomes: &HashMap<&str, &Option<Outcome>>,
+        evaluation: Option<&Evaluation<'_>>,
+        derived_cache: &mut DerivedCache,
     ) -> &'static str {
         let static_axis = sample_axis(converted);
         if !static_axis.is_empty() {
@@ -2239,15 +2457,25 @@ impl Filler<'_> {
         } else {
             return "";
         };
-        match self.eval_number_at(factor, scope, runner, spec_test, expected, outcomes) {
+        match self.eval_number_at(
+            factor,
+            scope,
+            runner,
+            spec_test,
+            expected,
+            outcomes,
+            evaluation,
+            derived_cache,
+        ) {
             Ok(k) if k > 0.0 && k.is_finite() => "spread",
             _ => "",
         }
     }
 
     /// Evaluates `expr`, a multiplier outside a statistic, as a pure number
-    /// (`Operand::Number`) at `scope`, resolving spec formulas and
-    /// non-population measures.
+    /// (`Operand::Number`) at `scope`, resolving spec formulas, derived values
+    /// and non-population measures.
+    #[allow(clippy::too_many_arguments)]
     fn eval_number_at(
         &self,
         expr: &quantity::evaluator::Expr<quantity_from_python::Location>,
@@ -2256,6 +2484,8 @@ impl Filler<'_> {
         spec_test: &Test,
         expected: &ExpectedResults,
         outcomes: &HashMap<&str, &Option<Outcome>>,
+        evaluation: Option<&Evaluation<'_>>,
+        derived_cache: &mut DerivedCache,
     ) -> Result<f64, String> {
         let mut values: BTreeMap<Vec<String>, Value> = BTreeMap::new();
         let mut numbers: BTreeSet<Vec<String>> = BTreeSet::new();
@@ -2274,6 +2504,28 @@ impl Filler<'_> {
                 }
                 Some((root, _)) if spec_test.measures.iter().any(|m| &m.name == root) => {
                     return Err("reads a population measure".to_string());
+                }
+                Some((root, [])) if spec_test.derived.iter().any(|d| &d.name == root) => {
+                    let idx = spec_test
+                        .derived
+                        .iter()
+                        .position(|d| &d.name == root)
+                        .expect("checked above");
+                    let eval = evaluation.ok_or_else(|| "no runner evaluation".to_string())?;
+                    match eval.derived(
+                        spec_test,
+                        runner,
+                        scope.condition,
+                        scope.vdd,
+                        idx,
+                        derived_cache,
+                    )? {
+                        Figure::Number(n) => (Value::new(n, "1"), true),
+                        Figure::Quantity(v) => (v, false),
+                        Figure::Estimate(_) => {
+                            return Err("reads a Monte Carlo estimate".to_string());
+                        }
+                    }
                 }
                 _ => scope.named(path)?,
             };
@@ -2297,7 +2549,8 @@ impl Filler<'_> {
 
     /// The value of `argument`, a statistic's, of one sample's result
     /// `message` of the measure `measure`, its other names (including spec
-    /// formulas and keyed formulas at the element's key) read in `scope`.
+    /// formulas, derived values and keyed formulas at the element's key) read
+    /// in `scope`.
     #[allow(clippy::too_many_arguments)]
     fn sample_figure(
         &self,
@@ -2311,6 +2564,8 @@ impl Filler<'_> {
         key_hint: Option<&str>,
         expected: &ExpectedResults,
         outcomes: &HashMap<&str, &Option<Outcome>>,
+        evaluation: Option<&Evaluation<'_>>,
+        derived_cache: &mut DerivedCache,
     ) -> Result<(Value, Option<String>), SampleError> {
         let cannot_eval = || {
             SampleError::View(
@@ -2404,13 +2659,44 @@ impl Filler<'_> {
                 values.insert(path.to_vec(), value);
             }
         }
-        // Second pass: resolve spec formulas (including keyed formulas at the
-        // collection key), parameters, requirements, condition and PDK names.
+        // Second pass: resolve derived values, spec formulas (including keyed
+        // formulas at the collection key), parameters, requirements, condition
+        // and PDK names.
         for &(path, _) in &all_names {
             if values.contains_key(path) {
                 continue;
             }
             let value = match path.split_first() {
+                Some((name, []))
+                    if !spec_test.measures.iter().any(|m| &m.name == name)
+                        && spec_test.derived.iter().any(|d| &d.name == name) =>
+                {
+                    let idx = spec_test
+                        .derived
+                        .iter()
+                        .position(|d| &d.name == name)
+                        .expect("checked above");
+                    let Some(eval) = evaluation else {
+                        return Err(cannot_eval());
+                    };
+                    match eval.derived(
+                        spec_test,
+                        runner,
+                        scope.condition,
+                        scope.vdd,
+                        idx,
+                        derived_cache,
+                    ) {
+                        Ok(Figure::Number(n)) => Value::new(n, "1"),
+                        Ok(Figure::Quantity(v)) => v,
+                        Ok(Figure::Estimate(_)) => return Err(cannot_eval()),
+                        Err(why) => {
+                            return Err(SampleError::View(format!(
+                                "The view cannot evaluate derived value {name} ({why}), so no histogram is shown."
+                            )));
+                        }
+                    }
+                }
                 Some((name, [])) if self.loaded.spec_formulas.keys(name).is_some() => {
                     let Some(key) = resolved_key.as_deref() else {
                         return Err(SampleError::View(format!(

@@ -843,6 +843,61 @@ pub fn spec(spec: &Spec) -> Vec<Diagnostic> {
                 );
             }
         }
+        structure.keys(
+            "derived",
+            Some(Key::Name),
+            false,
+            test.derived.iter().map(|d| (d.name.as_str(), &*d.place)),
+        );
+        for derived in &test.derived {
+            structure.unshadowed(
+                &spec.formulas,
+                &derived.name,
+                &derived.place,
+                &format!("a derived value of test {}", test.name),
+            );
+            if test
+                .measures
+                .iter()
+                .any(|measure| measure.name == derived.name)
+            {
+                structure.error(
+                    &derived.place,
+                    format!(
+                        "{} is a measure and a derived value of test {}: name them apart",
+                        derived.name, test.name
+                    ),
+                );
+            }
+            if derived.value.as_option().is_none() {
+                structure.error(
+                    &derived.place,
+                    format!(
+                        "derived value {} of test {} has no value",
+                        derived.name, test.name
+                    ),
+                );
+            }
+            let reductions: Vec<&str> = [
+                (derived.sum, "sum"),
+                (derived.greatest, "greatest"),
+                (derived.least, "least"),
+                (derived.peak_to_peak, "peak_to_peak"),
+            ]
+            .into_iter()
+            .filter_map(|(set, name)| set.then_some(name))
+            .collect();
+            if reductions.len() > 1 {
+                structure.error(
+                    &derived.place,
+                    format!(
+                        "derived value {} takes at most one collection reduction, not {}: keep one",
+                        derived.name,
+                        crate::diagnostic::listed(&reductions)
+                    ),
+                );
+            }
+        }
         if test.expectations.is_empty() {
             structure.error(&test.place, "a test expects something: expect is empty");
         }

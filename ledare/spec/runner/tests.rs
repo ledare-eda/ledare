@@ -4287,3 +4287,150 @@ fn plan_limit_formula_cache_stays_bounded_across_many_signatures() {
     assert_eq!(stats.conditions_checked, 64);
     assert_eq!(stats.peak_formula_cache_entries, 50);
 }
+
+#[test]
+fn needs_layout_and_limit_units_walk_through_derived_values() {
+    // 1. `needs_layout` walks expectations (value and limits) through chained
+    // derived values, returning `Some` for `layout().area`/`layout().width`
+    // and `None` for `layout().coupling` or measures alone.
+    let layout_spec = read_spec(
+        r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "via_value": test(
+            derived = [a := layout().area, b := a * 1.1],
+            expect = [at_most(b, q("100 um^2"), label = "area")],
+        ),
+        "via_limit": test(
+            derived = [w := layout().width],
+            expect = [at_most(q("1 um"), w, label = "width")],
+        ),
+        "coupling_only": test(
+            derived = [c := sum(abs(layout().coupling["ibias"]))],
+            expect = [at_most(c, q("10 fF"), label = "c")],
+        ),
+        "measure_only": test(
+            measures = [m := bench().gain],
+            derived = [g := m.gain * 2],
+            expect = [at_least(g, q("2 V/V"), label = "g")],
+        ),
+    },
+)
+"#,
+    )
+    .expect("spec parses");
+    assert!(needs_layout(&layout_spec.tests[0]).is_some());
+    assert!(needs_layout(&layout_spec.tests[1]).is_some());
+    assert!(needs_layout(&layout_spec.tests[2]).is_none());
+    assert!(needs_layout(&layout_spec.tests[3]).is_none());
+
+    // 2. `limit_units::inspect_plan_limits` decides scalar derived bounds
+    // (including across swept axes) and treats collection-reduction derived
+    // bounds as Unknown.
+    let pool = pool();
+    let bench = bench();
+    let types = [probe(false)];
+    let msgs = messages(&pool);
+    let blk = block();
+    let spec_src = r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "swept_derived": test(
+            conditions = sweep("ref", q("1 V"), q("1000 mV")),
+            derived = [a := condition()["ref"], b := a * 2],
+            expect = [within(q("2 V"), b, q("100 mV"), label = "v")],
+        ),
+        "reduction_unknown": test(
+            measures = [m := bench().gain],
+            derived = [hi := greatest(m.errors)],
+            expect = [between(q("1 V"), q("0 V"), hi, label = "e")],
+        ),
+    },
+)
+"#;
+    let parsed = read_spec(spec_src).expect("spec parses");
+    let pdk = pdk();
+    let formulas = Formulas::of(&parsed.formulas, "test.spec").expect("formulas");
+    let planned_tests: Vec<(&spec_format::model::Test, Vec<Condition>)> = parsed
+        .tests
+        .iter()
+        .map(|t| {
+            let expanded = formulas
+                .expanded(&t.conditions, &t.added, "test.spec")
+                .expect("expanded");
+            (t, resolve(&expanded, &pdk).expect("resolved"))
+        })
+        .collect();
+    let check = Check {
+        bench: &bench,
+        spec: &parsed,
+        bench_file: "test.bench",
+        spec_file: "test.spec",
+        pool: pool.clone(),
+        types: &types,
+        block: &blk,
+        messages: &msgs,
+        stages: 1,
+        unsimulated: &[],
+        defers_layout: false,
+    };
+    let (errors, outcomes) = crate::limit_units::inspect_plan_limits(&check, &planned_tests);
+    // At condition ref = 1 V, target `b` is in V and tolerance is in mV -> refused!
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(
+        errors[0].contains("condition()[\"ref\"] is in V"),
+        "{errors:?}"
+    );
+    assert_eq!(outcomes.len(), 2);
+    assert!(outcomes[0].decided && outcomes[0].refused);
+    assert!(!outcomes[1].decided && !outcomes[1].refused);
+}
+
+#[test]
+fn combined_gradient_sensitivities_plan_as_on_main() {
+    // Regression: arithmetic combining two gradient sensitivities (e.g.
+    // summing threshold and current-factor contributions) and
+    // `sum`/`greatest`/`least`/`peak_to_peak` over a gradient sensitivity plan
+    // cleanly outside `derived`.
+    let tests = r#"
+        "slopes": test(
+            measures = [cases := gradients(bench().gain)],
+            expect = [
+                at_most(
+                    abs(threshold_sensitivity(cases.errors[0])) * process().threshold_gradient
+                        + abs(current_factor_sensitivity(cases.errors[0])) * process().current_factor_gradient,
+                    q("10 mV"),
+                    label = "gradient_total",
+                ),
+                at_most(
+                    sum(threshold_sensitivity(cases.errors)),
+                    q("1 V/(V/m)"),
+                    label = "gradient_sum",
+                ),
+                at_most(
+                    greatest(threshold_sensitivity(cases.errors)),
+                    q("1 V/(V/m)"),
+                    label = "gradient_greatest",
+                ),
+                at_least(
+                    least(threshold_sensitivity(cases.errors)),
+                    q("-1 V/(V/m)"),
+                    label = "gradient_least",
+                ),
+                at_most(
+                    peak_to_peak(threshold_sensitivity(cases.errors)),
+                    q("1 V/(V/m)"),
+                    label = "gradient_pp",
+                ),
+            ],
+        ),
+    "#;
+    let types = [probe(false)];
+    let unsimulated: [String; 0] = [];
+    let found = planned(tests, &types, 1, &unsimulated).expect("combined gradients plan");
+    assert_eq!(found["probe"].requests.requests.len(), 16);
+}

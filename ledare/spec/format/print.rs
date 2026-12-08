@@ -35,7 +35,7 @@ use crate::diagnostic::{Diagnostic, File, to_u32};
 use crate::elements;
 use crate::expression;
 use crate::model::{
-    Activity, Axis, Bench, ConditionOverride, Conditions, DcState, Element, Expectation,
+    Activity, Axis, Bench, ConditionOverride, Conditions, DcState, Derived, Element, Expectation,
     Expression, Fixture, FixtureUse, Formula, GridPoint, Instance, Label, LabelSide, Measure,
     Place, Reason, Source, Spec, Test, Wire, WireStep, argument, axis, element, expectation,
     formula, label, measure, source, wire_step,
@@ -1466,18 +1466,43 @@ fn test(test: &Test) -> P {
             false,
         )
     });
+    let derived = (!test.derived.is_empty()).then(|| {
+        list(
+            test.derived
+                .iter()
+                .map(|entry| P::Label(entry.name.clone(), Box::new(derived_value(entry))))
+                .collect(),
+            false,
+        )
+    });
     broken(
         "test",
         Vec::new(),
         Keywords::new()
             .some("conditions", conditions)
             .some("measures", measures)
+            .some("derived", derived)
             .add(
                 "expect",
                 list(test.expectations.iter().map(expectation).collect(), false),
             )
             .doc(&test.doc),
     )
+}
+
+fn derived_value(entry: &Derived) -> P {
+    let inner = expression(&entry.value);
+    if entry.sum {
+        call("sum", vec![inner], Vec::new())
+    } else if entry.greatest {
+        call("greatest", vec![inner], Vec::new())
+    } else if entry.least {
+        call("least", vec![inner], Vec::new())
+    } else if entry.peak_to_peak {
+        call("peak_to_peak", vec![inner], Vec::new())
+    } else {
+        inner
+    }
 }
 
 /// An axis of conditions, as an expression's call: a temperature in degC

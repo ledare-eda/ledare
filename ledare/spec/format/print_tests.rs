@@ -21,12 +21,12 @@ use ruff_text_size::{TextRange, TextSize};
 
 use crate::model::{
     Activity, Argument, Axis, Bench, Binding, Case, ConditionOverride, Conditions, Controlled,
-    DcState, Driver, Dut, Element, Expectation, Expression, Expressions, Fixture, FixtureParameter,
-    FixtureUse, Flag, Formula, Gradients, GridPoint, Instance, Keyed, Label, LabelSide, Measure,
-    MonteCarlo, Names, Numbers, Passive, PinRef, Place, PointRow, Points, Pulse, Pwl, PwlPoint,
-    Range, Reason, Reference, References, Source, Spec, Sweep, Switch, Table, Test, Tolerance,
-    Wire, WireStep, argument, axis, element, expectation, formula, label, measure, source,
-    wire_step,
+    DcState, Derived, Driver, Dut, Element, Expectation, Expression, Expressions, Fixture,
+    FixtureParameter, FixtureUse, Flag, Formula, Gradients, GridPoint, Instance, Keyed, Label,
+    LabelSide, Measure, MonteCarlo, Names, Numbers, Passive, PinRef, Place, PointRow, Points,
+    Pulse, Pwl, PwlPoint, Range, Reason, Reference, References, Source, Spec, Sweep, Switch, Table,
+    Test, Tolerance, Wire, WireStep, argument, axis, element, expectation, formula, label, measure,
+    source, wire_step,
 };
 use crate::print::{float, quote};
 use crate::{File, check_bench, format, print_bench, print_spec, read_bench, read_spec};
@@ -2110,12 +2110,53 @@ impl Maker {
                 });
             }
         }
+        // And after it, derived values, now and then clashing with a formula
+        // or measure (which the structure refuses) and now and then wrapped
+        // in one of the four collection reductions.
+        let mut derived_names: Vec<String> = if self.chance(80) {
+            formulas
+                .iter()
+                .chain(measure_names.iter())
+                .cloned()
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let derived = if self.chance(50) {
+            (0..self.below(3) + 1)
+                .map(|_| {
+                    let (sum, greatest, least, peak_to_peak) = if self.chance(40) {
+                        match self.below(4) {
+                            0 => (true, false, false, false),
+                            1 => (false, true, false, false),
+                            2 => (false, false, true, false),
+                            _ => (false, false, false, true),
+                        }
+                    } else {
+                        (false, false, false, false)
+                    };
+                    Derived {
+                        name: self.name(&mut derived_names, &[]),
+                        place: self.place(),
+                        value: self.expression(true).into(),
+                        sum,
+                        greatest,
+                        least,
+                        peak_to_peak,
+                        ..Default::default()
+                    }
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         Test {
             name,
             place,
             conditions,
             added,
             measures,
+            derived,
             expectations,
             doc,
             ..Default::default()

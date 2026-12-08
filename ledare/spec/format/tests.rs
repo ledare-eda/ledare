@@ -3998,35 +3998,35 @@ fn greatest_least_and_peak_to_peak_reduce_a_collection_to_one_figure() {
         // Refused inside arithmetic, another reduction, a statistic or a limit.
         (
             "at_most(2 * greatest(step.levels), r().max_offset, label = \"levels\")",
-            "spec:48:35: greatest(...) reduces a collection to one figure and stands as an expectation's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula",
+            "spec:48:35: greatest(...) reduces a collection to one figure and stands as an expectation's or derived value's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula",
         ),
         (
             "at_most(abs(least(step.levels)), r().max_offset, label = \"levels\")",
-            "spec:48:35: least(...) reduces a collection to one figure and stands as an expectation's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula",
+            "spec:48:35: least(...) reduces a collection to one figure and stands as an expectation's or derived value's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula",
         ),
         (
             "at_most(step.kick, peak_to_peak(step.levels), label = \"kick\")",
-            "spec:48:42: peak_to_peak(...) reduces a collection to one figure and stands as an expectation's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula",
+            "spec:48:42: peak_to_peak(...) reduces a collection to one figure and stands as an expectation's or derived value's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula",
         ),
         (
             "at_most(greatest(least(step.levels)), r().max_offset, label = \"levels\")",
-            "spec:48:40: least(...) reduces a collection to one figure and stands as an expectation's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula",
+            "spec:48:40: least(...) reduces a collection to one figure and stands as an expectation's or derived value's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula",
         ),
         (
             "at_most(each(greatest(step.levels)), r().max_offset, label = \"{}_levels\")",
-            "spec:48:36: greatest(...) reduces a collection to one figure and stands as an expectation's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula",
+            "spec:48:36: greatest(...) reduces a collection to one figure and stands as an expectation's or derived value's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula",
         ),
         (
             "at_most(worst(peak_to_peak(step.levels)), r().max_offset, label = \"levels\")",
-            "spec:48:37: peak_to_peak(...) reduces a collection to one figure and stands as an expectation's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula",
+            "spec:48:37: peak_to_peak(...) reduces a collection to one figure and stands as an expectation's or derived value's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula",
         ),
         (
             "at_most(sigma(greatest(steps.levels)), r().max_offset, label = \"levels\")",
-            "spec:48:37: greatest(...) reduces a collection to one figure and stands as an expectation's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula",
+            "spec:48:37: greatest(...) reduces a collection to one figure and stands as an expectation's or derived value's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula",
         ),
         (
             "at_most(sum(step.levels) + q(\"1 V\"), r().max_offset, label = \"levels\")",
-            "spec:48:31: sum(...) reduces a collection to one figure and stands as an expectation's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula",
+            "spec:48:31: sum(...) reduces a collection to one figure and stands as an expectation's or derived value's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula",
         ),
     ];
     for (expectation, why) in refused {
@@ -4037,7 +4037,7 @@ fn greatest_least_and_peak_to_peak_reduce_a_collection_to_one_figure() {
     assert_eq!(
         diagnostics(BENCH, &in_formula),
         [
-            "spec:1:10: peak_to_peak(...) reduces a collection to one figure and stands as an expectation's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula"
+            "spec:1:10: peak_to_peak(...) reduces a collection to one figure and stands as an expectation's or derived value's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula"
         ]
     );
     // Stick's rule: the names are not reserved as measure names.
@@ -7197,5 +7197,479 @@ fn points_structural_and_semantic_refusals() {
         [
             "spec:22:32: chosen, a table of a, is read by test t, whose conditions assign a as a column of points(\"pair\", ...): a table's key is an axis swept with sweep(...), not a column of points"
         ]
+    );
+}
+
+#[test]
+fn derived_values_read_type_in_order_and_print_canonically() {
+    // Plain arithmetic, chained derived values in order, collection reductions
+    // (`sum`, `greatest`, `least`, `peak_to_peak`), a Monte Carlo statistic
+    // with `holds = "RESISTOR_SIZE"` propagation, a numeric derived value
+    // scaling a statistic, a derived value read in a limit, a derived value
+    // reading a spec formula (marking the formula as used), a derived value
+    // reading `layout().area` in a measureless test, framework names as
+    // derived names (Stick's rule), and the same derived name in two tests.
+    let spec = r#"gain_margin = q("1 V/V")
+
+spec(
+    dc_states = {"buffer": dc_state(bench().buffer, typical = True)},
+    no_activity = "biased at DC",
+    no_steering = "a buffer of a DC level",
+    tests = {
+        "response": test(
+            conditions = corners("tt", "ss") * temperatures(-40, 125),
+            measures = [response := bench().response, levels := bench().levels],
+            derived = [
+                base_gain := response.dc_gain - gain_margin,
+                layout := base_gain + q("2 V/V"),
+                bound := r().min_gain,
+            ],
+            expect = [
+                at_least(layout, bound, label = "gain"),
+                within(levels.voltages["out"], condition().vdd / 2, r().max_offset, label = "level"),
+            ],
+        ),
+        "offset": test(
+            measures = [
+                offsets := monte_carlo(bench().offset, samples = 30),
+                cases := gradients(bench().offset),
+            ],
+            derived = [
+                k := 3,
+                s := sigma(offsets.offset),
+                spread := k * s,
+                slope := threshold_sensitivity(cases.offset),
+                layout := q("1 mV"),
+            ],
+            expect = [
+                at_most(spread, r().max_offset + layout, label = "offset_3sigma", holds = "RESISTOR_SIZE"),
+                at_most(slope, r().max_offset / process().threshold_gradient, label = "threshold"),
+            ],
+        ),
+        "area": test(
+            derived = [a := layout().area, padded := a * 1.1],
+            expect = [at_most(padded, r().max_area, label = "area")],
+        ),
+        "settled": test(
+            measures = [step := bench().settling],
+            derived = [
+                total := sum(step.levels),
+                hi := greatest(step.levels),
+                lo := least(step.levels),
+                pp := peak_to_peak(step.levels),
+                combined := hi - lo + total * 0,
+            ],
+            expect = [
+                at_most(combined, r().max_offset, label = "combined"),
+                at_most(pp, r().max_offset, label = "pp"),
+            ],
+        ),
+    },
+)
+"#;
+    assert_eq!(diagnostics(BENCH, spec), Vec::<String>::new());
+
+    // Canonical formatting keeps `derived` between `measures` and `expect`,
+    // omits empty `derived = []`, and round-trips collection reductions.
+    let parsed = read_spec(spec).expect("spec parses");
+    let settled = parsed
+        .tests
+        .iter()
+        .find(|t| t.name == "settled")
+        .expect("settled");
+    assert_eq!(settled.derived.len(), 5);
+    assert!(settled.derived[0].sum);
+    assert!(settled.derived[1].greatest);
+    assert!(settled.derived[2].least);
+    assert!(settled.derived[3].peak_to_peak);
+    assert!(
+        !settled.derived[4].sum
+            && !settled.derived[4].greatest
+            && !settled.derived[4].least
+            && !settled.derived[4].peak_to_peak
+    );
+
+    let with_empty = replaced(
+        SPEC,
+        "measures = [response := bench().response, levels := bench().levels],",
+        "measures = [response := bench().response, levels := bench().levels],\n            derived = [],",
+    );
+    let formatted = crate::format(&with_empty, File::Spec).expect("formats");
+    assert!(!formatted.contains("derived = []"), "{formatted}");
+    assert_eq!(formatted, crate::format(SPEC, File::Spec).expect("formats"));
+
+    // `peak_to_peak` in `derived` types in `difference_unit` (`K` of `degC`,
+    // `dB` of `dBV`), and a derived value can read a collection's `keyed` dict.
+    let with_diff_and_keyed = format!(
+        "swings = {{\"out\": q(\"1 V\")}}\n\n{}",
+        replaced(
+            SPEC,
+            "expect = [at_most(step.kick, r().max_offset, label = \"kick\")],",
+            concat!(
+                "derived = [\n",
+                "                pp_level := peak_to_peak(to(step.levels, \"dBV\")),\n",
+                "                weighted := sum(step.levels * swings),\n",
+                "            ],\n",
+                "            expect = [\n",
+                "                at_most(pp_level, q(\"6 dB\"), label = \"pp_level\"),\n",
+                "                at_most(weighted, q(\"1 V^2\"), label = \"weighted\"),\n",
+                "            ],",
+            ),
+        )
+    );
+    assert_eq!(
+        diagnostics(BENCH, &with_diff_and_keyed),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn derived_values_refuse_clashes_cycles_unused_and_multiple_reductions() {
+    let with_derived = |derived_clause: &str, expect_clause: &str| {
+        let s = replaced(
+            SPEC,
+            "expect = [at_most(step.kick, r().max_offset, label = \"kick\")],",
+            &format!("derived = [{derived_clause}],\n            expect = [{expect_clause}],"),
+        );
+        diagnostics(BENCH, &s)
+    };
+
+    // Reader refusals: dict syntax, missing `:=`, duplicate name, Python keyword,
+    // `each(...)` and `worst(...)`, nested collection reduction inside arithmetic.
+    let dict_derived = replaced(
+        SPEC,
+        "expect = [at_most(step.kick, r().max_offset, label = \"kick\")],",
+        "derived = {\"k\": step.kick},\n            expect = [at_most(k, r().max_offset, label = \"kick\")],",
+    );
+    assert!(
+        diagnostics(BENCH, &dict_derived)
+            .iter()
+            .any(|d| d.contains("derived are labelled where they stand, in a list")),
+        "{:?}",
+        diagnostics(BENCH, &dict_derived)
+    );
+    assert!(
+        with_derived(
+            "k := each(step.levels)",
+            "at_most(k, r().max_offset, label = \"k\")"
+        )
+        .iter()
+        .any(|d| d.contains("a derived value holds one figure, not each(...)'s several")),
+    );
+    assert!(
+        with_derived(
+            "k := worst(step.levels)",
+            "at_most(k, r().max_offset, label = \"k\")"
+        )
+        .iter()
+        .any(|d| d.contains("a derived value holds one figure, not worst(...)'s several")),
+    );
+    assert!(
+        with_derived(
+            "k := 2 * greatest(step.levels)",
+            "at_most(k, r().max_offset, label = \"k\")"
+        )
+        .iter()
+        .any(|d| d.contains("stands as an expectation's or derived value's whole value")),
+    );
+    assert!(
+        with_derived(
+            "k := step.kick, k := step.kick",
+            "at_most(k, r().max_offset, label = \"k\")"
+        )
+        .iter()
+        .any(|d| d.contains("derived has k twice")),
+    );
+    assert!(
+        with_derived(
+            "if := step.kick",
+            "at_most(step.kick, r().max_offset, label = \"k\")"
+        )
+        .iter()
+        .any(|d| !d.is_empty()),
+    );
+
+    // Name clashes with a measure of the same test and with a spec formula.
+    assert_eq!(
+        with_derived(
+            "step := q(\"1 V\")",
+            "at_most(step.kick, r().max_offset, label = \"k\")"
+        ),
+        [
+            "spec:48:24: step is a measure and a derived value of test settled: name them apart",
+            "spec:48:24: the derived value step of test settled is read nowhere: read it, or remove it",
+        ]
+    );
+    let formula_clash = format!(
+        "margin = q(\"1 V\")\n\n{}",
+        replaced(
+            SPEC,
+            "expect = [at_most(step.kick, r().max_offset, label = \"kick\")],",
+            "derived = [margin := step.kick],\n            expect = [at_most(margin, r().max_offset, label = \"k\")],",
+        )
+    );
+    assert!(
+        diagnostics(BENCH, &formula_clash)
+            .iter()
+            .any(|d| d.contains("margin is a formula")
+                && d.contains("derived value of test settled")),
+        "{:?}",
+        diagnostics(BENCH, &formula_clash)
+    );
+
+    // Ordering: self-reference and forward reference.
+    assert_eq!(
+        with_derived(
+            "a := a + q(\"1 V\")",
+            "at_most(a, r().max_offset, label = \"k\")"
+        ),
+        ["spec:48:29: a reads itself: a derived value reads the derived values bound above it"]
+    );
+    assert_eq!(
+        with_derived(
+            "a := b + q(\"1 V\"), b := step.kick",
+            "at_most(a, r().max_offset, label = \"k\")"
+        ),
+        ["spec:48:29: b is bound below a: a derived value reads the derived values bound above it"]
+    );
+
+    // Field access on a derived value is refused.
+    assert_eq!(
+        with_derived(
+            "a := step.kick",
+            "at_most(a.x, r().max_offset, label = \"k\")"
+        ),
+        ["spec:49:31: a is a derived value, which has no fields: read it whole, as a"]
+    );
+
+    // Unused derived value is refused.
+    assert_eq!(
+        with_derived(
+            "unused := step.kick",
+            "at_most(step.kick, r().max_offset, label = \"k\")"
+        ),
+        [
+            "spec:48:24: the derived value unused of test settled is read nowhere: read it, or remove it"
+        ]
+    );
+
+    // One reduction per `derived` entry:
+    // 1. Two statistics in one `derived` entry are refused.
+    assert!(
+        with_derived(
+            "bad := abs(threshold_sensitivity(shifts.levels[\"out\"])) * process().threshold_gradient + abs(current_factor_sensitivity(shifts.levels[\"out\"])) * process().current_factor_gradient",
+            "at_most(bad, r().max_offset, label = \"k\")"
+        )
+        .iter()
+        .any(|d| d.contains("a derived value holds at most one reduction, and this reads both threshold_sensitivity(...) and current_factor_sensitivity(...)")),
+    );
+    assert!(
+        with_derived(
+            "bad := sigma(steps.levels[\"out\"]) + mean(steps.levels[\"out\"])",
+            "at_most(bad, r().max_offset, label = \"k\")"
+        )
+        .iter()
+        .any(|d| d.contains("a derived value holds at most one reduction, and this reads both sigma(...) and mean(...)")),
+    );
+    // 2. Collection reduction wrapping a gradient sensitivity inside `derived`
+    //    is refused.
+    for word in ["sum", "greatest", "least", "peak_to_peak"] {
+        assert!(
+            with_derived(
+                &format!("bad := {word}(threshold_sensitivity(shifts.levels))"),
+                "at_most(bad, q(\"1 V/(V/m)\"), label = \"k\")"
+            )
+            .iter()
+            .any(|d| d.contains(&format!(
+                "a derived value holds at most one reduction, and {word}(...) holds threshold_sensitivity(...)"
+            ))),
+            "{word} inside derived should be refused",
+        );
+    }
+    // 3. Collection reduction wrapping a Monte Carlo statistic in derived.
+    assert!(
+        with_derived(
+            "bad := greatest(sigma(steps.levels))",
+            "at_most(bad, r().max_offset, label = \"k\")"
+        )
+        .iter()
+        .any(|d| d.contains("greatest(...) reduces quantities across a collection, and this is a statistic of Monte Carlo samples")),
+    );
+    // 4. Regression: every form accepted on main outside `derived` stays
+    //    accepted — including arithmetic combining two gradient sensitivities,
+    //    `each`/`worst`/`sum`/`greatest`/`least`/`peak_to_peak` over gradient
+    //    sensitivities, and gradient sensitivities in limits.
+    let combined_gradient_forms = replaced(
+        SPEC,
+        "at_most(step.kick, r().max_offset, label = \"kick\")",
+        concat!(
+            "at_most(abs(threshold_sensitivity(shifts.levels[\"out\"])) * process().threshold_gradient + abs(current_factor_sensitivity(shifts.levels[\"out\"])) * process().current_factor_gradient, r().max_offset, label = \"grad_sum\"),\n",
+            "                at_most(each(abs(threshold_sensitivity(shifts.levels)) * process().threshold_gradient + abs(current_factor_sensitivity(shifts.levels)) * process().current_factor_gradient), r().max_offset, label = \"grad_each_{}\"),\n",
+            "                at_most(worst(abs(threshold_sensitivity(shifts.levels)) * process().threshold_gradient + abs(current_factor_sensitivity(shifts.levels)) * process().current_factor_gradient), r().max_offset, label = \"grad_worst\"),\n",
+            "                at_most(sum(abs(threshold_sensitivity(shifts.levels)) * process().threshold_gradient + abs(current_factor_sensitivity(shifts.levels)) * process().current_factor_gradient), r().max_offset, label = \"grad_sum_all\"),\n",
+            "                at_most(sum(threshold_sensitivity(shifts.levels)), q(\"1 V/(V/m)\"), label = \"grad_sum_one\"),\n",
+            "                at_most(greatest(threshold_sensitivity(shifts.levels)), q(\"1 V/(V/m)\"), label = \"grad_greatest\"),\n",
+            "                at_least(least(threshold_sensitivity(shifts.levels)), q(\"-1 V/(V/m)\"), label = \"grad_least\"),\n",
+            "                at_most(peak_to_peak(threshold_sensitivity(shifts.levels)), q(\"1 V/(V/m)\"), label = \"grad_pp\"),\n",
+            "                within(threshold_sensitivity(shifts.levels[\"out\"]), threshold_sensitivity(shifts.levels[\"out\"]), q(\"1 V/(V/m)\"), label = \"grad_limit\")",
+        ),
+    );
+    assert_eq!(
+        diagnostics(BENCH, &combined_gradient_forms),
+        Vec::<String>::new()
+    );
+    // Combining a derived gradient sensitivity with another gradient
+    // sensitivity in an expectation also works cleanly.
+    assert_eq!(
+        with_derived(
+            "vt_contrib := abs(threshold_sensitivity(shifts.levels[\"out\"])) * process().threshold_gradient",
+            "at_most(vt_contrib + abs(current_factor_sensitivity(shifts.levels[\"out\"])) * process().current_factor_gradient, r().max_offset, label = \"grad_total\")",
+        ),
+        Vec::<String>::new(),
+    );
+    // Two Monte Carlo statistics in a plain expectation keep main's estimate
+    // arithmetic refusal (not the derived one-reduction message).
+    let two_mc_in_expect = spec_with(
+        "at_most(step.kick, r().max_offset, label = \"kick\")",
+        "at_most(sigma(steps.levels[\"out\"]) + mean(steps.levels[\"out\"]), r().max_offset, label = \"mc2\")",
+    );
+    assert!(
+        two_mc_in_expect
+            .iter()
+            .any(|d| d.contains("two statistics") || d.contains("estimate")),
+        "{two_mc_in_expect:?}"
+    );
+    assert!(
+        !two_mc_in_expect
+            .iter()
+            .any(|d| d.contains("at most one reduction")),
+        "{two_mc_in_expect:?}"
+    );
+}
+
+#[test]
+fn derived_values_check_statistics_limits_layout_size_and_structure() {
+    let with_derived = |derived_clause: &str, expect_clause: &str| {
+        let s = replaced(
+            SPEC,
+            "expect = [at_most(step.kick, r().max_offset, label = \"kick\")],",
+            &format!("derived = [{derived_clause}],\n            expect = [{expect_clause}],"),
+        );
+        diagnostics(BENCH, &s)
+    };
+
+    // A derived estimate cannot stand in a limit, a collection reduction,
+    // another statistic, or without `to(...)` when its unit was cleared.
+    assert!(
+        with_derived(
+            "s := sigma(steps.levels[\"out\"])",
+            "at_most(step.kick, s, label = \"k\")"
+        )
+        .iter()
+        .any(|d| d.contains("a limit is a quantity, not a statistic of Monte Carlo samples")),
+    );
+    assert!(
+        with_derived(
+            "s := sigma(steps.levels[\"out\"])",
+            "at_most(greatest(step.levels + s), r().max_offset, label = \"k\")"
+        )
+        .iter()
+        .any(|d| d.contains("greatest(...) reduces quantities across a collection, and this is a statistic of Monte Carlo samples")),
+    );
+    assert!(
+        with_derived(
+            "s := sigma(steps.levels[\"out\"])",
+            "at_most(sigma(steps.levels[\"out\"] - s), r().max_offset, label = \"k\")"
+        )
+        .iter()
+        .any(|d| d.contains("nothing reduces an estimate: s is a statistic of Monte Carlo samples")),
+    );
+    assert!(
+        with_derived(
+            "r := sigma(steps.levels[\"out\"]) / condition().vdd",
+            "at_most(r, q(\"1 1\"), label = \"k\")"
+        )
+        .iter()
+        .any(|d| d.contains("a statistic divided by a quantity is an estimate of a number")),
+    );
+
+    // `is_true` refuses a derived value clearly.
+    assert_eq!(
+        with_derived("k := step.kick", "is_true(k, label = \"ok\")"),
+        [
+            "spec:49:31: ok: is_true reads a bool of a measure's result, and k is a derived value, which holds a figure, not a bool"
+        ]
+    );
+
+    // Reading `layout().area` or `layout().width` through derived values in a
+    // test with measures is refused.
+    assert!(
+        with_derived(
+            "a := layout().area, b := a * 2",
+            "at_most(b, r().max_area, label = \"area\")"
+        )
+        .iter()
+        .any(|d| d.contains("area reads the drawn cell's size, layout().area or layout().width, in test settled, which measures")),
+    );
+
+    // Unswept condition axis read inside a derived value is refused once at
+    // the derived value's read.
+    let unswept = replaced(
+        SPEC,
+        "conditions = corners(\"tt\", \"ss\") * temperatures(-40, 125) * supplies(0.9, 1.1) * passive_corners(),",
+        "conditions = corners(\"tt\") * sweep(\"iin\", q(\"5 uA\")),",
+    );
+    let unswept = replaced(
+        &unswept,
+        "expect = [at_most(step.kick, r().max_offset, label = \"kick\")],",
+        "derived = [cur := condition()[\"iin\"]],\n            expect = [at_most(cur, q(\"10 uA\"), label = \"i\")],",
+    );
+    assert_eq!(
+        diagnostics(BENCH, &unswept),
+        [
+            "spec:48:31: condition()[\"iin\"] reads an axis of the block's own that test settled's conditions don't sweep, which they do as sweep(\"iin\", ...)"
+        ]
+    );
+
+    // Structure checks on raw models: unset value, multiple reduction flags,
+    // and stray `each = true` on a derived value's expression.
+    let mut model = read_spec(SPEC).expect("parses");
+    model.tests[3].derived.push(crate::model::Derived {
+        name: "bad_unset".to_string(),
+        ..Default::default()
+    });
+    model.tests[3].derived.push(crate::model::Derived {
+        name: "bad_flags".to_string(),
+        value: Expression {
+            text: "step.levels".to_string(),
+            each: true,
+            ..Default::default()
+        }
+        .into(),
+        sum: true,
+        greatest: true,
+        ..Default::default()
+    });
+    let structural: Vec<String> = crate::structure::spec(&model)
+        .into_iter()
+        .map(|d| d.message)
+        .collect();
+    assert!(
+        structural
+            .iter()
+            .any(|m| m.contains("derived value bad_unset of test settled has no value")),
+        "{structural:?}"
+    );
+    assert!(
+        structural
+            .iter()
+            .any(|m| m.contains("derived value bad_flags takes at most one collection reduction")),
+        "{structural:?}"
+    );
+    assert!(
+        structural
+            .iter()
+            .any(|m| m.contains(crate::names::EACH_LIMIT_ALONE)),
+        "{structural:?}"
     );
 }

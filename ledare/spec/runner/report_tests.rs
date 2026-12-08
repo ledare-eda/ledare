@@ -6400,3 +6400,379 @@ fn plan_and_report_agree_on_measured_length_and_layout_width_um() {
         "unexpected report error: {rep_errs:?}"
     );
 }
+
+#[test]
+fn derived_values_evaluate_in_order_lazily_once_per_condition_and_through_reductions() {
+    let pool = pool();
+    let msgs = messages(&pool);
+    let blk = reported();
+    let bench = bench();
+    let types = [probe(false)];
+
+    // 1. Values, ordering, chaining, collection reductions (`sum`, `greatest`,
+    // `least`, `peak_to_peak`), derived Monte Carlo estimate & numeric scaling,
+    // and derived scalar inside a statistic's argument.
+    let spec_src = crate::tests::spec_text(
+        r#"
+        "chain": test(
+            conditions = corners("tt", "ss"),
+            measures = [gain := bench().gain],
+            derived = [
+                doubled := gain.gain * 2,
+                shifted := doubled + q("1 V/V"),
+                hi := greatest(gain.errors[1:]),
+                lo := least(gain.errors[1:]),
+                pp := peak_to_peak(gain.errors[1:]),
+                total := sum(gain.errors[1:]),
+                double_pp := pp * 2,
+                limit_hi := hi + q("1 V"),
+            ],
+            expect = [
+                at_least(shifted, q("5 V/V"), label = "shifted"),
+                at_most(hi, limit_hi, label = "hi"),
+                at_least(lo, q("0 V"), label = "lo"),
+                at_most(double_pp, q("10 V"), label = "double_pp"),
+                at_most(total, q("20 V"), label = "total"),
+            ],
+        ),
+        "mc_derived": test(
+            measures = [
+                nominal := bench().gain,
+                gains := monte_carlo(bench().gain, samples = 3),
+            ],
+            derived = [
+                k := 3,
+                s := sigma(gains.gain),
+                spread := k * s,
+                scale := nominal.gain,
+                norm_spread := sigma(gains.gain / scale),
+            ],
+            expect = [
+                at_most(spread, q("50 V/V"), label = "spread"),
+                at_most(norm_spread, q("10 1"), label = "norm_spread"),
+            ],
+        ),
+"#,
+    );
+    let parsed = spec_format::read_spec(&spec_src).expect("spec parses");
+    let make_probe = |id: &str, gain: f64, errs: &[f64]| protocol::Response {
+        id: id.to_string(),
+        outcome: Some(protocol::response::Outcome::Result(Box::new(
+            protocol::Packed {
+                type_name: RESULT.to_string(),
+                payload: message(
+                    &pool,
+                    RESULT,
+                    vec![
+                        ("gain", quantity(&pool, gain, "V/V")),
+                        (
+                            "errors",
+                            Field::List(errs.iter().map(|&v| quantity(&pool, v, "V")).collect()),
+                        ),
+                    ],
+                )
+                .encode_to_vec(),
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    };
+    let responses = protocol::Responses {
+        responses: vec![
+            make_probe("chain/0/gain/0", 3.0, &[10.0, 2.0, 5.0, 4.0]),
+            make_probe("chain/1/gain/0", 4.0, &[10.0, 1.0, 6.0, 3.0]),
+            make_probe("mc_derived/0/nominal/0", 5.0, &[]),
+            make_probe("mc_derived/0/gains/0", 4.5, &[]),
+            make_probe("mc_derived/0/gains/1", 5.25, &[]),
+            make_probe("mc_derived/0/gains/2", 6.0, &[]),
+        ],
+        ..Default::default()
+    };
+    let expected_results = ExpectedResults::new(&parsed, &bench, &types);
+    let extracted =
+        Extracted::new(pool.clone(), &expected_results, &responses).expect("extractions");
+    let rep = report(
+        &Check {
+            spec: &parsed,
+            spec_file: "test.spec",
+            messages: &msgs,
+            block: &blk,
+            plan: &Preparation::default(),
+            extracted: &extracted,
+            unsimulated: &[],
+            shard: Shard::WHOLE,
+            defers_layout: false,
+        },
+        &no_stages(),
+    )
+    .expect("report");
+    assert!(rep.errors.is_empty(), "{:?}", rep.errors);
+    let value_of = |test: &str, corner: &str, label: &str| -> (f64, String, bool) {
+        let m = rep
+            .measurements
+            .iter()
+            .find(|m| {
+                m.test == test
+                    && m.label == label
+                    && m.condition.as_option().is_some_and(|c| c.corner == corner)
+            })
+            .unwrap_or_else(|| panic!("missing {test}/{corner}/{label}"));
+        (
+            m.value,
+            m.unit.clone(),
+            m.collection_reduction.as_option().is_some(),
+        )
+    };
+    // Condition 0 (tt): gain = 3 -> doubled = 6, shifted = 7; errors[1:] = [2, 5, 4]
+    // -> hi = 5, lo = 2, pp = 3, double_pp = 6, total = 11.
+    // Reading a derived collection reduction in a scalar expectation leaves
+    // `Measurement.collection_reduction` unset.
+    assert_eq!(
+        value_of("test_chain", "tt", "shifted"),
+        (7.0, "V/V".into(), false)
+    );
+    assert_eq!(value_of("test_chain", "tt", "hi"), (5.0, "V".into(), false));
+    assert_eq!(value_of("test_chain", "tt", "lo"), (2.0, "V".into(), false));
+    assert_eq!(
+        value_of("test_chain", "tt", "double_pp"),
+        (6.0, "V".into(), false)
+    );
+    assert_eq!(
+        value_of("test_chain", "tt", "total"),
+        (11.0, "V".into(), false)
+    );
+    // Condition 1 (ss): gain = 4 -> shifted = 9; errors[1:] = [1, 6, 3] -> hi = 6, double_pp = 10, total = 10.
+    // Confirms derived cache does not leak across conditions.
+    assert_eq!(
+        value_of("test_chain", "ss", "shifted"),
+        (9.0, "V/V".into(), false)
+    );
+    assert_eq!(value_of("test_chain", "ss", "hi"), (6.0, "V".into(), false));
+    assert_eq!(
+        value_of("test_chain", "ss", "double_pp"),
+        (10.0, "V".into(), false)
+    );
+    assert_eq!(
+        value_of("test_chain", "ss", "total"),
+        (10.0, "V".into(), false)
+    );
+
+    // Monte Carlo derived matches direct `3 * sigma([4.5, 5.25, 6.0])` and
+    // `sigma([4.5/5, 5.25/5, 6.0/5])`.
+    let raw_sigma = sigma(&[q(4.5, "V/V"), q(5.25, "V/V"), q(6.0, "V/V")], None)
+        .expect("sigma")
+        .scaled(3.0)
+        .expect("scaled");
+    let spread_m = rep
+        .measurements
+        .iter()
+        .find(|m| m.test == "test_mc_derived" && m.label == "spread")
+        .expect("spread");
+    assert!(spread_m.passed);
+    assert!((spread_m.value - raw_sigma.0.upper).abs() < 1e-12);
+    let norm_m = rep
+        .measurements
+        .iter()
+        .find(|m| m.test == "test_mc_derived" && m.label == "norm_spread")
+        .expect("norm_spread");
+    assert!(norm_m.passed);
+
+    // 2. Lazy, once-per-condition evaluation verified directly via
+    // `Evaluation::test_counting_derived`:
+    // - `d0` is read by `d1` AND by two expectations -> evaluated ONCE.
+    // - `d1` is read by two expectations AND inside `each(...)` across 3 keys -> evaluated ONCE.
+    // - `d2` reads an unset field (`gain.fraction`), NEVER read -> evaluated ZERO times, no error!
+    // - `d3` is read only by the 2nd expectation -> evaluated ONCE.
+    let lazy_src = crate::tests::spec_text(
+        r#"
+        "lazy": test(
+            measures = [gain := bench().gain],
+            derived = [
+                d0 := gain.gain * 2,
+                d1 := d0 + q("1 V/V"),
+                d2 := gain.fraction + q("1 1"),
+                d3 := d0 + q("2 V/V"),
+            ],
+            expect = [
+                at_least(d0 + d1, q("10 V/V"), label = "sum1"),
+                at_most(each(gain.errors - q("0 V") + (d1 - d1) / q("1 V/V") * q("1 V")), q("20 V"), label = "e_{}"),
+                at_least(d0 + d1 + d3, q("15 V/V"), label = "sum2"),
+            ],
+        ),
+"#,
+    );
+    let lazy_spec = spec_format::read_spec(&lazy_src).expect("parses");
+    let lazy_responses = protocol::Responses {
+        responses: vec![make_probe("lazy/0/gain/0", 3.0, &[1.0, 2.0, 3.0])],
+        ..Default::default()
+    };
+    let lazy_expected = ExpectedResults::new(&lazy_spec, &bench, &types);
+    let lazy_extracted =
+        Extracted::new(pool.clone(), &lazy_expected, &lazy_responses).expect("extracted");
+    let formulas = spec_format::Formulas::of(&lazy_spec.formulas, "test.spec").expect("formulas");
+    let eval = Evaluation {
+        spec_file: "test.spec",
+        formulas: &formulas,
+        messages: &msgs,
+        block: &blk,
+        extracted: &lazy_extracted,
+    };
+    let (recorded, counts) =
+        eval.test_counting_derived(&lazy_spec.tests[0], 0, &Condition::default(), 1.8);
+    assert!(recorded.error.is_none(), "{:?}", recorded.error);
+    assert_eq!(recorded.measurements.len(), 5);
+    assert_eq!(counts, vec![1, 1, 0, 1]);
+}
+
+#[test]
+fn plan_and_report_agree_on_limit_units_through_derived_values() {
+    use crate::plan::{Check as PlanCheck, plan as plan_spec};
+
+    let pool = pool();
+    let bench = bench();
+    let types = [probe(false)];
+    let msgs = messages(&pool);
+    let mut blk = reported();
+    blk.width = MessageField::some(q(5.0, "um"));
+
+    let run_pair = |spec_src: &str| -> (Result<(), Vec<String>>, Result<Vec<String>, String>) {
+        let parsed = spec_format::read_spec(spec_src).expect("spec parses");
+        let plan_result = plan_spec(&PlanCheck {
+            bench: &bench,
+            bench_file: "test.bench",
+            spec: &parsed,
+            spec_file: "test.spec",
+            types: &types,
+            pool: pool.clone(),
+            messages: &msgs,
+            block: &blk,
+            stages: 1,
+            unsimulated: &[],
+            defers_layout: false,
+        })
+        .map(|_| ());
+        let responses = protocol::Responses {
+            responses: vec![protocol::Response {
+                id: "t/0/m/0".to_string(),
+                outcome: Some(protocol::response::Outcome::Result(Box::new(
+                    protocol::Packed {
+                        type_name: RESULT.to_string(),
+                        payload: message(
+                            &pool,
+                            RESULT,
+                            vec![
+                                ("gain", quantity(&pool, 100.0, "V/V")),
+                                (
+                                    "errors",
+                                    Field::List(vec![
+                                        quantity(&pool, 1.0, "V"),
+                                        quantity(&pool, 2.0, "V"),
+                                    ]),
+                                ),
+                                (
+                                    "channel_length",
+                                    Field::Message(message(
+                                        &pool,
+                                        "ledare.Length",
+                                        vec![("um", Field::F64(0.18))],
+                                    )),
+                                ),
+                            ],
+                        )
+                        .encode_to_vec(),
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let expected_results = ExpectedResults::new(&parsed, &bench, &types);
+        let extracted =
+            Extracted::new(pool.clone(), &expected_results, &responses).expect("extractions");
+        let rep = report(
+            &Check {
+                spec: &parsed,
+                spec_file: "test.spec",
+                messages: &msgs,
+                block: &blk,
+                plan: &Preparation::default(),
+                extracted: &extracted,
+                unsimulated: &[],
+                shard: Shard::WHOLE,
+                defers_layout: false,
+            },
+            &no_stages(),
+        )
+        .map(|r| r.errors.into_iter().map(|e| e.message).collect());
+        (plan_result, rep)
+    };
+
+    // Chained scalar derived value carrying `m.channel_length` (`nm`):
+    // matching `nm` bound accepts in both plan and report; `um` bound refuses
+    // in both plan (with provenance) and report.
+    let ok_scalar = r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(
+            measures = [m := bench().gain],
+            derived = [l0 := m.channel_length, l1 := l0 + q("20 nm")],
+            expect = [between(m.channel_length, l1, q("500 nm"), label = "len")],
+        ),
+    },
+)
+"#;
+    let (plan_res, rep_res) = run_pair(ok_scalar);
+    assert!(plan_res.is_ok(), "{plan_res:?}");
+    assert_eq!(rep_res, Ok(vec![]));
+
+    let bad_scalar = r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(
+            measures = [m := bench().gain],
+            derived = [l0 := m.channel_length, l1 := l0 * 2],
+            expect = [between(m.channel_length, l1, q("1 um"), label = "len")],
+        ),
+    },
+)
+"#;
+    let (plan_res, rep_res) = run_pair(bad_scalar);
+    let plan_errs = plan_res.expect_err("plan should refuse mismatched units through derived");
+    assert_eq!(plan_errs.len(), 1, "{plan_errs:?}");
+    assert!(
+        plan_errs[0].ends_with(
+            "len: a range's bounds are in one unit, not in nm and um (m.channel_length is in nm)"
+        ),
+        "{plan_errs:?}"
+    );
+    let rep_errs = rep_res.expect("report errors");
+    assert_eq!(rep_errs.len(), 1, "{rep_errs:?}");
+    assert!(
+        rep_errs[0].ends_with("len: a range's bounds are in one unit, not in nm and um"),
+        "{rep_errs:?}"
+    );
+
+    // A collection-reduction derived value in a `between` bound stays unknown
+    // at plan time (never falsely refusing) and evaluates cleanly at report time.
+    let reduction_bound = r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(
+            measures = [m := bench().gain],
+            derived = [hi := greatest(m.errors)],
+            expect = [between(q("1.5 V"), q("0 V"), hi, label = "e")],
+        ),
+    },
+)
+"#;
+    let (plan_res, rep_res) = run_pair(reduction_bound);
+    assert!(plan_res.is_ok(), "{plan_res:?}");
+    assert_eq!(rep_res, Ok(vec![]));
+}

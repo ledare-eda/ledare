@@ -908,7 +908,7 @@ impl Filler<'_> {
         let expectations = test
             .expectations
             .iter()
-            .map(|found| self.expectation(found, &resolved, &measure_names))
+            .map(|found| self.expectation(found, &resolved, &measure_names, &test.derived))
             .collect();
         Ok(proto::Test {
             name: test.name.clone(),
@@ -1013,6 +1013,7 @@ impl Filler<'_> {
         found: &format::Expectation,
         resolved: &[Condition],
         measures: &[&str],
+        derived: &[format::Derived],
     ) -> proto::Expectation {
         let (kind, bounds): (&str, Vec<(&str, &Expression)>) = match &found.limit {
             Some(expectation::Limit::AtLeast(limit)) => ("at_least", vec![("limit", limit)]),
@@ -1085,18 +1086,17 @@ impl Filler<'_> {
         read_texts.extend(found.entries.iter().filter_map(|e| e.value.as_option()));
         let mut read: BTreeSet<&str> = BTreeSet::new();
         let mut reads_layout = false;
-        for expression in read_texts {
-            for path in paths(expression) {
-                if let Some(root) = path.first() {
-                    if root == LAYOUT {
-                        reads_layout = true;
-                    }
-                    if let Some(name) = measures.iter().find(|name| **name == root.as_str()) {
-                        read.insert(name);
-                    }
+        for path in paths_through_derived(&read_texts, measures, derived) {
+            if let Some(root) = path.first() {
+                if root == LAYOUT {
+                    reads_layout = true;
+                }
+                if let Some(name) = measures.iter().find(|name| **name == root.as_str()) {
+                    read.insert(name);
                 }
             }
         }
+        let derived_names: Vec<&str> = derived.iter().map(|d| d.name.as_str()).collect();
         let limits = bounds
             .into_iter()
             .map(|(role, bound)| {
@@ -1113,7 +1113,7 @@ impl Filler<'_> {
                         ..Default::default()
                     }
                 } else {
-                    self.evaluated(bound, Of::Spec, resolved, &[])
+                    self.evaluated_with_derived(bound, Of::Spec, resolved, &[], &derived_names)
                 };
                 proto::Limit {
                     role: role.to_string(),
@@ -1154,7 +1154,7 @@ impl Filler<'_> {
                             value: value.map(written).unwrap_or_default(),
                             measures: value
                                 .map(|v| {
-                                    paths(v)
+                                    paths_through_derived(&[v], measures, derived)
                                         .iter()
                                         .filter_map(|path| path.first())
                                         .filter(|root| measures.contains(&root.as_str()))
@@ -1186,6 +1186,7 @@ impl Filler<'_> {
         formula: Option<&str>,
         of: Of,
         local: &[String],
+        derived: &[&str],
         within: &mut Vec<String>,
     ) -> proto::Name {
         let root = path.first().map(String::as_str).unwrap_or_default();
@@ -1195,6 +1196,7 @@ impl Filler<'_> {
             ..Default::default()
         };
         let skipped = local.iter().any(|l| l == root)
+            || derived.contains(&root)
             || root == LAYOUT
             || root == PROCESS
             || root == CONDITION
@@ -1223,8 +1225,14 @@ impl Filler<'_> {
             for (inner, inner_formula) in
                 direct_names(&formula_expressions(read), self.formulas(of))
             {
-                name.names
-                    .push(self.name(&inner, inner_formula.as_deref(), of, local, within));
+                name.names.push(self.name(
+                    &inner,
+                    inner_formula.as_deref(),
+                    of,
+                    local,
+                    derived,
+                    within,
+                ));
             }
             within.pop();
         }
@@ -1242,6 +1250,17 @@ impl Filler<'_> {
         conditions: &[Condition],
         local: &[String],
     ) -> proto::Evaluated {
+        self.evaluated_with_derived(expression, of, conditions, local, &[])
+    }
+
+    fn evaluated_with_derived(
+        &self,
+        expression: &Expression,
+        of: Of,
+        conditions: &[Condition],
+        local: &[String],
+        derived: &[&str],
+    ) -> proto::Evaluated {
         let reads = Reads::of(expression, self.formulas(of));
         let nominal = [Condition::default()];
         let conditions_given = conditions;
@@ -1253,12 +1272,23 @@ impl Filler<'_> {
         let names = reads
             .names
             .iter()
-            .map(|(path, formula)| self.name(path, formula.as_deref(), of, local, &mut Vec::new()))
+            .map(|(path, formula)| {
+                self.name(
+                    path,
+                    formula.as_deref(),
+                    of,
+                    local,
+                    derived,
+                    &mut Vec::new(),
+                )
+            })
             .collect();
         let unavailable = if let Some(why) = reads.why_unavailable() {
             Some(why)
         } else if let Some(parameter) = local.iter().find(|l| reads.roots.contains(l.as_str())) {
             Some(format!("given by each use of the fixture, as {parameter}"))
+        } else if let Some(name) = derived.iter().find(|d| reads.roots.contains(**d)) {
+            Some(format!("derived by the test, as {name}"))
         } else if reads.condition && conditions_given.is_empty() {
             Some(match self.at(expression, of, &nominal[0]) {
                 Ok(value) => format!(
@@ -1398,7 +1428,7 @@ impl Filler<'_> {
                 let element: Vec<String> = std::iter::once(root.clone())
                     .chain(element.iter().cloned())
                     .collect();
-                self.name(&element, None, Of::Bench, &[], &mut Vec::new())
+                self.name(&element, None, Of::Bench, &[], &[], &mut Vec::new())
             })
             .collect();
         let condition = Condition::default();
@@ -2000,6 +2030,36 @@ fn paths(expression: &Expression) -> Vec<Vec<String>> {
         .into_iter()
         .map(|(_, path)| path)
         .collect()
+}
+
+/// Every path read by `roots`, walking through `derived` values (transitively,
+/// skipping names shadowed by `measures`, visiting each derived entry at most
+/// once).
+fn paths_through_derived(
+    roots: &[&Expression],
+    measures: &[&str],
+    derived: &[format::Derived],
+) -> Vec<Vec<String>> {
+    let mut out = Vec::new();
+    let mut stack: Vec<&Expression> = roots.iter().copied().rev().collect();
+    let mut seen_derived: BTreeSet<usize> = BTreeSet::new();
+    while let Some(expr) = stack.pop() {
+        for path in paths(expr) {
+            if let [root] = path.as_slice()
+                && !measures.contains(&root.as_str())
+                && let Some(idx) = derived.iter().position(|d| d.name == *root)
+            {
+                if seen_derived.insert(idx)
+                    && let Some(derived_expr) = derived[idx].value.as_option()
+                {
+                    stack.push(derived_expr);
+                }
+                continue;
+            }
+            out.push(path);
+        }
+    }
+    out
 }
 
 /// `expression` as the format prints it, or as its file writes it where it

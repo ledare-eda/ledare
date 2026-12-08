@@ -34,12 +34,12 @@ use crate::expression;
 use crate::formulas::AXES;
 use crate::model::{
     Activity, Argument, Axis, Bench, Binding, Case, ConditionOverride, Conditions, Controlled,
-    DcState, Driver, Dut, Element, Expectation, Expression, Expressions, Fixture, FixtureParameter,
-    FixtureUse, Flag, Formula, Gradients, GridPoint, Instance, Keyed, Label, LabelSide, Measure,
-    MonteCarlo, Names, Numbers, Passive, PinRef, Place, PointRow, Points, Pulse, Pwl, PwlPoint,
-    Range, Reason, Reference, References, Source, Spec, Sweep, Switch, Table, Test, Tolerance,
-    Wire, WireStep, argument, axis, element, expectation, formula, label, measure, source,
-    wire_step,
+    DcState, Derived, Driver, Dut, Element, Expectation, Expression, Expressions, Fixture,
+    FixtureParameter, FixtureUse, Flag, Formula, Gradients, GridPoint, Instance, Keyed, Label,
+    LabelSide, Measure, MonteCarlo, Names, Numbers, Passive, PinRef, Place, PointRow, Points,
+    Pulse, Pwl, PwlPoint, Range, Reason, Reference, References, Source, Spec, Sweep, Switch, Table,
+    Test, Tolerance, Wire, WireStep, argument, axis, element, expectation, formula, label, measure,
+    source, wire_step,
 };
 use crate::names::{self, Key};
 use crate::print;
@@ -2247,7 +2247,12 @@ impl<'t> Reader<'t> {
         const TEST: Signature = entry(
             0,
             0,
-            &[("conditions", false), ("measures", false), ("expect", true)],
+            &[
+                ("conditions", false),
+                ("measures", false),
+                ("derived", false),
+                ("expect", true),
+            ],
         );
         let entries = self.dict(expr, "tests", Key::Name)?;
         let mut tests = Vec::new();
@@ -2269,6 +2274,10 @@ impl<'t> Reader<'t> {
                     Some(measures) => self.measures(measures),
                     None => Some(Vec::new()),
                 };
+                let derived = match bound.keyword("derived") {
+                    Some(derived) => self.derived(derived),
+                    None => Some(Vec::new()),
+                };
                 let expectations = self.expectations(bound.keyword("expect")?);
                 let (conditions, added) = conditions?;
                 Some(Test {
@@ -2277,6 +2286,7 @@ impl<'t> Reader<'t> {
                     conditions,
                     added,
                     measures: measures?,
+                    derived: derived?,
                     expectations: expectations?,
                     doc: bound.doc,
                     ..Default::default()
@@ -2732,6 +2742,99 @@ impl<'t> Reader<'t> {
             expr.range(),
             format!("{what} is read by its name there, as bench().offset"),
         )
+    }
+
+    /// A test's derived values, `[kick := greatest(abs(cycles.cycles[1:].kickback))]`,
+    /// each labelled with the name that later derived values and expectations
+    /// read it by.
+    fn derived(&mut self, expr: &Py) -> Option<Vec<Derived>> {
+        let entries = self.labelled(expr, "derived", names::DERIVED_EXAMPLE, str::to_string)?;
+        let mut derived = Vec::new();
+        let mut ok = true;
+        for (name, range, value) in entries {
+            match self.derived_entry(name, range, value) {
+                Some(entry) => derived.push(entry),
+                None => ok = false,
+            }
+        }
+        ok.then_some(derived)
+    }
+
+    fn derived_entry(&mut self, name: String, range: TextRange, expr: &Py) -> Option<Derived> {
+        let mut sum = false;
+        let mut greatest = false;
+        let mut least = false;
+        let mut peak_to_peak = false;
+        let inner = match expr {
+            Py::Call(call) if word_of(call) == Some(EACH) => {
+                return self.fail(
+                    call.range(),
+                    "a derived value holds one figure, not each(...)'s several: reduce the collection with sum(...), greatest(...), least(...) or peak_to_peak(...), or write each(...) in expect",
+                );
+            }
+            Py::Call(call) if word_of(call) == Some(WORST) => {
+                return self.fail(
+                    call.range(),
+                    "a derived value holds one figure, not worst(...)'s several: reduce the collection with sum(...), greatest(...), least(...) or peak_to_peak(...), or write worst(...) in expect",
+                );
+            }
+            Py::Call(call) if word_of(call) == Some(SUM) => {
+                let read = &call.arguments;
+                let ([path], []) = (read.args.as_ref(), read.keywords.as_ref()) else {
+                    return self.fail(call.range(), SUM_READS);
+                };
+                if let Py::Dict(_) = path {
+                    return self.fail(call.range(), SUM_READS);
+                }
+                sum = true;
+                path
+            }
+            Py::Call(call) if word_of(call) == Some(GREATEST) => {
+                let read = &call.arguments;
+                let ([path], []) = (read.args.as_ref(), read.keywords.as_ref()) else {
+                    return self.fail(call.range(), GREATEST_READS);
+                };
+                if let Py::Dict(_) = path {
+                    return self.fail(call.range(), GREATEST_READS);
+                }
+                greatest = true;
+                path
+            }
+            Py::Call(call) if word_of(call) == Some(LEAST) => {
+                let read = &call.arguments;
+                let ([path], []) = (read.args.as_ref(), read.keywords.as_ref()) else {
+                    return self.fail(call.range(), LEAST_READS);
+                };
+                if let Py::Dict(_) = path {
+                    return self.fail(call.range(), LEAST_READS);
+                }
+                least = true;
+                path
+            }
+            Py::Call(call) if word_of(call) == Some(PEAK_TO_PEAK) => {
+                let read = &call.arguments;
+                let ([path], []) = (read.args.as_ref(), read.keywords.as_ref()) else {
+                    return self.fail(call.range(), PEAK_TO_PEAK_READS);
+                };
+                if let Py::Dict(_) = path {
+                    return self.fail(call.range(), PEAK_TO_PEAK_READS);
+                }
+                peak_to_peak = true;
+                path
+            }
+            other => other,
+        };
+        let value = self.expression(inner, true)?;
+        Some(Derived {
+            name,
+            place: self.place(range).into(),
+            value: value.into(),
+            sum,
+            greatest,
+            least,
+            peak_to_peak,
+            ..Default::default()
+        })
     }
 
     fn expectations(&mut self, expr: &Py) -> Option<Vec<Expectation>> {
