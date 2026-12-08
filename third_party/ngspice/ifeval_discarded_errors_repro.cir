@@ -1,0 +1,74 @@
+* Discarded-iterate B-source arithmetic error reproducer (ngspice 47)
+* SPDX-FileCopyrightText: Lumiary AB
+* SPDX-License-Identifier: Apache-2.0
+*
+* What this shows
+* ---------------
+* A 5-element circuit combining a node whose Jacobian at the initial 0 V guess
+* is nearly singular (`Rleak = 1e110`, with a smooth monotone nonlinear clamp
+* `Bclamp` whose slope vanishes at `v(x) = 0`) and an unclamped polynomial
+* behavioral resistor `Brpoly` of the same form as SKY130's `res_high_po`
+* (`rbody * (1 + vc1*|V| + vc2*|V|^2 + vc3*|V|^3)`).
+*
+* On the first plain-Newton iterate from 0 V, `v(x)` and `v(y)` overshoot to
+* `1e107 V`, overflowing `pow(abs(v(y)), 3)` in `PTeval`
+* (`src/spicelib/parser/ifeval.c`). `ASRCload` returns `E_BADPARM`, ngspice
+* discards that iterate, and dynamic gmin stepping converges cleanly to the
+* unique operating point `v(x) = v(y) = 1.961179751371539 V` (matching
+* `noopiter` gmin-only stepping to machine precision) and exits 0.
+*
+* On unpatched ngspice 47 (under both KLU and SPARSE 1.3), `PTeval` and
+* `ASRCload` still print `Error: 1e+107, 3 out of range for pow` and
+* `    in line brpoly` to stderr from the discarded iterate.
+*
+* With `ifeval_discarded_errors.patch`, `E_PARMVAL` diagnostics during a
+* retryable Newton solve are deferred and discarded when the solve converges,
+* so no `Error:` line is emitted and the operating point is bit-identical.
+*
+* How to run
+* ----------
+* 1. Patched or unpatched ngspice 47 with KLU (as written):
+*      ngspice -b third_party/ngspice/ifeval_discarded_errors_repro.cir
+* 2. SPARSE 1.3 (remove the `.options klu` line):
+*      grep -v '^\.options klu$' third_party/ngspice/ifeval_discarded_errors_repro.cir > /tmp/repro_sparse.cir
+*      ngspice -b /tmp/repro_sparse.cir
+*
+* Measured results (ngspice 47, Linux x86_64)
+* -------------------------------------------
+* - Unpatched ngspice 47, `.options klu` (and SPARSE 1.3):
+*     stderr:
+*       Error: 1e+107, 3 out of range for pow
+*           in line brpoly
+*
+*       Note: Starting dynamic gmin stepping
+*       Note: Dynamic gmin stepping completed
+*     stdout:
+*       sim_status=0
+*       v(x) = 1.961179751371539e+00
+*       v(y) = 1.961179751371539e+00
+*       i(ebuf) = -1.91481754260797e-03
+* - Patched ngspice 47 (`ifeval_discarded_errors.patch`), `.options klu` (and SPARSE 1.3):
+*     stderr:
+*       Note: Starting dynamic gmin stepping
+*       Note: Dynamic gmin stepping completed
+*     stdout:
+*       sim_status=0
+*       v(x) = 1.961179751371539e+00
+*       v(y) = 1.961179751371539e+00
+*       i(ebuf) = -1.91481754260797e-03
+
+.options klu
+
+Iin 0 x DC 1m
+Rleak x 0 1e110
+Bclamp x 0 I=1m*(v(x)-tanh(v(x)))
+Ebuf y 0 x 0 1
+Brpoly y 0 I=v(y)/(1e3*(1 + 1e-2*abs(v(y)) + 1e-3*(abs(v(y))^2) + 1e-4*pow(abs(v(y)), 3)))
+
+.control
+set numdgt=15
+op
+echo sim_status=$sim_status
+print v(x) v(y) i(Ebuf)
+.endc
+.end

@@ -1,0 +1,600 @@
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-FileCopyrightText: 1985, 1987 Wayne A. Christopher
+SPDX-FileCopyrightText: 1985 Thomas L. Quarles
+SPDX-FileCopyrightText: 1987 Kanwar Jit Singh
+SPDX-FileCopyrightText: 1990 Regents of the University of California
+SPDX-FileCopyrightText: 1991 Georgia Tech Research Corporation
+SPDX-FileCopyrightText: 1999, 2005 Paolo Nenzi
+SPDX-FileCopyrightText: 2000, 2001 AlansFixes
+SPDX-FileCopyrightText: 2023 Vyacheslav Shevchuk
+SPDX-License-Identifier: BSD-3-Clause
+
+Source: ngspice 47.
+
+Defers B-source parse-tree arithmetic range errors (`E_PARMVAL`) reported by
+`PTeval` (`src/spicelib/parser/ifeval.c`) and `ASRCload`
+(`src/spicelib/devices/asrc/asrcload.c`) while inside a retryable Newton solve,
+discarding them when the solve converges cleanly on a subsequent iterate,
+homotopy step, or reduced timestep, and flushing them to `stderr` (and honoring
+`ft_stricterror`) when the solve fails without recovering.
+
+In stock ngspice 47, `PTeval` writes `Error: <args> out of range for <op>` to
+`stderr` and `ASRCload` appends `    in line <name>` immediately upon hitting
+`HUGE` (for example when an unclamped polynomial behavioral resistor such as
+SKY130's `res_high_po` is evaluated at a runaway first plain-Newton iterate).
+`ASRCload` returns `E_BADPARM` (aborting `CKTload` and `NIiter`) and
+`ASRCconvTest` returns `E_BADPARM` (forcing `CKTnoncon != 0` in `NIconvTest`),
+so an iterate on which `IFeval` fails is never accepted as a converged solution.
+When the enclosing solver discards that iterate and converges via gmin/source
+stepping (`CKTop`), timestep cutback (`DCtran`), `CKTop`/`EVTop` fallback
+(`DCtrCurv` / `EVTop`), or damping (`NIiter`), stock ngspice still leaves the
+`Error:` lines from the discarded iterate on `stderr`.
+
+This patch adds a small scoped deferral stack and fixed 2048-byte static buffer
+in `src/spicelib/parser/ifeval.c` (declared in `src/include/ngspice/inpptree.h`
+and using file-local static state like `PTfudge_factor` and `asrc_vals`):
+- `NIiter`, `CKTop`, `DCtran` (around its per-timepoint retry loop), `DCtrCurv`
+  (around continuation `NIiter` + fallback `CKTop`/`EVTop`), and `EVTop` (around
+  continuation `NIiter` + fallback `CKTop`) bracket retryable Newton solves with
+  `IFeval_defer_begin()` and `IFeval_defer_end(failed)`.
+- Non-iterative `MODETRANOP && MODEUIC` loads (explicit user `.ic` in
+  `tran ... uic`), post-convergence `MODEINITSMSIG` `CKTload` calls,
+  `ASRCpzLoad`, `inp_evaluate_temper`, and internal parse-tree errors
+  (`E_PANIC`) are never deferred and print immediately to `stderr` as before.
+- When `CKTop` fails after exhausting all stepping methods, it flushes any
+  deferred arithmetic error before printing `Error: The operating point could
+  not be simulated successfully.` so nested callers (`DCtrCurv`, `EVTop`) report
+  the cause in stock order without double-printing.
+- `CKTdoJob` and `ft_sigintr_cleanup` call `IFeval_defer_reset()` so no signal
+  `longjmp` can leave deferral active across jobs or commands.
+
+No numerical computation, iteration sequence, or convergence decision changes
+(except that `set strict_errorhandling` no longer aborts on a discarded
+iterate before retries run).
+
+diff --git a/src/frontend/signal_handler.c b/src/frontend/signal_handler.c
+--- a/src/frontend/signal_handler.c
++++ b/src/frontend/signal_handler.c
+@@ -9,6 +9,7 @@ Author: 1985 Wayne A. Christopher, U. C. Berkeley CAD Group
+ #include "ngspice/ngspice.h"
+ #include "ngspice/ifsim.h"
+ #include "ngspice/iferrmsg.h"
++#include "ngspice/inpptree.h"
+ #include "ngspice/cpdefs.h"
+ #include "ngspice/ftedefs.h"
+ #include "ngspice/ftedev.h"
+@@ -67,6 +68,7 @@ ft_sigintr_cleanup(void)
+ #endif /* defined(HAVE_GNUREADLINE) || defined(HAVE_BSDEDITLINE) */
+ 
+     /* To restore screen after an interrupt to a plot for instance */
++    IFeval_defer_reset();
+     cp_interactive = TRUE;
+     cp_resetcontrol(TRUE);
+ }
+diff --git a/src/include/ngspice/inpptree.h b/src/include/ngspice/inpptree.h
+--- a/src/include/ngspice/inpptree.h
++++ b/src/include/ngspice/inpptree.h
+@@ -174,6 +174,11 @@ typedef struct PTelement {
+ /* And in IFeval.c */
+ 
+ extern int IFeval(IFparseTree *tree, double gmin, double *result, double *vals, double *derivs);
++extern void IFeval_defer_reset(void);
++extern void IFeval_defer_begin(void);
++extern void IFeval_defer_end(int failed);
++extern void IFeval_defer_flush(void);
++extern void IFeval_report_line(const char *name);
+ 
+ #endif
+ 
+diff --git a/src/maths/ni/niiter.c b/src/maths/ni/niiter.c
+--- a/src/maths/ni/niiter.c
++++ b/src/maths/ni/niiter.c
+@@ -19,6 +19,7 @@ Modified: 2001 AlansFixes
+ #include "ngspice/smpdefs.h"
+ #include "ngspice/sperror.h"
+ #include "ngspice/fteext.h"
++#include "ngspice/inpptree.h"
+ 
+ /* Limit the number of 'singular matrix' warnings */
+ static int msgcount = 0;
+@@ -450,6 +451,9 @@ NIiter(CKTcircuit *ckt, int maxIter)
+ {
+     int iterno = 0;
+     int err;
++    int defer = !((ckt->CKTmode & MODETRANOP) && (ckt->CKTmode & MODEUIC));
++    if (defer)
++        IFeval_defer_begin();
+ #ifdef KLU
+     if (ckt->CKTkluRefine != KLU_REFINE_OFF && ckt->CKTkluMODE)
+         NIkluRefineBeginIter(ckt);
+@@ -460,6 +464,8 @@ NIiter(CKTcircuit *ckt, int maxIter)
+         ckt->CKTkluMODE)
+         NIkluRefineEndIter(ckt, iterno, err);
+ #endif
++    if (defer)
++        IFeval_defer_end(err != 0);
+     return err;
+ }
+ 
+diff --git a/src/spicelib/analysis/cktdojob.c b/src/spicelib/analysis/cktdojob.c
+--- a/src/spicelib/analysis/cktdojob.c
++++ b/src/spicelib/analysis/cktdojob.c
+@@ -10,6 +10,7 @@ Modified: 2000 AlansFixes
+ #include "ngspice/trandefs.h"
+ #include "ngspice/cpextern.h"
+ #include "ngspice/fteext.h"
++#include "ngspice/inpptree.h"
+ 
+ #include "analysis.h"
+ 
+@@ -48,6 +49,7 @@ CKTdoJob(CKTcircuit* ckt, int reset, TSKtask* task)
+ #endif
+ 
+     startTime = SPfrontEnd->IFseconds();
++    IFeval_defer_reset();
+ 
+     ckt->CKTtemp = task->TSKtemp;
+     ckt->CKTnomTemp = task->TSKnomTemp;
+diff --git a/src/spicelib/analysis/cktop.c b/src/spicelib/analysis/cktop.c
+--- a/src/spicelib/analysis/cktop.c
++++ b/src/spicelib/analysis/cktop.c
+@@ -11,6 +11,7 @@ Modified: 2005 Paolo Nenzi - Restructured
+ #include "ngspice/sperror.h"
+ #include "ngspice/cpextern.h"
+ #include "ngspice/fteext.h"
++#include "ngspice/inpptree.h"
+ 
+ #ifdef XSPICE
+ #include "ngspice/enh.h"
+@@ -28,6 +29,7 @@ CKTop (CKTcircuit *ckt, long int firstmode, long int continuemode,
+        int iterlim)
+ {
+     int converged;
++    int defer = !((firstmode & MODETRANOP) && (firstmode & MODEUIC));
+ 
+ #ifdef HAS_PROGREP
+     /* If this is called from dc simulation, don't set "op" */
+@@ -37,6 +39,9 @@ CKTop (CKTcircuit *ckt, long int firstmode, long int continuemode,
+ 
+     ckt->CKTmode = firstmode;
+ 
++    if (defer)
++        IFeval_defer_begin();
++
+     if (!ckt->CKTnoOpIter) {
+ #ifdef XSPICE
+         /* gtri - wbk - add convergence problem reporting flags */
+@@ -44,8 +49,11 @@ CKTop (CKTcircuit *ckt, long int firstmode, long int continuemode,
+             (ckt->CKTnumGminSteps <= 0) && (ckt->CKTnumSrcSteps <= 0);
+ #endif
+         converged = NIiter (ckt, iterlim);
+-        if (converged == 0)
++        if (converged == 0) {
++            if (defer)
++                IFeval_defer_end(0);
+             return converged;   /* successfull */
++        }
+     } else {
+         converged = 1;          /* the 'go directly to gmin stepping' option */
+     }
+@@ -72,8 +80,11 @@ CKTop (CKTcircuit *ckt, long int firstmode, long int continuemode,
+         else {
+             converged = spice3_gmin(ckt, firstmode, continuemode, iterlim);
+         }
+-        if (converged == 0) /* If gmin-stepping worked... move out */
++        if (converged == 0) { /* If gmin-stepping worked... move out */
++            if (defer)
++                IFeval_defer_end(0);
+             return converged;
++        }
+     }
+ 
+     /* ... otherwise try stepping sources ...
+@@ -87,8 +98,11 @@ CKTop (CKTcircuit *ckt, long int firstmode, long int continuemode,
+             converged = gillespie_src(ckt, firstmode, continuemode, iterlim);
+         else
+             converged = spice3_src(ckt, firstmode, continuemode, iterlim);
+-        if (converged == 0) /* If gmin-stepping worked... move out */
++        if (converged == 0) { /* If gmin-stepping worked... move out */
++            if (defer)
++                IFeval_defer_end(0);
+             return converged;
++        }
+     }
+ 
+ #ifdef XSPICE
+@@ -96,6 +110,11 @@ CKTop (CKTcircuit *ckt, long int firstmode, long int continuemode,
+     ckt->enh->conv_debug.last_NIiter_call = MIF_FALSE;
+ #endif
+ 
++    if (defer) {
++        IFeval_defer_end(1);
++        IFeval_defer_flush();
++    }
++
+     fprintf(cp_err, "\nError: The operating point could not be simulated successfully.\n");
+     if (ft_stricterror)
+         controlled_exit(1);
+diff --git a/src/spicelib/analysis/dctran.c b/src/spicelib/analysis/dctran.c
+--- a/src/spicelib/analysis/dctran.c
++++ b/src/spicelib/analysis/dctran.c
+@@ -20,6 +20,7 @@ Modified: 2023 XSPICE breakpoint fix for shared ngspice by Vyacheslav Shevchuk
+ #include "ngspice/trandefs.h"
+ #include "ngspice/sperror.h"
+ #include "ngspice/fteext.h"
++#include "ngspice/inpptree.h"
+ #include "ngspice/missing_math.h"
+ 
+ /* for setting breakpoints required by dbs data base */
+@@ -665,6 +666,7 @@ resume:
+     ckt->CKTstates[0] = temp;
+ 
+ /* 600 */
++    IFeval_defer_begin();
+     for (;;) {
+ #if defined SHARED_MODULE
+         redostep = 1;
+@@ -718,6 +720,7 @@ resume:
+         }
+         /* txl, cpl addition */
+         if (converged == 1111) {
++                IFeval_defer_end(1);
+                 return(converged);
+         }
+ 
+@@ -774,8 +777,10 @@ resume:
+                     ckt->CKTmode = save_mode;
+                     ckt->CKTorder = save_order;
+                     error = CKTsenDCtran (ckt);
+-                    if (error)
++                    if (error) {
++                        IFeval_defer_end(1);
+                         return(error);
++                    }
+ 
+                     ckt->CKTmode = save1;
+                     ckt->CKTorder = save2;
+@@ -784,6 +789,7 @@ resume:
+                 firsttime = 0;
+ #if !defined SHARED_MODULE
+                 /* no check on first time point */
++                IFeval_defer_end(0);
+                 goto nextTime; /* line 373 */
+ #else
+                 redostep = 0;
+@@ -796,6 +802,7 @@ resume:
+             error = CKTtrunc(ckt,&newdelta);
+             if(error) {
+                 UPDATE_STATS(DOING_TRAN);
++                IFeval_defer_end(1);
+                 return(error);
+             }
+             if (newdelta > .9 * ckt->CKTdelta) {
+@@ -825,6 +832,7 @@ resume:
+                     error = CKTtrunc(ckt, &newdelta);
+                     if (error) {
+                         UPDATE_STATS(DOING_TRAN);
++                        IFeval_defer_end(1);
+                         return(error);
+                     }
+                     if (newdelta <= 1.05 * ckt->CKTdelta) {
+@@ -861,8 +869,10 @@ resume:
+                     ckt->CKTmode = save_mode;
+                     ckt->CKTorder = save_order;
+                     error = CKTsenDCtran(ckt);
+-                    if (error)
++                    if (error) {
++                        IFeval_defer_end(1);
+                         return (error);
++                    }
+ 
+                     ckt->CKTmode = save1;
+                     ckt->CKTorder = save2;
+@@ -871,6 +881,7 @@ resume:
+ 
+ #if !defined SHARED_MODULE
+                 /* trapezoidal */
++                IFeval_defer_end(0);
+                 goto nextTime;  /* line 373 */
+ #else
+                 redostep = 0;
+@@ -909,6 +920,7 @@ resume:
+                 job->TRANplot = NULL;
+                 UPDATE_STATS(0);
+                 ckt->CKTag[0] = ckt->CKTag[1] = 0.;
++                IFeval_defer_end(1);
+                 /* return upon convergence failure */
+                 return(E_TIMESTEP);
+             }
+@@ -960,12 +972,16 @@ chkStep:
+         if (xspice_breakpoints_processed)
+                  olddelta_for_shared_sync = 0.0;
+         if(sharedsync(&ckt->CKTtime, &ckt->CKTdelta, olddelta_for_shared_sync, ckt->CKTfinalTime,
+-                 ckt->CKTdelmin, redostep, &ckt->CKTstat->STATrejected, 1) == 0)
++                 ckt->CKTdelmin, redostep, &ckt->CKTstat->STATrejected, 1) == 0) {
++            IFeval_defer_end(0);
+             goto nextTime; /* line 373 */
++        }
+ #else
+         if(sharedsync(&ckt->CKTtime, &ckt->CKTdelta, olddelta, ckt->CKTfinalTime,
+-                 ckt->CKTdelmin, redostep, &ckt->CKTstat->STATrejected, 1) == 0)
++                 ckt->CKTdelmin, redostep, &ckt->CKTstat->STATrejected, 1) == 0) {
++            IFeval_defer_end(0);
+             goto nextTime; /* line 373 */
++        }
+ #endif // XSPICE
+ #endif // SHARED_MODULE
+ 
+diff --git a/src/spicelib/analysis/dctrcurv.c b/src/spicelib/analysis/dctrcurv.c
+--- a/src/spicelib/analysis/dctrcurv.c
++++ b/src/spicelib/analysis/dctrcurv.c
+@@ -14,6 +14,7 @@ Modified: 1999 Paolo Nenzi
+ #include "ngspice/const.h"
+ #include "ngspice/sperror.h"
+ #include "ngspice/fteext.h"
++#include "ngspice/inpptree.h"
+ #include "ngspice/compatmode.h"
+ 
+ #ifdef XSPICE
+@@ -303,15 +304,17 @@ DCtrCurv(CKTcircuit *ckt, int restart)
+                     return(converged);
+             }
+             else {
++                IFeval_defer_begin();
+                 converged = NIiter(ckt, ckt->CKTdcTrcvMaxIter);
+                 if (converged != 0) {
+                     converged = CKTop(ckt,
+                         (ckt->CKTmode & MODEUIC) | MODEDCTRANCURVE | MODEINITJCT,
+                         (ckt->CKTmode & MODEUIC) | MODEDCTRANCURVE | MODEINITFLOAT,
+                         ckt->CKTdcMaxIter);
+-                    if (converged != 0)
+-                        return(converged);
+                 }
++                IFeval_defer_end(converged != 0);
++                if (converged != 0)
++                    return(converged);
+             }
+ #ifdef XSPICE
+         }
+@@ -349,6 +352,7 @@ DCtrCurv(CKTcircuit *ckt, int restart)
+             /* to attempt quick analog solution.  Then call all hybrids and call */
+             /* EVTop only if event outputs have changed, or if non-converged */
+             else {
++                IFeval_defer_begin();
+                 converged = NIiter(ckt, ckt->CKTdcTrcvMaxIter);
+                 EVTcall_hybrids(ckt);
+                 if ((converged != 0) || (ckt->evt->queue.output.num_changed != 0)) {
+@@ -359,9 +363,10 @@ DCtrCurv(CKTcircuit *ckt, int restart)
+                                       MIF_FALSE);
+                     EVTdump(ckt, IPC_ANAL_DCTRCURVE, g_mif_info.circuit.evt_step);
+                     EVTop_save(ckt, MIF_FALSE, g_mif_info.circuit.evt_step);
+-                    if (converged != 0)
+-                        return(converged);
+                 }
++                IFeval_defer_end(converged != 0);
++                if (converged != 0)
++                    return(converged);
+             }
+         }
+ /* gtri - end - wbk - Do EVTop if event instances exist */
+diff --git a/src/spicelib/devices/asrc/asrcload.c b/src/spicelib/devices/asrc/asrcload.c
+--- a/src/spicelib/devices/asrc/asrcload.c
++++ b/src/spicelib/devices/asrc/asrcload.c
+@@ -6,6 +6,7 @@ Author: 1987 Kanwar Jit Singh
+ #include "ngspice/ngspice.h"
+ #include "ngspice/cktdefs.h"
+ #include "asrcdefs.h"
++#include "ngspice/inpptree.h"
+ #include "ngspice/sperror.h"
+ #include "ngspice/suffix.h"
+ 
+@@ -77,9 +78,15 @@ ASRCload(GENmodel *inModel, CKTcircuit *ckt)
+             for (i = 0; i < here->ASRCtree->numVars; i++)
+                 asrc_vals[i] = ckt->CKTrhsOld[here->ASRCvars[i]];
+ 
+-            if (here->ASRCtree->IFeval(here->ASRCtree, ckt->CKTgmin, &rhs, asrc_vals, asrc_derivs) != OK) {
+-                fprintf(stderr, "    in line %s\n\n", here->gen.GENname);
+-                return(E_BADPARM);
++            {
++                int eval_err = here->ASRCtree->IFeval(here->ASRCtree, ckt->CKTgmin, &rhs, asrc_vals, asrc_derivs);
++                if (eval_err != OK) {
++                    if (eval_err == E_PARMVAL)
++                        IFeval_report_line(here->gen.GENname);
++                    else
++                        fprintf(stderr, "    in line %s\n\n", here->gen.GENname);
++                    return(E_BADPARM);
++                }
+             }
+ 
+             /* The convergence test */
+diff --git a/src/spicelib/parser/ifeval.c b/src/spicelib/parser/ifeval.c
+--- a/src/spicelib/parser/ifeval.c
++++ b/src/spicelib/parser/ifeval.c
+@@ -4,6 +4,7 @@ Author: 1985 Thomas L. Quarles
+ **********/
+ 
+ #include "ngspice/ngspice.h"
++#include <stdarg.h>
+ #include <stdio.h>
+ #include "ngspice/ifsim.h"
+ #include "ngspice/inpmacs.h"
+@@ -19,6 +20,93 @@ Author: 1985 Thomas L. Quarles
+ 
+ extern double PTfudge_factor;
+ 
++static int ifeval_defer_depth = 0;
++static char ifeval_defer_buf[2048];
++static size_t ifeval_defer_len = 0;
++
++static void
++ifeval_emit(int append, const char *fmt, ...)
++{
++    va_list ap;
++
++    va_start(ap, fmt);
++    if (ifeval_defer_depth <= 0) {
++        vfprintf(stderr, fmt, ap);
++        va_end(ap);
++        return;
++    }
++
++    if (!append) {
++        ifeval_defer_len = 0;
++        ifeval_defer_buf[0] = '\0';
++    }
++
++    size_t avail = sizeof(ifeval_defer_buf) - ifeval_defer_len;
++    if (avail > 1) {
++        int n = vsnprintf(ifeval_defer_buf + ifeval_defer_len, avail, fmt, ap);
++        if (n > 0) {
++            if ((size_t)n >= avail) {
++                ifeval_defer_len = sizeof(ifeval_defer_buf) - 1;
++                ifeval_defer_buf[ifeval_defer_len - 1] = '\n';
++                ifeval_defer_buf[ifeval_defer_len] = '\0';
++            } else {
++                ifeval_defer_len += (size_t)n;
++            }
++        }
++    }
++    va_end(ap);
++}
++
++void
++IFeval_defer_reset(void)
++{
++    ifeval_defer_depth = 0;
++    ifeval_defer_len = 0;
++    ifeval_defer_buf[0] = '\0';
++}
++
++void
++IFeval_defer_begin(void)
++{
++    ifeval_defer_depth++;
++}
++
++void
++IFeval_defer_flush(void)
++{
++    if (ifeval_defer_len > 0) {
++        fwrite(ifeval_defer_buf, 1, ifeval_defer_len, stderr);
++        fflush(stderr);
++        ifeval_defer_len = 0;
++        ifeval_defer_buf[0] = '\0';
++        if (ft_stricterror) {
++            ifeval_defer_depth = 0;
++            controlled_exit(EXIT_BAD);
++        }
++    }
++}
++
++void
++IFeval_defer_end(int failed)
++{
++    if (ifeval_defer_depth > 0)
++        ifeval_defer_depth--;
++    if (ifeval_defer_depth == 0) {
++        if (failed) {
++            IFeval_defer_flush();
++        } else {
++            ifeval_defer_len = 0;
++            ifeval_defer_buf[0] = '\0';
++        }
++    }
++}
++
++void
++IFeval_report_line(const char *name)
++{
++    ifeval_emit(1, "    in line %s\n\n", name);
++}
++
+ static int PTeval(INPparseNode * tree, double gmin, double *res,
+ 		  double *vals);
+ 
+@@ -50,7 +138,7 @@ IFeval(IFparseTree * tree, double gmin, double *result, double *vals,
+             for (i = 0; i < myTree->p.numVars; i++)
+ 	        printf("\tvar%d = %lg\n", i, vals[i]);
+         }
+-        if (ft_stricterror)
++        if (ft_stricterror && !(ifeval_defer_depth > 0 && err == E_PARMVAL))
+             controlled_exit(EXIT_BAD);
+         return err;
+     }
+@@ -63,7 +151,7 @@ IFeval(IFparseTree * tree, double gmin, double *result, double *vals,
+                 for (i = 0; i < myTree->p.numVars; i++)
+ 	                printf("\td / d var%d = %lg\n", i, derivs[i]);
+             }
+-            if (ft_stricterror)
++            if (ft_stricterror && !(ifeval_defer_depth > 0 && err == E_PARMVAL))
+                 controlled_exit(EXIT_BAD);
+             return err;
+         }
+@@ -108,8 +196,8 @@ PTeval(INPparseNode * tree, double gmin, double *res, double *vals)
+                 return (err);
+             *res = PTbinary(tree -> function) (r1, r2);
+             if (*res == HUGE) {
+-                fprintf(stderr, "Error: %g, %g out of range for %s\n",
+-                r1, r2, tree->funcname);
++                ifeval_emit(0, "Error: %g, %g out of range for %s\n",
++                            r1, r2, tree->funcname);
+                 return (E_PARMVAL);
+             }
+         break;
+@@ -123,8 +211,8 @@ PTeval(INPparseNode * tree, double gmin, double *res, double *vals)
+             else
+                 *res = PTunary_with_private(tree -> function) (r1, tree->data);
+             if (*res == HUGE) {
+-                fprintf(stderr, "Error: %g out of range for %s\n",
+-                r1, tree->funcname);
++                ifeval_emit(0, "Error: %g out of range for %s\n",
++                            r1, tree->funcname);
+                 return (E_PARMVAL);
+             }
+         break;
+@@ -163,8 +251,8 @@ PTeval(INPparseNode * tree, double gmin, double *res, double *vals)
+ 	    return (err);
+ 	*res = PTbinary(tree -> function) (r1, r2);
+ 	if (*res == HUGE) {
+-	    fprintf(stderr, "\nError: %g, %g out of range for %s\n",
+-		    r1, r2, tree->funcname);
++	    ifeval_emit(0, "\nError: %g, %g out of range for %s\n",
++			r1, r2, tree->funcname);
+ 	    return (E_PARMVAL);
+ 	}
+ 	break;
+diff --git a/src/xspice/evt/evtop.c b/src/xspice/evt/evtop.c
+--- a/src/xspice/evt/evtop.c
++++ b/src/xspice/evt/evtop.c
+@@ -43,6 +43,7 @@ NON-STANDARD FEATURES
+ #include "ngspice/cktdefs.h"
+ //#include "util.h"
+ #include "ngspice/sperror.h"
++#include "ngspice/inpptree.h"
+ 
+ #include "ngspice/mif.h"
+ #include "ngspice/evt.h"
+@@ -141,16 +142,21 @@ int EVTop(
+         }
+         /* Otherwise attempt to converge with mode = continuemode */
+         else {
++            int defer = !((firstmode & MODETRANOP) && (firstmode & MODEUIC));
+             ckt->CKTmode = continuemode;
++            if (defer)
++                IFeval_defer_begin();
+             converged = NIiter(ckt,max_iter);
+             if(converged != 0) {
+                 converged = CKTop(ckt,
+                               firstmode,
+                               continuemode,
+                               max_iter);
+-                if(converged != 0)
+-                    return(converged);
+             }
++            if (defer)
++                IFeval_defer_end(converged != 0);
++            if(converged != 0)
++                return(converged);
+         }
+ 
+         /* Call all hybrids to allow new event outputs to be posted */

@@ -529,6 +529,58 @@ arm64. It changes the simulator binary, so every simulation reruns. Reported
 upstream as [bug 897](https://sourceforge.net/p/ngspice/bugs/897/); upstream's
 development branch was not checked for a fix.
 
+[`ifeval_discarded_errors.patch`](ifeval_discarded_errors.patch) defers B-source
+parse-tree arithmetic range errors (`E_PARMVAL` in `PTeval`,
+`src/spicelib/parser/ifeval.c`, and its `    in line <name>` continuation in
+`ASRCload`, `src/spicelib/devices/asrc/asrcload.c`) while inside a retryable
+Newton solve, discarding them when the solve converges cleanly and flushing them
+to `stderr` (and honoring `ft_stricterror`) when the solve fails without
+recovering. On unpatched ngspice 47, `PTeval` prints
+`Error: <args> out of range for <op>` to `stderr` immediately when a B-source
+expression such as SKY130's unclamped `res_high_po` polynomial overflows at a
+runaway first plain-Newton iterate; `ASRCload` and `ASRCconvTest` return
+`E_BADPARM` so that iterate is never accepted (`CKTload` aborts `NIiter`, and
+`NIconvTest` forces `CKTnoncon != 0`), and ngspice discards it and converges
+cleanly via gmin stepping (`CKTop`), timestep cutback (`DCtran`), or
+`CKTop`/`EVTop` fallback (`DCtrCurv` / `EVTop`), yet the `Error:` lines from the
+discarded iterate remain on `stderr`. The patch keeps a small scoped deferral
+stack and a fixed 2048-byte file-local static buffer in `ifeval.c` (declared in
+`src/include/ngspice/inpptree.h`, following `PTfudge_factor` and `asrc_vals`),
+bracketing retryable Newton solves in `NIiter` (`src/maths/ni/niiter.c`),
+`CKTop` (`src/spicelib/analysis/cktop.c`), `DCtran` around its per-timepoint
+retry loop (`src/spicelib/analysis/dctran.c`), `DCtrCurv` around continuation
+`NIiter` + fallback `CKTop`/`EVTop` (`src/spicelib/analysis/dctrcurv.c`), and
+`EVTop` around continuation `NIiter` + fallback `CKTop`
+(`src/xspice/evt/evtop.c`), with `IFeval_defer_reset()` at entry to `CKTdoJob`
+(`src/spicelib/analysis/cktdojob.c`) and in `ft_sigintr_cleanup`
+(`src/frontend/signal_handler.c`) so no signal `longjmp` can leave deferral
+active across jobs. Non-iterative `MODETRANOP && MODEUIC` loads (explicit user
+`.ic` in `tran ... uic`), post-convergence `MODEINITSMSIG` `CKTload` calls,
+`ASRCpzLoad`, `inp_evaluate_temper`, and internal parse-tree errors (`E_PANIC`)
+are never deferred and print immediately as in stock. When `CKTop` fails after
+exhausting all stepping methods, it flushes the last deferred arithmetic error
+before printing
+`Error: The operating point could not be simulated successfully.` so nested
+callers (`DCtrCurv`, `EVTop`) preserve stock message order without
+double-printing. No numerical calculation or convergence decision changes
+(except that `set strict_errorhandling` no longer aborts on a discarded iterate
+before retries run).
+[`ifeval_discarded_errors_repro.cir`](ifeval_discarded_errors_repro.cir) is a
+self-contained 5-element reproducer (no PDK or external models) that prints
+`Error: 1e+107, 3 out of range for pow` / `    in line brpoly` on unpatched
+ngspice 47 under both KLU and SPARSE 1.3 before dynamic gmin stepping converges
+to `1.961179751371539 V`, and emits no `Error:` line with the patch.
+[`ifeval_discarded_errors_test`](ifeval_discarded_errors_test.py), which fails
+without the patch, regresses the standalone reproducer against a `noopiter`
+reference under KLU and SPARSE 1.3, `^` and unary `log` discarded iterates,
+transient `CKTdelta` cutback recovery, DC sweep `CKTop` fallback recovery,
+XSPICE `EVTop` pass-2 continuation recovery, redirected `op >& cap.log`
+non-leakage, `set strict_errorhandling` recovery and failure, unrecoverable OP,
+stepping-disabled OP, transient, DC sweep (single flush), non-iterative
+`tran ... uic` `.ic`, and `inp_evaluate_temper` error reporting, and
+multi-analysis deferral balance. Like `op_soundness.patch`, this patch changes
+the simulator binary, so every simulation reruns; not upstreamed.
+
 [`keep_lines.patch`](keep_lines.patch) lets the card reader (below) keep, of
 each card, the lines that it was made of, each with its file and its number, and
 changes only the reader's bookkeeping, inside `#ifdef INP_KEEP_LINES`, which the
@@ -658,3 +710,11 @@ its file's own).
     `src/spicelib/analysis/tfanal.c`), check whether upstream added pivot-growth
     checking after `klu_refactor` (or new `SMPsolve` callers), and run
     `//third_party/ngspice:klu_refactor_rgrowth_test`.
+11. Check that `ifeval_discarded_errors.patch` still applies cleanly
+    (`src/include/ngspice/inpptree.h`, `src/spicelib/parser/ifeval.c`,
+    `src/spicelib/devices/asrc/asrcload.c`, `src/maths/ni/niiter.c`,
+    `src/spicelib/analysis/{cktop.c,dctran.c,dctrcurv.c,cktdojob.c}`,
+    `src/xspice/evt/evtop.c`, `src/frontend/signal_handler.c`), check whether
+    upstream added new `IFeval` or `NIiter` call sites or changed `PTeval`'s
+    `stderr` error reporting, and run
+    `//third_party/ngspice:ifeval_discarded_errors_test`.

@@ -293,6 +293,25 @@ and of the reports cited. Built so far across these pull requests:
   Regressed by `//third_party/ngspice:klu_refactor_rgrowth_test` and recorded in
   `ledare/toolbox/ngspice/docs/decisions.md`.
 
+- **step 22:** ngspice defers B-source parse-tree arithmetic range errors
+  (`E_PARMVAL` in `PTeval` / `ASRCload`,
+  `third_party/ngspice/ifeval_discarded_errors.patch`) inside retryable Newton
+  solves (`NIiter`, `CKTop`, `DCtran` timepoint retry loop, `DCtrCurv` and
+  `EVTop` continuation + fallback), discarding them when the solve converges and
+  flushing them to `stderr` (with `ft_stricterror` preserved) when the solve
+  fails without recovering, while keeping non-iterative `MODETRANOP && MODEUIC`
+  (`.ic`), `MODEINITSMSIG`, `ASRCpzLoad`, `inp_evaluate_temper`, and `E_PANIC`
+  immediate. Unblocks step 4b's `fd_ota_sky130A_postlayout` pool (`287 / 287`
+  requests pass `solver/kernel`, `0` failures; both named decks `04b52f10…` and
+  `fd6c050f…` drop from `16` to `0` `Error:` lines with `18/18` `.raw` and `9/9`
+  `.show` files bit-identical) while leaving all `45 / 45` sampled healthy
+  extracted post-layout decks across `12` pools / `8` blocks on both PDKs
+  (including all four `sky130A` `res_high_po` blocks) bit-identical with
+  identical messages. Regressed by
+  `//third_party/ngspice:ifeval_discarded_errors_test` (with standalone
+  reproducer `third_party/ngspice/ifeval_discarded_errors_repro.cir`) and
+  recorded in `ledare/toolbox/ngspice/docs/decisions.md`.
+
 A block's fill follows its symmetry where the symmetry is stated: a frame of a
 layout of frames side by side gets fill mirrored about its own axes, left to
 right where its rows have an axis and top to bottom where its symmetry
@@ -3594,6 +3613,58 @@ it, but the diagram's rows and tracks are fixed in its text.
           recorded in
           [decisions/signoff.md](../internal/decisions/signoff.md#extraction).
 
+22. **An arithmetic error in a discarded iterate.** Step 4b's `fd_ota` `sky130A`
+    post-layout pool failed on 50 of its first 71 decks in Ledare's solver
+    kernel (`reported_error` in `ledare/toolbox/ngspice/solver/lib.rs`) because
+    plain Newton's first iterate from 0 V overshot and overflowed SKY130's
+    unclamped `res_high_po` polynomial (`pow` / `^` in `brhrpoly_0p35`),
+    printing `Error: ... out of range for pow` / `^` and `    in line ...` to
+    `stderr` even though `ASRCload` / `ASRCconvTest` returned `E_BADPARM`
+    (preventing `NIiter` from accepting that iterate), ngspice discarded it and
+    converged cleanly by dynamic gmin stepping to the same operating point as
+    error-free solves, completed every analysis, and exited 0. The user chose
+    patching ngspice over adding an exception to `reported_error` or clamping
+    SKY130's model text.
+
+    - *Patch (`third_party/ngspice/ifeval_discarded_errors.patch`):* adds a
+      scoped deferral stack and fixed 2048-byte file-local static buffer in
+      `src/spicelib/parser/ifeval.c` (declared in
+      `src/include/ngspice/inpptree.h`) that buffers `E_PARMVAL` diagnostics
+      from `PTeval` and `ASRCload` (`asrcload.c`) inside retryable Newton solves
+      — `NIiter` (`niiter.c`), `CKTop` (`cktop.c`), `DCtran`'s per-timepoint
+      retry loop (`dctran.c`), `DCtrCurv`'s continuation `NIiter`
+      - fallback `CKTop`/`EVTop` (`dctrcurv.c`), and `EVTop`'s continuation
+        `NIiter` + fallback `CKTop` (`evtop.c`) — discarding them on convergence
+        and flushing the last deferred error to `stderr` (and honoring
+        `ft_stricterror`) on failure (`CKTop` flushes before
+        `Error: The operating point could not be simulated successfully.` so
+        nested callers avoid double-printing). `CKTdoJob` (`cktdojob.c`) and
+        `ft_sigintr_cleanup` (`signal_handler.c`) reset deferral state across
+        jobs and after signal `longjmp`s. Non-iterative `MODETRANOP && MODEUIC`
+        (`.ic` in `tran ... uic`), post-convergence `MODEINITSMSIG` `CKTload`,
+        `ASRCpzLoad`, `inp_evaluate_temper`, and `E_PANIC` are never deferred.
+    - *Reproducer and regression tests:* standalone 5-element reproducer
+      `third_party/ngspice/ifeval_discarded_errors_repro.cir` (no PDK,
+      reproducing the `pow` overflow on unpatched ngspice 47 under both KLU and
+      SPARSE 1.3) and `//third_party/ngspice:ifeval_discarded_errors_test`
+      covering recovery across `CKTop`, `DCtran`, `DCtrCurv`, `EVTop`,
+      redirected `op >& cap.log`, and `set strict_errorhandling`, plus preserved
+      error reporting on unrecoverable OP, stepping-disabled OP, transient, DC
+      sweep, `tran ... uic` `.ic`, and `inp_evaluate_temper` failures and
+      multi-analysis deferral balance.
+    - *Verification:* all `287 / 287` step-4b `fd_ota_sky130A_postlayout`
+      requests (`175` ordinary + `112` mismatch) pass `solver/kernel` with `0`
+      failures; both named decks (`04b52f10…` and `fd6c050f…`) drop from `16` to
+      `0` `Error:` lines with `18/18` `.raw` and `9/9` `.show` files
+      bit-identical to unpatched ngspice; `45 / 45` sampled healthy extracted
+      post-layout decks across `12` pools / `8` blocks on both PDKs (including
+      `voltage_divider`, `resistor_preamp`, `rc_lowpass`, and `miller_ota` on
+      `sky130A`) produce bit-identical `session.binpb`, `.arrow`, `.raw`, and
+      `.show` files and identical messages; and all four full post-layout Bazel
+      specs (`voltage_divider` on both PDKs, `rc_lowpass` and `resistor_preamp`
+      on `sky130A`) cache-hit downstream against `main`. Recorded in
+      `ledare/toolbox/ngspice/docs/decisions.md`.
+
 The downstream charge pump is expected to drop its three fill violations when it
 moves its Ledare pin. That is unverified until it does.
 
@@ -3791,6 +3862,11 @@ moves its Ledare pin. That is unverified until it does.
   `layout_reading::summary`, and sign-off table/view add a non-gating
   `Coupling placement` (`Family::COUPLING_PLACEMENT`, `Rating::NOTE`) diagnostic
   across mirrored terminals.
+- `ledare/toolbox/ngspice/docs/decisions.md` (step 22): adds
+  `third_party/ngspice/ifeval_discarded_errors.patch` so ngspice defers B-source
+  `E_PARMVAL` arithmetic range errors during retryable Newton solves, discarding
+  them on convergence and flushing them on failure while leaving non-iterative
+  and non-Newton evaluations immediate.
 
 It doesn't reopen the rejection of fill mirrored across the middle for every
 mirrored block, which cost the DAC comparator all its own fill on gf180mcuD and
@@ -3963,6 +4039,10 @@ Of 2026-12-08:
     `OrderSpaces.default_space` solely for unscoped `(None, None)` orders
     between two layerless objects; landed on its own branch from `origin/main`
     so step 13 isn't held while moved blocks rerun downstream.
+29. **Patch ngspice to defer discarded-iterate arithmetic errors** (step 22):
+    carry `third_party/ngspice/ifeval_discarded_errors.patch` rather than adding
+    an exception to `solver/lib.rs`'s `reported_error` or clamping SKY130's
+    `res_high_po` polynomial in Ledare's copy of the PDK models.
 
 ## Open, to discuss
 
@@ -3974,13 +4054,6 @@ Of 2026-12-08:
   loop inside the block (Middlebrook's voltage injection, or Tian's method,
   which is exact where a gate draws current at crossover) was discussed, not
   decided.
-- **An arithmetic error in a discarded iterate.** Ledare's simulator fails a
-  session where ngspice prints an error line. SKY130's `res_high_po` body term
-  is unclamped, so a first Newton iterate that diverges can overflow its `pow`
-  before the homotopy converges to the same point as error-free solves. The
-  options are a narrow exception in the simulator for that line inside a
-  completed analysis, or a clamp in the model's text that Ledare carries.
-  Nothing is blocked by it now.
 
 ## Not chosen
 
