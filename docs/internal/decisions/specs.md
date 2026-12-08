@@ -4040,12 +4040,13 @@ proposal reads as a derived value's and then the spread's).
 **A reduction over a test's conditions is held at each group of the axes that
 its expectation keeps, a case of the check of its own, evaluated from the
 planned inputs of the group, and its measurement records the group's condition,
-of the kept axes alone, and the record of every reduction over conditions that
-it reads (`Measurement.group`) (proposals/spec_reductions.md, step 5).** An
-expectation whose value or a bound reads a reduction over conditions, itself or
-through derived values (`axes::reads_over_conditions`), is held at each group of
-the axes that its value and its bounds keep, the operands of one comparison: a
-case each, named by its test, its label and the group's index,
+with the kept test axes and the nominal values of undeclared built-in axes, and
+the record of every reduction over conditions that it reads
+(`Measurement.group`) (proposals/spec_reductions.md, step 5).** An expectation
+whose value or a bound reads a reduction over conditions, itself or through
+derived values (`axes::reads_over_conditions`), is held at each group of the
+axes that its value and its bounds keep, the operands of one comparison: a case
+each, named by its test, its label and the group's index,
 `<class>.test_<name>.<label>[<index>]`, which the report action deals with the
 conditions' cases by their sorted names, each case by its position in the
 check's list of them, so that two expectations' groups of one label, two cases
