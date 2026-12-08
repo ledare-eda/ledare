@@ -165,13 +165,14 @@ fn validate_unsimulated(entries: Vec<(String, String)>) -> Result<Vec<proto::Rea
 }
 
 /// Whether `line` carries a real error (an ownership error, a test-level error
-/// in `erred`, or an unmeasured cell with an error other than `NO_MEASUREMENT`
-/// or `NOT_RUN_AFTER_LAYOUT`), matching `js/model.mjs`'s `stageOf` error
+/// in `erred`, or an unmeasured cell, a condition's or of a line of groups a
+/// group's, with an error other than `NO_MEASUREMENT` or
+/// `NOT_RUN_AFTER_LAYOUT`), matching `js/model.mjs`'s `stageOf` error
 /// precedence.
 pub(crate) fn line_has_error(line: &proto::Line, erred: &[&proto::Problem]) -> bool {
     !line.unowned.is_empty()
         || !erred.is_empty()
-        || line.cells.iter().any(|c| {
+        || crate::results::line_cells(line).iter().any(|c| {
             !c.measured
                 && !c.error.is_empty()
                 && c.error != NO_MEASUREMENT

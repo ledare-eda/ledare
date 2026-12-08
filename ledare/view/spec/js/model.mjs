@@ -197,9 +197,21 @@ function groupStageOf(line) {
           groups.map((_, i) => i),
         );
   // A group that the runner planned and no measurement is of says why, its
-  // test's error at its condition, which errs the line.
-  const failed = groups.find((g) => !measured(g.cell) && g.cell && g.cell.e);
-  const error = line.uo || (failed ? failed.name + ": " + failed.cell.e : null);
+  // expectation's error at it, which errs the line; one of no error, as of a
+  // check that left its test out, is missing, as a condition's cell is:
+  // an error of a checked line alone (results.rs, `erred_groups`).
+  const failed = groups.find(
+    (g) =>
+      !measured(g.cell) && !skipped(g.cell) && g.cell.e && g.cell.e !== NONE,
+  );
+  const missing = groups.find((g) => !measured(g.cell) && !skipped(g.cell));
+  const error = line.uo
+    ? line.uo
+    : failed
+      ? failed.name + ": " + failed.cell.e
+      : line.k && missing
+        ? missing.name + ": " + (missing.cell.e || NONE)
+        : null;
   const status = error
     ? "error"
     : !line.k

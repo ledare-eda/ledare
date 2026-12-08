@@ -1130,6 +1130,8 @@ mod join {
                 ..Default::default()
             }),
             message: "the type raised".into(),
+            label: "gain".into(),
+            group_conditions: vec![6, 7],
             ..Default::default()
         }];
         let mut found = check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0]);
@@ -1184,7 +1186,7 @@ mod join {
         assert!(
             words.contains(
                 "response/gain: limit ≤ 3 dB; worst 4 dB at ss, -40 °C, over passive corner; \
-                 margin -1 dB; ERROR at ss, 125 °C, vdd 1.8 V: the type raised"
+                 margin -1 dB; ERROR at ss, 125 °C, over passive corner: the type raised"
             ),
             "{words}"
         );
@@ -4969,5 +4971,385 @@ mod stated_alike {
         );
         let said = crate::summary::render(&page);
         assert!(said.contains("  swept/floor: limit unavailable;"), "{said}");
+    }
+}
+
+/// Lines of groups of a test's conditions, of the proposal's spreads over
+/// temperature at each corner (proposals/spec_reductions.md, step 5): how
+/// a group's error, a group that a check left out, a bound by group and a
+/// margin of a group read in the page, its summary, its fallback and its
+/// ranking.
+mod groups {
+    use buffa::{EnumValue, MessageField};
+    use measurement_rust_proto::ledare::{
+        ConditionMember, ConditionReduction, Group, Limit, Measurement, ReductionKind, limit,
+    };
+    use spec_report_rust_proto::ledare::{ExpectationSummary, LeftToLayout, TestError};
+
+    use crate::proto;
+    use crate::testing::{Netlist, SPEC, check, made_of, measured, q};
+
+    /// The tests' spec with `response`'s expectations `expect`, and its
+    /// conditions `pvt` times `more`.
+    fn spec(more: &str, expect: &str) -> &'static str {
+        let found = SPEC
+            .replace(
+                "                at_least(gain.gain, r().min_gain, label = \"gain\", doc = \"In dB.\"),\n                at_least(gain.high, r().high_per_supply * condition().vdd, label = \"high\"),\n",
+                expect,
+            )
+            .replace("conditions = pvt,", &format!("conditions = pvt{more},"));
+        Box::leak(found.into_boxed_str())
+    }
+
+    /// A measurement of `label`'s group of `conditions`, at `corner`, its
+    /// collapsed temperature absent, at `vdd`: its spread `value` against
+    /// at most `bound`, in dB.
+    fn spread(
+        label: &str,
+        corner: &str,
+        vdd: f64,
+        conditions: &[i32],
+        value: f64,
+        bound: f64,
+    ) -> Measurement {
+        let mut m = measured("response", label, corner, -40.0, value, 0.0);
+        let condition = m.condition.as_option_mut().expect("a condition");
+        condition.temperature = MessageField::none();
+        condition.vdd = MessageField::some(q(vdd, "V"));
+        m.limit = MessageField::some(Limit {
+            kind: Some(limit::Kind::AtMost(bound)),
+            ..Default::default()
+        });
+        m.margin = bound - value;
+        m.passed = value <= bound;
+        m.group = MessageField::some(Group {
+            kept: vec!["corner".into()],
+            conditions: conditions.to_vec(),
+            reductions: vec![ConditionReduction {
+                kind: EnumValue::from(ReductionKind::PEAK_TO_PEAK),
+                over: vec!["temperature".into()],
+                per: vec!["corner".into()],
+                members: conditions
+                    .iter()
+                    .map(|c| ConditionMember {
+                        conditions: vec![*c],
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        m
+    }
+
+    /// The summary of `label`'s `measurements`, its worst the least margin.
+    fn summary(label: &str, measurements: &[Measurement]) -> ExpectationSummary {
+        let worst = measurements
+            .iter()
+            .min_by(|a, b| a.margin.total_cmp(&b.margin))
+            .cloned()
+            .expect("a worst");
+        ExpectationSummary {
+            test: "test_response".into(),
+            label: label.into(),
+            passed: measurements.iter().all(|m| m.passed),
+            evaluations: i32::try_from(measurements.len()).unwrap(),
+            failures: i32::try_from(measurements.iter().filter(|m| !m.passed).count()).unwrap(),
+            worst: MessageField::some(worst),
+            ..Default::default()
+        }
+    }
+
+    /// The error of `label`'s group of `conditions`, at `corner`, as the
+    /// runner records it.
+    fn erred(label: &str, corner: &str, conditions: &[i32], message: &str) -> TestError {
+        TestError {
+            test: "test_response".into(),
+            condition: MessageField::some(measurement_rust_proto::ledare::Condition {
+                corner: corner.into(),
+                vdd: MessageField::some(q(1.8, "V")),
+                ..Default::default()
+            }),
+            message: message.into(),
+            label: label.into(),
+            group_conditions: conditions.to_vec(),
+            ..Default::default()
+        }
+    }
+
+    /// The view of `spec` of a check before layout whose report holds
+    /// `measurements`, `summaries` and `errors`, and leaves out `left`.
+    fn view(
+        spec: &'static str,
+        measurements: Vec<Measurement>,
+        summaries: Vec<ExpectationSummary>,
+        errors: Vec<TestError>,
+        left: Vec<LeftToLayout>,
+    ) -> proto::BenchView {
+        let mut found = check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0]);
+        let report = &mut found.reports[0];
+        report.measurements = measurements;
+        report.expectations = summaries;
+        report.errors = errors;
+        report.left_to_layout = left;
+        made_of(spec, Some(found), None).expect("a view")
+    }
+
+    fn line<'v>(view: &'v proto::BenchView, label: &str) -> (usize, &'v proto::Line) {
+        view.schematic
+            .as_option()
+            .expect("results")
+            .lines
+            .iter()
+            .enumerate()
+            .find(|(_, l)| l.label == label)
+            .expect("the line")
+    }
+
+    /// The summary's line of `label`.
+    fn said<'s>(words: &'s str, label: &str) -> &'s str {
+        words
+            .lines()
+            .find(|l| l.starts_with(&format!("  response/{label}: ")))
+            .expect("the summary's line")
+    }
+
+    /// The fallback's row of `label`.
+    fn row(view: &proto::BenchView, label: &str) -> String {
+        let html = crate::live::fallback(view).into_string();
+        let at = html
+            .find(&format!("<td class=\"line\">{label}"))
+            .expect("the fallback's row");
+        let end = html[at..].find("</tr>").expect("its end");
+        html[at..at + end].to_string()
+    }
+
+    #[test]
+    fn a_group_that_erred_errs_its_line_in_every_reading_though_no_group_measured() {
+        // The proposal's spread over the whole test, one group, whose
+        // member's call the check refused: no measurement, no summary, its
+        // error.
+        let spec = spec(
+            "",
+            "                at_most(peak_to_peak(gain.gain, over = [\"corner\", \"temperature\"]), q(\"3 dB\"), label = \"spread\"),\n",
+        );
+        let found = view(
+            spec,
+            Vec::new(),
+            Vec::new(),
+            vec![erred(
+                "spread",
+                "tt",
+                &[0, 1, 2, 3],
+                "its member gives no value",
+            )],
+            Vec::new(),
+        );
+        let (at, spread) = line(&found, "spread");
+        assert!(!spread.checked);
+        assert_eq!(
+            crate::results::erred_groups(spread),
+            [("over corner and temperature", "its member gives no value")]
+        );
+        let results = found.schematic.as_option().expect("results");
+        assert_eq!(crate::results::tightest_first(results)[at].1, 0);
+        let words = crate::summary::render(&found);
+        assert!(
+            said(&words, "spread")
+                .ends_with("; ERROR at over corner and temperature: its member gives no value"),
+            "{words}"
+        );
+        let shown = row(&found, "spread");
+        assert!(
+            shown.contains(
+                "title=\"over corner and temperature: its member gives no value\">✕ error<"
+            ),
+            "{shown}"
+        );
+    }
+
+    #[test]
+    fn a_group_of_a_test_left_to_layout_is_missing_never_failed() {
+        // The area's greatest over the supply, which reads the drawn layout:
+        // the check before layout leaves its test out, so its one group has
+        // no measurement and no error.
+        let spec: &'static str = Box::leak(
+            SPEC.replace(
+                "\"area\": test(expect = [at_most(layout().area, q(\"1e-9 m^2\"), label = \"area\")]),",
+                "\"area\": test(conditions = supplies(0.9, 1.1), expect = [at_most(greatest(layout().area * condition().supply_scale, over = \"supply\"), q(\"1e-9 m^2\"), label = \"area\")]),",
+            )
+            .into_boxed_str(),
+        );
+        let mut found = check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0]);
+        found.reports[0].errors.clear();
+        found.reports[0].left_to_layout = vec![LeftToLayout {
+            test: "test_area".into(),
+            labels: vec!["area".into()],
+            why: "it reads the drawn cell's size, layout().area or layout().width".into(),
+            ..Default::default()
+        }];
+        let found = made_of(spec, Some(found), None).expect("a view");
+        let (at, area) = found
+            .schematic
+            .as_option()
+            .expect("results")
+            .lines
+            .iter()
+            .enumerate()
+            .find(|(_, l)| l.test == "area")
+            .expect("area");
+        let groups: Vec<(&str, &str)> = area
+            .groups
+            .iter()
+            .map(|g| (g.name.as_str(), g.cell.error.as_str()))
+            .collect();
+        assert_eq!(groups, [("over supply", crate::fill::NO_MEASUREMENT)]);
+        assert!(crate::results::erred_groups(area).is_empty());
+        assert!(!crate::fill::line_has_error(area, &[]));
+        let results = found.schematic.as_option().expect("results");
+        assert_eq!(crate::results::tightest_first(results)[at].1, 4);
+        let words = crate::summary::render(&found);
+        let line = words
+            .lines()
+            .find(|l| l.starts_with("  area/area: "))
+            .expect("area's line");
+        assert!(!line.contains("ERROR"), "{line}");
+        assert!(
+            line.ends_with("; needs the drawn layout, which a check before layout doesn't read"),
+            "{line}"
+        );
+        let shown = row(&found, "area");
+        assert!(shown.contains(">needs layout<"), "{shown}");
+        assert!(!shown.contains("error"), "{shown}");
+    }
+
+    #[test]
+    fn two_expectations_at_one_group_each_read_their_own_error() {
+        // The gain's and the high level's spreads at each corner: both of
+        // ss's groups erred, each its own way, at one condition.
+        let spec = spec(
+            "",
+            "                at_most(peak_to_peak(gain.gain, over = \"temperature\", per = \"corner\"), q(\"3 dB\"), label = \"gain_spread\"),\n                at_most(peak_to_peak(gain.high, over = \"temperature\", per = \"corner\"), q(\"0.3 V\"), label = \"high_spread\"),\n",
+        );
+        let gain = spread("gain_spread", "tt", 1.8, &[0, 1], 1.0, 3.0);
+        let mut high = spread("high_spread", "tt", 1.8, &[0, 1], 0.2, 0.3);
+        high.unit = "V".into();
+        let found = view(
+            spec,
+            vec![gain.clone(), high.clone()],
+            vec![
+                summary("gain_spread", &[gain]),
+                summary("high_spread", &[high]),
+            ],
+            // The high level's first, which a reader of the condition alone
+            // would take for the gain's too.
+            vec![
+                erred("high_spread", "ss", &[2, 3], "the high level's call raised"),
+                erred("gain_spread", "ss", &[2, 3], "the gain's call raised"),
+            ],
+            Vec::new(),
+        );
+        for (label, why) in [
+            ("gain_spread", "the gain's call raised"),
+            ("high_spread", "the high level's call raised"),
+        ] {
+            let (_, of) = line(&found, label);
+            assert_eq!(
+                crate::results::erred_groups(of),
+                [("ss, over temperature", why)],
+                "{label}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_bound_that_differs_by_group_is_said_as_the_worst_groups_with_its_name() {
+        // The proposal's spread over temperature at each corner and supply
+        // against a bound in proportion to the supply.
+        let spec = spec(
+            " * supplies(0.9, 1.1)",
+            "                at_most(peak_to_peak(gain.gain, over = \"temperature\", per = [\"corner\", \"supply\"]), q(\"2 dB\") * condition().supply_scale, label = \"spread\"),\n",
+        );
+        let at = |corner: &str, scale: f64, conditions: &[i32], value: f64| {
+            let mut m = spread(
+                "spread",
+                corner,
+                1.8 * scale,
+                conditions,
+                value,
+                2.0 * scale,
+            );
+            let group = m.group.as_option_mut().expect("a group");
+            group.kept = vec!["corner".into(), "supply".into()];
+            group.reductions[0].per = vec!["corner".into(), "supply".into()];
+            m
+        };
+        let measurements = vec![
+            at("tt", 0.9, &[0, 2], 1.0),
+            at("tt", 1.1, &[1, 3], 1.5),
+            at("ss", 0.9, &[4, 6], 1.7),
+            at("ss", 1.1, &[5, 7], 1.9),
+        ];
+        let found = view(
+            spec,
+            measurements.clone(),
+            vec![summary("spread", &measurements)],
+            Vec::new(),
+            Vec::new(),
+        );
+        let (_, of) = line(&found, "spread");
+        assert_eq!(of.worst_group, Some(2));
+        assert!(crate::results::limits_differ(of));
+        let words = crate::summary::render(&found);
+        assert!(
+            said(&words, "spread").starts_with(
+                "  response/spread: limit by group, ≤ 1.8 dB at the worst; worst 1.7 dB at ss, vdd 1.62 V, over temperature; margin +0.1 dB; pass"
+            ),
+            "{words}"
+        );
+        let shown = row(&found, "spread");
+        assert!(
+            shown.contains("<span class=\"dim\">worst at ss, vdd 1.62 V, over temperature</span>"),
+            "{shown}"
+        );
+        assert!(
+            shown.contains("<td>≤ 1.8 at the worst group</td>"),
+            "{shown}"
+        );
+    }
+
+    #[test]
+    fn a_line_of_groups_is_by_margin_where_its_groups_record_no_relative_margin() {
+        // The greatest temperature of a test of two, against 150 °C: one
+        // group, the whole test's, its margin in kelvin, no relative one.
+        let spec: &'static str = Box::leak(
+            SPEC.replace(
+                "        \"area\": test(",
+                "        \"envelope\": test(conditions = temperatures(-40, 125), expect = [at_most(greatest(condition().temperature, over = \"temperature\"), q(\"150 degC\"), label = \"hottest\")]),\n        \"area\": test(",
+            )
+            .into_boxed_str(),
+        );
+        let mut hottest = spread("hottest", "tt", 1.8, &[0, 1], 125.0, 150.0);
+        hottest.test = "test_envelope".into();
+        hottest.unit = "degC".into();
+        let group = hottest.group.as_option_mut().expect("a group");
+        group.kept.clear();
+        group.reductions[0].kind = EnumValue::from(ReductionKind::GREATEST);
+        group.reductions[0].per.clear();
+        assert!(hottest.no_relative_margin);
+        let mut of = summary("hottest", std::slice::from_ref(&hottest));
+        of.test = "test_envelope".into();
+        let found = view(spec, vec![hottest], vec![of], Vec::new(), Vec::new());
+        let (_, of) = line(&found, "hottest");
+        assert!(of.by_margin);
+        let mut data = String::new();
+        crate::results_html::json(&found, &mut data, false);
+        let at = data.find("\"l\":\"hottest\"").expect("its data");
+        let end = data[at..].find("\"rd\":").expect("its groups");
+        let of_line = &data[at..at + end];
+        assert!(of_line.contains("\"bm\":1"), "{of_line}");
+        assert!(of_line.contains("\"rm\":null"), "{of_line}");
+        assert!(!of_line.contains("\"rt\":"), "{of_line}");
     }
 }

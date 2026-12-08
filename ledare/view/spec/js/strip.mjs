@@ -38,14 +38,15 @@ export function stripDescription(row) {
   // stand on no one scale.
   if (!view || view.mixed) return { mode, tip };
   // Of a line of groups of its test's conditions, a dot a group, by its
-  // name; no condition's.
+  // name, which says itself on hover and is no condition to choose, so no
+  // id; no condition's.
   const grouped = !!view.groups;
   const own = grouped ? view.groups.map((g) => g.cell) : view.cells;
   const n = grouped ? 0 : view.cells.length;
   const dots = own.map((cell, i) =>
     measured(cell)
       ? {
-          id: i,
+          id: grouped ? null : i,
           value: place(row, cell),
           failing: !cell.ok,
           worst: i === (grouped ? view.worstGroup : view.worst),

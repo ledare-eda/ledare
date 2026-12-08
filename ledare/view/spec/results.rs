@@ -109,7 +109,9 @@ struct PlannedGroups<'p> {
 /// the report's order, of `conditions`, its test's, of every group that
 /// `planned` plans, in its order: its name, as its record says it, its
 /// measurement's cell, in `unit`, or of a group that no measurement is of
-/// why, its test's error at its condition; the page's indices of the test's
+/// why, its expectation's error at the group, which the report records with
+/// the expectation's label and the group's conditions, else no measurement,
+/// as of a check that left its test out; the page's indices of the test's
 /// conditions whose calls its reductions' members read, directly or
 /// through earlier reductions; and its own conditions by the runner's
 /// indices, its identity.
@@ -172,8 +174,10 @@ fn group_cells(
                     }
                 }
                 None => {
-                    // No measurement of it: its condition, as the runner
-                    // records its error at it, and that error.
+                    // No measurement of it: its condition, which names it,
+                    // and its expectation's error at it, by the label and
+                    // the group that the error records, never another
+                    // expectation's at the same condition.
                     let first = members[0];
                     let recorded = planned.resolved.get(first).and_then(|condition| {
                         let axes = &planned.points?.axes;
@@ -182,16 +186,14 @@ fn group_cells(
                             condition, vdd, axes, &case.kept,
                         ))
                     });
-                    let error = recorded
-                        .as_ref()
-                        .and_then(|recorded| {
-                            planned
-                                .errors
-                                .iter()
-                                .find(|e| e.condition.as_option() == Some(recorded))
+                    let error = planned
+                        .errors
+                        .iter()
+                        .find(|e| {
+                            e.label == case.expectation.label && e.group_conditions == indices
                         })
                         .map_or_else(
-                            || "no measurement of this group".to_string(),
+                            || crate::fill::NO_MEASUREMENT.to_string(),
                             |e| e.message.clone(),
                         );
                     let record = measurement_rust_proto::ledare::Group {
@@ -1087,10 +1089,12 @@ pub(crate) fn worst_first<M: std::borrow::Borrow<Measurement>>(measurements: &[M
 
 /// The rank of each line of `results` among them, tightest first, as the
 /// page's "Tightest first", its header and the summary's "Tightest" read
-/// it: a line that a measurement failed at, by its error; one that failed
-/// with no tightness; those with one, by it, a failure's being below 0;
-/// those that pass with none; the unchecked; each group in the spec's
-/// order. Each line's group too: 0 to 4 in that order.
+/// it: a line that a measurement failed at, by its error, of a line of
+/// groups one that a group erred at though no group measured
+/// (`erred_groups`); one that failed with no tightness; those with one, by
+/// it, a failure's being below 0; those that pass with none; the
+/// unchecked; each group in the spec's order. Each line's group too: 0 to 4
+/// in that order.
 pub fn tightest_first(results: &proto::Results) -> Vec<(usize, u8)> {
     let mut keyed: Vec<(u8, f64, usize)> = results
         .lines
@@ -1108,7 +1112,7 @@ pub fn tightest_first(results: &proto::Results) -> Vec<(usize, u8)> {
                 .iter()
                 .any(|c| !c.measured && c.error != crate::fill::NOT_RUN_AFTER_LAYOUT);
             let worst = worst_of(line).map(|(cell, _)| cell).filter(|c| c.measured);
-            let (group, value) = if !line.checked {
+            let (group, value) = if !line.checked && erred_groups(line).is_empty() {
                 (4, 0.0)
             } else if failed || missing {
                 (0, 0.0)
@@ -1155,6 +1159,39 @@ pub(crate) fn line_cells(line: &proto::Line) -> Vec<&proto::Cell> {
             .filter_map(|group| group.cell.as_option())
             .collect()
     }
+}
+
+/// Whether the measured cells of `line` (`line_cells`), a condition's or a
+/// group's, state more than one limit, as a limit by condition, or by
+/// group, does.
+pub(crate) fn limits_differ(line: &proto::Line) -> bool {
+    let mut limits: Vec<&str> = line_cells(line)
+        .into_iter()
+        .filter(|c| c.measured && !c.limit.is_empty())
+        .map(|c| c.limit.as_str())
+        .collect();
+    limits.dedup();
+    limits.len() > 1
+}
+
+/// Of a line of groups, each group that erred, its name and why, in the
+/// groups' order: one that no measurement is of and whose expectation's
+/// error the report records (`group_cells`), never one that a check left
+/// out or didn't run; none of any other line. A line with one errs, whether
+/// or not another group measured, as the page's row, the summary, the
+/// fallback and the ranking each say it.
+pub(crate) fn erred_groups(line: &proto::Line) -> Vec<(&str, &str)> {
+    line.groups
+        .iter()
+        .filter_map(|group| {
+            let cell = group.cell.as_option()?;
+            (!cell.measured
+                && !cell.error.is_empty()
+                && cell.error != crate::fill::NO_MEASUREMENT
+                && cell.error != crate::fill::NOT_RUN_AFTER_LAYOUT)
+                .then_some((group.name.as_str(), cell.error.as_str()))
+        })
+        .collect()
 }
 
 /// The cell of `line`'s worst measurement, a condition's or, of a line of
@@ -1808,7 +1845,12 @@ impl Filler<'_> {
                     worst,
                     cells,
                     unit,
-                    by_margin: measurements.iter().any(|m| m.no_relative_margin),
+                    // Of a line of groups, its groups' measurements, which
+                    // record their own.
+                    by_margin: measurements
+                        .iter()
+                        .chain(&grouped)
+                        .any(|m| m.no_relative_margin),
                     checked: summary.is_some() || mixed,
                     mixed: if mixed {
                         mixed_words(&measurements)

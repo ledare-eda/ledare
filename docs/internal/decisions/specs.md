@@ -5685,38 +5685,47 @@ that runs an `after_layout` subset those that it runs whole, as the runner's
 post-layout cases are, in their order, each its name, as its record says it
 (`describe_group_condition`), "ss, vdd 1.98 V, over temperature", "over input",
 its cell, ranked among the groups by the report's own order, or of a group that
-no measurement is of why, its test's error at the group's condition, so that a
-group whose call failed shows with its diagnostic though no group measured, the
-page's indices of the test's conditions whose calls its group and its
-reductions' members read, directly or through earlier reductions
-(`ConditionMember.conditions`), which link it to the conditions' calls, and its
-identity, its own conditions by the runner's indices (`GroupCell.indices`,
-`Group.conditions`), by which a measurement is of it; and `Line.worst_group`,
-the summary's worst's group, set of a line of groups alone, so that every other
-line's data keeps its bytes; its condition's cells left empty and `worst` none,
-which no group's condition, as of a collapsed passive corner at the typical
-one's, sets. The page's data (results_html.rs) gives a line of groups its
-groups, `gr`, each its name, its conditions and its cell as a condition's is
-written, its worst group, `wg`, and what it reduces, `rd`, and no other line any
-of them, so that every view of no such line keeps its bytes; the page
-(js/model.mjs) reads a line of groups as no condition's cells, its `worst` none
-and its worst group apart, so that what draws a line by its conditions draws
-none of it, while its row, its readout and its limit read its worst group, its
-strip draws a dot a group, which says itself on hover and chooses no condition,
-and its pane says what it reduces and each group, its value, its margin and the
-conditions of the calls that it reads; a group that no measurement is of errs
-its line, with its name and why. The text summary, the page's fallback and the
-tightness ranking read a line of groups' worst group's cell and name by the same
-rule as a condition's (results.rs, `worst_of`, `line_cells`). What it reduces is
-said back in words (reading::words, `describe_group`), by its group's record:
-the axes that it keeps and its groups' count, "at each corner and supply (15
-groups)", "of the whole test (1 group)", then each reduction that the
-expectation reads itself, those that no member reads, "spread, the peak-to-peak
-over 3 points of temperature", and of a reduction of earlier reductions the
-earlier one of its first member, one level, "widest, the greatest over 2 points
-of corner, of spread, the peak-to-peak over 2 points of supply"; the view counts
-the groups that the runner plans, and the spec test's summary, which reads the
-report alone, those that it measured, each in place of its conditions' count. An
+no measurement is of why, its expectation's error at the group, told by the
+label and the group that the error records, never another expectation's at the
+same condition, else no measurement, which is missing, as a condition's cell is,
+an error of a checked line alone and of a check that left its test out or of an
+unsimulated one none, so that a group whose call failed shows with its
+diagnostic though no group measured, the page's indices of the test's conditions
+whose calls its group and its reductions' members read, directly or through
+earlier reductions (`ConditionMember.conditions`), which link it to the
+conditions' calls, and its identity, its own conditions by the runner's indices
+(`GroupCell.indices`, `Group.conditions`), by which a measurement is of it; and
+`Line.worst_group`, the summary's worst's group, set of a line of groups alone,
+so that every other line's data keeps its bytes; its condition's cells left
+empty and `worst` none, which no group's condition, as of a collapsed passive
+corner at the typical one's, sets. The page's data (results_html.rs) gives a
+line of groups its groups, `gr`, each its name, its conditions and its cell as a
+condition's is written, its worst group, `wg`, and what it reduces, `rd`, and no
+other line any of them, so that every view of no such line keeps its bytes; the
+page (js/model.mjs) reads a line of groups as no condition's cells, its `worst`
+none and its worst group apart, so that what draws a line by its conditions
+draws none of it, while its row, its readout and its limit read its worst group,
+its strip draws a dot a group, of no id, which says itself on hover and chooses
+nothing, and its pane says what it reduces and each group, its value, its margin
+and the conditions of the calls that it reads; a group that erred errs its line,
+with its name and why, in its row, the text summary, the page's fallback and the
+tightness ranking alike, though no group measured (results.rs, `erred_groups`).
+The text summary, the page's fallback and the tightness ranking read a line of
+groups' worst group's cell and name by the same rule as a condition's
+(results.rs, `worst_of`, `line_cells`), the fallback the worst group's name
+beside the line's, a limit that differs by group the worst group's, said to be
+that, "limit by group, ≤ 5.94 uA at the worst", and a line of groups is judged
+by margin where its groups' measurements record no relative margin, as a line of
+conditions is by its conditions'. What it reduces is said back in words
+(reading::words, `describe_group`), by its group's record: the axes that it
+keeps and its groups' count, "at each corner and supply (15 groups)", "of the
+whole test (1 group)", then each reduction that the expectation reads itself,
+those that no member reads, "spread, the peak-to-peak over 3 points of
+temperature", and of a reduction of earlier reductions the earlier one of its
+first member, one level, "widest, the greatest over 2 points of corner, of
+spread, the peak-to-peak over 2 points of supply"; the view counts the groups
+that the runner plans, and the spec test's summary, which reads the report
+alone, those that it measured, each in place of its conditions' count. An
 expectation's value as the view writes it keeps a reduction's `over` and `per`.
 framework_tests' spec_view_blocks_test holds a group's measurement to the place
 of its line's groups of its identity and its summary's worst to the line's worst
