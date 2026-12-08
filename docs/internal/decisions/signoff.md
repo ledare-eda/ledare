@@ -9956,26 +9956,32 @@ block's own fingers (including those of its flattened subcells) are partitioned
 within each finger's drawing scope by that drawing's recorded transistor rows
 (`Geometry.transistor_rows` for the top cell's own drawing and each flattened
 subcell's `SubcellScope.transistor_rows`, transformed into the top cell, per
-layout_library.md's scope rule), using each row's plan (`groups`, `images`,
-`dummies` and placed gate direction) to disambiguate overlapping `active` boxes
-within a scope and refusing unresolved ambiguity as an error rather than picking
-by record order. Fingers outside any recorded row in their scope are clustered
-by connected diffusion built from that scope's drawn active (`"diff"`) shapes
-together with its fingers' diffusion runs, so continuous hand-drawn diffusion
-across width steps or narrower necks stays one row while rows in separate frames
-or scopes never merge. Each frame's row stands as its own row, so its outer ends
-facing a frame gap are held alongside those at the cell's outer edges, and a row
-in one frame never chains with rows in another frame through a bridging band
-across it. It holds the device nearest each outer end, past any dummies, whose
-source, by the circuit, is on its body's net, whichever of its terminals stands
-there now, as the rows turn a butted row to put its sources at its outer ends: a
-mirrored row's devices of one finger, whose sources the rows share at the axis
-unbutted, are held at its outer ends, where butting turns them. A source between
-gates, or at a mirrored row's axis, the rows can't butt, and the check holds
-none there. A device falls short where no tap on its body's net abuts the outer
-end's connected diffusion run — following connected diffusion within the row
-through any leading outer dummies (including a narrower hand-drawn outer dummy
-whose width step clips the live device's own `diffusion` run, while ignoring any
+layout_library.md's scope rule), using each row's indexed plan (`groups`,
+`images`, `dummies` and placed gate direction) to disambiguate overlapping
+`active` boxes within a scope and recording unresolved ambiguity as a
+`butted_taps` sign-off error where the check runs (while skipping row
+measurement where the PDK leaves `butted_taps` unchecked) rather than picking by
+record order or aborting unrelated checks. Fingers outside any recorded row in
+their scope are clustered by connected diffusion built from that scope's drawn
+active (`"diff"`) shapes together with its fingers' diffusion runs — using a
+removal-based traversal matching `Rect::touches` so overlapping runs of varying
+width never degenerate quadratically — and split within each connected diffusion
+component by across-row channel overlap, so continuous hand-drawn diffusion
+across width steps or narrower necks stays one row while parallel rows joined by
+a branched drain bridge and rows in separate frames or scopes stay apart. Each
+frame's row stands as its own row, so its outer ends facing a frame gap are held
+alongside those at the cell's outer edges, and a row in one frame never chains
+with rows in another frame through a bridging band across it. It holds the
+device nearest each outer end, past any dummies, whose source, by the circuit,
+is on its body's net, whichever of its terminals stands there now, as the rows
+turn a butted row to put its sources at its outer ends: a mirrored row's devices
+of one finger, whose sources the rows share at the axis unbutted, are held at
+its outer ends, where butting turns them. A source between gates, or at a
+mirrored row's axis, the rows can't butt, and the check holds none there. A
+device falls short where no tap on its body's net abuts the outer end's
+connected diffusion run — following connected diffusion within the row through
+any leading outer dummies (including a narrower hand-drawn outer dummy whose
+width step clips the live device's own `diffusion` run, while ignoring any
 disconnected dummy) and keeping the live device as the finding's owner — at its
 end; its finding names the device and its ends, with value, limit and ratio 0,
 as the well bias's does, and the block declines it in its exceptions file
@@ -10004,27 +10010,33 @@ swallowed interior frames' row ends, and let an outer dummy of a bridged row
 supply the wrong diffusion box to `ends`); matching channels against recorded
 rows across all scopes by first containing `active` box (a parent's split row
 whose bounding box encloses a subcell's row in its gap swallowed the subcell's
-ends depending on record order); clustering unrecorded fingers from their
-clipped `Finger.diffusion` boxes alone (a narrower diffusion neck between two
-wider hand-drawn fingers split one continuous row into false interior ends);
-reading `end.diffusion` alone without following connected diffusion through
-outer dummies (a narrower connected outer dummy clipped the live finger's run at
-the width step and hid the tap abutting the dummy's outer edge); clustering by
-connected diffusion alone without the recorded transistor rows (a mirrored row
-whose drains face its axis, or a row with a `/` break, splits its diffusion
-inside the row and would falsely hold inner ends at the axis or break that the
-rows can't butt); holding every source on its body at an end of a run of
-diffusion, as it first did (a mirrored row's sources shared at the axis, which
-butting would turn outwards, went unheld, and a source at the axis, which the
-rows can't butt, was held); holding every source on its body, at an end or not
-(a source between gates can't be butted); the placed blocks' sources too (a
-parent can't butt its child's rows, and the child's sign-off holds them); the
-finding where a row states nothing, rated Unchecked, as G28's are (the guideline
-asks for butting where the block could, and a block states why it doesn't); one
-reason for every block's declines (each block's constraint and cost are its own,
-and unchanged results of a spec say nothing of latch-up, which no simulation
-models); sky130A held to GF180MCU's rule as an estimate (no figure to estimate,
-and SkyWater's practice is unknown).
+ends depending on record order); propagating row ambiguity out of the sign-off
+program or measuring `butted_held` where the PDK leaves `butted_taps` unchecked
+(an ambiguous overlapping row pair aborted unrelated sign-off checks even on
+sky130A); clustering unrecorded fingers from their clipped `Finger.diffusion`
+boxes alone (a narrower diffusion neck between two wider hand-drawn fingers
+split one continuous row into false interior ends); clustering unrecorded
+fingers by connected diffusion alone without across-row channel overlap (two
+parallel hand-drawn rows joined by a vertical drain bridge merged into one row
+and hid the shorter row's exposed unbutted ends); reading `end.diffusion` alone
+without following connected diffusion through outer dummies (a narrower
+connected outer dummy clipped the live finger's run at the width step and hid
+the tap abutting the dummy's outer edge); clustering by connected diffusion
+alone without the recorded transistor rows (a mirrored row whose drains face its
+axis, or a row with a `/` break, splits its diffusion inside the row and would
+falsely hold inner ends at the axis or break that the rows can't butt); holding
+every source on its body at an end of a run of diffusion, as it first did (a
+mirrored row's sources shared at the axis, which butting would turn outwards,
+went unheld, and a source at the axis, which the rows can't butt, was held);
+holding every source on its body, at an end or not (a source between gates can't
+be butted); the placed blocks' sources too (a parent can't butt its child's
+rows, and the child's sign-off holds them); the finding where a row states
+nothing, rated Unchecked, as G28's are (the guideline asks for butting where the
+block could, and a block states why it doesn't); one reason for every block's
+declines (each block's constraint and cost are its own, and unchanged results of
+a spec say nothing of latch-up, which no simulation models); sky130A held to
+GF180MCU's rule as an estimate (no figure to estimate, and SkyWater's practice
+is unknown).
 
 ## The source's distance to its taps
 

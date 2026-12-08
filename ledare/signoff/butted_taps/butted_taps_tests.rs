@@ -703,6 +703,227 @@ fn connected_narrow_outer_dummy_carries_the_outer_end_for_its_device() {
     }
 }
 
+/// Re-review probe 1: in the unrecorded fallback, two parallel hand-drawn
+/// rows joined by a vertical drain diffusion bridge share a connected
+/// diffusion component, yet must stay separate rows by across-row channel
+/// overlap so the lower row's exposed unbutted ends are not swallowed.
+#[test]
+fn branched_hand_drawn_diffusion_keeps_parallel_rows_apart() {
+    let a = rect(500, 3_000, 750, 5_000);
+    let c = rect(6_500, 3_000, 6_750, 5_000);
+    let b = rect(3_000, 0, 3_250, 2_000);
+    let upper_run = rect(0, 3_000, 8_000, 5_000);
+    let lower_run = rect(2_500, 0, 5_800, 2_000);
+    let drawn: Vec<(String, Rect)> = [
+        rect(0, 3_000, 500, 5_000),
+        a,
+        rect(750, 3_000, 6_500, 5_000),
+        c,
+        rect(6_750, 3_000, 8_000, 5_000),
+        rect(2_500, 0, 3_000, 2_000),
+        b,
+        rect(3_250, 0, 5_800, 2_000),
+        // Vertical drain bridge joining the upper and lower rows.
+        rect(5_000, 2_000, 5_800, 3_000),
+    ]
+    .into_iter()
+    .map(|r| (String::new(), r))
+    .collect();
+    let make = |device: &str, channel: Rect, diffusion: Rect| Finger {
+        path: String::new(),
+        scope: String::new(),
+        device: device.to_owned(),
+        direction: "y".to_owned(),
+        channel,
+        diffusion,
+    };
+    let fingers = [
+        make("A", a, upper_run),
+        make("B", b, lower_run),
+        make("C", c, upper_run),
+    ];
+    let circuit = package(vec![
+        mosfet("A", "drain", "vss", "vss"),
+        mosfet("B", "drain", "vss", "vss"),
+        mosfet("C", "drain", "vss", "vss"),
+    ]);
+    let taps = [
+        ("vss".to_owned(), rect(-500, 3_000, 0, 5_000)),
+        ("vss".to_owned(), rect(8_000, 3_000, 8_500, 5_000)),
+    ];
+
+    let found = ends(&fingers, &circuit, &taps, &[], &drawn).unwrap();
+    assert_eq!(
+        found,
+        [
+            End {
+                device: "A".to_owned(),
+                net: "vss".to_owned(),
+                diffusion: upper_run,
+                side: "left",
+                butted: true,
+            },
+            End {
+                device: "B".to_owned(),
+                net: "vss".to_owned(),
+                diffusion: lower_run,
+                side: "left",
+                butted: false,
+            },
+            End {
+                device: "B".to_owned(),
+                net: "vss".to_owned(),
+                diffusion: lower_run,
+                side: "right",
+                butted: false,
+            },
+            End {
+                device: "C".to_owned(),
+                net: "vss".to_owned(),
+                diffusion: upper_run,
+                side: "right",
+                butted: true,
+            },
+        ]
+    );
+    let (short, held_count) = measure(&fingers, &circuit, &taps, &[], &drawn, &rule()).unwrap();
+    assert_eq!(held_count, 3);
+    let items: Vec<&str> = short.iter().map(|f| f.item.as_str()).collect();
+    assert_eq!(items, ["B"]);
+}
+
+/// Re-review probe 2 (crate level): `measure` skips measuring rows when the
+/// PDK leaves `butted_taps` unchecked, even on ambiguous overlapping rows,
+/// while reporting `Error::Ambiguous` when checked.
+#[test]
+fn measure_skips_ambiguous_rows_when_unchecked() {
+    let fingers = [finger("M1", 500)];
+    let circuit = package(vec![mosfet("M1", "d", "vss", "vss")]);
+    let ambiguous = [
+        recorded_of(rect(0, 0, 2_000, 1_000)),
+        recorded_of(rect(200, 0, 1_800, 1_000)),
+    ];
+    assert_eq!(
+        measure(
+            &fingers,
+            &circuit,
+            &[],
+            &ambiguous,
+            &[],
+            &ButtedTaps::default()
+        ),
+        Ok((vec![], 0))
+    );
+    assert!(matches!(
+        measure(&fingers, &circuit, &[], &ambiguous, &[], &rule()),
+        Err(Error::Ambiguous(msg)) if msg.contains("M1")
+    ));
+}
+
+/// `ScopeComponents::build` matches `Rect::touches` exactly — rejecting
+/// corner-only touches, handling extreme i64 coordinates and degenerate
+/// segments, and matching brute-force `Rect::touches` Union-Find on varied
+/// rectangles.
+#[test]
+fn diffusion_components_match_rect_touches_and_reject_corner_touches() {
+    let make = |i: usize, r: Rect| Finger {
+        path: String::new(),
+        scope: String::new(),
+        device: format!("M{i}"),
+        direction: "y".to_owned(),
+        channel: r,
+        diffusion: r,
+    };
+
+    // Corner-only touch must NOT connect; edge touches and extreme coords must.
+    let explicit = [
+        rect(0, 0, 100, 100),
+        rect(100, 100, 200, 200), // corner-only with 0
+        rect(100, 50, 200, 100), // vertical edge with 0, horizontal edge with 1? wait: (100..200, 100) touches 1!
+        rect(300, 0, 400, 100),
+        rect(400, 100, 500, 200), // corner-only with 3, isolated pair
+        rect(i64::MIN, i64::MIN, i64::MIN + 10, i64::MIN + 10),
+        rect(i64::MIN + 10, i64::MIN, i64::MIN + 20, i64::MIN + 10),
+        rect(i64::MAX - 20, i64::MAX - 10, i64::MAX - 10, i64::MAX),
+        rect(i64::MAX - 10, i64::MAX - 10, i64::MAX, i64::MAX),
+    ];
+    let fingers: Vec<Finger> = explicit
+        .iter()
+        .enumerate()
+        .map(|(i, &r)| make(i, r))
+        .collect();
+    let refs: Vec<&Finger> = fingers.iter().collect();
+    let idxs: Vec<usize> = (0..fingers.len()).collect();
+    let comps = ScopeComponents::build(&idxs, &refs, &[]);
+    assert_eq!(comps.component(0), comps.component(2));
+    assert_eq!(comps.component(1), comps.component(2));
+    assert_ne!(comps.component(3), comps.component(4));
+    assert_eq!(comps.component(5), comps.component(6));
+    assert_eq!(comps.component(7), comps.component(8));
+    assert_ne!(comps.component(5), comps.component(7));
+
+    // Separate pure corner-touch pair with no third bridging box.
+    let corners = [
+        make(0, rect(0, 0, 100, 100)),
+        make(1, rect(100, 100, 200, 200)),
+    ];
+    let corner_refs: Vec<&Finger> = corners.iter().collect();
+    let corner_comps = ScopeComponents::build(&[0, 1], &corner_refs, &[]);
+    assert_ne!(corner_comps.component(0), corner_comps.component(1));
+
+    // Deterministic cross-check against O(N^2) brute-force `Rect::touches`.
+    let mut seed: u64 = 0x5eed_cafe_1234_5678;
+    let mut next = || -> i64 {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        ((seed >> 33) % 40) as i64
+    };
+    let n = 120usize;
+    let mut rects = Vec::with_capacity(n);
+    for _ in 0..n {
+        let x0 = next();
+        let y0 = next();
+        let dx = next() % 8;
+        let dy = next() % 8;
+        // Include occasional zero-width / zero-height segments too.
+        rects.push(rect(x0, y0, x0 + dx, y0 + dy));
+    }
+    let rand_fingers: Vec<Finger> = rects.iter().enumerate().map(|(i, &r)| make(i, r)).collect();
+    let rand_refs: Vec<&Finger> = rand_fingers.iter().collect();
+    let rand_idxs: Vec<usize> = (0..n).collect();
+    let got = ScopeComponents::build(&rand_idxs, &rand_refs, &[]);
+
+    let mut parent: Vec<usize> = (0..n).collect();
+    let find = |p: &mut [usize], mut x: usize| -> usize {
+        while p[x] != x {
+            p[x] = p[p[x]];
+            x = p[x];
+        }
+        x
+    };
+    for i in 0..n {
+        for j in (i + 1)..n {
+            if rects[i].touches(&rects[j]) {
+                let a = find(&mut parent, i);
+                let b = find(&mut parent, j);
+                if a != b {
+                    parent[a.max(b)] = a.min(b);
+                }
+            }
+        }
+    }
+    for i in 0..n {
+        for j in (i + 1)..n {
+            assert_eq!(
+                got.component(i) == got.component(j),
+                find(&mut parent, i) == find(&mut parent, j),
+                "mismatch for {i}={:?} and {j}={:?}",
+                rects[i],
+                rects[j]
+            );
+        }
+    }
+}
+
 /// A row of 10,000 fingers, each overlapping the last: each is read once,
 /// where the Python took the most of its row so far for each, the row's
 /// length squared over two.
@@ -717,6 +938,84 @@ fn a_long_row_reads_each_finger_once() {
     assert_eq!(found[0].1.len(), n as usize);
     let read = COUNT.with(std::cell::Cell::get);
     assert!(read <= n as usize, "read {read}");
+}
+
+/// Re-review probe 3a: a long recorded row of distinct devices indexes its
+/// plan once so plan-membership work is O(n), not O(n^2).
+#[test]
+fn long_recorded_row_with_distinct_devices_indexes_plan_once() {
+    let measure_work = |n: i64| -> usize {
+        let fingers: Vec<Finger> = (0..n)
+            .map(|i| Finger {
+                path: String::new(),
+                scope: String::new(),
+                device: format!("M{i:06}"),
+                direction: "y".to_owned(),
+                channel: rect(4 * i + 1, 0, 4 * i + 2, n),
+                diffusion: rect(0, 0, 4 * n, n),
+            })
+            .collect();
+        let plan = RecordedRow {
+            scope: String::new(),
+            active: rect(0, 0, 4 * n, 2 * n),
+            direction: Some("y"),
+            devices: fingers.iter().map(|f| f.device.clone()).collect(),
+            has_dummies: Some(false),
+        };
+        let own: Vec<&Finger> = fingers.iter().collect();
+        WORK.with(|c| c.set(0));
+        let found = rows(&own, std::slice::from_ref(&plan), &[]).unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].1.len(), n as usize);
+        WORK.with(std::cell::Cell::get)
+    };
+    let w2000 = measure_work(2_000);
+    let w4000 = measure_work(4_000);
+    // Indexing once + one O(1) lookup per finger = 2 * n work units.
+    assert!(w2000 <= 3 * 2_000, "w2000={w2000}");
+    assert!(w4000 <= 3 * 4_000, "w4000={w4000}");
+    assert!(w4000 <= 2 * w2000 + 100, "w2000={w2000}, w4000={w4000}");
+}
+
+/// Re-review probe 3b: overlapping unrecorded diffusion runs of varying
+/// widths surviving both exact-band merges stay sub-quadratic in work
+/// instead of enumerating all N*(N-1)/2 touching pairs.
+#[test]
+fn overlapping_runs_of_varying_widths_avoid_quadratic_pair_sweep() {
+    let measure_work = |n: i64, reverse: bool| -> usize {
+        let mut fingers: Vec<Finger> = (0..n)
+            .map(|i| {
+                let channel = rect(4 * i + 1, 0, 4 * i + 2, n + i);
+                Finger {
+                    path: String::new(),
+                    scope: String::new(),
+                    device: "M".to_owned(),
+                    direction: "y".to_owned(),
+                    channel,
+                    diffusion: rect(4 * i, channel.y0, 4 * n, channel.y1),
+                }
+            })
+            .collect();
+        if reverse {
+            fingers.reverse();
+        }
+        let own: Vec<&Finger> = fingers.iter().collect();
+        WORK.with(|c| c.set(0));
+        let found = rows(&own, &[], &[]).unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].1.len(), n as usize);
+        WORK.with(std::cell::Cell::get)
+    };
+    for reverse in [false, true] {
+        let w2000 = measure_work(2_000, reverse);
+        let w4000 = measure_work(4_000, reverse);
+        // O(n log n) bucket extractions, far below n^2 / 2 = 8,000,000.
+        assert!(w4000 <= 4_000 * 80, "reverse={reverse} w4000={w4000}");
+        assert!(
+            w4000 * 10 <= w2000 * 28,
+            "reverse={reverse} w2000={w2000}, w4000={w4000}"
+        );
+    }
 }
 
 /// A thousand rows, each its own, apart across, and a thousand taps on

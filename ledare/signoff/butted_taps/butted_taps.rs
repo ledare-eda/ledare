@@ -34,23 +34,26 @@
 //!
 //! A row is a recorded transistor row of the cell (`TransistorRow`, placed in
 //! the top cell's frame), matched within the finger's own drawing scope
-//! (`Finger.scope` against `RecordedRow.scope`), using the row's plan
+//! (`Finger.scope` against `RecordedRow.scope`), using the row's indexed plan
 //! (`direction`, `devices`, `has_dummies`) to resolve overlapping `active`
 //! boxes within a scope and reporting `Error::Ambiguous` when a channel still
 //! matches more than one record in its scope. Any fingers outside recorded
 //! rows (as in hand-drawn cells or cells without row records) are clustered by
 //! connected diffusion within their scope — built from the scope's drawn active
-//! (`"diff"`) shapes together with its fingers' diffusion runs — so continuous
-//! hand-drawn diffusion across width steps or necks stays one row while rows in
-//! separate frames or scopes never merge (`rows`). At each outer end, connected
-//! diffusion within the row is followed through any leading outer dummies so a
-//! narrower connected outer dummy carries the outer edge while keeping the live
-//! device as the finding's owner. The taps are found by their net and their
-//! edge, so that a long row and many taps cost their counts, not their
-//! products, as the Python's did (`a_long_row_reads_each_finger_once`,
+//! (`"diff"`) shapes together with its fingers' diffusion runs, using a
+//! traversal that removes each reached rectangle from the search — and split by
+//! across-row channel overlap within each connected diffusion component so
+//! continuous hand-drawn diffusion across width steps or necks stays one row
+//! while parallel rows joined by branched drain diffusion and rows in separate
+//! frames or scopes stay apart (`rows`). At each outer end, connected diffusion
+//! within the row is followed through any leading outer dummies so a narrower
+//! connected outer dummy carries the outer edge while keeping the live device
+//! as the finding's owner. The taps are found by their net and their edge, so
+//! that a long row and many taps cost their counts, not their products, as the
+//! Python's did (`a_long_row_reads_each_finger_once`,
 //! `many_ends_read_their_own_taps`).
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 use circuit::modules::Modules;
 use circuit_rust_proto::ledare::{Mosfet, Package, device, module};
@@ -103,21 +106,48 @@ impl RecordedRow {
             has_dummies: None,
         }
     }
+}
 
-    fn matches_plan(&self, finger: &Finger, is_real: bool) -> bool {
+/// Pre-indexed membership of a [`RecordedRow`]'s plan so matching each finger
+/// against a row of many distinct devices is O(1) instead of scanning
+/// `RecordedRow.devices`.
+struct IndexedPlan<'a> {
+    direction: Option<&'static str>,
+    devices: HashSet<&'a str>,
+    has_dummies: Option<bool>,
+    has_plan: bool,
+}
+
+impl<'a> IndexedPlan<'a> {
+    fn of(row: &'a RecordedRow) -> Self {
+        let mut devices = HashSet::with_capacity(row.devices.len());
+        for d in &row.devices {
+            work();
+            devices.insert(d.as_str());
+        }
+        let has_plan = !devices.is_empty() || row.has_dummies.is_some();
+        IndexedPlan {
+            direction: row.direction,
+            devices,
+            has_dummies: row.has_dummies,
+            has_plan,
+        }
+    }
+
+    fn matches(&self, finger: &Finger, is_real: bool) -> bool {
+        work();
         if let Some(dir) = self.direction
             && finger.direction != dir
         {
             return false;
         }
-        let has_plan = !self.devices.is_empty() || self.has_dummies.is_some();
-        if !has_plan {
+        if !self.has_plan {
             return true;
         }
         if is_real {
-            self.devices.iter().any(|d| d == &finger.device)
+            self.devices.contains(finger.device.as_str())
         } else {
-            self.has_dummies != Some(false) || self.devices.iter().any(|d| d == &finger.device)
+            self.has_dummies != Some(false) || self.devices.contains(finger.device.as_str())
         }
     }
 }
@@ -164,6 +194,218 @@ pub fn rows(
     Ok(rows)
 }
 
+/// 1D closed-interval bucket supporting permanent extraction of every
+/// remaining interval overlapping `[qy0, qy1]`. Each item is removed on
+/// discovery (`max_y1 = None`), so across all queries a bucket of size `m`
+/// extracts each entry at most once in O(log m) time, even at `i64::MIN`.
+struct ClosedIntervalBucket {
+    items: Vec<(i64, i64, usize)>,
+    cap: usize,
+    max_y1: Vec<Option<i64>>,
+}
+
+impl ClosedIntervalBucket {
+    fn build(mut items: Vec<(i64, i64, usize)>) -> Self {
+        if items.is_empty() {
+            return ClosedIntervalBucket {
+                items,
+                cap: 0,
+                max_y1: Vec::new(),
+            };
+        }
+        items.sort_unstable_by_key(|&(y0, y1, id)| (y0, y1, id));
+        let cap = items.len().next_power_of_two();
+        let mut max_y1 = vec![None; 2 * cap];
+        for (k, &(_, y1, _)) in items.iter().enumerate() {
+            max_y1[cap + k] = Some(y1);
+        }
+        for p in (1..cap).rev() {
+            max_y1[p] = max_y1[2 * p].max(max_y1[2 * p + 1]);
+        }
+        ClosedIntervalBucket { items, cap, max_y1 }
+    }
+
+    fn drain_overlapping(&mut self, qy0: i64, qy1: i64, out: &mut Vec<usize>) {
+        if self.items.is_empty() || self.max_y1[1] < Some(qy0) {
+            return;
+        }
+        let hi = self.items.partition_point(|&(y0, _, _)| y0 <= qy1);
+        if hi == 0 {
+            return;
+        }
+        self.drain_node(1, (0, self.cap), hi, Some(qy0), out);
+    }
+
+    fn drain_node(
+        &mut self,
+        node: usize,
+        span: (usize, usize),
+        hi: usize,
+        qy0: Option<i64>,
+        out: &mut Vec<usize>,
+    ) {
+        let (nl, nr) = span;
+        if nl >= hi || self.max_y1[node] < qy0 {
+            return;
+        }
+        if nr - nl == 1 {
+            work();
+            self.max_y1[node] = None;
+            out.push(self.items[nl].2);
+            return;
+        }
+        let mid = nl + (nr - nl) / 2;
+        self.drain_node(node * 2, (nl, mid), hi, qy0, out);
+        if mid < hi {
+            self.drain_node(node * 2 + 1, (mid, nr), hi, qy0, out);
+        }
+        self.max_y1[node] = self.max_y1[node * 2].max(self.max_y1[node * 2 + 1]);
+    }
+}
+
+/// 2D rectangle adjacency index for one half of `Rect::touches`: strict
+/// overlap on the primary axis (`a0 < b1 && b0 < a1`, represented as
+/// elementary gaps on compressed coordinates) and closed overlap on the
+/// secondary axis (`a0 <= b1 && b0 <= a1`, held in `ClosedIntervalBucket`s).
+/// Running one index with primary=X and one with primary=Y matches
+/// `Rect::touches` exactly (area overlap or positive-length shared edge;
+/// corner-only touches match neither) while removing each reached entry on
+/// discovery in O(N log^2 N) worst-case time.
+struct StrictClosedIndex {
+    coords: Vec<i64>,
+    size: usize,
+    cover: Vec<ClosedIntervalBucket>,
+    sub: Vec<ClosedIntervalBucket>,
+}
+
+impl StrictClosedIndex {
+    fn axes(r: &Rect, strict_x: bool) -> (i64, i64, i64, i64) {
+        if strict_x {
+            (r.x0, r.x1, r.y0, r.y1)
+        } else {
+            (r.y0, r.y1, r.x0, r.x1)
+        }
+    }
+
+    fn visit_insert(
+        node: usize,
+        span: (usize, usize),
+        query: (usize, usize),
+        item: (i64, i64, usize),
+        cover: &mut [Vec<(i64, i64, usize)>],
+        sub: &mut [Vec<(i64, i64, usize)>],
+    ) {
+        let (nl, nr) = span;
+        let (ql, qr) = query;
+        if ql <= nl && nr <= qr {
+            cover[node].push(item);
+            return;
+        }
+        sub[node].push(item);
+        let mid = nl + (nr - nl) / 2;
+        if ql < mid {
+            Self::visit_insert(node * 2, (nl, mid), query, item, cover, sub);
+        }
+        if qr > mid {
+            Self::visit_insert(node * 2 + 1, (mid, nr), query, item, cover, sub);
+        }
+    }
+
+    fn build(rects: &[Rect], strict_x: bool) -> Self {
+        let mut coords: Vec<i64> = Vec::with_capacity(rects.len() * 2);
+        for r in rects {
+            let (a0, a1, b0, b1) = Self::axes(r, strict_x);
+            if a0 < a1 && b0 <= b1 {
+                coords.push(a0);
+                coords.push(a1);
+            }
+        }
+        coords.sort_unstable();
+        coords.dedup();
+        if coords.len() < 2 {
+            return StrictClosedIndex {
+                coords,
+                size: 0,
+                cover: Vec::new(),
+                sub: Vec::new(),
+            };
+        }
+        let gaps = coords.len() - 1;
+        let size = gaps.next_power_of_two();
+        let mut cover_raw = vec![Vec::new(); 2 * size];
+        let mut sub_raw = vec![Vec::new(); 2 * size];
+        for (id, r) in rects.iter().enumerate() {
+            let (a0, a1, b0, b1) = Self::axes(r, strict_x);
+            if a0 >= a1 || b0 > b1 {
+                continue;
+            }
+            let l = coords.binary_search(&a0).expect("a0 in coords");
+            let r_idx = coords.binary_search(&a1).expect("a1 in coords");
+            Self::visit_insert(
+                1,
+                (0, size),
+                (l, r_idx),
+                (b0, b1, id),
+                &mut cover_raw,
+                &mut sub_raw,
+            );
+        }
+        let cover = cover_raw
+            .into_iter()
+            .map(ClosedIntervalBucket::build)
+            .collect();
+        let sub = sub_raw
+            .into_iter()
+            .map(ClosedIntervalBucket::build)
+            .collect();
+        StrictClosedIndex {
+            coords,
+            size,
+            cover,
+            sub,
+        }
+    }
+
+    fn drain_neighbors(&mut self, r: &Rect, strict_x: bool, out: &mut Vec<usize>) {
+        if self.size == 0 {
+            return;
+        }
+        let (a0, a1, b0, b1) = Self::axes(r, strict_x);
+        if a0 >= a1 || b0 > b1 {
+            return;
+        }
+        let l = self.coords.binary_search(&a0).expect("a0 in coords");
+        let r_idx = self.coords.binary_search(&a1).expect("a1 in coords");
+        self.query_node(1, (0, self.size), (l, r_idx), (b0, b1), out);
+    }
+
+    fn query_node(
+        &mut self,
+        node: usize,
+        span: (usize, usize),
+        query: (usize, usize),
+        closed: (i64, i64),
+        out: &mut Vec<usize>,
+    ) {
+        let (nl, nr) = span;
+        let (ql, qr) = query;
+        let (b0, b1) = closed;
+        if ql <= nl && nr <= qr {
+            self.cover[node].drain_overlapping(b0, b1, out);
+            self.sub[node].drain_overlapping(b0, b1, out);
+            return;
+        }
+        self.cover[node].drain_overlapping(b0, b1, out);
+        let mid = nl + (nr - nl) / 2;
+        if ql < mid {
+            self.query_node(node * 2, (nl, mid), query, closed, out);
+        }
+        if qr > mid {
+            self.query_node(node * 2 + 1, (mid, nr), query, closed, out);
+        }
+    }
+}
+
 /// Connected diffusion components for one scope's fingers (indexed by their
 /// position in `found`). Built lazily per scope only when needed.
 struct ScopeComponents {
@@ -178,8 +420,10 @@ impl ScopeComponents {
     /// Two rectangles connect when `Rect::touches` holds (shared area or a
     /// positive-length shared edge; corner-only touches do not connect).
     /// Exact `(y0, y1)` horizontal bands and `(x0, x1)` vertical bands are
-    /// collapsed linearly before the 2D `meeting::each` sweep so long rows
-    /// read each finger once while preserving exact 2D connectivity.
+    /// collapsed linearly first; remaining cross-band touches are traversed
+    /// by BFS over `StrictClosedIndex`es that permanently remove each reached
+    /// rectangle, avoiding O(N^2) pair enumeration on overlapping runs of
+    /// varying width.
     fn build(fingers: &[usize], found: &[&Finger], active_rects: &[Rect]) -> Self {
         let m = fingers.len();
         let total = m + active_rects.len();
@@ -274,14 +518,35 @@ impl ScopeComponents {
             }
         }
 
-        // Step C: 2D sweep on the exact merged spans for cross-band touches.
+        // Step C: BFS over the exact merged spans, removing each reached
+        // rectangle from the search so touching pairs are never enumerated
+        // quadratically.
         if spans_b.len() > 1 {
             let rects: Vec<Rect> = spans_b.iter().map(|&(_, r)| r).collect();
-            meeting::each(&rects, &rects, 0, |a, b| {
-                if a < b && rects[a].touches(&rects[b]) {
-                    union(&mut parent, spans_b[a].0, spans_b[b].0);
+            let mut by_x_idx = StrictClosedIndex::build(&rects, true);
+            let mut by_y_idx = StrictClosedIndex::build(&rects, false);
+            let mut visited = vec![false; rects.len()];
+            let mut queue = VecDeque::new();
+            let mut neighbors = Vec::new();
+            for start in 0..rects.len() {
+                if visited[start] {
+                    continue;
                 }
-            });
+                visited[start] = true;
+                queue.push_back(start);
+                while let Some(u) = queue.pop_front() {
+                    neighbors.clear();
+                    by_x_idx.drain_neighbors(&rects[u], true, &mut neighbors);
+                    by_y_idx.drain_neighbors(&rects[u], false, &mut neighbors);
+                    for &v in &neighbors {
+                        if !visited[v] {
+                            visited[v] = true;
+                            union(&mut parent, spans_b[u].0, spans_b[v].0);
+                            queue.push_back(v);
+                        }
+                    }
+                }
+            }
         }
 
         let mut by_finger = HashMap::with_capacity(m);
@@ -411,12 +676,17 @@ fn partition_rows<'a>(
                 h.dedup();
             }
 
+            let plans: Vec<IndexedPlan<'_>> = scope_records
+                .iter()
+                .map(|&r| IndexedPlan::of(&recorded[r]))
+                .collect();
+
             // When called without a circuit package (`rows()` directly), treat
             // any device explicitly named by a row plan in this scope as real.
             let plan_named: HashSet<&str> = if devices.is_none() {
-                scope_records
+                plans
                     .iter()
-                    .flat_map(|&r| recorded[r].devices.iter().map(String::as_str))
+                    .flat_map(|p| p.devices.iter().copied())
                     .collect()
             } else {
                 HashSet::new()
@@ -444,7 +714,7 @@ fn partition_rows<'a>(
                 let matching: Vec<usize> = hits[local_fi]
                     .iter()
                     .copied()
-                    .filter(|&ri| recorded[scope_records[ri]].matches_plan(f, real))
+                    .filter(|&ri| plans[ri].matches(f, real))
                     .collect();
                 match matching.as_slice() {
                     [] => left.push(fi),
@@ -470,16 +740,16 @@ fn partition_rows<'a>(
             // sharing connected diffusion with the dummy.
             if !ambiguous_dummies.is_empty() {
                 let comps = cache.of_scope(scope);
+                let real_comps: Vec<HashSet<usize>> = real_in_record
+                    .iter()
+                    .map(|reals| reals.iter().map(|&rf| comps.component(rf)).collect())
+                    .collect();
                 for (fi, matching) in ambiguous_dummies {
                     let dummy_comp = comps.component(fi);
                     let connected: Vec<usize> = matching
                         .iter()
                         .copied()
-                        .filter(|&ri| {
-                            real_in_record[ri]
-                                .iter()
-                                .any(|&rf| comps.component(rf) == dummy_comp)
-                        })
+                        .filter(|&ri| real_comps[ri].contains(&dummy_comp))
                         .collect();
                     match connected.as_slice() {
                         [ri] => by_record[*ri].push(fi),
@@ -523,9 +793,27 @@ fn partition_rows<'a>(
                         by_comp.entry(comps.component(fi)).or_default().push(fi);
                     }
                 }
-                for mut cluster in by_comp.into_values() {
-                    sort_along(found, along, &mut cluster);
-                    rows.push((along, cluster));
+                // Within each connected diffusion component, split by across-row
+                // channel overlap so parallel rows joined by a branched drain
+                // bridge stay separate rows while narrow necks and stepped
+                // widths sharing an across band stay one row.
+                for mut component in by_comp.into_values() {
+                    component.sort_by_key(|&i| across_span(&found[i].channel, along));
+                    let mut bands: Vec<(Vec<usize>, i64)> = Vec::new();
+                    for fi in component {
+                        let (low, high) = across_span(&found[fi].channel, along);
+                        match bands.last_mut() {
+                            Some((cluster, reach)) if low < *reach => {
+                                cluster.push(fi);
+                                *reach = (*reach).max(high);
+                            }
+                            _ => bands.push((vec![fi], high)),
+                        }
+                    }
+                    for (mut cluster, _) in bands {
+                        sort_along(found, along, &mut cluster);
+                        rows.push((along, cluster));
+                    }
                 }
             }
         }
@@ -761,31 +1049,32 @@ pub fn point(end: &End) -> (f64, f64) {
     (x2 as f64 / 2000.0, y2 as f64 / 2000.0)
 }
 
-/// The butted taps' findings of the fingers `found` of a finished cell,
-/// whose circuit is `package`, whose own taps are `taps`, whose recorded
-/// transistor rows are `recorded`, and whose drawn active (`"diff"`) shapes
-/// are `active`: each device at a row's end (`ends`) that no tap butts, by
-/// its item, once, at the point of its first such end (`point`), as a
-/// finding has one; none where the PDK doesn't answer the hazard by its
-/// rule.
-pub fn findings(
+/// The butted taps' findings and how many devices the check holds, in one
+/// pass: returns empty and 0 without measuring rows when the PDK doesn't
+/// answer the hazard by its rule.
+pub fn measure(
     found: &[Finger],
     package: &Package,
     taps: &[(String, Rect)],
     recorded: &[RecordedRow],
     active: &[(String, Rect)],
     hazard: &ButtedTaps,
-) -> Result<Vec<SignoffFinding>, Error> {
+) -> Result<(Vec<SignoffFinding>, usize), Error> {
     let Some(Answer::Limits(rules)) = &hazard.answer else {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), 0));
     };
+    let all = ends(found, package, taps, recorded, active)?;
+    let mut devices: Vec<&str> = all.iter().map(|e| e.device.as_str()).collect();
+    devices.sort_unstable();
+    devices.dedup();
+    let held_count = devices.len();
     let mut short: BTreeMap<String, Vec<End>> = BTreeMap::new();
-    for end in ends(found, package, taps, recorded, active)? {
+    for end in all {
         if !end.butted {
             short.entry(end.device.clone()).or_default().push(end);
         }
     }
-    Ok(short
+    let found = short
         .into_iter()
         .map(|(device, ends)| {
             let mut sides: Vec<&str> = Vec::new();
@@ -818,7 +1107,26 @@ pub fn findings(
                 ..Default::default()
             }
         })
-        .collect())
+        .collect();
+    Ok((found, held_count))
+}
+
+/// The butted taps' findings of the fingers `found` of a finished cell,
+/// whose circuit is `package`, whose own taps are `taps`, whose recorded
+/// transistor rows are `recorded`, and whose drawn active (`"diff"`) shapes
+/// are `active`: each device at a row's end (`ends`) that no tap butts, by
+/// its item, once, at the point of its first such end (`point`), as a
+/// finding has one; none where the PDK doesn't answer the hazard by its
+/// rule.
+pub fn findings(
+    found: &[Finger],
+    package: &Package,
+    taps: &[(String, Rect)],
+    recorded: &[RecordedRow],
+    active: &[(String, Rect)],
+    hazard: &ButtedTaps,
+) -> Result<Vec<SignoffFinding>, Error> {
+    Ok(measure(found, package, taps, recorded, active, hazard)?.0)
 }
 
 /// How many devices of the block the check holds (`ends`).
@@ -841,12 +1149,22 @@ thread_local! {
     /// How many fingers the rows have read, and taps the ends, for the
     /// count tests.
     static COUNT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// Plan-membership and diffusion-component traversal work units, for the
+    /// sub-quadratic work-count tests.
+    static WORK: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// Counts a finger read into a row, or a tap held to an end.
 fn count() {
     #[cfg(test)]
     COUNT.with(|c| c.set(c.get() + 1));
+}
+
+/// Counts one plan-membership lookup/insert or one bucket extraction during
+/// diffusion-component traversal.
+fn work() {
+    #[cfg(test)]
+    WORK.with(|c| c.set(c.get() + 1));
 }
 
 #[cfg(test)]

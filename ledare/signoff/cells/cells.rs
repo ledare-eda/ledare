@@ -499,17 +499,27 @@ impl Cells {
         ))
     }
 
-    /// The butted taps' findings (`butted_taps::findings`) by `hazard`.
-    pub fn butted_taps(&self, hazard: &ButtedTaps) -> Result<Vec<SignoffFinding>, Failure> {
+    /// The butted taps' findings and how many devices the check holds
+    /// (`butted_taps::measure`) by `hazard`: skips measuring rows when the
+    /// PDK leaves the hazard unchecked.
+    pub fn butted_measured(
+        &self,
+        hazard: &ButtedTaps,
+    ) -> Result<(Vec<SignoffFinding>, usize), Failure> {
         if !matches!(
             hazard.answer,
             Some(signoff_rust_proto::ledare::butted_taps::Answer::Limits(_))
         ) {
-            return Ok(Vec::new());
+            return Ok((Vec::new(), 0));
         }
         let (fingers, taps, recorded, active) = self.butted_inputs()?;
-        butted_taps::findings(&fingers, self.package()?, &taps, &recorded, &active, hazard)
+        butted_taps::measure(&fingers, self.package()?, &taps, &recorded, &active, hazard)
             .map_err(butted_error)
+    }
+
+    /// The butted taps' findings (`butted_taps::findings`) by `hazard`.
+    pub fn butted_taps(&self, hazard: &ButtedTaps) -> Result<Vec<SignoffFinding>, Failure> {
+        Ok(self.butted_measured(hazard)?.0)
     }
 
     /// How many devices of the block the butted taps hold

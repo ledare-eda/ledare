@@ -109,8 +109,10 @@ and of the reports cited. Built so far across these pull requests:
   (including flattened subcells) within each finger's drawing scope by that
   drawing's recorded transistor rows (`own_transistor_rows` in
   `ledare/signoff/cells/cells.rs`), resolving overlapping `active` boxes within
-  a scope by row plan and refusing unresolved ambiguity, falls back to connected
-  diffusion built from the scope's drawn `"diff"` shapes for unrecorded fingers,
+  a scope by indexed row plan and recording unresolved ambiguity as a
+  `butted_taps` sign-off error where checked (skipping row measurement when
+  unchecked), falls back to connected diffusion built from the scope's drawn
+  `"diff"` shapes split by across-row channel overlap for unrecorded fingers,
   and follows connected diffusion within the row through any connected outer
   dummies while keeping the live device as the finding's owner, eliminating the
   cross-frame false positive on `fd_ota`'s `M14` and holding interior frames'
@@ -1866,12 +1868,14 @@ moves its Ledare pin. That is unverified until it does.
 - signoff.md, "A device at a row's outer end whose source is on its body is held
   to a tap butted there, ..." (step 12): `butted_taps` partitions the cell's own
   fingers (including flattened subcells) within each drawing scope by that
-  drawing's recorded transistor rows (resolving same-scope overlaps by row plan
-  and refusing unresolved ambiguity), falls back to connected diffusion from the
-  scope's drawn `"diff"` shapes for unrecorded fingers, holds every frame's
-  rows' outer ends (including interior ends facing frame gaps), and follows
-  connected diffusion within the row through any connected outer dummies while
-  keeping the live device as the finding's owner.
+  drawing's recorded transistor rows (resolving same-scope overlaps by indexed
+  row plan and recording unresolved ambiguity as a `butted_taps` error where
+  checked while skipping row measurement when unchecked), falls back to
+  connected diffusion from the scope's drawn `"diff"` shapes split by across-row
+  channel overlap for unrecorded fingers, holds every frame's rows' outer ends
+  (including interior ends facing frame gaps), and follows connected diffusion
+  within the row through any connected outer dummies while keeping the live
+  device as the finding's owner.
 
 It doesn't reopen the rejection of fill mirrored across the middle for every
 mirrored block, which cost the DAC comparator all its own fill on gf180mcuD and

@@ -2044,3 +2044,154 @@ fn butted_ends_uses_scopes_active_necks_and_connected_outer_dummies() {
         ]
     );
 }
+
+/// End-to-end check through `Cells::butted_ends` / `Cells::butted_measured`:
+/// 1) two parallel hand-drawn rows joined by a vertical drain diffusion
+///    bridge stay separate rows so the lower row's unbutted ends remain
+///    reported (re-review probe 1);
+/// 2) an ambiguous overlapping row pair skips row measurement when the PDK
+///    leaves `butted_taps` unchecked and returns `Failure::Rebuild` when
+///    checked (re-review probe 2).
+#[test]
+fn branched_hand_drawn_active_keeps_parallel_rows_apart_and_unchecked_skips_ambiguity() {
+    let pdk_bytes = gf180().encode_to_vec();
+    let fet = |name: &str, gate: &str| Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+            d: "drain".to_string(),
+            g: gate.to_string(),
+            s: "vss".to_string(),
+            b: "vss".to_string(),
+            device_class: "core".to_string(),
+            finger_width_nm: 2_000,
+            length_nm: 250,
+            fingers: 1,
+            multiplier: 1,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+
+    let branched_shapes = vec![
+        shape("diff", rect(0, 3_000, 500, 5_000), "vss"),
+        shape("diff", rect(500, 3_000, 750, 5_000), ""),
+        shape("diff", rect(750, 3_000, 6_500, 5_000), "drain"),
+        shape("diff", rect(6_500, 3_000, 6_750, 5_000), ""),
+        shape("diff", rect(6_750, 3_000, 8_000, 5_000), "vss"),
+        shape("diff", rect(2_500, 0, 3_000, 2_000), "vss"),
+        shape("diff", rect(3_000, 0, 3_250, 2_000), ""),
+        shape("diff", rect(3_250, 0, 5_800, 2_000), "drain"),
+        shape("diff", rect(5_000, 2_000, 5_800, 3_000), "drain"),
+        shape("poly", rect(500, 2_700, 750, 5_300), "ga"),
+        shape("poly", rect(3_000, -300, 3_250, 2_300), "gb"),
+        shape("poly", rect(6_500, 2_700, 6_750, 5_300), "gc"),
+        shape("nplus", rect(0, -150, 8_000, 5_150), ""),
+        shape("tap", rect(-500, 3_000, 0, 5_000), "vss"),
+        shape("tap", rect(8_000, 3_000, 8_500, 5_000), "vss"),
+    ];
+    let branched_lib = Library {
+        top: "top".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![CellMessage {
+            name: "top".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes: branched_shapes,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let branched_pkg = package(vec![(
+        "top",
+        vec![fet("A", "ga"), fet("B", "gb"), fet("C", "gc")],
+    )]);
+    let read = Cells::read(
+        branched_lib.encode_to_vec(),
+        branched_pkg.encode_to_vec(),
+        &pdk_bytes,
+    )
+    .expect("branched cell reads");
+    assert_eq!(read.fingers().unwrap().len(), 3);
+    assert_eq!(read.butted_held(), Ok(3));
+    assert_eq!(
+        read.butted_ends().unwrap(),
+        [
+            butted_taps::End {
+                device: "A".to_string(),
+                net: "vss".to_string(),
+                diffusion: rect(0, 3_000, 8_000, 5_000),
+                side: "left",
+                butted: true,
+            },
+            butted_taps::End {
+                device: "B".to_string(),
+                net: "vss".to_string(),
+                diffusion: rect(2_500, 0, 5_800, 2_000),
+                side: "left",
+                butted: false,
+            },
+            butted_taps::End {
+                device: "B".to_string(),
+                net: "vss".to_string(),
+                diffusion: rect(2_500, 0, 5_800, 2_000),
+                side: "right",
+                butted: false,
+            },
+            butted_taps::End {
+                device: "C".to_string(),
+                net: "vss".to_string(),
+                diffusion: rect(0, 3_000, 8_000, 5_000),
+                side: "right",
+                butted: true,
+            },
+        ]
+    );
+
+    // Ambiguous overlapping TransistorRows in scope "": unchecked skips row
+    // measurement; checked returns Failure::Rebuild.
+    let row_msg = |r: Rect| TransistorRow {
+        active: MessageField::some(RectMessage {
+            x0: r.x0,
+            y0: r.y0,
+            x1: r.x1,
+            y1: r.y1,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let ambiguous_lib = Library {
+        top: "top".to_string(),
+        cells: vec![CellMessage {
+            name: "top".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes: transistor(),
+                transistor_rows: vec![
+                    row_msg(rect(0, 0, 1_200, 1_000)),
+                    row_msg(rect(200, 0, 1_000, 1_000)),
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let ambiguous_cells = Cells::read(
+        ambiguous_lib.encode_to_vec(),
+        package(vec![("top", vec![mosfet("M1", "core")])]).encode_to_vec(),
+        &pdk_bytes,
+    )
+    .expect("ambiguous cell reads");
+    assert_eq!(
+        ambiguous_cells.butted_measured(&ButtedTaps::default()),
+        Ok((vec![], 0))
+    );
+    let limits = ButtedTaps {
+        answer: Some(butted_answer::Answer::Limits(Default::default())),
+        ..Default::default()
+    };
+    assert!(matches!(
+        ambiguous_cells.butted_measured(&limits),
+        Err(Failure::Rebuild(msg)) if msg.contains("M1")
+    ));
+}

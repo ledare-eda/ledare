@@ -424,13 +424,16 @@ pub fn measure(files: &Files<'_>) -> Result<SignoffReport, Raised> {
     match &finger_error {
         Some(error) if filled.runs("butted_taps") => w.error("butted_taps", error.clone()),
         Some(_) => {}
-        None => {
-            w.found
-                .findings
-                .extend(cells.butted_taps(&answers.butted_taps)?);
-            w.held.insert("butted_taps", cells.butted_held()?);
-            w.checked("butted_taps");
-        }
+        None if !filled.runs("butted_taps") => {}
+        None => match cells.butted_measured(&answers.butted_taps) {
+            Ok((found, held)) => {
+                w.found.findings.extend(found);
+                w.held.insert("butted_taps", held);
+                w.checked("butted_taps");
+            }
+            Err(Failure::Rebuild(words)) => w.error("butted_taps", words),
+            Err(failure) => return Err(failure.into()),
+        },
     }
     match &finger_error {
         Some(error) if filled.runs("source_tap_distance") => {
