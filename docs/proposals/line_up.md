@@ -414,7 +414,7 @@ of this proposal.
 - **Lining up by an edge,** `b`'s left or right end at `a`'s, for rows that
   share no net.
 - **Two nets,** `a`'s pins of one net and `b`'s of another. No case needs it
-  yet; with one net, `line_up` always means a wire made short.
+  yet; with one net, `line_up` shortens the wire that joins them.
 
 ## The user's decisions
 
