@@ -219,38 +219,38 @@ pub(crate) fn apply_cell_transform(t: Option<&CellTransform>, r: &Rect) -> Optio
     })
 }
 
-/// Natural sort key for instance names (matching `signoff_items::natural` /
-/// `table::words::natural`: digits compared by numeric value).
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum NatPart {
-    Num(u128, String),
-    Text(String),
+/// Canonical natural sort key matching `table::words::natural` / Python's
+/// `re.split(r"([0-9]+)", item)`: alternating `Text` (at even indices) and
+/// `Number` (at odd indices, numeric value with no digit cap).
+fn natural_key(item: &str) -> Vec<signoff_items::NamePart> {
+    let parts = signoff_items::natural(item);
+    let mut key = Vec::with_capacity(parts.len() + 2);
+    for part in parts {
+        let number = matches!(part, signoff_items::NamePart::Number(..));
+        if number == (key.len() % 2 == 0) {
+            key.push(signoff_items::NamePart::Text(String::new()));
+        }
+        key.push(part);
+    }
+    if key.len() % 2 == 0 {
+        key.push(signoff_items::NamePart::Text(String::new()));
+    }
+    key
 }
 
-fn natural_key(s: &str) -> Vec<NatPart> {
-    let mut parts = Vec::new();
-    let bytes = s.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        let start = i;
-        if bytes[i].is_ascii_digit() {
-            while i < bytes.len() && bytes[i].is_ascii_digit() {
-                i += 1;
-            }
-            let slice = &s[start..i];
-            if let Ok(n) = slice.parse::<u128>() {
-                parts.push(NatPart::Num(n, slice.to_owned()));
-            } else {
-                parts.push(NatPart::Text(slice.to_owned()));
-            }
-        } else {
-            while i < bytes.len() && !bytes[i].is_ascii_digit() {
-                i += 1;
-            }
-            parts.push(NatPart::Text(s[start..i].to_owned()));
-        }
-    }
-    parts
+/// Distinct `items` in canonical natural order, breaking ties (such as `"X01"`
+/// and `"X1"`) by full-string code-point order. Shared with
+/// `signoff_table::words::natural_set` so `InheritedChildSummary.instances` and
+/// `gate::consistent` always agree.
+pub fn natural_set(items: impl IntoIterator<Item = String>) -> Vec<String> {
+    let mut seen = HashSet::new();
+    let mut keyed: Vec<(Vec<signoff_items::NamePart>, String)> = items
+        .into_iter()
+        .filter(|item| seen.insert(item.clone()))
+        .map(|item| (natural_key(&item), item))
+        .collect();
+    keyed.sort();
+    keyed.into_iter().map(|(_, item)| item).collect()
 }
 
 /// Atom key for one stated single cut in the child's top-cell frame.
@@ -1122,14 +1122,10 @@ pub fn apply_inheritance(
     }
     let inherited_children: Vec<InheritedChildSummary> = summary_map
         .into_iter()
-        .map(|(target, (inst_set, count))| {
-            let mut instances: Vec<String> = inst_set.into_iter().collect();
-            instances.sort_by_key(|a| natural_key(a));
-            InheritedChildSummary {
-                target,
-                instances,
-                count,
-            }
+        .map(|(target, (inst_set, count))| InheritedChildSummary {
+            target,
+            instances: natural_set(inst_set),
+            count,
         })
         .collect();
 

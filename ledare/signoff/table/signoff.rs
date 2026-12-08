@@ -671,6 +671,34 @@ pub fn signoff_line_with_inheritance(
     block: &Block,
     inheritance: &InheritanceInputs<'_>,
 ) -> Result<Line, String> {
+    signoff_line_with_inheritance_and_problems(
+        hazard,
+        source,
+        guideline,
+        section,
+        report,
+        listed,
+        block,
+        inheritance,
+        &[],
+    )
+}
+
+/// Like [`signoff_line_with_inheritance`], appending `extra_problems` (such as
+/// shared-cut deck reconciliation disagreements when `drc` is omitted from the
+/// PDK's list) to the hazard's verdict problems.
+#[allow(clippy::too_many_arguments)]
+pub fn signoff_line_with_inheritance_and_problems(
+    hazard: &str,
+    source: &str,
+    guideline: bool,
+    section: &dyn Fn(&str) -> Section,
+    report: &SignoffReport,
+    listed: &Listed,
+    block: &Block,
+    inheritance: &InheritanceInputs<'_>,
+    extra_problems: &[String],
+) -> Result<Line, String> {
     let name = title(hazard)?;
     let (mut by, source) = qualified(source, guideline);
     let mut checked_by = CheckedBy {
@@ -794,6 +822,21 @@ pub fn signoff_line_with_inheritance(
         )
         .map_err(|raised| raised.words)?,
     );
+    problems.extend(extra_problems.iter().cloned());
+    let inherited_sentences: Vec<Sentence> = outcome
+        .inherited_children
+        .iter()
+        .map(|child| {
+            let inh = Inherited {
+                target: child.target.clone(),
+                instances: child.instances.clone(),
+                count: child.count,
+                table: inherited_table_link(&block.label, &child.target),
+                ..Inherited::default()
+            };
+            sentence(inherited_words(&inh), inh)
+        })
+        .collect();
     let held_pairs: Vec<(&str, &EstimatedFigure)> = estimated.iter().map(|f| ("", f)).collect();
     let rests = |rating: Rating| rests_on(&held_pairs, &taken, rating, &short);
     let made = |line: Line, resting: (String, Vec<Resting>)| Line {
@@ -814,39 +857,45 @@ pub fn signoff_line_with_inheritance(
     };
     let none = (String::new(), Vec::new());
     if !problems.is_empty() {
-        let line = single(&name, &by, fails(&problems), Rating::NOT_OK);
-        return Ok(made(line, rests(Rating::NOT_OK)));
+        let built = if inherited_sentences.is_empty() {
+            single(&name, &by, fails(&problems), Rating::NOT_OK)
+        } else {
+            let mut parts = vec![fails(&problems)];
+            parts.extend(inherited_sentences);
+            line(&name, &by, parts, Rating::NOT_OK)
+        };
+        return Ok(made(built, rests(Rating::NOT_OK)));
     }
     if !report.checked.iter().any(|checked| checked == hazard) {
         let problem = format!("the report says that {hazard} didn't run");
-        return Ok(made(failing(&name, &by, &[problem]), none));
+        let built = if inherited_sentences.is_empty() {
+            failing(&name, &by, &[problem])
+        } else {
+            let mut parts = vec![fails(&[problem])];
+            parts.extend(inherited_sentences);
+            line(&name, &by, parts, Rating::NOT_OK)
+        };
+        return Ok(made(built, none));
     }
     if let Some(found) = estimated
         .iter()
         .find(|e| taken.declined.contains(&e.estimate))
     {
-        let line = single(&name, &by, declined(found, &taken)?, Rating::UNCHECKED);
-        return Ok(made(line, none));
+        let declined_sentence = declined(found, &taken)?;
+        let built = if inherited_sentences.is_empty() {
+            single(&name, &by, declined_sentence, Rating::UNCHECKED)
+        } else {
+            let mut parts = vec![declined_sentence];
+            parts.extend(inherited_sentences);
+            line(&name, &by, parts, Rating::UNCHECKED)
+        };
+        return Ok(made(built, none));
     }
     let own_stated = match hazard {
         SINGLE_CUTS => stated(&outcome.residual, listed),
         "matched_cuts" => stated_enclosures(&outcome.residual),
         _ => Vec::new(),
     };
-    let inherited_sentences: Vec<Sentence> = outcome
-        .inherited_children
-        .iter()
-        .map(|child| {
-            let inh = Inherited {
-                target: child.target.clone(),
-                instances: child.instances.clone(),
-                count: child.count,
-                table: inherited_table_link(&block.label, &child.target),
-                ..Inherited::default()
-            };
-            sentence(inherited_words(&inh), inh)
-        })
-        .collect();
     if all_findings.is_empty()
         && (!own_stated.is_empty() || !inherited_sentences.is_empty())
         && hazard == "matched_cuts"
@@ -1294,6 +1343,13 @@ pub fn problems(line: &Line) -> Vec<String> {
             _ => say("an acceptance's statement is none that the family writes"),
         }
     }
+    if line
+        .items
+        .iter()
+        .any(|i| i.accepted_by == INHERITED && crate::accepts::accepting(line, i).is_none())
+    {
+        say("an inherited item is named by no inheritance sentence");
+    }
     if !failing && !declining {
         if !unaccepted.is_empty() {
             say("a statement's item isn't accepted");
@@ -1304,13 +1360,6 @@ pub fn problems(line: &Line) -> Vec<String> {
                 && !named.contains(i.item.as_str())
         }) {
             say("an item's reason is named by no acceptance");
-        }
-        if line
-            .items
-            .iter()
-            .any(|i| i.accepted_by == INHERITED && crate::accepts::accepting(line, i).is_none())
-        {
-            say("an inherited item is named by no inheritance sentence");
         }
     }
     let by = line.checked_by.as_option().cloned().unwrap_or_default();

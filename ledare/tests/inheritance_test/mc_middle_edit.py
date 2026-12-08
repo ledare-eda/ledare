@@ -4,11 +4,20 @@
 """Layout edit for `mc_middle`:
 - `add_worse_via1`: adds a 2-cut `via1` tab in the middle cell connected to
   `X1`'s `d1` Metal1 pin with 60 nm `m2` enclosure (worse than `mc_leaf`'s
-  80 nm, while leaving `X1`'s cell unchanged);
-- `disagree_gds_only`: adds a 2-cut `via1` tab on `X1`'s `d2` Metal1 pin with
-  120 nm `m2` enclosure in `cells.binpb` (so Ledare judges it passing) and
-  80 nm `m2` enclosure in GDS only (so KLayout's `V1.4iii` flags it and
-  disagrees with Ledare).
+  80 nm, while leaving `X1`'s cell unchanged). Additive parent geometry in GDS
+  cannot physically shrink metal enclosure around an unchanged child cell's
+  existing cut (shrinking requires editing the child cell, which changes its
+  fingerprint), so this exercises a parent-added worse cut on `X1:M1`'s net
+  across 3 levels while unit tests in `inheritance_tests.rs`, `judge_tests.rs`,
+  and `signoff_tests.rs` exercise exact same-cut `WorseThanChild` and its
+  child-figure message;
+- `disagree_gds_only`: leaves `cells.binpb` and `drawing.binpb` unchanged (so
+  `X1`'s cell fingerprint still matches `mc_leaf` and `matched_cuts` inherits
+  `X1:M1: via1` at 80 nm) and adds a wider `m2` rectangle (160 nm y-enclosure)
+  in GDS ONLY over the transformed coordinates of `X1`'s existing `mc_leaf`
+  `d1` `via1` cuts so KLayout's `V1.4iii` sees no violation at `X1`'s inherited
+  cuts while Ledare's `matched_cuts` still records 80 nm < 120 nm in
+  `matched_cut_guidelines`.
 """
 
 from __future__ import annotations
@@ -115,15 +124,12 @@ def main() -> None:
     top_bb = _bbox(top.geometry)
     x1_bb = _cell_bbox_in_top(library, x1_pl)
     whole_x0 = min(top_bb.x0, x1_bb.x0)
-    whole_x1 = max(top_bb.x1, x1_bb.x1)
 
     gds = gdstk.read_gds(args.gds_in)
     (gds_top,) = [
         c for c in gds.cells if isinstance(c, gdstk.Cell) and c.name == library.top
     ]
     scale = 1e-9 / gds.unit
-    drawing = golden_pb2.Drawing.FromString(Path(args.drawing_in).read_bytes())
-    (drawn_top,) = [c for c in drawing.cells if c.name == library.top]
 
     cells_added: list[cell_pb2.Shape] = []
     gds_added: list[tuple[str, cell_pb2.Rect]] = []
@@ -161,51 +167,25 @@ def main() -> None:
             gds_added.append((layer_name, r))
 
     if params.disagree_gds_only:
-        d2_m1 = [
+        # Widen m2 in GDS ONLY over X1's existing inherited mc_leaf d1 via1 cuts
+        # (added by mc_leaf_edit.py with source=BLOCK), leaving cells.binpb and
+        # drawing.binpb untouched so X1 stays verified and inherited.
+        x1_d1_via1 = [
             _transform_rect(s.rect, x1_pl)
             for s in x1_cell.geometry.shapes
-            if s.layer == "m1" and s.net == "d2"
+            if s.layer == "via1" and s.net == "d1" and s.source == cell_pb2.Shape.BLOCK
         ]
-        anchor = max(d2_m1, key=lambda r: r.x1)
-        cy = ((anchor.y0 + anchor.y1) // 2 // pdk.grid_nm) * pdk.grid_nm
-        pad_x0 = whole_x1 + 600
-        pad_x1 = pad_x0 + 1320
-        c1 = _rect(pad_x0 + 220, cy - 130, pad_x0 + 480, cy + 130)
-        c2 = _rect(pad_x0 + 840, cy - 130, pad_x0 + 1100, cy + 130)
-        m1_pad = _rect(pad_x0, cy - 290, pad_x1, cy + 290)
-        m1_bridge = _rect(anchor.x1 - 200, cy - 140, pad_x0 + 100, cy + 140)
-        # cells.binpb gets 160 nm y-enclosure (passes Ledare), GDS gets 80 nm (fails KLayout V1.4iii).
-        m2_cells = _rect(c1.x0 - 220, c1.y0 - 160, c2.x1 + 220, c2.y1 + 160)
-        m2_gds = _rect(c1.x0 - 220, c1.y0 - 80, c2.x1 + 220, c2.y1 + 80)
-        for layer_name, r in (
-            ("m1", m1_pad),
-            ("m1", m1_bridge),
-            ("via1", c1),
-            ("via1", c2),
-            ("m2", m2_cells),
-        ):
-            cells_added.append(
-                cell_pb2.Shape(
-                    layer=layer_name, net="d2", rect=r, source=cell_pb2.Shape.BLOCK
-                )
+        if len(x1_d1_via1) != 2:
+            raise ValueError(
+                f"expected 2 inherited mc_leaf d1 via1 cuts in X1, got {len(x1_d1_via1)}"
             )
-        for layer_name, r in (
-            ("m1", m1_pad),
-            ("m1", m1_bridge),
-            ("via1", c1),
-            ("via1", c2),
-            ("m2", m2_gds),
-        ):
-            gds_added.append((layer_name, r))
-
-    top.geometry.shapes.extend(cells_added)
-    for shape in cells_added:
-        cs = cell_pb2.Shape()
-        cs.CopyFrom(shape)
-        cs.ClearField("source")
-        drawn_top.geometry.shapes.append(cs)
-    drawn_top.geometry.shapes.sort(key=_shape_key)
-    drawing.bbox.CopyFrom(_bbox(top.geometry))
+        m2_gds = _rect(
+            min(r.x0 for r in x1_d1_via1) - 220,
+            min(r.y0 for r in x1_d1_via1) - 160,
+            max(r.x1 for r in x1_d1_via1) + 220,
+            max(r.y1 for r in x1_d1_via1) + 160,
+        )
+        gds_added.append(("m2", m2_gds))
 
     for layer_name, r in gds_added:
         gds_layer = layers[layer_name]
@@ -217,10 +197,24 @@ def main() -> None:
                 datatype=gds_layer.datatype,
             )
         )
-
     gds.write_gds(args.gds, timestamp=TIMESTAMP)
-    Path(args.drawing).write_bytes(drawing.SerializeToString(deterministic=True))
-    Path(args.cells).write_bytes(library.SerializeToString(deterministic=True))
+
+    if cells_added:
+        drawing = golden_pb2.Drawing.FromString(Path(args.drawing_in).read_bytes())
+        (drawn_top,) = [c for c in drawing.cells if c.name == library.top]
+        top.geometry.shapes.extend(cells_added)
+        for shape in cells_added:
+            cs = cell_pb2.Shape()
+            cs.CopyFrom(shape)
+            cs.ClearField("source")
+            drawn_top.geometry.shapes.append(cs)
+        drawn_top.geometry.shapes.sort(key=_shape_key)
+        drawing.bbox.CopyFrom(_bbox(top.geometry))
+        Path(args.drawing).write_bytes(drawing.SerializeToString(deterministic=True))
+        Path(args.cells).write_bytes(library.SerializeToString(deterministic=True))
+    else:
+        Path(args.drawing).write_bytes(Path(args.drawing_in).read_bytes())
+        Path(args.cells).write_bytes(Path(args.cells_in).read_bytes())
 
 
 if __name__ == "__main__":

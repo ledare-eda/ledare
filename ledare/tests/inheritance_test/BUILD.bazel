@@ -440,6 +440,11 @@ rules_for_tests.manual_tests_variant(
     parameters_files = {"gf180mcuD": ":mc_parent_disagree_values_gf180mcuD"},
 )
 
+cells_file(
+    name = "mc_parent_disagree_gf180_cells_file",
+    gds = ":mc_parent_disagree_gf180mcuD_gds",
+)
+
 # ---------------------------------------------------------------------------
 # End-to-end verification across judge, tree, table data, and view (Scenarios 1-8).
 # ---------------------------------------------------------------------------
@@ -450,6 +455,7 @@ py_test(
     srcs = ["inheritance_test.py"],
     args = [
         "--judge=$(rlocationpath //ledare/signoff/judge)",
+        "--consistency=$(rlocationpath //ledare/signoff/table:consistency)",
         "--two-child-stated-args=$(rlocationpath :two_child_stated_gf180mcuD_signoff_arguments)",
         "--two-child-stated-tree-args=$(rlocationpath :two_child_stated_gf180mcuD_signoff_tree_arguments)",
         "--two-child-restates-args=$(rlocationpath :two_child_restates_child_gf180mcuD_signoff_arguments)",
@@ -459,6 +465,9 @@ py_test(
         "--mixed-parent-args=$(rlocationpath :mixed_parent_gf180mcuD_signoff_arguments)",
         "--mixed-parent-tree-args=$(rlocationpath :mixed_parent_gf180mcuD_signoff_tree_arguments)",
         "--mixed-parent-overpinned-args=$(rlocationpath :mixed_parent_overpinned_gf180mcuD_signoff_arguments)",
+        "--mixed-parent-overpinned-table=$(rlocationpath :mixed_parent_overpinned_signoff_table)",
+        "--mixed-parent-overpinned-table-args=$(rlocationpath :mixed_parent_overpinned_signoff_table_arguments)",
+        "--mixed-parent-overpinned-view=$(rlocationpath :mixed_parent_overpinned_gf180mcuD_signoff_view)",
         "--leaf-unlisted-args=$(rlocationpath :leaf_unlisted_gf180mcuD_signoff_arguments)",
         "--parent-of-unlisted-args=$(rlocationpath :parent_of_unlisted_gf180mcuD_signoff_arguments)",
         "--parent-of-unlisted-tree-args=$(rlocationpath :parent_of_unlisted_gf180mcuD_signoff_tree_arguments)",
@@ -472,6 +481,10 @@ py_test(
         "--wb-parent-of-declined-sky130-args=$(rlocationpath :wb_parent_of_declined_sky130A_signoff_arguments)",
         "--mc-middle-agree-args=$(rlocationpath :mc_middle_agree_gf180mcuD_signoff_arguments)",
         "--mc-parent-disagree-args=$(rlocationpath :mc_parent_disagree_gf180mcuD_signoff_arguments)",
+        "--mc-parent-disagree-cells=$(rlocationpath :mc_parent_disagree_gf180_cells_file)",
+        "--mc-parent-disagree-table=$(rlocationpath :mc_parent_disagree_signoff_table)",
+        "--mc-parent-disagree-table-args=$(rlocationpath :mc_parent_disagree_signoff_table_arguments)",
+        "--mc-parent-disagree-view=$(rlocationpath :mc_parent_disagree_gf180mcuD_signoff_view)",
         "--mc-middle-unlisted-args=$(rlocationpath :mc_middle_unlisted_gf180mcuD_signoff_arguments)",
         "--mc-top-of-unlisted-args=$(rlocationpath :mc_top_of_unlisted_gf180mcuD_signoff_arguments)",
         "--mc-top-of-unlisted-tree-args=$(rlocationpath :mc_top_of_unlisted_gf180mcuD_signoff_tree_arguments)",
@@ -487,7 +500,11 @@ py_test(
         ":leaf_unlisted_gf180mcuD_signoff_arguments",
         ":mc_middle_agree_gf180mcuD_signoff_arguments",
         ":mc_middle_unlisted_gf180mcuD_signoff_arguments",
+        ":mc_parent_disagree_gf180_cells_file",
         ":mc_parent_disagree_gf180mcuD_signoff_arguments",
+        ":mc_parent_disagree_gf180mcuD_signoff_view",
+        ":mc_parent_disagree_signoff_table",
+        ":mc_parent_disagree_signoff_table_arguments",
         ":mc_top_gf180mcuD_signoff_arguments",
         ":mc_top_gf180mcuD_signoff_tree_arguments",
         ":mc_top_gf180mcuD_signoff_view",
@@ -497,6 +514,9 @@ py_test(
         ":mixed_parent_gf180mcuD_signoff_tree_arguments",
         ":mixed_parent_gf180mcuD_signoff_view",
         ":mixed_parent_overpinned_gf180mcuD_signoff_arguments",
+        ":mixed_parent_overpinned_gf180mcuD_signoff_view",
+        ":mixed_parent_overpinned_signoff_table",
+        ":mixed_parent_overpinned_signoff_table_arguments",
         ":parent_adds_second_cut_gf180mcuD_signoff_arguments",
         ":parent_of_unlisted_gf180mcuD_signoff_arguments",
         ":parent_of_unlisted_gf180mcuD_signoff_tree_arguments",
@@ -517,9 +537,13 @@ py_test(
         ":wb_parent_sky130A_signoff_tree_arguments",
         ":wb_parent_sky130A_signoff_view",
         "//ledare/signoff/judge",
+        "//ledare/signoff/table:consistency",
     ],
     python_version = PYTHON_VERSION,
-    deps = ["@rules_python//python/runfiles"],
+    deps = [
+        "//ledare/layout:cell_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
 )
 
 license_check(name = "license_query")

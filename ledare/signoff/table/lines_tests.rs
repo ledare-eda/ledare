@@ -1521,3 +1521,474 @@ fn unimplemented_entries_never_emit_findings_rows_even_with_failing_reports_or_e
         "{md}"
     );
 }
+
+/// Finding 1: a mixed failing line (parent over-pins its own cut count while
+/// also inheriting cuts from a verified direct child) keeps its inheritance
+/// sentence alongside `Fails: ...`, links `Item.acceptance` on every inherited
+/// item, emits `INHERITED_INTRO`, and passes `gate::consistent`.
+#[test]
+fn mixed_failing_signoff_line_keeps_inheritance_sentence_and_links() {
+    use buffa::MessageField;
+    use cell_rust_proto::ledare::Rect;
+    use exceptions_rust_proto::ledare::EffectiveInputs;
+    use listing::{Dict, Entry};
+    use report_rust_proto::ledare::{
+        CellTransform, SignoffReport, StatedCutPart, StatedSingleCuts, TestedChild,
+    };
+    use signoff_table_rust_proto::ledare::signoff::table::{SignoffTable, sentence::Of as Says};
+
+    let child_cut = Rect {
+        x0: 0,
+        y0: 0,
+        x1: 260,
+        y1: 260,
+        ..Rect::default()
+    };
+    let parent_cut = Rect {
+        x0: 1000,
+        y0: 0,
+        x1: 1260,
+        y1: 260,
+        ..Rect::default()
+    };
+    let child_report = SignoffReport {
+        cell: "leaf".into(),
+        pdk: "gf180mcuD".into(),
+        checked: vec!["redundant_cuts".into()],
+        stated: vec![StatedSingleCuts {
+            item: "d: contact".into(),
+            cuts: 1,
+            why: "narrow finger".into(),
+            singles: vec![child_cut.clone()],
+            parts: vec![StatedCutPart {
+                local_item: "d: contact".into(),
+                layer: "contact".into(),
+                cuts: vec![child_cut.clone()],
+                ..StatedCutPart::default()
+            }],
+            ..StatedSingleCuts::default()
+        }],
+        ..SignoffReport::default()
+    };
+    let parent_report = SignoffReport {
+        cell: "mixed".into(),
+        pdk: "gf180mcuD".into(),
+        checked: vec!["redundant_cuts".into()],
+        tested_children: vec![TestedChild {
+            instance: "X1".into(),
+            field: "leaf".into(),
+            target: "//blocks/leaf:leaf".into(),
+            ..TestedChild::default()
+        }],
+        stated: vec![StatedSingleCuts {
+            item: "d: contact".into(),
+            cuts: 2,
+            why: "narrow finger".into(),
+            singles: vec![child_cut.clone(), parent_cut.clone()],
+            parts: vec![
+                StatedCutPart {
+                    instance: "X1".into(),
+                    field: "leaf".into(),
+                    child: "//blocks/leaf:leaf".into(),
+                    local_item: "d: contact".into(),
+                    layer: "contact".into(),
+                    cuts: vec![child_cut],
+                    transform: MessageField::some(CellTransform::default()),
+                    ..StatedCutPart::default()
+                },
+                StatedCutPart {
+                    local_item: "d: contact".into(),
+                    layer: "contact".into(),
+                    cuts: vec![parent_cut],
+                    ..StatedCutPart::default()
+                },
+            ],
+            ..StatedSingleCuts::default()
+        }],
+        ..SignoffReport::default()
+    };
+
+    let mut on = inputs("gf180mcuD");
+    on.reports.signoff = Some(parent_report);
+    on.self_inputs = Some(EffectiveInputs::default());
+    on.child_baselines = vec![crate::inputs::ChildBaselineInputs {
+        field: "leaf".into(),
+        target: "//blocks/leaf:leaf".into(),
+        inputs: EffectiveInputs::default(),
+        signoff: Some(child_report),
+    }];
+    // Over-pin `d: contact` to 2 instead of parent's residual 1.
+    let mut rc = Dict::new();
+    rc.set(
+        "d: contact",
+        Entry {
+            why: "over-pinned mixed".into(),
+            at_most: Some(2.0),
+        },
+    );
+    on.listed.listed_entries.set("redundant_cuts", rc);
+
+    let mut blk = block(true, false);
+    blk.label = "//blocks/mixed:mixed".into();
+    let found = slots(&blk, &on).expect("slots");
+    let rc_line = found
+        .iter()
+        .filter_map(Slot::listed)
+        .find(|l| l.key == "redundant_cuts")
+        .expect("redundant_cuts row");
+    assert!(
+        rc_line
+            .sentences
+            .iter()
+            .any(|s| matches!(s.of, Some(Says::Failure(_)))),
+        "expected Failure sentence: {:?}",
+        rc_line.sentences
+    );
+    assert!(
+        rc_line
+            .sentences
+            .iter()
+            .any(|s| matches!(s.of, Some(Says::Inherited(_)))),
+        "expected Inherited sentence alongside Failure: {:?}",
+        rc_line.sentences
+    );
+    assert!(
+        rc_line
+            .result
+            .contains("Fails: redundant_cuts: d: contact has 1 stated single cuts, not the 2"),
+        "{}",
+        rc_line.result
+    );
+    assert!(
+        rc_line
+            .result
+            .contains("Inherits from [`//blocks/leaf:leaf`]"),
+        "{}",
+        rc_line.result
+    );
+    let inh_items: Vec<_> = rc_line
+        .items
+        .iter()
+        .filter(|i| i.accepted_by == "inherited")
+        .collect();
+    assert_eq!(inh_items.len(), 1);
+    assert!(
+        inh_items[0].acceptance.is_some(),
+        "inherited item on failing line must link to its Inherited sentence"
+    );
+
+    let processes = vec![crate::table::process_table("gf180mcuD", &found)];
+    let intro = crate::render::introduction(&processes);
+    assert!(
+        intro.iter().any(|p| p == crate::render::INHERITED_INTRO),
+        "table introduction must include INHERITED_INTRO on failing inherited line"
+    );
+    let table = SignoffTable {
+        target: "//blocks/mixed:mixed_signoff_table".into(),
+        block: "//blocks/mixed:mixed".into(),
+        introduction: intro,
+        processes,
+        ..Default::default()
+    };
+    assert_eq!(crate::gate::consistent(&table), Vec::<String>::new());
+}
+
+/// Finding 2: `PdkList.item_basis` applies symmetrically in both directions
+/// through `slots()` and rule basis (`Not OK`) always beats guideline basis
+/// (`Not followed`), whether inherited alone or combined with guideline items.
+#[test]
+fn signoff_item_basis_applies_symmetrically_through_slots() {
+    use exceptions_rust_proto::ledare::EffectiveInputs;
+    use report_rust_proto::ledare::{
+        FindingPart, SignoffFinding, SignoffReport, TestedChild, WellBiasPart, finding_part::Detail,
+    };
+    use signoff_table_rust_proto::ledare::signoff::table::{SignoffTable, sentence::Of as Says};
+
+    let wb_part = |inst: &str, field: &str, child: &str, local: &str, net: &str| FindingPart {
+        instance: inst.into(),
+        field: field.into(),
+        child: child.into(),
+        local_item: local.into(),
+        detail: Some(Detail::WellBias(Box::new(WellBiasPart {
+            n_well: true,
+            rule: "LU.9".into(),
+            wanted_role: "SUPPLY".into(),
+            local_net: net.into(),
+            port_fed: false,
+            ..WellBiasPart::default()
+        }))),
+        ..FindingPart::default()
+    };
+    let wb_finding = |item: &str, net: &str, part: FindingPart| SignoffFinding {
+        hazard: "well_bias".into(),
+        item: item.into(),
+        guideline: true,
+        devices: vec![item.into()],
+        nets: vec![net.into()],
+        parts: vec![part],
+        ..SignoffFinding::default()
+    };
+
+    let run_case = |check_basis: CheckBasis,
+                    item_overrides: &[(&str, CheckBasis)],
+                    child_findings: Vec<SignoffFinding>,
+                    parent_findings: Vec<SignoffFinding>| {
+        let mut on = inputs("gf180mcuD");
+        let wb = on
+            .list
+            .checks
+            .iter_mut()
+            .find(|e| e.key == "well_bias")
+            .expect("well_bias entry");
+        wb.basis = check_basis.into();
+        wb.item_basis.clear();
+        for (item, basis) in item_overrides {
+            wb.item_basis.insert((*item).into(), (*basis).into());
+        }
+        let child_report = SignoffReport {
+            cell: "child".into(),
+            pdk: "gf180mcuD".into(),
+            checked: vec!["well_bias".into()],
+            findings: child_findings,
+            ..SignoffReport::default()
+        };
+        let parent_report = SignoffReport {
+            cell: "parent".into(),
+            pdk: "gf180mcuD".into(),
+            checked: vec!["well_bias".into()],
+            tested_children: vec![TestedChild {
+                instance: "X1".into(),
+                field: "c".into(),
+                target: "//blocks/child:child".into(),
+                ..TestedChild::default()
+            }],
+            findings: parent_findings,
+            ..SignoffReport::default()
+        };
+        on.reports.signoff = Some(parent_report);
+        on.self_inputs = Some(EffectiveInputs::default());
+        on.child_baselines = vec![crate::inputs::ChildBaselineInputs {
+            field: "c".into(),
+            target: "//blocks/child:child".into(),
+            inputs: EffectiveInputs::default(),
+            signoff: Some(child_report),
+        }];
+        let found = slots(&block(true, false), &on).expect("slots");
+        let processes = vec![crate::table::process_table("gf180mcuD", &found)];
+        let table = SignoffTable {
+            target: "//blocks/parent:parent_signoff_table".into(),
+            block: "//blocks/parent:parent".into(),
+            introduction: crate::render::introduction(&processes),
+            processes,
+            ..Default::default()
+        };
+        assert_eq!(crate::gate::consistent(&table), Vec::<String>::new());
+        let line = found
+            .iter()
+            .filter_map(Slot::listed)
+            .find(|l| l.key == "well_bias")
+            .expect("well_bias line")
+            .clone();
+        (line, table)
+    };
+
+    let child_m_rule = wb_finding("M_RULE", "int_r", wb_part("", "", "", "M_RULE", "int_r"));
+    let parent_x1_rule = wb_finding(
+        "X1:M_RULE",
+        "X1/int_r",
+        wb_part("X1", "c", "//blocks/child:child", "M_RULE", "int_r"),
+    );
+    let own_guideline = wb_finding("M_OWN", "int_o", wb_part("", "", "", "M_OWN", "int_o"));
+
+    // 1. Guideline check with rule-basis inherited item alone -> Not OK!
+    let (line1, table1) = run_case(
+        CheckBasis::CHECK_BASIS_GUIDELINE,
+        &[("X1:M_RULE", CheckBasis::CHECK_BASIS_RULE)],
+        vec![child_m_rule.clone()],
+        vec![parent_x1_rule.clone()],
+    );
+    assert_eq!(line1.basis.as_known(), Some(Basis::GUIDELINE));
+    assert_eq!(line1.rating.as_known(), Some(Rating::NOT_OK));
+    let md1 = crate::render::render(&table1).expect("render");
+    assert!(md1.contains("| Well bias: Not OK |"), "{md1}");
+    assert!(md1.contains("1 Not OK"), "{md1}");
+
+    // 2. Guideline check with rule-basis inherited item + owned guideline failure -> Not OK
+    //    with BOTH Failure and Inherited sentences!
+    let (line2, _) = run_case(
+        CheckBasis::CHECK_BASIS_GUIDELINE,
+        &[("X1:M_RULE", CheckBasis::CHECK_BASIS_RULE)],
+        vec![child_m_rule.clone()],
+        vec![parent_x1_rule.clone(), own_guideline.clone()],
+    );
+    assert_eq!(line2.basis.as_known(), Some(Basis::GUIDELINE));
+    assert_eq!(line2.rating.as_known(), Some(Rating::NOT_OK));
+    assert!(
+        line2
+            .sentences
+            .iter()
+            .any(|s| matches!(s.of, Some(Says::Failure(_))))
+    );
+    assert!(
+        line2
+            .sentences
+            .iter()
+            .any(|s| matches!(s.of, Some(Says::Inherited(_))))
+    );
+
+    // 3. Rule check with guideline-basis inherited item alone -> Not followed!
+    let child_m_guide = wb_finding("M_GUIDE", "int_g", wb_part("", "", "", "M_GUIDE", "int_g"));
+    let parent_x1_guide = wb_finding(
+        "X1:M_GUIDE",
+        "X1/int_g",
+        wb_part("X1", "c", "//blocks/child:child", "M_GUIDE", "int_g"),
+    );
+    let (line3, _) = run_case(
+        CheckBasis::CHECK_BASIS_RULE,
+        &[("X1:M_GUIDE", CheckBasis::CHECK_BASIS_GUIDELINE)],
+        vec![child_m_guide.clone()],
+        vec![parent_x1_guide.clone()],
+    );
+    assert_eq!(line3.basis.as_known(), Some(Basis::RULE));
+    assert_eq!(line3.rating.as_known(), Some(Rating::NOT_FOLLOWED));
+
+    // 4. Rule check with rule-basis inherited item + guideline-basis inherited item -> Not OK!
+    let (line4, _) = run_case(
+        CheckBasis::CHECK_BASIS_RULE,
+        &[("X1:M_GUIDE", CheckBasis::CHECK_BASIS_GUIDELINE)],
+        vec![child_m_rule, child_m_guide],
+        vec![parent_x1_rule, parent_x1_guide],
+    );
+    assert_eq!(line4.basis.as_known(), Some(Basis::RULE));
+    assert_eq!(line4.rating.as_known(), Some(Rating::NOT_OK));
+}
+
+/// Finding 4: shared-cut deck/Ledare disagreements from `guidelines::scope`
+/// surface in `slots()` and pass `gate::consistent` when `drc` is first,
+/// when `drc` is moved later in `PdkList`, and when `drc` is omitted from
+/// `PdkList` while `matched_cuts` is listed.
+#[test]
+fn matched_cut_deck_disagreements_surface_with_and_without_drc_in_list() {
+    use cell_rust_proto::ledare::Rect;
+    use drc_proto::drc::Rule;
+    use drc_report_rust_proto::ledare::{DrcDeck, DrcReport};
+    use report_rust_proto::ledare::{MatchedCutJudgement, SignoffReport};
+    use signoff_table_rust_proto::ledare::signoff::table::{SignoffTable, sentence::Of as Says};
+
+    let make_inputs = || {
+        let mut on = inputs("gf180mcuD");
+        on.reports.drc = Some(DrcReport {
+            cell: "toy".into(),
+            pdk: "gf180mcuD".into(),
+            decks: vec![DrcDeck {
+                kind: signoff_configs::KLAYOUT_DRC.into(),
+                deck: "gf180mcu.drc".into(),
+                ..DrcDeck::default()
+            }],
+            guidelines: vec![Rule {
+                name: "V1.4iii".into(),
+                guideline: "V1.4iii".into(),
+                kind: 1.into(),
+                ..Rule::default()
+            }],
+            ..DrcReport::default()
+        });
+        on.reports.signoff = Some(SignoffReport {
+            cell: "toy".into(),
+            pdk: "gf180mcuD".into(),
+            checked: vec!["matched_cuts".into()],
+            matched_cut_guidelines: vec![MatchedCutJudgement {
+                output: "V1.4iii".into(),
+                cut: Some(Rect {
+                    x0: 100,
+                    y0: 200,
+                    x1: 360,
+                    y1: 460,
+                    ..Rect::default()
+                })
+                .into(),
+                enclosure_nm: 80,
+                required_nm: 120,
+                ..MatchedCutJudgement::default()
+            }],
+            ..SignoffReport::default()
+        });
+        on
+    };
+
+    // Case 1: `drc` first (default gf180mcuD list) -> DRC row fails with disagreement.
+    let on_first = make_inputs();
+    let slots_first = slots(&block(true, false), &on_first).expect("slots drc_first");
+    let drc_line = slots_first
+        .iter()
+        .filter_map(Slot::listed)
+        .find(|l| l.key == "drc")
+        .expect("drc row");
+    assert_eq!(drc_line.rating.as_known(), Some(Rating::NOT_OK));
+    assert!(drc_line.result.contains("disagree"), "{}", drc_line.result);
+    let p1 = vec![crate::table::process_table("gf180mcuD", &slots_first)];
+    let t1 = SignoffTable {
+        target: "//b:t_signoff_table".into(),
+        block: "//b:t".into(),
+        introduction: crate::render::introduction(&p1),
+        processes: p1,
+        ..Default::default()
+    };
+    assert_eq!(crate::gate::consistent(&t1), Vec::<String>::new());
+
+    // Case 2: `drc` moved away from index 0 -> DRC row still fails with disagreement.
+    let mut on_moved = make_inputs();
+    let drc_entry = on_moved.list.checks.remove(0);
+    assert_eq!(drc_entry.key, "drc");
+    on_moved.list.checks.push(drc_entry);
+    let slots_moved = slots(&block(true, false), &on_moved).expect("slots moved drc");
+    let drc_moved = slots_moved
+        .iter()
+        .filter_map(Slot::listed)
+        .find(|l| l.key == "drc")
+        .expect("moved drc row");
+    assert_eq!(drc_moved.rating.as_known(), Some(Rating::NOT_OK));
+    assert!(
+        drc_moved.result.contains("disagree"),
+        "{}",
+        drc_moved.result
+    );
+    let p2 = vec![crate::table::process_table("gf180mcuD", &slots_moved)];
+    let t2 = SignoffTable {
+        target: "//b:t_signoff_table".into(),
+        block: "//b:t".into(),
+        introduction: crate::render::introduction(&p2),
+        processes: p2,
+        ..Default::default()
+    };
+    assert_eq!(crate::gate::consistent(&t2), Vec::<String>::new());
+
+    // Case 3: `drc` omitted from `PdkList` while `matched_cuts` is listed ->
+    // disagreement surfaces on the `matched_cuts` row and passes `gate::consistent`.
+    let mut on_no_drc = make_inputs();
+    on_no_drc.list.checks.retain(|e| e.key != "drc");
+    let slots_no_drc = slots(&block(true, false), &on_no_drc).expect("slots no drc");
+    let mc_line = slots_no_drc
+        .iter()
+        .filter_map(Slot::listed)
+        .find(|l| l.key == "matched_cuts")
+        .expect("matched_cuts row");
+    assert!(
+        mc_line
+            .sentences
+            .iter()
+            .any(|s| matches!(s.of, Some(Says::Failure(_)))),
+        "expected Failure on matched_cuts when drc is omitted: {:?}",
+        mc_line.sentences
+    );
+    assert!(mc_line.result.contains("disagree"), "{}", mc_line.result);
+    let p3 = vec![crate::table::process_table("gf180mcuD", &slots_no_drc)];
+    let t3 = SignoffTable {
+        target: "//b:t_signoff_table".into(),
+        block: "//b:t".into(),
+        introduction: crate::render::introduction(&p3),
+        processes: p3,
+        ..Default::default()
+    };
+    assert_eq!(crate::gate::consistent(&t3), Vec::<String>::new());
+}

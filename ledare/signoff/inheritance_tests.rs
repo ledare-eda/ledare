@@ -968,3 +968,88 @@ fn rule_6_and_rule_4_fail_closed_on_unchecked_errors_missing_checked_or_override
     );
     assert_eq!(out_ovr.residual.stated.len(), 1);
 }
+
+#[test]
+fn placement_instances_use_canonical_natural_order() {
+    let wb_part = |inst: &str, field: &str, child: &str| FindingPart {
+        instance: inst.into(),
+        field: field.into(),
+        child: child.into(),
+        local_item: "MP1".into(),
+        detail: Some(finding_part::Detail::WellBias(Box::new(WellBiasPart {
+            n_well: true,
+            rule: "LU.9".into(),
+            wanted_role: "SUPPLY".into(),
+            local_net: "int_w".into(),
+            port_fed: false,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let child = SignoffReport {
+        cell: "child".into(),
+        pdk: "gf180mcuD".into(),
+        checked: vec!["well_bias".into()],
+        findings: vec![SignoffFinding {
+            hazard: "well_bias".into(),
+            item: "MP1".into(),
+            guideline: true,
+            nets: vec!["int_w".into()],
+            parts: vec![wb_part("", "", "")],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let parent = SignoffReport {
+        cell: "parent".into(),
+        pdk: "gf180mcuD".into(),
+        checked: vec!["well_bias".into()],
+        tested_children: vec![
+            tested("X01B", "c", "//b:child"),
+            tested("X1A", "c", "//b:child"),
+        ],
+        findings: vec![
+            SignoffFinding {
+                hazard: "well_bias".into(),
+                item: "X01B:MP1".into(),
+                guideline: true,
+                nets: vec!["X01B/int_w".into()],
+                parts: vec![wb_part("X01B", "c", "//b:child")],
+                ..Default::default()
+            },
+            SignoffFinding {
+                hazard: "well_bias".into(),
+                item: "X1A:MP1".into(),
+                guideline: true,
+                nets: vec!["X1A/int_w".into()],
+                parts: vec![wb_part("X1A", "c", "//b:child")],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let empty = EffectiveInputs::default();
+    let outcome = apply_inheritance(
+        &parent,
+        &InheritanceInputs {
+            self_inputs: Some(&empty),
+            children: vec![ChildBaseline {
+                field: "c",
+                target: "//b:child",
+                inputs: &empty,
+                report: &child,
+            }],
+        },
+    );
+    assert_eq!(outcome.inherited_children.len(), 1);
+    assert_eq!(outcome.inherited_children[0].instances, vec!["X1A", "X01B"]);
+    assert_eq!(
+        crate::inheritance::natural_set(vec![
+            "X1".into(),
+            "X01".into(),
+            "X01B".into(),
+            "X1A".into()
+        ]),
+        vec!["X01", "X1", "X1A", "X01B"]
+    );
+}

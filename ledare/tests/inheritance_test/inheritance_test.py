@@ -20,6 +20,8 @@ from typing import Any
 
 from python.runfiles import runfiles
 
+from ledare.layout import cell_pb2
+
 _ARGS: argparse.Namespace | None = None
 
 
@@ -53,6 +55,74 @@ def _run_judge(args_rloc: str) -> tuple[int, str, str, ET.Element]:
         )
         root = ET.parse(xml_path).getroot()
         return proc.returncode, proc.stdout, proc.stderr, root
+
+
+def _run_consistency(
+    target_label: str, table_rloc: str, args_rloc: str
+) -> tuple[int, str, str]:
+    assert _ARGS is not None
+    consistency = _runfile(_ARGS.consistency)
+    _runfile(table_rloc)
+    _runfile(args_rloc)
+    with tempfile.TemporaryDirectory(dir=os.environ.get("TEST_TMPDIR")) as workdir:
+        outputs_dir = Path(workdir) / "outputs"
+        outputs_dir.mkdir()
+        proc = subprocess.run(
+            [
+                str(consistency),
+                f"--target={target_label}",
+                f"--table={table_rloc}",
+                f"--arguments={args_rloc}",
+            ],
+            env={
+                **os.environ,
+                "TEST_UNDECLARED_OUTPUTS_DIR": str(outputs_dir),
+            },
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        return proc.returncode, proc.stdout, proc.stderr
+
+
+def _inherited_via1_coords_nm(cells_rloc: str) -> list[tuple[int, int]]:
+    library = cell_pb2.Library.FromString(_runfile(cells_rloc).read_bytes())
+    (top,) = [c for c in library.cells if c.name == library.top]
+    (x1_pl,) = [pl for pl in top.geometry.placements if pl.name == "X1"]
+    (x1_cell,) = [c for c in library.cells if c.name == x1_pl.cell]
+
+    def transform_rect(r: cell_pb2.Rect) -> tuple[int, int]:
+        def pt(x: int, y: int) -> tuple[int, int]:
+            if x1_pl.mirror:
+                y = -y
+            rot = x1_pl.rotation % 360
+            if rot == 0:
+                rx, ry = x, y
+            elif rot == 90:
+                rx, ry = -y, x
+            elif rot == 180:
+                rx, ry = -x, -y
+            elif rot == 270:
+                rx, ry = y, -x
+            else:
+                raise ValueError(f"unsupported rotation {x1_pl.rotation}")
+            return rx + x1_pl.x, ry + x1_pl.y
+
+        ax, ay = pt(r.x0, r.y0)
+        bx, by = pt(r.x1, r.y1)
+        return min(ax, bx), min(ay, by)
+
+    coords = [
+        transform_rect(s.rect)
+        for s in x1_cell.geometry.shapes
+        if s.layer == "via1" and s.net == "d1" and s.source == cell_pb2.Shape.BLOCK
+    ]
+    assert len(coords) == 2, f"expected 2 inherited via1 cuts in X1, got {coords}"
+    return coords
+
+
+def _plain_runs(rich: list[dict[str, Any]]) -> str:
+    return "".join(run["text"] for run in rich)
 
 
 def _read_view_json(view_rloc: str) -> tuple[str, dict[str, Any]]:
@@ -119,10 +189,50 @@ class InheritanceTest(unittest.TestCase):
         rc, out, err, _ = _run_judge(_ARGS.mixed_parent_tree_args)
         self.assertEqual(rc, 0, f"stdout:\n{out}\nstderr:\n{err}")
 
-        # Over-pinning mixed d: contact to 2 instead of parent's residual 1 fails.
+        # Over-pinning mixed d: contact to 2 instead of parent's residual 1 fails,
+        # while the failing table/view keeps the Inherited sentence, links inherited
+        # items, passes consistency, and shows the Inherited legend.
         rc, out, err, _ = _run_judge(_ARGS.mixed_parent_overpinned_args)
         self.assertNotEqual(rc, 0, f"over-pinned mixed item must fail:\n{out}")
         self.assertIn("d: contact has 1 stated single cuts, not the 2", out)
+
+        rc, out, err = _run_consistency(
+            "//ledare/tests/inheritance_test:mixed_parent_overpinned_signoff_table",
+            _ARGS.mixed_parent_overpinned_table,
+            _ARGS.mixed_parent_overpinned_table_args,
+        )
+        self.assertEqual(
+            rc, 0, f"mixed_parent_overpinned consistency failed:\n{out}\n{err}"
+        )
+        html, page = _read_view_json(_ARGS.mixed_parent_overpinned_view)
+        self.assertIn("<dt>Inherited</dt>", html)
+        rc_row = _find_row(page, "Redundant cuts")
+        self.assertTrue(
+            any(
+                "d: contact has 1 stated single cuts, not the 2" in _plain_runs(f)
+                for f in rc_row.get("failures", [])
+            ),
+            f"expected over-pin failure in view row: {rc_row}",
+        )
+        self.assertTrue(
+            any(
+                "//ledare/tests/inheritance_test:leaf_cut" in _plain_runs(n)
+                for n in rc_row.get("notes", [])
+            ),
+            f"expected Inherited summary note alongside failure: {rc_row}",
+        )
+        inh_items = [
+            it for it in rc_row["items"] if it.get("accepted_label") == "inherited"
+        ]
+        self.assertTrue(inh_items, f"expected inherited items on failing row: {rc_row}")
+        self.assertTrue(
+            all(
+                "//ledare/tests/inheritance_test:leaf_cut"
+                in _plain_runs(it.get("accepted_reason", []))
+                for it in inh_items
+            ),
+            f"expected inherited items linked to Inherited sentence: {inh_items}",
+        )
 
         # Parent adding a second via2 cut to X1's d: via2 removes that single cut
         # while keeping leaf_cut's other single cuts inherited.
@@ -212,18 +322,61 @@ class InheritanceTest(unittest.TestCase):
             out,
         )
 
-        # Scenario 5b: deck and Ledare disagree -> drc fails even though mc_leaf's
-        # matched_cuts finding is inherited.
+        # Scenario 5b: deck and Ledare disagree AT THE EXACT COORDINATES OF X1's
+        # INHERITED mc_leaf via1 cuts -> matched_cuts still inherits X1:M1: via1
+        # from mc_leaf, while DRC fails with "disagree" at those exact cuts in
+        # judge, signoff_table, and signoff_view (and table consistency passes!).
+        cut_coords = _inherited_via1_coords_nm(_ARGS.mc_parent_disagree_cells)
         rc, out, err, root = _run_judge(_ARGS.mc_parent_disagree_args)
         self.assertNotEqual(rc, 0, f"disagree must fail:\n{out}")
+        self.assertIn(
+            "matched_cuts: takes `//ledare/tests/inheritance_test:mc_leaf` (X1)",
+            out,
+        )
+        mc_case = next(
+            tc for tc in root.iter("testcase") if tc.attrib["name"] == "matched_cuts"
+        )
+        self.assertIsNone(
+            mc_case.find("failure"),
+            f"matched_cuts itself must pass via inheritance on mc_parent_disagree:\n{out}",
+        )
         drc_case = next(
             tc for tc in root.iter("testcase") if tc.attrib["name"] == "drc"
         )
         failure = drc_case.find("failure")
         self.assertIsNotNone(failure, f"drc must fail on disagree:\n{out}")
-        self.assertIn("disagree", out)
+        for x0, y0 in cut_coords:
+            expected = f"V1.4iii at ({x0}, {y0}) nm: deck and matched_cuts disagree"
+            self.assertIn(expected, out)
+
+        rc, out, err = _run_consistency(
+            "//ledare/tests/inheritance_test:mc_parent_disagree_signoff_table",
+            _ARGS.mc_parent_disagree_table,
+            _ARGS.mc_parent_disagree_table_args,
+        )
+        self.assertEqual(rc, 0, f"mc_parent_disagree consistency failed:\n{out}\n{err}")
+        html, page = _read_view_json(_ARGS.mc_parent_disagree_view)
+        self.assertIn("<dt>Inherited</dt>", html)
+        drc_row = _find_row(page, "DRC")
+        self.assertEqual(drc_row["rating"], "Not OK")
+        drc_failures = [_plain_runs(f) for f in drc_row.get("failures", [])]
+        for x0, y0 in cut_coords:
+            expected = f"V1.4iii at ({x0}, {y0}) nm: deck and matched_cuts disagree"
+            self.assertTrue(
+                any(expected in text for text in drc_failures),
+                f"expected {expected!r} in view DRC row failures: {drc_failures}",
+            )
+        mc_row = _find_row(page, "Matched cuts")
+        self.assertEqual(mc_row["rating"], "Not followed")
+        self.assertTrue(
+            any(it.get("accepted_label") == "inherited" for it in mc_row["items"]),
+            f"expected inherited matched_cuts item in mc_parent_disagree view: {mc_row}",
+        )
 
         # Scenario 3: 3 levels (mc_leaf -> mc_middle_unlisted -> mc_top_of_unlisted).
+        # Additive parent geometry cannot shrink enclosure on X1's unchanged cell,
+        # so mc_middle adds a worse via1 cut on X1:M1's net; exact same-cut
+        # WorseThanChild + child-figure quoting is covered in Rust unit tests.
         rc, out, err, _ = _run_judge(_ARGS.mc_middle_unlisted_args)
         self.assertNotEqual(rc, 0, f"mc_middle_unlisted must fail:\n{out}")
         self.assertIn("X1:M1: via1", out)
@@ -311,6 +464,7 @@ def _parse_args(argv: list[str]) -> tuple[argparse.Namespace, list[str]]:
     parser = argparse.ArgumentParser()
     for flag in (
         "--judge",
+        "--consistency",
         "--two-child-stated-args",
         "--two-child-stated-tree-args",
         "--two-child-restates-args",
@@ -320,6 +474,9 @@ def _parse_args(argv: list[str]) -> tuple[argparse.Namespace, list[str]]:
         "--mixed-parent-args",
         "--mixed-parent-tree-args",
         "--mixed-parent-overpinned-args",
+        "--mixed-parent-overpinned-table",
+        "--mixed-parent-overpinned-table-args",
+        "--mixed-parent-overpinned-view",
         "--leaf-unlisted-args",
         "--parent-of-unlisted-args",
         "--parent-of-unlisted-tree-args",
@@ -333,6 +490,10 @@ def _parse_args(argv: list[str]) -> tuple[argparse.Namespace, list[str]]:
         "--wb-parent-of-declined-sky130-args",
         "--mc-middle-agree-args",
         "--mc-parent-disagree-args",
+        "--mc-parent-disagree-cells",
+        "--mc-parent-disagree-table",
+        "--mc-parent-disagree-table-args",
+        "--mc-parent-disagree-view",
         "--mc-middle-unlisted-args",
         "--mc-top-of-unlisted-args",
         "--mc-top-of-unlisted-tree-args",

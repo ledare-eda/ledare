@@ -40,7 +40,9 @@ use signoff_table_rust_proto::ledare::signoff::table::{
 use signoff_tool_rust_proto::ledare::SignoffToolConfig;
 
 use crate::arguments::Block;
-use crate::deck_guidelines::{intent_scope, package_guidelines, package_of, scoped};
+use crate::deck_guidelines::{
+    intent_scope_and_disagreements, package_guidelines, package_of, scoped,
+};
 use crate::diode_bias::diode_bias_line;
 use crate::drc::{deck_line, drc_line_with_omissions, drc_verdict};
 use crate::electromigration::electromigration_line;
@@ -53,7 +55,7 @@ use crate::matching::matching_lines_with_list;
 use crate::poly::poly_currents_line;
 use crate::relaxed::{G13, ROWS, g13_line, gaps_alike_line, rows_line};
 use crate::resistor_currents::resistor_currents_line;
-use crate::signoff::{Section, signoff_line_with_inheritance};
+use crate::signoff::{Section, signoff_line_with_inheritance_and_problems};
 use crate::spec::spec_line;
 use crate::spec_held::spec_held_lines;
 use crate::symmetry::symmetry_lines;
@@ -95,9 +97,23 @@ impl Slot {
     /// rated Unlisted (`words::UNLISTED`) is held as one, no row; and each
     /// item names the sentence that accepts it (`accepts::link`), here alone
     /// too.
-    pub fn line(mut line: Line) -> Slot {
+    pub fn line(line: Line) -> Slot {
+        Self::from_line(line, true)
+    }
+
+    /// Like [`Slot::line`], keeping `Rating::NOT_OK` intact on a
+    /// `Basis::GUIDELINE` line when an `item_basis` override gives an over
+    /// item rule basis (`Section::KnownViolations`).
+    fn line_keeping_rating(line: Line) -> Slot {
+        Self::from_line(line, false)
+    }
+
+    fn from_line(mut line: Line, convert_guideline_not_ok: bool) -> Slot {
         let basis = line.basis.as_known().unwrap_or_default();
-        if basis == Basis::GUIDELINE && line.rating.as_known() == Some(Rating::NOT_OK) {
+        if convert_guideline_not_ok
+            && basis == Basis::GUIDELINE
+            && line.rating.as_known() == Some(Rating::NOT_OK)
+        {
             line.rating = Rating::NOT_FOLLOWED.into();
         }
         marked(&mut line);
@@ -459,12 +475,33 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
                 if tool.shape.as_known() == Some(CheckToolShape::CHECK_TOOL_SHAPE_DRC)
         )
     });
+    let package = package_of(&inputs.drc_judge);
+    let mut matched_scope: Option<String> = None;
+    let mut matched_disagreements: Vec<String> = Vec::new();
     let mut verdict = Vec::new();
     if block.layout {
+        if !package.matched.is_empty()
+            && (listed_tool_keys.contains("drc") || listed_tool_keys.contains("matched_cuts"))
+            && let (Some(drc), Some(signoff)) = (reports.drc.as_ref(), reports.signoff.as_ref())
+        {
+            let (scope, disagreements) =
+                intent_scope_and_disagreements(drc, signoff, &package.matched)?;
+            if listed_tool_keys.contains("matched_cuts") {
+                matched_scope = scope;
+            }
+            matched_disagreements = disagreements;
+        }
         if has_drc_tool {
             let drc = need(&reports.drc, "drc")?;
             // DRC's verdict before the lines, as table.py computes it.
             verdict = drc_verdict(drc, &decked, &inputs.listed, &reports.drc_rules)?;
+        }
+        if !matched_disagreements.is_empty() && listed_tool_keys.contains("drc") {
+            if let Some((_, problems)) = verdict.iter_mut().find(|(k, _)| k == "drc") {
+                problems.extend(matched_disagreements.iter().cloned());
+            } else {
+                verdict.push(("drc".to_owned(), matched_disagreements.clone()));
+            }
         }
         if drc_first && let Some(entry) = inputs.list.checks.first() {
             let drc = need(&reports.drc, "drc")?;
@@ -606,7 +643,14 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
                                         })
                                         .collect(),
                                 };
-                                signoff_line_with_inheritance(
+                                let extra_problems = if hazard == "matched_cuts"
+                                    && !listed_tool_keys.contains("drc")
+                                {
+                                    matched_disagreements.as_slice()
+                                } else {
+                                    &[]
+                                };
+                                signoff_line_with_inheritance_and_problems(
                                     hazard,
                                     source,
                                     guideline,
@@ -615,6 +659,7 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
                                     &inputs.listed,
                                     block,
                                     &inheritance,
+                                    extra_problems,
                                 )?
                             }
                         }
@@ -627,8 +672,19 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
         if !entry.title.is_empty() {
             line.check = entry.title.clone();
         }
+        let mut preserve_not_ok = false;
         if is_guideline {
             line = as_guideline(hazard, &inputs.signoff_tool, line)?;
+            if line.family.as_known() == Some(Family::SIGNOFF)
+                && line.rating.as_known() == Some(Rating::NOT_OK)
+                && line
+                    .items
+                    .iter()
+                    .filter(|i| i.over)
+                    .any(|i| Section::listed(entry, &i.item) == Section::KnownViolations)
+            {
+                preserve_not_ok = true;
+            }
         } else if line.family.as_known() == Some(Family::SIGNOFF)
             && line.rating.as_known() == Some(Rating::NOT_OK)
             && !line.sentences.iter().any(|s| {
@@ -648,7 +704,11 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
         {
             line.rating = Rating::NOT_FOLLOWED.into();
         }
-        found.push(Slot::line(line));
+        found.push(if preserve_not_ok {
+            Slot::line_keeping_rating(line)
+        } else {
+            Slot::line(line)
+        });
     }
 
     if block.spec {
@@ -665,14 +725,10 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
 
     if block.layout {
         let accepted = inputs.declines.clone()?;
-        let package = package_of(&inputs.drc_judge);
-        if listed_tool_keys.contains("matched_cuts")
-            && let (Some(drc), Some(signoff)) = (reports.drc.as_ref(), reports.signoff.as_ref())
-            && let Some(scope) = intent_scope(drc, signoff, &package.matched)?
-        {
+        if let Some(scope) = &matched_scope {
             for slot in &mut found {
                 if let Composed::Listed(line) = &mut slot.composed {
-                    **line = scoped((**line).clone(), &scope);
+                    **line = scoped((**line).clone(), scope);
                 }
             }
         }

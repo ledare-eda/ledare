@@ -5595,3 +5595,92 @@ fn inherited_sentence_and_items_map_into_page_model_cleanly() {
         row.notes[0].0
     );
 }
+
+#[test]
+fn mixed_failing_line_with_inherited_sentence_shows_legend_and_links_item() {
+    use signoff_table_rust_proto::ledare::signoff::table::{Failure, Inherited, Place};
+
+    let failing_mixed = make_line(
+        "redundant_cuts",
+        "Redundant cuts",
+        Basis::GUIDELINE,
+        Rating::NOT_FOLLOWED,
+        vec![Item {
+            item: "d: contact".to_owned(),
+            quantity: "redundant_cuts".to_owned(),
+            value: 1.0,
+            over: true,
+            accepted_by: "inherited".to_owned(),
+            acceptance: Some(1),
+            places: vec![Place {
+                cell: "X1".to_owned(),
+                child: "//blocks/leaf:leaf".to_owned(),
+                ..Place::default()
+            }],
+            ..Item::default()
+        }],
+        vec![
+            Sentence {
+                words: "Fails: redundant_cuts: d: contact has 1 stated single cuts, not the 2"
+                    .to_owned(),
+                of: Some(sentence::Of::Failure(Box::new(Failure {
+                    problems: vec![
+                        "redundant_cuts: d: contact has 1 stated single cuts, not the 2".to_owned(),
+                    ],
+                    ..Failure::default()
+                }))),
+                ..Sentence::default()
+            },
+            Sentence {
+                words: "Inherits from [`//blocks/leaf:leaf`](../leaf/leaf_signoff.md) (X1), as its own sign-off judges it: 1 finding".to_owned(),
+                of: Some(sentence::Of::Inherited(Box::new(Inherited {
+                    target: "//blocks/leaf:leaf".to_owned(),
+                    instances: vec!["X1".to_owned()],
+                    count: 1,
+                    table: "../leaf/leaf_signoff.md".to_owned(),
+                    ..Inherited::default()
+                }))),
+                ..Sentence::default()
+            },
+        ],
+    );
+
+    let table = SignoffTable {
+        target: "//blocks/mixed:mixed_signoff_table".to_owned(),
+        block: "//blocks/mixed:mixed".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "gf180mcuD".to_owned(),
+            parts: vec![Part {
+                basis: Basis::GUIDELINE.into(),
+                lines: vec![failing_mixed],
+                ..Part::default()
+            }],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+
+    let model = build(&table, &table.processes[0], None).unwrap();
+    assert!(
+        model.has_inherited,
+        "mixed failing line with Inherited sentence must enable the Inherited legend"
+    );
+    let row = &model.parts[0].rows[0];
+    assert_eq!(row.failures.len(), 1);
+    assert_eq!(row.notes.len(), 1);
+    assert_eq!(row.items[0].accepted_label, "inherited");
+    assert!(
+        row.items[0]
+            .accepted_reason
+            .plain()
+            .contains("//blocks/leaf:leaf"),
+        "inherited item must link to Inherited sentence: {:?}",
+        row.items[0].accepted_reason
+    );
+    let html = crate::render(&table, "gf180mcuD", &crate::html::Options::default(), true)
+        .expect("render html");
+    assert!(
+        html.contains("<dt>Inherited</dt>"),
+        "HTML must render Inherited legend even when only a failing line inherits"
+    );
+}

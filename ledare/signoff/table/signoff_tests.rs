@@ -3182,3 +3182,157 @@ fn inherited_matched_cuts_finding_waiver_and_worse_in_parent() {
     );
     assert!(problems(&worse).is_empty(), "{:?}", problems(&worse));
 }
+
+#[test]
+fn inherited_instances_with_leading_zeros_match_gate_natural_order() {
+    use answers_reading::inheritance::{ChildBaseline, InheritanceInputs};
+    use exceptions_rust_proto::ledare::EffectiveInputs;
+    use report_rust_proto::ledare::{FindingPart, TestedChild, WellBiasPart, finding_part::Detail};
+
+    let wb_part = |inst: &str, field: &str, child: &str| FindingPart {
+        instance: inst.into(),
+        field: field.into(),
+        child: child.into(),
+        local_item: "MP1".into(),
+        detail: Some(Detail::WellBias(Box::new(WellBiasPart {
+            n_well: true,
+            rule: "LU.9".into(),
+            wanted_role: "SUPPLY".into(),
+            local_net: "int_w".into(),
+            port_fed: false,
+            ..WellBiasPart::default()
+        }))),
+        ..FindingPart::default()
+    };
+    let mut child_report = report("gf180mcuD", &["well_bias"]);
+    child_report.findings = vec![SignoffFinding {
+        hazard: "well_bias".into(),
+        item: "MP1".into(),
+        guideline: true,
+        devices: vec!["MP1".into()],
+        nets: vec!["int_w".into()],
+        parts: vec![wb_part("", "", "")],
+        ..SignoffFinding::default()
+    }];
+    let mut parent_report = report("gf180mcuD", &["well_bias"]);
+    parent_report.tested_children = vec![
+        TestedChild {
+            instance: "X01B".into(),
+            field: "c".into(),
+            target: "//blocks/child:child".into(),
+            ..TestedChild::default()
+        },
+        TestedChild {
+            instance: "X1A".into(),
+            field: "c".into(),
+            target: "//blocks/child:child".into(),
+            ..TestedChild::default()
+        },
+    ];
+    parent_report.findings = vec![
+        SignoffFinding {
+            hazard: "well_bias".into(),
+            item: "X01B:MP1".into(),
+            guideline: true,
+            devices: vec!["X01B:MP1".into()],
+            nets: vec!["X01B/int_w".into()],
+            parts: vec![wb_part("X01B", "c", "//blocks/child:child")],
+            ..SignoffFinding::default()
+        },
+        SignoffFinding {
+            hazard: "well_bias".into(),
+            item: "X1A:MP1".into(),
+            guideline: true,
+            devices: vec!["X1A:MP1".into()],
+            nets: vec!["X1A/int_w".into()],
+            parts: vec![wb_part("X1A", "c", "//blocks/child:child")],
+            ..SignoffFinding::default()
+        },
+    ];
+    let empty = EffectiveInputs::default();
+    let inh = InheritanceInputs {
+        self_inputs: Some(&empty),
+        children: vec![ChildBaseline {
+            field: "c",
+            target: "//blocks/child:child",
+            inputs: &empty,
+            report: &child_report,
+        }],
+    };
+    let mut blk = block();
+    blk.label = "//blocks/top:top".into();
+    let (_, source, guideline, _) = answer("gf180mcuD", "well_bias");
+    let mut line = signoff_line_with_inheritance(
+        "well_bias",
+        &source,
+        guideline,
+        &sections("gf180mcuD", "well_bias"),
+        &parent_report,
+        &listed(&[], false, Taken::default()),
+        &blk,
+        &inh,
+    )
+    .expect("line");
+    if guideline {
+        line = as_guideline("well_bias", &signoff_tool("gf180mcuD"), line).expect("guideline");
+    }
+    let composed = match Slot::line(line).composed {
+        Composed::Listed(l) => *l,
+        other => panic!("expected listed line, got {other:?}"),
+    };
+    assert!(
+        composed.result.contains("(X1A, X01B)"),
+        "expected canonical natural order (X1A, X01B): {}",
+        composed.result
+    );
+    assert!(
+        crate::gate::consistent_line(&composed).is_empty(),
+        "{:?}",
+        crate::gate::consistent_line(&composed)
+    );
+}
+
+#[test]
+fn gate_rejects_failing_line_with_orphaned_inherited_item() {
+    use signoff_table_rust_proto::ledare::signoff::table::{Failure, Place, sentence::Of as Says};
+
+    let mut line = single(
+        "Redundant cuts",
+        "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3), a guideline",
+        Sentence {
+            words: "Fails: redundant_cuts: d: contact has 1 stated single cuts, not the 2 listed"
+                .into(),
+            of: Some(Says::Failure(Box::new(Failure {
+                problems: vec![
+                    "redundant_cuts: d: contact has 1 stated single cuts, not the 2 listed".into(),
+                ],
+                ..Failure::default()
+            }))),
+            ..Sentence::default()
+        },
+        Rating::NOT_FOLLOWED,
+    );
+    line.family = Family::SIGNOFF.into();
+    line.key = SINGLE_CUTS.into();
+    line.basis = Basis::GUIDELINE.into();
+    line.items.push(Item {
+        item: "d: contact".into(),
+        quantity: SINGLE_CUTS.into(),
+        value: 1.0,
+        over: true,
+        accepted_by: INHERITED.into(),
+        places: vec![Place {
+            cell: "X1".into(),
+            child: "//blocks/leaf:leaf".into(),
+            ..Place::default()
+        }],
+        ..Item::default()
+    });
+    let found = problems(&line);
+    assert!(
+        found
+            .iter()
+            .any(|p| p == "an inherited item is named by no inheritance sentence"),
+        "expected orphaned inherited item error on failing line: {found:?}"
+    );
+}
