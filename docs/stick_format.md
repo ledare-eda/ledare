@@ -357,8 +357,9 @@ layout(
     `Part.top_to_bottom`, which records only that the subcell's own one-frame
     layout states a whole-frame `mirror_y`, is never inherited from callees, and
     confers no pair credit by itself; schematic child-block instance pairs keep
-    their vertical `|` rule, and vertical `|` pairs are tracked separately in
-    `Part.left_to_right_devices`);
+    their vertical `|` rule, and vertical `|` pairs are tracked and required
+    explicitly in `Part.left_to_right_devices`, so borrowing an unpaired
+    vertical axis never credits an unmirrored pair);
   - a subcell states no `pins_at`;
   - a subcell turned 90 or 270, in a row of cells of the block's or of a
     subcell's, stands as a turned child block does: its pins and its bound turn

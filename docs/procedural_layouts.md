@@ -324,15 +324,17 @@ beside it, is refused at the call, and one whose callee's own layout declares no
 top-to-bottom axis (a wrapper without its own `top_to_bottom(axis = ...)`) is
 refused at the host before drawing. A subcell's script of one frame's
 `top_to_bottom()` takes `axis` alike, a rail, a `mirror_y` correspondence or a
-row of cells, held to the rows once the script has run — and any single-frame
-(or multi-frame) `mirror_y` `images` pairs (never `half_turn`) are checked
-alongside an explicit `axis` (or used alone when `axis` is omitted), refusing
-disagreement before writing `Geometry.twice_axis_y` (see
-[layout.md, Fill](layout.md#fill)). Call `top_to_bottom(...)` before
+row of cells, held to the rows once the script has run — in a subcell,
+single-frame `mirror_y` `images` pairs (never `half_turn`) are checked alongside
+an explicit `axis` (or used alone when `axis` is omitted), refusing disagreement
+before writing `Geometry.twice_axis_y` (see [layout.md, Fill](layout.md#fill));
+in a flat multi-frame block layout, a frame's `images` (including `half_turn`)
+supply its midpoint axis height as before. Call `top_to_bottom(...)` before
 `place_rows(...)` when the subcell pairs passive rows with `mirror_y` `images`
 so the plan records its own top-to-bottom flag (`Part.top_to_bottom`) and
 placement-checked passive pairs (`Part.top_to_bottom_devices`, tracked apart
-from vertical `|` pairs in `Part.left_to_right_devices`); `top_to_bottom(...)`
+from explicit vertical `|` pairs in `Part.left_to_right_devices`, with no
+borrowing an unpaired vertical axis for unmirrored pairs); `top_to_bottom(...)`
 alone never credits unmirrored transistor rows and is never inherited by a
 wrapper from its callees. The block's own layout of one frame mirrors its fill
 about its drawn box's middle row, which reads no source, and refuses `axis` once

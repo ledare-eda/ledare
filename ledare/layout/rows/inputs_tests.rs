@@ -1614,6 +1614,11 @@ fn core(axis: bool) -> message::Subcell {
             devices: vec!["M1".to_string(), "M2".to_string()],
             ports: names("inn inp outn outp tail vss"),
             axis,
+            left_to_right_devices: if axis {
+                vec!["M1".to_string(), "M2".to_string()]
+            } else {
+                Vec::new()
+            },
             ..Default::default()
         }),
         ..Default::default()
@@ -1693,6 +1698,11 @@ fn a_subcell_with_a_mirrored_row_of_capacitor_units_credits_its_pairs_to_its_par
             devices: vec!["C1".to_string(), "C2".to_string()],
             ports: names("outn outp vss"),
             axis,
+            left_to_right_devices: if axis {
+                vec!["C1".to_string(), "C2".to_string()]
+            } else {
+                Vec::new()
+            },
             ..Default::default()
         }),
         ..Default::default()
@@ -1741,6 +1751,11 @@ fn tile(pictured: bool) -> message::Subcell {
             axis: true,
             units: vec![units("C1"), units("C2")],
             pictured: if pictured {
+                vec!["C1".to_string(), "C2".to_string()]
+            } else {
+                Vec::new()
+            },
+            left_to_right_devices: if pictured {
                 vec!["C1".to_string(), "C2".to_string()]
             } else {
                 Vec::new()
@@ -1964,6 +1979,7 @@ fn a_subcell_beside_a_mirrored_tail_checks_its_pair_through_its_part() {
             devices: names("M1 M2"),
             ports: names("inn inp t vss x y"),
             axis,
+            left_to_right_devices: if axis { names("M1 M2") } else { Vec::new() },
             ..Default::default()
         }),
         ..Default::default()
@@ -2547,8 +2563,8 @@ fn top_to_bottom_subcell_credits_pairs_without_axis_and_skips_left_right_fill() 
         "M0 | M0 + top-to-bottom passive pair must not trigger left-to-right fill: {mirrored_mixed:?}"
     );
 
-    // 3. When the same subcell ALSO owns a vertical pair `(M1, M2)` not in
-    //    `top_to_bottom_devices`, `frames_mirroring_pairs` still mirrors its frame.
+    // 4. When the same subcell ALSO owns a vertical pair `(M1, M2)` in
+    //    `left_to_right_devices`, `frames_mirroring_pairs` mirrors its frame.
     let both_part = Part {
         name: "both".to_string(),
         devices: vec![
@@ -2560,6 +2576,7 @@ fn top_to_bottom_subcell_credits_pairs_without_axis_and_skips_left_right_fill() 
         ],
         axis: true,
         top_to_bottom: true,
+        left_to_right_devices: vec!["M1".to_string(), "M2".to_string()],
         top_to_bottom_devices: vec!["C1".to_string(), "C2".to_string()],
         ..Default::default()
     };
@@ -2585,6 +2602,54 @@ fn top_to_bottom_subcell_credits_pairs_without_axis_and_skips_left_right_fill() 
     let mirrored_both =
         frames_mirroring_pairs(&cap_cell, &both_decls, &both_subcells).expect("frames check");
     assert_eq!(mirrored_both, BTreeSet::from(["left".to_string()]));
+
+    // 5. Borrowed vertical axis (`axis = true` from e.g. `M0 | M0`, with empty
+    //    `left_to_right_devices` and empty `top_to_bottom_devices`) NEVER
+    //    credits unmirrored `(M1, M2)` and NEVER triggers left-to-right fill.
+    let borrowed_part = Part {
+        name: "core".to_string(),
+        devices: vec!["M0".to_string(), "M1".to_string(), "M2".to_string()],
+        axis: true,
+        ..Default::default()
+    };
+    let borrowed_subcells = vec![message::Subcell {
+        part: MessageField::some(borrowed_part),
+        ..Default::default()
+    }];
+    let borrowed_decls = message::Declarations {
+        frames: vec![message::DeclaredFrame {
+            name: "left".to_string(),
+            rows: vec![row_message(&Native::Instances(Instances {
+                name: Value::from("stage"),
+                left: names("core"),
+                right: None,
+                mirrored: Vec::new(),
+                turned: Vec::new(),
+                source: Some("cut.stk.star:1".to_string()),
+            }))],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let Err(Failure::Rows(words)) = check_pairs_for(
+        &package(&cell),
+        &cell,
+        &borrowed_decls,
+        &borrowed_subcells,
+        false,
+    ) else {
+        panic!("borrowed vertical axis without left_to_right_devices must be refused");
+    };
+    assert!(
+        words.contains("whose vertical axis (`|`) does not mirror M1 and M2 as images"),
+        "{words}"
+    );
+    let mirrored_borrowed =
+        frames_mirroring_pairs(&cell, &borrowed_decls, &borrowed_subcells).expect("frames check");
+    assert!(
+        mirrored_borrowed.is_empty(),
+        "borrowed vertical axis must not trigger left-to-right fill: {mirrored_borrowed:?}"
+    );
 
     // 4. A subcell whose pair `(C1, C2)` is mirrored BOTH ways (e.g. `C1 | C2`
     //    over `C2 | C1` with `images` and `top_to_bottom()`) records `(C1, C2)`

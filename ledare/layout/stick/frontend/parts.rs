@@ -187,7 +187,7 @@ impl Part {
         let axis = axis(variant, callees);
         let pictured = pictured(variant, &drawn, axis, &units, &called, facts);
         let top_to_bottom = top_to_bottom(variant);
-        let top_to_bottom_devices = top_to_bottom_devices(variant, &called, facts);
+        let top_to_bottom_devices = top_to_bottom_devices(variant, &units, &called, facts);
         let left_to_right_devices = left_to_right_devices(variant, &called, facts);
         Part {
             name: name.to_string(),
@@ -634,25 +634,33 @@ fn top_to_bottom(variant: &Variant) -> bool {
 }
 
 /// Owned devices and instances verified to be pictured top to bottom
-/// (`Part.top_to_bottom_devices`), sorted: pairs of `facts.pairs` pictured top
-/// to bottom by a checked whole-frame `mirror_y` on `variant`'s single frame
-/// (`symmetry::top_to_bottom_devices`), plus `top_to_bottom_devices` composed
-/// device-by-device from any lone callee turned 0 or 180.
+/// (`Part.top_to_bottom_devices`), sorted: whole-owned pairs of `facts.pairs`
+/// pictured top to bottom by a checked whole-frame `mirror_y` on `variant`'s
+/// single frame (`symmetry::top_to_bottom_devices`), plus whole-owned
+/// `top_to_bottom_devices` composed device-by-device from any lone callee
+/// turned 0 or 180.
 pub(crate) fn top_to_bottom_devices(
     variant: &Variant,
+    units: &[(String, i64)],
     called: &[(&Part, i64)],
     facts: &Facts,
 ) -> Vec<String> {
     if variant.frames.len() != 1 {
         return Vec::new();
     }
+    let partial = |d: &str| units.iter().any(|(u, _)| u == d);
     let mut found: BTreeSet<String> = symmetry::top_to_bottom_devices(variant, facts);
     for (callee, turn) in called {
         if turn % 180 != 0 {
             continue;
         }
-        found.extend(callee.top_to_bottom_devices.iter().cloned());
+        for d in &callee.top_to_bottom_devices {
+            if !callee.units.iter().any(|(u, _)| u == d) {
+                found.insert(d.clone());
+            }
+        }
     }
+    found.retain(|d| !partial(d));
     found.into_iter().collect()
 }
 
@@ -672,81 +680,96 @@ pub(crate) fn checked_top_to_bottom_devices(
             Some((*callee, call.turn))
         })
         .collect();
-    top_to_bottom_devices(variant, &called, facts)
+    let units = subtree_units(&drawn, &called, facts);
+    top_to_bottom_devices(variant, &units, &called, facts)
 }
 
 /// Owned devices and instances pictured left to right about vertical `|`
-/// (`Part.left_to_right_devices`), sorted: pairs of `facts.pairs` mirrored
-/// across `|` in `variant`'s single-frame rows (transistors, resistors,
-/// capacitor units not drawn unmirrored, or non-subcell instances), plus
-/// `left_to_right_devices` composed device-by-device from any lone callee
-/// turned 0 or 180.
+/// (`Part.left_to_right_devices`), sorted: pairs of `facts.pairs` drawn by
+/// this single-frame subcell (itself or through lone callees turned 0 or 180)
+/// where every own occurrence of either member mirrors the pair across `|`
+/// (never in an unmirrored row or mirrored to another name) and every callee
+/// drawing either member stands alone, is turned 0 or 180, has `axis`, and
+/// holds both members in its own `left_to_right_devices`.
 fn left_to_right_devices(variant: &Variant, called: &[(&Part, i64)], facts: &Facts) -> Vec<String> {
     if variant.frames.len() != 1 {
         return Vec::new();
     }
-    let unmirrored_units: BTreeSet<&str> = variant
-        .things
-        .iter()
-        .filter_map(|thing| match &thing.def {
-            Def::CapacitorUnits(u) if u.pattern.right.is_none() => Some(u),
-            _ => None,
-        })
-        .flat_map(|u| u.pattern.devices().map(String::as_str))
-        .collect();
-    let is_pair = |x: &str, y: &str| {
-        x != y
-            && facts
-                .pairs
-                .iter()
-                .any(|(a, b)| (a == x && b == y) || (a == y && b == x))
-    };
-    let mut found = BTreeSet::new();
-    let mut record = |left: &[String], right: &[String], units: bool| {
-        if left.len() != right.len() {
-            return;
-        }
-        for (x, y) in left.iter().zip(right.iter().rev()) {
-            if units
-                && (x == rows::declarations::EMPTY_PLACE
-                    || y == rows::declarations::EMPTY_PLACE
-                    || unmirrored_units.contains(x.as_str())
-                    || unmirrored_units.contains(y.as_str()))
-            {
-                continue;
-            }
-            if is_pair(x, y) {
-                found.insert(x.clone());
-                found.insert(y.clone());
-            }
-        }
-    };
+    let mut own_rows: Vec<(&[String], Option<&[String]>)> = Vec::new();
     for thing in &variant.things {
         match &thing.def {
             Def::Row(variant::Row { pattern, .. })
-            | Def::Resistors(variant::Resistors { pattern, .. }) => {
-                if let Some(right) = &pattern.right {
-                    record(&pattern.left, right, false);
-                }
-            }
-            Def::CapacitorUnits(units) => {
-                if let Some(right) = &units.pattern.right {
-                    record(&units.pattern.left, right, true);
-                }
+            | Def::Resistors(variant::Resistors { pattern, .. })
+            | Def::Capacitors(variant::Capacitors { pattern, .. })
+            | Def::Diodes(variant::Diodes { pattern, .. })
+            | Def::CapacitorUnits(variant::CapacitorUnits { pattern, .. }) => {
+                own_rows.push((&pattern.left, pattern.right.as_deref()));
             }
             Def::Cells(cells) if cells.subcell.is_none() => {
-                if let Some(right) = &cells.pattern.right {
-                    record(&cells.pattern.left, right, false);
-                }
+                own_rows.push((&cells.pattern.left, cells.pattern.right.as_deref()));
             }
             _ => {}
         }
     }
-    for (callee, turn) in called {
-        if turn % 180 != 0 {
+    let mut found = BTreeSet::new();
+    for (a, b) in &facts.pairs {
+        if a == b {
             continue;
         }
-        found.extend(callee.left_to_right_devices.iter().cloned());
+        let is_member = |name: &str| name == a.as_str() || name == b.as_str();
+        let mut own_draws = false;
+        let mut own_ok = true;
+        for &(left, right) in &own_rows {
+            let row_has = left
+                .iter()
+                .chain(right.into_iter().flatten())
+                .any(|name| is_member(name));
+            if !row_has {
+                continue;
+            }
+            own_draws = true;
+            let Some(right) = right else {
+                own_ok = false;
+                break;
+            };
+            if left.len() != right.len() {
+                own_ok = false;
+                break;
+            }
+            for (x, y) in left.iter().zip(right.iter().rev()) {
+                if is_member(x) || is_member(y) {
+                    let opposite = (x == a.as_str() && y == b.as_str())
+                        || (x == b.as_str() && y == a.as_str());
+                    if !opposite {
+                        own_ok = false;
+                        break;
+                    }
+                }
+            }
+            if !own_ok {
+                break;
+            }
+        }
+        let mut callee_draws = false;
+        let mut callees_ok = true;
+        for &(callee, turn) in called {
+            if !callee.owns(a) && !callee.owns(b) {
+                continue;
+            }
+            callee_draws = true;
+            let credits = callee.axis
+                && turn % 180 == 0
+                && callee.left_to_right_devices.iter().any(|d| d == a)
+                && callee.left_to_right_devices.iter().any(|d| d == b);
+            if !credits {
+                callees_ok = false;
+                break;
+            }
+        }
+        if (own_draws || callee_draws) && own_ok && callees_ok {
+            found.insert(a.clone());
+            found.insert(b.clone());
+        }
     }
     found.into_iter().collect()
 }
@@ -1270,6 +1293,7 @@ fn summary(
             pins,
             pass_throughs,
             axis: part.axis,
+            left_to_right_devices: part.left_to_right_devices.iter().cloned().collect(),
             top_to_bottom_devices: part.top_to_bottom_devices.iter().cloned().collect(),
             statements,
         }

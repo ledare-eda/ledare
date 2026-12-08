@@ -5786,6 +5786,17 @@ fn transistor_row_images_verified_on_placed_geometry_both_pdks() {
         place(&given, &valid, &[], None, &[], &[], &pair_img)
             .unwrap_or_else(|e| panic!("{pdk}: valid transistor images refused: {e:?}"));
 
+        // 1b. Equivalent diffusion syntax (`L1 . M1 . R1` over `L2 M2 R2`):
+        // equal-width devices with contacted shared diffusion produce identical
+        // reflected geometry and MUST pass on both PDKs.
+        let equiv_sharing = [
+            mos_row("upper", &["L1", "M1", "R1"], &[".", "."], "up"),
+            tie.clone(),
+            mos_row("lower", &["L2", "M2", "R2"], &["", ""], "down"),
+        ];
+        place(&given, &equiv_sharing, &[], None, &[], &[], &pair_img)
+            .unwrap_or_else(|e| panic!("{pdk}: equivalent diffusion images refused: {e:?}"));
+
         // 2. Refusal: different diffusion sharing (`L1 . M1 . R1` vs `L2 / M2 / R2`).
         let diff_sharing = [
             mos_row("upper", &["L1", "M1", "R1"], &[".", "."], "up"),

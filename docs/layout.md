@@ -1065,13 +1065,17 @@ exclude_fill(c1, c2, why = "the pair of capacitors, kept from the fill alike")
   `mirror_y` paired devices (`Part.top_to_bottom_devices`, never `half_turn` and
   never schematic child-block instance rows, with Stick subcell transistor rows
   verified on placed geometry and composed device-by-device across lone 0°/180°
-  callees), vertical `|` paired devices (`Part.left_to_right_devices`, kept
-  apart so a dual-axis subcell keeps left-to-right fill in its parent), and
-  horizontal axis height (`Geometry.twice_axis_y`, refusing disagreeing sources
-  before writing a height), while scoped `mirror_y(within = ...)`, `half_turn`
-  without whole-frame `mirror_y` (and `half_turn` `images` in scripts),
-  multi-frame subcells, and scripts calling `top_to_bottom(...)` after
-  `place_rows(...)` remain refused.
+  callees), vertical `|` paired devices (`Part.left_to_right_devices`,
+  explicitly required for vertical pair credit and kept apart so a dual-axis
+  subcell keeps left-to-right fill in its parent while an unpaired vertical axis
+  never credits an unmirrored pair), and horizontal axis height
+  (`Geometry.twice_axis_y`, refusing disagreeing sources before writing a
+  height), while scoped `mirror_y(within = ...)` or `half_turn` without
+  whole-frame `mirror_y` in a stick subcell, `half_turn` `images` in a script
+  subcell, multi-frame subcells, and scripts calling `top_to_bottom(...)` after
+  `place_rows(...)` remain refused (flat multi-frame block layouts keep their
+  midpoint axis height for
+  `frame(..., top_to_bottom = True, images = [(_, _, "half_turn")])`).
 
 A passive row needs no transistors. A frame of passive rows stands beside frames
 of transistors (see [Frames side by side](#frames-side-by-side)). A tap row on a

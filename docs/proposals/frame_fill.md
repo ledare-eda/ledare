@@ -94,43 +94,53 @@ and of the reports cited. Built so far across these pull requests:
 - **#325 (step 9):** subcells mirrored top to bottom: `Part.top_to_bottom`
   (strictly the subcell's own fill/axis declaration, never inherited from
   callees and conferring no pair credit by itself), `Part.top_to_bottom_devices`
-  (strictly verified horizontal `mirror_y` paired devices — never `half_turn`,
-  never non-subcell instance rows — from checked whole-frame `mirror_y` passive
-  rows and placed-geometry-checked transistor rows in Stick, and
-  placement-checked `mirror_y` passive row `images` in scripts, composed
+  (strictly verified whole-owned horizontal `mirror_y` paired devices — never
+  `half_turn`, never non-subcell instance rows — from checked whole-frame
+  `mirror_y` passive rows and placed-geometry-checked transistor rows in Stick,
+  and placement-checked `mirror_y` passive row `images` in scripts, composed
   device-by-device across lone 0°/180° callees), and
-  `Part.left_to_right_devices` (owned pairs mirrored about vertical `|`,
-  composed across lone 0°/180° callees) keep vertical and horizontal pair
-  evidence apart; `stick/expansion/declarations.rs::images` emits transistor
-  `RowImage { a, b, across: false }` in `DeclaredFrame.images` solely for
-  subcells claiming top-to-bottom transistor credit (leaving flat layouts
+  `Part.left_to_right_devices` (owned pairs where every own occurrence mirrors
+  across vertical `|` and every callee drawing either member stands alone,
+  turned 0°/180°, with `axis` and both members in its own
+  `left_to_right_devices`) keep vertical and horizontal pair evidence apart with
+  no empty-list fallback; `stick/expansion/declarations.rs::images` emits
+  transistor `RowImage { a, b, across: false }` in `DeclaredFrame.images` solely
+  for subcells claiming top-to-bottom transistor credit (leaving flat layouts
   unchanged), `rows/native.rs::check_transistor_images` verifies their placed
-  geometry (`kind`, reflected `shapes`, and per-slot `fingers`), and
-  `rows/inputs.rs::statement_transistor_images` credits them locally after
-  `let axis = ...` (while schematic child-block instance pairs keep their
-  vertical `|` rule); `cuts::Tree::rules` checks per pair `(a, b)` that `axis`
-  or both members are in `top_to_bottom_devices` while keeping quarter-turn
-  refusals for both axes; `stick/frontend/symmetry.rs::subcell_capacitor_pairs`
-  and `procedural/frames.rs::images_in` lift subcell refusals under whole-frame
-  `mirror_y` or `top_to_bottom(...)` before single-frame `place_rows(...)` while
-  refusing `half_turn` in subcells and refusing `top_to_bottom = True` without
-  `axis` when only `half_turn` `images` are present;
-  `stick/frontend/checks.rs::axis_cells` and `procedural/frames.rs::check`
-  refuse `axis = row` at the front end / host when a callee wrapper declares no
-  top-to-bottom axis of its own; `recorder.rs::top_to_bottom_axes` and
-  `frame_fills` include only `mirror_y` (`!across`) `images` alongside any
-  explicit `axis`, and `draw/strips.rs`'s `own_axis` refuses actively
-  disagreeing sources before writing `Geometry.twice_axis_y`;
-  `rows/inputs.rs::check_pairs_for` and `frames_mirroring_pairs` separate
-  `left_to_right_devices` from `top_to_bottom_devices` so dual-axis pairs keep
-  left-to-right fill and `|` checking while top-to-bottom-only pairs never turn
-  on `|` or left-to-right fill. Fixtures in `ledare/tests/frame_fill_test`
-  (`subcell_mirror_y_mos`, `subcell_mirror_y_caps`,
-  `subcell_mirror_y_caps_script`, `subcell_mirror_y_both_axes_caps`,
-  `subcell_mirror_y_nested_caps_script`, and `subcell_mirror_y_res`) pass DRC,
-  LVS, matching, symmetry (zero waivers) and `strips_test` on both PDKs, and
-  `refusals_test` covers all seven probe refusals on both PDKs; no block layout
-  golden moved.
+  geometry (`kind`, reflected `shapes`, and per-slot `fingers` — deciding
+  diffusion sharing and contact equivalence authoritatively without a syntactic
+  mark pre-check in Stick), and `rows/inputs.rs::statement_transistor_images`
+  credits them locally after `let axis = ...` (while schematic child-block
+  instance pairs keep their vertical `|` rule); `cuts::Tree::rules` adds
+  `Cut.left_to_right_devices` alongside `Cut.top_to_bottom_devices` and requires
+  explicit vertical (`axis && left_to_right_devices`) or horizontal
+  (`top_to_bottom_devices`) evidence for every whole-owned pair (refusing a
+  borrowed unpaired vertical axis such as `M5 | M5` beside unmirrored `M1 / M2`,
+  while keeping quarter-turn refusals for both axes);
+  `stick/frontend/symmetry.rs::subcell_capacitor_pairs` refuses passive pairs in
+  multi-frame subcells or single-frame subcells lacking a whole-frame `mirror_y`
+  (only whole-frame `mirror_y` earns `Part.top_to_bottom_devices` credit) and
+  `procedural/frames.rs::images_in` lifts subcell refusals under
+  `top_to_bottom(...)` before single-frame `place_rows(...)` while refusing
+  `half_turn` in subcells (keeping flat multi-frame
+  `frame(..., top_to_bottom = True, images = [(_, _, "half_turn")])` midpoint
+  behavior intact); `stick/frontend/checks.rs::axis_cells` and
+  `procedural/frames.rs::check` refuse `axis = row` at the front end / host when
+  a callee wrapper declares no top-to-bottom axis of its own;
+  `recorder.rs::top_to_bottom_axes` includes only `mirror_y` (`!across`)
+  `images` for subcells alongside any explicit `axis`, and `draw/strips.rs`'s
+  `own_axis` refuses actively disagreeing sources before writing
+  `Geometry.twice_axis_y`; `rows/inputs.rs::check_pairs_for` and
+  `frames_mirroring_pairs` require explicit `left_to_right_devices` separate
+  from `top_to_bottom_devices` so dual-axis pairs keep left-to-right fill and
+  `|` checking while top-to-bottom-only pairs and borrowed vertical axes never
+  turn on `|` or left-to-right fill. Fixtures in `ledare/tests/frame_fill_test`
+  (`subcell_mirror_y_mos`, `subcell_mirror_y_equivalent_diffusion`,
+  `subcell_mirror_y_caps`, `subcell_mirror_y_caps_script`,
+  `subcell_mirror_y_both_axes_caps`, `subcell_mirror_y_nested_caps_script`,
+  `subcell_mirror_y_res`, and `flat_half_turn_script`) pass DRC, LVS, matching,
+  symmetry (zero waivers) and `strips_test` on both PDKs, and `refusals_test`
+  covers all eight probe refusals on both PDKs; no block layout golden moved.
 - **#310 (step 10):** `mirror_y(columns = {a: b})` in Stick's front end and
   expansion to pair two distinct columns at one x while unwritten columns stay
   their own images, with `{c: c}` refusal, effective bound/order/transitive
@@ -1107,34 +1117,43 @@ it, but the diagram's rows and tracks are fixed in its text.
         excluding `half_turn`; if a paired script subcell calls
         `top_to_bottom(...)` after `place_rows`, `cuts.rs` tells the author to
         place it before `place_rows`. In addition,
-        `procedural/recorder.rs::top_to_bottom_axes` and `frame_fills` include
-        only `mirror_y` (`!across`) `images` alongside any explicit `axis` (or
-        alone when `axis` is omitted), so both a script subcell of paired
-        passive rows with no middle rail records `Geometry.twice_axis_y`,
-        `half_turn` never supplies a horizontal-reflection axis height, and an
-        explicit `axis` disagreeing with passive row midpoints is refused by
-        `draw/strips.rs::own_axis` before writing `Geometry.twice_axis_y`.
+        `procedural/recorder.rs::top_to_bottom_axes` includes only `mirror_y`
+        (`!across`) `images` for subcells alongside any explicit `axis` (or
+        alone when `axis` is omitted), so a script subcell of paired passive
+        rows with no middle rail records `Geometry.twice_axis_y`, `half_turn`
+        never supplies subcell horizontal-reflection credit, and an explicit
+        `axis` disagreeing with passive row midpoints is refused by
+        `draw/strips.rs::own_axis` before writing `Geometry.twice_axis_y`; flat
+        multi-frame layouts keep
+        `frame(..., top_to_bottom = True, images = [(_, _, "half_turn")])`
+        midpoint behavior intact in `frames.rs::axis_in` and
+        `recorder.rs::frame_fills`.
     - **Covering transistor, capacitor, and resistor pairs without conflating
       axes.**
       - `ledare/layout/model/part.proto` (`Part`) adds `bool top_to_bottom = 11`
         (strictly the subcell's own single-frame top-to-bottom fill / explicit
         axis declaration, never inherited from callees and conferring no pair
         credit by itself), `repeated string top_to_bottom_devices = 12`
-        (strictly verified owned devices paired top to bottom under `mirror_y` —
-        never `half_turn`, never non-subcell instance rows — composed
-        device-by-device across lone 0°/180° callees, sorted), and
+        (strictly verified whole-owned devices paired top to bottom under
+        `mirror_y` — never `half_turn`, never non-subcell instance rows —
+        composed device-by-device across lone 0°/180° callees, sorted), and
         `repeated string left_to_right_devices = 13` (owned devices and
-        instances mirrored across vertical `|`, composed across lone 0°/180°
-        callees, sorted), keeping `Part.axis` strictly the vertical axis at
-        `x = 0`. `ledare/layout/stick/frontend/parts.rs` (finalized bottom-up in
+        instances where every own occurrence mirrors across vertical `|` and
+        every callee drawing either member stands alone, turned 0°/180°, with
+        `axis` and both members in its own `left_to_right_devices`, sorted),
+        keeping `Part.axis` strictly the vertical axis at `x = 0`.
+        `ledare/layout/stick/frontend/parts.rs` (finalized bottom-up in
         `resolve.rs` from `symmetry.rs::top_to_bottom_devices`) and
         `ledare/layout/procedural/plan.rs` (`cut_of`, `parts_of`) populate them.
       - **Placed-geometry verification for subcell transistor pairs (Stick).**
         In Stick, `symmetry.rs::top_to_bottom_devices` pre-checks transistor
-        rows under whole-frame `mirror_y` for opposite `sd`, matching device
-        slots, equal diffusion-sharing marks (`parse_row`'s `marks`), and paired
-        terminal sets, and excludes non-subcell instance rows (keeping their
-        vertical `|` rule). Authoritative verification happens on placed
+        rows under whole-frame `mirror_y` for opposite `sd`, matching
+        `dummies`/`butted`, matching device slots, and paired terminal sets, and
+        excludes non-subcell instance rows (keeping their vertical `|` rule); it
+        drops any syntactic diffusion-mark pre-check so placed geometry decides
+        diffusion sharing and contact equivalence authoritatively
+        (`L1 . M1 . R1` over `L2 M2 R2` passes while `L1 . M1 . R1` over
+        `L2 / M2 / R2` is refused). Authoritative verification happens on placed
         geometry: `stick/expansion/declarations.rs::images` emits
         `RowImage { a, b, across: false }` in `DeclaredFrame.images` for
         distinct transistor row pairs in subcells (`variant.part.is_some()`)
@@ -1145,52 +1164,60 @@ it, but the diagram's rows and tracks are fixed in its text.
         those verified local pairs into `pictured` after `let axis = ...` so a
         subcell combining a local top-to-bottom transistor pair with a local `|`
         pair passes without switching on `axis` when alone.
-      - `ledare/layout/model/cuts.rs` adds `Cut.top_to_bottom_devices` and
-        accepts each pair `(a, b)` owned whole by a subcell where
-        `cut.axis || (top_to_bottom_devices.contains(a) && top_to_bottom_devices.contains(b))`,
-        updating the refusal message to mention both `|` and top-to-bottom
-        symmetry while keeping `PAIRED_TURN` (a quarter turn lays a horizontal
-        axis vertical just as it lays a vertical axis horizontal; update its
-        wording accordingly).
-      - `stick/frontend/symmetry.rs::subcell_capacitor_pairs` and
-        `procedural/frames.rs::images_in` lift their subcell refusal for passive
+      - `ledare/layout/model/cuts.rs` adds `Cut.left_to_right_devices` and
+        `Cut.top_to_bottom_devices` and accepts each pair `(a, b)` owned whole
+        by a subcell only when
+        `(cut.axis && left_to_right_devices.contains(a) && left_to_right_devices.contains(b)) || (top_to_bottom_devices.contains(a) && top_to_bottom_devices.contains(b))`
+        (refusing a wrapper that borrows an unpaired vertical axis like
+        `M5 | M5` beside unmirrored `M1 / M2`, while partial-unit pairs still
+        require `cut.axis` and `Part.pictured`), updating the refusal messages
+        and keeping `PAIRED_TURN` for both axes.
+      - `stick/frontend/symmetry.rs::subcell_capacitor_pairs` lifts its subcell
+        refusal whenever the single-frame subcell states a whole-frame
+        `mirror_y` (refusing multi-frame subcells or passive pairs scoped only
+        to `within` or `half_turn` with no whole-frame `mirror_y`; only
+        whole-frame `mirror_y` earns `Part.top_to_bottom_devices` credit), and
+        `procedural/frames.rs::images_in` lifts its subcell refusal for passive
         rows (`capacitors`, `capacitor_units`, and step 8's `resistors`) paired
-        under a whole-frame `mirror_y` (or a script subcell with
-        `top_to_bottom`), while refusing passive pairs scoped only to `within`
-        or `half_turn` (in both Stick and scripts, since `half_turn` turns
-        across x as well as y and is not horizontal-reflection credit).
-        Partial-unit capacitor pairs split across subcells keep step 6's
-        `Part.pictured` / `|` rules; this step covers pairs whose members the
-        subcell owns whole.
+        under `mirror_y` with `top_to_bottom(...)` before `place_rows(...)`
+        while refusing `"half_turn"` in any subcell (leaving flat multi-frame
+        `frame(..., top_to_bottom = True, images = [(_, _, "half_turn")])`
+        untouched). Partial-unit capacitor pairs split across subcells keep step
+        6's `Part.pictured` / `|` rules; this step covers pairs whose members
+        the subcell owns whole.
       - `stick/frontend/checks.rs::axis_cells` and `procedural/frames.rs::check`
         refuse `axis = row` at the front end / host when the callee's own layout
         declares no top-to-bottom axis (for example, a wrapper placing a
         `top_to_bottom` callee without its own `mirror_y(axis = ...)` or
         `top_to_bottom(axis = ...)`).
-      - `rows/inputs.rs::check_pairs_for` and `frames_mirroring_pairs` keep
-        vertical (`left_to_right_devices`) and horizontal
-        (`top_to_bottom_devices`) evidence separate: pairs in
-        `left_to_right_devices` (with `part.axis`) credit left-to-right before
-        `let axis = ...` and mirror the parent frame left to right (even when
-        also in `top_to_bottom_devices`, such as `C1 | C2` over `C2 | C1` with
-        `images`), while pairs only in `top_to_bottom_devices` credit *after*
-        `let axis = ...` (never turning on the parent's `|` transistor check or
-        left-to-right fill, and leaving unmirrored devices beside a rail-only
-        `top_to_bottom` declaration uncredited). `rows/instances.rs` keeps
-        `Subcell.axis` strictly vertical while `Subcell.member` already holds
-        any paired subcell alone in its row.
+      - `rows/inputs.rs::check_pairs_for` and `frames_mirroring_pairs` require
+        explicit `left_to_right_devices` (with no empty-list fallback) separate
+        from `top_to_bottom_devices`: pairs in `left_to_right_devices` (with
+        `part.axis`) credit left-to-right before `let axis = ...` and mirror the
+        parent frame left to right (even when also in `top_to_bottom_devices`,
+        such as `C1 | C2` over `C2 | C1` with `images`), while pairs only in
+        `top_to_bottom_devices` credit *after* `let axis = ...` (never turning
+        on the parent's `|` transistor check or left-to-right fill, and leaving
+        both unmirrored devices beside a rail-only `top_to_bottom` declaration
+        and unmirrored devices beside a borrowed unpaired vertical axis
+        uncredited). `rows/instances.rs` keeps `Subcell.axis` strictly vertical
+        while `Subcell.member` already holds any paired subcell alone in its
+        row.
     - **Refusals and fixtures.** Refusal unit tests and `refusals_test` cover: a
-      paired subcell with neither `|` nor verified top-to-bottom pair credit
-      (including a Stick subcell whose transistor rows differ in diffusion
-      sharing `L1 . M1 . R1` vs `L2 / M2 / R2`, a Stick subcell whose paired
-      transistor rows share `.` marks while differing in placed finger geometry
-      refused by `check_transistor_images`, a script subcell calling
-      `top_to_bottom(axis = "top")` over unmirrored `M1 / M2`, a wrapper placing
-      a rail-only `top_to_bottom` callee beside unmirrored `M1 / M2`, a script
-      subcell calling `top_to_bottom()` after `place_rows`, a script subcell
-      pairing rows under `half_turn`, and a Stick subcell pairing passive rows
-      only under `mirror_y(within = ...)` or `half_turn`); local non-subcell
-      instance rows without `|` refused while local top-to-bottom transistor
+      paired subcell with neither explicit vertical `left_to_right_devices` nor
+      verified `top_to_bottom_devices` credit (including a Stick subcell whose
+      transistor rows differ in diffusion sharing `L1 . M1 . R1` vs
+      `L2 / M2 / R2` refused on placed geometry by `check_transistor_images`, a
+      Stick subcell whose paired transistor rows share `.` marks while differing
+      in placed finger geometry refused by `check_transistor_images`, a script
+      subcell calling `top_to_bottom(axis = "top")` over unmirrored `M1 / M2`, a
+      wrapper placing a rail-only `top_to_bottom` callee beside unmirrored
+      `M1 / M2`, a wrapper placing a `M5 | M5` callee beside unmirrored
+      `M1 / M2` (`subcell_mirror_y_borrowed_vertical_axis`), a script subcell
+      calling `top_to_bottom()` after `place_rows`, a script subcell pairing
+      rows under `half_turn`, and a Stick subcell pairing passive rows only
+      under `mirror_y(within = ...)` or `half_turn`); local non-subcell instance
+      rows without `|` refused while local top-to-bottom transistor
       `DeclaredFrame.images` satisfy `check_pairs_for` beside `|` without
       turning on `axis` when alone; a wrapper around a `top_to_bottom` callee
       without its own `top_to_bottom(axis = ...)` / `mirror_y(axis = ...)`
@@ -1204,7 +1231,10 @@ it, but the diagram's rows and tracks are fixed in its text.
       `sky130A` and `gf180mcuD`:
       - a multi-frame diagram with a `mirror_y`-only transistor-pair subcell (no
         `|`) beside an unmirrored bias frame, using step 7's
-        `mirror_y(axis = ...)`, recording `twice_axis_y` and no `axis_x`;
+        `mirror_y(axis = ...)`, recording `twice_axis_y` and no `axis_x`
+        (`subcell_mirror_y_mos`), plus `subcell_mirror_y_equivalent_diffusion`
+        verifying `L1 . M1 . R1` over `L2 M2 R2` passes placed-geometry checks
+        on both PDKs;
       - a multi-frame diagram and matching `.stk.star` scripts (depth-1
         `subcell_mirror_y_caps_script` and depth-2 nested wrapper
         `subcell_mirror_y_nested_caps_script` with explicit
@@ -1216,6 +1246,10 @@ it, but the diagram's rows and tracks are fixed in its text.
         capacitor subcell mirrors `C1 | C2` over `C2 | C1` both left to right
         and top to bottom (`top_to_bottom()` + `images`), verifying its parent
         strip keeps BOTH `axis_x` and `twice_axis_y` on both PDKs;
+      - a flat multi-frame `.stk.star` script (`flat_half_turn_script`) whose
+        `left` frame uses `top_to_bottom = True` with
+        `images = [("c1", "c2", "half_turn")]` and no `axis`, verifying flat
+        frames keep their midpoint axis height behavior on both PDKs;
       - a multi-frame diagram with a `mirror_y`-only resistor-pair subcell (step
         8's `tap = "down"` and `tap = "up"` rows, no `|`) beside an unmirrored
         frame, exercising the exact `fd_ota` resistor structure.
@@ -1845,6 +1879,7 @@ it, but the diagram's rows and tracks are fixed in its text.
         rail/self-image fixtures, and dual-axis (`|` + `mirror_y`) subcell
         fixture can land first, and the `mirror_y`-only (no `|`) paired-subcell
         fixture lands once steps 9 and 11 are on `main`.
+
 12. **Sign-off's butted taps in frames side by side.** Step 4b's left-to-right
     `fd_ota` layout on `gf180mcuD` failed `butted_taps` with a false positive on
     `M14`: `butted_taps.rs`'s `rows` clustered all of the flattened cell's own

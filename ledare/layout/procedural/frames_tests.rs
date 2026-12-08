@@ -908,7 +908,7 @@ fn a_scripts_top_to_bottom_names_its_axis_as_a_frames_does() {
 }
 
 #[test]
-fn half_turn_images_refused_in_subcell_and_without_axis_in_top_to_bottom_frame() {
+fn half_turn_images_refused_in_subcell_and_accepted_in_flat_top_to_bottom_frame() {
     // 1. In a subcell, `images = [("c1", "c2", "half_turn")]` under
     //    `top_to_bottom()` is refused at `place_rows` (`half_turn` is not a
     //    horizontal reflection).
@@ -947,39 +947,45 @@ def layout():
         "{joined}"
     );
 
-    // 2. In a multi-frame block layout, `frame(..., images = [(_, _, "half_turn")],
-    //    top_to_bottom = True)` without `axis` is refused because `half_turn` is
-    //    not a horizontal-reflection (`mirror_y`) axis source.
+    // 2. In a flat multi-frame block layout, `frame(..., images = [(_, _, "half_turn")],
+    //    top_to_bottom = True)` without `axis` keeps its midpoint axis height
+    //    source (`frame_fills[0].top_to_bottom[0].images`).
     let frame_half_turn = r#"def layout():
     left = frame(
         "left",
         [
-            capacitor_units("c1", "CU", legs = "up"),
-            capacitor_units("c2", "CV", legs = "down"),
+            capacitor_units("c1", "CU CU", legs = "up"),
+            capacitor_units("c2", "CV CV", legs = "down"),
         ],
         images = [("c1", "c2", "half_turn")],
+        gaps = [exact_gap("c1", "c2", 1000)],
         top_to_bottom = True,
     )
     right = frame(
         "right",
         [
             rail("top", "vdd"),
-            row("loads", "M3 M4", sd = "down"),
+            row("loads", "M3 | M4", sd = "down"),
             row("pair", "M1 | M2", sd = "up"),
             row("tail", "M0", sd = "up"),
-            resistors("bias", "R0 R1 R2", tap = "down"),
+            rail("ground", "vss"),
+            resistors("bias", "R0 R1", tap = "down"),
+            resistors("bias2", "R2", tap = "down"),
             capacitors("cap", "C0", contacts = "left"),
         ],
     )
     place_rows([left, right], align = "bottom")
 "#;
-    let err = run(&symmetric_units_inputs(frame_half_turn)).expect_err(
-        "frame with top_to_bottom = True and only half_turn images needs explicit axis",
-    );
-    let joined: String = err
+    let outputs = run(&symmetric_units_inputs(frame_half_turn))
+        .unwrap_or_else(|e| panic!("flat half_turn frame must succeed: {e:?}"));
+    let [left_fill, _] = &outputs.expanded.frame_fills[..] else {
+        panic!("{:?}", outputs.expanded.frame_fills);
+    };
+    assert_eq!(left_fill.frame, "left");
+    let images: Vec<(&str, &str)> = left_fill.top_to_bottom[0]
+        .images
         .iter()
-        .map(|d| d.message.as_str())
-        .collect::<Vec<_>>()
-        .join("\n");
-    assert!(joined.contains("only `half_turn` `images`"), "{joined}");
+        .map(|p| (p.upper.as_str(), p.lower.as_str()))
+        .collect();
+    assert_eq!(images, [("c1", "c2")]);
 }

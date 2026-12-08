@@ -8985,21 +8985,26 @@ function that a row of cells places, ...", under Procedural layouts).
   (`symmetry.rs::top_to_bottom_devices`, finalized bottom-up in `resolve.rs`
   after checking each variant), devices paired by checked whole-frame `mirror_y`
   correspondences — passive rows and transistor rows (pre-checked for opposite
-  `sd`, matching slots and diffusion-sharing marks, and paired terminal sets,
-  then verified authoritatively on placed geometry via `DeclaredFrame.images` in
+  `sd`, matching `dummies`/`butted`, matching slots, and paired terminal sets,
+  leaving diffusion sharing and contact equivalence to authoritative
+  verification on placed geometry via `DeclaredFrame.images` in
   `rows/native.rs::check_transistor_images` for subcells only, never altering
   flat layouts; non-subcell instance rows keep their vertical `|` rule); in
   scripts (`plan.rs`), `mirror_y` (`!across`, never `half_turn`) passive row
   pairs from single-frame `place_rows(..., images = ...)` intersected with
-  `circuit.pairs`; composed device-by-device across lone 0°/180° callees.
-  Vertical pair membership is tracked separately in `Part.left_to_right_devices`
-  (sorted, composed across lone 0°/180° callees), so a pair mirrored both ways
+  `circuit.pairs`; composed device-by-device across lone 0°/180° callees for
+  whole-owned pairs. Vertical pair membership is tracked separately and required
+  explicitly (with no empty-list fallback) in `Part.left_to_right_devices`
+  (sorted, requiring every own occurrence to mirror across `|` and every callee
+  drawing either member to stand alone, turned 0°/180°, with `axis` and both
+  members in its own `left_to_right_devices`), so a pair mirrored both ways
   (such as `C1 | C2` over `C2 | C1` with `images`) keeps its parent's
   left-to-right fill and `|` check while neither a script calling
   `top_to_bottom(axis = "top")` over unmirrored transistors, a wrapper placing a
-  rail-only `top_to_bottom` callee beside unmirrored transistors, nor a subcell
-  combining `M0 | M0` with a top-to-bottom-only pair conflates vertical and
-  horizontal credit (proposals/frame_fill.md, step 9).
+  rail-only `top_to_bottom` callee beside unmirrored transistors, a wrapper
+  borrowing an unpaired vertical axis (`M5 | M5`) beside unmirrored transistors,
+  nor a subcell combining `M0 | M0` with a top-to-bottom-only pair conflates
+  vertical and horizontal credit (proposals/frame_fill.md, step 9).
 - **Its level** is its depth in the call tree, 1 where the block's own layout
   calls it, which the variant's levels and the file's agree on, as each subcell
   is called once. The block bounds it, `ledare_block(subcell_depth = ...)`, as
@@ -9055,11 +9060,13 @@ function that a row of cells places, ...", under Procedural layouts).
   one diagram's rows, doesn't see, but a pair whose members rows of units alone
   draw, which stands in tiles, each diagram that draws units of a member drawing
   as many of the other and picturing the pair about its axis (the next bullet);
-  a real vertical axis (`Part.axis`) or, for each pair owned whole, verified
-  top-to-bottom pair membership (`Part.top_to_bottom_devices`, never blanket
-  `Part.top_to_bottom`) in a subcell that draws a pair, itself or through its
-  callees, which `cuts::Tree::rules` checks per pair and the rows' placement
-  reads from its part where its placer places it (`check_pairs_for`,
+  for each pair owned whole, explicit vertical pair evidence (`Part.axis` +
+  `Part.left_to_right_devices`) or verified top-to-bottom pair membership
+  (`Part.top_to_bottom_devices`, never blanket `Part.top_to_bottom` and never a
+  borrowed unpaired vertical `Part.axis`) in a subcell that draws a pair, itself
+  or through its callees (while partial-unit pairs require `Part.axis` and
+  `Part.pictured`), which `cuts::Tree::rules` checks per pair and the rows'
+  placement reads from its part where its placer places it (`check_pairs_for`,
   `instances::Subcell`, proposals/frame_fill.md, step 9); no `pins_at`; in any
   diagram's row, no quarter turn of a subcell that draws a pair of the
   schematic's, itself or through its callees, as its part owns what they own,
@@ -9244,7 +9251,8 @@ is cut at all, and each layout's drawing, the devices of its own rows, the
 instances of its rows of cells and its calls, each at its row and a call with
 its turn, and each subcell's cut, its ports, each with what joins it on the
 other side, its pins and pass-throughs, whether it has a real vertical axis
-(`axis`) and which owned devices have verified top-to-bottom pair credit
+(`axis`), which owned devices have explicit left-to-right pair credit
+(`left_to_right_devices`) or verified top-to-bottom pair credit
 (`top_to_bottom_devices`), and its `pins_at` and waivers. What a subcell owns
 through its callees the crate derives (`Tree::owns`). Each refusal stands at the
 place of what it is about, which the items carry as the front end's own kind of

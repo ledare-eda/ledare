@@ -69,6 +69,10 @@ const FIXTURES: &[(&str, &[Frame])] = &[
         "edge_script",
         &[("caps_a", false, true), ("caps_b", false, true)],
     ),
+    (
+        "flat_half_turn_script",
+        &[("left", false, true), ("side", false, false)],
+    ),
     // Step 7's: frames side by side holding subcells, each subcell's pair
     // credited to its frame's axis, and a frame that relies on its
     // subcell's own axis height top to bottom.
@@ -83,6 +87,10 @@ const FIXTURES: &[(&str, &[Frame])] = &[
     // Step 9's: frames holding `mirror_y`-only subcells (no `|`) beside an
     // unmirrored neighbour frame: each mirrored strip records `twice_axis_y`
     // and no `axis_x`.
+    (
+        "subcell_mirror_y_equivalent_diffusion",
+        &[("left", false, true), ("bias", false, false)],
+    ),
     (
         "subcell_mirror_y_mos",
         &[("left", false, true), ("bias", false, false)],

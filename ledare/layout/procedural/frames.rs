@@ -378,14 +378,6 @@ fn axis_in(
                  rows of a capacitor or of resistors as `images`, whose midpoints give it",
             ));
         }
-        if images.iter().all(|image| image.across) {
-            return Err(call.fail(
-                "`top_to_bottom = True` is given without `axis` and only `half_turn` `images`, \
-                 which turn across the vertical axis as well as top to bottom, not a horizontal \
-                 reflection (`mirror_y`): name a rail, a `mirror_y` correspondence, or a \
-                 `top_to_bottom` subcell as `axis`, or pair rows with `mirror_y` `images`",
-            ));
-        }
         return Ok(Some(FrameAxis::Images));
     };
     let row = (row_indices.iter())

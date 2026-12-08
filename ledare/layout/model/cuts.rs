@@ -359,11 +359,18 @@ pub struct Cut<S> {
     /// pattern has a `|`, or a row of cells that calls a subcell with one and
     /// turns it no quarter; a script's from its declarations alike.
     pub axis: bool,
+    /// Owned devices and instances pictured left to right about vertical `|`
+    /// (`Part.left_to_right_devices`): pairs mirrored across `|` in single-frame
+    /// own rows, plus credits composed from lone callees turned 0 or 180. A
+    /// whole pair owned by this subcell is accepted only when both members
+    /// stand here (with [`Cut::axis`]) or both stand in
+    /// [`Cut::top_to_bottom_devices`].
+    pub left_to_right_devices: BTreeSet<String>,
     /// Owned devices and instances verified to be pictured top to bottom
     /// (`Part.top_to_bottom_devices`): pairs from checked `mirror_y`
     /// correspondences or passive row `images`, plus verified credits
     /// composed device-by-device from lone callees turned 0 or 180. A pair
-    /// owned by this subcell without vertical [`Cut::axis`] is accepted only
+    /// owned by this subcell without left-to-right credit is accepted only
     /// when both of its members stand here.
     pub top_to_bottom_devices: BTreeSet<String>,
     /// Its statements that the rules read, in the order of its layout.
@@ -449,6 +456,39 @@ impl<S> Tree<S> {
         self.pairs
             .iter()
             .find(|(a, b)| owned.contains(a.as_str()) && owned.contains(b.as_str()))
+    }
+
+    /// Whether the subtree of subcell `index` draws `device` in part (some
+    /// units of a capacitor, and fewer than its multiplier, in rows of
+    /// capacitor units).
+    fn subtree_in_part(&self, index: usize, device: &str) -> bool {
+        let Some(capacitor) = self.capacitors.get(device) else {
+            return false;
+        };
+        let mut count: i64 = 0;
+        let mut seen = BTreeSet::new();
+        let mut pending = vec![index];
+        while let Some(k) = pending.pop() {
+            if !seen.insert(k) {
+                continue;
+            }
+            let drawing = &self.subcells[k].drawing;
+            if drawing.devices.iter().any(|d| d.name == device) {
+                return false;
+            }
+            for u in &drawing.units {
+                if u.name == device {
+                    count = count.saturating_add(u.count);
+                }
+            }
+            pending.extend(
+                drawing
+                    .calls
+                    .iter()
+                    .filter_map(|call| self.subcells.iter().position(|s| s.name == call.subcell)),
+            );
+        }
+        count > 0 && count < capacitor.multiplier
     }
 }
 
@@ -662,6 +702,7 @@ impl<S: Clone> Tree<S> {
         if scope.planned() {
             found.extend(self.units_refused(&drawings, &names, layout));
         }
+        let mut split_pairs: BTreeSet<(&str, &str)> = BTreeSet::new();
         for (a, b) in self.pairs.iter().filter(|_| scope.planned()) {
             // Every layout that draws a member, whole or some of its
             // units, in the layouts' order.
@@ -719,6 +760,7 @@ impl<S: Clone> Tree<S> {
                 }
                 continue;
             }
+            split_pairs.insert((a.as_str(), b.as_str()));
             // At the row of the later layout's.
             let at = rows
                 .get(&(b.as_str(), y))
@@ -756,13 +798,28 @@ impl<S: Clone> Tree<S> {
             if scope.ran(index) {
                 found.extend(self.exports_refused(cut, words));
             }
-            if scope.planned() && !cut.axis {
+            if scope.planned() {
                 let owned = self.owns(index);
+                let l2r_covers = |a: &str, b: &str| {
+                    cut.axis
+                        && cut.left_to_right_devices.contains(a)
+                        && cut.left_to_right_devices.contains(b)
+                };
+                let t2b_covers = |a: &str, b: &str| {
+                    cut.top_to_bottom_devices.contains(a) && cut.top_to_bottom_devices.contains(b)
+                };
                 if let Some((a, b)) = self.pairs.iter().find(|(a, b)| {
-                    owned.contains(a.as_str())
-                        && owned.contains(b.as_str())
-                        && !(cut.top_to_bottom_devices.contains(a.as_str())
-                            && cut.top_to_bottom_devices.contains(b.as_str()))
+                    if split_pairs.contains(&(a.as_str(), b.as_str()))
+                        || !owned.contains(a.as_str())
+                        || !owned.contains(b.as_str())
+                    {
+                        return false;
+                    }
+                    if self.subtree_in_part(index, a) || self.subtree_in_part(index, b) {
+                        !cut.axis
+                    } else {
+                        !l2r_covers(a, b) && !t2b_covers(a, b)
+                    }
                 }) {
                     // Drawn by a subcell that it calls, at some level, rather
                     // than by its own rows.
@@ -786,8 +843,7 @@ impl<S: Clone> Tree<S> {
                              before single-frame `place_rows(..., images = ...)`"
                         }
                     };
-                    found.push(Refusal::new(
-                        at.clone(),
+                    let message = if !cut.axis {
                         format!(
                             "the subcell `{}` draws the pair {a:?} and {b:?}{through} but has no \
                              axis: a subcell that draws a pair has a real vertical axis at its x = \
@@ -795,8 +851,21 @@ impl<S: Clone> Tree<S> {
                              {top_to_bottom}",
                             cut.name,
                             if through == "," { "" } else { calls }
-                        ),
-                    ));
+                        )
+                    } else {
+                        format!(
+                            "the subcell `{}` draws the pair {a:?} and {b:?}{through} but its \
+                             vertical axis (`|`) does not mirror them as images: mirror {a:?} and \
+                             {b:?} across `|` in a row of its own{}, {top_to_bottom}",
+                            cut.name,
+                            if through == "," {
+                                ""
+                            } else {
+                                " (or in a callee)"
+                            }
+                        )
+                    };
+                    found.push(Refusal::new(at.clone(), message));
                 }
             }
             if scope.ran(index) {

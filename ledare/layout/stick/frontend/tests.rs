@@ -6031,7 +6031,7 @@ fn align_axes_parses_round_trips_and_checks_structure() {
 }
 
 #[test]
-fn subcell_top_to_bottom_devices_checks_diffusion_marks_excludes_instances_and_tracks_l2r() {
+fn subcell_top_to_bottom_devices_defers_diffusion_to_geometry_excludes_instances_and_tracks_l2r() {
     let make_dev = |kind: DeviceKind, terminals: &[(&str, &str)]| Device {
         kind,
         terminals: terminals
@@ -6051,8 +6051,9 @@ fn subcell_top_to_bottom_devices_checks_diffusion_marks_excludes_instances_and_t
         .into();
     };
 
-    // 1. Different diffusion sharing (`L1 . M1 . R1` over `L2 / M2 / R2`):
-    //    `Part::of` must grant no `top_to_bottom_devices` credit.
+    // 1. Equivalent diffusion syntax (`L1 . M1 . R1` over `L2 M2 R2`):
+    //    the front end does not reject on syntactic marks, leaving diffusion
+    //    sharing equivalence to placed geometry (`rows/native.rs::check_transistor_images`).
     let mut diff_facts = pair_facts();
     add_images(&mut diff_facts);
     let nmos = |d: &str, g: &str| {
@@ -6081,7 +6082,7 @@ fn subcell_top_to_bottom_devices_checks_diffusion_marks_excludes_instances_and_t
                 t_gp := track(wire(\"inp\", gate(upper, \"inp\"), to = \"left\", pin = True)),
                 tie := rail(\"vss\", vss_a, pin = True),
                 t_gn := track(wire(\"inn\", gate(lower, \"inn\"), to = \"left\", pin = True)),
-                lower := row(\"L2 / M2 / R2\", sd = \"down\"),
+                lower := row(\"L2 M2 R2\", sd = \"down\"),
                 t_op := track(wire(\"outp\", contacts(lower, \"outp\"), to = \"left\", pin = True)),
             ],
             symmetry = [
@@ -6094,10 +6095,10 @@ fn subcell_top_to_bottom_devices_checks_diffusion_marks_excludes_instances_and_t
     let v_diff = resolved_with(diff_text, &diff_facts).unwrap();
     let part_diff = Part::of("pair", &v_diff, &[], &diff_facts, &empty_metal);
     assert!(part_diff.top_to_bottom);
-    assert!(
-        part_diff.top_to_bottom_devices.is_empty(),
-        "different diffusion sharing must get no top_to_bottom_devices credit: {:?}",
-        part_diff.top_to_bottom_devices
+    assert_eq!(
+        part_diff.top_to_bottom_devices,
+        vec!["L1", "L2", "M1", "M2", "R1", "R2"],
+        "equivalent diffusion syntax must pass front end to placed-geometry check"
     );
 
     // 2. Non-subcell instance rows (`cells("X1")` over `cells("X2")`): narrowed
@@ -6196,4 +6197,41 @@ fn subcell_top_to_bottom_devices_checks_diffusion_marks_excludes_instances_and_t
     assert!(part_dual.top_to_bottom);
     assert_eq!(part_dual.left_to_right_devices, vec!["C1", "C2"]);
     assert_eq!(part_dual.top_to_bottom_devices, vec!["C1", "C2"]);
+
+    // 4. Borrowed vertical axis: `M0 | M0` beside unmirrored `M1 / M2` sets
+    //    `axis = true` with empty `left_to_right_devices`.
+    let mut borrowed_facts = pair_facts();
+    borrowed_facts.devices.insert(
+        "M0".into(),
+        make_dev(
+            DeviceKind::Mosfet,
+            &[("d", "vss"), ("g", "vss"), ("s", "vss"), ("b", "vss")],
+        ),
+    );
+    borrowed_facts.pairs.push(("M1".into(), "M2".into()));
+    let borrowed_text = "layout(
+    frames = [
+        frame(
+            columns = [
+                vss_a := column(\"vss\"),
+                left_end(tie, pair_row, ground),
+                right_end(tie, pair_row, ground),
+            ],
+            rows = [
+                tie := row(\"M0 | M0\", sd = \"up\"),
+                pair_row := row(\"M1 / M2\", sd = \"up\"),
+                ground := rail(\"vss\", vss_a, pin = True),
+            ],
+        ),
+    ],
+)
+";
+    let v_borrowed = resolved_with(borrowed_text, &borrowed_facts).unwrap();
+    let part_borrowed = Part::of("core", &v_borrowed, &[], &borrowed_facts, &empty_metal);
+    assert!(part_borrowed.axis);
+    assert!(
+        part_borrowed.left_to_right_devices.is_empty(),
+        "unmirrored M1 / M2 beside M0 | M0 must not earn left_to_right_devices: {:?}",
+        part_borrowed.left_to_right_devices
+    );
 }

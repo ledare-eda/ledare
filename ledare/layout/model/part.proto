@@ -77,15 +77,18 @@ message Part {
   // pair credits are tracked separately in `left_to_right_devices`.
   repeated string top_to_bottom_devices = 12;
   // Owned devices and instances pictured left to right about this subcell's
-  // vertical axis (`|`), sorted: pairs from single-frame rows with `|`
-  // (transistors, resistors, capacitor units, or non-subcell instances) plus
-  // `left_to_right_devices` composed device-by-device from any lone callee
-  // turned 0 or 180. Keeping vertical (`left_to_right_devices`) and horizontal
-  // (`top_to_bottom_devices`) evidence separate ensures a pair mirrored both
-  // ways (such as `C1 | C2` over `C2 | C1` with `images`) keeps its parent's
-  // `axis_x` left-to-right fill and `|` check, while a subcell combining
-  // `M0 | M0` with a top-to-bottom-only pair does not falsely mirror left to
-  // right.
+  // vertical axis (`|`), sorted: pairs from single-frame rows where every own
+  // occurrence mirrors the pair across `|` (transistors, resistors, capacitor
+  // units, or non-subcell instances) plus `left_to_right_devices` composed
+  // from lone callees turned 0 or 180 where every callee drawing either member
+  // credits both. Always required explicitly by `cuts::Tree::rules` (for
+  // whole-owned pairs) and `rows/inputs.rs` (`check_pairs_for`,
+  // `frames_mirroring_pairs`) with no empty-list fallback, so a pair mirrored
+  // both ways (such as `C1 | C2` over `C2 | C1` with `images`) keeps its
+  // parent's `axis_x` left-to-right fill and `|` check, while neither a
+  // subcell combining `M0 | M0` with a top-to-bottom-only pair nor a wrapper
+  // borrowing an unpaired vertical axis beside an unmirrored pair falsely
+  // credits the pair or mirrors left to right.
   repeated string left_to_right_devices = 13;
 }
 

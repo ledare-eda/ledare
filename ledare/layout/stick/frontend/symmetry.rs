@@ -2712,11 +2712,12 @@ fn matching_mirror_y_halves(
 ///   `DeclaredFrame.images`), where a schematic pair `(a, b)` stands across
 ///   the two rows;
 /// - transistor rows (`Row`) paired as distinct rows in `s.judged.lines` with
-///   opposite `sd` sides, matching `dummies`/`butted`, matching diffusion
-///   marks and pattern slots for `(a, b)`, `s.partner` mapping `a`'s terminal
-///   nets to `b`'s, and `s.judged.images` pairing every contact/gate set of
-///   `a` with its partner set of `b` (and verified on placed geometry via
-///   `DeclaredFrame.images` during the subcell's placement).
+///   opposite `sd` sides, matching `dummies`/`butted`, matching pattern slots
+///   for `(a, b)`, `s.partner` mapping `a`'s terminal nets to `b`'s, and
+///   `s.judged.images` pairing every contact/gate set of `a` with its partner
+///   set of `b`; diffusion sharing and contact equivalence are decided
+///   authoritatively on placed MOSFET geometry via `DeclaredFrame.images`
+///   (`rows/native.rs::check_transistor_images`).
 ///
 /// Schematic child-block instance rows (`Cells` without `subcell`) are not
 /// credited top to bottom here and keep their vertical `|` row-axis rule.
@@ -2808,19 +2809,10 @@ pub(crate) fn top_to_bottom_devices(variant: &Variant, facts: &Facts) -> BTreeSe
                 (Def::Row(ra), Def::Row(rb))
                     if ra.sd != rb.sd && ra.dummies == rb.dummies && ra.butted == rb.butted =>
                 {
-                    // Structural pre-check on diffusion marks (`.` / `/` / `~` / space):
-                    // `L1 . M1 . R1` and `L2 / M2 / R2` differ in diffusion sharing;
-                    // the authoritative check runs on the placed MOSFET geometry via
-                    // `DeclaredFrame.images` in `rows/native.rs`.
-                    let (Ok(parsed_a), Ok(parsed_b)) = (
-                        rows::declarations::parse_row(&ra.pattern.text),
-                        rows::declarations::parse_row(&rb.pattern.text),
-                    ) else {
-                        continue;
-                    };
-                    if parsed_a.marks != parsed_b.marks {
-                        continue;
-                    }
+                    // Diffusion sharing and contact equivalence (e.g. `L1 . M1 . R1`
+                    // vs `L2 M2 R2` or `L2 / M2 / R2`) are decided authoritatively on
+                    // placed MOSFET geometry via `DeclaredFrame.images` in
+                    // `rows/native.rs::check_transistor_images`, not on syntactic marks.
                     for (a, b) in &facts.pairs {
                         let Some((a_halves, b_halves)) =
                             matching_mirror_y_halves(&ra.pattern, &rb.pattern, a, b)

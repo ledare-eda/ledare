@@ -11,6 +11,7 @@ target: "cells_axis"
 target: "cells_pairs"
 target: "different_net_rails"
 target: "edge_script"
+target: "flat_half_turn_script"
 target: "heights"
 target: "pairs_beside"
 target: "rail_axis"
@@ -18,6 +19,7 @@ target: "self_image_cap_axis"
 target: "subcell_mirror_y_both_axes_caps"
 target: "subcell_mirror_y_caps"
 target: "subcell_mirror_y_caps_script"
+target: "subcell_mirror_y_equivalent_diffusion"
 target: "subcell_mirror_y_mos"
 target: "subcell_mirror_y_nested_caps_script"
 target: "subcell_mirror_y_res"
@@ -127,6 +129,18 @@ guideline_decline {
   item { name: "M2" }
   item { name: "M5" }
   item { name: "M6" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "subcell_mirror_y_equivalent_diffusion"
+  why: "each pair's row and the bias device's stand alone, a source at an "
+       "end, where the rows could butt a tap; its source is tied to its body "
+       "by a rail of its own instead, as subcell_mirror_y_mos draws them"
+  item { name: "L1" }
+  item { name: "L2" }
+  item { name: "M5" }
 }
 
 guideline_decline {

@@ -518,7 +518,6 @@ impl Recorder {
                         FrameAxis::Images => {}
                     }
                     height.images = (frame.images.iter())
-                        .filter(|image| !image.across)
                         .map(|image| RowPair {
                             upper: name(image.a),
                             lower: name(image.b),

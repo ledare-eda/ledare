@@ -156,68 +156,86 @@ that nothing pictures is refused with what to write: a `mirror_y`, or a
 `half_turn` without `about`, of its frame whose band order pairs its row with
 the row that draws its pair (or `|` for resistors in one row). A single-frame
 subcell may picture a top-to-bottom pair — of transistors (pre-checked in Stick
-for opposite `sd`, matching structure and diffusion marks, and paired terminal
-sets, then verified authoritatively on placed `mos::Row` geometry via
+for opposite `sd`, matching `dummies`/`butted`, matching pattern slots, and
+paired terminal sets, leaving diffusion sharing and contact equivalence to
+authoritative verification on placed `mos::Row` geometry via
 `DeclaredFrame.images` in `rows/native.rs::check_transistor_images` for subcells
-alone, never altering flat layouts) or passive rows (capacitors, capacitor
-units, or resistors) under a checked whole-frame `mirror_y` in Stick, or of
-placement-checked `mirror_y` passive rows (never `half_turn`) under
-`top_to_bottom(...)` called before single-frame `place_rows(..., images = ...)`
-in a script — carrying `Part.top_to_bottom` (strictly the subcell's own
-fill/axis declaration, never inherited from callees and conferring no pair
-credit by itself), `Part.top_to_bottom_devices` (strictly verified horizontal
+alone, never altering flat layouts — so syntactically different but
+geometrically equivalent rows like `L1 . M1 . R1` over `L2 M2 R2` pass while
+geometrically differing rows like `L1 . M1 . R1` over `L2 / M2 / R2` are refused
+on placed geometry) or passive rows (capacitors, capacitor units, or resistors)
+under a checked whole-frame `mirror_y` in Stick, or of placement-checked
+`mirror_y` passive rows (never `half_turn`) under `top_to_bottom(...)` called
+before single-frame `place_rows(..., images = ...)` in a script — carrying
+`Part.top_to_bottom` (strictly the subcell's own fill/axis declaration, never
+inherited from callees and conferring no pair credit by itself),
+`Part.top_to_bottom_devices` (strictly verified whole-owned horizontal
 `mirror_y` paired devices, composed device-by-device across lone 0°/180°
-callees), and `Part.left_to_right_devices` (owned pairs mirrored across vertical
-`|`, composed alike), keeping vertical `Part.axis` and horizontal evidence
+callees), and `Part.left_to_right_devices` (owned pairs where every own
+occurrence mirrors across vertical `|` and every callee drawing either member
+stands alone, turned 0°/180°, with `axis` and both members in its own
+`left_to_right_devices`), keeping vertical `Part.axis` and horizontal evidence
 separate (a subcell of frames side by side has none of them, in both Stick's
 `parts.rs` and a script's `plan.rs`; proposals/frame_fill.md, step 9). Schematic
 child-block instance pairs keep their vertical `|` row-axis rule and are not
-credited top to bottom. Both Stick's front end
-(`symmetry.rs::subcell_capacitor_pairs`) and a script's `images`
-(`procedural/frames.rs::images_in`) still refuse pairing two different passive
-rows in a multi-frame subcell, under `half_turn`, or in a single-frame subcell
-without whole-frame `mirror_y` (scoped `within` alone) or `top_to_bottom(...)`
-before `place_rows(...)`. Inside a subcell, `statement_transistor_images` feeds
-verified transistor `DeclaredFrame.images` into `pictured` *after*
-`let axis = ...` so a local top-to-bottom transistor pair passes alongside a
-local `|` pair without switching on `axis` when alone. In a parent layout,
-`rows/inputs.rs::check_pairs_for` and `frames_mirroring_pairs` keep vertical
-(`left_to_right_devices`) and horizontal (`top_to_bottom_devices`) evidence
-apart: pairs in `left_to_right_devices` (with `part.axis`) credit left-to-right
-before `let axis = ...` and mirror the parent frame left to right (even when
-also in `top_to_bottom_devices`, such as `C1 | C2` over `C2 | C1` with
-`images`), while pairs only in `top_to_bottom_devices` credit *after*
-`let axis = ...` (so neither a `mirror_y`-only subcell nor a subcell combining
-`M0 | M0` with a top-to-bottom-only pair triggers the parent's `|` check or
-left-to-right fill, unmirrored devices beside a rail-only `top_to_bottom`
-declaration get zero pair credit, and a wrapper composing verified
-`top_to_bottom_devices` from a callee still credits those verified pairs even
-with `part.top_to_bottom = false`). Partial-unit capacitor pairs split across
-subcells keep `Part.pictured` / `|` rules. A row of cells is checked as a row of
-resistors: an instance that the schematic pairs stands in a row with an axis,
-its image the other of its pair, and is refused in one without, whatever the
-other rows; instances that a row mirrors and the schematic doesn't pair are to
-be declared, as transistors are (routing.md, "A mirrored row of cells' halves
-are mirror images about the axis, ..."). *Rejected:* filling in a row's right
-half from the pairs (a row is a drawing of the layout, to be read); allowing
-undeclared mirroring where it is no symmetry, as the first version did (nothing
-was compared for such rows); refusing a device in a passive row only where
-another row has an axis, as the check first did (commit edfb989bf's
-`capacitor_terminals_test` added a mirrored row of transistors to see the
-refusal): the condition for a pair of capacitors is a statement over both rows,
-not another row's axis; accepting two alike rows of a capacitor without a
-statement (they would be images about their own midline, which nothing ties to
-the frame's other pairs' axis); adding the pairs that a statement pictures to
-the rows' pictured pairs and no more (it switches on the check of the rows of
-transistors without an axis, every frame's, and refuses a block mirrored about a
-horizontal axis, "M1 is in no row with an axis"); the same statement picturing
-rows of transistors (it would close the allowance that the 18 parasitics above
-cost, and change what every existing block under a `mirror_y` is held to);
-`capacitors("C1 | C2")`, a row of a capacitor with an axis (it reopens two
-rejections, several capacitors in a row, routing.md, and several names in a row
-of a capacitor's pattern, "A row of capacitor units draws ...", and a
-capacitor's drawing isn't its own image across x, its cuts on one side, so its
-right half would be drawn mirrored, which no row is;
+credited top to bottom. For passive row pairs in subcells, Stick and scripts
+differ precisely in what statements are allowed versus which statements earn
+`Part.top_to_bottom_devices` credit: Stick's
+`symmetry.rs::subcell_capacitor_pairs` refuses pairing two distinct passive rows
+in a multi-frame subcell, or in a single-frame subcell that has no whole-frame
+`mirror_y` (without `within`) — i.e., passive pairs scoped only to `within` or
+`half_turn` when no whole-frame `mirror_y` is present — whereas a single-frame
+subcell that *does* state a whole-frame `mirror_y` may also write `within` or
+`half_turn`, and only whole-frame `mirror_y` earns `Part.top_to_bottom_devices`
+credit; scripts' `procedural/frames.rs::images_in` refuses pairing two distinct
+passive rows in a multi-frame subcell, under `"half_turn"` in any subcell, or in
+a single-frame subcell without `top_to_bottom(...)` before `place_rows(...)`
+(while flat multi-frame block layouts keep their existing midpoint axis height
+behavior for `frame(..., top_to_bottom = True, images = [(_, _, "half_turn")])`
+in `frames.rs::axis_in` and `recorder.rs::frame_fills`). Inside a subcell,
+`statement_transistor_images` feeds verified transistor `DeclaredFrame.images`
+into `pictured` *after* `let axis = ...` so a local top-to-bottom transistor
+pair passes alongside a local `|` pair without switching on `axis` when alone.
+In `cuts::Tree::rules` (for every pair owned whole) and in a parent layout's
+`rows/inputs.rs::check_pairs_for` and `frames_mirroring_pairs`, explicit
+evidence is always required with no empty-list fallback: pairs in
+`left_to_right_devices` (with `part.axis`) credit left-to-right before
+`let axis = ...` and mirror the parent frame left to right (even when also in
+`top_to_bottom_devices`, such as `C1 | C2` over `C2 | C1` with `images`), while
+pairs only in `top_to_bottom_devices` credit *after* `let axis = ...` (so
+neither a `mirror_y`-only subcell nor a subcell combining `M0 | M0` with a
+top-to-bottom-only pair triggers the parent's `|` check or left-to-right fill; a
+wrapper borrowing an unpaired vertical axis like `M5 | M5` from a callee beside
+unmirrored `M1 / M2` has empty `left_to_right_devices` and is refused rather
+than credited or mirroring fill; unmirrored devices beside a rail-only
+`top_to_bottom` declaration get zero pair credit; and a wrapper composing
+verified `top_to_bottom_devices` from a callee still credits those verified
+pairs even with `part.top_to_bottom = false`). Partial-unit capacitor pairs
+split across subcells keep `Part.pictured` / `|` rules. A row of cells is
+checked as a row of resistors: an instance that the schematic pairs stands in a
+row with an axis, its image the other of its pair, and is refused in one
+without, whatever the other rows; instances that a row mirrors and the schematic
+doesn't pair are to be declared, as transistors are (routing.md, "A mirrored row
+of cells' halves are mirror images about the axis, ..."). *Rejected:* filling in
+a row's right half from the pairs (a row is a drawing of the layout, to be
+read); allowing undeclared mirroring where it is no symmetry, as the first
+version did (nothing was compared for such rows); refusing a device in a passive
+row only where another row has an axis, as the check first did (commit
+edfb989bf's `capacitor_terminals_test` added a mirrored row of transistors to
+see the refusal): the condition for a pair of capacitors is a statement over
+both rows, not another row's axis; accepting two alike rows of a capacitor
+without a statement (they would be images about their own midline, which nothing
+ties to the frame's other pairs' axis); adding the pairs that a statement
+pictures to the rows' pictured pairs and no more (it switches on the check of
+the rows of transistors without an axis, every frame's, and refuses a block
+mirrored about a horizontal axis, "M1 is in no row with an axis"); the same
+statement picturing rows of transistors (it would close the allowance that the
+18 parasitics above cost, and change what every existing block under a
+`mirror_y` is held to); `capacitors("C1 | C2")`, a row of a capacitor with an
+axis (it reopens two rejections, several capacitors in a row, routing.md, and
+several names in a row of a capacitor's pattern, "A row of capacitor units draws
+...", and a capacitor's drawing isn't its own image across x, its cuts on one
+side, so its right half would be drawn mirrored, which no row is;
 proposals/done/capacitor_pairs.md, "Not chosen"); a capacitor's plates held by
 the map with the mirrored pairs alone, a net without an image taken as agreement
 (equal resistors declared mirrored across outn and outp leave the two nets

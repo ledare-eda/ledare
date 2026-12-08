@@ -84,6 +84,10 @@ _FIXTURES = {
     # Step 9's: a `mirror_y`-only capacitor-pair subcell (two `capacitors` rows,
     # no middle rail, no `|`) beside an unmirrored frame.
     "subcell_mirror_y_caps": "subcell_caps.schi.star",
+    # Step 9's: a `mirror_y`-only transistor-pair subcell whose upper and lower
+    # rows use syntactically different but geometrically equivalent diffusion
+    # sharing (`L1 . M1 . R1` over `L2 M2 R2`), verified on placed geometry.
+    "subcell_mirror_y_equivalent_diffusion": "equivalent_diffusion.schi.star",
     # Step 9's: a `mirror_y`-only transistor-pair subcell (no `|`) beside an
     # unmirrored bias frame.
     "subcell_mirror_y_mos": "subcell_mos.schi.star",
@@ -118,6 +122,7 @@ _FIXTURES = {
 _SCRIPTS = {
     "axis_script": ("axis.stk.star", "units.schi.star", 1),
     "edge_script": ("edge_axis.stk.star", "units.schi.star", 1),
+    "flat_half_turn_script": ("flat_half_turn_script.stk.star", "subcell_caps.schi.star", 1),
     "subcell_mirror_y_both_axes_caps": ("subcell_mirror_y_both_axes_caps.stk.star", "both_axes_caps.schi.star", 1),
     "subcell_mirror_y_caps_script": ("subcell_mirror_y_caps_script.stk.star", "subcell_caps.schi.star", 1),
     "subcell_mirror_y_nested_caps_script": ("subcell_mirror_y_nested_caps_script.stk.star", "subcell_caps.schi.star", 2),
@@ -189,6 +194,7 @@ py_test(
         "--off-axis-rail=$(rlocationpath align_axes_off_axis_rail.stk)",
         "--unchecked-mos=$(rlocationpath subcell_mirror_y_unchecked_mos.stk.star)",
         "--borrowed-axis=$(rlocationpath subcell_mirror_y_borrowed_axis.stk.star)",
+        "--borrowed-vertical-axis=$(rlocationpath subcell_mirror_y_borrowed_vertical_axis.stk.star)",
         "--nested-caps-no-axis=$(rlocationpath subcell_mirror_y_nested_caps_no_axis.stk.star)",
         "--off-axis-caps=$(rlocationpath subcell_mirror_y_off_axis_caps.stk.star)",
         "--different-diffusion=$(rlocationpath subcell_mirror_y_different_diffusion.stk)",
@@ -215,6 +221,7 @@ py_test(
         "no_source.stk",
         "sources_disagree.stk",
         "subcell_mirror_y_borrowed_axis.stk.star",
+        "subcell_mirror_y_borrowed_vertical_axis.stk.star",
         "subcell_mirror_y_different_diffusion.stk",
         "subcell_mirror_y_different_mos_geometry.stk",
         "subcell_mirror_y_half_turn_caps.stk.star",

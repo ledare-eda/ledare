@@ -100,11 +100,11 @@ struct Cut {
     /// `(left, right)` slots, which `parts_of` matches slot-by-slot against
     /// `circuit.pairs` to populate `Part.top_to_bottom_devices`.
     image_rows: Vec<(RowSlots, RowSlots)>,
-    /// Device/instance pairs `(x, y)` mirrored left to right across `|` in
-    /// single-frame rows (transistors, resistors, capacitor units, or
-    /// non-subcell instances), which `parts_of` intersects with `circuit.pairs`
-    /// to populate `Part.left_to_right_devices`.
-    axis_pairs: Vec<(String, String)>,
+    /// Own rows' `(left, right)` slots (transistors, resistors, capacitors,
+    /// capacitor units, diodes, and non-subcell instances, with subcell slots
+    /// blanked out), which `parts_of` checks against `circuit.pairs` to
+    /// populate `Part.left_to_right_devices`.
+    own_rows: Vec<RowSlots>,
     /// The capacitors that its own rows of capacitor units without an axis
     /// draw units of, which those rows picture as no pair's.
     unmirrored: BTreeSet<String>,
@@ -636,6 +636,7 @@ fn planned(inputs: &Inputs) -> Result<Planned, Vec<Diagnostic>> {
                 pins: Vec::new(),
                 pass_throughs: Vec::new(),
                 axis: parts[*name].axis,
+                left_to_right_devices: parts[*name].left_to_right_devices.iter().cloned().collect(),
                 top_to_bottom_devices: parts[*name].top_to_bottom_devices.iter().cloned().collect(),
                 statements: Vec::new(),
             })
@@ -747,21 +748,8 @@ fn cut_of(
         axis: false,
         top_to_bottom: one_frame && recorder.top_to_bottom.is_some() && has_axis_source,
         image_rows,
-        axis_pairs: Vec::new(),
+        own_rows: Vec::new(),
         unmirrored: BTreeSet::new(),
-    };
-    let mut record_axis = |left: &[String], right: &[String]| {
-        if left.len() != right.len() {
-            return;
-        }
-        for (x, y) in left.iter().zip(right.iter().rev()) {
-            if x != rows::declarations::EMPTY_PLACE
-                && y != rows::declarations::EMPTY_PLACE
-                && x != y
-            {
-                cut.axis_pairs.push((x.clone(), y.clone()));
-            }
-        }
     };
     for row in recorder.rows.iter().filter(|row| row.taken) {
         let place = &row.place;
@@ -776,9 +764,7 @@ fn cut_of(
                 cut.devices.extend(items(t.names().cloned().collect()));
                 cut.transistors.extend(t.names().cloned());
                 cut.axis |= t.right.is_some();
-                if let Some(right) = &t.right {
-                    record_axis(&t.left, right);
-                }
+                cut.own_rows.push((t.left.clone(), t.right.clone()));
             }
             Native::Cell(CellRow::Taps(taps)) => {
                 cut.rails.insert(taps.net.clone());
@@ -786,11 +772,12 @@ fn cut_of(
             Native::Resistors(r) => {
                 cut.devices.extend(items(r.names()));
                 cut.axis |= r.right.is_some();
-                if let Some(right) = &r.right {
-                    record_axis(&r.left, right);
-                }
+                cut.own_rows.push((r.left.clone(), r.right.clone()));
             }
-            Native::Capacitors(c) => cut.devices.extend(items(c.names.clone())),
+            Native::Capacitors(c) => {
+                cut.devices.extend(items(c.names.clone()));
+                cut.own_rows.push((c.names.clone(), None));
+            }
             Native::CapacitorUnits(u) => {
                 for name in u.names() {
                     let count = i64::try_from(unit_count(u, &name)).unwrap_or(i64::MAX);
@@ -806,13 +793,15 @@ fn cut_of(
                     }
                 }
                 cut.axis |= u.right.is_some();
-                if let Some(right) = &u.right {
-                    record_axis(&u.places, right);
-                } else {
+                cut.own_rows.push((u.places.clone(), u.right.clone()));
+                if u.right.is_none() {
                     cut.unmirrored.extend(u.names());
                 }
             }
-            Native::Diodes(d) => cut.devices.extend(items(d.names.clone())),
+            Native::Diodes(d) => {
+                cut.devices.extend(items(d.names.clone()));
+                cut.own_rows.push((d.names.clone(), None));
+            }
             Native::Instances(cells) => {
                 // Its cells, the subcells among them each a call of the
                 // cut's, the rest the schematic's instances.
@@ -833,15 +822,25 @@ fn cut_of(
                         at: place.clone(),
                     });
                 }
-                let others = names
-                    .into_iter()
-                    .filter(|n| !row.subcells.iter().any(|c| c.name == *n));
-                cut.instances.extend(items(others.collect()));
+                let is_subcell = |n: &str| row.subcells.iter().any(|c| c.name == n);
+                let others: Vec<String> = names.into_iter().filter(|n| !is_subcell(n)).collect();
+                let has_others = !others.is_empty();
+                cut.instances.extend(items(others));
                 cut.axis |= cells.right.is_some();
-                if row.subcells.is_empty()
-                    && let Some(right) = &cells.right
-                {
-                    record_axis(&cells.left, right);
+                if has_others {
+                    let blank = |side: &[String]| -> Vec<String> {
+                        side.iter()
+                            .map(|n| {
+                                if is_subcell(n) {
+                                    String::new()
+                                } else {
+                                    n.clone()
+                                }
+                            })
+                            .collect()
+                    };
+                    cut.own_rows
+                        .push((blank(&cells.left), cells.right.as_deref().map(blank)));
                 }
             }
             Native::Other(_) => {}
@@ -1068,10 +1067,74 @@ fn parts_of(
         }
         let mut left_to_right_devices: BTreeSet<String> = BTreeSet::new();
         if cut.one_frame {
-            for (x, y) in &cut.axis_pairs {
-                if !cut.unmirrored.contains(x) && !cut.unmirrored.contains(y) && is_pair(x, y) {
-                    left_to_right_devices.insert(x.clone());
-                    left_to_right_devices.insert(y.clone());
+            for (a, b) in &circuit.pairs {
+                if a == b {
+                    continue;
+                }
+                let is_member = |name: &str| name == a.as_str() || name == b.as_str();
+                let mut own_draws = false;
+                let mut own_ok = true;
+                for (left, right) in &cut.own_rows {
+                    let row_has = left
+                        .iter()
+                        .chain(right.iter().flatten())
+                        .any(|name| is_member(name));
+                    if !row_has {
+                        continue;
+                    }
+                    own_draws = true;
+                    let Some(right) = right else {
+                        own_ok = false;
+                        break;
+                    };
+                    if left.len() != right.len() {
+                        own_ok = false;
+                        break;
+                    }
+                    for (x, y) in left.iter().zip(right.iter().rev()) {
+                        if is_member(x) || is_member(y) {
+                            let opposite = (x == a.as_str() && y == b.as_str())
+                                || (x == b.as_str() && y == a.as_str());
+                            if !opposite {
+                                own_ok = false;
+                                break;
+                            }
+                        }
+                    }
+                    if !own_ok {
+                        break;
+                    }
+                }
+                let mut callee_draws = false;
+                let mut callees_ok = true;
+                for call in &cut.calls {
+                    let callee = &parts[&call.subcell];
+                    let owns = callee
+                        .devices
+                        .iter()
+                        .chain(&callee.instances)
+                        .any(|d| is_member(d));
+                    if !owns {
+                        continue;
+                    }
+                    callee_draws = true;
+                    let alone = !cut
+                        .among
+                        .iter()
+                        .any(|am| am.subcells.contains(&call.subcell));
+                    let credits = alone
+                        && call.turn % 180 == 0
+                        && callee.axis
+                        && callee.left_to_right_devices.iter().any(|d| d == a)
+                        && callee.left_to_right_devices.iter().any(|d| d == b);
+                    if !credits {
+                        callees_ok = false;
+                        break;
+                    }
+                }
+                if (own_draws || callee_draws) && own_ok && callees_ok {
+                    left_to_right_devices.insert(a.clone());
+                    left_to_right_devices.insert(b.clone());
                 }
             }
         }
@@ -1084,13 +1147,16 @@ fn parts_of(
             // alone in it: among other cells, the plan refuses it. A layout of
             // frames side by side has no one axis, so neither a row of its own
             // nor a callee gives it one (Stick's `parts::axis`). Verified
-            // top-to-bottom and left-to-right pair credits compose
-            // device-by-device alike.
+            // whole-owned top-to-bottom pair credits compose device-by-device
+            // alike.
             let alone = !cut.among.iter().any(|a| a.subcells.contains(&call.subcell));
             axis |= cut.one_frame && callee.axis && call.turn % 180 == 0 && alone;
             if cut.one_frame && call.turn % 180 == 0 && alone {
-                top_to_bottom_devices.extend(callee.top_to_bottom_devices.iter().cloned());
-                left_to_right_devices.extend(callee.left_to_right_devices.iter().cloned());
+                for d in &callee.top_to_bottom_devices {
+                    if !callee.units.iter().any(|u| u.device == *d) {
+                        top_to_bottom_devices.insert(d.clone());
+                    }
+                }
             }
         }
         for list in [&mut devices, &mut instances, &mut subcells] {
@@ -1098,6 +1164,7 @@ fn parts_of(
             list.dedup();
         }
         let units = subtree_units(cut, &parts, circuit);
+        top_to_bottom_devices.retain(|d| !units.iter().any(|u| u.device == *d));
         let pictured = pictured(cut, axis, &units, &parts, circuit);
         let owned: BTreeSet<&str> = devices
             .iter()

@@ -65,6 +65,7 @@ class _Files:
     off_axis_rail: Path
     unchecked_mos: Path
     borrowed_axis: Path
+    borrowed_vertical_axis: Path
     nested_caps_no_axis: Path
     off_axis_caps: Path
     different_diffusion: Path
@@ -293,6 +294,24 @@ class RefusalsTest(unittest.TestCase):
                     words,
                 )
 
+    def test_script_wrapper_cannot_borrow_vertical_axis_for_unmirrored_pair(
+        self,
+    ) -> None:
+        for pdk in _PDKS:
+            with self.subTest(pdk=pdk):
+                words = _script_refusal(
+                    _Files.borrowed_vertical_axis,
+                    _SUBCELL_MOS,
+                    _Files.subcell_mos_descriptors,
+                    pdk,
+                    depth=2,
+                )
+                self.assertIn(
+                    'the subcell `core` draws the pair "M1" and "M2", '
+                    "but its vertical axis (`|`) does not mirror them as images",
+                    words,
+                )
+
     def test_wrapper_without_own_top_to_bottom_is_refused_as_axis_at_host(
         self,
     ) -> None:
@@ -358,10 +377,11 @@ class RefusalsTest(unittest.TestCase):
                     generator=different_diffusion_schematic,
                 )
                 self.assertIn(
-                    "the subcell `pair` draws the pair",
+                    "each other's images under a symmetry statement of their frame, "
+                    "but not as drawn on",
                     words,
                 )
-                self.assertIn("but has no axis", words)
+                self.assertIn("turned top to bottom aren't", words)
 
     def test_stick_mirror_y_subcell_refuses_different_placed_mos_geometry(
         self,
@@ -411,6 +431,7 @@ def main(argv: list[str]) -> None:
     p.add_argument("--off-axis-rail", required=True)
     p.add_argument("--unchecked-mos", required=True)
     p.add_argument("--borrowed-axis", required=True)
+    p.add_argument("--borrowed-vertical-axis", required=True)
     p.add_argument("--nested-caps-no-axis", required=True)
     p.add_argument("--off-axis-caps", required=True)
     p.add_argument("--different-diffusion", required=True)
@@ -437,6 +458,7 @@ def main(argv: list[str]) -> None:
     _Files.off_axis_rail = _runfile(args.off_axis_rail)
     _Files.unchecked_mos = _runfile(args.unchecked_mos)
     _Files.borrowed_axis = _runfile(args.borrowed_axis)
+    _Files.borrowed_vertical_axis = _runfile(args.borrowed_vertical_axis)
     _Files.nested_caps_no_axis = _runfile(args.nested_caps_no_axis)
     _Files.off_axis_caps = _runfile(args.off_axis_caps)
     _Files.different_diffusion = _runfile(args.different_diffusion)

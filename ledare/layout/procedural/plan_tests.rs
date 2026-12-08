@@ -908,8 +908,9 @@ def layout():
     );
 
     // Inside a one-frame subcell whose unrelated mirrored row supplies an axis,
-    // an unpaired capacitor pair's refusal names both `|` and `top_to_bottom()`
-    // before single-frame `place_rows(..., images = ...)`.
+    // an unpaired capacitor pair is refused already at `plan` (requiring
+    // explicit `left_to_right_devices` or `top_to_bottom_devices`) naming both
+    // `|` and `top_to_bottom(...)` before single-frame `place_rows(..., images = ...)`.
     let subcell_unpaired = r#"def core():
     place_rows([
         row("pair", "M1 | M2", sd = "up"),
@@ -929,16 +930,11 @@ def layout():
     ])
 "#;
     let base = capacitor_pair_inputs(subcell_unpaired).with_depth(1);
-    let planned = plan(&base).unwrap_or_else(|e| panic!("plan failed: {e:?}"));
-    let (_, part) = planned
-        .subcells
-        .iter()
-        .find(|(_, part)| part.name == "core")
-        .expect("core subcell");
-    let errors = crate::run(&base.of_subcell(part.clone())).expect_err("unpaired pair refused");
+    let errors = plan(&base).expect_err("unpaired C1/C2 beside M1 | M2 must be refused at plan");
     let message = &errors[0].message;
     assert!(
-        message.contains("`top_to_bottom()` before single-frame `place_rows(..., images = ...)`"),
+        message
+            .contains("`top_to_bottom(...)` before single-frame `place_rows(..., images = ...)`"),
         "{message}"
     );
     assert!(
@@ -1285,4 +1281,43 @@ def layout():
     assert!(part.top_to_bottom);
     assert_eq!(part.left_to_right_devices, vec!["C1", "C2"]);
     assert_eq!(part.top_to_bottom_devices, vec!["C1", "C2"]);
+}
+
+#[test]
+fn wrapper_borrowing_vertical_axis_from_unpaired_callee_is_refused() {
+    let text = r#"def tie():
+    place_rows([
+        rail("ground", "vss"),
+        row("tail", "M0 | M0", sd = "up"),
+    ])
+
+def core():
+    place_rows([
+        cells("borrowed", tie),
+        row("pair", "M1 / M2", sd = "up"),
+    ])
+
+def layout():
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        cells("stage", core),
+        resistors("bias", "R0 R1 R2", tap = "down"),
+        capacitors("cap", "C0", contacts = "left"),
+    ])
+"#;
+    let errors = plan(&inputs(text).with_depth(2))
+        .expect_err("borrowing M0 | M0 axis for unmirrored M1 / M2 must be refused");
+    let joined: String = errors
+        .iter()
+        .map(|d| d.message.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        joined.contains(
+            "the subcell `core` draws the pair \"M1\" and \"M2\", but its vertical axis (`|`) \
+             does not mirror them as images"
+        ),
+        "{joined}"
+    );
 }

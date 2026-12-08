@@ -504,19 +504,10 @@ pub fn check_pairs_for(
                         && part.top_to_bottom_devices.iter().any(|d| d == b)
                 };
                 let is_l2r_pair = |a: &str, b: &str| {
-                    if !part.axis || !pictures(part, a, b) {
-                        return false;
-                    }
-                    if !part.left_to_right_devices.is_empty() {
-                        part.left_to_right_devices.iter().any(|d| d == a)
-                            && part.left_to_right_devices.iter().any(|d| d == b)
-                    } else {
-                        // Backwards-compatible fallback for hand-built Part
-                        // fixtures in unit tests that set `axis: true` without
-                        // `left_to_right_devices`: skip pairs exclusively in
-                        // `top_to_bottom_devices`.
-                        !is_t2b_pair(a, b)
-                    }
+                    part.axis
+                        && pictures(part, a, b)
+                        && part.left_to_right_devices.iter().any(|d| d == a)
+                        && part.left_to_right_devices.iter().any(|d| d == b)
                 };
                 for (a, b) in pairs.iter().chain(&mirrors) {
                     if is_l2r_pair(a, b) {
@@ -727,6 +718,15 @@ pub fn check_pairs_for(
                          `{}` a vertical axis (`|`) or a checked top-to-bottom pairing of \
                          {device} and {paired} (in a stick diagram, a whole-frame `mirror_y` \
                          pairing their rows and contacts; in a script, `images` for passive rows)",
+                        part.name, part.name
+                    )
+                } else if part.axis {
+                    format!(
+                        "{device} and {paired} are in the subcell {}, whose vertical axis (`|`) \
+                         does not mirror {device} and {paired} as images: mirror them across `|` \
+                         in a row of `{}` (or in a callee), or pair them top to bottom (in a stick \
+                         diagram, a whole-frame `mirror_y` pairing their rows and contacts; in a \
+                         script, `images` for passive rows)",
                         part.name, part.name
                     )
                 } else {
@@ -1126,14 +1126,8 @@ pub fn frames_mirroring_pairs(
                             continue;
                         };
                         for (a, b) in pairs.iter().chain(&mirrors) {
-                            let is_l2r = if !part.left_to_right_devices.is_empty() {
-                                part.left_to_right_devices.iter().any(|d| d == a)
-                                    && part.left_to_right_devices.iter().any(|d| d == b)
-                            } else {
-                                let t2b = part.top_to_bottom_devices.iter().any(|d| d == a)
-                                    && part.top_to_bottom_devices.iter().any(|d| d == b);
-                                !t2b
-                            };
+                            let is_l2r = part.left_to_right_devices.iter().any(|d| d == a)
+                                && part.left_to_right_devices.iter().any(|d| d == b);
                             if pictures(part, a, b) && is_l2r {
                                 images.push((a.clone(), b.clone()));
                             }
