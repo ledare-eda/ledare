@@ -4,13 +4,74 @@
 # proto-file: ledare/exceptions.proto
 # proto-message: ledare.Exceptions
 
+# Accepted check shortfalls and guideline declines for the fully differential
+# Miller OTA (`fd_ota`).
+
 target: "fd_ota"
 
-# What its circuit-only sign-off, of its circuit without a layout, finds.
+# What its voltages check finds on sky130A: the summing nodes' kick below vss
+# at the lifetime's highest supply.
 known_violation {
   check: "voltages"
   pdk: "sky130A"
   why: "Each amplifying phase from the reset, which the slewing activity steps as the stage does, kicks a summing node, inp or inn, below vss through the sampling and feedback capacitors before the loop answers: at the lifetime's highest supply, 1.949 V, to 0.056 V below it at worst (sf, passives hh), and past Ledare's rough estimate of sky130A's |V_GB| for up to 2.9 ns of each 100 ns period, which puts the input pair's gate 2.005 V from its n-well on vdd, 1.03 of the estimate (V_GS's 1.95 V held to the body; SkyWater publishes none), while its |V_GS| stays at most 1.29 V; at 1.8 and 1.62 V it stays within. Where the stage idles the pair's gates already stand 1.852 V from vdd at that supply, so any kick more than 0.6 mV below vss passes the estimate. The excursion is the stage's, not the bench's: only a plate transition of 6 ns or slower keeps it within. Which way to settle it is for the block's design (README.md, \"The summing nodes' excursion\")."
   item { name: "inn: overshoot" at_most: 1.04 }
   item { name: "inp: overshoot" at_most: 1.04 }
+}
+
+# The Miller capacitors CCa and CCb are drawn as one mirrored row of MIM units
+# about the compensation frame's axis (`CCa | CCb` on gf180mcuD,
+# `CCa CCa CCa | CCb CCb CCb` on sky130A), with no dummy capacitors in the
+# schematic.
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "each Miller capacitor is one 6.4 x 47 um MIM unit (`CCa | CCb`), so "
+       "two single units cannot interdigitate; the schematic declares no "
+       "dummy capacitors around the row"
+  item { name: "CCa/CCb: interdigitation" }
+  item { name: "CCa/CCb: end_dummies" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "sky130A"
+  why: "the Miller capacitors stand three units a side about the compensation "
+       "frame's axis (`CCa CCa CCa | CCb CCb CCb`), keeping each half's "
+       "shared bottom-plate track and top-plate strap on its own side of the "
+       "axis; the schematic declares no dummy capacitors around the row"
+  item { name: "CCa/CCb: interdigitation" }
+  item { name: "CCa/CCb: end_dummies" }
+}
+
+# The GF180MCU Miller capacitors' width against GF180MCU's MP.9 (twice the
+# 5 um least MIM width), a guideline.
+guideline_decline {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "each Miller capacitor is one 6.4 x 47 um MIM unit (1.28 times the "
+       "5 um least, against MP.9's 10 um) to hold 0.62 pF for the required "
+       "unity-gain frequency and phase margin without exceeding the 100 um "
+       "maximum MIM length or splitting into wider plates"
+  item { name: "CCa/CCb: non_minimum_size" }
+}
+
+# The input pair (M1, M2) and the CMFB pair (M11, M12), whose sources, off
+# their bodies, stand further from their tap rows than adjacent rows stack,
+# because the pairs' gate tracks stand between each transistor row and its
+# tap row (GF180MCU's 14.3.4 item 3).
+guideline_decline {
+  check: "source_tap_distance"
+  pdk: "gf180mcuD"
+  why: "each row of M1/M2 and of M11/M12 turns its sources and drains to the "
+       "channel between its two rows, and its gates to its well or substrate "
+       "tap row, with its differential gate tracks between the transistor "
+       "row and its tap row so the opposite input's metal does not run over "
+       "the matched pair's gates (no unrelated conductors); GF180MCU's "
+       "latch-up tap distance (LU.3 and LU.4, DF.13 and DF.14) still holds "
+       "every point of their diffusion, which tap_distance checks"
+  item { name: "M1" }
+  item { name: "M2" }
+  item { name: "M11" }
+  item { name: "M12" }
 }
