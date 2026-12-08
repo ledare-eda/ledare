@@ -1163,6 +1163,258 @@ fn matched_cuts_shared_cut_with_parent_owner_clears_child_holder() {
     }
 }
 
+/// A narrow matched MOSFET finger whose channel-adjacent diffusion rectangle
+/// overlaps zero direct contacts relies on `matched_cuts::cuts`'s same-net
+/// diffusion-piece fallback (step 1 of narrow-finger flared contacts) to reach
+/// the contact on its touching wide pad: when the child holds the pad, cut, and
+/// enclosing metal, the failing part keeps `instance == "X1"` and matches the
+/// standalone child identically in holder coordinates; when the parent encloses
+/// that fallback cut (or draws the cut), holder attribution clears to `""`.
+#[test]
+fn matched_cuts_flared_fallback_preserves_child_and_clears_parent_enclosure() {
+    use buffa::{Message, MessageField};
+    use cell_rust_proto::ledare::{Cell as CellMessage, Geometry, Library, Placement, cell};
+    use circuit_rust_proto::ledare::{Connection, Device, Instance, Mosfet, Netlist, device};
+
+    let pdk = gf180();
+    let pdk_bytes = pdk.encode_to_vec();
+    let hazard = MatchedCuts {
+        answer: Some(pdk_rust_proto::ledare::matched_cuts::Answer::Limits(
+            Box::new(pdk_rust_proto::ledare::MatchedCutRules {
+                enclosures: vec![pdk_rust_proto::ledare::CutEnclosure {
+                    cut: "contact".to_string(),
+                    layer: "m1".to_string(),
+                    enclosure_nm: 120,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+        )),
+        source: "flared fallback holder test".to_string(),
+        guideline: true,
+        ..Default::default()
+    };
+
+    // Matched NFET `M1` with a narrow channel-adjacent drain diff (x = 700..1000)
+    // carrying ZERO direct contacts, stepping into a touching wide pad
+    // (x = 1000..1500) that holds the failing drain contact (40 nm m1 enclosure).
+    let drain_cut = rect(1140, 40, 1360, 260);
+    let base_child_shapes = vec![
+        // Source diff with ample m1 enclosure (150 nm >= 120 nm).
+        shape_msg("diff", rect(0, 0, 500, 300), "s"),
+        shape_msg("contact", rect(140, 40, 360, 260), "s"),
+        shape_msg("m1", rect(-10, -110, 510, 410), "s"),
+        // Channel + gate poly.
+        shape_msg("diff", rect(500, 0, 700, 300), ""),
+        shape_msg("poly", rect(500, -200, 700, 500), "g"),
+        // Narrow channel-adjacent drain diff (zero contacts on x = 700..1000).
+        shape_msg("diff", rect(700, 0, 1000, 300), "d"),
+        // Touching flared wide drain pad carrying the fallback contact.
+        shape_msg("diff", rect(1000, -100, 1500, 400), "d"),
+        shape_msg("contact", drain_cut, "d"),
+        shape_msg("nplus", rect(-200, -200, 1700, 600), ""),
+    ];
+    let mut child_with_m1 = base_child_shapes.clone();
+    child_with_m1.push(shape_msg("m1", rect(1100, 0, 1400, 300), "d"));
+
+    let child_mod = Module {
+        name: "child".to_string(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            devices: vec![Device {
+                name: "M1".to_string(),
+                kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+                    d: "d".to_string(),
+                    g: "g".to_string(),
+                    s: "s".to_string(),
+                    b: "vss".to_string(),
+                    device_class: "nfet_03v3".to_string(),
+                    finger_width_nm: 300,
+                    length_nm: 200,
+                    fingers: 1,
+                    multiplier: 1,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            intents: vec![match_intent(&["M1"])],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+
+    // Standalone child: fallback finds `drain_cut` on the touching wide pad.
+    let standalone_lib = Library {
+        top: "child".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![CellMessage {
+            name: "child".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes: child_with_m1.clone(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let standalone_pkg = Package {
+        top: "child".to_string(),
+        modules: vec![child_mod.clone()],
+        ..Default::default()
+    };
+    let standalone = Cells::read(
+        standalone_lib.encode_to_vec(),
+        standalone_pkg.encode_to_vec(),
+        &pdk_bytes,
+    )
+    .expect("standalone reads");
+    let standalone_found = standalone.matched_findings(&hazard).unwrap();
+    assert_eq!(standalone_found.len(), 1);
+    assert_eq!(standalone_found[0].parts.len(), 1);
+    let standalone_part = standalone_found[0].parts[0].clone();
+    let Some(report_rust_proto::ledare::finding_part::Detail::MatchedCut(sm)) =
+        &standalone_part.detail
+    else {
+        panic!("expected MatchedCut detail");
+    };
+    assert_eq!(sm.cut.as_option(), Some(&proto_rect(&drain_cut)));
+    assert_eq!((sm.enclosure_nm, sm.required_nm), (40, 120));
+
+    // Case 1: Placed child under 180-degree rotation + mirror keeps `instance == "X1"`
+    // and reproduces the standalone part identically in holder coordinates.
+    let parent_pkg = Package {
+        top: "top".to_string(),
+        modules: vec![
+            Module {
+                name: "top".to_string(),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    instances: vec![Instance {
+                        name: "X1".to_string(),
+                        module: "child".to_string(),
+                        connections: vec![
+                            Connection {
+                                port: "d".to_string(),
+                                net: "net_d".to_string(),
+                                ..Default::default()
+                            },
+                            Connection {
+                                port: "g".to_string(),
+                                net: "net_g".to_string(),
+                                ..Default::default()
+                            },
+                            Connection {
+                                port: "s".to_string(),
+                                net: "net_s".to_string(),
+                                ..Default::default()
+                            },
+                        ],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            child_mod,
+        ],
+        ..Default::default()
+    };
+    let placed_lib = Library {
+        top: "top".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![
+            CellMessage {
+                name: "top".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    placements: vec![Placement {
+                        name: "X1".to_string(),
+                        cell: "child".to_string(),
+                        x: 4000,
+                        y: 1000,
+                        rotation: 180,
+                        mirror: true,
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            CellMessage {
+                name: "child".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: child_with_m1,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let placed = Cells::read(
+        placed_lib.encode_to_vec(),
+        parent_pkg.encode_to_vec(),
+        &pdk_bytes,
+    )
+    .expect("placed reads");
+    let placed_found = placed.matched_findings(&hazard).unwrap();
+    assert_eq!(placed_found.len(), 1);
+    assert_eq!(placed_found[0].parts.len(), 1);
+    assert_eq!(placed_found[0].parts[0].instance, "X1");
+    let mut normalized = placed_found[0].parts[0].clone();
+    normalized.instance.clear();
+    normalized.transform = MessageField::none();
+    assert_eq!(normalized, standalone_part);
+
+    // Case 2: Parent encloses the fallback contact on `m1` (60 nm < 120 nm) ->
+    // holder attribution MUST clear to `""` (never falsely assigned to `X1`).
+    let parent_enclosed_lib = Library {
+        top: "top".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![
+            CellMessage {
+                name: "top".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: vec![shape_msg("m1", rect(1080, -20, 1420, 320), "net_d")],
+                    placements: vec![Placement {
+                        name: "X1".to_string(),
+                        cell: "child".to_string(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            CellMessage {
+                name: "child".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: base_child_shapes,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let parent_enclosed = Cells::read(
+        parent_enclosed_lib.encode_to_vec(),
+        parent_pkg.encode_to_vec(),
+        &pdk_bytes,
+    )
+    .expect("parent_enclosed reads");
+    let parent_found = parent_enclosed.matched_findings(&hazard).unwrap();
+    assert_eq!(parent_found.len(), 1);
+    assert_eq!(parent_found[0].parts.len(), 1);
+    assert_eq!(
+        parent_found[0].parts[0].instance, "",
+        "parent-enclosed fallback cut must belong to parent, not X1"
+    );
+    assert_eq!(parent_found[0].parts[0].transform, MessageField::none());
+    let Some(report_rust_proto::ledare::finding_part::Detail::MatchedCut(pm)) =
+        &parent_found[0].parts[0].detail
+    else {
+        panic!("expected MatchedCut detail");
+    };
+    assert_eq!((pm.enclosure_nm, pm.required_nm), (60, 120));
+}
+
 /// Routing over resistors across all 8 placement orientations produces holder-frame
 /// `ResistorRoutingPart` identical to standalone; and parent metal crossing a child's
 /// resistor clears that resistor's child holder while an untouched sibling child keeps its

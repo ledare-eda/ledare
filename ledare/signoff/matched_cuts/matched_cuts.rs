@@ -342,7 +342,7 @@ pub fn cuts(
                                     continue;
                                 }
                                 let on: Vec<Rect> = {
-                                    let held = nets.of(layers, &cut_layer.name, net);
+                                    let held = nets.of(layers, None, &cut_layer.name, net);
                                     held.touching(sibling)
                                         .into_iter()
                                         .map(|i| held.rects[i])
