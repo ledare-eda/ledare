@@ -110,6 +110,8 @@ INVENTORY: dict[str, InventoryEntry] = {
                 ("dynamic_enclosure", "*", "tap"),
                 ("dynamic_layer_dim",),
                 ("dynamic_space",),
+                ("layer_space", "tap"),
+                ("layer_width", "tap"),
                 ("pair_space", "diff", "tap"),
             }
         ),
@@ -140,6 +142,10 @@ INVENTORY: dict[str, InventoryEntry] = {
     "ledare/layout/draw/finishing_relaxed.rs": InventoryEntry(
         view="base view (metal relaxed spaces only)",
         reads=frozenset({("dynamic_space",)}),
+    ),
+    "ledare/layout/draw/finishing_checks.rs": InventoryEntry(
+        view="base view (fill exclusion layer min_space_nm only)",
+        reads=frozenset({("dynamic_layer_dim",)}),
     ),
     "ledare/layout/draw/finishing_techniques.rs": InventoryEntry(
         view="class of the row checked",
@@ -473,6 +479,8 @@ def _string_literal(expr: str) -> str | None:
 def scan_rust_reads(source: str) -> set[ReadKind]:
     """Scan Rust `source` for every read of a marker-changeable figure."""
     text = _strip_rust_comments(source)
+    has_min_width = bool(re.search(r"\.\s*min_width_nm\b", text))
+    has_min_space = bool(re.search(r"\.\s*min_space_nm\b", text))
     reads: set[ReadKind] = set()
     for match in _CALL_RE.finditer(text):
         if match.group(4) == "uncontacted_nm":
@@ -551,19 +559,15 @@ def scan_rust_reads(source: str) -> set[ReadKind]:
                 elif (a, b) in _ADMITTED_EXTENSIONS:
                     reads.add(("extension", a, b))
         elif method == "layer":
-            if len(args) == 1:
-                after = text[
-                    match.end() + len(raw_args) + 1 : match.end() + len(raw_args) + 80
-                ]
-                if "min_width_nm" in after or "min_space_nm" in after:
-                    layer = _string_literal(args[0])
-                    if layer is None:
-                        reads.add(("dynamic_layer_dim",))
-                    elif layer in _CONTRIBUTORS:
-                        if "min_width_nm" in after and layer in _ADMITTED_WIDTH:
-                            reads.add(("layer_width", layer))
-                        if "min_space_nm" in after and layer in _ADMITTED_SPACE:
-                            reads.add(("layer_space", layer))
+            if len(args) == 1 and (has_min_width or has_min_space):
+                layer = _string_literal(args[0])
+                if layer is None:
+                    reads.add(("dynamic_layer_dim",))
+                elif layer in _CONTRIBUTORS:
+                    if has_min_width and layer in _ADMITTED_WIDTH:
+                        reads.add(("layer_width", layer))
+                    if has_min_space and layer in _ADMITTED_SPACE:
+                        reads.add(("layer_space", layer))
     return reads
 
 
@@ -793,6 +797,18 @@ class MarkerFiguresInventoryTest(unittest.TestCase):
                 "chained_of_class_space",
                 'fn f(tech: &Tech) { let _ = tech.of_class("thick_oxide")?.space("poly", Some("diff")); }',
                 "('pair_space', 'diff', 'poly')",
+            ),
+            (
+                "local_layer_binding",
+                (
+                    "fn f(tech: &Tech) -> Result<i64, Error> {\n"
+                    '    let rule = tech.layer("poly")?;\n'
+                    "    let padding_work = 1 + 2 + 3 + 4 + 5 + 6 + 7 + 8 + 9 + 10;\n"
+                    "    let more_work = padding_work * 2 + 123456789;\n"
+                    "    Ok(rule.min_width_nm + more_work)\n"
+                    "}"
+                ),
+                "('layer_width', 'poly')",
             ),
         ):
             with self.subTest(case=label):

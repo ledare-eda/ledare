@@ -406,6 +406,31 @@ def validate_gf180_dualgate_ledger(
         raise AssertionError("descriptor lacks dualgate marker")
     dualgate = markers["dualgate"]
 
+    # 0. Class binding, GDS mask (55/0), and DV.9 (`own_wells`).
+    class_entries = {
+        c.device_class: list(c.markers) for c in descriptor.layout.mos_classes
+    }
+    if class_entries.get("thick_oxide") != ["dualgate"]:
+        raise AssertionError(
+            "thick_oxide must map to ['dualgate'] in layout.mos_classes, got "
+            f"{class_entries.get('thick_oxide')!r}"
+        )
+    if tech.of_class("thick_oxide").markers != ("dualgate",):
+        raise AssertionError(
+            "Tech.of_class('thick_oxide').markers must be ('dualgate',), got "
+            f"{tech.of_class('thick_oxide').markers!r}"
+        )
+    dualgate_layer = next(
+        layer for layer in descriptor.layout.layers if layer.name == "dualgate"
+    )
+    if (dualgate_layer.gds.layer, dualgate_layer.gds.datatype) != (55, 0):
+        raise AssertionError(
+            f"dualgate GDS must be 55/0, got "
+            f"{dualgate_layer.gds.layer}/{dualgate_layer.gds.datatype}"
+        )
+    if not dualgate.own_wells:
+        raise AssertionError("dualgate must set own_wells: true (DV.9)")
+
     # 1. Base comparison (every override exists in LayoutRules and >= base).
     validate_marker_against_base(descriptor, dualgate)
 
@@ -688,6 +713,43 @@ class MosMarkersLedgerTest(unittest.TestCase):
         alias.space_nm = 999
         with self.assertRaisesRegex(AssertionError, "poly"):
             validate_gf180_dualgate_ledger(alias_override, self.ledger)
+
+    def test_wrong_class_binding_gds_or_own_wells_fails(self) -> None:
+        # Redirecting thick_oxide to a different marker fails.
+        redirected = _gf180_dualgate_fixture()
+        other_layer = redirected.layout.layers.add()
+        other_layer.name = "other_dg"
+        other_layer.gds.layer = 56
+        other_layer.gds.datatype = 0
+        other_layer.min_width_nm = 700
+        other_layer.min_space_nm = 440
+        other_marker = redirected.layout.mos_markers.add()
+        other_marker.layer = "other_dg"
+        for target in ("diff", "tap", "poly", "nwell"):
+            out = other_marker.outside.add()
+            out.layer = target
+            out.space_nm = 240
+        thick_entry = next(
+            c for c in redirected.layout.mos_classes if c.device_class == "thick_oxide"
+        )
+        thick_entry.markers[:] = ["other_dg"]
+        with self.assertRaisesRegex(AssertionError, "thick_oxide"):
+            validate_gf180_dualgate_ledger(redirected, self.ledger)
+
+        # Moving dualgate off GDS 55/0 fails.
+        wrong_gds = _gf180_dualgate_fixture()
+        dg_layer = next(
+            layer for layer in wrong_gds.layout.layers if layer.name == "dualgate"
+        )
+        dg_layer.gds.layer = 56
+        with self.assertRaisesRegex(AssertionError, "55/0"):
+            validate_gf180_dualgate_ledger(wrong_gds, self.ledger)
+
+        # Disabling own_wells (DV.9) fails.
+        no_own_wells = _gf180_dualgate_fixture()
+        no_own_wells.layout.mos_markers[0].own_wells = False
+        with self.assertRaisesRegex(AssertionError, "own_wells"):
+            validate_gf180_dualgate_ledger(no_own_wells, self.ledger)
 
 
 if __name__ == "__main__":
