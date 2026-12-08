@@ -1048,3 +1048,48 @@ spec(
     assert!(panelless_all_curves.dropped.is_empty());
     assert_eq!(panelless_all_curves.calls.len(), 9);
 }
+
+#[test]
+fn points_axis_writes_text_and_resolves_columns_in_conditions() {
+    let spec = r#"
+spec(
+    dc_states = {"follower": dc_state(bench().follower, typical = True)},
+    no_activity = "biased at DC",
+    tests = {
+        "transitions": test(
+            conditions = corners("tt") * points(
+                "transition",
+                columns = ["before", "after"],
+                rows = [
+                    [q("0 1"), q("7 1")],
+                    [q("3 1"), q("4 1")],
+                ],
+            ),
+            measures = [gain := bench().gain],
+            expect = [at_least(gain.gain, r().min_gain, label = "gain")],
+        ),
+    },
+)
+"#;
+    let view = made_of(spec, None, None).expect("view fills");
+    let conditions = view.tests[0].conditions.as_option().expect("conditions");
+    assert_eq!(
+        conditions.written,
+        "corners(\"tt\") * points(\"transition\", columns = [\"before\", \"after\"], rows = [[q(\"0 1\"), q(\"7 1\")], [q(\"3 1\"), q(\"4 1\")]])"
+    );
+    assert_eq!(conditions.conditions.len(), 2);
+    let swept_of = |index: usize| -> Vec<(&str, &str)> {
+        conditions.conditions[index]
+            .swept
+            .iter()
+            .map(|s| {
+                (
+                    s.name.as_str(),
+                    s.value.as_option().map_or("", |v| v.text.as_str()),
+                )
+            })
+            .collect()
+    };
+    assert_eq!(swept_of(0), vec![("after", "7"), ("before", "0")]);
+    assert_eq!(swept_of(1), vec![("after", "4"), ("before", "3")]);
+}

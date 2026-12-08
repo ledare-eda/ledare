@@ -964,7 +964,7 @@ test("discrete point series in a figure draw with roles, multi-series keys, padd
   assert.equal(zoomed.querySelectorAll("polygon.sp.main.s1").length, 2);
 });
 
-test("collection limits draw for each, every (ringing judged member), dropped conditions and empty keys, from encoder-shaped page data", async () => {
+test("collection limits draw for each, worst (ringing judged member), dropped conditions and empty keys, from encoder-shaped page data", async () => {
   const data = JSON.parse(JSON.stringify(FIGURES));
   const codes = [0, 1, 2];
   const steps = [0.5, 1.5];
@@ -1089,7 +1089,7 @@ test("collection limits draw for each, every (ringing judged member), dropped co
     },
     budget_all: {
       m: ["gain"],
-      v: "every(gain.budget)",
+      v: "worst(gain.budget)",
       k: "at_most",
       claim: "at most 49.5 µA",
       h: "",
@@ -1269,7 +1269,7 @@ test("collection limits draw for each, every (ringing judged member), dropped co
     "budget_code ≥ 40.5 µA",
   ]);
 
-  // 2. Open `every(gain.budget)` line: opens at its worst condition (cond 1,
+  // 2. Open `worst(gain.budget)` line: opens at its worst condition (cond 1,
   // 45.3 µA at code 2), ringing code 2; clicking cond 0 moves the ring to
   // code 1 (45.2 µA).
   await click(dom, cells(row(root, "response/budget_all"))[0]);
@@ -1318,7 +1318,7 @@ test("collection limits draw for each, every (ringing judged member), dropped co
     assert.equal(svg.querySelectorAll("circle.mk").length, 0);
 });
 
-test("an empty map key identifies its member marker for both each and every lines", async () => {
+test("an empty map key identifies its member marker for both each and worst lines", async () => {
   const data = JSON.parse(JSON.stringify(FIGURES));
   const fg = {
     ax: [f32([0, 1])],
@@ -1366,7 +1366,7 @@ test("an empty map key identifies its member marker for both each and every line
     },
     all_codes: {
       m: ["gain"],
-      v: "every(gain.linearity)",
+      v: "worst(gain.linearity)",
       k: "within",
       claim: "within ±0.05 LSB",
       h: "",
@@ -1630,7 +1630,7 @@ async function hoverPlot(dom, root, svg, vx, vy = null) {
   return tip && tip.style.display !== "none" ? tip.textContent : null;
 }
 
-test("Rust-encoded dotted map-of-messages, keyed curves, and sliced every lines agree with their reports", async () => {
+test("Rust-encoded dotted map-of-messages, keyed curves, and sliced worst lines agree with their reports", async () => {
   const data = rustFixtureData("tab_curve_keyed_and_sliced.html");
   const midX = 76 + (470 - 76 - 12) / 2;
 
@@ -1675,7 +1675,7 @@ test("Rust-encoded dotted map-of-messages, keyed curves, and sliced every lines 
     texts(compDrop, "text.badt").join("|"),
   );
 
-  // 3. Open sliced every(gain.linearity[1:]) line after layout: line data
+  // 3. Open sliced worst(gain.linearity[1:]) line after layout: line data
   // carries collection `mc === "linearity"` in both stages; opens at worst
   // cond 0 where report cell has ek="2" and value 0.007; ring marks code 2 at
   // 0.007, panel 0 (keyed on `outputs`) stays unkeyed (both curves .main), and

@@ -206,6 +206,58 @@ pub fn axis_refusal(name: &str) -> Option<String> {
     })
 }
 
+/// Why `name` can't be a column of `points(...)`, if it can't: it is a name,
+/// as an axis's is, and none of the condition's own.
+pub fn column_refusal(name: &str) -> Option<String> {
+    if let Some(why) = refusal(name, "a column", Key::Name, true) {
+        return Some(why);
+    }
+    CONDITION_OWN.contains(&name).then(|| {
+        format!(
+            "{q_name} is the condition's own: a column of points is named apart from the condition's dimensions and fields, {}",
+            crate::diagnostic::listed(CONDITION_OWN),
+            q_name = crate::print::quote(name)
+        )
+    })
+}
+
+/// What `points(...)` with no columns is refused with.
+pub const POINTS_COLUMNS_EMPTY: &str =
+    "points takes at least one column, as columns = [\"before\", \"after\"]";
+
+/// What `points(...)` with no rows is refused with.
+pub const POINTS_ROWS_EMPTY: &str =
+    "points takes at least one row, as rows = [[q(\"0 1\"), q(\"7 1\")]]";
+
+/// What a second column of one name in `points(...)` is refused with.
+pub fn points_column_twice(name: &str) -> String {
+    format!(
+        "points has column {} twice: name each column once",
+        crate::print::quote(name)
+    )
+}
+
+/// What a row of `points(axis, ...)` whose length disagrees with `columns` is
+/// refused with (`row` is 1-based).
+pub fn points_row_len(axis: &str, row: usize, got: usize, columns: &[&str]) -> String {
+    let n = columns.len();
+    let values = if got == 1 {
+        "1 value".to_string()
+    } else {
+        format!("{got} values")
+    };
+    let expected = if n == 1 {
+        "1 column".to_string()
+    } else {
+        format!("{n} columns")
+    };
+    format!(
+        "row {row} of points({q_axis}, ...) has {values}, and it has {expected} ({}): give one value per column",
+        crate::diagnostic::listed(columns),
+        q_axis = crate::print::quote(axis)
+    )
+}
+
 /// What the form of an earlier version of the format is now written as:
 /// each name that an expression read as a scope, by the word that reads it,
 /// with its brackets.
@@ -262,7 +314,7 @@ pub fn keyed_in_bench(name: &str) -> String {
 /// expression and the runner of anything but a value across a collection.
 pub fn keyed_read(name: &str) -> String {
     format!(
-        "{name} is a dict by key, which an expectation's value across a collection reads at each of its keys, inside each(...), every(...) or sum(...), as sum(abs(layout().coupling[\"inp\"]) * {name})"
+        "{name} is a dict by key, which an expectation's value across a collection reads at each of its keys, inside each(...), worst(...) or sum(...), as sum(abs(layout().coupling[\"inp\"]) * {name})"
     )
 }
 

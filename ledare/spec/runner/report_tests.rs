@@ -593,7 +593,7 @@ fn measured(found: &[(&str, f64, &str)]) -> Vec<(String, f64, String)> {
 }
 
 #[test]
-fn each_and_every_read_across_a_collection_by_its_keys_in_its_order() {
+fn each_and_worst_read_across_a_collection_by_its_keys_in_its_order() {
     // A list by its positions, from 0; a slice by its positions in the
     // whole list, as Python keeps them for `start`; a map of messages by
     // its keys, sorted; named elements by their names, in their list's
@@ -636,13 +636,13 @@ fn each_and_every_read_across_a_collection_by_its_keys_in_its_order() {
         assert_eq!(errors, Vec::<String>::new(), "{expectation}");
         assert_eq!(found, measured(&expected), "{expectation}");
     }
-    // every records the one nearest failing, the largest under at_most,
+    // worst records the one nearest failing, the largest under at_most,
     // with its key and how many it held.
     let pool = pool();
     let found = simple_report(
         &TESTS.replace(
             r#"at_least(gain.gain, q("2 V/V"), label = "gain"),"#,
-            r#"at_most(every(gain.errors[1:]), q("10 V"), label = "error"),"#,
+            r#"at_most(worst(gain.errors[1:]), q("10 V"), label = "error"),"#,
         ),
         &extracted(&pool, &gains()),
     );
@@ -700,11 +700,11 @@ fn every_keeps_all_members_in_a_reports_shard_including_statistics() {
         &TESTS.replace(
             r#"at_most(3 * sigma(gains.gain), q("1 V/V"), label = "spread"),"#,
             concat!(
-                r#"at_most(every(3 * sigma(gains.errors[1:])), q("20 V"), label = "errors_3sigma"),"#,
+                r#"at_most(worst(3 * sigma(gains.errors[1:])), q("20 V"), label = "errors_3sigma"),"#,
                 "\n",
-                r#"at_most(every(abs(mean(gains.levels) - q("2 V"))), q("5 V"), label = "levels_mean"),"#,
+                r#"at_most(worst(abs(mean(gains.levels) - q("2 V"))), q("5 V"), label = "levels_mean"),"#,
                 "\n",
-                r#"at_most(every(3 * sigma(gains.errors * 0)), q("1 V"), label = "unspread_all"),"#,
+                r#"at_most(worst(3 * sigma(gains.errors * 0)), q("1 V"), label = "unspread_all"),"#,
             ),
         ),
         &extracted(&pool, &gains()),
@@ -804,7 +804,7 @@ fn every_keeps_all_members_in_a_reports_shard_including_statistics() {
     let missing = simple_report(
         &TESTS.replace(
             r#"at_most(3 * sigma(gains.gain), q("1 V/V"), label = "spread"),"#,
-            r#"at_most(every(3 * sigma(gains.levels)), q("20 V"), label = "levels_3sigma"),"#,
+            r#"at_most(worst(3 * sigma(gains.levels)), q("20 V"), label = "levels_3sigma"),"#,
         ),
         &responses,
     );
@@ -828,7 +828,7 @@ fn every_keeps_all_members_in_a_reports_shard_including_statistics() {
 fn is_true_records_its_conditions_as_expect_true_does() {
     // As spec.py's `expect_true` records them through the expectation
     // core's `functional`: each condition 1 or 0, of no unit, held to at
-    // least 1; of every(...), the first that is false, by its key, and
+    // least 1; of worst(...), the first that is false, by its key, and
     // how many it held, or the first where none is.
     let pool = pool();
     let report = |expectation: &str| {
@@ -842,11 +842,11 @@ fn is_true_records_its_conditions_as_expect_true_does() {
     };
     for (expectation, (value, passed, key, count, expected_members)) in [
         (
-            r#"is_true(every(gain.steps.settled), label = "settled"),"#,
+            r#"is_true(worst(gain.steps.settled), label = "settled"),"#,
             (0.0, false, "1", 2, vec![("0", 1.0), ("1", 0.0)]),
         ),
         (
-            r#"is_true(every(gain.steps[:1].settled), label = "settled"),"#,
+            r#"is_true(worst(gain.steps[:1].settled), label = "settled"),"#,
             (1.0, true, "0", 1, vec![("0", 1.0)]),
         ),
         (
@@ -1226,9 +1226,9 @@ fn sum_adds_the_layouts_coupling_into_a_net_as_pythons_sum_does() {
             "{expectation}"
         );
     }
-    // every records the one nearest failing, with its key.
+    // worst records the one nearest failing, with its key.
     let found = report(
-        r#"at_most(every(layout().coupling["ibias"]), q("2 F"), label = "coupling")"#,
+        r#"at_most(worst(layout().coupling["ibias"]), q("2 F"), label = "coupling")"#,
         &three,
     );
     assert_eq!(found.errors, Vec::new());
@@ -2891,6 +2891,60 @@ fn a_report_records_each_condition_s_axes_of_the_block_s_own() {
 }
 
 #[test]
+fn a_report_records_each_points_row_columns_in_condition_swept() {
+    let pool = pool();
+    let tests = r#"
+        "pts": test(
+            conditions = points(
+                "pair",
+                columns = ["scale", "level"],
+                rows = [
+                    [q("2 1"), q("0.5 V")],
+                    [q("3 1"), q("900 mV")],
+                ],
+            ),
+            measures = [gain := bench().gain],
+            expect = [at_least(gain.fraction * condition()["level"] * condition()["scale"], q("1 mV"), label = "level")],
+        ),
+"#;
+    let gains = BTreeMap::from([
+        ("pts/0/gain/0".to_string(), 4.0),
+        ("pts/1/gain/0".to_string(), 2.0),
+    ]);
+    let found = simple_report(tests, &extracted(&pool, &gains));
+    assert_eq!(found.errors, Vec::new());
+    let recorded: Vec<_> = found
+        .measurements
+        .iter()
+        .map(|m| {
+            let condition = m.condition.as_option().expect("a condition");
+            let cols: Vec<_> = condition
+                .swept
+                .iter()
+                .map(|s| (s.name.as_str(), s.quantity.as_option()))
+                .collect();
+            (cols, m.value)
+        })
+        .collect();
+    assert_eq!(
+        recorded,
+        [
+            (
+                vec![("level", Some(&q(0.5, "V"))), ("scale", Some(&q(2.0, "1"))),],
+                quantity::convert(4.0 / 10.0 * 0.5 * 2.0, "V", "mV").expect("converts")
+            ),
+            (
+                vec![
+                    ("level", Some(&q(900.0, "mV"))),
+                    ("scale", Some(&q(3.0, "1"))),
+                ],
+                2.0 / 10.0 * 900.0 * 3.0
+            ),
+        ]
+    );
+}
+
+#[test]
 fn a_check_that_defers_the_layout_names_the_tests_that_it_leaves_in_every_shard() {
     let spec = spec(
         r#""area": test(expect = [at_most(layout().area, q("1 m^2"), label = "area"), at_most(layout().width, q("1 m"), label = "width")]),
@@ -3949,7 +4003,7 @@ x4 = {0: p().length, 1: q("1 m")}[condition()["a4"]]
 ///
 /// Includes all 41 cases from the earlier agreement suite (#305) plus probes
 /// covering tables (including unselected bad cases), keyed dicts, `each`,
-/// `every`, `sum` (including multi-unit keyed weights), mixed `min`/`max`
+/// `worst`, `sum` (including multi-unit keyed weights), mixed `min`/`max`
 /// over extracted values, role-keyed and coupling labels, label collisions,
 /// and multi-extraction variations over values, map keys, and list lengths.
 #[test]
@@ -5288,7 +5342,7 @@ spec(
                 r#"
         "t": test(
             measures = [m := bench().gain],
-            expect = [within(every(m.levels), r().target, q("10 mV"), label = "all_v")],
+            expect = [within(worst(m.levels), r().target, q("10 mV"), label = "all_v")],
         ),
         "#,
             ),
@@ -5306,7 +5360,7 @@ spec(
                 r#"
         "t": test(
             measures = [m := bench().gain],
-            expect = [within(every(m.levels), r().target, q("2 V"), label = "all_v")],
+            expect = [within(worst(m.levels), r().target, q("2 V"), label = "all_v")],
         ),
         "#,
             ),

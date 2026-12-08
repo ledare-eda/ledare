@@ -5068,6 +5068,21 @@ impl<'a> Checker<'a> {
                      its own image, the middle band of an odd number of its lines"
                 ),
             );
+            return;
+        }
+        if let Some(callee) = self.v.callees.iter().find(|c| c.name == *subcell)
+            && !callee.top_to_bottom
+        {
+            self.fail(
+                symmetry.range,
+                format!(
+                    "{name} places the subcell `{subcell}`, whose own layout has no whole-frame \
+                     `mirror_y` (without `within`) on one frame, so its drawing records no axis \
+                     height: add a whole-frame `mirror_y` (such as `mirror_y(axis = ...)` when \
+                     wrapping a subcell) in `{subcell}`, or establish the frame's axis height \
+                     otherwise"
+                ),
+            );
         }
     }
 

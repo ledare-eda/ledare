@@ -359,6 +359,20 @@ pub struct Cut<S> {
     /// pattern has a `|`, or a row of cells that calls a subcell with one and
     /// turns it no quarter; a script's from its declarations alike.
     pub axis: bool,
+    /// Owned devices and instances pictured left to right about vertical `|`
+    /// (`Part.left_to_right_devices`): pairs mirrored across `|` in single-frame
+    /// own rows, plus credits composed from lone callees turned 0 or 180. A
+    /// whole pair owned by this subcell is accepted only when both members
+    /// stand here (with [`Cut::axis`]) or both stand in
+    /// [`Cut::top_to_bottom_devices`].
+    pub left_to_right_devices: BTreeSet<String>,
+    /// Owned devices and instances verified to be pictured top to bottom
+    /// (`Part.top_to_bottom_devices`): pairs from checked `mirror_y`
+    /// correspondences or passive row `images`, plus verified credits
+    /// composed device-by-device from lone callees turned 0 or 180. A pair
+    /// owned by this subcell without left-to-right credit is accepted only
+    /// when both of its members stand here.
+    pub top_to_bottom_devices: BTreeSet<String>,
     /// Its statements that the rules read, in the order of its layout.
     pub statements: Vec<Statement<S>>,
 }
@@ -443,6 +457,39 @@ impl<S> Tree<S> {
             .iter()
             .find(|(a, b)| owned.contains(a.as_str()) && owned.contains(b.as_str()))
     }
+
+    /// Whether the subtree of subcell `index` draws `device` in part (some
+    /// units of a capacitor, and fewer than its multiplier, in rows of
+    /// capacitor units).
+    fn subtree_in_part(&self, index: usize, device: &str) -> bool {
+        let Some(capacitor) = self.capacitors.get(device) else {
+            return false;
+        };
+        let mut count: i64 = 0;
+        let mut seen = BTreeSet::new();
+        let mut pending = vec![index];
+        while let Some(k) = pending.pop() {
+            if !seen.insert(k) {
+                continue;
+            }
+            let drawing = &self.subcells[k].drawing;
+            if drawing.devices.iter().any(|d| d.name == device) {
+                return false;
+            }
+            for u in &drawing.units {
+                if u.name == device {
+                    count = count.saturating_add(u.count);
+                }
+            }
+            pending.extend(
+                drawing
+                    .calls
+                    .iter()
+                    .filter_map(|call| self.subcells.iter().position(|s| s.name == call.subcell)),
+            );
+        }
+        count > 0 && count < capacitor.multiplier
+    }
 }
 
 /// Which of the tree's rules a check holds: all of them, as a diagram's front
@@ -510,8 +557,9 @@ impl<S: Clone> Tree<S> {
     ///   subcell that a subcell calls is its placer's to join, as one that
     ///   the block calls is the block's;
     /// - a subcell that draws a pair, itself or through the subcells that it
-    ///   calls, has a real axis ([`Cut::axis`]), composed level by level, as
-    ///   the rows' check of its pairs is silent without one;
+    ///   calls, has a real vertical axis ([`Cut::axis`]) or both members of
+    ///   that pair verified in [`Cut::top_to_bottom_devices`], composed level
+    ///   by level, as the rows' check of its pairs is silent without one;
     /// - a subcell states no `pins_at`, as its pins are its placer's to
     ///   join, at no edge of the block's, and it waives, by
     ///   `allow_unrelated_conductors`, only a matched group that it draws
@@ -654,6 +702,7 @@ impl<S: Clone> Tree<S> {
         if scope.planned() {
             found.extend(self.units_refused(&drawings, &names, layout));
         }
+        let mut split_pairs: BTreeSet<(&str, &str)> = BTreeSet::new();
         for (a, b) in self.pairs.iter().filter(|_| scope.planned()) {
             // Every layout that draws a member, whole or some of its
             // units, in the layouts' order.
@@ -711,6 +760,7 @@ impl<S: Clone> Tree<S> {
                 }
                 continue;
             }
+            split_pairs.insert((a.as_str(), b.as_str()));
             // At the row of the later layout's.
             let at = rows
                 .get(&(b.as_str(), y))
@@ -748,33 +798,75 @@ impl<S: Clone> Tree<S> {
             if scope.ran(index) {
                 found.extend(self.exports_refused(cut, words));
             }
-            if scope.planned()
-                && !cut.axis
-                && let Some((a, b)) = self.pair_in(&self.owns(index))
-            {
-                // Drawn by a subcell that it calls, at some level, rather
-                // than by its own rows.
-                let through = owner
-                    .get(a.as_str())
-                    .map(|&(o, _)| o)
-                    .filter(|&o| o != k)
-                    .map(|o| format!(", which {} draws,", names[o]))
-                    .unwrap_or_else(|| ",".to_string());
-                let calls = match words {
-                    Words::Diagram => " or a row of cells that calls a subcell with one",
-                    Words::Script => " or a row of cells that places a subcell with one",
+            if scope.planned() {
+                let owned = self.owns(index);
+                let l2r_covers = |a: &str, b: &str| {
+                    cut.axis
+                        && cut.left_to_right_devices.contains(a)
+                        && cut.left_to_right_devices.contains(b)
                 };
-                found.push(Refusal::new(
-                    at.clone(),
-                    format!(
-                        "the subcell `{}` draws the pair {a:?} and {b:?}{through} but has no \
-                         axis: a subcell that draws a pair has a real one, at its x = 0, in its \
-                         one frame, through a row whose pattern has a `|`{}, as the rows check its \
-                         pairs about it",
-                        cut.name,
-                        if through == "," { "" } else { calls }
-                    ),
-                ));
+                let t2b_covers = |a: &str, b: &str| {
+                    cut.top_to_bottom_devices.contains(a) && cut.top_to_bottom_devices.contains(b)
+                };
+                if let Some((a, b)) = self.pairs.iter().find(|(a, b)| {
+                    if split_pairs.contains(&(a.as_str(), b.as_str()))
+                        || !owned.contains(a.as_str())
+                        || !owned.contains(b.as_str())
+                    {
+                        return false;
+                    }
+                    if self.subtree_in_part(index, a) || self.subtree_in_part(index, b) {
+                        !cut.axis
+                    } else {
+                        !l2r_covers(a, b) && !t2b_covers(a, b)
+                    }
+                }) {
+                    // Drawn by a subcell that it calls, at some level, rather
+                    // than by its own rows.
+                    let through = owner
+                        .get(a.as_str())
+                        .map(|&(o, _)| o)
+                        .filter(|&o| o != k)
+                        .map(|o| format!(", which {} draws,", names[o]))
+                        .unwrap_or_else(|| ",".to_string());
+                    let calls = match words {
+                        Words::Diagram => " or a row of cells that calls a subcell with one",
+                        Words::Script => " or a row of cells that places a subcell with one",
+                    };
+                    let top_to_bottom = match words {
+                        Words::Diagram => {
+                            "or a whole-frame `mirror_y` (without `within`) pairing their rows \
+                             and contacts top to bottom"
+                        }
+                        Words::Script => {
+                            "or passive rows paired top to bottom with `top_to_bottom(...)` \
+                             before single-frame `place_rows(..., images = ...)`"
+                        }
+                    };
+                    let message = if !cut.axis {
+                        format!(
+                            "the subcell `{}` draws the pair {a:?} and {b:?}{through} but has no \
+                             axis: a subcell that draws a pair has a real vertical axis at its x = \
+                             0, in its one frame, through a row whose pattern has a `|`{}, \
+                             {top_to_bottom}",
+                            cut.name,
+                            if through == "," { "" } else { calls }
+                        )
+                    } else {
+                        format!(
+                            "the subcell `{}` draws the pair {a:?} and {b:?}{through} but its \
+                             vertical axis (`|`) does not mirror them as images: mirror {a:?} and \
+                             {b:?} across `|` in a row of its own{}, {top_to_bottom}",
+                            cut.name,
+                            if through == "," {
+                                ""
+                            } else {
+                                " (or in a callee)"
+                            }
+                        )
+                    };
+                    found.push(Refusal::new(at.clone(), message));
+                }
             }
             if scope.ran(index) {
                 found.extend(self.statements_refused(cut, k, &drawers, &names, words));
@@ -785,9 +877,10 @@ impl<S: Clone> Tree<S> {
         // passives' turns composed with its own by its placer
         // (layout/subcells.py), but one that draws a pair of the
         // schematic's, itself or through the subcells that it calls, as it
-        // owns what they own, is refused for good, as the turn would lay the
-        // axis that it mirrors the pair about across the row's
-        // (proposals/done/stick_hierarchy.md, "Symmetry across a cut").
+        // owns what they own, is refused for good, as the turn would lay its
+        // vertical axis across the row's or its horizontal axis upright
+        // (proposals/done/stick_hierarchy.md, "Symmetry across a cut";
+        // proposals/frame_fill.md, step 9).
         let calls = drawings
             .iter()
             .flat_map(|drawing| &drawing.calls)
@@ -804,9 +897,9 @@ impl<S: Clone> Tree<S> {
                     call.at.clone(),
                     format!(
                         "the subcell `{}` is turned {}, but draws a pair of the schematic's about \
-                         its axis: a quarter turn would lay its axis across the row's, where it \
-                         stands with that axis on the row's, about which the block's pairs and its \
-                         fill are mirrored, so turn it 180, or not at all",
+                         its axis: a quarter turn would lay its vertical axis across the row's or \
+                         its horizontal axis upright, where the block's pairs and its fill are \
+                         mirrored about those axes, so turn it 180, or not at all",
                         call.subcell, call.turn
                     ),
                 ));

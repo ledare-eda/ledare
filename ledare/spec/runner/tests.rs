@@ -3014,6 +3014,118 @@ fn an_instance_that_reads_an_axis_is_planned_at_each_of_its_values() {
 }
 
 #[test]
+fn points_resolves_columns_together_and_binds_int32_parameters() {
+    // A `points` axis assigns each row's columns together into `Condition.values`
+    // (sorted by column name), in row order inside any product of conditions,
+    // and binds a column in `1` directly to an `int32` parameter (`per_decade`)
+    // the same way a table's number binds.
+    let spec_body = r#"
+        "pts": test(
+            conditions = corners("tt", "ss") * points(
+                "pair",
+                columns = ["level", "steps"],
+                rows = [
+                    [q("0.5 V"), q("10 1")],
+                    [q("900 mV"), q("20 1")],
+                ],
+            ),
+            measures = [open := bench().points_gain],
+            expect = [at_least(open.gain, q("1 V/V"), label = "gain")],
+        ),
+"#;
+    let parsed = spec(spec_body);
+    let resolved =
+        resolve(&Expanded::product(&parsed.tests[0].conditions), &pdk()).expect("conditions");
+    let at = |corner: &str, level: f64, unit: &str, steps: f64| Condition {
+        values: vec![
+            ("level".to_string(), level, unit.to_string()),
+            ("steps".to_string(), steps, "1".to_string()),
+        ],
+        ..condition(corner, 1.0)
+    };
+    assert_eq!(
+        resolved,
+        vec![
+            at("tt", 0.5, "V", 10.0),
+            at("tt", 900.0, "mV", 20.0),
+            at("ss", 0.5, "V", 10.0),
+            at("ss", 900.0, "mV", 20.0),
+        ]
+    );
+
+    let given = r#""grounded": probe(follower, output = "vss"),"#;
+    let bench_text = BENCH.replace(
+        given,
+        &format!(
+            "{given}\n        \"points_gain\": probe(testbench(open, level = condition()[\"level\"]), output = \"out\", per_decade = condition()[\"steps\"]),"
+        ),
+    );
+    let types = [probe(false)];
+    let unsimulated: [String; 0] = [];
+    let found =
+        planned_of(&bench_text, &spec_text(spec_body), &types, 1, &unsimulated).expect("a plan");
+    let requests = &found["probe"].requests;
+    let compile_inputs = &found["probe"].compile_inputs;
+    assert_eq!(requests.requests.len(), 4);
+    let pool_desc = pool();
+    let per_decades: Vec<i32> = requests
+        .requests
+        .iter()
+        .map(|req| {
+            let packed = req.parameters.as_option().expect("parameters");
+            let msg_idx = pool_desc
+                .message_index(&packed.type_name)
+                .expect("message index");
+            let msg = buffa_descriptor::reflect::DynamicMessage::decode(
+                Arc::clone(&pool_desc),
+                msg_idx,
+                &packed.payload,
+            )
+            .expect("decodes");
+            let field = pool_desc
+                .message(msg_idx)
+                .field_by_name("per_decade")
+                .expect("per_decade");
+            match msg.get(field) {
+                buffa_descriptor::reflect::ValueRef::I32(v) => v,
+                other => panic!("expected I32, got {other:?}"),
+            }
+        })
+        .collect();
+    assert_eq!(per_decades, [10, 20, 10, 20]);
+    // Each call's CompileCall condition carries both columns sorted by name.
+    let swept1 = &compile_inputs.calls[1]
+        .condition
+        .as_option()
+        .expect("condition")
+        .swept;
+    assert_eq!(swept1.len(), 2);
+    assert_eq!(swept1[0].name, "level");
+    assert_eq!(swept1[0].quantity.as_option(), Some(&q(900.0, "mV")));
+    assert_eq!(swept1[1].name, "steps");
+    assert_eq!(swept1[1].quantity.as_option(), Some(&q(20.0, "1")));
+
+    // Non-whole and out-of-range `points` column values are refused when
+    // binding to `int32` at plan time.
+    let non_whole = spec_body.replace("q(\"20 1\")", "q(\"20.5 1\")");
+    let err = planned_of(&bench_text, &spec_text(&non_whole), &types, 1, &unsimulated)
+        .expect_err("non-whole refused");
+    assert!(
+        err.iter()
+            .any(|e| e.contains("per_decade is an int32, a whole number, not 20.5")),
+        "{err:?}"
+    );
+    let overflow = spec_body.replace("q(\"20 1\")", "q(\"3000000000 1\")");
+    let err = planned_of(&bench_text, &spec_text(&overflow), &types, 1, &unsimulated)
+        .expect_err("overflow refused");
+    assert!(
+        err.iter()
+            .any(|e| e.contains("per_decade is an int32, from -2147483648 to 2147483647")),
+        "{err:?}"
+    );
+}
+
+#[test]
 fn plan_resolves_and_merges_probes_into_fixture_views_and_refuses_bad_probes() {
     let mut dut_with_internal = dut();
     let top = &mut dut_with_internal
@@ -3643,7 +3755,7 @@ spec(
     );
     assert!(plan_with(&measured_bound_file, &msgs_tol_vv, &base_block, &[], false).is_ok());
 
-    // 10. `each`, `every`, and `sum` value wrappers with scalar eligible limits.
+    // 10. `each`, `worst`, and `sum` value wrappers with scalar eligible limits.
     // Under `each(...)`, the plan refusal names the written label template.
     let each_scalar = spec_text(
         r#"
@@ -3668,7 +3780,7 @@ spec(
         r#"
         "t": test(
             measures = [gain := bench().gain],
-            expect = [between(every(gain.levels), r().low, r().high, label = "all_lvl")],
+            expect = [between(worst(gain.levels), r().low, r().high, label = "all_lvl")],
         ),
         "#,
     );

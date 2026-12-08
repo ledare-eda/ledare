@@ -468,6 +468,7 @@ pub fn check_pairs_for(
     // answer for: a row `C1 C3 | C2 C4` beside tiles of C1 and C2 and of
     // C3 and C4 pictures the wrong members.
     let mut credits: Vec<(String, (String, usize))> = Vec::new();
+    let mut top_to_bottom_credits: Vec<(String, (String, usize))> = Vec::new();
     if !parts.is_empty() {
         let pairs = symmetry::pairs(module)?;
         let mirrors = symmetry::mirrored(module)?;
@@ -495,12 +496,28 @@ pub fn check_pairs_for(
                 )));
             }
             for name in names {
-                let Some(part) = parts.get(name.as_str()).filter(|p| p.axis) else {
+                let Some(part) = parts.get(name.as_str()) else {
                     continue;
                 };
+                let is_t2b_pair = |a: &str, b: &str| {
+                    part.top_to_bottom_devices.iter().any(|d| d == a)
+                        && part.top_to_bottom_devices.iter().any(|d| d == b)
+                };
+                let is_l2r_pair = |a: &str, b: &str| {
+                    part.axis
+                        && pictures(part, a, b)
+                        && part.left_to_right_devices.iter().any(|d| d == a)
+                        && part.left_to_right_devices.iter().any(|d| d == b)
+                };
                 for (a, b) in pairs.iter().chain(&mirrors) {
-                    if pictures(part, a, b) {
+                    if is_l2r_pair(a, b) {
                         credits.push((a.clone(), (b.clone(), cells.len() + k)));
+                    } else if !in_part(part, a) && !in_part(part, b) && is_t2b_pair(a, b) {
+                        // Top-to-bottom-only pairs are added after `let axis`,
+                        // so a top-to-bottom subcell never switches on the
+                        // parent's `|` check; partial-unit pairs split across
+                        // subcells keep `Part.pictured` / `|`.
+                        top_to_bottom_credits.push((a.clone(), (b.clone(), cells.len() + k)));
                     }
                 }
             }
@@ -508,14 +525,20 @@ pub fn check_pairs_for(
     }
     // Whether a row with an axis of its own pictures a pair: rows of
     // transistors are held to the schematic's pairs only then, and the
-    // pairs that a symmetry statement pictures don't switch them on
-    // (decisions/rows.md, "A row's axis mirrors the schematic's pairs.").
+    // pairs that a symmetry statement or a top-to-bottom-only subcell
+    // pictures don't switch them on (decisions/rows.md, "A row's axis
+    // mirrors the schematic's pairs.").
     let axis = !pictured.is_empty()
         || !credits.is_empty()
         || passive
             .iter()
             .any(|row| matches!(row, Native::CapacitorUnits(u) if u.right.is_some()));
-    if pictured.is_empty() && credits.is_empty() && passive.is_empty() {
+    if pictured.is_empty()
+        && credits.is_empty()
+        && top_to_bottom_credits.is_empty()
+        && passive.is_empty()
+        && frames.iter().all(|frame| frame.images.is_empty())
+    {
         return Ok(());
     }
     let mirrors = "the rows mirror";
@@ -575,7 +598,24 @@ pub fn check_pairs_for(
             .entry(device.clone())
             .or_insert((image.clone(), *k));
     }
-    for (device, credit) in credits {
+    // The transistors pictured top to bottom by a subcell's whole-frame
+    // `mirror_y` (`DeclaredFrame.images`), added after `axis` so they don't
+    // switch on the `|` check when alone, yet still satisfy the check when
+    // another row of the subcell has a `|` axis.
+    let transistor_stated = match statement_transistor_images(&frames, &rows, &listed, cells.len())
+    {
+        Ok(found) => found,
+        Err(conflicts) => {
+            let words: Vec<String> = conflicts.iter().map(|(k, text)| at(*k, text)).collect();
+            return Err(Failure::Rows(words.join("; ")));
+        }
+    };
+    for (device, image, k) in &transistor_stated {
+        pictured
+            .entry(device.clone())
+            .or_insert((image.clone(), *k));
+    }
+    for (device, credit) in credits.into_iter().chain(top_to_bottom_credits) {
         pictured.entry(device).or_insert(credit);
     }
     let declared = symmetry::pairs(module)?;
@@ -659,10 +699,35 @@ pub fn check_pairs_for(
             // pair two rows fits: there is one row.
             let undrawn = !drawn.contains_key(paired);
             let why = if let Some(part) = owner {
-                if part.axis {
+                if !owns(part, paired) {
+                    if part.axis || part.top_to_bottom_devices.iter().any(|d| d == device) {
+                        format!(
+                            "{device} is in the subcell {}, and {paired} isn't",
+                            part.name
+                        )
+                    } else {
+                        format!(
+                            "{device} is in the subcell {}, which has no axis",
+                            part.name
+                        )
+                    }
+                } else if part.top_to_bottom {
                     format!(
-                        "{device} is in the subcell {}, and {paired} isn't",
-                        part.name
+                        "{device} and {paired} are in the subcell {}, whose `top_to_bottom` \
+                         mirrors its fill without picturing {device} and {paired} as images: give \
+                         `{}` a vertical axis (`|`) or a checked top-to-bottom pairing of \
+                         {device} and {paired} (in a stick diagram, a whole-frame `mirror_y` \
+                         pairing their rows and contacts; in a script, `images` for passive rows)",
+                        part.name, part.name
+                    )
+                } else if part.axis {
+                    format!(
+                        "{device} and {paired} are in the subcell {}, whose vertical axis (`|`) \
+                         does not mirror {device} and {paired} as images: mirror them across `|` \
+                         in a row of `{}` (or in a callee), or pair them top to bottom (in a stick \
+                         diagram, a whole-frame `mirror_y` pairing their rows and contacts; in a \
+                         script, `images` for passive rows)",
+                        part.name, part.name
                     )
                 } else {
                     format!(
@@ -673,10 +738,11 @@ pub fn check_pairs_for(
             } else if undrawn && matches!(listed[k], Native::Capacitors(_)) {
                 if in_subcell {
                     format!(
-                        "{paired} isn't drawn in the layout, a row of a capacitor has no axis, \
-                         and a subcell can't picture two capacitor rows top to bottom: draw \
-                         {device} and {paired} in one frame of the block's own layout, each in a \
-                         row that the frame makes the other's image"
+                        "{paired} isn't drawn in the layout, and a row of a capacitor has no \
+                         axis: draw {paired} first, in a row of this subcell's one frame paired \
+                         top to bottom (in a stick diagram, a whole-frame mirror_y without \
+                         within; in a script, `top_to_bottom()` before single-frame \
+                         `place_rows(..., images = ...)`)"
                     )
                 } else {
                     format!(
@@ -691,8 +757,10 @@ pub fn check_pairs_for(
                 if in_subcell {
                     format!(
                         "{paired} isn't drawn in the layout: draw it first, in this row with an \
-                         axis (`|`), its units opposite {device}'s; a subcell can't pair two \
-                         different capacitor rows with `images`"
+                         axis (`|`), its units opposite {device}'s, or in a second row paired \
+                         top to bottom in this subcell's one frame (a whole-frame mirror_y in a \
+                         diagram, or `top_to_bottom()` before single-frame `place_rows(..., \
+                         images = ...)` in a script)"
                     )
                 } else {
                     format!(
@@ -704,34 +772,33 @@ pub fn check_pairs_for(
                 }
             } else if matches!(listed[k], Native::Capacitors(_)) {
                 if in_subcell {
-                    let lead = if different_frames {
+                    if different_frames {
                         format!(
-                            "{device} and {paired} stand in different frames, and a subcell \
-                             can't picture two capacitor rows top to bottom"
+                            "{device} and {paired} stand in different frames: a row of a \
+                             capacitor has no axis, and a subcell pairs two capacitor rows top to \
+                             bottom only within one frame (in a stick diagram, a whole-frame \
+                             mirror_y without within; in a script, `top_to_bottom()` before \
+                             single-frame `place_rows(..., images = ...)`), or draw {device} and \
+                             {paired} in one frame of the block's own layout"
                         )
                     } else {
-                        "nothing makes their rows each other's images: a row of a capacitor has \
-                         no axis, and a subcell can't picture two capacitor rows top to bottom"
-                            .to_string()
-                    };
-                    format!(
-                        "{lead}: draw {device} and {paired} in one frame of the block's own \
-                         layout and make their rows each other's images there (in a stick \
-                         diagram, a mirror_y, or a half_turn without about, of the frame whose \
-                         band order pairs the two rows; in a script, `images` on `frame` or \
-                         single-frame `place_rows`), or in a script put {device} and {paired} in \
-                         one row of capacitor units with an axis (`|`), their units opposite each \
-                         other"
-                    )
+                        format!(
+                            "nothing makes their rows each other's images: a row of a capacitor \
+                             has no axis, so pair the two rows top to bottom in this subcell's \
+                             one frame (in a stick diagram, a whole-frame mirror_y without \
+                             within; in a script, `top_to_bottom()` before single-frame \
+                             `place_rows(..., images = ...)`), or draw {device} and {paired} in \
+                             one frame of the block's own layout"
+                        )
+                    }
                 } else if different_frames {
                     format!(
                         "{device} and {paired} stand in different frames: a row of a capacitor \
-                         has no axis, and row images pair two different rows within one frame of \
-                         the block's own layout (not a subcell's); put the rows that draw \
-                         {device} and {paired} in one frame and make them each other's images \
-                         there (in a stick diagram, a mirror_y, or a half_turn without about, of \
-                         the frame whose band order pairs the two rows; in a script, `images` on \
-                         `frame` or single-frame `place_rows`)"
+                         has no axis, and row images pair two different rows within one frame; \
+                         put the rows that draw {device} and {paired} in one frame and make them \
+                         each other's images there (in a stick diagram, a mirror_y, or a \
+                         half_turn without about, of the frame whose band order pairs the two \
+                         rows; in a script, `images` on `frame` or single-frame `place_rows`)"
                     )
                 } else {
                     format!(
@@ -739,49 +806,51 @@ pub fn check_pairs_for(
                          no axis, so its frame must make its row the image of the row that draws \
                          {paired} (in a stick diagram, a mirror_y, or a half_turn without about, \
                          of the frame whose band order pairs the two rows; in a script, `images` \
-                         on `frame` or single-frame `place_rows` for two different rows in one \
-                         frame of the block's own layout, not a subcell's)"
+                         on `frame` or single-frame `place_rows`)"
                     )
                 }
             } else if matches!(listed[k], Native::CapacitorUnits(_)) {
                 if in_subcell {
                     if different_frames {
                         format!(
-                            "{device} and {paired} stand in different frames, and a subcell can't \
-                             pair two different capacitor rows with `images`: put {device} and \
-                             {paired} in one row with an axis (`|`) in one frame, their units \
-                             opposite each other"
+                            "{device} and {paired} stand in different frames: put {device} and \
+                             {paired} in one row with an axis (`|`), their units opposite each \
+                             other, or draw them in two rows of one frame of a top-to-bottom \
+                             subcell (a whole-frame mirror_y in a diagram, or `top_to_bottom()` \
+                             before single-frame `place_rows(..., images = ...)` in a script)"
                         )
                     } else {
                         format!(
-                            "{device} is in no row with an axis, and a subcell can't pair two \
-                             different capacitor rows with `images`: put {device} and {paired} in \
-                             one row with an axis (`|`), their units opposite each other"
+                            "{device} is in no row with an axis, and nothing makes its row \
+                             another's image: put {device} and {paired} in one row with an axis \
+                             (`|`), their units opposite each other, or pair their two rows top \
+                             to bottom in this subcell's one frame (a whole-frame mirror_y in a \
+                             diagram, or `top_to_bottom()` before single-frame `place_rows(..., \
+                             images = ...)` in a script)"
                         )
                     }
                 } else if different_frames {
                     format!(
                         "{device} and {paired} stand in different frames: put {device} and \
                          {paired} in one row with an axis (`|`), their units opposite each other, \
-                         or put their rows in one frame of the block's own layout (not a \
-                         subcell's) and pair those two different rows with `images` on `frame` or \
-                         single-frame `place_rows`"
+                         or put their rows in one frame and pair those two different rows with \
+                         `images` on `frame` or single-frame `place_rows`"
                     )
                 } else if same_row_only {
                     format!(
                         "{device} is in no row with an axis, and nothing makes its row another's \
                          image: put {device} and {paired} in one row with an axis (`|`), their \
                          units opposite each other, or draw them in two different rows in one \
-                         frame of the block's own layout (not a subcell's) and pair those rows \
-                         with `images` on `frame` or single-frame `place_rows`"
+                         frame and pair those rows with `images` on `frame` or single-frame \
+                         `place_rows`"
                     )
                 } else {
                     format!(
                         "{device} is in no row with an axis, and nothing makes its row another's \
                          image: put {device} and {paired} in one row with an axis (`|`), their \
                          units opposite each other, or have their frame make those two different \
-                         rows in one frame of the block's own layout (not a subcell's) each \
-                         other's images (`images` on `frame` or single-frame `place_rows`)"
+                         rows each other's images (`images` on `frame` or single-frame \
+                         `place_rows`)"
                     )
                 }
             } else if matches!(listed[k], Native::Resistors(_)) {
@@ -789,19 +858,27 @@ pub fn check_pairs_for(
                     if undrawn {
                         format!(
                             "{paired} isn't drawn in the layout: draw it first, in this row with \
-                             an axis (`|`)"
+                             an axis (`|`), or in a second resistor row with the opposite `tap` \
+                             side paired top to bottom in this subcell's one frame (a \
+                             whole-frame mirror_y in a diagram, or `top_to_bottom()` before \
+                             single-frame `place_rows(..., images = ...)` in a script)"
                         )
                     } else if different_frames {
                         format!(
-                            "{device} and {paired} stand in different frames, and a subcell can't \
-                             pair two different resistor rows with `images`: put {device} and \
-                             {paired} in one row with an axis (`|`) in one frame"
+                            "{device} and {paired} stand in different frames: put {device} and \
+                             {paired} in one row with an axis (`|`) in one frame, or in two rows \
+                             with opposite `tap` sides in one frame of a top-to-bottom subcell \
+                             (a whole-frame mirror_y in a diagram, or `top_to_bottom()` before \
+                             single-frame `place_rows(..., images = ...)` in a script)"
                         )
                     } else {
                         format!(
-                            "{device} is in no row with an axis, and a subcell can't pair two \
-                             different resistor rows with `images`: put {device} and {paired} in \
-                             one row with an axis (`|`)"
+                            "{device} is in no row with an axis, and nothing makes its row \
+                             another's image: put {device} and {paired} in one row with an axis \
+                             (`|`), or pair their two rows with opposite `tap` sides top to \
+                             bottom in this subcell's one frame (a whole-frame mirror_y in a \
+                             diagram, or `top_to_bottom()` before single-frame `place_rows(..., \
+                             images = ...)` in a script)"
                         )
                     }
                 } else if undrawn {
@@ -1049,7 +1126,9 @@ pub fn frames_mirroring_pairs(
                             continue;
                         };
                         for (a, b) in pairs.iter().chain(&mirrors) {
-                            if pictures(part, a, b) {
+                            let is_l2r = part.left_to_right_devices.iter().any(|d| d == a)
+                                && part.left_to_right_devices.iter().any(|d| d == b);
+                            if pictures(part, a, b) && is_l2r {
                                 images.push((a.clone(), b.clone()));
                             }
                         }
@@ -1183,6 +1262,118 @@ fn statement_resistor_images(
     }
     if problems.is_empty() {
         Ok((pictured, row_pairs))
+    } else {
+        Err(problems)
+    }
+}
+
+/// The transistors that a subcell's whole-frame `mirror_y` (`DeclaredFrame.images`
+/// with `!across`) pictures top to bottom: each device at slot `i` of the upper
+/// row with the device at slot `i` of the lower row (per half where both rows
+/// have `|`). Added after `let axis` in [`check_pairs_for`] so a top-to-bottom
+/// pair does not trigger the `|` check on its own, while still being credited
+/// when another row of the subcell has a `|` axis.
+fn statement_transistor_images(
+    frames: &[&message::DeclaredFrame],
+    rows: &[Native],
+    listed: &[Native],
+    cells: usize,
+) -> Result<StatementPairs, RowProblems> {
+    let numbers = listed_numbers(rows, cells);
+    let mut row_pairs: Vec<(usize, usize)> = Vec::new();
+    let mut start = 0;
+    for frame in frames {
+        for image in &frame.images {
+            if image.across {
+                continue;
+            }
+            let (a, b) = (image.a as usize, image.b as usize);
+            if a < frame.rows.len()
+                && b < frame.rows.len()
+                && let (Some(ka), Some(kb)) = (numbers[start + a], numbers[start + b])
+                && matches!(listed[ka], Native::Cell(CellRow::Transistors(_)))
+                && matches!(listed[kb], Native::Cell(CellRow::Transistors(_)))
+            {
+                row_pairs.push((ka, kb));
+            }
+        }
+        start += frame.rows.len();
+    }
+    if row_pairs.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut problems: RowProblems = Vec::new();
+    let mut seen: BTreeMap<String, (String, usize)> = BTreeMap::new();
+    let mut pictured: StatementPairs = Vec::new();
+    for &(ka, kb) in &row_pairs {
+        let (Native::Cell(CellRow::Transistors(ta)), Native::Cell(CellRow::Transistors(tb))) =
+            (&listed[ka], &listed[kb])
+        else {
+            continue;
+        };
+        if ka == kb {
+            problems.push((
+                ka,
+                "is its own image under its frame's symmetry statement, but a row of transistors' \
+                 sources and drains stand on one side"
+                    .to_string(),
+            ));
+            continue;
+        }
+        let slices: Option<Vec<(&String, &String)>> = match (&ta.right, &tb.right) {
+            (None, None) if ta.left.len() == tb.left.len() => {
+                Some(ta.left.iter().zip(&tb.left).collect())
+            }
+            (Some(ra), Some(rb)) if ta.left.len() == tb.left.len() && ra.len() == rb.len() => Some(
+                ta.left
+                    .iter()
+                    .zip(&tb.left)
+                    .chain(ra.iter().zip(rb))
+                    .collect(),
+            ),
+            _ => None,
+        };
+        let Some(slots) = slices else {
+            problems.push((
+                ka,
+                format!(
+                    "draws {} and {} draws {}, so their transistor rows can't be top-to-bottom \
+                     images",
+                    ta.left.len() + ta.right.as_ref().map_or(0, Vec::len),
+                    listed[kb].code(),
+                    tb.left.len() + tb.right.as_ref().map_or(0, Vec::len),
+                ),
+            ));
+            continue;
+        };
+        for (a, b) in slots {
+            for (from, to, k) in [(a, b, ka), (b, a, kb)] {
+                match seen.get(from) {
+                    Some((prev, other)) if prev != to => {
+                        let there = if *other == k {
+                            "here too".to_string()
+                        } else {
+                            format!("in {}", listed[*other].code())
+                        };
+                        problems.push((
+                            k,
+                            format!(
+                                "{from} is mirrored to {prev} {there} and to {to} here: each \
+                                 transistor has one mirror image"
+                            ),
+                        ));
+                    }
+                    Some(_) => {}
+                    None => {
+                        seen.insert(from.clone(), (to.clone(), k));
+                        pictured.push((from.clone(), to.clone(), k));
+                    }
+                }
+            }
+        }
+    }
+    if problems.is_empty() {
+        Ok(pictured)
     } else {
         Err(problems)
     }

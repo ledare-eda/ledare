@@ -14,6 +14,8 @@
 //! write, in the reader's words (names.rs), so that a model and a file are
 //! refused alike.
 
+use std::collections::BTreeSet;
+
 use quantity::evaluator::{Binary, Node};
 
 use crate::diagnostic::{At, Diagnostic, File};
@@ -102,19 +104,19 @@ impl Structure {
         if expectation.each && expectation.every {
             self.error(
                 place,
-                "an expectation's value is each(...)'s figures or every(...)'s, not both: unset each or every",
+                "an expectation's value is each(...)'s figures or worst(...)'s, not both: unset each or every",
             );
         }
         if expectation.every && !expectation.entries.is_empty() {
             self.error(
                 place,
-                "every(...) reads a path across a collection, its value, and no entries: unset the entries",
+                "worst(...) reads a path across a collection, its value, and no entries: unset the entries",
             );
         }
         if expectation.sum && (expectation.each || expectation.every) {
             self.error(
                 place,
-                "an expectation's value is sum(...)'s one figure, or each(...)'s or every(...)'s several, not both: unset sum, or each and every",
+                "an expectation's value is sum(...)'s one figure, or each(...)'s or worst(...)'s several, not both: unset sum, or each and every",
             );
         }
         if expectation.sum && !expectation.entries.is_empty() {
@@ -380,6 +382,49 @@ impl Structure {
                             && let Err((_, why)) = expression::written_quantity(value)
                         {
                             self.error(&value.place, why);
+                        }
+                    }
+                }
+                Some(axis::Kind::Points(points)) => {
+                    if let Some(why) = names::axis_refusal(&points.name.name) {
+                        self.error(&points.name.place, why);
+                    }
+                    if points.columns.is_empty() {
+                        self.error(&condition.place, names::POINTS_COLUMNS_EMPTY);
+                    }
+                    let mut seen = BTreeSet::new();
+                    for column in &points.columns {
+                        if let Some(why) = names::column_refusal(&column.name) {
+                            self.error(&column.place, why);
+                        }
+                        if !seen.insert(column.name.as_str()) {
+                            self.error(&column.place, names::points_column_twice(&column.name));
+                        }
+                    }
+                    if points.rows.is_empty() {
+                        self.error(&condition.place, names::POINTS_ROWS_EMPTY);
+                    }
+                    let col_names: Vec<&str> =
+                        points.columns.iter().map(|c| c.name.as_str()).collect();
+                    for (row_index, row) in points.rows.iter().enumerate() {
+                        if !points.columns.is_empty() && row.values.len() != points.columns.len() {
+                            let place = row.place.as_option().unwrap_or(&*condition.place);
+                            self.error(
+                                place,
+                                names::points_row_len(
+                                    &points.name.name,
+                                    row_index + 1,
+                                    row.values.len(),
+                                    &col_names,
+                                ),
+                            );
+                        }
+                        for value in &row.values {
+                            if expression::tree(value, false).is_ok()
+                                && let Err((_, why)) = expression::written_quantity(value)
+                            {
+                                self.error(&value.place, why);
+                            }
                         }
                     }
                 }

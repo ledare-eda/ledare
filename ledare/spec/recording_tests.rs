@@ -500,7 +500,7 @@ fn every_handles_unspread_judged_nan_and_duplicate_keys() {
         .unwrap()
         .record()
         .unwrap_err();
-    assert_eq!(err.to_string(), "dup: duplicate key \"a\" in `every`");
+    assert_eq!(err.to_string(), "dup: duplicate key \"a\" in `worst`");
     let err = Made::functional(
         "dup_ok",
         true,
@@ -508,7 +508,7 @@ fn every_handles_unspread_judged_nan_and_duplicate_keys() {
     )
     .record()
     .unwrap_err();
-    assert_eq!(err.to_string(), "dup_ok: duplicate key \"0\" in `every`");
+    assert_eq!(err.to_string(), "dup_ok: duplicate key \"0\" in `worst`");
 }
 
 #[test]

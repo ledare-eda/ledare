@@ -54,13 +54,14 @@ it with a type of its own, ConverterPeriod, the current DAC's
 ([current_dac.bench](../blocks/current_dac/current_dac.bench),
 [current_dac.spec](../blocks/current_dac/current_dac.spec)), which chooses its
 outputs' levels by a table of cases,
-`{0: lowest, ...}[condition()["output_case"]]`, and reads its codes' figures
-across their collections, `every(curve.current_budget)`,
+`{0: lowest, ...}[condition()["output_case"]]`, pairs its transitions' codes
+with `points("transition", columns = ["before", "after"], ...)`, and reads its
+codes' figures across their collections, `worst(curve.current_budget)`,
 `each(3 * sigma(curves.linearity))`, and the CDAC's
 ([cdac.bench](../blocks/cdac/cdac.bench),
 [cdac.spec](../blocks/cdac/cdac.spec)), whose fixture wires a DUT whose ports
 are numbered (`b0` through `bd`), and which holds every step's DNL by the code
-that it reaches, `every(weights.dnl_magnitude[1:])`, and the mirror bank's
+that it reaches, `worst(weights.dnl_magnitude[1:])`, and the mirror bank's
 ([mirror_bank.bench](../blocks/mirror_bank/mirror_bank.bench),
 [mirror_bank.spec](../blocks/mirror_bank/mirror_bank.spec)), which weighs its
 outputs by its schematic's multipliers, `schematic().mosfets["M3"].multiplier`,
@@ -157,11 +158,11 @@ spec(
   a constant, `n = 41 / 2`, is held to an integer parameter's range when the
   file is checked, as the constant written in place is.
 - A spec's formula may bind a product of conditions, which calls an axis,
-  `corners(...)`, `passive_corners(...)`, `temperatures(...)` or
-  `supplies(...)`, or names a formula of conditions above it: its kind is what
-  the bindings that it reads make it, so an alias of one, `other = pvt`, or a
-  product of them, `pvt * hot`, is conditions too. A test's conditions read it
-  as their axes, alone or in a product,
+  `corners(...)`, `passive_corners(...)`, `temperatures(...)`, `supplies(...)`,
+  `sweep(...)` or `points(...)`, or names a formula of conditions above it: its
+  kind is what the bindings that it reads make it, so an alias of one,
+  `other = pvt`, or a product of them, `pvt * hot`, is conditions too. A test's
+  conditions read it as their axes, alone or in a product,
   `conditions = pvt * supplies(0.9, 1.0, 1.1)`. A formula of conditions may be a
   sum of products, as a test's conditions may (below), which a product that
   names it multiplies as one factor, each of its conditions before the sum with
@@ -178,21 +179,22 @@ spec(
   stick diagram's table chooses by a key
   ([stick_format.md, Tables](stick_format.md#tables)):
   `outp_level = {0: lowest, 1: middle, 2: highest}[condition()["output_case"]]`.
-  Its key is an axis swept in `1`, read alone; its keys are number literals, the
-  axis's values in `1`, exactly those to which each test that reads it sweeps
-  the axis, each once, and there is no default; its values are expressions all
-  numbers or all quantities, each two of one dimension and one kind, as an
-  axis's units are, so that `dB` stands beside no `V/V` or `W/W`, and a use
-  reads the one that the condition chooses, typed at each case's unit, as a read
-  of an axis is at each of its units: a table of a case in `V` and one in `yV`
-  can't be raised to the 20th power. An axis's value is read as an index nowhere
-  else: there is no `int(...)`.
+  Its key is an axis swept with `sweep(...)` in `1`, read alone, never a column
+  of `points(...)`; its keys are number literals, the axis's values in `1`,
+  exactly those to which each test that reads it sweeps the axis, each once, and
+  there is no default; its values are expressions all numbers or all quantities,
+  each two of one dimension and one kind, as an axis's units are, so that `dB`
+  stands beside no `V/V` or `W/W`, and a use reads the one that the condition
+  chooses, typed at each case's unit, as a read of an axis is at each of its
+  units: a table of a case in `V` and one in `yV` can't be raised to the 20th
+  power. An axis's value is read as an index nowhere else: there is no
+  `int(...)`.
 - A spec's formula may be a dict by key, which weighs each element of a
   collection by its own key's value, as pandas multiplies two Series aligned by
   their index:
   `swings = {"outp": condition().vdd * 0.05, "fn": q("0.0225 V"), "clk": condition().vdd}`.
   An expectation's value across a collection reads it by its bare name, in
-  `each(...)`, `every(...)` or `sum(...)`, or a limit of each key's own:
+  `each(...)`, `worst(...)` or `sum(...)`, or a limit of each key's own:
   `at_most(sum(abs(layout().coupling["inp"]) * swings), r().max_input_coupling, label = "inp_coupling")`
   is each aggressor's coupling times its own swing, F times V a charge, added.
   Its keys are strings, as a map's are, each once, at least one, and exactly the
@@ -764,14 +766,16 @@ spec(
   is steered. The DC states and the activities are one namespace.
 - A test is named without `test_`. Its `conditions` are a product of
   `corners(...)`, `passive_corners(...)`, `temperatures(...)` in degC,
-  `supplies(...)` as fractions of the nominal supply and `sweep(...)`, an axis
-  of the block's own ([below](#axes-of-the-blocks-own)); none is the nominal
-  condition. They may be a sum of products, as conditions.py's `+` joins two
-  sets, each product's conditions after those of the products before it,
+  `supplies(...)` as fractions of the nominal supply, `sweep(...)` and
+  `points(...)`, the block's own axes ([below](#axes-of-the-blocks-own)); none
+  is the nominal condition. They may be a sum of products, as conditions.py's
+  `+` joins two sets, each product's conditions after those of the products
+  before it,
   `corners("tt") * temperatures(-40, 27, 125) + corners("ff", "fs") * temperatures(-40)`,
   which prints broken before a `+` where a line doesn't hold it. A sum isn't
   written inside a product, `a * (b + c)`: bind it to a formula, and multiply by
-  its name. An axis of the block's own is swept where every product sweeps it.
+  its name. An axis or column of the block's own is assigned where every product
+  assigns it.
 - Its `measures` are what it reads of the bench, each labelled with the name
   that its expectations read it by: `dc_gain := bench().dc_gain`,
   `offsets := monte_carlo(bench().offset, samples = 50)` or
@@ -782,7 +786,7 @@ spec(
   `between(value, low, high, ...)`, `within(value, target, tolerance, ...)`,
   `within_relative(value, target, fraction, ...)` and `is_true(value, ...)`, a
   functional check of a bool of a measure's result or every one across a
-  collection, `is_true(every(cycles.cycles.decided), ...)`, of no limit, each
+  collection, `is_true(worst(cycles.cycles.decided), ...)`, of no limit, each
   with its `label`, and, where its limit holds a guideline of the PDK's, the
   guideline by its name in `ledare.Holds`, `holds = "RESISTOR_SIZE"`: resistors'
   size by a spread of Monte Carlo samples, `sigma`, a supply's wiring by a drop
@@ -809,17 +813,17 @@ spec(
   across it, by its aggressors sorted, `each(layout().coupling["ibias"])`, and
   an expectation reads one aggressor's, `layout().coupling["ibias"]["outa"]`;
   the run refuses a net that isn't sensitive.
-- Several figures are `each(...)`, `every(...)` or `sum(...)`, the expectation's
+- Several figures are `each(...)`, `worst(...)` or `sum(...)`, the expectation's
   whole value: `each` holds each key's figure to the limit as a measurement of
-  its own, labelled by its key in the label's `{}`; `every` holds every one to
+  its own, labelled by its key in the label's `{}`; `worst` holds every one to
   it as one measurement of the one nearest failing, which records its key, how
   many there are, and every member's key and value (and point estimate for a
   statistic of Monte Carlo samples) in `Measurement.every`, its label without
   `{}`. Their figures are an expression with one path of a measure's result
   across a collection, every element's figure: across a map,
   `each(headroom.voltages)`, by its keys, sorted by their code points; across a
-  list, `every(curve.current_budget)`, by its positions from 0; across a range
-  of a list's positions, `every(cycles.cycles[1:].decision_time)`, by their
+  list, `worst(curve.current_budget)`, by its positions from 0; across a range
+  of a list's positions, `worst(cycles.cycles[1:].decision_time)`, by their
   positions in the whole list, as a slice keeps them; and through the elements
   to each one's field, `each(step.outputs.settling[0])`. In a statistic it
   crosses each sample's figure, each key's statistic of its samples,
@@ -918,7 +922,7 @@ spec(
   checks the other swept units in combination), leaving exact-unit checks to
   planning and run time. A requirement, parameter or PDK quantity read alone
   keeps its file's unit. When the target's checks are planned, a `between`,
-  `within` or `within_relative` (including over `each`, `every` or `sum`) whose
+  `within` or `within_relative` (including over `each`, `worst` or `sum`) whose
   required operands have exact scalar units fixed by the target's files (`p()`,
   `r()`, `pdk()`, `process()`, `layout()` from the target's `BlockUnderTest`,
   and `schematic()`), its planned sweeps (`condition()["<axis>"]`),
@@ -1012,6 +1016,59 @@ naming where the bench reads it:
 ```text
 current_mirror.spec:42:43: test current measures bench().swept_input, which reads condition()["iin"] at the bench's 27:47, and its conditions don't sweep iin: sweep it in them, as sweep("iin", ...), or measure an instance that reads none
 ```
+
+### Points of several values
+
+Where each point sets several correlated values at once,
+`points("<name>", columns = [...], rows = [[...], ...])` states them as one axis
+whose rows each assign every column together:
+
+```python
+"code_transition": test(
+    conditions = pvt
+    * points(
+        "transition",
+        columns = ["before", "after"],
+        rows = [
+            [q("0 1"), q("7 1")],
+            [q("7 1"), q("0 1")],
+            [q("3 1"), q("4 1")],
+            [q("4 1"), q("3 1")],
+        ],
+    ),
+    measures = [response := bench().transition],
+    ...
+```
+
+The bench reads each column by its name, `condition()["before"]` and
+`condition()["after"]`, just as it reads a swept axis (including for an integer
+parameter when the column's values are in `1`, as `CodeTransition`'s `before`
+and `after` are). A report records each column of the row in `Condition.swept`
+in its written unit, with no record of the table's axis name.
+
+- The axis's name and each column's name follow the same naming rules as
+  `sweep(...)`: named as a test is, and none of the condition's own. `columns`
+  lists at least one distinct column name, and `rows` lists at least one row,
+  each with one written quantity (`q(...)`) per column. `points(...)` takes no
+  `doc`.
+- A column is read, and the axis's name is not: `condition()["transition"]` is
+  refused, naming the table's columns, and a column may not share a `points`
+  axis's name.
+- An axis's name is a `sweep(...)`'s or a `points(...)`'s, never both in one
+  spec, and every `points(...)` of the same axis name in a spec has the same
+  columns in the same order.
+- Each column's values are of one dimension and one kind across every row, every
+  table and any `sweep(...)` of that name in the spec, and each read is typed at
+  every unit the column takes.
+- A product of conditions assigns any name at most once: a product that assigns
+  the same name through `sweep(...)` and `points(...)`, or through two
+  `points(...)`, is refused.
+- A column of `points(...)` does not choose a table of cases: a table's key is
+  an axis swept with `sweep(...)` in `1`. Use `points(...)` where each point's
+  values are quantities written in place (such as the current DAC's
+  `transition`), and a table of cases where a case's values are computed
+  formulas (such as its `output_case`, whose levels compute from `r()` and
+  `condition().vdd`).
 
 ## File comments
 
@@ -1164,10 +1221,10 @@ whose shape doesn't read is left as it is, and its diagnostics fail both.
   `no_activity`, `no_steering` and `tests`; a test's `conditions`, `measures`
   and `expect`; a DC state's `typical` and `steered`; an activity's `stop`,
   `step`, `max_step`, `period` and `steered`; `pvt(...)`'s `corner`,
-  `temperature` and `supply`; a pulse's `delay`, `rise`, `fall`, `width` and
-  `period`; an expectation's `label`. An instance's type's parameters stand in
-  the model's order, as the formatter knows no type's fields, and then `at`.
-  `doc` is last.
+  `temperature` and `supply`; `points(...)`'s `columns` and `rows`; a pulse's
+  `delay`, `rise`, `fall`, `width` and `period`; an expectation's `label`. An
+  instance's type's parameters stand in the model's order, as the formatter
+  knows no type's fields, and then `at`. `doc` is last.
 
 - What says nothing is left out: an empty `parameters`, `wires`, `labels`,
   `dc_states`, `activities`, `conditions`, `measures` or `steered`,

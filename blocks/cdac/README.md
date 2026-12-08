@@ -96,9 +96,9 @@ step 6). Its instance is of the array's own type, CapacitorWeights
 (`measurements/capacitor_weights.py`): one AC point of a fixture that drives the
 top plate and holds each bottom plate by a source of its own, LSB first, then
 the dummy's. Its DNL is by the code, code 0's 0, as no step reaches it, so that
-`every(weights.dnl_magnitude[1:])` holds every step, each by the code that it
+`worst(weights.dnl_magnitude[1:])` holds every step, each by the code that it
 reaches, as the Python's `every(..., start=1)` named them, and
-`every(3 * sigma(weights.dnl[1:]))` each step's spread. Its fixture draws the
+`worst(3 * sigma(weights.dnl[1:]))` each step's spread. Its fixture draws the
 five bits that both PDKs' parameters have, `DUT([top] [b0] ... [bd] [vss])`,
 where the Python bench bound the plates from the DUT's pins: a variant of other
 `bits` is refused by its check, its DUT's ports not the drawing's, until its

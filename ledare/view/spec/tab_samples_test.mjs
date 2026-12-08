@@ -204,7 +204,7 @@ test("a histogram's bins are a round step that makes 12 to 18 of them", () => {
   assert.equal(binWidth(15), 1);
 });
 
-// `every(...)` over a Monte Carlo statistic, rendered by the Rust encoder
+// `worst(...)` over a Monte Carlo statistic, rendered by the Rust encoder
 // (samples_fixture.rs): the judged member's histogram and note, following
 // stage and condition, LSB kept unprefixed, and "No samples." where the
 // report gives no judged key.
@@ -213,7 +213,7 @@ const SAMPLES_FIXTURE = fs.readFileSync(
   "utf8",
 );
 
-test("every(...) over a statistic names its judged member, keeps LSB unprefixed, and follows stage and condition", async () => {
+test("worst(...) over a statistic names its judged member, keeps LSB unprefixed, and follows stage and condition", async () => {
   const dom = await load(SAMPLES_FIXTURE);
   const root = viewOf(dom.window.document, "ev");
   const detail = pane(root).querySelector(".rdetail");
@@ -270,7 +270,7 @@ test("every(...) over a statistic names its judged member, keeps LSB unprefixed,
   assert.equal(detail.querySelector(".pane p.dim").textContent, "No samples.");
   assert.equal(detail.querySelector(".cgrid.stat"), null);
 
-  // Open every(abs(mean(weights.inl))) after layout: cond 0 judged at [13],
+  // Open worst(abs(mean(weights.inl))) after layout: cond 0 judged at [13],
   // mirrored limit lines on both sides of 0; cond 1 (errored) shows "No samples.".
   await click(dom, row(root, "mismatch/inl_abs_mean"));
   assert.equal(
@@ -350,7 +350,7 @@ test("merged conditions, logarithmic units and spec formulas through the real Ru
   assert.ok(unmergedRows.includes("σ0.2"), unmergedRows.join("|"));
   assert.ok(unmergedRows.includes("estimate0.6"), unmergedRows.join("|"));
 
-  // 3. Logarithmic line (at_most(every(mean(m.outputs.low)), q("10 dBV"))):
+  // 3. Logarithmic line (at_most(worst(mean(m.outputs.low)), q("10 dBV"))):
   // linear mV histogram, linear mean 0.4 V and finite sigma 0.2 V, dBV report
   // figures beside, and converted bound/limit marks on the linear axis.
   await click(dom, row(root, "log_unit/out_low_dbv"));
@@ -379,7 +379,7 @@ test("merged conditions, logarithmic units and spec formulas through the real Ru
     /Its figures in dBV are converted to mV on this axis/,
   );
 
-  // 4. Keyed formula `weights` inside every(mean(m.outputs.low * weights)):
+  // 4. Keyed formula `weights` inside worst(mean(m.outputs.low * weights)):
   // weighted histogram, no red error, bound and limit marks drawn.
   await click(dom, row(root, "formulas/weighted_every"));
   assert.ok(detail.querySelectorAll("svg.plot rect.barx").length > 0);
@@ -396,7 +396,7 @@ test("merged conditions, logarithmic units and spec formulas through the real Ru
   assert.ok(wLabels.includes("95% bound"), wLabels.join("|"));
   assert.ok(wLabels.includes("limit"), wLabels.join("|"));
 
-  // 5. Literal formula `k = 4` in every(k * sigma(m.linearity[:-1])):
+  // 5. Literal formula `k = 4` in worst(k * sigma(m.linearity[:-1])):
   // classified as spread, draws mean, estimate, 95% bound and limit marks.
   await click(dom, row(root, "formulas/k_sigma_every"));
   assert.ok(detail.querySelectorAll("svg.plot rect.barx").length > 0);
@@ -414,7 +414,7 @@ test("merged conditions, logarithmic units and spec formulas through the real Ru
   assert.match(detail.querySelector(".pane p.dim").textContent, /layout data/);
 });
 
-test("every(...) spread figure, click and keyboard select to inspect a member, way back, unspread, named keys and budgeted condition", async () => {
+test("worst(...) spread figure, click and keyboard select to inspect a member, way back, unspread, named keys and budgeted condition", async () => {
   const dom = await load(SAMPLES_FIXES_FIXTURE);
   const root = viewOf(dom.window.document, "fx");
   const detail = pane(root).querySelector(".rdetail");

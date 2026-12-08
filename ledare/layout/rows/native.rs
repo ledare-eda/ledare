@@ -1720,18 +1720,41 @@ fn check_images(
                 Native::Capacitors(_) | Native::CapacitorUnits(_),
                 Native::Capacitors(_) | Native::CapacitorUnits(_),
             ) | (Native::Resistors(_), Native::Resistors(_))
+                | (
+                    Native::Cell(CellRow::Transistors(_)),
+                    Native::Cell(CellRow::Transistors(_))
+                )
         );
         if !alike {
             return refused(located(
                 &source(a),
                 &format!(
                     "{} and {}: {what}'s rows are made each other's images by a symmetry \
-                     statement only where both are rows of a capacitor or of capacitor units, or \
-                     both are rows of resistors",
+                     statement only where both are rows of a capacitor or of capacitor units, \
+                     both are rows of resistors, or both are rows of transistors",
                     a.code(),
                     b.code()
                 ),
             ));
+        }
+        if let (Native::Cell(CellRow::Transistors(ta)), Native::Cell(CellRow::Transistors(_))) =
+            (a, b)
+        {
+            if image.a == image.b {
+                return refused(located(
+                    &source(a),
+                    &format!(
+                        "{} is its own image under a symmetry statement of its frame, but a row \
+                         of transistors' sources and drains stand on one side ({}), so it can't \
+                         be its own top-to-bottom image",
+                        a.code(),
+                        ta.sd.str().unwrap_or("up")
+                    ),
+                ));
+            }
+            // Checked on the placed MOSFET geometry in `finish_frame`
+            // (`check_transistor_images`) once `built_cells` is drawn.
+            continue;
         }
         if image.a == image.b
             && let Native::Resistors(r) = a
@@ -2026,6 +2049,145 @@ fn check_images(
                 size_words.unwrap_or_default()
             ),
         ));
+    }
+    Ok(())
+}
+
+/// Checks each pair of transistor rows in `images` (`DeclaredFrame.images`,
+/// emitted only for subcells claiming top-to-bottom transistor pair credit)
+/// against their actual placed MOSFET geometry (`built_cells`, in bottom-up
+/// order matching `cells.iter().rev()`): same MOSFET flavor (`kind`),
+/// reflected placed shapes (`diff`, `poly`, contacts, metal, etc.), and
+/// matching per-slot finger counts.
+fn check_transistor_images(
+    given: &Given<'_>,
+    rows: &[Native],
+    images: &[RowImage],
+    cells: &[&CellRow],
+    built_cells: &[mos::Row],
+    what: &str,
+) -> Placing<()> {
+    if images.is_empty() || built_cells.is_empty() {
+        return Ok(());
+    }
+    let by_name: BTreeMap<String, &mos::Row> = cells
+        .iter()
+        .rev()
+        .zip(built_cells.iter())
+        .map(|(decl, built)| (cell_name(decl), built))
+        .collect();
+    let source = |row: &Native| row.source().map(str::to_string);
+    for image in images {
+        let (Some(a), Some(b)) = (rows.get(image.a), rows.get(image.b)) else {
+            continue;
+        };
+        if !matches!(
+            (a, b),
+            (
+                Native::Cell(CellRow::Transistors(_)),
+                Native::Cell(CellRow::Transistors(_))
+            )
+        ) {
+            continue;
+        }
+        let Some(&built_a) = by_name.get(&a.name()) else {
+            continue;
+        };
+        let Some(&built_b) = by_name.get(&b.name()) else {
+            continue;
+        };
+        if built_a.kind != built_b.kind {
+            return refused(located(
+                &source(a),
+                &format!(
+                    "{} and {}: a symmetry statement of {what} makes them each other's images, \
+                     but {} draws {} and {} draws {}, so their rows can't be images",
+                    a.code(),
+                    b.code(),
+                    a.name(),
+                    built_a.kind,
+                    b.name(),
+                    built_b.kind
+                ),
+            ));
+        }
+        let shapes_of = |row: &mos::Row| -> Placing<(Vec<(String, Rect)>, Rect)> {
+            let shapes: Vec<(String, Rect)> = row
+                .shapes
+                .iter()
+                .map(|s| (s.layer.clone(), s.rect))
+                .collect();
+            let bound = devices::bounding(shapes.iter().map(|(_, r)| *r))?;
+            Ok((shapes, bound))
+        };
+        let (upper, over) = shapes_of(built_a)?;
+        let (lower, under) = shapes_of(built_b)?;
+        let turned: BTreeSet<(String, Rect)> = upper
+            .iter()
+            .map(|(layer, r)| {
+                let (y0, y1) = (over.y1 - r.y1, over.y1 - r.y0);
+                let (x0, x1) = if image.across {
+                    (-r.x1, -r.x0)
+                } else {
+                    (r.x0, r.x1)
+                };
+                Ok((layer.clone(), Rect::checked(x0, y0, x1, y1)?))
+            })
+            .collect::<std::result::Result<_, geometry::Empty>>()?;
+        let drawn: BTreeSet<(String, Rect)> = lower
+            .iter()
+            .map(|(layer, r)| {
+                Ok((
+                    layer.clone(),
+                    Rect::checked(r.x0, r.y0 - under.y0, r.x1, r.y1 - under.y0)?,
+                ))
+            })
+            .collect::<std::result::Result<_, geometry::Empty>>()?;
+        let how = if image.across {
+            "turned top to bottom and across the axis"
+        } else {
+            "turned top to bottom"
+        };
+        if turned != drawn {
+            let differing: BTreeSet<&str> = turned
+                .symmetric_difference(&drawn)
+                .map(|(layer, _)| layer.as_str())
+                .collect();
+            return refused(located(
+                &source(a),
+                &format!(
+                    "{} and {} are each other's images under a symmetry statement of their frame, \
+                     but not as drawn on {}'s {} nm grid: {}'s conductors and cuts {how} aren't \
+                     {}'s on {}; two rows of transistors are images where their `sd` sides are \
+                     opposite and their devices, finger counts, diffusion sharing, dummies and \
+                     contacts reflect onto each other",
+                    a.code(),
+                    b.code(),
+                    given.tech.name(),
+                    given.tech.grid(),
+                    a.name(),
+                    b.name(),
+                    differing.into_iter().collect::<Vec<_>>().join(", "),
+                ),
+            ));
+        }
+        let fa: Vec<i64> = built_a.fingers.iter().map(|(_, n)| *n).collect();
+        let mut fb: Vec<i64> = built_b.fingers.iter().map(|(_, n)| *n).collect();
+        if image.across {
+            fb.reverse();
+        }
+        if fa != fb {
+            return refused(located(
+                &source(a),
+                &format!(
+                    "{} and {} are each other's images under a symmetry statement of their frame, \
+                     but their drawn finger counts differ ({fa:?} against {fb:?}), so their rows \
+                     can't be images",
+                    a.code(),
+                    b.code(),
+                ),
+            ));
+        }
     }
     Ok(())
 }
@@ -3206,6 +3368,8 @@ struct PreparedFrame<'r> {
     spaces: Vec<(String, Vec<(String, i64)>)>,
     planned: Vec<planning::Row>,
     meets: &'r [Meet],
+    images: Vec<RowImage>,
+    what: String,
     frame: String,
     index: usize,
 }
@@ -3651,6 +3815,8 @@ fn prepare_frame<'r>(
         spaces,
         planned,
         meets,
+        images: images.to_vec(),
+        what: what.to_string(),
         frame: frame.to_string(),
         index,
     })
@@ -3675,6 +3841,8 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
         spaces,
         mut planned,
         meets,
+        images,
+        what,
         frame,
         index,
     } = prepared;
@@ -3865,6 +4033,7 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
         let found = ringed(given, &cells, tapped, &rail_widths, &matched_nets)?;
         built_cells = found.0;
         columns = found.1;
+        check_transistor_images(given, rows, &images, &cells, &built_cells, &what)?;
     } else {
         columns = Vec::new();
     }

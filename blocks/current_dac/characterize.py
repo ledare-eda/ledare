@@ -390,7 +390,7 @@ class Bench:
             self.block,
             "test_code_transition",
             self.pdk,
-            swept={"transition": 0},
+            swept={"before": 0, "after": 7},
         )
         parameters = data_run.parameters_of(requests, CodeTransitionParameters)
         parameters.before, parameters.after = before, after

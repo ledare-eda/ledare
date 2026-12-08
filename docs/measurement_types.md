@@ -357,17 +357,17 @@ axis: where a spec's expectation judges that path bare (`curve.low`), by one
 constant member (`response.absolute_error[0]`, `response.outputs["outa"].low`,
 `response.outputs["outa"].settling[1]`, standalone or inside `each({...})`), or
 across a collection or list slice (`each(curve.outputs.low)`,
-`every(weights.dnl_magnitude[1:])`), the view draws the expectation's limit on
+`worst(weights.dnl_magnitude[1:])`), the view draws the expectation's limit on
 the axis. For a path crossing a collection, a marker names its member with `key`
 (the map key, including an empty string, a repeated named message's `name`
 field, or an unnamed repeated field's decimal index in the whole list, as the
 runner keys its lines), and the view draws that marker only when the line (or,
-for `every(...)`, the condition's judged cell) judging that member is open, so
+for `worst(...)`, the condition's judged cell) judging that member is open, so
 many members on one panel do not clutter it. A curve may likewise carry
 `collection` (the path up to and including the result's free collection, as
 `outputs` or `dnl_magnitude`, or a sequence of collection paths where one curve
 serves several collections with the same key) together with `key` (all validated
-by `figure.check` against the result): when the open line or `every(...)` cell
+by `figure.check` against the result): when the open line or `worst(...)` cell
 judges a path crossing any of those collections for a member, the view draws
 that member's curve as chosen (with hover readout priority, wherever it stands
 among the panel's curves), every other curve on that panel in the quiet plain

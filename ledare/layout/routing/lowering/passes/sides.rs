@@ -362,6 +362,7 @@ pub struct Near<'a> {
     pub sources: &'a Ordered<String, String>,
     pub holding: &'a Holding,
     pub pieces: &'a Ordered<String, usize>,
+    pub rail_sides: &'a proofs::RailSides,
     /// The width at which a pad's side reads each routed shape for its wide
     /// metal's space (`placing::PieceWidths`).
     pub widths: &'a PieceWidths,
@@ -535,6 +536,7 @@ fn near_pair<S: Solver + Clone>(
                 given.sources,
                 w_held.as_ref(),
                 given.pieces,
+                given.rail_sides,
             ) {
                 return Ok(None);
             }
@@ -551,6 +553,7 @@ fn near_pair<S: Solver + Clone>(
                     given.sources,
                     w_held.as_ref(),
                     given.pieces,
+                    given.rail_sides,
                 ) {
                     apart_idx[apart_len] = idx;
                     apart_len += 1;

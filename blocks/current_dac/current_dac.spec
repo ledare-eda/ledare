@@ -66,7 +66,7 @@ spec(
                 within(each(curve.linearity), q("0 LSB"), r().max_systematic_error, label = "{}"),
                 within(curve.gain_error, q("0 1"), r().max_gain_error, label = "gain_error"),
                 within(curve.offset, q("0 LSB"), r().max_offset, label = "offset"),
-                at_most(every(curve.current_budget), r().max_current, label = "current_budget"),
+                at_most(worst(curve.current_budget), r().max_current, label = "current_budget"),
                 within_relative(
                     each(curve.current_budget),
                     9 * p().reference_current,
@@ -95,7 +95,7 @@ spec(
                 within(each(curve.linearity), q("0 LSB"), r().max_systematic_error, label = "{}"),
                 within(curve.gain_error, q("0 1"), r().max_gain_error, label = "gain_error"),
                 within(curve.offset, q("0 LSB"), r().max_offset, label = "offset"),
-                at_most(every(curve.current_budget), r().max_current, label = "current_budget"),
+                at_most(worst(curve.current_budget), r().max_current, label = "current_budget"),
                 within_relative(
                     each(curve.current_budget),
                     9 * p().reference_current,
@@ -157,7 +157,17 @@ spec(
             """,
         ),
         "code_transition": test(
-            conditions = pvt * sweep("transition", q("0 1"), q("1 1"), q("2 1"), q("3 1")),
+            conditions = pvt
+            * points(
+                "transition",
+                columns = ["before", "after"],
+                rows = [
+                    [q("0 1"), q("7 1")],
+                    [q("7 1"), q("0 1")],
+                    [q("3 1"), q("4 1")],
+                    [q("4 1"), q("3 1")],
+                ],
+            ),
             measures = [response := bench().transition],
             expect = [
                 at_most(response.absolute_error[0], r().max_sampled_error, label = "sampled_error"),

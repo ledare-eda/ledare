@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The Samples tab: a Monte Carlo line's samples as a histogram, its marks,
-// and their figures, plus (for `every(...)` lines whose report keeps
+// and their figures, plus (for `worst(...)` lines whose report keeps
 // members) the spread across every member above the histogram, where
 // clicking a member shows its samples below; drawn by the shared figure
 // renderer (ledare/view/common/figure). `sampleMarks`, `binWidth`,
@@ -73,7 +73,7 @@ function meanSigma(values) {
   return [mean, sigma];
 }
 
-// Which member of `cell`'s `every(...)` members is currently active: the
+// Which member of `cell`'s `worst(...)` members is currently active: the
 // chosen member (`selectedKey`) where it exists among the cell's members
 // and differs from the judged member, else the judged member.
 function activeMemberOf(cell, selectedKey) {
@@ -96,7 +96,7 @@ function activeMemberOf(cell, selectedKey) {
   return { members, judgedKey, chosen: hit, isJudged: true };
 }
 
-// Plain-data description of the spread figure for an `every(...)` statistic
+// Plain-data description of the spread figure for a `worst(...)` statistic
 // line: every member's bound and estimate as discrete point series (never
 // joined), the line's limit with its forbidden side, the judged member ringed,
 // and any chosen non-judged member marked by a vertical line and accent ring.
@@ -455,7 +455,7 @@ export function readingOf(ax, statistic, fromUnit, axisUnit) {
   );
 }
 
-// A sampled line's samples at the chosen condition: for `every(...)` lines
+// A sampled line's samples at the chosen condition: for `worst(...)` lines
 // whose report keeps members, the spread figure across every member above
 // the histogram; and the active member's histogram with the mean, estimate,
 // bound and limit where they stand on its axis (`sampleMarks`).
@@ -870,8 +870,8 @@ export function samples(row, pick, found) {
   ];
 }
 
-// The samples' figures in short, following the active member when an
-// `every(...)` line carries members, with a keyboard-accessible select in
+// The samples' figures in short, following the active member when a
+// `worst(...)` line carries members, with a keyboard-accessible select in
 // the `member` row bound to the same selection state as clicking the spread.
 export function sampleFigures(row, pick, found) {
   const cell = row.c.cells[pick];

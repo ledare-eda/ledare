@@ -2035,13 +2035,13 @@ passes on: gf180mcuD, sky130A
 
 == subcells_pair_no_axis.stk
 passes on: 
-subcells_pair_no_axis.stk:10:5: the subcell `pair` draws the pair "M1" and "M2", but has no axis: a subcell that draws a pair has a real one, at its x = 0, in its one frame, through a row whose pattern has a `|`, as the rows check its pairs about it (in gf180mcuD, sky130A)
+subcells_pair_no_axis.stk:10:5: the subcell `pair` draws the pair "M1" and "M2", but has no axis: a subcell that draws a pair has a real vertical axis at its x = 0, in its one frame, through a row whose pattern has a `|`, or a whole-frame `mirror_y` (without `within`) pairing their rows and contacts top to bottom (in gf180mcuD, sky130A)
 def pair():
     ^^^^
 
 == subcells_paired_turned.stk
 passes on: 
-subcells_paired_turned.stk:51:17: the subcell `pair` is turned 90, but draws a pair of the schematic's about its axis: a quarter turn would lay its axis across the row's, where it stands with that axis on the row's, about which the block's pairs and its fill are mirrored, so turn it 180, or not at all (in gf180mcuD, sky130A)
+subcells_paired_turned.stk:51:17: the subcell `pair` is turned 90, but draws a pair of the schematic's about its axis: a quarter turn would lay its vertical axis across the row's or its horizontal axis upright, where the block's pairs and its fill are mirrored about those axes, so turn it 180, or not at all (in gf180mcuD, sky130A)
                 pairs := cells(pair(), turned = {"pair": 90}),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -2050,7 +2050,7 @@ passes on:
 subcells_paired_turned_paths.stk:42:13: `allow_unrelated_conductors` in the subcell `pair` names a group of "XC", which it doesn't place: a statement covers its own drawing, and names a group of a block that its rows of cells place, or those of a subcell that it calls (in gf180mcuD, sky130A)
             allow_unrelated_conductors(["XC/M1", "XC/M2"], why = "placed by the caller"),
             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-subcells_paired_turned_paths.stk:55:17: the subcell `pair` is turned 90, but draws a pair of the schematic's about its axis: a quarter turn would lay its axis across the row's, where it stands with that axis on the row's, about which the block's pairs and its fill are mirrored, so turn it 180, or not at all (in gf180mcuD, sky130A)
+subcells_paired_turned_paths.stk:55:17: the subcell `pair` is turned 90, but draws a pair of the schematic's about its axis: a quarter turn would lay its vertical axis across the row's or its horizontal axis upright, where the block's pairs and its fill are mirrored about those axes, so turn it 180, or not at all (in gf180mcuD, sky130A)
                 pairs := cells(pair(), turned = {"pair": 90}),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -2278,9 +2278,9 @@ units_patterns_refused.stk:23:79: `capacitor_units`' `turned` turns CCa a quarte
 
 == units_subcells_refused.stk
 passes on: 
-units_subcells_refused.stk:25:21: this `mirror_y` makes the rows of capacitor units `upper` and `lower` each other's images in a subcell, which can't picture a pair of them yet: a subcell's cut carries one axis, across at its x = 0, which its parent credits with every pair that it owns, not each pair's top to bottom; draw the two rows in the block's own layout, or the pair in a row of units with an axis (`|`) (in gf180mcuD, sky130A)
-                    mirror_y(),
-                    ^^^^^^^^^^
+units_subcells_refused.stk:26:21: this `mirror_y` makes the rows of capacitor units `upper` and `lower` each other's images in a subcell without a whole-frame `mirror_y`: pairing passive rows top to bottom in a subcell requires a whole-frame `mirror_y` (without `within`) on its one frame so its fill and recorded axis height mirror top to bottom; add a whole-frame `mirror_y`, draw the two rows in the block's own layout, or the pair in a row of units with an axis (`|`) (in gf180mcuD, sky130A)
+                    mirror_y(within = [upper, lower]),
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == unordered.stk
 passes on: gf180mcuD, sky130A

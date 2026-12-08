@@ -175,9 +175,11 @@ current, and reference input voltage), and CodeTransition
 against the final code's operating point
 ([decisions/specs.md](../../docs/internal/decisions/specs.md#measurement-types),
 "CurrentSettling is no library type: ..."). Its tables choose the outputs'
-levels by the output case and the codes by the transition,
-`{0: lowest, 1: middle, ...}[condition()["output_case"]]`, and its expectations
-read the codes' figures across their collections, `every(curve.current_budget)`,
+levels by the output case,
+`{0: lowest, 1: middle, ...}[condition()["output_case"]]`, its code transition
+test pairs its codes with
+`points("transition", columns = ["before", "after"], ...)` and its expectations
+read the codes' figures across their collections, `worst(curve.current_budget)`,
 `each(3 * sigma(curves.linearity))`. Its fixtures name their nets in letters and
 digits, as a drawing does: its drivers' `drive<control>` and its receiver's
 `<output>rx`. Its bench tests (`current_dac_bench_test.py`) and the

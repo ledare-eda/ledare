@@ -7,10 +7,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use exceptions_rust_proto::ledare::{
-    CheckExceptions, EstimateReasons, Exceptions, ExtractedEstimateDecline,
-    ExtractedEstimateFigure, ExtractedEstimateOverride, ExtractedGuideline, ExtractedItem,
-    ExtractedTransientFigure, GuidelineDeclines, GuidelineOutput, TakenEstimate, TakenEstimates,
-    TransientFigures, exception_entry,
+    CheckExceptions, EffectiveEstimateOverride, EffectiveInputs, EffectiveTransientFigure,
+    EstimateReasons, Exceptions, ExtractedEstimateDecline, ExtractedEstimateFigure,
+    ExtractedEstimateOverride, ExtractedGuideline, ExtractedItem, ExtractedTransientFigure,
+    GuidelineDeclines, GuidelineOutput, TakenEstimate, TakenEstimates, TransientFigures,
+    exception_entry,
 };
 use list_rust_proto::ledare::{
     CheckBasis, EstimateEntry, EstimateFills, PdkList, check_entry::Kind as CheckKind,
@@ -565,6 +566,9 @@ pub struct Extracted {
     /// What the target takes of the estimates that each reader reads on
     /// each process, by (process, reader), with reasons.
     pub reasons: BTreeMap<(String, String), EstimateReasons>,
+    /// What the target's checks effectively rest on per process, without
+    /// reasons (`EffectiveInputs`, including `unchecked` check opt-outs).
+    pub effective_inputs: BTreeMap<String, EffectiveInputs>,
 }
 
 /// Caller-supplied metadata for validating and extracting an exceptions file.
@@ -3250,6 +3254,79 @@ impl<'a> Validator<'a> {
         }
 
         let (taken, reasons) = self.extracted_estimates();
+
+        let mut effective_inputs = BTreeMap::new();
+        let target = self.ctx.target;
+        for pdk in target_processes {
+            let declined: Vec<String> = self
+                .declined_estimates
+                .iter()
+                .filter(|((t, p, _), _)| t == target && p == pdk)
+                .map(|((_, _, estimate), _)| estimate.clone())
+                .collect();
+            let overridden: Vec<EffectiveEstimateOverride> = self
+                .overridden_estimates
+                .iter()
+                .filter(|((t, p, _), _)| t == target && p == pdk)
+                .map(|((_, _, estimate), (found, _))| {
+                    let figures = if let Some(value) = found.value {
+                        vec![ExtractedEstimateFigure {
+                            name: String::new(),
+                            value,
+                            ..Default::default()
+                        }]
+                    } else {
+                        found
+                            .figures
+                            .iter()
+                            .map(|(name, value)| ExtractedEstimateFigure {
+                                name: name.clone(),
+                                value: *value,
+                                ..Default::default()
+                            })
+                            .collect()
+                    };
+                    EffectiveEstimateOverride {
+                        estimate: estimate.clone(),
+                        figures,
+                        ..Default::default()
+                    }
+                })
+                .collect();
+            let eff_transients: Vec<EffectiveTransientFigure> = self.transient_figures_by_pdk[pdk]
+                .values()
+                .map(|tf| EffectiveTransientFigure {
+                    device_class: tf.device_class.clone(),
+                    peak: tf.peak,
+                    duty: tf.duty,
+                    ..Default::default()
+                })
+                .collect();
+            let mut unchecked_set: BTreeSet<String> = BTreeSet::new();
+            if let Some(pc) = self.pdk_checks_for(target, pdk) {
+                for (check, rules) in pc.implemented_entries() {
+                    if unchecked_for_target.contains_key(rules.opt_out_of(check)) {
+                        unchecked_set.insert(check.to_string());
+                    }
+                }
+                for pool_key in &pc.pool_opt_outs {
+                    if unchecked_for_target.contains_key(pool_key) {
+                        unchecked_set.insert(pool_key.clone());
+                    }
+                }
+            }
+            effective_inputs.insert(
+                pdk.clone(),
+                EffectiveInputs {
+                    declined,
+                    overridden,
+                    transient_figures: eff_transients,
+                    unchecked: unchecked_set.into_iter().collect(),
+                    ..Default::default()
+                },
+            );
+        }
+
         (
             self.problems,
             Extracted {
@@ -3259,6 +3336,7 @@ impl<'a> Validator<'a> {
                 transient_figures,
                 taken,
                 reasons,
+                effective_inputs,
             },
         )
     }
@@ -3551,6 +3629,20 @@ pub fn opt_out_message(extracted: &Extracted, check: &str) -> CheckExceptions {
     CheckExceptions {
         check: check.to_string(),
         unchecked_why: opted_out.then(|| "unchecked".to_string()),
+        ..Default::default()
+    }
+}
+
+/// Returns a reason-free copy of `inputs` with `unchecked` cleared: what a
+/// `ledare_variant(inherit_estimates = True)` inherits from its base block
+/// (declined estimates, scalar and named overrides, and transient figures),
+/// without ever leaking the base block's `unchecked` opt-outs.
+pub fn inheritable_effective_inputs(inputs: &EffectiveInputs) -> EffectiveInputs {
+    EffectiveInputs {
+        declined: inputs.declined.clone(),
+        overridden: inputs.overridden.clone(),
+        transient_figures: inputs.transient_figures.clone(),
+        unchecked: Vec::new(),
         ..Default::default()
     }
 }

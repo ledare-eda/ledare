@@ -73,6 +73,18 @@ impl Walk<'_> {
                         self.expression(value);
                     }
                 }
+                Some(axis::Kind::Points(points)) => {
+                    self.reference(&mut points.name);
+                    for column in &mut points.columns {
+                        unplace(&mut column.place);
+                    }
+                    for row in &mut points.rows {
+                        unplace(&mut row.place);
+                        for value in &mut row.values {
+                            self.expression(value);
+                        }
+                    }
+                }
                 _ => {}
             }
         }

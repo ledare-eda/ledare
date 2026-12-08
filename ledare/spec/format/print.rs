@@ -139,7 +139,7 @@ fn breaks_bare(x: &X) -> bool {
     match x {
         X::Chain(..) => true,
         X::Unary(_, operand) => breaks_bare(operand),
-        X::Atom(_) | X::Call(..) | X::Group(_) => false,
+        X::Atom(_) | X::Call(..) | X::Group(_) | X::Part(_) => false,
     }
 }
 
@@ -560,6 +560,9 @@ enum X {
     /// The operands of the outermost operation, of one precedence, each
     /// after the first with its operator: `a * b / c`.
     Chain(Box<X>, Vec<(&'static str, X)>),
+    /// A structured call laid out as a [`P`], as `points(...)` in a product
+    /// of conditions.
+    Part(Box<P>),
 }
 
 /// Whether `line` is one line within [`WIDTH`].
@@ -727,6 +730,7 @@ fn flat_x(x: &X) -> String {
             }
             text
         }
+        X::Part(part) => flat(part),
     }
 }
 
@@ -782,6 +786,7 @@ fn lay_out(x: &X, indent: &str, prefix: &str, suffix: &str) -> Vec<String> {
             }
             lines
         }
+        X::Part(part) => fmt(part, indent, prefix, suffix),
     }
 }
 
@@ -1522,6 +1527,29 @@ fn axis(axis: &Axis) -> X {
                 .chain(sweep.values.iter().map(canonical))
                 .collect(),
         ),
+        // A table of points, `points("transition", columns = [...], rows = [...])`.
+        Some(axis::Kind::Points(points)) => {
+            let columns = list(
+                points.columns.iter().map(|c| string(&c.name)).collect(),
+                false,
+            );
+            let rows = list(
+                points
+                    .rows
+                    .iter()
+                    .map(|row| list(row.values.iter().map(expression).collect(), false))
+                    .collect(),
+                false,
+            );
+            return X::Part(Box::new(call(
+                "points",
+                vec![string(&points.name.name)],
+                Keywords::new()
+                    .add("columns", columns)
+                    .add("rows", rows)
+                    .done(),
+            )));
+        }
         None => return X::Atom("None".to_string()),
     };
     if args.is_empty() {
@@ -1584,7 +1612,7 @@ fn expectation(expectation: &Expectation) -> P {
     } else if expectation.each {
         call("each", vec![expression(&expectation.value)], Vec::new())
     } else if expectation.every {
-        call("every", vec![expression(&expectation.value)], Vec::new())
+        call("worst", vec![expression(&expectation.value)], Vec::new())
     } else if expectation.sum {
         call("sum", vec![expression(&expectation.value)], Vec::new())
     } else {

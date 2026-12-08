@@ -1557,6 +1557,7 @@ struct Physical {
     sources: Ordered<String, String>,
     continued: Ordered<String, String>,
     held: Ordered<String, (String, String)>,
+    rail_sides: RailSides,
 }
 
 impl Physical {
@@ -1572,6 +1573,7 @@ impl Physical {
             sources: Ordered::new(),
             continued: Ordered::new(),
             held: Ordered::new(),
+            rail_sides: Ordered::new(),
         }
     }
 
@@ -1611,7 +1613,15 @@ impl Physical {
         let at = |f: &Footprint| f.shape(&coordinates);
         let pieces = self.pieces();
         let one = |a: &Footprint, b: &Footprint| {
-            one_conductor(a, b, &self.continued, &self.sources, &self.held, &pieces)
+            one_conductor(
+                a,
+                b,
+                &self.continued,
+                &self.sources,
+                &self.held,
+                &pieces,
+                &self.rail_sides,
+            )
         };
         let mut cs = Constraints::new(self.tech.grid(), &[], metric::Native);
         lacks(
@@ -2600,7 +2610,8 @@ fn a_rail_holds_a_vias_pad_only_on_the_rails_layer() {
         &scene.continued,
         &scene.sources,
         &scene.held,
-        &scene.pieces()
+        &scene.pieces(),
+        &scene.rail_sides,
     ));
 }
 
@@ -2672,7 +2683,15 @@ fn two_shapes_that_each_meet_a_pin_of_one_piece_are_one_conductor() {
     );
     let pieces = scene.pieces();
     let one = |a: &Footprint, b: &Footprint| {
-        one_conductor(a, b, &scene.continued, &scene.sources, &scene.held, &pieces)
+        one_conductor(
+            a,
+            b,
+            &scene.continued,
+            &scene.sources,
+            &scene.held,
+            &pieces,
+            &scene.rail_sides,
+        )
     };
     assert!(one(&above, &below));
     assert!(!one(&above, &other));
@@ -2690,7 +2709,8 @@ fn two_shapes_that_each_meet_a_pin_of_one_piece_are_one_conductor() {
         &scene.continued,
         &scene.sources,
         &scene.held,
-        &pieces
+        &pieces,
+        &scene.rail_sides,
     ));
 }
 
@@ -3587,8 +3607,10 @@ fn one_conductor_zero_alloc_paths_cover_joins_continued_held_and_pieces() {
     pieces.insert("p1".to_string(), 0);
     pieces.insert("p2".to_string(), 0);
     pieces.insert("p3".to_string(), 1);
-    let check =
-        |a: &Footprint, b: &Footprint| one_conductor(a, b, &continued, &sources, &held, &pieces);
+    let rail_sides = RailSides::new();
+    let check = |a: &Footprint, b: &Footprint| {
+        one_conductor(a, b, &continued, &sources, &held, &pieces, &rail_sides)
+    };
     // Shared join with asymmetric join-set sizes.
     let small_j = fixed_box("a", "m1", "n", (0, 0, 100, 100), &["j2"]);
     let big_j = fixed_box("b", "m1", "n", (0, 0, 100, 100), &["j0", "j1", "j2", "j3"]);
@@ -3736,57 +3758,33 @@ fn one_conductor_handles_large_disjoint_and_matching_join_sets() {
     let refs_b: Vec<&str> = joins_b.iter().map(String::as_str).collect();
     let fa = fixed_box("u", "m2", "n", (0, 0, 100, 100), &refs_a);
     let fb = fixed_box("v", "m2", "n", (500, 0, 600, 100), &refs_b);
+    let rail_sides = RailSides::new();
+    let check = |a: &Footprint, b: &Footprint| {
+        one_conductor(a, b, &continued, &sources, &held, &pieces, &rail_sides)
+    };
     // 20 disjoint eligible joins on both sides (> 8 threshold -> HashSet path).
-    assert!(!one_conductor(
-        &fa, &fb, &continued, &sources, &held, &pieces
-    ));
-    assert!(!one_conductor(
-        &fb, &fa, &continued, &sources, &held, &pieces
-    ));
+    assert!(!check(&fa, &fb));
+    assert!(!check(&fb, &fa));
 
     // Share one piece across the two large join sets.
     pieces.insert("jb_19".to_string(), 7);
-    assert!(one_conductor(
-        &fa, &fb, &continued, &sources, &held, &pieces
-    ));
-    assert!(one_conductor(
-        &fb, &fa, &continued, &sources, &held, &pieces
-    ));
+    let check = |a: &Footprint, b: &Footprint| {
+        one_conductor(a, b, &continued, &sources, &held, &pieces, &rail_sides)
+    };
+    assert!(check(&fa, &fb));
+    assert!(check(&fb, &fa));
 
     // Wrong layer does not match even with a shared piece id.
     let fa_m3 = fixed_box("u", "m3", "n", (0, 0, 100, 100), &refs_a);
     let fb_m3 = fixed_box("v", "m3", "n", (500, 0, 600, 100), &refs_b);
-    assert!(!one_conductor(
-        &fa_m3, &fb_m3, &continued, &sources, &held, &pieces
-    ));
+    assert!(!check(&fa_m3, &fb_m3));
 
     // Asymmetric small (<= 8) vs large (> 8) join sets.
     let small_match = fixed_box("s", "m2", "n", (0, 0, 100, 100), &["ja_0", "ja_7", "ja_1"]);
     let small_disjoint = fixed_box("s", "m2", "n", (0, 0, 100, 100), &["ja_0", "ja_1", "ja_2"]);
-    assert!(one_conductor(
-        &small_match,
-        &fb,
-        &continued,
-        &sources,
-        &held,
-        &pieces
-    ));
-    assert!(one_conductor(
-        &fb,
-        &small_match,
-        &continued,
-        &sources,
-        &held,
-        &pieces
-    ));
-    assert!(!one_conductor(
-        &small_disjoint,
-        &fb,
-        &continued,
-        &sources,
-        &held,
-        &pieces
-    ));
+    assert!(check(&small_match, &fb));
+    assert!(check(&fb, &small_match));
+    assert!(!check(&small_disjoint, &fb));
 
     // Large balanced interleaved join sets (exercises `BTreeSet::intersection`
     // linear merge in `shares_join`, including different-net pairs).
@@ -3796,29 +3794,13 @@ fn one_conductor_handles_large_disjoint_and_matching_join_sets() {
     let odd_refs: Vec<&str> = odd_joins.iter().map(String::as_str).collect();
     let f_even = fixed_box("e", "m1", "net_a", (0, 0, 100, 100), &even_refs);
     let f_odd = fixed_box("o", "m1", "net_b", (200, 0, 300, 100), &odd_refs);
-    assert!(!one_conductor(
-        &f_even, &f_odd, &continued, &sources, &held, &pieces
-    ));
+    assert!(!check(&f_even, &f_odd));
     let mut odd_with_match = odd_joins.clone();
     odd_with_match.push("j_064".to_string());
     let odd_match_refs: Vec<&str> = odd_with_match.iter().map(String::as_str).collect();
     let f_odd_match = fixed_box("o", "m1", "net_b", (200, 0, 300, 100), &odd_match_refs);
-    assert!(one_conductor(
-        &f_even,
-        &f_odd_match,
-        &continued,
-        &sources,
-        &held,
-        &pieces
-    ));
-    assert!(one_conductor(
-        &f_odd_match,
-        &f_even,
-        &continued,
-        &sources,
-        &held,
-        &pieces
-    ));
+    assert!(check(&f_even, &f_odd_match));
+    assert!(check(&f_odd_match, &f_even));
 
     // Large imbalanced (9:1) join sets: both disjoint ranges and interleaved
     // disjoint sets go through `BTreeSet::intersection` (> 2 joins).
@@ -3831,17 +3813,497 @@ fn one_conductor_handles_large_disjoint_and_matching_join_sets() {
     let fs = fixed_box("s", "m1", "net_a", (0, 0, 100, 100), &s_refs);
     let fli = fixed_box("li", "m1", "net_b", (200, 0, 300, 100), &li_refs);
     let fld = fixed_box("ld", "m1", "net_b", (200, 0, 300, 100), &ld_refs);
-    assert!(!one_conductor(
-        &fs, &fli, &continued, &sources, &held, &pieces
-    ));
-    assert!(!one_conductor(
-        &fs, &fld, &continued, &sources, &held, &pieces
-    ));
+    assert!(!check(&fs, &fli));
+    assert!(!check(&fs, &fld));
     let mut large_match = large_interleaved.clone();
     large_match.push("r_0063".to_string());
     let lm_refs: Vec<&str> = large_match.iter().map(String::as_str).collect();
     let flm = fixed_box("lm", "m1", "net_b", (200, 0, 300, 100), &lm_refs);
-    assert!(one_conductor(
-        &fs, &flm, &continued, &sources, &held, &pieces
-    ));
+    assert!(check(&fs, &flm));
+}
+
+#[test]
+fn opposing_perpendicular_runs_on_a_rail_are_one_conductor_and_same_side_are_not() {
+    // A horizontal tap rail on m1, 360 nm tall (-180 to 180) on gf180mcuD
+    // (where m1 width is 230/240 nm and space is 230 nm, so two straps
+    // cannot separate in y inside the rail). Two vertical runs entering from
+    // opposite sides (above vs below) stay on opposite sides outside the
+    // rail, with the rail's metal joining them and covering any gap between
+    // their ends within it: one_conductor is true (for aligned 0 nm,
+    // partially overlapping 100 nm, and horizontally facing 300 nm offsets,
+    // and for a taller rail leaving a vertical gap inside the rail). Two
+    // same-side straps face each other across air outside the rail and MUST
+    // stay separated (one_conductor is false). A pass-through run, a
+    // parallel run, another layer, another rail of the same net, and another
+    // net are also false; a run bridging two rails opposes straps on the
+    // opposite side of each.
+    use request_testing::graph::segment::Direction::{DOWN, LEFT, UP};
+    let mut m = first("gf180mcuD");
+    rail_rows(&mut m, -180, 180);
+    // Add a second tap row of the same net so cross-rail and bridging runs
+    // can be tested against two distinct rails.
+    let rail2 = request_testing::shape("m1", "vss", rect(-1000, 2000, 1000, 2360));
+    let native_rows = m
+        .placed
+        .get_or_insert_default()
+        .native_rows
+        .get_or_insert_default();
+    native_rows.rows.push(placed_rust_proto::ledare::rows::Row {
+        name: "tap2".into(),
+        envelope: buffa::MessageField::some(rect(-1000, 2000, 1000, 2360)),
+        rail: buffa::MessageField::some(placed_rust_proto::ledare::rows::Contact {
+            name: "tap2.rail".into(),
+            shape: buffa::MessageField::some(rail2.clone()),
+            region: buffa::MessageField::some(rect(-1000, 2000, 1000, 2360)),
+            kind: buffa::EnumValue::from(placed_rust_proto::ledare::rows::contact::Kind::RAIL),
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    native_rows.least.push(0);
+    native_rows
+        .stated
+        .push(placed_rust_proto::ledare::rows::Gap {
+            gap: Some(placed_rust_proto::ledare::rows::__buffa::oneof::gap::Gap::Nm(0)),
+            ..Default::default()
+        });
+    let req = request(&m);
+    let rail_rect = Rect::new(-1000, -180, 1000, 180);
+    let rail2_rect = Rect::new(-1000, 2000, 1000, 2360);
+    let mut scene = Physical::new("gf180mcuD");
+    scene.base.push(Shape::new("m1", rail_rect, "vss"));
+    scene.base.push(Shape::new("m1", rail2_rect, "vss"));
+
+    let rail_pins = [
+        ("r_top1", "tap.rail", rail_rect),
+        ("r_top2", "tap.rail", rail_rect),
+        ("r_bot1", "tap.rail", rail_rect),
+        ("r_bot2", "tap.rail", rail_rect),
+        ("r_via", "tap.rail", rail_rect),
+        ("r_mid", "tap.rail", rail_rect),
+        ("r_par", "tap.rail", rail_rect),
+        ("r_in1", "tap.rail", rail_rect),
+        ("r_in2", "tap.rail", rail_rect),
+        ("r_br1", "tap.rail", rail_rect),
+        ("r_br2", "tap2.rail", rail2_rect),
+        ("r2_top", "tap2.rail", rail2_rect),
+        ("r2_bot", "tap2.rail", rail2_rect),
+    ];
+    for (p, src, r) in rail_pins {
+        scene.graph.nodes.push(pin(p, src, NativeArea::OFF));
+        scene.terminals.insert(p.into(), Shape::new("m1", r, "vss"));
+        scene.sources.insert(p.into(), src.into());
+    }
+    scene.graph.nodes.extend([
+        via("v_rail", "m1", "m2", Some("r_via"), None),
+        junction("j_top", "m1", false),
+        junction("j_bot", "m1", false),
+        junction("j_mid", "m1", false),
+        junction("j_out", "m1", false),
+        junction("j_m2", "m2", false),
+    ]);
+
+    // Canonicalized runs (each turned UP/RIGHT as `straight_runs::chained`
+    // gives them) plus raw DOWN/LEFT single segments to exercise both paths.
+    let runs: Vec<Vec<request_testing::graph::Segment>> = vec![
+        // Entering tap.rail from above (DOWN authored as c -> r_top1)
+        vec![segment("s_top1", "m1", "j_top", "r_top1", DOWN, 240, false)],
+        // Entering tap.rail from above (UP from r_top2 -> j_top)
+        vec![segment("s_top2", "m1", "r_top2", "j_top", UP, 240, false)],
+        // Entering tap.rail from below (UP authored as j_bot -> r_bot1)
+        vec![segment("s_bot1", "m1", "j_bot", "r_bot1", UP, 240, false)],
+        // Entering tap.rail from below (DOWN from r_bot2 -> j_bot)
+        vec![segment("s_bot2", "m1", "r_bot2", "j_bot", DOWN, 240, false)],
+        // Entering tap.rail from above through a via at r_via (multi-segment)
+        vec![
+            segment("s_via", "m1", "v_rail", "j_mid", UP, 240, false),
+            segment("s_via_hi", "m1", "j_mid", "j_top", UP, 240, false),
+        ],
+        // On m2 at v_rail (wrong layer for tap.rail)
+        vec![segment("s_m2", "m2", "v_rail", "j_m2", UP, 280, false)],
+        // Passing THROUGH r_mid on tap.rail (interior point only)
+        vec![
+            segment("s_thru", "m1", "j_bot", "r_mid", UP, 240, false),
+            segment("s_thru_hi", "m1", "r_mid", "j_top", UP, 240, false),
+        ],
+        // Parallel (horizontal, non-continuing) run from r_par
+        vec![segment("s_par", "m1", "r_par", "j_out", RIGHT, 240, false)],
+        // Parallel (horizontal, non-continuing) run going LEFT from r_par
+        vec![segment("s_par_l", "m1", "r_par", "j_out", LEFT, 240, false)],
+        // Vertical run with BOTH ends on tap.rail
+        vec![segment("s_in", "m1", "r_in1", "r_in2", UP, 240, false)],
+        // Vertical run bridging tap.rail (low) -> tap2.rail (high)
+        vec![segment("s_bridge", "m1", "r_br1", "r_br2", UP, 240, false)],
+        // Straps on tap2.rail from above and below
+        vec![segment("s2_top", "m1", "r2_top", "j_top", UP, 240, false)],
+        vec![segment("s2_bot", "m1", "j_bot", "r2_bot", UP, 240, false)],
+    ];
+    scene.rail_sides = rail_sides(
+        &req,
+        &scene.graph,
+        &runs,
+        &scene.terminals,
+        &scene.sources,
+        &scene.tech,
+    );
+    scene.held = held(
+        &req,
+        &scene.graph,
+        &scene.terminals,
+        &scene.sources,
+        &[],
+        &scene.continued,
+    );
+
+    let fp = |owner: &str, layer: &str, net: &str, r: (i64, i64, i64, i64), joins: &[&str]| {
+        fixed_box(owner, layer, net, r, joins)
+    };
+    let top1 = fp("s_top1", "m1", "vss", (0, -60, 240, 800), &["r_top1"]);
+    let top2 = fp("s_top2", "m1", "vss", (100, -60, 340, 800), &["r_top2"]);
+    let bot1_aligned = fp("s_bot1", "m1", "vss", (0, -800, 240, 60), &["r_bot1"]);
+    let bot1_off100 = fp("s_bot1", "m1", "vss", (100, -800, 340, 60), &["r_bot1"]);
+    let bot1_off300 = fp("s_bot1", "m1", "vss", (300, -800, 540, 60), &["r_bot1"]);
+    let bot2 = fp("s_bot2", "m1", "vss", (100, -800, 340, 60), &["r_bot2"]);
+    let via_top = fp("s_via", "m1", "vss", (0, -60, 240, 800), &["r_via"]);
+    let m2_top = fp("s_m2", "m2", "vss", (0, -60, 280, 800), &["r_via"]);
+    let m2_bot = fp("s_bot1", "m2", "vss", (0, -800, 280, 60), &["r_bot1"]);
+    let thru = fp("s_thru", "m1", "vss", (0, -800, 240, 800), &["r_mid"]);
+    let par = fp("s_par", "m1", "vss", (0, -120, 1400, 120), &["r_par"]);
+    let par_l = fp("s_par_l", "m1", "vss", (-1400, -120, 0, 120), &["r_par"]);
+    let inside = fp(
+        "s_in",
+        "m1",
+        "vss",
+        (0, -180, 240, 180),
+        &["r_in1", "r_in2"],
+    );
+    let bridge = fp(
+        "s_bridge",
+        "m1",
+        "vss",
+        (0, -60, 240, 2240),
+        &["r_br1", "r_br2"],
+    );
+    let r2_top = fp("s2_top", "m1", "vss", (0, 2120, 240, 2800), &["r2_top"]);
+    let r2_bot = fp("s2_bot", "m1", "vss", (0, 1400, 240, 2240), &["r2_bot"]);
+    let other_net = fp("s_bot1", "m1", "vdd", (0, -800, 240, 60), &["r_bot1"]);
+
+    let pieces = scene.pieces();
+    let is_one = |a: &Footprint, b: &Footprint| {
+        one_conductor(
+            a,
+            b,
+            &scene.continued,
+            &scene.sources,
+            &scene.held,
+            &pieces,
+            &scene.rail_sides,
+        )
+    };
+    // Opposite sides of tap.rail (all authoring directions, via-at-rail end).
+    assert!(is_one(&top1, &bot1_aligned));
+    assert!(is_one(&bot1_aligned, &top1));
+    assert!(is_one(&top2, &bot2));
+    assert!(is_one(&via_top, &bot1_aligned));
+    // Both ends inside tap.rail: one conductor with either side.
+    assert!(is_one(&inside, &top1));
+    assert!(is_one(&inside, &bot1_aligned));
+    // Bridging run opposes straps on the far side of each rail, not the same side.
+    assert!(is_one(&bridge, &bot1_aligned));
+    assert!(is_one(&bridge, &r2_top));
+    assert!(!is_one(&bridge, &top1));
+    assert!(!is_one(&bridge, &r2_bot));
+    // Same-side straps on tap.rail MUST NOT be one_conductor!
+    assert!(!is_one(&top1, &top2));
+    assert!(!is_one(&bot1_aligned, &bot2));
+    // Pass-through, parallel non-continuing, wrong layer, other rail, other net.
+    assert!(!is_one(&thru, &top1));
+    assert!(!is_one(&thru, &bot1_aligned));
+    assert!(!is_one(&par, &top1));
+    assert!(!is_one(&par, &bot1_aligned));
+    assert!(!is_one(&par_l, &top1));
+    assert!(!is_one(&m2_top, &m2_bot));
+    assert!(!is_one(&top1, &r2_bot));
+    assert!(!is_one(&top1, &other_net));
+
+    // Full separation + unfilled + corners proof on the real rail geometry:
+    // aligned (0 nm), partially overlapping (100 nm), and horizontally facing
+    // (300 nm -> 60 nm gap covered by the rail) all pass with zero lacks.
+    for bot in [&bot1_aligned, &bot1_off100, &bot1_off300] {
+        assert_eq!(
+            names(&scene.proof(&[top1.clone(), bot.clone()], &[])),
+            vec![]
+        );
+    }
+    // Opposing straps that leave a 20 nm vertical gap inside a 500 nm rail:
+    // covered by the rail's metal, so zero lacks (no Unfilled lack).
+    let mut tall = Physical::new("gf180mcuD");
+    tall.base
+        .push(Shape::new("m1", Rect::new(-1000, -250, 1000, 250), "vss"));
+    tall.graph = scene.graph.clone();
+    tall.terminals = scene.terminals.clone();
+    tall.sources = scene.sources.clone();
+    tall.rail_sides = scene.rail_sides.clone();
+    let top_gap = fp("s_top1", "m1", "vss", (0, 10, 240, 800), &["r_top1"]);
+    let bot_gap = fp("s_bot1", "m1", "vss", (0, -800, 240, -10), &["r_bot1"]);
+    assert_eq!(names(&tall.proof(&[top_gap, bot_gap], &[])), vec![]);
+
+    // Regression: two same-side straps on the rail within min_space MUST lack
+    // separation in `proofs::lacks`.
+    assert_eq!(
+        names(&scene.proof(&[top1, top2], &[])),
+        vec![named_lack("s_top1", "m1", "s_top2")]
+    );
+}
+
+#[test]
+fn opposing_horizontal_runs_on_an_upright_rail_are_one_conductor_and_same_side_are_not() {
+    // A row of cells' upright rail pin on m3 (upright = true, 400 nm wide by
+    // 2000 nm tall on sky130A, where m3 min_space is 300 nm and wide_space is
+    // 400 nm, so 400 nm >= max(300, 400) while 400 < 2*300 + 300 = 900).
+    // Opposing horizontal runs (from left vs from right) are one conductor
+    // with zero lacks (aligned and offset in y); same-side horizontal runs
+    // and vertical (parallel) runs are not.
+    use request_testing::graph::segment::Direction::{DOWN, LEFT, UP};
+    use request_testing::{request_pin, shape};
+    let mut m = first("sky130A");
+    let rail_rect = Rect::new(-200, -1000, 200, 1000);
+    let rail_msg = shape("m3", "vss", rect(-200, -1000, 200, 1000));
+    *m.placed
+        .get_or_insert_default()
+        .native_rows
+        .get_or_insert_default() = placed_rust_proto::ledare::rows::Rows {
+        rows: vec![placed_rust_proto::ledare::rows::Row {
+            name: "cells".into(),
+            envelope: buffa::MessageField::some(rect(-200, -1000, 200, 1000)),
+            contacts: vec![placed_rust_proto::ledare::rows::Contact {
+                name: "cells.X.vss".into(),
+                shape: buffa::MessageField::some(rail_msg.clone()),
+                region: buffa::MessageField::some(rect(-200, -1000, 200, 1000)),
+                kind: buffa::EnumValue::from(placed_rust_proto::ledare::rows::contact::Kind::RAIL),
+                upright: true,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    m.pins.push(request_pin("cells.X.vss", rail_msg));
+    let req = request(&m);
+    let mut scene = Physical::new("sky130A");
+    scene.base.push(Shape::new("m3", rail_rect, "vss"));
+    for p in ["p_l1", "p_l2", "p_r1", "p_r2", "p_v1", "p_v2"] {
+        scene
+            .graph
+            .nodes
+            .push(pin(p, "cells.X.vss", NativeArea::OFF));
+        scene
+            .terminals
+            .insert(p.into(), Shape::new("m3", rail_rect, "vss"));
+        scene.sources.insert(p.into(), "cells.X.vss".into());
+    }
+    scene.graph.nodes.extend([
+        junction("j_l", "m3", false),
+        junction("j_r", "m3", false),
+        junction("j_u", "m3", false),
+    ]);
+    let runs = vec![
+        vec![segment("left1", "m3", "j_l", "p_l1", RIGHT, 300, false)],
+        vec![segment("left2", "m3", "p_l2", "j_l", LEFT, 300, false)],
+        vec![segment("right1", "m3", "j_r", "p_r1", LEFT, 300, false)],
+        vec![segment("right2", "m3", "p_r2", "j_r", RIGHT, 300, false)],
+        // Vertical runs are parallel to the upright rail: must not match.
+        vec![segment("vert_u", "m3", "p_v1", "j_u", UP, 300, false)],
+        vec![segment("vert_d", "m3", "j_u", "p_v2", DOWN, 300, false)],
+    ];
+    scene.rail_sides = rail_sides(
+        &req,
+        &scene.graph,
+        &runs,
+        &scene.terminals,
+        &scene.sources,
+        &scene.tech,
+    );
+    let fp = |owner: &str, r: (i64, i64, i64, i64), p: &str| fixed_box(owner, "m3", "vss", r, &[p]);
+    let left1 = fp("left1", (-900, 0, 120, 300), "p_l1");
+    let left2 = fp("left2", (-900, 100, 120, 400), "p_l2");
+    let right1_aligned = fp("right1", (-120, 0, 900, 300), "p_r1");
+    let right1_off100 = fp("right1", (-120, 100, 900, 400), "p_r1");
+    let right2 = fp("right2", (-120, 0, 900, 300), "p_r2");
+    let vert_u = fp("vert_u", (-150, -150, 150, 1500), "p_v1");
+    let vert_d = fp("vert_d", (-150, -150, 150, 1500), "p_v2");
+    let pieces = scene.pieces();
+    let is_one = |a: &Footprint, b: &Footprint| {
+        one_conductor(
+            a,
+            b,
+            &scene.continued,
+            &scene.sources,
+            &scene.held,
+            &pieces,
+            &scene.rail_sides,
+        )
+    };
+    assert!(is_one(&left1, &right1_aligned));
+    assert!(is_one(&left2, &right2));
+    assert!(!is_one(&left1, &left2));
+    assert!(!is_one(&right1_aligned, &right2));
+    assert!(!is_one(&vert_u, &left1));
+    assert!(!is_one(&vert_u, &vert_d));
+    assert_eq!(
+        names(&scene.proof(&[left1.clone(), right1_aligned], &[])),
+        vec![]
+    );
+    assert_eq!(
+        names(&scene.proof(&[left1.clone(), right1_off100], &[])),
+        vec![]
+    );
+    assert_eq!(
+        names(&scene.proof(&[left1, left2], &[])),
+        vec![named_lack("left1", "m3", "left2")]
+    );
+}
+
+#[test]
+fn thin_and_off_grid_rails_do_not_exempt_opposing_runs() {
+    // A rail thinner than max(min_space_nm, wide_space_nm) (such as a 230 nm
+    // sky130A m1 cell rail where m1.3a wide_space is 280 nm, or a 360 nm
+    // sky130A m3 rail where m3.3c wide_space is 400 nm) can expose opposing
+    // exterior corners to an attached-edge wide-metal DRC violation, and an
+    // off-grid rail can snap an endcap past a rail edge. Neither qualifies
+    // for `rail_sides`.
+    use request_testing::graph::segment::Direction::{LEFT, UP};
+    use request_testing::{request_pin, shape};
+
+    let check_case = |layer: &str,
+                      upright: bool,
+                      rail_r: Rect,
+                      upper_box: (i64, i64, i64, i64),
+                      lower_box: (i64, i64, i64, i64),
+                      expect_exempt: bool| {
+        let mut m = first("sky130A");
+        let rail_msg = shape(
+            layer,
+            "vss",
+            rect(rail_r.x0, rail_r.y0, rail_r.x1, rail_r.y1),
+        );
+        *m.placed
+            .get_or_insert_default()
+            .native_rows
+            .get_or_insert_default() = placed_rust_proto::ledare::rows::Rows {
+            rows: vec![placed_rust_proto::ledare::rows::Row {
+                name: "cells".into(),
+                envelope: buffa::MessageField::some(rect(
+                    rail_r.x0, rail_r.y0, rail_r.x1, rail_r.y1,
+                )),
+                contacts: vec![placed_rust_proto::ledare::rows::Contact {
+                    name: "cells.X.vss".into(),
+                    shape: buffa::MessageField::some(rail_msg.clone()),
+                    region: buffa::MessageField::some(rect(
+                        rail_r.x0, rail_r.y0, rail_r.x1, rail_r.y1,
+                    )),
+                    kind: buffa::EnumValue::from(
+                        placed_rust_proto::ledare::rows::contact::Kind::RAIL,
+                    ),
+                    upright,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        m.pins.push(request_pin("cells.X.vss", rail_msg));
+        let req = request(&m);
+        let mut scene = Physical::new("sky130A");
+        scene.base.push(Shape::new(layer, rail_r, "vss"));
+        for p in ["p_a", "p_b"] {
+            scene
+                .graph
+                .nodes
+                .push(pin(p, "cells.X.vss", NativeArea::OFF));
+            scene
+                .terminals
+                .insert(p.into(), Shape::new(layer, rail_r, "vss"));
+            scene.sources.insert(p.into(), "cells.X.vss".into());
+        }
+        scene
+            .graph
+            .nodes
+            .extend([junction("j_a", layer, false), junction("j_b", layer, false)]);
+        let (dir_a, dir_b) = if upright { (LEFT, RIGHT) } else { (DOWN, UP) };
+        let runs = vec![
+            vec![segment("s_a", layer, "j_a", "p_a", dir_a, 140, false)],
+            vec![segment("s_b", layer, "j_b", "p_b", dir_b, 140, false)],
+        ];
+        scene.rail_sides = rail_sides(
+            &req,
+            &scene.graph,
+            &runs,
+            &scene.terminals,
+            &scene.sources,
+            &scene.tech,
+        );
+        let fa = fixed_box("s_a", layer, "vss", upper_box, &["p_a"]);
+        let fb = fixed_box("s_b", layer, "vss", lower_box, &["p_b"]);
+        let pieces = scene.pieces();
+        let exempt = one_conductor(
+            &fa,
+            &fb,
+            &scene.continued,
+            &scene.sources,
+            &scene.held,
+            &pieces,
+            &scene.rail_sides,
+        );
+        assert_eq!(exempt, expect_exempt, "layer={layer} rail={rail_r:?}");
+        let lacks = names(&scene.proof(&[fa, fb], &[]));
+        if expect_exempt {
+            assert!(lacks.is_empty(), "layer={layer} rail={rail_r:?}: {lacks:?}");
+        } else {
+            assert_eq!(
+                lacks,
+                vec![named_lack("s_a", layer, "s_b")],
+                "layer={layer} rail={rail_r:?}"
+            );
+        }
+    };
+
+    // Counterexample: 230 nm sky130A m1 cell rail (< 280 nm m1.3a wide space)
+    // with upper strap (0, 10, 220, 880) and lower strap (355, -800, 495, 140):
+    // must NOT be exempted.
+    check_case(
+        "m1",
+        false,
+        Rect::new(0, 0, 1000, 230),
+        (0, 10, 220, 880),
+        (355, -800, 495, 140),
+        false,
+    );
+    // Boundary: 280 nm sky130A m1 cell rail (== 280 nm wide space): exempted.
+    check_case(
+        "m1",
+        false,
+        Rect::new(0, 0, 1000, 280),
+        (0, 10, 220, 880),
+        (355, -800, 495, 140),
+        true,
+    );
+    // Thin upright sky130A m3 rail: 360 nm < 400 nm m3.3c wide space: NOT exempted.
+    check_case(
+        "m3",
+        true,
+        Rect::new(-180, -1000, 180, 1000),
+        (-120, 0, 900, 300),
+        (-900, 100, 120, 400),
+        false,
+    );
+    // Off-grid 360 nm sky130A m1 rail (y0 = -178, y1 = 182 on 5 nm grid): NOT exempted.
+    check_case(
+        "m1",
+        false,
+        Rect::new(0, -178, 1000, 182),
+        (0, -60, 220, 880),
+        (355, -800, 495, 60),
+        false,
+    );
 }

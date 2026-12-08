@@ -50,6 +50,7 @@ fn a_shapes_width_beside_a_pads_sides_past_64_bits_is_refused() {
         sources: &none,
         holding: &holding,
         pieces: &Ordered::new(),
+        rail_sides: &Ordered::new(),
         widths: &Default::default(),
     };
     for (size, refused) in [

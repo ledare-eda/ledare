@@ -475,7 +475,7 @@ fn each_use_is_of_its_formula_s_kind() {
             )
         ),
         [
-            "spec:7:26: nothing is named pvt here: conditions are a product of corners(...), passive_corners(...), temperatures(...), supplies(...) and sweep(...), and of the formulas of conditions bound above"
+            "spec:7:26: nothing is named pvt here: conditions are a product of corners(...), passive_corners(...), temperatures(...), supplies(...), sweep(...) and points(...), and of the formulas of conditions bound above"
         ]
     );
     // A formula's kind is what the bindings that it reads make it: an
@@ -504,7 +504,7 @@ fn each_use_is_of_its_formula_s_kind() {
             )
         ),
         [
-            "spec:2:15: an axis of conditions is corners(...), passive_corners(...), temperatures(...), supplies(...), sweep(...) or a formula of conditions, by its name"
+            "spec:2:15: an axis of conditions is corners(...), passive_corners(...), temperatures(...), supplies(...), sweep(...), points(...) or a formula of conditions, by its name"
         ]
     );
 }
@@ -1098,13 +1098,13 @@ fn weighed(swings: &str, expectation: &str) -> String {
 fn a_dict_by_key_weighs_each_key_of_a_collection_by_its_own() {
     let swings = "{\"outa\": condition().vdd * 0.05, \"outb\": q(\"0.0225 V\")}";
     let coupled = "at_most(sum(abs(layout().coupling[\"ibias\"]) * swings), q(\"1 fC\"), label = \"ibias_coupling\")";
-    // Read across a collection, in sum(...), each(...) and every(...) and a
+    // Read across a collection, in sum(...), each(...) and worst(...) and a
     // limit of each key's own, each element's figure by its key's own
     // value: F times V, a charge.
     for taken in [
         coupled,
         "at_most(each(abs(layout().coupling[\"ibias\"]) * swings), q(\"1 fC\"), label = \"{}_coupling\")",
-        "at_most(every(abs(layout().coupling[\"ibias\"]) * swings), q(\"1 fC\"), label = \"coupling\")",
+        "at_most(worst(abs(layout().coupling[\"ibias\"]) * swings), q(\"1 fC\"), label = \"coupling\")",
         "at_most(sum(step.levels / swings), q(\"2 V/V\"), label = \"levels\")",
         "at_most(each(abs(layout().coupling[\"ibias\"]) * swings), each(abs(layout().coupling[\"ibias\"]) * swings * 2), label = \"{}_coupling\")",
     ] {
@@ -1160,17 +1160,17 @@ fn a_dict_by_key_weighs_each_key_of_a_collection_by_its_own() {
         (
             swings,
             "at_most(swings, q(\"1 V\"), label = \"kick\")",
-            "spec:50:31: swings is a dict by key, which an expectation's value across a collection reads at each of its keys, inside each(...), every(...) or sum(...), as sum(abs(layout().coupling[\"inp\"]) * swings)",
+            "spec:50:31: swings is a dict by key, which an expectation's value across a collection reads at each of its keys, inside each(...), worst(...) or sum(...), as sum(abs(layout().coupling[\"inp\"]) * swings)",
         ),
         (
             swings,
             "at_most(swings[\"outa\"], q(\"1 V\"), label = \"kick\")",
-            "spec:50:31: swings is a dict by key, which has no fields: swings is a dict by key, which an expectation's value across a collection reads at each of its keys, inside each(...), every(...) or sum(...), as sum(abs(layout().coupling[\"inp\"]) * swings)",
+            "spec:50:31: swings is a dict by key, which has no fields: swings is a dict by key, which an expectation's value across a collection reads at each of its keys, inside each(...), worst(...) or sum(...), as sum(abs(layout().coupling[\"inp\"]) * swings)",
         ),
         (
             swings,
             "at_most(each({\"a\": swings}), q(\"1 V\"), label = \"{}_kick\")",
-            "spec:50:42: swings is a dict by key, which an expectation's value across a collection reads at each of its keys, inside each(...), every(...) or sum(...), as sum(abs(layout().coupling[\"inp\"]) * swings)",
+            "spec:50:42: swings is a dict by key, which an expectation's value across a collection reads at each of its keys, inside each(...), worst(...) or sum(...), as sum(abs(layout().coupling[\"inp\"]) * swings)",
         ),
         (
             swings,
@@ -1237,7 +1237,7 @@ fn a_dict_by_key_weighs_each_key_of_a_collection_by_its_own() {
             )
         ),
         [
-            "spec:2:9: swings is a dict by key, which an expectation's value across a collection reads at each of its keys, inside each(...), every(...) or sum(...), as sum(abs(layout().coupling[\"inp\"]) * swings)"
+            "spec:2:9: swings is a dict by key, which an expectation's value across a collection reads at each of its keys, inside each(...), worst(...) or sum(...), as sum(abs(layout().coupling[\"inp\"]) * swings)"
         ]
     );
     assert_eq!(

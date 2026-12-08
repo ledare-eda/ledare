@@ -180,13 +180,13 @@ pub fn read(
             "{named} is a message, of which an expression reads a figure"
         )),
         Walked::Crossed(_, named) => Err(format!(
-            "{named} is a collection, of which an expression reads one element, every one only as each(...)'s or every(...)'s value"
+            "{named} is a collection, of which an expression reads one element, every one only as each(...)'s or worst(...)'s value"
         )),
     }
 }
 
 /// A collection that a path reads across, every element's figure, which
-/// `each(...)` and `every(...)` take (the format's `schema::Crossed`): the
+/// `each(...)` and `worst(...)` take (the format's `schema::Crossed`): the
 /// index in the path of the part that names its field; whether a slice's
 /// part follows it; and each element's key and the part that reads it
 /// alone, in their order: a map's keys, sorted by their code points as a
@@ -291,7 +291,7 @@ pub fn condition(
         )),
         Walked::Message(named) => Err(format!("{named} is a message, not a bool, a condition")),
         Walked::Crossed(_, named) => Err(format!(
-            "{named} is a collection, of which every(...) reads every element's condition"
+            "{named} is a collection, of which worst(...) reads every element's condition"
         )),
     }
 }

@@ -49,8 +49,15 @@ fn cut(name: &str, drawing: Drawing<At>) -> Cut<At> {
         pins: Vec::new(),
         pass_throughs: Vec::new(),
         axis: true,
+        left_to_right_devices: BTreeSet::new(),
+        top_to_bottom_devices: BTreeSet::new(),
         statements: Vec::new(),
     }
+}
+
+fn with_l2r(mut cut: Cut<At>, devices: &[&str]) -> Cut<At> {
+    cut.left_to_right_devices = devices.iter().map(|d| d.to_string()).collect();
+    cut
 }
 
 /// A block with subcells, whose own layout is `block`, with `subcells`, and
@@ -177,9 +184,12 @@ fn a_call_beyond_the_blocks_depth_is_refused_at_it_in_the_order_of_places() {
 fn a_tree_that_keeps_every_rule_passes() {
     let mut tree = tree(
         drawing("layout", &[("M3", "row M3")], &[], &[("s", "row s", 180)]),
-        vec![cut(
-            "s",
-            drawing("def s", &[("M1", "row M"), ("M2", "row M")], &[], &[]),
+        vec![with_l2r(
+            cut(
+                "s",
+                drawing("def s", &[("M1", "row M"), ("M2", "row M")], &[], &[]),
+            ),
+            &["M1", "M2"],
         )],
     );
     tree.pairs = vec![pair("M1", "M2")];
@@ -369,9 +379,12 @@ fn a_subcell_that_draws_a_pair_itself_or_through_a_callee_has_an_axis() {
     s.axis = false;
     let mut t = cut("t", drawing("def t", &[], &[], &[("u", "t's cells", 0)]));
     t.axis = false;
-    let u = cut(
-        "u",
-        drawing("def u", &[("M3", "row"), ("M4", "row")], &[], &[]),
+    let u = with_l2r(
+        cut(
+            "u",
+            drawing("def u", &[("M3", "row"), ("M4", "row")], &[], &[]),
+        ),
+        &["M3", "M4"],
     );
     let mut tree = tree(
         drawing(
@@ -389,19 +402,83 @@ fn a_subcell_that_draws_a_pair_itself_or_through_a_callee_has_an_axis() {
             (
                 "def s",
                 "the subcell `s` draws the pair \"M1\" and \"M2\", but has no axis: a subcell that \
-                 draws a pair has a real one, at its x = 0, in its one frame, through a row whose \
-                 pattern has a `|`, as the rows check its pairs about it"
+                 draws a pair has a real vertical axis at its x = 0, in its one frame, through a \
+                 row whose pattern has a `|`, or a whole-frame `mirror_y` (without `within`) \
+                 pairing their rows and contacts top to bottom"
                     .to_string()
             ),
             (
                 "def t",
                 "the subcell `t` draws the pair \"M3\" and \"M4\", which the subcell `u` draws, \
-                 but has no axis: a subcell that draws a pair has a real one, at its x = 0, in its \
-                 one frame, through a row whose pattern has a `|` or a row of cells that calls a \
-                 subcell with one, as the rows check its pairs about it"
+                 but has no axis: a subcell that draws a pair has a real vertical axis at its x = \
+                 0, in its one frame, through a row whose pattern has a `|` or a row of cells that \
+                 calls a subcell with one, or a whole-frame `mirror_y` (without `within`) pairing \
+                 their rows and contacts top to bottom"
                     .to_string()
             ),
         ]
+    );
+
+    // Verified `top_to_bottom_devices` credits only the pairs whose members
+    // both appear there (never an unverified sibling pair), while a quarter
+    // turn is still refused.
+    tree.subcells[0]
+        .top_to_bottom_devices
+        .extend(["M1".to_string(), "M2".to_string()]);
+    assert_eq!(refusals(&tree).len(), 1, "t is still unverified");
+    tree.subcells[1]
+        .top_to_bottom_devices
+        .extend(["M3".to_string(), "M4".to_string()]);
+    assert_eq!(refusals(&tree), []);
+    tree.block.calls[0].turn = 90;
+    assert_eq!(
+        refusals(&tree),
+        [(
+            "s's cells",
+            "the subcell `s` is turned 90, but draws a pair of the schematic's about its axis: a \
+             quarter turn would lay its vertical axis across the row's or its horizontal axis \
+             upright, where the block's pairs and its fill are mirrored about those axes, so turn \
+             it 180, or not at all"
+                .to_string()
+        )]
+    );
+}
+
+#[test]
+fn a_subcell_that_borrows_a_vertical_axis_without_mirroring_its_pair_is_refused() {
+    // `tie` draws an unpaired M5 with `|` (`axis = true`, no pair credits);
+    // `core` calls `tie` and draws unmirrored M1 and M2 (`axis = true`,
+    // `left_to_right_devices = {}`, `top_to_bottom_devices = {}`).
+    let tie = cut("tie", drawing("def tie", &[("M5", "tie row")], &[], &[]));
+    let core = cut(
+        "core",
+        drawing(
+            "def core",
+            &[("M1", "pair row"), ("M2", "pair row")],
+            &[],
+            &[("tie", "core's cells", 0)],
+        ),
+    );
+    let mut tree = tree(
+        drawing("layout", &[], &[], &[("core", "stage", 0)]),
+        vec![tie, core],
+    );
+    tree.pairs = vec![pair("M1", "M2")];
+    let script_refusals: Vec<(At, String)> = tree
+        .check_planned(Words::Script)
+        .into_iter()
+        .map(|r| (r.at, r.message))
+        .collect();
+    assert_eq!(
+        script_refusals,
+        [(
+            "def core",
+            "the subcell `core` draws the pair \"M1\" and \"M2\", but its vertical axis (`|`) \
+             does not mirror them as images: mirror \"M1\" and \"M2\" across `|` in a row of its \
+             own, or passive rows paired top to bottom with `top_to_bottom(...)` before \
+             single-frame `place_rows(..., images = ...)`"
+                .to_string()
+        )]
     );
 }
 
@@ -477,24 +554,36 @@ fn a_subcell_that_draws_a_pair_itself_or_through_a_callee_is_turned_no_quarter()
     // The block turns `s`, which draws a pair, a quarter and `n`, which
     // has an axis and no pair, too; `s` turns `t`, which draws its pair
     // through `u`, three quarters; `v`, paired too, is turned a half.
-    let s = cut(
-        "s",
-        drawing(
-            "def s",
-            &[("M1", "row"), ("M2", "row")],
-            &[],
-            &[("t", "s's cells", 270)],
+    let s = with_l2r(
+        cut(
+            "s",
+            drawing(
+                "def s",
+                &[("M1", "row"), ("M2", "row")],
+                &[],
+                &[("t", "s's cells", 270)],
+            ),
         ),
+        &["M1", "M2", "M3", "M4"],
     );
     let n = cut("n", drawing("def n", &[("M5", "row")], &[], &[]));
-    let t = cut("t", drawing("def t", &[], &[], &[("u", "t's cells", 0)]));
-    let u = cut(
-        "u",
-        drawing("def u", &[("M3", "row"), ("M4", "row")], &[], &[]),
+    let t = with_l2r(
+        cut("t", drawing("def t", &[], &[], &[("u", "t's cells", 0)])),
+        &["M3", "M4"],
     );
-    let v = cut(
-        "v",
-        drawing("def v", &[("M6", "row"), ("M7", "row")], &[], &[]),
+    let u = with_l2r(
+        cut(
+            "u",
+            drawing("def u", &[("M3", "row"), ("M4", "row")], &[], &[]),
+        ),
+        &["M3", "M4"],
+    );
+    let v = with_l2r(
+        cut(
+            "v",
+            drawing("def v", &[("M6", "row"), ("M7", "row")], &[], &[]),
+        ),
+        &["M6", "M7"],
     );
     let mut tree = tree(
         drawing(
@@ -513,9 +602,9 @@ fn a_subcell_that_draws_a_pair_itself_or_through_a_callee_is_turned_no_quarter()
     let turned = |subcell: &str, angle: i64| {
         format!(
             "the subcell `{subcell}` is turned {angle}, but draws a pair of the schematic's about \
-             its axis: a quarter turn would lay its axis across the row's, where it stands with \
-             that axis on the row's, about which the block's pairs and its fill are mirrored, so \
-             turn it 180, or not at all"
+             its axis: a quarter turn would lay its vertical axis across the row's or its \
+             horizontal axis upright, where the block's pairs and its fill are mirrored about \
+             those axes, so turn it 180, or not at all"
         )
     };
     assert_eq!(
@@ -587,9 +676,12 @@ fn the_refusals_come_in_the_order_of_the_rules() {
         },
         Statement::PinsAt("pins_at"),
     ];
-    let p = cut(
-        "p",
-        drawing("def p", &[("M3", "row"), ("M4", "row")], &[], &[]),
+    let p = with_l2r(
+        cut(
+            "p",
+            drawing("def p", &[("M3", "row"), ("M4", "row")], &[], &[]),
+        ),
+        &["M3", "M4"],
     );
     let mut tree = tree(
         drawing(
@@ -647,9 +739,12 @@ fn broken() -> Tree<At> {
         },
         Statement::PinsAt("pins_at"),
     ];
-    let mut p = cut(
-        "p",
-        drawing("def p", &[("M3", "row"), ("M4", "row")], &[], &[]),
+    let mut p = with_l2r(
+        cut(
+            "p",
+            drawing("def p", &[("M3", "row"), ("M4", "row")], &[], &[]),
+        ),
+        &["M3", "M4"],
     );
     p.pins = items(&[("y", "p's pin")]);
     let mut tree = tree(
@@ -730,8 +825,9 @@ fn a_scripts_refusals_speak_its_words() {
     assert_eq!(
         planned[5],
         "the subcell `s` draws the pair \"M5\" and \"M6\", but has no axis: a subcell that draws \
-         a pair has a real one, at its x = 0, in its one frame, through a row whose pattern has a \
-         `|`, as the rows check its pairs about it"
+         a pair has a real vertical axis at its x = 0, in its one frame, through a row whose \
+         pattern has a `|`, or passive rows paired top to bottom with `top_to_bottom(...)` before \
+         single-frame `place_rows(..., images = ...)`"
     );
     let ran: Vec<String> = tree
         .check_ran(0, Words::Script)
@@ -760,9 +856,12 @@ fn a_scripts_refusals_speak_its_words() {
 fn a_scripts_axis_refusal_names_a_row_of_cells_that_places_a_subcell() {
     let mut t = cut("t", drawing("def t", &[], &[], &[("u", "t's cells", 0)]));
     t.axis = false;
-    let u = cut(
-        "u",
-        drawing("def u", &[("M3", "row"), ("M4", "row")], &[], &[]),
+    let u = with_l2r(
+        cut(
+            "u",
+            drawing("def u", &[("M3", "row"), ("M4", "row")], &[], &[]),
+        ),
+        &["M3", "M4"],
     );
     let mut tree = tree(drawing("layout", &[], &[], &[("t", "t's", 0)]), vec![t, u]);
     tree.pairs = vec![pair("M3", "M4")];
@@ -775,9 +874,10 @@ fn a_scripts_axis_refusal_names_a_row_of_cells_that_places_a_subcell() {
         planned,
         [
             "the subcell `t` draws the pair \"M3\" and \"M4\", which the subcell `u` draws, but \
-          has no axis: a subcell that draws a pair has a real one, at its x = 0, in its one frame, \
-          through a row whose pattern has a `|` or a row of cells that places a subcell with one, \
-          as the rows check its pairs about it"
+          has no axis: a subcell that draws a pair has a real vertical axis at its x = 0, in its \
+          one frame, through a row whose pattern has a `|` or a row of cells that places a subcell \
+          with one, or passive rows paired top to bottom with `top_to_bottom(...)` before \
+          single-frame `place_rows(..., images = ...)`"
         ]
     );
 }
@@ -1493,6 +1593,9 @@ fn paired_tiles(s_units: (i64, i64), t_units: (i64, i64)) -> Tree<At> {
     tree.pairs = vec![pair("C", "D")];
     for k in [0, 1] {
         tree.subcells[k].axis = true;
+        tree.subcells[k]
+            .left_to_right_devices
+            .extend(["C".to_string(), "D".to_string()]);
     }
     tree
 }

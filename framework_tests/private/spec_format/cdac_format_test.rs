@@ -148,7 +148,7 @@ fn every_steps_dnl_is_one_measurement() {
     );
     assert_eq!(refused.len(), 1, "{refused:?}");
     assert!(
-        refused[0].contains("every(...)'s expectation is one measurement"),
+        refused[0].contains("worst(...)'s expectation is one measurement"),
         "{refused:?}"
     );
 }
@@ -156,7 +156,7 @@ fn every_steps_dnl_is_one_measurement() {
 #[test]
 fn the_spread_reads_across_each_samples_list() {
     let refused = spec_with(
-        "every(3 * sigma(weights.dnl[1:]))",
+        "worst(3 * sigma(weights.dnl[1:]))",
         "3 * sigma(weights.dnl[1:])",
     );
     assert_eq!(refused.len(), 1, "{refused:?}");
