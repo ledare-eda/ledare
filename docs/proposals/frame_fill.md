@@ -106,12 +106,15 @@ and of the reports cited. Built so far across these pull requests:
   (`check_x_equalities`). Fixtures in ledare/tests/mirror_y_columns_test pass
   DRC, LVS, matching, symmetry, and `columns_test` on both PDKs.
 - **#329 (step 12):** sign-off's `butted_taps` partitions the cell's own fingers
-  (including flattened subcells) by the recorded `TransistorRow.active` boxes
-  (`own_transistor_rows` in `ledare/signoff/cells/cells.rs`, matching
-  `source_taps::partitioned`), falls back to connected-diffusion clustering for
-  unrecorded fingers, and reads each judged end device's own diffusion run
-  (`end.diffusion`) instead of `own[order[0]]`'s, eliminating the cross-frame
-  false positive on `fd_ota`'s `M14` and holding interior frames' row ends.
+  (including flattened subcells) within each finger's drawing scope by that
+  drawing's recorded transistor rows (`own_transistor_rows` in
+  `ledare/signoff/cells/cells.rs`), resolving overlapping `active` boxes within
+  a scope by row plan and refusing unresolved ambiguity, falls back to connected
+  diffusion built from the scope's drawn `"diff"` shapes for unrecorded fingers,
+  and follows connected diffusion within the row through any connected outer
+  dummies while keeping the live device as the finding's owner, eliminating the
+  cross-frame false positive on `fd_ota`'s `M14` and holding interior frames'
+  row ends.
 
 A block's fill follows its symmetry where the symmetry is stated: a frame of a
 layout of frames side by side gets fill mirrored about its own axes, left to
@@ -1737,12 +1740,14 @@ it, but the diagram's rows and tracks are fixed in its text.
     interior frames' outer row ends (hiding unbutted ends on `M5`, `M7a`, `M7b`,
     `M10`, `M15` and `M16`), and let `ends` test `M14` against the bridged NMOS
     dummy's diffusion (`own[order[0]]`) instead of `M14`'s. `butted_taps` now
-    partitions the cell's own fingers (including flattened subcells) by the
-    recorded `TransistorRow.active` boxes (`Geometry.transistor_rows` and each
-    flattened subcell's `SubcellScope.transistor_rows`, matching
-    `source_taps::partitioned`), falls back to connected-diffusion clustering
-    for unrecorded fingers, and tests each judged end device's own diffusion run
-    (`end.diffusion`).
+    partitions the cell's own fingers (including flattened subcells) within each
+    finger's drawing scope by that drawing's recorded transistor rows
+    (`Geometry.transistor_rows` and each flattened subcell's
+    `SubcellScope.transistor_rows`), resolving overlapping boxes within a scope
+    by row plan and refusing unresolved ambiguity, falls back to connected
+    diffusion built from the scope's drawn `"diff"` shapes for unrecorded
+    fingers, and follows connected diffusion within the row through any
+    connected outer dummies while keeping the live device as the end's owner.
 
 The downstream charge pump is expected to drop its three fill violations when it
 moves its Ledare pin. That is unverified until it does.
@@ -1860,10 +1865,13 @@ moves its Ledare pin. That is unverified until it does.
   subcells side by side aligned at their axes.
 - signoff.md, "A device at a row's outer end whose source is on its body is held
   to a tap butted there, ..." (step 12): `butted_taps` partitions the cell's own
-  fingers (including flattened subcells) by the recorded `TransistorRow.active`
-  boxes, with a connected-diffusion fallback for unrecorded fingers, holds every
-  frame's rows' outer ends (including interior ends facing frame gaps), and
-  tests each judged end device's own diffusion run rather than `order[0]`'s.
+  fingers (including flattened subcells) within each drawing scope by that
+  drawing's recorded transistor rows (resolving same-scope overlaps by row plan
+  and refusing unresolved ambiguity), falls back to connected diffusion from the
+  scope's drawn `"diff"` shapes for unrecorded fingers, holds every frame's
+  rows' outer ends (including interior ends facing frame gaps), and follows
+  connected diffusion within the row through any connected outer dummies while
+  keeping the live device as the finding's owner.
 
 It doesn't reopen the rejection of fill mirrored across the middle for every
 mirrored block, which cost the DAC comparator all its own fill on gf180mcuD and

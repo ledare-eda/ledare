@@ -98,10 +98,10 @@ guideline_decline {
   check: "butted_taps"
   pdk: "gf180mcuD"
   target: "pairs_beside"
-  why: "each stands alone in its row, a source at an end, where the rows "
-       "could butt a tap; its source is tied to its body by a rail of its "
-       "row's own instead, as capacitor_pairs_test's `beside` draws its "
-       "transistors"
+  why: "each mirrored pair shares a row with a source at each outer end, "
+       "where the rows could butt a tap; its sources are tied to its body by "
+       "a rail of its row's own instead, as capacitor_pairs_test's `beside` "
+       "draws its transistors"
   item { name: "MN1" }
   item { name: "MN2" }
   item { name: "MN3" }
@@ -112,9 +112,10 @@ guideline_decline {
   check: "butted_taps"
   pdk: "gf180mcuD"
   target: "rail_axis"
-  why: "each stands alone in its row, a source at an end, where the rows "
-       "could butt a tap; its source is tied to its body by a rail of its "
-       "row's own instead, as capacitor_pairs_test's `beside` draws its "
+  why: "the mirrored pair M1 and M2 share a row with a source at each outer "
+       "end, and M5 and M6 each stand alone in their row, where the rows "
+       "could butt a tap; their sources are tied to their body by a rail of "
+       "each row's own instead, as capacitor_pairs_test's `beside` draws its "
        "transistors"
   item { name: "M1" }
   item { name: "M2" }
