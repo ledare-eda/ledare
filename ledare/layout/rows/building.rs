@@ -333,7 +333,8 @@ fn build_halves(
         asked(&widths.groups, heads[0]),
         asked(&widths.images, heads[1]),
     ];
-    if axis == "shared" && newly_admitted(tech, row)? {
+    let is_newly_admitted = newly_admitted(tech, row)?;
+    if axis == "shared" && is_newly_admitted {
         let axis_butted = row.butted
             && (mos::last_in_butted_run(&row.groups, &row.marks, true, true)?
                 || mos::last_in_butted_run(&row.images, &row.marks, true, true)?);
@@ -413,7 +414,11 @@ fn build_halves(
     // A half whose heads hold their two cuts in a row ends higher than one
     // whose heads hold them in two (`mos::_head`): its gates' straps reach
     // down to the row's edge all the same, as each half's do to its own.
+    // On newly admitted mirrored rows whose halves differ in `top`, normalize
+    // S/D terminals to the unified `top` as well so a shared central terminal
+    // deduplicates cleanly.
     let bottom = left.bottom.min(right.bottom);
+    let top = left.top.max(right.top);
     let mut terminals: Vec<Terminal> = Vec::new();
     let sides = left
         .terminals
@@ -424,8 +429,13 @@ fn build_halves(
         let r = t.strap;
         let (x0, x1) = if image { (-r.x1, -r.x0) } else { (r.x0, r.x1) };
         let y0 = if t.side == "gate" { bottom } else { r.y0 };
+        let y1 = if is_newly_admitted && t.side == "sd" {
+            top
+        } else {
+            r.y1
+        };
         let placed = Terminal {
-            strap: Rect::checked(x0, y0, x1, r.y1)?,
+            strap: Rect::checked(x0, y0, x1, y1)?,
             ..t.clone()
         };
         if !terminals.contains(&placed) {
@@ -504,7 +514,7 @@ fn build_halves(
         shapes,
         terminals,
         bottom,
-        top: left.top.max(right.top),
+        top,
         active,
         kind: left.kind.clone(),
         net: String::new(),

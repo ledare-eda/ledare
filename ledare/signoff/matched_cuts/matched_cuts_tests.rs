@@ -789,129 +789,184 @@ fn gf_cut_layers() -> Vec<CutLayer> {
     .collect()
 }
 
-/// Case A steps (`220 ~ 700 nm` ordinary and `220 ~ 830 nm` butted) where the
-/// matched `220 nm` device's `narrow` diffusion misses the centered cut on its
-/// unmatched wider neighbor: `cuts(...)` reaches that shared cut through
-/// same-net `"diff"` connectivity, assigns it to owner 0, and `enclosure(...)`
-/// detects deliberate under-enclosure on that shared cut.
+fn gf180_tech() -> tech::Tech {
+    use buffa::Message;
+
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var("GF180MCUD").expect("GF180MCUD rlocation path");
+    let file = runfiles
+        .rlocation(&path)
+        .unwrap_or_else(|| panic!("{path} is not in the runfiles"));
+    let bytes = std::fs::read(file).expect("descriptor bytes");
+    let pdk = pdk_rust_proto::ledare::Pdk::decode_from_slice(&bytes).expect("descriptor decodes");
+    tech::Tech::new(pdk).expect("gf180mcuD tech")
+}
+
+fn gf_step_row(narrow_w: i64, wide_w: i64, butted: bool, wide_matched: bool) -> devices::mos::Row {
+    let tech = gf180_tech();
+    let (s_l, d_r) = if butted { ("vss", "vss") } else { ("s", "d") };
+    let mk = |device: &str, s: &str, d: &str, width: i64, matched: bool| devices::mos::Group {
+        device: device.into(),
+        d: d.into(),
+        g: "g".into(),
+        s: s.into(),
+        b: "vss".into(),
+        cell: "nfet_03v3".into(),
+        device_class: "core".into(),
+        polarity: devices::mos::NMOS,
+        width,
+        length: 280,
+        fingers: 1,
+        flipped: false,
+        dummy: false,
+        matched,
+    };
+    let groups = [
+        mk("ML", s_l, "x", narrow_w, true),
+        mk("MR", "x", d_r, wide_w, wide_matched),
+    ];
+    devices::mos::mos_row(
+        &tech,
+        tech::LeastRows::default(),
+        &groups,
+        &devices::mos::RowOptions {
+            marks: vec![devices::mos::SHARE.into()],
+            butted,
+            widths: vec![narrow_w, wide_w],
+            ..devices::mos::RowOptions::default()
+        },
+    )
+    .expect("mos_row")
+}
+
+fn layers_from_row(row: &devices::mos::Row) -> Layers {
+    let mut found = Layers::default();
+    for s in &row.shapes {
+        found
+            .by_layer
+            .entry(s.layer.clone())
+            .or_default()
+            .push((s.rect, s.net.clone()));
+    }
+    found
+}
+
+/// Emitted `mos_row` Case A steps (`220 ~ 700 nm` ordinary and `220 ~ 830 nm`
+/// butted, 1 x `280 nm` finger per group, shared gate net `"g"`, matched
+/// `220 nm` device with unmatched wide neighbor): `cuts(...)` reaches the
+/// shared cut on `wide` through same-net `"diff"` connectivity, assigns it to
+/// owner 0 alongside the flared outer contact, and `enclosure(...)` reports
+/// `120 nm` on the emitted M1 pad and detects deliberate under-enclosure when
+/// that pad is shrunk.
 #[test]
 fn case_a_narrow_matched_finger_owns_shared_wide_cut_and_detects_under_enclosure() {
-    for (wide_h, step_len, wide_reach, cut_y0, cut_y1) in
-        [(700, 595, 485, 240, 460), (830, 630, 520, 305, 525)]
-    {
-        // 220 nm matched device channel at x = 470..750, outer flared pad at x = 0..360.
-        let ch_narrow = rect(470, 0, 750, 220);
-        let step_x = 750 + step_len - wide_reach;
-        let ch_wide_x0 = 750 + step_len;
-        let outer_cut = rect(70, 70, 290, 290);
-        // Centered cut on `wide` misses `narrow` (y = 0..220 < cut_y0).
-        let shared_cut_x0 = ch_wide_x0 - 225 - 220;
-        let shared_cut = rect(shared_cut_x0, cut_y0, shared_cut_x0 + 220, cut_y1);
-        let shared_m1_good = rect(
-            shared_cut.x0 - 120,
-            shared_cut.y0 - 120,
-            shared_cut.x1 + 120,
-            shared_cut.y1 + 120,
-        );
-        // Deliberately under-enclosed m1 on the shared cut (only 20 nm on right).
-        let shared_m1_short = rect(
-            shared_cut.x0 - 120,
-            shared_cut.y0 - 120,
-            shared_cut.x1 + 20,
-            shared_cut.y1 + 120,
-        );
+    for (wide_w, butted, outer_net, expected_cut_y) in [
+        (700, false, "s", (240, 460)),
+        (830, true, "vss", (305, 525)),
+    ] {
+        let row = gf_step_row(220, wide_w, butted, false);
+        let ch_narrow = row
+            .shapes
+            .iter()
+            .find(|s| s.layer == "diff" && s.net.is_empty() && s.rect.height() == 220)
+            .expect("220 nm channel")
+            .rect;
+        let shared_cut = row
+            .shapes
+            .iter()
+            .find(|s| s.layer == "contact" && s.net == "x")
+            .expect("shared Case A cut")
+            .rect;
+        assert_eq!((shared_cut.y0, shared_cut.y1), expected_cut_y);
+        assert!(220 < shared_cut.y0);
 
-        let build_layers = |shared_m1: Rect| {
-            layers(vec![
-                // Outer flared end (base + pad) and its contact + m1.
-                ("diff", rect(0, 0, 470, 220), "s"),
-                ("diff", rect(0, 0, 360, 360), "s"),
-                ("contact", outer_cut, "s"),
-                ("m1", rect(10, 10, 350, 350), "s"),
-                // Narrow matched channel.
-                ("diff", ch_narrow, ""),
-                // Case A `[narrow, wide]` on shared net "x".
-                ("diff", rect(750, 0, step_x, 220), "x"),
-                ("diff", rect(step_x, 0, ch_wide_x0, wide_h), "x"),
-                ("contact", shared_cut, "x"),
-                ("m1", shared_m1, "x"),
-                // Unmatched wide channel + its drain cut (must NOT be owned).
-                ("diff", rect(ch_wide_x0, 0, ch_wide_x0 + 280, wide_h), ""),
-                (
-                    "diff",
-                    rect(ch_wide_x0 + 280, 0, ch_wide_x0 + 720, wide_h),
-                    "d",
-                ),
-                (
-                    "contact",
-                    rect(ch_wide_x0 + 390, cut_y0, ch_wide_x0 + 610, cut_y1),
-                    "d",
-                ),
-            ])
-        };
-
-        let good_shapes = build_layers(shared_m1_good);
+        let emitted = layers_from_row(&row);
         let found = cuts(
             &[ch_narrow],
             &[],
             &[0],
-            &good_shapes,
+            &emitted,
             &gf_cut_layers(),
             &[],
             "m1",
         );
-        let rects: Vec<(Rect, &str, &[usize])> = found
-            .iter()
-            .map(|c| (c.rect, c.net.as_str(), c.owners.as_slice()))
-            .collect();
-        assert_eq!(
-            rects,
-            vec![(outer_cut, "s", &[0][..]), (shared_cut, "x", &[0][..]),],
-            "wide_h={wide_h}"
+        let shared_found: Vec<&Cut> = found.iter().filter(|c| c.net == "x").collect();
+        assert_eq!(shared_found.len(), 1, "wide_w={wide_w}: {shared_found:?}");
+        assert_eq!(shared_found[0].rect, shared_cut);
+        assert_eq!(shared_found[0].owners, vec![0]);
+        assert!(
+            found
+                .iter()
+                .any(|c| c.net == outer_net && c.owners == [0] && c.rect.x1 < ch_narrow.x0),
+            "wide_w={wide_w}: expected flared outer contact owned by 0"
         );
-        let mut enc_good = Enclosures::new(good_shapes);
+        if !butted {
+            assert!(
+                !found.iter().any(|c| c.net == "d"),
+                "unmatched wide neighbor drain must not be owned"
+            );
+        }
+
+        let mut enc_good = Enclosures::new(emitted.clone());
         assert_eq!(
             enc_good.enclosure(&shared_cut, "x", "m1", true),
             Some(120),
-            "wide_h={wide_h}"
+            "wide_w={wide_w}: emitted matched M1 enclosure"
         );
 
-        let mut enc_bad = Enclosures::new(build_layers(shared_m1_short));
+        let mut under = emitted;
+        for (r, net) in under.by_layer.get_mut("m1").unwrap() {
+            if net == "x" && r.contains(&shared_cut) {
+                r.x1 = shared_cut.x1 + 20;
+            }
+        }
+        let mut enc_bad = Enclosures::new(under);
         assert_eq!(
             enc_bad.enclosure(&shared_cut, "x", "m1", true),
             Some(20),
-            "wide_h={wide_h}: under-enclosure detected on shared Case A cut"
+            "wide_w={wide_w}: under-enclosure detected on emitted Case A cut"
         );
     }
 }
 
-/// Straight `420 ~ 1500 nm` preservation regression: when `narrow` (`420 nm`)
-/// already directly overlaps a bottom cut on `"x"`, same-net expansion does
-/// NOT fire—both when only `420 nm` is matched (owns bottom cut only) and when
-/// both are matched with `420 nm` sorting first (`420 nm` owns bottom cut
-/// only; `1500 nm` owns the upper cuts and shares the bottom cut).
+/// Emitted `mos_row` straight `420 ~ 1500 nm` preservation regression: when
+/// `narrow` (`420 nm`) directly overlaps the bottom cut on `"x"`, same-net
+/// expansion does NOT fire—both when only `420 nm` is matched (owns bottom
+/// cut only) and when both are matched with `420 nm` sorting first (`420 nm`
+/// owns bottom cut only; `1500 nm` owns the upper two cuts and shares the
+/// bottom cut).
 #[test]
 fn straight_420_1500_step_preserves_direct_cut_ownership_without_expansion() {
-    let ch_narrow = rect(440, 0, 720, 420);
-    let ch_wide = rect(1315, 0, 1595, 1500);
-    // `narrow` covers y = 0..420 and overlaps the bottom cut at x = 830..1050,
-    // y = 100..320 (as in a straight stepped column); upper cuts sit at
-    // y = 570..790 and 1040..1260 inside `wide` (x = 830..1315, y = 0..1500).
-    let bot_cut = rect(830, 100, 1050, 320);
-    let mid_cut = rect(830, 570, 1050, 790);
-    let top_cut = rect(830, 1040, 1050, 1260);
-    let shapes = layers(vec![
-        ("diff", ch_narrow, ""),
-        ("diff", rect(720, 0, 900, 420), "x"),
-        ("diff", rect(830, 0, 1315, 1500), "x"),
-        ("contact", bot_cut, "x"),
-        ("contact", mid_cut, "x"),
-        ("contact", top_cut, "x"),
-        ("diff", ch_wide, ""),
-    ]);
+    let row = gf_step_row(420, 1500, false, true);
+    let ch_narrow = row
+        .shapes
+        .iter()
+        .find(|s| s.layer == "diff" && s.net.is_empty() && s.rect.height() == 420)
+        .expect("420 nm channel")
+        .rect;
+    let ch_wide = row
+        .shapes
+        .iter()
+        .find(|s| s.layer == "diff" && s.net.is_empty() && s.rect.height() == 1500)
+        .expect("1500 nm channel")
+        .rect;
+    let mut x_cuts: Vec<Rect> = row
+        .shapes
+        .iter()
+        .filter(|s| s.layer == "contact" && s.net == "x")
+        .map(|s| s.rect)
+        .collect();
+    x_cuts.sort_by_key(|r| r.y0);
+    assert_eq!(
+        x_cuts.len(),
+        3,
+        "1500 nm wide side holds 3 cuts: {x_cuts:?}"
+    );
+    let [bot_cut, mid_cut, top_cut] = [x_cuts[0], x_cuts[1], x_cuts[2]];
+    let shapes = layers_from_row(&row);
 
-    // 1. Only 420 nm matched: owns ONLY `bot_cut`, never `mid_cut`/`top_cut`.
-    let narrow_only = cuts(
+    // 1. Only 420 nm matched: owns ONLY `bot_cut` on `"x"`, never `mid_cut`/`top_cut`.
+    let narrow_only: Vec<(Rect, Vec<usize>)> = cuts(
         &[ch_narrow],
         &[],
         &[0],
@@ -919,13 +974,15 @@ fn straight_420_1500_step_preserves_direct_cut_ownership_without_expansion() {
         &gf_cut_layers(),
         &[],
         "m1",
-    );
-    assert_eq!(narrow_only.len(), 1);
-    assert_eq!(narrow_only[0].rect, bot_cut);
-    assert_eq!(narrow_only[0].owners, vec![0]);
+    )
+    .into_iter()
+    .filter(|c| c.net == "x")
+    .map(|c| (c.rect, c.owners))
+    .collect();
+    assert_eq!(narrow_only, vec![(bot_cut, vec![0])]);
 
     // 2. Both matched with 420 nm (owner 0) sorting first before 1500 nm (owner 1).
-    let both = cuts(
+    let both: Vec<(Rect, Vec<usize>)> = cuts(
         &[ch_narrow, ch_wide],
         &[],
         &[0, 1],
@@ -933,10 +990,13 @@ fn straight_420_1500_step_preserves_direct_cut_ownership_without_expansion() {
         &gf_cut_layers(),
         &[],
         "m1",
-    );
-    let summary: Vec<(Rect, Vec<usize>)> = both.into_iter().map(|c| (c.rect, c.owners)).collect();
+    )
+    .into_iter()
+    .filter(|c| c.net == "x")
+    .map(|c| (c.rect, c.owners))
+    .collect();
     assert_eq!(
-        summary,
+        both,
         vec![
             (bot_cut, vec![0, 1]),
             (mid_cut, vec![1]),

@@ -1813,6 +1813,31 @@ fn unequal_height_head_contact_top_unification_and_mismatch_fallback() {
         across(&split_span.shapes, "poly").is_empty(),
         "span-mismatched joined head must split (`join = false`)"
     );
+    // Left half has top 720 nm (500 + 220) while right half has top 605 nm
+    // (385 + 220): S/D terminals normalize to unified `row.top` so the shared
+    // central `tail` terminal deduplicates to exactly one terminal reaching
+    // `split_span.top`.
+    assert_eq!(split_span.top, 720);
+    let tail_terms: Vec<&mos::Terminal> = split_span
+        .terminals
+        .iter()
+        .filter(|t| t.side == "sd" && t.net == "tail")
+        .collect();
+    assert_eq!(
+        tail_terms.len(),
+        1,
+        "expected exactly one deduplicated central tail terminal: {tail_terms:?}"
+    );
+    assert_eq!(tail_terms[0].strap.x0, -tail_terms[0].strap.x1);
+    assert_eq!(tail_terms[0].strap.y1, split_span.top);
+    assert!(
+        split_span
+            .terminals
+            .iter()
+            .filter(|t| t.side == "sd")
+            .all(|t| t.strap.y1 == split_span.top),
+        "every S/D terminal on a newly admitted row reaches row.top"
+    );
     assert!(closer(&split_span.shapes, 0).is_empty());
     assert!(poly_closer(&gf, &split_span).is_empty());
 }
@@ -1889,7 +1914,98 @@ fn mixed_run_newly_admitted_straight_shared_axis_deduplicates_830nm_cut() {
                     .all(|s| matches!(s.rect.height(), 385 | 500 | 830)),
                 "{label}: expected zero flared pads"
             );
+            // Prove `axis_butted` propagated across the entire axis-touching
+            // run on the ordinary right half (not just the central `tail`
+            // region): its off-axis `rd` column (385 ~ 830 nm) must also use
+            // the single centered butted cut at y = 305..525 nm instead of the
+            // ordinary 2-cut column at 70..290 and 540..760 nm.
+            let rd_cuts: Vec<(i64, i64)> = drawn
+                .shapes
+                .iter()
+                .filter(|s| s.layer == "contact" && s.net == "rd")
+                .map(|s| (s.rect.y0, s.rect.y1))
+                .collect();
+            assert_eq!(
+                rd_cuts,
+                vec![(305, 525)],
+                "{label}: off-axis rd column must receive propagated axis_butted enclosure"
+            );
         }
+        assert!(closer(&drawn.shapes, 0).is_empty(), "{label}");
+        assert!(poly_closer(&gf, &drawn).is_empty(), "{label}");
+    }
+}
+
+/// Asymmetric `axis_matched` (`last.matched != image_last.matched`) on a newly
+/// admitted mirrored row: both halves agree on `axis_matched = true` so the
+/// shared central S/D contact, matched `120 nm`-enclosed M1 pad, and terminal
+/// deduplicate cleanly.
+#[test]
+fn asymmetric_axis_matched_deduplicates_central_sd_stack_with_matched_enclosure() {
+    let gf = tech("gf180mcuD");
+    for (label, width, butted, expected_cut_y) in [
+        ("220 ordinary", 220, false, (70, 290)),
+        ("385 butted", 385, true, (100, 320)),
+    ] {
+        let (s_l, s_r) = if butted { ("vss", "vss") } else { ("s1", "s2") };
+        let mut row = mos_row(
+            vec![nfet_sized(&gf, "L0", (s_l, "tail", "gl"), width, 1, true)],
+            Some(vec![nfet_sized(
+                &gf,
+                "R0",
+                (s_r, "tail", "gr"),
+                width,
+                1,
+                false,
+            )]),
+            &[],
+        );
+        row.butted = butted;
+        assert!(newly_admitted(&gf, &row).unwrap(), "{label}");
+        let drawn = built(&gf, &row);
+
+        let tail_cuts: Vec<Rect> = drawn
+            .shapes
+            .iter()
+            .filter(|s| s.layer == "contact" && s.net == "tail")
+            .map(|s| s.rect)
+            .collect();
+        assert_eq!(tail_cuts.len(), 1, "{label}: {tail_cuts:?}");
+        let cut = tail_cuts[0];
+        assert_eq!(cut.x0, -cut.x1, "{label}");
+        assert_eq!((cut.y0, cut.y1), expected_cut_y, "{label}");
+
+        let tail_m1: Vec<Rect> = drawn
+            .shapes
+            .iter()
+            .filter(|s| s.layer == "m1" && s.net == "tail")
+            .map(|s| s.rect)
+            .collect();
+        assert_eq!(
+            tail_m1.len(),
+            1,
+            "{label}: expected 1 deduplicated matched m1 pad, got {tail_m1:?}"
+        );
+        let pad = tail_m1[0];
+        assert_eq!(
+            (
+                cut.x0 - pad.x0,
+                pad.x1 - cut.x1,
+                cut.y0 - pad.y0,
+                pad.y1 - cut.y1
+            ),
+            (120, 120, 120, 120),
+            "{label}: central tail M1 pad must have 120 nm matched enclosure"
+        );
+
+        let tail_terms: Vec<&mos::Terminal> = drawn
+            .terminals
+            .iter()
+            .filter(|t| t.side == "sd" && t.net == "tail")
+            .collect();
+        assert_eq!(tail_terms.len(), 1, "{label}: {tail_terms:?}");
+        assert!(tail_terms[0].matched, "{label}");
+        assert_eq!(tail_terms[0].strap.y1, drawn.top, "{label}");
         assert!(closer(&drawn.shapes, 0).is_empty(), "{label}");
         assert!(poly_closer(&gf, &drawn).is_empty(), "{label}");
     }

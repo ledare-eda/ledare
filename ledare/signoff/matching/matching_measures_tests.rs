@@ -470,11 +470,104 @@ fn the_shared_rules_at_their_limits() {
     }
 }
 
-/// Case A default-spacing fixtures (`220 ~ 700 nm` ordinary and `220 ~ 830 nm`
-/// butted, 1 `280 nm`-long finger per group, shared gate net, matched `220 nm`
-/// device with unmatched wide neighbor): when channel-adjacent `narrow`
-/// diffusion overlaps zero contacts, `contact_places` expands to connected
-/// same-net diffusion and reports exact contact metrics:
+fn gf180_tech() -> tech::Tech {
+    use buffa::Message;
+
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var("GF180MCUD").expect("GF180MCUD rlocation path");
+    let file = runfiles
+        .rlocation(&path)
+        .unwrap_or_else(|| panic!("{path} is not in the runfiles"));
+    let bytes = std::fs::read(file).expect("descriptor bytes");
+    let pdk = pdk_rust_proto::ledare::Pdk::decode_from_slice(&bytes).expect("descriptor decodes");
+    tech::Tech::new(pdk).expect("gf180mcuD tech")
+}
+
+/// Converts a `devices::mos::Row` emitted by `mos_row` into a `Measured`
+/// snapshot plus the `Finger` for the narrow channel of width `narrow_w`.
+fn measured_from_row(row: &devices::mos::Row, narrow_w: i64) -> (Finger, Measured) {
+    let ch = row
+        .shapes
+        .iter()
+        .find(|s| s.layer == "diff" && s.net.is_empty() && s.rect.height() == narrow_w)
+        .expect("narrow channel")
+        .rect;
+    let f = finger("M1", ch, row.active, Some(Side::Left));
+    let mut names = vec![String::new()];
+    let mut net_id = |name: &str| -> u32 {
+        if name.is_empty() {
+            return 0;
+        }
+        if let Some(pos) = names.iter().position(|n| n == name) {
+            return pos as u32;
+        }
+        names.push(name.to_string());
+        (names.len() - 1) as u32
+    };
+    let mut diffusion = Vec::new();
+    let mut contacts = Vec::new();
+    for s in &row.shapes {
+        if s.layer == "diff" && !s.net.is_empty() {
+            let id = net_id(&s.net);
+            diffusion.push((s.rect, id));
+        } else if s.layer == "contact" {
+            contacts.push(s.rect);
+        }
+    }
+    let measured = Measured::new(
+        vec![f.clone()],
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        diffusion,
+        contacts,
+        names,
+    );
+    (f, measured)
+}
+
+fn gf_step_row(narrow_w: i64, wide_w: i64, butted: bool) -> devices::mos::Row {
+    let tech = gf180_tech();
+    let (s_l, d_r) = if butted { ("vss", "vss") } else { ("s", "d") };
+    let mk = |device: &str, s: &str, d: &str, width: i64, matched: bool| devices::mos::Group {
+        device: device.into(),
+        d: d.into(),
+        g: "g".into(),
+        s: s.into(),
+        b: "vss".into(),
+        cell: "nfet_03v3".into(),
+        device_class: "core".into(),
+        polarity: devices::mos::NMOS,
+        width,
+        length: 280,
+        fingers: 1,
+        flipped: false,
+        dummy: false,
+        matched,
+    };
+    let groups = [
+        mk("ML", s_l, "x", narrow_w, true),
+        mk("MR", "x", d_r, wide_w, false),
+    ];
+    devices::mos::mos_row(
+        &tech,
+        tech::LeastRows::default(),
+        &groups,
+        &devices::mos::RowOptions {
+            marks: vec![devices::mos::SHARE.into()],
+            butted,
+            widths: vec![narrow_w, wide_w],
+            ..devices::mos::RowOptions::default()
+        },
+    )
+    .expect("mos_row")
+}
+
+/// Emitted `mos_row` Case A default-spacing fixtures (`220 ~ 700 nm` ordinary
+/// and `220 ~ 830 nm` butted, 1 `280 nm`-long finger per group, shared gate
+/// net `"g"`, matched `220 nm` device with unmatched wide neighbor): when
+/// channel-adjacent `narrow` diffusion overlaps zero contacts, `contact_places`
+/// expands to connected same-net diffusion and reports exact contact metrics:
 /// - `220 ~ 700 nm` ordinary: `count = 1`, `offset = 240.0`, `widest = 220`,
 ///   nearest = farthest gap = `225`.
 /// - `220 ~ 830 nm` butted: `count = 1`, `offset = 305.0`, `widest = 220`,
@@ -482,39 +575,12 @@ fn the_shared_rules_at_their_limits() {
 #[test]
 fn contact_places_expands_same_net_diffusion_for_case_a_steps() {
     let cases = [
-        // (label, ch_x0, step_len, wide_h, wide_reach, cut_x0, cut_y0, exp_offset, exp_gap)
-        ("220~700 ordinary", 470, 595, 700, 485, 975, 240, 240.0, 225),
-        ("220~830 butted", 580, 630, 830, 520, 1120, 305, 305.0, 260),
+        ("220~700 ordinary", 700, false, 240.0, 225),
+        ("220~830 butted", 830, true, 305.0, 260),
     ];
-    for (label, ch_x0, step_len, wide_h, wide_reach, cut_x0, cut_y0, exp_offset, exp_gap) in cases {
-        let ch = rect(ch_x0, 0, ch_x0 + 280, 220);
-        let x1 = ch.x1;
-        let far = x1 + step_len;
-        let outer_cut = rect(70, 70, 290, 290);
-        let shared_cut = rect(cut_x0, cut_y0, cut_x0 + 220, cut_y0 + 220);
-        let f = finger("M1", ch, rect(0, 0, far, wide_h), Some(Side::Left));
-        let measured = Measured::new(
-            vec![f.clone()],
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-            vec![
-                // Outer flared end on net 1 ("s"): base + pad.
-                (rect(0, 0, ch_x0, 220), 1),
-                (rect(0, 0, 360, 360), 1),
-                // Shared Case A `[narrow, wide]` on net 2 ("x").
-                (rect(x1, 0, far, 220), 2),
-                (rect(far - wide_reach, 0, far, wide_h), 2),
-                // Unrelated diffusion on net 3 ("d") past the wide channel.
-                (rect(far + 280, 0, far + 720, wide_h), 3),
-            ],
-            vec![
-                outer_cut,
-                shared_cut,
-                rect(far + 390, cut_y0, far + 610, cut_y0 + 220),
-            ],
-            vec![String::new(), "s".into(), "x".into(), "d".into()],
-        );
+    for (label, wide_w, butted, exp_offset, exp_gap) in cases {
+        let row = gf_step_row(220, wide_w, butted);
+        let (f, measured) = measured_from_row(&row, 220);
         let places = contact_places(&f, &measured);
         assert_eq!(places.len(), 2, "{label}: source + drain");
         // Right side (Drain) is the shared Case A step on "x".
@@ -533,40 +599,50 @@ fn contact_places_expands_same_net_diffusion_for_case_a_steps() {
     }
 }
 
-/// Straight `420 ~ 1500 nm` preservation regression: when `narrow` (`420 nm`)
-/// directly overlaps a bottom contact (`on` is non-empty), `contact_places`
-/// stops without expanding into upper contacts on `wide`, preserving straight
-/// stepped contact metrics; uncontacted bare diffusion stays at `count = 0`.
+/// Emitted `mos_row` straight `420 ~ 1500 nm` preservation regression: when
+/// `narrow` (`420 nm`) directly overlaps the bottom contact (`on` is
+/// non-empty), `contact_places` stops without expanding into the upper two
+/// contacts on `wide`, preserving straight stepped contact metrics; uncontacted
+/// bare diffusion stays at `count = 0`.
 #[test]
 fn contact_places_preserves_straight_420_1500_step_and_bare_diffusion() {
+    // 1. Emitted `420 ~ 1500 nm` straight step: `narrow` directly overlaps the
+    // bottom cut at y = 170..390 (not the upper two cuts at 640..860 and
+    // 1110..1330), so `count == 1`, `offset == 70.0`, `widest == 170`,
+    // `nearest == farthest == 225`.
+    let row = gf_step_row(420, 1500, false);
+    let (f_step, measured_step) = measured_from_row(&row, 420);
+    let places_step = contact_places(&f_step, &measured_step);
+    assert_eq!(places_step.len(), 2);
+    assert_eq!(
+        places_step[1],
+        (
+            Role::Drain,
+            [
+                Num::Int(1),
+                Num::Float(70.0),
+                Num::Int(170),
+                Num::Int(225),
+                Num::Int(225),
+            ]
+        )
+    );
+
+    // 2. Uncontacted bare diffusion beside a disconnected same-net contacted
+    // diffusion stays at `count = 0` without pulling in disconnected cuts.
     let ch_420 = rect(440, 0, 720, 420);
-    // `narrow` covers y = 0..420 and directly overlaps `bot_cut` (y = 100..320);
-    // `wide` holds two additional upper contacts at y = 570..790 and 1040..1260.
-    let bot_cut = rect(830, 100, 1050, 320);
-    let mid_cut = rect(830, 570, 1050, 790);
-    let top_cut = rect(830, 1040, 1050, 1260);
-    let f = finger("M1", ch_420, rect(0, 0, 1595, 1500), Some(Side::Left));
+    let f = finger("M1", ch_420, rect(160, 0, 720, 420), Some(Side::Left));
     let measured = Measured::new(
         vec![f.clone()],
         Vec::new(),
         Vec::new(),
         Vec::new(),
-        vec![
-            // Left: bare uncontacted diffusion on net 1 ("bare"), plus a
-            // disconnected same-net diffusion elsewhere with a cut (must not
-            // pull in disconnected cuts).
-            (rect(160, 0, 440, 420), 1),
-            (rect(-1000, 0, -500, 420), 1),
-            // Right: straight `420 ~ 1500` step on net 2 ("x").
-            (rect(720, 0, 1315, 420), 2),
-            (rect(830, 0, 1315, 1500), 2),
-        ],
-        vec![rect(-860, 100, -640, 320), bot_cut, mid_cut, top_cut],
-        vec![String::new(), "bare".into(), "x".into()],
+        vec![(rect(160, 0, 440, 420), 1), (rect(-1000, 0, -500, 420), 1)],
+        vec![rect(-860, 100, -640, 320)],
+        vec![String::new(), "bare".into()],
     );
     let places = contact_places(&f, &measured);
-    assert_eq!(places.len(), 2);
-    // Left (Source): bare uncontacted diffusion stays at count = 0.
+    assert_eq!(places.len(), 1);
     assert_eq!(
         places[0],
         (
@@ -577,21 +653,6 @@ fn contact_places_preserves_straight_420_1500_step_and_bare_diffusion() {
                 Num::Int(420),
                 Num::Int(280),
                 Num::Int(280),
-            ]
-        )
-    );
-    // Right (Drain): direct overlap on `bot_cut` stops expansion (count = 1,
-    // not 3; offset = 0.0; widest uncovered = 100; gap = 110).
-    assert_eq!(
-        places[1],
-        (
-            Role::Drain,
-            [
-                Num::Int(1),
-                Num::Float(0.0),
-                Num::Int(100),
-                Num::Int(110),
-                Num::Int(110),
             ]
         )
     );

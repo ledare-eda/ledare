@@ -3324,6 +3324,74 @@ fn narrow_unequal_width_joins_case_a_and_case_b_both_orientations() {
             assert!(wide.contains(&cuts[0]));
         }
     }
+
+    // Case A with matched 220 nm narrow device and unmatched wide neighbor
+    // (1 x 280 nm finger per group, shared gate net "g", default spacing):
+    // verify exact emitted gate-to-cut distance (225 nm ordinary, 260 nm
+    // butted), cut y-range (240..460 ordinary, 305..525 butted), and 120 nm
+    // matched M1 enclosure.
+    for (wide_w, butted, expected_cut_y, expected_gap) in
+        [(700, false, (240, 460), 225), (830, true, (305, 525), 260)]
+    {
+        for (wl, wr, narrow_left) in [(220, wide_w, true), (wide_w, 220, false)] {
+            let (s_l, d_r) = if butted { ("vss", "vss") } else { ("s", "d") };
+            let groups = [
+                gf_nmos("ML", s_l, "x", "g", wl, 1, narrow_left),
+                gf_nmos("MR", "x", d_r, "g", wr, 1, !narrow_left),
+            ];
+            let row = mos::mos_row(
+                &gf,
+                least_rows(),
+                &groups,
+                &RowOptions {
+                    marks: vec![mos::SHARE.into()],
+                    butted,
+                    widths: vec![220, wide_w],
+                    ..RowOptions::default()
+                },
+            )
+            .unwrap();
+            let narrow_ch = row
+                .shapes
+                .iter()
+                .find(|s| s.layer == "diff" && s.net.is_empty() && s.rect.height() == 220)
+                .unwrap()
+                .rect;
+            let cuts: Vec<Rect> = row
+                .shapes
+                .iter()
+                .filter(|s| s.layer == "contact" && s.net == "x")
+                .map(|s| s.rect)
+                .collect();
+            assert_eq!(cuts.len(), 1, "matched Case A {wl}~{wr}");
+            let cut = cuts[0];
+            assert_eq!((cut.y0, cut.y1), expected_cut_y, "matched Case A {wl}~{wr}");
+            let gap = if narrow_left {
+                cut.x0 - narrow_ch.x1
+            } else {
+                narrow_ch.x0 - cut.x1
+            };
+            assert_eq!(gap, expected_gap, "matched Case A {wl}~{wr}");
+            let m1_pads: Vec<Rect> = row
+                .shapes
+                .iter()
+                .filter(|s| s.layer == "m1" && s.net == "x")
+                .map(|s| s.rect)
+                .collect();
+            assert_eq!(m1_pads.len(), 1, "matched Case A {wl}~{wr}");
+            let pad = m1_pads[0];
+            assert_eq!(
+                (
+                    cut.x0 - pad.x0,
+                    pad.x1 - cut.x1,
+                    cut.y0 - pad.y0,
+                    pad.y1 - cut.y1
+                ),
+                (120, 120, 120, 120),
+                "matched Case A {wl}~{wr}: 120 nm matched M1 enclosure"
+            );
+        }
+    }
 }
 
 /// Untaken outer contact on 220 nm gf180mcuD grows within the flared box
@@ -3386,16 +3454,84 @@ fn untaken_outer_contact_on_220nm_flared_and_straight_420_1500_preservation() {
         );
     }
 
-    // 2. Straight 420 ~ 1500 nm untaken shared net "x": pad stays strictly
-    // inside the wide-side diffusion rectangle (never grows across narrow side).
-    let stepped_pair = [
+    // 2. Straight single-cut stepped rows (`420 ~ 500 nm`, `420 ~ 700 nm`, and
+    // `420 ~ 500 nm` under `least_spaces(layers="diff")`) whose initial shared
+    // M1 pad is below M1.3 (`144,400 nm^2`): verify `untaken_pads` actually
+    // grows the pad (`grown_area >= min_area && grown_area > initial_area`)
+    // while staying strictly inside the wide-side diffusion rectangle alone
+    // (never expanding into the narrow side).
+    for (wide_w, least) in [
+        (500, least_rows()),
+        (700, least_rows()),
+        (500, LeastRows::of(["diff"])),
+    ] {
+        let stepped_pair = [
+            gf_nmos("ML", "s", "x", "g", 420, 1, false),
+            gf_nmos("MR", "x", "d", "g", wide_w, 1, false),
+        ];
+        let base_opts = RowOptions {
+            marks: vec![mos::SHARE.into()],
+            widths: vec![420, wide_w],
+            ..RowOptions::default()
+        };
+        let plain = mos::mos_row(&gf, least, &stepped_pair, &base_opts).unwrap();
+        let initial_pad = plain
+            .shapes
+            .iter()
+            .find(|s| s.layer == "m1" && s.net == "x")
+            .unwrap()
+            .rect;
+        let initial_area = initial_pad.width() * initial_pad.height();
+        assert!(
+            initial_area < min_area,
+            "420~{wide_w} ({least:?}): initial area {initial_area} must be below M1.3 {min_area}"
+        );
+
+        let grown_row = mos::mos_row(
+            &gf,
+            least,
+            &stepped_pair,
+            &RowOptions {
+                untaken: vec!["x".into()],
+                ..base_opts
+            },
+        )
+        .unwrap();
+        let x_pads: Vec<Rect> = grown_row
+            .shapes
+            .iter()
+            .filter(|s| s.layer == "m1" && s.net == "x")
+            .map(|s| s.rect)
+            .collect();
+        assert_eq!(x_pads.len(), 1, "one m1 pad on untaken x: {x_pads:?}");
+        let grown_pad = x_pads[0];
+        let grown_area = grown_pad.width() * grown_pad.height();
+        assert!(
+            grown_area >= min_area && grown_area > initial_area,
+            "420~{wide_w} ({least:?}): expected untaken_pads growth (initial={initial_area}, grown={grown_area}, min={min_area})"
+        );
+        let wide_diff = grown_row
+            .shapes
+            .iter()
+            .find(|s| s.layer == "diff" && s.net == "x" && s.rect.height() == wide_w)
+            .unwrap()
+            .rect;
+        assert!(
+            wide_diff.contains(&grown_pad),
+            "straight 420~{wide_w} ({least:?}) untaken pad {grown_pad:?} escaped wide rect {wide_diff:?}"
+        );
+    }
+
+    // 3. Straight 420 ~ 1500 nm untaken shared net "x" (3 cuts, already above
+    // M1.3) also remains untouched and strictly inside `wide_diff`.
+    let stepped_1500 = [
         gf_nmos("ML", "s", "x", "g", 420, 1, false),
         gf_nmos("MR", "x", "d", "g", 1500, 1, false),
     ];
     let straight = mos::mos_row(
         &gf,
         least_rows(),
-        &stepped_pair,
+        &stepped_1500,
         &RowOptions {
             marks: vec![mos::SHARE.into()],
             widths: vec![420, 1500],
@@ -3404,14 +3540,12 @@ fn untaken_outer_contact_on_220nm_flared_and_straight_420_1500_preservation() {
         },
     )
     .unwrap();
-    let x_pads: Vec<Rect> = straight
+    let x_pad = straight
         .shapes
         .iter()
-        .filter(|s| s.layer == "m1" && s.net == "x")
-        .map(|s| s.rect)
-        .collect();
-    assert_eq!(x_pads.len(), 1, "one m1 pad on untaken x: {x_pads:?}");
-    let x_pad = x_pads[0];
+        .find(|s| s.layer == "m1" && s.net == "x")
+        .unwrap()
+        .rect;
     let wide_diff = straight
         .shapes
         .iter()
