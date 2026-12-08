@@ -171,26 +171,39 @@ specified declaratively by four parts:
    - **Multi-stop or exported tracks stay one unconditional straight run:** a
      horizontal track `W` with external stops or an `Export` keeps a single
      unconditional segment run `(W.left -> W.right)` with one stable name, and
-     every site alternative's via(s) land **on** `W` using Ledare's existing
-     `Via.on` landing (`W.left.x <= v.x <= W.right.x`, `v.y == W.y`;
-     `graph_footprints.rs:1054`). `Export`, `Width`, `Within`, and
-     `SpatialOrder` targeting `W` always reference that one unconditional run—no
-     boundary-crossing run remapping is needed. When a site sits at an
-     unconstrained end of `W`, minimizing wirelength pulls `W.left`/`W.right`
-     tight to the active outermost via while still allowing bounded free-end
-     overhang when min-area requires it.
+     every site alternative's via(s) land **on** `W`
+     (`W.left.x <= v.x <= W.right.x`, `v.y == W.y`;
+     `lowering/passes/graph_footprints.rs:1054`). Existing `Via.on` only looks
+     up tracks on `Via.bottom` (`lowering/passes/graph_rows.rs:130`,
+     `lowering/rules/via_choices.rs:371`) and requires both track endpoints to
+     be vias (`lowering/passes/proofs.rs:381`), whereas
+     `opposing_joins_on_track` attaches an `m1 -> m2` via onto an `m2`
+     (`Via.top`) run that may end at a `Junction` or `Boundary`. Step 1
+     therefore extends `Via.on` (`Landing`) with an explicit attachment `layer`
+     (`Via.bottom` or `Via.top`, defaulting to `Via.bottom` when unset) and
+     allows `Junction`/`Boundary` endpoints beside `Via`—carrying that layer
+     consistently through track lookup, endpoint validation, pad sizing,
+     footprint joins, and `via_choices::room_targets`. `Export`, `Within`, and
+     `SpatialOrder` targeting `W`—and `Width` scoped by `(net, layer)`—then
+     apply to that one unconditional run with no boundary-crossing run
+     remapping. When a site sits at an unconstrained end of `W`, minimizing
+     wirelength pulls `W.left`/`W.right` tight to the active outermost via while
+     still allowing bounded free-end overhang when min-area requires it.
    - **2-join-only wires without a `wire_layer` export or `width`:** the entire
      connection lives inside the site. When no other stop, `wire_layer` export,
-     or `wire_layer` `width` requires `m2`, `aligned` and `reach` connect
-     directly on `m1` (zero vias, avoiding short-wire `m2` min-area altogether),
-     while `two_vias` carries its `m2` bridge with bounded overhang as a
-     fallback whenever an `m1` crossing blocks the direct bridge
-     ([Decided](#decided)).
+     `wire_layer` `width`, or via-requiring statement (`cuts`,
+     `no_end_pads(at=...)`, or a `SpatialOrder`/`Within` naming a via slot)
+     requires a via on `m2`, `aligned` and `reach` connect directly on `m1`
+     (binding no `upper_via`/`lower_via` slot, zero vias, avoiding short-wire
+     `m2` min-area altogether), while `two_vias` carries its `m2` bridge with
+     bounded overhang as a fallback whenever an `m1` crossing blocks the direct
+     bridge ([Decided](#decided)).
    - **Via-naming statements (`cuts`, `no_end_pads(at=...)`, `Within`,
      `SpatialOrder`):** in `two_vias`, `upper_via` and `lower_via` bind to
-     distinct vias; in single-via alternatives, both bind to the shared via.
-     Join-level `cuts` and `no_end_pads(at=...)` constrain *the via serving that
-     join*:
+     distinct vias; in single-via alternatives, both bind to the shared via;
+     via-free direct `m1` alternatives bind neither slot and are omitted
+     whenever any statement requires a via slot. Join-level `cuts` and
+     `no_end_pads(at=...)` constrain *the via serving that join*:
      - **Conflicting `cuts`** (`"one"` vs. `"two_x"`, or `"two_x"` vs.
        `"two_y"`) or asymmetric `no_end_pads(at=...)` omit single-via
        alternatives upfront while keeping `two_vias` eligible—no expansion-time
@@ -274,7 +287,7 @@ families {
     name: "aligned"
     preference_tier: 0
     requires_intent: [SHARED_VIA_ALLOWED]
-    vias { id: "v" bottom: "$escape" top: "$wire" on_run: "$wire_run" }
+    vias { id: "v" bottom: "$escape" top: "$wire" on_run: "$wire_run" on_layer: "$wire" }
     accesses { id: "a_u" pin: "$upper_pin" landing: "v" side: DOWN }
     accesses { id: "a_l" pin: "$lower_pin" landing: "v" side: UP }
     bind_via { slot: "upper_via" target: "v" }
@@ -283,8 +296,8 @@ families {
   alternatives {
     name: "two_vias"
     preference_tier: 1
-    vias { id: "v_u" bottom: "$escape" top: "$wire" on_run: "$wire_run" }
-    vias { id: "v_l" bottom: "$escape" top: "$wire" on_run: "$wire_run" }
+    vias { id: "v_u" bottom: "$escape" top: "$wire" on_run: "$wire_run" on_layer: "$wire" }
+    vias { id: "v_l" bottom: "$escape" top: "$wire" on_run: "$wire_run" on_layer: "$wire" }
     accesses { id: "a_u" pin: "$upper_pin" landing: "v_u" side: DOWN }
     accesses { id: "a_l" pin: "$lower_pin" landing: "v_l" side: UP }
     bind_via { slot: "upper_via" target: "v_u" }
@@ -294,15 +307,17 @@ families {
     name: "reach_upper"   # reach_lower is its symmetric mirror
     preference_tier: 2
     requires_intent: [SHARED_VIA_ALLOWED, REACH_FROM_LOWER_ALLOWED]
-    vias { id: "v" bottom: "$escape" top: "$wire" on_run: "$wire_run" }
+    vias { id: "v" bottom: "$escape" top: "$wire" on_run: "$wire_run" on_layer: "$wire" }
     junctions { id: "turn" layer: "$escape" }
     accesses { id: "a_u" pin: "$upper_pin" landing: "v" side: DOWN }
-    accesses { id: "a_l" pin: "$lower_pin" landing: "turn" side: UP }
+    # Reaching join uses a straight escape segment to `turn` (not NativeAccess,
+    # since `access_lane` requires a Via landing; `expansion/run.rs:1898`).
+    segments { id: "esc_l" layer: "$escape" start: "$lower_pin" end: "turn" direction: UP }
     segments { id: "piece" layer: "$escape" start: "turn" end: "v" axis: X }
     copper_groups {
       layer: "$escape"
-      members: ["a_u", "a_l", "piece", "v"]
-      cover_rect { x_span: ["a_l", "v"] y_span: ["a_l.end", "v.lower_edge"] }
+      members: ["a_u", "esc_l", "piece", "v"]
+      cover_rect { x_span: ["esc_l", "v"] y_span: ["esc_l.end", "v.lower_edge"] }
     }
     bind_via { slot: "upper_via" target: "v" }
     bind_via { slot: "lower_via" target: "v" }
@@ -360,11 +375,12 @@ components:
   reflection rows on their corresponding internal nodes.
 - **Optional per-row enforcement literal in `cpsat.h` / `cpsat.cc`:** `cpsat.cc`
   already uses `constraint->add_enforcement_literal(...)` for `Narrow`
-  assumptions (`cpsat.cc:316`). Adding an optional
-  `(enforcement_column, negated)` span to `Rows` (~15 lines in `Build` and
-  `Settled`) lets site-local structural rows, symmetry rows, conditional
-  `Within` / `keep_off` / `array_rule` rows, and inactive coordinate pinning
-  (`!b[S, alt] => x == 0`) use CP-SAT's native half-reification directly:
+  assumptions (`cpsat.cc:316`). Carrying an optional
+  `(enforcement_column, negated)` guard through Rust row construction, the C
+  ABI, traces, `Build`, `Settled`, `Narrow`, and `Broken` lets site-local
+  structural rows, symmetry rows, conditional `Within` / `keep_off` /
+  `array_rule` rows, and inactive coordinate pinning (`!b[S, alt] => x == 0`)
+  use CP-SAT's native half-reification directly:
   - **Zero big-M constants** on conditional site geometry or free row/frame gaps
     (no `i64` overflow, no `kBox` finite-box distortion, no artificial domain
     bounds).
@@ -373,16 +389,21 @@ components:
     phantom unanchored variables, zero wasted coordinate tie-breaks.
   - When `b[S, alt] == 1`, every structural row holds as an exact linear
     constraint, and `Settled` (PR #312) propagates bounds through it normally.
+  - In `Build`, a row whose open terms all fixed to a violated constant while
+    its enforcement literal is still open emits `enforcement == 0` (rather than
+    failing the whole model); in `Narrow`, a row's enforcement literal and its
+    diagnostic assumption literal both guard the constraint; and `Broken` checks
+    only rows whose enforcement holds.
   - Plain models without enforcement literals take the unchanged fast path. When
     integrated on top of the in-flight `cpsat.cc` exact simplification (row
     dedup, opposite-sign equality merging, and 2-variable affine elimination),
     those transforms skip rows with an *open* enforcement literal until
     `Settled` fixes it true—while eliminating mirrored site equalities
     `b[S1, alt] == b[S2, T(alt)]` before `Build` for free.
-- **Exact gating on dense `open_orders` clearances:** existing pairwise
-  separation rows in `open_orders` keep their tightened big-M formulation (which
-  Stage 1 benchmarked 5–20 % faster than `enforcement_literal` on dense pairwise
-  orders) with exact binary gating:
+- **Exact gating and sound slacks on dense `open_orders` clearances:** existing
+  pairwise separation rows in `open_orders` keep their tightened big-M
+  formulation (which Stage 1 benchmarked 5–20 % faster than
+  `enforcement_literal` on dense pairwise orders) with exact binary gating:
   - Guarded shape `(S, alt)` vs. unconditional shape:
     `sum_dir z_dir == b[S, alt]`.
   - Two guarded shapes from distinct sites `(S1, a1)` and `(S2, a2)`: introduce
@@ -390,6 +411,14 @@ components:
     `b_both >= b1 + b2 - 1`) and `sum_dir z_dir == b_both`.
   - Two shapes from mutually exclusive alternatives of the **same** site are
     never paired.
+  - **Sound inactive slacks:** because `open_orders` tightens big-M slacks from
+    difference-graph lower bounds (`lowering/passes/open_orders.rs:956`), a
+    bound proved with an alternative active can cease to hold when
+    `b_active == 0` pins private coordinates to `0` (or when row/frame gaps are
+    freed). Every guarded big-M `M` must cover all states with `z_dir = 0`,
+    including inactive coordinates at `0` and freed gaps; whenever no safe `M`
+    fits in 64-bit integer range, that row falls back to native
+    `enforcement_literal` (`z_dir`).
 - **Tie-break order:** `$site.*` binaries sit in the binary-tie phase *before*
   conditional cut, side, and order binaries. As soon as `$site.<S>.<alt>` fixes
   to `0`, PR #312's `Settled` propagation forces every inactive cut/side/order
@@ -401,11 +430,17 @@ components:
 Plain graphs without sites run the existing `SingleCut -> Decide -> Draw`
 pipeline unchanged. On site-bearing graphs:
 
-1. **`SingleCut` runs once with sites open at 1-cut** (the exact same site model
-   with every via at one cut and gaps free). If even 1-cut is infeasible across
-   every combination of site alternatives, the lowering fails fast with a
-   conflict.
-2. **Unconditional vias** take their `room_targets` from that 1-cut drawing,
+1. **`SingleCut` runs once as a 1-cut census solve, not a fail-fast
+   relaxation:** because `least_length` computes a run's minimum area from the
+   union of the wire and its end pads (`lowering/passes/graph_rows.rs:2439`), a
+   short pinned run can satisfy area with larger 2-cut pads while failing with
+   1-cut pads. Therefore, if the 1-cut census solve succeeds, unconditional vias
+   read their `room_targets` from it; if it hits a constraint conflict (without
+   a proof that its rows relax every admitted cut mode), lowering does **not**
+   fail fast—it falls through to `Decide` offering admitted `CutChoice`s to
+   every topologically single-connection via.
+2. **Unconditional vias** take their `room_targets` from that 1-cut census (or
+   all topologically single-connection unconditional vias on census fallback),
    conservatively also offering a 2-cut `CutChoice` to any unconditional via on
    a site's net whose static metal widths do not already guarantee two cuts (so
    a different site choice in `Decide` can never leave an unconditional via
@@ -421,6 +456,13 @@ pipeline unchanged. On site-bearing graphs:
    (unconditional and site-owned), so inactive alternatives contribute `0` and
    the solver automatically picks whichever site alternative achieves fewer
    single cuts (and, at equal single cuts, better height and wirelength).
+5. **Conservative `targets` for `drew_checked`:** on materialization, the
+   `targets` map handed to `proofs::check_single_cuts`
+   (`lowering/passes/proofs.rs:3304`) is the union of unconditional census
+   targets (or fallback targets), conservatively offered site-net unconditional
+   vias, and active site-owned single-connection vias—so every via offered a
+   `CutChoice` is registered in `targets` and `drew_checked` never faults on an
+   unlisted single-cut connection.
 
 #### Sound pre-solve pruning + exact CP-SAT enforcement
 
@@ -435,19 +477,24 @@ Pre-solve difference-graph pruning (`open_orders`, `keep_off`, `array_rule`,
 - Check each alternative `(S, alt)`'s own rows against `D_uncond`: if an
   alternative is locally contradictory (e.g., `aligned` when `upper_pin` and
   `lower_pin` x-windows do not overlap), emit `b[S, alt] <= 0` with its exact
-  human-readable reason instead of aborting the whole lowering.
+  human-readable reason instead of aborting the whole lowering. Tag every
+  derived `b_active == 0` exclusion whose proof relied on pinned-row geometry so
+  `room_of` does not lose track of row/frame dependencies.
 - **`open_orders`:** unconditional pairs prune against `D_uncond` as today. Any
   pair involving a guarded shape prunes only against `D_uncond` plus its own
   alternative's rows. If all 4 separation directions are proved impossible for a
   co-active non-`one_conductor` pair, emit `b_active == 0` right inside CP-SAT
   (ruling out the colliding alternative cleanly instead of deferring a
-  guaranteed short to `proofs::lacks`); otherwise emit the gated `z_dir` order
-  binaries and let CP-SAT decide them jointly with sites.
+  guaranteed short to `proofs::lacks`, tagged if it depended on pinned-row
+  geometry); otherwise emit the gated `z_dir` order binaries and let CP-SAT
+  decide them jointly with sites.
 - **`keep_off`, `array_rule`, `sides`:** unconditional footprints follow today's
-  logic. Guarded footprints add their keep-off / equal-coverage / array-spacing
-  rows gated by `b[S, alt]` (or `b_both`), and gated pad-side binaries
-  (`sum_side s == b_active`). No per-assignment Bellman–Ford or multi-round
-  context tables are needed.
+  logic. Guarded footprints gate each footprint's contribution (while keeping
+  the aggregate equal-coverage constraint over all active contributors, noting
+  that `check_kept_off` measures the drawn union when co-active shapes overlap),
+  gate array-spacing rows by `b[S, alt]` / `b_both`, and emit gated pad-side
+  binaries (`sum_side s == b_active`). No per-assignment Bellman–Ford or
+  multi-round context tables are needed.
 - **Objective:** existing lexicographic priorities (fewest single cuts, fewest
   line ends, `rows_between`, `lengths`, wirelength, bounded reach) stay ahead of
   construction preference—so cases like the uncontacted NAND pick `reach`
@@ -462,27 +509,32 @@ Pre-solve difference-graph pruning (`open_orders`, `keep_off`, `array_rule`,
 
 #### Pure materialization, unchanged `Draw`, and cleaner `room_of` / `needed_room`
 
-- **Pure `materialize(graph, site_choices) -> Graph`:** once `Decide` finishes,
-  substitute each site's winning alternative into `Graph`, drop all unchosen
-  alternatives, and project `Decision` (`chosen`, `orders`, `sides`, `bounds`,
-  `clusters`, `crossings`, `point`) onto the winning plain graph.
+- **Pure `materialize(request, site_choices) -> (Graph, Stated)`:** once
+  `Decide` finishes, substitute each site's winning alternative into `Graph`,
+  resolve site public-slot references in `Request.stated` (`single_cuts`,
+  `two_cuts`, `no_end_pads`, etc.) onto the winning concrete via names, drop all
+  unchosen alternatives, and project `Decision` (`chosen`, `targets`, `orders`,
+  `sides`, `bounds`, `clusters`, `crossings`, `point`) onto the winning plain
+  graph.
 - **`Draw` and post-solve proofs require zero optional-shape logic:** both the
   in-process `draw_pass` (when rows did not move) and `passes::drawing` (after
-  the caller re-places widened rows) run completely unchanged on
-  `materialize(graph, decision.site_choices)`. `Constraints::check`,
+  the caller re-places widened rows) run completely unchanged on the
+  materialized plain graph and resolved `Request.stated`. `Constraints::check`,
   `proofs::lacks`, `array_rule::check_clusters`, `keep_off::check_kept_off`,
   `proofs::check_single_cuts`, `realization::filled`, `cuts`, and `finish`
   independently verify every drawn shape, cut, and clearance on the materialized
   graph.
 - **Cleaner, better `room_of` and `needed_room`:** on a conflict over pinned
-  native rows, `room_of` checks
-  `least_gaps::across_rows(&room.conflict, framed)` as today and—when row or
-  frame axes appear in the conflict—runs `lowest_room` on the single-cut
-  site-bearing constraints with gaps freed and **site choices kept open**
-  (`needed_room` does the same). Because sites remain open inside `lowest_room`,
-  the lowering reports the true minimum row/frame gaps across all allowed
-  constructions rather than assuming one fixed topology, with zero legacy
-  Bellman–Ford conflict-winner emulation.
+  native rows, `room_of` triggers the freed-gap solve whenever
+  `least_gaps::across_rows(&room.conflict, framed)` holds **or** `room.conflict`
+  contains any pinned-geometry derived site exclusion (preventing binary-only
+  cores from silently suppressing room search). Inside `room_of` and
+  `needed_room`, derived exclusions are rebuilt with gaps free and `lowest_room`
+  runs with **both site choices and their admitted cut modes open** (not fixed
+  1-cut, so branches requiring `two_x`/`two_y` or 2-cut pad area still solve
+  cleanly). Because sites and admitted cut modes stay open, the lowering reports
+  the true minimum row/frame gaps across all allowed constructions with zero
+  legacy Bellman–Ford conflict-winner emulation.
 
 ### 3. Generalizing the three lowering primitives
 
@@ -495,13 +547,13 @@ lowering:
      naming its member segments/vias and optional covering rectangle(s)
      expressed over member pad/segment edges.
    - **Strict validation before stamping join tokens:** because
-     `proofs::one_conductor` (`proofs.rs:1833`) short-circuits on a shared join
-     token before checking net or layer, `reading` / `proofs` validates that
-     every member exists on `group.layer` and `group.net`, that covering
-     rectangles have valid non-negative `Expr` bounds, and that all
+     `proofs::one_conductor` (`lowering/passes/proofs.rs:1833`) short-circuits
+     on a shared join token before checking net or layer, `reading` / `proofs`
+     validates that every member exists on `group.layer` and `group.net`, that
+     covering rectangles have valid non-negative `Expr` bounds, and that all
      token-bearing footprints (member runs, member via pads, and covering
      rectangles) form **one connected same-layer overlapping union** across
-     every admitted cut mode.
+     every allowed placement and admitted cut mode.
    - **Cut-census connectivity:** `via_choices::room_targets` unions all members
      of each validated `CopperGroup` on `group.layer` so cuts bridged by a
      covering rectangle are not miscounted as disconnected conductors.
@@ -538,12 +590,13 @@ lowering:
 
 When no alternative fits, a raw UNSAT core mixes `sum_alt b == 1` with conflict
 rows from every alternative. Building on `Parts` narrowing (`cpsat.cc:1040`,
-`Members::of_row` at `conflicts.rs:158`):
+`Members::of_row` at `lowering/values/conflicts.rs:166`):
 
-1. **Explicit row provenance:** every site one-hot row, enforced structural row,
-   guarded order/coverage row, and cross-site symmetry row includes its owning
-   site name(s) in `row.names`, so `Parts` drops unrelated frames and items
-   cleanly.
+1. **Explicit row provenance and `Parts` membership:** every site is registered
+   in `Parts` (`part.members` includes the site name), and every site one-hot
+   row, enforced structural row, guarded order/coverage row, and cross-site
+   symmetry row includes its owning site name(s) in `row.names`, so `Parts`
+   drops unrelated frames and items cleanly.
 2. **Focus first, then diagnose:** run normal `Parts` + row narrowing on the
    full problem and inspect the narrowed core's provenance:
    - **No site implicated:** report the ordinary contradiction directly.
@@ -700,7 +753,8 @@ baseline). Nothing touches `stick/expansion/` until Steps 0–3 pass.
    `draw_pass` without editing `stick/expansion/`. Verify:
 
    - the small-fixture joint-enumeration oracle (soundness + optimal objective +
-     clean `draw_pass` / `proofs::lacks`);
+     clean `draw_pass` / `proofs::lacks`, including a co-active `keep_off`
+     overlap case with `CopperGroup` covers);
    - the `gates_offset` grid sweep on both PDKs (zero gaps, matched pads,
      automatic fallback to `two_vias` or the opposite keeper when an m1 crossing
      escape blocks one reach), plus PR #320's two refused corner cases (cramped
@@ -715,9 +769,11 @@ baseline). Nothing touches `stick/expansion/` until Steps 0–3 pass.
      materially on real blocks.
 
 1. **Generalize lowering primitives.** Introduce validated `CopperGroup`
-   (whole-group connectivity, `room_targets` unioning, connected-union min-area)
-   and bounded free-end overhang (deferring interval `access_lane` to Step 5).
-   All existing block goldens stay unchanged.
+   (whole-group connectivity, `room_targets` unioning, connected-union
+   min-area), bounded free-end overhang, and layer-aware `Via.on` attachment
+   (`Via.bottom` or `Via.top`, supporting `Junction`/`Boundary` track endpoints
+   beside `Via`), deferring interval `access_lane` to Step 5. All existing block
+   goldens stay unchanged.
 
 2. **`Graph.sites`, `Decision.site_choices`, joint `decide`, open-site rooms,
    and disjunctive failure explanation.** Land optional per-row enforcement in
