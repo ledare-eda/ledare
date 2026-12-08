@@ -22,6 +22,12 @@ request {
       nominal_supply { value: 3.3 unit: "V" }
       nmos { cell: "nfet_03v3" min_length_nm: 280 min_finger_width_nm: 220 }
       pmos { cell: "pfet_03v3" min_length_nm: 280 min_finger_width_nm: 220 }
+      flared_source_drain {
+        width_nm: 360
+        neck_nm: 110
+        end_nm: 470
+        shared_nm: 580
+      }
     }
     device_classes {
       name: "thick_oxide"
