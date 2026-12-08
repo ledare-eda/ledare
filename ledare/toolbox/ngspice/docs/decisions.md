@@ -1736,22 +1736,140 @@ same block's transient after layout took 227 s on KLU and hadn't ended on SPARSE
 after 540 s); SPARSE as the metered deck's own solver line (the solver is an
 analysis's, as a `Noise`'s is, which a request's other analyses don't share); a
 patch of ngspice's KLU interface that factors anew where a refactorization's
-pivots grow (`klu_rgrowth`; it changes the simulator of every deck, for a defect
-that no other deck has shown, and stays open should one show it); a wider
-`KCL_TOLERANCE`, or an exception that states the imbalance (the balance found
-the simulator's error, of 1 % of a net's current, which either would pass on to
-every figure read of the transient); a period that holds its transient, whose
-solver `metered_transient` sets on its copy (the period's request names no
-solver and its simulation's names SPARSE, which the function's comment said and
-the request that a reader of the period has didn't); a refusal of a metered
-transient that doesn't name SPARSE, by the deck compiler (its fixture is one
-like any other, whose netlist sign-off has joined the sources into already:
-their names are generated, but nothing of the request states that its testbench
-is a metered copy; and KLU fails some such transients and not others, so the
-compiler has none to refuse as one that can't hold: at 5 of the block's 15
-conditions what KLU left was within the check's balance) or by
-`metered_transient` (`period` alone makes what it would refuse, so it would
-guard a state that the period's type leaves out).
+pivots grow (`klu_rgrowth`; rejected then because no other deck had shown the
+defect, and adopted on 2026-12-08 below once `fd_ota`'s extracted transients
+showed it — metered transients stay on SPARSE, which also solves their operating
+points without gmin stepping); a wider `KCL_TOLERANCE`, or an exception that
+states the imbalance (the balance found the simulator's error, of 1 % of a net's
+current, which either would pass on to every figure read of the transient); a
+period that holds its transient, whose solver `metered_transient` sets on its
+copy (the period's request names no solver and its simulation's names SPARSE,
+which the function's comment said and the request that a reader of the period
+has didn't); a refusal of a metered transient that doesn't name SPARSE, by the
+deck compiler (its fixture is one like any other, whose netlist sign-off has
+joined the sources into already: their names are generated, but nothing of the
+request states that its testbench is a metered copy; and KLU fails some such
+transients and not others, so the compiler has none to refuse as one that can't
+hold: at 5 of the block's 15 conditions what KLU left was within the check's
+balance) or by `metered_transient` (`period` alone makes what it would refuse,
+so it would guard a state that the period's type leaves out).
+
+**ngspice's KLU interface checks reciprocal pivot growth after each
+refactorization outside an active `klu_refine` DC solve and factors anew with
+fresh pivoting where pivots grow
+(`third_party/ngspice/klu_refactor_rgrowth.patch`).** The metered-transient
+entry above kept this patch open should an ordinary compiled deck show KLU pivot
+growth. On 2026-12-08 `blocks/fd_ota`'s left-to-right post-layout specs
+(`//blocks/fd_ota:fd_ota_{gf180mcuD,sky130A}_postlayout` on WIP branch
+`origin/t3/fd-ota-left-to-right` at `4601befdd`, 900 compiled transients per PDK
+with `tran 5e-11 2.25e-07 0 5e-11` and
+`.options klu klu_refine=apply klu_refine_kcl=on`) showed it on both PDKs, and
+the user chose to carry the patch (frame fill proposal, step 15):
+
+- *`gf180mcuD`* (800 equations; 719 extracted R from 0.153 Ω to 493 kΩ; 526 C;
+  138 X): on unpatched KLU, 2 ns took 24.27 s (102,839 iterations, 2,759
+  timepoints, 688 rejected) and the full 225 ns about 1,527–1,774 s across all 6
+  decks tested, against 3.15 s on SPARSE. Calling `klu_factor` anew at stock
+  `pivrel = 1e-3` still kept the bad diagonal pivots (`klu_rgrowth = 1.1e-6`),
+  while escalating `Common->tol` to `0.1` restored `klu_rgrowth ≈ 0.06`
+  (`max_lunz = 24,158`). With the patch, 6 corners (`sf 27 °C 3.3 V`,
+  `ff 27 °C 3.63 V`, `typical 125 °C 3.63 V`, `fs 125 °C 3.63 V`,
+  `ss 27 °C 3.63 V`, `ss -40 °C 3.63 V`) solve the full 225 ns in 2.97–3.30 s
+  (SPARSE 3.21–3.35 s), taking 1 trip per deck (at `tol = 0.1`, never `0.5` or
+  `1.0`) and agreeing with SPARSE within `6.20e-8 V` and `4.11e-11 A`.
+- *`sky130A`* (6,625 equations; 15,046 extracted R from 0.002 Ω to 220 GΩ; 2,986
+  C; 335 X): on unpatched KLU, all 6 corners tested aborted at
+  `t ≈ 3e-19–2.3e-17 s` (`Timestep too small`, `klu_rgrowth` falling to
+  `2.6e-43–1.2e-86`; still aborting without `klu_refine`). Fresh `klu_factor` at
+  `1e-3` gave `rgrowth ≈ 3.4e-6–4.1e-6` and at `0.1` gave `5.05e-3` (still
+  stalling at `7.4 ps`), while `0.5` raised `rgrowth` to `0.365`
+  (`max_lunz ≈ 1.11 M`). Even after that first `0.5` factor, ramping `dt` toward
+  `5e-11` dropped `rgrowth` 283× from `0.365` to `1.29e-3` (still above `1e-4`),
+  which stalled the `tt -40 °C` and `ss` corners under an absolute `1e-4` floor
+  alone; the 100× relative drop check triggers a second fresh factor back to
+  `0.365`. With the patch, 6/6 corners (`sf_ll 27 °C 1.8 V`,
+  `ff_lh 27 °C 1.62 V`, `tt -40 °C 1.8 V`, `ss 27 °C 1.95 V`,
+  `fs_hh -40 °C 1.8 V`, `sf_hl 27 °C 1.62 V`) solve 2 ns cleanly in 13.02–17.90
+  s wall (3.88–4.39 s transient, 49 timepoints, 98–99 iterations, 2 trips each
+  at `tol = 0.5`) against SPARSE's 8.39–10.05 s wall (0.61–0.80 s transient, 96
+  iterations), agreeing with SPARSE within `1.33e-6 V` and `4.98e-11 A`. On the
+  full 225 ns transient (`sf_ll 27 °C 1.8 V`), the patched KLU finishes in
+  424.60 s wall (409.92 s transient, 4,520 timepoints, 9,101 iterations, 2 trips
+  over 9,099 checked refactorizations, `max_lunz = 1,105,505`), agreeing with
+  SPARSE (79.87 s wall / 69.72 s transient, 4,520 timepoints, 9,081 iterations)
+  within `1.23e-6 V` (`v(diff)`) and `4.80e-11 A`. Without `klu_refine`, the
+  same deck's 2 ns run finishes in 37.71 s (52 trips). On `fd_ota` AC decks
+  (`gf180mcuD` 3.34 s vs 2.31 s, `sky130A` 55.67 s vs 88.08 s), the patch takes
+  0 trips and matches SPARSE within `3.70e-6` and `8.46e-5`.
+
+*Mechanism and chosen thresholds (`src/include/ngspice/klu.h`,
+`src/maths/KLU/klusmp.c`, `src/maths/ni/niiter.c`):* after each `SMPreorder`
+outside an active `klu_refine` real DC solve, `KLUrgrowthFloor` is initialized
+to `max(1e-4, 1e-2 * rg_initial)` (`1e-4` when skipped). After each successful
+`klu_refactor` in `SMPluFac`, unless `KLUskipRgrowth` is set
+(`CKTkluRefineActive == 1` in `niiter.c`), `klu_rgrowth` is compared against
+`KLUrgrowthFloor`. When `klu_rgrowth` fails, is non-finite, or falls below
+`KLUrgrowthFloor`, `SMPluFac` frees `KLUmatrixNumeric` and calls `klu_factor` at
+the saved `Common->tol`. If the fresh factorization still has `rgrowth < 1e-2`,
+it escalates `Common->tol` through `{0.1, 0.5, 1.0}` (skipping rungs
+`<= saved_tol`) until `rgrowth >= 1e-2` or the ladder is exhausted, always
+restores `Common->tol` (including on error paths), and updates `KLUrgrowthFloor`
+to `max(1e-4, 1e-2 * rg_post)` (or `1e-2 * rg_post` when `rg_post < 1e-4`, `0.0`
+if non-positive, to prevent per-iteration thrashing). The `1e-4` absolute floor
+sits well below the minimum transient `klu_rgrowth` observed across the 9
+existing post-layout blocks checked (`>= 1.24e-3`, 0 trips; even if a rare
+corner dips toward the `1.9e-6` transient floor seen in the 2026-12-06
+9,090-request survey above, re-pivoting once is safe and catches pivot collapse
+before stalling); the 100× relative drop (`1e-2 * rg`) catches `sky130A`'s
+mid-ramp collapse (`0.365` to `1.29e-3`); the `{0.1, 0.5, 1.0}` ladder targeting
+`1e-2` stops at `0.1` on `gf180mcuD` (avoiding `0.5`'s fill-in), reaches `0.5`
+on `sky130A`, and falls back to strict partial pivoting (`1.0`) if needed; and
+skipping while `CKTkluRefineActive == 1` preserves bit-identity during DC
+dynamic gmin stepping (where the 2026-12-06 survey logged `rgrowth < 1e-9` in
+723 of 7,680 sessions, including `miller_ota` at `1e-9` and `folded_cascode` at
+`2.2e-13`, and `klu_refine`'s double-double GMRES already guards linear-solve
+accuracy) and keeps `fd_ota` `sky130A`'s `tranop` and trailing `op` fast (~3.4 s
+instead of ~38 s), while still protecting unrefined DC solves.
+
+*Effect on existing blocks and tests:* across 60 extracted post-layout decks
+from 9 existing blocks (13 block–PDK pairs: `miller_ota`, `mirror_bank`,
+`buck_stage`, `folded_cascode`, `strongarm`, `ota`, `ota_low_offset`,
+`double_tail`, `current_dac`; 327,429 checked `klu_refactor` calls), the
+threshold tripped 0 times and every `.raw` output was bit-identical to unpatched
+ngspice. Re-running the full Bazel post-layout specs
+`//blocks/miller_ota:miller_ota_sky130A_postlayout`,
+`//blocks/miller_ota:miller_ota_gf180mcuD_postlayout`, and
+`//blocks/mirror_bank:mirror_bank_sky130A_postlayout` (749 re-executed
+simulation actions) produced byte-for-byte identical
+`*_postlayout_report_0.txtpb` reports (and cache-hit downstream report actions,
+confirming bit-identical waveforms and sessions across all 749 runs).
+Alternating user+sys CPU overhead on healthy extracted transients measured +3.44
+% on `miller_ota` `sky130A` (4 decks: 15.57 s to 16.10 s) and +2.35 % on
+`folded_cascode` `gf180mcuD` (4 decks: 11.12 s to 11.38 s).
+`//third_party/ngspice:klu_refactor_rgrowth_test` regresses decaying-diagonal
+recovery at stock `pivrel`, every rung of the `{0.1, 0.5, 1.0}` ladder against
+SPARSE, `Common->tol` restoration and explicit `pivrel` preservation, unrefined
+DC protection and `klu_refine` DC isolation, singular-matrix handling, and
+healthy RC parity (7 assertions fail on unpatched ngspice).
+
+*Limits:* changing the simulator binary reruns every simulation on the merge
+train. On `fd_ota` `sky130A`, `tol = 0.5` expands LU fill-in to ~1.1 M non-zeros
+and a full 225 ns transient takes ~425 s (~5.3× SPARSE's 80 s, ~106 CPU-hours
+across 900 decks), which is a separate performance concern. `klu_rgrowth` skips
+1×1 singleton blocks (already caught by `op_soundness.patch`'s non-finite check
+in `NIconvTest`), and complex `SMPcLUfac` (AC/noise) is not checked.
+
+*Rejected:* re-factoring at stock `pivrel = 1e-3` alone (keeps the bad diagonal
+pivots on both `fd_ota` PDKs); an absolute `1e-4` floor without the 100×
+relative drop check (stalls `fd_ota` `sky130A` `tt -40 °C` and `ss` when
+`rgrowth` drops 283× from `0.365` to `1.29e-3`); `klu_rcond`
+(`min|diag(U)|/max|diag(U)|`, which reflects circuit impedance range rather than
+pivot growth and trips on healthy wide-dynamic-range circuits); raising `pivrel`
+globally (penalizes every healthy extracted block's fill-in and runtime, as the
+Miller OTA figures in the entry above show); checking `klu_rgrowth` while
+`klu_refine` is active on DC solves (trips during dynamic gmin stepping,
+breaking bit-identity on `miller_ota` and `folded_cascode` and slowing `fd_ota`
+`sky130A` operating points ~10×).
 
 ## Compile program and solve program
 

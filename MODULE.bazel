@@ -904,6 +904,7 @@ http_archive(
         "//third_party/ngspice:op_soundness.patch",
         "//third_party/ngspice:show_exact.patch",
         "//third_party/ngspice:klu_refine.patch",
+        "//third_party/ngspice:klu_refactor_rgrowth.patch",
         "//third_party/ngspice:analysis_status.patch",
         "//third_party/ngspice:numparse_int_range.patch",
     ],

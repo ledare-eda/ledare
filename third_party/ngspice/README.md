@@ -375,6 +375,36 @@ declared in both PDK descriptors under ngspice to verify live lowering stays
 inside the examined 14-device allowlist. Like `op_soundness.patch`, this patch
 changes the simulator binary; not upstreamed.
 
+[`klu_refactor_rgrowth.patch`](klu_refactor_rgrowth.patch) checks KLU's
+reciprocal pivot growth (`klu_rgrowth`) after `klu_refactor` in `SMPluFac`
+(`src/maths/KLU/klusmp.c`, `src/include/ngspice/klu.h`, `src/maths/ni/niiter.c`)
+and factors anew with fresh pivoting (`klu_factor`) when pivots grow beyond a
+per-matrix floor. In stock ngspice 47, `SMPreorder` calls `klu_factor` once at
+`Common->tol = pivrel` (`1e-3` by default), and subsequent iterations call
+`SMPluFac` -> `klu_refactor` keeping that pivot order. On extracted RC networks
+whose Jacobian shifts across time steps, keeping the initial pivot order can
+drive `klu_rgrowth` down by orders of magnitude, causing Newton iterations to
+stall or abort with `Timestep too small`. After each `SMPreorder` outside an
+active `klu_refine` DC solve, the patch initializes `KLUrgrowthFloor` to
+`max(1e-4, 1e-2 * rg_initial)`; after each successful `klu_refactor`, if
+`KLUskipRgrowth` is clear (i.e. not an active `klu_refine=apply` real DC solve,
+where double-double GMRES refinement already guards accuracy and dynamic gmin
+stepping produces small `rgrowth` values) and `klu_rgrowth` is non-finite or
+below `KLUrgrowthFloor`, `SMPluFac` frees `KLUmatrixNumeric` and calls
+`klu_factor` at the saved `Common->tol`. If the fresh factorization still has
+`rgrowth < 1e-2`, it escalates `Common->tol` through `{0.1, 0.5, 1.0}` (skipping
+values `<= saved_tol`) until `rgrowth >= 1e-2` or the ladder is exhausted,
+always restoring `Common->tol`, and updates `KLUrgrowthFloor` to
+`max(1e-4, 1e-2 * rg_post)` (or `1e-2 * rg_post` when `rg_post < 1e-4` to
+prevent per-iteration thrashing).
+[`klu_refactor_rgrowth_test`](klu_refactor_rgrowth_test.py), which fails without
+the patch, exercises decaying-diagonal recovery at stock `pivrel`, each rung of
+the `{0.1, 0.5, 1.0}` escalation ladder against SPARSE, `Common->tol`
+restoration and explicit `pivrel` preservation, `klu_refine` DC isolation and
+unrefined DC protection, singular-matrix error handling, and healthy RC
+transient parity. Like `op_soundness.patch` and `klu_refine.patch`, this patch
+changes the simulator binary, so every simulation reruns; not upstreamed.
+
 [`show_exact.patch`](show_exact.patch) lets `show` print each name whole and
 each real value in 17 significant digits, which read back to the same double,
 after `set show_exact`. `show` lists the instances of the circuit's state, each
@@ -525,47 +555,54 @@ its file's own).
 
 ## Bumping the version
 
-1. Update the `ngspice` archive in `MODULE.bazel` (both URLs and `sha256`) and
-   `VERSION` in `ngspice.BUILD.bazel`, and check whether each patch under
-   [Patches](#patches) still applies, or the release has the fix.
-2. Compare `configure.ac` and the `Makefile.am` files with the previous release:
-   a new check belongs in the `autoconf` target, a newly optional source file in
-   the `exclude` list of `libngspice`.
-3. Compare `scripts/spinit` against `src/spinit.in` in case the list of code
-   models changed.
-4. Run ngspice's own decks under `tests/` through the new build and through an
-   autotools build of the same release, and compare the output. For ngspice 47
-   all 114 are identical.
-5. Check that `keep_lines.patch` still applies, then rebuild the card reader and
-   run its tests, `bazel test //third_party/ngspice/...`: `inpcom.c`'s reading
-   steps, `struct card` and the globals that `cards.c` sets may have changed
-   with no compiler's error. Check too that the simulator's binaries are the
-   same with the patch and without it (build `@ngspice//:ngspice` and an
-   exec-configuration user of it, as an `ngspice_sim`, each way, and compare
-   them), so that the patch reruns no simulation; and that ngspice still gets
-   the four line numbers wrong without it, or drop the fixes it no longer needs.
-6. Run `//third_party/ngspice:show_exact_test`. A release that changes `show`'s
-   default output fails it: check the difference against an unpatched build of
-   the release, and that Ledare's read-back still parses `show_exact`'s output
-   (ledare/spec/runner/readback.rs, `shown`), before updating its `_DEFAULT`.
-7. Check whether the release still enables `OPtran` in `init.c`/`cktop.c`
-   (keeping `OPtran` disabled in this build and `com_optran` rejecting non-zero
-   step size with stock storage semantics), checks for entry-less equations
-   after setup in `cktsetup.c` (and whether KLU `NodeCollapsing` still mis-maps
-   empty columns), checks `!isfinite` in `NIconvTest` (`niconv.c`), or still
-   assigns `gminstart` to `CKTdiagGmin` on exit from `gillespie_src` in
-   `cktop.c`; drop any hunks it no longer needs from `op_soundness.patch`, and
-   run `//third_party/ngspice:op_soundness_test`.
-8. Check that `klu_refine.patch` still applies cleanly on top of
-   `op_soundness.patch` (especially `cktdefs.h`, `cktload.c`, `niiter.c`,
-   `niconv.c`, and all 12 patched in-scope DC device loaders: `asrc`, `bsim4v5`,
-   `bsim4v6`, `cap`, `cccs`, `ccvs`, `dio`, `ind`, `res`, `vccs`, `vcvs`,
-   `vsrc`), verify `niklurefine.c` is included in `ngspice.BUILD.bazel` or its
-   glob, and run `//third_party/ngspice:klu_refine_sources_test` (which fails if
-   an upstream edit adds a matrix write that names a pointer field in an
-   in-scope DC loader), `//third_party/ngspice:klu_refine_test`,
-   `//third_party/ngspice:klu_refine_pdk_cards_test`, and
-   `//ledare/pdk:klu_refine_lowering_test`.
-9. Check whether `ft_numparse` (`src/frontend/parser/numparse.c`) still converts
-   to `int` before checking the range; drop `numparse_int_range.patch` if the
-   release fixes it, and run `//third_party/ngspice:numparse_int_range_test`.
+01. Update the `ngspice` archive in `MODULE.bazel` (both URLs and `sha256`) and
+    `VERSION` in `ngspice.BUILD.bazel`, and check whether each patch under
+    [Patches](#patches) still applies, or the release has the fix.
+02. Compare `configure.ac` and the `Makefile.am` files with the previous
+    release: a new check belongs in the `autoconf` target, a newly optional
+    source file in the `exclude` list of `libngspice`.
+03. Compare `scripts/spinit` against `src/spinit.in` in case the list of code
+    models changed.
+04. Run ngspice's own decks under `tests/` through the new build and through an
+    autotools build of the same release, and compare the output. For ngspice 47
+    all 114 are identical.
+05. Check that `keep_lines.patch` still applies, then rebuild the card reader
+    and run its tests, `bazel test //third_party/ngspice/...`: `inpcom.c`'s
+    reading steps, `struct card` and the globals that `cards.c` sets may have
+    changed with no compiler's error. Check too that the simulator's binaries
+    are the same with the patch and without it (build `@ngspice//:ngspice` and
+    an exec-configuration user of it, as an `ngspice_sim`, each way, and compare
+    them), so that the patch reruns no simulation; and that ngspice still gets
+    the four line numbers wrong without it, or drop the fixes it no longer
+    needs.
+06. Run `//third_party/ngspice:show_exact_test`. A release that changes `show`'s
+    default output fails it: check the difference against an unpatched build of
+    the release, and that Ledare's read-back still parses `show_exact`'s output
+    (ledare/spec/runner/readback.rs, `shown`), before updating its `_DEFAULT`.
+07. Check whether the release still enables `OPtran` in `init.c`/`cktop.c`
+    (keeping `OPtran` disabled in this build and `com_optran` rejecting non-zero
+    step size with stock storage semantics), checks for entry-less equations
+    after setup in `cktsetup.c` (and whether KLU `NodeCollapsing` still mis-maps
+    empty columns), checks `!isfinite` in `NIconvTest` (`niconv.c`), or still
+    assigns `gminstart` to `CKTdiagGmin` on exit from `gillespie_src` in
+    `cktop.c`; drop any hunks it no longer needs from `op_soundness.patch`, and
+    run `//third_party/ngspice:op_soundness_test`.
+08. Check that `klu_refine.patch` still applies cleanly on top of
+    `op_soundness.patch` (especially `cktdefs.h`, `cktload.c`, `niiter.c`,
+    `niconv.c`, and all 12 patched in-scope DC device loaders: `asrc`,
+    `bsim4v5`, `bsim4v6`, `cap`, `cccs`, `ccvs`, `dio`, `ind`, `res`, `vccs`,
+    `vcvs`, `vsrc`), verify `niklurefine.c` is included in `ngspice.BUILD.bazel`
+    or its glob, and run `//third_party/ngspice:klu_refine_sources_test` (which
+    fails if an upstream edit adds a matrix write that names a pointer field in
+    an in-scope DC loader), `//third_party/ngspice:klu_refine_test`,
+    `//third_party/ngspice:klu_refine_pdk_cards_test`, and
+    `//ledare/pdk:klu_refine_lowering_test`.
+09. Check whether `ft_numparse` (`src/frontend/parser/numparse.c`) still
+    converts to `int` before checking the range; drop `numparse_int_range.patch`
+    if the release fixes it, and run
+    `//third_party/ngspice:numparse_int_range_test`.
+10. Check that `klu_refactor_rgrowth.patch` still applies cleanly on top of
+    `klu_refine.patch` (`src/include/ngspice/klu.h`, `src/maths/KLU/klusmp.c`,
+    `src/maths/ni/niiter.c`), check whether upstream added pivot-growth checking
+    after `klu_refactor`, and run
+    `//third_party/ngspice:klu_refactor_rgrowth_test`.

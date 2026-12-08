@@ -1753,6 +1753,28 @@ it, but the diagram's rows and tracks are fixed in its text.
     fingers, and follows connected diffusion within the row through any
     connected outer dummies while keeping the live device as the end's owner.
 
+<!-- Steps 13-14 land from their own branches. -->
+
+15. **ngspice's KLU refactors anew where pivots grow.** Carries
+    `third_party/ngspice/klu_refactor_rgrowth.patch` on ngspice 47 so `SMPluFac`
+    checks KLU's reciprocal pivot growth (`klu_rgrowth`) after each
+    `klu_refactor` outside an active `klu_refine` real DC solve and calls
+    `klu_factor` anew with fresh pivoting whenever `rgrowth` falls below a
+    per-matrix floor initialized by `SMPreorder` to
+    `max(1e-4, 1e-2 * rg_initial)`. Where the fresh factorization at the saved
+    `Common->tol` still has `rgrowth < 1e-2`, it escalates `Common->tol` through
+    `{0.1, 0.5, 1.0}` (skipping values `<= saved_tol`) until `rgrowth >= 1e-2`
+    or the ladder is exhausted, always restores `Common->tol`, and updates the
+    floor from the post-factor `rgrowth`. Unblocks `fd_ota`'s post-layout
+    transients (step 4b), where stock KLU stalled on `gf180mcuD` (~1,527–1,774 s
+    for 225 ns; now 2.97–3.30 s across 6 corners, within 6.2e-8 V of SPARSE) and
+    aborted with `Timestep too small` on `sky130A` (now 6/6 corners solve
+    cleanly within 1.33e-6 V of SPARSE; full 225 ns takes ~425 s per deck on
+    `sky130A` because `tol = 0.5` expands LU fill-in to ~1.1 M non-zeros, a
+    separate runtime concern). Leaves existing healthy blocks bit-identical with
+    zero trips. Regressed by `//third_party/ngspice:klu_refactor_rgrowth_test`
+    and recorded in `ledare/toolbox/ngspice/docs/decisions.md`.
+
 The downstream charge pump is expected to drop its three fill violations when it
 moves its Ledare pin. That is unverified until it does.
 
@@ -1880,6 +1902,11 @@ moves its Ledare pin. That is unverified until it does.
   (including interior ends facing frame gaps), and follows connected diffusion
   within the row through any connected outer dummies while keeping the live
   device as the finding's owner.
+- `ledare/toolbox/ngspice/docs/decisions.md` (step 15): adopts the KLU
+  `klu_rgrowth` re-factorization patch (`klu_refactor_rgrowth.patch`) that the
+  metered-transient entry had kept open for when a deck showed the defect, with
+  `fd_ota`'s post-layout evidence and the threshold and tolerance-ladder
+  measurements.
 
 It doesn't reopen the rejection of fill mirrored across the middle for every
 mirrored block, which cost the DAC comparator all its own fill on gf180mcuD and
@@ -1987,6 +2014,14 @@ Of 2026-12-07:
     remedy.
 20. **Procedural scripts widen `place_rows(..., align = (...))` only** (step
     11): one mechanism, with no `align = "axis"` or `align_axes = [...]`.
+
+Of 2026-12-08:
+
+21. **ngspice's KLU refactors anew where pivots grow** (step 15): carry the
+    `klu_rgrowth` re-factorization patch that
+    `ledare/toolbox/ngspice/docs/decisions.md` had kept open for when a deck
+    showed the defect, after `fd_ota`'s post-layout transients stalled on
+    `gf180mcuD` and aborted on `sky130A`.
 
 ## Open, to discuss
 

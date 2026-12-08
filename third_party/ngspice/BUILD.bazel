@@ -30,6 +30,7 @@ exports_files([
     "bsim4_mulu0_stress.patch",
     "cards.c",
     "keep_lines.patch",
+    "klu_refactor_rgrowth.patch",
     "klu_refine.patch",
     "ngspice.sh.tpl",
     "numparse_int_range.patch",
@@ -104,6 +105,22 @@ py_test(
     name = "numparse_int_range_test",
     size = "small",
     srcs = ["numparse_int_range_test.py"],
+    data = [":ngspice"],
+    env = {"NGSPICE_RLOCATION": "$(rlocationpath :ngspice)"},
+    python_version = PYTHON_VERSION,
+    deps = ["@rules_python//python/runfiles"],
+)
+
+# Regression tests of klu_refactor_rgrowth.patch: fresh KLU re-factorization on
+# pivot growth after klu_refactor (decaying-diagonal recovery at stock pivrel,
+# Wilkinson-matrix tolerance escalation across 0.1 / 0.5 / 1.0, Common->tol
+# restoration and explicit pivrel preservation, klu_refine DC isolation and
+# unrefined DC protection, singular-matrix error handling, and healthy RC
+# transient parity). Measured < 2 s uncached on Linux x86_64.
+py_test(
+    name = "klu_refactor_rgrowth_test",
+    size = "small",
+    srcs = ["klu_refactor_rgrowth_test.py"],
     data = [":ngspice"],
     env = {"NGSPICE_RLOCATION": "$(rlocationpath :ngspice)"},
     python_version = PYTHON_VERSION,
