@@ -38,10 +38,10 @@ use crate::symmetry_testing::{
     mirror_bank, operating_point, pdk, poly, runfile, terminals, unit_of_member, words,
 };
 use signoff_prepared::Process;
-use signoff_prepared::upb_maps::upb_order;
 use signoff_prepared::{
     Measurement, Next, Simulation, Stage, Start, data_of, plan_stage, value_error,
 };
+use upb_maps::upb_order;
 
 /// The calibration of `package`, extracted as `spice`, on `pdk`, of the
 /// spec's `hooks`, `samples` samples a unit, Ledare's estimates `estimates`.

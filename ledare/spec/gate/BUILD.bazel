@@ -67,6 +67,7 @@ rust_library(
         ":gate_rust_proto",
         ":resolve",
         "//ledare:build_decode_rust",
+        "//ledare/signoff/measure:upb_maps_rust",
         "//ledare/signoff/symmetry:calibration_rust_proto",
         "//ledare/sim:index_rust_proto",
         "//ledare/sim:result_rust_proto",

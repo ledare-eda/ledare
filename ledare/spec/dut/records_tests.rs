@@ -35,7 +35,7 @@ use crate::block::{
 };
 use crate::coupling::{self, coupling, coupling_field_bytes, wiring_coupling};
 use crate::extracted::{self, EstimatedSquares, Extracted, OwnFill, of_extraction, require_lvs};
-use crate::upb_maps::upb_order;
+use upb_maps::upb_order;
 
 fn qty(value: f64, unit: &str) -> Quantity {
     Quantity {

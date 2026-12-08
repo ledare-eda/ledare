@@ -26,15 +26,12 @@
 //! block's schematic with the same flat netlist, and its check then fails
 //! with that error.
 //!
-//! Copies left for step 4 of the proposal, each to become one implementation
-//! with the code it came from: the bounding box ([`bbox`], which the records
-//! crate reads too), with the golden runner's (`block_golden.rs`'s `cell_box`),
-//! in a crate beside `cell_tree`; `device_cell` and `devices_with_paths`,
-//! copies of `net_names`' cell lookup and walk, in `net_names` as one walk;
-//! and `format_um`, places.py's `_um`, with sign-off's symmetry check's
-//! (`allocation.rs`'s `um`). `TypedDeviceCard` and `extracted_cells` compute
-//! again what other crates compute, without copying them, and are left for
-//! later (the proposal's "Left for later").
+//! Copy left for step 4b of the proposal, to become one implementation with
+//! the code it came from: `device_cell` and `devices_with_paths`, copies of
+//! `net_names`' cell lookup and walk, in `net_names` as one walk.
+//! `TypedDeviceCard` and `extracted_cells` compute again what other crates
+//! compute, without copying them, and are left for later (the proposal's "Left
+//! for later").
 //!
 //! - [`drawn`]: the places of a drawn cell's MOSFET fingers, from the cell's
 //!   centre, without the dummies that the cells report.
@@ -52,6 +49,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 
 use buffa::{EnumValue, MessageField};
+pub use cell_box::{BboxError, bbox};
 pub use cell_tree::{Refusal as CellTreeRefusal, Tree};
 use circuit_rust_proto::ledare::{
     Cards, Device, Module, Package, Polarity as ProtoPolarity, cards, device, module,
@@ -65,9 +63,6 @@ use pdk_rust_proto::ledare::Pdk;
 use quantity_rust_proto::ledare::Quantity;
 use simulator_facts_rust_proto::ledare::SimulatorFacts;
 use tree_fingers::FingerError;
-
-mod bbox;
-pub use bbox::{BboxError, bbox};
 
 #[cfg(test)]
 #[path = "places_tests.rs"]
@@ -755,24 +750,13 @@ struct SchematicPassive {
     multiplier: i32,
 }
 
-/// Whole nanometres written in micrometres without losing precision
-/// (`places.py`'s `_um`).
-fn format_um(nm: i64) -> String {
-    let abs = nm.unsigned_abs();
-    let whole = abs / 1000;
-    let frac = abs % 1000;
-    let sign = if nm < 0 { "-" } else { "" };
-    if frac == 0 {
-        format!("{sign}{whole}")
-    } else {
-        let frac_str = format!("{frac:03}");
-        format!("{sign}{whole}.{}", frac_str.trim_end_matches('0'))
-    }
-}
-
 /// `places.py`'s `_size`.
 fn format_size(width_nm: i64, length_nm: i64) -> String {
-    format!("{} by {} um", format_um(width_nm), format_um(length_nm))
+    format!(
+        "{} by {} um",
+        format_um::format_um(width_nm),
+        format_um::format_um(length_nm)
+    )
 }
 
 /// The PDK's resistor and capacitor classes' kinds, by schematic cell name

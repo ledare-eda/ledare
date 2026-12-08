@@ -15,7 +15,6 @@ package(
 rust_library(
     name = "places_rust",
     srcs = [
-        "bbox.rs",
         "places.rs",
         "places_tests.rs",
     ],
@@ -32,10 +31,12 @@ rust_library(
         "//ledare/circuit:net_names_rust",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout/devices:fingers_rust",
+        "//ledare/layout/model:cell_box_rust",
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/layout/model:geometry_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/pdk:simulator_facts_rust_proto",
+        "//ledare/quantity:format_um_rust",
         "//ledare/quantity:quantity_rust_proto",
         "//ledare/signoff/cells:tree_fingers_rust",
         "//ledare/sim/compile:compile_rust_proto",

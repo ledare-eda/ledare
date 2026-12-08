@@ -13,22 +13,12 @@
 //! Reuses `circuit_cards::of_extraction`, `circuit_cards::number`,
 //! `circuit::validate::validate`, `circuit::symmetry::partial`,
 //! `circuit::intents::classified_nets`, `circuit::devices::terminals`,
-//! `net_names::{flat_nets, net}`,
+//! `net_names::flat_nets`, `capacitances::{of_typed_cards, pair_key}`,
 //! `dut_places::{bbox, points_of, sizes_of, Tree}`,
 //! `estimates::{firmness_words, estimated_words, stresses, stress_cells}`,
 //! `planned_estimates::basis_words`, `quantity::value_in`,
 //! `python_format::{format_g, format_general, format_fixed, splitlines,
-//! true_divide}`, and `ledare_literals::quoted`.
-//!
-//! Keeps minimal local copies of two helpers left for step 4
-//! (`docs/proposals/block_under_test_in_rust.md`, step 4):
-//!
-//! - `net_names` (typed-card `capacitors` and unordered-pair `capacitances`,
-//!   from `ledare/layout/names.py` and `parasitics.py`, whose step-4 fold
-//!   shares the sum with sign-off's symmetry check);
-//! - `upb_maps` (`upb_order`, `varint`, `delimited`, `map`, from
-//!   `ledare/signoff/measure/upb_maps.rs`, whose crate `prepared_rust`
-//!   restricts visibility to `signoff`, `spec/gate`, and `pools`).
+//! true_divide}`, `ledare_literals::quoted`, and `upb_maps::{delimited, map}`.
 
 #![deny(missing_docs)]
 
@@ -37,8 +27,6 @@ use circuit_rust_proto::ledare::{Module, Package};
 pub mod block;
 pub mod coupling;
 pub mod extracted;
-mod net_names;
-mod upb_maps;
 
 /// Returns `package`'s top module (matching `package.top`).
 ///
