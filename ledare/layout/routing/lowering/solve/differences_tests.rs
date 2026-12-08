@@ -215,11 +215,12 @@ fn added(
     edges.push((a.to_string(), b.to_string(), distance));
     let (a, b) = (a.to_string(), b.to_string());
     let grown = match tied.distance_once(&b, &a, anchor(&a)) {
-        Some(back) => {
-            assert!(back.is_none_or(|back| back + i128::from(distance) <= 0));
+        DistanceOnce::Found(back) => {
+            assert!(back + i128::from(distance) <= 0);
             tied.grow(&a, &b, distance)
         }
-        None => false,
+        DistanceOnce::Unreachable => tied.grow(&a, &b, distance),
+        DistanceOnce::BudgetExhausted => false,
     };
     if !grown {
         *tied = Tied::new(edges);
@@ -441,7 +442,10 @@ fn a_search_back_that_would_take_more_than_the_classes_allow_gives_up() {
     edges.push(("a".to_string(), "b".to_string(), 1));
     let mut tied = Tied::new(&edges);
     let (s, a) = ("s".to_string(), "a".to_string());
-    assert_eq!(tied.distance_once(&s, &a, false), None);
+    assert_eq!(
+        tied.distance_once(&s, &a, false),
+        DistanceOnce::BudgetExhausted
+    );
     assert_eq!(tied.classes.kept(), 0);
     let last = &names[count - 1];
     assert_eq!(tied.distance(&s, last, false), Some(-(count as i128) - 1));
@@ -491,7 +495,10 @@ fn a_search_with_negative_chains_does_not_go_quadratic() {
     let potentials = check_or_potentials(all_names.len(), &indexed, 0).expect("feasible");
     let mut warm = Tied::from_indexed(&name_refs, &indexed, &potentials);
     let before_warm = warm.work;
-    assert_eq!(warm.distance_once("s", "a", false), Some(None));
+    assert_eq!(
+        warm.distance_once("s", "a", false),
+        DistanceOnce::Unreachable
+    );
     let warm_spent = before_warm - warm.work;
     assert!(
         warm_spent <= edges.len(),
@@ -1965,7 +1972,7 @@ fn cold_queries_ignore_large_upstream_graph_in_same_weak_component() {
     // rather than exhausting its work budget on the ~131k upstream edges.
     let mut tied = Tied::new(&edges);
     let before_work = tied.work;
-    assert_eq!(tied.distance_once("a", "b", false), Some(Some(7)));
+    assert_eq!(tied.distance_once("a", "b", false), DistanceOnce::Found(7));
     assert!(
         tied.classes.edge_visits <= 8,
         "forward cold distance_once visited {} upstream edges",
@@ -2002,7 +2009,10 @@ fn cold_queries_ignore_large_upstream_graph_in_same_weak_component() {
         }
     }
     let mut rev_tied = Tied::new(&rev_edges);
-    assert_eq!(rev_tied.distance_once("a", "b", true), Some(Some(7)));
+    assert_eq!(
+        rev_tied.distance_once("a", "b", true),
+        DistanceOnce::Found(7)
+    );
     assert!(
         rev_tied.classes.edge_visits <= 8,
         "reverse cold distance_once visited {} downstream edges",
@@ -2036,13 +2046,19 @@ fn cold_distance_once_completes_dense_zero_dag_within_default_budget() {
 
     let mut tied = Tied::new(&edges);
     let before_work = tied.work;
-    assert_eq!(tied.distance_once("v0", last, false), Some(Some(0)));
+    assert_eq!(
+        tied.distance_once("v0", last, false),
+        DistanceOnce::Found(0)
+    );
     assert_eq!(tied.classes.edge_visits, expected_edges);
     assert_eq!(before_work - tied.work, expected_edges);
 
     let mut rev_tied = Tied::new(&edges);
     let rev_before = rev_tied.work;
-    assert_eq!(rev_tied.distance_once("v0", last, true), Some(Some(0)));
+    assert_eq!(
+        rev_tied.distance_once("v0", last, true),
+        DistanceOnce::Found(0)
+    );
     assert_eq!(rev_tied.classes.edge_visits, expected_edges);
     assert_eq!(rev_before - rev_tied.work, expected_edges);
 
@@ -2073,7 +2089,10 @@ fn cold_distance_once_completes_dense_zero_dag_within_default_budget() {
     let expected_mixed_visits = mixed_edges.len() + 2 * hub_leaves;
     let mut mixed_tied = Tied::new(&mixed_edges);
     let mixed_before = mixed_tied.work;
-    assert_eq!(mixed_tied.distance_once("src", last, false), Some(Some(0)));
+    assert_eq!(
+        mixed_tied.distance_once("src", last, false),
+        DistanceOnce::Found(0)
+    );
     assert_eq!(mixed_tied.classes.edge_visits, expected_mixed_visits);
     assert_eq!(mixed_before - mixed_tied.work, expected_mixed_visits);
 
@@ -2085,7 +2104,7 @@ fn cold_distance_once_completes_dense_zero_dag_within_default_budget() {
     let rev_mixed_before = rev_mixed_tied.work;
     assert_eq!(
         rev_mixed_tied.distance_once(last, "src", true),
-        Some(Some(0))
+        DistanceOnce::Found(0)
     );
     assert_eq!(rev_mixed_tied.classes.edge_visits, expected_mixed_visits);
     assert_eq!(
@@ -2323,15 +2342,18 @@ fn cold_queries_against_isolated_equality_class_return_unreachable_immediately()
     // isolated equality class.
     let mut tied = Tied::new(&edges);
     let before_work = tied.work;
-    assert_eq!(tied.distance_once("s", "a", false), Some(None));
+    assert_eq!(
+        tied.distance_once("s", "a", false),
+        DistanceOnce::Unreachable
+    );
     assert_eq!(tied.classes.edge_visits, 0);
     assert_eq!(tied.work, before_work);
     assert_eq!(tied.distance("s", "a", false), None);
     assert_eq!(tied.classes.edge_visits, 0);
     assert_eq!(tied.classes.kept(), 0);
     // Intra-class offset is still preserved.
-    assert_eq!(tied.distance_once("a", "b", false), Some(Some(1)));
-    assert_eq!(tied.distance_once("b", "a", false), Some(Some(-1)));
+    assert_eq!(tied.distance_once("a", "b", false), DistanceOnce::Found(1));
+    assert_eq!(tied.distance_once("b", "a", false), DistanceOnce::Found(-1));
 
     // Reverse (anchor) direction: flip the chain so `s` has 4,000 incoming
     // edges and query `distance_once("a", "s", true)` (starting at `s` along
@@ -2342,12 +2364,65 @@ fn cold_queries_against_isolated_equality_class_return_unreachable_immediately()
         .collect();
     let mut rev_tied = Tied::new(&rev_edges);
     let rev_before = rev_tied.work;
-    assert_eq!(rev_tied.distance_once("a", "s", true), Some(None));
+    assert_eq!(
+        rev_tied.distance_once("a", "s", true),
+        DistanceOnce::Unreachable
+    );
     assert_eq!(rev_tied.classes.edge_visits, 0);
     assert_eq!(rev_tied.work, rev_before);
     assert_eq!(rev_tied.distance("a", "s", true), None);
     assert_eq!(rev_tied.classes.edge_visits, 0);
     assert_eq!(rev_tied.classes.kept(), 0);
-    assert_eq!(rev_tied.distance_once("a", "b", true), Some(Some(-1)));
-    assert_eq!(rev_tied.distance_once("b", "a", true), Some(Some(1)));
+    assert_eq!(
+        rev_tied.distance_once("a", "b", true),
+        DistanceOnce::Found(-1)
+    );
+    assert_eq!(
+        rev_tied.distance_once("b", "a", true),
+        DistanceOnce::Found(1)
+    );
+}
+
+#[test]
+fn distance_once_from_dead_end_sink_returns_unreachable_immediately() {
+    // 500-node dense zero-weight DAG (124,750 edges, above the default 97,536
+    // budget) plus a dead-end `sink` attached by one incoming edge `d0 -> sink`.
+    // Querying a path from `sink` to `d499` in anchor mode (`anchor = true`)
+    // must short-circuit immediately on `out[sink].is_empty()` in both cold
+    // and pre-validated `Tied` without scanning backward into the DAG.
+    let n = 500_usize;
+    let mut names: Vec<String> = (0..n).map(|i| format!("d{i}")).collect();
+    names.push("sink".into());
+    let last = names[n - 1].as_str();
+    let mut edges: Vec<(String, String, i64)> = Vec::with_capacity(n * (n - 1) / 2 + 1);
+    let mut indexed: Vec<(usize, usize, i64)> = Vec::with_capacity(n * (n - 1) / 2 + 1);
+    for i in 0..n {
+        for j in (i + 1)..n {
+            edges.push((names[i].clone(), names[j].clone(), 0));
+            indexed.push((i, j, 0));
+        }
+    }
+    edges.push(("d0".into(), "sink".into(), 0));
+    indexed.push((0, n, 0));
+
+    let mut cold = Tied::new(&edges);
+    let cold_work = cold.work;
+    assert_eq!(cold.distance("sink", last, false), None);
+    assert_eq!(
+        cold.distance_once("sink", last, true),
+        DistanceOnce::Unreachable
+    );
+    assert_eq!(cold.classes.edge_visits, 0);
+    assert_eq!(cold.work, cold_work);
+
+    let name_refs: Vec<&String> = names.iter().collect();
+    let pots = check_or_potentials(names.len(), &indexed, 0).expect("feasible");
+    let mut warm = Tied::from_indexed(&name_refs, &indexed, &pots);
+    let warm_work = warm.work;
+    assert_eq!(
+        warm.distance_once("sink", last, true),
+        DistanceOnce::Unreachable
+    );
+    assert_eq!(warm.classes.edge_visits, 0);
+    assert_eq!(warm.work, warm_work);
 }

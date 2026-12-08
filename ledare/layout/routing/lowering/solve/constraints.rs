@@ -35,7 +35,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::hash::{Hash, Hasher};
 
-use differences::{Adjacency, Growing, Tied};
+use differences::{Adjacency, DistanceOnce, Growing, Tied};
 use exact::{Ordered, floor_div, floor_div_wide};
 use metric::{
     CHOICE, Conflict, Determined, Error, Held, IntegerMetric, Row, Solver, Spent, listed,
@@ -740,15 +740,18 @@ impl<S: Solver + Clone> Constraints<S> {
             self.differences_checked = false;
             return;
         };
-        let Some(back) = tied.distance_once(b, a, anchored(a)) else {
-            self.tied = None;
-            self.differences_checked = false;
-            return;
-        };
-        if back.is_some_and(|back| back + i128::from(distance) > 0) {
-            self.tied = None;
-            self.differences_checked = false;
-            return;
+        match tied.distance_once(b, a, anchored(a)) {
+            DistanceOnce::BudgetExhausted => {
+                self.tied = None;
+                self.differences_checked = false;
+                return;
+            }
+            DistanceOnce::Found(back) if back + i128::from(distance) > 0 => {
+                self.tied = None;
+                self.differences_checked = false;
+                return;
+            }
+            DistanceOnce::Found(_) | DistanceOnce::Unreachable => {}
         }
         if !tied.grow(a, b, distance) {
             self.tied = None;

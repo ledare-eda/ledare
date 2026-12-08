@@ -75,6 +75,19 @@ pub fn longest<K: Clone + Eq + Hash>(start: &K, edges: &Adjacency<K>) -> Ordered
     found
 }
 
+/// Result of a budgeted single-target longest-path query
+/// ([`Tied::distance_once`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DistanceOnce {
+    /// A path from `before` to `after` exists with this longest length.
+    Found(i128),
+    /// Proven unreachable within the work budget: no path leads from `before`
+    /// to `after`.
+    Unreachable,
+    /// The search exhausted the remaining work budget before completing.
+    BudgetExhausted,
+}
+
 /// The longest paths between the classes of variables that equalities tie,
 /// two differences `b - a >= d` and `a - b >= -d`: each class a variable of
 /// it, its root, and each variable its offset from its root, so that a path
@@ -255,12 +268,19 @@ impl<K: Clone + Eq + Hash + Ord> Tied<K> {
                 classes.insert_initial_edge(p, q, x + i128::from(d) - y);
             }
         }
-        let work = KEPT_PER_CLASS * classes.len() + KEPT_LEAST;
-        Tied { at, classes, work }
+        let mut tied = Tied {
+            at,
+            classes,
+            work: 0,
+        };
+        tied.work = tied.bound();
+        tied
     }
 
     /// The relaxations, and the entries kept, that its classes allow
-    /// (`bound`).
+    /// (`bound`). Note: `classes.len()` includes isolated equality classes
+    /// (classes with no inter-class edges), which adds `KEPT_PER_CLASS` to
+    /// this soft budget per isolated class.
     fn bound(&self) -> usize {
         KEPT_PER_CLASS * self.classes.len() + KEPT_LEAST
     }
@@ -332,26 +352,27 @@ impl<K: Clone + Eq + Hash + Ord> Tied<K> {
     /// `distance`, by a path kept where one gives it, and else by a path
     /// found and not kept (`distance_once`): a caller that asks once, as
     /// `Constraints::add` asks the path back across each edge, keeps no
-    /// path that it won't ask again. None where the search takes more
-    /// relaxations than its work has left, which its caller takes as not
-    /// knowing, and finds the classes again.
-    pub fn distance_once<Q>(&mut self, before: &Q, after: &Q, anchor: bool) -> Option<Option<i128>>
+    /// path that it won't ask again. Returns [`DistanceOnce::BudgetExhausted`]
+    /// where the search takes more relaxations than its work has left, which
+    /// its caller takes as not knowing and finds the classes again.
+    pub fn distance_once<Q>(&mut self, before: &Q, after: &Q, anchor: bool) -> DistanceOnce
     where
         K: Borrow<Q>,
         Q: Eq + Hash + ?Sized,
     {
         if before == after {
-            return Some(Some(0));
+            return DistanceOnce::Found(0);
         }
         let (Some(&(p, x)), Some(&(q, y))) = (self.at.get(before), self.at.get(after)) else {
-            return Some(None);
+            return DistanceOnce::Unreachable;
         };
         if p == q {
-            return Some(Some(y - x));
+            return DistanceOnce::Found(y - x);
         }
-        self.classes
-            .distance_once(p, q, anchor, &mut self.work)
-            .map(|found| found.map(|found| found - x + y))
+        match self.classes.distance_once(p, q, anchor, &mut self.work) {
+            DistanceOnce::Found(found) => DistanceOnce::Found(found - x + y),
+            other => other,
+        }
     }
 }
 
@@ -1589,7 +1610,7 @@ impl IndexedGrowing {
         target: usize,
         forward: bool,
         work: &mut usize,
-    ) -> Option<Option<i128>> {
+    ) -> DistanceOnce {
         let edges = if forward { &self.out } else { &self.into };
         let (queued_mark, settled_mark) = self.scratch.begin(edges.len());
         let Scratch {
@@ -1608,7 +1629,7 @@ impl IndexedGrowing {
                     #[cfg(test)]
                     &mut self.edge_visits,
                 ) {
-                    return None;
+                    return DistanceOnce::BudgetExhausted;
                 }
                 let cand = base + w;
                 let sv = state[v];
@@ -1625,7 +1646,11 @@ impl IndexedGrowing {
                 }
             }
         }
-        Some((state[target] >= queued_mark).then_some(dist[target]))
+        if state[target] >= queued_mark {
+            DistanceOnce::Found(dist[target])
+        } else {
+            DistanceOnce::Unreachable
+        }
     }
 
     /// Invalidates `pot_valid` on the weakly connected component of `root`
@@ -2144,13 +2169,7 @@ impl IndexedGrowing {
         } {
             return paths.get(end);
         }
-        let start_empty = if forward {
-            self.out[start].is_empty()
-        } else {
-            self.into[start].is_empty()
-        };
-        let end_isolated = self.out[end].is_empty() && self.into[end].is_empty();
-        if start_empty || end_isolated {
+        if self.out[b].is_empty() || self.into[a].is_empty() {
             return None;
         }
         let found = if self.pot_valid[start] {
@@ -2192,29 +2211,35 @@ impl IndexedGrowing {
         a: usize,
         anchor: bool,
         work: &mut usize,
-    ) -> Option<Option<i128>> {
+    ) -> DistanceOnce {
         if b == a {
-            return Some(Some(0));
+            return DistanceOnce::Found(0);
         }
         if let Some(paths) = self.from.get(b) {
-            return Some(paths.get(a));
+            return match paths.get(a) {
+                Some(len) => DistanceOnce::Found(len),
+                None => DistanceOnce::Unreachable,
+            };
         }
         if let Some(paths) = self.to.get(a) {
-            return Some(paths.get(b));
+            return match paths.get(b) {
+                Some(len) => DistanceOnce::Found(len),
+                None => DistanceOnce::Unreachable,
+            };
+        }
+        // No path `b -> ... -> a` (`b != a`) can leave `b` if `out[b]` is
+        // empty, enter `a` along an anchor search if `into[a]` is empty, or
+        // reach an isolated class with no incident edges at all.
+        if self.out[b].is_empty()
+            || (anchor && self.into[a].is_empty())
+            || (self.out[a].is_empty() && self.into[a].is_empty())
+        {
+            return DistanceOnce::Unreachable;
         }
         let (start, target, forward) = if anchor { (a, b, false) } else { (b, a, true) };
-        let start_empty = if forward {
-            self.out[start].is_empty()
-        } else {
-            self.into[start].is_empty()
-        };
-        let target_isolated = self.out[target].is_empty() && self.into[target].is_empty();
-        if start_empty || target_isolated {
-            return Some(None);
-        }
         if self.pot_valid[start] {
             if !self.pot_valid[target] {
-                return Some(None);
+                return DistanceOnce::Unreachable;
             }
             let edges = if forward { &self.out } else { &self.into };
             return reached_dijkstra_target(
@@ -2559,8 +2584,7 @@ fn reached_dijkstra(
 
 /// Single-target longest path from `start` to `target` along `edges` using
 /// Johnson feasible potentials `pot_of`, stopping as soon as `target` is
-/// settled or `work` runs out. Returns `None` if `work` is exhausted, else
-/// `Some(longest_path)`.
+/// settled or `work` runs out.
 #[allow(clippy::too_many_arguments)]
 fn reached_dijkstra_target(
     start: usize,
@@ -2571,7 +2595,7 @@ fn reached_dijkstra_target(
     scratch: &mut Scratch,
     work: &mut usize,
     #[cfg(test)] edge_visits: &mut usize,
-) -> Option<Option<i128>> {
+) -> DistanceOnce {
     let (reached_mark, settled_mark) = scratch.begin(edges.len());
     let Scratch {
         dist,
@@ -2611,7 +2635,7 @@ fn reached_dijkstra_target(
             } else {
                 (p_start - p_target) - cur_d
             };
-            return Some(Some(length));
+            return DistanceOnce::Found(length);
         }
         let pu = pot_of(u);
         for &(v, w) in &edges[u] {
@@ -2619,7 +2643,10 @@ fn reached_dijkstra_target(
             {
                 *edge_visits += 1;
             }
-            *work = work.checked_sub(1)?;
+            let Some(left) = work.checked_sub(1) else {
+                return DistanceOnce::BudgetExhausted;
+            };
+            *work = left;
             let s = state[v];
             if s == settled_mark {
                 continue;
@@ -2648,7 +2675,7 @@ fn reached_dijkstra_target(
             }
         }
     }
-    Some(None)
+    DistanceOnce::Unreachable
 }
 
 /// Bounded-work SPFA path growth used for cached paths produced by cold
