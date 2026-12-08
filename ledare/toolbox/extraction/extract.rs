@@ -182,9 +182,13 @@ extract do coupling
 extract do resistance
 extresist threshold 0
 extresist mindelay 0
-# Keep every alternate path. Magic 8.3.703 defaults to approximate pruning
-# at 1%; the upgrade uses its exact star-mesh reduction alone.
-extresist prune 0
+# Magic removes an extracted resistor R when a live one- or two-edge parallel
+# bypass has resistance below 0.001 * R (Magic's default is 1%). The check is
+# local to each deletion, so removals can accumulate and do not by themselves
+# bound mirror differences or transient error; see
+# docs/internal/decisions/signoff.md for the corpus qualification across
+# symmetry, IR drops, and post-layout specs.
+extresist prune 1e-3
 # Magic drops resistors below `minres` (default 1 ohm) where it can, and in
 # doing so can merge a port's node into another, which then has the other's
 # name, leaving the port unconnected. 1 milliohm keeps them.

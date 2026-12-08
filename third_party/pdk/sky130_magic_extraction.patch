@@ -9,10 +9,12 @@ reads, and no other tool, toward SkyWater's rcx rules and the PDK's models
 (the DRC package's upstream findings sky-magic-contact-resistances,
 sky-magic-diffusion-resistance, sky-magic-width-bias,
 sky-magic-li-gate-fringe and sky-magic-resistor-head-capacitance). In the
-nominal extraction style: diffusion has 1 mohm a square, its resistance
-the models' through each transistor's nrs and nrd (SR.diff.1, SR.diff.2);
-contacts have the models' resistances (CT.licon.1, CT.licon.3); li and
-the metals have the models' width biases (SR.X); li within 0.055 um of a
+nominal extraction style: transistor diffusion has 1 mohm a square and well
+taps have 0 mohm a square (collapsing tap bars inside Magic before star-mesh
+reduction without perturbing transistor diffusion tie-breaks), diffusion
+resistance being the models' through each transistor's nrs and nrd (SR.diff.1,
+SR.diff.2); contacts have the models' resistances (CT.licon.1, CT.licon.3); li
+and the metals have the models' width biases (SR.X); li within 0.055 um of a
 gate has no fringe to it (mos.2); and a precision resistor's head is poly
 of a type of its own, without capacitance, with xpc over its cut alone
 (res.6 to res.8). The width biases and the fringe's least distance are
@@ -64,7 +66,7 @@ diff --git a/sky130A/libs.tech/magic_extraction/sky130A.tech b/sky130A/libs.tech
 diff --git a/sky130A/libs.tech/magic_extraction/sky130A-extract.tech b/sky130A/libs.tech/magic_extraction/sky130A-extract.tech
 --- a/sky130A/libs.tech/magic_extraction/sky130A-extract.tech
 +++ b/sky130A/libs.tech/magic_extraction/sky130A-extract.tech
-@@ -97,10 +97,14 @@
+@@ -97,10 +97,19 @@
   resist (dnwell)/dwell          2200000
   resist (nwell)/well             950000
   resist (rpw)/well              3050000 0.5
@@ -73,17 +75,22 @@ diff --git a/sky130A/libs.tech/magic_extraction/sky130A-extract.tech b/sky130A/l
 - resist (*mvndiff,mvnsd)/active  114000
 - resist (*mvpdiff,*mvpsd)/active 191000
 + # rcx SR.diff.1: no parasitic resistance of diffusion, which the
-+ # models have by each transistor's nrs and nrd (SR.diff.2); 1 mohm a
-+ # square where 120000 was, as for the three below (197000, 114000,
-+ # 191000).
-+ resist (*ndiff,nsd)/active 	 1
-+ resist (*pdiff,*psd)/active	 1
-+ resist (*mvndiff,mvnsd)/active  1
-+ resist (*mvpdiff,*mvpsd)/active 1
++ # models have by each transistor's nrs and nrd (SR.diff.2). Keep
++ # transistor diffusion at 1 mohm/sq (where 120000/197000/114000/191000
++ # were) and set taps to 0 mohm/sq so ResDoneWithNode collapses narrow
++ # 170 nm tap bars (0.002 ohm/pitch at 1 mohm/sq) before star-mesh.
++ resist (*ndiff)/active 	 1
++ resist (*pdiff)/active		 1
++ resist (*mvndiff)/active	 1
++ resist (*mvpdiff)/active	 1
++ resist (nsd)/active 		 0
++ resist (*psd)/active		 0
++ resist (mvnsd)/active		 0
++ resist (*mvpsd)/active		 0
  
   resist ndiffres/active 	120000 0.5
   resist pdiffres/active 	197000 0.5
-@@ -112,6 +116,8 @@
+@@ -112,6 +121,8 @@
  
   resist (allpolynonres)/active   48200
   resist rmp/active   		 48200
@@ -92,7 +99,7 @@ diff --git a/sky130A/libs.tech/magic_extraction/sky130A-extract.tech b/sky130A/l
  
   resist (allli)/locali		 12800
   resist (allm1)/metal1		   125
-@@ -121,13 +127,25 @@
+@@ -121,13 +132,25 @@
   resist (allm5)/metal5  	    29
   resist mrdl/metali		     5
  
@@ -121,7 +128,7 @@ diff --git a/sky130A/libs.tech/magic_extraction/sky130A-extract.tech b/sky130A/l
   contact mcon			  9300
   contact m2c			  4500
   contact m3c			  3410
-@@ -311,7 +329,11 @@
+@@ -311,7 +334,11 @@
  
  #locali->poly
   defaultoverlap     allli locali allpolynonres active 92.869
@@ -134,7 +141,7 @@ diff --git a/sky130A/libs.tech/magic_extraction/sky130A-extract.tech b/sky130A/l
   defaultsideoverlap *poly active allli locali 24.427
  
  #metal1
-@@ -1028,29 +1050,29 @@
+@@ -1028,29 +1055,29 @@
  	photo pwell,space/w error a=area
  
   device rsubcircuit sky130_fd_pr__res_high_po	    xhrpoly \
@@ -176,7 +183,7 @@ diff --git a/sky130A/libs.tech/magic_extraction/sky130A-extract.tech b/sky130A/l
  
   device rsubcircuit sky130_fd_pr__res_generic_nd     ndiffres \
  	*ndiff pwell,space/w  error l=l w=w
-@@ -1126,8 +1148,8 @@
+@@ -1126,8 +1153,8 @@
   device resistor sky130_fd_pr__res_generic_m4 rm4 *m4
   device resistor sky130_fd_pr__res_generic_m5 rm5 *m5
  

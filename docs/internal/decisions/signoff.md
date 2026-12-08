@@ -2547,23 +2547,77 @@ x, and the DAC comparator's XXC.M1.d), where a port's is corrected through its
 `merge` lines, and it misses some of the parent's (the DAC comparator's vdd to
 vss, 17 % less on sky130A and 48 % less on gf180mcuD).
 
-**Extraction disables approximate resistor pruning and keeps small resistors.**
-Magic 8.3.703 defaults `extresist prune` to 1 %, removing weak alternate paths
-within an estimated resistance error. Ledare sets it to 0: resistance matters at
-DC too, and a new approximation needs qualification of its own. Upstream's
-star-mesh reduction still removes internal nodes without increasing the resistor
-count; it preserves terminal DC resistance within arithmetic precision, but
-redistributes capacitance, so repeatability and capacitance conservation alone
-do not qualify its transient behavior. The upgrade's post-layout comparison is
-in third_party/magic/upgrade-8.3.703.md. When Magic merges resistors under
-`minres` (default 1 ohm), it can merge a port's node into a neighbour, which
-keeps the neighbour's name and leaves the port connected to nothing. `minres 1`
-milliohm keeps that approximation small, and extraction fails if a pin of the
-netlist is unused. A test checks that a long wire adds its sheet resistance
-times its squares, within 5 %, between a pin and a transistor. *Rejected:*
-accepting the new 1 % pruning default with a version bump (it would combine tool
-qualification with a new accuracy policy); assuming exact DC reduction also
-preserves a distributed RC network's transients.
+**Extraction prunes weak parallel fill-in paths at 0.1 %
+(`extresist prune 1e-3`), collapses SKY130 well taps at 0 mΩ/sq, and keeps small
+resistors.** Magic 8.3.703 defaults `extresist prune` to 1 %, removing an
+extracted resistor `R` when a live one- or two-edge parallel bypass has
+resistance below `prune * R`. Because Magic checks that criterion before each
+deletion, removals can accumulate and do not by themselves bound cumulative DC
+error, mirror differences, or transient response. Ledare originally set
+`extresist prune` to 0 to keep the Magic 8.3.703 upgrade separate from a new
+accuracy policy (`third_party/magic/upgrade-8.3.703.md`), leaving only
+upstream's exact star-mesh reduction (`ResEliminateNodes`, `newcount <= d`,
+`d <= 8`). On `sky130A`, however, `SR.diff.1`'s `1 mΩ/sq` sheet resistance gives
+170 nm well tap bars at 340 nm contact pitch `2 mΩ` per segment — above
+`extresist minres 1` — which keeps tap grids uncollapsed, deadlocks
+`ResEliminateNodes` when `extresist prune` is `0`, and lets exact star-mesh
+arithmetic synthesize `R_1 * R_2 / 0.002` parallel fill-in outliers up to
+`550 GΩ–2.32 TΩ` (`14–15` resistance decades), bloating extracted netlists
+(`fd_ota` to `18,301` resistors and `5,087` internal `.n` nodes) and forcing KLU
+pivot-growth escalation. Ledare therefore sets `extresist prune 1e-3` (0.1 %
+local bypass threshold) in `ledare/toolbox/extraction/extract.rs` and sets
+`sky130A`'s well-tap sheet resistance (`nsd`, `*psd`, `mvnsd`, `*mvpsd`) to
+`0 mΩ/sq` in `third_party/pdk/sky130_magic_extraction.patch` (collapsing tap
+bars inside Magic's `ResDoneWithNode` before star-mesh runs) while keeping
+transistor diffusion (`*ndiff`, `*pdiff`, `*mvndiff`, `*mvpdiff`) at `1 mΩ/sq`
+and `extresist minres 1` (`1 mΩ`). Keeping transistor diffusion at `1 mΩ/sq`
+avoids perturbing Magic's arbitrary bare-node tie-break on unported symmetric
+nets (where Magic lumps all inter-net coupling capacitance onto one root node —
+zeroing `*ndiff` flipped `strongarm`'s `tail` root across its `4.38 Ω` bus and
+shifted systematic offset by `+0.54 mV`, whereas zeroing taps alone keeps `tail`
+and all `strongarm` offsets bit-identical while retaining 100 % of `fd_ota`'s
+and the other 15 `sky130A` blocks' shrinkage). Qualified across all `173` block
+`symmetry` and `postlayout` tests on both PDKs (`fd_ota` has no layout on `main`
+yet and its `sky130A` post-layout awaits step 15's KLU ladder fix),
+`extresist prune 1e-3` plus taps at `0` shrinks active `sky130A` blocks by
+`37–77 %` in resistors (`fd_ota` `18,301 -> 6,228` R, `5,933 -> 2,027` nodes,
+max `551 GΩ -> 788 kΩ`, `0` `≥ 1 MΩ`), moves exact matched terminal-pair DC
+effective resistances by at most `0.231 %` (`vdd`) / `0.248 Ω` (`vss`) on
+`fd_ota`, `0.652 %` / `0.239 Ω` (`vdd`) on `buck_stage`, and `≤ 0.299 %` /
+`≤ 0.164 Ω` on the other 15 `sky130A` blocks (`16/18` `gf180mcuD` blocks
+bit-identical, `≤ 2.7e-7 Ω` on the other two), leaves `28/29` `gf180mcuD` spec
+reports bit-identical, produces `0` pass/fail flips, `0 -> 0` symmetry
+mismatches, `0 fF` mirror capacitance shift, IR-drop shifts `≤ 63.0 nV`
+(`0.029 %` of limit), post-layout shifts `≤ 0.059 %` of limit on every block
+except `buck_stage` (up to `3.0 %` of limit on `inductor_drift` / `0.25 %` on
+`undershoot` from removing artificial tap resistance), sub-microvolt transient
+waveform differences with the shipped taps-only extracts (`≤ 0.89 µV` max /
+`≤ 0.37 µV` on `v(diff)` across 4 `fd_ota` corners on both SPARSE and KLU
+`pivrel=0.5`; `≤ 0.39 µV` across 4 `miller_ota` slewing corners on KLU), and
+cuts summed elapsed action time by `5,107 s` (`85.1 min`, `38.9 %`, `1.64×`) on
+`sky130A` (`5,082 s`, `30.7 %`, `1.44×` combined across both PDKs). When Magic
+merges resistors under `minres` (default 1 ohm), it can merge a port's node into
+a neighbour, which keeps the neighbour's name and leaves the port connected to
+nothing. `minres 1` milliohm keeps that approximation small, and extraction
+fails if a pin of the netlist is unused. A test checks that a long wire adds its
+sheet resistance times its squares, within 5 %, between a pin and a transistor.
+*Rejected:* keeping `extresist prune 0` and `1 mΩ/sq` taps (leaves 14–15-decade
+`GΩ–TΩ` fill-in blowups on `sky130A`); accepting Magic's 1 % pruning default
+(`1e-2` moves DC resistance up to `3.7 %` and inflates `fd_ota` `xa`/`xb`
+symmetry mismatch `5×`); `extresist prune 1e-4` (leaves `13` `≥ 1 MΩ` outliers
+up to `42.4 MΩ` on `fd_ota`, expanding KLU fill-in `236k -> 300k` and nearly
+doubling `pivrel=0.5` transient runtime `42.9 s -> 78.3 s` in the prototype
+`tap0` comparison for `< 0.5 µV` difference); zeroing transistor diffusion
+(`*ndiff`/`*pdiff`) alongside taps (flips `strongarm`'s bare `tail` tie-break
+with no size gain elsewhere); adding a custom Ledare-side sparse star-mesh pass
+(unnecessary once Magic's own knobs plus KLU's tuned escalation ladder suffice);
+omitting `vss`/`vdd` resistance (conflicts with `symmetry` and `drops`, where
+supply rails carry tens of ohms and tens of millivolts of real IR drop); raising
+`minres` to `1 Ω` (drops ports and weakens DC fidelity); unguarded absolute
+high-R dropping (corrupts high-impedance well/substrate paths); degree-2 series
+merging alone (zero effect on high-degree meshes); assuming exact DC reduction
+also preserves a distributed RC network's transients without transient
+qualification.
 
 **Extraction joins the two nodes of a resistor that Magic leaves under 1 mΩ.**
 Ledare's netlists hold no resistor under 1 mΩ (netlists_and_simulation.md,
@@ -3044,27 +3098,27 @@ change a figure or a reading of the pinned file only where: an upstream finding
 of the DRC package's names the PDK's own figure or rule that the pinned file
 contradicts, and the patch as its `workaround`; a fixture of
 `extraction_rules_test` shows the patched extraction holding it; and the patch
-goes when upstream fixes the file. So SKY130's copy gives diffusion 1 mohm a
-square, its resistance the models' through each transistor's nrs and nrd
-(SR.diff.1, SR.diff.2), its contacts the models' figures (CT.licon.1,
-CT.licon.3), li and the metals the models' width biases (SR.X; "A wire's
-resistance a square is of its width as made, ...", below), li no fringe to a
-gate within 0.055 um of it (mos.2), and a precision resistor's head poly of a
-type of its own, without capacitance, with `xpc` over its cut alone (res.6 to
-res.8); GF180MCU's gives diffusion the same, a contact on poly GF's 5.9 ohms
-where it had 8.0, and the n-channel gates and varactors, whose poly is n+, GF's
-n+ poly, 6.8 ohms a square, where all poly had p+ poly's 7.3 (Wide N+ Poly,
-gf180-magic-npoly-sheet): a gate's resistance from its contact to its channel's
-middle holds it, 273.9 ohms on its fixture where it had 294.1, and each
-n-channel gate of the blocks lost 0.02 to 5.4 % of its resistance, at most 3.6
-ohms. Poly outside the channels keeps 7.3, n+ poly's too, 7.4 % high. The
-patches change the nominal extraction style alone, the one that Ledare's
-extraction runs, and the descriptors' resistances of the contacts, which the
-electromigration check reads, follow the copies. Two copies of a tech file can
-disagree on the devices that they find, so `extraction_devices_test` extracts a
-device of every class that Ledare draws, on each PDK, both ways and holds the
-parasitic netlist's devices to LVS's: the same cells, terminals and sizes, a
-transistor's bulk aside, which no patch touches; the names check
+goes when upstream fixes the file. So SKY130's copy gives transistor diffusion 1
+mohm a square and well taps 0 mohm a square, diffusion resistance being the
+models' through each transistor's nrs and nrd (SR.diff.1, SR.diff.2), its
+contacts the models' figures (CT.licon.1, CT.licon.3), li and the metals the
+models' width biases (SR.X; "A wire's resistance a square is of its width as
+made, ...", below), li no fringe to a gate within 0.055 um of it (mos.2), and a
+precision resistor's head poly of a type of its own, without capacitance, with
+`xpc` over its cut alone (res.6 to res.8); GF180MCU's gives diffusion the same,
+a contact on poly GF's 5.9 ohms where it had 8.0, and the n-channel gates and
+varactors, whose poly is n+, GF's n+ poly, 6.8 ohms a square, where all poly had
+p+ poly's 7.3 (Wide N+ Poly, gf180-magic-npoly-sheet): a gate's resistance from
+its contact to its channel's middle holds it, 273.9 ohms on its fixture where it
+had 294.1, and each n-channel gate of the blocks lost 0.02 to 5.4 % of its
+resistance, at most 3.6 ohms. Poly outside the channels keeps 7.3, n+ poly's
+too, 7.4 % high. The patches change the nominal extraction style alone, the one
+that Ledare's extraction runs, and the descriptors' resistances of the contacts,
+which the electromigration check reads, follow the copies. Two copies of a tech
+file can disagree on the devices that they find, so `extraction_devices_test`
+extracts a device of every class that Ledare draws, on each PDK, both ways and
+holds the parasitic netlist's devices to LVS's: the same cells, terminals and
+sizes, a transistor's bulk aside, which no patch touches; the names check
 (ledare/circuit/net_names.rs) compares only cells and nets with the schematic's.
 Where the tech file has no syntax for a figure, a patch to Magic's source adds
 it, and the copy gives the figure: a width bias (`widthbias`,

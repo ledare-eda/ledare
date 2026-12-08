@@ -139,9 +139,9 @@ pools {
   readings {
     of: "symmetry"
     target: "//blocks/ota:ota_sky130A_symmetry_readings"
-    sha256: "d834cb7263efbee892850349990bf4449bd88cd1577d792d19fcb632424dcf22"
-    size: 56910
-    rerecorded: "Magic's reader no longer adds 0.5 mOhm to each extracted resistor (third_party/magic/efread_resistance_offset.patch; docs/internal/decisions/signoff.md, \"Extracted resistors are written at Magic's figures, without its reader's half milliohm\"): recorded again on x86_64 of the file that the build of pull request #261 on main cf2e3032f wrote, in which 508 of its 1014 extracted resistors are lower by the half milliohm where their six significant digits show it, by at most 0.2 of a resistor's value (a supply's 2.5 to 2.0 mOhm), its other bytes the same (compared of the same build's files on arm64). Before that: DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying symmetry OP voltages within 1.28e-11 V (1.91e-11 rel) and currents within 1.24e-16 A (2.07e-05 rel) of main."
+    sha256: "24a66cbb1a35ef8e301c4901ab5276e9b7ff1d779c371832b23de0625b428d00"
+    size: 25672
+    rerecorded: "Extraction now prunes weak parallel fill-in paths at 0.1% (extresist prune 1e-3 in ledare/toolbox/extraction/extract.rs) and collapses SKY130 well taps at 0 mOhm/sq (third_party/pdk/sky130_magic_extraction.patch; docs/proposals/frame_fill.md, step 16; docs/internal/decisions/signoff.md, \"Extraction prunes weak parallel fill-in paths at 0.1 % ...\"): recorded again on x86_64 of the file that the build on main fd4d70f6e wrote, whose extracted netlist shrank from 1014 to 351 resistors (303 to 133 nodes, 214 to 130 capacitors; matched terminal-pair max DC shift 0.050% on vdd / 0.134 ohm on vss, M3/M4@vdd wiring drop moved by -63.0 nV / 0.029% of limit, M1/M2@tail unchanged, mirror capacitance unchanged, 0 mismatches), with its schematic calibration fields unchanged. Before that: Magic's reader no longer adds 0.5 mOhm to each extracted resistor (third_party/magic/efread_resistance_offset.patch; docs/internal/decisions/signoff.md, \"Extracted resistors are written at Magic's figures, without its reader's half milliohm\"): recorded again on x86_64 of the file that the build of pull request #261 on main cf2e3032f wrote, in which 508 of its 1014 extracted resistors are lower by the half milliohm where their six significant digits show it, by at most 0.2 of a resistor's value (a supply's 2.5 to 2.0 mOhm), its other bytes the same (compared of the same build's files on arm64). Before that: DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying symmetry OP voltages within 1.28e-11 V (1.91e-11 rel) and currents within 1.24e-16 A (2.07e-05 rel) of main."
   }
   readings {
     of: "voltages"
@@ -258,9 +258,9 @@ pools {
   readings {
     of: "symmetry"
     target: "//blocks/voltage_divider:voltage_divider_sky130A_symmetry_readings"
-    sha256: "7dc7daa031a528b6c609f68c189306eb6cc3ab1d04a6600ea20b33d4104b97ed"
-    size: 1823
-    rerecorded: "Magic's reader no longer adds 0.5 mOhm to each extracted resistor (third_party/magic/efread_resistance_offset.patch; docs/internal/decisions/signoff.md, \"Extracted resistors are written at Magic's figures, without its reader's half milliohm\"): recorded again on x86_64 of the file that the build of pull request #261 on main cf2e3032f wrote, in which 12 of its 15 extracted resistors are lower by the half milliohm where their six significant digits show it, by at most 1.3e-4 of a resistor's value (4.11079 to 4.11029 ohm), its other bytes the same (compared of the same build's files on arm64)."
+    sha256: "2a5834c0ac06d4688341a8b021c19e40b2519cf9c399ebfdbebb5289432001b4"
+    size: 1789
+    rerecorded: "Extraction now prunes weak parallel fill-in paths at 0.1% (extresist prune 1e-3 in ledare/toolbox/extraction/extract.rs) and collapses SKY130 well taps at 0 mOhm/sq (third_party/pdk/sky130_magic_extraction.patch; docs/proposals/frame_fill.md, step 16; docs/internal/decisions/signoff.md, \"Extraction prunes weak parallel fill-in paths at 0.1 % ...\"): recorded again on x86_64 of the file that the build on main fd4d70f6e wrote, whose extracted netlist shrank from 15 to 14 resistors (14 nodes and 10 capacitors unchanged; matched terminal-pair max DC shift 0.0032% / 0.00656 ohm on vss, R1/R2 wiring-drop ratio moved by +1.68e-10 against a 1.638e-3 limit, 0 mismatches), with its schematic calibration fields unchanged. Before that: Magic's reader no longer adds 0.5 mOhm to each extracted resistor (third_party/magic/efread_resistance_offset.patch; docs/internal/decisions/signoff.md, \"Extracted resistors are written at Magic's figures, without its reader's half milliohm\"): recorded again on x86_64 of the file that the build of pull request #261 on main cf2e3032f wrote, in which 12 of its 15 extracted resistors are lower by the half milliohm where their six significant digits show it, by at most 1.3e-4 of a resistor's value (4.11079 to 4.11029 ohm), its other bytes the same (compared of the same build's files on arm64)."
   }
   readings {
     of: "voltages"
@@ -505,9 +505,9 @@ pools {
   readings {
     of: "symmetry"
     target: "//blocks/double_tail:double_tail_sky130A_symmetry_readings"
-    sha256: "77e03858fe8174cc7fe41f439b83eafe91619edf8354ef1c2c24f596912d5f34"
-    size: 36200
-    rerecorded: "Magic's reader no longer adds 0.5 mOhm to each extracted resistor (third_party/magic/efread_resistance_offset.patch; docs/internal/decisions/signoff.md, \"Extracted resistors are written at Magic's figures, without its reader's half milliohm\"): recorded again on x86_64 of the file that the build of pull request #261 on main cf2e3032f wrote, in which 246 of its 475 extracted resistors are lower by the half milliohm where their six significant digits show it, by at most 0.2 of a resistor's value (a supply's 2.5 to 2.0 mOhm), its other bytes the same (compared of the same build's files on arm64)."
+    sha256: "caea4387f252ada5c58cdd692992c758f2b387c1ea4a3f4bf841c0c516664d1a"
+    size: 25165
+    rerecorded: "Extraction now prunes weak parallel fill-in paths at 0.1% (extresist prune 1e-3 in ledare/toolbox/extraction/extract.rs) and collapses SKY130 well taps at 0 mOhm/sq (third_party/pdk/sky130_magic_extraction.patch; docs/proposals/frame_fill.md, step 16; docs/internal/decisions/signoff.md, \"Extraction prunes weak parallel fill-in paths at 0.1 % ...\"): recorded again on x86_64 of the file that the build on main fd4d70f6e wrote, whose extracted netlist shrank from 475 to 244 resistors (206 to 144 nodes, 205 to 173 capacitors; matched terminal-pair max DC shift 0.033% / 0.107 ohm on vss, worst mirror resistance asymmetry unchanged at 0.09779 ohm, mirror capacitance unchanged, 0 mismatches), with its schematic calibration fields unchanged. Before that: Magic's reader no longer adds 0.5 mOhm to each extracted resistor (third_party/magic/efread_resistance_offset.patch; docs/internal/decisions/signoff.md, \"Extracted resistors are written at Magic's figures, without its reader's half milliohm\"): recorded again on x86_64 of the file that the build of pull request #261 on main cf2e3032f wrote, in which 246 of its 475 extracted resistors are lower by the half milliohm where their six significant digits show it, by at most 0.2 of a resistor's value (a supply's 2.5 to 2.0 mOhm), its other bytes the same (compared of the same build's files on arm64)."
   }
   readings {
     of: "voltages"
