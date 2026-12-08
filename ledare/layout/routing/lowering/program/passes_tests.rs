@@ -4134,6 +4134,82 @@ mod program_wiring {
     }
 
     #[test]
+    fn two_non_dominated_open_pairs_of_one_key_are_reported_once() {
+        // A stacked via (`m1` to `m3`, cut choices on both `via1` and `via2`)
+        // emits two m2 pad footprints near an unheld existing m2 shape (no
+        // object holder, so no open-order choice dominates either pair). Both
+        // open near pairs share one `SideKey` `("vp", "m2", "existing geometry")`
+        // and `sides_decided` must deduplicate them to a single reported side
+        // that replays identically when stated back.
+        use statements_rust_proto::ledare::{Sided, Statement, statement};
+
+        let mut base = wire();
+        // Upgrade `vp` to a stacked m1->m3 via and move the segment to m3 so
+        // both `via1` and `via2` choose cuts and both emit an m2 pad footprint.
+        let graph = base.graph.get_or_insert_default();
+        for node in &mut graph.nodes {
+            if let Some(graph_rust_proto::ledare::routing::node::Kind::Via(v)) = &mut node.kind
+                && (v.name == "vp" || v.name == "vq")
+            {
+                v.top = "m3".into();
+            }
+        }
+        for seg in &mut graph.segments {
+            seg.layer = "m3".into();
+        }
+        // Enlarge `p`'s window so `vp`'s two m2 pads can stand on multiple
+        // sides of the unheld existing m2 obstacle.
+        base.pins[0].shape.get_or_insert_default().rect =
+            buffa::MessageField::some(rect(-2000, -1000, 0, 1000));
+        base.placed.get_or_insert_default().shapes.push(shape(
+            "m2",
+            "other",
+            rect(-1050, -100, -950, 100),
+        ));
+
+        let d0 = drawn(&base);
+        let vp_cuts: std::collections::BTreeSet<&str> = d0
+            .choices
+            .rooms
+            .iter()
+            .flat_map(|r| &r.vias)
+            .filter(|v| v.via == "vp")
+            .flat_map(|v| v.cuts.iter().map(String::as_str))
+            .collect();
+        assert!(
+            vp_cuts.contains("via1") && vp_cuts.contains("via2"),
+            "vp must carry open cut choices on both via1 and via2 so two m2 pads share one key: {:?}",
+            vp_cuts
+        );
+        let matching: Vec<_> = d0
+            .choices
+            .sides
+            .iter()
+            .filter(|s| s.via == "vp" && s.layer == "m2" && s.other == "existing geometry")
+            .collect();
+        assert_eq!(
+            matching.len(),
+            1,
+            "two open m2 pairs on stacked via vp must be deduplicated to one key: {:?}",
+            d0.choices.sides
+        );
+
+        let mut stated = base;
+        stated.stated.push(Statement {
+            kind: Some(statement::Kind::Sided(Box::new(Sided {
+                via: matching[0].via.clone(),
+                other: matching[0].other.clone(),
+                relation: matching[0].relation,
+                layer: matching[0].layer.clone(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+        let d1 = drawn(&stated);
+        assert_eq!((&d1.points, &d1.shapes), (&d0.points, &d0.shapes));
+    }
+
+    #[test]
     fn a_side_that_the_lowering_cant_read_is_refused_at_its_statement() {
         // `near_obstacle`'s graph, each side refused in its statement's
         // words where the decide pass reads it: p, a pin, as the via; an

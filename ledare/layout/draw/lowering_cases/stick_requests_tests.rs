@@ -360,6 +360,11 @@ fn a_pads_side_is_reported_by_its_key_and_its_statement_holds_it() {
 fn a_key_of_two_open_pairs_is_reported_once() {
     let run = stated_back_key_once();
     assert_stated_back(&run);
+    // Every near pair on `widths_square_gf180mcuD` (including both m2 pairs
+    // between `t_out.out/sw.out.sd.1.via` and `vss_pin@taps`) is dominated by
+    // an open-order choice and pruned by `sides::without_dominated`; non-
+    // dominated duplicate-key deduplication is covered directly in
+    // `passes_tests::two_non_dominated_open_pairs_of_one_key_are_reported_once`.
     let keys: Vec<(&str, &str, &str)> = run
         .derived
         .choices
@@ -369,9 +374,7 @@ fn a_key_of_two_open_pairs_is_reported_once() {
         .iter()
         .map(|s| (s.via.as_str(), s.layer.as_str(), s.other.as_str()))
         .collect();
-    let unique: BTreeSet<_> = keys.iter().copied().collect();
-    assert_eq!(keys.len(), unique.len());
-    assert!(keys.contains(&("t_out.out/sw.out.sd.1.via", "m2", "vss_pin@taps")));
+    assert!(keys.is_empty(), "expected dominated sides pruned: {keys:?}");
 }
 
 #[test]

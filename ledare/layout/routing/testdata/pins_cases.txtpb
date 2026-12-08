@@ -1712,424 +1712,36 @@ cases {
     }
     sides {
       via: "t_x_load.x/load.x.sd.3.via"
-      layer: "m1"
-      other: "strap.vdd.power-power2/power"
-      relation: BELOW
-    }
-    sides {
-      via: "t_x_load.x/load.x.sd.3.via"
       layer: "via1"
       other: "strap.vdd.power-power2/power"
       relation: BELOW
     }
-    sides {
-      via: "t_x_load.x/load.x.sd.3.via"
-      layer: "m2"
-      other: "strap.vdd.power-power2/power"
-      relation: BELOW
-    }
-    sides {
-      via: "t_x_load.x/load.x.sd.3.via"
-      layer: "m2"
-      other: "strap.vdd.power-power2/power-power2"
-      relation: BELOW
-    }
-    sides {
-      via: "x_col@t_x_load"
-      layer: "m2"
-      other: "t_out_source.out/source.out.sd.1.via"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "x_col@t_x_load"
-      layer: "m2"
-      other: "strap.vdd.power-power2/power"
-      relation: RIGHT_OF
-    }
-    sides {
-      via: "x_col@t_x_load"
-      layer: "m2"
-      other: "strap.vdd.power-power2/power2"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "x_col@t_x_load"
-      layer: "m2"
-      other: "t_out_source.out/source.out.sd.1-out_pin"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "b_load"
-      layer: "m2"
-      other: "t_out_source.out/source.out.sd.1.via"
-      relation: LEFT_OF
-    }
-    sides { via: "b_load" layer: "m2" other: "o_src" relation: LEFT_OF }
-    sides {
-      via: "b_load"
-      layer: "m2"
-      other: "t_bias_source.bias/source.bias.gate.0.via"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "b_load"
-      layer: "m2"
-      other: "t_out_source.out/source.out.sd.1-out_pin"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "t_x_input.x/input.x.sd.3.via"
-      layer: "m1"
-      other: "v_g"
-      relation: ABOVE
-    }
-    sides {
-      via: "t_x_input.x/input.x.sd.3.via"
-      layer: "via1"
-      other: "v_g"
-      relation: ABOVE
-    }
-    sides {
-      via: "t_x_input.x/input.x.sd.3.via"
-      layer: "m2"
-      other: "v_g"
-      relation: ABOVE
-    }
-    sides { via: "x_in" layer: "m2" other: "v_g" relation: RIGHT_OF }
-    sides {
-      via: "x_in"
-      layer: "m2"
-      other: "t_out_source.out/source.out.sd.1.via"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "x_in"
-      layer: "m2"
-      other: "t_bias_source.bias/source.bias.gate.0.via"
-      relation: LEFT_OF
-    }
-    sides { via: "x_in" layer: "m2" other: "b_src" relation: LEFT_OF }
-    sides {
-      via: "x_in"
-      layer: "m2"
-      other: "t_x_driver.x/driver.x.gate.0.via"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "x_in"
-      layer: "m2"
-      other: "t_out_source.out/source.out.sd.1-out_pin"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "x_in"
-      layer: "m2"
-      other: "t_bias_source.bias/bias_pin-source.bias.gate.0"
-      relation: LEFT_OF
-    }
-    sides { via: "x_in" layer: "via2" other: "v_g" relation: RIGHT_OF }
     sides { via: "x_in" layer: "via2" other: "b_src" relation: LEFT_OF }
-    sides { via: "x_in" layer: "m3" other: "v_g" relation: RIGHT_OF }
-    sides { via: "x_in" layer: "m3" other: "b_src" relation: LEFT_OF }
-    sides {
-      via: "x_in"
-      layer: "m3"
-      other: "vss_left/body-ground"
-      relation: RIGHT_OF
-    }
-    sides {
-      via: "x_in"
-      layer: "m3"
-      other: "bias_pin/t_bias_source-t_bias_load"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "v_g"
-      layer: "m1"
-      other: "t_x_input.x/input.x.sd.3.via"
-      relation: BELOW
-    }
-    sides {
-      via: "v_g"
-      layer: "m1"
-      other: "power2/source.vdd.sd.2.strap"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "v_g"
-      layer: "m1"
-      other: "ground2/driver.vss.sd.2.strap"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "v_g"
-      layer: "m1"
-      other: "native.source.vdd.sd.2"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "v_g"
-      layer: "m1"
-      other: "native.driver.vss.sd.2"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "v_g"
-      layer: "m1"
-      other: "native.ground2.rail"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "v_g"
-      layer: "via1"
-      other: "t_x_input.x/input.x.sd.3.via"
-      relation: BELOW
-    }
-    sides {
-      via: "v_g"
-      layer: "m2"
-      other: "t_x_input.x/input.x.sd.3.via"
-      relation: BELOW
-    }
-    sides { via: "v_g" layer: "m2" other: "x_in" relation: LEFT_OF }
-    sides { via: "v_g" layer: "m2" other: "x_drv" relation: LEFT_OF }
     sides { via: "v_g" layer: "m2" other: "x_rz" relation: LEFT_OF }
-    sides {
-      via: "v_g"
-      layer: "m2"
-      other: "t_x_driver.x/x_col-driver.x.gate.0"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "v_g"
-      layer: "m2"
-      other: "strap.x.x_rz-rz/x_col-rz.RZ.a"
-      relation: LEFT_OF
-    }
-    sides { via: "v_g" layer: "via2" other: "x_in" relation: LEFT_OF }
-    sides { via: "v_g" layer: "via2" other: "x_drv" relation: LEFT_OF }
     sides { via: "v_g" layer: "via2" other: "x_rz" relation: LEFT_OF }
-    sides { via: "v_g" layer: "m3" other: "x_in" relation: LEFT_OF }
-    sides { via: "v_g" layer: "m3" other: "x_drv" relation: LEFT_OF }
     sides { via: "v_g" layer: "m3" other: "x_rz" relation: LEFT_OF }
     sides {
       via: "t_out_source.out/source.out.sd.1.via"
-      layer: "m1"
-      other: "strap.vdd.power-power2/power2"
-      relation: BELOW
-    }
-    sides {
-      via: "t_out_source.out/source.out.sd.1.via"
       layer: "via1"
       other: "strap.vdd.power-power2/power2"
       relation: BELOW
     }
-    sides {
-      via: "t_out_source.out/source.out.sd.1.via"
-      layer: "m2"
-      other: "x_col@t_x_load"
-      relation: RIGHT_OF
-    }
-    sides {
-      via: "t_out_source.out/source.out.sd.1.via"
-      layer: "m2"
-      other: "b_load"
-      relation: RIGHT_OF
-    }
-    sides {
-      via: "t_out_source.out/source.out.sd.1.via"
-      layer: "m2"
-      other: "x_in"
-      relation: RIGHT_OF
-    }
-    sides {
-      via: "t_out_source.out/source.out.sd.1.via"
-      layer: "m2"
-      other: "strap.vdd.power-power2/power2"
-      relation: BELOW
-    }
-    sides {
-      via: "t_out_source.out/source.out.sd.1.via"
-      layer: "m2"
-      other: "t_bias_load.bias/load.bias.gate.0-bias_pin"
-      relation: RIGHT_OF
-    }
-    sides {
-      via: "t_out_source.out/source.out.sd.1.via"
-      layer: "m2"
-      other: "strap.vdd.power-power2/power-power2"
-      relation: BELOW
-    }
-    sides { via: "o_src" layer: "m2" other: "b_load" relation: RIGHT_OF }
-    sides {
-      via: "o_src"
-      layer: "m2"
-      other: "strap.vdd.power-power2/power2"
-      relation: RIGHT_OF
-    }
-    sides {
-      via: "t_bias_source.bias/source.bias.gate.0.via"
-      layer: "m2"
-      other: "b_load"
-      relation: RIGHT_OF
-    }
-    sides {
-      via: "t_bias_source.bias/source.bias.gate.0.via"
-      layer: "m2"
-      other: "x_in"
-      relation: RIGHT_OF
-    }
-    sides {
-      via: "t_bias_source.bias/source.bias.gate.0.via"
-      layer: "m2"
-      other: "x_drv"
-      relation: RIGHT_OF
-    }
-    sides {
-      via: "t_bias_source.bias/source.bias.gate.0.via"
-      layer: "m2"
-      other: "t_bias_load.bias/load.bias.gate.0-bias_pin"
-      relation: RIGHT_OF
-    }
-    sides { via: "b_src" layer: "m2" other: "x_in" relation: RIGHT_OF }
-    sides {
-      via: "b_src"
-      layer: "m2"
-      other: "t_x_driver.x/driver.x.gate.0.via"
-      relation: LEFT_OF
-    }
-    sides { via: "b_src" layer: "m2" other: "x_drv" relation: RIGHT_OF }
-    sides {
-      via: "b_src"
-      layer: "m2"
-      other: "t_x_input.x/input.x.sd.3-x_col"
-      relation: RIGHT_OF
-    }
     sides { via: "b_src" layer: "via2" other: "x_in" relation: RIGHT_OF }
     sides { via: "b_src" layer: "via2" other: "x_drv" relation: RIGHT_OF }
-    sides { via: "b_src" layer: "m3" other: "x_in" relation: RIGHT_OF }
-    sides { via: "b_src" layer: "m3" other: "x_drv" relation: RIGHT_OF }
-    sides {
-      via: "t_x_driver.x/driver.x.gate.0.via"
-      layer: "m2"
-      other: "x_in"
-      relation: RIGHT_OF
-    }
-    sides {
-      via: "t_x_driver.x/driver.x.gate.0.via"
-      layer: "m2"
-      other: "b_src"
-      relation: RIGHT_OF
-    }
     sides {
       via: "x_drv"
       layer: "m2"
       other: "t_x_input.x/input.x.sd.3.via"
       relation: RIGHT_OF
     }
-    sides { via: "x_drv" layer: "m2" other: "v_g" relation: RIGHT_OF }
-    sides {
-      via: "x_drv"
-      layer: "m2"
-      other: "t_bias_source.bias/source.bias.gate.0.via"
-      relation: LEFT_OF
-    }
-    sides { via: "x_drv" layer: "m2" other: "b_src" relation: LEFT_OF }
-    sides { via: "x_drv" layer: "via2" other: "v_g" relation: RIGHT_OF }
     sides { via: "x_drv" layer: "via2" other: "b_src" relation: LEFT_OF }
-    sides { via: "x_drv" layer: "m3" other: "v_g" relation: RIGHT_OF }
-    sides { via: "x_drv" layer: "m3" other: "b_src" relation: LEFT_OF }
-    sides {
-      via: "x_drv"
-      layer: "m3"
-      other: "vss_left/body-ground"
-      relation: RIGHT_OF
-    }
-    sides {
-      via: "t_out_driver.out/driver.out.sd.1.via"
-      layer: "m1"
-      other: "w_g"
-      relation: ABOVE
-    }
-    sides {
-      via: "t_out_driver.out/driver.out.sd.1.via"
-      layer: "via1"
-      other: "w_g"
-      relation: ABOVE
-    }
-    sides {
-      via: "t_out_driver.out/driver.out.sd.1.via"
-      layer: "m2"
-      other: "w_g"
-      relation: ABOVE
-    }
-    sides { via: "o_drv" layer: "m2" other: "w_g" relation: RIGHT_OF }
-    sides { via: "o_drv" layer: "via2" other: "w_g" relation: RIGHT_OF }
-    sides { via: "o_drv" layer: "m3" other: "w_g" relation: RIGHT_OF }
-    sides {
-      via: "o_drv"
-      layer: "m3"
-      other: "vss_right/body-ground2"
-      relation: RIGHT_OF
-    }
-    sides {
-      via: "w_g"
-      layer: "m1"
-      other: "t_out_driver.out/driver.out.sd.1.via"
-      relation: BELOW
-    }
-    sides {
-      via: "w_g"
-      layer: "via1"
-      other: "t_out_driver.out/driver.out.sd.1.via"
-      relation: BELOW
-    }
-    sides {
-      via: "w_g"
-      layer: "m2"
-      other: "t_out_driver.out/driver.out.sd.1.via"
-      relation: BELOW
-    }
-    sides { via: "w_g" layer: "m2" other: "o_drv" relation: LEFT_OF }
     sides { via: "w_g" layer: "m2" other: "x_rz" relation: RIGHT_OF }
-    sides { via: "w_g" layer: "via2" other: "o_drv" relation: LEFT_OF }
     sides { via: "w_g" layer: "via2" other: "x_rz" relation: RIGHT_OF }
-    sides { via: "w_g" layer: "m3" other: "o_drv" relation: LEFT_OF }
     sides { via: "w_g" layer: "m3" other: "x_rz" relation: RIGHT_OF }
     sides {
-      via: "w_g"
-      layer: "m3"
-      other: "out_pin/t_out_driver-t_out_source"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "strap.vdd.power-power2/power"
-      layer: "m1"
-      other: "t_x_load.x/load.x.sd.3.via"
-      relation: ABOVE
-    }
-    sides {
       via: "strap.vdd.power-power2/power"
       layer: "via1"
       other: "t_x_load.x/load.x.sd.3.via"
-      relation: ABOVE
-    }
-    sides {
-      via: "strap.vdd.power-power2/power"
-      layer: "m2"
-      other: "t_x_load.x/load.x.sd.3.via"
-      relation: ABOVE
-    }
-    sides {
-      via: "strap.vdd.power-power2/power"
-      layer: "m2"
-      other: "x_col@t_x_load"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "strap.vdd.power-power2/power2"
-      layer: "m1"
-      other: "t_out_source.out/source.out.sd.1.via"
       relation: ABOVE
     }
     sides {
@@ -2137,24 +1749,6 @@ cases {
       layer: "via1"
       other: "t_out_source.out/source.out.sd.1.via"
       relation: ABOVE
-    }
-    sides {
-      via: "strap.vdd.power-power2/power2"
-      layer: "m2"
-      other: "x_col@t_x_load"
-      relation: RIGHT_OF
-    }
-    sides {
-      via: "strap.vdd.power-power2/power2"
-      layer: "m2"
-      other: "t_out_source.out/source.out.sd.1.via"
-      relation: ABOVE
-    }
-    sides {
-      via: "strap.vdd.power-power2/power2"
-      layer: "m2"
-      other: "o_src"
-      relation: LEFT_OF
     }
     sides { via: "x_rz" layer: "m2" other: "v_g" relation: RIGHT_OF }
     sides { via: "x_rz" layer: "m2" other: "w_g" relation: LEFT_OF }
@@ -3596,293 +3190,17 @@ cases {
         via: "t_x_load.x/load.x.sd.3.via"
         other: "strap.vdd.power-power2/power"
         relation: BELOW
-        layer: "m1"
-      }
-    }
-    statements {
-      sided {
-        via: "t_x_load.x/load.x.sd.3.via"
-        other: "strap.vdd.power-power2/power"
-        relation: BELOW
         layer: "via1"
       }
-    }
-    statements {
-      sided {
-        via: "t_x_load.x/load.x.sd.3.via"
-        other: "strap.vdd.power-power2/power"
-        relation: BELOW
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "t_x_load.x/load.x.sd.3.via"
-        other: "strap.vdd.power-power2/power-power2"
-        relation: BELOW
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "x_col@t_x_load"
-        other: "t_out_source.out/source.out.sd.1.via"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "x_col@t_x_load"
-        other: "strap.vdd.power-power2/power"
-        relation: RIGHT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "x_col@t_x_load"
-        other: "strap.vdd.power-power2/power2"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "x_col@t_x_load"
-        other: "t_out_source.out/source.out.sd.1-out_pin"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "b_load"
-        other: "t_out_source.out/source.out.sd.1.via"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided { via: "b_load" other: "o_src" relation: LEFT_OF layer: "m2" }
-    }
-    statements {
-      sided {
-        via: "b_load"
-        other: "t_bias_source.bias/source.bias.gate.0.via"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "b_load"
-        other: "t_out_source.out/source.out.sd.1-out_pin"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "t_x_input.x/input.x.sd.3.via"
-        other: "v_g"
-        relation: ABOVE
-        layer: "m1"
-      }
-    }
-    statements {
-      sided {
-        via: "t_x_input.x/input.x.sd.3.via"
-        other: "v_g"
-        relation: ABOVE
-        layer: "via1"
-      }
-    }
-    statements {
-      sided {
-        via: "t_x_input.x/input.x.sd.3.via"
-        other: "v_g"
-        relation: ABOVE
-        layer: "m2"
-      }
-    }
-    statements {
-      sided { via: "x_in" other: "v_g" relation: RIGHT_OF layer: "m2" }
-    }
-    statements {
-      sided {
-        via: "x_in"
-        other: "t_out_source.out/source.out.sd.1.via"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "x_in"
-        other: "t_bias_source.bias/source.bias.gate.0.via"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided { via: "x_in" other: "b_src" relation: LEFT_OF layer: "m2" }
-    }
-    statements {
-      sided {
-        via: "x_in"
-        other: "t_x_driver.x/driver.x.gate.0.via"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "x_in"
-        other: "t_out_source.out/source.out.sd.1-out_pin"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "x_in"
-        other: "t_bias_source.bias/bias_pin-source.bias.gate.0"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided { via: "x_in" other: "v_g" relation: RIGHT_OF layer: "via2" }
     }
     statements {
       sided { via: "x_in" other: "b_src" relation: LEFT_OF layer: "via2" }
     }
     statements {
-      sided { via: "x_in" other: "v_g" relation: RIGHT_OF layer: "m3" }
-    }
-    statements {
-      sided { via: "x_in" other: "b_src" relation: LEFT_OF layer: "m3" }
-    }
-    statements {
-      sided {
-        via: "x_in"
-        other: "vss_left/body-ground"
-        relation: RIGHT_OF
-        layer: "m3"
-      }
-    }
-    statements {
-      sided {
-        via: "x_in"
-        other: "bias_pin/t_bias_source-t_bias_load"
-        relation: LEFT_OF
-        layer: "m3"
-      }
-    }
-    statements {
-      sided {
-        via: "v_g"
-        other: "t_x_input.x/input.x.sd.3.via"
-        relation: BELOW
-        layer: "m1"
-      }
-    }
-    statements {
-      sided {
-        via: "v_g"
-        other: "power2/source.vdd.sd.2.strap"
-        relation: LEFT_OF
-        layer: "m1"
-      }
-    }
-    statements {
-      sided {
-        via: "v_g"
-        other: "ground2/driver.vss.sd.2.strap"
-        relation: LEFT_OF
-        layer: "m1"
-      }
-    }
-    statements {
-      sided {
-        via: "v_g"
-        other: "native.source.vdd.sd.2"
-        relation: LEFT_OF
-        layer: "m1"
-      }
-    }
-    statements {
-      sided {
-        via: "v_g"
-        other: "native.driver.vss.sd.2"
-        relation: LEFT_OF
-        layer: "m1"
-      }
-    }
-    statements {
-      sided {
-        via: "v_g"
-        other: "native.ground2.rail"
-        relation: LEFT_OF
-        layer: "m1"
-      }
-    }
-    statements {
-      sided {
-        via: "v_g"
-        other: "t_x_input.x/input.x.sd.3.via"
-        relation: BELOW
-        layer: "via1"
-      }
-    }
-    statements {
-      sided {
-        via: "v_g"
-        other: "t_x_input.x/input.x.sd.3.via"
-        relation: BELOW
-        layer: "m2"
-      }
-    }
-    statements {
-      sided { via: "v_g" other: "x_in" relation: LEFT_OF layer: "m2" }
-    }
-    statements {
-      sided { via: "v_g" other: "x_drv" relation: LEFT_OF layer: "m2" }
-    }
-    statements {
       sided { via: "v_g" other: "x_rz" relation: LEFT_OF layer: "m2" }
     }
     statements {
-      sided {
-        via: "v_g"
-        other: "t_x_driver.x/x_col-driver.x.gate.0"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "v_g"
-        other: "strap.x.x_rz-rz/x_col-rz.RZ.a"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided { via: "v_g" other: "x_in" relation: LEFT_OF layer: "via2" }
-    }
-    statements {
-      sided { via: "v_g" other: "x_drv" relation: LEFT_OF layer: "via2" }
-    }
-    statements {
       sided { via: "v_g" other: "x_rz" relation: LEFT_OF layer: "via2" }
-    }
-    statements {
-      sided { via: "v_g" other: "x_in" relation: LEFT_OF layer: "m3" }
-    }
-    statements {
-      sided { via: "v_g" other: "x_drv" relation: LEFT_OF layer: "m3" }
     }
     statements {
       sided { via: "v_g" other: "x_rz" relation: LEFT_OF layer: "m3" }
@@ -3892,128 +3210,7 @@ cases {
         via: "t_out_source.out/source.out.sd.1.via"
         other: "strap.vdd.power-power2/power2"
         relation: BELOW
-        layer: "m1"
-      }
-    }
-    statements {
-      sided {
-        via: "t_out_source.out/source.out.sd.1.via"
-        other: "strap.vdd.power-power2/power2"
-        relation: BELOW
         layer: "via1"
-      }
-    }
-    statements {
-      sided {
-        via: "t_out_source.out/source.out.sd.1.via"
-        other: "x_col@t_x_load"
-        relation: RIGHT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "t_out_source.out/source.out.sd.1.via"
-        other: "b_load"
-        relation: RIGHT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "t_out_source.out/source.out.sd.1.via"
-        other: "x_in"
-        relation: RIGHT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "t_out_source.out/source.out.sd.1.via"
-        other: "strap.vdd.power-power2/power2"
-        relation: BELOW
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "t_out_source.out/source.out.sd.1.via"
-        other: "t_bias_load.bias/load.bias.gate.0-bias_pin"
-        relation: RIGHT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "t_out_source.out/source.out.sd.1.via"
-        other: "strap.vdd.power-power2/power-power2"
-        relation: BELOW
-        layer: "m2"
-      }
-    }
-    statements {
-      sided { via: "o_src" other: "b_load" relation: RIGHT_OF layer: "m2" }
-    }
-    statements {
-      sided {
-        via: "o_src"
-        other: "strap.vdd.power-power2/power2"
-        relation: RIGHT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "t_bias_source.bias/source.bias.gate.0.via"
-        other: "b_load"
-        relation: RIGHT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "t_bias_source.bias/source.bias.gate.0.via"
-        other: "x_in"
-        relation: RIGHT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "t_bias_source.bias/source.bias.gate.0.via"
-        other: "x_drv"
-        relation: RIGHT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "t_bias_source.bias/source.bias.gate.0.via"
-        other: "t_bias_load.bias/load.bias.gate.0-bias_pin"
-        relation: RIGHT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided { via: "b_src" other: "x_in" relation: RIGHT_OF layer: "m2" }
-    }
-    statements {
-      sided {
-        via: "b_src"
-        other: "t_x_driver.x/driver.x.gate.0.via"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided { via: "b_src" other: "x_drv" relation: RIGHT_OF layer: "m2" }
-    }
-    statements {
-      sided {
-        via: "b_src"
-        other: "t_x_input.x/input.x.sd.3-x_col"
-        relation: RIGHT_OF
-        layer: "m2"
       }
     }
     statements {
@@ -4021,28 +3218,6 @@ cases {
     }
     statements {
       sided { via: "b_src" other: "x_drv" relation: RIGHT_OF layer: "via2" }
-    }
-    statements {
-      sided { via: "b_src" other: "x_in" relation: RIGHT_OF layer: "m3" }
-    }
-    statements {
-      sided { via: "b_src" other: "x_drv" relation: RIGHT_OF layer: "m3" }
-    }
-    statements {
-      sided {
-        via: "t_x_driver.x/driver.x.gate.0.via"
-        other: "x_in"
-        relation: RIGHT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "t_x_driver.x/driver.x.gate.0.via"
-        other: "b_src"
-        relation: RIGHT_OF
-        layer: "m2"
-      }
     }
     statements {
       sided {
@@ -4053,140 +3228,19 @@ cases {
       }
     }
     statements {
-      sided { via: "x_drv" other: "v_g" relation: RIGHT_OF layer: "m2" }
-    }
-    statements {
-      sided {
-        via: "x_drv"
-        other: "t_bias_source.bias/source.bias.gate.0.via"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided { via: "x_drv" other: "b_src" relation: LEFT_OF layer: "m2" }
-    }
-    statements {
-      sided { via: "x_drv" other: "v_g" relation: RIGHT_OF layer: "via2" }
-    }
-    statements {
       sided { via: "x_drv" other: "b_src" relation: LEFT_OF layer: "via2" }
-    }
-    statements {
-      sided { via: "x_drv" other: "v_g" relation: RIGHT_OF layer: "m3" }
-    }
-    statements {
-      sided { via: "x_drv" other: "b_src" relation: LEFT_OF layer: "m3" }
-    }
-    statements {
-      sided {
-        via: "x_drv"
-        other: "vss_left/body-ground"
-        relation: RIGHT_OF
-        layer: "m3"
-      }
-    }
-    statements {
-      sided {
-        via: "t_out_driver.out/driver.out.sd.1.via"
-        other: "w_g"
-        relation: ABOVE
-        layer: "m1"
-      }
-    }
-    statements {
-      sided {
-        via: "t_out_driver.out/driver.out.sd.1.via"
-        other: "w_g"
-        relation: ABOVE
-        layer: "via1"
-      }
-    }
-    statements {
-      sided {
-        via: "t_out_driver.out/driver.out.sd.1.via"
-        other: "w_g"
-        relation: ABOVE
-        layer: "m2"
-      }
-    }
-    statements {
-      sided { via: "o_drv" other: "w_g" relation: RIGHT_OF layer: "m2" }
-    }
-    statements {
-      sided { via: "o_drv" other: "w_g" relation: RIGHT_OF layer: "via2" }
-    }
-    statements {
-      sided { via: "o_drv" other: "w_g" relation: RIGHT_OF layer: "m3" }
-    }
-    statements {
-      sided {
-        via: "o_drv"
-        other: "vss_right/body-ground2"
-        relation: RIGHT_OF
-        layer: "m3"
-      }
-    }
-    statements {
-      sided {
-        via: "w_g"
-        other: "t_out_driver.out/driver.out.sd.1.via"
-        relation: BELOW
-        layer: "m1"
-      }
-    }
-    statements {
-      sided {
-        via: "w_g"
-        other: "t_out_driver.out/driver.out.sd.1.via"
-        relation: BELOW
-        layer: "via1"
-      }
-    }
-    statements {
-      sided {
-        via: "w_g"
-        other: "t_out_driver.out/driver.out.sd.1.via"
-        relation: BELOW
-        layer: "m2"
-      }
-    }
-    statements {
-      sided { via: "w_g" other: "o_drv" relation: LEFT_OF layer: "m2" }
     }
     statements {
       sided { via: "w_g" other: "x_rz" relation: RIGHT_OF layer: "m2" }
     }
     statements {
-      sided { via: "w_g" other: "o_drv" relation: LEFT_OF layer: "via2" }
-    }
-    statements {
       sided { via: "w_g" other: "x_rz" relation: RIGHT_OF layer: "via2" }
-    }
-    statements {
-      sided { via: "w_g" other: "o_drv" relation: LEFT_OF layer: "m3" }
     }
     statements {
       sided { via: "w_g" other: "x_rz" relation: RIGHT_OF layer: "m3" }
     }
     statements {
       sided {
-        via: "w_g"
-        other: "out_pin/t_out_driver-t_out_source"
-        relation: LEFT_OF
-        layer: "m3"
-      }
-    }
-    statements {
-      sided {
-        via: "strap.vdd.power-power2/power"
-        other: "t_x_load.x/load.x.sd.3.via"
-        relation: ABOVE
-        layer: "m1"
-      }
-    }
-    statements {
-      sided {
         via: "strap.vdd.power-power2/power"
         other: "t_x_load.x/load.x.sd.3.via"
         relation: ABOVE
@@ -4195,58 +3249,10 @@ cases {
     }
     statements {
       sided {
-        via: "strap.vdd.power-power2/power"
-        other: "t_x_load.x/load.x.sd.3.via"
-        relation: ABOVE
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "strap.vdd.power-power2/power"
-        other: "x_col@t_x_load"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "strap.vdd.power-power2/power2"
-        other: "t_out_source.out/source.out.sd.1.via"
-        relation: ABOVE
-        layer: "m1"
-      }
-    }
-    statements {
-      sided {
         via: "strap.vdd.power-power2/power2"
         other: "t_out_source.out/source.out.sd.1.via"
         relation: ABOVE
         layer: "via1"
-      }
-    }
-    statements {
-      sided {
-        via: "strap.vdd.power-power2/power2"
-        other: "x_col@t_x_load"
-        relation: RIGHT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "strap.vdd.power-power2/power2"
-        other: "t_out_source.out/source.out.sd.1.via"
-        relation: ABOVE
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "strap.vdd.power-power2/power2"
-        other: "o_src"
-        relation: LEFT_OF
-        layer: "m2"
       }
     }
     statements {
@@ -4872,18 +3878,6 @@ cases {
       relation: LEFT_OF
     }
     sides {
-      via: "clkb_pin@t_clk"
-      layer: "m3"
-      other: "clk_pin@t_clk"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "clkb_pin@t_clk"
-      layer: "m3"
-      other: "clk_pin/t_clk-top"
-      relation: LEFT_OF
-    }
-    sides {
       via: "t_clk.clk/sw.clk.gate.0.via"
       layer: "m1"
       other: "t_clk.clkb/sw.clkb.gate.1.via"
@@ -4905,18 +3899,6 @@ cases {
       via: "clk_pin@t_clk"
       layer: "m2"
       other: "t_clk.clkb/sw.clkb.gate.1.via"
-      relation: RIGHT_OF
-    }
-    sides {
-      via: "clk_pin@t_clk"
-      layer: "m3"
-      other: "clkb_pin@t_clk"
-      relation: RIGHT_OF
-    }
-    sides {
-      via: "clk_pin@t_clk"
-      layer: "m3"
-      other: "clkb_pin/t_clk-top"
       relation: RIGHT_OF
     }
     sides {
@@ -4932,7 +3914,6 @@ cases {
       relation: RIGHT_OF
     }
     sides { via: "a_pin@t_a" layer: "m2" other: "y_pin@t_y" relation: LEFT_OF }
-    sides { via: "a_pin@t_a" layer: "m3" other: "y_pin@t_y" relation: LEFT_OF }
     sides {
       via: "t_y.y/sw.y.sd.4.via"
       layer: "m1"
@@ -4946,7 +3927,6 @@ cases {
       relation: LEFT_OF
     }
     sides { via: "y_pin@t_y" layer: "m2" other: "a_pin@t_a" relation: RIGHT_OF }
-    sides { via: "y_pin@t_y" layer: "m3" other: "a_pin@t_a" relation: RIGHT_OF }
     gaps {
       upper: "sw"
       lower: "taps"
@@ -5171,22 +4151,6 @@ cases {
     }
     statements {
       sided {
-        via: "clkb_pin@t_clk"
-        other: "clk_pin@t_clk"
-        relation: LEFT_OF
-        layer: "m3"
-      }
-    }
-    statements {
-      sided {
-        via: "clkb_pin@t_clk"
-        other: "clk_pin/t_clk-top"
-        relation: LEFT_OF
-        layer: "m3"
-      }
-    }
-    statements {
-      sided {
         via: "t_clk.clk/sw.clk.gate.0.via"
         other: "t_clk.clkb/sw.clkb.gate.1.via"
         relation: RIGHT_OF
@@ -5219,22 +4183,6 @@ cases {
     }
     statements {
       sided {
-        via: "clk_pin@t_clk"
-        other: "clkb_pin@t_clk"
-        relation: RIGHT_OF
-        layer: "m3"
-      }
-    }
-    statements {
-      sided {
-        via: "clk_pin@t_clk"
-        other: "clkb_pin/t_clk-top"
-        relation: RIGHT_OF
-        layer: "m3"
-      }
-    }
-    statements {
-      sided {
         via: "t_a.a/sw.a.sd.2.via"
         other: "t_y.y/sw.y.sd.4.via"
         relation: RIGHT_OF
@@ -5259,14 +4207,6 @@ cases {
     }
     statements {
       sided {
-        via: "a_pin@t_a"
-        other: "y_pin@t_y"
-        relation: LEFT_OF
-        layer: "m3"
-      }
-    }
-    statements {
-      sided {
         via: "t_y.y/sw.y.sd.4.via"
         other: "t_a.a/sw.a.sd.2.via"
         relation: LEFT_OF
@@ -5287,14 +4227,6 @@ cases {
         other: "a_pin@t_a"
         relation: RIGHT_OF
         layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "y_pin@t_y"
-        other: "a_pin@t_a"
-        relation: RIGHT_OF
-        layer: "m3"
       }
     }
   }
@@ -6488,162 +5420,6 @@ cases {
       }
       open: true
     }
-    sides {
-      via: "t_out.out/sw.out.sd.1.via"
-      layer: "m2"
-      other: "vss_pin@taps"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "t_out.out/sw.out.sd.1.via"
-      layer: "m2"
-      other: "vss_col@taps"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "t_out.out/sw.out.sd.2.via"
-      layer: "m2"
-      other: "vss_pin@taps"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "t_out.out/sw.out.sd.2.via"
-      layer: "m2"
-      other: "vss_col@taps"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "t_out.out/sw.out.sd.3.via"
-      layer: "m2"
-      other: "vss_pin@taps"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "t_out.out/sw.out.sd.3.via"
-      layer: "m2"
-      other: "vss_col@taps"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "t_out.out/sw.out.sd.4.via"
-      layer: "m2"
-      other: "vss_pin@taps"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "t_out.out/sw.out.sd.4.via"
-      layer: "m2"
-      other: "vss_col@taps"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "t_out.out/sw.out.sd.5.via"
-      layer: "m2"
-      other: "vss_pin@taps"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "t_out.out/sw.out.sd.5.via"
-      layer: "m2"
-      other: "vss_col@taps"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "t_out.out/sw.out.sd.6.via"
-      layer: "m2"
-      other: "vss_pin@taps"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "t_out.out/sw.out.sd.6.via"
-      layer: "m2"
-      other: "vss_col@taps"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "t_out.out/sw.out.sd.7.via"
-      layer: "m2"
-      other: "vss_pin@taps"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "t_out.out/sw.out.sd.7.via"
-      layer: "m2"
-      other: "vss_col@taps"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "t_out.out/sw.out.sd.8.via"
-      layer: "m2"
-      other: "vss_pin@taps"
-      relation: ABOVE
-    }
-    sides {
-      via: "t_out.out/sw.out.sd.8.via"
-      layer: "m2"
-      other: "vss_col@taps"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "t_out.out/sw.out.sd.9.via"
-      layer: "m2"
-      other: "vss_col@taps"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "t_out.out/sw.out.sd.10.via"
-      layer: "m2"
-      other: "vss_col@taps"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "t_out.out/sw.out.sd.11.via"
-      layer: "m2"
-      other: "vss_col@taps"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "t_out.out/sw.out.sd.12.via"
-      layer: "m2"
-      other: "vss_col@taps"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "t_out.out/sw.out.sd.13.via"
-      layer: "m2"
-      other: "vss_col@taps"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "t_out.out/sw.out.sd.14.via"
-      layer: "m2"
-      other: "vss_col@taps"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "t_out.out/sw.out.sd.15.via"
-      layer: "m2"
-      other: "vss_col@taps"
-      relation: LEFT_OF
-    }
-    sides {
-      via: "t_out.out/sw.out.sd.16.via"
-      layer: "m2"
-      other: "vss_col@taps"
-      relation: ABOVE
-    }
-    sides {
-      via: "out_pin@t_out"
-      layer: "m3"
-      other: "vss_col@taps"
-      relation: ABOVE
-    }
-    sides {
-      via: "out_pin@t_out"
-      layer: "m3"
-      other: "vss_col/taps2-taps"
-      relation: ABOVE
-    }
     gaps {
       upper: "sw"
       lower: "taps"
@@ -7706,216 +6482,7 @@ cases {
       }
     }
   }
-  sides {
-    statements {
-      sided {
-        via: "t_out.out/sw.out.sd.1.via"
-        other: "vss_pin@taps"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "t_out.out/sw.out.sd.1.via"
-        other: "vss_col@taps"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "t_out.out/sw.out.sd.2.via"
-        other: "vss_pin@taps"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "t_out.out/sw.out.sd.2.via"
-        other: "vss_col@taps"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "t_out.out/sw.out.sd.3.via"
-        other: "vss_pin@taps"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "t_out.out/sw.out.sd.3.via"
-        other: "vss_col@taps"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "t_out.out/sw.out.sd.4.via"
-        other: "vss_pin@taps"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "t_out.out/sw.out.sd.4.via"
-        other: "vss_col@taps"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "t_out.out/sw.out.sd.5.via"
-        other: "vss_pin@taps"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "t_out.out/sw.out.sd.5.via"
-        other: "vss_col@taps"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "t_out.out/sw.out.sd.6.via"
-        other: "vss_pin@taps"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "t_out.out/sw.out.sd.6.via"
-        other: "vss_col@taps"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "t_out.out/sw.out.sd.7.via"
-        other: "vss_pin@taps"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "t_out.out/sw.out.sd.7.via"
-        other: "vss_col@taps"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "t_out.out/sw.out.sd.8.via"
-        other: "vss_pin@taps"
-        relation: ABOVE
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "t_out.out/sw.out.sd.8.via"
-        other: "vss_col@taps"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "t_out.out/sw.out.sd.9.via"
-        other: "vss_col@taps"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "t_out.out/sw.out.sd.10.via"
-        other: "vss_col@taps"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "t_out.out/sw.out.sd.11.via"
-        other: "vss_col@taps"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "t_out.out/sw.out.sd.12.via"
-        other: "vss_col@taps"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "t_out.out/sw.out.sd.13.via"
-        other: "vss_col@taps"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "t_out.out/sw.out.sd.14.via"
-        other: "vss_col@taps"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "t_out.out/sw.out.sd.15.via"
-        other: "vss_col@taps"
-        relation: LEFT_OF
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "t_out.out/sw.out.sd.16.via"
-        other: "vss_col@taps"
-        relation: ABOVE
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "out_pin@t_out"
-        other: "vss_col@taps"
-        relation: ABOVE
-        layer: "m3"
-      }
-    }
-    statements {
-      sided {
-        via: "out_pin@t_out"
-        other: "vss_col/taps2-taps"
-        relation: ABOVE
-        layer: "m3"
-      }
-    }
-  }
+  sides {}
   gaps { nm: 1900 nm: 805 }
 }
 cases {
@@ -8535,18 +7102,6 @@ cases {
       }
       open: true
     }
-    sides {
-      via: "l_col@t_upper"
-      layer: "m2"
-      other: "t_x.x/upper.x.sd.4.via"
-      relation: BELOW
-    }
-    sides {
-      via: "r_col@t_upper"
-      layer: "m2"
-      other: "t_x.x/upper.x.sd.5.via"
-      relation: BELOW
-    }
     gaps {
       upper: "upper"
       lower: "tail"
@@ -9098,24 +7653,7 @@ cases {
       }
     }
   }
-  sides {
-    statements {
-      sided {
-        via: "l_col@t_upper"
-        other: "t_x.x/upper.x.sd.4.via"
-        relation: BELOW
-        layer: "m2"
-      }
-    }
-    statements {
-      sided {
-        via: "r_col@t_upper"
-        other: "t_x.x/upper.x.sd.5.via"
-        relation: BELOW
-        layer: "m2"
-      }
-    }
-  }
+  sides {}
   gaps { nm: 340 nm: 340 }
 }
 cases {
