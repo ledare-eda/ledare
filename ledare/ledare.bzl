@@ -3520,14 +3520,15 @@ _BLOCK_ATTRS = dict(GENERATOR_FILE_ATTRS, **{
     "verification": attr.label(providers = [LedareVerificationInfo]),
     # The drawing program, which a tool that draws a diagram's or a
     # script's block in its process runs (LedareBlockInfo's `diagram`
-    # and `layout_script`), as the build's drawing actions do, in the
-    # configuration of the tools whose runfiles carry it, as Stick's
-    # programs.
+    # and `layout_script`), as the build's drawing actions do: the
+    # `exec_program` wrapper stands in the tools' target configuration while
+    # its backing Rust binary builds in `cfg = "exec"`, as Stick's programs
+    # and the schematic front ends do.
     "_draw": attr.label(default = "//ledare/layout/draw:draw", executable = True, cfg = "target"),
-    # Stick's programs and pdk.proto's descriptor set, which a tool that
-    # draws a diagram block in its process runs and reads
-    # (LedareBlockInfo's `diagram`), in the configuration of the tools
-    # whose runfiles carry them.
+    # Stick's programs (`exec_program` wrappers in the tools' target
+    # configuration whose backing binaries build in `cfg = "exec"`) and
+    # pdk.proto's descriptor set, which a tool that draws a diagram block in
+    # its process runs and reads (LedareBlockInfo's `diagram`).
     "_pdk_descriptors": attr.label(default = "//ledare/layout/stick/frontend:pdk_descriptors", allow_single_file = True),
     # The front ends of the two kinds of schematic file, whose paths in
     # the runfiles a block's generator file holds, its kind's

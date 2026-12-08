@@ -73,8 +73,9 @@ block's code, which types its formulas (`name_parameters_descriptors`);
 `subcell_depth`, 1 where a subcell calls none), whose chains its layout
 targets declare (ledare/layout/layout.bzl, `_stick_actions`); and
 `declarations`, `expand` and `pdk_descriptors`, the Files of Stick's
-programs and pdk.proto's descriptor set, in the configuration of the tools
-that draw it in their process (ledare/ledare.bzl, `_drawer_reference`).
+`exec_program` wrappers (whose backing Rust binaries build in `cfg = "exec"`)
+and pdk.proto's descriptor set, in the configuration of the tools that draw it
+in their process (ledare/ledare.bzl, `_drawer_reference`).
 `block_layout` draws it in its own actions. None for a block whose layout
 is Python's, or that has none; a variant's is its block's.""",
         "electromigration_opt_out": """For a target with an `exceptions` file,

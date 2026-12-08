@@ -17,20 +17,30 @@ load(":internal.bzl", "INTERNAL")
 
 visibility(INTERNAL)
 
-def _exec_program_impl(ctx):
+def exec_program_default_info(ctx):
+    """Builds the symlink executable and merged runfiles for an `exec_program`.
+
+    Args:
+      ctx: Rule context with a `program` executable attribute.
+
+    Returns:
+      DefaultInfo exposing the symlink executable, its single-file output, and
+      the merged runfiles of `ctx.attr.program`.
+    """
     program = ctx.attr.program[DefaultInfo].files_to_run.executable
     executable = ctx.actions.declare_file(ctx.label.name)
     ctx.actions.symlink(output = executable, target_file = program, is_executable = True)
     runfiles = ctx.runfiles(files = [executable, program]).merge(
         ctx.attr.program[DefaultInfo].default_runfiles,
     )
-    return [
-        DefaultInfo(
-            executable = executable,
-            files = depset([executable]),
-            runfiles = runfiles,
-        ),
-    ]
+    return DefaultInfo(
+        executable = executable,
+        files = depset([executable]),
+        runfiles = runfiles,
+    )
+
+def _exec_program_impl(ctx):
+    return [exec_program_default_info(ctx)]
 
 # `program`, a binary, built in the exec configuration (`cfg = "exec"`) and
 # exposed under this target's name with its runfiles, so tests and

@@ -11448,12 +11448,16 @@ transition, `py_test` / `rust_test` `data` and `_block`'s `cfg = "target"`
 attributes built a second, unoptimized `fastbuild` copy (making `draw` 4×–18×
 slower in tests, e.g. ~35–39 s self-CPU vs ~2.3 s on `ota_low_offset` `sky130A`)
 and forced a second target-configuration build of `lower_binary`. Keeping the
-public target name preserves action command lines, `$(rlocationpath ...)`, and
-every test dependency unchanged while leaving `<name>_binary` un-tagged so
-`--config=lint` still checks it. *Rejected:* a separate `<name>_program` target
-beside `<name>` (requires rewriting every test and lets new tests silently
-depend on the unoptimized binary); passing `-c opt` globally for tests (slows
-test builds and hides debug assertions in unit tests).
+public target name preserves action command lines, executable paths,
+`$(rlocationpath ...)`, and every test `data` dependency unchanged (only the two
+binary-crate unit tests, `place_rows_test` and `block_golden_test`, point
+`crate` at `:<name>_binary`), while leaving `<name>_binary` un-tagged so
+package-wide and repository-wide `--config=lint` runs still check Clippy and
+rustfmt on it (linting only the `exec_program` wrapper label does not propagate
+lint aspects across `cfg = "exec"`). *Rejected:* a separate `<name>_program`
+target beside `<name>` (requires rewriting every test and lets new tests
+silently depend on the unoptimized binary); passing `-c opt` globally for tests
+(slows test builds and hides debug assertions in unit tests).
 
 **A tool that draws a diagram block at parameters that no target declares runs
 the same steps in its process, given a reference to the block's diagram that the
