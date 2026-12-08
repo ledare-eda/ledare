@@ -4674,6 +4674,60 @@ to state it; joining nothing but the pad (the fill then lacks a proof against
 the rail's other straps of its net, which the rail joins); filling gaps of other
 nets (never: a fill joins one net's metal only).
 
+**Two perpendicular runs of one net on a rail's layer that end at pins of the
+same on-grid rail from opposite sides are one conductor in the separation proof
+when the rail is at least as thick across as the layer's largest same-layer
+space, while same-side runs and thinner rails stay spaced apart.** A tap rail
+(or a row of cells' rail pin, horizontal or upright) gives each strap its own
+`Pin` node on the rail's metal, so `proofs::holding` excludes rails
+(`!rails.contains_key`) from the terminal pins that join any two shapes on one
+piece: two same-side straps entering a rail face each other across air outside
+the rail and must still keep the layer's space apart. Before this rule, two
+opposing straps—one entering a horizontal rail from above (`Low` end pinned
+within the rail, `RailSide::High`) and one from below (`High` end pinned within
+the rail, `RailSide::Low`), or from right and left on an upright rail—were also
+held apart, forcing `open_orders` to separate them by `2*width + space` across
+`y` inside the rail whenever their `x` coordinates aligned or overlapped within
+`width + space`, which fails on a default-height tap rail (380 nm on
+`gf180mcuD`, 320 nm on `sky130A`) unless the rail is widened (for example
+`width = 700`). `proofs::rail_sides` inspects each straight run's low and high
+endpoints (through `Via.at` aliases too) and checks two geometric preconditions
+on both the rail and its pin window: all four edges lie on `tech.grid()` (so
+`graph_footprints::window` holds each end cap flush within the rail without
+off-grid downward snapping protruding past an edge), and the rail's thickness
+across (`y1 - y0` for a horizontal rail, `x1 - x0` for upright) is at least
+`max(min_space_nm, wide_space_nm)` on that layer (280 nm on `sky130A` `m1`, 400
+nm on `sky130A` `m3`, 300 nm on `gf180mcuD` `m1`–`m4`, 600 nm on `gf180mcuD`
+`m5`). Under those two conditions, for a run perpendicular to the rail
+(`horizontal == upright`) on the rail's layer, the run from `High` stays in
+`y >= R.y0` (or `x >= R.x0` for upright) and the run from `Low` stays in
+`y <= R.y1` (or `x <= R.x1`), both within the rail's span along it: their
+external shafts remain on opposite sides of the rail, any facing gap between
+their end caps lies wholly inside the rail's metal (covered by `base_shapes`, so
+`joined_gaps` emits no fill and `unfilled` finds no lack), and every exterior
+corner pair across the rail stands at least the rail's thickness apart—meeting
+not only ordinary spacing but also wide-metal attached-edge spacing rules such
+as SKY130's `m1.3a` / `m3.3c` (`HugeM` halo) and GF180MCU's `MT.2b`. Thinner
+rails (such as a 230 nm `sky130A` `m1` cell rail, below `m1.3a`'s 280 nm
+attached-edge space) and off-grid rails are not recorded and keep their normal
+separation checks. `one_conductor` takes two runs as one conductor when
+`rail_sides` records entries for the same rail source and layer on opposite
+sides (`RailSide::High` vs `RailSide::Low`), including runs bridging two rails
+(one entry per end) and runs whose both ends lie on one rail. Pass-through runs
+(meeting a rail only at an interior node) and non-continuing parallel runs are
+not recorded: a pass-through run protrudes on both sides of the rail, and a
+parallel stub leaving a rail's end can form an unshielded diagonal corner with a
+perpendicular strap. *Rejected:* exempting opposing runs regardless of rail
+thickness (admits a SKY130 `m1.3a` attached-edge violation on a 230 nm cell rail
+inside a `HugeM` halo, where exterior corners across the rail stand ~267 nm \<
+280 nm apart); removing `!rails.contains_key` in `proofs::holding` (same-side
+straps on a rail would lose spacing outside the rail, inviting unexpected fills
+or corner/space violations); pairing opposing straps only in Stick expansion by
+sharing one rail pin when contacts align (fails whenever opposing contacts are
+slightly offset in `x` within `width + space`, and leaves procedural layouts
+broken); widening tap rails to `width = 700` in every layout (wastes area on
+every shared rail).
+
 **A run meets its minimum area with the pads at its ends.** The lowering kept a
 straight run's ends far enough apart for its wire alone to meet its layer's
 minimum area, though the vias' pads at its ends are one conductor with the wire:

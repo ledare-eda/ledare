@@ -1674,6 +1674,53 @@ py_test(
     ]
 ]
 
+# Opposing straps landing on a default-height tap rail from both sides (aligned
+# mirror_y axis rail, nearby x-offset rows, and opposing gate + contact straps),
+# drawn from Stick diagrams through DRC and LVS on each PDK
+# (opposing_rail_straps_test.py). Small, in three shards (a test each): each
+# shard draws, runs DRC and runs LVS in ~2 to 3 s on gf180mcuD and sky130A.
+[
+    py_test(
+        name = "opposing_rail_straps_test_" + pdk,
+        size = "small",
+        srcs = ["opposing_rail_straps_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //third_party/magic)",
+            "$(rlocationpath //tools/netgen)",
+        ] + _STICK_ARGS,
+        data = [
+            "//third_party/magic",
+            "//tools/netgen",
+        ] + _STICK_DATA,
+        main = "opposing_rail_straps_test.py",
+        python_version = PYTHON_VERSION,
+        shard_count = 3,
+        deps = [
+            ":cases_py_pb2",
+            ":fixture_goldens",
+            "//ledare/layout:cells",
+            "//ledare/layout:dummies",
+            "//ledare/layout:gds",
+            "//ledare/layout:reference_netlist",
+            "//ledare/layout/drawers:diagram_drawer",
+            "//ledare/pdk",
+            PDK_TARGETS[pdk].physical_verification,
+            "//ledare/pdk:testing",
+            "//ledare/schematic",
+            "//ledare/schematic/procedural:testing",
+            "//ledare/toolbox/drc:drc_check",
+            "//ledare/toolbox/lvs:lvs_check",
+            "//third_party/python:sharded_unittest",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
+
 # That the package's targets keep its exception to the layering: no target
 # that isn't a test depends on anything of ledare/layout/draw, through any
 # attribute, a link or a build's tool among them, and its tests on the
