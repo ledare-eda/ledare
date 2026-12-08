@@ -5259,3 +5259,177 @@ fn mirror_y_hint_skips_transitive_conflict_across_statements() {
         );
     }
 }
+
+#[test]
+fn mirror_y_hint_skips_pair_that_breaks_free_end_image_and_checks_multi_pair() {
+    let facts = pair_facts();
+    // Third-review Finding 3 (`new_hint_breaks_end.stk` and
+    // `new_hint_breaks_end_paired.stk`): `t_outn`'s `end()` relies on `op_c`
+    // being unlisted under `mirror_y(nets = schematic())`; suggesting
+    // `columns = {op_c: on_c}` would leave that free end with no image.
+    let make_end = |sym: &str| {
+        format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(rail_u, upper, ground, lower, rail_l),
+                right_end(rail_u, upper, ground, lower, rail_l),
+                vss_col := column(\"vss\"),
+                on_c := column(\"outn\", to = \"top\", pin = \"top\"),
+                bridge := column(\"outp\"),
+                op_c := column(\"outp\", to = \"bottom\", pin = \"bottom\"),
+            ],
+            rows = [
+                rail_u := rail(\"vss\", vss_col),
+                extra_top := track(),
+                t_outn := track(wire(\"outn\", contacts(upper, \"outn\"), on_c)),
+                upper := row(\"M1\", sd = \"up\"),
+                t_inp := track(wire(\"inp\", gate(upper, \"inp\"), to = \"left\", pin = True)),
+                ground := rail(\"vss\", vss_col, pin = True),
+                t_inn := track(wire(\"inn\", gate(lower, \"inn\"), to = \"left\", pin = True)),
+                lower := row(\"M2\", sd = \"down\"),
+                t_outp := track(wire(\"outp\", contacts(lower, \"outp\"), bridge, end())),
+                extra_bottom := track(wire(\"outp\", bridge, op_c, to = \"right\")),
+                rail_l := rail(\"vss\", vss_col),
+            ],
+            symmetry = [
+                {sym},
+            ],
+        ),
+    ],
+    statements = [
+        spacing([\"outn\"], [\"vss\"], times = 30),
+    ],
+)
+"
+        )
+    };
+    let v = resolved_with(
+        &make_end("mirror_y(nets = {\"outn\": \"outp\", \"inp\": \"inn\"})"),
+        &facts,
+    )
+    .unwrap();
+    assert!(
+        v.unpaired.iter().all(|u| u.hint.is_none()),
+        "expected no hint when pairing on_c/op_c breaks t_outp's end(), got {:?}",
+        v.unpaired
+    );
+    let err = resolved_with(
+        &make_end(
+            "mirror_y(nets = {\"outn\": \"outp\", \"inp\": \"inn\"}, columns = {on_c: op_c})",
+        ),
+        &facts,
+    )
+    .unwrap_err();
+    assert!(
+        err.iter()
+            .any(|m| m.contains("has no image under a symmetry statement")),
+        "expected free-end refusal when op_c/on_c are paired, got {err:?}"
+    );
+
+    // Multi-pair joint validation: pairing `(a, b)` alone or `(c, d)` alone is
+    // legal, but pairing both together violates `left_of(a, c)` + `left_of(d, b)`.
+    // Neither `pairs_none` nor unpaired hints may suggest both pairs together.
+    let multi_pairs_none = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower),
+                right_end(upper, lower),
+                a := column(\"outn\"),
+                x_u := column(\"outn\", width = 900),
+                c := column(\"tail\"),
+                z_u := column(\"tail\", width = 900),
+                d := column(\"vss\"),
+                z_l := column(\"vss\"),
+                b := column(\"outp\"),
+                y_l := column(\"outp\"),
+            ],
+            rows = [
+                upper := row(\"M1\", sd = \"up\"),
+                ta := track(wire(\"outn\", a, x_u), wire(\"tail\", c, z_u)),
+                tb := track(wire(\"vss\", d, z_l), wire(\"outp\", b, y_l)),
+                lower := row(\"M2\", sd = \"down\"),
+            ],
+            symmetry = [
+                mirror_y(nets = {\"outn\": \"outp\", \"tail\": \"vss\"}, within = [ta, tb]),
+            ],
+        ),
+    ],
+    statements = [
+        left_of(a, c),
+        left_of(d, b),
+    ],
+)
+";
+    let err = resolved_with(multi_pairs_none, &facts).unwrap_err();
+    let pn = err
+        .iter()
+        .find(|m| m.contains("pairs none"))
+        .unwrap_or_else(|| panic!("expected pairs_none diagnostic, got {err:?}"));
+    assert!(
+        pn.contains("columns = {a: b}") && !pn.contains("c: d"),
+        "expected multi-pair pairs_none hint to exclude conflicting second pair, got: {pn}"
+    );
+
+    let multi_unpaired = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower),
+                right_end(upper, lower),
+                vss_c := column(\"inp\"),
+                a := column(\"outn\"),
+                x_u := column(\"outn\", width = 900),
+                c := column(\"tail\"),
+                z_u := column(\"tail\", width = 900),
+                d := column(\"vss\"),
+                z_l := column(\"vss\"),
+                b := column(\"outp\"),
+                y_l := column(\"outp\"),
+            ],
+            rows = [
+                upper := row(\"M1\", sd = \"up\"),
+                ta := track(
+                    wire(\"inp\", vss_c, to = \"left\"),
+                    wire(\"outn\", a, x_u),
+                    wire(\"tail\", c, z_u),
+                ),
+                tb := track(
+                    wire(\"inp\", vss_c, to = \"left\"),
+                    wire(\"vss\", d, z_l),
+                    wire(\"outp\", b, y_l),
+                ),
+                lower := row(\"M2\", sd = \"down\"),
+            ],
+            symmetry = [
+                mirror_y(nets = {\"outn\": \"outp\", \"tail\": \"vss\"}, within = [ta, tb]),
+            ],
+        ),
+    ],
+    statements = [
+        left_of(a, c),
+        left_of(d, b),
+    ],
+)
+";
+    let v = resolved_with(multi_unpaired, &facts).unwrap();
+    let hints: Vec<&str> = v
+        .unpaired
+        .iter()
+        .filter_map(|u| u.hint.as_deref())
+        .collect();
+    assert!(
+        hints
+            .iter()
+            .any(|h| h.contains("{a: b}") || h.contains("{b: a}")),
+        "expected first compatible pair hinted, got {hints:?}"
+    );
+    assert!(
+        !hints
+            .iter()
+            .any(|h| h.contains("{c: d}") || h.contains("{d: c}")),
+        "expected jointly conflicting second pair excluded from hints, got {hints:?}"
+    );
+}

@@ -14,7 +14,7 @@ package(
 )
 
 # Drawn two-PDK fixture for `mirror_y(columns = {a: b})` (docs/proposals/
-# frame_fill.md, step 7): a differential pair mirrored top to bottom whose
+# frame_fill.md, step 10): a differential pair mirrored top to bottom whose
 # drain columns `op_c` and `on_c` stand beside their drain contacts with a
 # one-sided `spacing(["outp"], ["vss"], times = 30)` and no `most_gap`.
 # `paired` writes `mirror_y(nets = schematic(), columns = {op_c: on_c})` and
@@ -33,6 +33,7 @@ _PARAMETERS = pdk_parameters_files(
 _FIXTURES = {
     "about_track": "plain_stage.schi.star",
     "about_track_plain": "plain_stage.schi.star",
+    "about_track_zero_gap": "plain_stage.schi.star",
     "edge_only": "plain_stage.schi.star",
     "paired": "stage.schi.star",
     "unpaired": "stage.schi.star",

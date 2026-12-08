@@ -1787,6 +1787,7 @@ impl<'a> Expander<'a> {
         //    every node except LEFT/RIGHT boundaries (whose x the lowering
         //    skips across the edge) and every vertical UP/DOWN segment.
         let mut single_x: BTreeSet<String> = BTreeSet::new();
+        let mut pin_source: BTreeMap<String, String> = BTreeMap::new();
         for n in &self.graph.nodes {
             match &n.kind {
                 Some(node::Kind::Via(v)) => {
@@ -1797,6 +1798,7 @@ impl<'a> Expander<'a> {
                 }
                 Some(node::Kind::Pin(p)) => {
                     single_x.insert(p.name.clone());
+                    pin_source.insert(p.name.clone(), p.source.clone());
                 }
                 Some(node::Kind::Boundary(b))
                     if matches!(
@@ -1845,7 +1847,11 @@ impl<'a> Expander<'a> {
             parent.insert(merged, root.clone());
             (root, true)
         };
-        // Vertical segments and Via.at equate x within one run/station.
+        // Vertical segments, vertical continuations of one placed rail pin
+        // (each anchored to its rail's centre x), and Via.at equate x within
+        // one run, rail or station, while keeping different rails' classes
+        // apart.
+        let mut vertical_rail_pins: BTreeMap<String, String> = BTreeMap::new();
         for seg in &self.graph.segments {
             if matches!(
                 seg.direction.as_known(),
@@ -1856,6 +1862,19 @@ impl<'a> Expander<'a> {
                 }
                 if single_x.contains(&seg.end) {
                     unite(&mut parent, &seg.name, &seg.end);
+                }
+                if seg.continues
+                    && single_x.contains(&seg.start)
+                    && let Some(source) = pin_source.get(&seg.start)
+                {
+                    match vertical_rail_pins.entry(source.clone()) {
+                        std::collections::btree_map::Entry::Occupied(e) => {
+                            unite(&mut parent, e.get(), &seg.start);
+                        }
+                        std::collections::btree_map::Entry::Vacant(e) => {
+                            e.insert(seg.start.clone());
+                        }
+                    }
                 }
             }
         }

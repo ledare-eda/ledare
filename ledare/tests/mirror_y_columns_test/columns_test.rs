@@ -236,3 +236,53 @@ fn plain_free_mirror_y_about_track_anchors_vss_wires_on_both_pdks() {
         );
     }
 }
+
+#[test]
+fn zero_gap_free_mirror_y_about_track_anchors_both_wires_and_vss_on_both_pdks() {
+    for pdk in PDKS {
+        let cells = read_cells(&format!("CELLS_about_track_zero_gap_{pdk}"));
+        let inp = pin_rect(&cells, "inp");
+        let y2_inp = inp.1 + inp.3;
+        let top = cells
+            .cells
+            .iter()
+            .find(|c| c.name == cells.top)
+            .expect("top cell");
+        let Some(cell::Body::Geometry(geometry)) = &top.body else {
+            panic!("{} has no geometry", top.name);
+        };
+        // The `m3` `outp` horizontal wire on `t_inp` (`bv` to cell's right edge)
+        // must draw at the exact same y-centre as the `m2` `inp` wire (`most_gap(av, bv, 0)`).
+        let right_edge = geometry
+            .shapes
+            .iter()
+            .filter_map(|s| s.rect.as_option().map(|r| r.x1))
+            .max()
+            .expect("cell right edge");
+        let horiz_outp = geometry
+            .shapes
+            .iter()
+            .filter(|s| s.net == "outp" && s.layer == "m3")
+            .filter_map(|s| s.rect.as_option())
+            .find(|r| r.x1 == right_edge && (r.x1 - r.x0) > (r.y1 - r.y0))
+            .unwrap_or_else(|| panic!("{pdk}: expected horizontal m3 outp wire to right edge"));
+        assert_eq!(
+            horiz_outp.y0 + horiz_outp.y1,
+            y2_inp,
+            "{pdk}: expected `t_inp`'s m3 outp wire (y2={}) at same height as m2 inp wire (y2={y2_inp})",
+            horiz_outp.y0 + horiz_outp.y1,
+        );
+        // The mirrored `m4` `vss` wire envelopes on `ta` and `tc` must centre on `t_inp`.
+        let (low, high) = m4_vss_wire_envelopes(&cells, y2_inp);
+        let y2_low = low.0 + low.1;
+        let y2_high = high.0 + high.1;
+        assert_eq!(
+            y2_low + y2_high,
+            2 * y2_inp,
+            "{pdk}: expected `ta`/`tc` m4 vss envelopes (low={low:?}, high={high:?}) \
+             mirrored exactly about `t_inp` (y2={y2_inp})"
+        );
+        assert_eq!(low.0 + high.1, y2_inp, "{pdk}: outer y-edges must mirror");
+        assert_eq!(low.1 + high.0, y2_inp, "{pdk}: inner y-edges must mirror");
+    }
+}

@@ -61,6 +61,7 @@ use cell_rust_proto::ledare::Rect;
 use expansion_rust_proto::ledare::stick::{AxisHeight, FrameFill, PassedPin, RowPair, UnpairedPin};
 use graph_rust_proto::ledare::routing::{
     Correspondence, HeadPairs, Pair,
+    boundary::Side as BoundarySide,
     correspondence::{Axis, Transform},
     node,
     segment::Direction as SegmentDir,
@@ -465,6 +466,13 @@ impl Expander<'_> {
             .iter()
             .any(|g| g.head_cuts.is_some());
         for &frame in &variant.frames {
+            struct Built<'a> {
+                s: &'a Symmetry,
+                name: String,
+                pairs: Vec<(String, String)>,
+            }
+            let mut built: Vec<Built<'_>> = Vec::new();
+            let mut mirror_x_pairs: Vec<(String, String)> = Vec::new();
             for s in &variant.frame(frame).symmetry {
                 let name = if several {
                     format!("{}.{}", self.frame_name(frame), s.text)
@@ -487,7 +495,7 @@ impl Expander<'_> {
                     self.over_images(s, centre);
                 }
                 let Paired {
-                    mut pairs,
+                    pairs,
                     heads,
                     links,
                     missed,
@@ -526,10 +534,16 @@ impl Expander<'_> {
                     }
                     continue;
                 }
+                if s.kind == SymmetryKind::MirrorX {
+                    mirror_x_pairs.extend(pairs.iter().cloned());
+                }
+                built.push(Built { s, name, pairs });
+            }
+            for Built { s, name, mut pairs } in built {
                 if s.kind == SymmetryKind::MirrorY
                     && s.judged.free
                     && let Some(about_track) = s.about_track
-                    && !self.anchor_about_track(s, about_track, &mut pairs)
+                    && !self.anchor_about_track(s, about_track, &mut pairs, &mirror_x_pairs)
                 {
                     continue;
                 }
@@ -961,15 +975,17 @@ impl Expander<'_> {
     /// free (`s.judged.free`), ties the free centre `$centre.<name>.y` to
     /// `track`'s drawn height when `pairs` holds no matched point on `track`:
     /// groups `track`'s drawn wire nodes by actual y-equality in the graph
-    /// (horizontal segments, `Via.at`/`Via.on`, and pins on one rail source);
-    /// if all drawn wire nodes share one height, pairs one of them with itself
-    /// so the lowering holds `$centre.y == track.y`; otherwise refuses at
-    /// `s.range` with why `track` has no single height.
+    /// (horizontal segments, `Via.at`/`Via.on`, pins on one rail source,
+    /// zero-distance y constraints from `most_gap(..., ..., 0)`, and `mirror_x`
+    /// pairs); if all drawn wire nodes share one height, pairs one of them with
+    /// itself so the lowering holds `$centre.y == track.y`; otherwise refuses
+    /// at `s.range` with why `track` has no single height.
     fn anchor_about_track(
         &mut self,
         s: &Symmetry,
         track: Id,
         pairs: &mut Vec<(String, String)>,
+        mirror_x_pairs: &[(String, String)],
     ) -> bool {
         let Def::Track(t) = &self.variant.thing(track).def else {
             return true;
@@ -1031,11 +1047,46 @@ impl Expander<'_> {
             );
             return false;
         }
-        // Group `all_nodes` by guaranteed y-equality in the emitted graph:
-        // horizontal LEFT/RIGHT segments, Via.at / Via.on, and Pin nodes on the
-        // same placed source (e.g. both ends of one continued horizontal rail).
+        // Group all single-y items in the emitted graph by guaranteed
+        // y-equality: horizontal LEFT/RIGHT segments, Via.at / Via.on,
+        // same-source pins on `track` or continued horizontal rails,
+        // zero-distance y constraints (`most_gap(..., ..., 0)`), and `mirror_x`
+        // pairs.
+        let mut single_y: BTreeSet<String> = all_nodes.clone();
+        let mut pin_source: BTreeMap<String, String> = BTreeMap::new();
+        for n in &self.graph.nodes {
+            match &n.kind {
+                Some(node::Kind::Via(v)) => {
+                    single_y.insert(v.name.clone());
+                }
+                Some(node::Kind::Junction(j)) => {
+                    single_y.insert(j.name.clone());
+                }
+                Some(node::Kind::Pin(p)) => {
+                    single_y.insert(p.name.clone());
+                    pin_source.insert(p.name.clone(), p.source.clone());
+                }
+                Some(node::Kind::Boundary(b))
+                    if matches!(
+                        b.side.as_known(),
+                        Some(BoundarySide::LEFT | BoundarySide::RIGHT)
+                    ) =>
+                {
+                    single_y.insert(b.name.clone());
+                }
+                _ => {}
+            }
+        }
+        for seg in &self.graph.segments {
+            if matches!(
+                seg.direction.as_known(),
+                Some(SegmentDir::LEFT | SegmentDir::RIGHT)
+            ) {
+                single_y.insert(seg.name.clone());
+            }
+        }
         let mut parent: BTreeMap<String, String> =
-            all_nodes.iter().map(|n| (n.clone(), n.clone())).collect();
+            single_y.iter().map(|n| (n.clone(), n.clone())).collect();
         let find = |parent: &mut BTreeMap<String, String>, start: &str| -> String {
             let mut cur = start.to_string();
             let mut trail = Vec::new();
@@ -1058,36 +1109,53 @@ impl Expander<'_> {
                 parent.insert(merged, root);
             }
         };
+        let mut horiz_rail_pins: BTreeMap<String, String> = BTreeMap::new();
         for seg in &self.graph.segments {
             if matches!(
                 seg.direction.as_known(),
                 Some(SegmentDir::LEFT | SegmentDir::RIGHT)
-            ) && all_nodes.contains(&seg.start)
-                && all_nodes.contains(&seg.end)
-            {
-                unite(&mut parent, &seg.start, &seg.end);
+            ) {
+                if single_y.contains(&seg.start) {
+                    unite(&mut parent, &seg.name, &seg.start);
+                }
+                if single_y.contains(&seg.end) {
+                    unite(&mut parent, &seg.name, &seg.end);
+                }
+                if seg.continues
+                    && single_y.contains(&seg.start)
+                    && let Some(source) = pin_source.get(&seg.start)
+                {
+                    match horiz_rail_pins.entry(source.clone()) {
+                        std::collections::btree_map::Entry::Occupied(e) => {
+                            unite(&mut parent, e.get(), &seg.start);
+                        }
+                        std::collections::btree_map::Entry::Vacant(e) => {
+                            e.insert(seg.start.clone());
+                        }
+                    }
+                }
             }
         }
-        let mut pins_by_source: BTreeMap<&str, String> = BTreeMap::new();
+        let mut track_pins_by_source: BTreeMap<&str, String> = BTreeMap::new();
         for n in &self.graph.nodes {
             match &n.kind {
-                Some(node::Kind::Via(v)) if all_nodes.contains(&v.name) => {
+                Some(node::Kind::Via(v)) if single_y.contains(&v.name) => {
                     if let Some(at) = &v.at
-                        && all_nodes.contains(at)
+                        && single_y.contains(at)
                     {
                         unite(&mut parent, &v.name, at);
                     }
                     if let Some(span) = v.on.as_option() {
-                        if all_nodes.contains(&span.first) {
+                        if single_y.contains(&span.first) {
                             unite(&mut parent, &v.name, &span.first);
                         }
-                        if all_nodes.contains(&span.second) {
+                        if single_y.contains(&span.second) {
                             unite(&mut parent, &v.name, &span.second);
                         }
                     }
                 }
                 Some(node::Kind::Pin(p)) if all_nodes.contains(&p.name) => {
-                    match pins_by_source.entry(p.source.as_str()) {
+                    match track_pins_by_source.entry(p.source.as_str()) {
                         std::collections::btree_map::Entry::Occupied(e) => {
                             unite(&mut parent, e.get(), &p.name);
                         }
@@ -1097,6 +1165,20 @@ impl Expander<'_> {
                     }
                 }
                 _ => {}
+            }
+        }
+        for d in &self.graph.distances {
+            if d.across_y
+                && d.most == 0
+                && single_y.contains(&d.first)
+                && single_y.contains(&d.second)
+            {
+                unite(&mut parent, &d.first, &d.second);
+            }
+        }
+        for (a, b) in mirror_x_pairs {
+            if single_y.contains(a) && single_y.contains(b) {
+                unite(&mut parent, a, b);
             }
         }
         let mut components: BTreeMap<String, Vec<String>> = BTreeMap::new();

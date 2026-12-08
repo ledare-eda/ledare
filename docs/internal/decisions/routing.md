@@ -8426,22 +8426,27 @@ both directly and transitively across `mirror_y` statements in a frame.
 to any taken native pin `(pin, pin)` when a track-only `mirror_y` (`free = [Y]`)
 has no `|` row to supply `Correspondence.about`, and anchors a free-`y`
 `mirror_y(..., about = track)`'s centre to the named track's single drawn height
-component (grouped by horizontal segments, `Via.at`/`Via.on`, and same-source
-pins) when that track has no matched point, refusing when the track draws no
-wire or several separate horizontal runs that Stick does not hold at one height.
-`expansion/orders.rs`'s `check_x_equalities` runs after `correspond()` over the
-emitted x-equality classes of single-`x` nodes and vertical runs (keeping
-separate runs of a continued-rail-split column distinct), refusing emitted
-`LEFT_TO_RIGHT` cycles and placed band-end conflicts without falsely refusing
-ineffective column pairs or absent-metal `left_of` statements. When a `mirror_y`
-leaves an unlisted column point unpaired despite a matching unpaired column of
-the partner net at the image line (matching layers, mirrored directions,
-`pin_end`, and passing all compatibility checks: bound order, transitive and
-multi-class order checks against the frame's effective `mirror_y` equalities,
-`widths_alike`, `unordered_alike`, `over_parts`, via `cuts`, and `no_end_pads`),
-`Unpaired.hint` (printed by `stick_check`, and appended to `pairs_none` when all
-compared points are such columns) suggests `columns = {a: b}`. Procedural
-layouts (`.stk.star`) need nothing, as `image(..., kind = "mirror_y")` and
+component (grouped by horizontal segments, `Via.at`/`Via.on`, same-source pins
+on `track` or continued horizontal rails, zero-distance `y` constraints from
+`most_gap(..., ..., 0)`, and `mirror_x` pairs) when that track has no matched
+point, refusing when the track draws no wire or several separate horizontal runs
+that Stick does not hold at one height. `expansion/orders.rs`'s
+`check_x_equalities` runs after `correspond()` over the emitted x-equality
+classes of single-`x` nodes and vertical runs (uniting vertical continuations of
+one placed rail pin while keeping different rails' classes apart), refusing
+emitted `LEFT_TO_RIGHT` cycles and placed band-end conflicts without falsely
+refusing ineffective column pairs or absent-metal `left_of` statements. When a
+`mirror_y` leaves an unlisted column point unpaired despite a matching unpaired
+column of the partner net at the image line (matching layers, mirrored
+directions, `pin_end`, and validated by recomputing images under the proposed
+`columns` mapping — individually and jointly when multiple pairs are suggested —
+against free-end image preservation, bound order, transitive and multi-class
+order checks against the frame's effective `mirror_y` equalities,
+`widths_alike`, `unordered_alike`, `over_parts`, via `cuts`, `part_cuts`,
+`heads_alike`, `no_end_pads`, and `strap_widths_alike`), `Unpaired.hint`
+(printed by `stick_check`, and appended to `pairs_none` when all compared points
+are such columns) suggests `columns = {a: b}`. Procedural layouts (`.stk.star`)
+need nothing, as `image(..., kind = "mirror_y")` and
 `correspondence(..., kind = "mirror_y")` already emit the same
 `Transform::MIRROR_Y` correspondence (proposals/frame_fill.md, step 10).
 *Rejected:* keeping the status quo with one `most_gap(a, b, 0)` per pair (cost

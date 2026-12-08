@@ -4023,3 +4023,144 @@ fn mirror_y_columns_accepts_flush_cell_pin_left_of_direct_and_transitive_and_spl
     let ok = expanded(split);
     assert!(ok.is_ok(), "{ok:?}");
 }
+
+#[test]
+fn free_mirror_y_about_track_honors_zero_gap_y_constraint() {
+    // Third-review Finding 1 (`new_about_zero_gap.stk`): two unmatched wires
+    // on `about = t_inp` held at one height by `most_gap(av, bv, 0)` collapse
+    // into one height component and anchor cleanly; a non-zero gap or missing
+    // gap is still refused.
+    let make = |gap_stmt: &str| {
+        format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(rail_u, upper, ground, lower),
+                right_end(rail_u, upper, ground, lower),
+                vss_col := column(\"vss\"),
+                inp_c := column(\"inp\", layer = \"m3\"),
+                op_c := column(\"outp\"),
+                on_c := column(\"outn\"),
+            ],
+            rows = [
+                rail_u := rail(\"vss\", vss_col),
+                upper := row(\"M1\", sd = \"up\"),
+                ta := track(
+                    wire(\"outp\", op_c, to = \"right\"),
+                    wire(\"vss\", vss_col, layer = \"m4\", to = \"right\"),
+                ),
+                t_inp := track(
+                    wire(\"inp\", gate(upper, \"inp\"), av := via(inp_c), to = \"left\", pin = True),
+                    wire(\"outp\", bv := via(op_c), layer = \"m3\", to = \"right\"),
+                ),
+                tc := track(
+                    wire(\"outn\", on_c, to = \"right\"),
+                    wire(\"vss\", vss_col, layer = \"m4\", to = \"right\"),
+                ),
+                ground := rail(\"vss\", vss_col),
+                lower := row(\"M2\", sd = \"down\"),
+            ],
+            symmetry = [
+                mirror_y(
+                    nets = {{\"outp\": \"outn\", \"inp\": \"inn\"}},
+                    within = [ta, tc],
+                    about = t_inp,
+                ),
+            ],
+        ),
+    ],
+    statements = [
+{gap_stmt}        spacing([\"outp\"], [\"vss\"], times = 30),
+    ],
+)
+"
+        )
+    };
+    let found = expanded(&make("        most_gap(av, bv, 0),\n"))
+        .expect("zero-gap about track should expand");
+    let corr = &found.graph.as_option().expect("graph").correspondences[0];
+    assert!(
+        corr.pairs.iter().any(|p| p.first == p.second
+            && (p.first.starts_with("t_inp.") || p.first == "av" || p.first == "bv")),
+        "expected self-pair anchoring free centre to `t_inp`: {:?}",
+        corr.pairs
+    );
+    for (gap_stmt, strip_labels) in [("        most_gap(av, bv, 10),\n", false), ("", true)] {
+        let mut src = make(gap_stmt);
+        if strip_labels {
+            src = src
+                .replace("av := via(inp_c)", "inp_c")
+                .replace("bv := via(op_c)", "op_c");
+        }
+        let err = expanded(&src).unwrap_err();
+        assert!(
+            err.iter()
+                .any(|m| m.contains("separate horizontal runs") && m.contains("ambiguous")),
+            "expected ambiguity refusal for gap_stmt={gap_stmt:?}, got {err:?}"
+        );
+    }
+}
+
+#[test]
+fn mirror_y_columns_refuses_contradiction_across_same_rail_vertical_continuations() {
+    // Third-review Finding 2 (`new_split_contradiction_connected.stk`,
+    // `new_split_control_connected.stk`, `new_split_direct_order.stk`):
+    // opposite vertical continuations of one upright cell rail share that
+    // rail's centre x, so pairing `up` with `a` above and `c` below holds
+    // `a` and `c` at equal x; `left_of(a, c)` and `left_of(up, a)` are
+    // refused in expansion while the diagram without `left_of` expands.
+    let make = |stmt: &str| {
+        format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                d := column(\"vss\"),
+                left_end(upper),
+                up := column(\"vss\", layer = \"m1\"),
+                right_end(upper),
+                a := column(\"vss\", layer = \"m1\", to = \"top\", pin = \"top\"),
+                c := column(\"vss\", layer = \"m1\", to = \"bottom\", pin = \"bottom\"),
+            ],
+            rows = [
+                ta := track(wire(\"vss\", d, a, layer = \"m2\", to = \"right\")),
+                t_up := track(wire(\"vss\", d, up, layer = \"m2\", to = \"right\")),
+                upper := cells(\"X1\", turned = {{\"X1\": 90}}),
+                t_dn := track(wire(\"vss\", d, up, layer = \"m2\", to = \"right\")),
+                tc := track(wire(\"vss\", d, c, layer = \"m2\", to = \"right\")),
+            ],
+            straps = [
+                strap(\"vss\", [contacts(upper, \"vss\"), up], layer = \"m1\"),
+            ],
+            symmetry = [
+                mirror_y(columns = {{up: a}}, within = [ta, t_up]),
+                mirror_y(columns = {{up: c}}, within = [t_dn, tc]),
+            ],
+        ),
+    ],
+    statements = [
+{stmt}    ],
+)
+"
+        )
+    };
+    let ok = expanded(&make(""));
+    assert!(ok.is_ok(), "control without left_of should expand: {ok:?}");
+
+    let err_ac = expanded(&make("        left_of(a, c),\n")).unwrap_err();
+    assert!(
+        err_ac
+            .iter()
+            .any(|m| m.contains("held at equal x by `mirror_y`") && m.contains("left_of(a, c)")),
+        "expected refusal for left_of(a, c), got {err_ac:?}"
+    );
+
+    let err_ua = expanded(&make("        left_of(up, a),\n")).unwrap_err();
+    assert!(
+        err_ua
+            .iter()
+            .any(|m| m.contains("held at equal x by `mirror_y`") && m.contains("left_of(up, a)")),
+        "expected refusal for left_of(up, a), got {err_ua:?}"
+    );
+}
