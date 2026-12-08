@@ -2261,6 +2261,9 @@ fn child_holders_local_nodes_and_supplies_without_holder() {
     assert_eq!(x_gs.causes[0].node, "parent_in");
     assert_eq!(x_gs.causes[0].local_node, "inp");
     assert!(x_gs.causes[0].on_port);
+    assert_eq!(x_gs.causes[0].local_causes.len(), 1);
+    assert_eq!(x_gs.causes[0].local_causes[0].node, "inp");
+    assert!(x_gs.causes[0].local_causes[0].on_port);
     // Child device X1/X3:M1 V_DS: cause is internal net `X1/X3:d` -> local `X3:d`, on_port=false.
     let x_ds = report
         .terminals
@@ -2273,4 +2276,103 @@ fn child_holders_local_nodes_and_supplies_without_holder() {
     assert_eq!(x_ds.causes[0].node, "X1/X3:d");
     assert_eq!(x_ds.causes[0].local_node, "X3:d");
     assert!(!x_ds.causes[0].on_port);
+    assert_eq!(x_ds.causes[0].local_causes.len(), 1);
+    assert_eq!(x_ds.causes[0].local_causes[0].node, "X3:d");
+    assert!(!x_ds.causes[0].local_causes[0].on_port);
+}
+
+/// When the parent shorts two distinct child ports onto one parent net and both
+/// terminals contribute to a finding's cause, `VoltageCause.node` stays a single
+/// legacy parent entry while `local_causes` preserves both child port identities.
+#[test]
+fn shorted_child_ports_preserve_both_local_causes_on_shared_parent_net() {
+    use circuit_rust_proto::ledare::Port;
+
+    let mut child = module(
+        "child",
+        Netlist {
+            devices: vec![nmos()],
+            ..Default::default()
+        },
+    );
+    child.ports = vec![
+        Port {
+            name: "g".to_string(),
+            ..Default::default()
+        },
+        Port {
+            name: "d".to_string(),
+            ..Default::default()
+        },
+        Port {
+            name: "s".to_string(),
+            ..Default::default()
+        },
+        Port {
+            name: "b".to_string(),
+            ..Default::default()
+        },
+    ];
+    let top = module(
+        "top",
+        Netlist {
+            instances: vec![instance(
+                "X1",
+                "child",
+                &[("g", "shared"), ("d", "shared"), ("s", "vss"), ("b", "vss")],
+            )],
+            ..Default::default()
+        },
+    );
+    let package = Package {
+        top: "top".to_string(),
+        modules: vec![top, child],
+        ..Default::default()
+    };
+    let (_, mut message) = poolless();
+    message.dut = buffa::MessageField::some(package.clone());
+    message
+        .children
+        .insert("X1".to_string(), "//t:child_block".to_string());
+    message
+        .child_fields
+        .insert("X1".to_string(), "stage".to_string());
+    let condition = message.r#use.conditions[0].described.clone();
+    // Drive the shorted `shared` node (both `g` and `d`) above the 3.3 V rail:
+    // both child ports `d` and `g` cause on `X1:M1: V_GD` under parent `shared`.
+    message.voltages.push(Reading {
+        state: "held".to_string(),
+        condition,
+        measured: Some(
+            readings_rust_proto::ledare::pool_readings::reading::Measured::Held(Box::new(Held {
+                devices: vec![HeldDevice {
+                    name: "XX1.M1".to_string(),
+                    terminals: names(&["d", "g", "s", "b"]),
+                    values: vec![4.2, 4.2, 0.0, 0.0],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            })),
+        ),
+        ..Default::default()
+    });
+    let report = measured_of_file(&package, &descriptor("gf180mcuD"), &message).unwrap();
+    let gd = report
+        .terminals
+        .iter()
+        .find(|f| f.item == "X1:M1: V_GD")
+        .expect("X1:M1: V_GD");
+    assert_eq!(gd.causes.len(), 1);
+    let cause = &gd.causes[0];
+    assert_eq!(cause.node, "shared");
+    let local_nodes: Vec<(&str, bool)> = cause
+        .local_causes
+        .iter()
+        .map(|lc| (lc.node.as_str(), lc.on_port))
+        .collect();
+    assert_eq!(local_nodes, vec![("d", true), ("g", true)]);
+    for lc in &cause.local_causes {
+        assert!((lc.volts - 4.2).abs() < 1e-12);
+        assert!((lc.beyond_v - 0.9).abs() < 1e-12);
+    }
 }

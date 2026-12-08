@@ -138,9 +138,10 @@ def children_of(
 ) -> tuple[dict[str, str], dict[str, str]]:
     """The target and declared field name of the child of `children` that
     each level-1 instance of `dut`'s own module places, by instance: matched
-    by `dut.child_fields[instance]` when declared (and verified against the
-    placed block's generator and parameters), so two fields sharing one
-    generator and parameters map to their own distinct targets and fields."""
+    strictly by `dut.child_fields[instance]` (and verified against the placed
+    block's generator and parameters), so two fields sharing one generator
+    and parameters map to their own distinct targets and fields, and an
+    undeclared placement receives no child mapping."""
     targets: dict[str, str] = {}
     fields: dict[str, str] = {}
     child_fields = dut.child_fields
@@ -149,27 +150,18 @@ def children_of(
         if origin is None:
             continue
         declared = child_fields.get(instance)
-        if declared is not None:
-            child = next(
-                (
-                    c
-                    for c in children
-                    if c.field == declared
-                    and c.generator is origin.generator
-                    and c.parameters == origin.parameters
-                ),
-                None,
-            )
-        else:
-            child = next(
-                (
-                    c
-                    for c in children
-                    if c.generator is origin.generator
-                    and c.parameters == origin.parameters
-                ),
-                None,
-            )
+        if declared is None:
+            continue
+        child = next(
+            (
+                c
+                for c in children
+                if c.field == declared
+                and c.generator is origin.generator
+                and c.parameters == origin.parameters
+            ),
+            None,
+        )
         if child is not None:
             targets[instance] = child.target
             fields[instance] = child.field

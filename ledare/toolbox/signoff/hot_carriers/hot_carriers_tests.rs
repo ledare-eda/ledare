@@ -1784,9 +1784,10 @@ fn child_holder_local_device_and_aging_critical_origin() {
     let leaf = Module {
         name: "leaf".to_string(),
         body: Some(Body::Netlist(Box::new(Netlist {
-            devices: vec![make_mos("M1"), make_mos("M2")],
-            // M1 is stated aging-critical by the child itself; M2 is not.
-            intents: vec![critical("M1")],
+            devices: vec![make_mos("M1"), make_mos("M2"), make_mos("M3")],
+            // M1 is stated aging-critical by the child alone; M2 by the parent
+            // alone; M3 by BOTH the child and the parent.
+            intents: vec![critical("M1"), critical("M3")],
             ..Default::default()
         }))),
         ..Default::default()
@@ -1812,8 +1813,9 @@ fn child_holder_local_device_and_aging_critical_origin() {
                 module: "mid".to_string(),
                 ..Default::default()
             }],
-            // Parent adds aging-critical on M0 and on child's X1/X3:M2!
-            intents: vec![critical("M0"), critical("X1/X3:M2")],
+            // Parent adds aging-critical on M0, on child's X1/X3:M2, and also
+            // re-declares X1/X3:M3 which the child already stated.
+            intents: vec![critical("M0"), critical("X1/X3:M2"), critical("X1/X3:M3")],
             ..Default::default()
         }))),
         ..Default::default()
@@ -1827,9 +1829,11 @@ fn child_holder_local_device_and_aging_critical_origin() {
     assert!(all.contains("M0"));
     assert!(all.contains("X1/X3:M1"));
     assert!(all.contains("X1/X3:M2"));
+    assert!(all.contains("X1/X3:M3"));
     assert!(!from_child.contains("M0"));
     assert!(from_child.contains("X1/X3:M1"));
     assert!(!from_child.contains("X1/X3:M2"));
+    assert!(from_child.contains("X1/X3:M3"));
 
     let pdk = descriptor("gf180mcuD");
     let config: HotCarriersConfig = read("GF180MCUD_CONFIG");
@@ -1872,7 +1876,7 @@ fn child_holder_local_device_and_aging_critical_origin() {
             state: "held".to_string(),
             condition: condition.to_string(),
             measured: Some(Measured::Held(Box::new(Held {
-                devices: ["M0", "XX1.XX3.M1", "XX1.XX3.M2"]
+                devices: ["M0", "XX1.XX3.M1", "XX1.XX3.M2", "XX1.XX3.M3"]
                     .into_iter()
                     .map(|name| HeldDevice {
                         name: name.to_string(),
@@ -1889,7 +1893,7 @@ fn child_holder_local_device_and_aging_critical_origin() {
             state: "held".to_string(),
             condition: condition.to_string(),
             measured: Some(Measured::Held(Box::new(Held {
-                devices: ["M0", "XX1.XX3.M1", "XX1.XX3.M2"]
+                devices: ["M0", "XX1.XX3.M1", "XX1.XX3.M2", "XX1.XX3.M3"]
                     .into_iter()
                     .map(|name| HeldDevice {
                         name: name.to_string(),
@@ -1958,6 +1962,15 @@ fn child_holder_local_device_and_aging_critical_origin() {
     assert_eq!(m2.local_device, "X3:M2");
     assert!(m2.aging_critical.is_set());
     assert!(!m2.aging_critical_from_child);
+
+    // M3 is declared aging-critical in BOTH parent and child -> from_child is true.
+    let m3 = by_name["X1/X3:M3"];
+    assert_eq!(m3.instance, "X1");
+    assert_eq!(m3.field, "stage");
+    assert_eq!(m3.child, "//t:mid_block");
+    assert_eq!(m3.local_device, "X3:M3");
+    assert!(m3.aging_critical.is_set());
+    assert!(m3.aging_critical_from_child);
 }
 
 #[path = "hot_carriers_stored_tests.rs"]

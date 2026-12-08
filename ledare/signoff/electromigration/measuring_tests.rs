@@ -7672,3 +7672,580 @@ fn wire_and_cut_array_local_shapes_in_mirrored_and_rotated_child_frame() {
     };
     assert_eq!(mixed_contact.worst.local_shapes, expected_top_cuts);
 }
+
+#[test]
+fn transform_span_exact_across_all_d4_transforms() {
+    let spans = [
+        Span::Axis {
+            axis: Axis::X,
+            at: 250.5,
+            low: -120,
+            high: 640,
+        },
+        Span::Axis {
+            axis: Axis::Y,
+            at: -310.25,
+            low: 100,
+            high: 900,
+        },
+        Span::Axis {
+            axis: Axis::X,
+            at: 0.0,
+            low: 0,
+            high: 400,
+        },
+        Span::Diagonal {
+            x0: 100,
+            y0: 500,
+            x1: 700,
+            y1: 200,
+        },
+    ];
+    for mirror in [false, true] {
+        for rotation in [0, 90, 180, 270] {
+            let transform = Transform {
+                x: 12_345,
+                y: -67_890,
+                rotation,
+                mirror,
+            };
+            let inv = transform.checked_inverse().expect("invertible");
+            for &local in &spans {
+                let forward = transform_span(local, &transform).expect("forward");
+                let placed = match forward.axis.as_str() {
+                    "x" => Span::Axis {
+                        axis: Axis::X,
+                        at: forward.at_nm,
+                        low: forward.low_nm,
+                        high: forward.high_nm,
+                    },
+                    "y" => Span::Axis {
+                        axis: Axis::Y,
+                        at: forward.at_nm,
+                        low: forward.low_nm,
+                        high: forward.high_nm,
+                    },
+                    "diagonal" => Span::Diagonal {
+                        x0: forward.x0_nm,
+                        y0: forward.y0_nm,
+                        x1: forward.x1_nm,
+                        y1: forward.y1_nm,
+                    },
+                    other => panic!("unexpected axis {other}"),
+                };
+                let recovered = transform_span(placed, &inv).expect("recovered");
+                assert_eq!(
+                    recovered,
+                    span_proto(local),
+                    "mirror={mirror}, rotation={rotation}, local={local:?}"
+                );
+            }
+        }
+    }
+}
+
+/// When `first_named` and `first_worst` diverge across a child/parent boundary
+/// (for both a wire layer and a cut layer), display fields stay the named
+/// place's while provenance (`instance`, `instance_net`), `local_shapes`,
+/// `local_span`, and `judged_figure` follow the judged section/cut — and an
+/// over-limit straight run spanning child and parent belongs to the parent.
+#[test]
+fn tied_named_and_judged_across_child_and_parent_attribute_to_judged() {
+    use crate::{Cut, Shape};
+
+    let transform = Transform {
+        x: 10_000,
+        y: 20_000,
+        rotation: 90,
+        mirror: true,
+    };
+    let local_m1 = rect(0, 0, 1200, 400);
+    let child_m1_top = transform.rect(&local_m1);
+    let parent_m1_top = rect(0, 0, 1200, 400);
+    let child_cut_local = rect(200, 100, 420, 320);
+    let child_cut_top = transform.rect(&child_cut_local);
+    let parent_cut_top = rect(200, 100, 420, 320);
+
+    let cell = Cell {
+        shapes: vec![
+            Shape {
+                layer: "m1".into(),
+                rect: child_m1_top,
+                net: "a".into(),
+            },
+            Shape {
+                layer: "m1".into(),
+                rect: parent_m1_top,
+                net: "a".into(),
+            },
+            Shape {
+                layer: "contact".into(),
+                rect: child_cut_top,
+                net: "a".into(),
+            },
+            Shape {
+                layer: "contact".into(),
+                rect: parent_cut_top,
+                net: "a".into(),
+            },
+        ],
+        pins: vec![],
+        faces: vec![],
+    };
+    let child_sec_span = Span::Axis {
+        axis: Axis::Y,
+        at: (child_m1_top.y0 + child_m1_top.y1) as f64 / 2.0,
+        low: child_m1_top.x0,
+        high: child_m1_top.x1,
+    };
+    let parent_sec_span = Span::Axis {
+        axis: Axis::X,
+        at: 600.0,
+        low: 0,
+        high: 400,
+    };
+    let network = Network {
+        net: "a".to_string(),
+        shapes: [("m1".to_string(), vec![0, 1])].into_iter().collect(),
+        sections: vec![
+            Section::new("m1", child_sec_span),
+            Section::new("m1", parent_sec_span),
+        ],
+        cuts: vec![
+            Cut {
+                layer: "contact".to_string(),
+                below: "diff".to_string(),
+                implant: String::new(),
+                x_nm: (child_cut_top.x0 + child_cut_top.x1) as f64 / 2.0,
+                y_nm: (child_cut_top.y0 + child_cut_top.y1) as f64 / 2.0,
+                shapes: vec![2],
+            },
+            Cut {
+                layer: "contact".to_string(),
+                below: "diff".to_string(),
+                implant: String::new(),
+                x_nm: 310.0,
+                y_nm: 210.0,
+                shapes: vec![3],
+            },
+        ],
+        ..Default::default()
+    };
+    let owners = vec![
+        ("X1".to_string(), "child_a".to_string()),
+        (String::new(), String::new()),
+        ("X1".to_string(), "child_a".to_string()),
+        (String::new(), String::new()),
+    ];
+    let transforms: HashMap<String, Transform> =
+        [("X1".to_string(), transform)].into_iter().collect();
+    let drawn = Drawn::with_transforms(&network, &cell, &owners, &transforms);
+
+    // Non-over near tie: index 0 (child X1, DC) is named first within TIES
+    // (1e-6), while index 1 (parent "", RMS) is judged worst past ROUNDING
+    // (1e-9): 0.8 vs 0.8 * (1 + 1e-7).
+    let mut worst = Worst {
+        section: Store::of(2).expect("section store"),
+        cut: Store::of(2).expect("cut store"),
+        by: vec![
+            (0, "typical", "the pin".to_string(), 0),
+            (0, "typical", "the pin".to_string(), 1),
+        ],
+    };
+    let ones = [1.0, 1.0];
+    let dc_vals = [0.8, 0.0];
+    let rms_vals = [0.0, 0.8 * (1.0 + 1e-7)];
+    for store in [&mut worst.section, &mut worst.cut] {
+        store
+            .record(
+                worst::Matrix {
+                    values: &dc_vals,
+                    rows: 2,
+                    columns: 1,
+                },
+                worst::Matrix {
+                    values: &ones,
+                    rows: 2,
+                    columns: 1,
+                },
+                0,
+            )
+            .expect("dc");
+        store
+            .record(
+                worst::Matrix {
+                    values: &rms_vals,
+                    rows: 2,
+                    columns: 1,
+                },
+                worst::Matrix {
+                    values: &ones,
+                    rows: 2,
+                    columns: 1,
+                },
+                1,
+            )
+            .expect("rms");
+    }
+
+    let found = layers(&network, &worst, &drawn, &held(&on())).expect("layers");
+    let m1 = found.iter().find(|l| l.layer == "m1").expect("m1");
+    let w = m1.worst.as_option().expect("m1 worst");
+    // Display fields stay named (index 0, child X1's top-cell coordinates & DC figure).
+    let (named_x, named_y) = network.sections[0].middle();
+    assert_eq!((w.x_um, w.y_um), (named_x / 1000.0, named_y / 1000.0));
+    assert_eq!(w.figure, FIGURE_NAMES[0]);
+    assert_eq!(w.shapes, vec![child_m1_top.to_string()]);
+    // Provenance, atoms, and judged_figure come from judged (index 1, parent "", RMS).
+    assert_eq!(w.instance, "");
+    assert_eq!(w.instance_net, "");
+    assert_eq!(w.judged_figure.as_deref(), Some(FIGURE_NAMES[1]));
+    assert_eq!(
+        w.local_shapes,
+        vec![ProtoRect {
+            x0: parent_m1_top.x0,
+            y0: parent_m1_top.y0,
+            x1: parent_m1_top.x1,
+            y1: parent_m1_top.y1,
+            ..Default::default()
+        }]
+    );
+    assert_eq!(
+        w.local_span.as_option().cloned(),
+        Some(span_proto(parent_sec_span))
+    );
+
+    let contact = found
+        .iter()
+        .find(|l| l.layer == "contact")
+        .expect("contact");
+    let cw = contact.worst.as_option().expect("contact worst");
+    assert_eq!(cw.figure, FIGURE_NAMES[0]);
+    assert_eq!(cw.shapes, vec![child_cut_top.to_string()]);
+    assert_eq!(cw.instance, "");
+    assert_eq!(cw.instance_net, "");
+    assert_eq!(cw.judged_figure.as_deref(), Some(FIGURE_NAMES[1]));
+    assert_eq!(
+        cw.local_shapes,
+        vec![ProtoRect {
+            x0: parent_cut_top.x0,
+            y0: parent_cut_top.y0,
+            x1: parent_cut_top.x1,
+            y1: parent_cut_top.y1,
+            ..Default::default()
+        }]
+    );
+    assert!(cw.local_span.as_option().is_none());
+
+    // Over-limit straight run spanning child "X1" (left half) and parent ""
+    // (right half): even when both named and judged are in child "X1", the
+    // whole run crosses the boundary so holder is "" and atoms are top-frame.
+    let split_cell = Cell {
+        shapes: vec![
+            Shape {
+                layer: "m1".into(),
+                rect: rect(0, 0, 1000, 400),
+                net: "a".into(),
+            },
+            Shape {
+                layer: "m1".into(),
+                rect: rect(1000, 0, 2000, 400),
+                net: "a".into(),
+            },
+        ],
+        pins: vec![],
+        faces: vec![],
+    };
+    let split_net = Network {
+        net: "a".to_string(),
+        shapes: [("m1".to_string(), vec![0, 1])].into_iter().collect(),
+        sections: vec![
+            Section::new(
+                "m1",
+                Span::Axis {
+                    axis: Axis::X,
+                    at: 400.0,
+                    low: 0,
+                    high: 400,
+                },
+            ),
+            Section::new(
+                "m1",
+                Span::Axis {
+                    axis: Axis::X,
+                    at: 1600.0,
+                    low: 0,
+                    high: 400,
+                },
+            ),
+        ],
+        ..Default::default()
+    };
+    let split_owners = vec![
+        ("X1".to_string(), "child_a".to_string()),
+        (String::new(), String::new()),
+    ];
+    let split_drawn = Drawn::with_transforms(&split_net, &split_cell, &split_owners, &transforms);
+    let split_worst = kept_each(&split_net, &[2.5, 1.5], 0.0);
+    let split_found = layers(&split_net, &split_worst, &split_drawn, &held(&on())).expect("split");
+    assert_eq!(split_found.len(), 1);
+    assert_eq!(split_found[0].over.len(), 1);
+    for entry in [
+        split_found[0].worst.as_option().expect("worst"),
+        &split_found[0].over[0],
+    ] {
+        assert_eq!(entry.instance, "");
+        assert_eq!(entry.instance_net, "");
+        assert_eq!(
+            entry.local_shapes,
+            vec![ProtoRect {
+                x0: 0,
+                y0: 0,
+                x1: 1000,
+                y1: 400,
+                ..Default::default()
+            }]
+        );
+        assert_eq!(
+            entry.local_span.as_option().cloned(),
+            Some(span_proto(split_net.sections[0].span()))
+        );
+    }
+}
+
+/// Two distinct over-limit cross-sections passing through the same single drawn
+/// metal rectangle share `local_shapes` yet carry distinct `local_span`s in the
+/// child's frame matching the standalone child measurement.
+#[test]
+fn distinct_cross_sections_through_one_rectangle_have_distinct_local_spans() {
+    let tech = Tech::new(gf180()).expect("gf180mcuD");
+    // Single m1 rectangle with current entering at bottom-left and exiting at
+    // top-right so both Axis::X and Axis::Y cross-sections exceed the limit
+    // through the exact same drawn rectangle.
+    let local_m1 = rect(0, 0, 1200, 1200);
+    let local_diff = rect(0, 0, 400, 400);
+    let local_cut = rect(90, 90, 310, 310);
+    let local_pin = rect(800, 800, 1200, 1200);
+
+    let build = |t: Option<Transform>| {
+        let map = |r: Rect| t.map_or(r, |tr| tr.rect(&r));
+        let mut sketch = Sketch::default();
+        let region = sketch.add("diff", map(local_diff), "a");
+        sketch.add("nplus", map(local_diff), "");
+        sketch.add("contact", map(local_cut), "a");
+        sketch.add("m1", map(local_m1), "a");
+        sketch.pin("a", "m1", map(local_pin));
+        (sketch.cell(), region)
+    };
+
+    let (standalone_cell, standalone_region) = build(None);
+    let standalone_rules = rules_of(&tech, &standalone_cell);
+    let standalone_state = entering(None, &[(standalone_region, vec![10.0 * MA])]);
+    let standalone_refs = [State::Held(&standalone_state)];
+    let empty_transforms: HashMap<String, Transform> = HashMap::new();
+    let (standalone_nets, standalone_problems) = measure_states_with_transforms_and_groups(
+        &standalone_cell,
+        &[],
+        Some(&empty_transforms),
+        &standalone_rules,
+        &tech,
+        125.0,
+        &standalone_refs,
+        MeshSize::UNIT,
+        3.0,
+        None,
+    )
+    .expect("standalone");
+    assert!(standalone_problems.is_empty(), "{standalone_problems:?}");
+    let standalone_m1 = standalone_nets[0]
+        .layers
+        .iter()
+        .find(|l| l.layer == "m1")
+        .expect("standalone m1");
+    assert_eq!(
+        standalone_m1.over.len(),
+        2,
+        "orthogonal X and Y cross-sections through one m1 rectangle form two distinct over-limit wires"
+    );
+
+    let transform = Transform {
+        x: 15_000,
+        y: -8_000,
+        rotation: 90,
+        mirror: true,
+    };
+    let (placed_cell, placed_region) = build(Some(transform));
+    let placed_rules = rules_of(&tech, &placed_cell);
+    let placed_state = entering(None, &[(placed_region, vec![10.0 * MA])]);
+    let placed_refs = [State::Held(&placed_state)];
+    let held = vec![("X1".to_string(), "child_a".to_string()); placed_cell.shapes.len()];
+    let transforms: HashMap<String, Transform> =
+        [("X1".to_string(), transform)].into_iter().collect();
+    let (placed_nets, placed_problems) = measure_states_with_transforms_and_groups(
+        &placed_cell,
+        &held,
+        Some(&transforms),
+        &placed_rules,
+        &tech,
+        125.0,
+        &placed_refs,
+        MeshSize::UNIT,
+        3.0,
+        None,
+    )
+    .expect("placed");
+    assert!(placed_problems.is_empty(), "{placed_problems:?}");
+    let placed_m1 = placed_nets[0]
+        .layers
+        .iter()
+        .find(|l| l.layer == "m1")
+        .expect("placed m1");
+    assert_eq!(placed_m1.over.len(), 2);
+
+    let expected_m1 = vec![ProtoRect {
+        x0: local_m1.x0,
+        y0: local_m1.y0,
+        x1: local_m1.x1,
+        y1: local_m1.y1,
+        ..Default::default()
+    }];
+    assert_eq!(placed_m1.over[0].instance, "X1");
+    assert_eq!(placed_m1.over[1].instance, "X1");
+    assert_eq!(placed_m1.over[0].local_shapes, expected_m1);
+    assert_eq!(placed_m1.over[1].local_shapes, expected_m1);
+    let span0 = placed_m1.over[0]
+        .local_span
+        .as_option()
+        .expect("span 0")
+        .clone();
+    let span1 = placed_m1.over[1]
+        .local_span
+        .as_option()
+        .expect("span 1")
+        .clone();
+    assert_ne!(
+        span0, span1,
+        "two cross-sections through the same drawn rectangle must carry distinct local_span"
+    );
+    let span_key = |s: &CrossSectionSpan| {
+        (
+            s.axis.clone(),
+            s.at_nm.to_bits(),
+            s.low_nm,
+            s.high_nm,
+            s.x0_nm,
+            s.y0_nm,
+            s.x1_nm,
+            s.y1_nm,
+        )
+    };
+    let mut placed_spans = vec![span0, span1];
+    placed_spans.sort_by_key(span_key);
+    let mut standalone_spans: Vec<CrossSectionSpan> = standalone_m1
+        .over
+        .iter()
+        .map(|w| w.local_span.as_option().expect("standalone span").clone())
+        .collect();
+    standalone_spans.sort_by_key(span_key);
+    assert_eq!(placed_spans, standalone_spans);
+}
+
+/// When `transforms` is supplied but omits the child instance or its transform
+/// cannot be inverted, `instance` and `instance_net` are cleared and
+/// `local_shapes` / `local_span` stay in the top-cell frame.
+#[test]
+fn missing_or_uninvertible_transform_clears_child_holder_and_keeps_top_frame() {
+    let tech = Tech::new(gf180()).expect("gf180mcuD");
+    let transform = Transform {
+        x: 10_000,
+        y: 20_000,
+        rotation: 90,
+        mirror: true,
+    };
+    let local_diff = rect(0, 0, 1200, 1200);
+    let local_cut = rect(490, 490, 710, 710);
+    let local_m1 = rect(0, 0, 3200, 1200);
+    let local_pin = rect(2800, 0, 3200, 1200);
+
+    let mut sketch = Sketch::default();
+    let region = sketch.add("diff", transform.rect(&local_diff), "a");
+    sketch.add("nplus", transform.rect(&local_diff), "");
+    sketch.add("contact", transform.rect(&local_cut), "a");
+    sketch.add("m1", transform.rect(&local_m1), "a");
+    sketch.pin("a", "m1", transform.rect(&local_pin));
+    let cell = sketch.cell();
+    let rules = rules_of(&tech, &cell);
+    let held = vec![("X1".to_string(), "child_a".to_string()); cell.shapes.len()];
+    let state = entering(None, &[(region, vec![5.0 * MA])]);
+    let refs = [State::Held(&state)];
+
+    let top_m1 = transform.rect(&local_m1);
+    let top_cut = transform.rect(&local_cut);
+    let expected_top_m1 = vec![ProtoRect {
+        x0: top_m1.x0,
+        y0: top_m1.y0,
+        x1: top_m1.x1,
+        y1: top_m1.y1,
+        ..Default::default()
+    }];
+    let expected_top_cut = vec![ProtoRect {
+        x0: top_cut.x0,
+        y0: top_cut.y0,
+        x1: top_cut.x1,
+        y1: top_cut.y1,
+        ..Default::default()
+    }];
+
+    let uninvertible: HashMap<String, Transform> = [(
+        "X1".to_string(),
+        Transform {
+            x: i64::MIN,
+            y: 0,
+            rotation: 0,
+            mirror: false,
+        },
+    )]
+    .into_iter()
+    .collect();
+    let missing: HashMap<String, Transform> = HashMap::new();
+
+    for (label, transforms) in [("missing", &missing), ("uninvertible", &uninvertible)] {
+        let (nets, problems) = measure_states_with_transforms_and_groups(
+            &cell,
+            &held,
+            Some(transforms),
+            &rules,
+            &tech,
+            125.0,
+            &refs,
+            MeshSize::UNIT,
+            3.0,
+            None,
+        )
+        .expect(label);
+        assert!(problems.is_empty(), "{label}: {problems:?}");
+        let m1 = nets[0].layers.iter().find(|l| l.layer == "m1").expect("m1");
+        assert!(!m1.over.is_empty(), "{label}");
+        for w in [m1.worst.as_option().expect("m1 worst"), &m1.over[0]] {
+            assert_eq!(w.instance, "", "{label}");
+            assert_eq!(w.instance_net, "", "{label}");
+            assert_eq!(w.local_shapes, expected_top_m1, "{label}");
+            let span = w.local_span.as_option().expect("top-frame span");
+            assert_eq!(span.axis, "y", "{label}: rotated 90 degrees in top frame");
+        }
+        let contact = nets[0]
+            .layers
+            .iter()
+            .find(|l| l.layer == "contact")
+            .expect("contact");
+        assert!(!contact.over.is_empty(), "{label}");
+        for c in [
+            contact.worst.as_option().expect("contact worst"),
+            &contact.over[0],
+        ] {
+            assert_eq!(c.instance, "", "{label}");
+            assert_eq!(c.instance_net, "", "{label}");
+            assert_eq!(c.local_shapes, expected_top_cut, "{label}");
+        }
+    }
+}

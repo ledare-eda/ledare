@@ -394,6 +394,27 @@ class FieldsTest(unittest.TestCase):
         self.assertEqual(pool_readings.children_of(dut, [first, second]), expected)
         self.assertEqual(pool_readings.children_of(dut, [second, first]), expected)
 
+    def test_undeclared_placement_gets_no_child_mapping(self) -> None:
+        """A level-1 instance absent from `dut.child_fields` receives empty
+        children and child_fields even when its placed block matches a Child's
+        generator and parameters."""
+        dut = chain(units.um(2), GF180)
+        undeclared = Block(
+            package=dut.package,
+            origin=dut.origin,
+            _blocks=dut.blocks,
+            _child_fields={},
+        )
+        stage = Child(
+            "inv",
+            "//t:inverter",
+            f"{inverter.module}:{inverter.name}",
+            inverter,
+            "",
+            units.um(2),
+        )
+        self.assertEqual(pool_readings.children_of(undeclared, [stage]), ({}, {}))
+
 
 def _failed(spec: Spec[Any, Any], check: str, failure: Exception) -> PoolReadings:
     """`check`'s readings of `spec`, which record `failure`, which reading

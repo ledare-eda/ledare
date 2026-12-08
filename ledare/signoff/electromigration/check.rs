@@ -347,50 +347,47 @@ impl Flat {
         };
         let (mut shapes, mut paths, mut local_nets, mut held) =
             (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-        // Walk the top cell's own shapes first, then each direct level-1
-        // instance's flattened shapes directly so level-1 holders are resolved
-        // from placement structure without splitting paths on '/'.
-        let top_rects = &tree.cells()[0].rects;
-        for (idx, message) in tree.geometry(0).shapes.iter().enumerate() {
-            shapes.push(Shape {
-                layer: name(&message.layer),
-                rect: top_rects[idx],
-                net: name(&nets.net("", &message.net)),
-            });
-            paths.push(String::new());
-            local_nets.push(name(&message.net));
-            held.push((String::new(), String::new()));
-        }
         let mut instance_transforms: HashMap<String, geometry::Transform> = HashMap::new();
+        let mut child_nets: HashMap<&str, Nets> = HashMap::new();
         for instance in &tree.cells()[0].instances {
             instance_transforms.insert(instance.name.clone(), instance.transform);
-            let child_nets = Nets::with_modules(tree, instance.cell, modules);
-            for local in tree.flat(instance.cell) {
-                let local = local.map_err(overflow)?;
-                let rect = instance
-                    .transform
-                    .checked_rect(&local.rect)
-                    .ok_or_else(|| overflow(Overflow))?;
-                let message = local.message(tree);
-                let below: &str = &local.path;
-                let path = if below.is_empty() {
-                    instance.name.clone()
-                } else {
-                    format!("{}/{below}", instance.name)
-                };
-                shapes.push(Shape {
-                    layer: name(&message.layer),
-                    rect,
-                    net: name(&nets.net(&path, &message.net)),
-                });
-                paths.push(path);
-                local_nets.push(name(&message.net));
-                held.push(if instance.name.is_empty() {
-                    (String::new(), String::new())
-                } else {
-                    (instance.name.clone(), child_nets.net(below, &message.net))
-                });
+            if !instance.name.is_empty() {
+                child_nets.insert(
+                    instance.name.as_str(),
+                    Nets::with_modules(tree, instance.cell, modules),
+                );
             }
+        }
+        // Walk `tree.flat(0)` with structural instance segments so level-1
+        // holders and both top and child net lookups never split joined paths
+        // on '/' or collide between `"A/B"` and `"A"` -> `"B"`.
+        let mut walk = tree.flat(0);
+        while let Some(local) = walk.next() {
+            let local = local.map_err(overflow)?;
+            let message = local.message(tree);
+            let segs = walk.current_segments();
+            let path = local.path.to_string();
+            let top_net = nets.at_segments(&segs, &path).net(&message.net);
+            let holder = match segs.first().copied() {
+                Some(inst) if !inst.is_empty() => {
+                    let below_segs = &segs[1..];
+                    let below_path = below_segs.join("/");
+                    let child_net = child_nets
+                        .get(inst)
+                        .map(|cn| cn.at_segments(below_segs, &below_path).net(&message.net))
+                        .unwrap_or_default();
+                    (inst.to_string(), child_net)
+                }
+                _ => (String::new(), String::new()),
+            };
+            shapes.push(Shape {
+                layer: name(&message.layer),
+                rect: local.rect,
+                net: name(&top_net),
+            });
+            paths.push(path);
+            local_nets.push(name(&message.net));
+            held.push(holder);
         }
         let mut placements: HashMap<String, geometry::Transform> = HashMap::new();
         for placed in tree.placed(0, "") {

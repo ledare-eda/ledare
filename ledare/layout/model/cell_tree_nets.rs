@@ -108,6 +108,7 @@ struct Node {
     length: usize,
     hash: Hashed,
     ports: HashMap<Rc<str>, Named>,
+    children: HashMap<Rc<str>, usize>,
 }
 
 /// The nets of a tree's cells, as cell.py's `Nets` names them.
@@ -293,12 +294,16 @@ impl Nets {
             }
         };
         let at = self.nodes.len();
+        if let Some(parent) = parent {
+            self.nodes[parent].children.insert(name.clone(), at);
+        }
         self.nodes.push(Node {
             parent,
             name,
             length,
             hash,
             ports,
+            children: HashMap::new(),
         });
         self.paths.entry((hash, length)).or_default().push(at);
         at
@@ -332,6 +337,24 @@ impl Nets {
                 .copied()
                 .find(|&node| self.is_path(node, path.as_bytes()))
         });
+        At {
+            nets: self,
+            path,
+            node,
+        }
+    }
+
+    /// The nets of the cell reached by stepping through `segments` from the
+    /// root of this `Nets` tree, without splitting or joining on `'/'`.
+    /// Unlike [`Nets::at`], an instance named `"A/B"` never collides with
+    /// `"A"` placing `"B"`. Where any segment was not visited (for example,
+    /// below a cell whose module has no netlist), falls back to prefixing
+    /// with `path`.
+    pub fn at_segments<'n>(&'n self, segments: &[&str], path: &'n str) -> At<'n> {
+        let mut node = Some(0usize);
+        for &segment in segments {
+            node = node.and_then(|at| self.nodes[at].children.get(segment).copied());
+        }
         At {
             nets: self,
             path,

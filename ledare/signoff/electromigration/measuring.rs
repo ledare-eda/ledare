@@ -36,7 +36,9 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use cell_rust_proto::ledare::Rect as ProtoRect;
-use electromigration_report_rust_proto::ledare::{LayerCurrent, NetCurrent, WireCurrent};
+use electromigration_report_rust_proto::ledare::{
+    CrossSectionSpan, LayerCurrent, NetCurrent, WireCurrent,
+};
 use geometry::{Rect, Transform};
 use signoff_numpy::{sum, sum_sparse};
 use tech::{Resistances, Reversing, Tech};
@@ -746,33 +748,78 @@ impl<'a> Drawn<'a> {
     }
 
     /// Converts top-frame `rects` into `instance`'s own top-cell frame via
-    /// `Transform::checked_inverse()` when `instance` is non-empty (or keeps
-    /// them in the block's own top-cell frame when `instance` is empty),
-    /// canonically sorted by `(x0, y0, x1, y1)` and deduplicated.
-    pub fn local_rects(&self, rects: &[Rect], instance: &str) -> Vec<ProtoRect> {
-        let inv = if instance.is_empty() {
-            None
-        } else {
-            self.transforms
-                .and_then(|t| t.get(instance))
-                .and_then(Transform::checked_inverse)
+    /// `Transform::checked_inverse()` when `instance` is non-empty, canonically
+    /// sorted by `(x0, y0, x1, y1)` and deduplicated. When `self.transforms` is
+    /// `Some` and `instance` has no transform entry or `checked_inverse()` /
+    /// `checked_rect()` fails, clears `instance` and `instance_net` (reverting
+    /// to parent ownership) and returns the top-frame rectangles. When
+    /// `self.transforms` is `None`, returns empty for child-held items rather
+    /// than emitting top-frame rectangles under a child holder.
+    pub fn resolve_rects(
+        &self,
+        rects: &[Rect],
+        instance: &mut String,
+        instance_net: &mut String,
+    ) -> Vec<ProtoRect> {
+        if instance.is_empty() {
+            return canonical_proto_rects(rects);
+        }
+        let Some(transforms) = self.transforms else {
+            return Vec::new();
         };
-        let mut local: Vec<Rect> = rects
-            .iter()
-            .map(|r| inv.and_then(|t| t.checked_rect(r)).unwrap_or(*r))
-            .collect();
-        local.sort_unstable();
-        local.dedup();
-        local
-            .into_iter()
-            .map(|r| ProtoRect {
-                x0: r.x0,
-                y0: r.y0,
-                x1: r.x1,
-                y1: r.y1,
-                ..Default::default()
-            })
-            .collect()
+        let transformed: Option<Vec<Rect>> = transforms
+            .get(instance.as_str())
+            .and_then(Transform::checked_inverse)
+            .and_then(|inv| rects.iter().map(|r| inv.checked_rect(r)).collect());
+        match transformed {
+            Some(local) => canonical_proto_rects(&local),
+            None => {
+                instance.clear();
+                instance_net.clear();
+                canonical_proto_rects(rects)
+            }
+        }
+    }
+
+    /// Like [`Drawn::resolve_rects`], transforming both `rects` and a wire
+    /// cross-section's `span` into `instance`'s top-cell frame together. If
+    /// `self.transforms` is `Some` and `instance` has no entry or any inverse
+    /// transform fails, clears `instance` and `instance_net` and returns both
+    /// atoms in the top-cell frame.
+    pub fn resolve_section_atoms(
+        &self,
+        rects: &[Rect],
+        span: Span,
+        instance: &mut String,
+        instance_net: &mut String,
+    ) -> (Vec<ProtoRect>, Option<CrossSectionSpan>) {
+        if instance.is_empty() {
+            return (canonical_proto_rects(rects), Some(span_proto(span)));
+        }
+        let Some(transforms) = self.transforms else {
+            return (Vec::new(), None);
+        };
+        let transformed: Option<(Vec<Rect>, CrossSectionSpan)> = transforms
+            .get(instance.as_str())
+            .and_then(Transform::checked_inverse)
+            .and_then(|inv| {
+                let local_rects: Vec<Rect> = rects
+                    .iter()
+                    .map(|r| inv.checked_rect(r))
+                    .collect::<Option<_>>()?;
+                let local_span = transform_span(span, &inv)?;
+                Some((local_rects, local_span))
+            });
+        match transformed {
+            Some((local_rects, local_span)) => {
+                (canonical_proto_rects(&local_rects), Some(local_span))
+            }
+            None => {
+                instance.clear();
+                instance_net.clear();
+                (canonical_proto_rects(rects), Some(span_proto(span)))
+            }
+        }
     }
 
     /// The net's drawn shapes on `layer`.
@@ -3982,31 +4029,46 @@ fn layers(
             .copied()
             .filter(|&k| s.limit[k] > 0.0 && s.key[k] > 1.0)
             .collect();
-        // Each wire's named place and what was judged at it, in the order
-        // first named, a place named again judged anew.
-        let mut worsts: Vec<(usize, usize)> = Vec::new();
+        // Each wire's named place, what was judged at it, and the wire's
+        // over-limit sections, in the order first named, a place named again
+        // judged anew.
+        let mut worsts: Vec<(usize, usize, Vec<usize>)> = Vec::new();
         let mut place: HashMap<usize, usize> = HashMap::new();
         for wire in wires(network, &over, drawn)? {
             let judged = first_worst(&wire, &s.key, &s.limit);
             let named = first_named(&wire, judged, &s.key, &s.value, &s.limit, zero);
             match place.get(&named) {
-                Some(&at) => worsts[at].1 = judged,
+                Some(&at) => {
+                    worsts[at].1 = judged;
+                    worsts[at].2 = wire;
+                }
                 None => {
                     place.insert(named, worsts.len());
-                    worsts.push((named, judged));
+                    worsts.push((named, judged, wire));
                 }
             }
         }
         let mut keyed = vec![f64::NEG_INFINITY; s.key.len()];
-        for &(named, judged) in &worsts {
+        for &(named, judged, _) in &worsts {
             keyed[named] = s.key[judged];
         }
-        let places: Vec<usize> = worsts.iter().map(|(n, _)| *n).collect();
-        drawn.prepare_layer(&measured.layer, 2usize.saturating_mul(1 + places.len()));
-        measured.worst = report.section(named, k, zero).into();
+        let places: Vec<usize> = worsts.iter().map(|(n, _, _)| *n).collect();
+        let worst_run: &[usize] = worsts
+            .iter()
+            .find(|&&(n, j, _)| n == named && j == k)
+            .or_else(|| worsts.iter().find(|(_, _, w)| w.contains(&k)))
+            .map_or(std::slice::from_ref(&k), |(_, _, w)| w.as_slice());
+        let planned_sections: usize = worst_run
+            .len()
+            .saturating_add(worsts.iter().map(|(_, _, w)| w.len()).sum::<usize>());
+        drawn.prepare_layer(
+            &measured.layer,
+            planned_sections.saturating_add(2usize.saturating_mul(1 + places.len())),
+        );
+        measured.worst = report.section(named, k, worst_run, zero).into();
         for n in ordered(&places, &keyed, 0.0) {
-            let judged = worsts[place[&n]].1;
-            measured.over.push(report.section(n, judged, zero));
+            let (_, judged, ref wire) = worsts[place[&n]];
+            measured.over.push(report.section(n, judged, wire, zero));
         }
         found.push(measured);
     }
@@ -5448,74 +5510,228 @@ impl Report<'_> {
         )
     }
 
-    /// worst.py's `_section`: cross-section `k` named, by its own figures,
-    /// with what was judged at cross-section `judged`.
-    fn section(&self, k: usize, judged: usize, zero: f64) -> WireCurrent {
+    /// The common direct level-1 holder across every cross-section in `run`,
+    /// or `("", "")` if any section belongs to the parent or to a different
+    /// instance / child net.
+    fn run_holder(&self, run: &[usize]) -> (String, String) {
+        let mut found: Option<(String, String)> = None;
+        for &sec_idx in run {
+            let h = self.drawn.holder(&self.network.sections[sec_idx]);
+            if h.0.is_empty() {
+                return Default::default();
+            }
+            match &found {
+                None => found = Some(h),
+                Some(first) if *first == h => {}
+                Some(_) => return Default::default(),
+            }
+        }
+        found.unwrap_or_default()
+    }
+
+    /// worst.py's `_section`: cross-section `k` named, by its own display
+    /// figures, with what was judged at cross-section `judged` and provenance
+    /// derived from `run` (every over-limit section of the straight run, or
+    /// `[judged]` for a non-over worst) and `judged`'s geometry atoms.
+    fn section(&self, k: usize, judged: usize, run: &[usize], zero: f64) -> WireCurrent {
         let store = &self.worst.section;
-        let section = &self.network.sections[k];
+        let named_section = &self.network.sections[k];
+        let judged_section = &self.network.sections[judged];
         let (value, limit, by) = naming(store, k, zero);
         let (at, resistances, exit, figure) = self.named_by(by);
-        let (x, y) = section.middle();
-        let (instance, instance_net) = self.drawn.holder(section);
-        let crossed = self.drawn.crossed(section);
-        let local_shapes = self.drawn.local_rects(&crossed, &instance);
+        let (_, _, _, judged_figure) = self.named_by(store.by[judged]);
+        let (x, y) = named_section.middle();
+        let named_crossed = self.drawn.crossed(named_section);
+        let judged_crossed = if judged == k {
+            named_crossed.clone()
+        } else {
+            self.drawn.crossed(judged_section)
+        };
+        let (mut instance, mut instance_net) = self.run_holder(run);
+        let (local_shapes, local_span) = self.drawn.resolve_section_atoms(
+            &judged_crossed,
+            judged_section.span(),
+            &mut instance,
+            &mut instance_net,
+        );
         let mut wire = WireCurrent {
             value_ma: value,
             limit_ma: limit,
             ratio: ratio(value, limit),
             figure: figure.to_string(),
-            width_um: section.length() / 1000.0,
+            width_um: named_section.length() / 1000.0,
             x_um: x / 1000.0,
             y_um: y / 1000.0,
             state: at.state().to_string(),
             condition: at.condition().to_string(),
             resistances: resistances.to_string(),
             exit: exit.to_string(),
-            shapes: crossed.iter().map(|r| r.to_string()).collect(),
+            shapes: named_crossed.iter().map(|r| r.to_string()).collect(),
             local_shapes,
+            local_span: local_span.into(),
             instance,
             instance_net,
+            judged_figure: (judged_figure != figure).then(|| judged_figure.to_string()),
             ..Default::default()
         };
         judge(&mut wire, store.value[judged], store.limit[judged]);
         wire
     }
 
-    /// worst.py's `_cut`: cut `k` named, by its own figures, with what was
-    /// judged at cut `judged`.
+    /// worst.py's `_cut`: cut `k` named, by its own display figures, with what
+    /// was judged at cut `judged` and provenance derived from `judged`.
     fn cut(&self, k: usize, judged: usize, zero: f64) -> WireCurrent {
         let store = &self.worst.cut;
-        let cut = &self.network.cuts[k];
+        let named_cut = &self.network.cuts[k];
+        let judged_cut = &self.network.cuts[judged];
         let (value, limit, by) = naming(store, k, zero);
         let (at, resistances, exit, figure) = self.named_by(by);
-        let (instance, instance_net) = self.drawn.cut_holder(cut.shapes.as_slice());
-        let cut_rects: Vec<Rect> = cut
+        let (_, _, _, judged_figure) = self.named_by(store.by[judged]);
+        let named_rects: Vec<Rect> = named_cut
             .shapes
             .iter()
             .map(|&idx| self.drawn.shape_rect(idx))
             .collect();
-        let local_shapes = self.drawn.local_rects(&cut_rects, &instance);
+        let judged_rects: Vec<Rect> = if judged == k {
+            named_rects.clone()
+        } else {
+            judged_cut
+                .shapes
+                .iter()
+                .map(|&idx| self.drawn.shape_rect(idx))
+                .collect()
+        };
+        let (mut instance, mut instance_net) = self.drawn.cut_holder(judged_cut.shapes.as_slice());
+        let local_shapes =
+            self.drawn
+                .resolve_rects(&judged_rects, &mut instance, &mut instance_net);
         let mut wire = WireCurrent {
             value_ma: value,
             limit_ma: limit,
             ratio: ratio(value, limit),
             figure: figure.to_string(),
-            cuts: cut.shapes.len() as i32,
-            below: cut.below.clone(),
-            x_um: cut.x_nm / 1000.0,
-            y_um: cut.y_nm / 1000.0,
+            cuts: named_cut.shapes.len() as i32,
+            below: named_cut.below.clone(),
+            x_um: named_cut.x_nm / 1000.0,
+            y_um: named_cut.y_nm / 1000.0,
             state: at.state().to_string(),
             condition: at.condition().to_string(),
             resistances: resistances.to_string(),
             exit: exit.to_string(),
-            shapes: cut_rects.iter().map(|r| r.to_string()).collect(),
+            shapes: named_rects.iter().map(|r| r.to_string()).collect(),
             local_shapes,
             instance,
             instance_net,
+            judged_figure: (judged_figure != figure).then(|| judged_figure.to_string()),
             ..Default::default()
         };
         judge(&mut wire, store.value[judged], store.limit[judged]);
         wire
+    }
+}
+
+fn canonical_proto_rects(rects: &[Rect]) -> Vec<ProtoRect> {
+    let mut local: Vec<Rect> = rects.to_vec();
+    local.sort_unstable();
+    local.dedup();
+    local
+        .into_iter()
+        .map(|r| ProtoRect {
+            x0: r.x0,
+            y0: r.y0,
+            x1: r.x1,
+            y1: r.y1,
+            ..Default::default()
+        })
+        .collect()
+}
+
+fn span_proto(span: Span) -> CrossSectionSpan {
+    match span {
+        Span::Axis {
+            axis,
+            at,
+            low,
+            high,
+        } => CrossSectionSpan {
+            axis: axis.name().to_string(),
+            at_nm: if at == 0.0 { 0.0 } else { at },
+            low_nm: low,
+            high_nm: high,
+            ..Default::default()
+        },
+        Span::Diagonal { x0, y0, x1, y1 } => {
+            let ((cx0, cy0), (cx1, cy1)) = if (x0, y0) <= (x1, y1) {
+                ((x0, y0), (x1, y1))
+            } else {
+                ((x1, y1), (x0, y0))
+            };
+            CrossSectionSpan {
+                axis: "diagonal".to_string(),
+                x0_nm: cx0,
+                y0_nm: cy0,
+                x1_nm: cx1,
+                y1_nm: cy1,
+                ..Default::default()
+            }
+        }
+    }
+}
+
+fn transform_span(span: Span, inv: &Transform) -> Option<CrossSectionSpan> {
+    match span {
+        Span::Axis {
+            axis,
+            at,
+            low,
+            high,
+        } => {
+            let (out_axis, at_nm, low_nm, high_nm) = match axis {
+                Axis::X => {
+                    let (ax, ay) = inv.checked_point(0, low)?;
+                    let (bx, by) = inv.checked_point(0, high)?;
+                    match inv.rotation {
+                        0 => (Axis::X, at + inv.x as f64, ay.min(by), ay.max(by)),
+                        90 => (Axis::Y, at + inv.y as f64, ax.min(bx), ax.max(bx)),
+                        180 => (Axis::X, -at + inv.x as f64, ay.min(by), ay.max(by)),
+                        270 => (Axis::Y, -at + inv.y as f64, ax.min(bx), ax.max(bx)),
+                        _ => return None,
+                    }
+                }
+                Axis::Y => {
+                    let (ax, ay) = inv.checked_point(low, 0)?;
+                    let (bx, by) = inv.checked_point(high, 0)?;
+                    let my = if inv.mirror { -at } else { at };
+                    match inv.rotation {
+                        0 => (Axis::Y, my + inv.y as f64, ax.min(bx), ax.max(bx)),
+                        90 => (Axis::X, -my + inv.x as f64, ay.min(by), ay.max(by)),
+                        180 => (Axis::Y, -my + inv.y as f64, ax.min(bx), ax.max(bx)),
+                        270 => (Axis::X, my + inv.x as f64, ay.min(by), ay.max(by)),
+                        _ => return None,
+                    }
+                }
+            };
+            if !at_nm.is_finite() {
+                return None;
+            }
+            Some(CrossSectionSpan {
+                axis: out_axis.name().to_string(),
+                at_nm: if at_nm == 0.0 { 0.0 } else { at_nm },
+                low_nm,
+                high_nm,
+                ..Default::default()
+            })
+        }
+        Span::Diagonal { x0, y0, x1, y1 } => {
+            let (ax, ay) = inv.checked_point(x0, y0)?;
+            let (bx, by) = inv.checked_point(x1, y1)?;
+            Some(span_proto(Span::Diagonal {
+                x0: ax,
+                y0: ay,
+                x1: bx,
+                y1: by,
+            }))
+        }
     }
 }
 

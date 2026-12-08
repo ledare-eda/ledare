@@ -34,7 +34,8 @@ use signoff_readings::{
     VoltageWaveforms, Voltages, described,
 };
 use voltages_report_rust_proto::ledare::{
-    ForwardBiasStatement, JunctionDiodes, TimePast, VoltageCause, VoltageFinding, VoltagesReport,
+    ForwardBiasStatement, JunctionDiodes, LocalVoltageCause, TimePast, VoltageCause,
+    VoltageFinding, VoltagesReport,
 };
 
 pub use signoff_devices::series;
@@ -502,6 +503,14 @@ fn outside(terminals: &Terminals, supply_v: f64, reltol: f64) -> Result<HashSet<
     Ok(found)
 }
 
+struct CauseFurthest {
+    beyond_v: f64,
+    volts: f64,
+    local_node: String,
+    on_port: bool,
+    local: HashMap<String, (bool, f64, f64)>,
+}
+
 /// The nodes that may put `device`'s `quantity` where it is worst
 /// (voltages.py's `_causes`).
 fn causes(
@@ -514,7 +523,7 @@ fn causes(
 ) -> Found<Vec<VoltageCause>> {
     let (a, b) = terminals_of(quantity)?;
     let pair = [a, b];
-    let mut furthest: Dict<String, (f64, f64, String, bool)> = Dict::new();
+    let mut furthest: Dict<String, CauseFurthest> = Dict::new();
     for reading in read {
         if !pair.iter().any(|t| reading.outside.contains(*t)) {
             continue;
@@ -563,12 +572,42 @@ fn causes(
                     .cloned()
                     .unwrap_or_default()
             };
-            let farther = match furthest.get(&node) {
-                None => true,
-                Some(&(o, _, _, _)) => out[k] > o,
-            };
-            if farther {
-                furthest.insert(node, (out[k], there[k], local_node, on_port));
+            match furthest.get_mut(&node) {
+                None => {
+                    let mut local = HashMap::new();
+                    if !local_node.is_empty() {
+                        local.insert(local_node.clone(), (on_port, out[k], there[k]));
+                    }
+                    furthest.insert(
+                        node,
+                        CauseFurthest {
+                            beyond_v: out[k],
+                            volts: there[k],
+                            local_node,
+                            on_port,
+                            local,
+                        },
+                    );
+                }
+                Some(existing) => {
+                    if out[k] > existing.beyond_v {
+                        existing.beyond_v = out[k];
+                        existing.volts = there[k];
+                        existing.local_node = local_node.clone();
+                        existing.on_port = on_port;
+                    }
+                    if !local_node.is_empty() {
+                        let farther_local = match existing.local.get(&local_node) {
+                            None => true,
+                            Some(&(_, lo, _)) => out[k] > lo,
+                        };
+                        if farther_local {
+                            existing
+                                .local
+                                .insert(local_node, (on_port, out[k], there[k]));
+                        }
+                    }
+                }
             }
         }
     }
@@ -576,13 +615,28 @@ fn causes(
     nodes.sort_by(|x, y| x.0.cmp(y.0));
     Ok(nodes
         .into_iter()
-        .map(|(node, (out, volts, local_node, on_port))| VoltageCause {
-            node: node.clone(),
-            beyond_v: *out,
-            volts: *volts,
-            local_node: local_node.clone(),
-            on_port: *on_port,
-            ..Default::default()
+        .map(|(node, entry)| {
+            let mut local_causes: Vec<LocalVoltageCause> = entry
+                .local
+                .iter()
+                .map(|(lnode, &(on_port, beyond_v, volts))| LocalVoltageCause {
+                    node: lnode.clone(),
+                    on_port,
+                    beyond_v,
+                    volts,
+                    ..Default::default()
+                })
+                .collect();
+            local_causes.sort_by(|x, y| x.node.cmp(&y.node));
+            VoltageCause {
+                node: node.clone(),
+                beyond_v: entry.beyond_v,
+                volts: entry.volts,
+                local_node: entry.local_node.clone(),
+                on_port: entry.on_port,
+                local_causes,
+                ..Default::default()
+            }
         })
         .collect())
 }

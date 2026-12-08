@@ -1878,4 +1878,49 @@ fn whole_run_holder_and_mirrored_rotated_local_shapes() {
         "expected both poly halves in top-frame local_shapes: {:?}",
         split_worst.local_shapes
     );
+
+    // 3. Missing or uninvertible transform clears child holder and keeps
+    //    top-frame rectangles rather than pairing a child holder with top coords.
+    let top_bar = transform
+        .checked_rect(&rect(0, -WIDTH / 2, LENGTH, WIDTH / 2))
+        .expect("top bar");
+    let expected_top_bar = ProtoRect {
+        x0: top_bar.x0,
+        y0: top_bar.y0,
+        x1: top_bar.x1,
+        y1: top_bar.y1,
+        ..Default::default()
+    };
+    let missing = HashMap::new();
+    let uninvertible = HashMap::from([(
+        "X1".to_string(),
+        Transform {
+            x: i64::MIN,
+            y: 0,
+            rotation: 0,
+            mirror: false,
+        },
+    )]);
+    for (label, bad_transforms) in [("missing", &missing), ("uninvertible", &uninvertible)] {
+        let (bad_runs, _) = measure_poly_entering_with_transforms(
+            &placed_cell,
+            &all_held,
+            bad_transforms,
+            &rules_of(&tech, &placed_cell),
+            &tech,
+            &states,
+            SHEETS,
+            MeshSize::UNIT,
+            3.0,
+        )
+        .expect(label);
+        let bad_worst = worst(&bad_runs);
+        assert_eq!(bad_worst.instance, "", "{label}");
+        assert_eq!(bad_worst.instance_net, "", "{label}");
+        assert!(
+            bad_worst.local_shapes.contains(&expected_top_bar),
+            "{label}: expected top-frame bar {expected_top_bar:?} in {:?}",
+            bad_worst.local_shapes
+        );
+    }
 }

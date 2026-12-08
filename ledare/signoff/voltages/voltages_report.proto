@@ -285,4 +285,17 @@ message VoltageCause {
   // devices.
   string local_node = 4;
   bool on_port = 5;
+  // Every distinct child-local node of `instance` that maps to this parent
+  // `node` and caused this finding, sorted by `node` (preserves all child
+  // port identities when the parent shorts multiple child ports onto one
+  // parent net). Empty for top-cell devices.
+  repeated LocalVoltageCause local_causes = 6;
+}
+
+// One child-local net identity contributing to a parent `VoltageCause`.
+message LocalVoltageCause {
+  string node = 1;
+  bool on_port = 2;
+  double beyond_v = 3;
+  double volts = 4;
 }

@@ -170,6 +170,7 @@ pub struct Peak {
 pub struct FlatShape {
     pub layer: String,
     pub path: String,
+    pub segments: Vec<String>,
     pub instance: String,
     pub below: String,
     pub rect: Rect,
@@ -191,51 +192,39 @@ pub struct Flat {
 impl Flat {
     /// The shapes of `tree`'s top cell on `layers`, flat: an OverflowError
     /// of a shape placed past 64 bits, of any layer, as `Cell.flat` raised
-    /// it where it met it. Walks the top cell and then each direct level-1
-    /// instance so level-1 holders are resolved without splitting paths on '/'.
+    /// it where it met it. Walks `tree.flat(0)` with structural instance
+    /// segments so level-1 holders and net lookups never split joined paths on
+    /// `'/'` or collide between `"A/B"` and `"A"` -> `"B"`.
     pub fn of_tree(tree: &Tree, layers: &[&str]) -> Result<Flat, Raised> {
         let mut shapes = Vec::new();
-        let top_rects = &tree.cells()[0].rects;
-        for (idx, shape) in tree.geometry(0).shapes.iter().enumerate() {
-            if layers.contains(&shape.layer.as_str()) {
-                shapes.push(FlatShape {
-                    layer: shape.layer.clone(),
-                    path: String::new(),
-                    instance: String::new(),
-                    below: String::new(),
-                    rect: top_rects[idx],
-                    net: shape.net.clone(),
-                });
-            }
-        }
         let mut transforms: HashMap<String, Transform> = HashMap::new();
         for inst in &tree.cells()[0].instances {
             if !inst.name.is_empty() {
                 transforms.insert(inst.name.clone(), inst.transform);
             }
-            for local in tree.flat(inst.cell) {
-                let local = local
-                    .map_err(|overflow| Raised::new(Class::OverflowError, overflow.to_string()))?;
-                let rect = inst.transform.checked_rect(&local.rect).ok_or_else(|| {
-                    Raised::new(Class::OverflowError, cell_tree::Overflow.to_string())
-                })?;
-                let shape = local.message(tree);
-                if layers.contains(&shape.layer.as_str()) {
-                    let below: &str = &local.path;
-                    let path = if below.is_empty() {
-                        inst.name.clone()
-                    } else {
-                        format!("{}/{below}", inst.name)
-                    };
-                    shapes.push(FlatShape {
-                        layer: shape.layer.clone(),
-                        path,
-                        instance: inst.name.clone(),
-                        below: below.to_string(),
-                        rect,
-                        net: shape.net.clone(),
-                    });
-                }
+        }
+        let mut walk = tree.flat(0);
+        while let Some(local) = walk.next() {
+            let local = local
+                .map_err(|overflow| Raised::new(Class::OverflowError, overflow.to_string()))?;
+            let shape = local.message(tree);
+            if layers.contains(&shape.layer.as_str()) {
+                let segs = walk.current_segments();
+                let instance = segs.first().copied().unwrap_or("").to_string();
+                let below = if segs.len() > 1 {
+                    segs[1..].join("/")
+                } else {
+                    String::new()
+                };
+                shapes.push(FlatShape {
+                    layer: shape.layer.clone(),
+                    path: local.path.to_string(),
+                    segments: segs.into_iter().map(str::to_string).collect(),
+                    instance,
+                    below,
+                    rect: local.rect,
+                    net: shape.net.clone(),
+                });
             }
         }
         Ok(Flat {
@@ -260,11 +249,23 @@ impl Flat {
 /// them: net `net` of the cell placed at `path`; "" for no net.
 pub trait NetNames {
     fn net(&self, path: &str, net: &str) -> String;
+
+    /// Like [`NetNames::net`], resolving structurally from instance-name
+    /// segments when supported so an instance named `"A/B"` never collides
+    /// with `"A"` placing `"B"`.
+    fn net_segments(&self, segments: &[&str], path: &str, net: &str) -> String {
+        let _ = segments;
+        self.net(path, net)
+    }
 }
 
 impl NetNames for Nets {
     fn net(&self, path: &str, net: &str) -> String {
         Nets::net(self, path, net)
+    }
+
+    fn net_segments(&self, segments: &[&str], path: &str, net: &str) -> String {
+        Nets::at_segments(self, segments, path).net(net)
     }
 }
 
@@ -363,7 +364,14 @@ pub fn wells_with_children(
         let mut tied: Vec<String> = group
             .iter()
             .filter(|&&i| !shapes[i].net.is_empty())
-            .map(|&i| nets.net(&shapes[i].path, &shapes[i].net))
+            .map(|&i| {
+                if shapes[i].segments.is_empty() && !shapes[i].path.is_empty() {
+                    nets.net(&shapes[i].path, &shapes[i].net)
+                } else {
+                    let segs: Vec<&str> = shapes[i].segments.iter().map(String::as_str).collect();
+                    nets.net_segments(&segs, &shapes[i].path, &shapes[i].net)
+                }
+            })
             .collect();
         // Python's `sorted` of a set of str, by their code points, as
         // Rust's order of str is.
@@ -403,7 +411,13 @@ pub fn wells_with_children(
                     continue;
                 }
                 let resolved = if let Some(cn) = child_nets.get(inst) {
-                    cn.net(&shapes[i].below, &shapes[i].net)
+                    if shapes[i].segments.is_empty() {
+                        cn.net(&shapes[i].below, &shapes[i].net)
+                    } else {
+                        let below_segs: Vec<&str> =
+                            shapes[i].segments[1..].iter().map(String::as_str).collect();
+                        cn.net_segments(&below_segs, &shapes[i].below, &shapes[i].net)
+                    }
                 } else if shapes[i].below.is_empty() {
                     shapes[i].net.clone()
                 } else {
@@ -595,6 +609,7 @@ pub fn on_nets<'d>(nets: &dyn NetNames, devices: &'d [Placed]) -> Result<Vec<OnN
     let mut found = Vec::new();
     for placed in devices {
         let path = placed.instances.join("/");
+        let segs: Vec<&str> = placed.instances.iter().map(String::as_str).collect();
         // `flat_devices` has refused a device without a kind, as
         // operating_point.py's did.
         let terminals = circuit::devices::terminals(&placed.device).map_err(|_| {
@@ -607,7 +622,11 @@ pub fn on_nets<'d>(nets: &dyn NetNames, devices: &'d [Placed]) -> Result<Vec<OnN
             )
         })?;
         for (terminal, net) in terminals {
-            found.push((nets.net(&path, net), placed.flat.as_str(), terminal));
+            found.push((
+                nets.net_segments(&segs, &path, net),
+                placed.flat.as_str(),
+                terminal,
+            ));
         }
     }
     Ok(found)
@@ -780,16 +799,16 @@ pub fn findings_with_parts<S: std::hash::BuildHasher>(
                     String::new()
                 };
                 // Transform rectangles into `instance`'s top-cell frame via
-                // `checked_inverse()`. If inverse or rectangle transform fails,
-                // fall back to parent ownership so `rects` never mismatch
-                // `instance`'s coordinate frame.
+                // `checked_inverse()`. If `instance` has no transform entry or
+                // inverse / rectangle transform fails, fall back to parent
+                // ownership so `rects` never mismatch `instance`'s frame.
                 let mut local_rects: Option<Vec<Rect>> = if instance.is_empty() {
                     Some(well.rects.clone())
-                } else if let Some(t) = transforms.get(&instance) {
-                    t.checked_inverse()
-                        .and_then(|inv| well.rects.iter().map(|r| inv.checked_rect(r)).collect())
                 } else {
-                    Some(well.rects.clone())
+                    transforms
+                        .get(&instance)
+                        .and_then(Transform::checked_inverse)
+                        .and_then(|inv| well.rects.iter().map(|r| inv.checked_rect(r)).collect())
                 };
                 if local_rects.is_none() {
                     instance.clear();

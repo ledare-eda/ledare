@@ -1167,6 +1167,32 @@ fn nets_are_named_as_cell_pys_nets_named_them() {
 }
 
 #[test]
+fn at_segments_distinguishes_slashed_names_from_nested_placements() {
+    let (cells, package) = shared();
+    let tree = read(cells, "top").expect("made");
+    let nets = Nets::new(&tree, 0, &package);
+
+    // Top cell itself vs unnamed leaf placed under "".
+    assert_eq!(nets.at_segments(&[], "").net("n"), "n");
+    assert_eq!(nets.at_segments(&[], "").net("o"), "o");
+    assert_eq!(nets.at_segments(&[""], "").net("n"), "top.");
+    assert_eq!(nets.at_segments(&[""], "").net("o"), "/o");
+
+    // Nested "a" -> "b" vs literal level-1 "a/b": both join to "a/b", yet
+    // structural segment lookup resolves each to its own port bindings.
+    assert_eq!(nets.at_segments(&["a", "b"], "a/b").net("n"), "a/mid.b");
+    assert_eq!(nets.at_segments(&["a", "b"], "a/b").net("m"), "top.a");
+    assert_eq!(nets.at_segments(&["a/b"], "a/b").net("n"), "top.a/b");
+    assert_eq!(nets.at_segments(&["a/b"], "a/b").net("m"), "n");
+
+    // Unvisited segment falls back to prefixing with `path`.
+    assert_eq!(
+        nets.at_segments(&["nowhere"], "nowhere").net("n"),
+        "nowhere/n"
+    );
+}
+
+#[test]
 fn the_walk_places_each_cell_as_a_caller_composed_its_transforms() {
     let tree = read(turns(), "top").expect("made");
     let expected: &[(&str, i64, i64, i32, bool)] = &[

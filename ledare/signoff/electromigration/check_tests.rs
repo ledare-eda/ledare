@@ -1137,9 +1137,9 @@ fn mark_children_marks_both_worst_and_over_with_child_and_field() {
     assert_eq!(m2.over[1].field, "");
 }
 
-/// A level-1 instance whose name contains `'/'` is resolved by direct
-/// placement walk rather than `split('/')`, never colliding with a sibling
-/// sharing its prefix.
+/// A literal level-1 instance named `"A/B"` alongside nested `"A"` -> `"B"`
+/// with different port bindings resolves both top-level nets and level-1 child
+/// holders structurally without colliding in either placement order.
 #[test]
 fn flat_resolves_slash_in_level1_instance_name_without_splitting() {
     use buffa::{Message, MessageField};
@@ -1173,37 +1173,36 @@ fn flat_resolves_slash_in_level1_instance_name_without_splitting() {
         }))),
         ..Default::default()
     };
-    let top = ProtoCell {
-        name: "top".to_string(),
+    let mid = ProtoCell {
+        name: "mid".to_string(),
         body: Some(Body::Geometry(Box::new(Geometry {
-            placements: vec![
-                Placement {
-                    name: "A".to_string(),
-                    cell: "leaf".to_string(),
-                    x: 1000,
-                    y: 0,
-                    ..Default::default()
-                },
-                Placement {
-                    name: "A/B".to_string(),
-                    cell: "leaf".to_string(),
-                    x: 5000,
-                    y: 2000,
-                    rotation: 90,
-                    mirror: true,
-                    ..Default::default()
-                },
-            ],
+            placements: vec![Placement {
+                name: "B".to_string(),
+                cell: "leaf".to_string(),
+                x: 200,
+                y: 100,
+                ..Default::default()
+            }],
             ..Default::default()
         }))),
         ..Default::default()
     };
-    let library = Library {
-        top: "top".to_string(),
-        cells: vec![leaf, top],
+    let place_nested = Placement {
+        name: "A".to_string(),
+        cell: "mid".to_string(),
+        x: 1000,
+        y: 0,
         ..Default::default()
     };
-    let tree = Tree::read(library.encode_to_vec()).expect("tree");
+    let place_literal = Placement {
+        name: "A/B".to_string(),
+        cell: "leaf".to_string(),
+        x: 5000,
+        y: 2000,
+        rotation: 90,
+        mirror: true,
+        ..Default::default()
+    };
     let package = Package {
         top: "top".to_string(),
         modules: vec![
@@ -1220,26 +1219,48 @@ fn flat_resolves_slash_in_level1_instance_name_without_splitting() {
                 ..Default::default()
             },
             Module {
+                name: "mid".to_string(),
+                ports: vec![Port {
+                    name: "mid_p".to_string(),
+                    ..Default::default()
+                }],
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    nets: vec!["mid_p".to_string()],
+                    instances: vec![CircuitInstance {
+                        name: "B".to_string(),
+                        module: "leaf".to_string(),
+                        connections: vec![Connection {
+                            port: "p".to_string(),
+                            net: "mid_p".to_string(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            Module {
                 name: "top".to_string(),
                 ports: vec![
                     Port {
-                        name: "n1".to_string(),
+                        name: "n_nested".to_string(),
                         ..Default::default()
                     },
                     Port {
-                        name: "n2".to_string(),
+                        name: "n_literal".to_string(),
                         ..Default::default()
                     },
                 ],
                 body: Some(module::Body::Netlist(Box::new(Netlist {
-                    nets: vec!["n1".to_string(), "n2".to_string()],
+                    nets: vec!["n_nested".to_string(), "n_literal".to_string()],
                     instances: vec![
                         CircuitInstance {
                             name: "A".to_string(),
-                            module: "leaf".to_string(),
+                            module: "mid".to_string(),
                             connections: vec![Connection {
-                                port: "p".to_string(),
-                                net: "n1".to_string(),
+                                port: "mid_p".to_string(),
+                                net: "n_nested".to_string(),
                                 ..Default::default()
                             }],
                             ..Default::default()
@@ -1249,7 +1270,7 @@ fn flat_resolves_slash_in_level1_instance_name_without_splitting() {
                             module: "leaf".to_string(),
                             connections: vec![Connection {
                                 port: "p".to_string(),
-                                net: "n2".to_string(),
+                                net: "n_literal".to_string(),
                                 ..Default::default()
                             }],
                             ..Default::default()
@@ -1262,23 +1283,56 @@ fn flat_resolves_slash_in_level1_instance_name_without_splitting() {
         ],
         ..Default::default()
     };
-    let flat = Flat::of(&tree, &package).expect("flat");
-    assert_eq!(
-        flat.held,
-        vec![
-            ("A".to_string(), "p".to_string()),
-            ("A/B".to_string(), "p".to_string()),
-        ]
-    );
-    assert_eq!(
-        flat.instance_transforms["A/B"],
-        geometry::Transform {
-            x: 5000,
-            y: 2000,
-            rotation: 90,
-            mirror: true,
-        }
-    );
+
+    for (label, placements, expected_nets, expected_held) in [
+        (
+            "nested_then_literal",
+            vec![place_nested.clone(), place_literal.clone()],
+            vec!["n_nested", "n_literal"],
+            vec![
+                ("A".to_string(), "mid_p".to_string()),
+                ("A/B".to_string(), "p".to_string()),
+            ],
+        ),
+        (
+            "literal_then_nested",
+            vec![place_literal, place_nested],
+            vec!["n_literal", "n_nested"],
+            vec![
+                ("A/B".to_string(), "p".to_string()),
+                ("A".to_string(), "mid_p".to_string()),
+            ],
+        ),
+    ] {
+        let top = ProtoCell {
+            name: "top".to_string(),
+            body: Some(Body::Geometry(Box::new(Geometry {
+                placements,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        let library = Library {
+            top: "top".to_string(),
+            cells: vec![leaf.clone(), mid.clone(), top],
+            ..Default::default()
+        };
+        let tree = Tree::read(library.encode_to_vec()).expect("tree");
+        let flat = Flat::of(&tree, &package).expect("flat");
+        let actual_nets: Vec<&str> = flat.shapes.iter().map(|s| s.net.as_ref()).collect();
+        assert_eq!(actual_nets, expected_nets, "{label}");
+        assert_eq!(flat.held, expected_held, "{label}");
+        assert_eq!(
+            flat.instance_transforms["A/B"],
+            geometry::Transform {
+                x: 5000,
+                y: 2000,
+                rotation: 90,
+                mirror: true,
+            },
+            "{label}"
+        );
+    }
 }
 
 #[path = "check_stored_tests.rs"]

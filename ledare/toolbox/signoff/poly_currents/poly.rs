@@ -907,8 +907,11 @@ impl<'a> Net<'a> {
                 }
                 run_rects.extend(poly_runs.drawn.crossed(sec));
             }
-            let (instance, instance_net) = run_holder.unwrap_or_default();
-            let local_shapes = poly_runs.drawn.local_rects(&run_rects, &instance);
+            let (mut instance, mut instance_net) = run_holder.unwrap_or_default();
+            let local_shapes =
+                poly_runs
+                    .drawn
+                    .resolve_rects(&run_rects, &mut instance, &mut instance_net);
             let drop_mv = python_max(drops.most[i], 0.0);
             let mut dropped = drops.by[i].clone();
             // A drop has no limit: no figure of it is over one.
