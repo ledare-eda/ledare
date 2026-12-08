@@ -33,6 +33,7 @@ from ledare.layout.rows import placed_pb2
 from ledare.layout.rows.facing import Edges
 from ledare.layout.rows.placed import (
     Align,
+    AlignLink,
     Apart,
     AtLeast,
     Gap,
@@ -489,7 +490,26 @@ def _align(align: Align | None) -> placed_pb2.Align | None:
         return None
     if isinstance(align, str):
         return placed_pb2.Align(side=_SIDES[align])
-    return placed_pb2.Align(rows=placed_pb2.Align.Named(rows=align))
+    if align and isinstance(align[0], AlignLink):
+        return placed_pb2.Align(
+            links=placed_pb2.Align.Links(
+                links=[
+                    placed_pb2.Align.Link(
+                        frame=link.frame,
+                        reference=link.reference,
+                        row=link.row,
+                        ref_row=link.ref_row,
+                    )
+                    for link in align
+                    if isinstance(link, AlignLink)
+                ]
+            )
+        )
+    return placed_pb2.Align(
+        rows=placed_pb2.Align.Named(
+            rows=[name for name in align if isinstance(name, str)]
+        )
+    )
 
 
 def _align_of(message: placed_pb2.Rows) -> Align:
@@ -497,6 +517,11 @@ def _align_of(message: placed_pb2.Rows) -> Align:
     which = align.WhichOneof("align")
     if which == "rows":
         return tuple(align.rows.rows)
+    if which == "links":
+        return tuple(
+            AlignLink(link.frame, link.reference, link.row, link.ref_row)
+            for link in align.links.links
+        )
     if which is None:
         raise ValueError("align is set, but is neither a side nor rows")
     if align.side == placed_pb2.Align.TOP:

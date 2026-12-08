@@ -7,6 +7,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
+load("//ledare:block_info_test.bzl", "block_under_test_files_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:layout_check_test.bzl", "check_arguments_test", "layout_action_test")
@@ -17,6 +18,7 @@ load("//ledare:spec_check_test.bzl", "spec_runner_answers_test")
 load("//ledare:verification_test.bzl", "block_process_data_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/signoff:heavy.bzl", "HEAVY", "MEASURING")
+load("//ledare/spec/dut/places:cells_file_testing.bzl", "cells_file", "circuit_file")
 load("//ledare/tests:fixtures.bzl", "fixture_block")
 load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
@@ -959,56 +961,62 @@ py_test(
     ],
 )
 
+[
+    cells_file(
+        name = "%s_gf180mcuD_cells" % block,
+        testonly = True,
+        gds = "//blocks/%s:%s_gf180mcuD_gds" % (block, block),
+    )
+    for block in ("buffer", "preamp")
+]
+
+[
+    circuit_file(
+        name = "%s_gf180mcuD_circuit" % block,
+        testonly = True,
+        circuit = "//blocks/%s:%s_gf180mcuD_schematic_circuit" % (block, block),
+    )
+    for block in ("buffer", "preamp")
+]
+
 # That real blocks' Monte Carlo samples deal the same units before and
-# after layout, the buffer's inverters, the buffer drawn from its stick
-# diagram and the inverters from theirs, and the preamplifier's quads, drawn from its stick diagram, in
-# the test's process, which its arguments give.
+# after layout, the buffer's inverters and the preamplifier's quads, from
+# their built schematic circuits, drawn cells, and extracted netlists
+# through `//ledare/spec/dut:block_under_test`.
 py_test(
     name = "mismatch_units_test",
     size = "small",
     srcs = ["mismatch_units_test.py"],
     args = [
-        "--diagram=buffer:$(rlocationpath //blocks/buffer:buffer_diagram):$(rlocationpath :buffer_code_descriptors)",
-        "--diagram=inverter:$(rlocationpath //blocks/inverter:inverter_diagram):$(rlocationpath :inverter_code_descriptors)",
-        "--diagram=preamp:$(rlocationpath //blocks/preamp:preamp_diagram):$(rlocationpath :preamp_code_descriptors)",
-        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
-        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
-        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
-        "--draw=$(rlocationpath //ledare/layout/draw)",
+        "--block=%s:$(rlocationpath :%s_gf180mcuD_circuit):$(rlocationpath :%s_gf180mcuD_cells):$(rlocationpath //blocks/%s:%s_gf180mcuD_extraction):$(rlocationpath //blocks/%s:%s_gf180mcuD_lvs_report.binpb)" % (block, block, block, block, block, block, block)
+        for block in ("buffer", "preamp")
     ],
     data = [
-        ":buffer_code_descriptors",
-        ":inverter_code_descriptors",
-        ":preamp_code_descriptors",
-        "//blocks/buffer:buffer_diagram",
-        "//blocks/inverter:inverter_diagram",
-        "//blocks/preamp:preamp_diagram",
-        "//ledare/layout/draw",
-        "//ledare/layout/stick:stick_declarations",
-        "//ledare/layout/stick:stick_expand",
-        "//ledare/layout/stick/frontend:pdk_descriptors",
+        ":%s_gf180mcuD_cells" % block
+        for block in ("buffer", "preamp")
+    ] + [
+        ":%s_gf180mcuD_circuit" % block
+        for block in ("buffer", "preamp")
+    ] + [
+        "//blocks/%s:%s_gf180mcuD_extraction" % (block, block)
+        for block in ("buffer", "preamp")
+    ] + [
+        "//blocks/%s:%s_gf180mcuD_lvs_report.binpb" % (block, block)
+        for block in ("buffer", "preamp")
     ],
     python_version = PYTHON_VERSION,
     deps = [
-        "//blocks/buffer",
-        "//blocks/buffer:buffer_description",
-        "//blocks/inverter",
-        "//blocks/inverter:inverter_description",
-        "//blocks/preamp",
-        "//blocks/preamp:preamp_description",
-        "//ledare/circuit:cards",
+        "//ledare:parameters_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:child_cells",
-        "//ledare/layout:places",
-        "//ledare/layout/drawers:diagram_drawer",
-        "//ledare/layout/stick:diagram",
-        "//ledare/pdk",
+        "//ledare/circuit:extraction_py_pb2",
         "//ledare/pdk:testing",
         "//ledare/schematic",
+        "//ledare/signoff/lvs:lvs_report_py_pb2",
+        "//ledare/spec/dut:program",
         "//ledare/toolbox/ngspice:simulation",
         "//ledare/toolbox/ngspice/compile:netlister_testing",
-        "//pdks/gf180mcuD:gf180mcuD_library",
-        "//third_party/python:protobuf",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_coefficients",
         "@rules_python//python/runfiles",
     ],
 )
@@ -1505,7 +1513,7 @@ py_proto_library(
 # drawn as a matched device's. Four blocks of one schematic and script, as a
 # block with no spec has no variants. No spec: its layout's checks are its
 # evidence, `finish`, DRC, LVS and the matched cuts' check among its
-# sign-off, on both PDKs (proposals/shared_via_any_offset.md, step 2). Its
+# sign-off, on both PDKs (proposals/done/shared_via_any_offset.md, step 2). Its
 # checks' tests are the macro's, of its sizes: each reads the build's
 # outputs, under 2 s (2026-12-06), as the layout, DRC and LVS are build
 # actions.
@@ -1568,12 +1576,13 @@ ledare_exceptions(
 
 # The same four drawn by its stick diagram, gates_reached.stk, whose wire of
 # each inverter's gate takes both rows' gate straps and its column outwards
-# of both: the expansion joins the two straps on one via by a reach, as the
-# script writes it, the strap nearer the middle, the wire's end, keeping its
-# via (proposals/shared_via_any_offset.md, step 3), in six of the eight
-# drawings. sky130A's two marked ones place the straps 450 and 580 nm apart,
-# past the 400 nm that two vias need, and take a via each, as the expansion
-# measures them. Its checks' tests are the macro's, as the script's are: 68
+# of both: the expansion joins the two straps on one via by a reach, the strap
+# nearer the middle, the wire's end, reaching the via of the PMOS's strap,
+# which keeps it (proposals/done/shared_via_any_offset.md, step 3 and the
+# follow-up), where the script keeps the NMOS's. sky130A's two marked ones
+# place the straps 450 and 580 nm apart, past the 400 nm that two vias need:
+# the first under the hand-off of 540 nm, which the rule's second pass
+# joins on one via, the second past it, a via each. Its checks' tests are the macro's, as the script's are: 68
 # tests of the four, on both PDKs, passed at 8 jobs (2026-12-06).
 [
     fixture_block(
@@ -1636,7 +1645,7 @@ ledare_exceptions(
 )
 
 # Ledare's fixture of two rows' contacts joined on one via by a reach
-# (proposals/shared_via_any_offset.md, step 4): two NMOS of one finger, MA's
+# (proposals/done/shared_via_any_offset.md, step 4): two NMOS of one finger, MA's
 # row over MB's, their sources and drains facing each other, whose drains of
 # `out` its stick diagram's wire takes, drains_reached.stk. The rows are
 # centred, so the two lengths place the drains apart across. Its use drives
@@ -1719,6 +1728,101 @@ _DRAINS_REACHED_LB = {
     )
     for name, lengths in _DRAINS_REACHED_LB.items()
 ]
+
+# A parent's vias on its children's pin columns over a stack of via1 and via2
+# (stacked_landing) and near a child's unpadded m3 cut end (near_landing),
+# guarding that G13's finishing judges a foreign cut's end iff the parent's
+# own unscoped metal draws that end (decisions/routing.md, "G13 finishes metal
+# ..."). The children, stacked_pin_inverter and near_pin_inverter, are the
+# inverter at its own sizes, requirements and spec on gf180mcuD, with `y`'s
+# column running top to bottom over both stacks (stacked_pin_inverter.stk) or
+# starting at the lower via2 with `no_end_pads(layers = ["m3"])`
+# (near_pin_inverter.stk). Each parent is the buffer's schematic with that
+# child as both stages and tracks (stacked_landing.stk) that put `mid`'s via3
+# over the first stage's upper NMOS-side via2 (and 40 nm above the lower via2,
+# covering its m3 far station without overlapping it) and `y`'s over the
+# second's upper PMOS-side via2. Before the fix, the parent's G13 padded the
+# child's m2 at the upper via2 while leaving the lower via1/via2 (and in
+# near_landing the lower via2 on m3) with no recorded blocker. On gf180mcuD
+# alone, whose descriptor asks for end pads. No golden: their sign-off tests
+# (under 1 s each, 2026-12-07) are their evidence.
+fixture_block(
+    name = "stacked_pin_inverter",
+    exceptions = ":stacked_pin_inverter_exceptions",
+    layout = "stacked_pin_inverter.stk",
+    parameters = {"gf180mcuD": {}},
+    parameters_files = {"gf180mcuD": "//blocks/inverter:inverter_gf180mcuD_parameters"},
+    parameters_message = "blocks.inverter.InverterParameters",
+    requirements_files = {"gf180mcuD": "//blocks/inverter:inverter_gf180mcuD_requirements"},
+    schematic = "//blocks/inverter:inverter.schi",
+    verification = "//blocks/inverter:inverter_verification",
+    deps = [
+        "//blocks/inverter:inverter_py_pb2",
+        "//ledare/quantity",
+    ],
+)
+
+ledare_exceptions(
+    name = "stacked_pin_inverter_exceptions",
+    src = "stacked_pin_inverter_exceptions.txtpb",
+    targets = [
+        ":stacked_pin_inverter",
+        ":near_pin_inverter",
+    ],
+)
+
+ledare_exceptions(
+    name = "stacked_landing_exceptions",
+    src = "stacked_landing_exceptions.txtpb",
+    targets = [
+        ":stacked_landing",
+        ":near_landing",
+    ],
+)
+
+fixture_block(
+    name = "near_pin_inverter",
+    exceptions = ":stacked_pin_inverter_exceptions",
+    layout = "near_pin_inverter.stk",
+    parameters = {"gf180mcuD": {}},
+    parameters_files = {"gf180mcuD": "//blocks/inverter:inverter_gf180mcuD_parameters"},
+    parameters_message = "blocks.inverter.InverterParameters",
+    requirements_files = {"gf180mcuD": "//blocks/inverter:inverter_gf180mcuD_requirements"},
+    schematic = "//blocks/inverter:inverter.schi",
+    verification = "//blocks/inverter:inverter_verification",
+    deps = [
+        "//blocks/inverter:inverter_py_pb2",
+        "//ledare/quantity",
+    ],
+)
+
+fixture_block(
+    name = "stacked_landing",
+    children = {
+        "first": ":stacked_pin_inverter",
+        "second": ":stacked_pin_inverter",
+    },
+    exceptions = ":stacked_landing_exceptions",
+    layout = "stacked_landing.stk",
+    parameters = {"gf180mcuD": {}},
+    parameters_message = "blocks.buffer.BufferParameters",
+    schematic = "//blocks/buffer:buffer.schi",
+    deps = ["//blocks/buffer:buffer_py_pb2"],
+)
+
+fixture_block(
+    name = "near_landing",
+    children = {
+        "first": ":near_pin_inverter",
+        "second": ":near_pin_inverter",
+    },
+    exceptions = ":stacked_landing_exceptions",
+    layout = "stacked_landing.stk",
+    parameters = {"gf180mcuD": {}},
+    parameters_message = "blocks.buffer.BufferParameters",
+    schematic = "//blocks/buffer:buffer.schi",
+    deps = ["//blocks/buffer:buffer_py_pb2"],
+)
 
 # The StrongARM, which draws from its own stick diagram: the counterparts
 # on Stick of what its pictures' test held (strongarm_stick_test.py), each
@@ -4543,6 +4647,135 @@ block_process_data_test(
     name = "ota_no_process_data_test",
     size = "small",
     target_under_test = "//blocks/ota",
+)
+
+# Real blocks' `<name>_block_under_test_files` targets: laid-out blocks,
+# variants, parents with children, and a spec-less laid-out block (and its
+# `_library_block_under_test_files` alias), held to LedareBlockUnderTestFilesInfo
+# and to decoded BlockUnderTest protos (proposals/done/child_forms.md, step 3).
+block_under_test_files_test(
+    name = "inverter_block_under_test_files_test",
+    size = "small",
+    block = "//blocks/inverter:inverter",
+    extracted = {
+        "gf180mcuD": "blocks/inverter/inverter_gf180mcuD_postlayout_simulations/block_under_test.binpb",
+        "sky130A": "blocks/inverter/inverter_sky130A_postlayout_simulations/block_under_test.binpb",
+    },
+    has_layout = True,
+    has_spec = True,
+    processes = _PDKS,
+    schematic = {
+        "gf180mcuD": "blocks/inverter/inverter_gf180mcuD_simulations/block_under_test.binpb",
+        "sky130A": "blocks/inverter/inverter_sky130A_simulations/block_under_test.binpb",
+    },
+    target_under_test = "//blocks/inverter:inverter_block_under_test_files",
+)
+
+block_under_test_files_test(
+    name = "inverter_x3_block_under_test_files_test",
+    size = "small",
+    block = "//blocks/buffer:inverter_x3",
+    extracted = {
+        "gf180mcuD": "blocks/buffer/inverter_x3_gf180mcuD_postlayout_simulations/block_under_test.binpb",
+        "sky130A": "blocks/buffer/inverter_x3_sky130A_postlayout_simulations/block_under_test.binpb",
+    },
+    has_layout = True,
+    has_spec = True,
+    processes = _PDKS,
+    schematic = {
+        "gf180mcuD": "blocks/buffer/inverter_x3_gf180mcuD_simulations/block_under_test.binpb",
+        "sky130A": "blocks/buffer/inverter_x3_sky130A_simulations/block_under_test.binpb",
+    },
+    target_under_test = "//blocks/buffer:inverter_x3_block_under_test_files",
+)
+
+block_under_test_files_test(
+    name = "buffer_block_under_test_files_test",
+    size = "small",
+    block = "//blocks/buffer:buffer",
+    child_targets = {
+        "first": "//blocks/inverter:inverter_block_under_test_files",
+        "second": "//blocks/buffer:inverter_x3_block_under_test_files",
+    },
+    children = {
+        "first": "//blocks/inverter:inverter",
+        "second": "//blocks/buffer:inverter_x3",
+    },
+    extracted = {
+        "gf180mcuD": "blocks/buffer/buffer_gf180mcuD_postlayout_simulations/block_under_test.binpb",
+        "sky130A": "blocks/buffer/buffer_sky130A_postlayout_simulations/block_under_test.binpb",
+    },
+    has_layout = True,
+    has_spec = True,
+    processes = _PDKS,
+    schematic = {
+        "gf180mcuD": "blocks/buffer/buffer_gf180mcuD_simulations/block_under_test.binpb",
+        "sky130A": "blocks/buffer/buffer_sky130A_simulations/block_under_test.binpb",
+    },
+    target_under_test = "//blocks/buffer:buffer_block_under_test_files",
+)
+
+block_under_test_files_test(
+    name = "dac_comparator_block_under_test_files_test",
+    size = "small",
+    block = "//blocks/dac_comparator:dac_comparator",
+    child_targets = {
+        "comparator": "//blocks/strongarm:strongarm_block_under_test_files",
+        "dac": "//blocks/cdac:cdac_block_under_test_files",
+    },
+    children = {
+        "comparator": "//blocks/strongarm:strongarm",
+        "dac": "//blocks/cdac:cdac",
+    },
+    has_layout = True,
+    has_spec = False,
+    processes = _PDKS,
+    target_under_test = "//blocks/dac_comparator:dac_comparator_block_under_test_files",
+)
+
+block_under_test_files_test(
+    name = "dac_comparator_library_block_under_test_files_test",
+    size = "small",
+    block = "//blocks/dac_comparator:dac_comparator",
+    child_targets = {
+        "comparator": "//blocks/strongarm:strongarm_block_under_test_files",
+        "dac": "//blocks/cdac:cdac_block_under_test_files",
+    },
+    children = {
+        "comparator": "//blocks/strongarm:strongarm",
+        "dac": "//blocks/cdac:cdac",
+    },
+    has_layout = True,
+    has_spec = False,
+    processes = _PDKS,
+    target_under_test = "//blocks/dac_comparator:dac_comparator_library_block_under_test_files",
+)
+
+# Decodes every BlockUnderTest file produced by inverter's and buffer's
+# `<name>_block_under_test_files` targets (both PDKs, schematic and extracted)
+# and verifies netlist kind, module body, passing LVS report, and post-layout
+# annotations. Small: decodes eight small binary protos in under a second;
+# building the data targets runs layout, extraction, LVS and
+# LedareBlockUnderTest only (zero solver actions).
+py_test(
+    name = "block_under_test_files_test",
+    size = "small",
+    srcs = ["block_under_test_files_test.py"],
+    args = [
+        "$(rlocationpaths //blocks/inverter:inverter_block_under_test_files)",
+        "$(rlocationpaths //blocks/buffer:buffer_block_under_test_files)",
+    ],
+    data = [
+        "//blocks/buffer:buffer_block_under_test_files",
+        "//blocks/inverter:inverter_block_under_test_files",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/spec:spec_report_py_pb2",
+        "//ledare/spec/dut:dut_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
 )
 
 license_check(name = "license_query")

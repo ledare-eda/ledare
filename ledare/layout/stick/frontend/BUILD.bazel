@@ -3,6 +3,7 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:exec_program.bzl", "exec_program")
 load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 load(":stick.bzl", "descriptor_set")
@@ -186,14 +187,20 @@ rust_test(
 # checks that its text shows: `move`, `merge` or `split`, to stdout or in
 # place (stick_format.md, "Editing tracks").
 rust_binary(
-    name = "stick_edit",
+    name = "stick_edit_binary",
     srcs = ["stick_edit.rs"],
     edition = RUST_EDITION,
-    visibility = ["//visibility:public"],
+    visibility = ["//visibility:private"],
     deps = [
         ":stick_frontend",
         "//ledare:build_decode_rust",
     ],
+)
+
+exec_program(
+    name = "stick_edit",
+    program = ":stick_edit_binary",
+    visibility = ["//visibility:public"],
 )
 
 # Formats a stick diagram: reads it from stdin and writes its canonical text
@@ -253,14 +260,20 @@ rust_test(
 # prints each diagnostic with its place and its variants, and the points
 # that no symmetry statement gives an image (proposals/done/stick.md, step 4).
 rust_binary(
-    name = "stick_check",
+    name = "stick_check_binary",
     srcs = ["stick_check.rs"],
     edition = RUST_EDITION,
-    visibility = ["//visibility:public"],
+    visibility = ["//visibility:private"],
     deps = [
         ":stick_frontend",
         "//ledare:build_decode_rust",
     ],
+)
+
+exec_program(
+    name = "stick_check",
+    program = ":stick_check_binary",
+    visibility = ["//visibility:public"],
 )
 
 # The descriptors of the check fixtures' block: its circuit, its nets'

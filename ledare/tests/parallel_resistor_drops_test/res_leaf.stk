@@ -21,7 +21,7 @@ layout(
                 vss_col := column("vss", width = pin_width, to = ["top", "bottom"], pin = True),
             ],
             rows = [
-                strip := resistors("R", body := rail("vss")),
+                strip := resistors("R", body := rail("vss"), tap = "down"),
             ],
             straps = [
                 strap("a", a_col, contacts(strip, "a", cuts = landing_cuts), layer = "m2"),

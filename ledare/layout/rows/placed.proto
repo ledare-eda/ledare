@@ -270,10 +270,49 @@ message Frame {
   int64 offset = 3;
   // The box of its rows' envelopes.
   ledare.Rect envelope = 4;
-  // The box of every shape that it draws.
+  // The box of every shape that it draws, its rows of cells' cells' among
+  // them.
   ledare.Rect extent = 5;
-  // Those shapes.
+  // Its rows' shapes, as `Rows.shapes` holds them, which the frames' facing
+  // keeps apart from the other frames' (rows/facing.rs): placement gives its
+  // rows' own; a lowering's request, whose `Rows.shapes` holds the cells that
+  // the rows of cells place, then its rows of cells' cells' shapes, each owned
+  // by its row (draw/lowering_request.rs).
   repeated ledare.Shape shapes = 6;
+  // Its rows of cells, by name, top to bottom: their cells' shapes keep from
+  // another frame's shapes what cells side by side and a row of cells stacked
+  // with other rows keep (rows/cell_rules.rs, rows/facing.rs).
+  repeated string cells = 7;
+  // The fill markers of its rows of cells' cells of an `exclude_fill` group,
+  // each within its cell's stated areas, its stated areas among them, with its
+  // group: a group's areas in two rows of the frame are a band across, which
+  // the other frames' fill exclusions keep their space from whatever the rows'
+  // heights (rows/facing.rs, `facing_bands`).
+  repeated FillMarker fill_markers = 8;
+  // The fill exclusions that the `exclude_fill` groups' statements draw over
+  // boxes of this frame's cells' stated areas within one row, each moving with
+  // its row: the other frames' fill exclusions keep their space from them.
+  repeated FillBridge bridges = 9;
+}
+
+// A fill exclusion that an `exclude_fill` group's statement draws over the box
+// of a row of cells' cells' stated areas that stand near each other
+// (`Frame.bridges`): the PDK's fill exclusion, the box, the group, and the row
+// of cells, with which it moves.
+message FillBridge {
+  string layer = 1;
+  ledare.Rect rect = 2;
+  uint32 group = 3;
+  string row = 4;
+}
+
+// A fill marker of a cell of an `exclude_fill` group (`Frame.fill_markers`):
+// its layer and rectangle, as the frame's shapes hold it, and its group, by its
+// place among the layout's groups.
+message FillMarker {
+  string layer = 1;
+  ledare.Rect rect = 2;
+  uint32 group = 3;
 }
 
 message Pin {
@@ -452,8 +491,9 @@ message Gap {
 }
 
 // Where frames side by side are aligned: their top rows' tops, their
-// bottom rows' bottoms, or the middles of the rails of the rows named, one
-// in each frame, left to right.
+// bottom rows' bottoms, one named row per frame standing level (a rail, a
+// single-subcell row of cells, or a self-image passive row), or a tree of
+// single-row links between frames (proposals/frame_fill.md, step 11).
 message Align {
   enum Side {
     SIDE_UNSPECIFIED = 0;
@@ -465,8 +505,23 @@ message Align {
     repeated string rows = 1;
   }
 
+  // One single-row vertical alignment link between two frames: frame `frame`
+  // (1..n-1)'s `row` stays level with frame `reference` (its parent in a
+  // spanning tree rooted at frame 0)'s `ref_row`, as placed.
+  message Link {
+    int32 frame = 1;
+    int32 reference = 2;
+    string row = 3;
+    string ref_row = 4;
+  }
+
+  message Links {
+    repeated Link links = 1;
+  }
+
   oneof align {
     Side side = 1;
     Named rows = 2;
+    Links links = 3;
   }
 }

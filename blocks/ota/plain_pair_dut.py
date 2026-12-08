@@ -2,13 +2,13 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """The low-offset OTA as a plain pair, for the gradient test's spec check of
-it (ota_gradient_test.py): the block under test that ledare/spec/dut/dut.py
-writes of the block, its fingers where the low-offset cell's layout action
-drew them, but each of the pair's and the load's given to the member on its
-side of the axis, M1 and M3 left of it, M2 and M4 right, as `M1 | M2` under
-`M3 | M4` would draw them. The figures under a gradient depend only on
-where each member's fingers are, so the plain pair is that cell's fingers
-dealt so. It takes dut.py's arguments."""
+it (ota_gradient_test.py): the block under test that
+`//ledare/spec/dut:block_under_test` writes of the block, its fingers where the
+low-offset cell's layout action drew them, but each of the pair's and the
+load's given to the member on its side of the axis, M1 and M3 left of it, M2
+and M4 right, as `M1 | M2` under `M3 | M4` would draw them. The figures under a
+gradient depend only on where each member's fingers are, so the plain pair is
+that cell's fingers dealt so. It takes `block_under_test`'s arguments."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from ledare.quantity.quantity import value_in
-from ledare.spec.dut import dut, dut_pb2
+from ledare.spec.dut import dut_pb2, program
 
 # Each member's side of the axis: the pair's and the load's fingers left of
 # it go to the first, those right of it to the second.
@@ -46,7 +46,7 @@ def plain(found: dut_pb2.BlockUnderTest) -> dut_pb2.BlockUnderTest:
 
 
 def main(argv: Sequence[str]) -> int:
-    code = dut.main(argv)
+    code = program.run(argv)
     if code:
         return code
     (out,) = [arg.removeprefix("--out=") for arg in argv if arg.startswith("--out=")]

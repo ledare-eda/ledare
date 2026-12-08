@@ -608,6 +608,13 @@ alias(
     visibility = ["//ledare:__pkg__"],
 )
 
+alias(
+    name = "child_alias_block_under_test_files",
+    actual = ":child_block_under_test_files",
+    tags = ["manual"],
+    visibility = ["//ledare:__pkg__"],
+)
+
 ledare_variant(
     name = "variant_of_alias",
     block = ":child_alias",
@@ -5747,6 +5754,7 @@ block_with_pdk(
 spec_pool(
     name = "custom_simulator_spec_pool",
     block = ":custom_simulator_block",
+    circuit = ":voltages_pool_block_sky130A_schematic_circuit",
     dut = ":fixture_dut_bin",
     layout = ":voltages_pool_block_sky130A_layout",
     pdk = "sky130A",
@@ -5866,6 +5874,7 @@ block_with_pdk(
 spec_pool(
     name = "no_simulator_spec_pool",
     block = ":no_simulator_block",
+    circuit = ":voltages_pool_block_sky130A_schematic_circuit",
     dut = ":fixture_dut_bin",
     layout = ":voltages_pool_block_sky130A_layout",
     pdk = "sky130A",

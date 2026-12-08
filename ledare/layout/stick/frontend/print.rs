@@ -509,6 +509,7 @@ fn resistors(row: &Resistors) -> P {
             labelled(&row.body.label, rail(&row.body.thing)),
         ],
         Keywords::new()
+            .required("tap", &row.tap)
             .p("turned", row.turned.as_ref().map(turned))
             .entry(&row.entry),
     )
@@ -809,14 +810,18 @@ fn symmetry(symmetry: &Symmetry) -> P {
         ),
         SymmetryKind::MirrorY {
             nets,
+            columns,
             within,
             about,
+            axis,
         } => (
             "mirror_y",
             Keywords::new()
                 .p("nets", self::nets(nets))
+                .p("columns", self::columns(columns))
                 .p("within", self::within(within))
-                .p("about", about.as_ref().map(name)),
+                .p("about", about.as_ref().map(name))
+                .p("axis", axis.as_ref().map(name)),
         ),
         SymmetryKind::HalfTurn {
             nets,
@@ -930,6 +935,7 @@ fn statement(statement: &Statement) -> P {
         StatementKind::Meet { a, b } => ("meet", vec![contact_set(a), contact_set(b)], k),
         StatementKind::PassThrough { rows } => ("pass_through", rows.iter().map(name).collect(), k),
         StatementKind::ExcludeFill { rows } => ("exclude_fill", rows.iter().map(name).collect(), k),
+        StatementKind::AlignAxes { items } => ("align_axes", items.iter().map(name).collect(), k),
     };
     call(word, args, keywords.entry(&statement.entry))
 }

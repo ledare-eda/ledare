@@ -5,6 +5,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:exec_program.bzl", "exec_program")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/layout/routing/lowering/testing:request_testing.bzl", "REQUEST_TESTING_DATA", "REQUEST_TESTING_DEPS", "REQUEST_TESTING_ENV")
 load("//LICENSES:lint.bzl", "license_check")
@@ -679,10 +680,11 @@ rust_test(
 # `(forwarded_request, flags, raw_result)` for tests across `framework_tests`,
 # `stick/cases`, and `draw`.
 rust_binary(
-    name = "lower_proxy",
+    name = "lower_proxy_binary",
     testonly = True,
     srcs = ["lower_proxy.rs"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:private"],
     deps = [
         ":lowering_rust_proto",
         "//ledare:build_decode_rust",
@@ -693,6 +695,12 @@ rust_binary(
         "//ledare/layout/rows:placed_rust_proto",
         "@crates//:buffa",
     ],
+)
+
+exec_program(
+    name = "lower_proxy",
+    testonly = True,
+    program = ":lower_proxy_binary",
 )
 
 rust_test(

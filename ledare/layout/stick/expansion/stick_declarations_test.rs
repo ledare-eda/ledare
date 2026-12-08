@@ -140,7 +140,7 @@ const PASSIVES: &str = "def network():
                 ],
                 rows = [
                     cc := capacitors(\"C1\", contacts = \"left\", turned = {\"C1\": 90}),
-                    chain := resistors(\"R1\", body := rail(\"vss\"), turned = {\"R1\": 270}),
+                    chain := resistors(\"R1\", body := rail(\"vss\"), tap = \"down\", turned = {\"R1\": 270}),
                 ],
                 straps = [
                     strap(
@@ -422,6 +422,9 @@ fn main() {
             axis: false,
             units: Vec::new(),
             pictured: Vec::new(),
+            top_to_bottom: false,
+            top_to_bottom_devices: Vec::new(),
+            left_to_right_devices: Vec::new(),
         }
     );
     assert_eq!(
@@ -435,6 +438,9 @@ fn main() {
             axis: true,
             units: Vec::new(),
             pictured: Vec::new(),
+            top_to_bottom: false,
+            top_to_bottom_devices: Vec::new(),
+            left_to_right_devices: Vec::new(),
         }
     );
     // A derived source is its scope printed apart, without notes, whose
@@ -637,6 +643,9 @@ fn main() {
             axis: true,
             units: Vec::new(),
             pictured: Vec::new(),
+            top_to_bottom: false,
+            top_to_bottom_devices: Vec::new(),
+            left_to_right_devices: Vec::new(),
         }
     );
     assert_eq!(at("subcells/level_2/load/part.binpb"), part("load"));

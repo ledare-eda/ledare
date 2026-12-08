@@ -123,7 +123,7 @@ fn unpaired_points(text: &str, resolved: &Variant, name: &str) -> Vec<Diagnostic
                 .collect();
             let s = if lines.len() == 1 { "" } else { "s" };
             let verb = if lines.len() == 1 { "s" } else { "" };
-            let said = match point.kind {
+            let mut said = match point.kind {
                 Listed::Unplaced => format!(
                     "{} is placed by no symmetry statement: the statement{s} at line{s} {} \
                      pair{verb} it with free ends alone, which places neither, so its length is \
@@ -140,6 +140,10 @@ fn unpaired_points(text: &str, resolved: &Variant, name: &str) -> Vec<Diagnostic
                     lines.join(", "),
                 ),
             };
+            if let Some(hint) = &point.hint {
+                said.push_str("; ");
+                said.push_str(hint);
+            }
             Diagnostic::new(point.range, said).in_variant(name)
         })
         .collect()

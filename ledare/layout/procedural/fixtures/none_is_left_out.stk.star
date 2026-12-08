@@ -15,6 +15,6 @@ def layout():
         row("pair", "M1 M2", sd = "up", dummies = nothing),
         row("tail", "M0", sd = "up"),
         rail("ground", "vss", contact_rows = None),
-        resistors("divider", "R0 R1", turned = None),
+        resistors("divider", "R0 R1", tap = "down", turned = None),
         capacitors("cap", "C0", contacts = "left"),
     ], gaps = None)

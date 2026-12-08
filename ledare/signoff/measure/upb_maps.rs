@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The bytes of a map field that protobuf's Python writes, deterministically,
-//! which a sign-off pool's planners and readings write of the messages with
-//! maps that the Python wrote (a state of a measurement, a check's
-//! readings): each entry its key, field 1, and its value, field 2, which a
-//! schema's own writer gives (`map`), with the fields of protobuf's wire
-//! format that such writers write (`varint`, `delimited`, `double`).
+//! The crate `upb_maps`: the bytes of a map field that protobuf's Python
+//! writes, deterministically, shared by sign-off pools' planners and readings,
+//! the solver gate (`pool_gate`) and the block under test (`dut_records`):
+//! each entry its key, field 1, and its value, field 2, which a schema's own
+//! writer gives (`map`), with the fields of protobuf's wire format that such
+//! writers write (`varint`, `delimited_head`, `delimited`, `double`).
 //!
 //! Protobuf's Python is upb, whose deterministic encoding writes a map's
 //! entries with string keys in an order of its own (`upb_order`): by their

@@ -1,0 +1,64 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    The stick diagram of stacked_landing: the buffer's tracks over two stacked_pin_inverter cells,
+    ordered so that the parent's vias land on the stages' `y` columns over one cut of a stack and
+    not the other: `mid`'s single via3 on the first stage's NMOS-side stack, over its upper via2
+    alone, and `y`'s on the second stage's PMOS-side stack, over its upper via2 alone.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stages),
+                right_end(stages),
+            ],
+            rows = [
+                stages := cells(
+                    "X1 X2",
+                    above = [
+                        t_y := track(
+                            wire(
+                                "y",
+                                contacts(stages, "y"),
+                                layer = "m4",
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                        t_vdd := track(
+                            wire(
+                                "vdd",
+                                contacts(stages, "vdd"),
+                                layer = "m4",
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                        t_a := track(
+                            wire(
+                                "a",
+                                contacts(stages, "a"),
+                                layer = "m4",
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                        t_mid := track(wire("mid", contacts(stages, "mid"), layer = "m4")),
+                        t_vss := track(
+                            wire(
+                                "vss",
+                                contacts(stages, "vss"),
+                                layer = "m4",
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                    ],
+                ),
+            ],
+        ),
+    ],
+)

@@ -117,14 +117,14 @@ spec(
             conditions = decisions,
             measures = [cycles := bench().decisions],
             expect = [
-                is_true(every(cycles.cycles.decided), label = "correct_decisions"),
+                is_true(worst(cycles.cycles.decided), label = "correct_decisions"),
                 at_most(
-                    every(cycles.cycles.decision_time),
+                    worst(cycles.cycles.decision_time),
                     r().max_decision_time,
                     label = "decision_time",
                 ),
                 at_least(
-                    every(cycles.cycles[1:].reset_low),
+                    worst(cycles.cycles[1:].reset_low),
                     0.95 * condition().vdd,
                     label = "reset_level",
                     doc = """
@@ -133,7 +133,7 @@ spec(
                     """,
                 ),
                 at_least(
-                    every(cycles.cycles[1:].energy),
+                    worst(cycles.cycles[1:].energy),
                     load_cv2,
                     label = "energy",
                     doc = """
@@ -142,7 +142,7 @@ spec(
                         load's C V^2, a floor that checks the measurement's sign.
                     """,
                 ),
-                at_most(every(cycles.cycles[1:].energy), r().max_energy, label = "energy_budget"),
+                at_most(worst(cycles.cycles[1:].energy), r().max_energy, label = "energy_budget"),
             ],
             doc = """
                 Small inputs of either sign, in turn, are resolved within the time limit, the
@@ -152,7 +152,7 @@ spec(
         "late_clkb": test(
             conditions = decisions,
             measures = [cycles := bench().late_clkb],
-            expect = [is_true(every(cycles.cycles.decided), label = "correct_decisions_late_clkb")],
+            expect = [is_true(worst(cycles.cycles.decided), label = "correct_decisions_late_clkb")],
             doc = """
                 With clkb as late as the clock generator may make it, against the clock's edges,
                 small inputs of either sign in turn are still decided correctly. (The time limit is

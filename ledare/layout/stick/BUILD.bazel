@@ -7,6 +7,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
+load("//ledare:exec_program.bzl", "exec_program")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
@@ -610,10 +611,16 @@ rust_test(
 )
 
 rust_binary(
-    name = "stick_steps",
+    name = "stick_steps_binary",
     srcs = ["stick_steps_main.rs"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:private"],
     deps = [":stick_steps_rust"],
+)
+
+exec_program(
+    name = "stick_steps",
+    program = ":stick_steps_binary",
 )
 
 # That the program carries no Python, nor any file of the spec library or

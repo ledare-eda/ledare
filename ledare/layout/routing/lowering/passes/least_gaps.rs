@@ -310,7 +310,17 @@ pub fn lowest_room<S: Solver + Clone>(
     let framing = framing(placed)?;
     let rows = &placed.rows;
     let names: Vec<String> = rows.iter().map(|r| format!("$row.{}", r.name)).collect();
-    let kept: BTreeSet<usize> = framing.stacks.iter().map(|s| s.aligned).collect();
+    let linked = matches!(placed.align, Some(Align::Links(_)));
+    let kept: BTreeSet<usize> = if linked {
+        framing
+            .stacks
+            .first()
+            .map(|s| s.aligned)
+            .into_iter()
+            .collect()
+    } else {
+        framing.stacks.iter().map(|s| s.aligned).collect()
+    };
     let frames: Vec<String> = placed
         .frames
         .iter()
@@ -327,6 +337,22 @@ pub fn lowest_room<S: Solver + Clone>(
         return Ok(None);
     };
     gaps_held(&mut freed, placed, &names, &kept, hold)?;
+    if linked {
+        let links = placed.align_links().map_err(Failed::Layout)?;
+        for (_, _, k, reference) in links {
+            let apart = i128::from(rows[k].offset) - i128::from(rows[reference].offset);
+            let why = format!(
+                "frame {}'s {} aligned with frame {}'s {}",
+                rows[k].frame, rows[k].name, rows[reference].frame, rows[reference].name
+            );
+            if let Err(error) = freed
+                .add(&names[reference], &names[k], apart, &why, &[], "")
+                .and_then(|()| freed.add(&names[k], &names[reference], -apart, &why, &[], ""))
+            {
+                return unsolved(error, framed);
+            }
+        }
+    }
     let (span, extent, ties) = span_least(&mut freed, placed, &framing, &names, &frames)?;
     if let Err(error) = held_alike(&mut freed, placed, &names, alike) {
         return unsolved(error, framed);

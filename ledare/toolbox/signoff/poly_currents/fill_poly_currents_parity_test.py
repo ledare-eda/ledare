@@ -213,7 +213,9 @@ class _LoadSpec(
 
 def _resistor_cell(block: Block) -> Cell:
     (device,) = block.module.netlist.devices
-    drawing = passives.resistors(Tech(GF180), [("R1", device.pdk_resistor)], ())
+    drawing = passives.resistors(
+        Tech(GF180), [("R1", device.pdk_resistor)], (), tap="down"
+    )
     cell = Cell(block.name)
     for shape in drawing.shapes:
         cell.add(shape.layer, shape.rect, shape.net)

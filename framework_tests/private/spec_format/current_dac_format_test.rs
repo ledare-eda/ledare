@@ -8,8 +8,9 @@
 //! port holds is refused where it would fail: a table of output cases
 //! without a case of a value that its test sweeps, the codes' currents
 //! every one held as one measurement, its label naming no key, the
-//! linearity's spread read across each sample's map, not outside one, and
-//! the transition's sample times of another dimension.
+//! linearity's spread read across each sample's map, not outside one,
+//! the transition's `points(...)` rows matching their columns and integer
+//! dimensions, and the transition's sample times of another dimension.
 
 use std::path::PathBuf;
 
@@ -160,13 +161,13 @@ fn a_table_of_output_cases_has_a_case_of_each_swept_value() {
 #[test]
 fn every_codes_current_is_one_measurement() {
     let refused = spec_with(
-        "every(curve.current_budget), r().max_current, label = \"current_budget\"",
-        "every(curve.current_budget), r().max_current, label = \"current_budget{}\"",
+        "worst(curve.current_budget), r().max_current, label = \"current_budget\"",
+        "worst(curve.current_budget), r().max_current, label = \"current_budget{}\"",
     );
     assert_eq!(
         refused,
         [
-            "current_dac.spec:69:79: current_budget{}: every(...)'s expectation is one measurement, which records the key of the figure nearest failing beside its label: a label without {}, as \"current_budget\""
+            "current_dac.spec:69:79: current_budget{}: worst(...)'s expectation is one measurement, which records the key of the figure nearest failing beside its label: a label without {}, as \"current_budget\""
         ]
     );
 }
@@ -180,7 +181,7 @@ fn the_spread_reads_across_each_samples_map() {
     assert_eq!(
         refused,
         [
-            "current_dac.spec:122:31: curves.linearity is a map of quantities, of which an expression reads one, as curves.linearity[\"VDD\"], or, as an expectation's value, every one, each(curves.linearity) or every(curves.linearity)"
+            "current_dac.spec:122:31: curves.linearity is a map of quantities, of which an expression reads one, as curves.linearity[\"VDD\"], or, as an expectation's value, every one, each(curves.linearity) or worst(curves.linearity)"
         ]
     );
 }
@@ -195,5 +196,23 @@ fn the_transitions_samples_are_times() {
     assert!(
         refused[0].contains("samples is of dimension s, and this is in LSB"),
         "{refused:?}"
+    );
+}
+
+#[test]
+fn the_transitions_points_rows_match_their_columns() {
+    let ragged = spec_with("[q(\"4 1\"), q(\"3 1\")]", "[q(\"4 1\")]");
+    assert_eq!(
+        ragged,
+        [
+            "current_dac.spec:168:21: row 4 of points(\"transition\", ...) has 1 value, and it has 2 columns (before and after): give one value per column"
+        ]
+    );
+    let wrong_dim = spec_with("[q(\"4 1\"), q(\"3 1\")]", "[q(\"4 1\"), q(\"3 V\")]");
+    assert_eq!(
+        wrong_dim,
+        [
+            "current_dac.spec:168:32: column after of points(\"transition\", ...) has values in 1 and in V, of two dimensions: a column's values are of one dimension"
+        ]
     );
 }

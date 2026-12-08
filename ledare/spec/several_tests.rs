@@ -121,13 +121,13 @@ fn values_are_named_by_their_keys_or_their_positions_from_start() {
 
 #[test]
 fn a_mapping_takes_no_start_and_none_are_no_values() {
-    for what in ["every", "each"] {
+    for what in ["worst", "each"] {
         let words = format!(
             "{what}: a mapping's keys name its values, and `start` numbers the positions of \
              other values"
         );
         let none = format!("{what}: no values, and a check of none would pass measuring nothing");
-        let (with_start, empty) = if what == "every" {
+        let (with_start, empty) = if what == "worst" {
             (
                 of_type(Every::new(names(&["a"]), 1, vec![v(1.0)])),
                 of_value(Every::new(None, 3, vec![])),
@@ -148,7 +148,7 @@ fn a_mapping_takes_no_start_and_none_are_no_values() {
 fn every_is_of_conditions_or_of_values_and_names_a_refused_one_by_its_key() {
     assert_eq!(
         of_type(Every::new(None, 0, vec![Offered::Condition(true), v(1.0)])),
-        "every: the values are all conditions, or none is"
+        "worst: the values are all conditions, or none is"
     );
     // The conditions are checked before what the caller refused.
     assert_eq!(
@@ -157,7 +157,7 @@ fn every_is_of_conditions_or_of_values_and_names_a_refused_one_by_its_key() {
             0,
             vec![Offered::Refused("not a V".into()), Offered::Condition(true)]
         )),
-        "every: the values are all conditions, or none is"
+        "worst: the values are all conditions, or none is"
     );
     let refused = Every::new(
         None,
@@ -169,7 +169,7 @@ fn every_is_of_conditions_or_of_values_and_names_a_refused_one_by_its_key() {
     );
     assert_eq!(
         of_type(refused),
-        "every [2]: the value is a quantity, not a number"
+        "worst [2]: the value is a quantity, not a number"
     );
     // What was refused, before statistics mixed with quantities.
     let mixed = vec![
@@ -177,16 +177,16 @@ fn every_is_of_conditions_or_of_values_and_names_a_refused_one_by_its_key() {
         v(1.0),
         Offered::Refused("not a V".into()),
     ];
-    assert_eq!(of_type(Every::new(None, 0, mixed)), "every [2]: not a V");
+    assert_eq!(of_type(Every::new(None, 0, mixed)), "worst [2]: not a V");
     assert_eq!(
         of_type(Every::new(None, 0, vec![spread(1.0, 0.5, 1.5), v(1.0)])),
-        "every: the values are all statistics of Monte Carlo samples (`sigma`, `mean`), or none \
+        "worst: the values are all statistics of Monte Carlo samples (`sigma`, `mean`), or none \
          is"
     );
     // Duplicate keys are refused for both values and conditions.
     assert_eq!(
         of_value(Every::new(names(&["a", "a"]), 0, vec![v(1.0), v(2.0)])),
-        "every: duplicate key \"a\""
+        "worst: duplicate key \"a\""
     );
     assert_eq!(
         of_value(Every::new(
@@ -194,7 +194,7 @@ fn every_is_of_conditions_or_of_values_and_names_a_refused_one_by_its_key() {
             0,
             vec![Offered::Condition(true), Offered::Condition(false)]
         )),
-        "every: duplicate key \"c\""
+        "worst: duplicate key \"c\""
     );
 }
 
@@ -207,7 +207,7 @@ fn each_refuses_a_condition_and_what_was_refused_by_its_key() {
     );
     assert_eq!(
         of_type(condition),
-        "each [1]: a functional check holds conditions every one, expect_true(every(...)), not \
+        "each [1]: a functional check holds conditions every one, is_true(worst(...)), not \
          each"
     );
     let refused = Each::new(
@@ -508,7 +508,7 @@ fn a_functional_check_takes_conditions() {
     );
     assert_eq!(
         of_type(functional("ports", Checked::Each)),
-        "ports: a functional check holds conditions every one (`every`), not each a measurement \
+        "ports: a functional check holds conditions every one (`worst`), not each a measurement \
          (`each`)"
     );
 }

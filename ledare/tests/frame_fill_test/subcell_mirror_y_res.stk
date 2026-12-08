@@ -1,0 +1,82 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    A frame holding a `mirror_y`-only resistor-pair subcell (step 8's `tap = "down"` and `tap =
+    "up"` rows, no middle rail, no `|`, exercising `fd_ota`'s resistor structure) beside an
+    unmirrored capacitor frame (proposals/frame_fill.md, step 9). The subcell `res_pair` pairs `r1`
+    and `r2` under a whole-frame `mirror_y`, so `Part.axis` is false, `Part.top_to_bottom` is true,
+    `Part.top_to_bottom_devices` lists R1 and R2, and its cell records its own axis height. The
+    parent frame `left` relies on that height (`mirror_y(axis = stage)`), mirroring its strip top to
+    bottom with no `axis_x`.
+"""
+
+top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
+
+
+def res_pair():
+    """R1 and R2 in two tap-facing resistor rows with no `|`, mirrored top to bottom."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    com_col := column("com", to = ["top", "bottom"], pin = True),
+                    left_end(r1, b1, b2, r2),
+                    right_end(r1, b1, b2, r2),
+                    vss_col := column("vss", to = ["top", "bottom"], pin = True),
+                ],
+                rows = [
+                    r1 := resistors("R1", b1 := rail("vss"), tap = "down"),
+                    r2 := resistors("R2", b2 := rail("vss"), tap = "up", turned = ["R2"]),
+                ],
+                straps = [
+                    strap("com", com_col, contacts(r1, "com")),
+                    strap("com", com_col, contacts(r2, "com")),
+                    strap("outn", contacts(r1, "outn"), pin = True),
+                    strap("outp", contacts(r2, "outp"), pin = True),
+                    strap("vss", b1, vss_col, layer = "m2"),
+                    strap("vss", b2, vss_col, layer = "m2"),
+                ],
+                symmetry = [
+                    mirror_y(nets = schematic()),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        left := frame(
+            columns = [
+                left_end(stage),
+                right_end(stage),
+            ],
+            rows = [
+                stage := cells(res_pair()),
+            ],
+            symmetry = [
+                mirror_y(axis = stage),
+            ],
+        ),
+        side := frame(
+            columns = [
+                left_end(cb),
+                right_end(cb),
+                cb_b_col := column("cb_b", to = "bottom", pin = True),
+            ],
+            rows = [
+                cb := capacitors("CB", contacts = "right"),
+            ],
+            straps = [
+                strap("cb_a", contacts(cb, "cb_a"), layer = top, pin = True),
+                strap("cb_b", contacts(cb, "cb_b"), cb_b_col, layer = top),
+            ],
+        ),
+    ],
+    align = "bottom",
+    statements = [
+        least_gap(left, side, 6000),
+        pass_through(stage),
+    ],
+)

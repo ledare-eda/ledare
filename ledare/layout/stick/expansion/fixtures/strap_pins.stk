@@ -31,7 +31,7 @@ layout(
                 right_end(chain, body),
             ],
             rows = [
-                chain := resistors("R1", body := rail("vss")),
+                chain := resistors("R1", body := rail("vss"), tap = "down"),
             ],
             straps = [
                 strap("mid", contacts(chain, "mid"), pin = True),

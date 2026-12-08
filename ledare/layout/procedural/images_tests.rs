@@ -88,3 +88,45 @@ fn a_counterpart_is_the_copy_and_an_attached_terminal_its_image() {
         "{shown}"
     );
 }
+
+#[test]
+fn image_records_cell_pin_pairs_from_attach_not_about() {
+    use crate::run;
+    use crate::testing::dac_inputs;
+    let text = program(
+        "place_rows([cells(\"comparator\", \"XC\"), cells(\"arrays\", \"XP | XN\", mirrored = \
+         [\"XP\"])])\n\
+         [inp] = contacts(\"comparator\", \"topp\")\n\
+         [inn] = contacts(\"comparator\", \"topn\")\n\
+         lp = land(\"lp\", inp, top = \"m4\")\n\
+         ln = land(\"ln\", inn, top = \"m4\")\n\
+         segment(\"sp\", lp, junction(\"jp\", layer = \"m4\"), layer = \"m4\", direction = \"up\")\n\
+         segment(\"sn\", ln, junction(\"jn\", layer = \"m4\"), layer = \"m4\", direction = \"up\")\n\
+         [vssp, vssn] = contacts(\"arrays\", \"vss\")\n\
+         vp = land(\"vp\", vssp, top = \"m2\")\n\
+         j = junction(\"j\", layer = \"m2\")\n\
+         s = segment(\"s\", vp, j, layer = \"m2\", direction = \"down\")\n\
+         image(\"vss_img\", [vp, j, s], kind = \"mirror_x\", attach = {vssp: vssn}, about = (inp, \
+         inn))\n",
+    );
+    let outputs = run(&dac_inputs(&text)).expect("image expands cleanly");
+    let got: Vec<(&str, Vec<(&str, &str)>)> = outputs
+        .expanded
+        .cell_pin_pairs
+        .iter()
+        .map(|g| {
+            (
+                g.name.as_str(),
+                g.pins
+                    .iter()
+                    .map(|p| (p.first.as_str(), p.second.as_str()))
+                    .collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        got,
+        vec![("vss_img", vec![("arrays.XP.vss", "arrays.XN.vss")])],
+        "`about` (inp, inn) must NOT be recorded as a cell pin pair"
+    );
+}

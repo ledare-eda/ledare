@@ -26,7 +26,7 @@ layout(
                 right_end(chain, body),
             ],
             rows = [
-                chain := resistors("R1 R2", body := rail("vss"), turned = ["R1"]),
+                chain := resistors("R1 R2", body := rail("vss"), tap = "down", turned = ["R1"]),
             ],
         ),
     ],

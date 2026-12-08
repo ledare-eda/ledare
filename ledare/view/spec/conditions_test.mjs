@@ -236,7 +236,7 @@ test("a condition stated twice and a cell of several evaluations say so on hover
     tipOf(1),
   );
   assert.ok(!tipOf(2).includes("Stated"), tipOf(2));
-  // A cell of `every(...)`, whose sentence the page's data calls `ev`, is
+  // A cell of `worst(...)`, whose sentence the page's data calls `ev`, is
   // one evaluation, never one per character of its sentence.
   assert.ok(!tipOf(3).includes("evaluations"), tipOf(3));
   // The detail, at the condition chosen, lists every evaluation.

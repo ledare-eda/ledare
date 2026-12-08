@@ -758,7 +758,7 @@ pub(crate) fn linear_scale(from: &str, to: &str) -> bool {
 }
 
 /// Which element of a collection a statistic's line samples at one condition:
-/// an `each(...)` member's by its pattern and line label, or an `every(...)`
+/// an `each(...)` member's by its pattern and line label, or a `worst(...)`
 /// line's by a member's key at that condition (`Measurement.every.key` for the
 /// judged member, or any key of `Measurement.every.members`).
 #[derive(Clone, Copy)]
@@ -1473,6 +1473,12 @@ impl Filler<'_> {
                 Some(outcome) if self.decoded(&expected, &id, Some(outcome)).is_ok()
             )
         });
+        let child_forms = crate::child_forms::from_report(&report.child_forms);
+        let child_forms_unwired = if child_forms.is_empty() {
+            String::new()
+        } else {
+            crate::child_forms::unwired_note(&report.resting, &report.module, &view.block)
+        };
         Ok(proto::Results {
             netlist: netlist.to_string(),
             module: report.module.clone(),
@@ -1487,6 +1493,8 @@ impl Filler<'_> {
                 .iter()
                 .map(|left| left.test.clone())
                 .collect(),
+            child_forms,
+            child_forms_unwired,
             ..Default::default()
         })
     }
@@ -1522,7 +1530,7 @@ impl Filler<'_> {
     /// The dimension of the field path that the line of `test` that `found` is
     /// of judges directly, `measure.path`, a constant indexed or keyed member
     /// (`measure.f[0]`, `measure.outputs["outa"].settling[1]`),
-    /// `each(measure.path)` or `every(measure.path)` (crossing at most one
+    /// `each(measure.path)` or `worst(measure.path)` (crossing at most one
     /// unindexed collection, with any slice stripped and optional constant
     /// indices `[n]` on repeated fields after it), as its type's result
     /// declares it, of the result that one of the test's calls gave; none of
@@ -1734,7 +1742,7 @@ impl Filler<'_> {
     /// The samples' figures of a statistic's line, at each of its test's
     /// conditions: the statistic's argument read of each Monte Carlo
     /// sample's result, as the runner reads it there, with the spec's formulas
-    /// resolved; of `each(...)` at its own member's key, and of `every(...)` at
+    /// resolved; of `each(...)` at its own member's key, and of `worst(...)` at
     /// the judged member's key at that condition (`Cell.every_key`), or empty
     /// where the report gives none. Where a cell merges several runner
     /// conditions (`Condition.indices` holds more than one), leaves samples
@@ -1796,7 +1804,7 @@ impl Filler<'_> {
             let has_every_members =
                 expectation.every && cells.get(i).is_some_and(|c| !c.every_members.is_empty());
             // A member's line of `each(...)` reads the element that its label
-            // names; a line of `every(...)` reads the judged member's key at
+            // names; a line of `worst(...)` reads the judged member's key at
             // this condition, carrying through any extraction error first and
             // leaving samples empty where the report simply gives no key (still
             // reading any report members below so one member's failure never
@@ -1888,7 +1896,7 @@ impl Filler<'_> {
                 None => None,
             };
             // Decode each sample message lazily once per condition so reading
-            // every member of `every(...)` does not re-decode the pool's results.
+            // every member of `worst(...)` does not re-decode the pool's results.
             let mut decoded_samples: Vec<Option<Result<DynamicMessage, String>>> =
                 vec![None; mc.samples as usize];
             let mut read_raw = |target: Option<SampleMember<'_>>,

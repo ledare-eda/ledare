@@ -321,13 +321,33 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
     if !expanded.unpaired.is_empty() {
         out.push_str("unpaired pins:\n");
         for unpaired in &expanded.unpaired {
-            let _ = writeln!(
-                out,
-                "  {} under {}, taken at {}",
-                unpaired.contact,
-                unpaired.statement,
-                place(file, text, unpaired.start)
-            );
+            let _ = if unpaired.reason.is_empty() {
+                writeln!(
+                    out,
+                    "  {} under {}, taken at {}",
+                    unpaired.contact,
+                    unpaired.statement,
+                    place(file, text, unpaired.start)
+                )
+            } else {
+                writeln!(
+                    out,
+                    "  {} under {}, taken at {} ({})",
+                    unpaired.contact,
+                    unpaired.statement,
+                    place(file, text, unpaired.start),
+                    unpaired.reason
+                )
+            };
+        }
+    }
+    if !expanded.cell_pin_pairs.is_empty() {
+        out.push_str("paired cell pins:\n");
+        for paired in &expanded.cell_pin_pairs {
+            let _ = writeln!(out, "  {}:", paired.name);
+            for pair in &paired.pins {
+                let _ = writeln!(out, "    {} ~ {}", pair.first, pair.second);
+            }
         }
     }
     if !expanded.apart.is_empty() {
@@ -366,6 +386,9 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
                 sources.extend(
                     (axis.images.iter())
                         .map(|pair| format!("rows {} and {}", pair.upper, pair.lower)),
+                );
+                sources.extend(
+                    (axis.cells.iter()).map(|row| format!("the subcell of the row of cells {row}")),
                 );
                 let _ = writeln!(
                     out,

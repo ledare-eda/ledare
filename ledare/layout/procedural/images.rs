@@ -14,6 +14,8 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use expansion_rust_proto::ledare::stick::CellPinPairs;
+use graph_rust_proto::ledare::routing::Pair;
 use procedural_host::{Call, Keywords, described, known_keywords, str_of, strs};
 use starlark::environment::GlobalsBuilder;
 use starlark::eval::Evaluator;
@@ -21,7 +23,7 @@ use starlark::starlark_module;
 use starlark::values::Value;
 use starlark::values::dict::DictRef;
 
-use crate::correspondences::{heads_unalike, recorded_heads};
+use crate::correspondences::{heads_unalike, recorded_cell_pins, recorded_heads};
 use crate::handles::handle;
 use crate::host::Layout;
 use crate::routing::{fault, free, new_name, required, terminal_of, things_in, two};
@@ -406,6 +408,21 @@ pub(crate) fn image_words(builder: &mut GlobalsBuilder) {
                 return Err(call.fail(words));
             }
             let heads = recorded_heads(&recorder, &pairs);
+            let cell_pins = recorded_cell_pins(&pairs);
+            if !cell_pins.is_empty() {
+                recorder.cell_pin_pairs.push(CellPinPairs {
+                    name: name.clone(),
+                    pins: cell_pins
+                        .into_iter()
+                        .map(|(first, second)| Pair {
+                            first,
+                            second,
+                            ..Default::default()
+                        })
+                        .collect(),
+                    ..Default::default()
+                });
+            }
             let routing = &mut recorder.routing;
             let what = format!(
                 "the image `{name}`, {} of {} thing{}",

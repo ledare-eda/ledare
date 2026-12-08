@@ -322,6 +322,20 @@ pub(crate) fn check(inputs: &Inputs, recorder: &Recorder) -> Vec<Diagnostic> {
             Align::Bottom
         }
         Some(align::Align::Rows(named)) => Align::Named(named.rows.clone()),
+        Some(align::Align::Links(links)) => Align::Links(
+            links
+                .links
+                .iter()
+                .filter_map(|link| {
+                    Some(placed::AlignLink {
+                        frame: usize::try_from(link.frame).ok()?,
+                        reference: usize::try_from(link.reference).ok()?,
+                        row: link.row.clone(),
+                        ref_row: link.ref_row.clone(),
+                    })
+                })
+                .collect(),
+        ),
         _ => Align::Top,
     });
     let together = together(recorder, &names, &adjacent);

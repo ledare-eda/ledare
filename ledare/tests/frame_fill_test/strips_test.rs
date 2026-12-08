@@ -69,15 +69,105 @@ const FIXTURES: &[(&str, &[Frame])] = &[
         "edge_script",
         &[("caps_a", false, true), ("caps_b", false, true)],
     ),
+    (
+        "flat_half_turn_script",
+        &[("left", false, true), ("side", false, false)],
+    ),
+    // Step 7's: frames side by side holding subcells, each subcell's pair
+    // credited to its frame's axis, and a frame that relies on its
+    // subcell's own axis height top to bottom.
+    (
+        "cells_pairs",
+        &[("first", true, false), ("second", true, false)],
+    ),
+    (
+        "cells_axis",
+        &[("left", true, true), ("bias", false, false)],
+    ),
+    // Step 9's: frames holding `mirror_y`-only subcells (no `|`) beside an
+    // unmirrored neighbour frame: each mirrored strip records `twice_axis_y`
+    // and no `axis_x`.
+    (
+        "subcell_mirror_y_equivalent_diffusion",
+        &[("left", false, true), ("bias", false, false)],
+    ),
+    (
+        "subcell_mirror_y_mos",
+        &[("left", false, true), ("bias", false, false)],
+    ),
+    (
+        "subcell_mirror_y_caps",
+        &[("left", false, true), ("side", false, false)],
+    ),
+    (
+        "subcell_mirror_y_caps_script",
+        &[("left", false, true), ("side", false, false)],
+    ),
+    (
+        "subcell_mirror_y_both_axes_caps",
+        &[("left", true, true), ("side", false, false)],
+    ),
+    (
+        "subcell_mirror_y_nested_caps_script",
+        &[("left", false, true), ("side", false, false)],
+    ),
+    (
+        "subcell_mirror_y_res",
+        &[("left", false, true), ("side", false, false)],
+    ),
+    // Step 11's: aligning frames side by side at their horizontal axes,
+    // including subcells of different heights, different-net axis rails,
+    // self-image passive rows, and procedural scripts.
+    (
+        "different_net_rails",
+        &[("left", false, true), ("right", false, true)],
+    ),
+    (
+        "self_image_cap_axis",
+        &[("mos", false, true), ("caps", false, true)],
+    ),
+    (
+        "subcells_axes_bottom",
+        &[
+            ("left", true, true),
+            ("right", true, true),
+            ("bias", false, false),
+        ],
+    ),
+    (
+        "subcells_axes_rail",
+        &[
+            ("left", true, true),
+            ("right", true, true),
+            ("bias", false, false),
+        ],
+    ),
+    (
+        "subcells_aligned_script",
+        &[
+            ("left", true, true),
+            ("right", true, true),
+            ("bias", false, false),
+        ],
+    ),
 ];
 
-/// The fixtures whose frames' ties stand level, so that each frame mirrored
-/// top to bottom is so about one height: `axes_level`'s by their
-/// correspondences, `axis_script`'s by a tie and a correspondence, and
+/// The fixtures whose frames' horizontal axes stand level, so that each frame
+/// mirrored top to bottom is so about one height: `axes_level`'s by their
+/// correspondences, `axis_script`'s by a tie and a correspondence,
 /// `edge_script`'s by a tie and a free correspondence of the vss rail's end
-/// at the right edge with itself, which the drawing reads of the lowering's
-/// points as it does any node's.
-const LEVEL: &[&str] = &["axes_level", "axis_script", "edge_script"];
+/// at the right edge with itself, and step 11's fixtures aligned by
+/// `align_axes` or procedural `align`.
+const LEVEL: &[&str] = &[
+    "axes_level",
+    "axis_script",
+    "edge_script",
+    "different_net_rails",
+    "self_image_cap_axis",
+    "subcells_axes_bottom",
+    "subcells_axes_rail",
+    "subcells_aligned_script",
+];
 
 /// The mirrored strips that hold no square in their mirrored parts, each
 /// fixture's on each PDK, by their frames: frames shorter than GF180MCU's
@@ -91,6 +181,7 @@ const UNFILLED: &[(&str, &str, &str)] = &[
     ("capacitors_beside", "gf180mcuD", "rail_u"),
     ("rail_axis", "gf180mcuD", "pair_frame"),
     ("rail_axis", "gf180mcuD", "loads"),
+    ("subcell_mirror_y_both_axes_caps", "gf180mcuD", "left"),
 ];
 
 /// A rectangle on a GDS layer and datatype, its corners in nm.

@@ -26,7 +26,7 @@ use starlark::values::list::ListRef;
 use starlark::values::tuple::TupleRef;
 
 use crate::cells::row_kind;
-use crate::host::Layout;
+use crate::host::{Inputs, Layout};
 use crate::recorder::{FrameAxis, FrameStated, Recorder};
 use crate::rows::{before_placement, refused};
 use crate::values::{FrameValue, GapValue, RowValue};
@@ -48,12 +48,13 @@ pub(crate) const GAPS: &str = "a list of gaps, each of `least_gap(...)` or `exac
 
 /// What `align` is.
 const ALIGN: &str = "\"top\", \"bottom\", or a tuple of rows' names, one of each frame, left to \
-                     right, whose rails the frames stand level at";
+                     right, standing level at each row's rail, single-subcell horizontal axis, \
+                     or self-image middle";
 
 /// What `images` holds.
-const IMAGES: &str = "a list of pairs of rows of a capacitor or of capacitor units, each a tuple \
-                      `(\"upper\", \"lower\")` for `mirror_y`, or `(\"upper\", \"lower\", kind)` \
-                      with `kind` `\"mirror_y\"` or `\"half_turn\"`";
+const IMAGES: &str = "a list of pairs of rows of a capacitor, of capacitor units or of resistors, \
+                      each a tuple `(\"upper\", \"lower\")` for `mirror_y`, or \
+                      `(\"upper\", \"lower\", kind)` with `kind` `\"mirror_y\"` or `\"half_turn\"`";
 
 /// One frame as `place_rows` places it: its name, "" of the rows' one
 /// frame; its rows and the gaps between them, by their indices among the
@@ -113,10 +114,10 @@ fn gaps_in(call: &Call, value: Option<Value>) -> starlark::Result<Vec<usize>> {
 /// `mirror_y` (`across = false`) or `(a, b, kind)` with `kind` `"mirror_y"`
 /// or `"half_turn"` (`across = true`), normalised with the upper row first.
 /// Refused at the call: a bad shape or kind, a name that isn't a row of
-/// `list`, a row that isn't of a capacitor or of capacitor units, a pair
-/// stated twice or a row paired with two rows, and a pair of two different
-/// rows inside a subcell (`subcell`), whose cut carries one axis across at
-/// x = 0 and can't carry each pair's top to bottom to its parent.
+/// `list`, a row that isn't of a capacitor, of capacitor units or of
+/// resistors, a pair stated twice or a row paired with two rows, and a pair
+/// of two different rows inside a subcell (`subcell`) unless it is in a
+/// single-frame `place_rows` (`!in_frame`) after `top_to_bottom(...)`.
 fn images_in(
     call: &Call,
     value: Option<Value>,
@@ -124,6 +125,7 @@ fn images_in(
     row_indices: &[usize],
     list: &str,
     subcell: bool,
+    in_frame: bool,
 ) -> starlark::Result<Vec<RowImage>> {
     let Some(given) = value else {
         return Ok(Vec::new());
@@ -188,15 +190,27 @@ fn images_in(
         };
         let is_capacitor =
             |row: &Native| matches!(row, Native::Capacitors(_) | Native::CapacitorUnits(_));
+        let is_resistor = |row: &Native| matches!(row, Native::Resistors(_));
         for (name, pos) in [(a_name, a_pos), (b_name, b_pos)] {
             let row = &recorder.rows[row_indices[pos]].row;
-            if !is_capacitor(row) {
+            if !is_capacitor(row) && !is_resistor(row) {
                 return Err(call.fail(format!(
-                    "`images` names `{name}`, a {}, not a row of a capacitor or of capacitor \
-                     units: only rows of a capacitor or of capacitor units are paired by `images`",
+                    "`images` names `{name}`, a {}, not a row of a capacitor, of capacitor units \
+                     or of resistors: only rows of a capacitor, of capacitor units or of \
+                     resistors are paired by `images`",
                     row_kind(row)
                 )));
             }
+        }
+        let row_a = &recorder.rows[row_indices[a_pos]].row;
+        let row_b = &recorder.rows[row_indices[b_pos]].row;
+        if is_resistor(row_a) != is_resistor(row_b) {
+            return Err(call.fail(format!(
+                "`images` pairs `{a_name}` (a {}) with `{b_name}` (a {}): `images` pairs two rows \
+                 of a capacitor or of capacitor units, or two rows of resistors",
+                row_kind(row_a),
+                row_kind(row_b)
+            )));
         }
         let (upper, lower) = if a_pos <= b_pos {
             (a_pos, b_pos)
@@ -205,14 +219,76 @@ fn images_in(
         };
         let upper_name = &recorder.rows[row_indices[upper]].name;
         let lower_name = &recorder.rows[row_indices[lower]].name;
-        if subcell && upper != lower {
-            return Err(call.fail(format!(
-                "`images` makes `{upper_name}` and `{lower_name}` each other's images in a \
-                 subcell, which can't picture a pair of capacitor rows top to bottom yet: a \
-                 subcell's cut carries one axis, across at its x = 0, which its parent credits \
-                 with every pair that it owns, not each pair's top to bottom; draw the two rows \
-                 in the block's own layout, or use an axis (`|`) in a row of capacitor units"
-            )));
+        if let (Native::Resistors(ra), Native::Resistors(rb)) = (
+            &recorder.rows[row_indices[upper]].row,
+            &recorder.rows[row_indices[lower]].row,
+        ) {
+            if upper == lower {
+                return Err(call.fail(format!(
+                    "`images` pairs `{upper_name}` with itself, but a row of resistors' tap \
+                     stands on one side ({}), so it can't be its own top-to-bottom image",
+                    ra.tap.str().unwrap_or("down")
+                )));
+            }
+            if ra.right.is_some() || rb.right.is_some() {
+                let bad = if ra.right.is_some() {
+                    upper_name
+                } else {
+                    lower_name
+                };
+                return Err(call.fail(format!(
+                    "`images` pairs `{bad}`, a row of resistors with an axis (`|`), top to bottom: \
+                     a row of resistors with an axis mirrors its resistors left to right, and \
+                     each resistor is drawn once"
+                )));
+            }
+            if ra.tap == rb.tap {
+                let tap = ra.tap.str().unwrap_or("down");
+                let (other, inward, outward) = if tap == "down" {
+                    ("up", lower_name, upper_name)
+                } else {
+                    ("down", upper_name, lower_name)
+                };
+                return Err(call.fail(format!(
+                    "`images` pairs `{upper_name}` and `{lower_name}`, whose taps both stand \
+                     {tap}: write `tap = \"{other}\"` on `{inward}` (taps inward) or on \
+                     `{outward}` (taps outward)"
+                )));
+            }
+        }
+        if subcell && upper != lower && (in_frame || across || recorder.top_to_bottom.is_none()) {
+            let extra = if is_resistor(row_a) {
+                "or use an axis (`|`) in a row of resistors"
+            } else {
+                "or use an axis (`|`) in a row of capacitor units"
+            };
+            let message = if in_frame {
+                format!(
+                    "`images` makes `{upper_name}` and `{lower_name}` each other's images in a \
+                     subcell of frames side by side: a subcell with several frames has no single \
+                     top-to-bottom axis; draw the two rows in a single-frame subcell with \
+                     `top_to_bottom()` before `place_rows(...)`, in the block's own layout, {extra}"
+                )
+            } else if across {
+                format!(
+                    "`images` makes `{upper_name}` and `{lower_name}` each other's images under \
+                     `half_turn` in a subcell: a `half_turn` turns the two rows across the \
+                     vertical axis as well as top to bottom, not a horizontal reflection \
+                     (`mirror_y`); pair them with `mirror_y` (the default 2-tuple) after calling \
+                     `top_to_bottom(...)` before `place_rows(...)`, draw the two rows in the \
+                     block's own layout, {extra}"
+                )
+            } else {
+                format!(
+                    "`images` makes `{upper_name}` and `{lower_name}` each other's images in a \
+                     subcell without `top_to_bottom()`: pairing passive rows top to bottom in a \
+                     subcell requires calling `top_to_bottom(...)` before `place_rows(...)` so \
+                     its fill and recorded axis height mirror top to bottom; call \
+                     `top_to_bottom()` before `place_rows(...)`, draw the two rows in the block's \
+                     own layout, {extra}"
+                )
+            };
+            return Err(call.fail(message));
         }
         if found.iter().any(|img| img.a == upper && img.b == lower) {
             return Err(call.fail(if upper == lower {
@@ -277,8 +353,9 @@ fn axis_in(
         None => None,
         Some(value) => Some(value.unpack_str().ok_or_else(|| {
             call.fail(format!(
-                "`axis` is {}: the name of a rail of the frame, or of a `mirror_y` \
-                 correspondence, whose height the frame's fill is mirrored about",
+                "`axis` is {}: the name of a rail of the frame, of a `mirror_y` \
+                 correspondence, or of a row of cells whose subcell is its own image top to \
+                 bottom, whose height the frame's fill is mirrored about",
                 described(value)
             ))
         })?),
@@ -298,7 +375,7 @@ fn axis_in(
                 "`top_to_bottom = True` is given with neither `axis` nor `images`, so nothing \
                  establishes the height about which the frame's fill is mirrored: name a rail of \
                  the frame on its axis, or a `mirror_y` correspondence, as `axis`, or pair its \
-                 rows of a capacitor as `images`, whose midpoints give it",
+                 rows of a capacitor or of resistors as `images`, whose midpoints give it",
             ));
         }
         return Ok(Some(FrameAxis::Images));
@@ -306,17 +383,60 @@ fn axis_in(
     let row = (row_indices.iter())
         .map(|&r| &recorder.rows[r])
         .find(|row| row.name == axis);
+    axis_row(axis, row)
+        .map(Some)
+        .map_err(|words| call.fail(words))
+}
+
+/// What `axis`, naming `row` of a frame or, where it names none, a
+/// correspondence, takes the frame's axis height from (`FrameAxis`): a
+/// rail's centre; a row of cells that places one subcell alone, the height
+/// that the subcell's cell records as its own image top to bottom, where
+/// the row places it; or a correspondence's centre. Refused, in these
+/// words: any other row, a row of cells that places none, or another cell
+/// beside it, and one that turns its subcell a quarter, which lays the
+/// subcell's axis across.
+pub(crate) fn axis_row(
+    axis: &str,
+    row: Option<&crate::recorder::Declared>,
+) -> Result<FrameAxis, String> {
     match row {
-        None => Ok(Some(FrameAxis::Correspondence(axis.to_string()))),
+        None => Ok(FrameAxis::Correspondence(axis.to_string())),
         Some(row) if matches!(row.row, Native::Cell(CellRow::Taps(_))) => {
-            Ok(Some(FrameAxis::Rail(axis.to_string())))
+            Ok(FrameAxis::Rail(axis.to_string()))
         }
-        Some(row) => Err(call.fail(format!(
-            "`axis` names `{axis}`, a {} of the frame, not a rail: the frame's fill is \
-             mirrored about the centre of a rail, or about a `mirror_y` correspondence's \
-             centre",
+        Some(row) if matches!(row.row, Native::Instances(_)) => {
+            let Native::Instances(cells) = &row.row else {
+                unreachable!("a row of cells");
+            };
+            let says = "`axis` names a rail, a `mirror_y` correspondence, or a row of cells that \
+                        places a subcell alone whose own layout is its own image top to bottom, \
+                        whose axis height its cell records";
+            if row.subcells.len() != 1 || cells.names().len() != 1 {
+                return Err(format!(
+                    "`axis` names `{axis}`, a row of cells that places {}: {says}",
+                    if row.subcells.is_empty() {
+                        "no subcell"
+                    } else {
+                        "other cells beside its subcell"
+                    }
+                ));
+            }
+            if let Some((_, turn)) = cells.turned.iter().find(|(_, t)| t.rem_euclid(180) == 90) {
+                return Err(format!(
+                    "`axis` names `{axis}`, whose subcell is turned by {turn}, which lays the \
+                     subcell's own axis across, where no height can stand on it: turn it 180, \
+                     or not at all, or establish the axis height otherwise"
+                ));
+            }
+            Ok(FrameAxis::Cells(axis.to_string()))
+        }
+        Some(row) => Err(format!(
+            "`axis` names `{axis}`, a {} of the frame, not a rail or a row of cells: the frame's \
+             fill is mirrored about the centre of a rail, about a `mirror_y` correspondence's \
+             centre, or about the axis of a subcell that is its own image top to bottom",
             row_kind(&row.row)
-        ))),
+        )),
     }
 }
 
@@ -421,6 +541,7 @@ pub(crate) fn placing(
             &taken,
             "`place_rows`' list",
             layout.subcell,
+            false,
         )?;
         return Ok(Placing {
             frames: vec![Laid {
@@ -678,6 +799,7 @@ pub(crate) fn frame_words(builder: &mut GlobalsBuilder) {
                 &taken,
                 &format!("the frame `{name}`'s list"),
                 layout.subcell,
+                true,
             )?;
             let top_to_bottom = axis_in(
                 &call,
@@ -709,13 +831,76 @@ pub(crate) fn frame_words(builder: &mut GlobalsBuilder) {
     }
 }
 
+/// Why `whose` `axis` naming the row of cells `row_name` cannot rely on its
+/// subcell's own top-to-bottom axis height: the placed subcell's drawn cell
+/// recorded no `twice_axis_y` (or, where no drawn cell is loaded, its part
+/// carries `top_to_bottom = false`), so refusing here at the host avoids a
+/// late failure at strip draw time. None where the subcell records its own
+/// axis height.
+fn subcell_axis_problem(
+    inputs: &Inputs,
+    recorder: &Recorder,
+    whose: &str,
+    row_name: &str,
+) -> Option<String> {
+    let row = recorder
+        .rows
+        .iter()
+        .find(|row| row.taken && row.name == row_name)?;
+    let [called] = row.subcells.as_slice() else {
+        return None;
+    };
+    let subcell = inputs.subcell(&called.name)?;
+    let no_own_axis = || {
+        format!(
+            "{whose} `axis` names `{row_name}`, whose subcell `{}` declares no top-to-bottom axis \
+             of its own: call `top_to_bottom(axis = ...)` (or `top_to_bottom()` with passive row \
+             `images`) in `{}`, or establish the axis height otherwise",
+            called.name, called.name
+        )
+    };
+    if let Some(library) = subcell.cells.as_option()
+        && let Some(geometry) = library.cells.iter().find_map(|c| match &c.body {
+            Some(cell_rust_proto::ledare::cell::Body::Geometry(g)) if c.name == library.top => {
+                Some(g)
+            }
+            _ => None,
+        })
+    {
+        if geometry.twice_axis_y.is_some() {
+            return None;
+        }
+        return Some(if !geometry.axis_unsettled.is_empty() {
+            format!(
+                "{whose} `axis` names `{row_name}`, whose subcell `{}`'s own drawing records no \
+                 height: {}",
+                called.name, geometry.axis_unsettled
+            )
+        } else {
+            no_own_axis()
+        });
+    }
+    if subcell.part.as_option().is_some_and(|p| !p.top_to_bottom) {
+        return Some(no_own_axis());
+    }
+    None
+}
+
 /// Every failure of the checks after the run of what frames state, at its
 /// place: a frame that no `place_rows` takes; `top_to_bottom()` of frames
 /// side by side, as fill mirroring across the middle row is asked only of a
 /// layout of one frame, and a frame among several asks it of its own strip
-/// (`frame(..., top_to_bottom = True)`); and a frame's `axis` that names no
-/// `mirror_y` correspondence that the script made, nor a rail of the frame.
-pub(crate) fn check(recorder: &Recorder) -> Vec<Diagnostic> {
+/// (`frame(..., top_to_bottom = True)`); a frame's `axis` that names no
+/// `mirror_y` correspondence that the script made, nor a rail of the frame,
+/// nor a row of cells whose subcell declares and records its own
+/// top-to-bottom axis height; and `top_to_bottom(axis = ...)` of the block's
+/// own layout of one frame (`inputs.part().is_none()`), whose fill is
+/// mirrored about its drawn box's middle row, which reads no source: `axis`
+/// states a subcell's height, which its cell records for a frame of its
+/// placer that relies on it, as Stick refuses a `mirror_y`'s `axis` in the
+/// block's own layout of one frame.
+pub(crate) fn check(inputs: &Inputs, recorder: &Recorder) -> Vec<Diagnostic> {
+    let own = inputs.part().is_none();
     let mut failures = Vec::new();
     for frame in recorder.frames.iter().filter(|f| !f.taken) {
         failures.push(Diagnostic::at(
@@ -741,26 +926,67 @@ pub(crate) fn check(recorder: &Recorder) -> Vec<Diagnostic> {
         ));
     }
     let graph = &recorder.routing.graph;
-    for frame in recorder.frames.iter().filter(|f| f.taken) {
-        let Some(FrameAxis::Correspondence(named)) = &frame.top_to_bottom else {
-            continue;
-        };
+    // Why `whose` `axis` that names the correspondence `named` names no
+    // `mirror_y`, None where it does.
+    let unmirrored = |whose: &str, named: &str| -> Option<String> {
         let found = (graph.correspondences.iter()).find(|c| c.name == *named);
-        let words = match found {
-            Some(c) if c.transform.as_known() == Some(Transform::MIRROR_Y) => continue,
-            Some(_) => format!(
-                "the frame `{}`'s `axis` names the correspondence `{named}`, which isn't a \
-                 `mirror_y`: a frame's fill is mirrored top to bottom about a `mirror_y`'s centre",
-                frame.name
-            ),
-            None => format!(
-                "the frame `{}`'s `axis` names `{named}`, which is neither a row of the frame nor \
-                 a correspondence that pairs nodes: name a rail of the frame on its axis, or a \
-                 `mirror_y` correspondence",
-                frame.name
-            ),
+        match found {
+            Some(c) if c.transform.as_known() == Some(Transform::MIRROR_Y) => None,
+            Some(_) => Some(format!(
+                "{whose} `axis` names the correspondence `{named}`, which isn't a `mirror_y`: a \
+                 frame's fill is mirrored top to bottom about a `mirror_y`'s centre"
+            )),
+            None => Some(format!(
+                "{whose} `axis` names `{named}`, which is neither a row of the frame nor a \
+                 correspondence that pairs nodes: name a rail of the frame on its axis, or a \
+                 `mirror_y` correspondence"
+            )),
+        }
+    };
+    for frame in recorder.frames.iter().filter(|f| f.taken) {
+        let whose = format!("the frame `{}`'s", frame.name);
+        let words = match &frame.top_to_bottom {
+            Some(FrameAxis::Correspondence(named)) => unmirrored(&whose, named),
+            Some(FrameAxis::Cells(row)) => subcell_axis_problem(inputs, recorder, &whose, row),
+            _ => None,
         };
-        failures.push(Diagnostic::at(&frame.place, words));
+        if let Some(words) = words {
+            failures.push(Diagnostic::at(&frame.place, words));
+        }
+    }
+    // The block's own layout of one frame, whose fill reads no source.
+    if let (false, true, Some(place), Some(named)) = (
+        several,
+        own,
+        &recorder.top_to_bottom,
+        &recorder.top_to_bottom_axis,
+    ) {
+        failures.push(Diagnostic::at(
+            place,
+            format!(
+                "`top_to_bottom`'s `axis`, `{named}`, gives no height here: the block's own \
+                 layout of one frame mirrors its fill about its drawn box's middle row, which \
+                 reads no source; `axis` states the height about which a subcell's own layout \
+                 is its own image, which its cell records for a frame of its placer that relies \
+                 on it: drop it here"
+            ),
+        ));
+        return failures;
+    }
+    // A script of one frame's `top_to_bottom(axis = ...)`, held to what it
+    // names as a frame's `axis` is.
+    if let (Some(place), Some(found)) = (&recorder.top_to_bottom, recorder.own_axis()) {
+        let words = match found {
+            Err(words) => Some(words),
+            Ok(FrameAxis::Correspondence(named)) => unmirrored("`top_to_bottom`'s", &named),
+            Ok(FrameAxis::Cells(row)) => {
+                subcell_axis_problem(inputs, recorder, "`top_to_bottom`'s", &row)
+            }
+            Ok(_) => None,
+        };
+        if let Some(words) = words {
+            failures.push(Diagnostic::at(place, words));
+        }
     }
     failures
 }

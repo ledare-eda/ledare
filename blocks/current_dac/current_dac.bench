@@ -6,8 +6,6 @@ middle = (r().lowest_output_per_supply + r().highest_output_per_supply) / 2 * co
 highest = r().highest_output_per_supply * condition().vdd
 outp_case = {0: lowest, 1: middle, 2: highest, 3: lowest, 4: highest}[condition()["output_case"]]
 outn_case = {0: lowest, 1: middle, 2: highest, 3: highest, 4: lowest}[condition()["output_case"]]
-before = {0: 0, 1: 7, 2: 3, 3: 4}[condition()["transition"]]
-after = {0: 7, 1: 0, 2: 4, 3: 3}[condition()["transition"]]
 
 clamped = fixture(
     parameters = [
@@ -296,8 +294,8 @@ bench(
             outp = "AP",
             outn = "AN",
             input = "ibias",
-            before = before,
-            after = after,
+            before = condition()["before"],
+            after = condition()["after"],
             rise = q("1e-9 s"),
             observe = 1.2 * r().max_settling_time,
             samples = [r().max_settling_time],

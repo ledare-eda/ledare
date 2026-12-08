@@ -213,6 +213,7 @@ def resistors(name: str, *left: str) -> DeclaredRow:
     row = DeclaredRow()
     row.resistors.left.extend(left)
     row.resistors.name.str = name
+    row.resistors.tap.str = "down"
     row.resistors.flipped.tuple.SetInParent()
     return row
 

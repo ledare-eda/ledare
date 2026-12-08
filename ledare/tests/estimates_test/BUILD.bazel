@@ -5,7 +5,7 @@ load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ledare:block_info_test.bzl", "block_info_test")
+load("//ledare:block_info_test.bzl", "block_info_test", "block_under_test_files_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_variant", "ledare_verification", "rules_for_tests")
@@ -709,6 +709,167 @@ py_test(
     deps = ["//ledare:exceptions_py_pb2"],
 )
 
+# Reason-free `EffectiveInputs` extraction, `inherit_estimates = True` variant
+# inheritance (inheriting declines, scalar+named overrides, and transient
+# figures without leaking `unchecked` opt-outs), and empty `EffectiveInputs`
+# for blocks without an exceptions file.
+ledare_exceptions(
+    name = "effective_inputs_shared_exceptions",
+    src = "effective_inputs_exceptions.txtpb",
+    targets = [
+        ":effective_base",
+        ":effective_em_unchecked",
+    ],
+)
+
+[
+    rules_for_tests.facts(
+        name = name + "_facts",
+        exceptions = "@@//ledare/tests/estimates_test:effective_inputs_shared_exceptions",
+        has_layout = True,
+        has_spec = True,
+        pdks = {"gf180mcuD": PDKS["gf180mcuD"]},
+        processes = ["gf180mcuD"],
+        target = name,
+        visibility = ["//ledare:__pkg__"],
+    )
+    for name in [
+        "effective_base",
+        "effective_em_unchecked",
+    ]
+]
+
+[
+    rules_for_tests.exceptions_extract(
+        name = name + "_exceptions_extract",
+        exceptions = ":effective_inputs_shared_exceptions",
+        facts = ":%s_facts" % name,
+    )
+    for name in [
+        "effective_base",
+        "effective_em_unchecked",
+    ]
+]
+
+[
+    rules_for_tests.block(
+        name = name,
+        block = "//ledare/tests/estimates_test:" + name,
+        exceptions = ":%s_exceptions_extract" % name,
+        facts = ":%s_facts" % name,
+        parameters_files = {"gf180mcuD": ":resistor_gf180mcuD_parameters"},
+        processes = ["gf180mcuD"],
+        requirements_files = {"gf180mcuD": ":resistor_gf180mcuD_requirements"},
+        deps = [":resistor"],
+    )
+    for name in [
+        "effective_base",
+        "effective_em_unchecked",
+    ]
+]
+
+[
+    (
+        rules_for_tests.facts(
+            name = base + "_inherited_facts",
+            base_facts = ":%s_facts" % base,
+            has_layout = False,
+            has_spec = True,
+            processes = ["gf180mcuD"],
+            target = base + "_inherited",
+        ),
+        rules_for_tests.exceptions_extract(
+            name = base + "_inherited_exceptions_extract",
+            facts = ":%s_inherited_facts" % base,
+        ),
+        rules_for_tests.block(
+            name = base + "_inherited",
+            block = "//ledare/tests/estimates_test:%s_inherited" % base,
+            exceptions = ":%s_inherited_exceptions_extract" % base,
+            facts = ":%s_inherited_facts" % base,
+            inherit_estimates = True,
+            layoutless = True,
+            parameters_files = {"gf180mcuD": ":resistor_gf180mcuD_parameters"},
+            processes = ["gf180mcuD"],
+            requirements_files = {"gf180mcuD": ":resistor_gf180mcuD_requirements"},
+            deps = [":" + base],
+        ),
+        block_info_test(
+            name = base + "_inherited_block_info_test",
+            block = "//ledare/tests/estimates_test:%s_inherited" % base,
+            estimates_extraction = "ledare/tests/estimates_test/%s_exceptions_extract" % base,
+            generator = "ledare/tests/estimates_test/resistor_generator.binpb",
+            parameters_files = {"gf180mcuD": "ledare/tests/estimates_test/resistor_gf180mcuD_parameters.binpb"},
+            parameters_message = "ledare.NoParameters",
+            processes = ["gf180mcuD"],
+            reasons = True,
+            requirements_files = {"gf180mcuD": "ledare/tests/estimates_test/resistor_gf180mcuD_requirements.binpb"},
+            script = "ledare/tests/estimates_test/resistor.schi.star",
+            simulation_stages = 1,
+            sources = [],
+            spec = "ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/estimates_test/resistor_verification_hooks_spec.binpb",
+            symmetry_stages = 3,
+            target_under_test = ":%s_inherited" % base,
+            transient_figures_files = {"gf180mcuD": "ledare/tests/estimates_test/%s_exceptions_extract/gf180mcuD/transient_figures.binpb" % base},
+        ),
+    )
+    for base in [
+        "effective_base",
+        "effective_em_unchecked",
+    ]
+]
+
+block_info_test(
+    name = "resistor_no_exceptions_block_info_test",
+    block = "//ledare/tests/estimates_test:resistor",
+    generator = "ledare/tests/estimates_test/resistor_generator.binpb",
+    parameters_files = {"gf180mcuD": "ledare/tests/estimates_test/resistor_gf180mcuD_parameters.binpb"},
+    parameters_message = "ledare.NoParameters",
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": "ledare/tests/estimates_test/resistor_gf180mcuD_requirements.binpb"},
+    script = "ledare/tests/estimates_test/resistor.schi.star",
+    simulation_stages = 1,
+    sources = [],
+    spec = "ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/estimates_test/resistor_verification_hooks_spec.binpb",
+    symmetry_stages = 3,
+    target_under_test = ":resistor",
+)
+
+block_info_test(
+    name = "resistor_declining_base_block_info_test",
+    block = "//ledare/tests/estimates_test:resistor_declining_base",
+    effective_inputs = {"gf180mcuD": "ledare/tests/estimates_test/resistor_declining_estimates/gf180mcuD/effective_inputs.binpb"},
+    estimates_extraction = "ledare/tests/estimates_test/resistor_declining_estimates",
+    generator = "ledare/tests/estimates_test/resistor_generator.binpb",
+    inheritable_effective_inputs = {"gf180mcuD": "ledare/tests/estimates_test/resistor_declining_estimates/gf180mcuD/effective_inputs.binpb"},
+    parameters_files = {"gf180mcuD": "ledare/tests/estimates_test/resistor_declining_base_gf180mcuD_parameters.binpb"},
+    parameters_message = "ledare.NoParameters",
+    processes = ["gf180mcuD"],
+    reasons = True,
+    requirements_files = {"gf180mcuD": "ledare/tests/estimates_test/resistor_declining_base_gf180mcuD_requirements.binpb"},
+    script = "ledare/tests/estimates_test/resistor.schi.star",
+    simulation_stages = 1,
+    sources = [],
+    spec = "ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/estimates_test/resistor_verification_hooks_spec.binpb",
+    symmetry_stages = 3,
+    target_under_test = ":resistor_declining_base",
+    transient_figures_files = {"gf180mcuD": "ledare/tests/estimates_test/resistor_overridden_exceptions_extract/gf180mcuD/transient_figures.binpb"},
+)
+
+py_test(
+    name = "effective_inputs_test",
+    size = "small",
+    srcs = ["effective_inputs_test.py"],
+    data = [
+        ":effective_base_exceptions_extract",
+        ":effective_em_unchecked_exceptions_extract",
+        ":resistor_declining_estimates",
+        ":resistor_exceptions_extract",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = ["//ledare:exceptions_py_pb2"],
+)
+
 # A sweep of it, whose variants inherit its estimates so; and a sweep whose
 # own exceptions file declines the estimate that its block overrides, which
 # its variant then declines, its reason naming the sweep, and whose record
@@ -868,6 +1029,83 @@ block_info_test(
     target_under_test = ":parent_plain_child",
 )
 
+# `parent_plain_child` overrides `resistor` to `:resistor`, so its
+# `block_under_test_files` carries `:resistor`'s provider in place of its
+# base block's `:resistor_overridden`, and no extracted files (`layout = False`).
+block_under_test_files_test(
+    name = "parent_plain_child_block_under_test_files_test",
+    block = "//ledare/tests/estimates_test:parent_plain_child",
+    child_targets = {"resistor": ":resistor_block_under_test_files"},
+    children = {"resistor": "//ledare/tests/estimates_test:resistor"},
+    has_layout = False,
+    has_spec = True,
+    processes = ["gf180mcuD"],
+    schematic = {"gf180mcuD": "ledare/tests/estimates_test/parent_plain_child_gf180mcuD_simulations/block_under_test.binpb"},
+    target_under_test = ":parent_plain_child_block_under_test_files",
+)
+
+# Aliased child: declaring `<alias>_block_under_test_files` beside an aliased
+# child (with visibility to `//ledare:__pkg__`) lets a parent variant resolve
+# that child's `LedareBlockUnderTestFilesInfo` through the alias.
+alias(
+    name = "resistor_alias",
+    actual = ":resistor",
+)
+
+[
+    alias(
+        name = "resistor_alias" + suffix,
+        actual = ":resistor" + suffix,
+        tags = ["manual"] if suffix == "_block_under_test_files" else [],
+        visibility = ["//ledare:__pkg__"],
+    )
+    for suffix in [
+        "_block_under_test_files",
+        "_schematic",
+        "_schematic_circuits",
+        "_schematic_views",
+    ]
+]
+
+ledare_variant(
+    name = "parent_aliased_child",
+    block = ":parent",
+    children = {"resistor": ":resistor_alias"},
+    layout = False,
+    processes = ["gf180mcuD"],
+)
+
+block_under_test_files_test(
+    name = "parent_aliased_child_block_under_test_files_test",
+    block = "//ledare/tests/estimates_test:parent_aliased_child",
+    child_targets = {"resistor": ":resistor_block_under_test_files"},
+    children = {"resistor": "//ledare/tests/estimates_test:resistor"},
+    has_layout = False,
+    has_spec = True,
+    label = "@@//ledare/tests/estimates_test:parent_aliased_child",
+    processes = ["gf180mcuD"],
+    schematic = {"gf180mcuD": "ledare/tests/estimates_test/parent_aliased_child_gf180mcuD_simulations/block_under_test.binpb"},
+    target_under_test = ":parent_aliased_child_block_under_test_files",
+)
+
+# Same-owner variant vs base mismatch: `:parent`'s child `resistor` is the
+# variant `:resistor_overridden`, which shares `owner` with `:resistor`, so
+# passing `:resistor_block_under_test_files` must be refused by `label`.
+rules_for_tests.block_under_test_files(
+    name = "parent_wrong_variant_but_files",
+    testonly = True,
+    block = ":parent",
+    children = {"resistor": ":resistor_block_under_test_files"},
+    schematic_pools = {"gf180mcuD": ":parent_gf180mcuD_simulations"},
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "parent_wrong_variant_but_files_test",
+    message = "child `resistor`'s block_under_test_files is @@//ledare/tests/estimates_test:resistor's, not @@//ledare/tests/estimates_test:resistor_overridden's",
+    target_under_test = ":parent_wrong_variant_but_files",
+)
+
 # What a variant's child must be, each refused by the rule of a variant's
 # `name` that the macro uses, manual: in place of one of its block's
 # children, and of the code of that child.
@@ -997,6 +1235,7 @@ build_test(
     alias(
         name = "parent_elsewhere" + suffix,
         actual = ":parent" + suffix,
+        tags = ["manual"] if suffix == "_block_under_test_files" else [],
         visibility = [
             "//ledare:__pkg__",
             "//ledare/tests/estimates_test/elsewhere:__pkg__",
@@ -1004,6 +1243,7 @@ build_test(
     )
     for suffix in [
         "",
+        "_block_under_test_files",
         "_facts",
         "_measurement_types",
         "_schematic",

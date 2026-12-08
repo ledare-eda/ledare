@@ -2142,7 +2142,7 @@ fn exclude_fill_of_passive_rows_and_cells_writes_their_fill_exclusions() {
             ],
             rows = [
                 stages := cells(\"X1 X2\"),
-                chain := resistors(\"R1 R2\", body := rail(\"vss\")),
+                chain := resistors(\"R1 R2\", body := rail(\"vss\"), tap = \"down\"),
                 cap := capacitors(\"C1\", contacts = \"left\"),
             ],
         ),
@@ -2701,6 +2701,16 @@ const GATES_FACING: &str = "                upper := row(\"MA\", sd = \"up\"),
                 ground := rail(\"vss\"),
 ";
 
+/// GATES_FACING's rows with a wire whose two joins state `cuts` that
+/// differ, which the rule that joins two rows' joins on one via by a reach
+/// doesn't take (reach.rs), so that a pair too near for a via each and not
+/// aligned keeps the refusal.
+const GATES_FACING_UNTAKEN: &str = "                upper := row(\"MA\", sd = \"up\"),
+                t_bias := track(wire(\"bias\", gate(upper, \"bias\", cuts = \"two_x\"), gate(lower, \"bias\", cuts = \"two_y\"))),
+                lower := row(\"M0\", sd = \"down\"),
+                ground := rail(\"vss\"),
+";
+
 /// The window of the contact named `name` among `rows`'.
 pub(super) fn window_named(rows: &Rows, name: &str) -> cell_rust_proto::ledare::Rect {
     rows.rows
@@ -2848,8 +2858,15 @@ fn a_column_in_brackets_with_one_of_two_gate_straps_that_share_a_via_is_refused(
 #[test]
 fn gate_straps_too_near_for_a_via_each_and_not_aligned_are_refused() {
     // 490 nm apart across, centre to centre, each window one escape wide:
-    // two vias' via1 cuts need 520 nm, and the windows don't overlap.
-    let refused = gates_facing_at(490, Some(230)).err().unwrap_or_default();
+    // two vias' via1 cuts need 520 nm, and the windows don't overlap. The
+    // rule takes the pair, a wire of the two joins alone, on one via by a
+    // reach; where it doesn't, their `cuts` differing, it is refused.
+    let (found, _) = gates_facing_at(490, Some(230)).unwrap();
+    assert_eq!(landings(&found).len(), 1);
+    let text = layout("upper, lower, ground", GATES_FACING_UNTAKEN);
+    let refused = gates_facing_on(&text, 490, Some(230))
+        .err()
+        .unwrap_or_default();
     let message = "one of `upper`'s gate straps of \"bias\" and one of `lower`'s gate straps of \
                    \"bias\", which the wire of \"bias\" on `t_bias` takes, stand too near across \
                    for a via each and not aligned for one via that both share: their vias can \
@@ -2866,8 +2883,14 @@ fn gate_straps_too_near_for_a_via_each_and_not_aligned_are_refused() {
 fn gate_straps_that_overlap_too_little_for_one_via_are_refused_as_too_near() {
     // Windows one escape wide that overlap by 60 nm: one via can't stand on
     // both, as it did when any overlap took them as facing, which the
-    // lowering then found contradictory.
-    let refused = gates_facing_at(170, Some(230)).err().unwrap_or_default();
+    // lowering then found contradictory. Where the rule doesn't take them,
+    // their `cuts` differing, they are refused; it takes the plain wire.
+    let (found, _) = gates_facing_at(170, Some(230)).unwrap();
+    assert_eq!(landings(&found).len(), 1);
+    let text = layout("upper, lower, ground", GATES_FACING_UNTAKEN);
+    let refused = gates_facing_on(&text, 170, Some(230))
+        .err()
+        .unwrap_or_default();
     let message = "one of `upper`'s gate straps of \"bias\" and one of `lower`'s gate straps of \
                    \"bias\", which the wire of \"bias\" on `t_bias` takes, stand too near across \
                    for a via each and not aligned for one via that both share: their vias can \
@@ -2879,12 +2902,12 @@ fn gate_straps_that_overlap_too_little_for_one_via_are_refused_as_too_near() {
     assert_eq!(refused, [message, message], "{refused:#?}");
 }
 
-/// GATES_FACING expanded with both gate straps' windows one escape wide,
-/// 230 nm on gf180mcuD's m1, `lower`'s left edge `left` nm right of
+/// GATES_FACING_UNTAKEN expanded with both gate straps' windows one escape
+/// wide, 230 nm on gf180mcuD's m1, `lower`'s left edge `left` nm right of
 /// `upper`'s, and each strap's contact marked as a matched device's metal
 /// where `marked`, of the upper and the lower, says.
 fn gates_marked_at(left: i64, marked: (bool, bool)) -> Result<Expanded, Vec<String>> {
-    let text = layout("upper, lower, ground", GATES_FACING);
+    let text = layout("upper, lower, ground", GATES_FACING_UNTAKEN);
     expanded_on_edited_rows(&text, |rows| {
         let upper = window_named(rows, "upper.bias.gate.0");
         for c in rows.rows.iter_mut().flat_map(|r| r.contacts.iter_mut()) {
@@ -2907,7 +2930,9 @@ fn gate_straps_of_matched_devices_need_their_matched_pads_apart() {
     // gf180mcuD's matched figure of m1 around a via1 is 120 nm on every
     // side, so a marked join's via has a pad of 260 + 2 x 120 = 500 nm on
     // m1, and an unmarked one's the least pad, 260 nm: two pads stand half
-    // of each and m1's space of 230 nm apart, centre to centre.
+    // of each and m1's space of 230 nm apart, centre to centre. Of two joins
+    // whose `cuts` differ, which the rule that joins them by a reach
+    // doesn't take: refused under the figure, a via each at it.
     let refusal = |most: i64, need: i64, why: &str| {
         format!(
             "one of `upper`'s gate straps of \"bias\" and one of `lower`'s gate straps of \
@@ -3190,4 +3215,1570 @@ fn a_straps_landing_over_a_rail_taken_on_records_each_sides_names() {
     for name in record.rail_names.iter().chain(&record.strap_names) {
         assert!(names.contains(&name.as_str()), "{name} in {names:?}");
     }
+}
+
+#[test]
+fn resistor_tap_up_orders_body_above_and_records_frame_fill_images() {
+    // A column joining `chain` (tap = "up") and its `body` puts `body` ABOVE
+    // `chain`, so the vertical m3 piece runs up from `chain` to `body`.
+    let tap_up_col = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(body, chain),
+                right_end(body, chain),
+                vss_col := column(\"vss\"),
+            ],
+            rows = [
+                chain := resistors(\"R2\", body := rail(\"vss\"), tap = \"up\"),
+            ],
+            straps = [
+                strap(\"vss\", body, vss_col, layer = \"m2\"),
+                strap(\"vss\", contacts(chain, \"vss\"), vss_col, layer = \"m2\"),
+            ],
+        ),
+    ],
+)
+";
+    let found = expanded(tap_up_col).unwrap();
+    closed(&found);
+    let graph = found.graph.as_option().expect("graph");
+    assert!(
+        graph
+            .segments
+            .iter()
+            .any(|s| s.name == "vss_col/chain-body"),
+        "expected column piece from chain up to body: {:?}",
+        graph.segments.iter().map(|s| &s.name).collect::<Vec<_>>()
+    );
+
+    // Multi-frame layout with a mirror_y resistor frame records its resistor
+    // row pair in `Expanded.frame_fills[1].top_to_bottom[0].images`.
+    let framed = "layout(
+    frames = [
+        core := frame(
+            columns = [left_end(pair, tie), right_end(pair, tie)],
+            rows = [
+                pair := row(\"M1 M2\", sd = \"up\"),
+                tie := rail(\"vss\"),
+            ],
+        ),
+        res := frame(
+            columns = [left_end(r1, b1, b3, r3), right_end(r1, b1, b3, r3)],
+            rows = [
+                r1 := resistors(\"R1\", b1 := rail(\"vss\"), tap = \"down\"),
+                r3 := resistors(\"R3\", b3 := rail(\"vss\"), tap = \"up\", turned = [\"R3\"]),
+            ],
+            symmetry = [mirror_y(nets = schematic())],
+        ),
+    ],
+    align = \"bottom\",
+    statements = [least_gap(core, res, 1000)],
+)
+";
+    let found = expanded(framed).unwrap();
+    closed(&found);
+    let [core_fill, res_fill] = &found.frame_fills[..] else {
+        panic!("expected two frame fills: {:?}", found.frame_fills);
+    };
+    assert_eq!(core_fill.frame, "core");
+    assert!(core_fill.top_to_bottom.is_empty());
+    assert_eq!(res_fill.frame, "res");
+    assert_eq!(res_fill.top_to_bottom.len(), 1);
+    let pairs: Vec<(&str, &str)> = res_fill.top_to_bottom[0]
+        .images
+        .iter()
+        .map(|p| (p.upper.as_str(), p.lower.as_str()))
+        .collect();
+    assert_eq!(pairs, [("r1", "r3")]);
+}
+
+#[test]
+fn mirror_y_columns_emits_correspondence_and_deduplicates_bracketed_contacts() {
+    // Columns standing beside contacts under `mirror_y(columns = {on_c: op_c})`
+    // emit `(on_c@t_up, op_c@t_dn)` in the `MIRROR_Y` correspondence.
+    let beside = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(rail_u, upper, ground, lower, rail_l),
+                right_end(rail_u, upper, ground, lower, rail_l),
+                vss_c := column(\"vss\"),
+                on_c := column(\"outn\", to = \"top\", pin = \"top\"),
+                op_c := column(\"outp\", to = \"bottom\", pin = \"bottom\"),
+            ],
+            rows = [
+                rail_u := rail(\"vss\", vss_c),
+                t_up := track(wire(\"outn\", contacts(upper, \"outn\"), on_c)),
+                upper := row(\"M1\", sd = \"up\"),
+                ground := rail(\"vss\", vss_c),
+                lower := row(\"M2\", sd = \"down\"),
+                t_dn := track(wire(\"outp\", contacts(lower, \"outp\"), op_c)),
+                rail_l := rail(\"vss\", vss_c),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic(), columns = {on_c: op_c}),
+            ],
+        ),
+    ],
+)
+";
+    let found = expanded(beside).unwrap();
+    closed(&found);
+    let graph = found.graph.as_option().unwrap();
+    let corr = &graph.correspondences[0];
+    assert_eq!(
+        corr.transform.as_known(),
+        Some(graph_rust_proto::ledare::routing::correspondence::Transform::MIRROR_Y)
+    );
+    let pairs: Vec<(&str, &str)> = corr
+        .pairs
+        .iter()
+        .map(|p| (p.first.as_str(), p.second.as_str()))
+        .collect();
+    assert!(
+        pairs.contains(&("on_c@t_up", "op_c@t_dn")) || pairs.contains(&("op_c@t_dn", "on_c@t_up")),
+        "{pairs:?}"
+    );
+    // Where paired columns stand in brackets on a single contact, the
+    // contact's via is the column's station and appears once in `pairs`.
+    let bracketed = beside
+        .replace(
+            "wire(\"outn\", contacts(upper, \"outn\"), on_c)",
+            "wire(\"outn\", [contacts(upper, \"outn\"), on_c])",
+        )
+        .replace(
+            "wire(\"outp\", contacts(lower, \"outp\"), op_c)",
+            "wire(\"outp\", [contacts(lower, \"outp\"), op_c])",
+        )
+        .replace(
+            "                right_end(rail_u, upper, ground, lower, rail_l),\n                vss_c := column(\"vss\"),\n                on_c := column(\"outn\", to = \"top\", pin = \"top\"),\n                op_c := column(\"outp\", to = \"bottom\", pin = \"bottom\"),",
+            "                on_c := column(\"outn\", to = \"top\", pin = \"top\"),\n                op_c := column(\"outp\", to = \"bottom\", pin = \"bottom\"),\n                right_end(rail_u, upper, ground, lower, rail_l),\n                vss_c := column(\"vss\"),",
+        );
+    let found_b = expanded(&bracketed).unwrap();
+    closed(&found_b);
+    let corr_b = &found_b.graph.as_option().unwrap().correspondences[0];
+    let unique: std::collections::BTreeSet<(&str, &str)> = corr_b
+        .pairs
+        .iter()
+        .map(|p| {
+            if p.first <= p.second {
+                (p.first.as_str(), p.second.as_str())
+            } else {
+                (p.second.as_str(), p.first.as_str())
+            }
+        })
+        .collect();
+    assert_eq!(unique.len(), corr_b.pairs.len(), "{:?}", corr_b.pairs);
+}
+
+#[test]
+fn track_only_mirror_y_columns_without_row_axis_uses_free_about_fallback() {
+    // In a frame whose rows have no `|`, a track-only `mirror_y(within = ...)`
+    // pairing only columns has `free = [Y]` and still gets a valid native pin
+    // pair in `about` so `graph_rows.rs` accepts it.
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower, ground),
+                right_end(upper, lower, ground),
+                on_c := column(\"outn\", to = \"top\"),
+                op_c := column(\"outp\", to = \"bottom\"),
+            ],
+            rows = [
+                upper := row(\"M1\", sd = \"down\"),
+                t_up := track(wire(\"outn\", contacts(upper, \"outn\"), on_c)),
+                t_dn := track(wire(\"outp\", contacts(lower, \"outp\"), op_c)),
+                lower := row(\"M2\", sd = \"up\"),
+                ground := rail(\"vss\"),
+            ],
+            symmetry = [
+                mirror_y(
+                    nets = {\"outn\": \"outp\"},
+                    columns = {on_c: op_c},
+                    within = [t_up, t_dn],
+                ),
+            ],
+        ),
+    ],
+)
+";
+    let found = expanded(text).unwrap();
+    closed(&found);
+    let corr = &found.graph.as_option().unwrap().correspondences[0];
+    assert_eq!(
+        corr.free.iter().map(|a| a.as_known()).collect::<Vec<_>>(),
+        vec![Some(
+            graph_rust_proto::ledare::routing::correspondence::Axis::Y
+        )]
+    );
+    let about = corr.about.as_option().expect("non-empty about");
+    assert!(
+        !about.first.is_empty() && !about.second.is_empty(),
+        "{about:?}"
+    );
+}
+
+#[test]
+fn whole_frame_mirror_y_columns_joins_axis_height_correspondence() {
+    // In a two-frame layout, a whole-frame `mirror_y(columns = {on_c: op_c})`
+    // puts the paired column stations into the statement's correspondence,
+    // which supplies `AxisHeight.correspondence` for step 2's fill alongside
+    // its self-image rail.
+    let text = "layout(
+    align = \"top\",
+    frames = [
+        frame(
+            columns = [
+                left_end(rail_u, upper, ground, lower, rail_l),
+                right_end(rail_u, upper, ground, lower, rail_l),
+                vss_c := column(\"vss\"),
+                on_c := column(\"outn\", to = \"top\"),
+                op_c := column(\"outp\", to = \"bottom\"),
+            ],
+            rows = [
+                rail_u := rail(\"vss\", vss_c),
+                t_up := track(wire(\"outn\", contacts(upper, \"outn\"), on_c)),
+                upper := row(\"M1\", sd = \"up\"),
+                ground := rail(\"vss\", vss_c),
+                lower := row(\"M2\", sd = \"down\"),
+                t_dn := track(wire(\"outp\", contacts(lower, \"outp\"), op_c)),
+                rail_l := rail(\"vss\", vss_c),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic(), columns = {on_c: op_c}),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(bias, ground_b),
+                right_end(bias, ground_b),
+            ],
+            rows = [
+                bias := row(\"M0\", sd = \"down\"),
+                ground_b := rail(\"vss\"),
+            ],
+        ),
+    ],
+)
+";
+    let found = expanded(text).unwrap();
+    closed(&found);
+    let [axis] = &found.frame_fills[0].top_to_bottom[..] else {
+        panic!("{:?}", found.frame_fills);
+    };
+    assert_eq!(axis.correspondence, axis.statement);
+    assert_eq!(axis.rails, vec!["ground"]);
+    let corr = found
+        .graph
+        .as_option()
+        .unwrap()
+        .correspondences
+        .iter()
+        .find(|c| c.name == axis.correspondence)
+        .expect("correspondence present");
+    assert!(
+        corr.pairs.iter().any(|p| {
+            (p.first == "on_c@t_up" && p.second == "op_c@t_dn")
+                || (p.first == "op_c@t_dn" && p.second == "on_c@t_up")
+        }),
+        "{:?}",
+        corr.pairs
+    );
+}
+
+#[test]
+fn mirror_y_columns_ends_as_placed_checks_paired_band_sides() {
+    // Opposite sides of separate equal-width bands (`Left(upper)` and
+    // `Right(lower)`) are refused by `ends_as_placed`.
+    let opposite = "layout(
+    frames = [
+        frame(
+            columns = [
+                on_c := column(\"outn\", to = \"top\"),
+                left_end(upper, ground, lower),
+                right_end(upper, ground, lower),
+                op_c := column(\"outp\", to = \"bottom\"),
+            ],
+            rows = [
+                upper := row(\"M1\", sd = \"down\"),
+                t_up := track(wire(\"outn\", on_c, contacts(upper, \"outn\"))),
+                ground := rail(\"vss\"),
+                t_dn := track(wire(\"outp\", contacts(lower, \"outp\"), op_c)),
+                lower := row(\"M2\", sd = \"up\"),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic(), columns = {on_c: op_c}),
+            ],
+        ),
+    ],
+)
+";
+    let err = expanded(opposite).unwrap_err();
+    assert!(
+        err.iter().any(|m| m.contains("held at one x by `mirror_y`")
+            && m.contains("no place lies between them")),
+        "{err:?}"
+    );
+    // `Left(upper)` with `Within(lower)` on equal-width bands is also refused.
+    let left_within = "layout(
+    frames = [
+        frame(
+            columns = [
+                on_c := column(\"outn\", to = \"top\"),
+                left_end(upper, ground, lower),
+                op_c := column(\"outp\", to = \"bottom\"),
+                right_end(upper, ground, lower),
+            ],
+            rows = [
+                upper := row(\"M1\", sd = \"down\"),
+                t_up := track(wire(\"outn\", on_c, contacts(upper, \"outn\"))),
+                ground := rail(\"vss\"),
+                t_dn := track(wire(\"outp\", [contacts(lower, \"outp\"), op_c])),
+                lower := row(\"M2\", sd = \"up\"),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic(), columns = {on_c: op_c}),
+            ],
+        ),
+    ],
+)
+";
+    let err = expanded(left_within).unwrap_err();
+    assert!(
+        err.iter().any(|m| m.contains("held at one x by `mirror_y`")
+            && m.contains("no place lies between them")),
+        "{err:?}"
+    );
+    // On unequal-width bands (`M1 M0` wide vs `M9` narrow), `Within(wide)`
+    // with `Right(narrow)` has a valid x range and succeeds.
+    let unequal = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(wide, narrow, ground),
+                right_end(narrow),
+                on_c := column(\"outn\", to = \"top\"),
+                op_c := column(\"outp\", to = \"bottom\"),
+                right_end(wide, ground),
+            ],
+            rows = [
+                t_pin := track(wire(\"tail\", contacts(wide, \"tail\"))),
+                wide := row(\"M1 M0\", sd = \"up\"),
+                t_up := track(wire(\"outn\", on_c, to = \"right\")),
+                t_dn := track(wire(\"outp\", op_c, to = \"right\")),
+                narrow := row(\"M9\", sd = \"up\"),
+                t_pin2 := track(wire(\"bias\", gate(narrow, \"bias\"))),
+                ground := rail(\"vss\"),
+            ],
+            symmetry = [
+                mirror_y(
+                    nets = {\"outn\": \"outp\"},
+                    columns = {on_c: op_c},
+                    within = [t_up, t_dn],
+                ),
+            ],
+        ),
+    ],
+)
+";
+    let ok = expanded(unequal);
+    assert!(ok.is_ok(), "{ok:?}");
+}
+
+#[test]
+fn mirror_y_columns_emits_matched_edge_boundaries_when_interior_joins_unmatched() {
+    // Reproduces Finding 1: `t_dn` adds `to = "right"` so the interior column
+    // stations have mismatched horizontal directions and do not pair, while
+    // `on_c.top` and `op_c.bottom` stay matched and must be emitted in the
+    // `MIRROR_Y` correspondence to keep both columns at one x.
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(rail_u, upper, ground, lower, rail_l),
+                right_end(rail_u, upper, ground, lower, rail_l),
+                vss_c := column(\"vss\"),
+                on_c := column(\"outn\", to = \"top\", pin = \"top\"),
+                op_c := column(\"outp\", to = \"bottom\", pin = \"bottom\"),
+            ],
+            rows = [
+                rail_u := rail(\"vss\", vss_c),
+                t_up := track(wire(\"outn\", contacts(upper, \"outn\"), on_c)),
+                upper := row(\"M1\", sd = \"up\"),
+                ground := rail(\"vss\", vss_c),
+                lower := row(\"M2\", sd = \"down\"),
+                t_dn := track(wire(\"outp\", contacts(lower, \"outp\"), op_c, to = \"right\")),
+                rail_l := rail(\"vss\", vss_c),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic(), columns = {on_c: op_c}),
+            ],
+        ),
+    ],
+)
+";
+    let found = expanded(text).expect("expanded");
+    let graph = found.graph.as_option().expect("graph");
+    let corr = &graph.correspondences[0];
+    let pairs: Vec<(&str, &str)> = corr
+        .pairs
+        .iter()
+        .map(|p| (p.first.as_str(), p.second.as_str()))
+        .collect();
+    assert!(
+        pairs.contains(&("on_c.top", "op_c.bottom"))
+            || pairs.contains(&("op_c.bottom", "on_c.top")),
+        "expected matched top/bottom boundary pair in correspondence: {pairs:?}"
+    );
+}
+
+#[test]
+fn free_mirror_y_about_track_anchors_single_run_and_refuses_ambiguous() {
+    // Finding 2 (passing): `about = t_mid` has one straight wire whose net is
+    // unpaired (`inp` with `nets = {"inp": "inn"}`), so expansion anchors the
+    // free centre to a node of `t_mid` via `(anchor, anchor)`.
+    let anchored = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, ground, lower),
+                right_end(upper, ground, lower),
+                vss_c := column(\"vss\"),
+                a := column(\"vss\"),
+                c := column(\"vss\"),
+            ],
+            rows = [
+                upper := row(\"M1\", sd = \"up\"),
+                ta := track(wire(\"vss\", vss_c, a)),
+                t_mid := track(wire(\"inp\", gate(upper, \"inp\"), to = \"left\", pin = True)),
+                tc := track(wire(\"vss\", vss_c, c)),
+                ground := rail(\"vss\", vss_c),
+                lower := row(\"M2\", sd = \"down\"),
+            ],
+            symmetry = [
+                mirror_y(
+                    nets = {\"inp\": \"inn\"},
+                    columns = {a: c},
+                    within = [ta, tc],
+                    about = t_mid,
+                ),
+            ],
+        ),
+    ],
+)
+";
+    let found = expanded(anchored).expect("expanded");
+    let graph = found.graph.as_option().expect("graph");
+    let corr = &graph.correspondences[0];
+    assert!(
+        corr.pairs
+            .iter()
+            .any(|p| p.first == p.second && p.first.starts_with("t_mid.")),
+        "expected self-pair anchoring free centre to `t_mid`: {:?}",
+        corr.pairs
+    );
+    // Finding 3 (`legacy_about_one`): a plain `mirror_y` (without `columns`)
+    // naming `about = t_mid` with one unpaired straight wire also anchors the
+    // free centre to `t_mid`.
+    let plain_about = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(rail_u, upper, ground, lower),
+                right_end(rail_u, upper, ground, lower),
+                vss_c := column(\"vss\"),
+            ],
+            rows = [
+                rail_u := rail(\"vss\", vss_c),
+                upper := row(\"M1\", sd = \"up\"),
+                ta := track(wire(\"vss\", vss_c, layer = \"m4\", to = \"right\")),
+                t_mid := track(wire(\"inp\", gate(upper, \"inp\"), to = \"left\", pin = True)),
+                tc := track(wire(\"vss\", vss_c, layer = \"m4\", to = \"right\")),
+                ground := rail(\"vss\", vss_c),
+                lower := row(\"M2\", sd = \"down\"),
+            ],
+            symmetry = [
+                mirror_y(
+                    nets = {\"inp\": \"inn\"},
+                    within = [ta, tc],
+                    about = t_mid,
+                ),
+            ],
+        ),
+    ],
+)
+";
+    let found_plain = expanded(plain_about).expect("plain about expanded");
+    let plain_corr = &found_plain
+        .graph
+        .as_option()
+        .expect("graph")
+        .correspondences[0];
+    assert!(
+        plain_corr
+            .pairs
+            .iter()
+            .any(|p| p.first == p.second && p.first.starts_with("t_mid.")),
+        "expected self-pair anchoring free centre to `t_mid` in plain mirror_y: {:?}",
+        plain_corr.pairs
+    );
+    // Finding 3 (`legacy_about_two`): `about = t_mid` holds two separate wires
+    // (which Stick does not hold at one height), so its drawn height is
+    // ambiguous and refused.
+    let multi_wire = plain_about.replace(
+        "t_mid := track(wire(\"inp\", gate(upper, \"inp\"), to = \"left\", pin = True)),",
+        "t_mid := track(wire(\"inp\", gate(upper, \"inp\"), to = \"left\", pin = True), wire(\"outn\", contacts(upper, \"outn\"), layer = \"m3\", to = \"right\")),",
+    );
+    let err = expanded(&multi_wire).unwrap_err();
+    assert!(
+        err.iter()
+            .any(|m| m.contains("separate horizontal runs") && m.contains("ambiguous")),
+        "{err:?}"
+    );
+    // Finding 2 (empty): `about = t_mid` draws no wire at all -> refused.
+    let empty_about = anchored.replace(
+        "t_mid := track(wire(\"inp\", gate(upper, \"inp\"), to = \"left\", pin = True)),",
+        "t_mid := track(),",
+    );
+    let err = expanded(&empty_about).unwrap_err();
+    assert!(err.iter().any(|m| m.contains("draws no wire")), "{err:?}");
+    // Single continued horizontal rail pin split into two `made.runs`
+    // (`.left_end` and `.right_end` on the same rail `source`): both runs share
+    // one height in the graph, so `about` collapses them to one component and
+    // anchors cleanly.
+    let continued_rail = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stages),
+                right_end(stages),
+                a := column(\"outn\", to = \"top\"),
+                c := column(\"outp\", to = \"bottom\"),
+            ],
+            rows = [
+                ta := track(wire(\"outn\", a, layer = \"m2\", to = \"right\")),
+                t_mid := track(
+                    wire(\"vss\", contacts(stages, \"vss\"), layer = \"m1\", to = [\"left\", \"right\"]),
+                ),
+                tc := track(wire(\"outp\", c, layer = \"m2\", to = \"right\")),
+                stages := cells(\"X1\"),
+            ],
+            symmetry = [
+                mirror_y(
+                    nets = {\"outn\": \"outp\", \"vss\": \"tail\"},
+                    columns = {a: c},
+                    within = [ta, tc],
+                    about = t_mid,
+                ),
+            ],
+        ),
+    ],
+)
+";
+    let found_rail = expanded(continued_rail).expect("continued rail about expanded");
+    let rail_corr = &found_rail.graph.as_option().expect("graph").correspondences[0];
+    assert!(
+        rail_corr
+            .pairs
+            .iter()
+            .any(|p| p.first == p.second && p.first.starts_with("t_mid.")),
+        "expected self-pair anchoring continued horizontal rail `t_mid`: {:?}",
+        rail_corr.pairs
+    );
+}
+
+#[test]
+fn mirror_y_columns_allows_ineffective_pair_despite_placed_band_ends() {
+    // Reproduces Finding 4 in expansion (`unmatched_placed.stk`): separate
+    // equal-width bands place `op_c` left of `lower` and `on_c` right of
+    // `upper`, which would conflict if `on_c` and `op_c` shared x, but `within`
+    // excludes edges and `t_dn` reverses the join order so no pair equates
+    // them. Expansion must accept it.
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(rail_u, upper, ground),
+                right_end(rail_u, upper, ground),
+                op_c := column(\"outp\", to = \"bottom\"),
+                left_end(lower, rail_l),
+                right_end(lower, rail_l),
+                on_c := column(\"outn\", to = \"top\"),
+                vss_c := column(\"vss\"),
+            ],
+            rows = [
+                rail_u := rail(\"vss\", vss_c),
+                t_up := track(wire(\"outn\", contacts(upper, \"outn\"), on_c)),
+                upper := row(\"M1\", sd = \"up\"),
+                ground := rail(\"vss\", vss_c),
+                lower := row(\"M2\", sd = \"down\"),
+                t_dn := track(wire(\"outp\", op_c, contacts(lower, \"outp\"))),
+                rail_l := rail(\"vss\", vss_c),
+            ],
+            symmetry = [
+                mirror_y(
+                    nets = schematic(),
+                    columns = {on_c: op_c},
+                    within = [t_up, t_dn],
+                ),
+            ],
+        ),
+    ],
+)
+";
+    let ok = expanded(text);
+    assert!(ok.is_ok(), "{ok:?}");
+}
+
+#[test]
+fn mirror_y_columns_refuses_transitive_placed_band_end_conflict() {
+    // Finding 5 in expansion: `c == mid` (statement 1) and `mid == a`
+    // (statement 2) put `c`, `mid`, and `a` in one x-equality class (bridged
+    // along `mid`'s vertical run between `tb_u` and `tb_l`). `c` stands left
+    // of `upper` and `a` right of `lower` (separate equal-width bands, so the
+    // front end accepts it, and expansion's `check_x_equalities` refuses it).
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                c := column(\"vss\", to = \"top\"),
+                left_end(upper, ground),
+                right_end(upper, ground),
+                left_end(lower),
+                right_end(lower),
+                a := column(\"vss\", to = \"bottom\"),
+                mid := column(\"vss\"),
+                vss_c := column(\"vss\"),
+            ],
+            rows = [
+                t_pin := track(wire(\"inp\", gate(upper, \"inp\"))),
+                upper := row(\"M1\", sd = \"down\"),
+                tc := track(wire(\"vss\", c, vss_c)),
+                tb_u := track(wire(\"vss\", mid, vss_c)),
+                ground := rail(\"vss\", vss_c),
+                tb_l := track(wire(\"vss\", mid, vss_c)),
+                ta := track(wire(\"vss\", a, vss_c)),
+                lower := row(\"M2\", sd = \"up\"),
+            ],
+            symmetry = [
+                mirror_y(columns = {c: mid}, within = [tc, tb_u]),
+                mirror_y(columns = {mid: a}, within = [tb_l, ta]),
+            ],
+        ),
+    ],
+)
+";
+    let err = expanded(text).unwrap_err();
+    assert!(
+        err.iter().any(|m| m.contains("held at one x by `mirror_y`")
+            && m.contains("no place lies between them")),
+        "{err:?}"
+    );
+}
+
+#[test]
+fn mirror_x_self_pair_column_does_not_emit_top_boundary_pair() {
+    // Re-review Finding 1 (`legacy_mirror_x_boundary.stk`): top/bottom boundary
+    // pairs are emitted only for explicit, distinct `mirror_y(columns = ...)`
+    // pairs; `mirror_x(columns = {centre: centre, off: off})` must not emit
+    // `off.top ~ off.top` when `off`'s interior join is unmatched.
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(strips),
+                centre := column(\"vss\", layer = \"m4\", to = \"top\", over = contact_set(strips, \"vss\")),
+                right_end(strips),
+                off := column(\"mid\", to = \"top\"),
+            ],
+            rows = [
+                strips := cells(\"XV\"),
+            ],
+            straps = [
+                strap(\"vss\", [contacts(strips, \"vss\"), centre], layer = \"m3\"),
+                strap(\"mid\", contacts(strips, \"mid\"), off, layer = \"m3\"),
+            ],
+            symmetry = [
+                mirror_x(columns = {centre: centre, off: off}),
+            ],
+        ),
+    ],
+)
+";
+    let found = expanded(text).expect("legacy mirror_x expanded");
+    let corr = &found.graph.as_option().expect("graph").correspondences[0];
+    assert!(
+        !corr
+            .pairs
+            .iter()
+            .any(|p| p.first == "off.top" || p.second == "off.top"),
+        "expected no `off.top` boundary pair in mirror_x correspondence: {:?}",
+        corr.pairs
+    );
+}
+
+#[test]
+fn mirror_y_columns_accepts_flush_cell_pin_left_of_direct_and_transitive_and_split_runs() {
+    // Re-review Finding 2 (`no_metal_routed_direct.stk`): `a` and `b` stand
+    // flush on `XV`'s m3 cell pins so `left_of(a, b, layers = ["m3"])` emits
+    // no order in the graph and expansion accepts it.
+    let direct = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(strips),
+                a := column(\"mid\", over = contact_set(strips, \"mid\")),
+                b := column(\"tail\", over = contact_set(strips, \"tail\")),
+                right_end(strips),
+                ae := column(\"mid\", to = \"bottom\"),
+                be := column(\"tail\", to = \"top\"),
+            ],
+            rows = [
+                strips := cells(\"XV\"),
+            ],
+            straps = [
+                strap(\"mid\", [contacts(strips, \"mid\"), a], ae, layer = \"m3\"),
+                strap(\"tail\", [contacts(strips, \"tail\"), b], be, layer = \"m3\"),
+            ],
+            symmetry = [
+                mirror_y(nets = {\"mid\": \"tail\"}, columns = {a: b}),
+            ],
+        ),
+    ],
+    statements = [
+        left_of(a, b, layers = [\"m3\"]),
+    ],
+)
+";
+    let ok = expanded(direct);
+    assert!(ok.is_ok(), "{ok:?}");
+
+    // Re-review Finding 2 (`no_metal_transitive.stk`): transitive `a == b == c`
+    // over flush m3 cell pins with `left_of(a, c, layers = ["m3"])` emits no
+    // order and expansion accepts it.
+    let transitive = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(strips),
+                a := column(\"mid\", over = contact_set(strips, \"mid\")),
+                b := column(\"tail\", over = contact_set(strips, \"tail\")),
+                c := column(\"mid\", over = contact_set(strips, \"mid\")),
+                right_end(strips),
+            ],
+            rows = [
+                strips := cells(\"XV\"),
+            ],
+            straps = [
+                strap(\"mid\", [contacts(strips, \"mid\"), a], layer = \"m3\"),
+                strap(\"mid\", [contacts(strips, \"mid\"), c], layer = \"m3\"),
+                strap(\"tail\", [contacts(strips, \"tail\"), b], layer = \"m3\"),
+            ],
+            symmetry = [
+                mirror_y(nets = {\"mid\": \"tail\"}, columns = {a: b}),
+                mirror_y(nets = {\"mid\": \"tail\"}, columns = {b: c}),
+            ],
+        ),
+    ],
+    statements = [
+        left_of(a, c, layers = [\"m3\"]),
+    ],
+)
+";
+    let ok = expanded(transitive);
+    assert!(ok.is_ok(), "{ok:?}");
+
+    // Positive control: when `a` and `b` rise to `m4` over `m3` straps, they
+    // get real m3-m4 vias, so `left_of(a, b, layers = ["m3"])` is emitted and
+    // refused.
+    let non_flush = direct
+        .replace(
+            "a := column(\"mid\", over = contact_set(strips, \"mid\")),",
+            "a := column(\"mid\", layer = \"m4\", over = contact_set(strips, \"mid\")),",
+        )
+        .replace(
+            "b := column(\"tail\", over = contact_set(strips, \"tail\")),",
+            "b := column(\"tail\", layer = \"m4\", over = contact_set(strips, \"tail\")),",
+        );
+    let err = expanded(&non_flush).unwrap_err();
+    assert!(
+        err.iter().any(|m| m.contains("`left_of`")),
+        "expected refusal when vias exist on m3: {err:?}"
+    );
+
+    // Continued upright cell rail pins split `up` into separate vertical runs
+    // at X1's and X2's rails; pairing `up`'s top run with `a` and bottom run
+    // with `c` alongside `left_of(a, c)` is accepted by both front end and
+    // expansion.
+    let split = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower),
+                up := column(\"vss\", layer = \"m1\"),
+                right_end(upper, lower),
+                a := column(\"vss\", layer = \"m1\", to = \"top\"),
+                c := column(\"vss\", layer = \"m1\", to = \"bottom\"),
+            ],
+            rows = [
+                ta := track(wire(\"vss\", a, layer = \"m2\", to = \"right\")),
+                t_up := track(wire(\"vss\", up, layer = \"m2\", to = \"right\")),
+                upper := cells(\"X1\", turned = {\"X1\": 90}),
+                lower := cells(\"X2\", turned = {\"X2\": 90}),
+                t_dn := track(wire(\"vss\", up, layer = \"m2\", to = \"right\")),
+                tc := track(wire(\"vss\", c, layer = \"m2\", to = \"right\")),
+            ],
+            straps = [
+                strap(\"vss\", [contacts(upper, \"vss\"), up], layer = \"m1\"),
+                strap(\"vss\", [contacts(lower, \"vss\"), up], layer = \"m1\"),
+            ],
+            symmetry = [
+                mirror_y(columns = {up: a}, within = [ta, t_up]),
+                mirror_y(columns = {up: c}, within = [t_dn, tc]),
+            ],
+        ),
+    ],
+    statements = [
+        left_of(a, c),
+    ],
+)
+";
+    let ok = expanded(split);
+    assert!(ok.is_ok(), "{ok:?}");
+}
+
+#[test]
+fn free_mirror_y_about_track_honors_zero_gap_y_constraint() {
+    // Third-review Finding 1 (`new_about_zero_gap.stk`): two unmatched wires
+    // on `about = t_inp` held at one height by `most_gap(av, bv, 0)` collapse
+    // into one height component and anchor cleanly; a non-zero gap or missing
+    // gap is still refused.
+    let make = |gap_stmt: &str| {
+        format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(rail_u, upper, ground, lower),
+                right_end(rail_u, upper, ground, lower),
+                vss_col := column(\"vss\"),
+                inp_c := column(\"inp\", layer = \"m3\"),
+                op_c := column(\"outp\"),
+                on_c := column(\"outn\"),
+            ],
+            rows = [
+                rail_u := rail(\"vss\", vss_col),
+                upper := row(\"M1\", sd = \"up\"),
+                ta := track(
+                    wire(\"outp\", op_c, to = \"right\"),
+                    wire(\"vss\", vss_col, layer = \"m4\", to = \"right\"),
+                ),
+                t_inp := track(
+                    wire(\"inp\", gate(upper, \"inp\"), av := via(inp_c), to = \"left\", pin = True),
+                    wire(\"outp\", bv := via(op_c), layer = \"m3\", to = \"right\"),
+                ),
+                tc := track(
+                    wire(\"outn\", on_c, to = \"right\"),
+                    wire(\"vss\", vss_col, layer = \"m4\", to = \"right\"),
+                ),
+                ground := rail(\"vss\", vss_col),
+                lower := row(\"M2\", sd = \"down\"),
+            ],
+            symmetry = [
+                mirror_y(
+                    nets = {{\"outp\": \"outn\", \"inp\": \"inn\"}},
+                    within = [ta, tc],
+                    about = t_inp,
+                ),
+            ],
+        ),
+    ],
+    statements = [
+{gap_stmt}        spacing([\"outp\"], [\"vss\"], times = 30),
+    ],
+)
+"
+        )
+    };
+    let found = expanded(&make("        most_gap(av, bv, 0),\n"))
+        .expect("zero-gap about track should expand");
+    let corr = &found.graph.as_option().expect("graph").correspondences[0];
+    assert!(
+        corr.pairs.iter().any(|p| p.first == p.second
+            && (p.first.starts_with("t_inp.") || p.first == "av" || p.first == "bv")),
+        "expected self-pair anchoring free centre to `t_inp`: {:?}",
+        corr.pairs
+    );
+    for (gap_stmt, strip_labels) in [("        most_gap(av, bv, 10),\n", false), ("", true)] {
+        let mut src = make(gap_stmt);
+        if strip_labels {
+            src = src
+                .replace("av := via(inp_c)", "inp_c")
+                .replace("bv := via(op_c)", "op_c");
+        }
+        let err = expanded(&src).unwrap_err();
+        assert!(
+            err.iter()
+                .any(|m| m.contains("separate horizontal runs") && m.contains("ambiguous")),
+            "expected ambiguity refusal for gap_stmt={gap_stmt:?}, got {err:?}"
+        );
+    }
+}
+
+#[test]
+fn mirror_y_columns_refuses_contradiction_across_same_rail_vertical_continuations() {
+    // Third-review Finding 2 (`new_split_contradiction_connected.stk`,
+    // `new_split_control_connected.stk`, `new_split_direct_order.stk`):
+    // opposite vertical continuations of one upright cell rail share that
+    // rail's centre x, so pairing `up` with `a` above and `c` below holds
+    // `a` and `c` at equal x; `left_of(a, c)` and `left_of(up, a)` are
+    // refused in expansion while the diagram without `left_of` expands.
+    let make = |stmt: &str| {
+        format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                d := column(\"vss\"),
+                left_end(upper),
+                up := column(\"vss\", layer = \"m1\"),
+                right_end(upper),
+                a := column(\"vss\", layer = \"m1\", to = \"top\", pin = \"top\"),
+                c := column(\"vss\", layer = \"m1\", to = \"bottom\", pin = \"bottom\"),
+            ],
+            rows = [
+                ta := track(wire(\"vss\", d, a, layer = \"m2\", to = \"right\")),
+                t_up := track(wire(\"vss\", d, up, layer = \"m2\", to = \"right\")),
+                upper := cells(\"X1\", turned = {{\"X1\": 90}}),
+                t_dn := track(wire(\"vss\", d, up, layer = \"m2\", to = \"right\")),
+                tc := track(wire(\"vss\", d, c, layer = \"m2\", to = \"right\")),
+            ],
+            straps = [
+                strap(\"vss\", [contacts(upper, \"vss\"), up], layer = \"m1\"),
+            ],
+            symmetry = [
+                mirror_y(columns = {{up: a}}, within = [ta, t_up]),
+                mirror_y(columns = {{up: c}}, within = [t_dn, tc]),
+            ],
+        ),
+    ],
+    statements = [
+{stmt}    ],
+)
+"
+        )
+    };
+    let ok = expanded(&make(""));
+    assert!(ok.is_ok(), "control without left_of should expand: {ok:?}");
+
+    let err_ac = expanded(&make("        left_of(a, c),\n")).unwrap_err();
+    assert!(
+        err_ac
+            .iter()
+            .any(|m| m.contains("held at equal x by `mirror_y`") && m.contains("left_of(a, c)")),
+        "expected refusal for left_of(a, c), got {err_ac:?}"
+    );
+
+    let err_ua = expanded(&make("        left_of(up, a),\n")).unwrap_err();
+    assert!(
+        err_ua
+            .iter()
+            .any(|m| m.contains("held at equal x by `mirror_y`") && m.contains("left_of(up, a)")),
+        "expected refusal for left_of(up, a), got {err_ua:?}"
+    );
+}
+
+#[test]
+fn symmetry_records_cell_pin_pairs_for_mirror_x_half_turn_and_within_only() {
+    // 1. Node-less `mirror_x` with `pass_through` (no routing nodes at all):
+    //    `cell_pin_pairs` records paired cell contacts across both rows.
+    let node_less = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower),
+                right_end(upper, lower),
+            ],
+            rows = [
+                upper := cells(\"X7\"),
+                lower := cells(\"X9\"),
+            ],
+            symmetry = [
+                mirror_x(nets = {\"inp\": \"inn\", \"outp\": \"outn\"}, within = [upper, lower]),
+            ],
+        ),
+    ],
+    statements = [
+        pass_through(upper, lower),
+    ],
+)
+";
+    let found = expanded(node_less).expect("node-less cell mirror_x expands");
+    assert_eq!(found.cell_pin_pairs.len(), 1);
+    let pairs: Vec<(&str, &str)> = found.cell_pin_pairs[0]
+        .pins
+        .iter()
+        .map(|p| (p.first.as_str(), p.second.as_str()))
+        .collect();
+    assert_eq!(
+        pairs,
+        vec![("upper.X7.r", "upper.X7.l"), ("lower.X9.r", "lower.X9.l")],
+        "expected paired pins from node-less pass_through cells, got {pairs:?}"
+    );
+
+    // 2. Real `half_turn` over two distinct placed cell rows (`XV` and `XW`
+    //    turned 180): `cell_pin_pairs` records their half-turn pin pairs.
+    let half_turn_src = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower),
+                b := column(\"mid\", layer = \"m4\", unordered = [lower], to = \"top\"),
+                a := column(\"mid\", layer = \"m4\", unordered = [upper], to = \"bottom\"),
+                right_end(upper, lower),
+            ],
+            rows = [
+                upper := cells(
+                    \"XV\",
+                    above = [t_up := track(wire(\"mid\", [contacts(upper, \"mid\"), a], layer = \"m4\"))],
+                ),
+                lower := cells(
+                    \"XW\",
+                    turned = {\"XW\": 180},
+                    below = [
+                        t_low := track(wire(\"mid\", [contacts(lower, \"mid\"), b], layer = \"m4\")),
+                    ],
+                ),
+            ],
+            symmetry = [
+                half_turn(columns = {a: b}),
+            ],
+        ),
+    ],
+)
+";
+    let found = expanded(half_turn_src).expect("half_turn over cells expands");
+    assert_eq!(found.cell_pin_pairs.len(), 1);
+    assert_eq!(found.cell_pin_pairs[0].name, "half_turn(columns = {a: b})");
+    let ht_pairs: Vec<(&str, &str)> = found.cell_pin_pairs[0]
+        .pins
+        .iter()
+        .map(|p| (p.first.as_str(), p.second.as_str()))
+        .collect();
+    assert!(
+        ht_pairs.contains(&("upper.XV.h", "lower.XW.h"))
+            && ht_pairs.contains(&("upper.XV.d", "lower.XW.d"))
+            && ht_pairs.contains(&("upper.XV.s", "lower.XW.s")),
+        "expected half_turn cell pin pairs, got {ht_pairs:?}"
+    );
+
+    // 3. `within` excludes rows outside its scope (`lower` and `outside` are
+    //    NOT paired).
+    let with_outside = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower, outside),
+                right_end(upper, lower, outside),
+            ],
+            rows = [
+                upper := cells(\"X7\"),
+                lower := cells(\"X9\"),
+                outside := cells(\"XT\"),
+            ],
+            symmetry = [
+                mirror_x(nets = {\"inp\": \"inn\", \"outp\": \"outn\"}, within = [upper, upper]),
+            ],
+        ),
+    ],
+    statements = [
+        pass_through(upper, lower, outside),
+    ],
+)
+";
+    let found = expanded(with_outside).expect("within-scoped cells expand");
+    let all_pins: Vec<(&str, &str)> = found
+        .cell_pin_pairs
+        .iter()
+        .flat_map(|g| g.pins.iter().map(|p| (p.first.as_str(), p.second.as_str())))
+        .collect();
+    assert_eq!(all_pins, vec![("upper.X7.r", "upper.X7.l")]);
+}
+
+#[test]
+fn mirror_y_stacked_pins_with_unknown_vertical_centre_are_listed_unpaired_never_refused() {
+    // Regressions for Findings 1 & 2: under `mirror_y`, the vertical centre is
+    // unknown at expansion (Stick's `mirror_y` takes no contact-pair `about`).
+    // Stacked pins sharing `(layer, x)` must NOT be paired by order and bucket
+    // size mismatches (2-vs-1) must NOT be refused; all candidates in the
+    // bucket are listed in `Expanded.unpaired` with why.
+    use buffa::MessageField;
+    use cell_rust_proto::ledare::{Rect as ProtoRect, Shape as ProtoShape};
+    use placed_rust_proto::ledare::rows::{Contact, Object, contact};
+
+    let make_rect = |x0: i64, y0: i64, x1: i64, y1: i64| ProtoRect {
+        x0,
+        y0,
+        x1,
+        y1,
+        ..Default::default()
+    };
+    let make_contact = |name: &str, net: &str, layer: &str, y0: i64, y1: i64| Contact {
+        name: name.into(),
+        kind: buffa::EnumValue::from(contact::Kind::TERMINAL),
+        shape: MessageField::some(ProtoShape {
+            layer: layer.into(),
+            net: net.into(),
+            rect: MessageField::some(make_rect(100, y0, 300, y1)),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let make_support = |row: &str, name: &str, y0: i64, y1: i64| Object {
+        name: format!("native.{name}"),
+        row: row.into(),
+        role: buffa::EnumValue::from(Role::SUPPORT),
+        rect: MessageField::some(make_rect(100, y0, 300, y1)),
+        ..Default::default()
+    };
+
+    let diagram = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower),
+                right_end(upper, lower),
+            ],
+            rows = [
+                upper := cells(\"X7\"),
+                lower := cells(\"X9\"),
+            ],
+            symmetry = [
+                mirror_y(),
+            ],
+        ),
+    ],
+    statements = [
+        pass_through(upper, lower),
+    ],
+)
+";
+    let run_with_pin_ys = |upper_ys: &[(i64, i64)], lower_ys: &[(i64, i64)]| {
+        let messages = |found: Vec<stick_frontend::Diagnostic>| -> Vec<String> {
+            found.into_iter().map(|d| d.message).collect()
+        };
+        let pool =
+            Arc::new(DescriptorPool::decode(&runfile("EXPANSION_TEST_DESCRIPTORS")).unwrap());
+        let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
+        let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
+        let circuit = runfile("FIXTURE_CIRCUIT");
+        let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers).unwrap();
+        let pdk = Pdk::new("gf180mcuD");
+        let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).unwrap();
+        let document = read(diagram, &schema).unwrap();
+        let parameters = DynamicMessage::new_by_name(pool.clone(), MESSAGE).unwrap();
+        let values = evaluate(&document, &parameters, pdk.clone()).unwrap();
+        let switches = switches(&document, &parameters, pdk);
+        let variant = resolve(&document, &switches, &values, &facts).unwrap();
+        let declarations = crate::declarations(&variant, "test.stk", diagram).unwrap();
+        let mut rows = stick_expansion_testing::placed(
+            declarations,
+            &Package::decode_from_slice(&circuit).unwrap(),
+            &PdkDescriptor::decode_from_slice(&runfile("GF180MCUD")).unwrap(),
+            &Library::decode_from_slice(&runfile("FIXTURE_CELLS")).unwrap(),
+        )
+        .unwrap();
+        rows.objects.retain(|o| {
+            !(o.role.as_known() == Some(Role::SUPPORT)
+                && (o.name.contains(".X7.l") || o.name.contains(".X9.l")))
+        });
+        for row in &mut rows.rows {
+            if row.name == "upper" {
+                row.contacts.retain(|c| c.name != "upper.X7.l");
+                for (k, &(y0, y1)) in upper_ys.iter().enumerate() {
+                    let cname = format!("upper.X7.l.{k}");
+                    row.contacts
+                        .push(make_contact(&cname, "outp", "m3", y0, y1));
+                    rows.objects.push(make_support("upper", &cname, y0, y1));
+                }
+            } else if row.name == "lower" {
+                row.contacts.retain(|c| c.name != "lower.X9.l");
+                for (k, &(y0, y1)) in lower_ys.iter().enumerate() {
+                    let cname = format!("lower.X9.l.{k}");
+                    row.contacts
+                        .push(make_contact(&cname, "outp", "m3", y0, y1));
+                    rows.objects.push(make_support("lower", &cname, y0, y1));
+                }
+            }
+        }
+        super::expand_freeing(&variant, &rows, &facts, &super::Free::Nothing).map_err(messages)
+    };
+
+    // 1. Stacked 2-vs-2 (`[70,72]/[80,82]` vs `[28,30]/[38,40]`) under
+    //    `mirror_y` (unknown vertical centre): nothing paired by order, all
+    //    four listed in `Expanded.unpaired` with why.
+    let ok = run_with_pin_ys(&[(70, 72), (80, 82)], &[(28, 30), (38, 40)])
+        .expect("stacked mirror_y pins must pass and list unpaired rather than refuse");
+    let outp_pairs: Vec<(&str, &str)> = ok
+        .cell_pin_pairs
+        .iter()
+        .flat_map(|g| g.pins.iter())
+        .filter(|p| p.first.contains(".l.") || p.second.contains(".l."))
+        .map(|p| (p.first.as_str(), p.second.as_str()))
+        .collect();
+    assert!(
+        outp_pairs.is_empty(),
+        "mirror_y with unknown y centre must not guess stacked pairs, got {outp_pairs:?}"
+    );
+    let listed: Vec<(&str, &str)> = ok
+        .unpaired
+        .iter()
+        .filter(|u| u.contact.contains(".l."))
+        .map(|u| (u.contact.as_str(), u.reason.as_str()))
+        .collect();
+    assert_eq!(
+        listed.iter().map(|(c, _)| *c).collect::<Vec<_>>(),
+        vec![
+            "upper.X7.l.0",
+            "upper.X7.l.1",
+            "lower.X9.l.0",
+            "lower.X9.l.1",
+        ],
+        "both sides' stacked pins must be listed in Expanded.unpaired"
+    );
+    assert!(
+        listed.iter().all(|(_, r)| r
+            .contains("mirror_y's vertical centre is unknown at expansion")
+            && !r.contains("`about`")),
+        "mirror_y reason must say vertical centre is unknown without suggesting contact-pair about: {listed:?}"
+    );
+
+    // 2. 2-vs-1 stacked pins with no single-cut statements: MUST PASS (never
+    //    refused) and list all three pins in `Expanded.unpaired`.
+    let ok_2v1 = run_with_pin_ys(&[(2100, 2200), (2800, 2900)], &[(100, 200)])
+        .expect("2-vs-1 stacked pins must pass and list unpaired, never refuse");
+    assert!(
+        ok_2v1
+            .cell_pin_pairs
+            .iter()
+            .flat_map(|g| g.pins.iter())
+            .all(|p| !p.first.contains(".l.") && !p.second.contains(".l.")),
+        "unknown y centre must not pair 2-vs-1 stacked pins"
+    );
+    let listed_2v1: Vec<&str> = ok_2v1
+        .unpaired
+        .iter()
+        .filter(|u| u.contact.contains(".l."))
+        .map(|u| u.contact.as_str())
+        .collect();
+    assert_eq!(
+        listed_2v1,
+        vec!["upper.X7.l.0", "upper.X7.l.1", "lower.X9.l.0"]
+    );
+}
+
+#[test]
+fn half_turn_stacked_pins_match_exact_written_about_and_list_unpaired() {
+    // Regressions for Findings 1 & 2 under `half_turn`:
+    // - With a written `about` on these same two rows, `half_turn` knows the
+    //   exact lowering-invariant vertical centre independent of row bounds:
+    //   (a) unequal row bounds pair reflected stacked pins one-to-one;
+    //   (b) `[70,72]/[80,82]` vs `[28,30]/[38,40]` about y=50 pairs ONLY
+    //       `[70,72] <-> [28,30]` and lists `[80,82]` and `[38,40]` unpaired;
+    //   (c) 2-vs-1 pairs the exact mirror pair and lists the 1 leftover.
+    // - Without a written `about`, nothing is paired by order and all stacked
+    //   candidates are listed in `Expanded.unpaired`, noting that `about` gives
+    //   the vertical centre.
+    use buffa::MessageField;
+    use cell_rust_proto::ledare::{Rect as ProtoRect, Shape as ProtoShape};
+    use placed_rust_proto::ledare::rows::{Contact, Object, contact};
+
+    let make_rect = |x0: i64, y0: i64, x1: i64, y1: i64| ProtoRect {
+        x0,
+        y0,
+        x1,
+        y1,
+        ..Default::default()
+    };
+    let run_half_turn = |with_about: bool,
+                         unequal_bounds: bool,
+                         about_ys: Option<((i64, i64), (i64, i64))>,
+                         upper_ys: &[(i64, i64)],
+                         lower_ys: &[(i64, i64)]| {
+        let sym = if with_about {
+            "half_turn(columns = {a: b}, about = [contact_set(upper, \"mid\"), contact_set(lower, \"mid\")])"
+        } else {
+            "half_turn(columns = {a: b})"
+        };
+        let diagram = format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower),
+                b := column(\"mid\", layer = \"m4\", unordered = [lower], to = \"top\"),
+                a := column(\"mid\", layer = \"m4\", unordered = [upper], to = \"bottom\"),
+                right_end(upper, lower),
+            ],
+            rows = [
+                upper := cells(
+                    \"XV\",
+                    above = [t_up := track(wire(\"mid\", [contacts(upper, \"mid\"), a], layer = \"m4\"))],
+                ),
+                lower := cells(
+                    \"XW\",
+                    turned = {{\"XW\": 180}},
+                    below = [
+                        t_low := track(wire(\"mid\", [contacts(lower, \"mid\"), b], layer = \"m4\")),
+                    ],
+                ),
+            ],
+            symmetry = [
+                {sym},
+            ],
+        ),
+    ],
+)
+"
+        );
+        let messages = |found: Vec<stick_frontend::Diagnostic>| -> Vec<String> {
+            found.into_iter().map(|d| d.message).collect()
+        };
+        let pool =
+            Arc::new(DescriptorPool::decode(&runfile("EXPANSION_TEST_DESCRIPTORS")).unwrap());
+        let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
+        let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
+        let circuit = runfile("FIXTURE_CIRCUIT");
+        let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers).unwrap();
+        let pdk = Pdk::new("gf180mcuD");
+        let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).unwrap();
+        let document = read(&diagram, &schema).unwrap();
+        let parameters = DynamicMessage::new_by_name(pool.clone(), MESSAGE).unwrap();
+        let values = evaluate(&document, &parameters, pdk.clone()).unwrap();
+        let switches = switches(&document, &parameters, pdk);
+        let variant = resolve(&document, &switches, &values, &facts).unwrap();
+        let declarations = crate::declarations(&variant, "test.stk", &diagram).unwrap();
+        let mut rows = stick_expansion_testing::placed(
+            declarations,
+            &Package::decode_from_slice(&circuit).unwrap(),
+            &PdkDescriptor::decode_from_slice(&runfile("GF180MCUD")).unwrap(),
+            &Library::decode_from_slice(&runfile("FIXTURE_CELLS")).unwrap(),
+        )
+        .unwrap();
+
+        if unequal_bounds {
+            for obj in &mut rows.objects {
+                if obj.role.as_known() == Some(Role::BOUND) {
+                    if obj.row == "upper" {
+                        obj.rect = MessageField::some(make_rect(0, 2000, 1000, 3500));
+                    } else if obj.row == "lower" {
+                        obj.rect = MessageField::some(make_rect(0, 0, 1000, 1000));
+                    }
+                }
+            }
+        }
+        if let Some(((uy0, uy1), (ly0, ly1))) = about_ys {
+            for row in &mut rows.rows {
+                for c in &mut row.contacts {
+                    if let Some(s) = c.shape.as_option_mut()
+                        && s.net == "mid"
+                        && let Some(r) = s.rect.as_option_mut()
+                    {
+                        if row.name == "upper" {
+                            r.y0 = uy0;
+                            r.y1 = uy1;
+                        } else if row.name == "lower" {
+                            r.y0 = ly0;
+                            r.y1 = ly1;
+                        }
+                    }
+                }
+            }
+        }
+
+        let find_contact = |row_name: &str, cname: &str| -> (String, String, i64, i64) {
+            let row = rows.rows.iter().find(|r| r.name == row_name).unwrap();
+            let c = row.contacts.iter().find(|c| c.name == cname).unwrap();
+            let s = c.shape.as_option().unwrap();
+            let r = s.rect.as_option().unwrap();
+            (s.net.clone(), s.layer.clone(), r.x0, r.x1)
+        };
+        let (up_net, up_layer, up_x0, up_x1) = find_contact("upper", "upper.XV.d");
+        let (lo_net, lo_layer, lo_x0, lo_x1) = find_contact("lower", "lower.XW.d");
+        assert_eq!(up_layer, lo_layer);
+
+        rows.objects.retain(|o| {
+            !(o.role.as_known() == Some(Role::SUPPORT)
+                && (o.name == "native.upper.XV.d" || o.name == "native.lower.XW.d"))
+        });
+        for row in &mut rows.rows {
+            if row.name == "upper" {
+                row.contacts.retain(|c| c.name != "upper.XV.d");
+                for (k, &(y0, y1)) in upper_ys.iter().enumerate() {
+                    let cname = format!("upper.XV.d.{k}");
+                    row.contacts.push(Contact {
+                        name: cname.clone(),
+                        kind: buffa::EnumValue::from(contact::Kind::TERMINAL),
+                        shape: MessageField::some(ProtoShape {
+                            layer: up_layer.clone(),
+                            net: up_net.clone(),
+                            rect: MessageField::some(make_rect(up_x0, y0, up_x1, y1)),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    });
+                    rows.objects.push(Object {
+                        name: format!("native.{cname}"),
+                        row: "upper".into(),
+                        role: buffa::EnumValue::from(Role::SUPPORT),
+                        rect: MessageField::some(make_rect(up_x0, y0, up_x1, y1)),
+                        ..Default::default()
+                    });
+                }
+            } else if row.name == "lower" {
+                row.contacts.retain(|c| c.name != "lower.XW.d");
+                for (k, &(y0, y1)) in lower_ys.iter().enumerate() {
+                    let cname = format!("lower.XW.d.{k}");
+                    row.contacts.push(Contact {
+                        name: cname.clone(),
+                        kind: buffa::EnumValue::from(contact::Kind::TERMINAL),
+                        shape: MessageField::some(ProtoShape {
+                            layer: lo_layer.clone(),
+                            net: lo_net.clone(),
+                            rect: MessageField::some(make_rect(lo_x0, y0, lo_x1, y1)),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    });
+                    rows.objects.push(Object {
+                        name: format!("native.{cname}"),
+                        row: "lower".into(),
+                        role: buffa::EnumValue::from(Role::SUPPORT),
+                        rect: MessageField::some(make_rect(lo_x0, y0, lo_x1, y1)),
+                        ..Default::default()
+                    });
+                }
+            }
+        }
+        super::expand_freeing(&variant, &rows, &facts, &super::Free::Nothing)
+            .map_err(messages)
+            .expect("half_turn stacked pin expansion must succeed")
+    };
+    let d_pairs = |exp: &expansion_rust_proto::ledare::stick::Expanded| -> Vec<(String, String)> {
+        exp.cell_pin_pairs
+            .iter()
+            .flat_map(|g| g.pins.iter())
+            .filter(|p| p.first.contains(".d.") || p.second.contains(".d."))
+            .map(|p| (p.first.clone(), p.second.clone()))
+            .collect()
+    };
+    let d_unpaired =
+        |exp: &expansion_rust_proto::ledare::stick::Expanded| -> Vec<(String, String)> {
+            exp.unpaired
+                .iter()
+                .filter(|u| u.contact.contains(".d."))
+                .map(|u| (u.contact.clone(), u.reason.clone()))
+                .collect()
+        };
+
+    // 1. Unequal row bounds (height 1500 vs 1000) with explicit `about` on
+    //    these two rows (about midpoint y=1500, four_y=6000): exact reflections
+    //    pair one-to-one with zero unpaired pins.
+    let exp_unequal = run_half_turn(
+        true,
+        true,
+        Some(((2450, 2550), (450, 550))),
+        &[(2100, 2200), (2800, 2900)],
+        &[(100, 200), (800, 900)],
+    );
+    assert_eq!(
+        d_pairs(&exp_unequal),
+        vec![
+            ("upper.XV.d.0".into(), "lower.XW.d.1".into()),
+            ("upper.XV.d.1".into(), "lower.XW.d.0".into()),
+        ],
+        "unequal row bounds with written about must pair exact reflected pins"
+    );
+    assert!(
+        d_unpaired(&exp_unequal).is_empty(),
+        "all pins have exact reflections"
+    );
+
+    // 2. Reviewer's `[70,72]/[80,82]` vs `[28,30]/[38,40]` about y=50
+    //    (`about` contacts at `[60,60]` and `[40,40]`, four_y=200): MUST pair
+    //    ONLY `[70,72] <-> [28,30]` (never `[70,72] <-> [38,40]`), listing
+    //    `[80,82]` (`upper.XV.d.1`) and `[38,40]` (`lower.XW.d.1`) unpaired.
+    let exp_reviewer = run_half_turn(
+        true,
+        false,
+        Some(((60, 60), (40, 40))),
+        &[(70, 72), (80, 82)],
+        &[(28, 30), (38, 40)],
+    );
+    assert_eq!(
+        d_pairs(&exp_reviewer),
+        vec![("upper.XV.d.0".into(), "lower.XW.d.0".into())],
+        "must pair only the true reflection [70,72] <-> [28,30]"
+    );
+    assert_eq!(
+        d_unpaired(&exp_reviewer),
+        vec![
+            ("upper.XV.d.1".into(), String::new()),
+            ("lower.XW.d.1".into(), String::new()),
+        ],
+        "non-reflecting pins [80,82] and [38,40] must be listed in Expanded.unpaired"
+    );
+
+    // 3. 2-vs-1 stacked pins with written `about` (no single-cut statements):
+    //    pairs the exact reflected pin and lists only the 1 leftover pin.
+    let exp_2v1 = run_half_turn(
+        true,
+        false,
+        Some(((60, 60), (40, 40))),
+        &[(70, 72), (80, 82)],
+        &[(28, 30)],
+    );
+    assert_eq!(
+        d_pairs(&exp_2v1),
+        vec![("upper.XV.d.0".into(), "lower.XW.d.0".into())],
+        "2-vs-1 with known centre must pair the exact reflected pin"
+    );
+    assert_eq!(
+        d_unpaired(&exp_2v1),
+        vec![("upper.XV.d.1".into(), String::new())],
+        "2-vs-1 must list only the leftover pin in Expanded.unpaired"
+    );
+
+    // 4. Reviewer's `[70,72]/[80,82]` vs `[28,30]/[38,40]` WITHOUT written
+    //    `about`: vertical centre unknown at expansion -> nothing paired, all
+    //    four listed in `Expanded.unpaired` with why and mentioning `about`.
+    let exp_no_about = run_half_turn(
+        false,
+        false,
+        Some(((60, 60), (40, 40))),
+        &[(70, 72), (80, 82)],
+        &[(28, 30), (38, 40)],
+    );
+    assert!(
+        d_pairs(&exp_no_about).is_empty(),
+        "half_turn without written about must not guess stacked pairs by order"
+    );
+    let listed = d_unpaired(&exp_no_about);
+    assert_eq!(
+        listed.iter().map(|(c, _)| c.as_str()).collect::<Vec<_>>(),
+        vec![
+            "upper.XV.d.0",
+            "upper.XV.d.1",
+            "lower.XW.d.0",
+            "lower.XW.d.1",
+        ]
+    );
+    assert!(
+        listed.iter().all(|(_, r)| r
+            .contains("half_turn's vertical centre is unknown at expansion")
+            && r.contains("write `about` with contacts on these two rows")),
+        "expected unknown y-centre reason mentioning written about, got: {listed:?}"
+    );
 }

@@ -110,6 +110,47 @@ message SpecReport {
   // every shard's report holding all of them (decisions/specs.md, "A spec
   // check before layout reads none of the block's layout, ...").
   repeated LeftToLayout left_to_layout = 13;
+
+  // Of a check of a target that carries `child_forms`, each stated child's
+  // form, in the order of its field's name, as `splice` recorded it: what was
+  // simulated in place of the schematic child, its LVS report's cell and GDS
+  // hash and what its netlist rests on where extracted, its own children's
+  // forms where a schematic child carries forms, and whether the schematic
+  // placed no instance of the field on this process. Empty of a target that
+  // carries no forms.
+  repeated ChildForm child_forms = 14;
+}
+
+// One direct child whose form the target stated in `child_forms`, as the
+// splice recorded it (proposals/done/child_forms.md).
+message ChildForm {
+  enum Form {
+    FORM_UNSPECIFIED = 0;
+    // The child's schematic, with its own children in the forms that its
+    // target carries.
+    SCHEMATIC = 1;
+    // The netlist extracted from the child's layout on the process.
+    EXTRACTED = 2;
+  }
+  // The field of `children` that the target stated.
+  string field = 1;
+  // Bazel label of the child target, e.g. "//blocks/inverter:inverter".
+  string target = 2;
+  // Which form was simulated in place of the schematic child.
+  Form form = 3;
+  // Name of the child's top module in the spliced DUT, including its content
+  // hash (or `_extracted`), empty where `unplaced` is true.
+  string module = 4;
+  // For an EXTRACTED child, the cell name and GDS SHA-256 of its passing LVS
+  // report, and what its netlist rests on (`SpecReport.resting`).
+  string lvs_cell = 5;
+  string lvs_gds_sha256 = 6;
+  repeated string resting = 7;
+  // For a SCHEMATIC child that carries forms, its own children's forms.
+  repeated ChildForm children = 8;
+  // Whether the parent's schematic placed no instance of `field` on this
+  // process, so nothing was swapped.
+  bool unplaced = 9;
 }
 
 // A test that a check before layout leaves to the check after layout.
@@ -181,6 +222,11 @@ message ChosenStress {
   uint32 read_back_fingers = 17;
   repeated double read_back_scales = 18;
   repeated string read_back_problems = 19;
+  // Of a check of a target that carries `child_forms`, the Bazel labels of
+  // the placed extracted children whose choice of this estimate the spliced
+  // check carries, sorted and deduplicated. Empty of a block's own check
+  // after layout, whose choice is the block's own exceptions file's.
+  repeated string children = 20;
 }
 
 // A mismatch of Ledare's choosing that a spec's Monte Carlo tests rest on.

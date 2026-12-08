@@ -463,13 +463,7 @@ pub fn run(inputs: &Inputs) -> Result<Outputs, Vec<Diagnostic>> {
         .map_err(|error| vec![error])?;
     let mut failures = crate::stating::state_at_vias(inputs, &mut recorder);
     failures.extend(checks::check(inputs, &recorder));
-    if let Some(planned) = &planned {
-        failures.extend(checks::exported_heads(
-            &recorder,
-            &crate::plan::own_path(planned),
-        ));
-    }
-    failures.extend(crate::frames::check(&recorder));
+    failures.extend(crate::frames::check(inputs, &recorder));
     failures.extend(crate::centroids::check(inputs, &recorder));
     failures.extend(crate::feet::check(inputs, &recorder));
     failures.extend(crate::landings::check(inputs, &recorder));
@@ -491,7 +485,11 @@ pub fn run(inputs: &Inputs) -> Result<Outputs, Vec<Diagnostic>> {
     if !failures.is_empty() {
         return Err(failures);
     }
-    Ok(recorder.into_outputs())
+    let mut outputs = recorder.into_outputs();
+    if let Some(planned) = &planned {
+        outputs.expanded.subcell_path = crate::plan::own_path(planned);
+    }
+    Ok(outputs)
 }
 
 #[cfg(test)]

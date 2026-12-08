@@ -27,6 +27,26 @@ reports {
       guideline: true
       context: "2 contacts of 0.0968 um^2 on its taps, against 0.56 um^2 of channels"
       at_least: true
+      parts {
+        local_item: "n-well of MP"
+        tap_contacts {
+          devices: "MP"
+          contacts {
+            x0: -345
+            y0: 6400
+            x1: -125
+            y1: 6620
+          }
+          contacts {
+            x0: 125
+            y0: 6400
+            x1: 345
+            y1: 6620
+          }
+          tap_contact_area_nm2: "96800"
+          channel_area_nm2: "560000"
+        }
+      }
     }
     checked: "tap_contacts"
   }
@@ -50,6 +70,20 @@ reports {
       context: "1 contact of 0.0289 um^2 on its taps, against 0.3 um^2 of channels"
       at_least: true
       estimate: "estimated_tap_contacts"
+      parts {
+        local_item: "n-well of MP"
+        tap_contacts {
+          devices: "MP"
+          contacts {
+            x0: -85
+            y0: 5670
+            x1: 85
+            y1: 5840
+          }
+          tap_contact_area_nm2: "28900"
+          channel_area_nm2: "300000"
+        }
+      }
     }
     findings {
       hazard: "tap_contacts"
@@ -63,6 +97,19 @@ reports {
       context: "1 contact of 0.0289 um^2 on its taps, against 0.15 um^2 of channels"
       at_least: true
       estimate: "estimated_tap_contacts"
+      parts {
+        local_item: "substrate"
+        tap_contacts {
+          devices: "MN"
+          contacts {
+            x0: -85
+            x1: 85
+            y1: 170
+          }
+          tap_contact_area_nm2: "28900"
+          channel_area_nm2: "150000"
+        }
+      }
     }
     checked: "tap_contacts"
     estimated {
@@ -107,6 +154,26 @@ reports {
       guideline: true
       context: "2 contacts of 0.0968 um^2 on its taps, against 0.56 um^2 of channels"
       at_least: true
+      parts {
+        local_item: "n-well of MP"
+        tap_contacts {
+          devices: "MP"
+          contacts {
+            x0: -345
+            y0: 6400
+            x1: -125
+            y1: 6620
+          }
+          contacts {
+            x0: 125
+            y0: 6400
+            x1: 345
+            y1: 6620
+          }
+          tap_contact_area_nm2: "96800"
+          channel_area_nm2: "560000"
+        }
+      }
     }
     findings {
       hazard: "tap_contacts"
@@ -119,6 +186,26 @@ reports {
       guideline: true
       context: "2 contacts of 0.0968 um^2 on its taps, against 0.28 um^2 of channels"
       at_least: true
+      parts {
+        local_item: "substrate"
+        tap_contacts {
+          devices: "MN"
+          contacts {
+            x0: -345
+            y0: 70
+            x1: -125
+            y1: 290
+          }
+          contacts {
+            x0: 125
+            y0: 70
+            x1: 345
+            y1: 290
+          }
+          tap_contact_area_nm2: "96800"
+          channel_area_nm2: "280000"
+        }
+      }
     }
     checked: "tap_contacts"
   }

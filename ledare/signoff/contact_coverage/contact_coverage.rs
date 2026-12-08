@@ -77,21 +77,28 @@ use python_format::true_divide_wide;
 /// The hazard's field in the catalogue.
 pub const HAZARD: &str = "contact_coverage";
 
-/// A number as Python held it: an int, or a float.
+/// A number as Python held it: an int, or a float, alongside its exact
+/// doubled integer value in half-nanometres (`2 * value`) when exact.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Num {
     Int(i128),
-    Float(f64),
+    Float(f64, i128),
 }
 
 impl Num {
-    /// Twice the value, exactly: every place along a shape is a
-    /// half-integer, a coordinate or a midpoint of two, which Python's
-    /// float held exactly or, past 2^53, as the integer it rounded to.
+    /// Twice the value, matching Python's float rounding for key comparisons.
     fn key(self) -> i128 {
         match self {
             Num::Int(n) => 2 * n,
-            Num::Float(f) => (2.0 * f) as i128,
+            Num::Float(f, _) => (2.0 * f) as i128,
+        }
+    }
+
+    /// Exact doubled value in half-nanometres (`2 * value`).
+    fn half_nm(self) -> i128 {
+        match self {
+            Num::Int(n) => 2 * n,
+            Num::Float(_, half) => half,
         }
     }
 
@@ -99,21 +106,27 @@ impl Num {
     fn float(self) -> f64 {
         match self {
             Num::Int(n) => n as f64,
-            Num::Float(f) => f,
+            Num::Float(f, _) => f,
         }
     }
 
     fn minus(self, other: Num) -> Num {
         match (self, other) {
             (Num::Int(a), Num::Int(b)) => Num::Int(a - b),
-            _ => Num::Float(self.float() - other.float()),
+            _ => Num::Float(
+                self.float() - other.float(),
+                self.half_nm() - other.half_nm(),
+            ),
         }
     }
 
     fn plus(self, other: Num) -> Num {
         match (self, other) {
             (Num::Int(a), Num::Int(b)) => Num::Int(a + b),
-            _ => Num::Float(self.float() + other.float()),
+            _ => Num::Float(
+                self.float() + other.float(),
+                self.half_nm() + other.half_nm(),
+            ),
         }
     }
 
@@ -121,7 +134,7 @@ impl Num {
     fn over(self, by: i128) -> f64 {
         match self {
             Num::Int(n) => true_divide_wide(n, by),
-            Num::Float(f) => f / by as f64,
+            Num::Float(f, _) => f / by as f64,
         }
     }
 }
@@ -165,20 +178,93 @@ fn gate_beside(shape: &Rect, c: &Rect) -> Option<bool> {
     None
 }
 
+/// One connected uncontacted run of an item, with its exact doubled span in
+/// half-nanometres (`span_half_nm`, `None` on `i64` overflow), participating
+/// shape indices (into the item's rectangle slice), its own uncontacted
+/// axis-clipped sub-rectangles (`segments`), its delimiting cut rectangles
+/// (`cuts`), its beside channel rectangles (`channels`), and its single holder
+/// across this run's participating shapes, delimiting cuts, and beside
+/// channels, if any.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DetailedRun {
+    pub run: Run,
+    pub span_half_nm: Option<i64>,
+    pub shapes: Vec<usize>,
+    pub segments: Vec<Rect>,
+    pub cuts: Vec<Rect>,
+    pub channels: Vec<Rect>,
+    pub holder: Option<usize>,
+}
+
+/// A rectangle paired with its optional direct-child holder index.
+type HeldRect = (Rect, Option<usize>);
+
+/// One merged contacted interval along a shape's axis, plus the cut rectangles
+/// (paired with their optional holder indices) that achieve its lower
+/// (`start_cuts`) and upper (`end_cuts`) endpoints.
+#[derive(Clone, Debug)]
+struct Span {
+    start: i128,
+    end: i128,
+    start_cuts: Vec<HeldRect>,
+    end_cuts: Vec<HeldRect>,
+}
+
+/// One measured item with its widest run (for top-level `SignoffFinding`) and
+/// all its connected runs (for `SignoffFinding.parts`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct MeasuredItem {
+    pub item: String,
+    pub widest: Run,
+    pub value: f64,
+    pub runs: Vec<DetailedRun>,
+}
+
+/// Optional parallel holder indices for [`measured_runs`].
+#[derive(Clone, Debug, Default)]
+pub struct Holders {
+    /// Parallel to `Layer.items`: each inner slice parallel to that item's shapes.
+    pub items: Vec<Vec<Option<usize>>>,
+    /// Parallel to `Layer.cuts`.
+    pub cuts: Vec<Option<usize>>,
+    /// Parallel to `Layer.channels` when present.
+    pub channels: Option<Vec<Option<usize>>>,
+}
+
 /// Whether each source or drain's gate runs along y: of `channels`, the
 /// first in their order beside one of its sides says so (`gate_beside`),
 /// as the Python's loop stopped at it; else its longer side's axis. Each
 /// shape keeps the first that the sweep has found so far, not every pair.
+/// When `beside_out` is given, also records every beside channel paired with
+/// its holder from `channel_holders`.
+#[cfg(test)]
 fn gates_along_y(shapes: &[Rect], channels: &[Rect]) -> Vec<bool> {
+    gates_along_y_with_holders(shapes, channels, None, None)
+}
+
+fn gates_along_y_with_holders(
+    shapes: &[Rect],
+    channels: &[Rect],
+    channel_holders: Option<&[Option<usize>]>,
+    mut beside_out: Option<&mut [Vec<HeldRect>]>,
+) -> Vec<bool> {
     let mut first: Vec<Option<(usize, bool)>> = vec![None; shapes.len()];
+    let collect_beside = beside_out.is_some();
     counted(meeting::each(shapes, channels, 0, |i, k| {
         counted(1);
-        if first[i].is_some_and(|(held, _)| held < k) {
+        let already_earlier = first[i].is_some_and(|(held, _)| held < k);
+        if already_earlier && !collect_beside {
             return;
         }
         if let Some(along_y) = gate_beside(&shapes[i], &channels[k]) {
-            kept();
-            first[i] = Some((k, along_y));
+            if let Some(out) = beside_out.as_deref_mut() {
+                let ch_holder = channel_holders.and_then(|ch| ch.get(k).copied().flatten());
+                out[i].push((channels[k], ch_holder));
+            }
+            if !already_earlier {
+                kept();
+                first[i] = Some((k, along_y));
+            }
         }
     }));
     shapes
@@ -197,8 +283,15 @@ fn gates_along_y(shapes: &[Rect], channels: &[Rect]) -> Vec<bool> {
 /// The stretches along each of `shapes` that `cuts` reach, each shape's
 /// merged, in order, clamped to it, along its axis, `along_y`: of the cuts
 /// that overlap it, found by the sweep, merged as they come, so that a
-/// shape under many cuts holds their union, not each.
-fn spans_of(shapes: &[Rect], cuts: &[Rect], along_y: &[bool]) -> Vec<Vec<(i128, i128)>> {
+/// shape under many cuts holds their union, not each, keeping the boundary
+/// cuts (and their optional holders from `cut_holders`) achieving each merged
+/// span's start and end.
+fn spans_of(
+    shapes: &[Rect],
+    cuts: &[Rect],
+    along_y: &[bool],
+    cut_holders: Option<&[Option<usize>]>,
+) -> Vec<Vec<Span>> {
     let axis = |i: usize, r: &Rect| -> (i128, i128) {
         if along_y[i] {
             (i128::from(r.y0), i128::from(r.y1))
@@ -206,16 +299,24 @@ fn spans_of(shapes: &[Rect], cuts: &[Rect], along_y: &[bool]) -> Vec<Vec<(i128, 
             (i128::from(r.x0), i128::from(r.x1))
         }
     };
-    let mut spans: Vec<Vec<(i128, i128)>> = vec![Vec::new(); shapes.len()];
+    let mut spans: Vec<Vec<Span>> = vec![Vec::new(); shapes.len()];
     let mut merged: Vec<usize> = vec![0; shapes.len()];
     counted(meeting::each(shapes, cuts, 0, |i, k| {
         counted(1);
         if !cuts[k].overlaps(&shapes[i]) {
             return;
         }
+        let cut_holder = cut_holders.and_then(|ch| ch.get(k).copied().flatten());
         let (low, high) = axis(i, &shapes[i]);
         let (c0, c1) = axis(i, &cuts[k]);
-        spans[i].push((c0.max(low), c1.min(high)));
+        let start = c0.max(low);
+        let end = c1.min(high);
+        spans[i].push(Span {
+            start,
+            end,
+            start_cuts: vec![(cuts[k], cut_holder)],
+            end_cuts: vec![(cuts[k], cut_holder)],
+        });
         if spans[i].len() > 2 * merged[i] + 16 {
             merge(&mut spans[i]);
             merged[i] = spans[i].len();
@@ -227,15 +328,37 @@ fn spans_of(shapes: &[Rect], cuts: &[Rect], along_y: &[bool]) -> Vec<Vec<(i128, 
     spans
 }
 
+fn push_unique_held(into: &mut Vec<HeldRect>, item: HeldRect) {
+    if !into.contains(&item) {
+        into.push(item);
+    }
+}
+
 /// `spans`, sorted and merged where they overlap or touch, as the Python
-/// merged its cuts' stretches: their union, the same in any order.
-fn merge(spans: &mut Vec<(i128, i128)>) {
-    spans.sort_unstable();
-    let mut out: Vec<(i128, i128)> = Vec::with_capacity(spans.len());
-    for &(a, b) in spans.iter() {
+/// merged its cuts' stretches: their union, the same in any order, keeping
+/// only the cut rectangles (with holder) achieving each merged span's start
+/// and end.
+fn merge(spans: &mut Vec<Span>) {
+    spans.sort_unstable_by_key(|s| (s.start, s.end));
+    let mut out: Vec<Span> = Vec::with_capacity(spans.len());
+    for span in spans.drain(..) {
         match out.last_mut() {
-            Some(last) if a <= last.1 => last.1 = last.1.max(b),
-            _ => out.push((a, b)),
+            Some(last) if span.start <= last.end => {
+                if span.start == last.start {
+                    for c in span.start_cuts {
+                        push_unique_held(&mut last.start_cuts, c);
+                    }
+                }
+                if span.end > last.end {
+                    last.end = span.end;
+                    last.end_cuts = span.end_cuts;
+                } else if span.end == last.end {
+                    for c in span.end_cuts {
+                        push_unique_held(&mut last.end_cuts, c);
+                    }
+                }
+            }
+            _ => out.push(span),
         }
     }
     *spans = out;
@@ -248,10 +371,12 @@ fn merge(spans: &mut Vec<(i128, i128)>) {
 /// where no cut reaches it, then taken in the Python's order.
 fn runs_of(
     shapes: &[Rect],
-    spans: &[Vec<(i128, i128)>],
+    spans: &[Vec<Span>],
     along_y: &[bool],
     by_squares: bool,
-) -> Vec<Run> {
+    shape_holders: Option<&[Option<usize>]>,
+    beside_channels: Option<&[Vec<HeldRect>]>,
+) -> Vec<DetailedRun> {
     let axis = |i: usize| -> (i128, i128) {
         let r = &shapes[i];
         if along_y[i] {
@@ -260,12 +385,12 @@ fn runs_of(
             (i128::from(r.x0), i128::from(r.x1))
         }
     };
-    let position = |i: usize, x: f64, y: f64| -> Num {
+    let position = |i: usize, x: f64, x2: i128, y: f64, y2: i128| -> Num {
         let r = &shapes[i];
         let (v, low, high) = if along_y[i] {
-            (Num::Float(y), r.y0, r.y1)
+            (Num::Float(y, y2), r.y0, r.y1)
         } else {
-            (Num::Float(x), r.x0, r.x1)
+            (Num::Float(x, x2), r.x0, r.x1)
         };
         let v = if v.key() < 2 * i128::from(low) {
             Num::Int(low.into())
@@ -284,8 +409,8 @@ fn runs_of(
         counted(1);
         let key = p.key();
         let held = &spans[i];
-        let k = held.partition_point(|&(a, _)| 2 * a < key);
-        k > 0 && key < 2 * held[k - 1].1
+        let k = held.partition_point(|s| 2 * s.start < key);
+        k > 0 && key < 2 * held[k - 1].end
     };
     let mut kept: Vec<((usize, usize), Num, Num)> = Vec::new();
     counted(meeting::each(shapes, shapes, 0, |i, j| {
@@ -294,9 +419,11 @@ fn runs_of(
             return;
         }
         let (a, b) = (&shapes[i], &shapes[j]);
-        let x = true_divide_wide(i128::from(a.x0.max(b.x0)) + i128::from(a.x1.min(b.x1)), 2);
-        let y = true_divide_wide(i128::from(a.y0.max(b.y0)) + i128::from(a.y1.min(b.y1)), 2);
-        let (pi, pj) = (position(i, x, y), position(j, x, y));
+        let x2 = i128::from(a.x0.max(b.x0)) + i128::from(a.x1.min(b.x1));
+        let y2 = i128::from(a.y0.max(b.y0)) + i128::from(a.y1.min(b.y1));
+        let x = true_divide_wide(x2, 2);
+        let y = true_divide_wide(y2, 2);
+        let (pi, pj) = (position(i, x, x2, y, y2), position(j, x, x2, y, y2));
         if !reached(i, pi) && !reached(j, pj) {
             kept.push(((i, j), pi, pj));
         }
@@ -313,16 +440,30 @@ fn runs_of(
     }
     let mut ids: HashMap<(usize, i128), usize> = HashMap::new();
     let mut place: Vec<(Num, Num)> = Vec::new();
+    let mut node_shape: Vec<usize> = Vec::new();
+    let mut node_segments: Vec<Vec<Rect>> = Vec::new();
+    let mut node_cuts: Vec<Vec<HeldRect>> = Vec::new();
     let mut edges: Vec<Vec<(usize, Num, f64)>> = Vec::new();
-    let mut node = |i: usize, p: Num, place: &mut Vec<(Num, Num)>, edges: &mut Vec<Vec<_>>| {
+    let mut node = |i: usize,
+                    p: Num,
+                    place: &mut Vec<(Num, Num)>,
+                    node_shape: &mut Vec<usize>,
+                    node_segments: &mut Vec<Vec<Rect>>,
+                    node_cuts: &mut Vec<Vec<HeldRect>>,
+                    edges: &mut Vec<Vec<_>>| {
         *ids.entry((i, p.key())).or_insert_with(|| {
             let r = &shapes[i];
             let middle = if along_y[i] {
-                Num::Float(true_divide_wide(i128::from(r.x0) + i128::from(r.x1), 2))
+                let m2 = i128::from(r.x0) + i128::from(r.x1);
+                Num::Float(true_divide_wide(m2, 2), m2)
             } else {
-                Num::Float(true_divide_wide(i128::from(r.y0) + i128::from(r.y1), 2))
+                let m2 = i128::from(r.y0) + i128::from(r.y1);
+                Num::Float(true_divide_wide(m2, 2), m2)
             };
             place.push(if along_y[i] { (middle, p) } else { (p, middle) });
+            node_shape.push(i);
+            node_segments.push(Vec::new());
+            node_cuts.push(Vec::new());
             edges.push(Vec::new());
             place.len() - 1
         })
@@ -337,9 +478,34 @@ fn runs_of(
         let (w, h) = r.spans();
         let width = if along_y[i] { w } else { h };
         let mut start = low;
-        let ends = spans[i].iter().copied().chain([(high, high)]);
-        for (a, b) in ends {
+        let mut prev_end_cuts: &[HeldRect] = &[];
+        let shape_spans = &spans[i];
+        for idx in 0..=shape_spans.len() {
+            let (a, b, next_start_cuts, next_end_cuts) = match shape_spans.get(idx) {
+                Some(s) => (
+                    s.start,
+                    s.end,
+                    s.start_cuts.as_slice(),
+                    s.end_cuts.as_slice(),
+                ),
+                None => (high, high, &[][..], &[][..]),
+            };
             if a > start {
+                let seg = if along_y[i] {
+                    Rect {
+                        x0: r.x0,
+                        y0: i64::try_from(start).expect("within shape"),
+                        x1: r.x1,
+                        y1: i64::try_from(a).expect("within shape"),
+                    }
+                } else {
+                    Rect {
+                        x0: i64::try_from(start).expect("within shape"),
+                        y0: r.y0,
+                        x1: i64::try_from(a).expect("within shape"),
+                        y1: r.y1,
+                    }
+                };
                 let mut stops: BTreeMap<i128, Num> = BTreeMap::new();
                 stops.insert(2 * start, Num::Int(start));
                 stops.insert(2 * a, Num::Int(a));
@@ -347,21 +513,69 @@ fn runs_of(
                     stops.entry(k).or_insert(p);
                 }
                 let stops: Vec<Num> = stops.into_values().collect();
+                let mut first_u = None;
                 for pair in stops.windows(2) {
                     let (p, q) = (pair[0], pair[1]);
-                    let u = node(i, p, &mut place, &mut edges);
-                    let v = node(i, q, &mut place, &mut edges);
+                    let u = node(
+                        i,
+                        p,
+                        &mut place,
+                        &mut node_shape,
+                        &mut node_segments,
+                        &mut node_cuts,
+                        &mut edges,
+                    );
+                    let v = node(
+                        i,
+                        q,
+                        &mut place,
+                        &mut node_shape,
+                        &mut node_segments,
+                        &mut node_cuts,
+                        &mut edges,
+                    );
+                    if first_u.is_none() {
+                        first_u = Some(u);
+                    }
                     let length = q.minus(p);
                     link(u, v, length, length.over(width), &mut edges);
                 }
+                if let Some(u) = first_u {
+                    node_segments[u].push(seg);
+                    for &c in prev_end_cuts {
+                        push_unique_held(&mut node_cuts[u], c);
+                    }
+                    for &c in next_start_cuts {
+                        push_unique_held(&mut node_cuts[u], c);
+                    }
+                }
             }
-            start = start.max(b);
+            if b > start {
+                start = b;
+                prev_end_cuts = next_end_cuts;
+            }
         }
     }
     for ((i, pi), (j, pj)) in joins {
-        let u = node(i, pi, &mut place, &mut edges);
-        let v = node(j, pj, &mut place, &mut edges);
-        link(u, v, Num::Float(0.0), 0.0, &mut edges);
+        let u = node(
+            i,
+            pi,
+            &mut place,
+            &mut node_shape,
+            &mut node_segments,
+            &mut node_cuts,
+            &mut edges,
+        );
+        let v = node(
+            j,
+            pj,
+            &mut place,
+            &mut node_shape,
+            &mut node_segments,
+            &mut node_cuts,
+            &mut edges,
+        );
+        link(u, v, Num::Float(0.0, 0), 0.0, &mut edges);
     }
     let mut found = Vec::new();
     let mut seen = vec![false; place.len()];
@@ -388,26 +602,66 @@ fn runs_of(
         for (k, &u) in part.iter().enumerate() {
             local[u] = k;
         }
-        let mut best = (-1.0, 0.0, 0.0, first, first);
+        let mut best = (-1.0, 0.0, 0i128, 0.0, first, first);
         for &u in &part {
-            for (v, length, squares) in farthest(u, &edges, &local, part.len(), by_squares) {
+            for (v, length, length_half, squares) in
+                farthest(u, &edges, &local, part.len(), by_squares)
+            {
                 let key = if by_squares { squares } else { length };
                 if key > best.0 {
-                    best = (key, length, squares, u, v);
+                    best = (key, length, length_half, squares, u, v);
                 }
             }
         }
-        let (_, length, squares, u, v) = best;
+        let (_, length, length_half, squares, u, v) = best;
         let ((xu, yu), (xv, yv)) = (place[u], place[v]);
         let half = |n: Num| match n {
             Num::Int(n) => true_divide_wide(n, 2),
-            Num::Float(f) => f / 2.0,
+            Num::Float(f, _) => f / 2.0,
         };
-        found.push(Run {
-            length,
-            squares,
-            x: half(xu.plus(xv)),
-            y: half(yu.plus(yv)),
+        let mut participating: Vec<usize> = part.iter().map(|&n| node_shape[n]).collect();
+        participating.sort_unstable();
+        participating.dedup();
+        let mut segments: Vec<Rect> = Vec::new();
+        let mut run_cuts: Vec<HeldRect> = Vec::new();
+        for &n in &part {
+            segments.extend_from_slice(&node_segments[n]);
+            run_cuts.extend_from_slice(&node_cuts[n]);
+        }
+        let mut run_channels: Vec<HeldRect> = Vec::new();
+        if let Some(beside) = beside_channels {
+            for &s in &participating {
+                run_channels.extend_from_slice(&beside[s]);
+            }
+        }
+        let holder = shape_holders.and_then(|sh| {
+            let first_h = sh.get(*participating.first()?).copied().flatten()?;
+            let shapes_ok = participating
+                .iter()
+                .all(|&s| sh.get(s).copied().flatten() == Some(first_h));
+            let cuts_ok = run_cuts.iter().all(|&(_, h)| h == Some(first_h));
+            let channels_ok = run_channels.iter().all(|&(_, h)| h == Some(first_h));
+            (shapes_ok && cuts_ok && channels_ok).then_some(first_h)
+        });
+        let mut cuts: Vec<Rect> = run_cuts.into_iter().map(|(r, _)| r).collect();
+        cuts.sort_unstable_by_key(|r| (r.y0, r.x0, r.y1, r.x1));
+        cuts.dedup();
+        let mut channels: Vec<Rect> = run_channels.into_iter().map(|(r, _)| r).collect();
+        channels.sort_unstable_by_key(|r| (r.y0, r.x0, r.y1, r.x1));
+        channels.dedup();
+        found.push(DetailedRun {
+            run: Run {
+                length,
+                squares,
+                x: half(xu.plus(xv)),
+                y: half(yu.plus(yv)),
+            },
+            span_half_nm: i64::try_from(length_half).ok(),
+            shapes: participating,
+            segments,
+            cuts,
+            channels,
+            holder,
         });
     }
     found
@@ -441,23 +695,30 @@ fn farthest(
     local: &[usize],
     nodes: usize,
     by_squares: bool,
-) -> Vec<(usize, f64, f64)> {
-    let mut done: Vec<(usize, f64, f64)> = Vec::new();
+) -> Vec<(usize, f64, i128, f64)> {
+    let mut done: Vec<(usize, f64, i128, f64)> = Vec::new();
     allocated(nodes);
     let mut settled = vec![false; nodes];
     let mut queue = BinaryHeap::new();
-    queue.push(Reverse((Ordered(0.0), Ordered(0.0), Ordered(0.0), start)));
-    while let Some(Reverse((_, Ordered(length), Ordered(squares), u))) = queue.pop() {
+    queue.push(Reverse((
+        Ordered(0.0),
+        Ordered(0.0),
+        Ordered(0.0),
+        start,
+        0i128,
+    )));
+    while let Some(Reverse((_, Ordered(length), Ordered(squares), u, length_half))) = queue.pop() {
         if std::mem::replace(&mut settled[local[u]], true) {
             continue;
         }
-        done.push((u, length, squares));
+        done.push((u, length, length_half, squares));
         for &(v, dl, ds) in &edges[u] {
             counted(1);
             if !settled[local[v]] {
                 let (l, s) = (length + dl.float(), squares + ds);
+                let l_half = length_half + dl.half_nm();
                 let key = if by_squares { s } else { l };
-                queue.push(Reverse((Ordered(key), Ordered(l), Ordered(s), v)));
+                queue.push(Reverse((Ordered(key), Ordered(l), Ordered(s), v, l_half)));
             }
         }
     }
@@ -468,8 +729,11 @@ fn farthest(
 /// reaches, along each shape's axis, `along_y`: the contact coverage's Python's
 /// `runs`.
 pub fn runs(shapes: &[Rect], cuts: &[Rect], along_y: &[bool], by_squares: bool) -> Vec<Run> {
-    let spans = spans_of(shapes, cuts, along_y);
-    runs_of(shapes, &spans, along_y, by_squares)
+    let spans = spans_of(shapes, cuts, along_y, None);
+    runs_of(shapes, &spans, along_y, by_squares, None, None)
+        .into_iter()
+        .map(|d| d.run)
+        .collect()
 }
 
 /// Each item of `layer`, in their order, that has a run, with its widest,
@@ -479,13 +743,35 @@ pub fn runs(shapes: &[Rect], cuts: &[Rect], along_y: &[bool], by_squares: bool) 
 /// beside them are found in one sweep each; the shapes that touch, an
 /// item's alone.
 pub fn measured(layer: &Layer) -> Vec<(String, Run, f64)> {
+    measured_runs(layer, None)
+        .into_iter()
+        .map(|m| (m.item, m.widest, m.value))
+        .collect()
+}
+
+/// As [`measured`], returning every connected run of each measured item with
+/// its participating shape indices and single holder attribution.
+pub fn measured_runs(layer: &Layer, holders: Option<&Holders>) -> Vec<MeasuredItem> {
     let shapes: Vec<Rect> = layer
         .items
         .iter()
         .flat_map(|(_, rects)| rects.iter().copied())
         .collect();
+    let flat_holders: Option<Vec<Option<usize>>> = holders.map(|h| {
+        h.items
+            .iter()
+            .flat_map(|item_h| item_h.iter().copied())
+            .collect()
+    });
+    let mut beside_channels: Option<Vec<Vec<HeldRect>>> =
+        (holders.is_some() && layer.channels.is_some()).then(|| vec![Vec::new(); shapes.len()]);
     let along_y: Vec<bool> = match &layer.channels {
-        Some(channels) => gates_along_y(&shapes, channels),
+        Some(channels) => gates_along_y_with_holders(
+            &shapes,
+            channels,
+            holders.and_then(|h| h.channels.as_deref()),
+            beside_channels.as_deref_mut(),
+        ),
         None => shapes
             .iter()
             .map(|r| {
@@ -494,7 +780,12 @@ pub fn measured(layer: &Layer) -> Vec<(String, Run, f64)> {
             })
             .collect(),
     };
-    let spans = spans_of(&shapes, &layer.cuts, &along_y);
+    let spans = spans_of(
+        &shapes,
+        &layer.cuts,
+        &along_y,
+        holders.map(|h| h.cuts.as_slice()),
+    );
     let mut measured = Vec::new();
     let mut first = 0;
     for (item, rects) in &layer.items {
@@ -503,8 +794,10 @@ pub fn measured(layer: &Layer) -> Vec<(String, Run, f64)> {
         let found = runs_of(
             rects,
             &spans[range.clone()],
-            &along_y[range],
+            &along_y[range.clone()],
             layer.by_squares,
+            flat_holders.as_deref().map(|sh| &sh[range.clone()]),
+            beside_channels.as_deref().map(|bc| &bc[range]),
         );
         // The first of the widest, as Python's `max` keeps it.
         let key = |run: &Run| {
@@ -515,9 +808,9 @@ pub fn measured(layer: &Layer) -> Vec<(String, Run, f64)> {
             }
         };
         let mut widest: Option<Run> = None;
-        for run in found {
-            if widest.is_none_or(|w| key(&run) > key(&w)) {
-                widest = Some(run);
+        for dr in &found {
+            if widest.is_none_or(|w| key(&dr.run) > key(&w)) {
+                widest = Some(dr.run);
             }
         }
         if let Some(run) = widest {
@@ -526,7 +819,12 @@ pub fn measured(layer: &Layer) -> Vec<(String, Run, f64)> {
             } else {
                 run.length / 1000.0
             };
-            measured.push((item.clone(), run, value));
+            measured.push(MeasuredItem {
+                item: item.clone(),
+                widest: run,
+                value,
+                runs: found,
+            });
         }
     }
     measured

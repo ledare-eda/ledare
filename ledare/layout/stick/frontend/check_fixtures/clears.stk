@@ -28,7 +28,7 @@ layout(
                 ),
                 t_low := track(wire("bias", [gate(tail, "bias"), bias_col])),
                 tail := row("M0", sd = "up"),
-                chain := resistors("R1 R2", body := rail("vss")),
+                chain := resistors("R1 R2", body := rail("vss"), tap = "down"),
             ],
         ),
         frame(

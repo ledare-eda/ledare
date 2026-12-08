@@ -20,7 +20,7 @@ and branch that asks for it shares
 request, ...").
 """
 
-load("//ledare:block_info.bzl", "LedareBlockInfo", "check_process")
+load("//ledare:block_info.bzl", "LedareBlockInfo", "LedareBlockUnderTestFilesInfo", "check_process", "effective_child_block_under_test_files")
 load("//ledare:internal.bzl", "INTERNAL")
 load("//ledare:pdk.bzl", "PdkInfo")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
@@ -1404,13 +1404,13 @@ def _runner_first(ctx, info, of_data, pdk, cells, name):
     """A spec check of data's pool's first round's calls, which every round reads.
 
     The block under test, written by the shared Rust program
-    (`//ledare/spec/dut:block_under_test`, given `circuit`) or by a test's
-    custom `dut` program, with what it takes of Ledare's estimates; and each
+    (`//ledare/spec/dut:block_under_test`) or by a test's custom `dut`
+    program on `circuit`, with what it takes of Ledare's estimates; and each
     type's calls of the first round, `spec_runner plan`'s, and its compile
     inputs.
 
     Args:
-      ctx: The round's rule's context, with `circuit` or `dut`,
+      ctx: The round's rule's context, with `circuit`, optional `dut`,
         `_block_under_test`, and `_runner`.
       info: The block's LedareBlockInfo.
       of_data: The spec of data that it checks the block against, and its
@@ -1424,10 +1424,6 @@ def _runner_first(ctx, info, of_data, pdk, cells, name):
       `compile_inputs`, each type's File by its name, and `checked`, the
       mark of a spec that measures nothing, or None.
     """
-    if bool(ctx.attr.circuit) == bool(ctx.attr.dut):
-        fail("%s: a spec pool takes one of `circuit` and `dut`" % ctx.label)
-    if ctx.attr.process_module and not ctx.attr.dut:
-        fail("%s: `process_module` is only for a custom `dut` program" % ctx.label)
     data = of_data.data
     runner = ctx.attr._runner[DefaultInfo].files_to_run
 
@@ -1471,73 +1467,127 @@ def _runner_first(ctx, info, of_data, pdk, cells, name):
         ]
     )
     block = ctx.actions.declare_file(name + "/block_under_test.binpb")
-    if ctx.attr.circuit:
-        circuit_info = ctx.attr.circuit[LedareCircuitInfo]
-        if circuit_info.block != info.block:
-            fail("%s: the circuit is %s's, not %s's" % (ctx.label, circuit_info.block, info.block))
-        if circuit_info.pdk != pdk:
-            fail("%s: the circuit is %s's on %s, not on %s" % (ctx.label, info.block, circuit_info.pdk, pdk))
-        single_cpu_action(
-            ctx,
-            runner = ctx.attr._block_under_test[DefaultInfo].files_to_run,
-            args = [
-                "--circuit=" + circuit_info.circuit.path,
-                "--pdk-manifest=" + pdk_info.manifest.path,
-                "--block=" + info.block,
-                "--parameters-file=" + parameters_file.path,
-                "--parameters-type=" + data.parameters_message,
-                "--requirements-file=" + requirements_file.path,
-                "--requirements-type=" + data.requirements_message,
-                "--descriptors=" + data.descriptors.path,
-            ] + [
-                "--mismatch-estimate=" + est_name
-                for est_name in mismatch_names
-            ] + [
-                "--stress-estimate=" + est_name
-                for est_name in stress_names
-            ] + [flag + "=" + file.path for flag, file in files] + [
-                "--taken-estimates=" + found.path
-                for found in taken
-            ] + (["--process-data=" + of_data.process.path] if of_data.process else []) + [
-                "--out=" + block.path,
-            ],
-            inputs = (
-                [circuit_info.circuit, parameters_file, requirements_file, data.descriptors] +
-                pdk_inputs +
-                [file for _, file in files] +
-                taken +
-                ([of_data.process] if of_data.process else [])
-            ),
-            outputs = [block],
-            mnemonic = "LedareBlockUnderTest",
-            progress_message = "Building the block under test of %{label}",
-        )
+    circuit_info = ctx.attr.circuit[LedareCircuitInfo]
+    if circuit_info.block != info.block:
+        fail("%s: the circuit is %s's, not %s's" % (ctx.label, circuit_info.block, info.block))
+    if circuit_info.pdk != pdk:
+        fail("%s: the circuit is %s's on %s, not on %s" % (ctx.label, info.block, circuit_info.pdk, pdk))
+    carries_forms = getattr(info, "carries_forms", False)
+    if carries_forms:
+        if ctx.attr.extraction or ctx.attr.layout:
+            fail("%s: %s carries child_forms, so it cannot run a post-layout spec check" % (ctx.label, info.block))
+        if not circuit_info.declarations:
+            fail("%s: %s carries child_forms, which requires schematic declarations on %s" % (ctx.label, info.block, pdk))
+        raw_block = ctx.actions.declare_file(name + "/block_under_test_schematic.binpb")
     else:
+        raw_block = block
+    dut_runner = (ctx.attr.dut or ctx.attr._block_under_test)[DefaultInfo].files_to_run
+    single_cpu_action(
+        ctx,
+        runner = dut_runner,
+        args = [
+            "--circuit=" + circuit_info.circuit.path,
+            "--pdk-manifest=" + pdk_info.manifest.path,
+            "--block=" + info.block,
+            "--parameters-file=" + parameters_file.path,
+            "--parameters-type=" + data.parameters_message,
+            "--requirements-file=" + requirements_file.path,
+            "--requirements-type=" + data.requirements_message,
+            "--descriptors=" + data.descriptors.path,
+        ] + [
+            "--mismatch-estimate=" + est_name
+            for est_name in mismatch_names
+        ] + [
+            "--stress-estimate=" + est_name
+            for est_name in stress_names
+        ] + [flag + "=" + file.path for flag, file in files] + [
+            "--taken-estimates=" + found.path
+            for found in taken
+        ] + (["--process-data=" + of_data.process.path] if of_data.process else []) + [
+            "--out=" + raw_block.path,
+        ],
+        inputs = (
+            [circuit_info.circuit, parameters_file, requirements_file, data.descriptors] +
+            pdk_inputs +
+            [file for _, file in files] +
+            taken +
+            ([of_data.process] if of_data.process else [])
+        ),
+        outputs = [raw_block],
+        mnemonic = "LedareBlockUnderTest",
+        progress_message = "Building the block under test of %{label}",
+    )
+    if carries_forms:
+        child_files = effective_child_block_under_test_files(
+            ctx.label,
+            info,
+            ctx.attr.base_block_under_test_files,
+            ctx.attr.child_block_under_test_files,
+        )
+        splice_args = [
+            "--parent=" + raw_block.path,
+            "--declarations=" + circuit_info.declarations.path,
+        ]
+        splice_inputs = [raw_block, circuit_info.declarations]
+        for field in sorted(info.child_forms):
+            form = info.child_forms[field]
+            if field not in child_files:
+                fail("%s: child_forms names unknown child field `%s` of %s" % (ctx.label, field, info.block))
+            found_child = child_files[field]
+            child_target = str(found_child.label) if found_child.label.repo_name else "//%s:%s" % (found_child.label.package, found_child.label.name)
+            if pdk not in found_child.processes:
+                fail("%s: child_forms states %r for child `%s` (%s), which is not on %s (only on %s)" % (
+                    ctx.label,
+                    form,
+                    field,
+                    child_target,
+                    pdk,
+                    ", ".join(found_child.processes),
+                ))
+            if form == "extracted":
+                if not found_child.has_layout or not found_child.has_spec or pdk not in found_child.extracted:
+                    fail("%s: child_forms states \"extracted\" for child `%s` (%s) on %s, but it has no extracted block under test there" % (
+                        ctx.label,
+                        field,
+                        child_target,
+                        pdk,
+                    ))
+                child_but = found_child.extracted[pdk]
+            elif form == "schematic":
+                if not found_child.carries_forms:
+                    fail("%s: child_forms states \"schematic\" for child `%s` (%s), which carries no child_forms" % (
+                        ctx.label,
+                        field,
+                        child_target,
+                    ))
+                if not found_child.has_spec or pdk not in found_child.schematic:
+                    fail("%s: child_forms states \"schematic\" for child `%s` (%s) on %s, but it has no schematic block under test there" % (
+                        ctx.label,
+                        field,
+                        child_target,
+                        pdk,
+                    ))
+                child_but = found_child.schematic[pdk]
+            else:
+                fail("%s: child_forms states unsupported form %r for child `%s` (%s)" % (
+                    ctx.label,
+                    form,
+                    field,
+                    child_target,
+                ))
+            splice_args.append("--child=%s|%s|%s|%s" % (field, form, child_target, child_but.path))
+            splice_inputs.append(child_but)
+        splice_args.append("--out=" + block.path)
+        if not ctx.attr.splice:
+            fail("%s: %s carries child_forms, so its pool requires `splice`" % (ctx.label, info.block))
         single_cpu_action(
             ctx,
-            runner = ctx.attr.dut[DefaultInfo].files_to_run,
-            args = [
-                "--generator=" + info.generator.path,
-                "--pdk-manifest=" + pdk_info.manifest.path,
-                "--block=" + info.block,
-                "--parameters-file=" + parameters_file.path,
-                "--requirements-file=" + requirements_file.path,
-                "--requirements-type=" + data.requirements_message,
-                "--descriptors=" + data.descriptors.path,
-            ] + [
-                "--mismatch-estimate=" + est_name
-                for est_name in mismatch_names
-            ] + [
-                "--stress-estimate=" + est_name
-                for est_name in stress_names
-            ] + [flag + "=" + file.path for flag, file in files] + [
-                "--taken-estimates=" + found.path
-                for found in taken
-            ] + (["--process=" + ctx.attr.process_module] if ctx.attr.process_module else []) + ["--out=" + block.path],
-            inputs = [info.generator, parameters_file, requirements_file, data.descriptors] + pdk_inputs + [file for _, file in files] + taken,
+            runner = ctx.attr.splice[DefaultInfo].files_to_run,
+            args = splice_args,
+            inputs = splice_inputs,
             outputs = [block],
-            mnemonic = "LedareBlockUnderTest",
-            progress_message = "Building the block under test of %{label}",
+            mnemonic = "LedareSplice",
+            progress_message = "Splicing child forms into %{label}",
         )
     types = data.types
     named = runner_files(data)
@@ -1597,9 +1647,10 @@ def _tests_args(ctx):
 def _runner_round(ctx, info, of_data, pdk, cells):
     """A spec check of data's pool's round, the runner's.
 
-    Its first round reads what only Python builds of the block, written by
-    the check's `dut` program, and each type's calls of the first round,
-    `spec_runner plan`'s (`_runner_first`); each round's calls are
+    Its first round builds the block under test with the shared Rust program
+    `//ledare/spec/dut:block_under_test` (or a test's custom `dut` wrapper),
+    and plans each type's calls of the first round, `spec_runner plan`'s
+    (`_runner_first`); each round's calls are
     answered by each type's program with its plans, which the runner gathers
     into the round's plan and simulations through the planning tool, which
     copies a round whose previous plan is complete; the PDK's compile program
@@ -1833,18 +1884,26 @@ def _spec_simulations_impl(ctx):
 # layout, of a block with a layout, the cells that its layout action drew,
 # from the layout's LedareLayoutInfo.
 _SPEC_POOL_ATTRS = dict(POOL_ATTRS, **{
+    # For a layoutless variant carrying `child_forms`, its base block's
+    # `<base>_block_under_test_files`, used with `child_block_under_test_files`
+    # to resolve each stated child's `BlockUnderTest` file without a cycle with
+    # this target's own `<name>_block_under_test_files`.
+    "base_block_under_test_files": attr.label(providers = [LedareBlockUnderTestFilesInfo]),
     # The block's `name` (`name_library` for an unfinished
     # block, or for one without a spec), whose LedareBlockInfo
     # says what to plan.
     "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+    # For a layoutless variant carrying `child_forms`, its own declared
+    # children's `<child>_block_under_test_files`, keyed by field.
+    "child_block_under_test_files": attr.string_keyed_label_dict(providers = [LedareBlockUnderTestFilesInfo]),
     # The target's own `<name>_<pdk>_schematic_circuit` (LedareCircuitInfo),
-    # fed to the shared Rust program `//ledare/spec/dut:block_under_test` for
-    # every check without a custom `dut` program. Mutually exclusive with `dut`.
-    "circuit": attr.label(providers = [LedareCircuitInfo]),
-    # A test's custom program that writes `BlockUnderTest` (used by
-    # `rules_for_tests.spec_check_report`'s `dut_module` checks until step 3 of
-    # docs/proposals/block_under_test_in_rust.md, and by direct `spec_pool`
-    # analysis fixtures). Mutually exclusive with `circuit`.
+    # fed to the shared Rust program `//ledare/spec/dut:block_under_test` (or
+    # to a test's custom `dut` wrapper).
+    "circuit": attr.label(mandatory = True, providers = [LedareCircuitInfo]),
+    # A test's custom wrapper program that writes `BlockUnderTest` (for
+    # `rules_for_tests.spec_check_report`'s `dut_module` checks and direct
+    # `spec_pool` analysis fixtures). Takes the same flags as
+    # `//ledare/spec/dut:block_under_test`; defaults to it when unset.
     "dut": attr.label(executable = True, cfg = "exec"),
     # The layout's `name_<pdk>_extraction`, whose LedareExtractionInfo
     # gives the extraction's typed result, and the LVS report of its
@@ -1859,9 +1918,10 @@ _SPEC_POOL_ATTRS = dict(POOL_ATTRS, **{
     "layout": attr.label(providers = [LedareLayoutInfo]),
     "lvs": attr.label(allow_single_file = True),
     "pdk": attr.string(mandatory = True),
-    # For a custom `dut` program that still imports a Python gradients module
-    # (e.g. "blocks.process") until step 3, passed as `--process=<module>`.
-    "process_module": attr.string(),
+    # The splice executable (`//ledare/spec/dut:splice`), set only on pools
+    # whose block carries `child_forms` so plain and post-layout pools carry no
+    # dependency on it.
+    "splice": attr.label(executable = True, cfg = "exec"),
     # The tests that it plans alone, each as a report names it,
     # `test_<name>` (the runner's `--test`), or none of a check of every
     # test: a sweep's variant's, whose sweep states its `tests`; its

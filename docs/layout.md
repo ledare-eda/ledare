@@ -311,9 +311,13 @@ Use subcells to keep large layouts tractable within one block and one schematic.
 Each subcell lowers its own routing in a separate build action once the subcells
 it places are ready. Independent actions can run in parallel and have separate
 cache entries. The block's own layout places the finished parts and routes
-between their pins in its own lowering. Measure both the parts and their placer
-when choosing the cut. See
-[Lowering boundary and limits](lowering.md#lowering-boundary-and-limits) and
+between their pins in its own lowering. A layout of frames side by side may hold
+a subcell in each frame, each standing on its own frame's axis, so that each
+frame keeps its own fill (see [Frames side by side](#frames-side-by-side)). A
+subcell whose one frame is its own image top to bottom records the height about
+which in its cell, on which its placer's frame may rely for its fill
+([Fill](#fill)). Measure both the parts and their placer when choosing the cut.
+See [Lowering boundary and limits](lowering.md#lowering-boundary-and-limits) and
 [Partitioning a large array](procedural_layouts.md#partitioning-a-large-array).
 
 The build draws, of each variant on each process:
@@ -608,8 +612,9 @@ placed = place_rows([
   refuses a layout where a group of a dummy switch's fingers shares no diffusion
   of its node with a finger of its switch. It is no dummy of `dummies=`: its
   gate is on a clock, not on the bulk.
-- `resistors("loads", "R1 | R2")`, `capacitors("cc", "CC", contacts = "left")`
-  and `capacitor_units("units", "C1 C2 C1 C2", legs = "down")` are rows of the
+- `resistors("loads", "R1 | R2", tap = "down")`,
+  `capacitors("cc", "CC", contacts = "left")` and
+  `capacitor_units("units", "C1 C2 C1 C2", legs = "down")` are rows of the
   schematic's resistors, of a MIM capacitor and of MIM capacitors' units among
   the others (see [Resistors and capacitors](#resistors-and-capacitors),
   [Rows of resistors and of a capacitor](#rows-of-resistors-and-of-a-capacitor)
@@ -853,19 +858,20 @@ placed = place_rows([
 ### Rows of resistors and of a capacitor
 
 A row of resistors (`resistors` in a stick diagram or procedural layout;
-`resistors("R1 | R2", name="loads")` from `ledare.layout.rows.native` in Python
-rows tests) stands among the rows that placement places, as a row and a tap do.
-It draws the schematic's resistors that it names, left to right, each once, as
-the device library draws matched resistors (one size, side by side at the
-descriptor's strip space, merging each marker where its gap is narrower than its
-layer's minimum space, each multiplier a strip, a substrate tap below them whose
-`m1` rail is their body terminal), with those flipped (turned 180° in Stick or a
-script) turned over, terminal b at the top, and those turned a quarter
-counterclockwise (90 or 270) laid across:
+`resistors("R1 | R2", name="loads", tap="down")` from
+`ledare.layout.rows.native` in Python rows tests) stands among the rows that
+placement places, as a row and a tap do. It draws the schematic's resistors that
+it names, left to right, each once, as the device library draws matched
+resistors (one size, side by side at the descriptor's strip space, merging each
+marker where its gap is narrower than its layer's minimum space, each multiplier
+a strip, a substrate tap below them when `tap = "down"` or above them when
+`tap = "up"` whose `m1` rail is their body terminal), with those flipped (turned
+180° in Stick or a script) turned over, terminal b at the top, and those turned
+a quarter counterclockwise (90 or 270) laid across:
 
 ```python
 placed = place_rows([
-    resistors("loads", "R1 | R2"),
+    resistors("loads", "R1 | R2", tap = "down"),
     row("pair", "M1 | M2", sd = "up"),
     rail("vss", "vss"),
 ])
@@ -878,13 +884,28 @@ To lay a mirrored pair of resistors across, declare `turned` before
 
 ```python
 placed = place_rows([
-    resistors("across", "R1 | R2", turned = {"R1": 90, "R2": 270}),
+    resistors("across", "R1 | R2", tap = "down", turned = {"R1": 90, "R2": 270}),
     row("pair", "M1 | M2", sd = "up"),
     rail("vss", "vss"),
 ])
 # R1's a at its left end, R2's a at its right end: mirror images
 ```
 
+- `tap` (`"down"` or `"up"`) states which side of the strips carries the row's
+  substrate tap, with no default: `"down"` puts the tap below the strips, and
+  `"up"` reflects the row top to bottom so the tap stands above them while
+  preserving each resistor's `turned` orientation in the placed cell (terminal a
+  at the top unflipped, b at the top turned 180, a at the left turned 90 and at
+  the right turned 270). Two rows of resistors without a `|`, one with
+  `tap = "down"` and the other with `tap = "up"`, may be paired as top-to-bottom
+  images by a frame's `mirror_y`, by a `half_turn` about the frame's axis, or by
+  a procedural script's `images`, as two rows of a capacitor are (below):
+  placement checks that their netted shapes and resistor bodies are mirror
+  images as drawn, and `place_rows` checks each paired resistor's ends and body
+  nets against the schematic's symmetry (under `mirror_y`, matching positions
+  left to right with upright ends swapped top for bottom and quarter-turned ends
+  matched left to left; under `half_turn`, reversed positions with upright ends
+  swapped top for bottom and quarter-turned ends matched left to right).
 - It is centred on the axis, x = 0, the middle of its strips. With `|`, as in a
   row of transistors, the resistors at mirrored places are mirror images, of as
   many strips, and the row's halves are mirror images about the axis, which
@@ -934,7 +955,7 @@ and which `turned` turns, 90, 180 or 270, counterclockwise:
 ```python
 placed = place_rows([
     capacitors("cc", "CC", contacts = "left"),
-    resistors("rz", "RZ"),
+    resistors("rz", "RZ", tap = "down"),
 ])
 a = placed.pins["cc.CC.a"]  # over the top plates
 ```
@@ -945,7 +966,7 @@ terminal b, below the top plates), declare `turned` before `place_rows`:
 ```python
 placed = place_rows([
     capacitors("cc", "CC", contacts = "left", turned = {"CC": 90}),
-    resistors("rz", "RZ"),
+    resistors("rz", "RZ", tap = "down"),
 ])
 ```
 
@@ -1036,10 +1057,25 @@ exclude_fill(c1, c2, why = "the pair of capacitors, kept from the fill alike")
 - A procedural layout states the same row pairs with `images` on `frame` or
   single-frame `place_rows`
   ([procedural_layouts.md, The rows](procedural_layouts.md#the-rows)); a
-  subcell's layout pictures none: its cut carries one axis, across, which its
-  parent credits with every pair that it owns, so the statement that would
-  picture one in a subcell is refused; draw the two rows in the block's own
-  layout.
+  single-frame subcell may pair passive rows top to bottom when its layout
+  states a whole-frame `mirror_y` (without `within`) or calls
+  `top_to_bottom(...)` before `place_rows(...)`, which records its own
+  top-to-bottom fill/axis flag (`Part.top_to_bottom`, never inherited from
+  callees and conferring no pair credit by itself), verified horizontal
+  `mirror_y` paired devices (`Part.top_to_bottom_devices`, never `half_turn` and
+  never schematic child-block instance rows, with Stick subcell transistor rows
+  verified on placed geometry and composed device-by-device across lone 0°/180°
+  callees), vertical `|` paired devices (`Part.left_to_right_devices`,
+  explicitly required for vertical pair credit and kept apart so a dual-axis
+  subcell keeps left-to-right fill in its parent while an unpaired vertical axis
+  never credits an unmirrored pair), and horizontal axis height
+  (`Geometry.twice_axis_y`, refusing disagreeing sources before writing a
+  height), while scoped `mirror_y(within = ...)` or `half_turn` without
+  whole-frame `mirror_y` in a stick subcell, `half_turn` `images` in a script
+  subcell, multi-frame subcells, and scripts calling `top_to_bottom(...)` after
+  `place_rows(...)` remain refused (flat multi-frame block layouts keep their
+  midpoint axis height for
+  `frame(..., top_to_bottom = True, images = [(_, _, "half_turn")])`).
 
 A passive row needs no transistors. A frame of passive rows stands beside frames
 of transistors (see [Frames side by side](#frames-side-by-side)). A tap row on a
@@ -1271,13 +1307,15 @@ between two cells; Ledare's own flat tap-distance check (`tap_distance`), the
 latch-up tap distances that another cell's well can shorten (gf180mcuD's LU.3,
 LU.4); and the whole die's physical verification, gf180mcuD's density, which the
 block's DRC leaves out. No shape of its cells is among `native.shapes`. A row of
-cells in frames side by side or in a guard ring isn't placed.
+cells in a guard ring isn't placed; a frame among frames side by side places one
+as one frame's rows do, its cells' shapes keeping the frames apart
+([Frames side by side](#frames-side-by-side)).
 
 The drawing program (`ledare/layout/draw/`) places each cell of a row of cells
 as a placement of the cell (`Geometry.placements`, each `transform` the row's),
-refusing an instance placed before it; placing frames side by side refuses a row
-of cells, as the rows' placement doesn't place one in a frame beside others yet.
-It finds each cell among the children's cells that the drawing program is given
+refusing an instance placed before it, and, of frames side by side, each frame's
+cells where the solve put the frame, as its rows are placed again there. It
+finds each cell among the children's cells that the drawing program is given
 (`--child-cells`, `child_cells::Children`) by its module's name, the Library's
 `top`, not by the generator and the parameters that made its block as
 `ChildCells.cell` does. The build's draw step gives a parent's children by their
@@ -1419,7 +1457,7 @@ second = frame("second", [
 ])
 compensation = frame("compensation", [
     capacitors("cc", "CC", contacts = "left"),
-    resistors("rz", "RZ", turned = ["RZ"]),
+    resistors("rz", "RZ", tap = "down", turned = ["RZ"]),
 ])
 placed = place_rows([first, second, compensation], align = "top")
 ```
@@ -1428,14 +1466,21 @@ placed = place_rows([first, second, compensation], align = "top")
   frame's own, with the frame's `gaps` between them (omitted, every gap `auto`).
   Rows' names are unique across the frames, as a diagram names them.
 - The frames are aligned at their top rows' tops (`align="top"`), their bottom
-  rows' bottoms (`"bottom"`), or the middles of named rows' rails, one row of
-  each frame, left to right, a tap row or a resistor row with its tap
-  (`align=("ground", "rz")`), so that a run along one line joins them, which the
-  layout states: none is the natural one. A resistor row's envelope holds its
-  tap's implant, which reaches below its rail, so aligned at their bottoms its
-  rail stands higher than a tap row's. The first frame stands where `place_rows`
-  would put its rows, its axis at x = 0 and its bottom row's diffusion from y =
-  0, from which `pins_at`'s places count.
+  rows' bottoms (`"bottom"`), the horizontal axes of named single rows — one row
+  of each frame, left to right: a rail (a tap row or a resistor or diode row
+  with its tap, `align=("ground", "rz")`), a single-subcell row of cells whose
+  subcell records a horizontal axis (not quarter-turned), or a self-image
+  passive row (`DeclaredFrame.images` with `a == b`) — or, in a stick diagram
+  combining `align_axes(...)` on a subset of frames with `align="top"` /
+  `"bottom"` or inter-frame rail straps, a spanning tree of single-row links
+  across the frames. Named rails stand with their middles level, so that a run
+  along one line joins them: a resistor row's envelope holds its tap's implant,
+  which reaches below its rail, so aligned at their bottoms its rail stands
+  higher than a tap row's. Two aligned row axes must share grid parity (their
+  difference in `2 * y` must be a multiple of `2 * grid`), or placement refuses
+  them. None is the natural alignment; the layout states it. The first frame
+  stands where `place_rows` would put its rows, its axis at x = 0 and its bottom
+  row's diffusion from y = 0, from which `pins_at`'s places count.
 - Each frame stands as near the frames before it as the rules between their
   shapes allow, as a row of cells places blocks (`spacing.clearance`, implants
   and wells among them; a passive row's drawing's clearance kept from its
@@ -1458,39 +1503,69 @@ placed = place_rows([first, second, compensation], align = "top")
   `native.stated` holds each frame's gaps in turn, and `native.adjacent` each
   gap's two rows.
 - The lowering decides the gaps that the layout lets widen, between a frame's
-  rows and between frames, in its one solve: each frame's aligned row level with
-  the first frame's, as placed, the first frame's bottom row where it stands,
-  and each two shapes of two frames that the rules between them keep apart apart
-  across or up and down, at the heights that it gives the frames; a gap between
-  frames at least its stated least and at least the required gap that those
-  rules give there, and a pinned one the larger of the stated gap and the
-  required gap, as row placement places frames. The frames' span, their height
-  and then their width, is the objective's rows' span. The drawing program then
-  places every frame again on its snapshot where the solve put it, every row's x
-  within its frame kept, a frame moving across as a whole, and the drawing
-  request draws on them, the routing's pins and objects of its rows moved with
-  them.
+  rows and between frames, in its one solve: each frame's aligned row held at
+  its placed offset from its reference frame's, the first frame's bottom row
+  where it stands, and each two shapes of two frames that the rules between them
+  keep apart apart across or up and down, at the heights that it gives the
+  frames; a gap between frames at least its stated least and at least the
+  required gap that those rules give there, and a pinned one the larger of the
+  stated gap and the required gap, as row placement places frames. The frames'
+  span, their height and then their width, is the objective's rows' span. The
+  drawing program then places every frame again on its snapshot where the solve
+  put it, every row's x within its frame kept, a frame moving across as a whole,
+  and the drawing request draws on them, the routing's pins and objects of its
+  rows moved with them.
+- A frame may hold rows of cells, and so subcells, each frame's as one frame's
+  rows place them, about its own axis: a lone cell or subcell with an axis of
+  its own stands on its frame's. Its cells' shapes, every one at every depth, as
+  the row's own stacking reads them, keep the frames apart by the rules above,
+  each moving with its row, and the lowering keeps them so where it moves the
+  frames, its frame-clearance pairs those of the cells' shapes that face a
+  neighbouring frame. The seam's table between two facing shapes reads the
+  layers that their two rows draw, a row of cells' its cells'. An
+  `exclude_fill`'s members stand in one frame: one whose rows of cells or
+  passive rows stand in two is refused, as its box would join the frames across
+  gaps that the lowering moves; state one for each frame. The other frames' fill
+  exclusions keep their space (20 µm on GF180MCU) from the box that a statement
+  draws over one row's cells, which moves with the row, and across from the span
+  of a statement's cells' areas in two rows or more, whatever the rows' heights,
+  as its box grows as the lowering moves the rows apart. So a large layout of
+  frames side by side can be cut into subcells, each frame holding one, each
+  lowered apart (see [Subcells](#subcells)). A frame of rows of cells aligns at
+  a single-subcell row of cells whose subcell records a horizontal axis (not
+  quarter-turned), a tap row that it holds, a substrate tie spanning its cells,
+  or at its top or bottom: a row of cells has no rail of its own. A `meet` joins
+  two rows of one frame; one whose rows stand in two frames is refused, as
+  frames stand as far apart as the rules between their shapes ask, and so no
+  cell abuts another frame's.
 - `finish` checks each frame's rows on their own: their dummies, and the rows
   that a `clear` keeps clear, which are one frame's. The schematic's pairs are
   checked as `place_rows` checks them, each frame's rows mirrored about its own
-  axis.
+  axis, a subcell's pairs credited left to right where `Part.axis` and
+  `Part.left_to_right_devices` mirror them about its vertical axis, or top to
+  bottom where its members are verified in `Part.top_to_bottom_devices` (leaving
+  left-to-right fill to vertical pairs alone, while a pair mirrored both ways
+  keeps both left-to-right and top-to-bottom fill).
 - A symmetry statement speaks of its frame, so a pair that it pictures, two rows
   of a capacitor among them, is its frame's image and no more: the rows' order
   under that frame's statement is what states the pair, and two capacitors in
   two frames are no pair. Nothing but the frames' alignment puts one frame's
-  axis at the height of another's. Aligning them at the rails on their axes, as
-  a strap between the two rails does, stands both axes at one height whatever
-  the frames' heights. Aligned at their tops or bottoms, two axes stand at one
-  height where each stands as far from the aligned edge: for frames each its own
-  image as a whole, where their heights match, and otherwise, as where a
-  `mirror_y(within = ...)` leaves bands of a frame outside its region, where the
-  distances happen to agree. So give a frame of a pair of capacitors beside
-  other frames a rail on its axis, a tie between the two rows, to align on:
-  without one, its axis stands where its rows and the alignment at the frames'
-  tops or bottoms put it, as in a fixture of Ledare's 1.76 µm from its
-  transistors' frame's, whose gate and drain wires then coupled 0.176 and 0.205
-  fF, which the symmetry test refuses. Each frame's strip of the fill is
-  mirrored about its own axes ([Fill](#fill)), so a frame of a pair of
+  axis at the height of another's. Aligning them at their horizontal axes — by
+  `align_axes(...)` in a stick diagram (taking frames whose `mirror_y` has a
+  rail, a single-subcell row of cells, or a self-image passive row on its axis,
+  and rails of any net), by naming those rows in a procedural layout's
+  `align = (...)`, or by an inter-frame strap between two axis rails — stands
+  both axes at one height whatever the frames' heights. Aligned at their tops or
+  bottoms, two axes stand at one height where each stands as far from the
+  aligned edge: for frames each its own image as a whole, where their heights
+  match, and otherwise, as where a `mirror_y(within = ...)` leaves bands of a
+  frame outside its region, where the distances happen to agree. So give a frame
+  of a pair of capacitors beside other frames a rail on its axis, a tie between
+  the two rows, to align on: without one, its axis stands where its rows and the
+  alignment at the frames' tops or bottoms put it, as in a fixture of Ledare's
+  1.76 µm from its transistors' frame's, whose gate and drain wires then coupled
+  0.176 and 0.205 fF, which the symmetry test refuses. Each frame's strip of the
+  fill is mirrored about its own axes ([Fill](#fill)), so a frame of a pair of
   capacitors under its `mirror_y` gets fill mirrored top to bottom about the
   height that its tie, its rows' images and its correspondence establish, and
   needs no `exclude_fill` for the fill's symmetry. On gf180mcuD, state one
@@ -1789,8 +1864,9 @@ resistors on a row of them by a script instead (see
 
 Resistors that stand among a block's rows, or that a diagram routes, as the
 voltage divider's units and the resistor-load preamplifier's loads are, are a
-row of `place_rows` instead, `resistors("loads", "R1 | R2")` in a procedural
-layout (or `loads := resistors("R1 | R2", body := rail("vss"))` in a stick
+row of `place_rows` instead, `resistors("loads", "R1 | R2", tap = "down")` in a
+procedural layout (or
+`loads := resistors("R1 | R2", body := rail("vss"), tap = "down")` in a stick
 diagram), drawn as the device library draws them, centred on the axis and
 stacked among the other rows by the rules between their shapes and the drawing's
 clearance, which a lowering places again with them; a stick diagram names their
@@ -1955,11 +2031,16 @@ mirrored:
   include a `mirror_y` without `within`, or where a procedural layout's frame
   states `top_to_bottom = True`; the height is what the layout establishes,
   never a guess: the statement's correspondence's centre, the midpoint of each
-  two rows of a capacitor that it makes each other's images, and the centre of a
-  rail that it makes its own image (a procedural frame names its rail or its
-  correspondence as `axis`, or takes its `images`). The drawing refuses a frame
-  whose sources give two heights, naming each, one with none, and one whose
-  statements stand about two heights;
+  two rows of a capacitor, of capacitor units or of resistors that it makes each
+  other's images, the centre of a rail that it makes its own image, and the axis
+  of a subcell that is its own image top to bottom, where the statement says
+  that it relies on it by naming its row of cells (a `mirror_y`'s `axis`; a
+  procedural frame names its rail, its correspondence or its row of cells as
+  `axis`, or takes its `images`). A subcell's own drawing records that height in
+  its cell, as its own sources give it (`Geometry.twice_axis_y`), and its
+  placement moves it into the frame; a quarter turn lays it across, which is
+  refused. The drawing refuses a frame whose sources give two heights, naming
+  each, one with none, and one whose statements stand about two heights;
 - **both ways** inside both of its bands, so that its fill there is invariant
   under a half turn about the frame's centre too.
 
@@ -2263,9 +2344,13 @@ the pad out. A mirrored pair's fill is its own mirror image, and a matched
 group's pads are filled alike, or not at all. The pass pads only cuts marked
 `GENERATED` (`Shape.source` in `cell.proto`).
 
-The pass also pads a placed block's end where the cell's metal lands on the
-block's cut or its own via lands on the block's line, and the block had no room;
-a statement of the cell's explains only an end that the cell's own metal alone
+The pass also pads a placed block's or subcell's end on a conductor where the
+cell's own unscoped metal draws or creates that end (reaching its far station,
+bridging foreign metal to create an end the foreign geometry alone lacked, or
+overlapping its cut for relaxed enclosures — excluding `pass_through` copies),
+or where the cell's own via lands on the block's line, and the block had no
+room; it leaves a child's other conductors at its cut as the child judged them.
+A statement of the cell's explains only an end that the cell's own metal alone
 draws. It keeps pads alike across the cell's own mirror images and matched
 groups alone: on a block's port that the cell's symmetry doesn't pair, it may
 pad one side of the block's matched pair. Matching may not see that pad:
@@ -2900,7 +2985,7 @@ drawn:
 ```
 
 The fingers also give a spec the places that a gradient across the die shifts
-(`ledare/layout/places.py`; see "Gradients across the die" in
+(`ledare/spec/dut/places/places.rs`; see "Gradients across the die" in
 [writing_a_block.md](writing_a_block.md#gradients-across-the-die)). After
 layout, the extraction says where Magic found a point of each transistor's
 channel, and every block's post-layout spec test checks, in its `Places` case,

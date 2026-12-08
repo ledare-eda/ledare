@@ -128,6 +128,7 @@ const WORDS: &[&str] = &[
     "meet",
     "pass_through",
     "exclude_fill",
+    "align_axes",
     "schematic",
     "p",
     "pdk",
@@ -155,6 +156,7 @@ const STATEMENTS: &[&str] = &[
     "meet",
     "pass_through",
     "exclude_fill",
+    "align_axes",
 ];
 
 /// A word's signature: its positional parameters (the first `required` of
@@ -1410,10 +1412,15 @@ impl<'t> Reader<'t> {
         }
         for (name, required) in sig.keywords {
             if *required && !args.keywords.contains_key(name) {
-                self.error(
-                    range,
-                    format!("`{word}` takes `{name} = `, which is left out"),
-                );
+                let message = match (word, *name) {
+                    ("resistors", "tap") => {
+                        "`resistors` takes `tap = `, which is left out: write `tap = \"down\"` \
+                         (tap below) or `tap = \"up\"` (tap above)"
+                            .to_string()
+                    }
+                    _ => format!("`{word}` takes `{name} = `, which is left out"),
+                };
+                self.error(range, message);
                 ok = false;
             }
         }
@@ -1830,15 +1837,22 @@ impl<'t> Reader<'t> {
     }
 
     fn resistors(&mut self, call: &ExprCall) -> Option<Resistors> {
-        const SIG: Sig = sig(&["pattern", "body"], None, &[("turned", false)], true);
+        const SIG: Sig = sig(
+            &["pattern", "body"],
+            None,
+            &[("tap", true), ("turned", false)],
+            true,
+        );
         let args = self.bind(call, "resistors", &SIG)?;
         let pattern = self.formula(args.positional[0], "`resistors`' `pattern`");
         let body = self.body(args.positional[1], "resistors");
+        let tap = self.formula(args.required("tap"), "`resistors`' `tap`");
         let turned = self.turned(&args);
         let entry = self.entry(&args);
         Some(Resistors {
             pattern: pattern?,
             body: Box::new(body?),
+            tap: tap?,
             turned,
             entry,
             range: args.range,
@@ -2809,21 +2823,34 @@ impl<'t> Reader<'t> {
                 const SIG: Sig = sig(
                     &[],
                     None,
-                    &[("nets", false), ("within", false), ("about", false)],
+                    &[
+                        ("nets", false),
+                        ("columns", false),
+                        ("within", false),
+                        ("about", false),
+                        ("axis", false),
+                    ],
                     true,
                 );
                 let args = self.bind(call, word, &SIG)?;
                 let nets = self.nets(args.keyword("nets"), word);
+                let columns = self.column_pairs(args.keyword("columns"), word);
                 let within = self.within(given(args.keyword("within")), word)?;
                 let about = match given(args.keyword("about")) {
                     Some(about) => Some(self.reference(about, "`mirror_y`'s `about`")?),
                     None => None,
                 };
+                let axis = match given(args.keyword("axis")) {
+                    Some(axis) => Some(self.reference(axis, "`mirror_y`'s `axis`")?),
+                    None => None,
+                };
                 (
                     SymmetryKind::MirrorY {
                         nets,
+                        columns,
                         within,
                         about,
+                        axis,
                     },
                     args,
                 )
@@ -2933,6 +2960,7 @@ impl<'t> Reader<'t> {
             "least_gap" | "exact_gap" | "most_gap" => sig(&["a", "b", "length"], None, &[], true),
             "meet" => sig(&["a", "b"], None, &[], true),
             "pass_through" | "exclude_fill" => sig(&[], Some("rows"), &[], true),
+            "align_axes" => sig(&[], Some("items"), &[], true),
             _ => sig(&["mode"], None, &[], true),
         };
         let args = self.bind(call, word, &signature)?;
@@ -3149,6 +3177,20 @@ impl<'t> Reader<'t> {
                     rows.push(self.reference(row, &what("rows"))?);
                 }
                 StatementKind::ExcludeFill { rows }
+            }
+            "align_axes" => {
+                if args.rest.len() < 2 {
+                    return self.fail(
+                        args.range,
+                        "this `align_axes` names fewer than two frames or rails: give two or more \
+                         frames or rails to stand level",
+                    );
+                }
+                let mut items = Vec::new();
+                for item in &args.rest {
+                    items.push(self.reference(item, &what("items"))?);
+                }
+                StatementKind::AlignAxes { items }
             }
             _ => {
                 let mode = self.string(p[0], "`cut_choices`' mode")?;

@@ -1048,3 +1048,90 @@ spec(
     assert!(panelless_all_curves.dropped.is_empty());
     assert_eq!(panelless_all_curves.calls.len(), 9);
 }
+
+#[test]
+fn points_axis_writes_text_and_resolves_columns_in_conditions() {
+    let spec = r#"
+spec(
+    dc_states = {"follower": dc_state(bench().follower, typical = True)},
+    no_activity = "biased at DC",
+    tests = {
+        "transitions": test(
+            conditions = corners("tt") * points(
+                "transition",
+                columns = ["before", "after"],
+                rows = [
+                    [q("0 1"), q("7 1")],
+                    [q("3 1"), q("4 1")],
+                ],
+            ),
+            measures = [gain := bench().gain],
+            expect = [at_least(gain.gain, r().min_gain, label = "gain")],
+        ),
+    },
+)
+"#;
+    let view = made_of(spec, None, None).expect("view fills");
+    let conditions = view.tests[0].conditions.as_option().expect("conditions");
+    assert_eq!(
+        conditions.written,
+        "corners(\"tt\") * points(\"transition\", columns = [\"before\", \"after\"], rows = [[q(\"0 1\"), q(\"7 1\")], [q(\"3 1\"), q(\"4 1\")]])"
+    );
+    assert_eq!(conditions.conditions.len(), 2);
+    let swept_of = |index: usize| -> Vec<(&str, &str)> {
+        conditions.conditions[index]
+            .swept
+            .iter()
+            .map(|s| {
+                (
+                    s.name.as_str(),
+                    s.value.as_option().map_or("", |v| v.text.as_str()),
+                )
+            })
+            .collect()
+    };
+    assert_eq!(swept_of(0), vec![("after", "7"), ("before", "0")]);
+    assert_eq!(swept_of(1), vec![("after", "4"), ("before", "3")]);
+}
+
+#[test]
+fn collection_reductions_render_their_expectation_values_and_measures() {
+    const REDUCED_SPEC: &str = r#"
+spec(
+    dc_states = {
+        "follower": dc_state(bench().follower, typical = True),
+    },
+    no_activity = "biased at DC",
+    no_steering = "a follower",
+    tests = {
+        "spread": test(
+            measures = [gain := bench().gain],
+            expect = [
+                at_most(greatest(gain.outputs.low), q("1 V"), label = "max_low"),
+                at_least(least(gain.outputs.low), q("0 V"), label = "min_low"),
+                at_most(peak_to_peak(gain.linearity[1:]), q("0.5 1"), label = "lin_pp"),
+            ],
+        ),
+    },
+)
+"#;
+    let view = made_of(REDUCED_SPEC, None, None).expect("view builds");
+    let got: Vec<(&str, &str, &[String])> = view.tests[0]
+        .expectations
+        .iter()
+        .map(|e| (e.label.as_str(), e.value.as_str(), e.measures.as_slice()))
+        .collect();
+    let gain = vec!["gain".to_string()];
+    assert_eq!(
+        got,
+        vec![
+            ("max_low", "greatest(gain.outputs.low)", gain.as_slice()),
+            ("min_low", "least(gain.outputs.low)", gain.as_slice()),
+            (
+                "lin_pp",
+                "peak_to_peak(gain.linearity[1:])",
+                gain.as_slice()
+            ),
+        ]
+    );
+}

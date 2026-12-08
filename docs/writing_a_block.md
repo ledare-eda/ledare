@@ -543,9 +543,9 @@ spec(
             conditions = decisions,
             measures = [cycles := bench().decisions],
             expect = [
-                is_true(every(cycles.cycles.decided), label = "correct_decisions"),
+                is_true(worst(cycles.cycles.decided), label = "correct_decisions"),
                 at_most(
-                    every(cycles.cycles.decision_time),
+                    worst(cycles.cycles.decision_time),
                     r().max_decision_time,
                     label = "decision_time",
                 ),
@@ -600,14 +600,14 @@ The notes below say what each part of a spec states
   them over time. A label names what is measured, not a requirement's value (the
   inverter's `delay`, not `delay_10ff`), as a variant measures at its own.
 
-- Hold several values to one limit with `every`, never `max` or `min`:
-  `at_most(every(cycles.cycles.decision_time), r().max_decision_time, label = "decision_time")`
+- Hold several values to one limit with `worst`, never `max` or `min`:
+  `at_most(worst(cycles.cycles.decision_time), r().max_decision_time, label = "decision_time")`
   holds every one to the limit and records the one nearest failing, which the
   limit picks, with a map's key or a position, a slice keeping the positions in
-  the whole list (`every(cycles.cycles[1:].energy)`), so that the report says
+  the whole list (`worst(cycles.cycles[1:].energy)`), so that the report says
   which cycle it was and keeps every member's key and value (and point estimate
   for a statistic) in `Measurement.every`;
-  `is_true(every(cycles.cycles.decided), label = ...)` holds every condition
+  `is_true(worst(cycles.cycles.decided), label = ...)` holds every condition
   true.
 
 - State a requirement on values that the report names apart with `each`, never
@@ -2429,6 +2429,64 @@ test, as it has no sources.
   every package, until it does. A layout added to a block breaks none: its
   variants without a layout stay so until each drops `layout = False`.
 
+- **Its children's forms.** A layoutless variant (`layout = False`) may also
+  state `child_forms`, a dict from child field name to `"extracted"` or
+  `"schematic"`, to simulate selected children with the netlists extracted from
+  their own layouts — or to compose a child variant that itself carries
+  `child_forms` — while the parent itself remains a schematic without a drawn
+  layout:
+
+  ```python
+  ledare_variant(
+      name = "buffer_stages_extracted",
+      block = "//blocks/buffer",
+      layout = False,
+      processes = _PDKS,
+      child_forms = {
+          "first": "extracted",
+          "second": "extracted",
+      },
+  )
+
+  ledare_variant(
+      name = "chain_children_extracted",
+      block = ":chain",
+      layout = False,
+      processes = _PDKS,
+      children = {"buffer": ":buffer_stages_extracted"},
+      child_forms = {
+          "buffer": "schematic",
+          "inverter": "extracted",
+      },
+  )
+  ```
+
+  Each stated child must exist in the block's `children` (or the variant's own
+  `children` override). A child stated as `"extracted"` must have a layout, a
+  spec, and passing LVS on every process of the variant. A child stated as
+  `"schematic"` must itself carry `child_forms` and have parameters and a spec
+  on every process of the variant; it is spliced with its own children in the
+  forms its target states, and if two children bring the same extracted module,
+  identical definitions deduplicate cleanly while differing definitions fail.
+  Any plain child left out of `child_forms` stays its plain schematic, and only
+  top-level instances of the stated fields are swapped. Every effective child
+  that carries `child_forms` must be stated explicitly as `"schematic"` on a
+  layoutless variant: leaving it out (or passing `child_forms = {}`), naming a
+  form-carrying child on a `ledare_block` or a laid-out `ledare_variant`, or
+  stating `"extracted"` on a form-carrying child is refused. `child_forms` is
+  not inherited: a variant of a target that carries `child_forms` must state its
+  own `child_forms` explicitly (repeating the fields, or passing
+  `child_forms = {}` to return to a plain schematic when none of its effective
+  children carries forms). `child_forms` is also refused on a variant with a
+  layout, on unknown fields, with `"schematic"` on a child that carries no forms
+  (omit the field instead), and on `ledare_sweep`. The check's report stays
+  `SCHEMATIC` (the wiring between the parent's children is not drawn), records
+  the full nested tree of child forms, modules, and extracted children's passing
+  LVS cells and GDS hashes in `child_forms` and `resting`, prints those lines in
+  the spec test's summary, and attributes any extracted diffusion stress on the
+  children's devices to those leaf extracted children's exceptions files. Its
+  circuit-only sign-off and children tests remain on the plain schematic.
+
 Each variant runs the whole suite: a size declared twice is simulated twice, so
 declare a size when a parent needs it or its block's owner wants it checked, and
 leave the rest to sweeps.
@@ -2552,18 +2610,27 @@ ledare_block(
 ```
 
 A block with a layout places its children's cells, so each child must have a
-layout too; the build fails, naming the child, for one without.
+layout too; the build fails, naming the child, for one without. Before a parent
+has a layout of its own — or for a parent that is never laid out — a layoutless
+variant (`layout = False`) can still simulate selected laid-out children with
+their extracted netlists (`"extracted"`), or compose a child variant that itself
+carries `child_forms` (`"schematic"`), by setting
+`child_forms = {"<field>": "extracted", ...}` (see "Its children's forms" under
+[Variants](#variants)); the wiring between the parent's children remains
+undrawn, and the report and spec summary record each child's form, nested child
+forms, and LVS identity.
 
 The parent's targets read more of a child than its target: what the child's own
-macro made beside it, `<child>_schematic`, `<child>_schematic_circuits`, and
-`<child>_cells` for a parent with a layout and `<child>_schematic_views` for a
-drawn one, which the parent's macro names by labels that it derives from the
-child's. Bazel checks those labels from Ledare's package, where the macros are
-defined, which sees every target that they make. A child named through an alias
-of the BUILD file's own is then the alias's name: declare an alias of each of
-those beside it, visible to Ledare's package, as a variant or sweep whose
-`block` is an alias needs `<alias>_facts`, `<alias>_schematic` and
-`<alias>_measurement_types`:
+macro made beside it, `<child>_schematic`, `<child>_schematic_circuits`,
+`<child>_block_under_test_files`, and `<child>_cells` for a parent with a layout
+and `<child>_schematic_views` for a drawn one, which the parent's macro names by
+labels that it derives from the child's. Bazel checks those labels from Ledare's
+package, where the macros are defined, which sees every target that they make. A
+child named through an alias of the BUILD file's own is then the alias's name:
+declare an alias of each of those beside it, visible to Ledare's package (with
+`tags = ["manual"]` on `<alias>_block_under_test_files`), as a variant or sweep
+whose `block` is an alias needs `<alias>_facts`, `<alias>_schematic`,
+`<alias>_measurement_types`, and `<alias>_block_under_test_files`:
 
 ```python
 alias(
@@ -2580,6 +2647,13 @@ alias(
 alias(
     name = "leaf_alias_schematic_circuits",
     actual = ":leaf_schematic_circuits",
+    visibility = ["@ledare//ledare:__pkg__"],
+)
+
+alias(
+    name = "leaf_alias_block_under_test_files",
+    actual = ":leaf_block_under_test_files",
+    tags = ["manual"],
     visibility = ["@ledare//ledare:__pkg__"],
 )
 

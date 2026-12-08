@@ -176,6 +176,40 @@ rust_test(
     edition = RUST_EDITION,
 )
 
+# Extracted wiring capacitance by unordered pair of resolved nets
+# (capacitances.rs), as ledare/layout/parasitics.py's `capacitances` computes
+# it: shared by sign-off's symmetry check and the block under test. A crate of
+# its own beside `net_names` so editing it does not rebuild extraction.
+rust_library(
+    name = "capacitances_rust",
+    srcs = [
+        "capacitances.rs",
+        "capacitances_tests.rs",
+    ],
+    crate_name = "capacitances",
+    crate_root = "capacitances.rs",
+    edition = RUST_EDITION,
+    visibility = [
+        "//ledare/signoff/symmetry:__pkg__",
+        "//ledare/spec/dut:__pkg__",
+    ],
+    deps = [
+        ":circuit_rust_proto",
+        ":net_names_rust",
+    ],
+)
+
+rust_test(
+    name = "capacitances_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":capacitances_rust",
+    edition = RUST_EDITION,
+    deps = [":magic_netlist_rust"],
+)
+
 # The typed result of a layout's extraction (extraction.proto), a format of
 # the framework's, as the framework's code reads it: the block under test,
 # the deck compiler and the symmetry check (proposals/done/pdk_packages.md, step

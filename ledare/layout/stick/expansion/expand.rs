@@ -327,6 +327,7 @@ fn expand_once(
         withins: Vec::new(),
         distances: Vec::new(),
         unpaired: Vec::new(),
+        cell_pin_pairs: Vec::new(),
         free,
         diagnostics: Vec::new(),
     };
@@ -362,6 +363,7 @@ fn expand_once(
     if !expander.undone.is_empty() {
         return Once::Again(expander.undone);
     }
+    expander.check_x_equalities();
     expander.check_pinned(rows);
     expander.check_centroids(rows, facts);
     // The statements that pair no node are refused once the pins that
@@ -382,6 +384,7 @@ fn expand_once(
     }
     written.statements.extend(expander.alike());
     let frame_fills = expander.frame_fills();
+    let top_to_bottom_axes = expander.top_to_bottom_axes();
     let frames = expander.index();
     let objects = expander.row_objects(rows);
     let provenance = [
@@ -405,12 +408,14 @@ fn expand_once(
         frames,
         top_to_bottom: symmetry::top_to_bottom(variant),
         frame_fills,
+        top_to_bottom_axes,
         passed: written.passed,
         meets: written.meets,
         fill_exclusions: written.fill_exclusions,
         unpaired: expander.unpaired,
         apart: expander.apart,
         run_on: expander.run_on,
+        cell_pin_pairs: expander.cell_pin_pairs,
         freed: match free {
             Free::Nothing => MessageField::none(),
             Free::Tracks(labels) => MessageField::some(Freed {
@@ -607,6 +612,9 @@ pub(crate) struct Expander<'a> {
     /// The rows of cells' pins that a symmetry statement gives no image,
     /// listed (`Expanded.unpaired`).
     unpaired: Vec<expansion_rust_proto::ledare::stick::UnpairedPin>,
+    /// The rows of cells' pins that each symmetry statement pairs as mirror
+    /// images, in the order of the statements (`Expanded.cell_pin_pairs`).
+    cell_pin_pairs: Vec<expansion_rust_proto::ledare::stick::CellPinPairs>,
     diagnostics: Vec<Diagnostic>,
 }
 

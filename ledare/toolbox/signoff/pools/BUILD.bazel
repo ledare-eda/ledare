@@ -84,6 +84,7 @@ rust_library(
         "//ledare/signoff/hot_carriers:channel_readings_rust_proto",
         "//ledare/signoff/measure:measure_rust",
         "//ledare/signoff/measure:prepared_rust",
+        "//ledare/signoff/measure:upb_maps_rust",
         "//ledare/sim:kept_rust_proto",
         "//ledare/sim:raw_plot",
         "//ledare/sim/compile:session_buffa_proto",

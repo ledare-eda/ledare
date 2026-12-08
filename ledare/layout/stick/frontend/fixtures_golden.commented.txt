@@ -49,7 +49,7 @@ f += 1
 bare_name_at_a_definition.stk:14:17: a bare name at a definition position: `rows` takes `row(...)`, `resistors(...)`, `capacitors(...)`, `capacitor_units(...)`, `diodes(...)`, `cells(...)`, `rail(...)` or `track(...)`, and `vss` would be a thing defined elsewhere
                 vss,
                 ^^^
-bare_name_at_a_definition.stk:19:9: a bare name at a definition position: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `cut_choices(...)`, `meet(...)`, `pass_through(...)` or `exclude_fill(...)`, and `top` would be a thing defined elsewhere
+bare_name_at_a_definition.stk:19:9: a bare name at a definition position: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `cut_choices(...)`, `meet(...)`, `pass_through(...)`, `exclude_fill(...)` or `align_axes(...)`, and `top` would be a thing defined elsewhere
         top,
         ^^^
 
@@ -1131,24 +1131,52 @@ too_many_positional.stk:19:25: `clear` takes 2 positional arguments
                         ^^^
 
 == turned.stk
-reads, and prints back to itself
+reads, and prints:
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(listed, body1, angles, body2, computed, body3),
+                right_end(listed, body1, angles, body2, computed, body3),
+            ],
+            rows = [
+                listed := resistors("R1 R2", body1 := rail("vss"), tap = "down", turned = ["R2"]),
+                angles := resistors(
+                    "R3 R4",
+                    body2 := rail("vss"),
+                    tap = "down",
+                    turned = {"R3": 180, "R4": 180},
+                ),
+                computed := resistors(
+                    "R5",
+                    body3 := rail("vss"),
+                    tap = "down",
+                    turned = {"R5": 180 if p().doubled else 90},
+                ),
+            ],
+        ),
+    ],
+)
 
 == turned_refused.stk
-turned_refused.stk:15:42: a name in `resistors`' `turned` is a string literal, `"..."`
+turned_refused.stk:16:42: a name in `resistors`' `turned` is a string literal, `"..."`
                     turned = {"R1": 180, R2: 180, "R1": 90, "R2": "half", **more},
                                          ^^
-turned_refused.stk:15:51: `resistors`' `turned` names "R1" twice: it turns each name once
+turned_refused.stk:16:51: `resistors`' `turned` names "R1" twice: it turns each name once
                     turned = {"R1": 180, R2: 180, "R1": 90, "R2": "half", **more},
                                                   ^^^^
-turned_refused.stk:15:67: a turn in `resistors`' `turned` is of type `Int`, and this formula is of type `"half"`
+turned_refused.stk:16:67: a turn in `resistors`' `turned` is of type `Int`, and this formula is of type `"half"`
                     turned = {"R1": 180, R2: 180, "R1": 90, "R2": "half", **more},
                                                                   ^^^^^^
-turned_refused.stk:15:77: `**` is outside the format
+turned_refused.stk:16:77: `**` is outside the format
                     turned = {"R1": 180, R2: 180, "R1": 90, "R2": "half", **more},
                                                                             ^^^^
-turned_refused.stk:17:90: `resistors`' `turned` names "R4" twice: it turns each name once
-                listed := resistors("R3 R4", body2 := rail("vss"), turned = ["R4", "R3", "R4"]),
-                                                                                         ^^^^
+turned_refused.stk:18:104: `resistors`' `turned` names "R4" twice: it turns each name once
+                listed := resistors("R3 R4", body2 := rail("vss"), tap = "down", turned = ["R4", "R3", "R4"]),
+                                                                                                       ^^^^
 
 == two_layouts.stk
 two_layouts.stk:18:1: a file has one `layout(...)`
@@ -1248,6 +1276,6 @@ word_out_of_place.stk:14:22: `column(...)` can't stand here: `rows` takes `row(.
 word_out_of_place.stk:17:17: `wire(...)` can't stand here: `straps` takes `strap(...)`
                 wire("vss", vss),
                 ^^^^^^^^^^^^^^^^
-word_out_of_place.stk:22:9: `mirror_x(...)` can't stand here: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `cut_choices(...)`, `meet(...)`, `pass_through(...)` or `exclude_fill(...)`
+word_out_of_place.stk:22:9: `mirror_x(...)` can't stand here: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `cut_choices(...)`, `meet(...)`, `pass_through(...)`, `exclude_fill(...)` or `align_axes(...)`
         mirror_x(),
         ^^^^^^^^^^

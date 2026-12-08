@@ -20,8 +20,15 @@ use maud::{Markup, html};
 use crate::display;
 use crate::proto::{self, BenchView};
 
-/// The component's markup, in a `template.live`.
+/// The component's full markup, in a `template.live` (used by script tests).
 pub fn live() -> Markup {
+    live_for(true)
+}
+
+/// The component's markup, in a `template.live`, omitting the Children toggle
+/// and box templates when `!has_child_forms` so targets without forms emit
+/// unchanged markup.
+pub fn live_for(has_child_forms: bool) -> Markup {
     html! {
         template.live {
             div.results tabindex="0" x-bind:aria-label="label" x-data="$el.ledareSpecView()"
@@ -52,9 +59,38 @@ pub fn live() -> Markup {
                             x-bind:class="{ active: sort === 'tight' }"
                             x-bind:aria-pressed="String(sort === 'tight')" { "Tightest first" }
                     }
+                    @if has_child_forms {
+                        template x-if="children().shown" {
+                            span.seg.children-seg {
+                                button type="button" data-children="toggle"
+                                    x-bind:class="{ active: childrenOpen }"
+                                    x-bind:aria-expanded="String(childrenOpen)"
+                                    x-on:click="toggleChildren()" {
+                                    svg width="5" height="7" viewBox="0 0 5 7" aria-hidden="true" {
+                                        path d="M0.5 0.5L4.5 3.5L0.5 6.5z" {}
+                                    }
+                                    span {
+                                        "Children"
+                                        span.ctally x-show="children().tally" x-text="' · ' + children().tally" {}
+                                    }
+                                }
+                            }
+                        }
+                    }
                     div.meta {
                         span.rfail x-show="verdict().fail" x-text="verdict().short" {}
                         span.badge x-text="badge" {}
+                    }
+                }
+                @if has_child_forms {
+                    template x-if="children().shown" {
+                        div.fwrap.cwrap.shut x-effect="slideChildren($el, childrenOpen)" {
+                            div.cpad {
+                                template x-if="childrenOpen" {
+                                    div.children-box.inspector x-effect="fillChildrenBox($el)" {}
+                                }
+                            }
+                        }
                     }
                 }
                 div.rerr x-show="problems().errors.length" {
@@ -566,6 +602,22 @@ pub fn fallback(view: &BenchView) -> Markup {
                 "This view is interactive where its host provides Alpine; without it, its lines and their figures alone, "
                 (stage) "."
             }
+            @if let Some(results) = check.filter(|r| !r.child_forms.is_empty()) {
+                @let tally = crate::child_forms::tally(&results.child_forms);
+                @let unwired = crate::child_forms::results_unwired(results, &view.block);
+                details.children-panel.inspector {
+                    summary.head {
+                        svg width="5" height="7" viewBox="0 0 5 7" aria-hidden="true" {
+                            path d="M0.5 0.5L4.5 3.5L0.5 6.5z" {}
+                        }
+                        span.title { "Children" }
+                        @if !tally.is_empty() {
+                            span.count { (tally) }
+                        }
+                    }
+                    (fallback_child_forms(&results.child_forms, &view.pdk, &unwired, false))
+                }
+            }
             table.lines {
                 thead { tr {
                     th { "Line" } th.wide[!simulated] { "Limit" }
@@ -605,6 +657,58 @@ pub fn fallback(view: &BenchView) -> Markup {
                 p.dim { (sentence) }
             }
             p.files { (files_line(view)) }
+        }
+    }
+}
+
+/// Static no-JS child-forms tree for `fallback`, matching the live view's
+/// expandable Children box recursively.
+fn fallback_child_forms(
+    forms: &[proto::ChildForm],
+    pdk: &str,
+    unwired: &str,
+    nested: bool,
+) -> Markup {
+    html! {
+        ul class=(if nested { "clist nested" } else { "clist" }) {
+            @for entry in forms {
+                li.citem {
+                    div.crow {
+                        code.chip { (entry.field) }
+                        @if entry.unplaced {
+                            span.cform.unplaced {
+                                @if entry.form.is_empty() { "unplaced" } @else { (entry.form) }
+                            }
+                        } @else if !entry.form.is_empty() {
+                            span.cform data-form=(entry.form) { (entry.form) }
+                        }
+                        @if !entry.target.is_empty() {
+                            span.ctarget { (entry.target) }
+                        }
+                        @if entry.unplaced {
+                            span.cmeta { (crate::child_forms::unplaced_detail(pdk)) }
+                        } @else if entry.form == "extracted" {
+                            span.cmeta title=[(!entry.lvs_gds_sha256.is_empty()).then_some(entry.lvs_gds_sha256.as_str())] {
+                                (crate::child_forms::lvs_detail(entry))
+                            }
+                        }
+                    }
+                    @if !entry.unplaced && !entry.children.is_empty() {
+                        @let child_unwired = crate::child_forms::unwired_note(
+                            &entry.resting,
+                            &entry.module,
+                            &entry.field,
+                        );
+                        (fallback_child_forms(&entry.children, pdk, &child_unwired, true))
+                    }
+                }
+            }
+            @if nested && !unwired.is_empty() {
+                li.cunwired-item { (unwired) }
+            }
+        }
+        @if !nested && !unwired.is_empty() {
+            p.cunwired.dim { (unwired) }
         }
     }
 }

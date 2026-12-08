@@ -63,8 +63,7 @@ use buffa::EnumValue;
 use cell_rust_proto::ledare::Rect;
 use graph_rust_proto::ledare::routing::within::End;
 use graph_rust_proto::ledare::routing::{
-    Distance, Landing, NativeAccess, Segment, SpatialOrder, Via, Width, Within, native_access,
-    node, segment, spatial_order,
+    Distance, Landing, NativeAccess, Segment, Via, Width, Within, native_access, node, segment,
 };
 use placed_rust_proto::ledare::rows::Contact;
 use placed_rust_proto::ledare::rows::contact::Kind;
@@ -638,13 +637,6 @@ impl<'a> Expander<'a> {
             pairs.iter().map(|p| (p.reaching, p.keeping)).collect();
         let keeping: BTreeMap<usize, usize> =
             pairs.iter().map(|p| (p.keeping, p.reaching)).collect();
-        // The reaching joins of the second pass, whose run keeps a stop at
-        // each, a junction at its place, as it had its via there.
-        let held: BTreeSet<usize> = pairs
-            .iter()
-            .filter(|p| p.margin)
-            .map(|p| p.reaching)
-            .collect();
         // Two of them that each take a via of their own, which can't share
         // one: refused where two vias can't stand that near either, which
         // the lowering would fail to draw, and else recorded, which a
@@ -807,11 +799,11 @@ impl<'a> Expander<'a> {
                     if let Some(via) = &vias[u] {
                         self.join_vias.entry(t.range).or_default().push(via.clone());
                     }
-                    // A reaching join of the second pass keeps its stop on
-                    // the run, a junction on the wire's metal that its
-                    // turn's place holds across (below), so that the run's
-                    // pieces stand across as they would with its via there.
-                    if held.contains(&k) {
+                    // A reaching join keeps its stop on the run, a junction
+                    // on the wire's metal that its turn's place holds across
+                    // (below), so that the run's pieces stand across as they
+                    // would with its via there.
+                    if reached.contains_key(&k) {
                         let node = format!("{base}.stop");
                         if !self.claim(&node, t.range) {
                             continue;
@@ -1044,18 +1036,23 @@ impl<'a> Expander<'a> {
             .iter()
             .enumerate()
             .chain(twice.iter().map(|(t, u)| (*u, t)));
-        // The turn of a reach, named after its reaching strap or contact.
+        // The turn of a reach, named after its reaching strap or contact,
+        // and the tail that ends the run past that join, where it is the
+        // wire's first or last stop.
         let turn_of = |r: usize| format!("{name}/{}.turn", taken[r].contact.name);
+        let tail_of = |r: usize| format!("{name}/{}.tail", taken[r].contact.name);
         // Which of a reach's joins a contact's is, which the statements
         // map to the same of another's (`super::reach::unlike`).
         let role = |k: usize| -> Option<reach::Role> {
             match (keeping.get(&k), reached.contains_key(&k)) {
                 (Some(&r), _) => Some(reach::Role {
                     turn: turn_of(r),
+                    tail: tail_of(r),
                     keeps: true,
                 }),
                 (None, true) => Some(reach::Role {
                     turn: turn_of(k),
+                    tail: tail_of(k),
                     keeps: false,
                 }),
                 (None, false) => None,
@@ -1393,6 +1390,55 @@ impl<'a> Expander<'a> {
             match edge {
                 Edge::Left => stops.insert(0, stop),
                 _ => stops.push(stop),
+            }
+        }
+        // A reaching join's stop at the wire's first or last place, held at
+        // its turn, is followed by a tail, the run's end beyond it, away from
+        // the kept via, by a piece that the lowering draws a grid step long at
+        // least and as long as the run's least area or its pin's least length
+        // needs: the IR's one relation that holds a point at or beyond
+        // another one way is a segment's direction (decisions/routing.md,
+        // "Two rows' contacts, or two rows' gate straps, ..."). Elsewhere the
+        // run stops at the junction, so that the stop beyond keeps its side.
+        if stops.len() >= 2 {
+            for &k in reached.keys() {
+                let contact = &taken[k].contact.name;
+                let stop = format!("{name}/{contact}.stop");
+                let Some(i) = stops.iter().position(|s| s.node == stop) else {
+                    continue;
+                };
+                if i != 0 && i != stops.len() - 1 {
+                    continue;
+                }
+                let tail = format!("{name}/{contact}.tail");
+                if !self.claim(&tail, taken[k].range) {
+                    continue;
+                }
+                let kind = node_junction(&tail, &wire_layer);
+                self.node(
+                    kind,
+                    &tail,
+                    taken[k].range,
+                    format!(
+                        "the end of {words} past one of {}, whose escape reaches the via of the \
+                         other row's join along the track",
+                        taken[k].set
+                    ),
+                );
+                let end = Stop {
+                    node: tail,
+                    key: format!("{contact}.tail"),
+                    x: None,
+                    range: taken[k].range,
+                    rail: None,
+                    lands: None,
+                    pin: false,
+                };
+                if i == 0 {
+                    stops.insert(0, end);
+                } else {
+                    stops.push(end);
+                }
             }
         }
         // A wire that takes one terminal alone, on the terminal's own
@@ -1819,81 +1865,29 @@ impl<'a> Expander<'a> {
                 envelope.push(via.clone());
             }
         }
-        // Each reach's turn stands between the via that it reaches and the
-        // wire's next stop beyond it, as the wire lists its joins: an order
-        // holds that stop beyond the turn, as the run's pieces hold the
-        // stops that the run passes, where it is no edge of the cell, which
-        // stands beyond everything.
+        // Each reaching join's stop stands at its turn's place across: the
+        // run's pieces hold the stops beyond it, as they held them beyond the
+        // reaching join's own via.
         for (&r, &kept) in &reached {
-            // The second pass's stop stands at the turn's place: the run's
-            // pieces hold the stop beyond it, as they held it beyond the
-            // reaching join's via.
-            if held.contains(&r) {
-                let stop = format!("{name}/{}.stop", taken[r].contact.name);
-                let turn = turn_of(r);
-                let distance = format!("{stop}/{turn}");
-                if !self.claim(&distance, taken[r].range) {
-                    continue;
-                }
-                self.graph.distances.push(Distance {
-                    name: distance.clone(),
-                    first: stop.clone(),
-                    second: turn,
-                    most: 0,
-                    ..Default::default()
-                });
-                let what = format!(
-                    "the distance that holds {stop}, the stop of {words} over one of {}, at the \
-                     turn of its escape, which reaches the via of one of {}",
-                    taken[r].set, taken[kept].set
-                );
-                self.distances.push(origin(&distance, taken[r].range, what));
-                continue;
-            }
-            let Some(via) = &vias[kept] else {
-                continue;
-            };
-            let Some(at) = stops.iter().position(|s| &s.node == via) else {
-                continue;
-            };
-            let left = middle(taken[r].contact) < middle(taken[kept].contact);
-            let beyond = if left {
-                at.checked_sub(1).and_then(|i| stops.get(i))
-            } else {
-                stops.get(at + 1)
-            };
-            let Some(beyond) = beyond else {
-                continue;
-            };
-            let edge = run
-                .to
-                .iter()
-                .any(|edge| beyond.node == format!("{name}.{edge}"));
-            if edge {
-                continue;
-            }
+            let stop = format!("{name}/{}.stop", taken[r].contact.name);
             let turn = turn_of(r);
-            let items = if left {
-                [beyond.node.clone(), turn]
-            } else {
-                [turn, beyond.node.clone()]
-            };
-            let order = format!("{}/{}", items[0], items[1]);
-            if !self.claim(&order, taken[r].range) {
+            let distance = format!("{stop}/{turn}");
+            if !self.claim(&distance, taken[r].range) {
                 continue;
             }
-            self.graph.orders.push(SpatialOrder {
-                direction: EnumValue::from(spatial_order::Direction::LEFT_TO_RIGHT),
-                items: items.to_vec(),
-                name: order.clone(),
+            self.graph.distances.push(Distance {
+                name: distance.clone(),
+                first: stop.clone(),
+                second: turn,
+                most: 0,
                 ..Default::default()
             });
             let what = format!(
-                "the order that holds {}, the next stop of {words} beyond one of {}, beyond the \
-                 turn of its escape, which reaches the via of one of {}, as the wire lists them",
-                beyond.node, taken[r].set, taken[kept].set
+                "the distance that holds {stop}, the stop of {words} over one of {}, at the turn \
+                 of its escape, which reaches the via of one of {}",
+                taken[r].set, taken[kept].set
             );
-            self.orders.push(origin(&order, taken[r].range, what));
+            self.distances.push(origin(&distance, taken[r].range, what));
         }
         for (k, (t, via)) in taken.iter().zip(&vias).enumerate() {
             let (Some(side), Some(via)) = (t.side, via) else {

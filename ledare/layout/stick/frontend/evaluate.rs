@@ -279,6 +279,7 @@ impl Walker<'_, '_> {
                     if self.exists(&row.entry) {
                         self.formula(&row.pattern);
                         self.rail(&row.body.thing);
+                        self.formula(&row.tap);
                         self.turned(&row.turned);
                     }
                 }
@@ -505,7 +506,8 @@ impl Walker<'_, '_> {
             // Whole sets and rows, which have no counts and no formulas.
             StatementKind::Meet { .. }
             | StatementKind::PassThrough { .. }
-            | StatementKind::ExcludeFill { .. } => {}
+            | StatementKind::ExcludeFill { .. }
+            | StatementKind::AlignAxes { .. } => {}
         }
     }
 }

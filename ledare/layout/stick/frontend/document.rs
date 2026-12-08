@@ -252,6 +252,8 @@ pub struct Resistors {
     pub pattern: Formula<types::Pattern>,
     /// The rail of its own tap, the units' body.
     pub body: Box<Labelled<Rail>>,
+    /// Which side of the resistors their own tap stands on ("down" or "up").
+    pub tap: Formula<types::Side>,
     /// The units that it turns.
     pub turned: Option<Turned>,
     /// Its `why` and `when`.
@@ -727,10 +729,16 @@ pub enum SymmetryKind {
     MirrorY {
         /// Partner nets.
         nets: Nets,
+        /// Partner columns.
+        columns: Vec<(Ref<kinds::Column>, Ref<kinds::Column>)>,
         /// The lines between which it speaks.
         within: Option<Within>,
         /// The track that the axis lies on.
         about: Option<Ref<kinds::Track>>,
+        /// The row of cells whose subcell is its own image top to bottom,
+        /// whose own axis height the statement relies on for its frame's
+        /// fill.
+        axis: Option<Ref<kinds::Cells>>,
     },
     /// `half_turn(...)`: both.
     HalfTurn {
@@ -964,6 +972,12 @@ pub enum StatementKind {
         /// The rows of cells, resistors or capacitors.
         rows: Vec<Ref<kinds::Excluded>>,
     },
+    /// `align_axes(item, ...)`: align these frames' horizontal (`mirror_y`)
+    /// axes and rails at one y coordinate across frames side by side.
+    AlignAxes {
+        /// The frames and rails to align at one height.
+        items: Vec<Ref<kinds::AxisAligned>>,
+    },
 }
 
 /// The kinds of things, and the unions of them that references name.
@@ -1077,6 +1091,9 @@ pub mod kinds {
         /// What `exclude_fill` names.
         Excluded, "Cells | Resistors | Capacitors | CapacitorUnits",
         [Cells, Resistors, Capacitors, CapacitorUnits]);
+    ref_kind!(
+        /// What `align_axes` names.
+        AxisAligned, "Frame | Rail", [Frame, Rail]);
     ref_kind!(
         /// A column.
         Column, "Column", [Column]);

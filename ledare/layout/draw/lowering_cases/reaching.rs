@@ -3,7 +3,7 @@
 
 //! Two rows' gate straps of "g" on one wire that Stick's expansion joins on
 //! one via by a reach, its graph a joint's (graph.proto's `Junction.joint`;
-//! proposals/shared_via_any_offset.md, step 3): diagrams of NMOS rows of
+//! proposals/done/shared_via_any_offset.md, step 3): diagrams of NMOS rows of
 //! `block`'s devices, each row a spacer beside a gate's device, whose
 //! lengths place two rows' straps apart across, placed by the production
 //! placement, expanded by `stick_expand` and lowered through production
@@ -254,7 +254,7 @@ pub fn expanded(placed: &PlacedFixture) -> Result<Expanded, String> {
 }
 
 /// What the expansion made of `placed` before the rule's second pass
-/// (proposals/shared_via_any_offset.md, step 5), where that pass takes a
+/// (proposals/done/shared_via_any_offset.md, step 5), where that pass takes a
 /// pair of the margin: the same diagram expanded on a copy of its rows in
 /// which the contact or gate strap `contact` stands `away` nm further
 /// across, past the hand-off, the wire's stops in the same order, so that
@@ -312,6 +312,11 @@ pub fn lowered(
 /// The gate straps of "g" of `rows`' row `row`, each its name and its metal,
 /// left to right.
 pub fn straps(rows: &Placed, row: &str) -> Vec<(String, Shape)> {
+    straps_of(rows, row, "g")
+}
+
+/// [`straps`], of `net`.
+pub fn straps_of(rows: &Placed, row: &str, net: &str) -> Vec<(String, Shape)> {
     let placed = rows.rows.as_option().expect("the rows");
     let mut found: Vec<(String, Shape)> = placed
         .rows
@@ -320,7 +325,7 @@ pub fn straps(rows: &Placed, row: &str) -> Vec<(String, Shape)> {
         .flat_map(|r| &r.contacts)
         .filter(|c| {
             c.kind.as_known() == Some(placed_rust_proto::ledare::rows::contact::Kind::GATE)
-                && c.shape.as_option().is_some_and(|s| s.net == "g")
+                && c.shape.as_option().is_some_and(|s| s.net == net)
         })
         .map(|c| {
             (

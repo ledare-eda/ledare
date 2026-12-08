@@ -7,30 +7,41 @@ estimates that the block declines or gives its own figure for
 `reading.describe_stressed`), on reports that hold them as the runner
 records them (ledare/spec/runner/report.rs, `record_chosen`,
 `record_netlisted_stress`, `record_read_back`, which its own tests hold):
-an estimate of a mismatch as dut.py writes it (`chosen_mismatch`), with
-its device class and the tests whose samples rest on it."""
+an estimate of a mismatch as `//ledare/spec/dut:block_under_test` writes it
+(`BlockUnderTest.mismatches`), with its device class and the tests whose
+samples rest on it."""
 
 from __future__ import annotations
 
+import tempfile
 import unittest
 from collections.abc import Sequence
+from pathlib import Path
 
-from ledare.pdk import mismatch_estimates
+from ledare import exceptions_pb2
+from ledare.circuit import circuit_pb2
+from ledare.parameters_pb2 import NoParameters, NoRequirements
 from ledare.pdk import testing as pdk_testing
 from ledare.spec import reading, spec_report_pb2
-from ledare.spec.dut import dut
+from ledare.spec.dut import program
 
 _NAME = "estimated_resistor_mismatch"
+
+_EMPTY_PACKAGE = circuit_pb2.Package(
+    top="empty",
+    modules=[
+        circuit_pb2.Module(
+            name="empty",
+            kind=circuit_pb2.Module.MANUFACTURABLE,
+            netlist=circuit_pb2.Netlist(),
+        )
+    ],
+)
 
 
 class ChosenTest(unittest.TestCase):
     def setUp(self) -> None:
-        pdk = pdk_testing.load("gf180mcuD")
-        (self.estimate,) = [
-            estimate
-            for estimate in mismatch_estimates.load(pdk)
-            if estimate.name == _NAME
-        ]
+        self.pdk = pdk_testing.load("gf180mcuD")
 
     def recorded(
         self,
@@ -38,14 +49,38 @@ class ChosenTest(unittest.TestCase):
         declined: frozenset[str] = frozenset(),
         overrides: dict[str, float] = {},
     ) -> spec_report_pb2.SpecReport:
-        """A report that records the estimate as the runner does: dut.py's
-        record of it, with its device class and `tests`, those whose samples
-        have its cell; none where nothing rests on it and the block neither
-        declines nor overrides it."""
+        """A report that records the estimate as the runner does:
+        `block_under_test`'s record of it, with its device class and `tests`,
+        those whose samples have its cell; none where nothing rests on it
+        and the block neither declines nor overrides it."""
         report = spec_report_pb2.SpecReport(pdk="gf180mcuD")
         if tests or declined or overrides:
+            with tempfile.TemporaryDirectory() as temporary:
+                taken_path = Path(temporary) / "taken.binpb"
+                taken_path.write_bytes(
+                    exceptions_pb2.TakenEstimates(
+                        declined=sorted(declined),
+                        overridden=[
+                            exceptions_pb2.TakenEstimate(estimate=name, value=value)
+                            for name, value in sorted(overrides.items())
+                        ],
+                    ).SerializeToString(deterministic=True)
+                )
+                built = program.block_under_test(
+                    label="//test:empty",
+                    parameters=NoParameters(),
+                    requirements=NoRequirements(),
+                    pdk=self.pdk,
+                    schematic=_EMPTY_PACKAGE,
+                    area=False,
+                    coupling=False,
+                    cases=False,
+                    mismatch_estimates=[_NAME],
+                    taken_estimates=[taken_path],
+                )
+            (built_chosen,) = built.mismatches
             chosen = report.chosen.add()
-            chosen.CopyFrom(dut.chosen_mismatch(self.estimate, declined, overrides))
+            chosen.CopyFrom(built_chosen)
             chosen.device_class = "poly_high"
             chosen.tests.extend(sorted(tests))
         return report

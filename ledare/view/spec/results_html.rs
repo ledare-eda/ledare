@@ -529,6 +529,11 @@ pub fn json(view: &BenchView, out: &mut String, saved_curves: bool) {
                 .collect();
             let _ = write!(out, ",\"lt\":[{}]", left.join(","));
         }
+        // Spliced child forms (`SpecReport.child_forms`), omitted when empty so
+        // targets carrying no forms write identical JSON.
+        if !results.child_forms.is_empty() {
+            child_forms_json(view, results, out);
+        }
         // Calls whose type gave a figure with at least one panel: their saved
         // curves are omitted unless `saved_curves` is requested. A panel-less
         // figure draws no plot of its own, so its saved vectors stay.
@@ -556,6 +561,55 @@ pub fn json(view: &BenchView, out: &mut String, saved_curves: bool) {
         out.push('}');
     }
     out.push('}');
+}
+
+/// Spliced child-forms record of `results`: `"cf":{"tally":...,"unwired":...,"list":[...]}`.
+fn child_forms_json(view: &BenchView, results: &proto::Results, out: &mut String) {
+    let tally = crate::child_forms::tally(&results.child_forms);
+    let unwired = crate::child_forms::results_unwired(results, &view.block);
+    let _ = write!(
+        out,
+        ",\"cf\":{{\"tally\":{},\"unwired\":{},\"list\":[",
+        js(&tally),
+        js(&unwired)
+    );
+    child_form_entries_json(&results.child_forms, out);
+    out.push_str("]}");
+}
+
+fn child_form_entries_json(forms: &[proto::ChildForm], out: &mut String) {
+    for (i, entry) in forms.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        let _ = write!(
+            out,
+            "{{\"f\":{},\"t\":{},\"fm\":{}",
+            js(&entry.field),
+            js(&entry.target),
+            js(&entry.form)
+        );
+        if !entry.module.is_empty() {
+            let _ = write!(out, ",\"m\":{}", js(&entry.module));
+        }
+        if !entry.lvs_cell.is_empty() {
+            let _ = write!(out, ",\"cell\":{}", js(&entry.lvs_cell));
+        }
+        if !entry.lvs_gds_sha256.is_empty() {
+            let _ = write!(out, ",\"gds\":{}", js(&entry.lvs_gds_sha256));
+        }
+        if entry.unplaced {
+            out.push_str(",\"up\":1");
+        }
+        if !entry.children.is_empty() {
+            let child_unwired =
+                crate::child_forms::unwired_note(&entry.resting, &entry.module, &entry.field);
+            let _ = write!(out, ",\"uw\":{},\"ch\":[", js(&child_unwired));
+            child_form_entries_json(&entry.children, out);
+            out.push(']');
+        }
+        out.push('}');
+    }
 }
 
 /// A check's curves (`curves`): `"cv":{"axes":[...],"calls":{...},"om":{...},"note":...}`,
@@ -879,8 +933,8 @@ pub(crate) fn field_limits(
 /// (`measure.path`), one constant member of a collection (`measure.f[0]`,
 /// `measure.outputs["outa"].low`, `measure.outputs["outa"].settling[1]`), per
 /// member (`each(measure.path)`), or across every member
-/// (`every(measure.path)`), with any single list slice (`[start:stop]`) inside
-/// `each(...)` or `every(...)` stripped so the path matches the collection's
+/// (`worst(measure.path)`), with any single list slice (`[start:stop]`) inside
+/// `each(...)` or `worst(...)` stripped so the path matches the collection's
 /// `FieldPlace`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum JudgedField<'a> {
@@ -985,7 +1039,7 @@ fn bare_or_member_field<'a>(
     }
 }
 
-/// The measure and field path inside `each(...)` or `every(...)`, stripping at
+/// The measure and field path inside `each(...)` or `worst(...)`, stripping at
 /// most one slice `[start:stop]` and keeping constant non-negative indices
 /// `[n]` on repeated fields after an earlier collection segment.
 fn collection_field<'a>(
@@ -1032,8 +1086,8 @@ fn collection_field<'a>(
 /// The measure and field path that an expectation judges directly: bare
 /// `measure.path`, one constant member of a collection (`measure.f[0]`,
 /// `measure.outputs["outa"].settling[1]`), `each(measure.path)` or
-/// `every(measure.path)` (with an optional single slice `[start:stop]`
-/// stripped from `each`/`every` and optional constant non-negative indices
+/// `worst(measure.path)` (with an optional single slice `[start:stop]`
+/// stripped from `each`/`worst` and optional constant non-negative indices
 /// after the collection); none of any expression of fields, such as
 /// `each(3 * sigma(curves.linearity))` or `abs(measure.f[0])`, or of negative
 /// indices.
@@ -1047,7 +1101,7 @@ pub(crate) fn judged_field(expectation: &proto::Expectation) -> Option<JudgedFie
         return Some(JudgedField::Each(measure, field));
     }
     if let Some(inner) = text
-        .strip_prefix("every(")
+        .strip_prefix("worst(")
         .and_then(|rest| rest.strip_suffix(')'))
     {
         let (measure, field) = collection_field(expectation, inner.trim())?;
@@ -1251,7 +1305,7 @@ fn line_json(
         // the report holds several that differ (results.rs).
         if !c.evaluations.is_empty() {
             let each: Vec<String> = c.evaluations.iter().map(|e| js(e)).collect();
-            // `es`, as `ev` is the sentence of `every(...)`'s cell.
+            // `es`, as `ev` is the sentence of `worst(...)`'s cell.
             let _ = write!(out, ",\"es\":[{}]", each.join(","));
         }
         if let Some(estimate) = c.estimate {
@@ -1272,9 +1326,9 @@ fn line_json(
         if let Some(key) = &c.every_key {
             let _ = write!(out, ",\"ek\":{}", js(key));
         }
-        // Per-member bounds and estimates of `every(...)` over a statistic,
+        // Per-member bounds and estimates of `worst(...)` over a statistic,
         // packed as little-endian float64 base64 so every figure on the spread
-        // and histogram marks matches the report exactly; plain `every(...)`
+        // and histogram marks matches the report exactly; plain `worst(...)`
         // lines already show their spread on the Curve tab.
         if c.estimate.is_some() && !c.every_members.is_empty() {
             let keys: Vec<String> = c.every_members.iter().map(|m| js(&m.key)).collect();

@@ -16,6 +16,13 @@ package(
     default_visibility = ["//blocks:users"],
 )
 
+# The schematic, which framework_tests' stacked_landing places with its own
+# diagram, as a specimen of a parent landing on its children's stacked pins.
+exports_files(
+    ["buffer.schi"],
+    visibility = ["//blocks:users"],
+)
+
 _PDKS = [
     "gf180mcuD",
     "sky130A",

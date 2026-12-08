@@ -8,10 +8,12 @@
 //! where it raised.
 
 use buffa::{EnumValue, MessageField};
-use measurement_rust_proto::ledare::{Every, EveryMember, NamedQuantity, Range, Sampled};
+use measurement_rust_proto::ledare::{
+    CollectionReduction, Every, EveryMember, NamedQuantity, Range, ReductionKind, Sampled,
+};
 use quantity_rust_proto::ledare::Quantity;
 use spec_report_rust_proto::ledare::{
-    CappedTest, ChosenStress, LeftToLayout, SupplyCap, TestError,
+    CappedTest, ChildForm, ChosenStress, LeftToLayout, SupplyCap, TestError, child_form,
 };
 
 use super::*;
@@ -92,6 +94,47 @@ fn a_value_is_its_six_digits_with_its_unit() {
     assert_eq!(
         describe_value(&statistic),
         "0.0169 V (the 95% bound of 50 samples' estimate 0.01407 V; the worst of 8, at [3])"
+    );
+    // Collection reductions: greatest, least, peak_to_peak, NaN, and empty key "".
+    let mut reduced = measured(0.012, "V");
+    reduced.collection_reduction = MessageField::some(CollectionReduction {
+        kind: EnumValue::from(ReductionKind::GREATEST),
+        count: 8,
+        greatest: Some("3".to_owned()),
+        ..Default::default()
+    });
+    assert_eq!(
+        describe_value(&reduced),
+        "0.012 V (the greatest of 8, at [3])"
+    );
+    reduced.collection_reduction = MessageField::some(CollectionReduction {
+        kind: EnumValue::from(ReductionKind::LEAST),
+        count: 4,
+        least: Some(String::new()),
+        ..Default::default()
+    });
+    assert_eq!(describe_value(&reduced), "0.012 V (the least of 4, at [])");
+    reduced.collection_reduction = MessageField::some(CollectionReduction {
+        kind: EnumValue::from(ReductionKind::PEAK_TO_PEAK),
+        count: 6,
+        greatest: Some("outb".to_owned()),
+        least: Some("outa".to_owned()),
+        ..Default::default()
+    });
+    assert_eq!(
+        describe_value(&reduced),
+        "0.012 V (the peak-to-peak of 6, [outa] to [outb])"
+    );
+    let mut nan_reduced = measured(f64::NAN, "V");
+    nan_reduced.collection_reduction = MessageField::some(CollectionReduction {
+        kind: EnumValue::from(ReductionKind::PEAK_TO_PEAK),
+        count: 3,
+        nan: Some("2".to_owned()),
+        ..Default::default()
+    });
+    assert_eq!(
+        describe_value(&nan_reduced),
+        "nan V (the peak-to-peak of 3, NaN at [2])"
     );
 }
 
@@ -701,4 +744,135 @@ fn what_the_checks_leave_out_is_a_sentence_a_reason() {
 fn an_item_is_its_test_without_test_and_its_label() {
     assert_eq!(item("test_delay", "energy"), "delay: energy");
     assert_eq!(item("places", "x"), "places: x");
+}
+
+#[test]
+fn child_stress_attributes_to_children_and_skips_parent_exception_checks() {
+    let mut default_one = stress(4);
+    default_one.children = vec!["//blocks/inverter:inverter".to_owned()];
+
+    let mut scaled_two = stress(8);
+    scaled_two.own_scale = 0.5;
+    scaled_two.children = vec![
+        "//blocks/buffer:inverter_x3".to_owned(),
+        "//blocks/inverter:inverter".to_owned(),
+    ];
+
+    let mut declined_one = stress(2);
+    declined_one.declined = true;
+    declined_one.children = vec!["//blocks/inverter:inverter".to_owned()];
+
+    let mut parent_reasons = HashMap::new();
+    parent_reasons.insert(
+        "estimated_diffusion_stress".to_owned(),
+        "parent reason should not be used".to_owned(),
+    );
+    let report = SpecReport {
+        pdk: "gf180mcuD".to_owned(),
+        stressed: vec![default_one, scaled_two, declined_one],
+        ..Default::default()
+    };
+    assert_eq!(
+        describe_stressed(&report, &parent_reasons, &HashSet::new(), true),
+        [
+            "On gf180mcuD, in extracted child //blocks/inverter:inverter, 4 extracted fingers \
+             take the PDK package's rough estimate of the diffusion's stress (another PDK's \
+             figure: SKY130's coefficients), as gf180mcuD publishes none.",
+            "On gf180mcuD, in extracted children //blocks/buffer:inverter_x3 and \
+             //blocks/inverter:inverter, 8 extracted fingers take the children's own diffusion's \
+             stress, 0.5 times the coefficients of the PDK package's rough estimate (another \
+             PDK's figure: SKY130's coefficients). The exceptions files of \
+             //blocks/buffer:inverter_x3 and //blocks/inverter:inverter give that scale.",
+            "On gf180mcuD, in extracted child //blocks/inverter:inverter, 2 extracted fingers are \
+             left without the PDK package's roughly estimated diffusion's stress (another PDK's \
+             figure: SKY130's coefficients). //blocks/inverter:inverter's exceptions file \
+             declines it.",
+        ]
+    );
+
+    // Parent exception checks (0 fingers, own_scale == 1.0) are skipped when
+    // `children` is set, while netlisted and read-back verification still runs.
+    let mut child_choice = stress(0);
+    child_choice.own_scale = 1.0;
+    child_choice.children = vec!["//blocks/inverter:inverter".to_owned()];
+    child_choice.sessions = 1;
+    child_choice.instances = 4;
+    child_choice.scaled = 4;
+    child_choice.scales = vec![1.0];
+    child_choice.read_back_sessions = 1;
+    child_choice.read_back_instances = 4;
+    child_choice.read_back_fingers = 4;
+    child_choice.read_back_scales = vec![1.0];
+    let ok = SpecReport {
+        pdk: "gf180mcuD".to_owned(),
+        stressed: vec![child_choice.clone()],
+        ..Default::default()
+    };
+    assert_eq!(estimate_problems(&ok), Vec::<String>::new());
+
+    let mut wrong_readback = child_choice;
+    wrong_readback.fingers = 4;
+    wrong_readback.own_scale = 0.5;
+    wrong_readback.scales = vec![1.0];
+    wrong_readback.read_back_scales = vec![1.0];
+    let bad = SpecReport {
+        pdk: "gf180mcuD".to_owned(),
+        stressed: vec![wrong_readback],
+        ..Default::default()
+    };
+    assert_eq!(
+        estimate_problems(&bad),
+        [
+            "the check's sessions on gf180mcuD simulate extracted MOSFETs at \
+             estimated_diffusion_stress's scale 1, where //blocks/inverter:inverter's choice \
+             gives 0.5",
+            "ngspice simulated the check's extracted fingers on gf180mcuD at \
+             estimated_diffusion_stress's scale 1, where //blocks/inverter:inverter's choice \
+             gives 0.5",
+        ]
+    );
+}
+
+#[test]
+fn print_summary_includes_resting_lines_only_when_child_forms_present() {
+    let mut plain = report(Netlist::SCHEMATIC);
+    plain.errors.clear();
+    plain.resting = vec![
+        "without the stress of the diffusion's length, as its transistors have no sa or sb"
+            .to_owned(),
+    ];
+    let mut plain_lines = Vec::new();
+    print_summary(&plain, &Listed::new(), &HashMap::new(), &mut |line| {
+        plain_lines.push(line)
+    })
+    .unwrap();
+    assert!(!plain_lines.iter().any(|l| l.contains("without the stress")));
+
+    let mut spliced = plain;
+    spliced.child_forms = vec![ChildForm {
+        field: "first".to_owned(),
+        target: "//blocks/inverter:inverter".to_owned(),
+        form: child_form::Form::EXTRACTED.into(),
+        module: "inverter_0123_extracted".to_owned(),
+        ..Default::default()
+    }];
+    spliced.resting = vec![
+        "with first as extracted from its layout; the wiring between buffer's children isn't drawn"
+            .to_owned(),
+        "first: with the PDK package's rough estimate of the diffusion's stress".to_owned(),
+    ];
+    let mut spliced_lines = Vec::new();
+    print_summary(&spliced, &Listed::new(), &HashMap::new(), &mut |line| {
+        spliced_lines.push(line)
+    })
+    .unwrap();
+    assert_eq!(
+        spliced_lines[0..3],
+        [
+            "Spec report for //blocks/ota:ota on sky130A (ota_0123), before layout:",
+            "  with first as extracted from its layout; the wiring between buffer's children isn't \
+             drawn",
+            "  first: with the PDK package's rough estimate of the diffusion's stress",
+        ]
+    );
 }

@@ -374,13 +374,10 @@ fn frame_rows<S: Solver + Clone>(
 ) -> Result<(), Error> {
     gap_rows(constraints, placed, names, alike)?;
     let rows = &placed.rows;
-    // Refused where the alignment can't be read (`Rows::aligned`), the
+    // Refused where the alignment can't be read (`Rows::align_links`), the
     // request's failure.
-    let aligned = placed.aligned().map_err(refused)?;
-    let (&first, others) = aligned
-        .split_first()
-        .expect("frames side by side, each with its aligned row");
-    for &k in others {
+    let links = placed.align_links().map_err(refused)?;
+    for (_, _, k, first) in links {
         let apart = i128::from(rows[k].offset) - i128::from(rows[first].offset);
         let why = format!(
             "frame {}'s {} aligned with frame {}'s {}",
@@ -854,9 +851,18 @@ fn between_frames<S: Solver + Clone>(
     Ok(pinned)
 }
 
-/// Each frame of `placed` as `rows_facing::facing` reads it: its rows, its
-/// shapes, and of each shape the row that owns it and its edges, as
-/// `placed`'s mappings give them.
+/// Each frame of `placed` as `rows_facing::facing` reads it: its rows, of
+/// which its rows of cells, its shapes, their cells' among them, and of each
+/// shape the row that owns it and its edges, as `placed`'s mappings give
+/// them, and of each fill marker of a cell of an `exclude_fill` group, its
+/// stated areas among them, its group, as the placement gives them
+/// (`Frame.fill_markers`); then the boxes that its groups' statements draw
+/// over its cells' stated areas within one row (`Frame.bridges`), each
+/// owned by its row of cells, with its group (rows/native.rs,
+/// `facing_frame`). The facing keeps a group's areas in two rows of a frame
+/// as a band across, which the other frames' fill exclusions keep their
+/// space from whatever the rows' heights, as the placement and its replay
+/// do (`rows_facing::facing`'s bands).
 fn facing_frame<'a>(placed: &'a Rows, frame: &'a lowered_rows::Frame) -> rows_facing::Frame<'a> {
     let rows = placed
         .rows
@@ -867,29 +873,41 @@ fn facing_frame<'a>(placed: &'a Rows, frame: &'a lowered_rows::Frame) -> rows_fa
             offset: r.offset,
             envelope: r.envelope,
             clearance: r.clearance,
+            cells: frame.cells.contains(&r.name),
         })
         .collect();
+    let mut groups: Vec<Option<usize>> = (frame.shapes.iter())
+        .map(|s| {
+            (frame.fill_markers.iter())
+                .find(|(layer, rect, _)| *layer == s.layer && *rect == s.rect)
+                .map(|&(_, _, group)| group as usize)
+        })
+        .collect();
+    groups.extend(frame.bridges.iter().map(|b| Some(b.group as usize)));
+    let bridges = frame.bridges.iter();
     rows_facing::Frame {
         rows,
-        shapes: frame
-            .shapes
-            .iter()
+        shapes: (frame.shapes.iter())
             .map(|s| spacing::Shape {
                 layer: &s.layer,
                 rect: s.rect,
                 net: &s.net,
             })
+            .chain(bridges.clone().map(|b| spacing::Shape {
+                layer: &b.layer,
+                rect: b.rect,
+                net: "",
+            }))
             .collect(),
-        owners: frame
-            .shapes
-            .iter()
+        owners: (frame.shapes.iter())
             .map(|s| placed.owners.get(s).map(String::as_str))
+            .chain(bridges.clone().map(|b| Some(b.row.as_str())))
             .collect(),
-        edges: frame
-            .shapes
-            .iter()
+        edges: (frame.shapes.iter())
             .map(|s| placed.edges.get(s).cloned())
+            .chain(bridges.map(|_| None))
             .collect(),
+        groups,
     }
 }
 
@@ -1099,6 +1117,27 @@ fn readable(placed: &Rows, frame: &lowered_rows::Frame, why: &str) -> Result<(),
             )));
         }
     }
+    // A fill exclusion that the frame holds, which moves with its row.
+    for (j, b) in frame.bridges.iter().enumerate() {
+        let what = format!(
+            "{why}: frame {}'s fill exclusion {j}, on {},",
+            frame.name, b.layer
+        );
+        let Some(own) = rows.iter().find(|r| r.name == b.row) else {
+            return Err(refused(format!(
+                "{what} is of row {}, which isn't the frame's",
+                b.row
+            )));
+        };
+        for y in [b.rect.y0, b.rect.y1] {
+            let edge = i128::from(y) - i128::from(own.offset);
+            if !in_64_bits(edge) {
+                return Err(refused(format!(
+                    "{what} has an edge {edge} nm above its row, {beyond}"
+                )));
+            }
+        }
+    }
     for r in &rows {
         if r.clearance == 0 {
             continue;
@@ -1144,18 +1183,28 @@ fn within_reach(
             .collect()
     };
     let (left_rows, right_rows) = (rows_of(left), rows_of(right));
-    let mut lefts: Vec<i64> = left.shapes.iter().map(|s| s.rect.x1).collect();
+    // The frames' shapes, and the fill exclusions that they hold, which
+    // `facing` reads as their shapes (`facing_frame`).
+    let held = |frame: &lowered_rows::Frame| -> Vec<Shape> {
+        (frame.shapes.iter().cloned())
+            .chain((frame.bridges.iter()).map(|b| Shape::new(&b.layer, b.rect, "")))
+            .collect()
+    };
+    let (left_shapes, right_shapes) = (held(left), held(right));
+    let mut lefts: Vec<i64> = left_shapes.iter().map(|s| s.rect.x1).collect();
+    // A row that keeps a clearance from its envelope, and a row of cells,
+    // whose box a row's implants and wells keep out of.
     lefts.extend(
         left_rows
             .iter()
-            .filter(|r| r.clearance != 0)
+            .filter(|r| r.clearance != 0 || left.cells.contains(&r.name))
             .map(|r| r.envelope.x1),
     );
-    let mut rights: Vec<i64> = right.shapes.iter().map(|s| s.rect.x0).collect();
+    let mut rights: Vec<i64> = right_shapes.iter().map(|s| s.rect.x0).collect();
     rights.extend(
         right_rows
             .iter()
-            .filter(|r| r.clearance != 0)
+            .filter(|r| r.clearance != 0 || right.cells.contains(&r.name))
             .map(|r| r.envelope.x0),
     );
     let (Some(&most_left), Some(&least_left), Some(&least_right), Some(&most_right)) = (
@@ -1167,9 +1216,8 @@ fn within_reach(
         return Ok(());
     };
     let mut spaces: Vec<i64> = Vec::new();
-    for frame in [left, right] {
+    for frame in [&left_shapes, &right_shapes] {
         let shapes: Vec<spacing::Shape<'_>> = frame
-            .shapes
             .iter()
             .map(|s| spacing::Shape {
                 layer: &s.layer,
@@ -1181,14 +1229,48 @@ fn within_reach(
             spaces.push(o.space);
         }
     }
-    let layers = |frame: &lowered_rows::Frame| -> BTreeSet<String> {
-        frame.shapes.iter().map(|s| s.layer.clone()).collect()
-    };
-    let right_layers = layers(right);
-    for a in &layers(left) {
+    let layers =
+        |frame: &[Shape]| -> BTreeSet<String> { frame.iter().map(|s| s.layer.clone()).collect() };
+    let right_layers = layers(&right_shapes);
+    // Where a frame holds rows of cells, their shapes keep the seam's table
+    // between layers and a bottom plate's piece's space too
+    // (`placed::cell_rules`), which reach no further than these: the table
+    // with every layer that either frame draws present, as a `when` of it
+    // only adds.
+    let cells = !left.cells.is_empty() || !right.cells.is_empty();
+    let present: BTreeSet<&str> = (left_shapes.iter())
+        .chain(&right_shapes)
+        .map(|s| s.layer.as_str())
+        .collect();
+    for a in &layers(&left_shapes) {
         for b in &right_layers {
             spaces.push(spacing::layer_space(tech, a, b)?);
+            if cells {
+                spaces.push(placed::cell_rules::space(
+                    tech,
+                    LeastRows::default(),
+                    a,
+                    b,
+                    &present,
+                )?);
+                if a == b {
+                    spaces.extend(placed::cell_rules::array_keep_of(tech, a));
+                }
+            }
         }
+    }
+    if cells {
+        for frame in [&left_shapes, &right_shapes] {
+            let layers: Vec<&str> = frame.iter().map(|s| s.layer.as_str()).collect();
+            let rects: Vec<Rect> = frame.iter().map(|s| s.rect).collect();
+            spaces.extend(placed::cell_rules::bottom_plates(tech, &layers, &rects));
+        }
+    }
+    // A band of an `exclude_fill` group's areas in two rows of either frame,
+    // which keeps the other's fill exclusions the fill exclusion's space.
+    let grouped = |f: &lowered_rows::Frame| !f.fill_markers.is_empty() || !f.bridges.is_empty();
+    if grouped(left) || grouped(right) {
+        spaces.extend(placed::cell_rules::fill_exclusion(tech).map(|(_, _, space)| space));
     }
     let clearances: Vec<i64> = left_rows
         .iter()
@@ -1231,7 +1313,9 @@ fn difference(before: &str, after: &str, distance: i128, why: &str) -> Wide {
 /// right of `a`'s as placed) and the rows' offsets that the shapes' edges
 /// move with: across, the later right of the earlier by `across`; the
 /// later's shape above the earlier's, or below it; and a top plate's
-/// projection enclosed by the metal.
+/// projection enclosed by the metal. A pair kept apart across alone
+/// (`Facing::across`, a band of an `exclude_fill` group's areas in two rows)
+/// keeps the first alone, whatever the rows' heights.
 fn sides_apart(
     f: &Facing,
     a: &str,
@@ -1261,6 +1345,9 @@ fn sides_apart(
     let above = vec![rows(a_high, b_low, a_top + space - b_bottom)];
     let below = vec![rows(b_high, a_low, b_top + space - a_bottom)];
     let apart = vec![difference(a, b, across, why)];
+    if f.across {
+        return vec![apart];
+    }
     if f.plate.is_empty() {
         return vec![apart, above, below];
     }
@@ -1292,8 +1379,12 @@ fn sides_apart(
 /// Where `f`'s two shapes face each other, nearer than their space across
 /// y, and the later frame stands no further right of the earlier than they
 /// ask (`across`): a pinned gap's width that the rules set. Each strict
-/// bound is the least on the grid above what it exceeds.
+/// bound is the least on the grid above what it exceeds. A pair kept apart
+/// across alone (`Facing::across`) faces whatever the rows' heights.
 fn facing_at(f: &Facing, a: &str, b: &str, across: i128, grid: i128, why: &str) -> Vec<Wide> {
+    if f.across {
+        return vec![difference(b, a, -across, why)];
+    }
     let ((a_low, a_bottom), (a_high, a_top)) = &f.left_edges;
     let ((b_low, b_bottom), (b_high, b_top)) = &f.right_edges;
     let space = i128::from(f.space);

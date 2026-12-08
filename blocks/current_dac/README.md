@@ -116,7 +116,7 @@ The same spec runs before and after layout, on each supported PDK:
   session, at each condition and each chunk of Monte Carlo seeds, which loads
   SKY130's models once instead of eight times. The largest per-code spread is
   not a simultaneous yield claim.
-- **Gradients:** each gradient assumed by `blocks/process.py` may add at most
+- **Gradients:** each gradient assumed by `blocks/process.txtpb` may add at most
   0.025 LSB, a tenth of the random-mismatch budget, in its worst direction.
   Central differences operate on every signed code error before taking a worst
   direction; differentiating the maximum absolute error could hide the response.
@@ -175,9 +175,11 @@ current, and reference input voltage), and CodeTransition
 against the final code's operating point
 ([decisions/specs.md](../../docs/internal/decisions/specs.md#measurement-types),
 "CurrentSettling is no library type: ..."). Its tables choose the outputs'
-levels by the output case and the codes by the transition,
-`{0: lowest, 1: middle, ...}[condition()["output_case"]]`, and its expectations
-read the codes' figures across their collections, `every(curve.current_budget)`,
+levels by the output case,
+`{0: lowest, 1: middle, ...}[condition()["output_case"]]`, its code transition
+test pairs its codes with
+`points("transition", columns = ["before", "after"], ...)` and its expectations
+read the codes' figures across their collections, `worst(curve.current_budget)`,
 `each(3 * sigma(curves.linearity))`. Its fixtures name their nets in letters and
 digits, as a drawing does: its drivers' `drive<control>` and its receiver's
 `<output>rx`. Its bench tests (`current_dac_bench_test.py`) and the

@@ -77,6 +77,30 @@ reports {
         x1: -9530
         y1: 17700
       }
+      parts {
+        local_item: "link: via1"
+        layer: "via1"
+        cuts {
+          x0: -9790
+          y0: 17440
+          x1: -9530
+          y1: 17700
+        }
+        cell: "segment_bend_fc79c266e919"
+        via: "vp"
+      }
+      parts {
+        local_item: "link: via1"
+        layer: "via1"
+        cuts {
+          x0: -19090
+          y0: 17440
+          x1: -18830
+          y1: 17700
+        }
+        cell: "segment_bend_fc79c266e919"
+        via: "vq"
+      }
     }
   }
 }
@@ -147,6 +171,30 @@ reports {
         y0: 20580
         x1: -8755
         y1: 20730
+      }
+      parts {
+        local_item: "link: via1"
+        layer: "via1"
+        cuts {
+          x0: -8905
+          y0: 20580
+          x1: -8755
+          y1: 20730
+        }
+        cell: "segment_bend_954b147d49ce"
+        via: "vp"
+      }
+      parts {
+        local_item: "link: via1"
+        layer: "via1"
+        cuts {
+          x0: -17645
+          y0: 20580
+          x1: -17495
+          y1: 20730
+        }
+        cell: "segment_bend_954b147d49ce"
+        via: "vq"
       }
     }
   }
@@ -236,6 +284,18 @@ reports {
         x1: -9530
         y1: 17700
       }
+      parts {
+        local_item: "link: via1"
+        layer: "via1"
+        cuts {
+          x0: -9790
+          y0: 17440
+          x1: -9530
+          y1: 17700
+        }
+        cell: "segment_bend_fc79c266e919"
+        via: "vp"
+      }
     }
   }
 }
@@ -324,6 +384,18 @@ reports {
         x1: -8755
         y1: 20730
       }
+      parts {
+        local_item: "link: via1"
+        layer: "via1"
+        cuts {
+          x0: -8905
+          y0: 20580
+          x1: -8755
+          y1: 20730
+        }
+        cell: "segment_bend_954b147d49ce"
+        via: "vp"
+      }
     }
   }
 }
@@ -343,6 +415,17 @@ reports {
         x1: -595
         y1: 6640
       }
+      parts {
+        local_item: "vdd: via1"
+        layer: "via1"
+        cuts {
+          x0: -855
+          y0: 6380
+          x1: -595
+          y1: 6640
+        }
+        cell: "inverter_56c632c48946"
+      }
     }
     stated {
       item: "vdd: via2"
@@ -353,6 +436,17 @@ reports {
         y0: 6380
         x1: -595
         y1: 6640
+      }
+      parts {
+        local_item: "vdd: via2"
+        layer: "via2"
+        cuts {
+          x0: -855
+          y0: 6380
+          x1: -595
+          y1: 6640
+        }
+        cell: "inverter_56c632c48946"
       }
     }
   }

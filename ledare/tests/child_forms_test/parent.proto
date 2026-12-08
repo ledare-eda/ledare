@@ -1,0 +1,43 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+edition = "2023";
+
+package ledare.tests.child_forms_test;
+
+import "ledare/quantity/quantity.proto";
+import "ledare/tests/chain_fixture/chain_fixture.proto";
+import "ledare/tests/variant_test/sized.proto";
+
+message ParentParameters {
+  ledare.tests.variant_test.SizedParameters child = 1 [features.field_presence = LEGACY_REQUIRED];
+}
+
+message ParentRequirements {
+  ledare.Quantity min_v = 1 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "V"
+  ];
+}
+
+message GrandparentParameters {
+  ParentParameters parent = 1 [features.field_presence = LEGACY_REQUIRED];
+}
+
+message GrandparentRequirements {
+  ledare.Quantity min_v = 1 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "V"
+  ];
+}
+
+message ChainParentParameters {
+  ledare.tests.chain_fixture.ChainParameters chain = 1 [features.field_presence = LEGACY_REQUIRED];
+}
+
+message ChainParentRequirements {
+  ledare.Quantity min_v = 1 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "V"
+  ];
+}

@@ -1177,6 +1177,42 @@ repository, so that in a project that uses Ledare every variant was taken for
 another package's, also in its block's own (reported from a downstream
 converter, 2026-12).
 
+**A layoutless `ledare_variant` may state `child_forms` (`field -> form`) to
+simulate selected children from their extracted layouts (`"extracted"`) or as a
+form-carrying child's own spliced schematic (`"schematic"`); `child_forms` is
+not inherited, every form-carrying child must be stated explicitly, and sweeps
+of form-carrying targets are refused (steps 4 and 6 of
+`docs/proposals/done/child_forms.md`).** `child_forms` is accepted only on
+`ledare_variant` with `layout = False` (refused at load time when `layout` is
+true, when a field name is blank or untrimmed, when a form is unknown, or for
+`"reduced"`, which is not yet designed). A target *carries* forms
+(`LedareBlockInfo.carries_forms` and
+`LedareBlockUnderTestFilesInfo.carries_forms`) iff its own `child_forms` dict is
+non-empty. A variant of a target that carries forms must state `child_forms`
+explicitly (repeating its forms or writing `child_forms = {}` for a plain
+schematic); omitting it fails analysis, naming its base's forms, so a variant
+never inherits child forms silently. Every effective child that itself carries
+forms must be stated as `"schematic"` on a layoutless `ledare_variant`, so a
+parent never adopts a child's forms silently: `ledare_block`, laid-out
+`ledare_variant`, and layoutless `ledare_variant` leaving such a child unstated
+(including via `child_forms = {}`) are all refused at analysis, naming the
+field, the child's carried forms, and the fix. Analysis also refuses any field
+not among the block's effective children, `"schematic"` on a child that carries
+no forms (omit the field instead), `"schematic"` on a form-carrying child
+missing parameters or a spec on any process of the parent, `"extracted"` on a
+child that carries forms (it has no layout) or is missing the process, a layout,
+or a spec (naming the field, child target, and process, validated early on
+`_child_variants` and `_block_parameters` before generic checks mask the
+diagnostic), and `ledare_sweep` on any target carrying forms (while non-sweep
+`ledare_values` of a form-carrying target remains allowed). *Rejected:*
+permitting `child_forms` on `ledare_block` or on a laid-out variant (would
+change the meaning of a block's schematic check before layout); inheriting
+`child_forms` automatically across variants or allowing a parent to place a
+form-carrying child without stating `"schematic"` (could hide extracted
+sub-children behind an unstated parent or variant); naming extracted forms as
+separate child targets in `children` (would force duplicate sibling targets
+without their own suites).
+
 **A sweep's targets are `testonly`, which Bazel refuses to every target that
 isn't, and a sweep's variant is placed only by its own sweep's variants, checked
 on its provider where one sweep's target builds on another's; `ledare_sweep`
@@ -1473,12 +1509,30 @@ file changes neither a path nor a byte of a simulation's inputs; and every block
 compiles its own answers files of the pool's programs and of the
 electromigration report from its file of what the planning reads, whose bytes
 are the PDK's own where it takes none (pdks_and_tools.md, "A check's figure that
-the PDK leaves out is filled from Ledare's estimate ..."). *Rejected* (decision
-5): one attribute by PDK for both, an entry without a value declining (a missing
-value would be the difference); the declines as keys of `unchecked`, with the
-opposite rule for those keys (a reader would have to tell the rule by a key's
-prefix); the overrides in `known_violations`' `at_most` (it accepts a ratio to a
-figure that stays the estimate's, and a model's data has no shortfall to list).
+the PDK leaves out is filled from Ledare's estimate ..."). In the same
+extraction action, every target also writes two reason-free `EffectiveInputs`
+files per process (empty 0-byte files at the same paths where the target names
+no exceptions file, exposed on `LedareBlockInfo` as `effective_inputs` and
+`inheritable_effective_inputs`): `effective_inputs.binpb` holds every declined
+estimate, every scalar (`name == ""`) and named multi-figure estimate override
+across simulation and check estimates, every transient figure, and every
+opted-out check key on that process (expanding `opt_out_follows` followers),
+each sorted canonically so edits to `why`, comments, `known_violation` or
+`guideline_decline` leave its bytes unchanged;
+`inheritable_effective_inputs.binpb` is identical with `unchecked` cleared. A
+variant with `inherit_estimates = True` takes its base block's
+`inheritable_effective_inputs` as both `effective_inputs` and
+`inheritable_effective_inputs` (overlaid by `_sweep_estimates` in
+`ledare/exceptions/sweep_estimates.rs` for sweeps with their own exceptions
+file, preserving the base's transient figures and empty `unchecked`), so
+inheriting estimates never leaks a base block's `unchecked` opt-outs while
+giving downstream readers a single `EffectiveInputs` file per target and process
+(proposals/inherited_shortfalls.md, step 1). *Rejected* (decision 5): one
+attribute by PDK for both, an entry without a value declining (a missing value
+would be the difference); the declines as keys of `unchecked`, with the opposite
+rule for those keys (a reader would have to tell the rule by a key's prefix);
+the overrides in `known_violations`' `at_most` (it accepts a ratio to a figure
+that stays the estimate's, and a model's data has no shortfall to list).
 *Rejected* (decision 6): each child's following its devices into the parent's
 simulation, or a unit left at nominal if either declines (a child's reason, for
 its own use, would change a parent's results unnamed by the parent); a parent
@@ -1493,7 +1547,11 @@ reader filtering a process's one file of reasons by the estimates that it reads
 reader reruns those that read the estimate); choosing the PDK's shared answers
 file at analysis where a block takes no planned estimate (a rule can't read the
 extraction's file, and choosing by whether the block has exceptions would rerun
-its pools when it gained its first).
+its pools when it gained its first). *Rejected* (inherited_shortfalls.md, step
+1): passing a base block's full `EffectiveInputs` to `inherit_estimates`
+variants (would leak the base's `unchecked` opt-outs onto variants that do not
+inherit opt-outs), or stripping `unchecked` in a separate action per variant
+(adds an extra action where the extraction already writes all target outputs).
 
 **Blocks declare their groups at the levels their targets ask for, and list what
 their layouts fall short of, each with why.** Every block whose transistors must
@@ -1699,8 +1757,8 @@ and refuses calls such as `open` and `eval` and the simulator's immediate API;
 code that reads files is testonly, which block code can't depend on; and ty
 checks it, warnings as errors. (The spec's determinism case was dropped when the
 block under test moved to Rust in step 2 of
-`docs/proposals/block_under_test_in_rust.md`, as every block's schematic is now
-built by Ledare's deterministic Rust front ends, and
+`docs/proposals/done/block_under_test_in_rust.md`, as every block's schematic is
+now built by Ledare's deterministic Rust front ends, and
 `<name>_generated_module_test` still holds any Python generator run to the
 build's circuit.) The checks catch mistakes, not determined circumvention. The
 rule is block code's, which the purity test reads: Ledare's own code that a

@@ -28,6 +28,6 @@ def layout():
         rail("top", "vdd"),
         row("loads", "M3 M4", sd = "down"),
         cells("cores", core),
-        resistors("bias", "R0 R1 R2"),
+        resistors("bias", "R0 R1 R2", tap = "down"),
         capacitors("cap", "C0", contacts = "left"),
     ])

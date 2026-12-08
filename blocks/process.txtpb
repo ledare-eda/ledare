@@ -6,8 +6,7 @@
 
 # What the blocks' specs assume about the process beyond what its PDK
 # publishes: the gradients across the die, per PDK, which every spec's
-# gradient test reads (held equal to blocks/process.py by //blocks:process_test
-# until step 3 of docs/proposals/block_under_test_in_rust.md).
+# gradient test reads.
 pdks {
   key: "gf180mcuD"
   value {

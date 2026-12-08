@@ -9,7 +9,7 @@ layout(
                 right_end(chain, body, cap),
             ],
             rows = [
-                chain := resistors("R1 R2", body := rail("vss")),
+                chain := resistors("R1 R2", body := rail("vss"), tap = "down"),
                 cap := capacitors("C1", contacts = "left"),
             ],
         ),

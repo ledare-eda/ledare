@@ -199,46 +199,74 @@ fn too_near(most: i64, overlap: &str) -> String {
     )
 }
 
+/// The names of `graph`'s segments on `layer`, in its order.
+fn on_layer<'a>(graph: &'a Graph, layer: &str) -> Vec<&'a str> {
+    graph
+        .segments
+        .iter()
+        .filter(|s| s.layer == layer)
+        .map(|s| s.name.as_str())
+        .collect()
+}
+
+/// That `expanded`'s run of `wire` keeps `reaching`'s stop, a junction that
+/// a distance of 0 holds at its turn, and no order of the turn's; and,
+/// where `tail`, ends past it at a tail, else stops there.
+fn assert_stop(expanded: &Expanded, wire: &str, reaching: &str, tail: bool) {
+    let graph = graph(expanded);
+    let stop = format!("{wire}/{reaching}.stop");
+    let turn = format!("{wire}/{reaching}.turn");
+    assert!(
+        junction(graph, &stop).is_some_and(|j| !j.joint && j.layer == "m2"),
+        "the stop {stop}"
+    );
+    let held: Vec<(&str, &str, i64)> = graph
+        .distances
+        .iter()
+        .map(|d| (d.first.as_str(), d.second.as_str(), d.most))
+        .collect();
+    assert_eq!(held, [(stop.as_str(), turn.as_str(), 0)]);
+    assert!(
+        graph
+            .orders
+            .iter()
+            .all(|o| !o.items.iter().any(|i| i.ends_with(".turn"))),
+        "{:?}",
+        graph.orders
+    );
+    let end = format!("{wire}/{reaching}.tail");
+    assert_eq!(junction(graph, &end).is_some(), tail, "the tail {end}");
+}
+
 #[test]
-fn the_join_that_is_the_wires_last_stop_keeps_the_via_and_the_other_reaches_it() {
+fn the_join_that_is_the_wires_last_stop_reaches_the_other_ones_via() {
     // The latch's wire: a column, then both rows' gate straps, 300 nm apart
     // across, under the 520 nm that two vias need. The strap farther from
-    // the column, the wire's last stop, keeps its via; the other's escape
-    // turns along the track to it, and the column stands beyond the turn.
+    // the column, the wire's last stop, reaches the via of the strap nearer
+    // it, which keeps its via; the run keeps a stop at the reaching strap,
+    // held at its turn, and ends past it at a tail.
     let text = layout(
         COLUMN,
         &track("wire(\"bias\", c, gate(upper, \"bias\"), gate(lower, \"bias\"))"),
     );
-    // The lower strap right of the upper one: it keeps; the upper one
-    // reaches down and right.
+    // The lower strap right of the upper one: it reaches up and left.
     let found = expanded_at(&text, &[(UPPER, 0), (LOWER, 300)]).unwrap();
-    assert_reaches(&found, "t_bias.bias", LOWER, UPPER, false, true);
-    let orders: Vec<(&str, &[String])> = graph(&found)
-        .orders
-        .iter()
-        .map(|o| (o.name.as_str(), &o.items[..]))
-        .filter(|(_, items)| items.iter().any(|i| i.ends_with(".turn")))
-        .collect();
-    let turn = "t_bias.bias/upper.bias.gate.0.turn";
+    assert_reaches(&found, "t_bias.bias", UPPER, LOWER, true, false);
+    assert_stop(&found, "t_bias.bias", LOWER, true);
+    // The run: the column's piece to the kept via, the piece to the stop
+    // over the reaching strap, and the piece to the tail past it.
     assert_eq!(
-        orders,
-        [(
-            format!("c@t_bias/{turn}").as_str(),
-            &["c@t_bias".to_string(), turn.to_string()][..]
-        )]
+        on_layer(graph(&found), "m2"),
+        [
+            "t_bias.bias/c-upper.bias.gate.0",
+            "t_bias.bias/upper.bias.gate.0-lower.bias.gate.0",
+            "t_bias.bias/lower.bias.gate.0-lower.bias.gate.0.tail",
+        ]
     );
-    // The run is the column's piece to the kept via, over the reach.
-    let run: Vec<&str> = graph(&found)
-        .segments
-        .iter()
-        .filter(|s| s.layer == "m2")
-        .map(|s| s.name.as_str())
-        .collect();
-    assert_eq!(run, ["t_bias.bias/c-lower.bias.gate.0"]);
-    // The upper strap right of the lower one: it keeps; the lower one
-    // reaches up and right.
+    // The upper strap right of the lower one: it reaches down and left.
     let found = expanded_at(&text, &[(UPPER, 300), (LOWER, 0)]).unwrap();
-    assert_reaches(&found, "t_bias.bias", UPPER, LOWER, true, true);
+    assert_reaches(&found, "t_bias.bias", LOWER, UPPER, false, false);
+    assert_stop(&found, "t_bias.bias", UPPER, true);
 }
 
 #[test]
@@ -258,12 +286,12 @@ fn where_neither_join_is_the_wires_end_the_upper_one_keeps_the_via() {
 }
 
 #[test]
-fn a_wire_of_the_two_joins_alone_keeps_todays_rule() {
-    // Once the two are one via, the wire has no run, which `pin = True`
-    // exports and a `width` statement of its net sizes: refused at both
-    // joins, as today, plain, with its pin and with its width.
+fn a_wire_of_the_two_joins_alone_reaches_and_its_run_ends_past_the_lower_join() {
+    // Both straps are the wire's first and last stops, so the lower one
+    // reaches the upper one's via, and the run, from the kept via to the
+    // stop over the lower strap, ends past it at a tail: plain, with its pin
+    // and with a width of its net, each taken.
     let wire = "wire(\"bias\", gate(upper, \"bias\"), gate(lower, \"bias\")";
-    let message = too_near(300, "they don't overlap");
     for (options, statements) in [("", ""), (", pin = True", ""), ("", "width")] {
         let mut text = layout("", &track(&format!("{wire}{options})")));
         if statements == "width" {
@@ -272,23 +300,33 @@ fn a_wire_of_the_two_joins_alone_keeps_todays_rule() {
                 "    ],\n    statements = [\n        width([\"bias\"], 400),\n    ],\n)\n",
             );
         }
-        let refused = expanded_at(&text, &[(UPPER, 0), (LOWER, 300)])
-            .err()
-            .unwrap_or_default();
-        assert_eq!(refused, [message.as_str(); 2], "{options}{statements}");
+        for (upper, lower, right) in [(0, 300, false), (300, 0, true)] {
+            let found = expanded_at(&text, &[(UPPER, upper), (LOWER, lower)])
+                .unwrap_or_else(|e| panic!("{options}{statements}: {e:?}"));
+            assert_reaches(&found, "t_bias.bias", UPPER, LOWER, true, right);
+            assert_stop(&found, "t_bias.bias", LOWER, true);
+            assert_eq!(
+                on_layer(graph(&found), "m2").len(),
+                2,
+                "{options}{statements}: the run"
+            );
+        }
     }
 }
 
 #[test]
 fn a_refused_pair_names_a_region_without_a_contact_of_its_rows() {
-    // A pair that the rule doesn't take, as a wire of the two joins alone
-    // isn't, is refused as today, and the refusal names a region that the
+    // A pair that the rule doesn't take, as two joins whose `cuts` differ
+    // aren't, is refused as today, and the refusal names a region that the
     // lower row draws without a contact, with the `.` that keeps it: the
     // region written into the placed rows that the expansion reads
     // (placed.proto's `Row.uncontacted`), as these rows draw none.
     let text = layout(
         "",
-        &track("wire(\"bias\", gate(upper, \"bias\"), gate(lower, \"bias\"))"),
+        &track(
+            "wire(\"bias\", gate(upper, \"bias\", cuts = \"two_x\"), gate(lower, \"bias\", \
+             cuts = \"two_y\"))",
+        ),
     );
     let refused = expanded_on_edited_rows(&text, |rows| {
         moved(rows, &[(UPPER, 0), (LOWER, 300)]);
@@ -312,10 +350,12 @@ fn a_refused_pair_names_a_region_without_a_contact_of_its_rows() {
 }
 
 #[test]
-fn a_wire_to_an_edge_reaches_from_the_join_nearer_the_edge() {
+fn a_wire_to_an_edge_reaches_from_the_join_farther_from_the_edge() {
     // The wire's left end at the cell's edge, its pin there: the stops are
-    // the edge and the two straps, so the strap farther from the edge keeps
-    // its via, and the pin is the piece from the edge to it.
+    // the edge and the two straps, so the strap farther from the edge, the
+    // wire's last stop, reaches the via of the one nearer it, and the pin is
+    // the piece from the edge to that via. The run ends past the reaching
+    // strap at a tail.
     let text = layout(
         "",
         &track(
@@ -324,22 +364,14 @@ fn a_wire_to_an_edge_reaches_from_the_join_nearer_the_edge() {
         ),
     );
     let found = expanded_at(&text, &[(UPPER, 0), (LOWER, 300)]).unwrap();
-    assert_reaches(&found, "t_bias.bias", LOWER, UPPER, false, true);
+    assert_reaches(&found, "t_bias.bias", UPPER, LOWER, true, false);
+    assert_stop(&found, "t_bias.bias", LOWER, true);
     let exports: Vec<&str> = graph(&found)
         .exports
         .iter()
         .map(|e| e.segment.as_str())
         .collect();
-    assert_eq!(exports, ["t_bias.bias/left-lower.bias.gate.0"]);
-    // No order holds the edge beyond the turn: it stands beyond everything.
-    assert!(
-        graph(&found)
-            .orders
-            .iter()
-            .all(|o| !o.items.iter().any(|i| i.ends_with(".turn"))),
-        "{:?}",
-        graph(&found).orders
-    );
+    assert_eq!(exports, ["t_bias.bias/left-upper.bias.gate.0"]);
 }
 
 /// The contacts of `net` of `rows`' row `row`, by their names.
@@ -490,7 +522,7 @@ fn a_third_join_beside_a_shared_via_takes_its_own_and_is_neither_refused_nor_rec
     // None aligned: two of the row above, the lower strap 300 nm from the
     // nearer and 700 nm from the farther, past what two vias need and under
     // the hand-off's 750 nm. It reaches the nearer in the first pass,
-    // neither of them the wire's end, which keeps; the second finds no
+    // neither of them the wire's end, so the lower one reaches; the second finds no
     // candidate of the farther, as the lower one is taken, and its pair with
     // the farther is neither refused nor recorded, as a pair of a join that
     // shares a via with a third. One pass with the hand-off would give the
@@ -523,33 +555,20 @@ fn a_third_join_beside_a_shared_via_takes_its_own_and_is_neither_refused_nor_rec
             ),
         ]
     );
-    // The farther one, the wire's next stop beyond the reach, stands beyond
-    // its turn.
-    let turn = "t_bias.bias/lower.bias.gate.0.turn";
-    let ordered: Vec<&[String]> = graph(&found)
-        .orders
-        .iter()
-        .filter(|o| o.items.iter().any(|i| i == turn))
-        .map(|o| &o.items[..])
-        .collect();
-    assert_eq!(
-        ordered,
-        [&[
-            turn.to_string(),
-            "t_bias.bias/upper.bias.gate.1.via".to_string()
-        ][..]]
-    );
+    // The run keeps a stop over the lower strap, held at its turn, which
+    // holds the farther one, the wire's next stop, beyond it; no tail, as
+    // the stop is no end of the wire.
+    assert_stop(&found, "t_bias.bias", "lower.bias.gate.0", false);
 }
 
 #[test]
-fn a_keeping_join_with_a_third_of_the_reaching_ones_row_is_neither_refused_nor_recorded() {
-    // The third strap on the reaching strap's row: two of the row above,
-    // one 300 nm left of the lower strap and one 3300 nm left of it, past
-    // what two vias need. The lower strap, the wire's last stop, keeps its
-    // via, which the nearer upper one reaches; the keeping strap's pair with
-    // the farther, which takes a via of its own, is neither refused nor
-    // recorded, as a pair of a join whose via another shares, which a
-    // filter of the reaching joins alone would record.
+fn a_reaching_join_with_a_third_of_the_keeping_ones_row_is_neither_refused_nor_recorded() {
+    // The third strap on the keeping strap's row: two of the row above, one
+    // 300 nm left of the lower strap and one 3300 nm left of it, past what
+    // two vias need. The lower strap, the wire's last stop, reaches the via
+    // of the nearer upper one, which keeps it; the reaching strap's pair
+    // with the farther, which takes a via of its own, is neither refused nor
+    // recorded, as a pair of a join that reaches.
     let text = layout(
         COLUMN,
         &track("wire(\"bias\", c, gate(upper, \"bias\"), gate(lower, \"bias\"))"),
@@ -564,40 +583,27 @@ fn a_keeping_join_with_a_third_of_the_reaching_ones_row_is_neither_refused_nor_r
     assert_reaches(
         &found,
         "t_bias.bias",
-        "lower.bias.gate.0",
         "upper.bias.gate.1",
-        false,
+        "lower.bias.gate.0",
         true,
+        false,
     );
     assert_eq!(
         landings(graph(&found)),
         [
             (
-                "lower.bias.gate.0".into(),
-                "t_bias.bias/lower.bias.gate.0.via".into()
-            ),
-            (
                 "upper.bias.gate.0".into(),
                 "t_bias.bias/upper.bias.gate.0.via".into()
             ),
+            (
+                "upper.bias.gate.1".into(),
+                "t_bias.bias/upper.bias.gate.1.via".into()
+            ),
         ]
     );
-    // The farther upper strap, the wire's stop beyond the reach, stands
-    // beyond its turn.
-    let turn = "t_bias.bias/upper.bias.gate.1.turn";
-    let ordered: Vec<&[String]> = graph(&found)
-        .orders
-        .iter()
-        .filter(|o| o.items.iter().any(|i| i == turn))
-        .map(|o| &o.items[..])
-        .collect();
-    assert_eq!(
-        ordered,
-        [&[
-            "t_bias.bias/upper.bias.gate.0.via".to_string(),
-            turn.to_string()
-        ][..]]
-    );
+    // The reaching strap is the wire's last stop: its stop, held at its
+    // turn, and a tail past it.
+    assert_stop(&found, "t_bias.bias", "lower.bias.gate.0", true);
 }
 
 #[test]
@@ -651,18 +657,24 @@ fn the_shared_via_takes_the_cuts_that_its_joins_state_where_they_agree() {
         );
         expanded_at(&text, &[(UPPER, 0), (LOWER, 300)])
     };
-    let kept = "t_bias.bias/lower.bias.gate.0.via".to_string();
+    // The lower strap, the wire's last stop, reaches the upper one's via
+    // whichever states the cuts, which the kept via takes.
+    let kept = "t_bias.bias/upper.bias.gate.0.via".to_string();
     // None states one.
     let found = expand("", "").unwrap();
-    assert_reaches(&found, "t_bias.bias", LOWER, UPPER, false, true);
+    assert_reaches(&found, "t_bias.bias", UPPER, LOWER, true, false);
     assert!(two_cuts(&found).is_empty());
     // The reaching join states one, which the kept via takes.
+    let found = expand("", ", cuts = \"two_y\"").unwrap();
+    assert_reaches(&found, "t_bias.bias", UPPER, LOWER, true, false);
+    assert_eq!(two_cuts(&found), [(vec![kept.clone()], two_cuts::Axis::Y)]);
+    // The keeping join states one.
     let found = expand(", cuts = \"two_y\"", "").unwrap();
-    assert_reaches(&found, "t_bias.bias", LOWER, UPPER, false, true);
+    assert_reaches(&found, "t_bias.bias", UPPER, LOWER, true, false);
     assert_eq!(two_cuts(&found), [(vec![kept.clone()], two_cuts::Axis::Y)]);
     // Both state the same.
     let found = expand(", cuts = \"two_x\"", ", cuts = \"two_x\"").unwrap();
-    assert_reaches(&found, "t_bias.bias", LOWER, UPPER, false, true);
+    assert_reaches(&found, "t_bias.bias", UPPER, LOWER, true, false);
     assert_eq!(two_cuts(&found), [(vec![kept], two_cuts::Axis::X)]);
     // They differ: today's refusal at both joins, not one via stated two
     // ways.
@@ -739,7 +751,8 @@ fn another_nets_escape_across_the_piece_is_refused_naming_it() {
     // MA's drain of "outp", in the upper row, taken by a wire on a track
     // between the wire of "bias" and the lower row: its escape crosses the
     // track of "bias". Where it stands between the two straps across, it
-    // meets the piece by which the upper strap reaches the lower one's via.
+    // meets the piece by which the lower strap, the wire's last stop,
+    // reaches the upper one's via.
     let rows = format!(
         "{}                t_out := track(wire(\"outp\", contacts(upper, \"outp\"), to = \
          [\"right\"])),\n",
@@ -756,17 +769,17 @@ fn another_nets_escape_across_the_piece_is_refused_naming_it() {
     };
     let refused = expand(150).err().unwrap_or_default();
     let message = "the escape from one of `upper`'s contacts of \"outp\" to the wire of \"outp\" \
-                   on `t_out`, on m1, crosses `t_bias` between one of `lower`'s gate straps of \
-                   \"bias\" and one of `upper`'s gate straps of \"bias\", which the wire of \
+                   on `t_out`, on m1, crosses `t_bias` between one of `upper`'s gate straps of \
+                   \"bias\" and one of `lower`'s gate straps of \"bias\", which the wire of \
                    \"bias\" on `t_bias` joins on one via by a piece along the track on m1, \
-                   t_bias.bias/upper.bias.gate.0.piece, and so meets the piece: order the \
+                   t_bias.bias/lower.bias.gate.0.piece, and so meets the piece: order the \
                    tracks so that `t_out` is on `upper`'s side of `t_bias`, or put each row's \
                    gate straps on a track of its own, and join the two tracks' wires of \
                    \"bias\" by the net's column";
     assert_eq!(refused, [message, message], "{refused:#?}");
     // Beyond the pair it meets nothing of the joint.
     let (found, _) = expand(2000).unwrap();
-    assert_reaches(&found, "t_bias.bias", LOWER, UPPER, false, true);
+    assert_reaches(&found, "t_bias.bias", UPPER, LOWER, true, false);
 }
 
 /// A layout of one frame whose columns between the bands' ends are
@@ -833,10 +846,10 @@ fn drains_too_near(most: i64) -> String {
 fn two_rows_contacts_that_no_intent_excepts_reach_one_via() {
     // M9's and M0's drains, of no matched group, on "tail", which the block
     // doesn't state resistance-critical: as placed 510 nm apart, and moved
-    // 300 nm. The one farther from the column, the wire's last stop, keeps
-    // its via, with its access, whose envelope is the kept via; the other's
-    // escape turns along the track to it: as placed the upper one keeps and
-    // the lower one reaches up and right, moved the reverse.
+    // 300 nm. The one farther from the column, the wire's last stop,
+    // reaches the other's via, which keeps its access, whose envelope is the
+    // kept via: as placed the upper one reaches down and left, moved the
+    // lower one up and left.
     let text = drains(TAIL_COLUMN, &tail_track(DRAINS));
     let (found, rows) = expanded_on_edited_rows(&text, |_| {}).unwrap();
     let (u, l) = (
@@ -844,18 +857,18 @@ fn two_rows_contacts_that_no_intent_excepts_reach_one_via() {
         super::tests::window_named(&rows, LOWER_D),
     );
     assert_eq!((u.x0 - l.x0, u.x1 - u.x0), (510, 230));
-    assert_reaches(&found, "t_tail.tail", UPPER_D, LOWER_D, true, true);
-    let kept = format!("t_tail.tail/{UPPER_D}.via");
+    assert_reaches(&found, "t_tail.tail", LOWER_D, UPPER_D, false, false);
+    let kept = format!("t_tail.tail/{LOWER_D}.via");
     let envelopes: Vec<(&str, &[String])> = graph(&found)
         .accesses
         .iter()
         .map(|a| (a.pin.as_str(), &a.envelope[..]))
         .collect();
-    assert_eq!(envelopes, [(UPPER_D, std::slice::from_ref(&kept))]);
+    assert_eq!(envelopes, [(LOWER_D, std::slice::from_ref(&kept))]);
     let found = expanded_at(&text, &[(UPPER_D, 0), (LOWER_D, 300)]).unwrap();
-    assert_reaches(&found, "t_tail.tail", LOWER_D, UPPER_D, false, true);
-    // A column on each side: neither is the wire's end, and the upper one
-    // keeps the via, as an aligned via is the upper one's.
+    assert_reaches(&found, "t_tail.tail", UPPER_D, LOWER_D, true, false);
+    // A column on each side: neither is the wire's end, and the lower one
+    // reaches the upper one's via, as an aligned via is the upper one's.
     let columns = format!("{TAIL_COLUMN}                d := column(\"tail\", to = \"top\"),\n");
     let wire = "wire(\"tail\", c, contacts(upper, \"tail\"), contacts(lower, \"tail\"), d)";
     let found = expanded_at(
@@ -886,7 +899,7 @@ fn contacts_reach_under_the_hand_off_and_take_a_via_each_from_it_on() {
         ]
     );
     for apart in [5, 515, 520, 745] {
-        assert_reaches(&at(apart), "t_tail.tail", LOWER_D, UPPER_D, false, true);
+        assert_reaches(&at(apart), "t_tail.tail", UPPER_D, LOWER_D, true, false);
     }
     for apart in [750, 755] {
         let found = at(apart);
@@ -959,7 +972,7 @@ fn a_pair_of_contacts_one_of_a_matched_groups_device_keeps_todays_rule() {
         |facts| grouped(facts, &["MA", "MB"]),
     )
     .unwrap();
-    assert_reaches(&found, "t_tail.tail", LOWER_D, UPPER_D, false, true);
+    assert_reaches(&found, "t_tail.tail", UPPER_D, LOWER_D, true, false);
 }
 
 #[test]
@@ -979,7 +992,7 @@ fn marked_contacts_that_no_intent_excepts_reach_by_their_marked_figure() {
         }
     })
     .unwrap();
-    assert_reaches(&found, "t_tail.tail", LOWER_D, UPPER_D, false, true);
+    assert_reaches(&found, "t_tail.tail", UPPER_D, LOWER_D, true, false);
 }
 
 #[test]
@@ -987,7 +1000,8 @@ fn another_nets_escape_across_a_contacts_piece_is_refused_naming_it() {
     // M9's source of "vss", in the upper row, taken by a wire on a track
     // between the wire of "tail" and the lower row: its escape crosses the
     // track of "tail". Where it stands between the two drains across, it
-    // meets the piece by which the upper drain reaches the lower one's via.
+    // meets the piece by which the lower drain, the wire's last stop,
+    // reaches the upper one's via.
     let rows = format!(
         "{}                t_vss := track(wire(\"vss\", contacts(upper, \"vss\"), to = \
          [\"right\"])),\n",
@@ -1002,17 +1016,17 @@ fn another_nets_escape_across_a_contacts_piece_is_refused_naming_it() {
     };
     let refused = expand(150).err().unwrap_or_default();
     let message = "the escape from one of `upper`'s contacts of \"vss\" to the wire of \"vss\" \
-                   on `t_vss`, on m1, crosses `t_tail` between one of `lower`'s contacts of \
-                   \"tail\" and one of `upper`'s contacts of \"tail\", which the wire of \
+                   on `t_vss`, on m1, crosses `t_tail` between one of `upper`'s contacts of \
+                   \"tail\" and one of `lower`'s contacts of \"tail\", which the wire of \
                    \"tail\" on `t_tail` joins on one via by a piece along the track on m1, \
-                   t_tail.tail/upper.tail.sd.1.piece, and so meets the piece: order the tracks \
+                   t_tail.tail/lower.tail.sd.1.piece, and so meets the piece: order the tracks \
                    so that `t_vss` is on `upper`'s side of `t_tail`, or put each row's contacts \
                    on a track of its own, and join the two tracks' wires of \"tail\" by the \
                    net's column";
     assert_eq!(refused, [message, message], "{refused:#?}");
     // Beyond the pair it meets nothing of the joint.
     let found = expand(2000).unwrap();
-    assert_reaches(&found, "t_tail.tail", LOWER_D, UPPER_D, false, true);
+    assert_reaches(&found, "t_tail.tail", UPPER_D, LOWER_D, true, false);
 }
 
 /// `rows` with each row's drain's contact of "tail" those of `contacts`,
@@ -1046,7 +1060,7 @@ fn a_third_contact_beside_a_reaching_pair_takes_its_own_via_and_several_near_one
     let text = drains(TAIL_COLUMN, &tail_track(DRAINS));
     // Two upper contacts, the lower one 300 nm from the nearer and 700 nm
     // from the farther, past what two vias need: it reaches the nearer,
-    // neither of them the wire's end, which keeps its via; its pair with
+    // neither of them the wire's end, so the lower one reaches; its pair with
     // the farther, which takes a via of its own, is neither refused nor
     // recorded.
     let (found, _) = expanded_on_edited_rows(&text, |rows| {

@@ -1,0 +1,63 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+# The inverter's own entries on gf180mcuD (blocks/inverter/
+# inverter_exceptions.txtpb), as stacked_pin_inverter is the inverter there
+# but for its `y` pin column.
+
+target: "stacked_pin_inverter"
+target: "near_pin_inverter"
+
+transient_figure {
+  pdk: "gf180mcuD"
+  device_class: "core"
+  peak: 1.05
+  duty: 0.05
+  why: "1.05 of GF180MCU's 3.63 V DC maximum for at most 5 % of each period is "
+       "the logic blocks' measured worst rounded up with a margin: 1.04 of it, "
+       "past it for at most 2.7 % of a period, at 1.1 of the supply alone, "
+       "where the supply is the maximum itself, and at most 3.44 V at 3.3 V, "
+       "with their inputs driven from copies of the gate that they drive; it "
+       "is the block's judgment, not GF's figure, and no lifetime was "
+       "computed: GF180MCU's design manual allows a gate past its DC maximum "
+       "periodically, at a duty cycle that TDDB lifetime at that duty cycle "
+       "sets and that it doesn't quantify (14.1.4.2), and asks that the "
+       "voltage across a FET not exceed Vddmax \"for any significant amount of "
+       "time\" (14.1.4.1), its words for V_DS, and the block takes these as "
+       "within them (decisions/signoff.md, \"A block may hold its devices' "
+       "transients to a figure of its own, ...\")"
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  why: "its NMOS and PMOS rows stand side by side: both butted, each one's "
+       "taps' implant would meet the other's beside them, which the rows "
+       "refuse; the NMOS row butted alone moved its drain's contact 15 nm off "
+       "the column that its picture drew through both rows' drains, y's, and "
+       "the PMOS row alone its gate's off a's (proposals/done/pdk_rules.md, G3)"
+  item { name: "MN" }
+  item { name: "MP" }
+}
+
+guideline_decline {
+  check: "hot_carriers"
+  pdk: "gf180mcuD"
+  why: "least length as drawn, not yet weighed against hot-carrier aging "
+       "(G21's estimate, 2026-11-05)"
+  item { name: "MN: V_DS" at_most: 2.07 }
+  item { name: "MP: V_DS" at_most: 2.05 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  why: "the supply's landing and the output's access on the PMOS stand too "
+       "near for the lowering to prove two cuts' pads apart on both: with "
+       "vdd's one cut, y's vias hold two"
+  item { name: "vdd: via1" at_most: 1 }
+  item { name: "vdd: via2" at_most: 1 }
+}

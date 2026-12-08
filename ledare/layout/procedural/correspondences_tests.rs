@@ -267,3 +267,53 @@ fn a_correspondence_pairs_terminals_only_at_their_mirror_places() {
     )));
     assert!(!shown.contains("`pairs` pairs"), "{shown}");
 }
+
+#[test]
+fn correspondence_records_cell_pin_pairs_from_terminals_and_vias_not_about() {
+    // Direct cell terminals, vias chained through `via.at` to a cell terminal,
+    // and `about` alone (which must NOT record a pair).
+    let text = program(
+        "place_rows([cells(\"comparator\", \"XC\"), cells(\"arrays\", \"XP | XN\", mirrored = \
+         [\"XP\"])])\n\
+         [inp] = contacts(\"comparator\", \"topp\")\n\
+         [inn] = contacts(\"comparator\", \"topn\")\n\
+         [vssp, vssn] = contacts(\"arrays\", \"vss\")\n\
+         lp = land(\"lp\", inp, top = \"m4\")\n\
+         ln = land(\"ln\", inn, top = \"m4\")\n\
+         vp = land(\"vp\", vssp, top = \"m2\")\n\
+         vn = land(\"vn\", vssn, top = \"m2\")\n\
+         # Pair via-on-pin (lp, ln) and direct terminals (vssp, vssn), with `about` only on (inp, inn) in a second correspondence.\n\
+         correspondence(\"via_pair\", [(lp, ln)], kind = \"mirror_x\", about = (inp, inn))\n\
+         correspondence(\"direct_pair\", [(vssp, vssn)], kind = \"mirror_x\", about = (inp, inn))\n\
+         j1 = junction(\"j1\", layer = \"m4\")\n\
+         j2 = junction(\"j2\", layer = \"m4\")\n\
+         segment(\"s1\", lp, j1, layer = \"m4\", direction = \"up\")\n\
+         segment(\"s2\", ln, j2, layer = \"m4\", direction = \"up\")\n\
+         segment(\"s3\", vp, junction(\"j3\", layer = \"m2\"), layer = \"m2\", direction = \"down\")\n\
+         segment(\"s4\", vn, junction(\"j4\", layer = \"m2\"), layer = \"m2\", direction = \"down\")\n\
+         correspondence(\"about_only\", [(j1, j2)], kind = \"mirror_x\", about = (inp, inn))\n",
+    );
+    let outputs = run(&dac_inputs(&text)).expect("correspondences expand cleanly");
+    let got: Vec<(&str, Vec<(&str, &str)>)> = outputs
+        .expanded
+        .cell_pin_pairs
+        .iter()
+        .map(|g| {
+            (
+                g.name.as_str(),
+                g.pins
+                    .iter()
+                    .map(|p| (p.first.as_str(), p.second.as_str()))
+                    .collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        got,
+        vec![
+            ("via_pair", vec![("comparator.XC.inp", "comparator.XC.inn")]),
+            ("direct_pair", vec![("arrays.XP.vss", "arrays.XN.vss")]),
+        ],
+        "`about_only` must NOT record (inp, inn) from `about`"
+    );
+}

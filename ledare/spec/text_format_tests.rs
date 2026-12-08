@@ -12,7 +12,9 @@ use buffa::{EnumValue, MessageField};
 use buffa_descriptor::{DescriptorPool, DynamicMessage, MapKey, MapValue, ReflectMessageMut};
 use lvs_report_rust_proto::ledare::LvsReport;
 use measurement_rust_proto::ledare::__buffa::oneof::limit::Kind;
-use measurement_rust_proto::ledare::{Condition, Every, EveryMember, Limit, Measurement, Range};
+use measurement_rust_proto::ledare::{
+    CollectionReduction, Condition, Every, EveryMember, Limit, Measurement, Range, ReductionKind,
+};
 use pdk_rust_proto::ledare::voltage_figures;
 use quantity_rust_proto::ledare::Quantity;
 use spec_report_rust_proto::ledare::spec_report::Netlist;
@@ -273,6 +275,64 @@ fn every_members_keep_optional_zero_estimates_and_leave_unset_ones_out() {
       key: "plain"
       value: -0.0
     }
+  }
+}
+"#
+    );
+}
+
+#[test]
+fn collection_reduction_writes_enum_and_explicit_optional_strings_including_empty_key() {
+    let report = SpecReport {
+        measurements: vec![
+            Measurement {
+                test: "test_spread".to_owned(),
+                label: "pp".to_owned(),
+                collection_reduction: MessageField::some(CollectionReduction {
+                    kind: EnumValue::from(ReductionKind::PEAK_TO_PEAK),
+                    count: 3,
+                    greatest: Some("outb".to_owned()),
+                    least: Some(String::new()),
+                    nan: None,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            Measurement {
+                test: "test_spread".to_owned(),
+                label: "nan_case".to_owned(),
+                collection_reduction: MessageField::some(CollectionReduction {
+                    kind: EnumValue::from(ReductionKind::GREATEST),
+                    count: 2,
+                    greatest: None,
+                    least: None,
+                    nan: Some("1".to_owned()),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    assert_eq!(
+        spec_report(&report),
+        r#"measurements {
+  test: "test_spread"
+  label: "pp"
+  collection_reduction {
+    kind: PEAK_TO_PEAK
+    count: 3
+    greatest: "outb"
+    least: ""
+  }
+}
+measurements {
+  test: "test_spread"
+  label: "nan_case"
+  collection_reduction {
+    kind: GREATEST
+    count: 2
+    nan: "1"
   }
 }
 "#

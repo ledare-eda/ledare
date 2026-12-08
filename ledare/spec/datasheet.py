@@ -43,6 +43,29 @@ from ledare.spec.reading import (
 from ledare.sweep import sweep_pb2
 
 
+def _describe_collection_reduction(
+    reduction: measurement_pb2.CollectionReduction,
+) -> str:
+    """Words for a collection reduction's member record, matching words.rs."""
+    kind = {
+        measurement_pb2.GREATEST: "greatest",
+        measurement_pb2.LEAST: "least",
+        measurement_pb2.PEAK_TO_PEAK: "peak-to-peak",
+    }.get(reduction.kind, "reduction")
+    count = reduction.count
+    if reduction.HasField("nan"):
+        return f"the {kind} of {count}, NaN at [{reduction.nan}]"
+    has_least = reduction.HasField("least")
+    has_greatest = reduction.HasField("greatest")
+    if has_least and has_greatest:
+        return f"the {kind} of {count}, [{reduction.least}] to [{reduction.greatest}]"
+    if has_greatest:
+        return f"the {kind} of {count}, at [{reduction.greatest}]"
+    if has_least:
+        return f"the {kind} of {count}, at [{reduction.least}]"
+    return f"the {kind} of {count}"
+
+
 def _quantity(value: float, unit: str, quantity: bool = False) -> str:
     """A value with its unit. Of a quantity (`Measurement.quantity`), the
     prefix that the library chooses (`prefixes.quantity_text`), as "44 ps"
@@ -210,6 +233,10 @@ def render(
             if worst.HasField("every"):
                 # Of several values, which one it is.
                 value += f", the worst of {worst.every.count}, at [{worst.every.key}]"
+            if worst.HasField("collection_reduction"):
+                value += (
+                    f", {_describe_collection_reduction(worst.collection_reduction)}"
+                )
             cells.append(
                 f"{value} ({_limit(worst.limit, worst.unit, worst.quantity)}; "
                 f"{status}, {summary.evaluations} {conditions})"

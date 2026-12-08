@@ -5,6 +5,9 @@
 //! it; the report as a whole is held to the Python's by every block's
 //! report and by matching_test.py's fixtures, run through the program.
 
+use buffa::Message;
+use cell_rust_proto::ledare::{Cell as CellMessage, Rect as CellRect, cell as cell_body};
+
 use super::*;
 
 /// The presets' intents by their numbers (intents.py's `MINIMAL`,
@@ -1956,7 +1959,8 @@ fn reference_per_sibling_read(
                 cut_rects.push(shape.rect);
             }
             if layer == DIFFUSION && !message.net.is_empty() && cuts {
-                diffusion.push(shape.rect);
+                let net = id(nets.net(&shape.path, &message.net));
+                diffusion.push((shape.rect, net));
             }
         }
         let [metal_shapes, under_shapes] = layers;

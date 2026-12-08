@@ -138,7 +138,7 @@ def layout():
         row("loads", "M3 M4", sd = "down"),
         row("pair", "M1 M2", sd = "up"),
         row("tail", "M0", sd = "up"),
-        resistors("bias", "R0 R1 R2"),
+        resistors("bias", "R0 R1 R2", tap = "down"),
         capacitors("cap", "C0", contacts = "left"),
         capacitor_units("own", "CA CB CA CB", legs = "down"),
         cells("tiles", tile),
@@ -231,7 +231,7 @@ def layout():
         row("loads", "M3 M4", sd = "down"),
         row("pair", "M2", sd = "up"),
         row("tail", "M0", sd = "up"),
-        resistors("bias", "R0 R1 R2"),
+        resistors("bias", "R0 R1 R2", tap = "down"),
         capacitors("cap", "C0", contacts = "left"),
         cells("halves", half),
     ])

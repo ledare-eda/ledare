@@ -200,7 +200,7 @@ def compensation():
                 columns = [...],
                 rows = [
                     cc := capacitors("CC", contacts = "left"),
-                    rz := resistors("RZ", ground := rail("vss"), turned = ["RZ"]),
+                    rz := resistors("RZ", ground := rail("vss"), tap = "down", turned = ["RZ"]),
                 ],
                 straps = [strap("n", contacts(cc, "n"), contacts(rz, "n"), layer = layer)],
             ),
@@ -343,11 +343,23 @@ layout(
     drawing as many of the other, refused at its row otherwise, naming both
     counts;
   - a subcell that draws a pair, itself or through the subcells that it calls,
-    some units of each member among it, has a real axis at its x = 0, which its
-    rows align on: one frame, with a row, a passive row or a row of capacitor
-    units whose pattern has a `|`, or a row of cells that calls a subcell with
-    one, not turned a quarter, which the row stands on its own axis, so that a
-    callee's axis is its caller's, level by level up to the block's;
+    some units of each member among it, has either a real vertical axis at its x
+    = 0, which its rows align on — one frame, with a row, a passive row or a row
+    of capacitor units whose pattern has a `|`, or a row of cells that calls a
+    subcell with one, not turned a quarter, which the row stands on its own
+    axis, so that a callee's axis is its caller's, level by level up to the
+    block's — or, for pairs that the subcell owns whole, verified top-to-bottom
+    symmetry on its one frame (`Part.top_to_bottom_devices`): a whole-frame
+    `mirror_y` (without `within`) that pairs those devices' transistor rows
+    (checked on placed geometry as images top to bottom) or passive rows as
+    images, or a row of cells calling a subcell with verified
+    `top_to_bottom_devices` not turned a quarter (distinct from
+    `Part.top_to_bottom`, which records only that the subcell's own one-frame
+    layout states a whole-frame `mirror_y`, is never inherited from callees, and
+    confers no pair credit by itself; schematic child-block instance pairs keep
+    their vertical `|` rule, and vertical `|` pairs are tracked and required
+    explicitly in `Part.left_to_right_devices`, so borrowing an unpaired
+    vertical axis never credits an unmirrored pair);
   - a subcell states no `pins_at`;
   - a subcell turned 90 or 270, in a row of cells of the block's or of a
     subcell's, stands as a turned child block does: its pins and its bound turn
@@ -365,9 +377,9 @@ layout(
     quarter in the block, as Magic reads it, and the extraction gives it its own
     back. One is refused a quarter turn, by what it draws itself or through its
     callees: one that draws a pair of the schematic's, for good, as the turn
-    would lay the axis that it mirrors the pair about across the row's, where it
-    stands with that axis on the row's (one with an axis and no pair,
-    `"M0 | M0"`, isn't refused so);
+    would lay its vertical axis across the row's or its horizontal axis upright,
+    where the block's pairs and its fill are mirrored about those axes (one with
+    an axis and no pair, `"M0 | M0"`, isn't refused so);
   - a subcell's `allow_unrelated_conductors` waives only a matched group that it
     draws whole itself, or a group of a block that its rows of cells place, or
     those of a subcell that it calls, by its members' paths
@@ -869,11 +881,21 @@ entries. A wire or rail of either frame may list it.
 
 Heights in two frames have nothing to do with each other, except where a strap
 joins two rails, or a wire of one frame lists something of the other, or `align`
-is written, or a `most_gap` bounds a join of one frame and a join of the other
-up and down (see [Stating a choice](#stating-a-choice)): `align = "top"` holds
-the tops of the frames' top rows level, and `align = "bottom"` the bottoms of
-their bottom rows. (Today's third way, the middles of two named rails, is a
-strap between the two rails.)
+or `align_axes` is written, or a `most_gap` bounds a join of one frame and a
+join of the other up and down (see [Stating a choice](#stating-a-choice)):
+`align = "top"` holds the tops of the frames' top rows level, and
+`align = "bottom"` the bottoms of their bottom rows. Without `align` or
+`align_axes`, inter-frame straps that join one rail of each frame hold those
+rails' middles level. `align_axes(item, ...)` in `statements` holds two or more
+frames' horizontal (`mirror_y`) axes and rails level at one height — across
+rails of different nets, subcells of different heights, or self-image passive
+rows — with no inter-frame strap required (see
+[Other statements](#other-statements)). Where `align_axes` covers only a subset
+of frames, the remaining frames align by `align = "top"` or `align = "bottom"`,
+or by inter-frame rail straps that connect them into one spanning tree without
+overconstraining any two frames on different rows. Two aligned axes must share
+grid parity (their difference in `2 * y` must be divisible by `2 * grid`); a
+half-step mismatch is refused, naming both frames and anchors.
 
 So where a column joins lines of two frames, nothing says which of its joins
 there stands above the other, and its run from one to the other would go up or
@@ -1041,24 +1063,28 @@ rail and a strap take a set whole and take no part.
 #### Passive rows
 
 ```
-resistors(pattern: F<Pattern>, body: Rail, *, turned: F<List[Device]>? | {Device: F<Int>} = []) -> Resistors
+resistors(pattern: F<Pattern>, body: Rail, *, tap: F<Side>, turned: F<List[Device]>? | {Device: F<Int>} = []) -> Resistors
 capacitors(pattern: F<Pattern>, *, contacts: F<HEdge>, turned: F<List[Device]>? | {Device: F<Int>} = []) -> Capacitors
 capacitor_units(pattern: F<Pattern>, *, legs: F<Side>, turned: F<List[Device]>? | {Device: F<Int>} = []) -> CapacitorUnits
 diodes(pattern: F<Pattern>, body: Rail) -> Diodes
 ```
 
 A row of resistors holds the pattern's devices side by side, and a row of
-capacitors one capacitor, as today's rows do. A row of capacitors has no axis: a
-symmetric pair of capacitors is two rows that a `mirror_y`, or a `half_turn`
-about the frame's axis, makes each other's images (see [Symmetry](#symmetry)),
-or a row of capacitor units with a `|`, left and right of its axis (below).
-`turned` turns the row's units, each counterclockwise: a literal dict gives each
-unit's turn, 90, 180 or 270 degrees, `turned = {"R1": 180}`, its keys string
-literals, each once, and its values formulas; a list, a formula, turns each unit
-that it names a half, so `turned = ["R1"]` is `{"R1": 180}`, and names each unit
-once, too: a name written twice is refused, never merged. The formatter keeps
-either as written. Each variant refuses a turn other than 90, 180 and 270 at its
-place, and a name that isn't the row's at the `turned`.
+capacitors one capacitor, as today's rows do. A row of resistors without a `|`
+may also pair top to bottom with another row of resistors whose `tap` stands on
+the opposite side, under a `mirror_y` or a `half_turn` about the frame's axis,
+as two rows of capacitors do (see [Symmetry](#symmetry)). A row of capacitors
+has no axis: a symmetric pair of capacitors is two rows that a `mirror_y`, or a
+`half_turn` about the frame's axis, makes each other's images (see
+[Symmetry](#symmetry)), or a row of capacitor units with a `|`, left and right
+of its axis (below). `turned` turns the row's units, each counterclockwise: a
+literal dict gives each unit's turn, 90, 180 or 270 degrees,
+`turned = {"R1": 180}`, its keys string literals, each once, and its values
+formulas; a list, a formula, turns each unit that it names a half, so
+`turned = ["R1"]` is `{"R1": 180}`, and names each unit once, too: a name
+written twice is refused, never merged. The formatter keeps either as written.
+Each variant refuses a turn other than 90, 180 and 270 at its place, and a name
+that isn't the row's at the `turned`.
 
 A resistor turned a half stands upside down, terminal b at the top (today's
 `flipped`); turned a quarter, it lies across, its strips along x and its ends at
@@ -1068,11 +1094,12 @@ turn is the same geometry as its flip top to bottom only because its strip is
 symmetric left to right; `turned` means the turn, which for another kind of unit
 differs from the flip. A mirrored row's pair is turned a quarter both or
 neither, which each variant refuses at the `turned` otherwise, as each lies as
-its image does: `turned = {"R1": 90, "R2": 270}` in `resistors("R1 | R2", ...)`
-lays the pair across with each one's a at the row's outer end, mirror images.
-Which way each turns is the nets', as a half turn's is: the placement checks
-that a turned pair's left end and its image's right end are on nets that are
-each other's mirror images, and says which to turn the other way.
+its image does: `turned = {"R1": 90, "R2": 270}` in
+`resistors("R1 | R2", ..., tap = "down")` lays the pair across with each one's a
+at the row's outer end, mirror images. Which way each turns is the nets', as a
+half turn's is: the placement checks that a turned pair's left end and its
+image's right end are on nets that are each other's mirror images, and says
+which to turn the other way.
 
 `contacts` is the side of the capacitor's top plates on which its bottom plate's
 cuts stand, `"left"` or `"right"`, as drawn before any turn, today's
@@ -1092,16 +1119,21 @@ post-layout simulation reads gives it back the schematic's. A terminal is named
 by its net, `contacts(chain, "out")`, and that names every terminal of the net
 in the row.
 
-A row of resistors brings its own tap, below it, whose metal 1 rail is the
-units' body: `body`, a rail on the body's net, which each variant holds it to,
-that takes joins, `cuts`, `to` and `pin` as any rail does, and none of a tap
-row's own options, `contact_rows`, `width` and `ring`, which each variant
-refuses on it: the row draws its tap, of which today's `resistors(...)` states
-nothing, and a ring's rails are rows of taps, so a body is no ring's top or
-bottom. It is the row's own tap, not a tap row placed beside it, and a band of
-its own, which the frame's `left_end` and `right_end` name. A row of capacitors
-has none. `contacts(chain, net)` names the units' end terminals on `net`, never
-the body.
+A row of resistors brings its own tap, below it (`tap = "down"`) or above it
+(`tap = "up"`), whose metal 1 rail is the units' body. `tap` must be written, as
+a row's `sd`, `contacts` and `legs` must: putting the tap on `"up"` reflects the
+row top to bottom across its strips while keeping `turned`'s terminal
+orientations in the placed cell (terminal a at the top unflipped, b at the top
+turned 180, a at the left turned 90 and at the right turned 270), so two rows of
+resistors with opposite `tap` sides are top-to-bottom mirror images. `body`, a
+rail on the body's net, which each variant holds it to, takes joins, `cuts`,
+`to` and `pin` as any rail does, and none of a tap row's own options,
+`contact_rows`, `width` and `ring`, which each variant refuses on it: the row
+draws its tap, and a ring's rails are rows of taps, so a body is no ring's top
+or bottom. It is the row's own tap, not a tap row placed beside it, and a band
+of its own, below the strips for `tap = "down"` and above them for `tap = "up"`,
+which the frame's `left_end` and `right_end` name. A row of capacitors has none.
+`contacts(chain, net)` names the units' end terminals on `net`, never the body.
 
 A row of a diode holds one diode of the schematic, `pattern` its name alone,
 with no axis or mark, as a row of capacitors holds one capacitor: the diode
@@ -1214,11 +1246,14 @@ points alone. The statements read a row of units' pads and feet as its contacts,
 a foot at the via at its stub's end, and list a unit's terminal that has no
 image with their unpaired points. A subcell's rows of units are drawn, joined
 and stated as the block's own are, and may draw some of a capacitor's units, the
-rest of it drawn by other diagrams (see [Subcells](#subcells)); but in a subcell
-each variant refuses a statement that makes two rows of units each other's
-images, as it refuses one of two rows of a capacitor (see
-[Symmetry](#symmetry)): draw such a pair about the subcell's axis in a row with
-a `|`, or its two rows in the block's own layout.
+rest of it drawn by other diagrams (see [Subcells](#subcells)). In a subcell, a
+statement may pair two rows of units top to bottom when its one frame has a
+whole-frame `mirror_y` (without `within`), which mirrors the subcell's fill and
+records its axis height (see [Symmetry](#symmetry)); pairing rows of units only
+under a scoped `mirror_y(within = ...)` or a `half_turn` without a whole-frame
+`mirror_y`, or in a multi-frame subcell, is refused — add a whole-frame
+`mirror_y`, draw such a pair about the subcell's vertical axis in a row with a
+`|`, or draw its two rows in the block's own layout.
 
 A passive row has no tracks of its own. Its terminals are joined by straps, each
 at its terminals' height and on the strap's layer: to each other, to a column
@@ -1487,9 +1522,10 @@ exclude_fill(*rows: Ref<Cells | Resistors | Capacitors | CapacitorUnits>, why: T
   placement moves a mirrored row's half with its image. The rows' placement
   moves `b`'s cells so that their pins stand under `a`'s, as Python's
   `_place_under` placed the DAC comparator's arrays under its comparator, and
-  the drawing step checks that they touch. A set meets one other. A meet stands
-  in a layout of one frame: the rows' placement doesn't place rows of cells in
-  frames side by side, so it is refused in a layout of several.
+  the drawing step checks that they touch. A set meets one other. A meet joins
+  two rows of one frame, of a layout of one frame or of several: frames side by
+  side stand as far apart as the rules between their shapes ask, their cells'
+  among them, so a meet whose rows stand in two frames is refused.
 - **`pass_through(row, ...)`** gives each port of this block that nothing in the
   diagram pins, by no wire's, column's or rail's `pin`, the pins of its net of
   the rows' cells, where they stand, as its own; but of a port that the
@@ -1521,13 +1557,19 @@ exclude_fill(*rows: Ref<Cells | Resistors | Capacitors | CapacitorUnits>, why: T
   (`Declarations.fill_groups`), neighbours or not, where no row of cells stands
   between them, as the merged markers keep none: so two capacitor rows either
   side of a rail stand as near as their other rules allow. Each row is named at
-  most once. Where a statement's named passive rows span another statement's
-  passive row in one frame, the front end refuses it at the statement before
-  drawing (mixed placed-block and passive spans and blocks-only bridges are left
-  to `finish`); `finish` refuses any statement area (box or bridge) that
-  overlaps or touches another statement's exclusion or an unnamed placed block's
-  stated exclusion. A row of a diode, a row of transistors, a rail and a track
-  are refused.
+  most once. Of frames side by side, a statement's rows stand in one frame: the
+  rows' placement refuses one whose rows stand in two, as its box would join the
+  frames across gaps that the routing moves; state one for each frame. The other
+  frames' fill exclusions keep their space from the box that a statement draws
+  over one row's cells, and across from the span of its cells' areas in two rows
+  or more, whatever the rows' heights
+  ([layout.md, Frames side by side](layout.md#frames-side-by-side)). Where a
+  statement's named passive rows span another statement's passive row in one
+  frame, the front end refuses it at the statement before drawing (mixed
+  placed-block and passive spans and blocks-only bridges are left to `finish`);
+  `finish` refuses any statement area (box or bridge) that overlaps or touches
+  another statement's exclusion or an unnamed placed block's stated exclusion. A
+  row of a diode, a row of transistors, a rail and a track are refused.
 
 | Written | Says |
 | -- | -- |
@@ -1776,9 +1818,8 @@ join could have a second candidate past what two vias need, and a pair that the
 first pass takes would be refused. Two vias can't stand on a pair of the first
 pass, so one that the conditions don't take is refused, below. Of a pair of the
 second pass that the conditions don't take, the expansion tries a via each, as
-it did before the second pass, and what the lowering draws decides: the two vias
-can still fail, as two unmarked straps 520 nm apart on gf180mcuD do on a wire of
-the two joins alone.
+it did before the second pass, and what the lowering draws decides. The two
+passes find the pairs; a pair of either draws as below.
 
 The rule's candidates are two gate straps, or two contacts, of one group of the
 wire, between whose joins no column, free end or rail of the wire is written (a
@@ -1807,9 +1848,6 @@ and else the first pass refuses them and the second gives them a via each:
 - No other stop of the wire stands between the two across, nor at either's place
   across: a contact or gate strap of the wire's net there has a via and a pad of
   its own where the escape would run.
-- The wire keeps two stops at least once the two are one. A wire of the two
-  joins alone would have no run, which its `pin = True` exports and a `width` of
-  its net sizes.
 - No column stands in brackets with either join. A column written beside both,
   as the latch's `op_c` is, leaves them taken.
 - Their `cuts` agree: of every join that takes either terminal, none states one,
@@ -1821,35 +1859,28 @@ and else the first pass refuses them and the second gives them a via each:
   to it keep their rule without the reach: refused of the first pass, a via each
   of the second.
 
-Of a pair of the first pass, which of the two keeps the via follows from the
-wire's stops in their order along the track, a column's and an edge's among
-them, with aligned joins sharing theirs: the one that is the wire's first or
-last stop keeps it, so that the wire's run spans what it lists from its first
-join to its last. Where neither is, the upper one keeps it, as an aligned via is
-the upper one's. So in the latch's wire the strap farther from `op_c` keeps the
-via, and with a column on each side of the two, the upper one. A pin at an edge,
-`pin = "left"`, is the piece from the edge to the first stop left once the two
-share a via: the kept via where the pair stands next to the edge. The two joins
-are one point of the symmetry statements, the via that they share, and a
-statement that names either join's via names it.
+The join that is the wire's first or last stop reaches the other's via; where
+both are, or neither, the lower one reaches the upper one's. The stops are the
+wire's in their order along the track, a column's, a free end's and an edge's
+among them, with aligned joins sharing theirs. So in the latch's wire the strap
+nearer `op_c` keeps the via and the farther one reaches it, and with a column on
+each side of the two, the upper one keeps it. Nothing else chooses: the one via
+takes the `cuts` that either join states, as an aligned via does, a statement
+that names either join's via by its label names it, and where either join's
+contact is a matched device's metal, the one via takes the PDK's matched
+enclosure on each metal of its first cut that the PDK gives one for, on
+gf180mcuD on `m2` too, which a neighbouring wire has to clear.
 
-A pair of the second pass draws on one via, as one of the first does. The
-expansion keeps the reaching join's stop on the wire's run, a junction on the
-wire's metal at the place where its via would stand, which its turn holds
-across, so that the run's pieces hold the stops beyond it across as with a via
-each. The run's height is the lowering's, as any wire's: the wire's and its
-columns' exported shapes, its pins and theirs, stand where the lowering puts the
-track, which may differ from where it puts it with two vias. The shared via is
-drawn as the keeping join's own would be, so that join is the one whose via the
-two would draw otherwise: the join whose contact is a matched device's metal
-where the other's isn't, on a PDK whose matched figure widens the via on the
-escapes' metal or the wire's, as gf180mcuD's does and sky130A's doesn't; the
-join whose own `cuts` the other's don't state; and the join that a
-`no_end_pads`' `at` names by its label, where no statement or another names the
-other. Where these ask for both joins, the pair takes a via each, which what the
-lowering draws judges, as past the hand-off: on gf180mcuD one marked strap and a
-statement that names the other fail from 610 to 640 nm. Where none asks, the
-stops decide, as above.
+The wire keeps a stop at the reaching join, where its via would stand, so its
+run spans at least what it lists. Where that join is the wire's first or last
+stop, the run goes on past it, away from the kept via, at least a grid step and
+as far as the run's least area or its pin's least length needs; elsewhere it
+stops there. So a wire of the two joins alone has a run, which its `pin = True`
+exports and a `width` of its net sizes. A pin at an edge, `pin = "left"`, is the
+piece from the edge to the wire's first stop. The run's height is the
+lowering's, as any wire's, so the wire's and its columns' pins stand where the
+lowering puts the track. The two joins are one point of the symmetry statements,
+the via that they share.
 
 The expansion refuses, at both joins, every other pair of the first pass's
 candidates, with how far apart their vias can stand and what two vias need; for
@@ -1860,12 +1891,9 @@ would meet a `strap` there, and the expansion refuses it there, naming the
 piece: order the tracks so that the other net's track is on its own row's side
 of the wire's, or give each row's gate straps, or contacts, a track of their
 own. A pair of the second pass keeps a via each instead, as does one whose
-images under a symmetry statement don't reach the same way. Where either join's
-contact is a matched device's metal, the one via takes the PDK's matched
-enclosure on each metal of its first cut that the PDK gives one for, on
-gf180mcuD on `m2` too, which a neighbouring wire has to clear. The one via
-carries both rows' current, which the electromigration check holds, as it holds
-an aligned via's.
+images under a symmetry statement don't reach the same way. The one via carries
+both rows' current, which the electromigration check holds, as it holds an
+aligned via's.
 
 What two vias need are least figures: the lowering may draw a larger pad, a
 matched device's around a via that the routing joins to a matched device's metal
@@ -2490,8 +2518,10 @@ mirror_x(
 mirror_y(
     *,
     nets: {Net: Net} | schematic() = {},
+    columns: {Ref<Column>: Ref<Column>} = {},
     within: [Ref<Line>, Ref<Line>]? = None,
     about: Ref<Track>? = None,
+    axis: Ref<Cells>? = None,
 ) -> Symmetry
 
 half_turn(
@@ -2562,15 +2592,22 @@ along the line:
     track is its own image.
   - `about` on `mirror_y` names a track of the middle channel: the axis lies on
     that track. It is its own image, the tracks above it pair with the tracks
-    below it, counted from it outward, and those left over have no image.
+    below it, counted from it outward, and those left over have no image. When
+    `within` spans tracks alone and no point on `about` pairs, the expansion
+    anchors the axis height to `about`'s drawn wire, and refuses where `about`
+    draws no wire or draws several separate horizontal runs that Stick does not
+    hold at one height.
   - Where two lists of tracks that pair differ in length, the tracks left over
     have no image.
   - Where `first` and `last` are two tracks of one channel, or of one row's
     `above` or `below`, the tracks from one to the other pair as those of a
     channel that is its own image.
 
-- Places. Under `mirror_y` every column is its own image, and `columns` is not
-  written. Under `mirror_x` and `half_turn`: `columns` pairs columns,
+- Places. Under `mirror_y`, `columns` pairs two distinct columns of the frame,
+  `{op_c: on_c}`, holding them at one x, one above the horizontal axis and one
+  below, as each other's images; a column not written stays its own image (as
+  `mirror_y` preserves x), and pairing a column with itself (`{c: c}`) is
+  refused. Under `mirror_x` and `half_turn`: `columns` pairs columns,
   `{vss_left: vss_right}` (a column paired with itself stands on the axis; a
   column not written has no image under this statement). A net's contacts or
   gate straps in a row or a half have as image the partner net's in the image
@@ -2604,10 +2641,10 @@ along the line:
   doesn't pair (the end then stands at that column's mirror place), and the
   other way round. A free end has no place of its own, so the image of a wire's
   end that is an `end()`, or a join with a column that the statement doesn't
-  pair, is found through the wire's image. Under `mirror_y`, which pairs no
-  columns, a join at a wire's end has first its ordinary image, the same column
-  joined on the image track by the partner net's wire; only where that isn't
-  there is its image found so:
+  pair, is found through the wire's image. Under `mirror_y`, a join with a
+  column that the statement doesn't pair at a wire's end has first its ordinary
+  image, the same column joined on the image track by the partner net's wire;
+  only where that isn't there is its image found so:
 
   1. The image track is the statement's image of the wire's track. Without one,
      the end has no image.
@@ -2634,32 +2671,34 @@ along the line:
   between their first contacts.
 
 - A part of a set (see [Halves](#halves)) is counted from the frame's axis, so
-  under a statement that turns about the axis, a `mirror_x` or a `half_turn`
-  without `about`, its image is the image set's part of the same word and count:
-  two columns that such a statement pairs stand over parts alike, or neither
-  over a part, which `resolve` checks. So are two sets that it pairs joined in
-  parts: each part's join and the image set's part of the same words and counts
-  state the same `cuts`, and a set joined whole with `cuts` has its image joined
-  whole, which `resolve` checks too, under `mirror_y` as well, which turns no
-  part about the axis. A `half_turn` with `about` may turn about a point off the
-  axis, which the text can't see, so the expansion checks on the placed rows
-  that two columns that it pairs, one of them over a part, stand over contacts
-  at each other's mirror places, as many as each other; of two sets that it
-  pairs joined in parts, it pairs the contacts at mirror places, whatever their
-  parts, and `resolve` compares no part's `cuts`.
+  under a statement without an off-axis `about` (`mirror_x`, `mirror_y`, or a
+  `half_turn` without `about`), its image is the image set's part of the same
+  word and count: two columns that such a statement pairs stand over parts
+  alike, or neither over a part, which `resolve` checks. So are two sets that it
+  pairs joined in parts: each part's join and the image set's part of the same
+  words and counts state the same `cuts`, and a set joined whole with `cuts` has
+  its image joined whole, which `resolve` checks too. A `half_turn` with `about`
+  may turn about a point off the axis, which the text can't see, so the
+  expansion checks on the placed rows that two columns that it pairs, one of
+  them over a part, stand over contacts at each other's mirror places, as many
+  as each other; of two sets that it pairs joined in parts, it pairs the
+  contacts at mirror places, whatever their parts, and `resolve` compares no
+  part's `cuts`.
 
 - Two columns that a `mirror_x` or a `half_turn` makes each other's images are
   unordered against each other's bands' images (see [Row ends](#row-ends)), and
   a column that is its own image against the images of its own, which `resolve`
   checks: the correspondence carries the bound one's order to its image, so the
-  text would say less than the lowering holds. A `mirror_y` holds a column and
-  its image at one x and leaves the bands' widths apart, so it asks nothing of
-  them: a column may stand within a wide band and beside its narrow image. Under
-  `mirror_x` every band is its own image, a row of cells that spans the axis
-  too, whose mirrored halves are each other's; under a `half_turn` the bands
-  pair off in reverse order, a row of cells with its image row of cells, or with
-  itself where it is the middle one. A band beyond the statement's `first` and
-  `last` has no image, and isn't compared.
+  text would say less than the lowering holds. Under `mirror_y`, two distinct
+  columns paired by `columns` follow the same rule for every image band within
+  `first` and `last` that the partner column reaches; a single column that is
+  its own image asks nothing of `unordered`, so it may stand within a wide band
+  and beside its narrow image, ordered against one and unordered against the
+  other. Under `mirror_x` every band is its own image, a row of cells that spans
+  the axis too, whose mirrored halves are each other's; under `half_turn` and
+  `mirror_y` the bands pair off in reverse order, a row of cells with its image
+  row of cells, or with itself where it is the middle one. A band beyond the
+  statement's `first` and `last` has no image, and isn't compared.
 
 Only points between `first` and `last` are compared. A column that passes
 through takes part with the joins and ends that it has there and with nothing
@@ -2706,29 +2745,41 @@ What follows from the statements:
   too.
 - In a frame with no symmetry statement nothing else is compared and nothing is
   listed.
-- Two rows of capacitors that a `mirror_y`, or a `half_turn` without `about`,
-  makes each other's images, as its bands pair off, picture their capacitors as
-  a pair, the one the other's image, as a row's `|` pictures its halves': the
-  rows' placement holds the two rows to be mirror images as drawn (of rows that
-  aren't turned, under `mirror_y` two of one `contacts` side, or the other side
-  turned 180; under a `half_turn` the other side; a row turned t has as image
-  under `mirror_y` the same side turned −t or the other side turned 180 − t, and
-  under a `half_turn` the other side turned t or the same side turned t + 180),
-  and checks the pair against the schematic's, and the capacitors' top plates
-  against each other (see
+- Two rows of capacitors, of capacitor units or of resistors that a `mirror_y`,
+  or a `half_turn` without `about`, makes each other's images, as its bands pair
+  off, picture their devices as pairs, the one row's the other's images, as a
+  row's `|` pictures its halves': the rows' placement holds the two rows to be
+  mirror images as drawn (of rows of a capacitor that aren't turned, under
+  `mirror_y` two of one `contacts` side, or the other side turned 180; under a
+  `half_turn` the other side; a row turned t has as image under `mirror_y` the
+  same side turned −t or the other side turned 180 − t, and under a `half_turn`
+  the other side turned t or the same side turned t + 180; of rows of capacitor
+  units, opposite `legs`; of rows of resistors, always opposite `tap`, neither
+  with a `|`, and neither paired with itself, since a row's tap stands on one
+  side of its strips — any `mirror_y`, or `half_turn` without `about`, that
+  pairs two rows of resistors makes them images and refuses two rows whose `tap`
+  stands on the same side, naming which row's `tap` to flip for inward or
+  outward taps; its `within`, when it names a resistor row whose `tap` faces
+  outward, carries that row's outer `body` rail with it), and checks each pair
+  against the schematic's, capacitors' top plates against each other and
+  resistors' ends and body nets against their mirror images (see
   [layout.md, Rows of resistors and of a capacitor](layout.md#rows-of-resistors-and-of-a-capacitor)).
   So the rows' order under the statement states the pair: two rows that it
   doesn't pair, as `c1` and `c2` below rows of transistors under a `mirror_y`
   without `within`, which pairs each with a row of transistors, picture nothing,
-  and a pair that the schematic declares is then refused. A row that the
-  statement pairs with itself, the middle band of an odd number, is its
+  and a pair that the schematic declares is then refused. A row of a capacitor
+  that the statement pairs with itself, the middle band of an odd number, is its
   capacitor's own image. A `half_turn` with `about` turns about two contacts'
-  midpoint, which needn't be the frame's axis on which a row of capacitors is
-  centred, and pictures no pair; a `mirror_x` pictures none, as every band is
-  its own image under it. A subcell's layout pictures no pair so: its cut
-  carries one axis, across, which its parent credits with every pair that it
-  owns, so each variant refuses a statement there that pairs two rows of a
-  capacitor, or two rows of capacitor units.
+  midpoint, which needn't be the frame's axis on which a passive row is centred,
+  and pictures no pair; a `mirror_x` pictures none, as every band is its own
+  image under it. A single-frame subcell with a whole-frame `mirror_y` (without
+  `within`) may pair two rows of a capacitor, two rows of capacitor units, or
+  two rows of resistors top to bottom (`Part.top_to_bottom` and
+  `Part.top_to_bottom_devices`), so its fill mirrors top to bottom, its cell
+  records its own axis height, and its parent credits those pairs without
+  triggering left-to-right fill. A subcell without a whole-frame `mirror_y`
+  (only `mirror_y(within = ...)` or `half_turn`), or a multi-frame subcell, is
+  refused when a statement pairs two passive rows.
 - A `mirror_y` without `within` in a layout of one frame asks for the block's
   fill to be mirrored across the drawn box's middle row as well as across its
   axis (`Cell.top_to_bottom`), for a block whose schematic declares mirror
@@ -2745,18 +2796,36 @@ What follows from the statements:
   establishes, as finally placed and lowered: the centre of the statement's
   correspondence (its `about` pins' midpoint, or where its centre is free across
   the lines, the height about which the lowering placed its pairs), the midpoint
-  of each two rows of a capacitor that it makes each other's images, and the
-  centre of a rail that it makes its own image, the middle band of an odd number
-  of its lines. They must all give one height, or the drawing refuses the frame,
-  naming each source and its height: two rows of a capacitor about a tie whose
-  gaps differ stand off the tie, as nothing holds those gaps equal where the
-  statement pairs no node. A statement with none of the three is refused too, as
+  of each two rows of a capacitor, of capacitor units or of resistors that it
+  makes each other's images, the centre of a rail that it makes its own image,
+  the middle band of an odd number of its lines, and the axis of the subcell
+  that `axis` names. They must all give one height, or the drawing refuses the
+  frame, naming each source and its height: two rows of a capacitor about a tie
+  whose gaps differ stand off the tie, as nothing holds those gaps equal where
+  the statement pairs no node. A statement with none of them is refused too, as
   no height is guessed: pair something under it, or draw a rail or a pair of
-  rows of a capacitor on its axis. Two such statements of one frame about two
-  heights are refused. A frame's `mirror_x` without `within` asks for its
+  capacitor or resistor rows on its axis. Two such statements of one frame about
+  two heights are refused. A frame's `mirror_x` without `within` asks for its
   strip's fill mirrored left to right about its axis, as a pair that its rows
   mirror about it does, though it holds no pair of devices. A frame that asks
   neither and holds no pair keeps the generator's own fill.
+- `axis` on a `mirror_y` without `within` names a row of cells, alone in it a
+  subcell whose own layout is its own image top to bottom: the statement relies
+  on the subcell's axis height for its frame's fill, as a source beside the
+  others. A subcell's layout of one frame whose `mirror_y` without `within` has
+  sources that give one height records it in its cell, refuses at its statement
+  if its sources disagree on two heights, or, where they give none, records why,
+  which a frame that relies on it quotes when the drawing refuses it; its
+  placement moves the height into the frame, turned 180 or mirrored the other
+  way up. Each variant refuses an `axis` on a statement with `within`, which
+  asks nothing of the fill; in the block's own layout of one frame, whose fill
+  is mirrored about its box's middle row and reads no source; of a row of
+  another frame, of a row of the schematic's instances, of a row that turns its
+  subcell a quarter, which lays the subcell's axis across, of a row that the
+  statement's lines don't make their own image, the middle band of an odd
+  number, as the subcell's axis then stands off the frame's, and of a row whose
+  subcell's own layout states no whole-frame `mirror_y` (a wrapper without its
+  own `mirror_y` doesn't inherit its callee's).
 
 ### Other statements
 
@@ -2781,6 +2850,7 @@ require(test: F<Bool>, *, why: Text) -> Statement
 meet(a: ContactSet, b: ContactSet) -> Statement
 pass_through(*rows: Ref<Cells>) -> Statement
 exclude_fill(*rows: Ref<Cells | Resistors | Capacitors | CapacitorUnits>, why: Text) -> Statement
+align_axes(*items: Ref<Frame | Rail>) -> Statement
 ```
 
 | Statement | Means |
@@ -2800,11 +2870,12 @@ exclude_fill(*rows: Ref<Cells | Resistors | Capacitors | CapacitorUnits>, why: T
 | `meet(contact_set(upper, net), contact_set(lower, net))` | Two whole sets of pins of one net, of rows of cells that abut, `upper` right above `lower` with `exact_gap(upper, lower, 0)` written, stand at one place across and are joined by touching (see [Rows of cells](#rows-of-cells)). |
 | `pass_through(row, ...)` | Each port that nothing in the diagram pins takes the pins of its net of those rows of cells' cells, where they stand. |
 | `exclude_fill(row, ..., why = "...")` | The layout's `exclude_fill` of those rows of cells' cells and passive rows: their areas, kept from the fill. |
+| `align_axes(item, ...)` | Holds the horizontal (`mirror_y`) axes of the named frames and the middles of the named rails (tap rails or resistor/diode body rails) at one height across frames side by side. A `Rail` argument places an unmirrored frame: in a frame with a whole-frame `mirror_y`, an off-axis rail is refused (telling the author to name the frame instead), while the frame's own axis rail is accepted as an alias. Each frame must appear at most once and have a whole-frame `mirror_y` (without `within`) with a single-row placement-time axis source: a self-image tap rail, a single-subcell `cells` row named by `mirror_y(..., axis = row)` (not quarter-turned, with a recorded horizontal axis), or a self-image capacitor row (`a == b`). A frame whose axis comes only from a pair of passive rows or from wiring/pin correspondence is refused (add a rail on the axis or wrap the frame in a subcell). Multiple `align_axes` sharing a frame merge into one group; disjoint groups and `layout(align = ...)` when every frame is already covered are refused. |
 
 `nets`, `devices` and `layers` in these statements are always lists, of one name
-too, but `abut`'s edges and the rows of `pass_through` and `exclude_fill`, which
-are written one by one. (In a symmetry statement `nets` and `columns` are dicts,
-and `nets` may be `schematic()`.)
+too, but `abut`'s edges, the rows of `pass_through` and `exclude_fill`, and the
+items of `align_axes`, which are written one by one. (In a symmetry statement
+`nets` and `columns` are dicts, and `nets` may be `schematic()`.)
 
 ### Stating a choice
 
@@ -2920,18 +2991,19 @@ statement pairs any node of the routing, and the drawing step refuses two that
 say otherwise: under a `half_turn` with `about`, which pairs the placed contacts
 at mirror places whatever their parts, and where two rows' gate wires leave
 unlike, so that the joins are no images, while the rows' gate straps still are.
-The checks compare one drawing's heads: two distinct subcells that the block's
-layout pairs are compared for no cut choice, not `head_cuts`, not a net's
-`single_cuts`, not a join's `cuts`, so a subcell's `head_cuts` and its partner's
-must be written alike ([lowering.md](lowering.md#single-cuts)). `None` leaves
-the rows' two, as any keyword's `None` does, so a formula states it for some
-variants, `head_cuts = "one" if p().narrow else None`. `head_cuts` is refused on
-any join but `gate`, with any value but `"one"`, and on a net that `single_cuts`
-names, whose heads hold one cut already. The expansion states each such head by
-its pin, as `place_rows` names it, `"pmos.clkb.gate.3"`, in the layout's
-`single_cuts` at the head's net, as a join's `cuts = "one"` states its via; the
-rows draw it with one cut, the cell records its cuts under that name, and the
-redundant cuts take them as the statement's, `clkb: contact`, which the
+When a layout pairs pins of distinct placed subcells or child blocks (under
+`mirror_x`, `mirror_y`, or `half_turn`), the placing layout's drawing step also
+compares their stated single-cut choices—whole-net `single_cuts`, a join's
+`cuts = "one"`, and a `gate` join's `head_cuts = "one"`—across the paired pins
+and refuses unequal choices ([lowering.md](lowering.md#single-cuts)). `None`
+leaves the rows' two, as any keyword's `None` does, so a formula states it for
+some variants, `head_cuts = "one" if p().narrow else None`. `head_cuts` is
+refused on any join but `gate`, with any value but `"one"`, and on a net that
+`single_cuts` names, whose heads hold one cut already. The expansion states each
+such head by its pin, as `place_rows` names it, `"pmos.clkb.gate.3"`, in the
+layout's `single_cuts` at the head's net, as a join's `cuts = "one"` states its
+via; the rows draw it with one cut, the cell records its cuts under that name,
+and the redundant cuts take them as the statement's, `clkb: contact`, which the
 exceptions file pins by exact count.
 
 `a` and `b` in `left_of` and `above` are labels: a column, a track, a wire or a
@@ -3394,6 +3466,24 @@ rows or the drawn cell, as below.
   touching another statement's exclusion or an unnamed placed block's stated
   exclusion. The fill: their areas kept from the fill, merged where the PDK asks
   it.
+- **`align_axes(item, ...)`.** Reading: two or more items, each a `Frame` or a
+  `Rail` (including a resistor or diode row's `body` rail). `resolve`: a layout
+  of several frames, at most one item per frame, merging statements that share a
+  frame into one group (refusing conflicting items on a shared frame, disjoint
+  groups, and `layout(align = ...)` when every frame is already covered). The
+  expansion: each named frame resolves to its whole-frame `mirror_y`'s
+  single-row placement-time axis anchor (a self-image tap rail, a single-subcell
+  `cells` row named by `mirror_y(..., axis = row)`, or a self-image capacitor
+  row `a == b`), and each named rail places an unmirrored frame (in a frame with
+  a whole-frame `mirror_y`, an off-axis rail is refused and tells the author to
+  name the frame; the frame's own axis rail is accepted as an alias), emitting
+  `Declarations.align` when every frame is covered or a spanning tree
+  `Declarations.align_links` rooted at frame `0` combining with
+  `layout(align = "top" | "bottom")` or inter-frame rail straps. The placement
+  (`place_frames`) aligns each link on the PDK's grid (refusing unset subcell
+  axes, quarter-turned subcells, and half-grid parity mismatches), and the
+  lowering keeps each aligned pair level through `place_again`, `centroids`, and
+  the logical view.
 
 ### The symmetry statements and their listed points
 
@@ -3407,12 +3497,16 @@ and lists, in the `Variant`:
   neither (see [Free ends](#free-ends)), by their places and the statements that
   pair them.
 
-`stick_check` prints the list and the routing view shows it. A listed point
-isn't refused, as a point without an image is the construction's, not an
-intent's shortfall; nor is a listed free end. A row of cells' pin that a
-statement gives no image as the rows place it, which the front end can't see, is
-listed so by the expansion, by the pin and the statement, at the join or
-`pass_through` that takes it (`Expanded.unpaired`).
+`stick_check` prints the list and the routing view shows it. Where a `mirror_y`
+leaves an unlisted column's point without an image and another unlisted column
+of the partner net matches it at the image line without a bound-order conflict,
+`stick_check` adds a hint suggesting `columns = {a: b}` (and appends the same
+hint if the statement is refused for pairing no point). A listed point isn't
+refused, as a point without an image is the construction's, not an intent's
+shortfall; nor is a listed free end. A row of cells' pin that a statement gives
+no image as the rows place it, which the front end can't see, is listed so by
+the expansion, by the pin and the statement, at the join or `pass_through` that
+takes it (`Expanded.unpaired`).
 
 A statement that compares points but pairs none, which would hold nothing, is
 refused at its place, with why:
@@ -3540,8 +3634,9 @@ those checks in some variants.
 - a `meet` of other than two whole sets, `contact_set(of, net)`; a
   `pass_through` that names no row, or names other than rows of cells; an
   `exclude_fill` that names no row, or names other than rows of cells, of
-  resistors or of a capacitor; a symmetry statement's `nets` that is neither a
-  literal dict nor `schematic()`, which takes no argument.
+  resistors or of a capacitor; an `align_axes` that names fewer than two items,
+  or names other than frames and rails; a symmetry statement's `nets` that is
+  neither a literal dict nor `schematic()`, which takes no argument.
 
 ### Each variant checks
 
@@ -3691,41 +3786,55 @@ schematic; a row of cells that calls a subcell places no instance, and its
   its ends, as only there is a piece of its metal between them. What needs the
   placed rows is the expansion's to refuse: a column written between two bands'
   ends that the rows place the other way, of the bands that it isn't unordered
-  against, contacts between two columns that the rows place against the written
-  order, a contact of a strap between rows that faces none or two, a landing
-  among terminals on a run's own metal, a wire's pin that is no piece of its
-  run, a row of cells' pins of a join's net that the rows place none of, a pin
-  above its route's layer, which a via up from it can't reach, a wire that takes
-  a cell's rail pin alone on its own layer, which continues it nowhere, a column
-  in brackets with sets whose first and last contacts a continued rail pin
-  stands between, and a column on its run's own layer with two pins or more in
-  its brackets and no part of its `over` to choose one, a second column over a
-  contact below their layer, as a via at the contact rises to one alone, and a
-  column `over` a transistor's contacts that a strap takes where they are odd in
-  number as placed, as it would rise from a via on the middle one, which its
-  window can't hold; over an even number, it rises from a via of the strap
-  between the middle two. And of the parts of sets, a part that takes more
-  contacts than its set has as placed, or with `n` negative as many, and two
-  columns that a `half_turn` with `about` pairs, one of them over a part, whose
-  `over`s don't name contacts at each other's mirror places; a part's join that
-  takes more contacts or gate straps than its set has as placed, or with `n`
-  negative as many; and an `over` of a part that names contacts that the joins
-  in the column's brackets don't take as placed. Two of these a script writes: a
-  column that rises from a contact on its run's own layer, which a diagram draws
-  a layer higher, at two vias more, is a `segment` on that layer from the
-  contact's `access` landing; and a strap of columns alone is a `segment`
-  between two junctions on them, at a height that an order holds
-  ([procedural_layouts.md](procedural_layouts.md#the-routing)).
+  against, columns held at equal x by `mirror_y` (directly or across statements)
+  whose emitted left-to-right orders or placed band ends leave no valid x, a
+  track-only `mirror_y(..., about = track)` whose `about` track holds no matched
+  point and draws no wire or several separate horizontal runs that Stick does
+  not hold at one height, contacts between two columns that the rows place
+  against the written order, a contact of a strap between rows that faces none
+  or two, a landing among terminals on a run's own metal, a wire's pin that is
+  no piece of its run, a row of cells' pins of a join's net that the rows place
+  none of, a pin above its route's layer, which a via up from it can't reach, a
+  wire that takes a cell's rail pin alone on its own layer, which continues it
+  nowhere, a column in brackets with sets whose first and last contacts a
+  continued rail pin stands between, and a column on its run's own layer with
+  two pins or more in its brackets and no part of its `over` to choose one, a
+  second column over a contact below their layer, as a via at the contact rises
+  to one alone, and a column `over` a transistor's contacts that a strap takes
+  where they are odd in number as placed, as it would rise from a via on the
+  middle one, which its window can't hold; over an even number, it rises from a
+  via of the strap between the middle two. And of the parts of sets, a part that
+  takes more contacts than its set has as placed, or with `n` negative as many,
+  and two columns that a `half_turn` with `about` pairs, one of them over a
+  part, whose `over`s don't name contacts at each other's mirror places; a
+  part's join that takes more contacts or gate straps than its set has as
+  placed, or with `n` negative as many; and an `over` of a part that names
+  contacts that the joins in the column's brackets don't take as placed. Two of
+  these a script writes: a column that rises from a contact on its run's own
+  layer, which a diagram draws a layer higher, at two vias more, is a `segment`
+  on that layer from the contact's `access` landing; and a strap of columns
+  alone is a `segment` between two junctions on them, at a height that an order
+  holds ([procedural_layouts.md](procedural_layouts.md#the-routing)).
 - **Parts:** a part's `n` isn't 0; the parts of one set that a wire joins cover
   it exactly once, each beside its complement (see
   [Joins on parts](#joins-on-parts)).
-- **Symmetry:** a free end has an image; two columns that a `mirror_x`, or a
-  `half_turn` without `about`, pairs stand over parts alike, of the same words
-  and counts, or neither over a part; two columns that a `mirror_x` or a
-  `half_turn` makes each other's images, or a column that is its own, are
-  unordered against each other's bands' images, of the bands between its `first`
-  and `last` (see [Symmetry](#symmetry)); the points that no statement gives an
-  image are listed (see
+- **Symmetry:** a free end has an image; each column in `columns` belongs to the
+  statement's frame and appears in at most one pair; `mirror_y`'s `columns`
+  pairs two distinct columns (no `{c: c}`), and effective pairs (those that
+  actually match a point, including top/bottom edges) cannot contradict the
+  bound order (apart from two single-station columns landing only on one row of
+  cells) or an effective `left_of` statement (one whose items are guaranteed to
+  emit orderable metal on a selected layer), either directly or transitively
+  across `mirror_y` statements (leaving flush cell pins and columns that a
+  continued upright cell rail pin may split into separate runs to the
+  expansion); two columns that a `mirror_x`, a `mirror_y`, or a `half_turn`
+  without `about`, pairs stand over parts alike, of the same words and counts,
+  or neither over a part; two columns that a `mirror_x` or a `half_turn` makes
+  each other's images, or a column that is its own, are unordered against each
+  other's bands' images, of the bands between its `first` and `last`, and two
+  distinct columns paired by `mirror_y` follow the same rule for each image band
+  that the partner column reaches (see [Symmetry](#symmetry)); the points that
+  no statement gives an image are listed (see
   [The symmetry statements](#the-symmetry-statements-and-their-listed-points)).
 - **Shields:** a `shield`'s `by` is a supply or ground port of the schematic,
   not `net`; one net shields `net`; `net` has a column on m3 or above; at every

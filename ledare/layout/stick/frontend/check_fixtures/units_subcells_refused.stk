@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """
-    Rows of capacitor units in a subcell that its `mirror_y` makes each other's images, which a
-    subcell can't picture a pair of yet, as its cut carries one axis, across at its x = 0.
+    Rows of capacitor units in a subcell paired only by a `within`-scoped `mirror_y` (without a
+    whole-frame `mirror_y`), which is refused because a scoped `mirror_y` neither mirrors the
+    subcell's fill top to bottom nor records `Geometry.twice_axis_y`.
 """
 
 
@@ -22,7 +23,7 @@ def pair():
                     lower := capacitor_units("CCb CCa", legs = "down"),
                 ],
                 symmetry = [
-                    mirror_y(),
+                    mirror_y(within = [upper, lower]),
                 ],
             ),
         ],

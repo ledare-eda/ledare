@@ -153,8 +153,8 @@ tail is for:
   at the nominal condition and a common mode of 0.6 of the supply, which a
   cross-coupled quad of the input pair would cancel and Monte Carlo mismatch
   doesn't model: at the gradients that every spec assumes
-  ([process.py](../process.py), 10 mV/mm and 1 %/mm), the offset from each may
-  be a tenth of the 30 mV budget for the offset from mismatch, on top of the
+  ([process.txtpb](../process.txtpb), 10 mV/mm and 1 %/mm), the offset from each
+  may be a tenth of the 30 mV budget for the offset from mismatch, on top of the
   random offset, so both together add at most a fifth to it, as in every spec.
   The limits are 300 µm (µV of offset per mV/mm) and 3 mV per %/mm on both PDKs
   (see [Gradients](#gradients)).

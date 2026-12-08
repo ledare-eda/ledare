@@ -89,7 +89,6 @@ use signoff_measure::extract::{
 };
 use signoff_measure::hooks::{DeclaredSpec, HooksSource, conditions_of, use_of};
 use signoff_measure::identity::pool_identity::Kind;
-use signoff_prepared::upb_maps;
 use signoff_prepared::{Fault, decoded, plots_of, read, validate, value_error};
 
 /// What a check reads of the pool and of the spec, beside what the spec

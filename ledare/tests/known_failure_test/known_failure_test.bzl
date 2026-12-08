@@ -38,6 +38,8 @@ def _violations_impl(ctx):
         child_info = _fields(child["info"])
         child_info["exceptions"] = override.exceptions
         child_info["electromigration_opt_out"] = override.electromigration_opt_out
+        child_info["effective_inputs"] = override.effective_inputs
+        child_info["inheritable_effective_inputs"] = override.inheritable_effective_inputs
         child["info"] = LedareBlockInfo(**child_info)
         children[field] = struct(**child)
     fields["children"] = children

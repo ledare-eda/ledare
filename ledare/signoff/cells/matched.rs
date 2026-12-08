@@ -19,11 +19,14 @@ use cell_tree::Tree;
 use circuit_rust_proto::ledare::{Module, Package, PdkResistor, device, module};
 use geometry::Rect;
 use pdk_rust_proto::ledare::{LayoutRules, MatchedCuts, ResistorLayout, marker::Part};
-use report_rust_proto::ledare::{MatchedCutJudgement, SignoffFinding, StatedMatchedCuts};
+use report_rust_proto::ledare::{
+    FindingPart, LayerRect, MatchedCutJudgement, MatchedCutPart, ResistorRoutingPart,
+    SignoffFinding, StatedMatchedCuts, finding_part,
+};
 use signoff_items::natural;
 use signoff_rust_proto::ledare::RoutingOverResistors;
 
-use super::{Cells, Failure, Reading};
+use super::{Cells, Failure, Reading, holders, proto_rect};
 
 #[cfg(test)]
 #[path = "matched_tests.rs"]
@@ -47,6 +50,7 @@ pub struct MatchedCut {
     pub rect: Rect,
     pub net: String,
     pub owners: Vec<String>,
+    pub external_fallback: bool,
 }
 
 /// Matched resistors of a class that the PDK's layout draws whose strip
@@ -69,6 +73,17 @@ impl fmt::Display for StripError {
     }
 }
 
+/// Cached matched cuts alongside direct-instance holder maps for matched
+/// devices and cut shapes.
+pub(crate) struct MatchedCache {
+    pub(crate) cuts: Vec<MatchedCut>,
+    /// Maps top-frame device item (e.g. `"X1:M1"`) to `(holder_inst_idx, local_device)`.
+    pub(crate) device_holders: HashMap<String, (Option<usize>, String)>,
+    /// Maps `(cut_layer, cut_rect)` to the single direct instance that drew
+    /// that cut shape, or `None` if parent-owned or ambiguous.
+    pub(crate) cut_holders: HashMap<(String, Rect), Option<usize>>,
+}
+
 /// A statement of a cell that its matched devices' cuts keep their layers'
 /// own least enclosures (the Python's `Declined`): its cell's path,
 /// its devices as items name them, and its reason.
@@ -76,6 +91,15 @@ struct Declined {
     path: String,
     devices: Vec<String>,
     why: String,
+}
+
+/// A [`Declined`] statement with direct-instance provenance resolved from its
+/// cell walk serial.
+struct DeclinedWithHolder {
+    statement: Declined,
+    top_instance: Option<usize>,
+    local_path: String,
+    local_devices: Vec<String>,
 }
 
 /// `items`, sorted by the natural order of `key` of each, stable.
@@ -135,19 +159,51 @@ impl Reading<'_> {
         }
         matched_cuts::Layers { by_layer }
     }
+
+    /// As [`Reading::matched_layers`], returning parallel direct-instance
+    /// holder indices per layer.
+    fn matched_layers_with_holders(
+        &self,
+        holders: &holders::TopInstances,
+    ) -> (matched_cuts::Layers, HashMap<String, Vec<Option<usize>>>) {
+        let mut by_layer: HashMap<String, Vec<(Rect, String)>> = HashMap::new();
+        let mut by_holder: HashMap<String, Vec<Option<usize>>> = HashMap::new();
+        for shape in &self.shapes.flat {
+            let message = shape.message(self.tree);
+            let net = if message.net.is_empty() {
+                String::new()
+            } else {
+                self.nets.net(&shape.path, &message.net)
+            };
+            by_layer
+                .entry(message.layer.clone())
+                .or_default()
+                .push((shape.rect, net));
+            by_holder
+                .entry(message.layer.clone())
+                .or_default()
+                .push(holders.holder_of(self.tree, shape.serial));
+        }
+        (matched_cuts::Layers { by_layer }, by_holder)
+    }
 }
 
-/// A matched resistor's heads: its item, and each head's layer, place and
-/// net as the cell names it.
-type Heads = (String, Vec<(String, Rect, String)>);
+/// A matched resistor's heads: its item, its heads' `(layer, rect, net)`, and
+/// its direct holder + local device name in that holder's frame.
+type Heads = (String, Vec<(String, Rect, String)>, Option<usize>, String);
 
 /// A cut, a conductor that the answer names for its layer, the figure and
 /// the value, in nm.
+#[cfg(test)]
 type Measured = (MatchedCut, String, i64, i64);
 
-/// An item's worst so far: the ratio, the value, the figure, the conductor
-/// and the cut.
-type Worst = (f64, i64, i64, String, MatchedCut);
+/// As `Measured`, plus the single direct instance holding the cut and every
+/// enclosing conductor shape contributing to its enclosure, if any.
+type MeasuredWithHolder = (MatchedCut, String, i64, i64, Option<usize>);
+
+/// An item's worst so far: the ratio, the value, the figure, the conductor,
+/// the cut, and the measurement's enclosure holder.
+type Worst = (f64, i64, i64, String, MatchedCut, Option<usize>);
 
 /// The marker layers of `layout` drawn over a resistor's body (`BODY` or
 /// `STRIP`, not `HEADS`).
@@ -188,6 +244,8 @@ enum Asked<'a> {
     Query {
         path: &'a str,
         item: String,
+        holder: Option<usize>,
+        local_device: String,
         rule: &'a ResistorLayout,
         device: &'a PdkResistor,
         query: usize,
@@ -234,6 +292,17 @@ impl Cells {
         read
     }
 
+    fn matched_cache(&self) -> Result<&MatchedCache, Failure> {
+        if let Some(found) = self.matched.get() {
+            return found.as_ref().map_err(Clone::clone);
+        }
+        let found = self.find_matched_cuts();
+        self.matched
+            .get_or_init(|| found)
+            .as_ref()
+            .map_err(Clone::clone)
+    }
+
     /// The cuts of the matched transistors and resistors (the Python's
     /// `cuts`), found when first asked, once, of the fingers here: each cut
     /// once, by the first of the matched devices that it serves in the
@@ -242,20 +311,13 @@ impl Cells {
     /// that reads them reads these, as each of the Python's found them
     /// alike.
     pub fn matched_cuts(&self) -> Result<&[MatchedCut], Failure> {
-        if let Some(found) = self.matched.get() {
-            return found.as_deref().map_err(Clone::clone);
-        }
-        let found = self.find_matched_cuts();
-        self.matched
-            .get_or_init(|| found)
-            .as_deref()
-            .map_err(Clone::clone)
+        Ok(&self.matched_cache()?.cuts)
     }
 
-    fn find_matched_cuts(&self) -> Result<Vec<MatchedCut>, Failure> {
+    fn find_matched_cuts(&self) -> Result<MatchedCache, Failure> {
         let read = self.matched_layers_read(None);
         let reading = self.reading(Some(&read))?;
-        let layers = reading.matched_layers();
+        let (layers, layer_holders) = reading.matched_layers_with_holders(&self.holders);
         let fingers = self.fingers()?;
         let package = self.package()?;
         let modules = modules(package);
@@ -275,9 +337,54 @@ impl Cells {
             .collect();
         let held = sorted_by_natural(held, |f| item_of(&f.path, &f.device));
         let heads = self.resistor_heads(&reading, &modules, &matched)?;
+        let mut device_holders: HashMap<String, (Option<usize>, String)> = HashMap::new();
+        let mut channel_holders: Vec<Option<usize>> = Vec::with_capacity(held.len());
+        for f in &held {
+            let item = item_of(&f.path, &f.device);
+            let (holder, local_dev) = match self.channel_holder(&f.path, &f.channel, &f.device) {
+                Some((inst_idx, local)) => (Some(inst_idx), local),
+                None => (None, item.clone()),
+            };
+            channel_holders.push(holder);
+            device_holders
+                .entry(item)
+                .and_modify(|existing| {
+                    if existing.0 != holder || existing.1 != local_dev {
+                        existing.0 = None;
+                    }
+                })
+                .or_insert((holder, local_dev));
+        }
+        for (item, _, holder, local_dev) in &heads {
+            device_holders
+                .entry(item.clone())
+                .and_modify(|existing| {
+                    if existing.0 != *holder || existing.1 != *local_dev {
+                        existing.0 = None;
+                    }
+                })
+                .or_insert((*holder, local_dev.clone()));
+        }
         // Each cut layer's name, by its first definition's place, its last
         // definition's layers below, as the Python's dict held them.
         let rules = &self.tech.pdk().layout;
+        let cut_layer_names: HashSet<&str> = rules.cuts.iter().map(|c| c.name.as_str()).collect();
+        let mut cut_holders: HashMap<(String, Rect), Option<usize>> = HashMap::new();
+        for shape in &reading.shapes.flat {
+            let message = shape.message(&self.tree);
+            if !cut_layer_names.contains(message.layer.as_str()) {
+                continue;
+            }
+            let h = self.holders.holder_of(&self.tree, shape.serial);
+            cut_holders
+                .entry((message.layer.clone(), shape.rect))
+                .and_modify(|existing| {
+                    if *existing != h {
+                        *existing = None;
+                    }
+                })
+                .or_insert(h);
+        }
         let mut below: Vec<(&str, &[String])> = Vec::new();
         let mut places: HashMap<&str, usize> = HashMap::new();
         for cut in &rules.cuts {
@@ -307,7 +414,7 @@ impl Cells {
         };
         let straps: Vec<String> = conductors[..top].iter().map(|&c| c.to_owned()).collect();
         let mut items: Vec<String> = held.iter().map(|f| item_of(&f.path, &f.device)).collect();
-        items.extend(heads.iter().map(|(item, _)| item.clone()));
+        items.extend(heads.iter().map(|(item, ..)| item.clone()));
         let mut devices: Vec<String> = Vec::new();
         let mut place: HashMap<String, usize> = HashMap::new();
         for item in &items {
@@ -319,17 +426,19 @@ impl Cells {
         let owners: Vec<usize> = items.iter().map(|item| place[item]).collect();
         let channels: Vec<Rect> = held.iter().map(|f| f.channel).collect();
         let lands: Vec<Vec<matched_cuts::Land>> =
-            heads.iter().map(|(_, lands)| lands.clone()).collect();
-        let found = matched_cuts::cuts(
+            heads.iter().map(|(_, lands, ..)| lands.clone()).collect();
+        let found = matched_cuts::cuts_with_holders(
             &channels,
             &lands,
             &owners,
             &layers,
+            Some(&channel_holders),
+            Some(&layer_holders),
             &cut_layers,
             &straps,
             STRAPS_TOP,
         );
-        Ok(found
+        let cuts = found
             .into_iter()
             .map(|cut| MatchedCut {
                 device: devices[cut.owners[0]].clone(),
@@ -337,8 +446,14 @@ impl Cells {
                 rect: cut.rect,
                 net: cut.net,
                 owners: cut.owners.iter().map(|&o| devices[o].clone()).collect(),
+                external_fallback: cut.external_fallback,
             })
-            .collect())
+            .collect();
+        Ok(MatchedCache {
+            cuts,
+            device_holders,
+            cut_holders,
+        })
     }
 
     /// The heads of the matched resistors (the Python's
@@ -372,19 +487,32 @@ impl Cells {
             })
             .collect();
         // Each placed cell's module, by its path, in the order of its
-        // first, the last of a path kept, as the Python's dict held them.
-        let mut placed: Vec<(String, &str)> = Vec::new();
+        // first, the last of a path kept, as the Python's dict held them;
+        // also tracks its walk serial (cleared if two colliding paths have
+        // different level-1 holders).
+        let mut placed: Vec<(String, &str, Option<u64>)> = Vec::new();
         let mut at_path: HashMap<String, usize> = HashMap::new();
-        for (path, at) in self.tree.walk(0, "") {
+        for (serial, (path, at)) in self.tree.walk(0, "").enumerate() {
             if self.tree.external(at).is_some() {
                 continue;
             }
+            let serial = serial as u64;
             let name = self.tree.name(at);
             match at_path.get(&*path) {
-                Some(&k) => placed[k].1 = name,
+                Some(&k) => {
+                    placed[k].1 = name;
+                    if let Some(prev) = placed[k].2
+                        && self.holders.holder_of(&self.tree, prev)
+                            != self.holders.holder_of(&self.tree, serial)
+                    {
+                        placed[k].2 = None;
+                    } else {
+                        placed[k].2 = Some(serial);
+                    }
+                }
                 None => {
                     at_path.insert(path.to_string(), placed.len());
-                    placed.push((path.to_string(), name));
+                    placed.push((path.to_string(), name, Some(serial)));
                 }
             }
         }
@@ -401,7 +529,7 @@ impl Cells {
         }
         let mut asked: Vec<Asked<'_>> = Vec::new();
         let mut queries: Vec<matched_cuts::StripQuery> = Vec::new();
-        for (at, (path, cell_name)) in placed.iter().enumerate() {
+        for (at, (path, cell_name, serial)) in placed.iter().enumerate() {
             let Some(module) = modules.get(cell_name) else {
                 continue;
             };
@@ -517,9 +645,20 @@ impl Cells {
                     size: (i128::from(device.width_nm), i128::from(device.length_nm)),
                     markers,
                 });
+                let (holder, local_device) = match serial
+                    .and_then(|s| self.holders.holder_of(&self.tree, s).map(|h| (s, h)))
+                {
+                    Some((s, inst_idx)) => {
+                        let rel = self.holders.relative_segments(&self.tree, inst_idx, s);
+                        (Some(inst_idx), signoff_items::device(&rel, name))
+                    }
+                    None => (None, item.clone()),
+                };
                 asked.push(Asked::Query {
                     path,
                     item,
+                    holder,
+                    local_device,
                     rule,
                     device,
                     query,
@@ -528,7 +667,7 @@ impl Cells {
         }
         let drawn: Vec<Vec<matched_cuts::Land>> = placed
             .iter()
-            .map(|(path, _)| {
+            .map(|(path, ..)| {
                 shapes
                     .get(path.as_str())
                     .map(|found| {
@@ -574,6 +713,8 @@ impl Cells {
                 Asked::Query {
                     path,
                     item,
+                    holder,
+                    local_device,
                     rule,
                     device,
                     query,
@@ -632,10 +773,15 @@ impl Cells {
                         })
                         .collect();
                     match places.get(&item) {
-                        Some(&at) => found[at].1.extend(lands),
+                        Some(&at) => {
+                            found[at].1.extend(lands);
+                            if found[at].2 != holder || found[at].3 != local_device {
+                                found[at].2 = None;
+                            }
+                        }
                         None => {
                             places.insert(item.clone(), found.len());
-                            found.push((item, lands));
+                            found.push((item, lands, holder, local_device));
                         }
                     }
                 }
@@ -647,7 +793,7 @@ impl Cells {
                 problems: missing,
             }));
         }
-        Ok(sorted_by_natural(found, |(item, _)| item.clone()))
+        Ok(sorted_by_natural(found, |(item, ..)| item.clone()))
     }
 
     /// The statements of the cells that their matched devices' cuts keep
@@ -655,10 +801,11 @@ impl Cells {
     /// the order of the cells and of their statements, each cell's matched
     /// transistors and resistors sorted by name, as the Python sorted them
     /// of every cell.
-    fn declined(&self) -> Result<Vec<Declined>, Failure> {
+    fn declined(&self) -> Result<Vec<DeclinedWithHolder>, Failure> {
         let modules = modules(self.package()?);
         let mut found = Vec::new();
-        for (path, at) in self.tree.walk(0, "") {
+        for (serial, (path, at)) in self.tree.walk(0, "").enumerate() {
+            let serial = serial as u64;
             let name = self.tree.name(at);
             let mut devices: Vec<&str> = Vec::new();
             if let Some(module) = modules.get(name)
@@ -691,16 +838,35 @@ impl Cells {
                     .collect();
                 devices = sorted_by_natural(named, |d| d.to_string());
             }
+            let top_instance = self.holders.holder_of(&self.tree, serial);
+            let rel_segs: Vec<&str> = match top_instance {
+                Some(inst_idx) => self.holders.relative_segments(&self.tree, inst_idx, serial),
+                None => Vec::new(),
+            };
+            let local_path = rel_segs.join("/");
             for statement in &self.tree.geometry(at).no_matched_enclosures {
                 let names: Vec<&str> = if statement.devices.is_empty() {
                     devices.clone()
                 } else {
                     statement.devices.iter().map(String::as_str).collect()
                 };
-                found.push(Declined {
-                    path: path.to_string(),
-                    devices: names.iter().map(|n| item_of(&path, n)).collect(),
-                    why: statement.why.clone().unwrap_or_default(),
+                let local_devices = if top_instance.is_some() {
+                    names
+                        .iter()
+                        .map(|n| signoff_items::device(&rel_segs, n))
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                found.push(DeclinedWithHolder {
+                    statement: Declined {
+                        path: path.to_string(),
+                        devices: names.iter().map(|n| item_of(&path, n)).collect(),
+                        why: statement.why.clone().unwrap_or_default(),
+                    },
+                    top_instance,
+                    local_path: local_path.clone(),
+                    local_devices,
                 });
             }
         }
@@ -709,14 +875,16 @@ impl Cells {
 
     /// Each matched cut's enclosures by each conductor that the answer names
     /// for its layer (the Python's `_measured`): the cut, the
-    /// conductor, the figure and the value, in nm, up to `REACH_NM`, -1
-    /// where it doesn't cover the cut.
-    fn measured(&self, hazard: &MatchedCuts) -> Result<Vec<Measured>, Failure> {
+    /// conductor, the figure, the value in nm (up to `REACH_NM`, -1 where it
+    /// doesn't cover the cut), and the single direct holder across the cut and
+    /// all contributing enclosing shapes, if any.
+    fn measured(&self, hazard: &MatchedCuts) -> Result<Vec<MeasuredWithHolder>, Failure> {
         use pdk_rust_proto::ledare::matched_cuts::Answer;
         let read = self.matched_layers_read(Some(hazard));
         let reading = self.reading(Some(&read))?;
-        let layers = reading.matched_layers();
-        let held = self.matched_cuts()?.to_vec();
+        let (layers, layer_holders) = reading.matched_layers_with_holders(&self.holders);
+        let cache = self.matched_cache()?;
+        let held = cache.cuts.clone();
         let mut rules: HashMap<&str, Vec<(&str, i64)>> = HashMap::new();
         if let Some(Answer::Limits(limits)) = &hazard.answer {
             for rule in &limits.enclosures {
@@ -726,18 +894,28 @@ impl Cells {
                     .push((&rule.layer, rule.enclosure_nm));
             }
         }
-        let mut asked = matched_cuts::Enclosures::new(layers);
+        let mut asked = matched_cuts::Enclosures::with_holders(layers, layer_holders);
         let mut found = Vec::new();
         for cut in held {
+            let cut_holder = if cut.external_fallback {
+                None
+            } else {
+                cache
+                    .cut_holders
+                    .get(&(cut.layer.clone(), cut.rect))
+                    .copied()
+                    .flatten()
+            };
             for (layer, figure) in rules.get(cut.layer.as_str()).map_or(&[][..], Vec::as_slice) {
-                let value = asked
-                    .enclosure(&cut.rect, &cut.net, layer, true)
+                let (value, enc_holder) = asked
+                    .enclosure_with_holder(&cut.rect, &cut.net, layer, true, cut_holder)
                     .ok_or(Failure::Overflow)?;
                 found.push((
                     cut.clone(),
                     layer.to_string(),
                     *figure,
                     value.min(matched_cuts::REACH_NM),
+                    enc_holder,
                 ));
             }
         }
@@ -813,6 +991,72 @@ impl Cells {
     /// device that its item names (`devices`), the matched device that
     /// holds its worst cut, a device of the circuit, as no dummy's finger
     /// is matched, so that the sign-off view can show it.
+    #[allow(clippy::too_many_arguments)]
+    fn matched_cut_part(
+        &self,
+        device: &str,
+        item: &str,
+        cut: &MatchedCut,
+        conductor: &str,
+        figure: i64,
+        value: i64,
+        enc_holder: Option<usize>,
+        device_holders: &HashMap<String, (Option<usize>, String)>,
+    ) -> FindingPart {
+        let candidate = enc_holder.and_then(|inst_idx| {
+            let owners: &[String] = if cut.owners.is_empty() {
+                std::slice::from_ref(&cut.device)
+            } else {
+                &cut.owners
+            };
+            if !owners.iter().all(|owner| {
+                device_holders
+                    .get(owner)
+                    .is_some_and(|(h, _)| *h == Some(inst_idx))
+            }) {
+                return None;
+            }
+            let (dev_holder, local_dev) = device_holders.get(device)?;
+            if *dev_holder != Some(inst_idx) {
+                return None;
+            }
+            let inv = self.holders.inverse(&self.tree, inst_idx)?;
+            let local_rect = inv.checked_rect(&cut.rect)?;
+            Some((inst_idx, format!("{local_dev}: {}", cut.layer), local_rect))
+        });
+        match candidate {
+            Some((inst_idx, local_item, local_rect)) => FindingPart {
+                instance: self.holders.instance_name(&self.tree, inst_idx).to_owned(),
+                local_item,
+                transform: buffa::MessageField::some(
+                    self.holders.proto_transform(&self.tree, inst_idx),
+                ),
+                detail: Some(finding_part::Detail::MatchedCut(Box::new(MatchedCutPart {
+                    cut_layer: cut.layer.clone(),
+                    conductor: conductor.to_owned(),
+                    cut: buffa::MessageField::some(proto_rect(&local_rect)),
+                    enclosure_nm: value,
+                    required_nm: figure,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            None => FindingPart {
+                instance: String::new(),
+                local_item: item.to_owned(),
+                detail: Some(finding_part::Detail::MatchedCut(Box::new(MatchedCutPart {
+                    cut_layer: cut.layer.clone(),
+                    conductor: conductor.to_owned(),
+                    cut: buffa::MessageField::some(proto_rect(&cut.rect)),
+                    enclosure_nm: value,
+                    required_nm: figure,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        }
+    }
+
     pub fn matched_findings(&self, hazard: &MatchedCuts) -> Result<Vec<SignoffFinding>, Failure> {
         use pdk_rust_proto::ledare::matched_cuts::Answer;
         if !matches!(hazard.answer, Some(Answer::Limits(_))) {
@@ -821,15 +1065,18 @@ impl Cells {
         let excluded: HashSet<String> = self
             .declined()?
             .into_iter()
-            .flat_map(|d| d.devices)
+            .flat_map(|d| d.statement.devices)
             .collect();
+        let measured = self.measured(hazard)?;
+        let device_holders = &self.matched_cache()?.device_holders;
         // By item, in the order of its first, with its device: the worst
-        // ratio, the value, the figure, the conductor and the cut; each
-        // item's place among them by its name, as the Python's dict kept
-        // them.
+        // ratio, the value, the figure, the conductor, the cut, and its
+        // enclosure holder; each item's place among them by its name, as the
+        // Python's dict kept them.
         let mut worst: Vec<(String, String, Worst)> = Vec::new();
         let mut places: HashMap<String, usize> = HashMap::new();
-        for (cut, layer, figure, value) in self.measured(hazard)? {
+        let mut failing_parts: HashMap<String, Vec<FindingPart>> = HashMap::new();
+        for (cut, layer, figure, value, enc_holder) in measured {
             if waived(&cut, &excluded) {
                 continue;
             }
@@ -840,7 +1087,20 @@ impl Cells {
             };
             let device = held_by(&cut, &excluded).to_string();
             let item = format!("{device}: {}", cut.layer);
-            let entry = (ratio, value, figure, layer, cut);
+            if ratio > 1.0 {
+                let part = self.matched_cut_part(
+                    &device,
+                    &item,
+                    &cut,
+                    &layer,
+                    figure,
+                    value,
+                    enc_holder,
+                    device_holders,
+                );
+                failing_parts.entry(item.clone()).or_default().push(part);
+            }
+            let entry = (ratio, value, figure, layer, cut, enc_holder);
             match places.get(&item) {
                 None => {
                     places.insert(item.clone(), worst.len());
@@ -860,13 +1120,32 @@ impl Cells {
         }
         let mut keyed: Vec<(Vec<signoff_items::NamePart>, SignoffFinding)> = worst
             .into_iter()
-            .map(|(item, device, (ratio, value, figure, layer, cut))| {
-                let found = SignoffFinding {
-                    devices: vec![device],
-                    ..finding(item, ratio, value, figure, &layer, &cut, hazard)
-                };
-                (natural(&found.item), found)
-            })
+            .map(
+                |(item, device, (ratio, value, figure, layer, cut, enc_holder))| {
+                    let parts = if ratio > 1.0 {
+                        let mut list = failing_parts.remove(&item).unwrap_or_default();
+                        list.sort_by(|a, b| matched_part_key(a).cmp(&matched_part_key(b)));
+                        list
+                    } else {
+                        vec![self.matched_cut_part(
+                            &device,
+                            &item,
+                            &cut,
+                            &layer,
+                            figure,
+                            value,
+                            enc_holder,
+                            device_holders,
+                        )]
+                    };
+                    let found = SignoffFinding {
+                        devices: vec![device],
+                        parts,
+                        ..finding(item, ratio, value, figure, &layer, &cut, hazard)
+                    };
+                    (natural(&found.item), found)
+                },
+            )
             .collect();
         keyed.sort_by(|(ka, a), (kb, b)| {
             (-a.ratio)
@@ -899,18 +1178,30 @@ impl Cells {
             return Ok(Vec::new());
         }
         let measured = self.measured(hazard)?;
-        let waived_cuts = stated_counts(&statements, &measured);
+        let device_holders = &self.matched_cache()?.device_holders;
+        let waived_cuts = stated_counts_with_holders(&statements, &measured, device_holders);
         statements
             .into_iter()
             .zip(waived_cuts)
-            .map(|(statement, cuts)| {
+            .map(|(decl, (cuts, all_in_holder))| {
                 let count = i32::try_from(cuts)
                     .map_err(|_| Failure::Unread(format!("Value out of range: {cuts}")))?;
+                let (instance, local_path, local_devices) = match decl.top_instance {
+                    Some(inst_idx) if all_in_holder => (
+                        self.holders.instance_name(&self.tree, inst_idx).to_owned(),
+                        decl.local_path,
+                        decl.local_devices,
+                    ),
+                    _ => (String::new(), String::new(), Vec::new()),
+                };
                 Ok(StatedMatchedCuts {
-                    path: statement.path,
-                    devices: statement.devices,
+                    path: decl.statement.path,
+                    devices: decl.statement.devices,
                     cuts: count,
-                    why: statement.why,
+                    why: decl.statement.why,
+                    instance,
+                    local_path,
+                    local_devices,
                     ..Default::default()
                 })
             })
@@ -989,21 +1280,34 @@ impl Cells {
         let mut layers: Vec<String> = UNDER_METALS.iter().map(|l| l.to_string()).collect();
         layers.extend(self.tech.wires().into_iter().map(str::to_string));
         let held_layers: HashSet<&str> = layers.iter().map(String::as_str).collect();
-        let conductors: Vec<resistor_routing::Conductor> = reading
-            .shapes
-            .flat
-            .iter()
-            .filter_map(|shape| {
-                let message = shape.message(&self.tree);
-                (held_layers.contains(message.layer.as_str()) && !message.net.is_empty()).then(
-                    || resistor_routing::Conductor {
-                        layer: message.layer.clone(),
-                        rect: shape.rect,
-                        net: reading.nets.net(&shape.path, &message.net),
-                    },
-                )
-            })
-            .collect();
+        let mut conductors: Vec<resistor_routing::Conductor> = Vec::new();
+        let mut conductor_holders: Vec<Option<usize>> = Vec::new();
+        let mut body_serials: HashMap<&str, HashMap<Rect, Option<u64>>> = HashMap::new();
+        for shape in &reading.shapes.flat {
+            let message = shape.message(&self.tree);
+            let h = self.holders.holder_of(&self.tree, shape.serial);
+            if message.net.is_empty() {
+                body_serials
+                    .entry(&shape.path)
+                    .or_default()
+                    .entry(shape.rect)
+                    .and_modify(|existing| {
+                        if let Some(prev) = *existing
+                            && self.holders.holder_of(&self.tree, prev) != h
+                        {
+                            *existing = None;
+                        }
+                    })
+                    .or_insert(Some(shape.serial));
+            } else if held_layers.contains(message.layer.as_str()) {
+                conductors.push(resistor_routing::Conductor {
+                    layer: message.layer.clone(),
+                    rect: shape.rect,
+                    net: reading.nets.net(&shape.path, &message.net),
+                });
+                conductor_holders.push(h);
+            }
+        }
         let modules: HashMap<&str, &Module> = package
             .modules
             .iter()
@@ -1027,6 +1331,7 @@ impl Cells {
             ),
         })?;
         let mut strips = Vec::new();
+        let mut strip_holders: Vec<(Option<usize>, String)> = Vec::new();
         for unit in units {
             let Some(resistor) = resistors.get(&(unit.module.as_str(), unit.device.as_str()))
             else {
@@ -1035,32 +1340,147 @@ impl Cells {
             if unit.kind != passive_units::Kind::Resistor {
                 continue;
             }
+            let item = item_of(&unit.path, &unit.device);
+            let (holder, local_item) = match body_serials
+                .get(unit.path.as_str())
+                .and_then(|m| m.get(&unit.body).copied().flatten())
+                .and_then(|serial| {
+                    self.holders
+                        .holder_of(&self.tree, serial)
+                        .map(|h| (serial, h))
+                }) {
+                Some((serial, inst_idx)) => {
+                    let rel = self.holders.relative_segments(&self.tree, inst_idx, serial);
+                    (Some(inst_idx), signoff_items::device(&rel, &unit.device))
+                }
+                None => (None, item.clone()),
+            };
             let own: BTreeSet<String> = [&resistor.a, &resistor.b, &resistor.body]
                 .into_iter()
                 .map(|n| reading.nets.net(&unit.path, n))
                 .collect();
             strips.push(resistor_routing::Strip {
-                item: item_of(&unit.path, &unit.device),
+                item,
                 body: unit.body,
                 own,
             });
+            strip_holders.push((holder, local_item));
         }
-        let found =
-            resistor_routing::findings(&strips, &conductors, &layers).map_err(|_| Failure::Area)?;
+        let found = resistor_routing::findings_with_parts(
+            &strips,
+            &strip_holders,
+            &conductors,
+            &conductor_holders,
+            &layers,
+        )
+        .map_err(|_| Failure::Area)?;
         Ok(found
             .into_iter()
-            .map(|f| SignoffFinding {
-                hazard: resistor_routing::HAZARD.to_string(),
-                devices: vec![f.item.clone()],
-                item: f.item,
-                x_um: Some(f.x_um),
-                y_um: Some(f.y_um),
-                source: hazard.source.clone(),
-                guideline: hazard.guideline,
-                context: f.context,
-                ..Default::default()
+            .map(|(f, covered_strips)| {
+                let mut parts: Vec<FindingPart> = covered_strips
+                    .into_iter()
+                    .map(|cs| {
+                        let transformed = cs.holder.and_then(|inst_idx| {
+                            let inv = self.holders.inverse(&self.tree, inst_idx)?;
+                            let body = inv.checked_rect(&cs.body)?;
+                            let crossings: Option<Vec<(String, Rect)>> = cs
+                                .crossings
+                                .iter()
+                                .map(|(l, r)| Some((l.clone(), inv.checked_rect(r)?)))
+                                .collect();
+                            Some((inst_idx, body, crossings?))
+                        });
+                        let (inst, instance, local_item, body, mut crossings) = match transformed {
+                            Some((inst_idx, body, crossings)) => (
+                                Some(inst_idx),
+                                self.holders.instance_name(&self.tree, inst_idx).to_owned(),
+                                cs.local_item,
+                                body,
+                                crossings,
+                            ),
+                            None => (None, String::new(), f.item.clone(), cs.body, cs.crossings),
+                        };
+                        crossings.sort_by(|(la, ra), (lb, rb)| {
+                            la.cmp(lb)
+                                .then_with(|| holders::rect_key(ra).cmp(&holders::rect_key(rb)))
+                        });
+                        crossings.dedup();
+                        FindingPart {
+                            instance,
+                            local_item,
+                            transform: inst
+                                .map(|inst_idx| self.holders.proto_transform(&self.tree, inst_idx))
+                                .into(),
+                            detail: Some(finding_part::Detail::ResistorRouting(Box::new(
+                                ResistorRoutingPart {
+                                    body: buffa::MessageField::some(proto_rect(&body)),
+                                    crossings: crossings
+                                        .into_iter()
+                                        .map(|(layer, r)| LayerRect {
+                                            layer,
+                                            rect: buffa::MessageField::some(proto_rect(&r)),
+                                            ..Default::default()
+                                        })
+                                        .collect(),
+                                    covered_area_nm2: cs.covered_area_nm2.to_string(),
+                                    body_area_nm2: cs.body_area_nm2.to_string(),
+                                    ..Default::default()
+                                },
+                            ))),
+                            ..Default::default()
+                        }
+                    })
+                    .collect();
+                parts.sort_by(|a, b| resistor_part_key(a).cmp(&resistor_part_key(b)));
+                SignoffFinding {
+                    hazard: resistor_routing::HAZARD.to_string(),
+                    devices: vec![f.item.clone()],
+                    item: f.item,
+                    x_um: Some(f.x_um),
+                    y_um: Some(f.y_um),
+                    source: hazard.source.clone(),
+                    guideline: hazard.guideline,
+                    context: f.context,
+                    parts,
+                    ..Default::default()
+                }
             })
             .collect())
+    }
+}
+
+type MatchedPartKey<'a> = (&'a str, &'a str, &'a str, (i64, i64, i64, i64), i64, i64);
+
+fn matched_part_key(p: &FindingPart) -> MatchedPartKey<'_> {
+    match &p.detail {
+        Some(finding_part::Detail::MatchedCut(mc)) => {
+            let r = mc
+                .cut
+                .as_option()
+                .map_or((0, 0, 0, 0), |r| (r.y0, r.x0, r.y1, r.x1));
+            (
+                &p.instance,
+                &mc.cut_layer,
+                &mc.conductor,
+                r,
+                mc.enclosure_nm,
+                mc.required_nm,
+            )
+        }
+        _ => (&p.instance, "", "", (0, 0, 0, 0), 0, 0),
+    }
+}
+
+fn resistor_part_key(p: &FindingPart) -> (&str, &str, (i64, i64, i64, i64)) {
+    match &p.detail {
+        Some(finding_part::Detail::ResistorRouting(rr)) => {
+            let r = rr
+                .body
+                .as_option()
+                .map_or((0, 0, 0, 0), |r| (r.y0, r.x0, r.y1, r.x1));
+            (&p.instance, &p.local_item, r)
+        }
+        _ => (&p.instance, &p.local_item, (0, 0, 0, 0)),
     }
 }
 
@@ -1069,6 +1489,7 @@ impl Cells {
 /// every matched device whose metal they serve declines, and that one of
 /// its devices serves, so that a cut that two statements waive together
 /// counts for both.
+#[cfg(test)]
 fn stated_counts(statements: &[Declined], measured: &[Measured]) -> Vec<usize> {
     let covered: Vec<HashSet<&str>> = statements
         .iter()
@@ -1095,6 +1516,56 @@ fn stated_counts(statements: &[Declined], measured: &[Measured]) -> Vec<usize> {
         }
     }
     waived_cuts.iter().map(HashSet::len).collect()
+}
+
+/// As `stated_counts`, also returning whether every waived cut measurement of
+/// each statement (including its enclosing metal and participating owners)
+/// stays wholly within that statement's direct `top_instance`.
+fn stated_counts_with_holders(
+    statements: &[DeclinedWithHolder],
+    measured: &[MeasuredWithHolder],
+    device_holders: &HashMap<String, (Option<usize>, String)>,
+) -> Vec<(usize, bool)> {
+    let covered: Vec<HashSet<&str>> = statements
+        .iter()
+        .map(|s| s.statement.devices.iter().map(String::as_str).collect())
+        .collect();
+    let excluded: HashSet<String> = statements
+        .iter()
+        .flat_map(|s| s.statement.devices.iter().cloned())
+        .collect();
+    let mut waived_cuts: Vec<HashSet<(&str, Rect)>> = vec![HashSet::new(); statements.len()];
+    let mut all_in_holder: Vec<bool> = statements
+        .iter()
+        .map(|s| s.top_instance.is_some())
+        .collect();
+    for (cut, _, figure, value, enc_holder) in measured {
+        if !waived(cut, &excluded) || value >= figure {
+            continue;
+        }
+        let owners: HashSet<&str> = if cut.owners.is_empty() {
+            HashSet::from([cut.device.as_str()])
+        } else {
+            cut.owners.iter().map(String::as_str).collect()
+        };
+        for (idx, devices) in covered.iter().enumerate() {
+            if owners.iter().any(|o| devices.contains(o)) {
+                waived_cuts[idx].insert((cut.layer.as_str(), cut.rect));
+                let target = statements[idx].top_instance;
+                let owners_match = owners
+                    .iter()
+                    .all(|o| device_holders.get(*o).and_then(|(h, _)| *h) == target);
+                if *enc_holder != target || !owners_match {
+                    all_in_holder[idx] = false;
+                }
+            }
+        }
+    }
+    waived_cuts
+        .iter()
+        .zip(all_in_holder)
+        .map(|(cuts, ok)| (cuts.len(), ok))
+        .collect()
 }
 
 /// Whether the statements waive `cut`: where they decline every matched

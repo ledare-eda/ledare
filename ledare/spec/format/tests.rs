@@ -625,7 +625,7 @@ fn values_are_of_their_shapes() {
             "conditions = corners(\"tt\", \"ss\") - supplies(1.0)"
         ),
         [
-            "spec:7:26: an axis of conditions is corners(...), passive_corners(...), temperatures(...), supplies(...), sweep(...) or a formula of conditions, by its name"
+            "spec:7:26: an axis of conditions is corners(...), passive_corners(...), temperatures(...), supplies(...), sweep(...), points(...) or a formula of conditions, by its name"
         ]
     );
     assert_eq!(
@@ -1463,7 +1463,7 @@ fn every_name_that_a_spec_reads_exists_in_its_bench() {
     assert_eq!(
         spec_with("levels.voltages[\"out\"]", "levels.voltages.out"),
         [
-            "spec:23:24: levels.voltages is a map of quantities, of which an expression reads one, as levels.voltages[\"out\"], or, as an expectation's value, every one, each(levels.voltages) or every(levels.voltages)"
+            "spec:23:24: levels.voltages is a map of quantities, of which an expression reads one, as levels.voltages[\"out\"], or, as an expectation's value, every one, each(levels.voltages) or worst(levels.voltages)"
         ]
     );
     assert_eq!(
@@ -1817,6 +1817,880 @@ fn a_measures_figures_are_exact_in_their_fields_stated_units() {
         ),
         Vec::<String>::new()
     );
+}
+
+#[test]
+fn fixed_numbers_reference_level_tolerances_and_tables_check_statically() {
+    let level =
+        "within(levels.voltages[\"out\"], condition().vdd / 2, r().max_offset, label = \"level\")";
+    let area = "at_most(layout().area, r().max_area, label = \"area\")";
+    // Exact lengths (`ledare.Length` and PDK `*_nm`) and `layout()` figures
+    // stay unfixed statically (lengths typed in `m`, `layout()` file-backed in
+    // `BlockUnderTest`), matching `origin/main`.
+    for accepted in [
+        "between(p().unit_length, p().unit_length, q(\"1 um\"), label = \"l\")",
+        "within(p().unit_length, pdk().grid_nm, q(\"1 um\"), label = \"l\")",
+        "between(p().unit_length, pdk().resistor_classes[\"poly_high\"].min_width_nm, q(\"1 um\"), label = \"l\")",
+    ] {
+        assert_eq!(
+            spec_with(level, accepted),
+            Vec::<String>::new(),
+            "{accepted}"
+        );
+    }
+    for accepted in [
+        "between(layout().area, layout().area, q(\"100 um^2\"), label = \"area\")",
+        "within(layout().width, layout().width, q(\"10 um\"), label = \"width\")",
+        "between(layout().width, layout().width, q(\"1 um\"), label = \"width\")",
+        "within(layout().coupling[\"ibias\"][\"outa\"], layout().coupling[\"ibias\"][\"outa\"], q(\"1 fF\"), label = \"c\")",
+    ] {
+        assert_eq!(
+            spec_with(area, accepted),
+            Vec::<String>::new(),
+            "{accepted}"
+        );
+    }
+    // `schematic().mosfets[...].multiplier` and `condition().supply_scale` are
+    // always numbers in `1`.
+    assert_eq!(
+        spec_with(
+            level,
+            "within(levels.voltages[\"out\"], schematic().mosfets[\"MN\"].multiplier * q(\"1 V\"), q(\"10 mV\"), label = \"v\")"
+        ),
+        [
+            "spec:23:97: v: a tolerance about a target in V is in V, the unit of its differences, not in mV"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(levels.voltages[\"out\"], condition().supply_scale * q(\"1 V\"), q(\"10 mV\"), label = \"v\")"
+        ),
+        [
+            "spec:23:85: v: a tolerance about a target in V is in V, the unit of its differences, not in mV"
+        ]
+    );
+    // `process()` gradients come from the target's `BlockUnderTest` file, so
+    // they stay unfixed statically.
+    assert_eq!(
+        spec_with(
+            level,
+            "between(process().threshold_gradient, process().threshold_gradient, q(\"1 mV/mm\"), label = \"g\")"
+        ),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "between(process().current_factor_gradient, process().current_factor_gradient, q(\"1 1/m\"), label = \"g\")"
+        ),
+        Vec::<String>::new()
+    );
+    // Reference-level targets and tolerances in `within`: when both bounds are
+    // exact, `dBV` as a tolerance and `mW` about `dBm` get the run's wording,
+    // `dB` about `dBV`/`dBm` is accepted even for linear values, and unrelated
+    // or non-exact bounds behave identically to `origin/main`.
+    assert_eq!(
+        spec_with(
+            level,
+            "within(q(\"1 V\"), q(\"2 V\"), q(\"1 dBV\"), label = \"v\")"
+        ),
+        [
+            "spec:23:44: v: a tolerance about a target in V is in V, the unit of its differences, not in dBV"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(q(\"1 dBV\"), q(\"2 dBV\"), q(\"1 dBV\"), label = \"v\")"
+        ),
+        [
+            "spec:23:48: v: a tolerance about a target in dBV is in dB, the unit of its differences, not in dBV"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(q(\"0 dBm\"), q(\"0 dBm\"), q(\"1 mW\"), label = \"p\")"
+        ),
+        [
+            "spec:23:48: p: a tolerance about a target in dBm is in dB, the unit of its differences, not in mW"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(q(\"1 dBV\"), q(\"1 V\"), q(\"1 dB\"), label = \"v\")"
+        ),
+        [
+            "spec:23:46: v: a tolerance about a target in V is in V, the unit of its differences, not in dB"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(levels.voltages[\"out\"], q(\"1 V\"), q(\"1 dB\"), label = \"v\")"
+        ),
+        ["spec:23:58: v's tolerance is a difference of its value's, in V, and this is in dB"]
+    );
+    for accepted in [
+        "within(q(\"1 dBV\"), q(\"2 dBV\"), q(\"1 dB\"), label = \"v\")",
+        "within(levels.voltages[\"out\"], q(\"0 dBV\"), q(\"1 dB\"), label = \"v\")",
+        "within(q(\"1 W\"), q(\"0 dBm\"), q(\"1 dB\"), label = \"p\")",
+        "within(q(\"1 dBV\"), q(\"2 V\"), q(\"1 V\"), label = \"v\")",
+    ] {
+        assert_eq!(
+            spec_with(level, accepted),
+            Vec::<String>::new(),
+            "{accepted}"
+        );
+    }
+    // A table whose cases are all fixed in one unit is exact statically; one
+    // with mixed case units or an unfixed case stays unfixed statically.
+    let uniform = format!(
+        "target = {{0: q(\"1 V\"), 1: q(\"2 V\")}}[condition()[\"mode\"]]\n{}",
+        SPEC.replace(
+            "passive_corners(),",
+            "passive_corners() * sweep(\"mode\", q(\"0 1\"), q(\"1 1\")),"
+        )
+        .replace(
+            level,
+            "within(levels.voltages[\"out\"], target, q(\"10 mV\"), label = \"level\")"
+        )
+    );
+    assert_eq!(
+        diagnostics(BENCH, &uniform),
+        [
+            "spec:24:56: level: a tolerance about a target in V is in V, the unit of its differences, not in mV"
+        ]
+    );
+    let uniform_ok = uniform.replace("q(\"10 mV\")", "q(\"0.01 V\")");
+    assert_eq!(diagnostics(BENCH, &uniform_ok), Vec::<String>::new());
+    let mixed = uniform.replace("0: q(\"1 V\")", "0: q(\"1000 mV\")");
+    assert_eq!(diagnostics(BENCH, &mixed), Vec::<String>::new());
+    let unfixed_case = uniform.replace("0: q(\"1 V\")", "0: r().max_offset");
+    assert_eq!(diagnostics(BENCH, &unfixed_case), Vec::<String>::new());
+}
+
+#[test]
+fn nested_to_exactness_follows_expression_structure() {
+    let level =
+        "within(levels.voltages[\"out\"], condition().vdd / 2, r().max_offset, label = \"level\")";
+    let kick = "at_most(step.kick, r().max_offset, label = \"kick\")";
+    // Refused: nested `to(...)` determines the expression's unit through `+`,
+    // `-`, `*`, `/`, unary `+`/`-`, `abs`, `min`, `max`, `sqrt`, `**`, and
+    // through a formula.
+    assert_eq!(
+        spec_with(
+            level,
+            "within(response.dc_gain, to(r().min_gain, \"dB\") + q(\"0 dB\"), q(\"1 V/V\"), label = \"g\")"
+        ),
+        [
+            "spec:23:78: g: a tolerance about a target in dB is in dB, the unit of its differences, not in V/V"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(levels.voltages[\"out\"], 2 * to(r().max_offset, \"V\"), q(\"10 mV\"), label = \"v\")"
+        ),
+        [
+            "spec:23:77: v: a tolerance about a target in V is in V, the unit of its differences, not in mV"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(levels.voltages[\"out\"], to(r().max_offset, \"V\") / 2, q(\"10 mV\"), label = \"v\")"
+        ),
+        [
+            "spec:23:77: v: a tolerance about a target in V is in V, the unit of its differences, not in mV"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(levels.voltages[\"out\"], +to(r().max_offset, \"V\"), q(\"10 mV\"), label = \"v\")"
+        ),
+        [
+            "spec:23:74: v: a tolerance about a target in V is in V, the unit of its differences, not in mV"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(levels.voltages[\"out\"], abs(-to(r().max_offset, \"V\")), q(\"10 mV\"), label = \"v\")"
+        ),
+        [
+            "spec:23:79: v: a tolerance about a target in V is in V, the unit of its differences, not in mV"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(levels.voltages[\"out\"], min(to(r().max_offset, \"V\"), q(\"1 V\")), q(\"10 mV\"), label = \"v\")"
+        ),
+        [
+            "spec:23:88: v: a tolerance about a target in V is in V, the unit of its differences, not in mV"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(levels.voltages[\"out\"], to(r().max_offset, \"V\") + q(\"1 mV\"), q(\"10 mV\"), label = \"v\")"
+        ),
+        [
+            "spec:23:85: v: a tolerance about a target in V is in V, the unit of its differences, not in mV"
+        ]
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within_relative(response.dc_gain, to(r().min_gain, \"dB\") + q(\"0 dB\"), 0.1, label = \"g\")"
+        ),
+        [
+            "spec:23:51: g: a tolerance relative to a target in dB means nothing, as 0 dB is no zero of the quantity: state it in dB, within(target, tolerance)"
+        ]
+    );
+    // Accepted: matching tolerances, and expressions that read any unfixed
+    // operand outside `to(...)` (left or right of `+`, any arg of `min`, or
+    // multiplying by an unfixed dimensionless quantity).
+    for accepted in [
+        "within(response.dc_gain, to(r().min_gain, \"dB\") + q(\"0 dB\"), q(\"1 dB\"), label = \"g\")",
+        "within(levels.voltages[\"out\"], 2 * to(r().max_offset, \"V\"), q(\"0.01 V\"), label = \"v\")",
+        "within(levels.voltages[\"out\"], min(to(r().max_offset, \"V\"), q(\"1 V\")), q(\"0.01 V\"), label = \"v\")",
+        "within(levels.voltages[\"out\"], min(to(r().max_offset, \"V\"), r().max_offset), q(\"10 mV\"), label = \"v\")",
+        "within(levels.voltages[\"out\"], to(r().max_offset, \"V\") + r().max_offset, q(\"10 mV\"), label = \"v\")",
+        "within(levels.voltages[\"out\"], r().max_offset + to(r().max_offset, \"V\"), q(\"10 mV\"), label = \"v\")",
+        "within(levels.voltages[\"out\"], min(r().max_offset, to(r().max_offset, \"V\")), q(\"10 mV\"), label = \"v\")",
+    ] {
+        assert_eq!(
+            spec_with(level, accepted),
+            Vec::<String>::new(),
+            "{accepted}"
+        );
+    }
+    // A protobuf `double` field is always a number (`1`), so multiplying by it
+    // preserves exactness; an unfixed dimensionless quantity (`condition()["frac"]`,
+    // which a sweep may state in `1` or `%`) stays unfixed statically.
+    assert_eq!(
+        spec_with(
+            kick,
+            "within(step.kick, r().fractions[0] * q(\"1 V\"), q(\"10 mV\"), label = \"v\")"
+        ),
+        [
+            "spec:48:70: v: a tolerance about a target in V is in V, the unit of its differences, not in mV"
+        ]
+    );
+    let swept_frac = SPEC
+        .replace(
+            "passive_corners(),",
+            "passive_corners() * sweep(\"frac\", q(\"1 1\")),",
+        )
+        .replace(
+            level,
+            "within(levels.voltages[\"out\"], condition()[\"frac\"] * q(\"1 V\"), q(\"10 mV\"), label = \"v\")",
+        );
+    assert_eq!(diagnostics(BENCH, &swept_frac), Vec::<String>::new());
+}
+
+#[test]
+fn statistic_of_samples_in_a_level_without_normative_unit_is_refused() {
+    let spec_for = |expect: &str| {
+        SPEC.replace(
+            "offsets := monte_carlo(bench().offset, samples = 30),\n                cases := gradients(bench().offset),",
+            "offsets := monte_carlo(bench().offset, samples = 30),\n                cases := gradients(bench().offset),\n                gains := monte_carlo(bench().response, samples = 30),\n                gain_cases := gradients(bench().response),",
+        )
+        .replace(
+            "at_most(3 * sigma(offsets.offset), r().max_offset, label = \"offset_3sigma\"),",
+            expect,
+        )
+    };
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &spec_for("at_most(sigma(to(gains.dc_gain, \"dB\")), q(\"1 dB\"), label = \"g\"),")
+        ),
+        [
+            "spec:34:25: sigma: samples in dB establish no normative unit; state them in their linear unit, sigma(to(..., \"V/V\")) or sigma(to(..., \"W/W\"))"
+        ]
+    );
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &spec_for("at_least(mean(to(gains.dc_gain, \"dB\")), q(\"40 dB\"), label = \"g\"),")
+        ),
+        [
+            "spec:34:26: mean: samples in dB establish no normative unit; state them in their linear unit, mean(to(..., \"V/V\")) or mean(to(..., \"W/W\"))"
+        ]
+    );
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &spec_for(
+                "at_most(threshold_sensitivity(to(gain_cases.dc_gain, \"dB\")), q(\"1 dB/(V/m)\"), label = \"g\"),"
+            )
+        ),
+        [
+            "spec:34:25: threshold_sensitivity: samples in dB establish no normative unit; state them in their linear unit, threshold_sensitivity(to(..., \"V/V\")) or threshold_sensitivity(to(..., \"W/W\"))"
+        ]
+    );
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &spec_for(
+                "at_most(current_factor_sensitivity(to(gain_cases.dc_gain, \"dB\")), q(\"1 dB/(%/mm)\"), label = \"g\"),"
+            )
+        ),
+        [
+            "spec:34:25: current_factor_sensitivity: samples in dB establish no normative unit; state them in their linear unit, current_factor_sensitivity(to(..., \"V/V\")) or current_factor_sensitivity(to(..., \"W/W\"))"
+        ]
+    );
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &spec_for(
+                "at_most(sigma(to(offsets.offset, \"dBV\") - to(offsets.offset, \"dBV\")), q(\"1 dB\"), label = \"g\"),"
+            )
+        ),
+        [
+            "spec:34:25: sigma: samples in dB establish no normative unit; state them in their linear unit, sigma(to(..., \"V/V\")) or sigma(to(..., \"W/W\"))"
+        ]
+    );
+    // Accepted: every form the diagnostic recommends (`V/V` and `W/W` for each
+    // statistic), plus samples in their native linear unit or in a reference
+    // level (`dBV`, which has normative unit `V`).
+    for accepted in [
+        "at_most(sigma(to(to(gains.dc_gain, \"dB\"), \"V/V\")), q(\"10 V/V\"), label = \"g\"),",
+        "at_most(sigma(to(to(gains.dc_gain, \"dB\"), \"W/W\")), q(\"10 W/W\"), label = \"g\"),",
+        "at_least(mean(to(to(gains.dc_gain, \"dB\"), \"V/V\")), q(\"40 dB\"), label = \"g\"),",
+        "at_least(mean(to(to(gains.dc_gain, \"dB\"), \"W/W\")), q(\"40 dB\"), label = \"g\"),",
+        "at_most(threshold_sensitivity(to(to(gain_cases.dc_gain, \"dB\"), \"V/V\")), q(\"1 (V/V)/(V/m)\"), label = \"g\"),",
+        "at_most(threshold_sensitivity(to(to(gain_cases.dc_gain, \"dB\"), \"W/W\")), q(\"1 (W/W)/(V/m)\"), label = \"g\"),",
+        "at_most(current_factor_sensitivity(to(to(gain_cases.dc_gain, \"dB\"), \"V/V\")), q(\"1 (V/V)/(%/mm)\"), label = \"g\"),",
+        "at_most(current_factor_sensitivity(to(to(gain_cases.dc_gain, \"dB\"), \"W/W\")), q(\"1 (W/W)/(%/mm)\"), label = \"g\"),",
+        "at_most(sigma(gains.dc_gain), q(\"10 V/V\"), label = \"g\"),",
+        "at_least(mean(gains.dc_gain), q(\"40 dB\"), label = \"g\"),",
+        "at_most(threshold_sensitivity(gain_cases.dc_gain), q(\"1 (V/V)/(V/m)\"), label = \"g\"),",
+        "at_most(sigma(to(offsets.offset, \"dBV\")), q(\"10 mV\"), label = \"o\"),",
+        "at_most(mean(to(offsets.offset, \"dBV\")), q(\"10 mV\"), label = \"o\"),",
+    ] {
+        assert_eq!(
+            diagnostics(BENCH, &spec_for(accepted)),
+            Vec::<String>::new(),
+            "{accepted}"
+        );
+    }
+}
+
+/// Helper for unit-checking regressions that need custom requirement/result
+/// dimensions (`UnitProbeRequirements` / `UnitProbeResult` in
+/// `format_test.proto`).
+fn unit_probe_diagnostics(formulas: &str, expect: &str) -> Vec<String> {
+    let bench = r#"
+follower = fixture(
+    ground = "vss",
+    elements = {
+        "DUT": dut(at = (16, 10)),
+        "VDD": vsource(condition().vdd, at = (6, 4)),
+        "VIN": vsource(condition().vdd / 2, at = (6, 14)),
+    },
+    wires = [
+        wire("inp", ["VIN.p", "DUT.inp"]),
+    ],
+    labels = [
+        label("out", at = "DUT.out"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "DUT.vss"),
+    ],
+)
+
+bench(
+    measurements = {
+        "probe": unit_probe(follower, source = "VIN", output = "out", span = q("1 V"), step = q("0.1 V")),
+    },
+)
+"#;
+    let spec = format!(
+        r#"{formulas}spec(
+    dc_states = {{"typical": dc_state(bench().follower, typical = True)}},
+    no_activity = "probe",
+    tests = {{
+        "check": test(
+            conditions = corners("tt"),
+            measures = [
+                samples := monte_carlo(bench().probe, samples = 30),
+                cases := gradients(bench().probe),
+            ],
+            expect = [
+                {expect}
+            ],
+        ),
+    }},
+)
+"#
+    );
+    let mut all_types = types();
+    all_types.push(MeasurementType {
+        name: "unit_probe".to_string(),
+        parameters: "ledare.format_test.SwingParameters".to_string(),
+        result: "ledare.format_test.UnitProbeResult".to_string(),
+        descriptors: descriptors(),
+        roles: vec![
+            role("source", "Source", false),
+            role("output", "Net", false),
+        ],
+        search: false,
+        max_stages: 1,
+    });
+    let schema = Schema::new(
+        descriptors(),
+        "ledare.format_test.TestParameters",
+        "ledare.format_test.UnitProbeRequirements",
+        "ledare.Condition",
+        all_types,
+        &ports(),
+    )
+    .expect("unit probe schema")
+    .with_mosfets(["MN".to_string(), "MP".to_string()]);
+    let bench_model = read_bench(bench).expect("unit probe bench reads");
+    let spec_model = read_spec(&spec).expect("unit probe spec reads");
+    rendered(&check(&bench_model, &spec_model, &schema), bench, &spec)
+}
+
+#[test]
+fn slope_multiplication_exactness_and_statistic_unit_refusal() {
+    // Unfixed `%` or `1` requirement multiplied by a `dB/%` slope: the run may
+    // supply `1` (taking `evaluator.rs`'s multiply-by-`1` shortcut and keeping
+    // `dB/%`) or `%` (cancelling to `dB`). Neither direction is falsely
+    // refused statically.
+    for accepted in [
+        "at_most(mean(samples.slope * r().fraction_pct), q(\"10 dB/%\") * r().fraction_pct, label = \"s\"),",
+        "at_most(sigma(samples.slope * r().fraction_pct), q(\"10 dB/%\") * r().fraction_pct, label = \"s\"),",
+        "at_most(mean(samples.slope * r().fraction_one), q(\"10 dB/%\") * r().fraction_one, label = \"s\"),",
+        "at_most(sigma(samples.slope * r().fraction_one), q(\"10 dB/%\") * r().fraction_one, label = \"s\"),",
+        // Exact `dB/% * 1` keeps `dB/%` (normative `dB/1`).
+        "at_most(mean(samples.slope * q(\"1 1\")), q(\"10 dB/%\"), label = \"s\"),",
+        // Slope times unfixed `%` in `within` target is also not falsely marked exact.
+        "within(q(\"1 V/V\"), q(\"1 dB/%\") * r().fraction_pct, q(\"1 V/V\"), label = \"s\"),",
+    ] {
+        assert_eq!(
+            unit_probe_diagnostics("", accepted),
+            Vec::<String>::new(),
+            "{accepted}"
+        );
+    }
+    // Exact `dB/% * %` is guaranteed to be `dB` at run time, so refused
+    // statically.
+    assert_eq!(
+        unit_probe_diagnostics(
+            "",
+            "at_most(mean(samples.slope * q(\"1 %\")), q(\"10 dB\"), label = \"s\"),"
+        ),
+        [
+            "spec:12:25: mean: samples in dB establish no normative unit; state them in their linear unit, mean(to(..., \"V/V\")) or mean(to(..., \"W/W\"))"
+        ]
+    );
+}
+
+#[test]
+fn within_exact_bounds_and_unfixed_operand_parity_with_main() {
+    // Exact bounds: exact `dB` about level targets and linear tolerances about
+    // linear targets are accepted even when the value's kind differs; same-
+    // dimension mismatches get the run's wording; unrelated dimensions keep
+    // `origin/main`'s generic value-based message.
+    for accepted in [
+        "within(q(\"1 V\"), q(\"0 dBV\"), q(\"1 dB\"), label = \"v\"),",
+        "within(r().max_offset, q(\"0 dBV\"), q(\"1 dB\"), label = \"v\"),",
+        "within(q(\"1 dBV\"), q(\"2 V\"), q(\"1 V\"), label = \"v\"),",
+        "within(q(\"1 (V/V)/Hz\"), q(\"0 dB/Hz\"), q(\"1 dB\"), label = \"d\"),",
+        "within(q(\"1 dB/Hz\"), q(\"1 (V/V)/Hz\"), q(\"1 (V/V)/Hz\"), label = \"d\"),",
+    ] {
+        assert_eq!(
+            unit_probe_diagnostics("", accepted),
+            Vec::<String>::new(),
+            "{accepted}"
+        );
+    }
+    assert_eq!(
+        unit_probe_diagnostics(
+            "",
+            "within(q(\"1 V\"), q(\"0 dBV\"), q(\"1 A\"), label = \"v\"),"
+        ),
+        ["spec:12:46: v's tolerance is a difference of its value's, in V, and this is in A"]
+    );
+    assert_eq!(
+        unit_probe_diagnostics(
+            "",
+            "within(q(\"27 K\"), q(\"27 K\"), q(\"1 degC\"), label = \"t\"),"
+        ),
+        ["spec:12:46: t's tolerance is a difference of its value's, in K, and this is in degC"]
+    );
+    assert_eq!(
+        unit_probe_diagnostics(
+            "",
+            "within(q(\"25 degC\"), q(\"25 degC\"), q(\"1 degC\"), label = \"t\"),"
+        ),
+        [
+            "spec:12:52: t: a tolerance about a target in degC is in K, the unit of its differences, not in degC"
+        ]
+    );
+    assert_eq!(
+        unit_probe_diagnostics(
+            "",
+            "within(q(\"1 dB/Hz\"), q(\"1 (V/V)/Hz\"), q(\"1 dB\"), label = \"d\"),"
+        ),
+        [
+            "spec:12:55: d: a tolerance about a target in (V/V)/Hz is in (V/V)/Hz, the unit of its differences, not in dB"
+        ]
+    );
+    assert_eq!(
+        unit_probe_diagnostics(
+            "",
+            "within(q(\"1 dB/Hz\"), q(\"1 dB/Hz\"), q(\"1 (V/V)/Hz\"), label = \"d\"),"
+        ),
+        [
+            "spec:12:52: d: a tolerance about a target in dB/Hz is in dB, the unit of its differences, not in (V/V)/Hz"
+        ]
+    );
+
+    // Property-style parity check: for every regression spec where an
+    // expression or limit bound reads any unfixed operand, the checker result
+    // equals `origin/main`'s result (empty or the exact `origin/main` message).
+    let main_parity_cases: &[(&str, &str, Option<&str>)] = &[
+        // Round 2 finding 1: subtraction of an unfixed voltage (`2 dBV` at run
+        // time gives `2 dB`) as tolerance about `0 dBV`.
+        (
+            "",
+            "within(q(\"1 V\"), q(\"0 dBV\"), r().max_offset - q(\"1 V\"), label = \"v\"),",
+            None,
+        ),
+        // Round 2 finding 2: nested level subtraction reading an unfixed name
+        // `x` is non-exact and matches `origin/main`.
+        (
+            "x = r().max_offset\n\n",
+            "within(q(\"1 V\"), x, q(\"5 dBV\") - (q(\"2 dBV\") - (x - x)), label = \"v\"),",
+            None,
+        ),
+        // Round 2 finding 3: 94-char `g^34*1*...*1` multiplied by `g^2` and
+        // exact length (`m` on main -> 100 chars; `nm` would be 101 chars),
+        // directly, via formula, and inside `to(...)`.
+        (
+            "",
+            "at_most(r().long_mass * q(\"1 g^2\") * p().unit_length, q(\"1 g^36*m\"), label = \"s\"),",
+            None,
+        ),
+        (
+            "w = p().unit_length\n\n",
+            "at_most(r().long_mass * q(\"1 g^2\") * w, q(\"1 g^36*m\"), label = \"s\"),",
+            None,
+        ),
+        (
+            "",
+            "at_most(to(r().long_mass * q(\"1 g^2\") * p().unit_length, \"g^36*m\"), q(\"1 g^36*m\"), label = \"s\"),",
+            None,
+        ),
+        // Round 1 finding 1: slope multiplied by unfixed `%` or `1`.
+        (
+            "",
+            "at_most(mean(samples.slope * r().fraction_pct), q(\"10 dB/%\") * r().fraction_pct, label = \"s\"),",
+            None,
+        ),
+        (
+            "",
+            "at_most(mean(samples.slope * r().fraction_one), q(\"10 dB/%\") * r().fraction_one, label = \"s\"),",
+            None,
+        ),
+        // Round 1 finding 2 & `within` with unfixed bounds: identical to main.
+        (
+            "",
+            "within(q(\"1 dB/Hz\"), r().density_goal, q(\"1 dB\"), label = \"d\"),",
+            None,
+        ),
+        (
+            "",
+            "within(q(\"1 (V/V)/Hz\"), r().density_goal, q(\"1 dB\"), label = \"d\"),",
+            Some("d's tolerance is a difference of its value's, in (V/V)/Hz, and this is in dB"),
+        ),
+        (
+            "",
+            "within(q(\"1 V\"), r().max_offset, q(\"1 dB\"), label = \"v\"),",
+            Some("v's tolerance is a difference of its value's, in V, and this is in dB"),
+        ),
+        (
+            "",
+            "within(q(\"1 V\"), r().max_offset, q(\"1 dBV\"), label = \"v\"),",
+            None,
+        ),
+        (
+            "",
+            "within(q(\"1 V\"), r().max_offset, q(\"5 mV\"), label = \"v\"),",
+            None,
+        ),
+        (
+            "",
+            "within(q(\"1 V\"), q(\"0 dBV\"), r().max_offset, label = \"v\"),",
+            None,
+        ),
+        (
+            "",
+            "within(q(\"1 dBV\"), r().max_offset, q(\"1 mV\"), label = \"v\"),",
+            Some("v's tolerance is a difference of its value's, in dB, and this is in mV"),
+        ),
+        (
+            "",
+            "within(q(\"1 F\"), r().max_load, q(\"1 dB\"), label = \"c\"),",
+            Some("c's tolerance is a difference of its value's, in F, and this is in dB"),
+        ),
+        (
+            "",
+            "within(q(\"1 m\"), r().span, q(\"1 dB\"), label = \"l\"),",
+            Some("l's tolerance is a difference of its value's, in m, and this is in dB"),
+        ),
+        (
+            "",
+            "within(q(\"25 degC\"), r().target_temp, q(\"1 K\"), label = \"t\"),",
+            None,
+        ),
+        (
+            "",
+            "within(q(\"25 degC\"), r().target_temp, q(\"1 dB\"), label = \"t\"),",
+            Some("t's tolerance is a difference of its value's, in K, and this is in dB"),
+        ),
+        (
+            "",
+            "within(q(\"25 degC\"), r().target_temp, q(\"1 degC\"), label = \"t\"),",
+            Some("t's tolerance is a difference of its value's, in K, and this is in degC"),
+        ),
+        (
+            "",
+            "within_relative(q(\"25 degC\"), r().target_temp, 0.1, label = \"t\"),",
+            Some(
+                "t: a tolerance relative to a target in degC means nothing, as 0 degC is no zero of the quantity: state it in K, within(target, tolerance)",
+            ),
+        ),
+        (
+            "",
+            "between(p().unit_length, r().span, q(\"1 um\"), label = \"l\"),",
+            None,
+        ),
+        // Round 1 finding 3: exact lengths with unfixed operands use `m` as
+        // `origin/main` did (avoiding false scale errors and preserving `m` in
+        // dimension-mismatch diagnostics).
+        (
+            "",
+            "at_most(r().span_power * p().unit_length * p().unit_length, q(\"1 m^18\"), label = \"s\"),",
+            None,
+        ),
+        (
+            "part = r().span_power * p().unit_length\n\n",
+            "at_most(part * p().unit_length, q(\"1 m^18\"), label = \"s\"),",
+            None,
+        ),
+        (
+            "",
+            "at_most(r().span * q(\"1 ym^16\") * p().unit_length * p().unit_length, q(\"1 m^19\"), label = \"s\"),",
+            None,
+        ),
+        (
+            "",
+            "at_most(r().span_power * p().unit_length * p().unit_length, q(\"1 V\"), label = \"s\"),",
+            Some(
+                "s's value is in ym^16*m*m and its limit in V, two dimensions: hold a figure to a limit of its own dimension",
+            ),
+        ),
+        // Round 3 finding 2: `current_factor_sensitivity` over a length-based
+        // 46-factor sample expression stays within the 100-char grammar bound
+        // because exact lengths remain typed in `m` (not `nm`).
+        (
+            "",
+            "at_most(current_factor_sensitivity(p().unit_length * q(\"1 1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1\") * cases.fraction), q(\"1e-2 m^2\"), label = \"s\"),",
+            None,
+        ),
+        // Round 3 finding 4: non-exact `within` fallback names exact lengths
+        // in `m`, identical to `origin/main`.
+        (
+            "",
+            "within(q(\"1 V\"), r().max_offset, p().unit_length, label = \"v\"),",
+            Some("v's tolerance is a difference of its value's, in V, and this is in m"),
+        ),
+        // Round 3 note 5: negating a `to(..., "dBV")` conversion is still
+        // refused at check time as on `origin/main` (never replaced with a
+        // literal).
+        (
+            "",
+            "at_most(-to(r().max_offset + to(p().unit_length * q(\"1 V/m\"), \"V\"), \"dBV\"), q(\"1 dBV\"), label = \"v\"),",
+            Some(
+                "a level takes no scale, as 2 times 10 dBm isn't 20 dBm: shift it by a difference in dB, or scale its value in V",
+            ),
+        ),
+    ];
+    for &(formulas, expect, want_suffix) in main_parity_cases {
+        let found = unit_probe_diagnostics(formulas, expect);
+        match want_suffix {
+            None => assert_eq!(found, Vec::<String>::new(), "{formulas}{expect}"),
+            Some(suffix) => {
+                assert_eq!(found.len(), 1, "{formulas}{expect}: {found:?}");
+                assert!(
+                    found[0].ends_with(suffix),
+                    "{formulas}{expect}: got {:?}, want suffix {:?}",
+                    found[0],
+                    suffix
+                );
+            }
+        }
+    }
+    // Round 3 finding 1: five tables each alternating `p().unit_length` and
+    // `q("1 m")` do not split into 2^5 = 32 unit combinations because lengths
+    // stay typed in `m` as on `origin/main`.
+    let five_tables = r#"
+x0 = {0: p().unit_length, 1: q("1 m")}[condition()["a0"]]
+x1 = {0: p().unit_length, 1: q("1 m")}[condition()["a1"]]
+x2 = {0: p().unit_length, 1: q("1 m")}[condition()["a2"]]
+x3 = {0: p().unit_length, 1: q("1 m")}[condition()["a3"]]
+x4 = {0: p().unit_length, 1: q("1 m")}[condition()["a4"]]
+
+spec(
+    dc_states = {"nominal": dc_state(bench().buffer, typical = True)},
+    no_activity = "biased at DC",
+    no_steering = "a buffer of a DC level",
+    tests = {
+        "probe": test(
+            conditions = sweep("a0", q("0 1"), q("1 1")) * sweep("a1", q("0 1"), q("1 1")) * sweep("a2", q("0 1"), q("1 1")) * sweep("a3", q("0 1"), q("1 1")) * sweep("a4", q("0 1"), q("1 1")),
+            expect = [at_most(x0 + x1 + x2 + x3 + x4, q("6 m"), label = "case")],
+        ),
+    },
+)
+"#;
+    assert_eq!(diagnostics(BENCH, five_tables), Vec::<String>::new());
+    // Dimensional exponent overflow stays refused statically.
+    let overflow =
+        unit_probe_diagnostics("", "at_most(r().span ** 100, q(\"1 m\"), label = \"s\"),");
+    assert!(
+        overflow
+            .iter()
+            .any(|d| d.contains("an exponent is an integer from 1 to 99")),
+        "{overflow:?}"
+    );
+}
+
+#[test]
+fn statistic_no_normative_unit_suggests_only_converting_forms_and_handles_grammar_bounds() {
+    // Helper to extract every `to(..., "<unit>")` unit suggested in a
+    // `no_normative_unit` diagnostic.
+    let suggested_units = |message: &str| -> Vec<String> {
+        let mut units = Vec::new();
+        let mut rest = message;
+        while let Some(pos) = rest.find("to(..., \"") {
+            let after = &rest[pos + "to(..., \"".len()..];
+            let end = after.find('"').expect("closing quote");
+            units.push(after[..end].to_string());
+            rest = &after[end + 1..];
+        }
+        units
+    };
+
+    // For `dB`, `dB/Hz`, `dB/kHz`, and `dB/Hz^(1/2)`, check every statistic and
+    // verify EVERY suggested form passes the checker.
+    for (unit_label, sample_expr_mc, sample_expr_grad, want_units) in [
+        (
+            "dB",
+            "to(samples.gain, \"dB\")",
+            "to(cases.gain, \"dB\")",
+            vec!["V/V", "W/W"],
+        ),
+        (
+            "dB/Hz",
+            "to(samples.gain / q(\"1 Hz\"), \"dB/Hz\")",
+            "to(cases.gain / q(\"1 Hz\"), \"dB/Hz\")",
+            vec!["(V/V)/Hz", "(W/W)/Hz"],
+        ),
+        (
+            "dB/kHz",
+            "to(samples.gain / q(\"1 Hz\"), \"dB/kHz\")",
+            "to(cases.gain / q(\"1 Hz\"), \"dB/kHz\")",
+            vec!["(V/V)/Hz", "(W/W)/Hz"],
+        ),
+        (
+            "dB/Hz^(1/2)",
+            "to(samples.gain / sqrt(q(\"1 Hz\")), \"dB/Hz^(1/2)\")",
+            "to(cases.gain / sqrt(q(\"1 Hz\")), \"dB/Hz^(1/2)\")",
+            vec!["(V/V)/Hz^(1/2)", "(W/W)/Hz^(1/2)"],
+        ),
+    ] {
+        for (stat, sample_expr, per) in [
+            ("sigma", sample_expr_mc, None),
+            ("mean", sample_expr_mc, None),
+            ("threshold_sensitivity", sample_expr_grad, Some("V/m")),
+            ("current_factor_sensitivity", sample_expr_grad, Some("%/mm")),
+        ] {
+            let refused = unit_probe_diagnostics(
+                "",
+                &format!("at_most({stat}({sample_expr}), q(\"1 V\"), label = \"s\"),"),
+            );
+            assert_eq!(refused.len(), 1, "{stat} ({unit_label}): {refused:?}");
+            let expected = crate::no_normative_unit(stat, &[unit_label]);
+            assert!(
+                refused[0].ends_with(&expected),
+                "{stat} ({unit_label}): got {:?}, want suffix {:?}",
+                refused[0],
+                expected
+            );
+            let suggestions = suggested_units(&refused[0]);
+            assert_eq!(
+                suggestions, want_units,
+                "{stat} ({unit_label}): unexpected suggestions in {:?}",
+                refused[0]
+            );
+            for suggested in &suggestions {
+                let limit_unit = match per {
+                    None => suggested.clone(),
+                    Some(grad) => quantity::quotient(suggested, grad).expect("limit unit"),
+                };
+                let accepted = format!(
+                    "at_most({stat}(to({sample_expr}, \"{suggested}\")), q(\"1 {limit_unit}\"), label = \"s\"),"
+                );
+                assert_eq!(
+                    unit_probe_diagnostics("", &accepted),
+                    Vec::<String>::new(),
+                    "suggested form {suggested} for {stat} ({unit_label}) failed checker: {accepted}"
+                );
+            }
+        }
+    }
+
+    // For a unit whose normative spelling exceeds the grammar's bounds (`g^34`),
+    // say so and suggest no respelling.
+    for (stat, sample_expr) in [
+        ("sigma", "samples.fraction * q(\"1 g^34\")"),
+        ("mean", "samples.fraction * q(\"1 g^34\")"),
+        ("threshold_sensitivity", "cases.fraction * q(\"1 g^34\")"),
+        (
+            "current_factor_sensitivity",
+            "cases.fraction * q(\"1 g^34\")",
+        ),
+    ] {
+        let refused = unit_probe_diagnostics(
+            "",
+            &format!("at_most({stat}({sample_expr}), q(\"1 g^34\"), label = \"s\"),"),
+        );
+        assert_eq!(refused.len(), 1, "{stat} (g^34): {refused:?}");
+        assert!(
+            refused[0].ends_with(&format!(
+                "{stat}: samples in g^34 establish no normative unit: its normative spelling exceeds the unit grammar's bounds"
+            )),
+            "{stat} (g^34): got {:?}",
+            refused[0]
+        );
+        assert!(
+            !refused[0].contains("to("),
+            "{stat} (g^34) must not suggest a respelling: {:?}",
+            refused[0]
+        );
+    }
 }
 
 #[test]
@@ -2609,14 +3483,14 @@ fn each_holds_a_written_dicts_figures_apart_in_its_written_order() {
 #[test]
 fn is_true_holds_a_bool_of_a_result_true_or_every_one_across_a_collection() {
     // The Python's expect_true: a condition of a measure's result, or every
-    // element's of a path across a collection, its keys as every's.
+    // element's of a path across a collection, its keys as worst's.
     let kick = "at_most(step.kick, r().max_offset, label = \"kick\")";
     let with = |expectation: &str| spec_with(kick, expectation);
     for taken in [
         "is_true(step.settled, label = \"settled\")",
-        "is_true(every(step.steps.settled), label = \"settled\")",
-        "is_true(every(step.steps[1:].settled), label = \"settled\")",
-        "is_true(every(step.outputs.settled), label = \"settled\", doc = \"Every output settles.\")",
+        "is_true(worst(step.steps.settled), label = \"settled\")",
+        "is_true(worst(step.steps[1:].settled), label = \"settled\")",
+        "is_true(worst(step.outputs.settled), label = \"settled\", doc = \"Every output settles.\")",
     ] {
         assert_eq!(with(taken), Vec::<String>::new(), "{taken}");
     }
@@ -2634,29 +3508,29 @@ fn is_true_holds_a_bool_of_a_result_true_or_every_one_across_a_collection() {
         // A path, not an expression.
         (
             "is_true(step.kick * 2, label = \"kick\")",
-            "spec:48:31: kick: is_true holds a bool of a measure's result true, which a path reads, not an expression: as is_true(every(cycles.cycles.decided), label = \"correct_decisions\")",
+            "spec:48:31: kick: is_true holds a bool of a measure's result true, which a path reads, not an expression: as is_true(worst(cycles.cycles.decided), label = \"correct_decisions\")",
         ),
-        // No guideline, never each, every across a collection alone, its
+        // No guideline, never each, worst across a collection alone, its
         // label without {}, and one result's, of the test's measures.
         (
-            "is_true(every(step.steps.settled) , label = \"settled\", holds = \"SUPPLY_WIRING\")",
+            "is_true(worst(step.steps.settled) , label = \"settled\", holds = \"SUPPLY_WIRING\")",
             "spec:48:67: settled: is_true holds conditions, not figures, and no guideline of the PDK's",
         ),
         (
             "is_true(each(step.steps.settled), label = \"{}_settled\")",
-            "spec:48:65: {}_settled: is_true holds every condition true, every(...), as one measurement naming the first that is false, not each a measurement of its own: as is_true(every(cycles.cycles.decided), label = \"correct_decisions\")",
+            "spec:48:65: {}_settled: is_true holds every condition true, worst(...), as one measurement naming the first that is false, not each a measurement of its own: as is_true(worst(cycles.cycles.decided), label = \"correct_decisions\")",
         ),
         (
             "is_true(step.steps.settled, label = \"settled\")",
-            "spec:48:31: settled: step.steps is a list of messages, of which an expression reads one, as step.steps[0].field, or, as an expectation's value, every one, each(step.steps) or every(step.steps)",
+            "spec:48:31: settled: step.steps is a list of messages, of which an expression reads one, as step.steps[0].field, or, as an expectation's value, every one, each(step.steps) or worst(step.steps)",
         ),
         (
-            "is_true(every(step.settled), label = \"settled\")",
-            "spec:48:37: settled: every(...) holds several conditions, a path of a measure's result across a list's or a map's elements to a bool of each, as is_true(every(cycles.cycles.decided), label = \"correct_decisions\")",
+            "is_true(worst(step.settled), label = \"settled\")",
+            "spec:48:37: settled: worst(...) holds several conditions, a path of a measure's result across a list's or a map's elements to a bool of each, as is_true(worst(cycles.cycles.decided), label = \"correct_decisions\")",
         ),
         (
-            "is_true(every(step.steps.settled), label = \"{}_settled\")",
-            "spec:48:66: {}_settled: every(...)'s expectation is one measurement, which records the key of the first condition that is false beside its label: a label without {}",
+            "is_true(worst(step.steps.settled), label = \"{}_settled\")",
+            "spec:48:66: {}_settled: worst(...)'s expectation is one measurement, which records the key of the first condition that is false beside its label: a label without {}",
         ),
         (
             "is_true(steps.settled, label = \"settled\")",
@@ -2672,7 +3546,7 @@ fn is_true_holds_a_bool_of_a_result_true_or_every_one_across_a_collection() {
     }
     // It prints as it is written, and reads back with its flag and its
     // limit, none but true.
-    let written = "is_true(every(step.steps[1:].settled), label = \"settled\")";
+    let written = "is_true(worst(step.steps[1:].settled), label = \"settled\")";
     let formatted = crate::format(&replaced(SPEC, kick, written), File::Spec).expect("formats");
     assert!(formatted.contains(written), "{formatted}");
     let read = read_spec(&formatted).expect("reads");
@@ -2682,10 +3556,10 @@ fn is_true_holds_a_bool_of_a_result_true_or_every_one_across_a_collection() {
 }
 
 #[test]
-fn a_path_reads_across_one_collection_as_each_or_every() {
+fn a_path_reads_across_one_collection_as_each_or_worst() {
     // A path of a measure's result across a map or a list, or a range of a
     // list's positions, every element's figure, each a measurement of its
-    // own (each) or one of the one nearest failing (every), in its
+    // own (each) or one of the one nearest failing (worst), in its
     // statistics too.
     let kick = "at_most(step.kick, r().max_offset, label = \"kick\")";
     let with = |expectation: &str| spec_with(kick, expectation);
@@ -2693,7 +3567,7 @@ fn a_path_reads_across_one_collection_as_each_or_every() {
         "at_most(each(step.errors), q(\"0.1 1\"), label = \"{}_error\")",
         "at_most(each(step.errors[1:]), q(\"0.1 1\"), label = \"{}_error\")",
         "at_most(each(step.errors[-1:]), q(\"0.1 1\"), label = \"{}_error\")",
-        "at_most(every(step.errors), q(\"0.1 1\"), label = \"error\")",
+        "at_most(worst(step.errors), q(\"0.1 1\"), label = \"error\")",
         "at_most(each(step.levels), r().max_offset, label = \"{}_level\")",
         "at_most(each(step.outputs.error), q(\"0.1 1\"), label = \"{}_error\")",
         "at_most(each(step.outputs[\"a\"].settling), q(\"1 ns\"), label = \"{}_settling\")",
@@ -2704,7 +3578,7 @@ fn a_path_reads_across_one_collection_as_each_or_every() {
         // One path twice is one.
         "at_most(each(step.errors + step.errors), q(\"0.1 1\"), label = \"{}_error\")",
         "at_most(each(3 * sigma(steps.levels)), r().max_offset, label = \"{}_3sigma\")",
-        "at_most(every(3 * sigma(steps.errors[1:])), q(\"0.1 1\"), label = \"spread\")",
+        "at_most(worst(3 * sigma(steps.errors[1:])), q(\"0.1 1\"), label = \"spread\")",
         "at_most(each(threshold_sensitivity(shifts.levels)), r().max_offset / process().threshold_gradient, label = \"{}_threshold\")",
     ] {
         assert_eq!(with(taken), Vec::<String>::new(), "{taken}");
@@ -2713,11 +3587,11 @@ fn a_path_reads_across_one_collection_as_each_or_every() {
         // Across a collection outside an expectation of several.
         (
             "at_most(step.errors, q(\"0.1 1\"), label = \"error\")",
-            "spec:48:31: step.errors is a list of quantities, of which an expression reads one, as step.errors[0], or, as an expectation's value, every one, each(step.errors) or every(step.errors)",
+            "spec:48:31: step.errors is a list of quantities, of which an expression reads one, as step.errors[0], or, as an expectation's value, every one, each(step.errors) or worst(step.errors)",
         ),
         (
             "at_most(each({\"a\": step.errors}), q(\"0.1 1\"), label = \"{}_error\")",
-            "spec:48:42: step.errors is a list of quantities, of which an expression reads one, as step.errors[0], or, as an expectation's value, every one, each(step.errors) or every(step.errors)",
+            "spec:48:42: step.errors is a list of quantities, of which an expression reads one, as step.errors[0], or, as an expectation's value, every one, each(step.errors) or worst(step.errors)",
         ),
         // Two collections in a path, and two paths across one each.
         (
@@ -2766,20 +3640,20 @@ fn a_path_reads_across_one_collection_as_each_or_every() {
             "at_most(step.groups[0].level, r().max_offset, label = \"level\")",
             "spec:48:31: step.groups is a list of messages each named by its name, of which an expression reads one by its name, as step.groups[\"...\"], not by its position",
         ),
-        // every's one measurement names no key in its label.
+        // worst's one measurement names no key in its label.
         (
-            "at_most(every(step.errors), q(\"0.1 1\"), label = \"{}_error\")",
-            "spec:48:71: {}_error: every(...)'s expectation is one measurement, which records the key of the figure nearest failing beside its label: a label without {}, as \"current_budget\"",
+            "at_most(worst(step.errors), q(\"0.1 1\"), label = \"{}_error\")",
+            "spec:48:71: {}_error: worst(...)'s expectation is one measurement, which records the key of the figure nearest failing beside its label: a label without {}, as \"current_budget\"",
         ),
-        // A value of several that reads across nothing, every of a dict,
+        // A value of several that reads across nothing, worst of a dict,
         // and across what isn't a measure's result.
         (
             "at_most(each(step.kick), r().max_offset, label = \"{}_kick\")",
             "spec:48:36: each(...) holds several figures: a path of a measure's result across a map's or a list's elements, as each(curve.linearity), each(curve.current_budget) or each(cycles.cycles[1:].decision_time), each element's figure, or a dict of figures, as each({\"low\": low.dc_gain, \"high\": high.dc_gain})",
         ),
         (
-            "at_most(every({\"a\": step.kick}), r().max_offset, label = \"kick\")",
-            "spec:48:31: every(...) reads one path of a measure's result across a collection's elements, as every(curve.current_budget) or every(cycles.cycles[1:].decision_time)",
+            "at_most(worst({\"a\": step.kick}), r().max_offset, label = \"kick\")",
+            "spec:48:31: worst(...) reads one path of a measure's result across a collection's elements, as worst(curve.current_budget) or worst(cycles.cycles[1:].decision_time)",
         ),
         (
             "at_most(each(p().steps), q(\"1 V\"), label = \"{}_step\")",
@@ -2800,7 +3674,7 @@ fn a_path_reads_across_one_collection_as_each_or_every() {
         assert_eq!(with(expectation), [why], "{expectation}");
     }
     // It prints as it is written, and reads back with its flag.
-    let written = "at_most(every(step.steps[-1].settling[1:]), q(\"1 ns\"), label = \"settling\")";
+    let written = "at_most(worst(step.steps[-1].settling[1:]), q(\"1 ns\"), label = \"settling\")";
     let formatted = crate::format(&replaced(SPEC, kick, written), File::Spec).expect("formats");
     assert!(formatted.contains(written), "{formatted}");
     let read = read_spec(&formatted).expect("reads");
@@ -2817,7 +3691,7 @@ fn a_path_reads_across_one_collection_as_each_or_every() {
     assert_eq!(
         messages,
         [
-            "an expectation's value is each(...)'s figures or every(...)'s, not both: unset each or every"
+            "an expectation's value is each(...)'s figures or worst(...)'s, not both: unset each or every"
         ]
     );
 }
@@ -2844,7 +3718,7 @@ fn a_limit_of_each_keys_own_reads_across_a_collection_as_the_value_does() {
             "spec:48:69: a limit of each key's own, each(...), is the limit of an expectation whose value is each(...), each key's bound its own: write each(...) for the value too, or a bound for every key",
         ),
         (
-            "at_most(every(step.errors), each(step.errors), label = \"error\")",
+            "at_most(worst(step.errors), each(step.errors), label = \"error\")",
             "spec:48:78: a limit of each key's own, each(...), is the limit of an expectation whose value is each(...), each key's bound its own: write each(...) for the value too, or a bound for every key",
         ),
         // Reading across nothing, or two paths, or of a dict.
@@ -2919,7 +3793,7 @@ fn a_limit_reads_a_measures_figure_through_a_key_or_a_position() {
 fn sum_adds_the_figures_of_a_path_across_a_collection_the_layouts_coupling_too() {
     // One measurement, of the figures' sum, of a path of a measure's result
     // across a collection or of the layout's coupling into a sensitive net,
-    // by aggressor, which each(...) and every(...) read across too.
+    // by aggressor, which each(...) and worst(...) read across too.
     let kick = "at_most(step.kick, r().max_offset, label = \"kick\")";
     let with = |expectation: &str| spec_with(kick, expectation);
     for taken in [
@@ -2928,7 +3802,7 @@ fn sum_adds_the_figures_of_a_path_across_a_collection_the_layouts_coupling_too()
         "at_most(sum(abs(layout().coupling[\"ibias\"])), q(\"1 fF\"), label = \"ibias_coupling\")",
         "at_most(layout().coupling[\"ibias\"][\"outa\"], q(\"1 fF\"), label = \"outa\")",
         "at_most(each(layout().coupling[\"ibias\"]), q(\"1 fF\"), label = \"{}_coupling\")",
-        "at_most(every(layout().coupling[\"ibias\"]), q(\"1 fF\"), label = \"coupling\")",
+        "at_most(worst(layout().coupling[\"ibias\"]), q(\"1 fF\"), label = \"coupling\")",
     ] {
         assert_eq!(with(taken), Vec::<String>::new(), "{taken}");
     }
@@ -2960,7 +3834,7 @@ fn sum_adds_the_figures_of_a_path_across_a_collection_the_layouts_coupling_too()
         // name; of F.
         (
             "at_most(layout().coupling[\"ibias\"], q(\"1 fF\"), label = \"coupling\")",
-            "spec:48:31: layout().coupling[\"ibias\"] is a map by aggressor, read across in an expectation's value, sum(abs(layout().coupling[\"ibias\"])), each(...) or every(...), or one aggressor's, layout().coupling[\"ibias\"][\"outa\"]",
+            "spec:48:31: layout().coupling[\"ibias\"] is a map by aggressor, read across in an expectation's value, sum(abs(layout().coupling[\"ibias\"])), each(...) or worst(...), or one aggressor's, layout().coupling[\"ibias\"][\"outa\"]",
         ),
         (
             "at_most(layout().coupling, q(\"1 fF\"), label = \"coupling\")",
@@ -2993,7 +3867,249 @@ fn sum_adds_the_figures_of_a_path_across_a_collection_the_layouts_coupling_too()
     assert_eq!(
         messages,
         [
-            "an expectation's value is sum(...)'s one figure, or each(...)'s or every(...)'s several, not both: unset sum, or each and every"
+            "an expectation's value is sum(...)'s one figure, or each(...)'s or worst(...)'s several, not both: unset sum, or each and every"
+        ]
+    );
+}
+
+#[test]
+fn greatest_least_and_peak_to_peak_reduce_a_collection_to_one_figure() {
+    let kick = "at_most(step.kick, r().max_offset, label = \"kick\")";
+    let with = |expectation: &str| spec_with(kick, expectation);
+    // Accepted across maps, lists, slices, repeated named messages, layout
+    // coupling, expressions of an element, levels and absolute temperatures.
+    for taken in [
+        "at_most(greatest(step.levels), r().max_offset, label = \"high_level\")",
+        "at_least(least(step.levels), q(\"0 V\"), label = \"low_level\")",
+        "at_most(peak_to_peak(step.levels), r().max_offset, label = \"level_spread\")",
+        "at_most(greatest(abs(step.errors[1:])), q(\"1 1\"), label = \"high_error\")",
+        "at_least(least(step.errors[1:]), q(\"-1 1\"), label = \"low_error\")",
+        "at_most(peak_to_peak(step.errors[1:]), q(\"1 1\"), label = \"error_spread\")",
+        "at_most(greatest(step.groups.level), r().max_offset, label = \"group_high\")",
+        "at_most(peak_to_peak(step.steps[-1].settling[1:]), q(\"1 ns\"), label = \"settling_spread\")",
+        "at_most(greatest(abs(layout().coupling[\"ibias\"])), q(\"1 fF\"), label = \"max_coupling\")",
+        "at_most(least(abs(layout().coupling[\"ibias\"])), q(\"1 fF\"), label = \"min_coupling\")",
+        "at_most(peak_to_peak(layout().coupling[\"ibias\"]), q(\"1 fF\"), label = \"coupling_spread\")",
+        // greatest and least keep their operand's unit (levels and degC).
+        "at_most(greatest(to(step.levels, \"dBV\")), q(\"0 dBV\"), label = \"high_dbv\")",
+        "at_least(least(to(step.levels, \"dBV\")), q(\"-20 dBV\"), label = \"low_dbv\")",
+        "at_most(greatest(condition().temperature + step.errors * q(\"1 K\")), q(\"85 degC\"), label = \"high_temp\")",
+        "at_least(least(condition().temperature + step.errors * q(\"1 K\")), q(\"-40 degC\"), label = \"low_temp\")",
+        // peak_to_peak is typed by difference_unit: dB for levels, K for degC.
+        "at_most(peak_to_peak(to(step.levels, \"dBV\")), q(\"3 dB\"), label = \"dbv_spread\")",
+        "within(peak_to_peak(to(step.levels, \"dBV\")), q(\"3 dB\"), q(\"0.5 dB\"), label = \"dbv_spread\")",
+        "at_most(peak_to_peak(condition().temperature + step.errors * q(\"1 K\")), q(\"5 K\"), label = \"temp_spread\")",
+        "within_relative(peak_to_peak(condition().temperature + step.errors * q(\"1 K\")), q(\"5 K\"), 0.1, label = \"temp_spread\")",
+        // Guidelines: SUPPLY_WIRING accepts a voltage reduction.
+        "at_most(greatest(step.levels), r().max_offset, label = \"drop\", holds = \"SUPPLY_WIRING\")",
+        "at_most(peak_to_peak(step.levels), r().max_offset, label = \"drop\", holds = \"SUPPLY_WIRING\")",
+    ] {
+        assert_eq!(with(taken), Vec::<String>::new(), "{taken}");
+    }
+    let refused = [
+        // One measurement, whose label names no key.
+        (
+            "at_most(greatest(step.levels), r().max_offset, label = \"{}_levels\")",
+            "spec:48:78: {}_levels: greatest(...)'s expectation is one measurement, of its figures' greatest figure: a label without {}, as \"spread\"",
+        ),
+        (
+            "at_most(least(step.levels), r().max_offset, label = \"{}_levels\")",
+            "spec:48:75: {}_levels: least(...)'s expectation is one measurement, of its figures' least figure: a label without {}, as \"spread\"",
+        ),
+        (
+            "at_most(peak_to_peak(step.levels), r().max_offset, label = \"{}_levels\")",
+            "spec:48:82: {}_levels: peak_to_peak(...)'s expectation is one measurement, of its figures' peak-to-peak spread: a label without {}, as \"spread\"",
+        ),
+        // Across nothing, two paths, a dict, wrong arity, keywords, or an estimate.
+        (
+            "at_most(greatest(step.kick), r().max_offset, label = \"kick\")",
+            "spec:48:40: greatest(...) reduces several figures: a path across a map's or a list's elements, of a measure's result or of the layout's coupling into a net, as greatest(curve.current_budget) or greatest(cycles.cycles[1:].decision_time), each element's figure, or an expression of it",
+        ),
+        (
+            "at_most(least(step.kick), r().max_offset, label = \"kick\")",
+            "spec:48:37: least(...) reduces several figures: a path across a map's or a list's elements, of a measure's result or of the layout's coupling into a net, as least(curve.current_budget) or least(cycles.cycles[1:].decision_time), each element's figure, or an expression of it",
+        ),
+        (
+            "at_most(peak_to_peak(step.kick), r().max_offset, label = \"kick\")",
+            "spec:48:44: peak_to_peak(...) reduces several figures: a path across a map's or a list's elements, of a measure's result or of the layout's coupling into a net, as peak_to_peak(curve.current_budget) or peak_to_peak(cycles.cycles[1:].decision_time), each element's figure, or an expression of it",
+        ),
+        (
+            "at_most(greatest(step.levels + step.groups.level), r().max_offset, label = \"levels\")",
+            "spec:48:40: greatest(...) reads one path across one collection, and this reads step.groups.level and step.levels: each element's figure is named by its key, which two paths would each give",
+        ),
+        (
+            "at_most(greatest({\"a\": step.kick}), r().max_offset, label = \"kick\")",
+            "spec:48:31: greatest(...) takes the greatest of the figures of one path across a collection's elements, or of an expression of it, as greatest(abs(cycles.cycles[1:].kickback)) or greatest(curve.current_budget)",
+        ),
+        (
+            "at_most(least(step.levels, step.levels), r().max_offset, label = \"kick\")",
+            "spec:48:31: least(...) takes the least of the figures of one path across a collection's elements, or of an expression of it, as least(cycles.cycles[1:].kickback) or least(curve.current_budget)",
+        ),
+        (
+            "at_most(peak_to_peak(step.levels, over = \"temperature\"), r().max_offset, label = \"kick\")",
+            "spec:48:31: peak_to_peak(...) takes the greatest less the least of the figures of one path across a collection's elements, or of an expression of it, as peak_to_peak(cycles.cycles[1:].kickback) or peak_to_peak(curve.current_budget)",
+        ),
+        (
+            "at_most(greatest(3 * sigma(steps.levels)), r().max_offset, label = \"levels\")",
+            "spec:48:40: greatest(...) reduces quantities across a collection, and this is a statistic of Monte Carlo samples, an estimate, which it doesn't reduce: hold each element's statistic to the limit apart, each(...)",
+        ),
+        (
+            "at_most(least(mean(steps.levels)), r().max_offset, label = \"levels\")",
+            "spec:48:37: least(...) reduces quantities across a collection, and this is a statistic of Monte Carlo samples, an estimate, which it doesn't reduce: hold each element's statistic to the limit apart, each(...)",
+        ),
+        (
+            "at_most(peak_to_peak(sigma(steps.levels)), r().max_offset, label = \"levels\")",
+            "spec:48:44: peak_to_peak(...) reduces quantities across a collection, and this is a statistic of Monte Carlo samples, an estimate, which it doesn't reduce: hold each element's statistic to the limit apart, each(...)",
+        ),
+        // peak_to_peak unit checking: difference_unit refuses level/degC limits.
+        (
+            "at_most(peak_to_peak(to(step.levels, \"dBV\")), q(\"1 dBV\"), label = \"spread\")",
+            "spec:48:69: spread's value is in dB and its limit in dBV, two dimensions: hold a figure to a limit of its own dimension",
+        ),
+        (
+            "at_most(peak_to_peak(to(step.levels, \"dBV\")), q(\"1 V\"), label = \"spread\")",
+            "spec:48:69: spread's value is in dB and its limit in V, two dimensions: hold a figure to a limit of its own dimension",
+        ),
+        (
+            "at_most(peak_to_peak(condition().temperature + step.errors * q(\"1 K\")), q(\"5 degC\"), label = \"spread\")",
+            "spec:48:95: spread's value is in K and its limit in degC, two dimensions: hold a figure to a limit of its own dimension",
+        ),
+        (
+            "at_most(peak_to_peak(to(step.levels, \"dBV\")), q(\"1 dB\"), label = \"drop\", holds = \"SUPPLY_WIRING\")",
+            "spec:48:104: drop holds a supply's wiring, which only a drop of a supply or ground holds, in V, and this is in dB",
+        ),
+        (
+            "at_most(greatest(step.levels), r().max_offset, label = \"spread\", holds = \"RESISTOR_SIZE\")",
+            "spec:48:96: spread holds resistors' size, which only a spread of Monte Carlo samples holds, a standard deviation's bound, sigma(...), scaled or its absolute value",
+        ),
+        // Refused in is_true.
+        (
+            "is_true(greatest(step.steps.settled), label = \"settled\")",
+            "spec:48:69: settled: is_true holds every condition true, worst(...), not a reduction of figures, greatest(...): as is_true(worst(cycles.cycles.decided), label = \"correct_decisions\")",
+        ),
+        (
+            "is_true(least(step.steps.settled), label = \"settled\")",
+            "spec:48:66: settled: is_true holds every condition true, worst(...), not a reduction of figures, least(...): as is_true(worst(cycles.cycles.decided), label = \"correct_decisions\")",
+        ),
+        (
+            "is_true(peak_to_peak(step.steps.settled), label = \"settled\")",
+            "spec:48:73: settled: is_true holds every condition true, worst(...), not a reduction of figures, peak_to_peak(...): as is_true(worst(cycles.cycles.decided), label = \"correct_decisions\")",
+        ),
+        // Refused inside arithmetic, another reduction, a statistic or a limit.
+        (
+            "at_most(2 * greatest(step.levels), r().max_offset, label = \"levels\")",
+            "spec:48:35: greatest(...) reduces a collection to one figure and stands as an expectation's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula",
+        ),
+        (
+            "at_most(abs(least(step.levels)), r().max_offset, label = \"levels\")",
+            "spec:48:35: least(...) reduces a collection to one figure and stands as an expectation's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula",
+        ),
+        (
+            "at_most(step.kick, peak_to_peak(step.levels), label = \"kick\")",
+            "spec:48:42: peak_to_peak(...) reduces a collection to one figure and stands as an expectation's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula",
+        ),
+        (
+            "at_most(greatest(least(step.levels)), r().max_offset, label = \"levels\")",
+            "spec:48:40: least(...) reduces a collection to one figure and stands as an expectation's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula",
+        ),
+        (
+            "at_most(each(greatest(step.levels)), r().max_offset, label = \"{}_levels\")",
+            "spec:48:36: greatest(...) reduces a collection to one figure and stands as an expectation's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula",
+        ),
+        (
+            "at_most(worst(peak_to_peak(step.levels)), r().max_offset, label = \"levels\")",
+            "spec:48:37: peak_to_peak(...) reduces a collection to one figure and stands as an expectation's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula",
+        ),
+        (
+            "at_most(sigma(greatest(steps.levels)), r().max_offset, label = \"levels\")",
+            "spec:48:37: greatest(...) reduces a collection to one figure and stands as an expectation's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula",
+        ),
+        (
+            "at_most(sum(step.levels) + q(\"1 V\"), r().max_offset, label = \"levels\")",
+            "spec:48:31: sum(...) reduces a collection to one figure and stands as an expectation's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula",
+        ),
+    ];
+    for (expectation, why) in refused {
+        assert_eq!(with(expectation), [why], "{expectation}");
+    }
+    // Also refused in a formula.
+    let in_formula = format!("spread = peak_to_peak(q(\"1 V\"))\n\n{SPEC}");
+    assert_eq!(
+        diagnostics(BENCH, &in_formula),
+        [
+            "spec:1:10: peak_to_peak(...) reduces a collection to one figure and stands as an expectation's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula"
+        ]
+    );
+    // Stick's rule: the names are not reserved as measure names.
+    let named_measure = SPEC
+        .replace("levels := bench().levels", "greatest := bench().levels")
+        .replace("levels.currents", "greatest.currents")
+        .replace("levels.voltages", "greatest.voltages");
+    assert_eq!(diagnostics(BENCH, &named_measure), Vec::<String>::new());
+    // Each prints as it is written and reads back with its own flag.
+    for (written, expected_flags) in [
+        (
+            "at_most(greatest(step.levels), r().max_offset, label = \"high_level\")",
+            (true, false, false),
+        ),
+        (
+            "at_least(least(step.levels), q(\"0 V\"), label = \"low_level\")",
+            (false, true, false),
+        ),
+        (
+            "at_most(peak_to_peak(step.levels), r().max_offset, label = \"level_spread\")",
+            (false, false, true),
+        ),
+    ] {
+        let formatted = crate::format(&replaced(SPEC, kick, written), File::Spec).expect("formats");
+        assert!(formatted.contains(written), "{formatted}");
+        let read = read_spec(&formatted).expect("reads");
+        let found = &read.tests[3].expectations[0];
+        assert_eq!(
+            (found.greatest, found.least, found.peak_to_peak),
+            expected_flags
+        );
+        assert!(!found.each && !found.every && !found.sum);
+        assert_eq!(found.value.text, "step.levels");
+    }
+    // A model, as a GUI edits the proto, holds at most one collection form
+    // and no entries beside greatest/least/peak_to_peak.
+    let base = read_spec(&replaced(
+        SPEC,
+        kick,
+        "at_most(greatest(step.levels), r().max_offset, label = \"high_level\")",
+    ))
+    .expect("reads");
+    let mut two = base.clone();
+    two.tests[3].expectations[0].least = true;
+    assert_eq!(
+        crate::structure::spec(&two)
+            .iter()
+            .map(|d| d.message.clone())
+            .collect::<Vec<_>>(),
+        [
+            "an expectation's value takes at most one collection form, not greatest and least: keep one"
+        ]
+    );
+    let mut with_entries = base;
+    with_entries.tests[3].expectations[0]
+        .entries
+        .push(crate::model::Binding {
+            name: "a".to_string(),
+            value: crate::model::Expression {
+                text: "step.kick".to_string(),
+                ..Default::default()
+            }
+            .into(),
+            ..Default::default()
+        });
+    assert_eq!(
+        crate::structure::spec(&with_entries)
+            .iter()
+            .map(|d| d.message.clone())
+            .collect::<Vec<_>>(),
+        [
+            "greatest(...) reads a path across a collection, its value, and no entries: unset the entries"
         ]
     );
 }
@@ -4011,7 +5127,7 @@ fn a_key_of_a_map_of_lengths_named_as_a_repeated_role_is_one_that_it_binds() {
         holds("step.channels[\"inp\"].settled"),
         ["spec:48:31: settled: step.channels has no \"inp\": its instance reads channels of out"]
     );
-    assert_eq!(holds("every(step.channels.settled)"), Vec::<String>::new());
+    assert_eq!(holds("worst(step.channels.settled)"), Vec::<String>::new());
     assert_eq!(
         diagnostics(&bound, &SPEC.replace(kick, &tap("out"))),
         Vec::<String>::new()
@@ -4899,7 +6015,7 @@ fn a_tests_conditions_are_a_sum_of_products_as_conditions_py_joins_them() {
         ),
         (
             "conditions = corners(\"tt\") + 1,",
-            "spec:7:42: an axis of conditions is corners(...), passive_corners(...), temperatures(...), supplies(...), sweep(...) or a formula of conditions, by its name",
+            "spec:7:42: an axis of conditions is corners(...), passive_corners(...), temperatures(...), supplies(...), sweep(...), points(...) or a formula of conditions, by its name",
         ),
     ] {
         assert_eq!(spec_with(product, conditions), [why], "{conditions}");
@@ -5755,4 +6871,331 @@ fn a_switch_and_the_controlled_sources_pins_are_named() {
     assert_eq!(crate::ElementKind::Switch.pins(), ["a", "b", "cp", "cn"]);
     assert_eq!(crate::ElementKind::Vcvs.pins(), ["p", "n", "cp", "cn"]);
     assert_eq!(crate::ElementKind::Vccs.pins(), ["p", "n", "cp", "cn"]);
+}
+
+#[test]
+fn points_axis_binds_columns_including_int32_parameters_and_formats() {
+    // A `points` column in `1` binds to an `int32` parameter (`per_decade`)
+    // just as a table's number does, while a second column binds a fixture's
+    // voltage parameter and an expectation reads both.
+    let bench = replaced(
+        &replaced(
+            BENCH,
+            "per_decade = 10,",
+            "per_decade = condition()[\"steps\"],",
+        ),
+        "level = condition().vdd / 2",
+        "level = condition()[\"level\"]",
+    );
+    let spec = r#"transitions = points(
+    "point",
+    columns = ["level", "steps"],
+    rows = [[q("0.5 V"), q("10 1")], [q("900 mV"), q("20 1")]],
+)
+
+spec(
+    dc_states = {
+        "buffer": dc_state(bench().buffer, typical = True),
+    },
+    no_activity = "biased at DC",
+    tests = {
+        "response": test(
+            conditions = corners("tt") * transitions,
+            measures = [gain := bench().response, swing := bench().swing],
+            expect = [
+                at_least(gain.dc_gain, r().min_gain, label = "dc_gain"),
+                at_least(swing.high, condition()["level"], label = "level"),
+            ],
+        ),
+    },
+)
+"#;
+    assert_eq!(diagnostics(&bench, spec), Vec::<String>::new());
+    // Canonical formatting keeps `points(...)` broken cleanly when past 100
+    // columns, breaks `rows` one row per line when `rows` itself exceeds 100
+    // columns, and round-trips identically.
+    assert_eq!(crate::format(spec, File::Spec), Ok(spec.to_string()));
+    let wide_rows = replaced(
+        spec,
+        "rows = [[q(\"0.5 V\"), q(\"10 1\")], [q(\"900 mV\"), q(\"20 1\")]],",
+        "rows = [\n        [q(\"0.5 V\"), q(\"10 1\")],\n        [q(\"900 mV\"), q(\"20 1\")],\n        [q(\"1.1 V\"), q(\"30 1\")],\n        [q(\"1.2 V\"), q(\"40 1\")],\n    ],",
+    );
+    assert_eq!(diagnostics(&bench, &wide_rows), Vec::<String>::new());
+    assert_eq!(crate::format(&wide_rows, File::Spec), Ok(wide_rows));
+    let short_spec = r#"spec(
+    dc_states = {
+        "buffer": dc_state(bench().buffer, typical = True),
+    },
+    no_activity = "biased at DC",
+    tests = {
+        "response": test(
+            conditions = points("point", columns = ["level", "steps"], rows = [[q("1 V"), q("10 1")]]),
+            measures = [gain := bench().response],
+            expect = [at_least(gain.dc_gain, r().min_gain, label = "dc_gain")],
+        ),
+    },
+)
+"#;
+    assert_eq!(diagnostics(&bench, short_spec), Vec::<String>::new());
+    let formatted_short = crate::format(short_spec, File::Spec).expect("formats");
+    assert_eq!(
+        crate::format(&formatted_short, File::Spec),
+        Ok(formatted_short)
+    );
+
+    // A `points` column of the wrong dimension for an `int32` parameter is
+    // refused at the argument.
+    let bad_dim = replaced(spec, "q(\"10 1\")", "q(\"10 V\")");
+    let bad_dim = replaced(&bad_dim, "q(\"20 1\")", "q(\"20 V\")");
+    assert_eq!(
+        diagnostics(&bench, &bad_dim),
+        ["bench:55:26: per_decade is a number, and this is in V"]
+    );
+}
+
+#[test]
+fn points_structural_and_semantic_refusals() {
+    let base = r#"spec(
+    dc_states = {"buffer": dc_state(bench().buffer, typical = True)},
+    no_activity = "biased at DC",
+    tests = {
+        "t": test(
+            conditions = points(
+                "pair",
+                columns = ["a", "b"],
+                rows = [
+                    [q("0 1"), q("1 V")],
+                    [q("1 1"), q("2 mV")],
+                ],
+            ),
+            measures = [gain := bench().response],
+            expect = [at_least(gain.dc_gain, r().min_gain, label = "dc_gain")],
+        ),
+    },
+)
+"#;
+    assert_eq!(diagnostics(BENCH, base), Vec::<String>::new());
+
+    // Wrong row length: refused at the row's place, both from text and from
+    // a constructed model.
+    let ragged = replaced(base, "[q(\"1 1\"), q(\"2 mV\")]", "[q(\"1 1\")]");
+    assert_eq!(
+        diagnostics(BENCH, &ragged),
+        [
+            "spec:11:21: row 2 of points(\"pair\", ...) has 1 value, and it has 2 columns (a and b): give one value per column"
+        ]
+    );
+    let mut model = read_spec(base).expect("reads");
+    let Some(crate::model::axis::Kind::Points(points)) = &mut model.tests[0].conditions[0].kind
+    else {
+        panic!("points");
+    };
+    points.rows[1].values.pop();
+    let model_errors: Vec<String> = check(&read_bench(BENCH).expect("bench"), &model, &schema())
+        .into_iter()
+        .map(|d| d.message)
+        .collect();
+    assert_eq!(
+        model_errors,
+        [
+            "row 2 of points(\"pair\", ...) has 1 value, and it has 2 columns (a and b): give one value per column"
+        ]
+    );
+
+    // Empty columns, empty rows, duplicate column, reserved names, non-quantity.
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &replaced(base, "columns = [\"a\", \"b\"]", "columns = []")
+        ),
+        ["spec:8:27: points takes at least one column, as columns = [\"before\", \"after\"]"]
+    );
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &replaced(
+                base,
+                "rows = [\n                    [q(\"0 1\"), q(\"1 V\")],\n                    [q(\"1 1\"), q(\"2 mV\")],\n                ]",
+                "rows = []"
+            )
+        ),
+        ["spec:9:24: points takes at least one row, as rows = [[q(\"0 1\"), q(\"7 1\")]]"]
+    );
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &replaced(base, "columns = [\"a\", \"b\"]", "columns = [\"a\", \"a\"]")
+        ),
+        ["spec:8:33: points has column \"a\" twice: name each column once"]
+    );
+    assert!(
+        diagnostics(
+            BENCH,
+            &replaced(
+                base,
+                "columns = [\"a\", \"b\"]",
+                "columns = [\"vdd\", \"b\"]"
+            )
+        )[0]
+        .contains("\"vdd\" is the condition's own: a column of points")
+    );
+    assert!(
+        diagnostics(BENCH, &replaced(base, "q(\"2 mV\")", "2"))[0]
+            .contains("an axis's value is a quantity")
+    );
+
+    // Column dimension mismatch within one table: points at the offending value.
+    assert_eq!(
+        diagnostics(BENCH, &replaced(base, "q(\"2 mV\")", "q(\"2 A\")")),
+        [
+            "spec:11:32: column b of points(\"pair\", ...) has values in V and in A, of two dimensions: a column's values are of one dimension"
+        ]
+    );
+
+    // Column kind mismatch (`dB` beside `V/V`).
+    let kind_mix = replaced(
+        &replaced(base, "q(\"1 V\")", "q(\"20 dB\")"),
+        "q(\"2 mV\")",
+        "q(\"2 V/V\")",
+    );
+    assert!(
+        diagnostics(BENCH, &kind_mix)[0].contains("spec:11:32: column b of points(\"pair\", ...)")
+            && diagnostics(BENCH, &kind_mix)[0].contains("of one dimension and not one kind")
+    );
+
+    // Column unit choices retyped across all units (`Choice` handles columns as sweeps).
+    let extreme = replaced(
+        &replaced(
+            &replaced(base, "q(\"1 V\")", "q(\"1 V/V\")"),
+            "q(\"2 mV\")",
+            "q(\"1 yV/V\")",
+        ),
+        "at_least(gain.dc_gain, r().min_gain, label = \"dc_gain\")",
+        "at_least(condition()[\"b\"] ** 20, q(\"1 (V/V)^20\"), label = \"p\")",
+    );
+    let extreme_diags = diagnostics(BENCH, &extreme);
+    assert_eq!(extreme_diags.len(), 1, "{extreme_diags:?}");
+    assert!(
+        extreme_diags[0].contains("condition()[\"b\"] is in yV/V")
+            && extreme_diags[0].contains("past range"),
+        "{extreme_diags:?}"
+    );
+
+    // Reading the points axis name itself instead of one of its columns.
+    let read_axis = replaced(
+        base,
+        "at_least(gain.dc_gain, r().min_gain, label = \"dc_gain\")",
+        "at_least(condition()[\"pair\"], q(\"0 1\"), label = \"bad\")",
+    );
+    assert_eq!(
+        diagnostics(BENCH, &read_axis),
+        [
+            "spec:15:32: condition()[\"pair\"] reads the points axis pair, not one of its columns: read one of its columns, a and b"
+        ]
+    );
+
+    // Column with the same name as its own `points` axis.
+    let self_col = replaced(
+        base,
+        "columns = [\"a\", \"b\"]",
+        "columns = [\"pair\", \"b\"]",
+    );
+    assert_eq!(
+        diagnostics(BENCH, &self_col),
+        [
+            "spec:8:28: column \"pair\" of points(\"pair\", ...) has the same name as its axis: a column is read and is no axis, so name them apart"
+        ]
+    );
+
+    // An axis's name is a sweep's or a points table's, never both in a spec.
+    let both_kinds = replaced(
+        base,
+        "\"t\": test(",
+        "\"s\": test(\n            conditions = sweep(\"pair\", q(\"0 1\")),\n            measures = [gain := bench().response],\n            expect = [at_least(gain.dc_gain, r().min_gain, label = \"dc_gain\")],\n        ),\n        \"t\": test(",
+    );
+    assert!(
+        diagnostics(BENCH, &both_kinds)
+            .iter()
+            .any(|d| d.contains("an axis's name is a sweep's or a table of points', never both")),
+        "{:?}",
+        diagnostics(BENCH, &both_kinds)
+    );
+
+    // Two `points` tables of one axis name with different columns.
+    let diff_cols = replaced(
+        base,
+        "\"t\": test(",
+        "\"t0\": test(\n            conditions = points(\"pair\", columns = [\"b\", \"a\"], rows = [[q(\"1 V\"), q(\"0 1\")]]),\n            measures = [gain := bench().response],\n            expect = [at_least(gain.dc_gain, r().min_gain, label = \"dc_gain\")],\n        ),\n        \"t\": test(",
+    );
+    assert!(
+        diagnostics(BENCH, &diff_cols)
+            .iter()
+            .any(|d| d.contains("every table of one axis's name has the same columns")),
+        "{:?}",
+        diagnostics(BENCH, &diff_cols)
+    );
+
+    // A product assigning a name twice: sweep * points, points * sweep, and
+    // points * points sharing a column.
+    let dup_sweep_points = replaced(
+        base,
+        "conditions = points(",
+        "conditions = sweep(\"a\", q(\"0 1\")) * points(",
+    );
+    assert_eq!(
+        diagnostics(BENCH, &dup_sweep_points),
+        [
+            "spec:8:28: test t's conditions assign a twice, and a condition has one value of it: assign it once"
+        ]
+    );
+    let dup_points_points = replaced(
+        base,
+        "            ),\n            measures",
+        "            ) * points(\"other\", columns = [\"b\", \"c\"], rows = [[q(\"1 V\"), q(\"2 A\")]]),\n            measures",
+    );
+    assert_eq!(
+        diagnostics(BENCH, &dup_points_points),
+        [
+            "spec:13:44: test t's conditions assign b twice, and a condition has one value of it: assign it once"
+        ]
+    );
+
+    // A column of `points` doesn't choose a table of cases: both when `a` is
+    // only a points column and when `a` is a sweep in another test.
+    let table_on_column = format!(
+        "chosen = {{0: q(\"1 V\"), 1: q(\"2 V\")}}[condition()[\"a\"]]\n\n{}",
+        replaced(
+            base,
+            "at_least(gain.dc_gain, r().min_gain, label = \"dc_gain\")",
+            "at_least(chosen, q(\"0 V\"), label = \"chosen\")",
+        )
+    );
+    assert_eq!(
+        diagnostics(BENCH, &table_on_column),
+        [
+            "spec:1:37: a table's key is an axis swept with sweep(...), and a is a column of points(\"pair\", ...): a column of points doesn't choose a table of cases"
+        ]
+    );
+    let mixed_table = format!(
+        "chosen = {{0: q(\"1 V\"), 1: q(\"2 V\")}}[condition()[\"a\"]]\n\n{}",
+        replaced(
+            base,
+            "\"t\": test(",
+            "\"swept\": test(\n            conditions = sweep(\"a\", q(\"0 1\"), q(\"1 1\")),\n            measures = [gain := bench().response],\n            expect = [at_least(chosen, q(\"0 V\"), label = \"chosen\")],\n        ),\n        \"t\": test(",
+        )
+    );
+    // Test `swept` uses `chosen` with `sweep("a", ...)` -> allowed!
+    assert_eq!(diagnostics(BENCH, &mixed_table), Vec::<String>::new());
+    // Test `t` uses `chosen` with `points("pair", columns = ["a", "b"], ...)` -> refused!
+    let mixed_table_used = replaced(
+        &mixed_table,
+        "expect = [at_least(gain.dc_gain, r().min_gain, label = \"dc_gain\")],",
+        "expect = [at_least(chosen, q(\"0 V\"), label = \"chosen\")],",
+    );
+    assert_eq!(
+        diagnostics(BENCH, &mixed_table_used),
+        [
+            "spec:22:32: chosen, a table of a, is read by test t, whose conditions assign a as a column of points(\"pair\", ...): a table's key is an axis swept with sweep(...), not a column of points"
+        ]
+    );
 }

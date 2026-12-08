@@ -37,12 +37,14 @@
 //! unchecked the report lists without a finding. Sizes are held as Python's
 //! ints were, and written as its floats were.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
-use geometry::Rect;
+use geometry::{Rect, Transform};
 use num_bigint::BigUint;
 use num_traits::Zero;
-use report_rust_proto::ledare::SignoffFinding;
+use report_rust_proto::ledare::{
+    CellTransform, FindingPart, SignoffFinding, TapContactsPart, finding_part,
+};
 use signoff_exact::{divided, to_f64};
 use signoff_items::natural;
 use signoff_rust_proto::ledare::__buffa::oneof::tap_contacts::Answer;
@@ -67,8 +69,39 @@ pub struct Finger {
     pub region: Option<usize>,
 }
 
+/// Direct (level-1) instance metadata for holder-frame atom attribution in
+/// [`findings_with_provenance`].
+#[derive(Clone, Debug)]
+pub struct HolderInstance {
+    pub name: String,
+    pub inverse: Option<Transform>,
+    pub transform: CellTransform,
+}
+
+/// Optional per-finger, per-contact, and per-n-well-region holder attribution
+/// passed by `signoff_cells::Cells::tap_contacts`.
+#[derive(Clone, Debug, Default)]
+pub struct Provenance {
+    /// Parallel to `fingers`: `Some((inst_idx, local_device))` when the finger
+    /// lies inside direct instance `inst_idx`, else `None`.
+    pub fingers: Vec<Option<(usize, String)>>,
+    /// Parallel to `contacts`: direct instance owning the tap contact (and its
+    /// underlying tap/implant), or `None`.
+    pub contacts: Vec<Option<usize>>,
+    /// For each n-well region key `members[0]`, the single direct instance
+    /// owning every n-well polygon in that region, or `None` if mixed/parent.
+    pub wells: HashMap<usize, Option<usize>>,
+    /// Direct instances indexed by `inst_idx`.
+    pub instances: Vec<HolderInstance>,
+    /// Each direct instance's own n-well rectangles (in top-cell frame), used
+    /// to preserve standalone region numbering (`"(2 of 2)"`) when a sibling
+    /// n-well of the same child was merged with parent or other-child geometry.
+    pub child_wells: HashMap<usize, Vec<Rect>>,
+}
+
 /// What a region holds: its taps' contacts and its channels, in nm^2, its
-/// devices by their items, and the extent of its channels.
+/// devices by their items, the extent of its channels, and holder-attribution
+/// data for its `TapContactsPart`.
 /// Its areas are sums of rectangles' exact areas, as Python's ints add
 /// them, past any fixed width.
 #[derive(Clone, Debug, Default)]
@@ -78,6 +111,28 @@ struct Region {
     channel_area: BigUint,
     devices: BTreeSet<String>,
     extent: Option<Rect>,
+    contact_rects: Vec<Rect>,
+    channel_rects: Vec<Rect>,
+    local_devices: BTreeSet<String>,
+    holder: Option<Option<usize>>,
+}
+
+fn merge_holder(slot: &mut Option<Option<usize>>, next: Option<usize>) {
+    match slot {
+        None => *slot = Some(next),
+        Some(prev) if *prev != next => *slot = Some(None),
+        Some(_) => {}
+    }
+}
+
+fn proto_rect(r: &Rect) -> cell_rust_proto::ledare::Rect {
+    cell_rust_proto::ledare::Rect {
+        x0: r.x0,
+        y0: r.y0,
+        x1: r.x1,
+        y1: r.y1,
+        ..Default::default()
+    }
 }
 
 fn area(r: &Rect) -> BigUint {
@@ -96,6 +151,18 @@ pub fn findings(
     hazard: &TapContacts,
     every: bool,
 ) -> Vec<SignoffFinding> {
+    findings_with_provenance(fingers, contacts, &Provenance::default(), hazard, every)
+}
+
+/// As [`findings`], attaching holder-frame atoms and exact area components
+/// using `provenance`.
+pub fn findings_with_provenance(
+    fingers: &[Finger],
+    contacts: &[(Rect, Option<usize>)],
+    provenance: &Provenance,
+    hazard: &TapContacts,
+    every: bool,
+) -> Vec<SignoffFinding> {
     let Some(Answer::Limits(limits)) = &hazard.answer else {
         return Vec::new();
     };
@@ -109,32 +176,53 @@ pub fn findings(
     let mut region = |key: Option<usize>, order: &mut Vec<Option<usize>>| -> Option<usize> {
         if let std::collections::hash_map::Entry::Vacant(vacant) = regions.entry(key) {
             order.push(key);
-            vacant.insert(Region::default());
+            let mut r = Region::default();
+            if let Some(well_key) = key {
+                r.holder = Some(provenance.wells.get(&well_key).copied().flatten());
+            }
+            vacant.insert(r);
         }
         key
     };
     let mut keyed = Vec::new();
-    for (contact, key) in contacts {
-        keyed.push((region(*key, &mut order), None, contact));
+    for (idx, (contact, key)) in contacts.iter().enumerate() {
+        let contact_holder = provenance.contacts.get(idx).copied().flatten();
+        keyed.push((
+            region(*key, &mut order),
+            None,
+            contact,
+            contact_holder,
+            None,
+        ));
     }
-    for finger in fingers {
+    for (idx, finger) in fingers.iter().enumerate() {
+        let finger_prov = provenance.fingers.get(idx).and_then(|p| p.as_ref());
+        let finger_holder = finger_prov.map(|(inst, _)| *inst);
+        let local_dev = finger_prov.map(|(_, dev)| dev.as_str());
         keyed.push((
             region(finger.region, &mut order),
             Some(finger),
             &finger.channel,
+            finger_holder,
+            local_dev,
         ));
     }
-    for (key, finger, rect) in keyed {
+    for (key, finger, rect, item_holder, local_dev) in keyed {
         let held = regions.get_mut(&key).expect("each key's region is made");
+        merge_holder(&mut held.holder, item_holder);
         match finger {
             None => {
                 held.contacts += 1;
                 held.contact_area += area(rect);
+                held.contact_rects.push(*rect);
             }
             Some(finger) => {
                 held.channel_area += area(rect);
-                held.devices
-                    .insert(signoff_items::flat_device(&finger.path, &finger.device));
+                held.channel_rects.push(*rect);
+                let flat = signoff_items::flat_device(&finger.path, &finger.device);
+                held.local_devices
+                    .insert(local_dev.map_or_else(|| flat.clone(), str::to_owned));
+                held.devices.insert(flat);
                 held.extent = Some(match held.extent {
                     None => *rect,
                     Some(e) => Rect {
@@ -153,10 +241,151 @@ pub fn findings(
         .filter(|(_, region)| !region.channel_area.is_zero())
         .collect();
     let names = names(&held);
+    // Resolve effective holder (falling back to parent if inverse transform
+    // overflows 64 bits) and holder-frame contact/channel geometry per region.
+    let mut resolved: HashMap<Option<usize>, ResolvedRegion> = HashMap::new();
+    for &(key, region) in &held {
+        let candidate = region
+            .holder
+            .flatten()
+            .filter(|&i| i < provenance.instances.len());
+        let transformed = candidate.and_then(|inst_idx| {
+            let inv = provenance.instances[inst_idx].inverse?;
+            let contacts: Option<Vec<Rect>> = region
+                .contact_rects
+                .iter()
+                .map(|r| inv.checked_rect(r))
+                .collect();
+            let contacts = contacts?;
+            let mut local_extent: Option<Rect> = None;
+            for ch in &region.channel_rects {
+                let t = inv.checked_rect(ch)?;
+                local_extent = Some(match local_extent {
+                    None => t,
+                    Some(e) => Rect {
+                        x0: e.x0.min(t.x0),
+                        y0: e.y0.min(t.y0),
+                        x1: e.x1.max(t.x1),
+                        y1: e.y1.max(t.y1),
+                    },
+                });
+            }
+            Some((inst_idx, contacts, local_extent))
+        });
+        let (inst, mut contact_rects, local_extent) = match transformed {
+            Some((inst_idx, contacts, extent)) => (Some(inst_idx), contacts, extent),
+            None => (None, region.contact_rects.clone(), region.extent),
+        };
+        contact_rects.sort_by_key(|r| (r.y0, r.x0, r.y1, r.x1));
+        resolved.insert(
+            key,
+            ResolvedRegion {
+                inst,
+                contacts: contact_rects,
+                local_extent,
+            },
+        );
+    }
+    // Compute holder-frame item names per holder instance using holder-frame
+    // device names and extents so disambiguation ("(1 of 2)") matches the
+    // child's standalone report even under rotation, mirroring, or when a
+    // sibling n-well of the same child was merged with parent/other-child wells.
+    type RegionEntry<'a> = (Option<usize>, &'a BTreeSet<String>, Option<Rect>);
+    let mut local_names: HashMap<Option<usize>, String> = HashMap::new();
+    let mut by_inst: HashMap<usize, Vec<RegionEntry<'_>>> = HashMap::new();
+    for &(key, region) in &held {
+        let r = &resolved[&key];
+        match r.inst {
+            None => {
+                local_names.insert(key, names[&key].clone());
+            }
+            Some(inst_idx) => {
+                by_inst.entry(inst_idx).or_default().push((
+                    key,
+                    &region.local_devices,
+                    r.local_extent,
+                ));
+            }
+        }
+    }
+    let mut needs_standalone: HashSet<usize> = HashSet::new();
+    for (finger, prov) in fingers.iter().zip(&provenance.fingers) {
+        if let Some((inst_idx, _)) = prov
+            && finger.region.is_some()
+            && resolved
+                .get(&finger.region)
+                .is_none_or(|r| r.inst != Some(*inst_idx))
+        {
+            needs_standalone.insert(*inst_idx);
+        }
+    }
+    for (&inst_idx, entries) in &by_inst {
+        if needs_standalone.contains(&inst_idx)
+            && let Some(wells) = provenance.child_wells.get(&inst_idx)
+            && let Some(inv) = provenance.instances[inst_idx].inverse
+        {
+            let standalone = standalone_well_names(
+                wells,
+                inst_idx,
+                inv,
+                fingers,
+                &provenance.fingers,
+                &resolved,
+            );
+            for &(key, _, _) in entries {
+                if let Some(item) = standalone.get(&key) {
+                    local_names.insert(key, item.clone());
+                } else {
+                    local_names.insert(key, names[&key].clone());
+                }
+            }
+        } else {
+            for (key, item) in names_of(entries) {
+                local_names.insert(key, item);
+            }
+        }
+    }
     let figure = limits.at_least_fraction;
     let mut measured: Vec<SignoffFinding> = held
         .iter()
-        .map(|(key, region)| finding(&names[key], *key, region, figure, hazard))
+        .map(|(key, region)| {
+            let r = &resolved[key];
+            let part = match r.inst {
+                Some(inst_idx) => {
+                    let holder = &provenance.instances[inst_idx];
+                    FindingPart {
+                        instance: holder.name.clone(),
+                        local_item: local_names[key].clone(),
+                        transform: buffa::MessageField::some(holder.transform.clone()),
+                        detail: Some(finding_part::Detail::TapContacts(Box::new(
+                            TapContactsPart {
+                                devices: region.local_devices.iter().cloned().collect(),
+                                contacts: r.contacts.iter().map(proto_rect).collect(),
+                                tap_contact_area_nm2: region.contact_area.to_string(),
+                                channel_area_nm2: region.channel_area.to_string(),
+                                ..Default::default()
+                            },
+                        ))),
+                        ..Default::default()
+                    }
+                }
+                None => FindingPart {
+                    instance: String::new(),
+                    local_item: local_names[key].clone(),
+                    detail: Some(finding_part::Detail::TapContacts(Box::new(
+                        TapContactsPart {
+                            devices: region.devices.iter().cloned().collect(),
+                            contacts: r.contacts.iter().map(proto_rect).collect(),
+                            tap_contact_area_nm2: region.contact_area.to_string(),
+                            channel_area_nm2: region.channel_area.to_string(),
+                            ..Default::default()
+                        },
+                    ))),
+                    ..Default::default()
+                },
+            };
+            finding(&names[key], *key, region, part, figure, hazard)
+        })
         .collect();
     measured.sort_by(|a, b| {
         (-a.ratio)
@@ -180,22 +409,110 @@ pub fn findings(
     }
 }
 
+struct ResolvedRegion {
+    inst: Option<usize>,
+    contacts: Vec<Rect>,
+    local_extent: Option<Rect>,
+}
+
+/// Reconstructs standalone n-well region item names (`"n-well of M1 (2 of 2)"`)
+/// for direct instance `inst_idx` using only `inst_idx`'s own n-wells and
+/// fingers, then maps each wholly-held parent region key of `inst_idx` to its
+/// standalone item name.
+fn standalone_well_names(
+    wells: &[Rect],
+    inst_idx: usize,
+    inv: Transform,
+    fingers: &[Finger],
+    finger_prov: &[Option<(usize, String)>],
+    resolved: &HashMap<Option<usize>, ResolvedRegion>,
+) -> HashMap<Option<usize>, String> {
+    let groups = geometry::regions(wells);
+    let mut well_group: Vec<usize> = vec![0; wells.len()];
+    for group in &groups {
+        for &w in group {
+            well_group[w] = group[0];
+        }
+    }
+    let mut devices_by_sr: HashMap<usize, BTreeSet<String>> = HashMap::new();
+    let mut extent_by_sr: HashMap<usize, Rect> = HashMap::new();
+    let mut parent_to_sr: HashMap<Option<usize>, usize> = HashMap::new();
+    for (finger, prov) in fingers.iter().zip(finger_prov) {
+        let Some((f_inst, local_dev)) = prov else {
+            continue;
+        };
+        if *f_inst != inst_idx {
+            continue;
+        }
+        let Some(w_idx) = wells.iter().position(|w| w.holds_middle(&finger.channel)) else {
+            continue;
+        };
+        let sr = well_group[w_idx];
+        let Some(local_ch) = inv.checked_rect(&finger.channel) else {
+            continue;
+        };
+        devices_by_sr
+            .entry(sr)
+            .or_default()
+            .insert(local_dev.clone());
+        extent_by_sr
+            .entry(sr)
+            .and_modify(|e| {
+                *e = Rect {
+                    x0: e.x0.min(local_ch.x0),
+                    y0: e.y0.min(local_ch.y0),
+                    x1: e.x1.max(local_ch.x1),
+                    y1: e.y1.max(local_ch.y1),
+                };
+            })
+            .or_insert(local_ch);
+        if finger.region.is_some()
+            && resolved
+                .get(&finger.region)
+                .is_some_and(|r| r.inst == Some(inst_idx))
+        {
+            parent_to_sr.insert(finger.region, sr);
+        }
+    }
+    let entries: Vec<(Option<usize>, &BTreeSet<String>, Option<Rect>)> = devices_by_sr
+        .iter()
+        .map(|(&sr, devs)| (Some(sr), devs, extent_by_sr.get(&sr).copied()))
+        .collect();
+    let sr_names = names_of(&entries);
+    parent_to_sr
+        .into_iter()
+        .filter_map(|(parent_key, sr)| Some((parent_key, sr_names.get(&Some(sr))?.clone())))
+        .collect()
+}
+
 /// Each region's item: the substrate's, and each n-well's by the first of
 /// its devices in the natural order, and of those alike in it by name;
 /// where several n-wells' first device is one, each also by its place
 /// among them from the bottom left, "n-well of M7 (2 of 2)", so that no two
 /// regions are one item.
 fn names(regions: &[(Option<usize>, &Region)]) -> HashMap<Option<usize>, String> {
+    let entries: Vec<(Option<usize>, &BTreeSet<String>, Option<Rect>)> = regions
+        .iter()
+        .map(|&(key, region)| (key, &region.devices, region.extent))
+        .collect();
+    names_of(&entries)
+}
+
+type RegionExtent = (Option<usize>, Option<Rect>);
+
+fn names_of(
+    regions: &[(Option<usize>, &BTreeSet<String>, Option<Rect>)],
+) -> HashMap<Option<usize>, String> {
     let mut names = HashMap::new();
-    let mut by_first: HashMap<&str, Vec<(Option<usize>, &Region)>> = HashMap::new();
-    for &(key, region) in regions {
+    let mut by_first: HashMap<&str, Vec<RegionExtent>> = HashMap::new();
+    for &(key, devices, extent) in regions {
         if key.is_none() {
             names.insert(key, SUBSTRATE.to_owned());
             continue;
         }
         // The first by the natural order, and of those alike in it, by name.
         let mut first: Option<(Vec<signoff_items::NamePart>, &String)> = None;
-        for device in &region.devices {
+        for device in devices {
             let key = natural(device);
             if first.as_ref().is_none_or(|(least, _)| key < *least) {
                 first = Some((key, device));
@@ -205,11 +522,11 @@ fn names(regions: &[(Option<usize>, &Region)]) -> HashMap<Option<usize>, String>
         by_first
             .entry(first.as_str())
             .or_default()
-            .push((key, region));
+            .push((key, extent));
     }
     for (first, mut keys) in by_first {
-        keys.sort_by_key(|(_, region)| {
-            let extent = region.extent.expect("a region with channels has an extent");
+        keys.sort_by_key(|&(_, extent)| {
+            let extent = extent.expect("a region with channels has an extent");
             (extent.y0, extent.x0)
         });
         let count = keys.len();
@@ -231,6 +548,7 @@ fn finding(
     item: &str,
     key: Option<usize>,
     region: &Region,
+    part: FindingPart,
     figure: f64,
     hazard: &TapContacts,
 ) -> SignoffFinding {
@@ -256,6 +574,7 @@ fn finding(
             python_format::format_general(to_f64(&region.contact_area) / 1e6, 4),
             python_format::format_general(to_f64(&region.channel_area) / 1e6, 4),
         ),
+        parts: vec![part],
         ..Default::default()
     };
     if key.is_some() {

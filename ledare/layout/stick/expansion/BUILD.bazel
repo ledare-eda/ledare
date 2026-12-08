@@ -5,6 +5,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:exec_program.bzl", "exec_program")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//LICENSES:lint.bzl", "license_check")
@@ -585,9 +586,10 @@ rust_test(
 # by, a binary ledare.Statements, given what stick_check reads of the
 # variant (stick_declarations.rs).
 rust_binary(
-    name = "stick_declarations",
+    name = "stick_declarations_binary",
     srcs = ["stick_declarations.rs"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:private"],
     deps = [
         ":stick_expansion",
         "//ledare:build_decode_rust",
@@ -596,6 +598,11 @@ rust_binary(
         "//ledare/layout/stick/frontend:stick_frontend",
         "@crates//:buffa",
     ],
+)
+
+exec_program(
+    name = "stick_declarations",
+    program = ":stick_declarations_binary",
 )
 
 # stick_declarations on diagrams with subcells: refused at each `def`
@@ -641,9 +648,10 @@ rust_test(
 # provenance and the statements that the caller states, a binary
 # ledare.stick.Expanded (stick_expand.rs).
 rust_binary(
-    name = "stick_expand",
+    name = "stick_expand_binary",
     srcs = ["stick_expand.rs"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:private"],
     deps = [
         ":expanded_text",
         ":stick_expansion",
@@ -652,6 +660,11 @@ rust_binary(
         "//ledare/layout/stick/frontend:stick_frontend",
         "@crates//:buffa",
     ],
+)
+
+exec_program(
+    name = "stick_expand",
+    program = ":stick_expand_binary",
 )
 
 # stick_expand on a fixture whose rows the test places, which it expands,
@@ -897,6 +910,7 @@ filegroup(
         "testdata/gates_offset.stk",
         "testdata/gates_offset_m3.stk",
         "testdata/gates_offset_twice.stk",
+        "testdata/gates_offset_untaken.stk",
         "testdata/gates_shared_and_apart.stk",
         "testdata/gates_shared_and_apart_split.stk",
         "testdata/gates_shared_and_apart_wide.stk",

@@ -19,6 +19,7 @@ from google.protobuf import text_format
 
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Shape
+from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
 from ledare.layout.routing.lowering import message_edits
 from ledare.layout.routing.lowering.rows import (
@@ -34,11 +35,13 @@ from ledare.layout.routing.lowering.rows_messages import (
 )
 from ledare.layout.rows import placed_pb2
 from ledare.layout.rows.placed import (
+    AlignLink,
     Apart,
     AtLeast,
     Reach,
     Stepped,
     StepReach,
+    aligned,
     auto,
 )
 
@@ -76,7 +79,7 @@ class RowsMessagesTest(unittest.TestCase):
             "r", shape(40, cell_pb2.Shape.BLOCK), Rect(1, 2, 3, 4), "rail", None
         )
         reach = Reach("low", "up", 15000, "why")
-        for align in (None, "top", "bottom", ("a", "b")):
+        for align in (None, "top", "bottom", ("a", "b"), (AlignLink(1, 0, "a", "b"),)):
             rows = Rows(
                 rows=(
                     Row("up", -5, Rect(-1, -2, 3, 4), "f", rail, (contact,), 0),
@@ -209,6 +212,56 @@ class RowsMessagesTest(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "none of the rows' shapes"):
             message_of(rows)
+
+    def test_align_links_round_trip_and_aligned_property(self) -> None:
+        # Non-monotone spanning tree: bias (0) <-- right (2) <-- left (1).
+        rows_message = placed_pb2.Rows()
+        for frame_name in ("bias", "left", "right"):
+            row_name = f"row_{frame_name}"
+            row = rows_message.rows.add(name=row_name, frame=frame_name)
+            row.envelope.x1 = 10
+            row.envelope.y1 = 10
+            frame = rows_message.frames.add(name=frame_name, rows=[row_name])
+            frame.envelope.CopyFrom(row.envelope)
+            frame.extent.CopyFrom(row.envelope)
+        rows_message.align.links.links.add(
+            frame=2, reference=0, row="row_right", ref_row="row_bias"
+        )
+        rows_message.align.links.links.add(
+            frame=1, reference=2, row="row_left", ref_row="row_right"
+        )
+
+        rows = rows_of_message(rows_message)
+        self.assert_round_trip(rows)
+        expected = aligned(
+            [f.name for f in rows.frames],
+            [r.frame for r in rows.rows],
+            [r.name for r in rows.rows],
+            rows.align,
+        )
+        self.assertEqual(expected, (0, 1, 2))
+        self.assertEqual(rows.aligned, (0, 1, 2))
+
+        # Invalid link trees raise LayoutError from Rows.aligned rather than
+        # leaking Rust helper errors.
+        cyclic = placed_pb2.Rows()
+        cyclic.CopyFrom(rows_message)
+        cyclic.align.links.links[0].reference = 1
+        cyclic.align.links.links[0].ref_row = "row_left"
+        with self.assertRaisesRegex(LayoutError, "form a cycle"):
+            _ = rows_of_message(cyclic).aligned
+
+        bad_row = placed_pb2.Rows()
+        bad_row.CopyFrom(rows_message)
+        bad_row.align.links.links[1].row = "missing"
+        with self.assertRaisesRegex(LayoutError, "no row of it"):
+            _ = rows_of_message(bad_row).aligned
+
+        out_of_range = placed_pb2.Rows()
+        out_of_range.CopyFrom(rows_message)
+        out_of_range.align.links.links[0].reference = 9
+        with self.assertRaisesRegex(LayoutError, "out of range"):
+            _ = rows_of_message(out_of_range).aligned
 
 
 def _written() -> placed_pb2.Rows:

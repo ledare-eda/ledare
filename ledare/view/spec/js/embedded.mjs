@@ -13,6 +13,7 @@
 // after another tab, shows the level that the last one showed; and its
 // annotations and hover text are of the level shown.
 
+import { childFormNotes, childFormOfPart, childFormTip } from "./children.mjs";
 import { cards, data, placer, win } from "./context.mjs";
 import { deliveredBy, measureOf, pointOf, solved, voltsAt } from "./data.mjs";
 import { fillIn } from "./dom.mjs";
@@ -129,25 +130,32 @@ function placeView(slot) {
 // annotations and its hover text.
 function insideBlock(view, inside, row, pick, point, mode) {
   const none = { notes: [], tip: () => null };
-  if (!row || !solved(point)) return none;
+  const modules = (view.shared && view.shared.modules) || [];
+  if (!row || !solved(point)) {
+    const notes = childFormNotes(view, modules, inside);
+    if (!notes.length) return none;
+    return {
+      notes,
+      tip: (it) =>
+        it && it.kind === "part"
+          ? childFormTip(childFormOfPart(modules, inside, it.name), it.name)
+          : null,
+    };
+  }
   if (inside.length === 0)
     return {
       notes: blockNotes(view, row, pick, point, mode),
       tip: (it) => (it ? blockTip(it, row, pick, point, mode, view) : null),
     };
   // Inside an instance: that instance's own values, by its path.
-  const at = insideOf(
-    (view.shared && view.shared.modules) || [],
-    inside,
-    point,
-  );
+  const at = insideOf(modules, inside, point);
   if (!at) return none;
   // Every label names the condition, the check and the call that the value
   // is of, as the snapshot that it came from records them (`whoseOf`).
   const provenance = whoseOf(row, pick, point);
   return {
-    notes: insideNotes(view, at, point, mode),
-    tip: (it) => insideTip(it, at, point, mode, provenance),
+    notes: insideNotes(view, at, point, mode, inside),
+    tip: (it) => insideTip(it, at, point, mode, provenance, view, inside),
   };
 }
 

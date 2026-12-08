@@ -73,7 +73,7 @@ _CAPACITOR_OVER_ROWS = """layout(
             columns = [left_end(cc, rz, body), right_end(cc, rz, body)],
             rows = [
                 cc := capacitors("CC", contacts = "left"),
-                rz := resistors("RZ", body := rail("vss"), turned = ["RZ"]),
+                rz := resistors("RZ", body := rail("vss"), tap = "down", turned = ["RZ"]),
             ],
         ),
     ],
@@ -344,7 +344,7 @@ def _drawn_cached(
     case, areas = _place_script(
         block,
         pdk,
-        'resistors("rs", "R1 R2")',
+        'resistors("rs", "R1 R2", tap = "down")',
         f'capacitors("c1", "C1", contacts = "right"{turned})',
         'capacitors("c2", "C2", contacts = "right")',
         gaps='least_gap("rs", "c1", 30000), least_gap("c1", "c2", 22340)',

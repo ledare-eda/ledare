@@ -1,0 +1,40 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Regression fixture for PR #310 review finding 1: `t_outn` adds `to = "right"` so the interior
+    joins on `op_c` and `on_c` have mismatched horizontal directions and do not pair, while
+    `op_c.top` and `on_c.bottom` stay matched in `mirror_y(..., columns = {op_c: on_c})`. Emitting
+    those boundary nodes in the correspondence keeps `outp` and `outn` pins at one x on both PDKs.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(rail_u, upper, ground, lower, rail_l),
+                right_end(rail_u, upper, ground, lower, rail_l),
+                vss_col := column("vss"),
+                op_c := column("outp", to = "top", pin = "top"),
+                on_c := column("outn", to = "bottom", pin = "bottom"),
+            ],
+            rows = [
+                rail_u := rail("vss", contacts(upper, "vss"), vss_col),
+                t_outp := track(wire("outp", contacts(upper, "outp"), op_c)),
+                upper := row("M1", sd = "up"),
+                t_inp := track(wire("inp", gate(upper, "inp"), to = "left", pin = True)),
+                ground := rail("vss", vss_col, pin = True),
+                t_inn := track(wire("inn", gate(lower, "inn"), to = "left", pin = True)),
+                lower := row("M2", sd = "down"),
+                t_outn := track(wire("outn", contacts(lower, "outn"), on_c, to = "right")),
+                rail_l := rail("vss", contacts(lower, "vss"), vss_col),
+            ],
+            symmetry = [
+                mirror_y(nets = {"outp": "outn", "inp": "inn"}, columns = {op_c: on_c}),
+            ],
+        ),
+    ],
+    statements = [
+        spacing(["outp"], ["vss"], times = 30),
+    ],
+)

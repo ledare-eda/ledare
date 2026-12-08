@@ -1,16 +1,14 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_rust//rust:defs.bzl", "rust_test")
-load("//ledare:dependency_test.bzl", "no_judging_test")
-load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
-load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//ledare/spec/dut/places:cells_file_testing.bzl", "cells_file", "circuit_file")
+load("//ledare/tests:pdks.bzl", "PDK_TARGETS")
 load("//LICENSES:lint.bzl", "license_check")
 
-# Live real-block parity test of `dut_places` against `ledare/layout/places.py`
-# on `//blocks/ota:ota_low_offset` (both PDKs), before layout.
+# Live real-block test of `dut_places` on `//blocks/ota:ota_low_offset`
+# (both PDKs), before layout.
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
     default_testonly = True,
@@ -38,69 +36,45 @@ _PDKS = [
     for pdk in _PDKS
 ]
 
-py_binary(
-    name = "ota_places_fixtures",
-    srcs = ["ota_places_fixtures.py"],
-    python_version = PYTHON_VERSION,
-    deps = [
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout:places",
-        "//ledare/pdk",
-        "//ledare/pdk:testing",
-        "//ledare/quantity",
-        "//ledare/schematic",
-        "//ledare/sim:gradient",
-        "//ledare/sim/compile:compile_py_pb2",
-        "//ledare/spec/dut/places:places_fixtures_py_pb2",
-        "//ledare/spec/measurements/framework:protocol",
-        "//pdks/gf180mcuD:gf180mcuD_descriptor",
-        "//pdks/sky130A:sky130A_descriptor",
-    ],
-)
-
-genrule(
-    name = "ota_fixtures",
-    srcs = [
+rust_test(
+    name = "ota_places_test",
+    size = "small",
+    srcs = ["ota_places_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
         ":ota_low_offset_%s_cells" % pdk
         for pdk in _PDKS
     ] + [
         ":ota_low_offset_%s_circuit" % pdk
         for pdk in _PDKS
+    ] + [
+        PDK_TARGETS[pdk].descriptor_binpb
+        for pdk in _PDKS
+    ] + [
+        "//pdks/%s:ngspice_facts" % pdk
+        for pdk in _PDKS
     ],
-    outs = ["fixtures/ota_suite.binpb"],
-    cmd = " ".join(
-        ["%s=%s" % item for item in sorted(SINGLE_CPU_ENV.items())] + [
-            "$(execpath :ota_places_fixtures)",
-            "--out=$@",
-        ] + [
-            "--case=ota_low_offset_%s:%s:$(execpath :ota_low_offset_%s_cells):$(execpath :ota_low_offset_%s_circuit)" % (pdk, pdk, pdk, pdk)
-            for pdk in _PDKS
-        ],
-    ),
-    tools = [":ota_places_fixtures"],
-)
-
-no_judging_test(
-    name = "ota_fixtures_judging_imports_test",
-    size = "small",
-    actions = [":ota_fixtures"],
-)
-
-rust_test(
-    name = "ota_places_parity_test",
-    size = "small",
-    srcs = ["ota_places_parity_test.rs"],
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    data = [":ota_fixtures"],
     edition = RUST_EDITION,
-    env = {"OTA_PLACES_FIXTURES": "$(rlocationpath :ota_fixtures)"},
+    env = {
+        "CELLS_%s" % pdk: "$(rlocationpath :ota_low_offset_%s_cells)" % pdk
+        for pdk in _PDKS
+    } | {
+        "CIRCUIT_%s" % pdk: "$(rlocationpath :ota_low_offset_%s_circuit)" % pdk
+        for pdk in _PDKS
+    } | {
+        "PDK_%s" % pdk: "$(rlocationpath %s)" % PDK_TARGETS[pdk].descriptor_binpb
+        for pdk in _PDKS
+    } | {
+        "FACTS_%s" % pdk: "$(rlocationpath //pdks/%s:ngspice_facts)" % pdk
+        for pdk in _PDKS
+    },
     deps = [
+        "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout/model:cell_tree_rust",
-        "//ledare/spec/dut/places:places_fixtures_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:simulator_facts_rust_proto",
         "//ledare/spec/dut/places:places_rust",
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",

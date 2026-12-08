@@ -83,103 +83,159 @@ axis (`M1 M2 | M1 M2` over `M2 M1 | M2 M1`), it is common-centroid and mirror
 symmetric, and passed the symmetry test. A device that the schematic pairs, in a
 passive row without an axis, is refused whatever the other rows: a passive row
 names each device once, so one without an axis mirrors no pair, and whether a
-device is refused doesn't depend on rows that don't draw it. A capacitor is the
-exception, which a row of a capacitor can't mirror about an axis of its own: two
-rows of a capacitor that a top-to-bottom symmetry statement of their frame makes
-each other's images, Stick's `mirror_y`, or its `half_turn` about the frame's
-axis, picture their capacitors as a pair, the one the other's image, which the
-declarations carry (`DeclaredFrame.images`, by the rows' places in the frame,
-which `stick_declarations` writes from the front end's judgement of the
-statement's lines, routing.md, "Everything in a stick diagram is written out,
-..."), and which the placement holds to be mirror images as drawn (routing.md,
-"A row of a capacitor is drawn as `passives.capacitor` draws one, ..."). A row
-that a statement pairs with itself, the middle band of an odd number, shows its
-capacitor as its own image, refused where the schematic pairs it, as a device on
-a row's axis is. Two rows of capacitor units so paired picture the capacitor at
-each place as the image of the one at the same place of the image row, or at the
-mirrored place under a `half_turn`, each row centred on the axis by its places,
-as a procedural layout states by `images` on `frame` or single-frame
-`place_rows` (routing.md, "A procedural layout states that two capacitor rows
-are each other's images ..."); and a row of capacitor units with an axis (`|`)
-pictures its pairs across its axis as a mirrored row of resistors does,
-switching on the transistor rows' check as a row with an axis of its own while a
-statement's pair alone does not. Both feed one rule: every unit of a capacitor
-has units of one capacitor as its images, in every row that draws it (and under
-every row-image statement that names its row), or the rows are refused, naming
-the two, and a capacitor whose units' images are its own is its own image. The
-pairs so pictured are held to the schematic's as a mirrored row's are: a
-pictured pair that the schematic doesn't declare is to be declared, and a
-capacitor pictured as another's image than the schematic's is refused. And their
-plates are held to the circuit's symmetry: a capacitor's `a` is its top plate
-and its `b` its bottom plate as drawn, which no drawing swaps, where the
-circuit's symmetry takes a capacitor's ends either way round, so the mirror
-image of one's `a`'s net is the other's `a`'s net, and of `b`'s its `b`'s (as a
-mirrored row of resistors' ends are held, "A mirrored row of resistors turns
-each pair by its nets", routing.md), and a pair that the symmetry takes the
-other way round is refused, with no turn to suggest; a capacitor that is its own
-image stands between nets that are each their own mirror image, as one between
-two nets that the schematic's pairs exchange would have its plates swapped. What
-holds them is evidence of which plate of one is which of the other, plate by
-plate, from both capacitors' sides, so that a net known on one plate of one and
-on the other plate of the other is refused whichever holds the evidence: of a
-pair declared symmetric, and of a capacitor that is its own image, the symmetric
-pairs' map (`symmetry::mirror`), in which every net has an image, so that a net
-without one is a mismatch; of a pair declared mirrored and no more, a plate's
-net's image is the map's with the mirrored pairs too (`symmetry::partial`) where
-it has one, else the net itself where both capacitors stand on it, as a net that
-the two share is on the same plate of both whatever the circuit's other intents
-leave that map without, else unknown; and of a capacitor that is its own image
-where there are mirrored pairs, that evidence too. A plate whose net's image is
-known must be on the image capacitor's same plate's net; a pair of which nothing
-is known passes, as nothing says which way round it is and `mirrored` asks no
-more. A supply's or a ground's port isn't taken as its own image where one
-capacitor alone stands on it: a block may have two supplies or two grounds, two
-domains, that a mirrored relationship makes each other's images, which the map
-says where its pairs map them. The check's advice to declare a pair that the
-rows picture and the schematic doesn't is the undeclared symmetry's search's,
-which checks a symmetry of the circuit alone: of capacitors that a row's axis or
-its frame's images picture, it says that it checks neither their plates under
-the declarations nor that those validate, which the rows' check and the
-schematic's validation do once they are declared. A paired capacitor in a row of
-its own that nothing pictures is refused with what to write: a `mirror_y`, or a
+device is refused doesn't depend on rows that don't draw it. A capacitor is no
+longer the only passive row that pairs top to bottom: two rows of a capacitor,
+of capacitor units, or of resistors without a `|` that a top-to-bottom symmetry
+statement of their frame makes each other's images, Stick's `mirror_y`, or its
+`half_turn` about the frame's axis, picture their devices as pairs, the one
+row's the other's images, which the declarations carry (`DeclaredFrame.images`,
+by the rows' places in the frame, which `stick_declarations` writes from the
+front end's judgement of the statement's lines, routing.md, "Everything in a
+stick diagram is written out, ..."), and which the placement holds to be mirror
+images as drawn (routing.md, "A row of a capacitor is drawn as
+`passives.capacitor` draws one, ..."). A row of a capacitor that a statement
+pairs with itself, the middle band of an odd number, shows its capacitor as its
+own image, refused where the schematic pairs it, as a device on a row's axis is;
+a row of resistors has its substrate tap on one side (`tap = "down"` or `"up"`),
+so it cannot be its own top-to-bottom image and is refused when paired with
+itself or with a row of the same `tap` side. Two rows of capacitor units so
+paired picture the capacitor at each place as the image of the one at the same
+place of the image row, or at the mirrored place under a `half_turn`, each row
+centred on the axis by its places, as a procedural layout states by `images` on
+`frame` or single-frame `place_rows` (routing.md, "A procedural layout states
+that two passive rows are each other's images ..."); two rows of resistors so
+paired (neither with a `|`) picture their resistors at matching places (`i` with
+`i` under `mirror_y`, `i` with `n - 1 - i` under `half_turn`), checked against
+the schematic's pairs as a mirrored row of resistors is, without switching on
+the transistor rows' vertical axis check, and their ends and body nets are held
+to the circuit's symmetry (routing.md, "A mirrored row of resistors, or two rows
+of resistors paired top to bottom, turns each pair by its nets."); and a row of
+capacitor units with an axis (`|`) pictures its pairs across its axis as a
+mirrored row of resistors does, switching on the transistor rows' check as a row
+with an axis of its own while a statement's pair alone does not. Both feed one
+rule: every unit of a capacitor has units of one capacitor as its images, in
+every row that draws it (and under every row-image statement that names its
+row), or the rows are refused, naming the two, and a capacitor whose units'
+images are its own is its own image. The pairs so pictured are held to the
+schematic's as a mirrored row's are: a pictured pair that the schematic doesn't
+declare is to be declared, and a passive pictured as another's image than the
+schematic's is refused. And capacitors' plates are held to the circuit's
+symmetry: a capacitor's `a` is its top plate and its `b` its bottom plate as
+drawn, which no drawing swaps, where the circuit's symmetry takes a capacitor's
+ends either way round, so the mirror image of one's `a`'s net is the other's
+`a`'s net, and of `b`'s its `b`'s (as a mirrored row of resistors' ends are
+held, "A mirrored row of resistors, or two rows of resistors paired top to
+bottom, turns each pair by its nets.", routing.md), and a pair that the symmetry
+takes the other way round is refused, with no turn to suggest; a capacitor that
+is its own image stands between nets that are each their own mirror image, as
+one between two nets that the schematic's pairs exchange would have its plates
+swapped. What holds them is evidence of which plate of one is which of the
+other, plate by plate, from both capacitors' sides, so that a net known on one
+plate of one and on the other plate of the other is refused whichever holds the
+evidence: of a pair declared symmetric, and of a capacitor that is its own
+image, the symmetric pairs' map (`symmetry::mirror`), in which every net has an
+image, so that a net without one is a mismatch; of a pair declared mirrored and
+no more, a plate's net's image is the map's with the mirrored pairs too
+(`symmetry::partial`) where it has one, else the net itself where both
+capacitors stand on it, as a net that the two share is on the same plate of both
+whatever the circuit's other intents leave that map without, else unknown; and
+of a capacitor that is its own image where there are mirrored pairs, that
+evidence too. A plate whose net's image is known must be on the image
+capacitor's same plate's net; a pair of which nothing is known passes, as
+nothing says which way round it is and `mirrored` asks no more. A supply's or a
+ground's port isn't taken as its own image where one capacitor alone stands on
+it: a block may have two supplies or two grounds, two domains, that a mirrored
+relationship makes each other's images, which the map says where its pairs map
+them. The check's advice to declare a pair that the rows picture and the
+schematic doesn't is the undeclared symmetry's search's, which checks a symmetry
+of the circuit alone: of capacitors that a row's axis or its frame's images
+picture, it says that it checks neither their plates under the declarations nor
+that those validate, which the rows' check and the schematic's validation do
+once they are declared. A paired capacitor or resistor in a row without an axis
+that nothing pictures is refused with what to write: a `mirror_y`, or a
 `half_turn` without `about`, of its frame whose band order pairs its row with
-the row that draws its pair. A subcell pictures no top-to-bottom pair of
-capacitor rows, of a capacitor or of capacitor units, a diagram's or a script's:
-its part carries one axis, across at its x = 0, only in a layout of one frame (a
-subcell of frames side by side has no one axis, in both Stick's `parts::axis`
-and a script's `plan.rs`), which its parent's check credits with every pair that
-the part owns (as of a one-frame part with a row of transistors, resistors,
-capacitor units or cells with a `|`, or a lone callee with an axis, whose
-vertical axis is the cut's own axis), so a pair pictured top to bottom inside it
-would pass as one mirrored about that axis; both Stick's front end
-(symmetry.rs's `subcell_capacitor_pairs`) and a script's `images`
-(procedural/frames.rs's `images_in`) refuse the statement that pictures it in a
-subcell's layout, until a cut carries each pair's axis
-(proposals/done/capacitor_pairs.md, "Left for later"). A row of cells is checked
-as a row of resistors: an instance that the schematic pairs stands in a row with
-an axis, its image the other of its pair, and is refused in one without,
-whatever the other rows; instances that a row mirrors and the schematic doesn't
-pair are to be declared, as transistors are (routing.md, "A mirrored row of
-cells' halves are mirror images about the axis, ..."). *Rejected:* filling in a
-row's right half from the pairs (a row is a drawing of the layout, to be read);
-allowing undeclared mirroring where it is no symmetry, as the first version did
-(nothing was compared for such rows); refusing a device in a passive row only
-where another row has an axis, as the check first did (commit edfb989bf's
-`capacitor_terminals_test` added a mirrored row of transistors to see the
-refusal): the condition for a pair of capacitors is a statement over both rows,
-not another row's axis; accepting two alike rows of a capacitor without a
-statement (they would be images about their own midline, which nothing ties to
-the frame's other pairs' axis); adding the pairs that a statement pictures to
-the rows' pictured pairs and no more (it switches on the check of the rows of
-transistors without an axis, every frame's, and refuses a block mirrored about a
-horizontal axis, "M1 is in no row with an axis"); the same statement picturing
-rows of transistors (it would close the allowance that the 18 parasitics above
-cost, and change what every existing block under a `mirror_y` is held to);
-`capacitors("C1 | C2")`, a row of a capacitor with an axis (it reopens two
-rejections, several capacitors in a row, routing.md, and several names in a row
-of a capacitor's pattern, "A row of capacitor units draws ...", and a
-capacitor's drawing isn't its own image across x, its cuts on one side, so its
-right half would be drawn mirrored, which no row is;
+the row that draws its pair (or `|` for resistors in one row). A single-frame
+subcell may picture a top-to-bottom pair — of transistors (pre-checked in Stick
+for opposite `sd`, matching `dummies`/`butted`, matching pattern slots, and
+paired terminal sets, leaving diffusion sharing and contact equivalence to
+authoritative verification on placed `mos::Row` geometry via
+`DeclaredFrame.images` in `rows/native.rs::check_transistor_images` for subcells
+alone, never altering flat layouts — so syntactically different but
+geometrically equivalent rows like `L1 . M1 . R1` over `L2 M2 R2` pass while
+geometrically differing rows like `L1 . M1 . R1` over `L2 / M2 / R2` are refused
+on placed geometry) or passive rows (capacitors, capacitor units, or resistors)
+under a checked whole-frame `mirror_y` in Stick, or of placement-checked
+`mirror_y` passive rows (never `half_turn`) under `top_to_bottom(...)` called
+before single-frame `place_rows(..., images = ...)` in a script — carrying
+`Part.top_to_bottom` (strictly the subcell's own fill/axis declaration, never
+inherited from callees and conferring no pair credit by itself),
+`Part.top_to_bottom_devices` (strictly verified whole-owned horizontal
+`mirror_y` paired devices, composed device-by-device across lone 0°/180°
+callees), and `Part.left_to_right_devices` (owned pairs where every own
+occurrence mirrors across vertical `|` and every callee drawing either member
+stands alone, turned 0°/180°, with `axis` and both members in its own
+`left_to_right_devices`), keeping vertical `Part.axis` and horizontal evidence
+separate (a subcell of frames side by side has none of them, in both Stick's
+`parts.rs` and a script's `plan.rs`; proposals/frame_fill.md, step 9). Schematic
+child-block instance pairs keep their vertical `|` row-axis rule and are not
+credited top to bottom. For passive row pairs in subcells, Stick and scripts
+differ precisely in what statements are allowed versus which statements earn
+`Part.top_to_bottom_devices` credit: Stick's
+`symmetry.rs::subcell_capacitor_pairs` refuses pairing two distinct passive rows
+in a multi-frame subcell, or in a single-frame subcell that has no whole-frame
+`mirror_y` (without `within`) — i.e., passive pairs scoped only to `within` or
+`half_turn` when no whole-frame `mirror_y` is present — whereas a single-frame
+subcell that *does* state a whole-frame `mirror_y` may also write `within` or
+`half_turn`, and only whole-frame `mirror_y` earns `Part.top_to_bottom_devices`
+credit; scripts' `procedural/frames.rs::images_in` refuses pairing two distinct
+passive rows in a multi-frame subcell, under `"half_turn"` in any subcell, or in
+a single-frame subcell without `top_to_bottom(...)` before `place_rows(...)`
+(while flat multi-frame block layouts keep their existing midpoint axis height
+behavior for `frame(..., top_to_bottom = True, images = [(_, _, "half_turn")])`
+in `frames.rs::axis_in` and `recorder.rs::frame_fills`). Inside a subcell,
+`statement_transistor_images` feeds verified transistor `DeclaredFrame.images`
+into `pictured` *after* `let axis = ...` so a local top-to-bottom transistor
+pair passes alongside a local `|` pair without switching on `axis` when alone.
+In `cuts::Tree::rules` (for every pair owned whole) and in a parent layout's
+`rows/inputs.rs::check_pairs_for` and `frames_mirroring_pairs`, explicit
+evidence is always required with no empty-list fallback: pairs in
+`left_to_right_devices` (with `part.axis`) credit left-to-right before
+`let axis = ...` and mirror the parent frame left to right (even when also in
+`top_to_bottom_devices`, such as `C1 | C2` over `C2 | C1` with `images`), while
+pairs only in `top_to_bottom_devices` credit *after* `let axis = ...` (so
+neither a `mirror_y`-only subcell nor a subcell combining `M0 | M0` with a
+top-to-bottom-only pair triggers the parent's `|` check or left-to-right fill; a
+wrapper borrowing an unpaired vertical axis like `M5 | M5` from a callee beside
+unmirrored `M1 / M2` has empty `left_to_right_devices` and is refused rather
+than credited or mirroring fill; unmirrored devices beside a rail-only
+`top_to_bottom` declaration get zero pair credit; and a wrapper composing
+verified `top_to_bottom_devices` from a callee still credits those verified
+pairs even with `part.top_to_bottom = false`). Partial-unit capacitor pairs
+split across subcells keep `Part.pictured` / `|` rules. A row of cells is
+checked as a row of resistors: an instance that the schematic pairs stands in a
+row with an axis, its image the other of its pair, and is refused in one
+without, whatever the other rows; instances that a row mirrors and the schematic
+doesn't pair are to be declared, as transistors are (routing.md, "A mirrored row
+of cells' halves are mirror images about the axis, ..."). *Rejected:* filling in
+a row's right half from the pairs (a row is a drawing of the layout, to be
+read); allowing undeclared mirroring where it is no symmetry, as the first
+version did (nothing was compared for such rows); refusing a device in a passive
+row only where another row has an axis, as the check first did (commit
+edfb989bf's `capacitor_terminals_test` added a mirrored row of transistors to
+see the refusal): the condition for a pair of capacitors is a statement over
+both rows, not another row's axis; accepting two alike rows of a capacitor
+without a statement (they would be images about their own midline, which nothing
+ties to the frame's other pairs' axis); adding the pairs that a statement
+pictures to the rows' pictured pairs and no more (it switches on the check of
+the rows of transistors without an axis, every frame's, and refuses a block
+mirrored about a horizontal axis, "M1 is in no row with an axis"); the same
+statement picturing rows of transistors (it would close the allowance that the
+18 parasitics above cost, and change what every existing block under a
+`mirror_y` is held to); `capacitors("C1 | C2")`, a row of a capacitor with an
+axis (it reopens two rejections, several capacitors in a row, routing.md, and
+several names in a row of a capacitor's pattern, "A row of capacitor units draws
+...", and a capacitor's drawing isn't its own image across x, its cuts on one
+side, so its right half would be drawn mirrored, which no row is;
 proposals/done/capacitor_pairs.md, "Not chosen"); a capacitor's plates held by
 the map with the mirrored pairs alone, a net without an image taken as agreement
 (equal resistors declared mirrored across outn and outp leave the two nets
@@ -1107,79 +1163,116 @@ pairing of heads that the drawing holds, whatever made them, a diagram's
 `mirror_x`, `mirror_y` and `half_turn` with their `within` and `about`, its
 parts and crossings among them, and a script's `correspondence` and `image`; a
 mirrored row's own axis the rows hold (above), and a mirrored placement of a
-cell places one cell, drawn once by its own statements; distinct subcells that a
-layout pairs are a gap of every cut choice's (below). The routing records heads
-only where a statement names a head (`at`), so that a layout that names none
-writes the graph that it wrote before this check. The earlier refusals stay
-where their words are better, at the join or the call where the text pairs two
-heads, but none of them is the guarantee: two reviews found a pairing path that
-one skipped (a strap's gate join; a `half_turn` about two sets, whose parts the
-text can't pair; a script's `image`), and a check at each path would miss the
-next. *Rejected:* the heads on each correspondence (a statement that pairs no
-node makes none, as the lowering refuses a correspondence of no pairs, so its
-heads were dropped, as the fifth review showed); a check at each place that
-pairs joins (each new pairing path would need its own, as those found did);
-inferring pairs at the drawing step from the graph, the nodes that stand at
-heads and the escapes that meet a paired node from heads in mirrored directions
-(it paired heads that no statement paired: a via on a track paired with itself
-under a half turn whose centre is free across, its escapes meeting heads above
-and below that stand nowhere near each other's images, refused a layout that
-names one of them, as the third review showed); the centre, `about`, as a pair
-(it places the axis, and its two terminals are images of each other only where a
-pair says so, as an image of a junction about two gate terminals showed);
-comparing heads at mirror places on the placed rows, whatever pairs them (a
-statement `within` some rows pairs nothing outside them, which such a check
-would refuse or would need the statements' scopes to skip).
+cell places one cell, drawn once by its own statements; distinct subcells or
+placed blocks that a layout pairs are checked beside `heads_paired` from
+`Expanded.cell_pin_pairs` (below). The routing records heads only where a
+statement names a head (`at`), so that a layout that names none writes the graph
+that it wrote before this check. The earlier refusals stay where their words are
+better, at the join or the call where the text pairs two heads, but none of them
+is the guarantee: two reviews found a pairing path that one skipped (a strap's
+gate join; a `half_turn` about two sets, whose parts the text can't pair; a
+script's `image`), and a check at each path would miss the next. *Rejected:* the
+heads on each correspondence (a statement that pairs no node makes none, as the
+lowering refuses a correspondence of no pairs, so its heads were dropped, as the
+fifth review showed); a check at each place that pairs joins (each new pairing
+path would need its own, as those found did); inferring pairs at the drawing
+step from the graph, the nodes that stand at heads and the escapes that meet a
+paired node from heads in mirrored directions (it paired heads that no statement
+paired: a via on a track paired with itself under a half turn whose centre is
+free across, its escapes meeting heads above and below that stand nowhere near
+each other's images, refused a layout that names one of them, as the third
+review showed); the centre, `about`, as a pair (it places the axis, and its two
+terminals are images of each other only where a pair says so, as an image of a
+junction about two gate terminals showed); comparing heads at mirror places on
+the placed rows, whatever pairs them (a statement `within` some rows pairs
+nothing outside them, which such a check would refuse or would need the
+statements' scopes to skip).
 
-**Distinct subcells that a layout pairs are compared for no cut choice, a known
-gap and a follow-up; a script's run refuses a subcell's head named by its path
-on a net that the subcell exports any pin of (procedural/checks.rs,
-`exported_heads`; the reviewer's requests of 2026-12-07).** The checks of cut
-choices are each drawing's own: the drawing step compares the heads that its own
-pairings record, and the lowering the vias that its own correspondences pair. A
-layout that places two distinct subcells and pairs their pins compares none of
-their cut choices: not a net stated whole (`single_cuts`), not a via's `cuts`,
-not a head's, whether a diagram's subcell writes `head_cuts` or a script's
-parameters name a subcell's head by its path. So a subcell that states
-`single_cuts(["g1"])` while its partner doesn't state its paired net draws
-unequal cuts, as it did before this change; `head_cuts` and path-named heads add
-no new kind of gap, only new ways into the same one. Two cases stay apart. In a
-procedural layout, one net that reaches several drawings of its script, the
-block's own and each subcell's, is covered in each by its parameters' statement
-of it whole, as the plan states nets whole in every drawing (plan.rs,
-`own_statements`), so they agree; a stick diagram's subcell is drawn from its
-own `layout(...)` (stick/frontend/print.rs), whose statements cover that drawing
-alone, so one net in two of its subcells agrees only where each states it. Two
-distinct nets that the placing layout pairs, `g1` of one subcell and `g2` of
-another, are covered only by what is stated of each, and nothing compares the
-two. Closing it is a check across subcells, from a record of each subcell's cut
-choices at each of its pins that the placing layout reads where its pairings
-reach them, for every kind of statement; that is a separate follow-up.
+**Paired pins of placed subcells and blocks are compared for their stated
+single-cut choices in the placing layout's drawing step (`draw/cell_cuts.rs`),
+from `Expanded.cell_pin_pairs`.** When a placing layout pairs pins of placed
+subcells or child blocks—through a stick diagram's `mirror_x`, `mirror_y`, or
+`half_turn`, or through a procedural script's `correspondence` or `image`—the
+expansion or procedural host records each distinct paired cell-pin contact pair
+on `Expanded.cell_pin_pairs` (`expansion.proto`, `CellPinPairs`), excluding
+`about` (which places the axis alone). Stick expansion
+(`stick/expansion/symmetry.rs`) captures pairs directly from `Expander::pairs`'s
+existing `images(...)` matcher over placed-cell sets (covering vias, same-metal
+joins, rails, `pass_through`, and node-less statements), following the decision
+in [routing.md](routing.md) ("A contact's image under a symmetry statement is
+the partner net's contact at its mirror place ..."): a `(layer, x)` bucket with
+one candidate on each side pairs directly; a stacked bucket pairs two candidates
+only when the statement's vertical centre is rigidly known in placed
+coordinates—specifically, a `half_turn` with a written `about` whose two
+contacts stand on those same two rows (invariant under lowering's gap widening,
+and independent of row bounds)—and `q`'s window is the unique exact vertical
+reflection of `p`'s about that centre. It never pairs by order and never refuses
+differing bucket sizes; every candidate left without a unique partner is listed
+in `Expanded.unpaired` (noting why when the vertical centre is unknown at
+expansion, and that a written `about` on those two rows gives it for
+`half_turn`). The procedural host (`procedural/correspondences.rs`, `images.rs`)
+captures pairs of direct cell terminals and vias chained via `via.at` to a cell
+terminal, and records the subcell's full slash-separated path from the
+parameters' root on `Expanded.subcell_path` (`procedural/plan.rs::own_path`).
 
-In this change a script's run refuses the one case that the parameters make in a
-single statement: a subcell's head named by its path, `<path>/<pin>`, on a net
-that the subcell exports any pin of, at the first `export` of the net, at that
-call as it recorded itself (`Recorder::exports`, its callers with it). Any pin
-of the net may reach the head, whatever its form, a terminal at it, a segment
-from it, a part, a cell's pin passed through, so the rule goes by the net and
-not by the form, as the second review found a segment from the head that a rule
-by forms missed. A head on a net that the subcell exports nothing of is reached
-by no pin, which no pairing of the placing layout reaches, and is named by its
-path and drawn. The refusal's advice says the same as above: a statement of the
-net whole covers it in every drawing that draws it, but a net of another subcell
-that the layout pairs with it must be stated alike, as nothing compares the two;
-it doesn't send the designer to a whole-net statement as if that held the pair
-alike. The rule is coarse: a head on an exported net is refused even where no
-layout pairs the subcell with another, as the subcell's run doesn't see the
-placing layout's pairings. *Rejected:* refusing only where the subcell exports
-the head itself, a terminal at it (a segment from the head reaches it too, one
-contact on g1 against two on g2 in the reviewer's probe); refusing by the forms
-of export one by one (each new form would need its own); closing the gap for
-heads alone, by a record of which head each subcell pin reaches (the gap is
-every statement's, so its check should be one, the follow-up above); refusing
-every head named by its path (it would take the name from heads on nets that no
-pin reaches); leaving the refusal to the docs (this change brings the path-named
-heads, so a way into the gap in one statement is its own).
+`draw/lowering.rs::prepare()` runs `cell_cuts::check()` beside `heads_paired`,
+before CP-SAT lowering, reading only the cells already available in
+`Inputs.subcells` and `Inputs.children` (with no new proto fields on `Cell` or
+`Graph`). For each paired pin, the check walks the pin's electrical connected
+component inside its placed cell—sharing `finish/connectivity.rs::components`'s
+spatial union-find over conductors and cuts across flattened `SubcellScope`s and
+nested child-block `Placement`s, following port connections—and compares the
+**stated** single-cut choices reaching that component across all three statement
+kinds, keyed by `(scope_path, local_net)` so tied ports of one child block keep
+their individual choices: whole-net statements (`single_cuts` with empty `at`,
+keeping geometry-forced `sized_cuts` in connectivity while excluding them from
+coverage classification so scopes whose only cuts on the component are sized
+count as cut-free, dropping nested drawings that draw no non-sized cuts on the
+component before classifying coverage while keeping the top scope, and comparing
+the top-scope flag and the cut-layer multisets of covered and uncovered
+cut-bearing drawings whenever coverage is partial), named gate heads
+(`single_cuts.at` matching `NamedCut.head == true`, compared by cut-layer
+multiset), and named routing vias (`single_cuts.at` matching
+`NamedCut.head == false`, compared by cut-layer multiset). Two fast paths avoid
+unnecessary work: two instances of the same cell at the same port and pin index
+(such as `dac_comparator`'s `XP | XN`), and cells with no `single_cuts` anywhere
+in their tree. Refusals name the pairing, both pins by their exact placed
+contact names (preserving pin ordinals such as `.0`/`.1`), and each side's
+choices in that layout's own authoring syntax—stick diagrams'
+`single_cuts([...])`, `cuts = "one"`, and `head_cuts = "one"`, and procedural
+layouts' `single_cuts { nets: [...], why: "..." }` and
+`single_cuts { nets: [...], at: ["<path>/<item>"], why: "..." }` with the full
+path from the parameters' root at any nesting depth—with copy-pasteable advice
+computed from the multiset difference of cut-layer sets (naming only excess
+items and lacking layers, and for procedural removal advising removing that
+entry from `at`—or deleting the statement if it is its last `at` entry, since an
+empty `at` states the net whole). Because paired pins are now checked where the
+placing layout pairs them, the coarse subcell-level refusal
+`procedural/checks.rs::exported_heads` is removed: an unpaired subcell's head on
+an exported net may be named by its path without false refusal, while a paired
+one is held alike to its partner.
+
+*Known limit:* Comparing named heads and vias by cut-layer multiset assumes two
+paired subcells' nets have matching cut structure. If two paired subcells differ
+in structure so one has a via the other lacks, matching by count may be
+impossible; the designer drops the single cut or does not pair those pins. This
+is acceptable because the parent's pairing claims the two are mirror images;
+there is no escape hatch.
+
+*Rejected:* Carrying `cell_pin_pairs` on `Graph` instead of `Expanded` (`Graph`
+is the lowering's input and is hashed and serialized into lowering requests,
+whereas cell-pin pairings are checked before lowering and belong beside
+`Expanded.unpaired`); comparing unstated solver outcomes (single-cut vias chosen
+by the solver without `single_cuts`) or geometry-forced `sized_cuts` (it would
+make a check about author statements depend on the solver's result; unstated
+single cuts belong to redundant-cuts sign-off); adding an early call-site check
+in the procedural host (the host runs before `Inputs.subcells` and
+`Inputs.children` are loaded for the placing layout, would duplicate profile
+extraction, and would diverge from stick diagrams, whereas `prepare()` already
+runs before CP-SAT lowering); keeping `procedural/checks.rs::exported_heads` (it
+falsely refused path-named heads on exported nets of unpaired subcells while
+missing whole-net and via choices); inferring cell-pin pairs from geometry or
+treating `about` as a pair (same reasons as `heads_paired` above).
 
 The name is the head's gate terminal's pin, as `place_rows` names a row's pins,
 `pair.inp.gate.1`: the row, the net, `gate`, and its place among the row's
@@ -1742,17 +1835,23 @@ path finds the row in the call as written: numbered across all the frames, a row
 would be found by counting the frames before its own. The placement's result
 carries them so (placement.proto's `Problems`: each problem with its path among
 its frame's rows of transistors and taps, the source of the row that it names,
-and the frame's name and index), and native.py has the crate say them with the
-declarations that it placed (`rendered`, and `numbered`, the problems with their
-paths among all the frame's rows, which `DeclarationError.problems` holds), as a
-program in Rust that places rows says them with its own; an error that is no
-problem of the rows' own comes back as the class that Python raised it of and
-its words (`Failure`). *Rejected:* checks that format their own messages (each
-would need the rows' sources and their listing); numbering the problems among
-the rows of transistors and taps only (the numbers would skip the passive rows);
-the result carrying the rendered words (another caller's rows would be written
-as Python writes them); rendering them in Python, as `DeclarationError` did
-until proposals/done/procedural_layouts.md's step 2a (a program that places rows
+and the frame's name and index; or, when more than one frame of `place_frames`
+fails together, each affected frame's own in `Problems.frames`, which `rendered`
+lists in frame order after the problem lines), and native.py has the crate say
+them with the declarations that it placed (`rendered`, and `numbered`, the
+problems with their paths among all the frame's rows, which
+`DeclarationError.problems` holds), as a program in Rust that places rows says
+them with its own; an error that is no problem of the rows' own comes back as
+the class that Python raised it of and its words (`Failure`). Planned
+finger-width refusals (for ordinary contacts, butted diffusion runs and butted
+taps, checked after declaration validation and planning) are carried as these
+same structured `Problem`s rather than pre-formatted text. *Rejected:* checks
+that format their own messages (each would need the rows' sources and their
+listing); numbering the problems among the rows of transistors and taps only
+(the numbers would skip the passive rows); the result carrying the rendered
+words (another caller's rows would be written as Python writes them); rendering
+them in Python, as `DeclarationError` did until
+proposals/done/procedural_layouts.md's step 2a (a program that places rows
 without Python would write them again).
 
 **The placement computes as another language can, to the bit: lengths and their
@@ -1779,12 +1878,21 @@ over every character), while reading a frame's name after its leading ASCII
 letter or `_` by Rust's `char::is_alphanumeric() || '_'` rather than CPython
 3.12's frozen Unicode 15.0.0 `\w` table (so no frame name accepted before is
 refused apart from Unicode-version deltas, without carrying a CPython character
-table); and a row's widths are checked as sorted unique widths
-(`building::Widths::of`), so that the narrowest too-narrow width is reported
-first deterministically. *Rejected:* `math.hypot` and `np.hypot` (libm's and
-Python's own algorithms, which round otherwise); `** 0.5` (libm's pow, which
-needn't round correctly); `Fraction` (no such type in Rust's standard library);
-`np.argpartition` (its ties fall as its algorithm leaves them).
+table); and a row's widths are passed sorted and unique (`building::Widths::of`)
+for gate-head clearance and as the low-level contact guard, while placement
+(`native::place` and `native::place_frames`) validates and plans every frame
+first and then checks every planned transistor row's finger widths via
+`mos::narrow_fingers` (covering ordinary contacts, butted diffusion runs and
+butted taps' own edge and contact limits), refusing once with structured
+`Problem`s for every offending device across all rows and frames in
+deterministic order (frame order, row order, left-to-right first-appearance
+order within each row, upgraded to the strictest limit when a device appears
+more than once in a row), rather than stopping at the narrowest width inside
+`mos::contact_column` without naming the row or device. *Rejected:* `math.hypot`
+and `np.hypot` (libm's and Python's own algorithms, which round otherwise);
+`** 0.5` (libm's pow, which needn't round correctly); `Fraction` (no such type
+in Rust's standard library); `np.argpartition` (its ties fall as its algorithm
+leaves them).
 
 **The placement moves no row or frame further than 2^53 nm from its origin, and
 refuses a gap or a rail that would, so that its sums of a declaration's lengths
@@ -1871,14 +1979,15 @@ recognition takes a channel on a reported dummy's nets as a dummy finger
 checks each dummy's count as it checks a device's; the matching test's dummies
 rule counts their gates as neighbours, its diffusion lengths their diffusion,
 and compactness lets them into an array as it does the schematic's. The places
-of a block's fingers for simulations under a gradient (`places.py`) leave
-dummies out: the schematic has none to shift before layout, and after it the
-device in a dummy's channel must be that dummy, on its nets, and stays as it is,
-off. `finish` checks them from the drawn cell (`techniques::undummied`): each
-row of transistors has as many at each outer end of its band as its declaration
-states, none where it states none: the outermost fingers, their gates on the
-row's bulk, their diffusion of one net, the innermost sharing it with the next
-finger in, which is the end device's, with its gate and its source and drain.
+of a block's fingers for simulations under a gradient
+(`ledare/spec/dut/places/places.rs`) leave dummies out: the schematic has none
+to shift before layout, and after it the device in a dummy's channel must be
+that dummy, on its nets, and stays as it is, off. `finish` checks them from the
+drawn cell (`techniques::undummied`): each row of transistors has as many at
+each outer end of its band as its declaration states, none where it states none:
+the outermost fingers, their gates on the row's bulk, their diffusion of one
+net, the innermost sharing it with the next finger in, which is the end
+device's, with its gate and its source and drain.
 
 Dummies at a row's ends don't reach every diffusion end that the rule finds: at
 an axis where the halves' nets differ (the StrongARM's NMOS latch, a quad of a

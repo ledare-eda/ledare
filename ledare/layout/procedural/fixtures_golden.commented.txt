@@ -113,6 +113,9 @@ passes through:
   vdd: comparator.XC.vdd
 unpaired pins:
   comparator.XC.vdd under inputs, taken at cells_correspondence.stk.star:15:13
+paired cell pins:
+  inputs:
+    comparator.XC.inp ~ comparator.XC.inn
 provenance:
   topp_land: cells_correspondence.stk.star:19:11: the via `topp_land`, m3 to m4, landing on the cell's pin `comparator.XC.inp`
   comparator.XC.inp: cells_correspondence.stk.star:13:14: one of the pins of `comparator` on "topp"
@@ -170,6 +173,9 @@ meets:
   meet(contact_set("comparator", "topn"), contact_set(right("arrays"), "topn")): comparator.XC.inn with arrays.XN.top, of "topn", at cells_dac.stk.star:21:5
 excluded from the fill:
   XP, XN: the arrays' areas, merged over the gap between them
+paired cell pins:
+  vss_side:
+    arrays.XP.vss ~ arrays.XN.vss
 provenance:
   vss_rise: cells_dac.stk.star:31:12: the via `vss_rise`, m1 to m2, landing on the cell's pin `arrays.XP.vss`
   arrays.XP.vss: cells_dac.stk.star:30:24: one of the pins of `arrays` on "vss"
@@ -219,9 +225,9 @@ cells_export_twice.stk.star:15:5: `export` passes the cell's pin `comparator.XC.
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_frames.stk.star on sky130A
-cells_frames.stk.star:10:5: place_frames: frame 'left' holds a row of cells, which frames side by side don't place yet, as how near they stand reads the rows' shapes, of which the cells' are none: place a row of cells in one frame's rows (place_rows)
-    place_rows([left, right], align = "top")
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+cells_frames.stk.star:13:5: `meet` names `arrays`, which stands in another frame than `comparator`: `meet`'s rows are next to each other in one frame's list, as frames side by side stand as far apart as the rules between their shapes ask, their cells' among them
+    meet(contact_set("comparator", "topp"), contact_set(left("arrays"), "topp"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_gate.stk.star on sky130A
 cells_gate.stk.star:13:5: `comparator` is a row of cells, which has no gates: its cells' pins are its contacts, `contacts(row, net)`
@@ -335,6 +341,9 @@ meets:
   meet(contact_set("comparator", "topn"), contact_set(right("arrays"), "topn")): comparator.XC.inn with arrays.XN.top, of "topn", at cells_list.stk.star:23:5
 excluded from the fill:
   XP, XN: the arrays' areas, merged over the gap between them
+paired cell pins:
+  vss_side:
+    arrays.XP.vss ~ arrays.XN.vss
 provenance:
   vss_rise: cells_list.stk.star:33:12: the via `vss_rise`, m1 to m2, landing on the cell's pin `arrays.XP.vss`
   arrays.XP.vss: cells_list.stk.star:32:24: one of the pins of `arrays` on "vss"
@@ -1281,7 +1290,7 @@ declarations:
     row("M1 | M2", sd="up", name="pair") at every_keyword.stk.star:15
     row("M0", sd="up", name="tail") at every_keyword.stk.star:16
     tap("vss", name="ground", contact_rows=2) at every_keyword.stk.star:17
-    resistors('R0 R1', name='divider', flipped=('R0',)) at every_keyword.stk.star:18
+    resistors('R0 R1', name='divider', tap='down', flipped=('R0',)) at every_keyword.stk.star:18
     gaps at_least(0), at_least(300), 200, at_least(0), at_least(0)
 rows' statements:
   single cuts [bias]: the bias divider's current is well within one cut's
@@ -1502,7 +1511,7 @@ provenance:
   $frame.right: frames.stk.star:13:13: the offset of the frame `right`, as the rows place it
 
 == frames_align_left_out.stk.star
-frames_align_left_out.stk.star:9:5: `place_rows` takes `align = ` of frames, which is left out: "top", "bottom", or a tuple of rows' names, one of each frame, left to right, whose rails the frames stand level at, as frames side by side stand level
+frames_align_left_out.stk.star:9:5: `place_rows` takes `align = ` of frames, which is left out: "top", "bottom", or a tuple of rows' names, one of each frame, left to right, standing level at each row's rail, single-subcell horizontal axis, or self-image middle, as frames side by side stand level
     place_rows([left, right])
     ^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -3438,7 +3447,7 @@ declarations:
     row("M1 M2", sd="up", name="pair") at none_is_left_out.stk.star:15
     row("M0", sd="up", name="tail") at none_is_left_out.stk.star:16
     tap("vss", name="ground") at none_is_left_out.stk.star:17
-    resistors('R0 R1', name='divider') at none_is_left_out.stk.star:18
+    resistors('R0 R1', name='divider', tap='down') at none_is_left_out.stk.star:18
     capacitors('C0', name='cap', contacts='left') at none_is_left_out.stk.star:19
 rows' statements:
   single cuts [bias]: the bias divider's current is well within one cut's
@@ -3767,13 +3776,13 @@ provenance:
 
 == resistors_turned_angle.stk.star
 resistors_turned_angle.stk.star:7:5: `resistors`' `turned` turns R0 45 degrees; a turn is counterclockwise, 90, 180 or 270
-    resistors("divider", "R0 R1", turned = {"R0": 45})
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    resistors("divider", "R0 R1", tap = "down", turned = {"R0": 45})
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == resistors_turned_dict.stk.star
 declarations:
   frame ""
-    resistors('R0 R1', name='divider', flipped=('R1', 'R0')) at resistors_turned_dict.stk.star:8
+    resistors('R0 R1', name='divider', tap='down', flipped=('R1', 'R0')) at resistors_turned_dict.stk.star:8
 rows' statements:
   single cuts [bias]: the bias divider's current is well within one cut's
   no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
@@ -3793,33 +3802,33 @@ provenance:
 
 == resistors_turned_key_not_str.stk.star
 resistors_turned_key_not_str.stk.star:7:5: `turned` holds the key 1, an int: each key is a unit, a str
-    resistors("divider", "R0 R1", turned = {"R0": 180, 1: 180})
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    resistors("divider", "R0 R1", tap = "down", turned = {"R0": 180, 1: 180})
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == resistors_turned_not_int.stk.star
 resistors_turned_not_int.stk.star:7:5: `turned["R0"]` is a str: R0's counterclockwise turn, an int, 90, 180 or 270
-    resistors("divider", "R0 R1", turned = {"R0": "half"})
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    resistors("divider", "R0 R1", tap = "down", turned = {"R0": "half"})
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == resistors_turned_quarter.stk.star
-resistors_turned_quarter.stk.star:7:5: resistors('R0 | R1', name='divider', turned={'R0': 90}): turns R0 a quarter, but not R1, its mirror image; turn both of a pair alike
-    resistors("divider", "R0 | R1", turned = {"R0": 90})
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+resistors_turned_quarter.stk.star:7:5: resistors('R0 | R1', name='divider', tap='down', turned={'R0': 90}): turns R0 a quarter, but not R1, its mirror image; turn both of a pair alike
+    resistors("divider", "R0 | R1", tap = "down", turned = {"R0": 90})
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == resistors_turned_twice.stk.star
 resistors_turned_twice.stk.star:7:5: `resistors`' `turned` turns R1 twice; name each unit once
-    resistors("divider", "R0 R1", turned = ["R1", "R0", "R1"])
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    resistors("divider", "R0 R1", tap = "down", turned = ["R1", "R0", "R1"])
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == resistors_turned_unnamed.stk.star
-resistors_turned_unnamed.stk.star:7:5: resistors('R0 R1', name='divider', flipped=('R5',)): flips R5, which it doesn't name
-    resistors("divider", "R0 R1", turned = ["R5"])
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+resistors_turned_unnamed.stk.star:7:5: resistors('R0 R1', name='divider', tap='down', flipped=('R5',)): flips R5, which it doesn't name
+    resistors("divider", "R0 R1", tap = "down", turned = ["R5"])
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == resistors_two_sizes.stk.star
-resistors_two_sizes.stk.star:8:5: resistors_two_sizes.stk.star:8: resistors('R1 R2', name='divider'): R2 and R1 differ in size; resistors in a row must be of one size
-    place_rows([resistors("divider", "R1 R2")])
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+resistors_two_sizes.stk.star:8:5: resistors_two_sizes.stk.star:8: resistors('R1 R2', name='divider', tap='down'): R2 and R1 differ in size; resistors in a row must be of one size
+    place_rows([resistors("divider", "R1 R2", tap = "down")])
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == ring.stk.star
 declarations:
@@ -4711,7 +4720,7 @@ level 1: slice(2): devices ["R2"], instances [], subcells ["unit(2,bias,vss)"], 
 -- the subcell unit(0,vdd,bias)
 declarations:
   frame ""
-    resistors('R0', name='r') at subcells_nested_calls.stk.star:24
+    resistors('R0', name='r', tap='down') at subcells_nested_calls.stk.star:24
 rows' statements:
   single cuts [bias]: the bias divider's current is well within one cut's
   no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
@@ -4739,7 +4748,7 @@ provenance:
 -- the subcell unit(1,bias,vss)
 declarations:
   frame ""
-    resistors('R1', name='r') at subcells_nested_calls.stk.star:24
+    resistors('R1', name='r', tap='down') at subcells_nested_calls.stk.star:24
 rows' statements:
   single cuts [bias]: the bias divider's current is well within one cut's
   no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
@@ -4767,7 +4776,7 @@ provenance:
 -- the subcell unit(2,bias,vss)
 declarations:
   frame ""
-    resistors('R2', name='r') at subcells_nested_calls.stk.star:24
+    resistors('R2', name='r', tap='down') at subcells_nested_calls.stk.star:24
 rows' statements:
   single cuts [bias]: the bias divider's current is well within one cut's
   no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
@@ -4854,7 +4863,7 @@ subcells_nested_twice.stk.star:13:17: the subcell `tail` is placed twice, first 
                 ^^^^^^^^^^^^^^^^^^^^
 
 == subcells_no_axis.stk.star
-subcells_no_axis.stk.star:7:5: the subcell `core` draws the pair "M1" and "M2", but has no axis: a subcell that draws a pair has a real one, at its x = 0, in its one frame, through a row whose pattern has a `|`, as the rows check its pairs about it
+subcells_no_axis.stk.star:7:5: the subcell `core` draws the pair "M1" and "M2", but has no axis: a subcell that draws a pair has a real vertical axis at its x = 0, in its one frame, through a row whose pattern has a `|`, or passive rows paired top to bottom with `top_to_bottom(...)` before single-frame `place_rows(..., images = ...)`
 def core():
     ^^^^
 
@@ -4869,7 +4878,7 @@ subcells_parameters.stk.star:17:17: the subcell `taking` takes parameters, `taki
                 ^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_quarter.stk.star
-subcells_quarter.stk.star:16:9: the subcell `core` is turned 90, but draws a pair of the schematic's about its axis: a quarter turn would lay its axis across the row's, where it stands with that axis on the row's, about which the block's pairs and its fill are mirrored, so turn it 180, or not at all
+subcells_quarter.stk.star:16:9: the subcell `core` is turned 90, but draws a pair of the schematic's about its axis: a quarter turn would lay its vertical axis across the row's or its horizontal axis upright, where the block's pairs and its fill are mirrored about those axes, so turn it 180, or not at all
         cells("cores", core, turned = {"core": 90}),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -4883,7 +4892,7 @@ level 1: unit(2,bias,vss): devices ["R2"], instances [], subcells [], ports ["bi
 -- the subcell unit(0,vdd,bias)
 declarations:
   frame ""
-    resistors('R0', name='r') at subcells_row.stk.star:19
+    resistors('R0', name='r', tap='down') at subcells_row.stk.star:19
 rows' statements:
   single cuts [bias]: the bias divider's current is well within one cut's
   no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
@@ -4911,7 +4920,7 @@ provenance:
 -- the subcell unit(1,bias,vss)
 declarations:
   frame ""
-    resistors('R1', name='r') at subcells_row.stk.star:19
+    resistors('R1', name='r', tap='down') at subcells_row.stk.star:19
 rows' statements:
   single cuts [bias]: the bias divider's current is well within one cut's
   no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
@@ -4939,7 +4948,7 @@ provenance:
 -- the subcell unit(2,bias,vss)
 declarations:
   frame ""
-    resistors('R2', name='r') at subcells_row.stk.star:19
+    resistors('R2', name='r', tap='down') at subcells_row.stk.star:19
 rows' statements:
   single cuts [bias]: the bias divider's current is well within one cut's
   no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures

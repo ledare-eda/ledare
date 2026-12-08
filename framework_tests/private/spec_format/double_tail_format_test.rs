@@ -181,8 +181,8 @@ fn a_residual_is_a_voltage() {
     // Each repeating cycle's residual, by its position, held to the
     // kickback's limit in V, not to the energy's.
     let refused = spec_with(
-        "every(abs(cycles.residuals)),\n                    kickback,",
-        "every(abs(cycles.residuals)),\n                    r().max_energy,",
+        "worst(abs(cycles.residuals)),\n                    kickback,",
+        "worst(abs(cycles.residuals)),\n                    r().max_energy,",
     );
     assert_eq!(
         refused,

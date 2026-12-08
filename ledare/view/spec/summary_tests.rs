@@ -319,3 +319,149 @@ fn the_summary_says_why_a_test_left_out_before_layout_is_unchecked() {
         "{beside}"
     );
 }
+
+#[test]
+fn plain_target_summary_has_no_children_section() {
+    let view = made_with(
+        Some(check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0])),
+        None,
+    );
+    let text = summary::render(&view);
+    assert!(!text.contains("\nChildren"), "{text}");
+    assert!(
+        text.starts_with(
+            "Bench view: amp on test (test.bench, test.spec)\nNominal supply: 1.8 V\n\nResults before layout"
+        ),
+        "{text}"
+    );
+}
+
+#[test]
+fn spliced_summary_starts_with_child_forms_tree_including_unplaced_and_nested() {
+    use spec_report_rust_proto::ledare::{ChildForm, child_form};
+
+    // Single-level extracted children + unplaced child.
+    let mut single = check(
+        Netlist::SCHEMATIC,
+        "buffer_0123456789ab",
+        [34.0, 31.0, 33.0],
+    );
+    single.reports[0].child_forms = vec![
+        ChildForm {
+            field: "first".into(),
+            target: "//blocks/inverter:inverter".into(),
+            form: child_form::Form::EXTRACTED.into(),
+            module: "inverter_aaaabbbbcccc_extracted".into(),
+            lvs_cell: "inverter".into(),
+            lvs_gds_sha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+                .into(),
+            resting: vec!["without the PDK's stress".into()],
+            ..Default::default()
+        },
+        ChildForm {
+            field: "second".into(),
+            target: "//blocks/buffer:inverter_x3".into(),
+            form: child_form::Form::EXTRACTED.into(),
+            module: "inverter_x3_ddddeeeeffff_extracted".into(),
+            lvs_cell: "inverter_x3".into(),
+            lvs_gds_sha256: "fedcba9876543210".into(),
+            ..Default::default()
+        },
+        ChildForm {
+            field: "spare".into(),
+            target: "//blocks/spare:spare".into(),
+            form: child_form::Form::EXTRACTED.into(),
+            unplaced: true,
+            ..Default::default()
+        },
+    ];
+    single.reports[0].resting = vec![
+        "with first and second as extracted from their layouts (spare not placed); the wiring between buffer's children isn't drawn".into(),
+        "first: without the PDK's stress".into(),
+    ];
+    let single_view = made_with(Some(single), None);
+    let single_text = summary::render(&single_view);
+    let expected_prefix = "\
+Bench view: amp on test (test.bench, test.spec)
+Nominal supply: 1.8 V
+
+Children (2 extracted, 1 unplaced)
+  first: extracted, //blocks/inverter:inverter, LVS passes (cell inverter, GDS 0123456789ab)
+  second: extracted, //blocks/buffer:inverter_x3, LVS passes (cell inverter_x3, GDS fedcba987654)
+  spare: extracted, //blocks/spare:spare, not placed on test
+  the wiring between buffer's children isn't drawn
+
+Results before layout, schematic (buffer_0123456789ab):";
+    assert!(
+        single_text.starts_with(expected_prefix),
+        "expected prefix:\n{expected_prefix}\n\ngot:\n{single_text}"
+    );
+    assert!(
+        single_text.contains("  Note: first: without the PDK's stress\n"),
+        "{single_text}"
+    );
+
+    // Nested grandchildren under a schematic child (Step 6 readiness).
+    let mut nested = check(Netlist::SCHEMATIC, "top_112233445566", [34.0, 31.0, 33.0]);
+    nested.reports[0].child_forms = vec![
+        ChildForm {
+            field: "stage".into(),
+            target: "//pkg:buffer_stages_extracted".into(),
+            form: child_form::Form::SCHEMATIC.into(),
+            module: "buffer_0123456789ab".into(),
+            resting: vec![
+                "with first and second as extracted from their layouts; the wiring between buffer's children isn't drawn".into(),
+            ],
+            children: vec![
+                ChildForm {
+                    field: "first".into(),
+                    target: "//blocks/inverter:inverter".into(),
+                    form: child_form::Form::EXTRACTED.into(),
+                    lvs_cell: "inverter".into(),
+                    lvs_gds_sha256: "aabbccddeeff0011".into(),
+                    ..Default::default()
+                },
+                ChildForm {
+                    field: "second".into(),
+                    target: "//blocks/buffer:inverter_x3".into(),
+                    form: child_form::Form::EXTRACTED.into(),
+                    lvs_cell: "inverter_x3".into(),
+                    lvs_gds_sha256: "1122334455667788".into(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+        ChildForm {
+            field: "dac".into(),
+            target: "//blocks/cdac:cdac".into(),
+            form: child_form::Form::EXTRACTED.into(),
+            lvs_cell: "cdac".into(),
+            lvs_gds_sha256: "9988776655443322".into(),
+            ..Default::default()
+        },
+    ];
+    nested.reports[0].resting = vec![
+        "with dac as extracted from its layout; the wiring between top's children isn't drawn"
+            .into(),
+    ];
+    let nested_view = made_with(Some(nested), None);
+    let nested_text = summary::render(&nested_view);
+    let expected_nested = "\
+Bench view: amp on test (test.bench, test.spec)
+Nominal supply: 1.8 V
+
+Children (1 schematic, 1 extracted)
+  stage: schematic, //pkg:buffer_stages_extracted
+    first: extracted, //blocks/inverter:inverter, LVS passes (cell inverter, GDS aabbccddeeff)
+    second: extracted, //blocks/buffer:inverter_x3, LVS passes (cell inverter_x3, GDS 112233445566)
+    the wiring between buffer's children isn't drawn
+  dac: extracted, //blocks/cdac:cdac, LVS passes (cell cdac, GDS 998877665544)
+  the wiring between top's children isn't drawn
+
+Results before layout, schematic (top_112233445566):";
+    assert!(
+        nested_text.starts_with(expected_nested),
+        "expected nested prefix:\n{expected_nested}\n\ngot:\n{nested_text}"
+    );
+}

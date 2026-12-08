@@ -6,6 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:exec_program.bzl", "exec_program")
 load("//ledare:internal.bzl", "INTERNAL_BLOCKS")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
@@ -268,6 +269,8 @@ rust_library(
     srcs = [
         "applied.rs",
         "applied_tests.rs",
+        "cell_cuts.rs",
+        "cell_cuts_tests.rs",
         "lowering.rs",
         "lowering_request.rs",
         "lowering_request_tests.rs",
@@ -285,13 +288,16 @@ rust_library(
         ":failure_words_rust",
         "//ledare:build_decode_rust",
         "//ledare:literals_rust",
+        "//ledare:parameters_rust_proto",
         "//ledare:python_format_rust",
         "//ledare:runfiles_rust",
         "//ledare:units_rust_proto",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/finish:connectivity_rust",
         "//ledare/layout/model:cell_tree_rust",
+        "//ledare/layout/model:child_cells_rust",
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:spacing_rust",
         "//ledare/layout/model:tech_rust",
@@ -419,6 +425,7 @@ rust_library(
         "//ledare/layout/model:cuts_rust",
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:margins_rust",
+        "//ledare/layout/model:meeting_rust",
         "//ledare/layout/model:part_rust_proto",
         "//ledare/layout/model:spacing_rust",
         "//ledare/layout/model:tech_rust",
@@ -503,6 +510,7 @@ rust_test(
     name = "finishing_hierarchy_test",
     size = "small",
     srcs = ["finishing_hierarchy_test.rs"],
+    aliases = {"//third_party/drc:report_rust_proto": "drc_proto"},
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
@@ -516,6 +524,7 @@ rust_test(
         ":draw_inputs_rust",
         ":draw_lowering_rust",
         ":draw_rows_rust",
+        ":draw_state_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:statements_rust_proto",
@@ -525,8 +534,13 @@ rust_test(
         "//ledare/layout/model:tech_rust",
         "//ledare/layout/rows:placement_rust_proto",
         "//ledare/layout/rows:rows_placing_rust",
+        "//ledare/layout/statements:statements_rust",
         "//ledare/layout/stick/expansion:expansion_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
+        "//ledare/signoff/drc:drc_report_rust_proto",
+        "//ledare/signoff/guidelines:guidelines_rust",
+        "//ledare/signoff/records:records_rust",
+        "//third_party/drc:report_rust_proto",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
         "@rules_rust//rust/runfiles",
@@ -1189,8 +1203,6 @@ rust_test(
         "SKY130A": "$(rlocationpath //pdks/sky130A:sky130A_descriptor_binpb)",
     },
     deps = [
-        # The inputs that `met`'s test checks a meet of.
-        "//ledare/layout/model:child_cells_rust",
         "@crates//:buffa-descriptor",
         # A conflict's factor past 64 bits, which its room's request refuses.
         "@crates//:num-bigint",
@@ -1258,12 +1270,13 @@ py_proto_library(
 )
 
 rust_binary(
-    name = "draw",
+    name = "draw_binary",
     srcs = ["draw.rs"],
     # The lowering's program, which the drawing runs as Python's does,
     # found in the runfiles (lowering.rs).
     data = ["//ledare/layout/routing/lowering/program:lower"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:private"],
     deps = [
         ":draw_arguments_rust",
         ":draw_choices_rust",
@@ -1285,6 +1298,11 @@ rust_binary(
         "//ledare/layout/stick/expansion:expansion_rust_proto",
         "@crates//:buffa",
     ],
+)
+
+exec_program(
+    name = "draw",
+    program = ":draw_binary",
 )
 
 # The program for the tests of Ledare's own fixtures, which draw their
@@ -1688,10 +1706,11 @@ py_test(
 # placement or routing lowering, for test-only sign-off fixtures
 # (finish_placed.rs; proposals/done/layout_in_rust.md, step 17).
 rust_binary(
-    name = "finish_placed",
+    name = "finish_placed_binary",
     testonly = True,
     srcs = ["finish_placed.rs"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:private"],
     deps = [
         ":draw_finishing_rust",
         ":draw_inputs_rust",
@@ -1716,6 +1735,12 @@ rust_binary(
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
     ],
+)
+
+exec_program(
+    name = "finish_placed",
+    testonly = True,
+    program = ":finish_placed_binary",
 )
 
 # `finish_placed` in `--records` mode (matching `draw`'s finished row records,
@@ -1767,10 +1792,11 @@ rust_test(
 # without Python's `Layout` or finish bindings
 # (check_placed_rows.rs; proposals/done/layout_in_rust.md, step 17).
 rust_binary(
-    name = "check_placed_rows",
+    name = "check_placed_rows_binary",
     testonly = True,
     srcs = ["check_placed_rows.rs"],
     edition = RUST_EDITION,
+    visibility = ["//visibility:private"],
     deps = [
         ":draw_placed_rust_proto",
         "//ledare:build_decode_rust",
@@ -1790,6 +1816,12 @@ rust_binary(
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
     ],
+)
+
+exec_program(
+    name = "check_placed_rows",
+    testonly = True,
+    program = ":check_placed_rows_binary",
 )
 
 # That `check_placed_rows` passes on clean placed fixtures, catches each

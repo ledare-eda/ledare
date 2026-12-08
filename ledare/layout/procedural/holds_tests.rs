@@ -124,7 +124,7 @@ fn the_holds_refuse_their_arguments_in_their_words() {
         ),
         (
             "top_to_bottom(why = \"\")".to_string(),
-            "`top_to_bottom` takes no `why`: it takes no keywords",
+            "`top_to_bottom` takes no `why`: its keyword is `axis`",
         ),
         (
             "alike([(\"loads\", \"pair\"), (\"pair\", \"tail\")])".to_string(),

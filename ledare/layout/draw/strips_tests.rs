@@ -408,3 +408,232 @@ fn a_rail_that_the_rows_lack_is_unread() {
         other => panic!("{other:?}"),
     }
 }
+
+/// A drawing whose row of cells `row` places `cell`, of `own_axis`, at
+/// `placement`'s transform.
+fn placing(row: &str, own_axis: OwnAxis, x: i64, y: i64, rotation: i32, mirror: bool) -> Drawing {
+    let mut drawing = Drawing::default();
+    drawing
+        .rows
+        .row_cells
+        .push(Object::RowCell(Box::new(RowCell {
+            name: "Xs".to_string(),
+            row: row.to_string(),
+            shapes: Vec::new(),
+            bbox: Rect::new(0, 0, 100, 100),
+            own_axis,
+        })));
+    drawing
+        .cell
+        .placements
+        .push(cell_rust_proto::ledare::Placement {
+            name: "Xs".to_string(),
+            x,
+            y,
+            rotation,
+            mirror,
+            ..Default::default()
+        });
+    drawing
+}
+
+fn subcell(twice: Option<i64>, unsettled: &str) -> OwnAxis {
+    OwnAxis::Subcell {
+        twice_axis_y: twice,
+        unsettled: unsettled.to_string(),
+    }
+}
+
+fn relying(row: &str) -> AxisHeight {
+    AxisHeight {
+        statement: "core.mirror_y(axis = stage)".to_string(),
+        cells: vec![row.to_string()],
+        ..Default::default()
+    }
+}
+
+/// A subcell's own axis, recorded in its own coordinates, stands where its
+/// placement puts it: moved up with it, and, turned 180 or mirrored about x,
+/// the other way up, a half nm kept.
+#[test]
+fn a_subcells_own_axis_is_moved_by_its_placement() {
+    let axis = relying("stage");
+    let upright = placing("stage", subcell(Some(2001), ""), 500, 1000, 0, false);
+    assert_eq!(
+        subcells(&axis, &upright),
+        Ok(vec![source(
+            "the subcell `Xs`'s own axis, in the row stage",
+            2001 + 2000
+        )])
+    );
+    // A mirror left to right, cell.proto's mirror with a turn of 180,
+    // keeps it the right way up.
+    let mirrored = placing("stage", subcell(Some(2001), ""), 500, 1000, 180, true);
+    assert_eq!(subcells(&axis, &mirrored).unwrap()[0].twice, 2001 + 2000);
+    let turned = placing("stage", subcell(Some(2001), ""), 500, 1000, 180, false);
+    assert_eq!(subcells(&axis, &turned).unwrap()[0].twice, -2001 + 2000);
+}
+
+/// A quarter turn lays the subcell's axis across, a row that places a
+/// block's cell or nothing relies on no subcell, and a subcell whose own
+/// drawing recorded no height says why: each refused in the statement's
+/// words.
+#[test]
+fn a_subcells_own_axis_that_gives_no_height_is_refused_saying_why() {
+    let axis = relying("stage");
+    let quarter = placing("stage", subcell(Some(2001), ""), 0, 0, 90, false);
+    let words = subcells(&axis, &quarter).unwrap_err();
+    assert!(
+        words.starts_with(
+            "core.mirror_y(axis = stage) relies on the row of cells stage's subcell's own axis, \
+             but the row turns `Xs` by 90, which lays its axis across"
+        ),
+        "{words}"
+    );
+    let block = placing("stage", OwnAxis::Block, 0, 0, 0, false);
+    assert_eq!(
+        subcells(&axis, &block).unwrap_err(),
+        "core.mirror_y(axis = stage) relies on the row of cells stage's subcell's own axis, but \
+         the row places no subcell alone"
+    );
+    let elsewhere = placing("other", subcell(Some(2001), ""), 0, 0, 0, false);
+    assert!(subcells(&axis, &elsewhere).is_err());
+    let unsettled = placing("stage", subcell(None, "it gives 2 heights"), 0, 0, 0, false);
+    assert_eq!(
+        subcells(&axis, &unsettled).unwrap_err(),
+        "core.mirror_y(axis = stage) relies on the row of cells stage's subcell's own axis, but \
+         `Xs`'s own drawing records no height: it gives 2 heights"
+    );
+    let none = placing("stage", subcell(None, ""), 0, 0, 0, false);
+    assert!(subcells(&axis, &none).unwrap_err().ends_with(
+        "a diagram's `mirror_y` without `within` in its one frame, or a script's \
+         `top_to_bottom(axis = ...)` (or `top_to_bottom()` with `images`), says it"
+    ));
+}
+
+/// A subcell's own axis that disagrees with the frame's other sources is
+/// refused as any two sources that disagree are, naming each.
+#[test]
+fn a_subcells_own_axis_that_disagrees_is_refused_naming_each() {
+    let axis = AxisHeight {
+        rails: vec!["tie".to_string()],
+        ..relying("stage")
+    };
+    let heights = vec![(
+        &axis,
+        vec![
+            source("the rail tie, its own image", 4000),
+            source("the subcell `Xs`'s own axis, in the row stage", 4010),
+        ],
+    )];
+    let found = height("core", &heights).unwrap_err();
+    assert!(
+        found.words.contains(
+            "gives 2 heights: the rail tie, its own image at y = 2000 nm, the subcell `Xs`'s own \
+             axis, in the row stage at y = 2005 nm"
+        ),
+        "{}",
+        found.words
+    );
+    assert!(found.disagree);
+}
+
+/// Disagreeing sources inside a subcell's `own_axis` (such as an explicit
+/// `axis` correspondence disagreeing with paired passive row `images`) are
+/// refused before writing `twice_axis_y`, whereas a missing source keeps
+/// recording `axis_unsettled`.
+#[test]
+fn own_axis_refuses_disagreement_before_writing_height() {
+    let dir = std::env::temp_dir();
+    let script = dir.join("own_axis_disagree.stk.star");
+    std::fs::write(&script, "top_to_bottom(axis = \"off_axis\")\n").expect("write temp script");
+    let said = Said {
+        block: "test_block",
+        name: "own_axis_disagree.stk.star",
+        path: script.as_os_str(),
+        script: true,
+    };
+    let placed_rows = rows();
+    let mut drawing = Drawing::default();
+    let disagreeing = Expanded {
+        graph: MessageField::some(Graph {
+            nodes: vec![pin("p", "upper.d")],
+            correspondences: vec![Correspondence {
+                name: "off_axis".to_string(),
+                transform: EnumValue::from(Transform::MIRROR_Y),
+                about: MessageField::some(pair("p", "p")),
+                pairs: vec![pair("p", "p")],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        top_to_bottom_axes: vec![AxisHeight {
+            statement: "`top_to_bottom`".to_string(),
+            start: 0,
+            end: 32,
+            correspondence: "off_axis".to_string(),
+            images: vec![RowPair {
+                upper: "c1".to_string(),
+                lower: "c2".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let Err(refusal) = own_axis_in(
+        &mut drawing,
+        "caps",
+        &disagreeing,
+        &Drawn::default(),
+        &placed_rows,
+        &said,
+    ) else {
+        panic!("disagreeing axis and images must be refused before writing twice_axis_y");
+    };
+    assert!(drawing.cell.twice_axis_y.is_none());
+    let Failure::Refused(words) = refusal.failure else {
+        panic!("expected Failure::Refused, got {:?}", refusal.failure);
+    };
+    assert!(
+        words.contains("gives 2 heights")
+            && words.contains("at y = 1230 nm")
+            && words.contains("at y = 1000 nm"),
+        "{words}"
+    );
+    // A statement with no sources still records `axis_unsettled` without
+    // refusing the subcell's own draw.
+    let no_source = Expanded {
+        top_to_bottom_axes: vec![AxisHeight {
+            statement: "`top_to_bottom`".to_string(),
+            start: 0,
+            end: 15,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut empty_drawing = Drawing::default();
+    if let Err(refusal) = own_axis_in(
+        &mut empty_drawing,
+        "bare",
+        &no_source,
+        &Drawn::default(),
+        &placed_rows,
+        &said,
+    ) {
+        panic!(
+            "no-source subcell records axis_unsettled instead of refusing: {:?}",
+            refusal.failure
+        );
+    }
+    assert!(empty_drawing.cell.twice_axis_y.is_none());
+    assert!(
+        empty_drawing
+            .cell
+            .axis_unsettled
+            .contains("nothing establishes the height"),
+        "{}",
+        empty_drawing.cell.axis_unsettled
+    );
+    let _ = std::fs::remove_file(&script);
+}

@@ -5,10 +5,10 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: a spec holds figures across its conditions
 
-Status: proposed on 2026-12-07, with its [steps](#steps); nothing is built.
-[Down to the waveform](#down-to-the-waveform) states two other problems that
-meet this one, exploring a circuit's simulations and the size of the cache, and
-what they ask of this design; each is a proposal of its own to write.
+Status: proposed on 2026-12-07, with its [steps](#steps); steps 1 to 3 are
+built. [Down to the waveform](#down-to-the-waveform) states two other problems
+that meet this one, exploring a circuit's simulations and the size of the cache,
+and what they ask of this design; each is a proposal of its own to write.
 
 A downstream converter's comparator asked for it: its contract bounds the
 kickback at every input, which its spec holds, and the kickback's
@@ -27,7 +27,7 @@ places, each in its own way:
 
 | The values are | Written as | Handled by |
 | -- | -- | -- |
-| A collection in one result (cycles, codes, outputs) | a path across it | `each` and `every`, which hold each member; `sum`, which adds them |
+| A collection in one result (cycles, codes, outputs) | a path across it | `each` and `every` (`worst` since step 1), which hold each member; `sum`, which adds them |
 | Monte Carlo samples | `monte_carlo(...)` around the measure | `sigma`, `mean` |
 | The cases of a gradient | `gradients(...)` around the measure | `threshold_sensitivity`, `current_factor_sensitivity` |
 | The test's conditions | `conditions = ...` | nothing: each is held alone, the report keeps each, and the summary the worst |
@@ -116,11 +116,9 @@ within_relative(each(point.ratios), each(point.weights), r().max_ratio_error, la
 ```
 
 It is a spelling: the report's record, `Measurement.every`, keeps its name, and
-a report's bytes are as they were but where an error's words name the word. The
-checker refuses `every` with what to write now, as it refuses each form of an
-earlier version. A functional check reads
-`is_true(worst(cycles.cycles.decided), ...)`. It changes 21 expectations of the
-blocks' specs, and the decision that named the word
+a report's bytes are as they were but where an error's words name the word. A
+functional check reads `is_true(worst(cycles.cycles.decided), ...)`. It changes
+21 expectations of the blocks' specs, and the decision that named the word
 ([decisions/specs.md](../internal/decisions/specs.md#expectations), "A test
 holds several values to one limit by stating it of every one of them ...").
 
@@ -520,7 +518,7 @@ Every expectation of the 19 specs under `blocks/`, by its value's form:
 | -- | -- |
 | A figure of a measure, or arithmetic of them | 119 |
 | The layout's size | 23 |
-| `every` across a collection, 2 of a statistic | 21 |
+| `every` (`worst` since step 1) across a collection, 2 of a statistic | 21 |
 | `each` across a collection: 2 of a statistic, 4 of a gradient sensitivity, 1 with a limit of each key's own | 18 |
 | `each` of a dict written in the file | 12 |
 | `sum` across the layout's coupling | 3 |
@@ -794,24 +792,24 @@ runner and its reports is `//ledare/spec/runner:runner_test`.
 
 0. **[The reading test](#the-reading-test).** No code. What it finds may rename
    a word of steps 3 to 5 before it lands; a word of step 1 or 2 that it renames
-   after is one more earlier form to refuse.
+   after is renamed again, the old word simply gone.
 
-1. **`every` becomes `worst`.** The reader's word and an arm that refuses
-   `every(...)` with what to write; the printer's; the word in the messages of
-   the format's checker (`check.rs`, `structure.rs`, `schema.rs`, `names.rs`)
-   and of the runner where they are of a spec's text (`runner/evaluation.rs`,
-   `runner/scope.rs`); and in the verification view, which writes an
-   expectation's value as text (`fill.rs`) and reads the word back off it
-   (`results_html.rs`). `several.rs` and `recording.rs` are the core's, whose
-   words the Python's checks give too, so theirs are weighed apart. The comments
-   that describe the written word follow, in `format.proto`,
-   `measurement.proto`, the view's `bench_view.proto` and the measurements'
-   `figure.proto` and `figure.py`. The model's field `Expectation.every`, the
-   report's `Measurement.every` and the view's fields keep their names. 21
-   expectations of four specs, the double tail's 9, the StrongARM's 6, the
-   CDAC's 4 and the current DAC's 2; their format tests; the tests and fixtures
-   of the format, the runner and the view that write the word,
-   `framework_tests/private/bench_view_blocks_test.py` among them;
+1. **`every` becomes `worst`.** The reader's word, the old one simply gone (the
+   lead decided on 2026-12-08 that a renamed word gets no refusal of its own);
+   the printer's; the word in the messages of the format's checker (`check.rs`,
+   `structure.rs`, `schema.rs`, `names.rs`) and of the runner where they are of
+   a spec's text (`runner/evaluation.rs`, `runner/scope.rs`); and in the
+   verification view, which writes an expectation's value as text (`fill.rs`)
+   and reads the word back off it (`results_html.rs`). `several.rs` and
+   `recording.rs` are the core's, whose words the Python's checks give too, so
+   theirs are weighed apart. The comments that describe the written word follow,
+   in `format.proto`, `measurement.proto`, the view's `bench_view.proto` and the
+   measurements' `figure.proto` and `figure.py`. The model's field
+   `Expectation.every`, the report's `Measurement.every` and the view's fields
+   keep their names. 21 expectations of four specs, the double tail's 9, the
+   StrongARM's 6, the CDAC's 4 and the current DAC's 2; their format tests; the
+   tests and fixtures of the format, the runner and the view that write the
+   word, `framework_tests/private/bench_view_blocks_test.py` among them;
    `docs/bench_format.md`, `writing_a_block.md` and `measurement_types.md`; the
    two blocks' READMEs that write it. Proposals that are done keep their words.
    A report whose error names the word changes that text. No simulation runs
@@ -961,8 +959,8 @@ words, with the step that revises it:
 - "A spec's formula may bind a dict by key, ...": the three reductions read one
   as `sum` does (3).
 - "The format grows by additions, each a field or a word that a port adds when
-  it needs it, ...": a word that is renamed and its earlier form refused (1),
-  the reductions a closed table (3), and a formula of a list of axes' names (5).
+  it needs it, ...": a word that is renamed (1), the reductions a closed table
+  (3), and a formula of a list of axes' names (5).
 - "An axis of the block's own is `sweep("iin", q("5e-6 A"), q("20e-6 A"))` among
   a product of conditions, ..." and "A table of cases chosen by an axis of the
   block's own is a formula, ...": an axis of points, and the current DAC's

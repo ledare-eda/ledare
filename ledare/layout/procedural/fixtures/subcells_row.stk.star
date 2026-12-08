@@ -16,7 +16,7 @@ def unit(i, a, b):
       b: the net of its terminal `b`.
     """
     name = "R%d" % i
-    place_rows([resistors("r", name)])
+    place_rows([resistors("r", name, tap = "down")])
     export(a, terminal("a", source = "r.%s.a" % name))
     export(b, terminal("b", source = "r.%s.b" % name))
     export("vss", terminal("body", source = "r.rail"))

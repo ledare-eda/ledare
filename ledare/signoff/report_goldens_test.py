@@ -202,12 +202,23 @@ class SelectorsTest(unittest.TestCase):
         report.findings.add(hazard="well_bias", item="MP")
         report.checked.extend(["tap_distance", "well_bias"])
         report.stated.add(item="via", cuts=1, why="a test's")
+        report.tested_children.add(
+            instance="X1", field="first", target="//blocks/inverter"
+        )
         kept = report_goldens.part(report, ["tap_distance"], ["stated"])
         self.assertEqual([f.item for f in kept.findings], ["MN"])
         self.assertEqual(list(kept.checked), ["tap_distance"])
         self.assertEqual(len(kept.stated), 1)
+        self.assertEqual(len(kept.tested_children), 0)
         self.assertEqual(
             len(report_goldens.part(report, ["tap_distance"], []).stated), 0
+        )
+        with_children = report_goldens.part(
+            report, ["tap_distance"], ["tested_children"]
+        )
+        self.assertEqual(
+            [(c.instance, c.field, c.target) for c in with_children.tested_children],
+            [("X1", "first", "//blocks/inverter")],
         )
 
 

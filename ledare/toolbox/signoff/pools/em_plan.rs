@@ -32,11 +32,11 @@ use dc_terminals_rust_proto::ledare::dc_terminals_state::{TerminalCurrents, Term
 use kept_rust_proto::ledare::sim::Kept;
 use preparation_rust_proto::ledare::spec::WorkflowState;
 use quantity_rust_proto::ledare::Quantity;
-use signoff_prepared::upb_maps::{delimited, double, map};
 use signoff_prepared::{Fault, Next, Simulation, Start, decoded, value_error};
 use signoff_readings::{Class, Condition, Failure, Raised};
 use spec_fixtures::compile;
 use tech::Tech;
+use upb_maps::{delimited, double, map, varint};
 
 use crate::layout_pool::{
     self, Entry, Given, Measure, Measuring, Planning, Pooled, entries, main_of, planned,
@@ -295,12 +295,12 @@ pub fn operating_point(
 }
 
 /// `state`'s bytes, as protobuf's Python writes them deterministically, its
-/// maps' keys in upb's order (`signoff_prepared::upb_maps`).
+/// maps' keys in upb's order (`upb_maps`).
 pub fn state_bytes(state: &DcTerminalsState) -> Vec<u8> {
     let mut out = Vec::new();
     if state.phase != 0 {
-        signoff_prepared::upb_maps::varint(1 << 3, &mut out);
-        signoff_prepared::upb_maps::varint(u64::from(state.phase), &mut out);
+        varint(1 << 3, &mut out);
+        varint(u64::from(state.phase), &mut out);
     }
     let terminals = |values: &std::collections::BTreeMap<String, f64>, entry: &mut Vec<u8>| {
         let mut value = Vec::new();

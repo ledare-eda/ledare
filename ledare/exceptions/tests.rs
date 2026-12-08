@@ -11,8 +11,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use buffa::Message;
 use exceptions_rust_proto::ledare::{
-    CheckExceptions, EstimateReasons, ExceptionEntry, ExceptionItem, Exceptions, GuidelineDeclines,
-    TakenEstimates, TransientFigureEntry, TransientFigures, exception_entry,
+    CheckExceptions, EffectiveInputs, EstimateReasons, ExceptionEntry, ExceptionItem, Exceptions,
+    GuidelineDeclines, TakenEstimates, TransientFigureEntry, TransientFigures, exception_entry,
 };
 use list_rust_proto::ledare::{
     CheckBasis, CheckEntry, CheckTool, CheckToolShape, EstimateEntry, EstimateFills, PdkList,
@@ -21,8 +21,9 @@ use list_rust_proto::ledare::{
 
 use crate::{
     CheckBasisSpec, CheckSpec, EstimateSpec, Estimates, Extracted, INVARIANT_CHECKS, ITEM_CHECKS,
-    ItemValidator, PdkCheckEntry, PdkChecks, TargetSpec, ValidationContext, cli, opt_out_message,
-    parse_and_extract, parse_problems, validate_message,
+    ItemValidator, PdkCheckEntry, PdkChecks, TargetSpec, ValidationContext, cli,
+    inheritable_effective_inputs, opt_out_message, parse_and_extract, parse_problems,
+    validate_message,
 };
 
 const WHY: &str = "a test of the exceptions file";
@@ -6957,5 +6958,478 @@ fn a_target_without_a_layout_takes_a_figure_that_its_circuit_checks_read() {
     assert!(
         found[0].contains("estimated_gate is no estimate of gf180mcuD"),
         "{found:?}"
+    );
+}
+
+#[test]
+fn effective_inputs_extracts_declines_overrides_transients_and_unchecked_canonically() {
+    let tmp = TempDir::new("effective_inputs_canonical");
+    let root = tmp.path();
+    let src = root.join("ex.txtpb");
+    // Unsorted entries across declines, scalar+named overrides, transients, and
+    // two targets (one opting out of `drops`, one opting out of `electromigration`
+    // whose followers expand via `opt_out_follows`).
+    let text = r#"target: "base"
+target: "em_opted"
+estimate_decline {
+  target: "base"
+  pdk: "gf180mcuD"
+  estimate: "estimated_mos_capacitor_area"
+  why: "decline second alphabetically"
+}
+estimate_decline {
+  target: "base"
+  pdk: "gf180mcuD"
+  estimate: "estimated_diffusion_stress"
+  why: "decline first alphabetically"
+}
+estimate_override {
+  target: "base"
+  pdk: "gf180mcuD"
+  estimate: "estimated_resistor_mismatch"
+  value: 2.5
+  why: "scalar simulation override"
+}
+estimate_override {
+  target: "base"
+  pdk: "gf180mcuD"
+  estimate: "estimated_hot_carriers"
+  value: 0.8
+  why: "scalar signoff override"
+}
+estimate_override {
+  target: "base"
+  pdk: "gf180mcuD"
+  estimate: "estimated_forward_bias"
+  figure { name: "thick_oxide: pmos" value: 0.65 }
+  figure { name: "core: pmos" value: 0.55 }
+  why: "named multi-figure override"
+}
+transient_figure {
+  target: "base"
+  pdk: "gf180mcuD"
+  device_class: "thick_oxide"
+  peak: 1.15
+  duty: 0.02
+  why: "thick oxide transient"
+}
+transient_figure {
+  target: "base"
+  pdk: "gf180mcuD"
+  device_class: "core"
+  peak: 1.1
+  duty: 0.05
+  why: "core transient"
+}
+unchecked {
+  target: "base"
+  check: "drops"
+  why: "no DC operating point"
+}
+estimate_decline {
+  target: "em_opted"
+  pdk: "gf180mcuD"
+  estimate: "estimated_resistor_mismatch"
+  why: "em_opted decline"
+}
+unchecked {
+  target: "em_opted"
+  check: "electromigration"
+  why: "no DC state or activity"
+}
+"#;
+    fs::write(&src, text).unwrap();
+
+    let run_for = |target: &str| -> (EffectiveInputs, EffectiveInputs) {
+        let eff_path = root.join(format!("{target}_effective.binpb"));
+        let inh_path = root.join(format!("{target}_inheritable.binpb"));
+        let mut args = vec![
+            format!("--file={}", src.display()),
+            format!("--target={target}"),
+            "--reader=base|gf180mcuD|1|1".to_string(),
+            "--reader=em_opted|gf180mcuD|1|1".to_string(),
+        ];
+        args.extend(cli_metadata_args_for(&[
+            ("base", &["gf180mcuD"]),
+            ("em_opted", &["gf180mcuD"]),
+        ]));
+        args.push(format!(
+            "--out-effective-inputs=gf180mcuD|{}",
+            eff_path.display()
+        ));
+        args.push(format!(
+            "--out-inheritable-effective-inputs=gf180mcuD|{}",
+            inh_path.display()
+        ));
+        let mut stderr = Vec::new();
+        let code = cli::run(&args, &mut stderr);
+        assert_eq!(code, 0, "stderr: {}", String::from_utf8_lossy(&stderr));
+        let eff = EffectiveInputs::decode_from_slice(&fs::read(&eff_path).unwrap()).unwrap();
+        let inh = EffectiveInputs::decode_from_slice(&fs::read(&inh_path).unwrap()).unwrap();
+        assert_eq!(inh, inheritable_effective_inputs(&eff));
+        (eff, inh)
+    };
+
+    let (base_eff, base_inh) = run_for("base");
+    assert_eq!(
+        base_eff.declined,
+        vec!["estimated_diffusion_stress", "estimated_mos_capacitor_area",]
+    );
+    let overrides: Vec<(&str, Vec<(&str, f64)>)> = base_eff
+        .overridden
+        .iter()
+        .map(|o| {
+            (
+                o.estimate.as_str(),
+                o.figures
+                    .iter()
+                    .map(|f| (f.name.as_str(), f.value))
+                    .collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        overrides,
+        vec![
+            (
+                "estimated_forward_bias",
+                vec![("core: pmos", 0.55), ("thick_oxide: pmos", 0.65)],
+            ),
+            ("estimated_hot_carriers", vec![("", 0.8)]),
+            ("estimated_resistor_mismatch", vec![("", 2.5)]),
+        ]
+    );
+    let transients: Vec<(&str, f64, f64)> = base_eff
+        .transient_figures
+        .iter()
+        .map(|t| (t.device_class.as_str(), t.peak, t.duty))
+        .collect();
+    assert_eq!(
+        transients,
+        vec![("core", 1.1, 0.05), ("thick_oxide", 1.15, 0.02)]
+    );
+    assert_eq!(base_eff.unchecked, vec!["drops"]);
+    assert_eq!(base_inh.declined, base_eff.declined);
+    assert_eq!(base_inh.overridden, base_eff.overridden);
+    assert_eq!(base_inh.transient_figures, base_eff.transient_figures);
+    assert!(base_inh.unchecked.is_empty());
+
+    let (em_eff, em_inh) = run_for("em_opted");
+    assert_eq!(em_eff.declined, vec!["estimated_resistor_mismatch"]);
+    assert!(em_eff.overridden.is_empty());
+    assert!(em_eff.transient_figures.is_empty());
+    assert!(
+        em_eff.unchecked.contains(&"electromigration".to_string()),
+        "got {:?}",
+        em_eff.unchecked
+    );
+    for follower in [
+        "voltages",
+        "hot_carriers",
+        "diode_bias",
+        "resistor_currents",
+    ] {
+        assert!(
+            em_eff.unchecked.iter().any(|k| k == follower),
+            "expected follower {follower} in {:?}",
+            em_eff.unchecked
+        );
+    }
+    let mut sorted = em_eff.unchecked.clone();
+    sorted.sort();
+    assert_eq!(em_eff.unchecked, sorted);
+    assert_eq!(em_inh.declined, em_eff.declined);
+    assert!(em_inh.unchecked.is_empty());
+}
+
+#[test]
+fn effective_inputs_includes_standalone_pool_opt_out_and_its_followers() {
+    let tmp = TempDir::new("effective_inputs_standalone_pool");
+    let root = tmp.path();
+    let list = PdkList {
+        name: "pdk_pool".to_string(),
+        checks: vec![CheckEntry {
+            key: "voltages".to_string(),
+            title: "Voltages".to_string(),
+            basis: buffa::EnumValue::Known(CheckBasis::CHECK_BASIS_RULE),
+            shortfall_uses_figure: true,
+            reads_layout: true,
+            opt_out: true,
+            opt_out_follows: "electromigration".to_string(),
+            kind: Some(CheckKind::Tool(Box::new(CheckTool {
+                label: "//test:voltages".to_string(),
+                shape: buffa::EnumValue::Known(CheckToolShape::CHECK_TOOL_SHAPE_POOL_CHECK),
+                reads_pools: vec![buffa::EnumValue::Known(
+                    PoolKind::POOL_KIND_ELECTROMIGRATION,
+                )],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        pools: vec![PoolEntry {
+            kind: buffa::EnumValue::Known(PoolKind::POOL_KIND_ELECTROMIGRATION),
+            opt_out_key: "electromigration".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let list_path = root.join("list.binpb");
+    fs::write(&list_path, list.encode_to_vec()).unwrap();
+    let src = root.join("ex.txtpb");
+    fs::write(
+        &src,
+        "target: \"t\"\nunchecked { check: \"electromigration\" why: \"no DC state\" }\n",
+    )
+    .unwrap();
+    let eff_path = root.join("eff.binpb");
+    let inh_path = root.join("inh.binpb");
+    let args = vec![
+        format!("--file={}", src.display()),
+        "--target=t".to_string(),
+        "--reader=t|pdk_pool|1|1".to_string(),
+        "--known-pdk=pdk_pool".to_string(),
+        format!("--list=t|pdk_pool|{}", list_path.display()),
+        format!("--out-effective-inputs=pdk_pool|{}", eff_path.display()),
+        format!(
+            "--out-inheritable-effective-inputs=pdk_pool|{}",
+            inh_path.display()
+        ),
+    ];
+    let mut stderr = Vec::new();
+    assert_eq!(
+        cli::run(&args, &mut stderr),
+        0,
+        "stderr: {}",
+        String::from_utf8_lossy(&stderr)
+    );
+    let eff = EffectiveInputs::decode_from_slice(&fs::read(&eff_path).unwrap()).unwrap();
+    let inh = EffectiveInputs::decode_from_slice(&fs::read(&inh_path).unwrap()).unwrap();
+    assert_eq!(eff.unchecked, vec!["electromigration", "voltages"]);
+    assert!(inh.unchecked.is_empty());
+    assert!(fs::read(&inh_path).unwrap().is_empty());
+}
+
+#[test]
+fn effective_inputs_bytes_invariant_to_reasons_comments_shortfalls_and_order() {
+    let tmp = TempDir::new("effective_inputs_invariance");
+    let root = tmp.path();
+    let src = root.join("ex.txtpb");
+
+    let extract_bytes = |text: &str, tag: &str| -> (Vec<u8>, Vec<u8>) {
+        fs::write(&src, text).unwrap();
+        let eff_path = root.join(format!("{tag}_eff.binpb"));
+        let inh_path = root.join(format!("{tag}_inh.binpb"));
+        let mut args = vec![
+            format!("--file={}", src.display()),
+            "--target=t".to_string(),
+            "--reader=t|gf180mcuD|1|1".to_string(),
+        ];
+        args.extend(cli_metadata_args_for(&[("t", &["gf180mcuD"])]));
+        args.push(format!(
+            "--out-effective-inputs=gf180mcuD|{}",
+            eff_path.display()
+        ));
+        args.push(format!(
+            "--out-inheritable-effective-inputs=gf180mcuD|{}",
+            inh_path.display()
+        ));
+        let mut stderr = Vec::new();
+        assert_eq!(
+            cli::run(&args, &mut stderr),
+            0,
+            "{tag} stderr: {}",
+            String::from_utf8_lossy(&stderr)
+        );
+        (fs::read(&eff_path).unwrap(), fs::read(&inh_path).unwrap())
+    };
+
+    let text_a = r#"# first comment
+target: "t"
+estimate_decline {
+  pdk: "gf180mcuD"
+  estimate: "estimated_diffusion_stress"
+  why: "reason alpha"
+}
+estimate_override {
+  pdk: "gf180mcuD"
+  estimate: "estimated_forward_bias"
+  figure { name: "core: pmos" value: 0.55 }
+  figure { name: "thick_oxide: nmos" value: 0.65 }
+  why: "reason beta"
+}
+estimate_override {
+  pdk: "gf180mcuD"
+  estimate: "estimated_resistor_mismatch"
+  value: 2.5
+  why: "reason gamma"
+}
+transient_figure {
+  pdk: "gf180mcuD"
+  device_class: "core"
+  peak: 1.1
+  duty: 0.05
+  why: "reason delta"
+}
+unchecked {
+  check: "drops"
+  why: "reason epsilon"
+}
+"#;
+
+    let text_b = r#"# completely different comment
+target: "t"
+known_violation {
+  check: "voltages"
+  pdk: "gf180mcuD"
+  why: "shortfall does not affect effective inputs"
+  item { name: "mid: PMOS forward bias" at_most: 1.2 }
+}
+guideline_decline {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "guideline decline does not affect effective inputs"
+  item { name: "M1/M2: non_minimum_size" }
+}
+unchecked {
+  check: "drops"
+  why: "edited drops reason"
+}
+transient_figure {
+  pdk: "gf180mcuD"
+  device_class: "core"
+  peak: 1.1
+  duty: 0.05
+  why: "edited transient reason"
+}
+estimate_override {
+  pdk: "gf180mcuD"
+  estimate: "estimated_resistor_mismatch"
+  value: 2.5
+  why: "edited scalar override reason"
+}
+estimate_override {
+  pdk: "gf180mcuD"
+  estimate: "estimated_forward_bias"
+  figure { name: "thick_oxide: nmos" value: 0.65 }
+  figure { name: "core: pmos" value: 0.55 }
+  why: "edited named override reason"
+}
+estimate_decline {
+  pdk: "gf180mcuD"
+  estimate: "estimated_diffusion_stress"
+  why: "edited decline reason"
+}
+"#;
+
+    let (eff_a, inh_a) = extract_bytes(text_a, "a");
+    let (eff_b, inh_b) = extract_bytes(text_b, "b");
+    assert_eq!(eff_a, eff_b, "effective_inputs bytes must be invariant");
+    assert_eq!(
+        inh_a, inh_b,
+        "inheritable_effective_inputs bytes must be invariant"
+    );
+    assert_ne!(
+        eff_a, inh_a,
+        "unchecked entry must distinguish full from inheritable"
+    );
+}
+
+#[test]
+fn effective_inputs_empty_bytes_and_cli_validation() {
+    let tmp = TempDir::new("effective_inputs_empty_and_errors");
+    let root = tmp.path();
+    let src = root.join("ex.txtpb");
+    // Only a known_violation: no effective inputs at all.
+    fs::write(
+        &src,
+        "target: \"t\"\n\
+         known_violation {\n\
+           check: \"voltages\"\n\
+           pdk: \"gf180mcuD\"\n\
+           why: \"kicked\"\n\
+           item { name: \"mid: PMOS forward bias\" at_most: 1.2 }\n\
+         }\n",
+    )
+    .unwrap();
+    let eff_path = root.join("eff.binpb");
+    let inh_path = root.join("inh.binpb");
+    let mut args = vec![
+        format!("--file={}", src.display()),
+        "--target=t".to_string(),
+        "--reader=t|gf180mcuD|1|1".to_string(),
+    ];
+    args.extend(cli_metadata_args_for(&[("t", &["gf180mcuD"])]));
+    args.push(format!(
+        "--out-effective-inputs=gf180mcuD|{}",
+        eff_path.display()
+    ));
+    args.push(format!(
+        "--out-inheritable-effective-inputs=gf180mcuD|{}",
+        inh_path.display()
+    ));
+    let mut stderr = Vec::new();
+    assert_eq!(
+        cli::run(&args, &mut stderr),
+        0,
+        "stderr: {}",
+        String::from_utf8_lossy(&stderr)
+    );
+    assert!(
+        fs::read(&eff_path).unwrap().is_empty(),
+        "empty effective_inputs must encode to 0 bytes"
+    );
+    assert!(
+        fs::read(&inh_path).unwrap().is_empty(),
+        "empty inheritable_effective_inputs must encode to 0 bytes"
+    );
+
+    // Unknown PDK on --out-effective-inputs and --out-inheritable-effective-inputs exits 2.
+    for flag in [
+        "--out-effective-inputs",
+        "--out-inheritable-effective-inputs",
+    ] {
+        let mut bad = vec![
+            format!("--file={}", src.display()),
+            "--target=t".to_string(),
+            "--reader=t|gf180mcuD|1|1".to_string(),
+        ];
+        bad.extend(cli_metadata_args_for(&[("t", &["gf180mcuD"])]));
+        bad.push(format!(
+            "{flag}=sky130A|{}",
+            root.join("bad.binpb").display()
+        ));
+        let mut stderr = Vec::new();
+        assert_eq!(cli::run(&bad, &mut stderr), 2);
+        let printed = String::from_utf8_lossy(&stderr);
+        assert!(
+            printed.contains(&format!("{flag} requests 'sky130A'")),
+            "stderr: {printed}"
+        );
+    }
+
+    // Duplicate output path collision between effective and inheritable exits 2.
+    let same = root.join("same.binpb");
+    let mut collide = vec![
+        format!("--file={}", src.display()),
+        "--target=t".to_string(),
+        "--reader=t|gf180mcuD|1|1".to_string(),
+    ];
+    collide.extend(cli_metadata_args_for(&[("t", &["gf180mcuD"])]));
+    collide.push(format!(
+        "--out-effective-inputs=gf180mcuD|{}",
+        same.display()
+    ));
+    collide.push(format!(
+        "--out-inheritable-effective-inputs=gf180mcuD|{}",
+        same.display()
+    ));
+    let mut stderr = Vec::new();
+    assert_eq!(cli::run(&collide, &mut stderr), 2);
+    let printed = String::from_utf8_lossy(&stderr);
+    assert!(
+        printed.contains("requested more than once")
+            && printed.contains("--out-effective-inputs=gf180mcuD")
+            && printed.contains("--out-inheritable-effective-inputs=gf180mcuD"),
+        "stderr: {printed}"
     );
 }

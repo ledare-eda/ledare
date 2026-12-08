@@ -438,3 +438,91 @@ fn a_deep_hierarchy_on_a_small_stack() {
         .unwrap();
     assert_eq!(found, Ok(1));
 }
+
+/// MOS capacitor area provenance: attributes to a direct child only when every
+/// contributing capacitor and dummy lies in that single level-1 instance, and
+/// clears the holder when two children or parent shapes mix.
+#[test]
+fn provenance_part_single_direct_child_vs_mixed() {
+    let lim = limit(100.0, "um^2");
+
+    // Single direct child XC holds all capacitors and dummies.
+    let child = netlist(
+        "child",
+        vec![
+            mosfet("M2", "a", "g", "a", 20_000, 10_000),
+            mosfet("M1", "a", "g", "a", 10_000, 10_000),
+        ],
+        vec![],
+    );
+    let top_single = netlist(
+        "top",
+        vec![],
+        vec![placed("XC", "child", &[("a", "vss"), ("g", "vdd")])],
+    );
+    let mut dummies = Dummies::new();
+    dummies.insert(
+        "child".to_owned(),
+        vec![mosfet("MD1", "a", "g", "a", 10_000, 10_000)],
+    );
+    let single = findings(
+        &package("top", vec![top_single, child.clone()]),
+        &lim,
+        &dummies,
+    )
+    .unwrap();
+    assert_eq!(single.len(), 1);
+    assert_eq!(single[0].parts.len(), 1);
+    let p = &single[0].parts[0];
+    assert_eq!((p.instance.as_str(), p.local_item.as_str()), ("XC", ITEM));
+    let Some(finding_part::Detail::MosCapacitor(mc)) = &p.detail else {
+        panic!("expected MosCapacitor detail");
+    };
+    assert_eq!(mc.devices, ["M1", "M2"]);
+    assert_eq!(mc.dummies, ["MD1"]);
+    assert_eq!(mc.total_area_nm2, "400000000");
+
+    // Two direct children X1 and X2 -> mixed -> instance is empty, full flat paths kept.
+    let top_two = netlist(
+        "top",
+        vec![],
+        vec![
+            placed("X1", "child", &[("a", "vss"), ("g", "vdd")]),
+            placed("X2", "child", &[("a", "vss"), ("g", "vdd")]),
+        ],
+    );
+    let mixed = findings(
+        &package("top", vec![top_two, child.clone()]),
+        &lim,
+        &dummies,
+    )
+    .unwrap();
+    assert_eq!(mixed.len(), 1);
+    let pm = &mixed[0].parts[0];
+    assert_eq!((pm.instance.as_str(), pm.local_item.as_str()), ("", ITEM));
+    let Some(finding_part::Detail::MosCapacitor(mcm)) = &pm.detail else {
+        panic!("expected MosCapacitor detail");
+    };
+    assert_eq!(mcm.devices, ["X1:M1", "X1:M2", "X2:M1", "X2:M2"]);
+    assert_eq!(mcm.dummies, ["X1:MD1", "X2:MD1"]);
+    assert_eq!(mcm.total_area_nm2, "800000000");
+
+    // Child XC capacitor + parent-level dummy -> mixed -> instance is empty!
+    let top_with_dummy = netlist(
+        "top",
+        vec![],
+        vec![placed("XC", "child", &[("a", "vss"), ("g", "vdd")])],
+    );
+    let mut dummies_parent = dummies.clone();
+    dummies_parent.insert(
+        "top".to_owned(),
+        vec![mosfet("MDP", "vss", "vdd", "vss", 10_000, 10_000)],
+    );
+    let mixed_dummy = findings(
+        &package("top", vec![top_with_dummy, child]),
+        &lim,
+        &dummies_parent,
+    )
+    .unwrap();
+    assert_eq!(mixed_dummy[0].parts[0].instance, "");
+}

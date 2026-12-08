@@ -158,3 +158,41 @@ def layout_golden_problem(name, has_layout, layout_golden, golden_spdx, here, va
         if layout_golden == None:
             return "golden_spdx: %s sets golden_spdx without layout_golden; set `layout_golden = \"%s_layout_golden.txtpb\"` to pin a layout golden, or omit golden_spdx" % (name, name)
     return None
+
+# The forms that `ledare_variant`'s `child_forms` names; "reduced" is reserved
+# and refused until implemented (proposals/done/child_forms.md).
+CHILD_FORMS = ("extracted", "reduced", "schematic")
+
+def child_forms_problem(name, has_layout, child_forms):
+    """What is wrong with a variant's `child_forms` when its BUILD file loads.
+
+    Args:
+      name: The variant's name.
+      has_layout: Whether the variant has a layout (`layout = True`).
+      child_forms: Its `child_forms` dict, or None when omitted.
+
+    Returns:
+      The problem, a sentence that names the attribute and the target, or None
+      where the attribute is well formed.
+    """
+    if child_forms == None:
+        return None
+    if has_layout:
+        return "child_forms: %s has a layout (`layout = True`), so it cannot state child_forms: state `layout = False` on a variant that simulates children in stated forms" % name
+    for field in sorted(child_forms):
+        form = child_forms[field]
+        if not field or field != field.strip():
+            return "child_forms: %s has a blank or untrimmed child field %r" % (name, field)
+        if form not in CHILD_FORMS:
+            return "child_forms: %s states form %r for child `%s`, which isn't one of %s" % (
+                name,
+                form,
+                field,
+                ", ".join(["%r" % each for each in CHILD_FORMS]),
+            )
+        if form == "reduced":
+            return "child_forms: %s states form \"reduced\" for child `%s`, which isn't implemented yet" % (
+                name,
+                field,
+            )
+    return None

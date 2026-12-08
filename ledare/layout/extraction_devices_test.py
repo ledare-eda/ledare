@@ -183,7 +183,7 @@ class ExtractionDevicesTest(unittest.TestCase):
                     turn = ', turned = {"R1": 90}' if turned else ""
                     script = (
                         "def layout():\n"
-                        f'    place_rows([resistors("r", "R1"{turn})])\n'
+                        f'    place_rows([resistors("r", "R1", tap = "down"{turn})])\n'
                         '    export("a", contacts("r", "a")[0])\n'
                         '    export("b", contacts("r", "b")[0])\n'
                         '    export("vss", terminal("r_rail", source = "r.rail"))\n'

@@ -351,8 +351,10 @@ pub struct Row {
 pub struct Resistors {
     /// Its pattern.
     pub pattern: Pattern,
-    /// The rail of its own tap, below it.
+    /// The rail of its own tap, above or below it as `tap` says.
     pub body: Id,
+    /// Which side of the resistors their own tap stands on.
+    pub tap: Side,
     /// The units that it turns, each in the order written: a half turn,
     /// 180, stands a unit upside down, and a quarter turn, 90 or 270, lays
     /// it across.
@@ -794,6 +796,10 @@ pub struct Symmetry {
     pub within: Option<(Id, Id)>,
     /// The track that a `mirror_y`'s axis lies on.
     pub about_track: Option<Id>,
+    /// The row of cells, of a `mirror_y`'s `axis`, whose subcell is its own
+    /// image top to bottom, whose own axis height the statement relies on
+    /// for its frame's fill (stick_format.md, "Symmetry").
+    pub axis_cells: Option<Id>,
     /// The two sets of contacts midway between whose first a `half_turn`'s
     /// centre is.
     pub about: Option<(ContactSet, ContactSet)>,
@@ -1216,6 +1222,12 @@ pub enum StatementKind {
         /// The rows of cells, resistors or capacitors, in the order written.
         rows: Vec<Id>,
     },
+    /// `align_axes(item, ...)`: align these frames' horizontal (`mirror_y`)
+    /// axes and rails at one height across frames side by side.
+    AlignAxes {
+        /// The frames and rails, in the order written.
+        items: Vec<Id>,
+    },
 }
 
 /// A point that the symmetry statements that compare it give no image.
@@ -1232,6 +1244,10 @@ pub struct Unpaired {
     pub statements: Vec<Span>,
     /// Why it is listed.
     pub kind: Listed,
+    /// Optional suggestion when a `mirror_y` leaves a column point unpaired
+    /// despite an unpaired column of the partner net matching at the image
+    /// line.
+    pub hint: Option<String>,
 }
 
 /// Why a point is listed among a variant's points that the

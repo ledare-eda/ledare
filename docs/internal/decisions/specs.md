@@ -532,18 +532,20 @@ that its operators apply to their operands' values, the crate's, exact by powers
 of ten, so that what checks evaluates in the checked unit with nothing left to
 check of units: evaluation fails only where a value is out of an operation's
 domain (a logarithm of 0, a negative value as a level, a negative value's
-fractional power), where a result isn't finite, or where its scope lacks a
-name's value or gives one that doesn't convert to the unit that the name was
-checked in. A value of another unit that converts, as 1800 mV of a name checked
-in V, is converted, as the check's unit is what the expression means and the
-conversion is exact. `check` refuses a node deeper than 64 (`MOST_DEPTH`), once,
-so that neither it nor `evaluate` recurses deeply, and a tree of any depth drops
-without recursing. A reader of a Starlark-like file, of specs or of benches,
-parses it with Ruff, as Stick's front end does, and converts each expression by
-`//ledare/quantity:from_python` (crate `quantity_from_python`), which depends on
-`quantity` and Ruff's crates, so that `quantity` holds no parser and one piece
-of code reads expressions for every format: `parse(text)` or
-`convert(expr, text)` gives the tree, each node at a `Location`, its range in
+fractional power), where a result isn't finite (except in
+`evaluate_allowing_nonfinite`, which collection reductions use so `NaN` and
+infinite member figures reach the reduction and its record), or where its scope
+lacks a name's value or gives one that doesn't convert to the unit that the name
+was checked in. A value of another unit that converts, as 1800 mV of a name
+checked in V, is converted, as the check's unit is what the expression means and
+the conversion is exact. `check` refuses a node deeper than 64 (`MOST_DEPTH`),
+once, so that neither it nor `evaluate` recurses deeply, and a tree of any depth
+drops without recursing. A reader of a Starlark-like file, of specs or of
+benches, parses it with Ruff, as Stick's front end does, and converts each
+expression by `//ledare/quantity:from_python` (crate `quantity_from_python`),
+which depends on `quantity` and Ruff's crates, so that `quantity` holds no
+parser and one piece of code reads expressions for every format: `parse(text)`
+or `convert(expr, text)` gives the tree, each node at a `Location`, its range in
 bytes and the line and column where it starts, or every error of converting it,
 at its place. It takes numbers, quantities, names and attribute paths, unary `+`
 and `-`, binary `+ - * / **`, parentheses, calls of the evaluator's functions by
@@ -813,14 +815,14 @@ random pairs on macOS); the gradients' sizes passed with each reduction
 (planning and reduction would each hold them).
 
 **A test holds several values to one limit by stating it of every one of them
-(`every`), and the limit picks the one that the report records while keeping
+(`worst`), and the limit picks the one that the report records while keeping
 every member's value.** A requirement that every cycle decides in time, or that
 every code's spread is within a budget, bounds each of the values, and which of
 them is the worst is the limit's: the largest under `at_most`, the smallest
 under `at_least`, the one nearest an end under a range. So an expectation's
-value is `every(...)` of a path across a collection, a map's named by its keys
+value is `worst(...)` of a path across a collection, a map's named by its keys
 and a list's by their positions in the whole list
-(`every(cycles.cycles[1:].energy)`), and it records the one with the least
+(`worst(cycles.cycles[1:].energy)`), and it records the one with the least
 margin, a value that isn't a number before any, with its key, how many there
 are, and every member's key and value in `Measurement.unit` — and for a
 statistic of Monte Carlo samples, its point estimate alongside its bound towards
@@ -829,42 +831,50 @@ the limit — in the runner's order of the keys (`Measurement.every`,
 show the spread across members while the runner's messages and the datasheet
 keep showing the judged member (`the worst of 8, at [3]`); the members' keys are
 unique, and the crate refuses two values under one key. Statistics of Monte
-Carlo samples are each checked by their bound, and `is_true` takes `every` of
-conditions. How a test reduces a measurement's values is the spec's, not the
-bench's: a measurement returns them, such as each clock cycle's decision, and
-the test states which of them a requirement covers, such as the cycles after the
-first (the user's decision of 2026-11-16). *Rejected:* reductions in a bench's
-result, a comparator's worst decision time beside its cycles (its type would
-grow a field for each test's choice, two for two tests that reduce the same
-values differently, and a measurement shared between blocks would carry them
-all); `max` and `min` in the test (each states by hand the direction that its
-limit already states, and the report loses which value it was); the worst by the
-estimate, or by the value before its bound (a statistic of fewer samples can be
-nearer failing with a smaller estimate); a measurement of each value, `each` (a
-requirement that covers the values alike would be as many rows of the report and
-the tables); a view computing the members again from the samples (a second
-evaluation of the expression that could drift from the check's).
+Carlo samples are each checked by their bound, and `is_true` takes `worst` of
+conditions. Where a requirement instead bounds a collection's greatest value,
+least value, or peak-to-peak spread as a single figure of its own,
+`greatest(...)`, `least(...)` and `peak_to_peak(...)`
+(proposals/spec_reductions.md, step 3) reduce the collection and record the
+member or members that set the figure in `Measurement.collection_reduction`
+(`CollectionReduction`, shared with condition reductions in step 5), while
+`worst(...)` continues to hold every member to the limit and record
+`Measurement.every`. How a test reduces a measurement's values is the spec's,
+not the bench's: a measurement returns them, such as each clock cycle's
+decision, and the test states which of them a requirement covers, such as the
+cycles after the first (the user's decision of 2026-11-16). *Rejected:*
+reductions in a bench's result, a comparator's worst decision time beside its
+cycles (its type would grow a field for each test's choice, two for two tests
+that reduce the same values differently, and a measurement shared between blocks
+would carry them all); `max` and `min` in the test (each states by hand the
+direction that its limit already states, and the report loses which value it
+was); the worst by the estimate, or by the value before its bound (a statistic
+of fewer samples can be nearer failing with a smaller estimate); a measurement
+of each value, `each` (a requirement that covers the values alike would be as
+many rows of the report and the tables); a view computing the members again from
+the samples (a second evaluation of the expression that could drift from the
+check's).
 
 **Values that the report names apart are expectations of `each`, a measurement a
 key, never a loop of expectations.** A requirement on each output's ratio, each
 code's current or each node's recovery names each value in the report and the
 tables, `ratio_outa` to `ratio_outd`, which reports, sweeps and optimizers track
 by label. So an expectation's value is `each(...)`, named by the map's keys or
-by positions as `every`'s are, with a label that names each by its key in `{}`
+by positions as `worst`'s are, with a label that names each by its key in `{}`
 (`"ratio_{}"`), and a limit that is a quantity, the same for every key, or
 `each(...)`, one to each key, the values' own keys or positions, matched to them
 by their names, as the label names them, as each output's weight is
 (`within_relative(weights, tolerance)`). Every key's limit is made, and its
 value converted into the limit's unit, before any is recorded, so that one that
 can't be, as an empty range, refuses the statement whole. A key's value may be
-several (`every`), as the CDAC's DNL and INL are at every code. One statement
+several (`worst`), as the CDAC's DNL and INL are at every code. One statement
 then states one requirement, as a document's row would, and a test's
 measurements come out grouped by label rather than by key, an order that no
 reader depends on. *Rejected:* a `for` loop of expectations (its statements are
 code that a document can't state, and the loop hides that they are one
 requirement); a label made by a function of the key (a document can't hold a
 function, where a template reads as the label that it makes); one measurement of
-all the values, `every` (the report would lose each value's margin); a limit's
+all the values, `worst` (the report would lose each value's margin); a limit's
 keys matched to the values' by Python's `==`, as spec.py matched them until the
 expectation core took them (proposals/done/measurements.md, step 3, slice 4: the
 runner of data names a key by a string, so a limit keyed by 1.0 of the position
@@ -905,9 +915,9 @@ derives: a statistic's are its samples' ("Monte Carlo statistics"), and a
 gradient sensitivity's are its values' differences over the gradient's,
 `V/(V/m)` and `V/(%/mm)` of an offset, which the library combines as expressions
 (`quotient`), never as values; the gradients' sensitivities take quantities
-alone, in their normative unit unless the spec names another. `every` and `each`
+alone, in their normative unit unless the spec names another. `worst` and `each`
 take quantities, each value converted into its limit's unit, a key's own where a
-mapping gives one, and `every` conditions, which `is_true` takes;
+mapping gives one, and `worst` conditions, which `is_true` takes;
 `holds = "SUPPLY_WIRING"` takes a quantity of a voltage's dimension, read in V.
 A functional check, `is_true(...)`, records 1 or 0 of no unit, held to at least
 1, the one measurement that isn't a quantity's. *Rejected:* the limit converted
@@ -1054,16 +1064,16 @@ its result's message, as the resistor-load preamplifier's `Headroom` and
 `Recovery` hold theirs by node. A protobuf map has no order, and upb's iterates
 in an order that differs from one process to the next (its hash seed moves with
 ASLR), so `each(headroom.voltages)` would record a report's measurements in
-another order at every run. So a test gives `each` and `every` the map sorted by
-key, `dict(sorted(m.items()))`, or, where the block already lists the keys in an
-order of its own, as the mirror bank's outputs, which its bench reads from its
-circuit, in that list's order. A spec of data states the order by its form, one
-rule of `each`'s and `every`'s forms: a path across a result's map,
+another order at every run. So a Python test gives `each` and `every` the map
+sorted by key, `dict(sorted(m.items()))`, or, where the block already lists the
+keys in an order of its own, as the mirror bank's outputs, which its bench reads
+from its circuit, in that list's order. A spec of data states the order by its
+form, one rule of `each`'s and `worst`'s forms: a path across a result's map,
 `each(headroom.voltages)`, which has no order of its own, reads in its keys'
 order, sorted by their code points as Python sorts strs, which is the order of
 the Python specs that it replaces (the resistor-load preamplifier's,
 proposals/done/measurements.md, step 6); a path across a list, or a range of it,
-`each(curve.current_budget)`, `every(cycles.cycles[1:].decision_time)`, in the
+`each(curve.current_budget)`, `worst(cycles.cycles[1:].decision_time)`, in the
 list's own order, by its positions in the whole list; and
 `each({"low": low.dc_gain, "high": high.dc_gain})`, a dict written in the file,
 in its written order, which its canonical text keeps, as it keeps every dict's,
@@ -1695,7 +1705,7 @@ types"):
   magnitude, of the cycles that have one, a dict of them by their positions;
   ComparatorCycles gives them as a figure of its own, `residuals`, a map from
   the position of each cycle whose input the next repeats, in decimal digits, to
-  its residual, which a spec reads across, `every(abs(cycles.residuals))`, as a
+  its residual, which a spec reads across, `worst(abs(cycles.residuals))`, as a
   Python helper becomes a type's figure rather than a format word, as `decided`
   did (the user's decision of 2026-11-20). The runner reads a map across its
   keys sorted by their code points ("A spec reads a result's map in an order
@@ -1704,13 +1714,13 @@ types"):
   five, so its records are the Python's keys and order. Past position 9 the
   orders part, `"10"` before `"2"`, where the Python's dict kept the positions'
   order: `each(...)` would record the keys in code-point order, and
-  `every(...)`, of residuals that tie for nearest failing, the first in that
+  `worst(...)`, of residuals that tie for nearest failing, the first in that
   order (`limits::measure`), `"10"` where the Python recorded `"2"`. Rejected: a
   map keyed by `int32`, which would keep the positions' order past 9 (the runner
   and the checker read across maps keyed by strings alone, and no bench repeats
-  a tenth cycle's input); `every` passing over the elements whose figure is
+  a tenth cycle's input); `worst` passing over the elements whose figure is
   unset (a type leaves unset a figure that it can't find, so that a failure
-  would pass in every spec); `every` of a dict written in the spec (which would
+  would pass in every spec); `worst` of a dict written in the spec (which would
   restate which cycles repeat, as the bench's differences say).
 - *The regeneration's warm-up cycle,* the one from the initial operating point
   before each stage's three: the StrongARM's at the stage's highest input, which
@@ -1790,7 +1800,7 @@ as places on its axes, its reference lines, and one sentence of how the result
 is read; a verification view's own actions call it, and the view draws a spec
 line's limit on a figure only where the line's expectation judges a placed field
 bare, by one constant member of a collection, or across a placed collection with
-`each(...)` or `every(...)`.** A type knows how its value is read off its
+`each(...)` or `worst(...)`.** A type knows how its value is read off its
 simulations, which neither the view nor the spec does, so it states it, sharing
 its computation with `extract` so that what it shows is what was judged; the
 spec knows the limit, so the view adds it, of a bare field path
@@ -1798,13 +1808,13 @@ spec knows the limit, so the view adds it, of a bare field path
 (`response.absolute_error[0]`, `response.outputs["outa"].low`,
 `response.outputs["outa"].settling[1]`, whether standalone or an entry of
 `each({...})`, taking the expression's constant key or non-negative index as the
-judged member), or of `each(measure.path)` or `every(measure.path)` over a
+judged member), or of `each(measure.path)` or `worst(measure.path)` over a
 placed collection — a repeated quantity, a string-keyed map of quantities, or a
 dotted path crossing at most one unindexed collection (repeated message or
 string-keyed map of messages) with optional constant non-negative decimal
 indices `[n]` on unnamed repeated fields after that collection (`outputs.low`,
 `cycles.decision_time`, `outputs.settling[1]`, `outputs.absolute_error[0]`),
-including a list slice (`every(weights.dnl_magnitude[1:])`) matched to the
+including a list slice (`worst(weights.dnl_magnitude[1:])`) matched to the
 unsliced placed path — and of no expression of fields, as `abs(...)` or
 `each(3 * sigma(...))`, nor of negative indices or unwrapped `each({...})`. A
 `FieldPlace` names the path once without the free collection's member key or
@@ -1816,13 +1826,13 @@ named message's `name` field where its message carries a singular `string name`,
 or an unnamed repeated field's index in the whole list as a decimal string,
 matching `proto::Line.key` and `proto::Cell.every_key`), which the view draws
 only when the line (`each(...)` or a constant-member line) or condition
-(`every(...)`) judging that member is open so that many members on one panel do
+(`worst(...)`) judging that member is open so that many members on one panel do
 not clutter it. A `Curve` may likewise bind itself to a collection member with
 both `collection` (the result path up to and including the free collection,
 implicit presence so unkeyed curves add no wire bytes) and optional `key`, plus
 optional `more_collections` where one curve serves several collections with the
 same key (each collection and member verified by `figure.check` against the
-result, refusing either without the other): when the open line or `every(...)`
+result, refusing either without the other): when the open line or `worst(...)`
 cell judges a path crossing any of the curve's collections for that member
 (matched in Rust when writing the page's data, never by string surgery in the
 script), the view draws that member's curve as chosen with hover readout
@@ -2750,7 +2760,7 @@ activity's transient states, as the Python spec's did, and which the hooks give
 the checks' `Tran` where it is set. *Rejected:* maps by name (no order); the
 compiler's types, as Stick's model is (the proposal's "Rejected"); a field for
 everything of the inventory now (fixtures that a program generates, stimuli from
-files, `every`, `each` and functional checks, a sweep's own dimensions), which
+files, `worst`, `each` and functional checks, a sweep's own dimensions), which
 each port adds when it needs it.
 
 **An expression is held as its text, as its file writes it, with the place of
@@ -3396,27 +3406,62 @@ of its kind; every expectation's value and limit of one dimension, a tolerance
 of its value's differences and a relative one a number, and, where it knows a
 limit's units as the run gives them, a range's bounds in one unit, a tolerance
 in its target's differences' unit itself and a relative one about no level or
-degC, as the expectation core holds them; and every hook answered either way,
-one DC state typical.** A name resolves to a requirement's or a parameter's
-field's dimension, a number's `1`, a fixture's parameter's dimension, a
-measure's result's field's exact unit (since both `program.py`'s `_checked` and
-the runner's extraction boundary in `figures.rs` hold every result's quantity to
-its field's stated `(ledare.dimension)`), and a statistic's figure's, a
-sensitivity's over its gradient's, and `pi()` is the constant, a number; so a
-limit's unit is the run's (`fixed: true` / `known()`) where it reads no name but
-constants, numbers, the condition's own figures (which the runner gives in their
-fields' dimensions, vdd in V), and a measure's result's quantity figures (never
-an exact length `ledare.Length`, which the checker types in `m` while the runner
-gives it in `nm`, nor a statistic, which stays unfixed), or where
-`to(..., "<unit>")` states it, itself or through a formula, which keeps the unit
-that its expression has in place. Thus `within(gain, q("0 V/V"), q("0.05 dB"))`,
+degC, as the expectation core holds them, and refuses any statistic whose
+samples' exact unit has no normative unit (such as `dB`, `dB/Hz`, `dB/Hz^(1/2)`,
+or `g^34`); and every hook answered either way, one DC state typical.** A name
+resolves to a requirement's or a parameter's field's dimension, a number's `1`,
+a fixture's parameter's dimension, a measure's result's field's exact unit
+(since both `program.py`'s `_checked` and the runner's extraction boundary in
+`figures.rs` hold every result's quantity to its field's stated
+`(ledare.dimension)`), and a statistic's figure's, a sensitivity's over its
+gradient's, and `pi()` is the constant, a number; so a limit's unit is known
+statically (`fixed: true`, propagated by `expression_exact` strictly when every
+leaf outside `to(..., "<unit>")` is exact — never extrapolating from a
+representative unit of an unfixed operand) from literals, constants, numbers
+(including numeric fields, `condition().supply_scale`, and
+`schematic().mosfets[...].multiplier`), the condition's own figures (which the
+runner gives in their fields' dimensions, `vdd` in `V`), tables whose cases are
+all fixed in one unit, and a measure's result's quantity figures (never an exact
+length `ledare.Length` or PDK `*_nm`, which stay typed in `m` and unfixed, nor
+`layout()` figures, which are file-backed in `BlockUnderTest`, nor a statistic),
+or where `to(..., "<unit>")` fixes it, itself or through a formula, which keeps
+the exactness that its expression has in place. Typing exact lengths in `nm`
+statically was tried and removed because changing lengths' static spelling
+ripples into table-choice combinations, unit grammar-length bounds (including
+sensitivity quotients), and fallback diagnostics on unfixed expressions. The
+runner reads exact lengths in `nm`. When preparing an expectation for recording,
+`between` requires identical evaluated bound units, and `within` requires the
+evaluated tolerance unit to match the target's difference unit. Where an
+expression or limit bound reads any non-exact operand outside `to(...)`, the
+checker makes no new refusal and runs only its dimension checks, and, as before,
+`within_relative`'s check of its target's zero, which refuses a target that it
+types as a level or in `degC`; the checker first types a swept axis in its first
+stated unit, then checks the other swept units in combination. Thus
+`within(gain, q("0 V/V"), q("0.05 dB"))`,
 `within(v, condition().vdd / 2, q("10 mV"))`,
-`within(m.gain, m.gain, q("10 dB"))`, `between(m.gain, m.gain, q("100 dB"))` and
-`between(each(m.levels), each(m.levels), q("5000 mV"))` are all refused at check
-time in the run's words, where a limit that reads a file's field (`r()`, `p()`,
-`pdk()`), whose unit its file states, or a swept axis or statistic, is held to
-its dimension, and `within_relative` about a field of degC is refused, as every
-unit of that dimension is an absolute temperature (ledare/spec/recording.rs);
+`within(m.gain, m.gain, q("10 dB"))`, `between(m.gain, m.gain, q("100 dB"))`,
+`between(each(m.levels), each(m.levels), q("5000 mV"))`,
+`within(response.dc_gain, to(r().min_gain, "dB") + q("0 dB"), q("1 V/V"))`,
+`within(q("0 dBm"), q("0 dBm"), q("1 mW"))`, and
+`within(q("1 dBV"), q("2 dBV"), q("1 dBV"))` are all refused at check time in
+the run's words (while exact `within` about a level target accepts `dB`, and
+exact `within` about a linear target accepts a matching linear tolerance even
+for a level value), whereas a limit reading a file's quantity field (`r()`,
+`p()`, `pdk()`), an exact length, a `layout()` figure, a `process()` gradient, a
+swept axis, a multi-unit or unfixed table, or a statistic is held to its
+dimension (ledare/spec/recording.rs). Because every `.spec` statistic (`sigma`,
+`mean`, `threshold_sensitivity`, `current_factor_sensitivity`) calls the core
+with `unit = None`, samples whose exact unit has no normative unit are refused
+at check time, and samples of any unit that establish no normative unit at run
+time (`ledare/spec/runner/evaluation.rs`), in a statistic's own name
+(`threshold_sensitivity`, not the core's `gradient_sensitivities`), with shared
+`spec_format::no_normative_unit` wording: for unspecified ratio levels (`dB`,
+`dB/Hz`, `dB/Hz^(1/2)`), it derives only converting linear suggestions keeping
+any density denominator (`{stat}(to(..., "V/V"))` or `{stat}(to(..., "W/W"))`,
+`(V/V)/Hz` or `(W/W)/Hz`, `(V/V)/Hz^(1/2)` or `(W/W)/Hz^(1/2)`), and for units
+whose normative spelling exceeds the unit grammar's bounds (such as `g^34`), it
+states that without suggesting a respelling, while `ledare/spec/statistics.rs`
+keeps its `unit=` guidance for direct core API callers outside `.spec` files;
 each error says what exists instead, and a name of an earlier version of the
 format, `parameters.x`, what to write now. An integer argument is a number, and
 a constant one, which the checker evaluates, is whole and within its field's
@@ -3454,6 +3499,71 @@ as quantities ..." already rejects a tolerance in any unit of its target's
 differences' dimension other than its own); a limit's dimension alone, as the
 checker held it before (`within(gain, q("0 V/V"), q("0.05 dB"))` passed it and
 failed the run).
+
+**When a target's checks are planned (`spec_runner::plan::plan`),
+`ledare/spec/runner/limit_units.rs` checks every `between`, `within` and
+`within_relative` expectation (including values wrapped in `each`, `worst` or
+`sum`) whose required operands have exact scalar units fixed by the target's
+files, its planned sweeps, non-population measures' declared fields and plain
+value formulas of those, calling the three shared bound predicates in
+`ledare/spec/recording.rs` (`check_between_units`, `check_within_units`,
+`check_within_relative_target_unit`), and refuses a resolved bound-unit mismatch
+before anything simulates (even if a run might stop earlier for another reason
+before reaching that expectation); every unit check that neither the static
+checker nor planning makes is deferred to recording after simulating, where it
+runs if the expectation is reached.** The check runs once in `plan::plan` before
+any request is built (including in-process callers such as `data_run.calls`
+through `runner_extension.rs`), over the tests and resolved conditions that
+planning selects (`checked(spec, unsimulated, defers_layout)?.run`,
+`spec_formulas.expanded`, `resolve(&expanded, pdk)`), deduplicating each test's
+conditions by the unit tuple of only the swept axes read by that test's
+3-predicate limits so large sweeps pay once per distinct relevant axis-unit
+tuple. When any limit is refused, `plan::plan` returns the limit refusals alone
+before per-measure planning. An operand is eligible iff it is not a crossing
+bound (`!each`), converts with `spec_format::tree(bound, true)` with no
+statistics and every literal formula (including aliases of earlier literal
+formulas) substituted in place (matching `Formulas::in_place`; inside a formula
+definition itself, only earlier literal formulas bound above it are substituted,
+matching `Formulas::new`), every name resolves to an exact unit — a
+non-population measure's non-crossed figure is typed from its declared unit via
+`spec_format::read_path(..., Across::Never)` where that unit is not `"any"`
+(with `reading.length` resolved to `"nm"`, matching `scope::length_of`,
+independent of how the static checker types exact lengths), a plain value
+formula (`formula::Value::Expression` / `Held::Value`) resolved iteratively in
+written order (`0..spec.formulas.len()`, with no recursion across formulas,
+sparse caching of reached axis-independent formulas across the spec, and one
+reused sparse working map cleared per distinct axis signature for reached
+axis-dependent formulas so memory stays linear in the formulas read rather than
+`formulas × signatures`; `Held::Table`, `Held::Keyed`, `Held::Conditions`,
+`Held::Unset` and anything that reaches one are treated as `Unknown`), or a
+framework name (`p()`, `r()`, `pdk()`, `condition()`, `condition()["<axis>"]`,
+`layout()`, `process()`, `schematic()`) read through `Scope::named` on the same
+`Messages` and `BlockUnderTest` the run reads (unset or unreadable file fields
+are `Unknown`, never an error; `layout()` figures carry provenance since a
+`BlockUnderTest` can state them in units such as `um`) — and
+`quantity::evaluator::check(&tree, &units)` succeeds (a `check` error is
+`Unknown`). Eligibility applies only to the operands each rule needs: `between`
+requires both bounds known, `within` requires target and tolerance known, and
+`within_relative` requires target alone known (so `within_relative` with an
+eligible scalar target and a crossing fraction is still decided at plan);
+everything else is `Unknown` and deferred to recording if reached. Refusals
+report in spec order (test order, then expectation order, then first refusing
+condition order) with the spec's location (`expectation.place`), the shared
+predicate's exact message (naming the written label template under `each(...)`
+rather than expanding `{}`), and a parenthesized provenance note (such as
+`(r().min_dc_gain is in dB)`) for non-fixed sources, deduplicated across
+conditions. Nothing else is checked at plan time: no `at_least`/`at_most`, no
+label inventory, no one-unit-per-label pass, no collision detection, and no
+imitation of table/keyed selection, staging, aggregation or naming, so by
+construction — and verified by `plan_accepts_every_cleanly_recorded_run` in
+`ledare/spec/runner/report_tests.rs` — whenever the run records cleanly,
+planning accepts. *Rejected:* the re-typing pass of PR #305 (imitated the run's
+selection, staging, aggregation and naming; ten disagreements in two reviews);
+running `evaluation.rs` on fabricated results (results are not representative of
+extractions, value-dependent errors are not separable from unit refusals, and
+placeholder values can decide a unit outcome); leaving all of it to the run (34
+of 34 statically undecided `between`/`within`/`within_relative` limits in the
+repository are decidable at plan time by this narrow check).
 
 **An expectation states the guideline of the PDK's that its limit holds as
 `holds = "<name>"`, after its `label`, the name of a value of `ledare.Holds`
@@ -3542,10 +3652,11 @@ schematic beside its netlist, the protocol's `Annotated`, and a role kind of a
 schematic's device, for what one word reads).
 
 **A spec's expressions read the layout's coupling into a sensitive net,
-`layout().coupling["ibias"]`, a map by aggressor of the capacitance in F that
-the extracted block's wiring couples into the net, as dut's `coupling` gives it;
-and an expectation's value of the sum of several figures is `sum(...)` of one
-path across a collection, one measurement,
+`layout().coupling["ibias"]`, a map by aggressor of the capacitance that the
+extracted block's wiring couples into the net, as dut's `coupling` gives it
+(generated in F; a check uses the unit that the block under test states); and an
+expectation's value of the sum of several figures is `sum(...)` of one path
+across a collection, one measurement,
 `at_most(sum(abs(layout().coupling["ibias"])), r().max_ibias_coupling, label = "ibias_coupling")`.**
 The mirror bank's spec bounds the coupling into its bias input from every
 aggressor, its Python's `sum(abs(c) for c in self.coupling("ibias").values())`.
@@ -3556,21 +3667,22 @@ under test (`BlockUnderTest.coupling`) as dut's `coupling` computes it of the
 same block (`wiring_coupling`), and a sweep's variant carries it where its tests
 read it (`LayoutReads.coupling`), of its schematic or its extracted block, so
 that a schematic-only variant reads 0s and draws no layout for it. An
-expectation reads a net's map across its aggressors in `each(...)`, `every(...)`
-and `sum(...)`, as it reads a measure's map, by its keys sorted, or one
-aggressor's, `layout().coupling["ibias"]["outa"]`; the checker types each in F
-and refuses the map of nets read alone and a net's map read outside a value of
-several, and the runner refuses a net that isn't sensitive and an aggressor that
-couples nothing into it, naming those that are. `sum(...)` stands beside `each`
-and `every`: the value's expression of one path across a collection, read at
-each element as theirs is, and added in the collection's order, as a Python
-spec's `sum` adds a comprehension's floats, with CPython's compensation since
-3.12 (`builtin_sum`), so that the report holds the Python's figure to the bit;
-its label names no key, and it is refused where `each` and `every` are, of a
-dict, beside either, and of a statistic of Monte Carlo samples, an estimate,
-which it doesn't add, and the runner refuses it of a collection of none. The
-model holds the flag beside the value (`Expectation.sum`). *Rejected:* a figure
-of the framework's, the sum of a net's couplings' magnitudes,
+expectation reads a net's map across its aggressors in `each(...)`,
+`worst(...)`, `sum(...)`, `greatest(...)`, `least(...)` and `peak_to_peak(...)`,
+as it reads a measure's map, by its keys sorted, or one aggressor's,
+`layout().coupling["ibias"]["outa"]`; the checker types each in F and refuses
+the map of nets read alone and a net's map read outside a value of several, and
+the runner refuses a net that isn't sensitive and an aggressor that couples
+nothing into it, naming those that are. `sum(...)` stands beside `each` and
+`worst`: the value's expression of one path across a collection, read at each
+element as theirs is, and added in the collection's order, as a Python spec's
+`sum` adds a comprehension's floats, with CPython's compensation since 3.12
+(`builtin_sum`), so that the report holds the Python's figure to the bit; its
+label names no key, and it is refused where `each` and `worst` are, of a dict,
+beside either, and of a statistic of Monte Carlo samples, an estimate, which it
+doesn't add, and the runner refuses it of a collection of none. The model holds
+the flag beside the value (`Expectation.sum`). *Rejected:* a figure of the
+framework's, the sum of a net's couplings' magnitudes,
 `layout().coupling_magnitude["ibias"]` (a figure shaped for one spec: the double
 tail weighs each aggressor's coupling by its swing); `sum` as a function of any
 expression (a reduction that only an expectation's value of several needs, which
@@ -3593,7 +3705,7 @@ than the field).
 
 **An expectation's value of several figures is `each(...)`, each figure held to
 the limit as a measurement of its own, labelled by its key in the label's `{}`,
-once, `label = "{}_voltage"`, or `every(...)`, every figure held to it as one
+once, `label = "{}_voltage"`, or `worst(...)`, every figure held to it as one
 measurement of the one nearest failing, which records its key and their count
 (`ledare.Every`), its label without `{}`; the figures are an expression with one
 path of a measure's result across a collection, every element's figure, or, of
@@ -3602,7 +3714,7 @@ for every key.** A path reads across a collection where it names a map, a list,
 or a list of named messages, without reading one element of it: across a map of
 quantities, `each(curve.linearity)`, each key's figure; across a list,
 `each(curve.current_budget)`, each position's; across a range of a list's
-positions, `every(cycles.cycles[1:].decision_time)`; and through the elements to
+positions, `worst(cycles.cycles[1:].decision_time)`; and through the elements to
 each one's field, `each(step.outputs.settling[0])`, each output's first
 settling, and to their elements by a key or a position. Its keys are a map's,
 sorted by their code points ("A spec reads a result's map in an order that it
@@ -3632,30 +3744,33 @@ message and a map, its meaning stated. Built in three steps: the map's end,
 bias nodes' voltages and their ranges; the dict, at the Miller OTA's, for its
 gain and phase margin at its output's ends, its Python's
 `each({end: loop.dc_gain for end, loop in ends.items()})`; and the crossing of a
-map, a list or a range anywhere in a path, indexes and slices, `every`, and
+map, a list or a range anywhere in a path, indexes and slices, `worst` (first
+named `every`, renamed to `worst` in proposals/spec_reductions.md, step 1, so
+that `each` and `worst` say what they record without sharing a synonym), and
 statistics per key, at the current DAC's, for its every code's current,
-`every(curve.current_budget)`, its linearity's spread and gradients by code,
+`worst(curve.current_budget)`, its linearity's spread and gradients by code,
 `each(3 * sigma(curves.linearity))`; at the mirror bank's port its outputs'
 spans, `each(curve.outputs.low)`, and spreads,
 `each(3 * sigma(points.normalized_ratios))`, read the same way, its step's
 errors and settling a dict of the three outputs that the step doesn't step, and
 at the comparators' their cycles after the first,
-`every(cycles.cycles[1:].reset_level)`. The model holds the value's expression
+`worst(cycles.cycles[1:].reset_level)`. The model holds the value's expression
 and the `each` or `every` flag, or a dict's entries, `Binding`s, beside `each`
 and in place of the value (format.proto), which the printer writes as the call,
 a dict in its order; a path's parts hold a key as `[key]`, a position as `#n`
 and a range as `#a:b`, which no file writes (`index_part`, `slice_part`). The
 checker types the crossed path's element's figure (`schema::read_path`,
 `Crossed`) and the expression as an expectation's value of it, refusing: a path
-across a collection outside `each(...)`, `every(...)` and `sum(...)` ("A spec's
-expressions read the layout's coupling into a sensitive net, ..."), or of what
-is neither a measure's result nor the layout's coupling into a net, the block's
-parameters, its requirements, the condition and the PDK's descriptor; a path
-across two collections, and two paths across a collection in one value, each
-written whole; a slice of a map, a slice's step, a position of what is no list,
-a key of a list, a position that is no integer, a named list's element by its
-position; a value that reads across nothing; `every` of a dict, and `{}` in its
-label; a dict's key that is no name, twice, a dict of none, and figures of two
+across a collection outside `each(...)`, `worst(...)`, `sum(...)`,
+`greatest(...)`, `least(...)` and `peak_to_peak(...)` ("A spec's expressions
+read the layout's coupling into a sensitive net, ..."), or of what is neither a
+measure's result nor the layout's coupling into a net, the block's parameters,
+its requirements, the condition and the PDK's descriptor; a path across two
+collections, and two paths across a collection in one value, each written whole;
+a slice of a map, a slice's step, a position of what is no list, a key of a
+list, a position that is no integer, a named list's element by its position; a
+value that reads across nothing; `worst` of a dict, and `{}` in its label; a
+dict's key that is no name, twice, a dict of none, and figures of two
 dimensions; and a model's entries without the flag or beside a value, or both
 flags. The runner finds the crossed collection of each sample's or case's result
 (`scope::crossing`), refusing samples whose keys differ and a position past a
@@ -3676,21 +3791,49 @@ it as the value's path (one path, of the value's dimension, a quantity), and the
 runner evaluating it key by key into the expectation core's `PerKey::Own`, which
 refuses keys other than the value's, as it refuses a Python mapping's; the
 reader refuses a dict or anything but one path in it, and the structure a bound
-so marked outside an `each(...)` expectation's limit. *Rejected:* a loop of
-expectations (as "Values that the report names apart ..." rejects); an `each` of
-an expression of two paths across collections, `each(curve.outp - curve.outn)`
-read as each code's difference, or `each(errors[1:] + errors[:1])` (each path's
-keys would have to be aligned with the other's, a map's with a list's positions
-or a slice's with another slice's, which the expression doesn't say); a
-comprehension, `each({k: v.worst for k, v in m.items()})` (names bound inside an
-expression, which the format's names don't have, as "A statistic reads one
-figure of its population, ..." rejects); a `start` keyword (decision 12: the
-slice says which positions, and keeps them); `each` of a list of expressions
-written in the file, keyed by position (the figures' names are the keys, which
-the labels read); the map's order unstated (a protobuf map has none); a written
-dict's keys free text (a key names a measurement in its label, as a measure's
-name does); an expectation for each figure in its place (the Python spec's one
-requirement of many figures would be written once a figure, its limit too).
+so marked outside an `each(...)` expectation's limit. Beside `sum(...)`, the
+collection reductions `greatest(...)`, `least(...)` and `peak_to_peak(...)`
+(proposals/spec_reductions.md, step 3) take `sum`'s operands as an expectation's
+whole value (flags `Expectation.greatest`, `Expectation.least` and
+`Expectation.peak_to_peak` in `format.proto`), refusing arithmetic, limits,
+statistics, formulas, nested reductions, dict literals, Monte Carlo estimates,
+`is_true`, `{}` in labels and (at run time) empty collections; `greatest` and
+`least` keep their operand's unit and `peak_to_peak` is typed by
+`quantity::difference_unit` (`K` of `degC`, `dB` of a level, matching `within`'s
+tolerance and subtraction, leaving plain `dB` quantities without an
+`Estimate.difference` guard so requirements declared with
+`(ledare.dimension) = "V/V"` and stated in `dB` check cleanly). In the runner
+(`Reading::reduce`), members are evaluated with
+`quantity::evaluator::evaluate_allowing_nonfinite` so that non-finite member
+figures (`NaN`, `±inf`) flow into the reduction rather than failing in
+`evaluate`, converted into the first member's unit and ordered by the
+collection's order (map keys sorted by Unicode code points, list or slice
+elements in list order keyed by position in the whole list from 0, repeated
+named messages in list order keyed by `name`): ties pick the first member in
+that order (including `-0.0` vs `+0.0`), any `NaN` member makes all three return
+`NaN` and sets `CollectionReduction.nan` to the first `NaN` member (leaving
+`greatest` and `least` unset), and all-same-infinity `peak_to_peak`
+(`inf - inf`) returns `NaN` with both `greatest` and `least` naming the first
+member and `nan` unset. `Measurement.collection_reduction`
+(`CollectionReduction` and `ReductionKind` in `measurement.proto`) uses explicit
+`optional string` presence so an empty map key `""` stays distinct from unset,
+stays unset on every other expectation so existing reports are byte-identical,
+and is shared directly with step 5's condition-reduction group members.
+*Rejected:* a loop of expectations (as "Values that the report names apart ..."
+rejects); an `each` of an expression of two paths across collections,
+`each(curve.outp - curve.outn)` read as each code's difference, or
+`each(errors[1:] + errors[:1])` (each path's keys would have to be aligned with
+the other's, a map's with a list's positions or a slice's with another slice's,
+which the expression doesn't say); a comprehension,
+`each({k: v.worst for k, v in m.items()})` (names bound inside an expression,
+which the format's names don't have, as "A statistic reads one figure of its
+population, ..." rejects); a `start` keyword (decision 12: the slice says which
+positions, and keeps them); `each` of a list of expressions written in the file,
+keyed by position (the figures' names are the keys, which the labels read); the
+map's order unstated (a protobuf map has none); a written dict's keys free text
+(a key names a measurement in its label, as a measure's name does); an
+expectation for each figure in its place (the Python spec's one requirement of
+many figures would be written once a figure, its limit too).
 
 **A spec's formula may bind a dict by key,
 `swings = {"clk": clock_swing, "outp": output_swing}`, which an expectation's
@@ -3718,18 +3861,19 @@ table's uses at each case's (`check`, `KeyedUnits`): the dicts that a value
 names at their entries of one key together, as the value reads each at the
 collection's key, so that a later entry's `yV` raised to the 20th power is
 refused where it stands, saying at which key. It reads wherever a value reads
-across a collection, in `each(...)`, `every(...)` and `sum(...)` and in a limit
-of each key's own, and nowhere else: the checker refuses it read outside one,
-with a field, `swings["clk"]`, by another formula, and in a bench, which has no
-expectations. The keys are strings as a map's are (`Key::Map`), each once, at
-least one, in their written order; the runner holds them to the collection's
-before it evaluates any, both sets named, sorted, as a limit of each key's own
-is held to the value's keys (`PerKey::Own`), so that an aggressor that a layout
-adds isn't left unweighed and a weight that it loses isn't left over, where the
-Python raised on the first and ignored the second. The model holds it as a
-formula's kind, `Keyed`, its entries `Binding`s, which the printer writes as a
-dict, broken where it doesn't fit. *Rejected:* a dict typed by its first entry's
-unit alone (a later entry's arithmetic unchecked until the run, `F` times `dBV`
+across a collection, in `each(...)`, `worst(...)`, `sum(...)`, `greatest(...)`,
+`least(...)` and `peak_to_peak(...)` and in a limit of each key's own, and
+nowhere else: the checker refuses it read outside one, with a field,
+`swings["clk"]`, by another formula, and in a bench, which has no expectations.
+The keys are strings as a map's are (`Key::Map`), each once, at least one, in
+their written order; the runner holds them to the collection's before it
+evaluates any, both sets named, sorted, as a limit of each key's own is held to
+the value's keys (`PerKey::Own`), so that an aggressor that a layout adds isn't
+left unweighed and a weight that it loses isn't left over, where the Python
+raised on the first and ignored the second. The model holds it as a formula's
+kind, `Keyed`, its entries `Binding`s, which the printer writes as a dict,
+broken where it doesn't fit. *Rejected:* a dict typed by its first entry's unit
+alone (a later entry's arithmetic unchecked until the run, `F` times `dBV`
 refused only as the report evaluated it); the terms written out,
 `abs(layout().coupling["inp"]["clk"]) * clock_swing + ...` (added in order, an
 ulp off the Python's compensated `sum`, and silent of an aggressor that a layout
@@ -3746,7 +3890,7 @@ dict weighs it).
 
 **A functional check, once the Python's `expect_true`, is
 `is_true(value, label = ..., doc = ...)`: its value a bool of a measure's
-result, or `every(...)` of a path across a collection to a bool of each element,
+result, or `worst(...)` of a path across a collection to a bool of each element,
 which a type gives as a figure of its own, as ComparatorCycles' `decided`; it
 takes no limit and no guideline, and the runner records it through the
 expectation core's `functional`, each condition 1 or 0, of no unit, held to at
@@ -3761,10 +3905,10 @@ expressions (the user's decision of 2026-11-20). The checker refuses a value
 that is no bool, an expression rather than a path, a population's, `each(...)`,
 and a guideline; and a bool is read by no other expectation and no expression.
 *Rejected:* comparisons in expressions,
-`is_true(every(cycles.cycles.decision == sign(cycles.cycles.input_difference)))`
+`is_true(worst(cycles.cycles.decision == sign(cycles.cycles.input_difference)))`
 (a boolean type in the quantity crate's expressions and its checker, for one
 predicate); the condition a number, 1 or 0, held by
-`at_least(every(cycles.cycles.decided), 1, ...)` (its records numeric where the
+`at_least(worst(cycles.cycles.decided), 1, ...)` (its records numeric where the
 Python's were functional, which the comparators' ports would list as moved).
 
 **A statistic reads one figure of its population, `sigma(offsets.offset)`, or an
@@ -3866,30 +4010,32 @@ records them, `swept`, as conditions.py's `proto`, and a type's call crosses
 with them, as `condition_proto`; and an expression reads one at its call's
 condition, each a quantity, as `condition[name]` gives one, which the runner's
 tests hold (`a_block_s_own_axis_resolves_as_conditions_py_s_sweep_in_its_place`
-in ledare/spec/runner/tests.rs), and the current mirror's reports record.
-*Rejected:* the axis read in the spec alone, an instance's free parameter that a
-test fills in, `bench().ratio(input = condition()["iin"])` (the proposal's
-decision 7 rejects it: a measurement's parameters between bench and spec); the
-axis as a word, or a field of the condition's, `iin()` or `condition().iin` (a
-name that a block chooses would stand where the format's words and the
-condition's fields do, which a field added later would break); a bench's own
-declaration of its axes and their dimensions, `bench(axes = {"iin": "A"}, ...)`
-(the spec's sweep states them already, and two statements could disagree); a
-read checked only as the runner plans (a test that doesn't sweep its instance's
-axis would fail its check's planning, one condition at a time, after the checker
-passed it); a hook given an axis's value (a check builds its hooks at its own
-conditions, which it computes of a use, not of a spec's tests); a sweep's values
-held to one unit (the checker types a read in a dimension, as it types every
-name, and the runner in the unit of each condition's value, as Python's
-`condition[name]` gives each in its own); every sweep's units held to its
-first's dimension alone, as they were (an axis swept in `dB` and then in `dB`
-and `1 W/W` typed every read in `dB`, which the runner refused at `1 W/W`; and
-`dB` is of two dimensions, so two sweeps of `dB` with `V/V` and with `W/W` each
-met it); a read of a mixed axis typed in its concrete unit, `W/W` of `dB` and
-`W/W` (the runner reads `dB` at that unit's conditions, where a read that `W/W`
-types, as one times `W`, means nothing); a level of a ratio alone read in `dB`
-(as `to(..., "V/V")` and `to(..., "W/W")` would both read, its dimension would
-be each read's choice).
+in ledare/spec/runner/tests.rs), and the current mirror's reports record. For an
+axis whose points each assign several correlated quantities written in place,
+see "An axis whose points set several values at once is `points(...)`, ..."
+below. *Rejected:* the axis read in the spec alone, an instance's free parameter
+that a test fills in, `bench().ratio(input = condition()["iin"])` (the
+proposal's decision 7 rejects it: a measurement's parameters between bench and
+spec); the axis as a word, or a field of the condition's, `iin()` or
+`condition().iin` (a name that a block chooses would stand where the format's
+words and the condition's fields do, which a field added later would break); a
+bench's own declaration of its axes and their dimensions,
+`bench(axes = {"iin": "A"}, ...)` (the spec's sweep states them already, and two
+statements could disagree); a read checked only as the runner plans (a test that
+doesn't sweep its instance's axis would fail its check's planning, one condition
+at a time, after the checker passed it); a hook given an axis's value (a check
+builds its hooks at its own conditions, which it computes of a use, not of a
+spec's tests); a sweep's values held to one unit (the checker types a read in a
+dimension, as it types every name, and the runner in the unit of each
+condition's value, as Python's `condition[name]` gives each in its own); every
+sweep's units held to its first's dimension alone, as they were (an axis swept
+in `dB` and then in `dB` and `1 W/W` typed every read in `dB`, which the runner
+refused at `1 W/W`; and `dB` is of two dimensions, so two sweeps of `dB` with
+`V/V` and with `W/W` each met it); a read of a mixed axis typed in its concrete
+unit, `W/W` of `dB` and `W/W` (the runner reads `dB` at that unit's conditions,
+where a read that `W/W` types, as one times `W`, means nothing); a level of a
+ratio alone read in `dB` (as `to(..., "V/V")` and `to(..., "W/W")` would both
+read, its dimension would be each read's choice).
 
 **A test's conditions, and a formula's of conditions, are a sum of products of
 axes,
@@ -3929,37 +4075,38 @@ make an arbitrary edge, and a formula's sum costs one factor of a second kind).
 **A table of cases chosen by an axis of the block's own is a formula,
 `outp_level = {0: lowest, 1: middle, 2: highest}[condition()["output_case"]]`,
 Stick's table (docs/stick_format.md, "Tables"), at the top of a bench or a spec:
-its key an axis swept in `1`, read alone; its keys number literals, read by the
-axis's value in `1` at the condition, exactly the values to which each test that
-reads it sweeps the axis, each once, with no default; its values expressions all
-numbers or all quantities, each two of one dimension and one kind.** The current
-DAC's tests sweep an index in `1`, `output_case` and `transition`, that chooses
-among cases its Python spec listed,
-`_OUTPUT_CASES[int(value_in(condition["output_case"], "1"))]`, the receiver's
-levels of each output, and a transition's codes. Stick's table chooses by a key
-with fixed values, `pdk()` or an enum's, and refuses an `Int` key, which has no
-list of values to cover; an axis's values are listed, in each test's sweep, so
-the checker holds a table's keys to them where a test reads it, through a
-formula, a bench's instance that the test measures, or an expectation, refusing
-a swept value that it has no case of and a case of a value that it isn't swept
-to, as Stick refuses a table that leaves a value out or names one that the key
-can't take. The key is a number, not a quantity, `{0: ...}`, not
-`{q("0 1"): ...}`: an axis in `1` reads its value as one, as
-`condition()["output_case"]`, a quantity in `1`, gives the value of its sweep's
-`q("0 1")`; and whole numbers print without a point, `0`, as the file writes
-them. An axis's value is read as a whole number nowhere else: the format has no
-`int(...)`, and a table's key is its only index. The model holds a table as a
-formula's `Table`, its key's expression and its cases, each a key and its
-value's expression (format.proto); the structure refuses a table of no case and
-a key twice in a model, as the reader does in a file; the checker types it by
-its first case's unit, refusing a key that isn't an axis swept in `1` read
-alone, a number beside a quantity, and each two cases of two dimensions or of
-one dimension and two kinds, a level beside a linear value, as an axis's units
-are refused (`unlike`), so that a use typed in the table's unit means what it
-does at every case: `dB`, of the dimension of both `V/V` and `W/W`, which aren't
-of one, is of their dimension and not their kind, and so beside `dB` alone; and
-then types every use of it again at each other case's unit, as it types an
-axis's reads at each of its units, in the same combinations, within
+its key an axis swept with `sweep(...)` in `1`, read alone, never a column of
+`points(...)`; its keys number literals, read by the axis's value in `1` at the
+condition, exactly the values to which each test that reads it sweeps the axis,
+each once, with no default; its values expressions all numbers or all
+quantities, each two of one dimension and one kind.** The current DAC's transfer
+test sweeps an index in `1`, `output_case`, that chooses among cases its Python
+spec listed, `_OUTPUT_CASES[int(value_in(condition["output_case"], "1"))]`, the
+receiver's levels of each output, which are computed formulas of `r()` and
+`condition().vdd` (its `transition` codes, which are written in place, moved to
+`points(...)`, below). Stick's table chooses by a key with fixed values, `pdk()`
+or an enum's, and refuses an `Int` key, which has no list of values to cover; an
+axis's values are listed, in each test's sweep, so the checker holds a table's
+keys to them where a test reads it, through a formula, a bench's instance that
+the test measures, or an expectation, refusing a swept value that it has no case
+of and a case of a value that it isn't swept to, as Stick refuses a table that
+leaves a value out or names one that the key can't take. The key is a number,
+not a quantity, `{0: ...}`, not `{q("0 1"): ...}`: an axis in `1` reads its
+value as one, as `condition()["output_case"]`, a quantity in `1`, gives the
+value of its sweep's `q("0 1")`; and whole numbers print without a point, `0`,
+as the file writes them. An axis's value is read as a whole number nowhere else:
+the format has no `int(...)`, and a table's key is its only index. The model
+holds a table as a formula's `Table`, its key's expression and its cases, each a
+key and its value's expression (format.proto); the structure refuses a table of
+no case and a key twice in a model, as the reader does in a file; the checker
+types it by its first case's unit, refusing a key that isn't an axis swept in
+`1` read alone, a number beside a quantity, and each two cases of two dimensions
+or of one dimension and two kinds, a level beside a linear value, as an axis's
+units are refused (`unlike`), so that a use typed in the table's unit means what
+it does at every case: `dB`, of the dimension of both `V/V` and `W/W`, which
+aren't of one, is of their dimension and not their kind, and so beside `dB`
+alone; and then types every use of it again at each other case's unit, as it
+types an axis's reads at each of its units, in the same combinations, within
 `MOST_UNIT_CHOICES` with them, so that a use that one case's unit takes past a
 unit's bounds, `chosen ** 20` of a case in `yV`, is refused, naming the case:
 the tables over one axis at their cases of one key together, as one condition
@@ -3979,6 +4126,56 @@ and an axis's value stays a quantity elsewhere); a default case (Stick has none,
 so that a value added to a sweep is refused at each table over it until the
 table gives it its case); a quantity key, `q("0 1")` (a key is matched to the
 axis's value in `1`, which a number states).
+
+**An axis whose points set several values at once is
+`points("<name>", columns = [...], rows = [[...], ...])` among a product of
+conditions, assigning one written quantity per column in each row, recorded as
+its columns in `Condition.swept`, and a column of `points(...)` does not choose
+a table of cases.** Correlated stimuli such as a transition's `(before, after)`
+codes or a comparator's gain code and common mode would otherwise scatter across
+separate index-keyed tables and record only a synthetic index in reports. With
+`points(...)`, each row keeps a point's values together, expressions read each
+column as `condition()["<column>"]` by the same path as a `sweep(...)` (so a
+column in `1` binds to an integer parameter directly, as the current DAC's
+`before` and `after` bind to `CodeTransition`'s `int32` fields), and reports
+record every column in `Condition.swept` with no change to `Report`. The model
+holds `Points` as a member of `Axis.kind` (`name`, `columns`, `rows` of
+`PointRow`, each with `values` and `place`), and `AXES` includes `"points"` so
+formulas of conditions and sums of products handle it without new kinds. The
+reader and `structure.rs` alike require a valid axis name, at least one distinct
+valid column name, at least one row, one written quantity (`q(...)`) per column
+in every row, and no `doc`. The checker enforces that an axis name is never both
+a `sweep` and a `points` table in one spec, every `points` table of one axis
+name has the same columns in the same order, no column shares a `points` axis's
+name, reading a `points` axis name itself is refused (naming its columns), every
+column's values are pairwise of one dimension and one kind across rows, tables
+and any `sweep` of that name (typing reads across every column unit through
+`Choice` just as `sweep` does), and no product assigns a name twice across any
+combination of `sweep` and `points`. The runner adds `Assigned::Point` to
+`runner/conditions.rs`, inserting every column of the chosen row into the
+resolved condition's sorted `swept` map, and `ledare/view/spec/fill.rs` formats
+the axis by its kind. A column of `points(...)` is refused as the key of a table
+of cases, both at the table's key when the name is only a `points` column and at
+the test when a name is swept in one test and a `points` column in another: a
+column is read and is not an axis (whereas a table chooses by an axis swept with
+`sweep(...)`), `points(...)` exists specifically to write correlated values in
+rows instead of indexing tables, and keying a table on a column would complicate
+`Choice`'s 1-to-1 unit correlation with sibling columns; refusing it is simple,
+safe and reversible if a block ever needs it. The current DAC's
+`code_transition` test adopts
+`points("transition", columns = ["before", "after"], ...)`, dropping its
+`before` and `after` tables while keeping `output_case` as tables because its
+levels are computed formulas of `r()` and `condition().vdd`. *Rejected:*
+allowing a `points` column to key a table of cases (reintroduces table
+indirection on top of `points` and complicates `Choice` correlation with no
+block needing it); allowing formulas or computed expressions inside `points`
+rows (written-in-place quantities match `sweep(...)` and keep condition
+resolution independent of expression evaluation, while computed cases stay
+tables); allowing a `points` axis to share a name with one of its columns or
+with a `sweep` (ambiguous between the axis and the read value, especially once
+reductions name axes); adding a new `points` field to `Report`'s `Condition`
+(recording each column in `Condition.swept` keeps report readers and `data_run`
+unchanged).
 
 **A source's waveform in a transient that its bench fixes is its fixture's,
 `vsource(dc, ac = ..., transient = pulse(initial, pulsed, delay = ..., rise = ..., fall = ..., width = ..., period = ...))`
@@ -4390,7 +4587,14 @@ a repeated role's, and stays one, so a list of values is a list of expressions,
 `[q("1 mV"), q("-1 mV")]`, never a list of strings that a type reads as numbers;
 an `Expression` is its text, which may come to write a list or a table as the
 evaluator gains them, so no field is shaped on the premise that each is one
-scalar.
+scalar. When a word is renamed so a later design's vocabulary reads cleanly (as
+`every` became `worst` in proposals/spec_reductions.md, step 1), the old word is
+simply gone, while the model's and report's proto field names
+(`Expectation.every`, `Measurement.every`) stay. Reductions across a collection
+are a closed table (`sum`, `greatest`, `least`, `peak_to_peak`;
+proposals/spec_reductions.md, step 3) rather than ad-hoc per-block words, each
+standing as an expectation's whole value and refused inside arithmetic, another
+reduction, a statistic, a limit or a formula.
 
 ## The runner
 
@@ -4618,27 +4822,147 @@ expressions read, its layout's area, width and wiring coupling and the gradients
 that every spec assumes (`ledare.spec.ProcessGradients`, compiled from
 `ledare_verification`'s `process`).** Every ordinary spec check runs this one
 Rust binary (`LedareBlockUnderTest`), declaring no per-check `py_binary` and
-starting no Python (step 2 of `docs/proposals/block_under_test_in_rust.md`,
+starting no Python (step 2 of `docs/proposals/done/block_under_test_in_rust.md`,
 after step 1 held it byte-for-byte equal to `dut.py` on all 588 runnable checks
 of this repository). The determinism case was dropped at the switch: the program
 reads the built circuit from Ledare's deterministic Rust front ends rather than
 running a Python generator, and writes no `"determinism"` case in `cases`; only
 the `"places"` case stays. A test declaring a custom `dut_module` through
-`rules_for_tests.spec_check_report` keeps its Python program until step 3 moves
-the remaining callers onto the Rust binary as a subprocess, passing its own
-`process_libraries` and `process_module` where it reads gradients. A spec of
-data declares no requirements' message, as a Python spec's class did, so its
-verification names `parameters_message` and `requirements_message`, and the
-gradients data file (`process`, e.g. `//blocks:process.txtpb`), as the framework
-doesn't read `blocks`. *Rejected:* keeping a per-check Python `dut.py` binary
-(593 `py_binary` targets, Python startup in every check, and duplicated Rust/
-Python logic); keeping Python as a wrapper of a Rust library (still a
-`py_binary` and Python startup per check); folding it into `spec_runner plan`
-(an edit of the runner would rebuild every block under test, whereas keeping it
-a separate action lets unchanged `BlockUnderTest` outputs stay cached); the
-gradients in the PDK's descriptor (as "Every spec assumes the gradients that
+`rules_for_tests.spec_check_report` receives the same `circuit` and
+`--process-data` flags and invokes `//ledare/spec/dut:block_under_test` as a
+subprocess from runfiles via `//ledare/spec/dut:program` (step 3 of
+`docs/proposals/done/block_under_test_in_rust.md`). A spec of data declares no
+requirements' message, as a Python spec's class did, so its verification names
+`parameters_message` and `requirements_message`, and the gradients data file
+(`process`, e.g. `//blocks:process.txtpb`), as the framework doesn't read
+`blocks`. *Rejected:* keeping a per-check Python `dut.py` binary (593
+`py_binary` targets, Python startup in every check, and duplicated Rust/ Python
+logic); keeping Python as a wrapper of a Rust library (still a `py_binary` and
+Python startup per check); folding it into `spec_runner plan` (an edit of the
+runner would rebuild every block under test, whereas keeping it a separate
+action lets unchanged `BlockUnderTest` outputs stay cached); the gradients in
+the PDK's descriptor (as "Every spec assumes the gradients that
 `blocks/process.txtpb` states, ..." rejects) or in the runner (the framework's,
 which doesn't make the assumption).
+
+**A block's `BlockUnderTest` files reach its parents through
+`name_block_under_test_files`, a `testonly`, `manual` target per block and
+variant with the block's visibility that returns
+`LedareBlockUnderTestFilesInfo`.** Each block (`ledare_block`) and variant
+(`ledare_variant`, and a sweep's variant via `_VARIANT_TARGETS` in
+`ledare/sweep/sweep_parts.bzl`) declares `<name>_block_under_test_files` in
+`_block_checks` (and an unfinished or spec-less block's `_library()` exposes the
+matching `manual`, `testonly` alias `<name>_library_block_under_test_files` at
+library visibility). The rule reads `RunnerPoolInfo.block_under_test` from each
+process's `name_<pdk>_simulations` (when the target has a spec) and
+`name_<pdk>_postlayout_simulations` (when it has both a spec and a layout),
+returning `LedareBlockUnderTestFilesInfo` (`ledare/block_info.bzl`) with
+`block`, `label` (the repository-qualified `Label` carried on both
+`LedareBlockInfo` and `LedareBlockUnderTestFilesInfo` so child alias matching
+cannot confuse two blocks sharing `//package:name` across repositories or a
+variant with its same-owner base block), `processes`, `has_spec`, `has_layout`,
+`carries_forms`, `schematic`, `extracted`, and `children`, and exposing only the
+target's own `block_under_test.binpb` files in `DefaultInfo` and in
+`OutputGroupInfo` (`schematic` and `extracted`, forwarding `_validation` from
+the block when present). Because Bazel builds only the actions that produce the
+requested artifacts, depending on a pool target for
+`RunnerPoolInfo.block_under_test` executes only layout, extraction, LVS, and
+`LedareBlockUnderTest` — zero `LedareSimulate`, `LedareCompile`, or
+`LedareRunnerPlan` actions — and leaves every existing check byte-for-byte
+unchanged. Each target also propagates its effective children's
+`LedareBlockUnderTestFilesInfo` (a block from its `children`, a variant merging
+its `children` overrides over its `base` block's
+`<base>_block_under_test_files`), so a variant that inherits children from a
+base block in another package still reaches their `testonly` `BlockUnderTest`
+files without widening their visibility or creating cycles; and a child named
+through an alias needs a sibling `<alias>_block_under_test_files` alias, as for
+`<alias>_cells` and `<alias>_schematic_circuits` (whose mismatch is refused at
+analysis by checking each child provider's repository-qualified `label` against
+`LedareBlockInfo.children`). A spec-less block still declares the target (with
+empty `schematic` and `extracted` dicts and its children's providers) and a
+layoutless block or variant carries an empty `extracted` dict, so parents and
+variants can inspect them uniformly and emit targeted analysis-time refusals
+(step 3 of `docs/proposals/done/child_forms.md`). *Rejected:* placing
+`BlockUnderTest` files on `LedareBlockInfo` (the block's `name` is not
+`testonly`, whereas its spec pools are); duplicating `LedareBlockUnderTest`
+actions outside the spec pools (would run the same work twice and risk drifting
+from the child's own check); having a parent depend directly on a child's
+private `name_<pdk>_postlayout_simulations` target (exposes internal pool
+targets across packages and breaks for variants that inherit children from a
+base block in another package).
+
+**A layoutless variant carrying `child_forms` splices its stated children's
+`BlockUnderTest` files in a separate pure-Rust pool action (`LedareSplice`,
+`//ledare/spec/dut:splice`) after `LedareBlockUnderTest`, keeping targets
+without `child_forms` byte-for-byte unchanged.** In
+`ledare/spec/simulation.bzl`, when `LedareBlockInfo.carries_forms` is false the
+pool runs only `LedareBlockUnderTest` into `block_under_test.binpb` as before
+(with no `splice` executable dependency on plain or post-layout pools); when
+true, `LedareBlockUnderTest` writes `block_under_test_schematic.binpb` and
+`LedareSplice` combines it with the parent's `<name>_<pdk>_declarations.binpb`
+(carried on `LedareCircuitInfo.declarations`) and each stated child's
+`LedareBlockUnderTestFilesInfo` file — `extracted[pdk]` for `"extracted"` or
+`schematic[pdk]` (the child's own spliced `BlockUnderTest`) for `"schematic"` on
+a form-carrying child — passing `--child=<field>|<form>|<target>|<path>` (with a
+repository-qualified label when outside the main repository) into
+`block_under_test.binpb` (exposed as `RunnerPoolInfo.block_under_test` and fed
+to `spec_runner`). `LedareSplice` validates each `"extracted"` child as
+`EXTRACTED` with passing LVS and each `"schematic"` child as `SCHEMATIC` with
+non-empty `report.child_forms` (no LVS required on the intermediate schematic
+child, since its extracted grandchildren passed LVS when it was spliced). It
+swaps only top-module instances whose `Declarations` field (`Instance.child`)
+matches a stated field (recording unplaced fields as `unplaced: true`), verifies
+each swapped instance's module matches the child's `schematic.top` and port set,
+recursively collects all modules reachable from each placed child's `dut.top`
+(including grandchildren brought by `"schematic"` children) and their
+`Annotated` entries (including `places` so `bench_view::op::snapshot` joins
+extracted cards to schematic devices), drops unreachable modules and
+annotations, enforces one-name-one-module equality on both `Module` and
+`Annotated` across retained parent sub-modules and all placed children (so
+identical extracted modules brought by two children — such as a `"schematic"`
+child and an `"extracted"` sibling — deduplicate cleanly while differing
+definitions fail), clears the spliced top's `intents` (so axis-mounted extracted
+children and mixed-form pairs pass `validate`, while floating-gate checks remain
+on the source schematic), checks cycles and ASCII case clashes, re-hashes and
+renames only the spliced top (`<base>_<12-hex>`), and canonicalizes the package.
+For stress estimates on PDKs such as `gf180mcuD`, it checks the
+`Annotated.stress_scale` actually emitted onto every reachable `Cards` module
+containing PDK device-class MOSFET `X` cards across all placed children
+(matching `writer/stress.rs::apply_stress`, so a MOSFET-bearing child or
+grandchild with zero eligible fingers still enforces scale agreement while
+passive-only children are ignored), compares `ChosenStress` by effective numeric
+scale (so default 1 and explicit 1 match, normalizing merged `own_scale` to
+`0.0` when default 1 is present), aggregates placement-weighted `fingers` and
+sorted unique `ChosenStress.children` (preserving leaf extracted children's
+targets from `chosen.children` on `"schematic"` children rather than collapsing
+to intermediate schematic parents), and merges `StressCoefficients`. The spliced
+`SpecReport` keeps `netlist == SCHEMATIC` (no own LVS), records each stated
+field in `SpecReport.child_forms` (`ChildForm`: field, target, form, module,
+passing LVS cell and GDS SHA-256 for `"extracted"`, child resting lines, nested
+`children` from `child_report.child_forms`, and unplaced status) and populates
+`SpecReport.resting` with the child-forms headline (naming extracted and/or
+form-carrying schematic children and any unplaced fields) and `<field>: ...`
+child lines (retaining the parent's unprefixed schematic `"without ..."` resting
+lines only when the parent's own top module or unswapped sub-modules still
+contain schematic MOSFETs, avoiding duplication of schematic MOSFETs already
+reported under a `"schematic"` child). Shard merges refuse differing
+`child_forms` (`ledare/spec/merges.rs`); `ledare/spec/words.rs` attributes
+child-owned `ChosenStress` entries to the leaf children's exceptions files
+(skipping parent-exception zero-finger and `own_scale == 1.0` checks in
+`estimate_problems` while keeping every netlisted and read-back check), prints
+indented `resting` lines in `print_summary` when
+`!report.child_forms.is_empty()` (leaving plain targets unchanged), and
+`ledare/signoff/table/spec.rs` recursively normalizes `<field>: ...` resting
+lines and child-owned stress sentences (steps 4 and 6 of
+`docs/proposals/done/child_forms.md`). *Rejected:* splicing inside
+`LedareBlockUnderTest` or Python (would change actions for targets without forms
+and add Python startup/protobuf overhead to every pool); swapping every instance
+of a child's module transitively across sub-modules (would silently change
+grandchildren a child target never stated and prevent two fields of one circuit
+from taking different forms); marking the spliced report `EXTRACTED` (readers
+branch on `EXTRACTED` for targets that passed their own LVS); keeping the parent
+top's `intents` on the spliced top (breaks `validate` on axis-mounted extracted
+children and mixed-form pairs).
 
 **A fixture's testbench is built as `Netlist.build` builds a drawn testbench, so
 that its request is the Python bench's: a module of kind TESTBENCH whose one
@@ -4942,8 +5266,8 @@ type shows of each condition (see "A measurement type shows the figure that it
 judges, ..."), with the line's limit where it judges a placed field path bare,
 by one constant member of a collection (`response.absolute_error[0]`,
 `response.outputs["outa"].settling[1]`), or across a placed collection (or a
-list slice of one) with `each(...)` or `every(...)` (drawing a collection
-member's marker only when that member's line, or for `every(...)` the
+list slice of one) with `each(...)` or `worst(...)` (drawing a collection
+member's marker only when that member's line, or for `worst(...)` the
 condition's judged member, is open; and where a panel's curves carry
 `Curve.collection` (and optional `Curve.more_collections`) and `Curve.key`
 matching the open line's collection and member, drawing that member's curve as
@@ -5045,7 +5369,7 @@ difference unit where that is exact; of any other form or unconvertible unit,
 the raw distribution and the figures beside it, with a sentence of why no line
 is drawn; and its "how this is read" states the form's mapping. A member's line
 of `each(...)` across a collection samples its own key's element, by the
-runner's crossing of the collection (`member_path`), and a line of `every(...)`
+runner's crossing of the collection (`member_path`), and a line of `worst(...)`
 over a statistic samples at each condition the element that the report judged
 (`Measurement.every.key`, `key_path`), naming that member on the Samples tab, or
 shows no samples where the report gives no key. When the report also holds
@@ -5073,7 +5397,7 @@ little-endian float64 base64 (or constant runs `["c", value, count]`), and the
 judged member's histogram marks use its packed float64 values too (with the
 cell's values as fallback where a report has no members) so every figure and
 histogram mark matches the report without losing digits on small spreads over a
-DC offset; plain `every(...)` lines omit them because their Curve tab already
+DC offset; plain `worst(...)` lines omit them because their Curve tab already
 shows their spread; non-judged member samples share `curves::BUDGET` (2 MB a
 check), keeping the judged member's samples at every condition and all members'
 on each line's favoured conditions past the budget, with the tab saying so where
@@ -5209,7 +5533,7 @@ distinct samples that round to the same float32 abscissa and misorders sweeps
 finer than float32); omitting kept stride neighbours from extras (leaves a
 marker between a double extra and a linearly quantized stride point far off a
 multi-decade logarithmic y curve); a gap encoded as the minimum (a false dip); a
-separate tab for an `every(...)` statistic's spread (splits clicking a member
+separate tab for a `worst(...)` statistic's spread (splits clicking a member
 from seeing its histogram and figures); float32 or quantized uint16 for
 per-member samples (loses precision on small spreads over a DC offset and drifts
 from the report's estimate); encoding arbitrary member keys in the URL hash
@@ -5840,6 +6164,45 @@ outside-click handlers on the host page); views querying `.dot` elements or
 view-specific `data-*` attributes inside a strip (couples callers to internal
 DOM and breaks opaque ids for other views).
 
+**A spliced variant's verification view shows its `child_forms` via a top-row
+`"Children"` toggle with a compact per-form tally, an in-place recursive box,
+schematic instance badges, `"What the results rest on"`, and a matching tree at
+the start of the plain-text summary, leaving targets without forms unchanged.**
+When `SpecReport.child_forms` is non-empty (`ledare/view/spec/child_forms.rs`,
+`js/children.mjs`), the stage word stays `"before layout"` (the parent's own
+layout isn't read); the top row adds a one-button `.seg.children-seg` toggle
+patterned after the sign-off view's Legend button, showing `"Children"` and a
+tally by distinct form (`"2 extracted"`, `"1 schematic, 2 extracted"`,
+`"1 extracted, 1 unplaced"`) so the top row stays compact regardless of child
+count. Closed at first, clicking opens an in-place sliding `.children-box`
+directly under `.rtop` (and a closed static `<details class="children-panel">`
+in `fallback`) listing each child by parameter field: its form, target, LVS pass
+with cell and 12-character GDS SHA-256 prefix (full digest in hover text),
+recursive nested children for schematic children carrying forms (ready for Step
+6), unplaced status on the active PDK, and underneath the undrawn-wiring note
+(`"the wiring between <base>'s children isn't drawn"`). Spliced `report.resting`
+lines flow into `Results.notes` and `"What the results rest on"` and are counted
+with the rest. On drawn `.schi` blocks carrying `child_forms`, `fill.rs` records
+per-level `block_child_fields` (`instance -> field`) from `block_levels`, and
+`tab_schematic.mjs` / `embedded.mjs` annotate each placed child instance at root
+and nested levels (including fixture `DUT` drill-down without a solved operating
+point) using the contrast-tested `value` / `value strong` tag classes
+(`"schematic"` / `"extracted"`). Clicking any disclosure out of sight (line
+detail, Children box, test facts, `"more"`, or `<details>` such as
+`"What the results rest on"`) scrolls it into view via `revealElement`
+(`detail.mjs`, `IntersectionObserver` with bounding-rect fallback).
+`summary::render` prints the same recursive tree right after the header before
+`Results before layout`. When `child_forms` is empty, `Results.child_forms`,
+`child_forms_unwired`, `block_child_fields`, JSON `cf` / `bcf`, fallback markup,
+and summary text are omitted so plain targets emit identical data, fallback, and
+summary output. *Rejected:* listing children as chips in the top row (doesn't
+scale to converters with many children); putting `child_field` into
+`schematic_view`'s shared JSON for all blocks (would perturb plain blocks' views
+and leak spec-level state into `schematic_view`); adding a separate stage name
+besides `"before layout"` (would obscure that the parent's own layout is
+unread); a dedicated CSS tag color outside `schematic_view`'s contrast-verified
+`.note.value` states.
+
 **What the verification view defers: a bench shown on its own, all of a block's
 fixtures without going through a line, which the owner deferred.** A bench shown
 on its own, all of a block's fixtures without going through a line, is not
@@ -6073,10 +6436,9 @@ netlist's stress didn't give).
 **The runner writes each shard's report of a spec check as the Python check
 wrote it, in an action of its own after the extractions (`spec_runner report`),
 the check's cases dealt round-robin among its shards by their sorted names, the
-block's Places case among them (the Determinism case was dropped for ordinary
-checks at the switch to `//ledare/spec/dut:block_under_test`, and stays only on
-custom Python `dut` checks until step 3 of
-`docs/proposals/block_under_test_in_rust.md`): the records that the
+block's Places case among them (the Determinism case was dropped with the move
+to `//ledare/spec/dut:block_under_test`, steps 2 and 3 of
+`docs/proposals/done/block_under_test_in_rust.md`): the records that the
 block-under-test action wrote; the supply's cap, its kind and sources, and the
 tests that state a supply above it; the mismatches of Ledare's choosing, by its
 plan's sessions; what its sessions simulated and read back of a finger's stress,
@@ -6209,11 +6571,11 @@ parameters writes; it went with that sweep, whose variants are now the block's
 own targets'. Its other callers, which ran a spec on a circuit of their own, are
 spec checks of their own: `rules_for_tests.spec_check_report` takes a test's own
 program of the block under test, `dut_module` with its library in `dut_deps`,
-which takes the arguments of ledare/spec/dut/dut.py's `main` and writes the
-block under test of a circuit that the test derives, as the OTA's plain pair,
-its fingers dealt to the members by their side of the axis
-(blocks/ota/plain_pair_dut.py), and the Miller OTA's sensitivity circuit, its
-extraction without the MIM's overlap
+which takes the arguments of `//ledare/spec/dut:block_under_test`, invokes it as
+a subprocess via `//ledare/spec/dut:program`, and writes the block under test of
+a circuit that the test derives, as the OTA's plain pair, its fingers dealt to
+the members by their side of the axis (blocks/ota/plain_pair_dut.py), and the
+Miller OTA's sensitivity circuit, its extraction without the MIM's overlap
 (blocks/miller_ota/sky130_overlap_sensitivity.py). Its pool plans and simulates
 as a check's does, and its rounds are targets that a test reads, as the overlap
 check's plan test reads its first round's merged plan without a simulation. A
@@ -6231,22 +6593,24 @@ instances as its spec's tests call them, `data_run.calls`, at the conditions
 that it picks and with the parameters that it changes, each call answered alone
 by its type, `data_run.answered_alone`: no testbench of its own.** `calls` gives
 each type's `PlannedCalls(requests, compile_inputs)` of a test's first round, as
-the runner makes them, on the block under test that `dut.block_under_test`
-builds, its schematic, its extracted netlist or a copy of either that a
-diagnostic changes: each instance's parameters resolved at each condition, and
-the fixtures that place the block. `answered_alone` plans each with a fresh
-instance of the type's class, compiles its plans with the PDK's compile program,
-each call's simulations alone (`compile_rust.py`'s `compile_responses`), has
-each stage's simulations compiled and solved in process by the PDK's two
-programs (`kernel.execute`), holds each session to what its read-backs found of
-what its netlist states, of every seed that the session simulated, as the pool
-holds it before a measurement reads it, reads each simulation's plots, the
-sessions that the solve program wrote in a directory of the call's own, through
-the stage's index (`_decode.simulation_results`, the runner's Rust reader, by
-the labels of the simulation's bindings), each result naming its plot, and holds
-the vectors that they name in memory, read of the files before the directory is
-removed ("A request of a type's calls has one form of a result, ..."), the one
-way that a call is simulated in process, which Ledare's tests share
+the runner makes them, on the block under test that
+`ledare/spec/dut/program.py`'s `block_under_test` builds (by invoking
+`//ledare/spec/dut:block_under_test` as a subprocess from runfiles), its
+schematic, its extracted netlist or a copy of either that a diagnostic changes:
+each instance's parameters resolved at each condition, and the fixtures that
+place the block. `answered_alone` plans each with a fresh instance of the type's
+class, compiles its plans with the PDK's compile program, each call's
+simulations alone (`compile_rust.py`'s `compile_responses`), has each stage's
+simulations compiled and solved in process by the PDK's two programs
+(`kernel.execute`), holds each session to what its read-backs found of what its
+netlist states, of every seed that the session simulated, as the pool holds it
+before a measurement reads it, reads each simulation's plots, the sessions that
+the solve program wrote in a directory of the call's own, through the stage's
+index (`_decode.simulation_results`, the runner's Rust reader, by the labels of
+the simulation's bindings), each result naming its plot, and holds the vectors
+that they name in memory, read of the files before the directory is removed ("A
+request of a type's calls has one form of a result, ..."), the one way that a
+call is simulated in process, which Ledare's tests share
 (ledare/spec/measurements/framework/sessions.py), and extracts its result with
 another, given the vectors of each call's last stage, or gives the error that
 the type, compile program or reader gives; of a search, each stage after its
@@ -7184,93 +7548,100 @@ wide).
 **A spec check before layout reads none of the block's layout, and leaves each
 test that needs the drawn layout to the check after layout, which judges it: the
 test is Unchecked before layout, neither planned nor judged, and the report
-names it (the owner's decision of 2026-12-05).** A test needs the drawn layout
-where it measures a population of the gradients' cases, which shift each finger
-by its place in the drawn cell, or where an expectation reads the cell's size,
-`layout().area` or `layout().width`; a read of the wiring's coupling,
-`layout().coupling`, needs none, as it is 0 of every aggressor before layout.
-`_block_checks` gives the check before layout no `layout`, and its block under
-test no `--cells`, so that it has no area and no fingers' places; the pool's
-rule gives the runner's planning and reports `--defer-layout` where the check
-reads no cells (`defers_layout` in ledare/spec/simulation.bzl), and the runner
-leaves those tests out whole (`plan::needs_layout`, `checked`), after
-`unsimulated`'s kinds, with which it composes: a test that `unsimulated` leaves
-out waits for no check. Each shard's report names every test that it leaves,
-with its expectations' labels, as the spec writes them, and why
-(`SpecReport.left_to_layout`), so that a table can give their rows without the
-other check's report, and a merge of the shards holds them alike. The spec test
-prints a line of each, Unchecked, and passes, a check that leaves every test so
-too, as of the many fixtures whose one test is their area's; `unsimulated` that
-leaves no test is still the error that it was; `--test` prints only the selected
-tests that it leaves. No reader promises a check after layout that it can't know
-of, as a sweep's variant without layout (`layout = False`) has none, though its
-block has a layout and its check before layout leaves its area's test out like
-any other: the words that every reader shares (words.rs,
-`describe_left_to_layout`) say that the test "needs the drawn layout, which a
-check before layout doesn't read", as the spec test prints them, which reads one
-check's reports and knows of no other. A reader that knows the target's checks
-says which judges the test: the sign-off table by its `--layout`, which a target
-without a check after layout lacks, its Spec line saying that the tests "wait
-for the check after layout", lowering no rating, or, without a layout, that they
-are unchecked "as they need the drawn layout, which this target doesn't draw",
-which rates it Unchecked, and in either case what each check judged, never "All
-0 expectations met" nor "before and after layout" of expectations that the check
-before layout didn't judge; the qualification table and the datasheet by whether
-their reports hold one after layout of the PDK, the row's cell before layout
-"Unchecked: left to the check after layout" beside the figure after layout or
-"Unchecked: no layout is drawn", and why below the table; a sweep's table by
-whether the sweep draws its layout, below it, where a sweep without layout
-listed its area's test among its spec errors; and the verification view by
-whether its page holds the check after layout, the line's Worst before layout
-"after layout", or on the page before layout alone, which can't tell, "needs
-layout", with a note. The cap on a PDK's supplies is one note of the tests that
-either check caps, as a test left out before layout is capped only after it
-(words.rs, `merged_supply_cap`). The spec's checker refuses a test that reads
-the cell's size and measures anything, so that leaving a test out loses no
-measure with it: the size is a test of its own, as every block's area is. A
-target without a layout, a block's or a variant's with `layout = False`, leaves
-such a test out of its one check too, Unchecked, which the readers that know its
-checks say it doesn't draw, as a sweep's variant without layout did first: a
-variant without a layout of a block with one shares the block's spec, whose
-area's test is no mistake of its (the user's decision of 2026-12-06). No action
-of a layout is reachable from the check before layout, its test, its reports,
-their simulations, its arguments or its reports' text test, which
-`ledare/tests/layout_size_test`'s `measured_prelayout_actions_test` holds by an
-aspect over their actions' mnemonics (//ledare:layout_actions_test.bzl), and its
-`gapped_pinned_zero_gap`, a sweep's variant whose layout can't be drawn, which
-its `gapped_pinned_test` draws in its process, refused for its pinned gap,
-builds and passes the check before layout that `_block_checks` declares for it,
-leaving exactly `test_area` with its label `area` to the check after layout;
-`_spec_check` refuses a `layout` without `extraction`, so that a block's own
-check before layout can't read the cells again, which only a test's own check of
-a block under test of its own does (`rules_for_tests.spec_check_report`). The
-cost is what was checked before layout: the area only after DRC, LVS and
-extraction (above), and the gradients' figures of the schematic at the drawn
-places, which the StrongARM, the resistor preamplifier, the double tail, the
-low-offset OTA, the preamplifier, the folded cascode, the mirror bank and the
-current DAC gave, now only after layout, from the extracted netlist (the
-low-offset OTA's comparison of its quads with a plain pair before layout,
-finding 10, takes its own checks of the gradient test, whose block under test
-reads the cells: `ota_low_offset_<pdk>_quads` and `_plain_pair` in
-blocks/ota/BUILD.bazel). *Rejected:* the check before layout reading the cells
-(every schematic check of a block with a layout and its planning waited for the
-draw, minutes for the larger stick diagrams, and failed to build where the
-layout didn't draw, so that two downstream projects, one whose pinned gaps a
-resizing broke and one whose procedural layout didn't draw yet, had no schematic
-check and built costly workarounds); recording a draw's failure as data, as an
-error of the tests that read it in the check before layout (the check would
-still wait for every draw, and fail where the layout's action itself failed
-rather than recorded its failure); the tests left out by a flag of the BUILD
-file, as `unsimulated`'s kinds are (what needs the layout follows from the spec,
-which the runner reads, and a flag could go stale); a report without them, the
-tables reading the spec (every table would read the spec again, where the
-runner, which leaves them out, says which); leaving out only the expectations
-that read the size, rather than their test (a test that measures is the unit
-that a check plans, and a test of its own costs the spec nothing); a test that
-needs the drawn layout the runner's error in the report of a target without a
-layout, as it was of a block without one until 2026-12-06 (a variant without a
-layout of a laid-out block, whose spec is its block's, would fail on its area's
-test, and a block without one isn't told apart from it at the runner).
+names it (the owner's decision of 2026-12-05).** A layoutless variant that
+explicitly states `child_forms` (`docs/proposals/done/child_forms.md`, steps 4
+and 6) is the one exception for its children's layouts: its check before layout
+still reads none of the target's own layout (which it does not draw, leaving
+area and gradient tests Unchecked), and reads each extracted or form-carrying
+schematic child's layout only through that child's `BlockUnderTest` file
+(`<child>_block_under_test_files`), while every target without `child_forms`
+reads no layout actions at all. A test needs the drawn layout where it measures
+a population of the gradients' cases, which shift each finger by its place in
+the drawn cell, or where an expectation reads the cell's size, `layout().area`
+or `layout().width`; a read of the wiring's coupling, `layout().coupling`, needs
+none, as it is 0 of every aggressor before layout. `_block_checks` gives the
+check before layout no `layout`, and its block under test no `--cells`, so that
+it has no area and no fingers' places; the pool's rule gives the runner's
+planning and reports `--defer-layout` where the check reads no cells
+(`defers_layout` in ledare/spec/simulation.bzl), and the runner leaves those
+tests out whole (`plan::needs_layout`, `checked`), after `unsimulated`'s kinds,
+with which it composes: a test that `unsimulated` leaves out waits for no check.
+Each shard's report names every test that it leaves, with its expectations'
+labels, as the spec writes them, and why (`SpecReport.left_to_layout`), so that
+a table can give their rows without the other check's report, and a merge of the
+shards holds them alike. The spec test prints a line of each, Unchecked, and
+passes, a check that leaves every test so too, as of the many fixtures whose one
+test is their area's; `unsimulated` that leaves no test is still the error that
+it was; `--test` prints only the selected tests that it leaves. No reader
+promises a check after layout that it can't know of, as a sweep's variant
+without layout (`layout = False`) has none, though its block has a layout and
+its check before layout leaves its area's test out like any other: the words
+that every reader shares (words.rs, `describe_left_to_layout`) say that the test
+"needs the drawn layout, which a check before layout doesn't read", as the spec
+test prints them, which reads one check's reports and knows of no other. A
+reader that knows the target's checks says which judges the test: the sign-off
+table by its `--layout`, which a target without a check after layout lacks, its
+Spec line saying that the tests "wait for the check after layout", lowering no
+rating, or, without a layout, that they are unchecked "as they need the drawn
+layout, which this target doesn't draw", which rates it Unchecked, and in either
+case what each check judged, never "All 0 expectations met" nor "before and
+after layout" of expectations that the check before layout didn't judge; the
+qualification table and the datasheet by whether their reports hold one after
+layout of the PDK, the row's cell before layout "Unchecked: left to the check
+after layout" beside the figure after layout or "Unchecked: no layout is drawn",
+and why below the table; a sweep's table by whether the sweep draws its layout,
+below it, where a sweep without layout listed its area's test among its spec
+errors; and the verification view by whether its page holds the check after
+layout, the line's Worst before layout "after layout", or on the page before
+layout alone, which can't tell, "needs layout", with a note. The cap on a PDK's
+supplies is one note of the tests that either check caps, as a test left out
+before layout is capped only after it (words.rs, `merged_supply_cap`). The
+spec's checker refuses a test that reads the cell's size and measures anything,
+so that leaving a test out loses no measure with it: the size is a test of its
+own, as every block's area is. A target without a layout, a block's or a
+variant's with `layout = False`, leaves such a test out of its one check too,
+Unchecked, which the readers that know its checks say it doesn't draw, as a
+sweep's variant without layout did first: a variant without a layout of a block
+with one shares the block's spec, whose area's test is no mistake of its (the
+user's decision of 2026-12-06). No action of a layout is reachable from the
+check before layout, its test, its reports, their simulations, its arguments or
+its reports' text test, which `ledare/tests/layout_size_test`'s
+`measured_prelayout_actions_test` holds by an aspect over their actions'
+mnemonics (//ledare:layout_actions_test.bzl), and its `gapped_pinned_zero_gap`,
+a sweep's variant whose layout can't be drawn, which its `gapped_pinned_test`
+draws in its process, refused for its pinned gap, builds and passes the check
+before layout that `_block_checks` declares for it, leaving exactly `test_area`
+with its label `area` to the check after layout; `_spec_check` refuses a
+`layout` without `extraction`, so that a block's own check before layout can't
+read the cells again, which only a test's own check of a block under test of its
+own does (`rules_for_tests.spec_check_report`). The cost is what was checked
+before layout: the area only after DRC, LVS and extraction (above), and the
+gradients' figures of the schematic at the drawn places, which the StrongARM,
+the resistor preamplifier, the double tail, the low-offset OTA, the
+preamplifier, the folded cascode, the mirror bank and the current DAC gave, now
+only after layout, from the extracted netlist (the low-offset OTA's comparison
+of its quads with a plain pair before layout, finding 10, takes its own checks
+of the gradient test, whose block under test reads the cells:
+`ota_low_offset_<pdk>_quads` and `_plain_pair` in blocks/ota/BUILD.bazel).
+*Rejected:* the check before layout reading the cells (every schematic check of
+a block with a layout and its planning waited for the draw, minutes for the
+larger stick diagrams, and failed to build where the layout didn't draw, so that
+two downstream projects, one whose pinned gaps a resizing broke and one whose
+procedural layout didn't draw yet, had no schematic check and built costly
+workarounds); recording a draw's failure as data, as an error of the tests that
+read it in the check before layout (the check would still wait for every draw,
+and fail where the layout's action itself failed rather than recorded its
+failure); the tests left out by a flag of the BUILD file, as `unsimulated`'s
+kinds are (what needs the layout follows from the spec, which the runner reads,
+and a flag could go stale); a report without them, the tables reading the spec
+(every table would read the spec again, where the runner, which leaves them out,
+says which); leaving out only the expectations that read the size, rather than
+their test (a test that measures is the unit that a check plans, and a test of
+its own costs the spec nothing); a test that needs the drawn layout the runner's
+error in the report of a target without a layout, as it was of a block without
+one until 2026-12-06 (a variant without a layout of a laid-out block, whose spec
+is its block's, would fail on its area's test, and a block without one isn't
+told apart from it at the runner).
 
 **A spec bounds power with a fixed limit on what its bench measures.** A block's
 power is its supply current where it idles, or for a block that switches the
@@ -7590,7 +7961,7 @@ the values or the limit, and of the blocks' checks, the bound nearest its
 estimate stood 0.66 % of its limit from it. A block leaves such a statistic out,
 as the current DAC's linearity does its endpoints, or gives the devices that it
 depends on a mismatch. Of several statistics that an expectation holds to its
-limit (`every`), the core refuses only the one that it records, which the check
+limit (`worst`), the core refuses only the one that it records, which the check
 rests on: the CDAC holds every code's spread to its budget, those of its end
 codes 0 by the line through them, and its check measures the others. *Rejected:*
 a failed measurement with a reason (its margin, which sweeps and optimizers
@@ -7598,7 +7969,7 @@ read, would be made up, as the bound is the estimate and passes, and
 `Measurement` would need a field that only this sets); refusing in `sigma` and
 `mean`, which also reduce statistics that no check rests on (the CDAC's spread
 at its end codes, and the drops' unit sigma in
-`signoff/measure/symmetry_readings.rs`); refusing every statistic of `every`
+`signoff/measure/symmetry_readings.rs`); refusing every statistic of `worst`
 that doesn't spread (the CDAC's end codes would refuse a check that its other
 codes measure); a tolerance of the values' size alone, which misses rounding
 about a value that is 0 by construction; a warning, which passes.
@@ -7999,17 +8370,15 @@ cancel gradients, or plain by choice, have a gradient test: the low-offset OTA,
 the preamplifier, the StrongARM, the double tail, the folded cascode and the
 mirror bank (proposals/done/gradient.md's step 5). The size of a gradient is an
 assumption about the process, not about a block: the blocks of one die see one.
-So `blocks/process.txtpb` (`ledare.spec.ProcessGradients`, held equal to
-`blocks/process.py` by `//blocks:process_test` until step 3 of
-`docs/proposals/block_under_test_in_rust.md` moves the remaining Python callers)
-states it once, per PDK, as `blocks/cdac/requirements/sar_adc.bzl` states what
-the converter gives the blocks around its array, and every spec reads it there:
-10 mV/mm of threshold and 1 %/mm of current factor on both PDKs, each polarity a
-gradient of its own in any direction, the low-offset OTA's assumption until now.
-Each spec lets the change that each gradient causes be a tenth of its budget for
-the random change, at 3 sigma (the offset's, or the mirror bank's error of a
-ratio), as the low-offset OTA's did. It adds to the random change, which the
-spec's Monte Carlo test still bounds by the whole budget, so that at worst, both
+So `blocks/process.txtpb` (`ledare.spec.ProcessGradients`) states it once, per
+PDK, as `blocks/cdac/requirements/sar_adc.bzl` states what the converter gives
+the blocks around its array, and every spec reads it there: 10 mV/mm of
+threshold and 1 %/mm of current factor on both PDKs, each polarity a gradient of
+its own in any direction, the low-offset OTA's assumption until now. Each spec
+lets the change that each gradient causes be a tenth of its budget for the
+random change, at 3 sigma (the offset's, or the mirror bank's error of a ratio),
+as the low-offset OTA's did. It adds to the random change, which the spec's
+Monte Carlo test still bounds by the whole budget, so that at worst, both
 gradients in their worst directions add a fifth to it; the share is the same in
 every spec, so that the specs weigh a gradient alike. A limit is that share over
 the assumed gradient: of the comparators' 30 mV, 300 µm (µV of offset per mV/mm)

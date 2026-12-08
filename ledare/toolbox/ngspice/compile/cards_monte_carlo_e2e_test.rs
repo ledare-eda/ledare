@@ -1,0 +1,1442 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! End-to-end tests for Step 2 of `docs/proposals/done/child_forms.md`: a module of
+//! cards placed more than once under Monte Carlo, run through the ngspice
+//! simulator's two programs (`ngspice_compile` and `kernel`, on pinned
+//! `//third_party/ngspice` and both `sky130A` and `gf180mcuD` mismatch models),
+//! `spec_decode::stages`, and `bench_view::op::snapshot`:
+//!
+//! 1. `driver(dut())` on an extracted inverter (`Cards` module placed 5 times:
+//!    `DUT` + 4 chained driver copies `XDRIVER.X1..X4`), proving independent
+//!    dealt mismatch parameters per placement, clean operating-point join, and
+//!    exact stress read-back on `gf180mcuD` (10 BSIM4 instances, 10 stressed
+//!    fingers, scale 1, zero problems).
+//! 2. Two identical parallel placements (`X1` and `X2`) of the extracted
+//!    inverter driven by the same mid-rail input, proving identical nominal
+//!    outputs (`v(y1) == v(y2)`) and distinct Monte Carlo outputs per copy
+//!    (`v(y1) != v(y2)`) and across seeds on both PDKs, plus stress read-back
+//!    on `gf180mcuD`.
+//! 3. `driver(dut(), child = "X1")` shape (schematic `buffer` placing extracted
+//!    `stage1` as `X1` and extracted `stage2` as `X2`, with `XDRIVER` chaining
+//!    4 copies of `stage1`), proving `stage1` clones 5 times while single-placed
+//!    `stage2` keeps its name, all 6 extracted subcircuits get disjoint dealt
+//!    mismatch parameters, schematic net `DUT.mid` and internal cloned-Cards net
+//!    `DUT.X1.a_g` both probe cleanly, DUT operating-point devices join cleanly,
+//!    and stress read-back passes on `gf180mcuD` (12 instances, 12 fingers).
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use buffa::{EnumValue, Inline, Message, MessageField};
+use circuit_rust_proto::ledare::{
+    Cards, Connection, Device, Instance, Module, Mosfet, Netlist, Package, Polarity, Port,
+    SourceValue, VoltageSource, cards, device, module, port,
+};
+use compile_rust_proto::ledare::sim::{
+    Analysis, Annotated, Condition, Fixture, Place, Places, Simulation, Unit, Units, analysis,
+};
+use quantity_rust_proto::ledare::Quantity;
+use request_rust_proto::ledare::toolbox::ngspice::{
+    SessionRequest as NgspiceSessionRequest, output as ngspice_output,
+};
+use result_rust_proto::ledare::sim::Record;
+use simulations_rust_proto::ledare::sim::{StageSimulation, StageSimulations};
+use spec_decode::lookup::Lookup;
+use spec_decode::stages::{Stages, decoded_reading, read_backs};
+use spec_runner::protocol;
+use spec_runner::testbench;
+use waveforms_read::{Values, Waveforms};
+
+static TEMP_SEQ: AtomicUsize = AtomicUsize::new(0);
+
+fn fresh_temp_dir(label: &str) -> PathBuf {
+    let base = std::env::var_os("TEST_TMPDIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let dir = base.join(format!(
+        "cards_mc_e2e_test_{label}_{}_{seq}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).expect("create temp dir");
+    dir
+}
+
+fn rlocation(env_var: &str) -> PathBuf {
+    let r = runfiles::Runfiles::create().expect("runfiles");
+    let loc = std::env::var(env_var).unwrap_or_else(|_| panic!("missing env var {env_var}"));
+    runfiles::rlocation!(r, loc).unwrap_or_else(|| panic!("rlocation failed for {env_var}"))
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RealPdk {
+    Sky130A,
+    Gf180McuD,
+}
+
+impl RealPdk {
+    const BOTH: [RealPdk; 2] = [RealPdk::Sky130A, RealPdk::Gf180McuD];
+
+    fn name(self) -> &'static str {
+        match self {
+            RealPdk::Sky130A => "sky130A",
+            RealPdk::Gf180McuD => "gf180mcuD",
+        }
+    }
+
+    fn vdd(self) -> f64 {
+        match self {
+            RealPdk::Sky130A => 1.8,
+            RealPdk::Gf180McuD => 3.3,
+        }
+    }
+
+    fn nmos_cell(self) -> &'static str {
+        match self {
+            RealPdk::Sky130A => "sky130_fd_pr__nfet_01v8",
+            RealPdk::Gf180McuD => "nfet_03v3",
+        }
+    }
+
+    fn pmos_cell(self) -> &'static str {
+        match self {
+            RealPdk::Sky130A => "sky130_fd_pr__pfet_01v8",
+            RealPdk::Gf180McuD => "pfet_03v3",
+        }
+    }
+
+    fn mosfet_mismatch_params(self) -> usize {
+        match self {
+            RealPdk::Sky130A => 4,
+            RealPdk::Gf180McuD => 2,
+        }
+    }
+
+    fn has_stress_readback(self) -> bool {
+        matches!(self, RealPdk::Gf180McuD)
+    }
+
+    fn descriptor_path(self) -> PathBuf {
+        match self {
+            RealPdk::Sky130A => rlocation("SKY130A_PDK"),
+            RealPdk::Gf180McuD => rlocation("GF180MCUD_PDK"),
+        }
+    }
+
+    fn simulation_path(self) -> PathBuf {
+        match self {
+            RealPdk::Sky130A => rlocation("SKY130A_SIMULATION"),
+            RealPdk::Gf180McuD => rlocation("GF180MCUD_SIMULATION"),
+        }
+    }
+
+    fn card_format_path(self) -> PathBuf {
+        match self {
+            RealPdk::Sky130A => rlocation("SKY130A_SPICE_CARD_FORMAT"),
+            RealPdk::Gf180McuD => rlocation("GF180MCUD_SPICE_CARD_FORMAT"),
+        }
+    }
+
+    fn cell_devices_path(self) -> PathBuf {
+        match self {
+            RealPdk::Sky130A => rlocation("SKY130A_CELL_DEVICES"),
+            RealPdk::Gf180McuD => rlocation("GF180MCUD_CELL_DEVICES"),
+        }
+    }
+
+    fn facts_path(self) -> PathBuf {
+        match self {
+            RealPdk::Sky130A => rlocation("SKY130A_FACTS"),
+            RealPdk::Gf180McuD => rlocation("GF180MCUD_FACTS"),
+        }
+    }
+
+    fn estimate_paths(self) -> Vec<PathBuf> {
+        match self {
+            RealPdk::Sky130A => Vec::new(),
+            RealPdk::Gf180McuD => vec![
+                rlocation("GF180MCUD_STRESS_COEFFS"),
+                rlocation("GF180MCUD_RES_MISMATCH"),
+            ],
+        }
+    }
+
+    fn models_dir(self, set: &str) -> PathBuf {
+        match (self, set) {
+            (RealPdk::Sky130A, "ordinary") => rlocation("SKY130A_MODELS"),
+            (RealPdk::Sky130A, "mismatch") => rlocation("SKY130A_MISMATCH_MODELS"),
+            (RealPdk::Gf180McuD, "ordinary") => rlocation("GF180MCUD_MODELS"),
+            (RealPdk::Gf180McuD, "mismatch") => rlocation("GF180MCUD_MISMATCH_MODELS"),
+            (pdk, set) => panic!("no models directory for {} set {set}", pdk.name()),
+        }
+    }
+}
+
+fn qty_val(value: f64, unit: &str) -> Quantity {
+    Quantity {
+        value: Some(value),
+        unit: Some(unit.to_string()),
+        ..Default::default()
+    }
+}
+
+fn qty(value: f64, unit: &str) -> MessageField<Quantity, Inline<Quantity>> {
+    MessageField::some(qty_val(value, unit))
+}
+
+fn nominal_condition() -> Condition {
+    Condition {
+        corner: "tt".to_string(),
+        passive_corner: "tt".to_string(),
+        temperature: qty(27.0, "degC"),
+        supply_scale: qty(1.0, "1"),
+        supply_class: "core".to_string(),
+        ..Default::default()
+    }
+}
+
+fn mc_condition(sample: u32, session_seeds: Vec<u32>) -> Condition {
+    Condition {
+        sample,
+        mismatch: true,
+        session_seeds,
+        ..nominal_condition()
+    }
+}
+
+fn port_def(name: &str, direction: port::Direction, role: port::Role) -> Port {
+    Port {
+        name: name.to_string(),
+        direction: EnumValue::Known(direction),
+        role: EnumValue::Known(role),
+        ..Default::default()
+    }
+}
+
+fn gate_ports() -> Vec<Port> {
+    vec![
+        port_def("a", port::Direction::INPUT, port::Role::SIGNAL),
+        port_def("y", port::Direction::OUTPUT, port::Role::SIGNAL),
+        port_def("vdd", port::Direction::INOUT, port::Role::SUPPLY),
+        port_def("vss", port::Direction::INOUT, port::Role::GROUND),
+    ]
+}
+
+fn conn(port: &str, net: &str) -> Connection {
+    Connection {
+        port: port.to_string(),
+        net: net.to_string(),
+        ..Default::default()
+    }
+}
+
+fn vsource(name: &str, p: &str, n: &str, dc: f64) -> Device {
+    Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::VoltageSource(Box::new(VoltageSource {
+            p: p.to_string(),
+            n: n.to_string(),
+            value: MessageField::some(SourceValue {
+                dc,
+                ..Default::default()
+            }),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn param(name: &str, value: &str) -> cards::Parameter {
+    cards::Parameter {
+        name: name.to_string(),
+        value: value.to_string(),
+        ..Default::default()
+    }
+}
+
+/// Builds an extracted inverter module of typed `Cards` (NMOS `X0`, PMOS `X1`,
+/// gate-wire resistor `R0`, and output parasitic cap `C0`) plus its `Annotated`
+/// entry carrying `units`, `places`, source `schematic`, and `stress_scale` on
+/// `gf180mcuD`.
+fn extracted_inverter(pdk: RealPdk, name: &str, stress_scale: Option<f64>) -> (Module, Annotated) {
+    let (nmos_params, pmos_params, nw_nm, pw_nm, l_nm) = match pdk {
+        RealPdk::Sky130A => (
+            vec![
+                param("w", "0.42"),
+                param("l", "0.15"),
+                param("ad", "0.1113"),
+                param("pd", "1.37"),
+                param("as", "0.1113"),
+                param("ps", "1.37"),
+                param("sa", "0.265"),
+                param("sb", "0.265"),
+            ],
+            vec![
+                param("w", "1.26"),
+                param("l", "0.15"),
+                param("ad", "0.3339"),
+                param("pd", "3.05"),
+                param("as", "0.3339"),
+                param("ps", "3.05"),
+                param("sa", "0.265"),
+                param("sb", "0.265"),
+            ],
+            420,
+            1260,
+            150,
+        ),
+        RealPdk::Gf180McuD => (
+            vec![
+                param("w", "1e-06"),
+                param("l", "2.8e-07"),
+                param("ad", "4.4e-13"),
+                param("pd", "2.88e-06"),
+                param("as", "4.4e-13"),
+                param("ps", "2.88e-06"),
+                param("sa", "9.4e-07"),
+                param("sb", "3e-06"),
+            ],
+            vec![
+                param("w", "2e-06"),
+                param("l", "2.8e-07"),
+                param("ad", "8.8e-13"),
+                param("pd", "4.88e-06"),
+                param("as", "8.8e-13"),
+                param("ps", "4.88e-06"),
+                param("sa", "9.4e-07"),
+                param("sb", "3e-06"),
+            ],
+            1000,
+            2000,
+            280,
+        ),
+    };
+
+    let module = Module {
+        name: name.to_string(),
+        kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
+        ports: gate_ports(),
+        body: Some(module::Body::Cards(Box::new(Cards {
+            cards: vec![
+                cards::Card {
+                    name: "X0".to_string(),
+                    element: Some(cards::card::Element::Device(Box::new(cards::Device {
+                        cell: pdk.nmos_cell().to_string(),
+                        nets: vec![
+                            "y".to_string(),
+                            "a_g".to_string(),
+                            "vss".to_string(),
+                            "vss".to_string(),
+                        ],
+                        parameters: nmos_params,
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                cards::Card {
+                    name: "X1".to_string(),
+                    element: Some(cards::card::Element::Device(Box::new(cards::Device {
+                        cell: pdk.pmos_cell().to_string(),
+                        nets: vec![
+                            "y".to_string(),
+                            "a_g".to_string(),
+                            "vdd".to_string(),
+                            "vdd".to_string(),
+                        ],
+                        parameters: pmos_params,
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                cards::Card {
+                    name: "R0".to_string(),
+                    element: Some(cards::card::Element::Resistor(Box::new(cards::Ideal {
+                        nets: vec!["a".to_string(), "a_g".to_string()],
+                        value: "2.0".to_string(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                cards::Card {
+                    name: "C0".to_string(),
+                    element: Some(cards::card::Element::Capacitor(Box::new(cards::Ideal {
+                        nets: vec!["y".to_string(), "vss".to_string()],
+                        value: "2f".to_string(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+
+    let schem_name = format!("{name}_schem");
+    let schematic = Package {
+        top: schem_name.clone(),
+        modules: vec![Module {
+            name: schem_name,
+            kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
+            ports: gate_ports(),
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                nets: vec![
+                    "a".to_string(),
+                    "vdd".to_string(),
+                    "vss".to_string(),
+                    "y".to_string(),
+                ],
+                devices: vec![
+                    Device {
+                        name: "MN".to_string(),
+                        kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+                            d: "y".to_string(),
+                            g: "a".to_string(),
+                            s: "vss".to_string(),
+                            b: "vss".to_string(),
+                            cell: pdk.nmos_cell().to_string(),
+                            device_class: "core".to_string(),
+                            polarity: EnumValue::Known(Polarity::NMOS),
+                            finger_width_nm: nw_nm,
+                            length_nm: l_nm,
+                            fingers: 1,
+                            multiplier: 1,
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    },
+                    Device {
+                        name: "MP".to_string(),
+                        kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+                            d: "y".to_string(),
+                            g: "a".to_string(),
+                            s: "vdd".to_string(),
+                            b: "vdd".to_string(),
+                            cell: pdk.pmos_cell().to_string(),
+                            device_class: "core".to_string(),
+                            polarity: EnumValue::Known(Polarity::PMOS),
+                            finger_width_nm: pw_nm,
+                            length_nm: l_nm,
+                            fingers: 1,
+                            multiplier: 1,
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let annotated = Annotated {
+        module: name.to_string(),
+        places: MessageField::some(Places {
+            places: vec![
+                Place {
+                    device: "MN".to_string(),
+                    polarity: "nmos".to_string(),
+                    x: qty(0.0, "m"),
+                    y: qty(-1e-6, "m"),
+                    instance: "X0".to_string(),
+                    ..Default::default()
+                },
+                Place {
+                    device: "MP".to_string(),
+                    polarity: "pmos".to_string(),
+                    x: qty(0.0, "m"),
+                    y: qty(1e-6, "m"),
+                    instance: "X1".to_string(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        units: MessageField::some(Units {
+            units: vec![
+                Unit {
+                    instance: "X0".to_string(),
+                    device: "MN".to_string(),
+                    index: 0,
+                    cell: pdk.nmos_cell().to_string(),
+                    ..Default::default()
+                },
+                Unit {
+                    instance: "X1".to_string(),
+                    device: "MP".to_string(),
+                    index: 0,
+                    cell: pdk.pmos_cell().to_string(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        stress_scale: if pdk.has_stress_readback() {
+            stress_scale
+        } else {
+            None
+        },
+        schematic: MessageField::some(schematic),
+        ..Default::default()
+    };
+
+    (module, annotated)
+}
+
+struct CompiledAndSolved {
+    requests: BTreeMap<String, BTreeMap<String, NgspiceSessionRequest>>,
+    compiled_path: PathBuf,
+    simulations_path: PathBuf,
+    results: Vec<(String, PathBuf)>,
+}
+
+impl CompiledAndSolved {
+    fn stages(&self) -> Stages {
+        // SAFETY: the test's own directories, which nothing modifies while read.
+        unsafe {
+            Stages::read(
+                std::slice::from_ref(&self.compiled_path),
+                std::slice::from_ref(&self.simulations_path),
+                self.results.clone(),
+            )
+        }
+        .expect("read stages")
+    }
+}
+
+fn compile_and_solve(
+    pdk: RealPdk,
+    stage_sims: &StageSimulations,
+    root: &Path,
+) -> CompiledAndSolved {
+    let ngspice_compile_bin = rlocation("NGSPICE_COMPILE_BIN");
+    let kernel_bin = rlocation("KERNEL_BIN");
+
+    let simulations_path = root.join("simulations_0.binpb");
+    let compiled_path = root.join("compiled_0.binpb");
+    let next_state_path = root.join("compile_state_0.binpb");
+    let ord_req_dir = root.join("ordinary_requests_0");
+    let mm_req_dir = root.join("mismatch_requests_0");
+    let ord_res_dir = root.join("ordinary_results_0");
+    let mm_res_dir = root.join("mismatch_results_0");
+    let plots_dir = root.join("plots_0");
+    fs::write(&simulations_path, stage_sims.encode_to_vec()).expect("write simulations");
+
+    let mut cmd = Command::new(&ngspice_compile_bin);
+    cmd.arg(format!("--descriptor={}", pdk.descriptor_path().display()))
+        .arg(format!("--simulation={}", pdk.simulation_path().display()))
+        .arg(format!(
+            "--spice-card-format={}",
+            pdk.card_format_path().display()
+        ))
+        .arg(format!(
+            "--cell-devices={}",
+            pdk.cell_devices_path().display()
+        ))
+        .arg(format!("--facts={}", pdk.facts_path().display()));
+    for est in pdk.estimate_paths() {
+        cmd.arg(format!("--estimate={}", est.display()));
+    }
+    cmd.arg(format!("--simulations={}", simulations_path.display()))
+        .arg("--stage=0")
+        .arg(format!("--compiled={}", compiled_path.display()))
+        .arg(format!("--next-state={}", next_state_path.display()))
+        .arg(format!("--requests=ordinary={}", ord_req_dir.display()))
+        .arg(format!("--requests=mismatch={}", mm_req_dir.display()))
+        .arg(format!("--plots={}", plots_dir.display()));
+
+    let out = cmd.output().expect("spawn ngspice_compile");
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}: ngspice_compile failed ({:?}):\n{}",
+        pdk.name(),
+        out.status,
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let mut requests: BTreeMap<String, BTreeMap<String, NgspiceSessionRequest>> = BTreeMap::new();
+    for (set, req_dir, res_dir) in [
+        ("ordinary", &ord_req_dir, &ord_res_dir),
+        ("mismatch", &mm_req_dir, &mm_res_dir),
+    ] {
+        fs::create_dir_all(res_dir).expect("mkdir results");
+        let mut by_session = BTreeMap::new();
+        let mut entries: Vec<PathBuf> = fs::read_dir(req_dir)
+            .expect("read requests dir")
+            .map(|e| e.expect("dir entry").path())
+            .collect();
+        entries.sort();
+        for req_path in entries {
+            let session_name = req_path
+                .file_stem()
+                .expect("request filename stem")
+                .to_string_lossy()
+                .into_owned();
+            let req = build_decode::decode::<NgspiceSessionRequest>(
+                &fs::read(&req_path).expect("read request"),
+            )
+            .expect("decode NgspiceSessionRequest");
+            let out_dir = res_dir.join(&session_name);
+            fs::create_dir_all(&out_dir).expect("mkdir session result");
+            let models = pdk.models_dir(set);
+            let plots: Vec<String> = req
+                .outputs
+                .iter()
+                .filter(|o| o.kind.as_known() == Some(ngspice_output::Kind::PLOT))
+                .map(|o| format!("--plot={}", out_dir.join(&o.result).display()))
+                .collect();
+            let solve_out = Command::new(&kernel_bin)
+                .arg(format!("--request={}", req_path.display()))
+                .arg(format!(
+                    "--output={}",
+                    out_dir.join(spec_decode::results::SESSION).display()
+                ))
+                .args(&plots)
+                .arg(format!("--model-root={}", models.display()))
+                .arg("--timeout-s=120")
+                .output()
+                .expect("spawn kernel");
+            assert!(
+                solve_out.status.success(),
+                "{} {set} {session_name}: kernel failed ({:?}):\n{}",
+                pdk.name(),
+                solve_out.status,
+                String::from_utf8_lossy(&solve_out.stderr)
+            );
+            by_session.insert(session_name, req);
+        }
+        requests.insert(set.to_string(), by_session);
+    }
+
+    CompiledAndSolved {
+        requests,
+        compiled_path,
+        simulations_path,
+        results: vec![
+            ("ordinary".to_string(), ord_res_dir),
+            ("mismatch".to_string(), mm_res_dir),
+        ],
+    }
+}
+
+struct DecodedOp {
+    voltages: BTreeMap<String, f64>,
+    probes: BTreeMap<(Vec<String>, String), f64>,
+}
+
+fn decode_op(stages: &Stages, position: u32) -> DecodedOp {
+    let simulated = stages.simulated(0, position).expect("simulated");
+    let session = stages
+        .session(simulated.member, false)
+        .expect("read solved session");
+    let lookup =
+        Lookup::for_fixture(simulated.fixture, &simulated.simulation.probes).expect("lookup");
+    let mut found = DecodedOp {
+        voltages: BTreeMap::new(),
+        probes: BTreeMap::new(),
+    };
+    let read_first = |plot: &Waveforms, series: &protocol::Series| -> f64 {
+        let index = series.vector.expect("vector index") as usize;
+        match plot.vector(index).expect("vector values") {
+            Values::Real(series) => {
+                let values = series.to_vec();
+                assert_eq!(values.len(), 1, "op plot has 1 point");
+                values[0]
+            }
+            Values::Complex { .. } => panic!("unexpected complex op plot"),
+        }
+    };
+    decoded_reading(&simulated, &session, &lookup, |analysis, plot| {
+        for v in &analysis.voltages {
+            let val = read_first(plot, v.values.as_option().expect("voltage series"));
+            found.voltages.insert(v.name.clone(), val);
+        }
+        for p in &analysis.probes {
+            let val = read_first(plot, p.values.as_option().expect("probe series"));
+            found.probes.insert((p.inside.clone(), p.net.clone()), val);
+        }
+        Ok(())
+    })
+    .expect("decoded_reading");
+    found
+}
+
+fn count_of(record: &Record, name: &str) -> u64 {
+    record
+        .counts
+        .iter()
+        .find(|c| c.name == name)
+        .unwrap_or_else(|| panic!("record {} missing count {name}", record.name))
+        .count
+}
+
+fn scales_of(record: &Record) -> Vec<f64> {
+    record
+        .values
+        .iter()
+        .find(|v| v.name == "scale")
+        .map(|v| v.values.iter().filter_map(|q| q.value).collect())
+        .unwrap_or_default()
+}
+
+/// Extracts every `ledare_mm_<n>` token referenced inside `.subckt <name> ... .ends`.
+fn subckt_mm_params(deck: &str, subckt: &str) -> BTreeSet<String> {
+    let header = format!(".subckt {subckt} ");
+    let mut in_subckt = false;
+    let mut params = BTreeSet::new();
+    for line in deck.lines() {
+        if line.starts_with(&header) {
+            in_subckt = true;
+            continue;
+        }
+        if in_subckt {
+            if line.starts_with(".ends") {
+                break;
+            }
+            for token in line.split_whitespace() {
+                if let Some((_, rhs)) = token.split_once('=')
+                    && let Some(start) = rhs.find("ledare_mm_")
+                {
+                    let tail = &rhs[start..];
+                    let end = tail
+                        .find(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                        .unwrap_or(tail.len());
+                    params.insert(tail[..end].to_string());
+                }
+            }
+        }
+    }
+    params
+}
+
+/// Verifies `driver(dut())` on an extracted inverter under Monte Carlo on both
+/// `sky130A` and `gf180mcuD`: 5 distinct cloned subcircuits with disjoint draws,
+/// clean operating-point join, and full stress read-back on `gf180mcuD`.
+#[test]
+fn driver_of_extracted_dut_monte_carlo_both_pdks() {
+    for pdk in RealPdk::BOTH {
+        let (inv_mod, inv_ann) = extracted_inverter(pdk, "inv_extracted", Some(1.0));
+        let dut_pkg = Package {
+            top: inv_mod.name.clone(),
+            modules: vec![inv_mod.clone()],
+            ..Default::default()
+        };
+        let driver_mod = testbench::driver(&dut_pkg, &inv_mod.name, None).expect("build driver");
+
+        let tb = Module {
+            name: "driver_dut_tb".to_string(),
+            kind: EnumValue::Known(module::Kind::TESTBENCH),
+            ports: vec![port_def("gnd", port::Direction::INOUT, port::Role::GROUND)],
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                nets: vec![
+                    "gnd".to_string(),
+                    "in".to_string(),
+                    "insource".to_string(),
+                    "out".to_string(),
+                    "vdd".to_string(),
+                ],
+                devices: vec![
+                    vsource("VDD", "vdd", "gnd", pdk.vdd()),
+                    vsource("VIN", "insource", "gnd", pdk.vdd() / 2.0),
+                ],
+                instances: vec![
+                    Instance {
+                        name: "XDRIVER".to_string(),
+                        module: driver_mod.name.clone(),
+                        connections: vec![
+                            conn("a", "insource"),
+                            conn("y", "in"),
+                            conn("vdd", "vdd"),
+                            conn("vss", "gnd"),
+                        ],
+                        ..Default::default()
+                    },
+                    Instance {
+                        name: "DUT".to_string(),
+                        module: inv_mod.name.clone(),
+                        connections: vec![
+                            conn("a", "in"),
+                            conn("y", "out"),
+                            conn("vdd", "vdd"),
+                            conn("vss", "gnd"),
+                        ],
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+
+        let fixture = Fixture {
+            testbench: MessageField::some(Package {
+                top: tb.name.clone(),
+                modules: vec![inv_mod, driver_mod, tb],
+                ..Default::default()
+            }),
+            annotated: vec![inv_ann],
+            ..Default::default()
+        };
+        let op_sim = Simulation {
+            analyses: vec![Analysis {
+                kind: Some(analysis::Kind::Op(Box::default())),
+                ..Default::default()
+            }],
+            probes: vec!["XDRIVER.n1".to_string()],
+            ..Default::default()
+        };
+        let stage_sims = StageSimulations {
+            fixtures: vec![fixture],
+            simulations: vec![
+                StageSimulation {
+                    invocation: "nom/0/op/0".to_string(),
+                    position: 0,
+                    fixture: 0,
+                    condition: MessageField::some(nominal_condition()),
+                    simulation: MessageField::some(op_sim.clone()),
+                    ..Default::default()
+                },
+                StageSimulation {
+                    invocation: "mc/1/op/0".to_string(),
+                    position: 0,
+                    fixture: 0,
+                    condition: MessageField::some(mc_condition(1, vec![1, 2])),
+                    simulation: MessageField::some(op_sim.clone()),
+                    ..Default::default()
+                },
+                StageSimulation {
+                    invocation: "mc/2/op/0".to_string(),
+                    position: 0,
+                    fixture: 0,
+                    condition: MessageField::some(mc_condition(2, vec![1, 2])),
+                    simulation: MessageField::some(op_sim),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+
+        let tmp = fresh_temp_dir(&format!("driver_dut_{}", pdk.name()));
+        let solved = compile_and_solve(pdk, &stage_sims, &tmp);
+
+        // Verify the compiled Monte Carlo deck cloned all 5 placements of
+        // `inv_extracted` with disjoint `ledare_mm_*` parameters.
+        assert_eq!(solved.requests["mismatch"].len(), 1);
+        let mm_req = solved.requests["mismatch"].values().next().expect("mm req");
+        assert!(
+            !mm_req.deck.contains(".subckt inv_extracted "),
+            "{}: original inv_extracted subcircuit should be replaced by its clones",
+            pdk.name()
+        );
+        let expected_clones = [
+            "ledare_cards__inv_extracted__XDRIVER_X1",
+            "ledare_cards__inv_extracted__XDRIVER_X2",
+            "ledare_cards__inv_extracted__XDRIVER_X3",
+            "ledare_cards__inv_extracted__XDRIVER_X4",
+            "ledare_cards__inv_extracted__DUT",
+        ];
+        let mut all_mm = BTreeSet::new();
+        for clone in expected_clones {
+            let params = subckt_mm_params(&mm_req.deck, clone);
+            assert_eq!(
+                params.len(),
+                2 * pdk.mosfet_mismatch_params(),
+                "{}: {clone} expected {} mismatch params, got {params:?}",
+                pdk.name(),
+                2 * pdk.mosfet_mismatch_params()
+            );
+            for p in params {
+                assert!(
+                    all_mm.insert(p.clone()),
+                    "{}: {clone} reused mismatch parameter {p}",
+                    pdk.name()
+                );
+            }
+        }
+        assert_eq!(all_mm.len(), 5 * 2 * pdk.mosfet_mismatch_params());
+
+        let stages = solved.stages();
+        for pos in 0..3 {
+            let op = decode_op(&stages, pos);
+            assert!(op.voltages["out"].is_finite(), "{}: pos {pos}", pdk.name());
+            assert!(
+                op.probes[&(vec!["XDRIVER".to_string()], "n1".to_string())].is_finite(),
+                "{}: pos {pos} probe XDRIVER.n1",
+                pdk.name()
+            );
+        }
+
+        // Verify stress read-back on gf180mcuD (10 MOSFETs = 5 copies * 2 FETs).
+        let mc1 = stages.simulated(0, 1).expect("mc1");
+        let mc1_session = stages.session(mc1.member, false).expect("mc1 session");
+        assert_eq!(
+            read_backs(mc1.member, &mc1_session).expect("read_backs"),
+            Vec::<String>::new(),
+            "{}: read_backs reported problems",
+            pdk.name()
+        );
+        if pdk.has_stress_readback() {
+            let rb = mm_req.read_back.as_option().expect("gf180mcuD read_back");
+            assert_eq!((rb.mosfets, rb.fingers), (10, 10));
+            assert_eq!(rb.scales, vec![1.0]);
+            assert_eq!(mm_req.deck.matches("ledare_stress=1.0 ").count(), 10);
+
+            let netlisted = mc1.member.netlisted.as_option().expect("netlisted record");
+            assert_eq!(count_of(netlisted, "instances"), 10);
+            assert_eq!(count_of(netlisted, "scaled"), 10);
+            assert_eq!(scales_of(netlisted), vec![1.0]);
+
+            for rec_name in ["read_back_1", "read_back_2"] {
+                let rec = mc1_session
+                    .record(rec_name)
+                    .unwrap_or_else(|| panic!("missing {rec_name}"));
+                assert!(rec.unread.is_empty(), "{rec_name}: unread {}", rec.unread);
+                assert!(
+                    rec.problems.is_empty(),
+                    "{rec_name}: problems {:?}",
+                    rec.problems
+                );
+                assert_eq!(count_of(rec, "instances"), 10);
+                assert_eq!(count_of(rec, "fingers"), 10);
+                assert_eq!(scales_of(rec), vec![1.0]);
+            }
+        } else {
+            assert!(mm_req.read_back.as_option().is_none());
+        }
+
+        // Verify operating-point join on DUT cards under Monte Carlo.
+        let snap = bench_view::op::snapshot(&mc1, &mc1_session, "DUT").expect("op snapshot");
+        assert_eq!(snap.error, "", "{}: op snapshot error", pdk.name());
+        assert!(
+            snap.unjoined.is_empty(),
+            "{}: unexpected unjoined devices {:?}",
+            pdk.name(),
+            snap.unjoined
+        );
+        let device_names: BTreeSet<&str> = snap.devices.iter().map(|d| d.part.as_str()).collect();
+        assert_eq!(device_names, BTreeSet::from(["MN", "MP"]));
+    }
+}
+
+/// Verifies two identical parallel placements of an extracted inverter on both
+/// PDKs: nominal outputs match identically (`v(y1) == v(y2)`), while Monte
+/// Carlo gives each placement its own independent draw (`v(y1) != v(y2)` and
+/// distinct across seeds), and `gf180mcuD` passes stress read-back.
+#[test]
+fn parallel_extracted_copies_get_independent_draws_both_pdks() {
+    for pdk in RealPdk::BOTH {
+        let (inv_mod, inv_ann) = extracted_inverter(pdk, "inv_extracted", Some(0.5));
+        let tb = Module {
+            name: "twin_inv_tb".to_string(),
+            kind: EnumValue::Known(module::Kind::TESTBENCH),
+            ports: vec![port_def("gnd", port::Direction::INOUT, port::Role::GROUND)],
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                nets: vec![
+                    "gnd".to_string(),
+                    "in".to_string(),
+                    "vdd".to_string(),
+                    "y1".to_string(),
+                    "y2".to_string(),
+                ],
+                devices: vec![
+                    vsource("VDD", "vdd", "gnd", pdk.vdd()),
+                    vsource("VIN", "in", "gnd", pdk.vdd() / 2.0),
+                ],
+                instances: vec![
+                    Instance {
+                        name: "X1".to_string(),
+                        module: inv_mod.name.clone(),
+                        connections: vec![
+                            conn("a", "in"),
+                            conn("y", "y1"),
+                            conn("vdd", "vdd"),
+                            conn("vss", "gnd"),
+                        ],
+                        ..Default::default()
+                    },
+                    Instance {
+                        name: "X2".to_string(),
+                        module: inv_mod.name.clone(),
+                        connections: vec![
+                            conn("a", "in"),
+                            conn("y", "y2"),
+                            conn("vdd", "vdd"),
+                            conn("vss", "gnd"),
+                        ],
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+
+        let fixture = Fixture {
+            testbench: MessageField::some(Package {
+                top: tb.name.clone(),
+                modules: vec![inv_mod, tb],
+                ..Default::default()
+            }),
+            annotated: vec![inv_ann],
+            ..Default::default()
+        };
+        let op_sim = Simulation {
+            analyses: vec![Analysis {
+                kind: Some(analysis::Kind::Op(Box::default())),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let stage_sims = StageSimulations {
+            fixtures: vec![fixture],
+            simulations: vec![
+                StageSimulation {
+                    invocation: "nom/0/op/0".to_string(),
+                    position: 0,
+                    fixture: 0,
+                    condition: MessageField::some(nominal_condition()),
+                    simulation: MessageField::some(op_sim.clone()),
+                    ..Default::default()
+                },
+                StageSimulation {
+                    invocation: "mc/1/op/0".to_string(),
+                    position: 0,
+                    fixture: 0,
+                    condition: MessageField::some(mc_condition(1, vec![1, 2])),
+                    simulation: MessageField::some(op_sim.clone()),
+                    ..Default::default()
+                },
+                StageSimulation {
+                    invocation: "mc/2/op/0".to_string(),
+                    position: 0,
+                    fixture: 0,
+                    condition: MessageField::some(mc_condition(2, vec![1, 2])),
+                    simulation: MessageField::some(op_sim),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+
+        let tmp = fresh_temp_dir(&format!("parallel_copies_{}", pdk.name()));
+        let solved = compile_and_solve(pdk, &stage_sims, &tmp);
+        let stages = solved.stages();
+
+        let nom = decode_op(&stages, 0);
+        let mc1 = decode_op(&stages, 1);
+        let mc2 = decode_op(&stages, 2);
+
+        // Nominal: identical copies with identical drive produce matching output.
+        assert!(
+            (nom.voltages["y1"] - nom.voltages["y2"]).abs() < 1e-12,
+            "{}: nominal parallel copies should match within 1 pV: y1={}, y2={}",
+            pdk.name(),
+            nom.voltages["y1"],
+            nom.voltages["y2"]
+        );
+
+        // Monte Carlo: independent per-copy mismatch spreads y1 apart from y2
+        // by a genuine physical shift (well above solver noise) and varies by seed.
+        assert!(
+            (mc1.voltages["y1"] - mc1.voltages["y2"]).abs() > 1e-4,
+            "{}: seed 1 copies did not get independent mismatch draws: y1={}, y2={}",
+            pdk.name(),
+            mc1.voltages["y1"],
+            mc1.voltages["y2"]
+        );
+        assert!(
+            (mc2.voltages["y1"] - mc2.voltages["y2"]).abs() > 1e-4,
+            "{}: seed 2 copies did not get independent mismatch draws: y1={}, y2={}",
+            pdk.name(),
+            mc2.voltages["y1"],
+            mc2.voltages["y2"]
+        );
+        assert_ne!(
+            mc1.voltages["y1"].to_bits(),
+            mc2.voltages["y1"].to_bits(),
+            "{}: seed 1 and seed 2 should differ on X1",
+            pdk.name()
+        );
+        assert_ne!(
+            mc1.voltages["y2"].to_bits(),
+            mc2.voltages["y2"].to_bits(),
+            "{}: seed 1 and seed 2 should differ on X2",
+            pdk.name()
+        );
+
+        if pdk.has_stress_readback() {
+            let mm_req = solved.requests["mismatch"].values().next().expect("mm req");
+            let rb = mm_req.read_back.as_option().expect("gf180mcuD read_back");
+            assert_eq!((rb.mosfets, rb.fingers), (4, 4));
+            assert_eq!(rb.scales, vec![0.5]);
+
+            let sim1 = stages.simulated(0, 1).expect("sim1");
+            let session1 = stages.session(sim1.member, false).expect("session1");
+            assert_eq!(
+                read_backs(sim1.member, &session1).expect("read_backs"),
+                Vec::<String>::new()
+            );
+            for rec_name in ["read_back_1", "read_back_2"] {
+                let rec = session1
+                    .record(rec_name)
+                    .unwrap_or_else(|| panic!("missing {rec_name}"));
+                assert!(rec.unread.is_empty());
+                assert!(rec.problems.is_empty(), "{rec_name}: {:?}", rec.problems);
+                assert_eq!(count_of(rec, "instances"), 4);
+                assert_eq!(count_of(rec, "fingers"), 4);
+                assert_eq!(scales_of(rec), vec![0.5]);
+            }
+        }
+    }
+}
+
+/// Verifies `driver(dut(), child = "X1")` shape on both PDKs: a schematic parent
+/// `buffer` placing extracted `stage1` as `X1` and extracted `stage2` as `X2`,
+/// driven by `XDRIVER` chaining 4 copies of `stage1`. `stage1` is placed 5 times
+/// and cloned per placement; `stage2` is placed once and keeps its original name;
+/// all 6 extracted placements get disjoint mismatch parameters; probes `DUT.mid`
+/// and cloned-Cards internal net `DUT.X1.a_g` resolve; DUT operating-point
+/// devices join cleanly; and `gf180mcuD` passes stress read-back (12 FETs).
+#[test]
+fn driver_of_extracted_child_stage_monte_carlo_both_pdks() {
+    for pdk in RealPdk::BOTH {
+        let (stage1_mod, stage1_ann) = extracted_inverter(pdk, "stage1_extracted", Some(1.0));
+        let (stage2_mod, stage2_ann) = extracted_inverter(pdk, "stage2_extracted", Some(1.0));
+
+        let buffer_mod = Module {
+            name: "buffer_spliced".to_string(),
+            kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
+            ports: gate_ports(),
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                nets: vec![
+                    "a".to_string(),
+                    "mid".to_string(),
+                    "vdd".to_string(),
+                    "vss".to_string(),
+                    "y".to_string(),
+                ],
+                instances: vec![
+                    Instance {
+                        name: "X1".to_string(),
+                        module: stage1_mod.name.clone(),
+                        connections: vec![
+                            conn("a", "a"),
+                            conn("y", "mid"),
+                            conn("vdd", "vdd"),
+                            conn("vss", "vss"),
+                        ],
+                        ..Default::default()
+                    },
+                    Instance {
+                        name: "X2".to_string(),
+                        module: stage2_mod.name.clone(),
+                        connections: vec![
+                            conn("a", "mid"),
+                            conn("y", "y"),
+                            conn("vdd", "vdd"),
+                            conn("vss", "vss"),
+                        ],
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+
+        let dut_pkg = Package {
+            top: buffer_mod.name.clone(),
+            modules: vec![stage1_mod.clone(), stage2_mod.clone(), buffer_mod.clone()],
+            ..Default::default()
+        };
+        let gate = testbench::gate_module(&dut_pkg, "X1").expect("gate X1");
+        assert_eq!(gate, "stage1_extracted");
+        let driver_mod = testbench::driver(&dut_pkg, &gate, None).expect("build child driver");
+
+        let tb = Module {
+            name: "buffer_driver_tb".to_string(),
+            kind: EnumValue::Known(module::Kind::TESTBENCH),
+            ports: vec![port_def("gnd", port::Direction::INOUT, port::Role::GROUND)],
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                nets: vec![
+                    "gnd".to_string(),
+                    "in".to_string(),
+                    "insource".to_string(),
+                    "out".to_string(),
+                    "vdd".to_string(),
+                ],
+                devices: vec![
+                    vsource("VDD", "vdd", "gnd", pdk.vdd()),
+                    vsource("VIN", "insource", "gnd", pdk.vdd() / 2.0),
+                ],
+                instances: vec![
+                    Instance {
+                        name: "XDRIVER".to_string(),
+                        module: driver_mod.name.clone(),
+                        connections: vec![
+                            conn("a", "insource"),
+                            conn("y", "in"),
+                            conn("vdd", "vdd"),
+                            conn("vss", "gnd"),
+                        ],
+                        ..Default::default()
+                    },
+                    Instance {
+                        name: "DUT".to_string(),
+                        module: buffer_mod.name.clone(),
+                        connections: vec![
+                            conn("a", "in"),
+                            conn("y", "out"),
+                            conn("vdd", "vdd"),
+                            conn("vss", "gnd"),
+                        ],
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+
+        let fixture = Fixture {
+            testbench: MessageField::some(Package {
+                top: tb.name.clone(),
+                modules: vec![stage1_mod, stage2_mod, buffer_mod, driver_mod, tb],
+                ..Default::default()
+            }),
+            annotated: vec![stage1_ann, stage2_ann],
+            ..Default::default()
+        };
+        let op_sim = Simulation {
+            analyses: vec![Analysis {
+                kind: Some(analysis::Kind::Op(Box::default())),
+                ..Default::default()
+            }],
+            probes: vec!["DUT.mid".to_string(), "DUT.X1.a_g".to_string()],
+            ..Default::default()
+        };
+        let stage_sims = StageSimulations {
+            fixtures: vec![fixture],
+            simulations: vec![StageSimulation {
+                invocation: "mc/1/op/0".to_string(),
+                position: 0,
+                fixture: 0,
+                condition: MessageField::some(mc_condition(1, vec![1, 2])),
+                simulation: MessageField::some(op_sim),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+
+        let tmp = fresh_temp_dir(&format!("child_driver_{}", pdk.name()));
+        let solved = compile_and_solve(pdk, &stage_sims, &tmp);
+        let mm_req = solved.requests["mismatch"].values().next().expect("mm req");
+
+        // `stage1_extracted` was placed 5 times -> all 5 cloned; `stage2_extracted`
+        // was placed once -> kept verbatim. Every extracted subcircuit receives
+        // disjoint dealt `ledare_mm_*` parameters.
+        assert!(!mm_req.deck.contains(".subckt stage1_extracted "));
+        assert!(mm_req.deck.contains(".subckt stage2_extracted "));
+        let expected_subckts = [
+            "ledare_cards__stage1_extracted__XDRIVER_X1",
+            "ledare_cards__stage1_extracted__XDRIVER_X2",
+            "ledare_cards__stage1_extracted__XDRIVER_X3",
+            "ledare_cards__stage1_extracted__XDRIVER_X4",
+            "ledare_cards__stage1_extracted__DUT_X1",
+            "stage2_extracted",
+        ];
+        let mut all_mm = BTreeSet::new();
+        for subckt in expected_subckts {
+            assert!(
+                mm_req.deck.contains(&format!(".subckt {subckt} ")),
+                "{}: missing subckt {subckt}",
+                pdk.name()
+            );
+            let params = subckt_mm_params(&mm_req.deck, subckt);
+            assert_eq!(
+                params.len(),
+                2 * pdk.mosfet_mismatch_params(),
+                "{}: {subckt} expected {} mismatch params, got {params:?}",
+                pdk.name(),
+                2 * pdk.mosfet_mismatch_params()
+            );
+            for p in params {
+                assert!(
+                    all_mm.insert(p.clone()),
+                    "{}: {subckt} reused mismatch parameter {p}",
+                    pdk.name()
+                );
+            }
+        }
+        assert_eq!(all_mm.len(), 6 * 2 * pdk.mosfet_mismatch_params());
+
+        let stages = solved.stages();
+        let op = decode_op(&stages, 0);
+        assert!(op.voltages["out"].is_finite());
+        assert!(op.probes[&(vec!["DUT".to_string()], "mid".to_string())].is_finite());
+        let v_x1_ag = op.probes[&(vec!["DUT".to_string(), "X1".to_string()], "a_g".to_string())];
+        assert!(
+            v_x1_ag.is_finite() && (v_x1_ag - op.voltages["in"]).abs() < 1e-6,
+            "{}: probed internal Cards node DUT.X1.a_g={} did not match v(in)={}",
+            pdk.name(),
+            v_x1_ag,
+            op.voltages["in"]
+        );
+
+        let sim = stages.simulated(0, 0).expect("sim");
+        let session = stages.session(sim.member, false).expect("session");
+        let snap = bench_view::op::snapshot(&sim, &session, "DUT").expect("op snapshot");
+        assert_eq!(snap.error, "", "{}: op snapshot error", pdk.name());
+        assert!(
+            snap.unjoined.is_empty(),
+            "{}: unexpected unjoined devices {:?}",
+            pdk.name(),
+            snap.unjoined
+        );
+        let device_names: BTreeSet<&str> = snap.devices.iter().map(|d| d.part.as_str()).collect();
+        assert_eq!(
+            device_names,
+            BTreeSet::from(["X1/MN", "X1/MP", "X2/MN", "X2/MP"])
+        );
+
+        if pdk.has_stress_readback() {
+            let rb = mm_req.read_back.as_option().expect("gf180mcuD read_back");
+            assert_eq!((rb.mosfets, rb.fingers), (12, 12));
+            assert_eq!(rb.scales, vec![1.0]);
+
+            assert_eq!(
+                read_backs(sim.member, &session).expect("read_backs"),
+                Vec::<String>::new()
+            );
+            for rec_name in ["read_back_1", "read_back_2"] {
+                let rec = session
+                    .record(rec_name)
+                    .unwrap_or_else(|| panic!("missing {rec_name}"));
+                assert!(rec.unread.is_empty());
+                assert!(rec.problems.is_empty(), "{rec_name}: {:?}", rec.problems);
+                assert_eq!(count_of(rec, "instances"), 12);
+                assert_eq!(count_of(rec, "fingers"), 12);
+                assert_eq!(scales_of(rec), vec![1.0]);
+            }
+        }
+    }
+}
+
+/// Verifies on pinned `sky130A` mismatch models that a multi-placed `Cards`
+/// module named `sky130_fd_pr` instantiated as `nfet_01v8` (an allowlisted PDK
+/// cell) and `nfet_01v8_lvt` (a PDK subcircuit loaded by `tt.spice` outside the
+/// extracted-card allowlist) emits `ledare_cards__` clones that neither shadow
+/// nor duplicate either loaded PDK subcircuit, and solves cleanly with
+/// independent draws.
+#[test]
+fn cards_clone_avoids_loaded_pdk_model_subcircuits_sky130() {
+    let pdk = RealPdk::Sky130A;
+    let (inv_mod, inv_ann) = extracted_inverter(pdk, "sky130_fd_pr", None);
+    let tb = Module {
+        name: "pdk_prefix_cards_tb".to_string(),
+        kind: EnumValue::Known(module::Kind::TESTBENCH),
+        ports: vec![port_def("gnd", port::Direction::INOUT, port::Role::GROUND)],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec![
+                "gnd".to_string(),
+                "in".to_string(),
+                "vdd".to_string(),
+                "y1".to_string(),
+                "y2".to_string(),
+            ],
+            devices: vec![
+                vsource("VDD", "vdd", "gnd", pdk.vdd()),
+                vsource("VIN", "in", "gnd", pdk.vdd() / 2.0),
+            ],
+            instances: vec![
+                Instance {
+                    name: "nfet_01v8".to_string(),
+                    module: inv_mod.name.clone(),
+                    connections: vec![
+                        conn("a", "in"),
+                        conn("y", "y1"),
+                        conn("vdd", "vdd"),
+                        conn("vss", "gnd"),
+                    ],
+                    ..Default::default()
+                },
+                Instance {
+                    name: "nfet_01v8_lvt".to_string(),
+                    module: inv_mod.name.clone(),
+                    connections: vec![
+                        conn("a", "in"),
+                        conn("y", "y2"),
+                        conn("vdd", "vdd"),
+                        conn("vss", "gnd"),
+                    ],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+
+    let fixture = Fixture {
+        testbench: MessageField::some(Package {
+            top: tb.name.clone(),
+            modules: vec![inv_mod, tb],
+            ..Default::default()
+        }),
+        annotated: vec![inv_ann],
+        ..Default::default()
+    };
+    let op_sim = Simulation {
+        analyses: vec![Analysis {
+            kind: Some(analysis::Kind::Op(Box::default())),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let stage_sims = StageSimulations {
+        fixtures: vec![fixture],
+        simulations: vec![StageSimulation {
+            invocation: "mc/1/op/0".to_string(),
+            position: 0,
+            fixture: 0,
+            condition: MessageField::some(mc_condition(1, vec![1])),
+            simulation: MessageField::some(op_sim),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let tmp = fresh_temp_dir("pdk_prefix_cards_sky130");
+    let solved = compile_and_solve(pdk, &stage_sims, &tmp);
+    let mm_req = solved.requests["mismatch"].values().next().expect("mm req");
+    assert!(
+        mm_req
+            .deck
+            .contains(".subckt ledare_cards__sky130_fd_pr__nfet_01v8 ")
+    );
+    assert!(
+        mm_req
+            .deck
+            .contains(".subckt ledare_cards__sky130_fd_pr__nfet_01v8_lvt ")
+    );
+    assert!(!mm_req.deck.contains(".subckt sky130_fd_pr__nfet_01v8 "));
+    assert!(!mm_req.deck.contains(".subckt sky130_fd_pr__nfet_01v8_lvt "));
+
+    let stages = solved.stages();
+    let op = decode_op(&stages, 0);
+    assert!(op.voltages["y1"].is_finite() && op.voltages["y2"].is_finite());
+    assert!(
+        (op.voltages["y1"] - op.voltages["y2"]).abs() > 1e-4,
+        "copies should receive independent mismatch draws: y1={}, y2={}",
+        op.voltages["y1"],
+        op.voltages["y2"]
+    );
+}

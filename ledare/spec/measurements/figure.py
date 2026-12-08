@@ -198,7 +198,7 @@ def marker(
     field's value where it is no position on the panel's axes, as a slew
     rate on a figure of an output against time; `key` the member of a
     collection `field` (a map key, including "", or a repeated field's
-    decimal index), drawn only for the line or `every(...)` cell that judges
+    decimal index), drawn only for the line or `worst(...)` cell that judges
     that member."""
     found = Marker(x=float(x), y=float(y), label=label, field=field)
     if value is not None:

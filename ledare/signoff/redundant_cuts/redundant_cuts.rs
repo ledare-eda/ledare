@@ -83,7 +83,8 @@ pub const HAZARD: &str = "redundant_cuts";
 
 /// A cut of a held layer: the path of the cell that holds it, that cell's
 /// name, the scope of the drawing that drew it, its rectangle where it is
-/// in the top cell, its net as its cell names it, and as the top cell does.
+/// in the top cell, its net as its cell names it, as the top cell does, its
+/// walk serial, and its direct (level-1) holder instance index if any.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Cut {
     pub path: String,
@@ -92,12 +93,15 @@ pub struct Cut {
     pub rect: Rect,
     pub net: String,
     pub named: String,
+    pub serial: u64,
+    pub holder: Option<usize>,
 }
 
 /// A held cut layer as the check reads it: its name, the layers it joins,
 /// below in their order and above, its cuts, and the conductors of each
 /// layer below and of the layer above, each with its net as the top cell
-/// names it, "" for none.
+/// names it, "" for none, plus optional parallel direct holder indices for
+/// those conductors.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Layer {
     pub name: String,
@@ -106,6 +110,8 @@ pub struct Layer {
     pub cuts: Vec<Cut>,
     pub lows: Vec<(String, Vec<(Rect, String)>)>,
     pub highs: Vec<(Rect, String)>,
+    pub low_holders: Vec<(String, Vec<Option<usize>>)>,
+    pub high_holders: Vec<Option<usize>>,
 }
 
 /// What the cells state of single cuts: by each drawing's cell's path and
@@ -118,6 +124,17 @@ pub struct Layer {
 /// drew, by the same key, each with its via and its drawing (`Via`); and
 /// by its name, each cell's source layout, what the advice reads of it
 /// (`Source`).
+/// Placement-serial provenance parallel to legacy path-keyed `Statements` so
+/// per-part child attribution never confuses two visits sharing a flattened
+/// path string (such as direct `"a/b"` vs nested `"a"` -> `"b"`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct StatementOrigins {
+    pub tracked: bool,
+    pub stated_serial: HashMap<(String, String), HashMap<String, u64>>,
+    pub named_serial: HashMap<(String, String, String, Rect), u64>,
+    pub sized_serial: HashMap<(String, String, String, Rect), u64>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Statements {
     pub stated: HashMap<(String, String), HashMap<String, String>>,
@@ -125,6 +142,7 @@ pub struct Statements {
     pub sized: HashMap<(String, String, String, Rect), Sized>,
     pub vias: HashMap<(String, String, String, Rect), Via>,
     pub sources: BTreeMap<String, Source>,
+    pub origins: StatementOrigins,
 }
 
 /// A routing via that drew a cut: its name in the drawing that drew it, as
@@ -156,11 +174,13 @@ pub struct Unnamed {
 }
 
 /// What holds a cut that the rows drew by its size: its device, as its
-/// cell names it, "" of a dummy's region, "X1:MD3" of a placed block's, and
-/// its terminal (cell.proto's `SizedCut`).
+/// cell names it, "" of a dummy's region, "X1:MD3" of a placed block's,
+/// its unprefixed device name in its own cell (`local_device`), and its
+/// terminal (cell.proto's `SizedCut`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Sized {
     pub device: String,
+    pub local_device: String,
     pub terminal: String,
 }
 
@@ -198,8 +218,10 @@ impl Sized {
 /// cuts, or "", and the via that drew it, where the statement names it,
 /// else "", and where nothing accepts it, the routing's via that drew it,
 /// where the cell records it (`drawn`); and the drawing that drew it, the
-/// cell's path, its name and its scope, and its net as that drawing names
-/// it (`path`, `cell`, `scope`, `local`).
+/// cell's path, its name and its scope, its net as that drawing names
+/// it (`path`, `cell`, `scope`, `local`), its walk `serial`, its direct
+/// `holder` across the cut and overlapping conductors at both ends, and its
+/// sized-cut `(local_device, terminal)` when accepted by size.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Single {
     pub cut: Rect,
@@ -212,6 +234,9 @@ pub struct Single {
     pub cell: String,
     pub scope: String,
     pub local: String,
+    pub serial: u64,
+    pub holder: Option<usize>,
+    pub sized: Option<(String, String)>,
 }
 
 /// A finding of the check: its item, where its first single cut's centre
@@ -241,6 +266,120 @@ pub struct Stated {
     pub why: String,
     pub at: Vec<String>,
     pub singles: Vec<Rect>,
+}
+
+type LowLayer<'a> = (&'a [(Rect, String)], &'a [Option<usize>], &'a [usize]);
+
+/// Lazily built spatial indices over a layer's conductors to check whether a
+/// cut's direct holder holds an overlapping conductor shape belonging to the
+/// exact low and high pieces selected by `cut_connections` (so a parent wire,
+/// via pad, or pass-through pin merged onto the same piece preserves child
+/// ownership, while a separate overlapping parent/sibling piece or an unlanded
+/// child cut belongs to the parent).
+struct ConductorHolders<'a> {
+    lows: HashMap<&'a str, LowLayer<'a>>,
+    high_shapes: &'a [(Rect, String)],
+    high_holders: &'a [Option<usize>],
+    high_pieces: &'a [usize],
+    low_indices: HashMap<&'a str, cut_connections::Index>,
+    high_index: Option<cut_connections::Index>,
+}
+
+impl<'a> ConductorHolders<'a> {
+    fn new(
+        layer: &'a Layer,
+        low_pieces: &'a [(&'a str, Vec<usize>)],
+        high_pieces: &'a [usize],
+    ) -> ConductorHolders<'a> {
+        let mut low_shapes: HashMap<&'a str, &'a [(Rect, String)]> = HashMap::new();
+        for (name, shapes) in &layer.lows {
+            low_shapes.insert(name.as_str(), shapes.as_slice());
+        }
+        let mut low_holders: HashMap<&'a str, &'a [Option<usize>]> = HashMap::new();
+        for (name, holders) in &layer.low_holders {
+            low_holders.insert(name.as_str(), holders.as_slice());
+        }
+        let low_piece_map: HashMap<&'a str, &'a [usize]> = low_pieces
+            .iter()
+            .map(|(name, p)| (*name, p.as_slice()))
+            .collect();
+        let lows = low_shapes
+            .into_iter()
+            .map(|(name, shapes)| {
+                let holders = low_holders.get(name).copied().unwrap_or(&[]);
+                let pieces = low_piece_map.get(name).copied().unwrap_or(&[]);
+                (name, (shapes, holders, pieces))
+            })
+            .collect();
+        ConductorHolders {
+            lows,
+            high_shapes: &layer.highs,
+            high_holders: &layer.high_holders,
+            high_pieces,
+            low_indices: HashMap::new(),
+            high_index: None,
+        }
+    }
+
+    fn has_overlapping_from_holder_in_piece(
+        index: &cut_connections::Index,
+        holders: &[Option<usize>],
+        pieces: &[usize],
+        selected_piece: usize,
+        cut: &Rect,
+        expected: usize,
+    ) -> bool {
+        for i in index.near(cut) {
+            if pieces.get(i).copied() == Some(selected_piece)
+                && index.rects()[i].overlaps(cut)
+                && holders.get(i).copied().flatten() == Some(expected)
+            {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn verify(
+        &mut self,
+        low_layer: &'a str,
+        low_piece: usize,
+        high_piece: usize,
+        cut: &Rect,
+        expected: Option<usize>,
+    ) -> Option<usize> {
+        let inst = expected?;
+        let &(shapes, holders, pieces) = self.lows.get(low_layer)?;
+        if holders.len() != shapes.len()
+            || pieces.len() != shapes.len()
+            || self.high_holders.len() != self.high_shapes.len()
+            || self.high_pieces.len() != self.high_shapes.len()
+        {
+            return None;
+        }
+        let low_index = self.low_indices.entry(low_layer).or_insert_with(|| {
+            let rects: Vec<Rect> = shapes.iter().map(|(r, _)| *r).collect();
+            cut_connections::Index::new(&rects)
+        });
+        if !Self::has_overlapping_from_holder_in_piece(
+            low_index, holders, pieces, low_piece, cut, inst,
+        ) {
+            return None;
+        }
+        let high_index = self.high_index.get_or_insert_with(|| {
+            let rects: Vec<Rect> = self.high_shapes.iter().map(|(r, _)| *r).collect();
+            cut_connections::Index::new(&rects)
+        });
+        Self::has_overlapping_from_holder_in_piece(
+            high_index,
+            self.high_holders,
+            self.high_pieces,
+            high_piece,
+            cut,
+            inst,
+        )
+        .then_some(inst)
+    }
 }
 
 /// Each connection by one cut of `layers`, in their order and their
@@ -274,36 +413,72 @@ pub fn singles(layers: &[Layer], statements: &Statements) -> Vec<Single> {
             .iter()
             .map(|(r, net)| (*r, net.as_str()))
             .collect();
-        for (_, members) in cut_connections::connections(&rects, &lows, &highs) {
-            if members.len() != 1 {
+        let conns = cut_connections::connections_with_pieces(&rects, &lows, &highs);
+        let mut conductor_holders =
+            ConductorHolders::new(layer, &conns.low_pieces, &conns.high_pieces);
+        for conn in conns.connections {
+            if conn.members.len() != 1 {
                 continue;
             }
-            let cut = &layer.cuts[members[0]];
+            let cut = &layer.cuts[conn.members[0]];
             let key = (
                 cut.path.clone(),
                 cut.scope.clone(),
                 layer.name.clone(),
                 cut.rect,
             );
-            let (via, mut why) = match statements.named.get(&key) {
-                Some((via, why)) => (via.clone(), why.clone()),
-                None => (
-                    String::new(),
-                    statements
+            let (via, mut why, mut origin_serial) = match statements.named.get(&key) {
+                Some((via, why)) => (
+                    via.clone(),
+                    why.clone(),
+                    statements.origins.named_serial.get(&key).copied(),
+                ),
+                None => {
+                    let path_key = (cut.path.clone(), cut.scope.clone());
+                    let why = statements
                         .stated
-                        .get(&(cut.path.clone(), cut.scope.clone()))
+                        .get(&path_key)
                         .and_then(|nets| nets.get(&cut.net))
                         .cloned()
-                        .unwrap_or_default(),
-                ),
+                        .unwrap_or_default();
+                    let serial = if why.is_empty() {
+                        None
+                    } else {
+                        statements
+                            .origins
+                            .stated_serial
+                            .get(&path_key)
+                            .and_then(|nets| nets.get(&cut.net).copied())
+                    };
+                    (String::new(), why, serial)
+                }
             };
+            let mut sized_info = None;
             if why.is_empty()
                 && let Some(sized) = statements.sized.get(&key)
             {
                 why = sized.reason(&layer.name);
+                sized_info = Some((sized.local_device.clone(), sized.terminal.clone()));
+                origin_serial = statements.origins.sized_serial.get(&key).copied();
             }
             let drawn = if why.is_empty() {
                 statements.vias.get(&key).cloned()
+            } else {
+                None
+            };
+            // When statement origin serials are tracked, require the accepting
+            // statement to belong to the exact same placement visit as the cut
+            // (guarding against flattened-path collisions like `"a/b"` vs `"a" -> "b"`).
+            let origin_ok =
+                why.is_empty() || !statements.origins.tracked || origin_serial == Some(cut.serial);
+            let holder = if origin_ok {
+                conductor_holders.verify(
+                    conn.low_layer,
+                    conn.low_piece,
+                    conn.high_piece,
+                    &cut.rect,
+                    cut.holder,
+                )
             } else {
                 None
             };
@@ -318,6 +493,9 @@ pub fn singles(layers: &[Layer], statements: &Statements) -> Vec<Single> {
                 cell: cut.cell.clone(),
                 scope: cut.scope.clone(),
                 local: cut.net.clone(),
+                serial: cut.serial,
+                holder,
+                sized: sized_info,
             });
         }
     }
@@ -332,6 +510,16 @@ pub fn singles(layers: &[Layer], statements: &Statements) -> Vec<Single> {
 /// size that sets them, by item and the reason, each with how many, the
 /// vias that drew them and the cuts.
 pub fn findings(layers: &[Layer], statements: &Statements) -> (Vec<Finding>, Vec<Stated>) {
+    let (found, stated) = findings_with_singles(layers, statements);
+    (found, stated.into_iter().map(|(s, _)| s).collect())
+}
+
+/// As [`findings`], returning each stated answer alongside its participating
+/// [`Single`] connections for holder and drawing provenance.
+pub fn findings_with_singles(
+    layers: &[Layer],
+    statements: &Statements,
+) -> (Vec<Finding>, Vec<(Stated, Vec<Single>)>) {
     let by_name: HashMap<&str, &Layer> = layers.iter().map(|l| (l.name.as_str(), l)).collect();
     let mut by_item: BTreeMap<String, Vec<Single>> = BTreeMap::new();
     let mut stated: BTreeMap<(String, String), Vec<Single>> = BTreeMap::new();
@@ -399,13 +587,16 @@ pub fn findings(layers: &[Layer], statements: &Statements) -> (Vec<Finding>, Vec
                 .collect();
             let mut cuts: Vec<Rect> = singles.iter().map(|s| s.cut).collect();
             cuts.sort_by_key(|r| (r.y0, r.x0));
-            Stated {
-                item,
-                cuts: singles.len(),
-                why,
-                at: at.into_iter().map(str::to_owned).collect(),
-                singles: cuts,
-            }
+            (
+                Stated {
+                    item,
+                    cuts: singles.len(),
+                    why,
+                    at: at.into_iter().map(str::to_owned).collect(),
+                    singles: cuts,
+                },
+                singles,
+            )
         })
         .collect();
     (result, answers)

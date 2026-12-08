@@ -1595,27 +1595,6 @@ py_test(
     ],
 )
 
-# Where a block's fingers are, before layout from its drawn cell and after
-# it from the extraction, for simulations under a gradient.
-py_library(
-    name = "places",
-    srcs = ["places.py"],
-    deps = [
-        ":cells",
-        ":dummies",
-        ":extracted_marks",
-        ":fingers",
-        ":names",
-        "//ledare/circuit",
-        "//ledare/circuit:cards",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/pdk",
-        "//ledare/schematic",
-        "//ledare/sim:gradient",
-        "//ledare/sim:mismatch",
-    ],
-)
-
 # The cases of rows_check_test.py as a library, for fingers_test to
 # recognise the fingers of their layouts without running the tools. Each
 # rows_check_test target compiles the file already, so this one doesn't.
@@ -1697,59 +1676,6 @@ py_test(
         "//ledare/tests/chain_fixture:chain_description",
         "//ledare/tests/chain_fixture:testing",
         "//pdks/gf180mcuD:gf180mcuD_descriptor",
-        "//pdks/sky130A:sky130A_descriptor",
-    ],
-)
-
-# Its pair's rows are stick diagrams of rows alone, placed as the drawing
-# step places them. One case simulates the pair's extracted netlist on
-# gf180mcuD, an operating point, to join its capture's listing to the
-# schematic's devices.
-py_test(
-    name = "places_test",
-    size = "small",
-    srcs = ["places_test.py"],
-    data = [
-        "testdata/places_plain.stk",
-        "testdata/places_quad.stk",
-        "//ledare/layout/stick/cases:cases_descriptors",
-        # The PDKs' simulators, whose files and programs the in-process
-        # adapter runs (ledare/sim/kernel.py).
-        "//pdks/gf180mcuD:ngspice",
-        "//pdks/sky130A:ngspice",
-        "//third_party/ngspice",
-    ],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":cells",
-        ":extracted_marks",
-        ":fingers",
-        ":placed_rows_testing",
-        ":places",
-        "//ledare:parameters_py_pb2",
-        "//ledare:runfiles",
-        "//ledare:units",
-        "//ledare/circuit:cards",
-        "//ledare/circuit:cards_testing",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout/rows/taps:tap_distance_testing",
-        "//ledare/layout/stick/cases:cases_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:testing",
-        "//ledare/schematic",
-        "//ledare/schematic:parts",
-        "//ledare/schematic/procedural:testing",
-        "//ledare/sim:gradient",
-        "//ledare/sim:mismatch",
-        "//ledare/sim:session_testing",
-        "//ledare/spec:conditions",
-        "//ledare/spec/measurements",
-        "//ledare/spec/measurements/framework:measured",
-        "//ledare/spec/measurements/framework:protocol",
-        "//ledare/toolbox/ngspice:simulation",
-        "//ledare/toolbox/ngspice/compile:netlister_testing",
-        "//pdks/gf180mcuD:gf180mcuD_descriptor",
-        "//pdks/gf180mcuD:gf180mcuD_library",
         "//pdks/sky130A:sky130A_descriptor",
     ],
 )
@@ -2341,7 +2267,6 @@ signoff_pool_inputs(
             ":magic_testing",
             ":names",
             ":placed_rows_testing",
-            ":places",
             "//ledare:exceptions_py_pb2",
             "//ledare:parameters_py_pb2",
             "//ledare:units",
@@ -2352,6 +2277,7 @@ signoff_pool_inputs(
             "//ledare/circuit:extraction_testing",
             "//ledare/layout/draw:draw_placed_py_pb2",
             "//ledare/pdk",
+            "//ledare/quantity",
             "//ledare/signoff:fixture_pools",
             "//ledare/signoff:hazard_fixtures",
             "//ledare/signoff:reports_py_pb2",
@@ -2359,6 +2285,7 @@ signoff_pool_inputs(
             "//ledare/signoff/symmetry:symmetry_program",
             "//ledare/signoff/symmetry:symmetry_readings",
             "//ledare/signoff/symmetry:symmetry_report_py_pb2",
+            "//ledare/spec/dut:program",
             "//ledare/tests/chain_fixture:chain_description",
             "//ledare/tests/chain_fixture:stage_description",
             "//ledare/toolbox/ngspice:simulation",

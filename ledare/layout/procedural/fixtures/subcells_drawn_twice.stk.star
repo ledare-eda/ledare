@@ -22,5 +22,5 @@ def layout():
         row("pair", "M1 M2", sd = "up"),
         row("again", "M0", sd = "up"),
         cells("tails", tail),
-        resistors("bias", "R0 R1 R2"),
+        resistors("bias", "R0 R1 R2", tap = "down"),
     ])

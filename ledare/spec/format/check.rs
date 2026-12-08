@@ -54,7 +54,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 
-use quantity::evaluator::{Binary, Checked, Node, Value, check as check_units, evaluate};
+use quantity::evaluator::{Binary, Checked, Expr, Node, Value, check as check_units, evaluate};
 use quantity_from_python::Location;
 
 use crate::diagnostic::{At, Diagnostic, File, listed};
@@ -540,6 +540,9 @@ fn checked_at(
         diagnostics: structure::bench(bench),
         formulas: BTreeMap::new(),
         axes: BTreeMap::new(),
+        sweep_axes: BTreeSet::new(),
+        points_axes: BTreeMap::new(),
+        points_columns: BTreeMap::new(),
         choice,
         tables: Vec::new(),
         keyed: Vec::new(),
@@ -579,6 +582,9 @@ pub fn check_bench(bench: &Bench, schema: &Schema) -> Vec<Diagnostic> {
         diagnostics: structure::bench(bench),
         formulas: BTreeMap::new(),
         axes: BTreeMap::new(),
+        sweep_axes: BTreeSet::new(),
+        points_axes: BTreeMap::new(),
+        points_columns: BTreeMap::new(),
         choice: Choice::default(),
         tables: Vec::new(),
         keyed: Vec::new(),
@@ -700,6 +706,44 @@ fn unit_fault(name: &str, other: &str, place: Option<At>, unit: &str) -> Option<
     }
 }
 
+/// Why `unit`, a value's of column `column` of `points(axis, ...)`, can't
+/// stand beside `other`, another unit of `column` stated at `place`, or in
+/// the same table where `place` is none, if it can't (`unlike`): as the
+/// first of the pair, whether the fault is of dimension, not of kind.
+fn column_unit_fault(
+    axis: &str,
+    column: &str,
+    other: &str,
+    place: Option<At>,
+    unit: &str,
+) -> Option<(bool, String)> {
+    let where_other = match place {
+        Some(place) => format!(" at {}:{}", place.line, place.column),
+        None => String::new(),
+    };
+    let q_axis = crate::print::quote(axis);
+    let q_col = crate::print::quote(column);
+    match unlike(other, unit)? {
+        Unlike::Dimension => Some((
+            true,
+            match place {
+                None => format!(
+                    "column {column} of points({q_axis}, ...) has values in {other} and in {unit}, of two dimensions: a column's values are of one dimension"
+                ),
+                Some(_) => format!(
+                    "column {column} of points({q_axis}, ...) is in {other}{where_other} and here in {unit}, two dimensions: condition()[{q_col}] reads one quantity across the spec, the bench's reads too, so every value of it is of one dimension"
+                ),
+            },
+        )),
+        Unlike::Kind(a, b) => Some((
+            false,
+            format!(
+                "column {column} of points({q_axis}, ...) is in {other}{where_other}, {a}, and in {unit}, {b}: each read of condition()[{q_col}] is typed in one unit, which every value of it must be read as, and a level's arithmetic isn't a linear value's, as {other} and {unit} are of one dimension and not one kind: state every value in {unit}, or every one in {other}"
+            ),
+        )),
+    }
+}
+
 /// A read of an axis of the block's own, `condition()["iin"]`: the axis's
 /// name, the file and the place of the read, and the formula through which
 /// it reads it, where it reads it through one.
@@ -783,7 +827,7 @@ enum Kind {
     /// expectations alone read that it reads, the gradients, `process()`,
     /// or the PDK's descriptor, `pdk()`, if any, of a constant, its value
     /// where it evaluates, and whether the run gives it in `unit` itself,
-    /// as its expression written in place (`TypedExpression::known`).
+    /// as its expression written in place (`expression_exact`).
     Value {
         unit: String,
         number: bool,
@@ -870,11 +914,11 @@ impl Named {
 /// `sigma`, the word that a spec's expectations alone read that it reads,
 /// `process()` or `pdk()`, itself or through a formula, the values of the
 /// formulas of constants that it reads, and whether its unit is the one that
-/// the run gives it: where it reads no name but constants, numbers, the
-/// condition's own figures and a measure's result's quantity figures, as the
-/// runner gives a name of a file's field in its file's unit and an exact
-/// length in `nm`, where they are typed here in their fields' dimensions
-/// (`fixed`).
+/// the run gives it across every condition (`fixed`, computed from the
+/// expression's structure by `expression_exact`: true only when every leaf
+/// outside `to(..., "<unit>")` is exact — a literal, constant, number, the
+/// condition's own figure, a single-unit fixed table, or a measure's result's
+/// non-length figure).
 struct TypedExpression {
     checked: Checked<Location>,
     constant: bool,
@@ -885,15 +929,6 @@ struct TypedExpression {
     sigma: bool,
     process: Option<&'static str>,
     constants: BTreeMap<Vec<String>, Value>,
-}
-
-impl TypedExpression {
-    /// Whether the run gives its value in its checked unit itself: where
-    /// that unit is fixed, or where `to(..., "<unit>")` states it,
-    /// whatever its operand's.
-    fn known(&self) -> bool {
-        self.fixed || matches!(self.tree.node, Node::Convert(..))
-    }
 }
 
 /// A bound of an expectation's limit, checked: its unit, and whether the
@@ -911,10 +946,17 @@ struct Checker<'s> {
     diagnostics: Vec<Diagnostic>,
     /// Each file's formulas, as far as they are typed.
     formulas: BTreeMap<File, FormulaFacts>,
-    /// The axes of the block's own that the spec sweeps, by name, and what
-    /// an expression that reads one, `condition()["iin"]`, is typed in
-    /// (`sweeps`).
+    /// The axes and `points` columns of the block's own that the spec
+    /// assigns, by name, and what an expression that reads one,
+    /// `condition()["iin"]`, is typed in (`sweeps`).
     axes: BTreeMap<String, Swept>,
+    /// The names of `sweep(...)` axes in the spec (`sweeps`).
+    sweep_axes: BTreeSet<String>,
+    /// Each `points(...)` axis's name and its columns (`sweeps`).
+    points_axes: BTreeMap<String, Vec<String>>,
+    /// Each column name assigned by a `points(...)` axis, mapped to the first
+    /// `points` axis name that defines it (`sweeps`).
+    points_columns: BTreeMap<String, String>,
     /// The unit that each axis that it names is read in, another than the
     /// first that a sweep of it states, and the case that each table that
     /// it names is read at, another than its first (`check`).
@@ -929,7 +971,7 @@ struct Checker<'s> {
     /// taken (`take_reads`), which the entry that holds them answers for.
     reads: Vec<AxisRead>,
     /// Whether a measure's figure may read across a collection, every
-    /// element's, as the value of `each(...)` or `every(...)` does, and the
+    /// element's, as the value of `each(...)` or `worst(...)` does, and the
     /// collections that the figures typed since read across, each by its
     /// whole path (`crossed_value`).
     crossable: Cell<bool>,
@@ -1000,13 +1042,13 @@ impl Checker<'_> {
         let mut numbers = BTreeSet::new();
         let mut estimates = BTreeMap::new();
         let mut constants = BTreeMap::new();
+        let mut named_fixed: BTreeMap<Vec<String>, bool> = BTreeMap::new();
         let mut resolved = true;
         let mut process = None;
         let mut formulas = BTreeSet::new();
         let names = expression::names(&converted.tree);
         // A constant reads no name but formulas of constants.
         let mut constant = converted.statistics.is_empty();
-        let mut fixed = constant;
         for (path, location) in names {
             if self.formula_index(file, &path[0], scope).is_some() {
                 formulas.insert(path[0].clone());
@@ -1014,7 +1056,10 @@ impl Checker<'_> {
             match self.resolve(file, path, scope) {
                 Ok(named) => {
                     self.read_axes(file, expression::at(expression, location), &named);
-                    fixed &= named.fixed || named.number || named.constant.is_some();
+                    named_fixed.insert(
+                        path.to_vec(),
+                        named.fixed || named.number || named.constant.is_some(),
+                    );
                     if named.number {
                         numbers.insert(path.to_vec());
                     }
@@ -1047,6 +1092,7 @@ impl Checker<'_> {
                     if read.statistic.population == Population::MonteCarlo {
                         estimates.insert(vec![read.marker.clone()], read.at);
                     }
+                    named_fixed.insert(vec![read.marker.clone()], false);
                     sigma |= read.statistic.name == "sigma";
                     units.insert(vec![read.marker.clone()], unit);
                 }
@@ -1078,7 +1124,7 @@ impl Checker<'_> {
             Ok(checked) if resolved => Some(TypedExpression {
                 checked,
                 constant,
-                fixed,
+                fixed: expression_exact(&converted.tree, &named_fixed),
                 tree: converted.tree,
                 numbers,
                 estimates,
@@ -1188,15 +1234,17 @@ impl Checker<'_> {
     }
 
     /// The unit of an expectation's value of several figures, `each(...)`,
-    /// `every(...)` or `sum(...)` of `expression`, in `scope`, a test's, and
+    /// `worst(...)`, `sum(...)`, `greatest(...)`, `least(...)` or
+    /// `peak_to_peak(...)` of `expression`, in `scope`, a test's, and
     /// whether each is a spread of samples: typed as an expectation's value
     /// is (`value`), with one path that reads across a collection, a map or
     /// a list, every element's figure, of a measure's result
     /// (`schema::Crossed`) or of the layout's coupling into a net
     /// (`coupling`), in its statistics too, each element's in turn, the
     /// path written whole, its slices and its fields after the crossing
-    /// too, as the runner reads one path at each key; of `sum(...)`, of no
-    /// statistic of Monte Carlo samples, which it doesn't add; else none,
+    /// too, as the runner reads one path at each key; of a collection
+    /// reduction (`sum`, `greatest`, `least`, `peak_to_peak`), of no
+    /// statistic of Monte Carlo samples, which it doesn't reduce; else none,
     /// each error a diagnostic.
     fn crossed_value(
         &mut self,
@@ -1216,6 +1264,16 @@ impl Checker<'_> {
                 );
                 None
             }
+            Some((_, _, true)) if matches!(word, "greatest" | "least" | "peak_to_peak") => {
+                self.error(
+                    file,
+                    At::of(&expression.place),
+                    format!(
+                        "{word}(...) reduces quantities across a collection, and this is a statistic of Monte Carlo samples, an estimate, which it doesn't reduce: hold each element's statistic to the limit apart, each(...)"
+                    ),
+                );
+                None
+            }
             valued => valued.map(|(unit, sigma, _)| (unit, sigma)),
         };
         self.crossable.set(false);
@@ -1231,6 +1289,10 @@ impl Checker<'_> {
                     place,
                     if word == "sum" {
                         "sum(...) adds several figures: a path across a map's or a list's elements, of a measure's result or of the layout's coupling into a net, as sum(abs(layout().coupling[\"ibias\"])) or sum(curve.current_budget), each element's figure, or an expression of it".to_string()
+                    } else if matches!(word, "greatest" | "least" | "peak_to_peak") {
+                        format!(
+                            "{word}(...) reduces several figures: a path across a map's or a list's elements, of a measure's result or of the layout's coupling into a net, as {word}(curve.current_budget) or {word}(cycles.cycles[1:].decision_time), each element's figure, or an expression of it"
+                        )
                     } else {
                         format!(
                             "{word}(...) holds several figures: a path of a measure's result across a map's or a list's elements, as {word}(curve.linearity), {word}(curve.current_budget) or {word}(cycles.cycles[1:].decision_time), each element's figure{}",
@@ -1261,7 +1323,7 @@ impl Checker<'_> {
 
     /// An expectation that holds its value's conditions true, `is_true(...)`,
     /// as the Python's `expect_true` does: its value a path of one of
-    /// `measures`' results to a bool, or `every(...)` of a path across a
+    /// `measures`' results to a bool, or `worst(...)` of a path across a
     /// collection to a bool of each element; no guideline, and never
     /// `each(...)`, as the expectation core refuses it (several.rs,
     /// `functional`); else each error a diagnostic.
@@ -1272,14 +1334,14 @@ impl Checker<'_> {
         measures: &BTreeMap<String, MeasureFacts>,
     ) {
         const EXAMPLE: &str =
-            "as is_true(every(cycles.cycles.decided), label = \"correct_decisions\")";
+            "as is_true(worst(cycles.cycles.decided), label = \"correct_decisions\")";
         let label = &expectation.label;
         let place = at(&expectation.place);
         if expectation.each {
             self.error(
                 file,
                 place,
-                format!("{label}: is_true holds every condition true, every(...), as one measurement naming the first that is false, not each a measurement of its own: {EXAMPLE}"),
+                format!("{label}: is_true holds every condition true, worst(...), as one measurement naming the first that is false, not each a measurement of its own: {EXAMPLE}"),
             );
             return;
         }
@@ -1287,7 +1349,22 @@ impl Checker<'_> {
             self.error(
                 file,
                 place,
-                format!("{label}: is_true holds every condition true, every(...), not a sum of figures, sum(...): {EXAMPLE}"),
+                format!("{label}: is_true holds every condition true, worst(...), not a sum of figures, sum(...): {EXAMPLE}"),
+            );
+            return;
+        }
+        if expectation.greatest || expectation.least || expectation.peak_to_peak {
+            let word = if expectation.greatest {
+                "greatest"
+            } else if expectation.least {
+                "least"
+            } else {
+                "peak_to_peak"
+            };
+            self.error(
+                file,
+                place,
+                format!("{label}: is_true holds every condition true, worst(...), not a reduction of figures, {word}(...): {EXAMPLE}"),
             );
             return;
         }
@@ -1304,7 +1381,7 @@ impl Checker<'_> {
             self.error(
                 file,
                 place,
-                format!("{label}: every(...)'s expectation is one measurement, which records the key of the first condition that is false beside its label: a label without {{}}"),
+                format!("{label}: worst(...)'s expectation is one measurement, which records the key of the first condition that is false beside its label: a label without {{}}"),
             );
         }
         let Some(value) = expectation.value.as_option() else {
@@ -1366,7 +1443,7 @@ impl Checker<'_> {
             Ok(reading) if reading.crossed.is_none() && expectation.every => self.error(
                 file,
                 valued,
-                format!("{label}: every(...) holds several conditions, a path of a measure's result across a list's or a map's elements to a bool of each, {EXAMPLE}"),
+                format!("{label}: worst(...) holds several conditions, a path of a measure's result across a list's or a map's elements to a bool of each, {EXAMPLE}"),
             ),
             Ok(reading) => {
                 if let Err(why) = self.bound(root, reading.keyed.as_ref(), instance, typed) {
@@ -1427,7 +1504,7 @@ impl Checker<'_> {
         }
         Some(Bound {
             unit: typed.checked.unit().to_string(),
-            exact: typed.known(),
+            exact: typed.fixed,
         })
     }
 
@@ -1657,6 +1734,12 @@ impl Checker<'_> {
             }
             Some(Swept::Faulty) => return Err(None),
             None => {}
+        }
+        if let Some(cols) = self.points_axes.get(name) {
+            return Err(Some(format!(
+                "{read} reads the points axis {name}, not one of its columns: read one of its columns, {}",
+                listed(cols)
+            )));
         }
         if crate::names::CONDITION_OWN.contains(&name) {
             return Err(Some(format!(
@@ -1931,7 +2014,7 @@ impl Checker<'_> {
     /// What `path` reads of the layout's coupling, `layout().coupling`, in a
     /// spec's expectation: the capacitance in F that the extracted block's
     /// wiring couples into a sensitive net of its source schematic, by the
-    /// net, a map of it by aggressor, which `each(...)`, `every(...)` and
+    /// net, a map of it by aggressor, which `each(...)`, `worst(...)` and
     /// `sum(...)` read across, an expression of it too, or one aggressor's;
     /// else why not, saying what it reads. The runner holds the nets to the
     /// block's, which its schematic declares.
@@ -1945,7 +2028,7 @@ impl Checker<'_> {
                 };
                 if !self.crossable.get() {
                     return Err(Some(format!(
-                        "layout().coupling[{q_victim}] is a map by aggressor, read across in an expectation's value, sum(abs(layout().coupling[{q_victim}])), each(...) or every(...), or one aggressor's, layout().coupling[{q_victim}][\"outa\"]",
+                        "layout().coupling[{q_victim}] is a map by aggressor, read across in an expectation's value, sum(abs(layout().coupling[{q_victim}])), each(...) or worst(...), or one aggressor's, layout().coupling[{q_victim}][\"outa\"]",
                         q_victim = crate::print::quote(&victim)
                     )));
                 }
@@ -2099,6 +2182,7 @@ impl Checker<'_> {
         let statistic = read.statistic;
         let mut units = BTreeMap::new();
         let mut numbers = BTreeSet::new();
+        let mut named_fixed: BTreeMap<Vec<String>, bool> = BTreeMap::new();
         let mut population: Option<&str> = None;
         let mut resolved = true;
         for (path, location) in expression::names(&read.argument) {
@@ -2134,6 +2218,10 @@ impl Checker<'_> {
             match named {
                 Ok(named) => {
                     self.read_axes(file, at, &named);
+                    named_fixed.insert(
+                        path.to_vec(),
+                        named.fixed || named.number || named.constant.is_some(),
+                    );
                     if named.number {
                         numbers.insert(path.to_vec());
                     }
@@ -2192,6 +2280,18 @@ impl Checker<'_> {
             Ok(_) => {}
         }
         let unit = checked.unit().to_string();
+        // Every spec statistic calls the core with `unit = None`, so samples
+        // whose exact unit has no normative unit (such as `dB`, `dB/Hz`, or
+        // `g^34`) are refused at run time (`ledare/spec/runner/evaluation.rs`);
+        // refuse them here only when the samples' unit is exact statically.
+        if expression_exact(&read.argument, &named_fixed) && quantity::normative(&unit).is_err() {
+            self.error(
+                file,
+                read.at,
+                no_normative_unit(statistic.name, &[unit.as_str()]),
+            );
+            return None;
+        }
         match statistic.per {
             None => Some(unit),
             Some(per) => match quantity::quotient(&unit, per) {
@@ -2240,7 +2340,7 @@ impl Checker<'_> {
                         Some(typed) => Kind::Value {
                             axes: axes.into_iter().collect(),
                             tables,
-                            fixed: typed.known(),
+                            fixed: typed.fixed,
                             unit: typed.checked.unit().to_string(),
                             number: analysis(&typed.tree, &BTreeSet::new(), &typed.numbers)
                                 .is_ok_and(|found| found.operand == Operand::Number),
@@ -2407,6 +2507,21 @@ impl Checker<'_> {
                 Node::Name(path) if path.len() == 2 && axis_of(path).is_some() => {
                     let axis = axis_of(path).expect("an axis").to_string();
                     match self.swept(&axis, &[]) {
+                        Ok(_) if !self.sweep_axes.contains(&axis) => {
+                            let from = self
+                                .points_columns
+                                .get(&axis)
+                                .map(|p| format!(" of points({}, ...)", crate::print::quote(p)))
+                                .unwrap_or_default();
+                            self.error(
+                                file,
+                                at(&table.key.place),
+                                format!(
+                                    "a table's key is an axis swept with sweep(...), and {axis} is a column{from}: a column of points doesn't choose a table of cases"
+                                ),
+                            );
+                            None
+                        }
                         Ok(named) if quantity::of_dimension(&named.unit, "1").is_ok() => Some(axis),
                         Ok(named) => {
                             self.error(
@@ -2436,9 +2551,9 @@ impl Checker<'_> {
                 None
             }
         };
-        // Each case typed: its key, its unit and whether it is a number; and
-        // whether its unit depends on another choice.
-        let mut found: Vec<(f64, String, bool)> = Vec::new();
+        // Each case typed: its key, its unit, whether it is a number, and
+        // whether it is fixed; and whether its unit depends on another choice.
+        let mut found: Vec<(f64, String, bool, bool)> = Vec::new();
         let mut dependent: Vec<bool> = Vec::new();
         let mut reads = self.take_reads();
         let mut process = None;
@@ -2456,6 +2571,7 @@ impl Checker<'_> {
                 continue;
             };
             let unit = checked.checked.unit().to_string();
+            let case_fixed = checked.fixed;
             let number = analysis(&checked.tree, &BTreeSet::new(), &checked.numbers)
                 .is_ok_and(|found| found.operand == Operand::Number);
             process = process.or(checked.process);
@@ -2463,7 +2579,7 @@ impl Checker<'_> {
             // what the value is, then of its dimension, before one of its
             // kind, which says less.
             let mut faults: Vec<(bool, String)> = Vec::new();
-            for (key, other, other_number) in &found {
+            for (key, other, other_number, _) in &found {
                 if *other_number != number {
                     faults.push((
                         true,
@@ -2498,7 +2614,7 @@ impl Checker<'_> {
                 self.error(file, at(&case.value.place), message);
                 typed = false;
             }
-            found.push((case.key, unit, number));
+            found.push((case.key, unit, number, case_fixed));
             let read = self.take_reads();
             dependent.push(read.iter().any(|read| {
                 read.keys.is_some()
@@ -2517,9 +2633,12 @@ impl Checker<'_> {
             .get(&(file, name.to_string()))
             .copied()
             .unwrap_or(0);
-        let Some((_, unit, number)) = found.get(chosen).cloned() else {
+        let Some((_, unit, number, _)) = found.get(chosen).cloned() else {
             return Kind::Unknown;
         };
+        let fixed = found
+            .iter()
+            .all(|(_, other, _, case_fixed)| *case_fixed && other == &unit);
         self.tables.push(TableUnits {
             file,
             name: name.to_string(),
@@ -2528,7 +2647,7 @@ impl Checker<'_> {
             cases: found
                 .iter()
                 .zip(&dependent)
-                .map(|((key, unit, _), dependent)| (*key, unit.clone(), *dependent))
+                .map(|((key, unit, _, _), dependent)| (*key, unit.clone(), *dependent))
                 .collect(),
         });
         axes.insert(axis.clone());
@@ -2543,7 +2662,7 @@ impl Checker<'_> {
             process,
             constant: None,
             axes: axes.into_iter().collect(),
-            fixed: false,
+            fixed,
             tables,
         }
     }
@@ -3675,78 +3794,254 @@ impl Checker<'_> {
         }
     }
 
-    /// The axes of the block's own that `spec` sweeps, in its tests'
-    /// conditions and its formulas of conditions, each sweep checked once
-    /// where it is written: its values expressions that convert, which the
-    /// structure holds to quantities written in place
-    /// (`expression::written_quantity`); and every unit of every sweep of a
-    /// name, across the spec, of one dimension and of one kind with every
-    /// other, pairwise (`unit_fault`), each fault at the sweep that brings
-    /// it, so that a read of the axis, typed in the first unit (`swept`),
-    /// types in each that a condition states it in.
+    /// The axes and `points` columns of the block's own that `spec` assigns,
+    /// in its tests' conditions and its formulas of conditions, each checked
+    /// once where it is written: its values expressions that convert, which
+    /// the structure holds to quantities written in place
+    /// (`expression::written_quantity`); each axis's name is a sweep's or a
+    /// table of points', never both; every table of one `points` axis's name
+    /// has the same columns; no column has a `points` axis's name; and every
+    /// unit of every sweep or column of a name, across the spec, is of one
+    /// dimension and of one kind with every other, pairwise (`unit_fault`,
+    /// `column_unit_fault`), so that a read of it, typed in the first unit
+    /// (`swept`), types in each that a condition states it in.
     fn sweeps(&mut self, spec: &Spec) {
         let file = File::Spec;
         let products = crate::formulas::products(spec);
-        // Each name's units, in the order that its sweeps state them, each
-        // with where its sweep names the axis; and the names of a fault.
+        let where_at = |place: Option<At>| match place {
+            Some(place) => format!(" at {}:{}", place.line, place.column),
+            None => String::new(),
+        };
+        // Each readable name's units, in the order that its sweeps and
+        // `points` columns state them, each with where it was stated; and
+        // the names of a fault.
         let mut found: BTreeMap<String, Vec<(String, Option<At>)>> = BTreeMap::new();
         let mut faulty: BTreeSet<String> = BTreeSet::new();
+        let mut sweep_first: BTreeMap<String, Option<At>> = BTreeMap::new();
+        let mut points_first: BTreeMap<String, (Option<Vec<String>>, Option<At>)> = BTreeMap::new();
+        let mut points_columns: BTreeMap<String, String> = BTreeMap::new();
+        for axis in products.iter().flat_map(|p| p.iter()) {
+            match &axis.kind {
+                Some(axis::Kind::Sweep(sweep)) => {
+                    let name = &sweep.name.name;
+                    let here = at(&sweep.name.place);
+                    sweep_first.entry(name.clone()).or_insert(here);
+                    if let Some((_, p_place)) = points_first.get(name) {
+                        self.error(
+                            file,
+                            here,
+                            format!(
+                                "the axis {name} is a points axis{} and here a sweep: an axis's name is a sweep's or a table of points', never both in a spec",
+                                where_at(*p_place)
+                            ),
+                        );
+                    }
+                    // A value that isn't a quantity written in place the
+                    // structure refuses, or, where it doesn't convert, the
+                    // checker as it checks the expression.
+                    let mut units: Vec<String> = Vec::new();
+                    for value in &sweep.values {
+                        match expression::written_quantity(value) {
+                            Ok((_, unit)) => units.push(unit),
+                            Err((at, why)) if expression::tree(value, false).is_err() => {
+                                self.error(file, at, why);
+                            }
+                            Err(_) => {}
+                        }
+                    }
+                    if units.len() != sweep.values.len() || units.is_empty() {
+                        continue;
+                    }
+                    let earlier = found.entry(name.clone()).or_default();
+                    // Each two units, not each against the first: a level, as
+                    // dB, is of the dimension of both V/V and W/W, which
+                    // aren't of one. A fault of dimension before one of kind,
+                    // which says more.
+                    let mut faults: Vec<(bool, String)> = Vec::new();
+                    for (index, unit) in units.iter().enumerate() {
+                        for (other, place) in earlier.iter() {
+                            if let Some(fault) = unit_fault(name, other, *place, unit) {
+                                faults.push(fault);
+                            }
+                        }
+                        for other in &units[..index] {
+                            if let Some(fault) = unit_fault(name, other, None, unit) {
+                                faults.push(fault);
+                            }
+                        }
+                    }
+                    faults.sort_by_key(|(dimension, _)| !dimension);
+                    if let Some((_, message)) = faults.into_iter().next() {
+                        self.error(file, here, message);
+                        faulty.insert(name.clone());
+                    }
+                    for unit in units {
+                        if !earlier.iter().any(|(known, _)| *known == unit) {
+                            earlier.push((unit, here));
+                        }
+                    }
+                }
+                Some(axis::Kind::Points(points)) => {
+                    let axis_name = &points.name.name;
+                    let axis_at = at(&points.name.place);
+                    if let Some(&s_place) = sweep_first.get(axis_name) {
+                        self.error(
+                            file,
+                            axis_at,
+                            format!(
+                                "the axis {axis_name} is a sweep{} and here a points axis: an axis's name is a sweep's or a table of points', never both in a spec",
+                                where_at(s_place)
+                            ),
+                        );
+                    }
+                    let cols: Vec<String> = points.columns.iter().map(|c| c.name.clone()).collect();
+                    let unique_cols = {
+                        let mut seen = BTreeSet::new();
+                        cols.iter().all(|c| seen.insert(c.as_str()))
+                    };
+                    let valid_cols = !cols.is_empty() && unique_cols;
+                    match points_first.get_mut(axis_name) {
+                        Some((Some(first_cols), first_place)) if valid_cols => {
+                            if *first_cols != cols {
+                                let show = |names: &[String]| {
+                                    names
+                                        .iter()
+                                        .map(|n| crate::print::quote(n))
+                                        .collect::<Vec<_>>()
+                                        .join(", ")
+                                };
+                                self.error(
+                                    file,
+                                    axis_at,
+                                    format!(
+                                        "the points axis {axis_name} has columns [{}]{} and here [{}]: every table of one axis's name has the same columns",
+                                        show(first_cols),
+                                        where_at(*first_place),
+                                        show(&cols)
+                                    ),
+                                );
+                            }
+                        }
+                        Some((slot @ None, _)) if valid_cols => {
+                            *slot = Some(cols.clone());
+                        }
+                        Some(_) => {}
+                        None => {
+                            points_first.insert(
+                                axis_name.clone(),
+                                (valid_cols.then_some(cols.clone()), axis_at),
+                            );
+                        }
+                    }
+                    // Parse-error check on every row's values, matching Sweep.
+                    for row in &points.rows {
+                        for value in &row.values {
+                            if expression::tree(value, false).is_err()
+                                && let Err((at, why)) = expression::written_quantity(value)
+                            {
+                                self.error(file, at, why);
+                            }
+                        }
+                    }
+                    let mut seen_cols = BTreeSet::new();
+                    for (col_idx, col) in points.columns.iter().enumerate() {
+                        if !seen_cols.insert(col.name.as_str()) {
+                            continue;
+                        }
+                        points_columns
+                            .entry(col.name.clone())
+                            .or_insert_with(|| axis_name.clone());
+                        let col_at = at(&col.place);
+                        let mut units: Vec<(String, Option<At>)> = Vec::new();
+                        let mut valid_rows = 0usize;
+                        for row in &points.rows {
+                            if row.values.len() != points.columns.len() {
+                                continue;
+                            }
+                            valid_rows += 1;
+                            if let Ok((_, unit)) =
+                                expression::written_quantity(&row.values[col_idx])
+                            {
+                                units.push((unit, at(&row.values[col_idx].place)));
+                            }
+                        }
+                        if units.len() != valid_rows || units.is_empty() {
+                            continue;
+                        }
+                        let earlier = found.entry(col.name.clone()).or_default();
+                        let mut faults: Vec<(bool, Option<At>, String)> = Vec::new();
+                        for (index, (unit, value_at)) in units.iter().enumerate() {
+                            let place = value_at.or(col_at);
+                            for (other, other_place) in earlier.iter() {
+                                if let Some((dim, msg)) = column_unit_fault(
+                                    axis_name,
+                                    &col.name,
+                                    other,
+                                    *other_place,
+                                    unit,
+                                ) {
+                                    faults.push((dim, place, msg));
+                                }
+                            }
+                            for (other, _) in &units[..index] {
+                                if let Some((dim, msg)) =
+                                    column_unit_fault(axis_name, &col.name, other, None, unit)
+                                {
+                                    faults.push((dim, place, msg));
+                                }
+                            }
+                        }
+                        faults.sort_by_key(|(dimension, _, _)| !dimension);
+                        if let Some((_, place, message)) = faults.into_iter().next() {
+                            self.error(file, place, message);
+                            faulty.insert(col.name.clone());
+                        }
+                        for (unit, value_at) in units {
+                            if !earlier.iter().any(|(known, _)| *known == unit) {
+                                earlier.push((unit, value_at.or(col_at)));
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        // No column of `points` may share a `points` axis's name.
         for axis in products.into_iter().flatten() {
-            let Some(axis::Kind::Sweep(sweep)) = &axis.kind else {
+            let Some(axis::Kind::Points(points)) = &axis.kind else {
                 continue;
             };
-            // A value that isn't a quantity written in place the structure
-            // refuses, or, where it doesn't convert, the checker as it
-            // checks the expression.
-            let mut units: Vec<String> = Vec::new();
-            for value in &sweep.values {
-                match expression::written_quantity(value) {
-                    Ok((_, unit)) => units.push(unit),
-                    Err((at, why)) if expression::tree(value, false).is_err() => {
-                        self.error(file, at, why);
-                    }
-                    Err(_) => {}
-                }
-            }
-            if units.len() != sweep.values.len() || units.is_empty() {
-                continue;
-            }
-            let name = &sweep.name.name;
-            let here = at(&sweep.name.place);
-            let earlier = found.entry(name.clone()).or_default();
-            // Each two units, not each against the first: a level, as dB,
-            // is of the dimension of both V/V and W/W, which aren't of one.
-            // A fault of dimension before one of kind, which says more.
-            let mut faults: Vec<(bool, String)> = Vec::new();
-            for (index, unit) in units.iter().enumerate() {
-                for (other, place) in earlier.iter() {
-                    if let Some(fault) = unit_fault(name, other, *place, unit) {
-                        faults.push(fault);
-                    }
-                }
-                for other in &units[..index] {
-                    if let Some(fault) = unit_fault(name, other, None, unit) {
-                        faults.push(fault);
-                    }
-                }
-            }
-            faults.sort_by_key(|(dimension, _)| !dimension);
-            if let Some((_, message)) = faults.into_iter().next() {
-                self.error(file, here, message);
-                faulty.insert(name.clone());
-            }
-            for unit in units {
-                if !earlier.iter().any(|(known, _)| *known == unit) {
-                    earlier.push((unit, here));
+            let q_axis = crate::print::quote(&points.name.name);
+            for col in &points.columns {
+                if let Some((_, p_place)) = points_first.get(&col.name) {
+                    let q_col = crate::print::quote(&col.name);
+                    let message = if col.name == points.name.name {
+                        format!(
+                            "column {q_col} of points({q_axis}, ...) has the same name as its axis: a column is read and is no axis, so name them apart"
+                        )
+                    } else {
+                        format!(
+                            "column {q_col} of points({q_axis}, ...) has the same name as the points axis {}{}: a column is read and is no axis, so name them apart",
+                            col.name,
+                            where_at(*p_place)
+                        )
+                    };
+                    self.error(file, at(&col.place), message);
                 }
             }
         }
+        self.sweep_axes = sweep_first.into_keys().collect();
+        self.points_axes = points_first
+            .into_iter()
+            .filter_map(|(name, (cols, _))| cols.map(|cols| (name, cols)))
+            .collect();
+        self.points_columns = points_columns;
         self.axes = found
             .into_iter()
             .map(|(name, units)| {
                 let typed = if faulty.contains(&name) {
-                    // Its sweep's diagnostic says why, so that no read of it
-                    // is refused besides.
+                    // Its sweep's or column's diagnostic says why, so that no
+                    // read of it is refused besides.
                     Swept::Faulty
                 } else if quantity::unspecified_ratio_level(&units[0].0).unwrap_or(false) {
                     Swept::Ambiguous(units.into_iter().map(|(unit, _)| unit).collect())
@@ -3816,14 +4111,19 @@ impl Checker<'_> {
         if let Some(Err(Some((at, why)))) = &expanded {
             self.error(file, *at, why.clone());
         }
-        // The axes of the block's own that its conditions sweep, each once,
-        // where they expand; else none known, as a diagnostic says why.
-        let (swept, values) = match expanded {
-            Some(Ok(expanded)) => (
-                Some(self.swept_once(&test.name, &expanded)),
-                swept_values(&expanded.axes()),
-            ),
-            _ => (None, BTreeMap::new()),
+        // The axes and `points` columns of the block's own that its
+        // conditions assign, each once, where they expand; else none known,
+        // as a diagnostic says why.
+        let (swept, values, from_points) = match expanded {
+            Some(Ok(expanded)) => {
+                let all = expanded.axes();
+                (
+                    Some(self.swept_once(&test.name, &expanded)),
+                    swept_values(&all),
+                    points_assigned(&all),
+                )
+            }
+            _ => (None, BTreeMap::new(), BTreeMap::new()),
         };
         let mut measures = BTreeMap::new();
         for measure in &test.measures {
@@ -3831,7 +4131,7 @@ impl Checker<'_> {
             if let (Some(instance), Some(swept)) = (instance, &swept) {
                 self.unswept_measure(test, measure, instance, swept);
                 for read in &instance.axes {
-                    self.table_keys(test, read, &values, Some(&*measure.instance));
+                    self.table_keys(test, read, &values, &from_points, Some(&*measure.instance));
                 }
             }
             if instance.is_none() {
@@ -3889,11 +4189,11 @@ impl Checker<'_> {
                         file,
                         at(&expectation.place),
                         format!(
-                            "{label}: every(...)'s expectation is one measurement, which records the key of the figure nearest failing beside its label: a label without {{}}, as \"current_budget\""
+                            "{label}: worst(...)'s expectation is one measurement, which records the key of the figure nearest failing beside its label: a label without {{}}, as \"current_budget\""
                         ),
                     );
                 }
-                self.crossed_value(file, "every", &expectation.value, &scope)
+                self.crossed_value(file, "worst", &expectation.value, &scope)
             } else if expectation.sum {
                 // One measurement, of the figures' sum.
                 if label.contains("{}") {
@@ -3906,6 +4206,32 @@ impl Checker<'_> {
                     );
                 }
                 self.crossed_value(file, "sum", &expectation.value, &scope)
+            } else if expectation.greatest || expectation.least || expectation.peak_to_peak {
+                let (word, what) = if expectation.greatest {
+                    ("greatest", "greatest figure")
+                } else if expectation.least {
+                    ("least", "least figure")
+                } else {
+                    ("peak_to_peak", "peak-to-peak spread")
+                };
+                if label.contains("{}") {
+                    self.error(
+                        file,
+                        at(&expectation.place),
+                        format!(
+                            "{label}: {word}(...)'s expectation is one measurement, of its figures' {what}: a label without {{}}, as \"spread\""
+                        ),
+                    );
+                }
+                let valued = self.crossed_value(file, word, &expectation.value, &scope);
+                if expectation.peak_to_peak {
+                    valued.map(|(unit, sigma)| {
+                        let unit = quantity::difference_unit(&unit).unwrap_or(unit);
+                        (unit, sigma)
+                    })
+                } else {
+                    valued
+                }
             } else {
                 self.value(file, &expectation.value, &scope)
             };
@@ -3959,11 +4285,55 @@ impl Checker<'_> {
                 }
                 Some(expectation::Limit::Within(tolerance)) => {
                     let target = same(self, &tolerance.target, "target");
-                    let mut by = self.limit(file, &tolerance.tolerance, &scope);
-                    if let (Some(value), Some(tolerance_bound)) = (&value, &by) {
+                    let by = self.limit(file, &tolerance.tolerance, &scope);
+                    if let (Some(target), Some(by)) = (&target, &by)
+                        && target.exact
+                        && by.exact
+                    {
+                        // Both bounds are exact: the run holds the tolerance to
+                        // its target's differences' unit itself (`recording.rs`),
+                        // accepting `dB` about `dBV`/`dBm`/`dB/Hz` even for a
+                        // linear value and a linear tolerance about a linear
+                        // target even for a level value, while refusing `mW`
+                        // about `dBm` or `dBV` about `dBV` in the run's wording;
+                        // unrelated dimensions keep the generic value-based
+                        // message.
+                        let target_diff = quantity::difference_unit(&target.unit)
+                            .unwrap_or_else(|_| target.unit.clone());
+                        if by.unit != target_diff {
+                            let value_diff = value.as_ref().map(|u| {
+                                quantity::difference_unit(u).unwrap_or_else(|_| u.clone())
+                            });
+                            let same_diff_dim =
+                                quantity::same_dimension(&target_diff, &by.unit).unwrap_or(false);
+                            let same_target_dim =
+                                quantity::same_dimension(&target.unit, &by.unit).unwrap_or(false);
+                            let value_diff_mismatch = value_diff.as_ref().is_some_and(|v_diff| {
+                                !quantity::same_dimension(v_diff, &by.unit).unwrap_or(false)
+                            });
+                            let message = if same_diff_dim
+                                || same_target_dim
+                                || !value_diff_mismatch
+                            {
+                                format!(
+                                    "{label}: a tolerance about a target in {} is in {target_diff}, the unit of its differences, not in {}",
+                                    target.unit, by.unit
+                                )
+                            } else {
+                                let v_diff = value_diff.as_deref().unwrap_or(&target_diff);
+                                format!(
+                                    "{label}'s tolerance is a difference of its value's, in {v_diff}, and this is in {}",
+                                    by.unit
+                                )
+                            };
+                            self.error(file, at(&tolerance.tolerance.place), message);
+                        }
+                    } else if let (Some(value), Some(by)) = (&value, &by) {
+                        // When either bound is not exact (or `target` failed
+                        // its own check), behave identically to `origin/main`.
                         let differences =
                             quantity::difference_unit(value).unwrap_or_else(|_| value.clone());
-                        let unit = &tolerance_bound.unit;
+                        let unit = &by.unit;
                         if !quantity::same_dimension(&differences, unit).unwrap_or(false) {
                             self.error(
                                 file,
@@ -3972,25 +4342,7 @@ impl Checker<'_> {
                                     "{label}'s tolerance is a difference of its value's, in {differences}, and this is in {unit}"
                                 ),
                             );
-                            by = None;
                         }
-                    }
-                    // The run holds the tolerance to its target's differences'
-                    // unit itself, `mV` about `V` refused too.
-                    if let (Some(target), Some(by)) = (target, by)
-                        && target.exact
-                        && by.exact
-                        && let Ok(differences) = quantity::difference_unit(&target.unit)
-                        && by.unit != differences
-                    {
-                        self.error(
-                            file,
-                            at(&tolerance.tolerance.place),
-                            format!(
-                                "{label}: a tolerance about a target in {} is in {differences}, the unit of its differences, not in {}",
-                                target.unit, by.unit
-                            ),
-                        );
                     }
                 }
                 Some(expectation::Limit::WithinRelative(tolerance)) => {
@@ -4034,7 +4386,7 @@ impl Checker<'_> {
             }
             if let Some(swept) = &swept {
                 for read in self.take_reads() {
-                    self.table_keys(test, &read, &values, None);
+                    self.table_keys(test, &read, &values, &from_points, None);
                     if !swept.contains(&read.axis) {
                         let message = format!(
                             "{} reads an axis of the block's own that test {}'s conditions don't sweep, which they do as sweep({}, ...)",
@@ -4067,23 +4419,42 @@ impl Checker<'_> {
 
     /// That `read`, of `test`, by a table's key, reads it at keys that are
     /// exactly the values that the test's conditions sweep its axis to,
-    /// `values`, each in `1`: a value that it has no case of, or a case of
-    /// a value that it isn't swept to, refused where it is read, or at the
-    /// measure `measured`, whose instance reads it.
+    /// `values`, each in `1`, and never a column assigned by `points(...)`,
+    /// `from_points`: a value that it has no case of, or a case of a value
+    /// that it isn't swept to, refused where it is read, or at the measure
+    /// `measured`, whose instance reads it.
     fn table_keys(
         &mut self,
         test: &Test,
         read: &AxisRead,
         values: &BTreeMap<String, Vec<f64>>,
+        from_points: &BTreeMap<String, String>,
         measured: Option<&crate::model::Reference>,
     ) {
-        let (Some(keys), Some(swept)) = (&read.keys, values.get(&read.axis)) else {
+        let Some(keys) = &read.keys else {
             return;
         };
         let table = read.via.as_deref().unwrap_or("the table");
         let (file, place) = match measured {
             Some(measure) => (File::Spec, at(&measure.place)),
             None => (read.file, read.at),
+        };
+        if let Some(points_name) = from_points.get(&read.axis) {
+            self.error(
+                file,
+                place,
+                format!(
+                    "{table}, a table of {}, is read by test {}, whose conditions assign {} as a column of points({}, ...): a table's key is an axis swept with sweep(...), not a column of points",
+                    read.axis,
+                    test.name,
+                    read.axis,
+                    crate::print::quote(points_name)
+                ),
+            );
+            return;
+        }
+        let Some(swept) = values.get(&read.axis) else {
+            return;
         };
         let shown = |values: &[f64]| {
             listed(
@@ -4130,45 +4501,64 @@ impl Checker<'_> {
         }
     }
 
-    /// The axes of the block's own that every condition of `expanded`, test
-    /// `test`'s conditions, sweeps, of a sum those that each of its
-    /// products sweeps; each that a condition would sweep twice, in two
-    /// factors of a product, refused at its second sweep, as a condition
-    /// has one value of it, which conditions.py's `resolve` would take the
-    /// second's of.
+    /// The axes and `points` columns of the block's own that every condition
+    /// of `expanded`, test `test`'s conditions, assigns, of a sum those that
+    /// each of its products assigns; each that a condition would assign
+    /// twice, in two factors of a product, refused at its second assignment,
+    /// as a condition has one value of it, which conditions.py's `resolve`
+    /// would take the second's of.
     fn swept_once(&mut self, test: &str, expanded: &Expanded) -> BTreeSet<String> {
         let mut everywhere: Option<BTreeSet<String>> = None;
         for product in &expanded.products {
-            // What every condition of the product sweeps, and what one may,
-            // whose second sweep in another factor is refused.
+            // What every condition of the product assigns, and what one may
+            // (mapped to whether any assignment came from `points`), whose
+            // second assignment in another factor is refused.
             let mut swept = BTreeSet::new();
-            let mut any: BTreeSet<String> = BTreeSet::new();
+            let mut any: BTreeMap<String, bool> = BTreeMap::new();
             for factor in product {
-                let (every, sweeps) = match factor {
+                let (every, axes) = match factor {
                     Factor::Axis(found) => (BTreeSet::new(), vec![found]),
                     Factor::Sum(sum) => (self.swept_once(test, sum), sum.axes()),
                 };
-                let mut here = BTreeSet::new();
-                for found in sweeps {
-                    let Some(axis::Kind::Sweep(sweep)) = &found.kind else {
-                        continue;
+                let mut here: BTreeMap<String, bool> = BTreeMap::new();
+                for found in axes {
+                    let entries: Vec<(&str, Option<At>, bool)> = match &found.kind {
+                        Some(axis::Kind::Sweep(sweep)) => {
+                            vec![(sweep.name.name.as_str(), at(&sweep.name.place), false)]
+                        }
+                        Some(axis::Kind::Points(points)) => points
+                            .columns
+                            .iter()
+                            .map(|col| (col.name.as_str(), at(&col.place), true))
+                            .collect(),
+                        _ => continue,
                     };
-                    let name = &sweep.name.name;
-                    if any.contains(name) {
-                        self.error(
-                            File::Spec,
-                            at(&sweep.name.place),
-                            format!(
-                                "test {test}'s conditions sweep {name} twice, and a condition has one value of it: sweep it once"
-                            ),
-                        );
+                    for (name, place, from_points) in entries {
+                        if let Some(&earlier_points) = any.get(name) {
+                            let message = if earlier_points || from_points {
+                                format!(
+                                    "test {test}'s conditions assign {name} twice, and a condition has one value of it: assign it once"
+                                )
+                            } else {
+                                format!(
+                                    "test {test}'s conditions sweep {name} twice, and a condition has one value of it: sweep it once"
+                                )
+                            };
+                            self.error(File::Spec, place, message);
+                        }
+                        if matches!(factor, Factor::Axis(_)) {
+                            swept.insert(name.to_string());
+                        }
+                        here.entry(name.to_string())
+                            .and_modify(|p| *p |= from_points)
+                            .or_insert(from_points);
                     }
-                    if matches!(factor, Factor::Axis(_)) {
-                        swept.insert(name.clone());
-                    }
-                    here.insert(name.clone());
                 }
-                any.extend(here);
+                for (name, from_points) in here {
+                    any.entry(name)
+                        .and_modify(|p| *p |= from_points)
+                        .or_insert(from_points);
+                }
                 swept.extend(every);
             }
             everywhere = Some(match everywhere {
@@ -4304,6 +4694,7 @@ impl Checker<'_> {
             }
             // Checked once where it is written, by `sweeps`.
             Some(axis::Kind::Sweep(_))
+            | Some(axis::Kind::Points(_))
             | Some(axis::Kind::Temperatures(_))
             | Some(axis::Kind::Formula(_))
             | None => {}
@@ -4384,6 +4775,22 @@ fn swept_values(axes: &[&crate::model::Axis]) -> BTreeMap<String, Vec<f64>> {
     values
 }
 
+/// The column names assigned by any `points(...)` axis in `axes`, mapped
+/// to the first `points` axis name that assigns each.
+fn points_assigned(axes: &[&crate::model::Axis]) -> BTreeMap<String, String> {
+    let mut assigned = BTreeMap::new();
+    for found in axes {
+        if let Some(axis::Kind::Points(points)) = &found.kind {
+            for col in &points.columns {
+                assigned
+                    .entry(col.name.clone())
+                    .or_insert_with(|| points.name.name.clone());
+            }
+        }
+    }
+    assigned
+}
+
 fn kind(element: &Element) -> Option<ElementKind> {
     Some(match element.kind.as_ref()? {
         element::Kind::Dut(_) => ElementKind::Dut,
@@ -4410,4 +4817,98 @@ fn argument_at(argument: &crate::model::Argument) -> Option<At> {
         None => &argument.place,
     };
     at(place)
+}
+
+/// Whether `expr` evaluates at run time in its checked unit itself, given
+/// `named_fixed` for each resolved name and statistic marker.
+///
+/// True only when every leaf outside `to(..., "<unit>")` is exact (a literal,
+/// constant, number, or fixed name) so that every operator's result unit
+/// follows strictly from exact operand units. Any expression reading an unfixed
+/// operand outside `to(...)` is non-exact and behaves identically to
+/// `origin/main`.
+fn expression_exact(expr: &Expr<Location>, named_fixed: &BTreeMap<Vec<String>, bool>) -> bool {
+    match &expr.node {
+        Node::Number(_) | Node::Quantity { .. } | Node::Convert(_, _) => true,
+        Node::Name(path) => named_fixed.get(path).copied().unwrap_or(false),
+        Node::Unary(_, operand) => expression_exact(operand, named_fixed),
+        Node::Binary(_, left, right) => {
+            expression_exact(left, named_fixed) && expression_exact(right, named_fixed)
+        }
+        Node::Call(_, args) => args.iter().all(|arg| expression_exact(arg, named_fixed)),
+    }
+}
+
+/// Derives the converting amplitude- and power-ratio linear units for an
+/// unspecified ratio level (`dB`, `dB/Hz`, `dB/Hz^(1/2)`, `dB/kHz`, ...),
+/// keeping any density denominator. Every returned unit converts from `unit`
+/// and has a normative unit.
+fn ratio_level_linear_units(unit: &str) -> Vec<String> {
+    if quantity::unspecified_ratio_level(unit) != Ok(true) {
+        return Vec::new();
+    }
+    let mut result = Vec::new();
+    for denom in [None, Some("Hz"), Some("Hz^(1/2)")] {
+        for base in ["V/V", "W/W"] {
+            let candidate = match denom {
+                None => base.to_string(),
+                Some(per) => match quantity::quotient(base, per) {
+                    Ok(q) => q,
+                    Err(_) => continue,
+                },
+            };
+            if quantity::same_dimension(unit, &candidate) == Ok(true)
+                && quantity::normative(&candidate).is_ok()
+            {
+                result.push(candidate);
+            }
+        }
+    }
+    result
+}
+
+/// Diagnostic wording when a `.spec` statistic (`sigma`, `mean`,
+/// `threshold_sensitivity`, or `current_factor_sensitivity`) reads samples in
+/// units with no normative unit (such as `dB`, `dB/Hz`, `dB/Hz^(1/2)`, or
+/// `g^34`). Shared between static checking and `ledare/spec/runner/evaluation.rs`,
+/// recommending only converting `.spec` forms (whereas `ledare/spec/statistics.rs`
+/// keeps its `unit=` guidance for direct core API callers).
+pub fn no_normative_unit(statistic: &str, units: &[&str]) -> String {
+    let shown = units.join(", ");
+    if !units.is_empty()
+        && units
+            .iter()
+            .all(|u| quantity::unspecified_ratio_level(u) == Ok(true))
+    {
+        let mut candidates = ratio_level_linear_units(units[0]);
+        candidates.retain(|candidate| {
+            units
+                .iter()
+                .all(|u| quantity::same_dimension(u, candidate).unwrap_or(false))
+        });
+        if !candidates.is_empty() {
+            let forms: Vec<String> = candidates
+                .iter()
+                .map(|c| format!("{statistic}(to(..., {}))", crate::print::quote(c)))
+                .collect();
+            return format!(
+                "{statistic}: samples in {shown} establish no normative unit; state them in their linear unit, {}",
+                forms.join(" or ")
+            );
+        }
+        return format!("{statistic}: samples in {shown} establish no normative unit");
+    }
+    if !units.is_empty()
+        && units.iter().all(|u| {
+            quantity::check_unit(u).is_ok()
+                && quantity::normative(u).is_err()
+                && quantity::unspecified_ratio_level(u) == Ok(false)
+        })
+    {
+        let subject = if units.len() == 1 { "its" } else { "their" };
+        return format!(
+            "{statistic}: samples in {shown} establish no normative unit: {subject} normative spelling exceeds the unit grammar's bounds"
+        );
+    }
+    format!("{statistic}: samples in {shown} establish no normative unit")
 }

@@ -28,6 +28,20 @@ use crate::variant::*;
 /// A place left to right: a frame's index, then an index in its `columns`.
 pub(crate) type X = (usize, usize);
 
+/// Why the written order forces two columns of one frame apart across x,
+/// so that a `mirror_y` cannot pair them at one x.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ForcedApart {
+    /// Metal on these layers overlaps in height, so `columns` orders the
+    /// first left of the second directly.
+    Overlap(Vec<String>),
+    /// A `left_of` statement orders the first left of the second directly.
+    LeftOf,
+    /// A chain of bound orders (through an intervening column, a shared band
+    /// or `left_of`) forces the first left of the second.
+    BoundChain,
+}
+
 /// What the checks read of the variant's written order.
 pub(crate) struct Index<'v> {
     pub variant: &'v Variant,
@@ -45,6 +59,11 @@ pub(crate) struct Index<'v> {
     /// What joins each column: the line where, the via, and the layer of
     /// what it joins there (a wire's, m1 for a rail, a strap's).
     pub landings: BTreeMap<Id, Vec<(Id, Id, String)>>,
+    /// Column vias bracketed with contacts of a `Def::Cells` row on the
+    /// column's own layer: in expansion such a landing can become a flush
+    /// cell-pin node (with no orderable metal of its own) or continue an
+    /// upright rail pin (splitting the column into separate runs).
+    pub flush_cell_vias: BTreeSet<Id>,
     /// Each column's height in its frame's lines, top and bottom, an edge
     /// that it reaches past every line; `None` for one that no line of its
     /// frame joins and that reaches no edge.
@@ -93,6 +112,7 @@ impl<'v> Index<'v> {
             column: BTreeMap::new(),
             ends: BTreeMap::new(),
             landings: BTreeMap::new(),
+            flush_cell_vias: BTreeSet::new(),
             span: BTreeMap::new(),
             layers: BTreeMap::new(),
             maybe: BTreeMap::new(),
@@ -152,6 +172,23 @@ impl<'v> Index<'v> {
             match &thing.def {
                 Def::Wire(wire) => {
                     index.metal(&wire.net, &wire.layer);
+                    for item in &wire.joins {
+                        if let Item::Group(joins) = item
+                            && joins.iter().any(|j| match j {
+                                Join::Contacts(c) => index.cells(c.of),
+                                Join::Gate(g) => index.cells(g.of),
+                                _ => false,
+                            })
+                        {
+                            for join in joins {
+                                if let Join::Via(via) = join
+                                    && variant.column(variant.via(*via).column).layer == wire.layer
+                                {
+                                    index.flush_cell_vias.insert(*via);
+                                }
+                            }
+                        }
+                    }
                     for join in wire.joins.iter().flat_map(Item::joins) {
                         match join {
                             Join::Via(via) => {
@@ -186,6 +223,23 @@ impl<'v> Index<'v> {
         }
         for strap in all_straps(variant) {
             index.metal(&strap.net, &strap.layer);
+            for item in &strap.joins {
+                if let Item::Group(joins) = item
+                    && joins.iter().any(|j| match j {
+                        StrapJoin::Contacts(c) => index.cells(c.of),
+                        StrapJoin::Gate(g) => index.cells(g.of),
+                        _ => false,
+                    })
+                {
+                    for join in joins {
+                        if let StrapJoin::Via(via) = join
+                            && variant.column(variant.via(*via).column).layer == strap.layer
+                        {
+                            index.flush_cell_vias.insert(*via);
+                        }
+                    }
+                }
+            }
             let joins = || strap.joins.iter().flat_map(Item::joins);
             if joins().any(|j| matches!(j, StrapJoin::Contacts(c) if index.cells(c.of))) {
                 index.pinned(&strap.net, &strap.layer);
@@ -461,6 +515,414 @@ impl<'v> Index<'v> {
         self.span
             .get(&id)
             .is_some_and(|&(top, bottom)| top <= at && at <= bottom)
+    }
+
+    /// Where `column` draws no vertical run and lands only on one row of
+    /// cells, that row of cells: two such columns on one row may stand on
+    /// two pins of the cell one above the other at one x, between which the
+    /// expansion emits no `LEFT_TO_RIGHT` order (`orders.rs`, `columns_order`).
+    fn single_cells_pin(&self, column: Id) -> Option<Id> {
+        let (t, b) = self.span.get(&column).copied()?;
+        if t != b || !self.variant.column(column).to.is_empty() {
+            return None;
+        }
+        let landings = self.landings.get(&column)?;
+        let (first, ..) = landings.first()?;
+        if !matches!(self.variant.thing(*first).def, Def::Cells(_)) {
+            return None;
+        }
+        landings
+            .iter()
+            .all(|(line, ..)| line == first)
+            .then_some(*first)
+    }
+
+    /// Whether `column` draws at least one vertical segment (more than one
+    /// height in its frame or a landing in another frame).
+    fn column_has_vertical_segment(&self, column: Id) -> bool {
+        let Some(&(f, _)) = self.column.get(&column) else {
+            return false;
+        };
+        self.span.get(&column).is_some_and(|&(t, b)| t < b)
+            || self
+                .landings
+                .get(&column)
+                .into_iter()
+                .flatten()
+                .any(|(line, ..)| self.line.get(line).is_some_and(|&(lf, _)| lf != f))
+    }
+
+    /// Whether `column` may be split into separate vertical runs by continuing
+    /// an upright cell rail pin (a flush cell-pin landing on a column with
+    /// vertical runs). Such columns are left to the expansion's emitted-graph
+    /// check rather than treated as one single-x whole in the front end.
+    pub(crate) fn column_may_split_on_cells(&self, column: Id) -> bool {
+        self.column_has_vertical_segment(column)
+            && self
+                .landings
+                .get(&column)
+                .into_iter()
+                .flatten()
+                .any(|(_, via, _)| self.flush_cell_vias.contains(via))
+    }
+
+    /// Layers on which `id` (a column or column via) is guaranteed to emit
+    /// orderable metal in expansion's `left_of` handling (excluding flush cell
+    /// pins whose `node_layers` are empty, and excluding columns that a
+    /// continued upright cell rail pin may split into separate runs).
+    fn guaranteed_orderable_layers(&self, id: Id) -> BTreeSet<String> {
+        match &self.variant.thing(id).def {
+            Def::Via(_) => {
+                if self.flush_cell_vias.contains(&id) {
+                    BTreeSet::new()
+                } else {
+                    self.metal_of_via(id)
+                        .into_iter()
+                        .map(|(layer, ..)| layer)
+                        .collect()
+                }
+            }
+            Def::Column(c) => {
+                if self.column_may_split_on_cells(id) {
+                    return BTreeSet::new();
+                }
+                let mut layers = BTreeSet::new();
+                if self.column_has_vertical_segment(id) {
+                    layers.insert(c.layer.clone());
+                }
+                let Some(&(f, _)) = self.column.get(&id) else {
+                    return layers;
+                };
+                for (line, via, from) in self.landings.get(&id).into_iter().flatten() {
+                    if !self.flush_cell_vias.contains(via)
+                        && let Some(&(lf, _)) = self.line.get(line)
+                        && lf == f
+                    {
+                        layers.extend(self.between(from, &c.layer));
+                    }
+                }
+                layers
+            }
+            _ => BTreeSet::new(),
+        }
+    }
+
+    /// Strict `left_of` column edges within one frame where both named items
+    /// (columns or column vias) are guaranteed to emit orderable metal on at
+    /// least one selected layer, and neither column may be split into separate
+    /// runs by a continued upright cell rail pin. Flush cell-pin and split
+    /// cases are left to the expansion's emitted-graph check.
+    pub(crate) fn effective_left_of_edges(&self) -> Vec<(Id, Id)> {
+        let col_of = |id: Id| match &self.variant.thing(id).def {
+            Def::Column(_) => Some(id),
+            Def::Via(via) => Some(via.column),
+            _ => None,
+        };
+        let mut edges = Vec::new();
+        for s in &self.variant.statements {
+            let StatementKind::LeftOf { a, b, layers } = &s.kind else {
+                continue;
+            };
+            let (Some(cx), Some(cy)) = (col_of(*a), col_of(*b)) else {
+                continue;
+            };
+            if cx == cy
+                || self.column.get(&cx).map(|p| p.0) != self.column.get(&cy).map(|p| p.0)
+                || self.column_may_split_on_cells(cx)
+                || self.column_may_split_on_cells(cy)
+            {
+                continue;
+            }
+            let lx = self.guaranteed_orderable_layers(*a);
+            let ly = self.guaranteed_orderable_layers(*b);
+            let shares_layer = lx
+                .iter()
+                .any(|l| ly.contains(l) && layers.as_ref().is_none_or(|named| named.contains(l)));
+            if shares_layer {
+                edges.push((cx, cy));
+            }
+        }
+        edges
+    }
+
+    /// Whether the written bound order or an effective `left_of` statement
+    /// forces two columns `a` and `b` of one frame strictly apart across x:
+    /// returns `(left, right, why)` when they cannot stand at one x, excluding
+    /// two single-station columns standing only on pins of one row of cells
+    /// and leaving columns that may split on continued cell rails to expansion.
+    pub(crate) fn columns_forced_apart(&self, a: Id, b: Id) -> Option<(Id, Id, ForcedApart)> {
+        if a == b || self.column_may_split_on_cells(a) || self.column_may_split_on_cells(b) {
+            return None;
+        }
+        let (pa, pb) = (self.column_place(a)?, self.column_place(b)?);
+        if pa.at.0 != pb.at.0 {
+            return None;
+        }
+        let same_cells_row = |l: Id, r: Id| {
+            self.single_cells_pin(l).is_some()
+                && self.single_cells_pin(l) == self.single_cells_pin(r)
+        };
+        for (left, right, layers) in &self.column_pairs {
+            if ((*left == a && *right == b) || (*left == b && *right == a))
+                && !same_cells_row(*left, *right)
+            {
+                return Some((*left, *right, ForcedApart::Overlap(layers.clone())));
+            }
+        }
+        let left_of_edges = self.effective_left_of_edges();
+        for &(cx, cy) in &left_of_edges {
+            if (cx == a && cy == b) || (cx == b && cy == a) {
+                return Some((cx, cy, ForcedApart::LeftOf));
+            }
+        }
+        let mut edges: Vec<(Id, Id)> = self
+            .column_pairs
+            .iter()
+            .filter(|(l, r, _)| {
+                !same_cells_row(*l, *r)
+                    && !self.column_may_split_on_cells(*l)
+                    && !self.column_may_split_on_cells(*r)
+            })
+            .map(|(l, r, _)| (*l, *r))
+            .collect();
+        edges.extend(left_of_edges);
+        let end_pairs: Vec<(Id, Id, Against)> = self
+            .end_pairs
+            .iter()
+            .copied()
+            .filter(|(col, ..)| !self.column_may_split_on_cells(*col))
+            .collect();
+        let order = Order::new(&self.ends, &edges, &end_pairs, BTreeSet::new());
+        if order.forced(pa, pb) {
+            return Some((a, b, ForcedApart::BoundChain));
+        }
+        if order.forced(pb, pa) {
+            return Some((b, a, ForcedApart::BoundChain));
+        }
+        None
+    }
+
+    /// Finds strict-order contradictions across all effective `mirror_y`
+    /// column-equality pairs of frame `frame` (such as transitive chains
+    /// `a == mid` and `mid == c` with `left_of(a, c)`, or multi-class cycles
+    /// `a == b`, `c == d`, `a < c`, `d < b`). Columns that may split across
+    /// continued upright cell rail pins are left to expansion's emitted-graph
+    /// check.
+    pub(crate) fn mirror_y_transitive_conflicts(
+        &self,
+        frame: usize,
+        equalities: &[(Id, Id, Span)],
+    ) -> Vec<(Span, String)> {
+        let equalities: Vec<(Id, Id, Span)> = equalities
+            .iter()
+            .copied()
+            .filter(|&(a, b, _)| {
+                !self.column_may_split_on_cells(a) && !self.column_may_split_on_cells(b)
+            })
+            .collect();
+        if equalities.is_empty() {
+            return Vec::new();
+        }
+        let mut parent: BTreeMap<Kind, Kind> = BTreeMap::new();
+        let find = |parent: &mut BTreeMap<Kind, Kind>, mut k: Kind| -> Kind {
+            let mut trail = Vec::new();
+            while let Some(&p) = parent.get(&k) {
+                if p == k {
+                    break;
+                }
+                trail.push(k);
+                k = p;
+            }
+            for node in trail {
+                parent.insert(node, k);
+            }
+            k
+        };
+        let mut component_span: BTreeMap<Kind, Span> = BTreeMap::new();
+        for &(a, b, range) in &equalities {
+            let (ka, kb) = (Kind::Column(a), Kind::Column(b));
+            let (ra, rb) = (find(&mut parent, ka), find(&mut parent, kb));
+            let (root, merged) = if ra <= rb { (ra, rb) } else { (rb, ra) };
+            parent.insert(merged, root);
+            parent.entry(root).or_insert(root);
+            let span = [
+                component_span.get(&ra).copied(),
+                component_span.get(&rb).copied(),
+                Some(range),
+            ]
+            .into_iter()
+            .flatten()
+            .max_by_key(|s| (s.start, s.end))
+            .unwrap_or(range);
+            component_span.insert(root, span);
+        }
+        // Collect merged column equivalence classes (size >= 2).
+        let mut members: BTreeMap<Kind, BTreeSet<Id>> = BTreeMap::new();
+        for &(a, b, _) in &equalities {
+            for col in [a, b] {
+                let root = find(&mut parent, Kind::Column(col));
+                members.entry(root).or_default().insert(col);
+            }
+        }
+        let rep = |parent: &mut BTreeMap<Kind, Kind>, k: Kind| -> Kind {
+            if parent.contains_key(&k) {
+                find(parent, k)
+            } else {
+                k
+            }
+        };
+        let same_cells_row = |l: Id, r: Id| {
+            self.single_cells_pin(l).is_some()
+                && self.single_cells_pin(l) == self.single_cells_pin(r)
+        };
+        type EdgeWhy = Option<(Id, Id, &'static str)>;
+        let mut adj: BTreeMap<Kind, Vec<(Kind, EdgeWhy)>> = BTreeMap::new();
+        for (l, r, _) in &self.column_pairs {
+            if self.column.get(l).is_some_and(|&(cf, _)| cf == frame)
+                && !same_cells_row(*l, *r)
+                && !self.column_may_split_on_cells(*l)
+                && !self.column_may_split_on_cells(*r)
+            {
+                let u = rep(&mut parent, Kind::Column(*l));
+                let v = rep(&mut parent, Kind::Column(*r));
+                adj.entry(u)
+                    .or_default()
+                    .push((v, Some((*l, *r, "overlapping metal in `columns`"))));
+            }
+        }
+        for (cx, cy) in self.effective_left_of_edges() {
+            if self.column.get(&cx).is_some_and(|&(cf, _)| cf == frame) {
+                let u = rep(&mut parent, Kind::Column(cx));
+                let v = rep(&mut parent, Kind::Column(cy));
+                adj.entry(u)
+                    .or_default()
+                    .push((v, Some((cx, cy, "a `left_of` statement"))));
+            }
+        }
+        for &band in &self.bands[frame] {
+            let u = rep(&mut parent, Kind::Left(band));
+            let v = rep(&mut parent, Kind::Right(band));
+            adj.entry(u).or_default().push((v, None));
+        }
+        for &(col, band, against) in &self.end_pairs {
+            if !self.column.get(&col).is_some_and(|&(cf, _)| cf == frame)
+                || self.column_may_split_on_cells(col)
+            {
+                continue;
+            }
+            let c = rep(&mut parent, Kind::Column(col));
+            let l = rep(&mut parent, Kind::Left(band));
+            let r = rep(&mut parent, Kind::Right(band));
+            match against {
+                Against::Left => adj.entry(c).or_default().push((l, None)),
+                Against::Within => {
+                    adj.entry(l).or_default().push((c, None));
+                    adj.entry(c).or_default().push((r, None));
+                }
+                Against::Right => adj.entry(r).or_default().push((c, None)),
+            }
+        }
+        let mut found = Vec::new();
+        let mut reported: BTreeSet<Kind> = BTreeSet::new();
+        for (&root, cols) in &members {
+            if cols.len() < 2 || reported.contains(&root) {
+                continue;
+            }
+            // BFS from `root` to find a shortest strict-order cycle returning to `root`.
+            let mut prev: BTreeMap<Kind, (Kind, EdgeWhy)> = BTreeMap::new();
+            let mut queue = std::collections::VecDeque::new();
+            let mut cycle_end: Option<(Kind, EdgeWhy)> = None;
+            for &(next, why) in adj.get(&root).into_iter().flatten() {
+                if next == root {
+                    cycle_end = Some((root, why));
+                    break;
+                }
+                if let std::collections::btree_map::Entry::Vacant(e) = prev.entry(next) {
+                    e.insert((root, why));
+                    queue.push_back(next);
+                }
+            }
+            while cycle_end.is_none()
+                && let Some(curr) = queue.pop_front()
+            {
+                for &(next, why) in adj.get(&curr).into_iter().flatten() {
+                    if next == root {
+                        cycle_end = Some((curr, why));
+                        break;
+                    }
+                    if let std::collections::btree_map::Entry::Vacant(e) = prev.entry(next) {
+                        e.insert((curr, why));
+                        queue.push_back(next);
+                    }
+                }
+            }
+            let Some((last, last_why)) = cycle_end else {
+                continue;
+            };
+            // Reconstruct the cycle's nodes and edges to mark every merged
+            // class on it reported once and build a clear message.
+            let mut cycle_nodes = vec![root];
+            let mut cycle_edges = vec![last_why];
+            let mut cur = last;
+            while cur != root {
+                cycle_nodes.push(cur);
+                let &(p, why) = prev.get(&cur).expect("BFS parent");
+                cycle_edges.push(why);
+                cur = p;
+            }
+            let merged_on_cycle: Vec<Kind> = cycle_nodes
+                .iter()
+                .copied()
+                .filter(|k| members.get(k).is_some_and(|c| c.len() >= 2))
+                .collect();
+            for &k in &merged_on_cycle {
+                reported.insert(k);
+            }
+            let span = merged_on_cycle
+                .iter()
+                .filter_map(|k| component_span.get(k).copied())
+                .max_by_key(|s| (s.start, s.end))
+                .unwrap_or_default();
+            let col_list = |ids: &BTreeSet<Id>| -> String {
+                let mut sorted: Vec<Id> = ids.iter().copied().collect();
+                sorted.sort_by_key(|id| self.column.get(id).copied());
+                sorted
+                    .into_iter()
+                    .map(|id| self.variant.name(id))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
+            let message = if merged_on_cycle.len() == 1 {
+                let group = col_list(cols);
+                if let Some((a, b, why)) = cycle_edges.into_iter().flatten().next() {
+                    format!(
+                        "{} and {} are held at one x by `mirror_y` statements ({group}), but \
+                         {why} orders {} left of {}",
+                        self.variant.name(a),
+                        self.variant.name(b),
+                        self.variant.name(a),
+                        self.variant.name(b),
+                    )
+                } else {
+                    format!(
+                        "columns held at one x by `mirror_y` statements ({group}) conflict with \
+                         the bound left-to-right order"
+                    )
+                }
+            } else {
+                let groups = merged_on_cycle
+                    .iter()
+                    .map(|k| format!("({})", col_list(&members[k])))
+                    .collect::<Vec<_>>()
+                    .join(" and ");
+                format!(
+                    "`mirror_y` statements holding {groups} at equal x conflict with the strict \
+                     left-to-right order"
+                )
+            };
+            found.push((span, message));
+        }
+        found
     }
 
     /// The layers on which metal `a` and metal `b`, each by layer and
@@ -779,6 +1241,7 @@ impl<'a> Checker<'a> {
         for strap in all_straps(self.v) {
             self.strap(strap);
         }
+        let mut mirror_y_equalities: BTreeMap<usize, Vec<(Id, Id, Span)>> = BTreeMap::new();
         for (f, symmetry) in all_symmetry(self.v) {
             if let Some((a, b)) = &symmetry.about {
                 self.contact_set(a);
@@ -803,6 +1266,83 @@ impl<'a> Checker<'a> {
                         ),
                     );
                 }
+            }
+            let mut other_frame_cols: BTreeSet<Id> = BTreeSet::new();
+            for &(a, b) in &symmetry.columns {
+                for col in [a, b] {
+                    if self.ix.column.get(&col).is_some_and(|&(cf, _)| cf != f)
+                        && other_frame_cols.insert(col)
+                    {
+                        self.fail(
+                            symmetry.range,
+                            format!(
+                                "{} is a column of another frame than this statement's, which \
+                                 speaks of its own",
+                                self.name(col)
+                            ),
+                        );
+                    }
+                }
+            }
+            if symmetry.kind == SymmetryKind::MirrorY {
+                for &(a, b) in &symmetry.columns {
+                    // Only pairs that actually matched at least one point pair
+                    // (interior join or top/bottom edge) hold a.x == b.x.
+                    let effective = a != b
+                        && symmetry.judged.images.iter().any(|(p, q)| {
+                            matches!(
+                                (&p.place, &q.place),
+                                (crate::variant::Place::Column(x), crate::variant::Place::Column(y))
+                                    if (*x == a && *y == b) || (*x == b && *y == a)
+                            )
+                        });
+                    if !effective {
+                        continue;
+                    }
+                    if let Some((left, right, why)) = self.ix.columns_forced_apart(a, b) {
+                        let reason = match why {
+                            ForcedApart::Overlap(layers) => format!(
+                                "their metal on {} overlaps in height, so `columns` orders {} \
+                                 left of {}",
+                                layers.join(", "),
+                                self.name(left),
+                                self.name(right)
+                            ),
+                            ForcedApart::LeftOf => format!(
+                                "a `left_of` statement orders {} left of {}",
+                                self.name(left),
+                                self.name(right)
+                            ),
+                            ForcedApart::BoundChain => format!(
+                                "the bound order forces {} left of {}",
+                                self.name(left),
+                                self.name(right)
+                            ),
+                        };
+                        self.fail(
+                            symmetry.range,
+                            format!(
+                                "{} and {} are paired by this `mirror_y`, which holds them at \
+                                 one x, but {reason}",
+                                self.name(a),
+                                self.name(b)
+                            ),
+                        );
+                    } else {
+                        mirror_y_equalities
+                            .entry(f)
+                            .or_default()
+                            .push((a, b, symmetry.range));
+                    }
+                }
+            }
+            if let Some(row) = symmetry.axis_cells {
+                self.axis_cells(f, symmetry, row);
+            }
+        }
+        for (f, equalities) in mirror_y_equalities {
+            for (span, message) in self.ix.mirror_y_transitive_conflicts(f, &equalities) {
+                self.fail(span, message);
             }
         }
         self.statements();
@@ -1809,7 +2349,7 @@ impl<'a> Checker<'a> {
     /// part. Under a `half_turn` about two sets, whose centre may stand off
     /// the axis, the expansion checks them on the placed rows.
     fn over_parts(&mut self, symmetry: &Symmetry) {
-        if !symmetry.kind.swaps_x() || symmetry.about.is_some() {
+        if symmetry.about.is_some() {
             return;
         }
         let parts = |column: &Column| -> Vec<(PartEnd, i64)> {
@@ -1818,6 +2358,11 @@ impl<'a> Checker<'a> {
                 .iter()
                 .flat_map(|over| over.parts.iter().map(|p| (p.end, p.n)))
                 .collect()
+        };
+        let how = if symmetry.kind.swaps_x() {
+            "which turns about the frame's axis"
+        } else {
+            "which keeps each part on its own side of the frame's axis"
         };
         for &(a, b) in &symmetry.columns {
             let (x, y) = (self.v.column(a), self.v.column(b));
@@ -1832,7 +2377,7 @@ impl<'a> Checker<'a> {
             self.fail(
                 range,
                 format!(
-                    "{} and {} are images under this {}, which turns about the frame's axis, \
+                    "{} and {} are images under this {}, {how}, \
                      but stand over different parts: a part's image is the image set's part \
                      of the same word and count",
                     self.name(a),
@@ -3326,11 +3871,13 @@ impl<'a> Checker<'a> {
                         }
                     }
                 }
+                StatementKind::AlignAxes { .. } => {}
             }
         }
         if !duplicate_excluded {
             self.exclude_fill_spans();
         }
+        self.align_axes();
         // The nets of `single_cuts`: no `cuts` on their joins, and their
         // partners and images named too.
         for (net, &range) in &single {
@@ -3360,6 +3907,145 @@ impl<'a> Checker<'a> {
         }
         if !single.is_empty() {
             self.cuts_of_single(&single);
+        }
+    }
+
+    /// Check `align_axes(...)` statements: multi-frame layout only, distinct
+    /// frames per statement, shared-frame statements merged into one connected
+    /// group without assigning two different items to one frame, and no
+    /// `layout(align = ...)` when every frame is already covered.
+    fn align_axes(&mut self) {
+        let mut statements: Vec<(Span, &[Id])> = Vec::new();
+        for s in &self.v.statements {
+            if let StatementKind::AlignAxes { items } = &s.kind {
+                statements.push((s.range, items.as_slice()));
+            }
+        }
+        if statements.is_empty() {
+            return;
+        }
+        if self.v.frames.len() < 2 {
+            for &(range, _) in &statements {
+                self.fail(
+                    range,
+                    "this `align_axes` aligns frames side by side, but the layout has only one \
+                     frame",
+                );
+            }
+            return;
+        }
+        let frame_of = |item: Id| -> Option<usize> {
+            match &self.v.thing(item).def {
+                Def::Frame(_) => self.v.frames.iter().position(|&f| f == item),
+                Def::Rail(_) => self.v.thing(item).frame,
+                _ => None,
+            }
+        };
+        let mut groups: Vec<(BTreeMap<usize, Id>, Span)> = Vec::new();
+        let mut has_error = false;
+        for (range, items) in statements {
+            let mut own: BTreeMap<usize, Id> = BTreeMap::new();
+            let mut ok = true;
+            for &item in items {
+                let Some(f) = frame_of(item) else {
+                    ok = false;
+                    continue;
+                };
+                if let Some(&first) = own.get(&f) {
+                    ok = false;
+                    has_error = true;
+                    if first == item {
+                        self.fail(
+                            range,
+                            format!("{} is named twice in this `align_axes`", self.name(item)),
+                        );
+                    } else {
+                        let frame_desc = self.v.thing(self.v.frames[f]).label.as_ref().map_or_else(
+                            || "the same frame".to_string(),
+                            |label| format!("frame `{label}`"),
+                        );
+                        self.fail(
+                            range,
+                            format!(
+                                "{} and {} both belong to {frame_desc}: `align_axes` aligns at \
+                                 most one axis or rail of each frame",
+                                self.name(first),
+                                self.name(item),
+                            ),
+                        );
+                    }
+                } else {
+                    own.insert(f, item);
+                }
+            }
+            if !ok {
+                continue;
+            }
+            let (meeting, apart): (Vec<_>, Vec<_>) = groups
+                .into_iter()
+                .partition(|(g, _)| own.keys().any(|f| g.contains_key(f)));
+            let first_range = meeting.first().map_or(range, |(_, r)| *r);
+            let mut merged = BTreeMap::new();
+            for (g, _) in meeting {
+                for (f, item) in g {
+                    merged.insert(f, item);
+                }
+            }
+            let mut conflict = false;
+            for (f, item) in own {
+                if let Some(&earlier) = merged.get(&f)
+                    && earlier != item
+                {
+                    conflict = true;
+                    has_error = true;
+                    let frame_desc = self.v.thing(self.v.frames[f]).label.as_ref().map_or_else(
+                        || "the same frame".to_string(),
+                        |label| format!("frame `{label}`"),
+                    );
+                    self.fail(
+                        range,
+                        format!(
+                            "this `align_axes` names {} of {frame_desc}, where an earlier \
+                             `align_axes` names {}: one frame can't stand level at two different \
+                             rows",
+                            self.name(item),
+                            self.name(earlier),
+                        ),
+                    );
+                } else {
+                    merged.insert(f, item);
+                }
+            }
+            groups = apart;
+            if !conflict {
+                groups.push((merged, first_range));
+            }
+        }
+        if has_error {
+            return;
+        }
+        groups.sort_by_key(|(_, range)| (range.start, range.end));
+        if groups.len() > 1 {
+            for (_, range) in groups.iter().skip(1) {
+                self.fail(
+                    *range,
+                    "this `align_axes` aligns frames apart from an earlier `align_axes`: frames \
+                     aligned by `align_axes` must form one connected group (or connect through a \
+                     shared frame)",
+                );
+            }
+            return;
+        }
+        if let Some((group, range)) = groups.first()
+            && group.len() == self.v.frames.len()
+            && self.v.align.is_some()
+        {
+            self.fail(
+                *range,
+                "this `align_axes` already aligns every frame of the layout, so \
+                 `layout(align = ...)` has no uncovered frame to align: drop `align` from \
+                 `layout(...)`",
+            );
         }
     }
 
@@ -4225,19 +4911,6 @@ impl<'a> Checker<'a> {
                 ),
             );
         }
-        // The rows' placement places rows of cells in a layout of one
-        // frame alone: it doesn't place them in frames side by side.
-        if self.v.frames.len() > 1 {
-            self.fail(
-                range,
-                format!(
-                    "a `meet` in a layout of {} frames: the rows' placement doesn't place rows of \
-                     cells in frames side by side, so a meet stands in a layout of one frame",
-                    self.v.frames.len()
-                ),
-            );
-            return false;
-        }
         let place = |band: Id| {
             self.v.frames.iter().enumerate().find_map(|(f, &frame)| {
                 let rows = &self.v.frame(frame).rows;
@@ -4274,6 +4947,19 @@ impl<'a> Checker<'a> {
                     self.name(lower)
                 ),
             ),
+            // Frames side by side stand as far apart as the rules between
+            // their shapes ask, so that no two rows of two frames meet.
+            (Some((f, _)), Some((g, _))) if f != g => self.fail(
+                range,
+                format!(
+                    "{} and {} stand in two frames, and a `meet` joins two rows of one frame: \
+                     frames side by side stand as far apart as the rules between their shapes \
+                     ask, their cells' among them, so join the two by the routing, or draw \
+                     both rows in one frame",
+                    self.name(upper),
+                    self.name(lower)
+                ),
+            ),
             _ => self.fail(
                 range,
                 format!(
@@ -4285,6 +4971,119 @@ impl<'a> Checker<'a> {
             ),
         }
         self.diagnostics.len() == before
+    }
+
+    /// A `mirror_y`'s `axis`, `row`, of `symmetry`, a statement of frame
+    /// `f`: the row of cells whose subcell is its own image top to bottom,
+    /// whose own axis height, which its cell records, the statement relies
+    /// on for its frame's fill (stick_format.md, "Symmetry"). Refused where
+    /// the statement has `within`, which asks nothing of the fill; in the
+    /// block's own layout of one frame, whose fill is mirrored about its box's
+    /// middle row and reads no source; where the row stands in another frame,
+    /// places instances rather than a subcell, or turns its subcell a quarter,
+    /// which lays the subcell's axis across; and where the statement's lines
+    /// don't make the row its own image, the middle band of an odd number,
+    /// as the frame's axis then stands elsewhere than the subcell's.
+    fn axis_cells(&mut self, f: usize, symmetry: &Symmetry, row: Id) {
+        let name = self.name(row);
+        let says = "`axis` names a row of cells, alone in it a subcell whose diagram is its own \
+                    image top to bottom, whose own axis height its frame's fill is mirrored about";
+        if symmetry.within.is_some() {
+            self.fail(
+                symmetry.range,
+                format!(
+                    "this `mirror_y` has `within`, which asks nothing of its frame's fill, and \
+                     `axis`, {name}, which gives the height that its frame's fill is mirrored \
+                     about: drop one"
+                ),
+            );
+            return;
+        }
+        if self.v.frames.len() < 2 && self.v.part.is_none() {
+            self.fail(
+                symmetry.range,
+                format!(
+                    "this `mirror_y`'s `axis`, {name}, gives no height here: a layout of one \
+                     frame mirrors its fill about its drawn box's middle row, which reads no \
+                     source; {says}, in a frame among several or in a subcell's own layout"
+                ),
+            );
+            return;
+        }
+        if self.ix.height(row).is_some_and(|(rf, _)| rf != f) {
+            self.fail(
+                symmetry.range,
+                format!(
+                    "{name} is a row of another frame than this statement's, which speaks of its \
+                     own"
+                ),
+            );
+            return;
+        }
+        let Def::Cells(cells) = &self.v.thing(row).def else {
+            return;
+        };
+        let Some(subcell) = &cells.subcell else {
+            self.fail(
+                symmetry.range,
+                format!("{name} places the schematic's instances, not a subcell: {says}"),
+            );
+            return;
+        };
+        if let Some((_, turn)) = cells.turned.iter().find(|(_, t)| t.rem_euclid(180) == 90) {
+            self.fail(
+                symmetry.range,
+                format!(
+                    "{name} turns its subcell `{subcell}` by {turn}, which lays the subcell's own \
+                     axis across, where no height can stand on it: turn it 180, or not at all, \
+                     or establish the frame's axis height otherwise"
+                ),
+            );
+            return;
+        }
+        if !symmetry
+            .judged
+            .lines
+            .iter()
+            .any(|&(a, b)| a == row && b == row)
+        {
+            let partner = symmetry.judged.lines.iter().find_map(|&(a, b)| {
+                if a == row {
+                    Some(b)
+                } else if b == row {
+                    Some(a)
+                } else {
+                    None
+                }
+            });
+            let why = match partner {
+                Some(other) => format!("its lines pair {name} with {}", self.name(other)),
+                None => format!("its lines don't take {name}"),
+            };
+            self.fail(
+                symmetry.range,
+                format!(
+                    "this `mirror_y` relies on {name}'s subcell's own axis height, but {why}: \
+                     the subcell's axis stands on the frame's where the statement makes its row \
+                     its own image, the middle band of an odd number of its lines"
+                ),
+            );
+            return;
+        }
+        if let Some(callee) = self.v.callees.iter().find(|c| c.name == *subcell)
+            && !callee.top_to_bottom
+        {
+            self.fail(
+                symmetry.range,
+                format!(
+                    "{name} places the subcell `{subcell}`, whose own layout has no whole-frame \
+                     `mirror_y` (without `within`) on one frame, so its drawing records no axis \
+                     height: add a whole-frame `mirror_y` (such as `mirror_y(axis = ...)` when \
+                     wrapping a subcell) in `{subcell}`, or establish the frame's axis height \
+                     otherwise"
+                ),
+            );
+        }
     }
 
     fn gap(&mut self, a: Id, b: Id, range: Span) {

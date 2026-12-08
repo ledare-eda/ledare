@@ -56,6 +56,40 @@ message Part {
   // drawing that draws units of a member. A pair that it draws whole it is
   // credited with by owning both members, as before.
   repeated string pictured = 10;
+  // Whether this subcell's own layout of one frame explicitly declares
+  // top-to-bottom fill / axis height: in a diagram, a whole-frame `mirror_y`
+  // (without `within`); in a script, `top_to_bottom(...)` called before
+  // single-frame `place_rows(...)` with an explicit axis source (`axis = ...`
+  // or passive row `images`) (proposals/frame_fill.md, step 9). Never
+  // inherited from a callee, and carries no credit for pairs by itself: a
+  // parent frame relying on this subcell as its `axis` requires this flag (or
+  // a recorded `Geometry.twice_axis_y`), while pair credits live in
+  // `top_to_bottom_devices`.
+  bool top_to_bottom = 11;
+  // Owned devices verified to be pictured top to bottom under `mirror_y`
+  // (never `half_turn`), sorted: pairs from checked whole-frame `mirror_y`
+  // transistor rows (verified on placed geometry via `DeclaredFrame.images`),
+  // passive row pairs checked as `DeclaredFrame.images` with `across == false`
+  // (two rows of a capacitor, of capacitor units, or of resistors), and
+  // `top_to_bottom_devices` composed device-by-device from any lone callee
+  // turned 0 or 180. Without vertical `axis`, a parent's rows check credits a
+  // pair only when both members stand here; left-to-right fill and vertical
+  // pair credits are tracked separately in `left_to_right_devices`.
+  repeated string top_to_bottom_devices = 12;
+  // Owned devices and instances pictured left to right about this subcell's
+  // vertical axis (`|`), sorted: pairs from single-frame rows where every own
+  // occurrence mirrors the pair across `|` (transistors, resistors, capacitor
+  // units, or non-subcell instances) plus `left_to_right_devices` composed
+  // from lone callees turned 0 or 180 where every callee drawing either member
+  // credits both. Always required explicitly by `cuts::Tree::rules` (for
+  // whole-owned pairs) and `rows/inputs.rs` (`check_pairs_for`,
+  // `frames_mirroring_pairs`) with no empty-list fallback, so a pair mirrored
+  // both ways (such as `C1 | C2` over `C2 | C1` with `images`) keeps its
+  // parent's `axis_x` left-to-right fill and `|` check, while neither a
+  // subcell combining `M0 | M0` with a top-to-bottom-only pair nor a wrapper
+  // borrowing an unpaired vertical axis beside an unmirrored pair falsely
+  // credits the pair or mirrors left to right.
+  repeated string left_to_right_devices = 13;
 }
 
 // A count of a capacitor's units (`Part.units`, `PlaceRequest.units`).

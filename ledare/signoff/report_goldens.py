@@ -175,6 +175,7 @@ RECORDS = frozenset(
         "end_pad_landings",
         "removed_fill",
         "mirrored_fill",
+        "tested_children",
     }
 )
 

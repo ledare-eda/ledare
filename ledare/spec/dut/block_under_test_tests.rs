@@ -845,3 +845,283 @@ fn encode_block_under_test_writes_fields_in_ascending_number_order_with_upb_coup
         .expect("clk present");
     assert!(pos_clkb < pos_clk, "upb order puts 'clkb' before 'clk'");
 }
+
+#[test]
+fn parse_args_validates_dut_circuit_stress_scale_and_no_flags() {
+    let base = vec![
+        "--circuit=c.binpb".to_string(),
+        "--pdk-manifest=m.binpb".to_string(),
+        "--block=//a:b".to_string(),
+        "--parameters-file=p.binpb".to_string(),
+        "--parameters-type=ledare.NoParameters".to_string(),
+        "--requirements-file=r.binpb".to_string(),
+        "--requirements-type=ledare.NoParameters".to_string(),
+        "--descriptors=d.binpb".to_string(),
+        "--out=o.binpb".to_string(),
+    ];
+
+    // --dut-circuit without --lvs, with --stress-scale, --attach-schematic, and boolean flags.
+    let mut ok = base.clone();
+    ok.extend([
+        "--dut-circuit=dut.binpb".to_string(),
+        "--stress-scale=0.5".to_string(),
+        "--attach-schematic".to_string(),
+        "--no-cases".to_string(),
+        "--no-coupling".to_string(),
+        "--no-area".to_string(),
+    ]);
+    let parsed = parse_args(ok).unwrap();
+    assert_eq!(parsed.dut_circuit, Some(PathBuf::from("dut.binpb")));
+    assert_eq!(parsed.stress_scale, Some(0.5));
+    assert!(parsed.attach_schematic);
+    assert!(parsed.no_cases);
+    assert!(parsed.no_coupling);
+    assert!(parsed.no_area);
+
+    // --dut-circuit with --lvs is refused (changed circuits are LVS-free).
+    let mut with_lvs = base.clone();
+    with_lvs.extend([
+        "--dut-circuit=dut.binpb".to_string(),
+        "--lvs=l.binpb".to_string(),
+    ]);
+    assert_eq!(
+        parse_args(with_lvs).unwrap_err().to_string(),
+        "--dut-circuit and --lvs are mutually exclusive"
+    );
+
+    // --extraction with --lvs and --stress-scale is allowed.
+    let mut ext_scale = base.clone();
+    ext_scale.extend([
+        "--extraction=e.binpb".to_string(),
+        "--lvs=l.binpb".to_string(),
+        "--stress-scale=0.5".to_string(),
+    ]);
+    let parsed = parse_args(ext_scale).unwrap();
+    assert_eq!(parsed.stress_scale, Some(0.5));
+
+    // --dut-circuit and --extraction are mutually exclusive.
+    let mut both = base.clone();
+    both.extend([
+        "--dut-circuit=dut.binpb".to_string(),
+        "--extraction=e.binpb".to_string(),
+        "--lvs=l.binpb".to_string(),
+    ]);
+    assert_eq!(
+        parse_args(both).unwrap_err().to_string(),
+        "--dut-circuit and --extraction are mutually exclusive"
+    );
+
+    // --stress-scale requires --dut-circuit or --extraction.
+    let mut no_dut = base.clone();
+    no_dut.push("--stress-scale=1.0".to_string());
+    assert_eq!(
+        parse_args(no_dut).unwrap_err().to_string(),
+        "--stress-scale requires --dut-circuit or --extraction"
+    );
+
+    // --attach-schematic requires --dut-circuit.
+    let mut bad_attach = base.clone();
+    bad_attach.push("--attach-schematic".to_string());
+    assert_eq!(
+        parse_args(bad_attach).unwrap_err().to_string(),
+        "--attach-schematic requires --dut-circuit"
+    );
+
+    // --stress-scale and --stress-estimate are mutually exclusive.
+    let mut conflict = base.clone();
+    conflict.extend([
+        "--dut-circuit=dut.binpb".to_string(),
+        "--stress-scale=1.0".to_string(),
+        "--stress-estimate=est".to_string(),
+    ]);
+    assert_eq!(
+        parse_args(conflict).unwrap_err().to_string(),
+        "--stress-scale and --stress-estimate are mutually exclusive"
+    );
+
+    // Invalid or negative --stress-scale refused.
+    for bad_scale in ["abc", "-0.1", "nan", "inf"] {
+        let mut argv = base.clone();
+        argv.extend([
+            "--dut-circuit=dut.binpb".to_string(),
+            format!("--stress-scale={bad_scale}"),
+        ]);
+        assert!(parse_args(argv).is_err(), "expected error for {bad_scale}");
+    }
+
+    // Boolean flags refuse inline values.
+    for flag in [
+        "--attach-schematic",
+        "--no-cases",
+        "--no-coupling",
+        "--no-area",
+    ] {
+        let mut argv = base.clone();
+        argv.push(format!("{flag}=1"));
+        assert_eq!(
+            parse_args(argv).unwrap_err().to_string(),
+            format!("{flag} takes no value")
+        );
+    }
+}
+
+#[test]
+fn dut_circuit_without_lvs_and_no_flags_and_stress_scale() {
+    use circuit_rust_proto::ledare::cards::{Card, Device as CardDevice, card};
+    use circuit_rust_proto::ledare::{Cards, Module, Package, module};
+    use extraction_rust_proto::ledare::{
+        Extraction,
+        extraction::{Card as ExtCard, Device as ExtDevice, card as ext_card},
+    };
+
+    let dir = TempDir::new("dut_circuit");
+    let schematic = resistor_schematic();
+    let f = write_base_fixture(&dir, &schematic);
+
+    // A derived Cards module (like sky130_overlap_sensitivity), with no LVS
+    // and no --attach-schematic: fixture.annotated stays empty.
+    let derived_pkg = Package {
+        top: "div_derived".to_string(),
+        modules: vec![Module {
+            name: "div_derived".to_string(),
+            kind: EnumValue::from(module::Kind::MANUFACTURABLE),
+            ports: schematic.modules[0].ports.clone(),
+            body: Some(module::Body::Cards(Box::new(Cards {
+                cards: vec![Card {
+                    name: "XR1".to_string(),
+                    element: Some(card::Element::Device(Box::new(CardDevice {
+                        nets: vec!["a".to_string(), "b".to_string(), "vss".to_string()],
+                        cell: "res_poly".to_string(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let derived_path = dir.write("derived.binpb", &derived_pkg.encode_to_vec());
+
+    let mut plain_argv = base_argv(&f);
+    plain_argv.extend([
+        format!("--dut-circuit={}", derived_path.display()),
+        "--no-cases".to_string(),
+        "--no-coupling".to_string(),
+    ]);
+    let plain_built = build(&parse_args(plain_argv).unwrap()).unwrap();
+    assert_eq!(plain_built.dut.testbench.top, "div_derived");
+    assert_eq!(plain_built.schematic.top, "div");
+    assert_eq!(
+        plain_built.report.netlist,
+        EnumValue::from(spec_report::Netlist::SCHEMATIC)
+    );
+    assert!(!plain_built.report.lvs.is_set());
+    assert!(plain_built.cases.is_empty());
+    assert!(plain_built.coupling.is_empty());
+    assert!(
+        plain_built.dut.annotated.is_empty(),
+        "without --attach-schematic or --stress-scale, fixture.annotated should be empty"
+    );
+
+    // With --attach-schematic and --stress-scale=0.5 (like a diagnostic copy
+    // whose original Block carried a source schematic and recorded stress scale).
+    let mut argv = base_argv(&f);
+    argv.extend([
+        format!("--dut-circuit={}", derived_path.display()),
+        "--attach-schematic".to_string(),
+        "--stress-scale=0.5".to_string(),
+        "--no-cases".to_string(),
+        "--no-coupling".to_string(),
+    ]);
+    let args = parse_args(argv).unwrap();
+    let built = build(&args).unwrap();
+    assert_eq!(built.dut.annotated.len(), 1);
+    let ann = &built.dut.annotated[0];
+    assert_eq!(ann.module, "div_derived");
+    assert_eq!(ann.stress_scale, Some(0.5));
+    assert!(ann.schematic.is_set());
+    assert_eq!(ann.schematic.top, "div");
+    assert!(!ann.places.is_set());
+    assert!(!ann.units.is_set());
+
+    // Verified extraction with --lvs and --stress-scale=0.25 sets EXTRACTED and
+    // preserves the recorded stress scale.
+    let ext_path = dir.write(
+        "extraction.binpb",
+        &Extraction {
+            subcircuit: "div".to_string(),
+            ports: vec!["a".to_string(), "b".to_string(), "vss".to_string()],
+            gds_sha256: "cafe".to_string(),
+            cards: vec![ExtCard {
+                name: "XR1".to_string(),
+                element: Some(ext_card::Element::Device(Box::new(ExtDevice {
+                    nets: vec!["a".to_string(), "b".to_string(), "vss".to_string()],
+                    cell: "res_poly".to_string(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+        .encode_to_vec(),
+    );
+    let lvs_path = dir.write(
+        "lvs.binpb",
+        &LvsReport {
+            cell: "div".to_string(),
+            netlists_match: true,
+            properties_match: true,
+            gds_sha256: "cafe".to_string(),
+            ..Default::default()
+        }
+        .encode_to_vec(),
+    );
+    let mut with_ext = base_argv(&f);
+    with_ext.extend([
+        format!("--extraction={}", ext_path.display()),
+        format!("--lvs={}", lvs_path.display()),
+        "--stress-scale=0.25".to_string(),
+        "--no-cases".to_string(),
+        "--no-coupling".to_string(),
+    ]);
+    let extracted_built = build(&parse_args(with_ext).unwrap()).unwrap();
+    assert_eq!(
+        extracted_built.report.netlist,
+        EnumValue::from(spec_report::Netlist::EXTRACTED)
+    );
+    assert!(extracted_built.report.lvs.is_set());
+    assert_eq!(extracted_built.report.lvs.gds_sha256, "cafe");
+    assert_eq!(extracted_built.dut.annotated.len(), 1);
+    assert_eq!(extracted_built.dut.annotated[0].stress_scale, Some(0.25));
+    assert!(extracted_built.dut.annotated[0].schematic.is_set());
+
+    // --no-area suppresses area and width even when --cells is passed.
+    let cells = dir.write("cells.binpb", &simple_library("div").encode_to_vec());
+    let mut no_area = base_argv(&f);
+    no_area.extend([
+        format!("--cells={}", cells.display()),
+        "--no-area".to_string(),
+        "--no-cases".to_string(),
+        "--no-coupling".to_string(),
+    ]);
+    let built_no_area = build(&parse_args(no_area).unwrap()).unwrap();
+    assert!(!built_no_area.area.is_set());
+    assert!(!built_no_area.width.is_set());
+    assert_eq!(built_no_area.dut.annotated.len(), 1);
+    assert!(built_no_area.dut.annotated[0].places.is_set());
+
+    // --stress-scale on a Netlist --dut-circuit is refused.
+    let mut bad_netlist = base_argv(&f);
+    bad_netlist.extend([
+        format!("--dut-circuit={}", f.circuit.display()),
+        "--stress-scale=1.0".to_string(),
+    ]);
+    assert_eq!(
+        build(&parse_args(bad_netlist).unwrap())
+            .unwrap_err()
+            .to_string(),
+        "--stress-scale requires a module of cards"
+    );
+}

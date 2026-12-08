@@ -457,3 +457,74 @@ fn an_unused_spice_module_is_no_error() {
     let found = nets(&package("top", vec![top, spice("elsewhere")])).unwrap();
     assert_eq!(found[0].devices, ["M1"]);
 }
+
+/// Speed-critical fanout provenance: a net declared inside a direct child
+/// carries that level-1 instance, holder-frame `local_item`, natural-sorted
+/// holder-frame `devices`, and exact `fanout`/`limit`, while a parent-declared
+/// net keeps empty `instance` and flat paths.
+#[test]
+fn provenance_part_child_declared_vs_parent_declared() {
+    let limit = SpeedCriticalFanout {
+        answer: Some(
+            signoff_rust_proto::ledare::speed_critical_fanout::Answer::Limits(Box::new(
+                FanoutLimit {
+                    at_most: 2,
+                    ..Default::default()
+                },
+            )),
+        ),
+        ..Default::default()
+    };
+    let leaf = netlist(
+        "leaf",
+        vec![mosfet("M10", "c"), mosfet("M2", "c"), mosfet("M1", "c")],
+        vec![],
+        vec![stated("c")],
+    );
+    let child = netlist(
+        "child",
+        vec![],
+        vec![placed("X2", "leaf", &[("c", "c")])],
+        vec![],
+    );
+    let top = netlist(
+        "top",
+        vec![mosfet("M0", "p_clk")],
+        vec![placed("X1", "child", &[("c", "p_clk")])],
+        vec![stated("p_clk")],
+    );
+    let found = findings(&package("top", vec![top, child, leaf]), &limit).unwrap();
+    assert_eq!(found.len(), 2);
+
+    let by_item: std::collections::BTreeMap<&str, &FindingPart> = found
+        .iter()
+        .map(|f| {
+            assert_eq!(f.parts.len(), 1);
+            (f.item.as_str(), &f.parts[0])
+        })
+        .collect();
+
+    // Parent-declared net `p_clk` reaches into X1/X2 -> parent owns it (`instance = ""`).
+    let p_parent = by_item["p_clk"];
+    assert_eq!(
+        (p_parent.instance.as_str(), p_parent.local_item.as_str()),
+        ("", "p_clk")
+    );
+    let Some(finding_part::Detail::SpeedCriticalFanout(fp)) = &p_parent.detail else {
+        panic!("expected SpeedCriticalFanout detail");
+    };
+    assert_eq!((fp.fanout, fp.limit), (4, 2));
+    assert_eq!(fp.devices, ["M0", "X1/X2:M1", "X1/X2:M2", "X1/X2:M10"]);
+
+    // Child-declared net `X1/X2/c` -> direct holder "X1", holder-frame local_item "X2/c" and devices.
+    let p_child = by_item["X1/X2/c"];
+    assert_eq!(
+        (p_child.instance.as_str(), p_child.local_item.as_str()),
+        ("X1", "X2/c")
+    );
+    let Some(finding_part::Detail::SpeedCriticalFanout(fc)) = &p_child.detail else {
+        panic!("expected SpeedCriticalFanout detail");
+    };
+    assert_eq!((fc.fanout, fc.limit), (3, 2));
+    assert_eq!(fc.devices, ["X2:M1", "X2:M2", "X2:M10"]);
+}

@@ -84,17 +84,21 @@ class _Dac:
         self,
         *,
         supply_scale: float = 1.0,
-        transition: int = 2,
+        before: int = 3,
+        after: int = 4,
         observe_s: float | None = None,
         max_step_s: float | None = None,
         trapezoidal: bool = False,
         sample_s: tuple[float, ...] | None = None,
     ) -> CodeTransition:
-        """The spec's code transition `transition`, 3 to 4 unless another,
-        observed for `observe_s`, at most `max_step_s` a step, read at
+        """The spec's code transition from `before` to `after`, 3 to 4 unless
+        another, observed for `observe_s`, at most `max_step_s` a step, read at
         `sample_s`, where given, otherwise as the spec measures it."""
         requests = self.call(
-            "test_code_transition", supply_scale=supply_scale, transition=transition
+            "test_code_transition",
+            supply_scale=supply_scale,
+            before=before,
+            after=after,
         )
         parameters = data_run.parameters_of(requests, CodeTransitionParameters)
         if observe_s is not None:
@@ -219,7 +223,7 @@ class TransitionTest(unittest.TestCase):
                 samples = (5e-07, 6e-07)
                 coarse = dac.transition(sample_s=samples)
                 fine = dac.transition(max_step_s=5e-11, sample_s=samples)
-                falling = dac.transition(transition=3, sample_s=samples)
+                falling = dac.transition(before=4, after=3, sample_s=samples)
                 loaded = dac.transfer(
                     dac.call("test_transfer_into_receiver", output_case=5)
                 )
@@ -322,8 +326,8 @@ class FiniteReceiverTest(unittest.TestCase):
         step.
         """
         dac = _Dac("gf180mcuD")
-        coarse = dac.transition(supply_scale=1.1, transition=0)
-        fine = dac.transition(supply_scale=1.1, transition=0, max_step_s=5e-11)
+        coarse = dac.transition(supply_scale=1.1, before=0, after=7)
+        fine = dac.transition(supply_scale=1.1, before=0, after=7, max_step_s=5e-11)
         self.assertEqual((coarse.before_code, coarse.after_code), (0, 7))
         for response in (coarse, fine):
             late = np.array(response.time) >= 500e-9

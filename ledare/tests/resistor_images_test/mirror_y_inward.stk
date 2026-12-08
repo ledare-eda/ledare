@@ -1,0 +1,47 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Two symmetric pairs of resistors in one frame under `mirror_y` with inward taps: `upper` (`tap =
+    "down"`) above a middle `vss` rail and `lower` (`tap = "up"`, `turned = ["R2", "R4"]`) below it.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                com1_col := column("com1", to = ["top", "bottom"], pin = True),
+                left_end(upper, upper_body, mid, lower_body, lower),
+                right_end(upper, upper_body, mid, lower_body, lower),
+                com2_col := column("com2", to = ["top", "bottom"], pin = True),
+                vss_col := column("vss", to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                upper := resistors("R1 R3", upper_body := rail("vss"), tap = "down"),
+                mid := rail("vss"),
+                lower := resistors(
+                    "R2 R4",
+                    lower_body := rail("vss"),
+                    tap = "up",
+                    turned = ["R2", "R4"],
+                ),
+            ],
+            straps = [
+                strap("com1", com1_col, contacts(upper, "com1")),
+                strap("com1", com1_col, contacts(lower, "com1")),
+                strap("com2", contacts(upper, "com2"), com2_col),
+                strap("com2", contacts(lower, "com2"), com2_col),
+                strap("outn1", contacts(upper, "outn1"), pin = True),
+                strap("outp1", contacts(lower, "outp1"), pin = True),
+                strap("outn2", contacts(upper, "outn2"), pin = True),
+                strap("outp2", contacts(lower, "outp2"), pin = True),
+                strap("vss", upper_body, vss_col, layer = "m2"),
+                strap("vss", mid, vss_col, layer = "m2"),
+                strap("vss", lower_body, vss_col, layer = "m2"),
+            ],
+            symmetry = [
+                mirror_y(nets = schematic()),
+            ],
+        ),
+    ],
+)

@@ -256,6 +256,7 @@ pub struct Near<'a> {
     pub sources: &'a Ordered<String, String>,
     pub holding: &'a Holding,
     pub pieces: &'a Ordered<String, usize>,
+    pub rail_sides: &'a proofs::RailSides,
     /// The width at which a pad's side reads each routed shape for its wide
     /// metal's space (`placing::PieceWidths`).
     pub widths: &'a PieceWidths,
@@ -375,6 +376,7 @@ fn near_pair<S: Solver + Clone>(
                     given.sources,
                     pad.way_held.get(w).expect("a way's rails"),
                     given.pieces,
+                    given.rail_sides,
                 )
             })
             .collect();

@@ -47,6 +47,125 @@ fn alignment_refuses_missing_rows_and_wrong_row_counts() {
 }
 
 #[test]
+fn align_links_handles_trees_and_refuses_cycles_or_missing_rows() {
+    let frames = ["f0", "f1", "f2"];
+    let rows = ["f0", "f0", "f1", "f1", "f2", "f2"];
+    let names = ["a0", "b0", "a1", "b1", "a2", "b2"];
+    // Non-monotone tree: f0 -- f2 -- f1, returned in topological parent-before-child order.
+    let links = Align::Links(vec![
+        AlignLink {
+            frame: 1,
+            reference: 2,
+            row: "a1".into(),
+            ref_row: "a2".into(),
+        },
+        AlignLink {
+            frame: 2,
+            reference: 0,
+            row: "b2".into(),
+            ref_row: "b0".into(),
+        },
+    ]);
+    assert_eq!(
+        align_links(&frames, &rows, &names, Some(&links)),
+        Ok(vec![(2, 0, 5, 1), (1, 2, 2, 4)])
+    );
+    assert_eq!(
+        aligned(&frames, &rows, &names, Some(&links)),
+        Ok(vec![1, 2, 5])
+    );
+    // Cycle f1 -> f2 -> f1 is refused.
+    let cycle = Align::Links(vec![
+        AlignLink {
+            frame: 1,
+            reference: 2,
+            row: "a1".into(),
+            ref_row: "a2".into(),
+        },
+        AlignLink {
+            frame: 2,
+            reference: 1,
+            row: "b2".into(),
+            ref_row: "b1".into(),
+        },
+    ]);
+    assert!(matches!(
+        align_links(&frames, &rows, &names, Some(&cycle)),
+        Err(Unaligned::InvalidLinks(msg)) if msg.contains("form a cycle")
+    ));
+    // Unknown row name is refused.
+    let unknown = Align::Links(vec![
+        AlignLink {
+            frame: 1,
+            reference: 0,
+            row: "nope".into(),
+            ref_row: "a0".into(),
+        },
+        AlignLink {
+            frame: 2,
+            reference: 0,
+            row: "b2".into(),
+            ref_row: "b0".into(),
+        },
+    ]);
+    assert!(matches!(
+        align_links(&frames, &rows, &names, Some(&unknown)),
+        Err(Unaligned::InvalidLinks(msg)) if msg.contains("names nope, which is no row of it")
+    ));
+    // Wrong link count, out-of-range frame, duplicate frame, and empty frame are refused.
+    let short = Align::Links(vec![AlignLink {
+        frame: 1,
+        reference: 0,
+        row: "a1".into(),
+        ref_row: "a0".into(),
+    }]);
+    assert!(matches!(
+        align_links(&frames, &rows, &names, Some(&short)),
+        Err(Unaligned::InvalidLinks(msg)) if msg.contains("gives 1 links for 3 frames")
+    ));
+    let out_of_range = Align::Links(vec![
+        AlignLink {
+            frame: 1,
+            reference: 9,
+            row: "a1".into(),
+            ref_row: "a0".into(),
+        },
+        AlignLink {
+            frame: 2,
+            reference: 0,
+            row: "b2".into(),
+            ref_row: "b0".into(),
+        },
+    ]);
+    assert!(matches!(
+        align_links(&frames, &rows, &names, Some(&out_of_range)),
+        Err(Unaligned::InvalidLinks(msg)) if msg.contains("out of range")
+    ));
+    let duplicate = Align::Links(vec![
+        AlignLink {
+            frame: 1,
+            reference: 0,
+            row: "a1".into(),
+            ref_row: "a0".into(),
+        },
+        AlignLink {
+            frame: 1,
+            reference: 2,
+            row: "b1".into(),
+            ref_row: "b2".into(),
+        },
+    ]);
+    assert!(matches!(
+        align_links(&frames, &rows, &names, Some(&duplicate)),
+        Err(Unaligned::InvalidLinks(msg)) if msg.contains("links it more than once")
+    ));
+    assert!(matches!(
+        align_links(&["f0", "f1", "empty"], &rows, &names, Some(&links)),
+        Err(Unaligned::InvalidLinks(msg)) if msg.contains("frame empty holds no row")
+    ));
+}
+
+#[test]
 fn two_shapes_face_each_other_where_they_stand_nearer_than_their_space() {
     // The old mirrored_test.py's small cases of `Facing.faces`'s copy, its
     // Python (facing.py's `b.y0 < a.y1 + space and a.y0 < b.y1 + space`)
@@ -68,6 +187,7 @@ fn two_shapes_face_each_other_where_they_stand_nearer_than_their_space() {
         left_edges: edges.clone(),
         right_edges: edges.clone(),
         plate: "",
+        across: false,
     };
     let mut cases = 0;
     for &a in &rects {

@@ -114,16 +114,16 @@ fn passives_error(message: String) -> Error {
     Error::Passives(message)
 }
 
-/// `devices`, by name, as a row of strips side by side from x = 0, as
-/// passives.py's `resistors` says.
-pub fn resistors(
-    tech: &Tech,
-    least: LeastRows,
+fn validate_resistors<'a>(
+    tech: &'a Tech,
     devices: &[(String, Resistor)],
     flipped: &[String],
     turned: &[(String, i64)],
-    matched: &[String],
-) -> Result<Drawing> {
+    tap: &str,
+) -> Result<&'a ResistorLayout> {
+    if tap != "down" && tap != "up" {
+        return Err(Error::Passives(format!("tap can be down or up, not {tap}")));
+    }
     let Some((first_name, first)) = devices.first() else {
         return Err(Error::Passives("no resistors to draw".to_string()));
     };
@@ -166,8 +166,204 @@ pub fn resistors(
             )));
         }
     }
-    draw_resistors(tech, least, rules, devices, flipped, turned, matched)
-        .map_err(|error| as_own(error, passives_error))
+    Ok(rules)
+}
+
+/// `devices`, by name, as a row of strips side by side from x = 0, as
+/// passives.py's `resistors` says, with its tap on the `tap` side ("down"
+/// or "up") of the resistors.
+#[allow(clippy::too_many_arguments)]
+pub fn resistors(
+    tech: &Tech,
+    least: LeastRows,
+    devices: &[(String, Resistor)],
+    flipped: &[String],
+    turned: &[(String, i64)],
+    matched: &[String],
+    tap: &str,
+) -> Result<Drawing> {
+    let rules = validate_resistors(tech, devices, flipped, turned, tap)?;
+    if tap == "down" {
+        return draw_resistors(tech, least, rules, devices, flipped, turned, matched)
+            .map_err(|error| as_own(error, passives_error));
+    }
+    // Draw the canonical tap-below row with `flipped` inverted on upright
+    // units, then reflect every shape, terminal and sized cut across y = 0:
+    // the tap moves above the resistors while `a` stays at the top of an
+    // unturned unit and `b` at the top of a flipped one, quarter-turned
+    // units keep `a` on the left (90) or right (270), and every grid snap
+    // mirrors identically.
+    let draw_flipped: Vec<String> = devices
+        .iter()
+        .filter_map(|(name, _)| {
+            let quarter = turned.iter().any(|(n, _)| n == name);
+            (!quarter && !flipped.contains(name)).then(|| name.clone())
+        })
+        .collect();
+    let drawing = draw_resistors(tech, least, rules, devices, &draw_flipped, turned, matched)
+        .map_err(|error| as_own(error, passives_error))?;
+    let reflect_rect = |r: Rect| Rect::new(r.x0, -r.y1, r.x1, -r.y0);
+    let reflect_shape = |shape: &Shape| Shape {
+        rect: reflect_rect(shape.rect),
+        ..shape.clone()
+    };
+    Ok(Drawing {
+        shapes: drawing.shapes.iter().map(reflect_shape).collect(),
+        terminals: drawing
+            .terminals
+            .iter()
+            .map(|t| Terminal::new(&t.device, &t.name, reflect_shape(&t.shape), t.matched))
+            .collect(),
+        sized: drawing
+            .sized
+            .iter()
+            .map(|s| s.at(reflect_rect(s.cut.rect)))
+            .collect(),
+        ..drawing
+    })
+}
+
+/// `devices`, by name, drawn as the mirror image of a partner row whose
+/// quarter-turned units stand at `partner_turned` (keyed by this row's device
+/// names), reflected top to bottom when `tap == "up"` and across x
+/// (`half_turn`) when `across` is true.
+///
+/// Reuses the partner's canonical strip order and quarter-turn bias before
+/// reflecting so grid-snapped contact arrays, tap cuts and pads mirror
+/// identically onto the PDK's grid (for example a 1,005 nm `gf180mcuD`
+/// resistor turned 90 degrees paired with one turned 270 degrees under a
+/// `half_turn`), while keeping every terminal name (`"a"`, `"b"`, `"body"`)
+/// and net where `flipped` and `turned` declare it and keeping every `Sized`
+/// cut's device and terminal ownership.
+#[allow(clippy::too_many_arguments)]
+pub fn resistors_as_image(
+    tech: &Tech,
+    least: LeastRows,
+    devices: &[(String, Resistor)],
+    flipped: &[String],
+    turned: &[(String, i64)],
+    matched: &[String],
+    tap: &str,
+    partner_turned: &[(String, i64)],
+    across: bool,
+) -> Result<Drawing> {
+    let rules = validate_resistors(tech, devices, flipped, turned, tap)?;
+    for (name, angle) in partner_turned {
+        if *angle != 90 && *angle != 270 {
+            return Err(Error::Passives(format!(
+                "partner turns {name} {angle} degrees; expected 90 or 270"
+            )));
+        }
+        if !devices.iter().any(|(d, _)| d == name) {
+            return Err(Error::Passives(format!(
+                "partner_turned names {name}, which isn't in the row"
+            )));
+        }
+    }
+    let flip_x = across;
+    let flip_y = tap == "up";
+    let draw_devices: Vec<(String, Resistor)> = if flip_x {
+        devices.iter().rev().cloned().collect()
+    } else {
+        devices.to_vec()
+    };
+    let mut draw_flipped: Vec<String> = Vec::new();
+    for (name, _) in &draw_devices {
+        let own_angle = turned.iter().find(|(n, _)| n == name).map(|(_, a)| *a);
+        let ref_angle = partner_turned
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, a)| *a);
+        match (own_angle, ref_angle) {
+            (Some(own), Some(partner)) => {
+                // `draw_resistors` places `a` on the left at 90 and right at
+                // 270 (swapped when in `draw_flipped`); `flip_x` then swaps
+                // left and right.
+                if (own != partner) ^ flip_x {
+                    draw_flipped.push(name.clone());
+                }
+            }
+            (None, None) => {
+                if flipped.contains(name) ^ flip_y {
+                    draw_flipped.push(name.clone());
+                }
+            }
+            _ => {
+                return Err(Error::Passives(format!(
+                    "{name}'s quarter turn disagrees with its image partner's"
+                )));
+            }
+        }
+    }
+    let drawing = draw_resistors(
+        tech,
+        least,
+        rules,
+        &draw_devices,
+        &draw_flipped,
+        partner_turned,
+        matched,
+    )
+    .map_err(|error| as_own(error, passives_error))?;
+    let transform_rect = |r: Rect| {
+        let (x0, x1) = if flip_x { (-r.x1, -r.x0) } else { (r.x0, r.x1) };
+        let (y0, y1) = if flip_y { (-r.y1, -r.y0) } else { (r.y0, r.y1) };
+        Rect::new(x0, y0, x1, y1)
+    };
+    let transform_shape = |shape: &Shape| Shape {
+        rect: transform_rect(shape.rect),
+        ..shape.clone()
+    };
+    let count = devices.len();
+    debug_assert_eq!(drawing.terminals.len(), 3 * count);
+    let (heads, bodies) = drawing.terminals.split_at(2 * count);
+    let mut terminals = Vec::with_capacity(drawing.terminals.len());
+    for idx in 0..count {
+        let chunk_idx = if flip_x { count - 1 - idx } else { idx };
+        let first = &heads[2 * chunk_idx];
+        let second = &heads[2 * chunk_idx + 1];
+        // Quarter-turned units always emit `"a"` before `"b"` in `resistors`,
+        // even when `draw_flipped` was set internally to align cut bias.
+        let swap = turned.iter().any(|(n, _)| n == &first.device) && first.name == "b";
+        let pair = if swap {
+            [second, first]
+        } else {
+            [first, second]
+        };
+        for t in pair {
+            terminals.push(Terminal::new(
+                &t.device,
+                &t.name,
+                transform_shape(&t.shape),
+                t.matched,
+            ));
+        }
+    }
+    for idx in 0..count {
+        let t = &bodies[if flip_x { count - 1 - idx } else { idx }];
+        terminals.push(Terminal::new(
+            &t.device,
+            &t.name,
+            transform_shape(&t.shape),
+            t.matched,
+        ));
+    }
+    if !flip_x && !flip_y {
+        return Ok(Drawing {
+            terminals,
+            ..drawing
+        });
+    }
+    Ok(Drawing {
+        shapes: drawing.shapes.iter().map(transform_shape).collect(),
+        terminals,
+        sized: drawing
+            .sized
+            .iter()
+            .map(|s| s.at(transform_rect(s.cut.rect)))
+            .collect(),
+        ..drawing
+    })
 }
 
 fn draw_resistors(

@@ -1,0 +1,1052 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("//ledare:block_info_test.bzl", "block_info_test", "block_under_test_files_test")
+load("//ledare:dependency_test.bzl", "no_target_test")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "ledare_verification", "rules_for_tests")
+load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
+load("//ledare:values.bzl", "ledare_values")
+load("//ledare/spec:simulation.bzl", "spec_pool")
+load("//ledare/tests:pdks.bzl", "PDKS")
+load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
+load("//LICENSES:lint.bzl", "license_check")
+load(":child_forms_test.bzl", "splice_action_test", "with_external_child_label", "with_fake_layout", "without_spec")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+)
+
+proto_library(
+    name = "parent_proto",
+    srcs = ["parent.proto"],
+    deps = [
+        "//ledare/quantity:quantity_proto",
+        "//ledare/tests/chain_fixture:chain_fixture_proto",
+        "//ledare/tests/variant_test:sized_proto",
+    ],
+)
+
+py_proto_library(
+    name = "parent_py_pb2",
+    deps = [":parent_proto"],
+)
+
+ledare_verification(
+    name = "parent_verification",
+    bench = "parent.bench",
+    parameters_message = "ledare.tests.child_forms_test.ParentParameters",
+    requirements_message = "ledare.tests.child_forms_test.ParentRequirements",
+    spec = "parent.spec",
+    deps = [":parent_proto"],
+)
+
+ledare_verification(
+    name = "grandparent_verification",
+    bench = "parent.bench",
+    parameters_message = "ledare.tests.child_forms_test.GrandparentParameters",
+    requirements_message = "ledare.tests.child_forms_test.GrandparentRequirements",
+    spec = "parent.spec",
+    deps = [":parent_proto"],
+)
+
+ledare_verification(
+    name = "chain_parent_verification",
+    bench = "parent.bench",
+    parameters_message = "ledare.tests.child_forms_test.ChainParentParameters",
+    requirements_message = "ledare.tests.child_forms_test.ChainParentRequirements",
+    spec = "parent.spec",
+    deps = [":parent_proto"],
+)
+
+# Plain layoutless parent placing the laid-out `sized` fixture.
+ledare_block(
+    name = "parent",
+    children = {"child": "//ledare/tests/variant_test:sized"},
+    parameters_message = "ledare.tests.child_forms_test.ParentParameters",
+    pdks = PDKS,
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": "parent_reqs.txtpb"},
+    schematic = "parent.schi.star",
+    simulation_stages = 1,
+    verification = ":parent_verification",
+    deps = [":parent_py_pb2"],
+)
+
+# Plain layoutless parent placing the layoutless `sized_undrawn` variant.
+ledare_block(
+    name = "parent_unlaid_child",
+    children = {"child": "//ledare/tests/variant_test:sized_undrawn"},
+    parameters_message = "ledare.tests.child_forms_test.ParentParameters",
+    pdks = PDKS,
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": "parent_reqs.txtpb"},
+    schematic = "parent.schi.star",
+    simulation_stages = 1,
+    verification = ":parent_verification",
+    deps = [":parent_py_pb2"],
+)
+
+# Plain layoutless grandparent placing `:parent`.
+ledare_block(
+    name = "grandparent",
+    children = {"parent": ":parent"},
+    parameters_message = "ledare.tests.child_forms_test.GrandparentParameters",
+    pdks = PDKS,
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": "parent_reqs.txtpb"},
+    schematic = "grandparent.schi.star",
+    simulation_stages = 1,
+    verification = ":grandparent_verification",
+    deps = [":parent_py_pb2"],
+)
+
+# Plain 2-PDK layoutless parent placing `//ledare/tests/chain_fixture:chain`.
+ledare_block(
+    name = "chain_parent",
+    children = {"chain": "//ledare/tests/chain_fixture:chain"},
+    parameters_message = "ledare.tests.child_forms_test.ChainParentParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    requirements_files = {
+        "gf180mcuD": "parent_reqs.txtpb",
+        "sky130A": "parent_reqs.txtpb",
+    },
+    schematic = "chain_parent.schi.star",
+    simulation_stages = 1,
+    verification = ":chain_parent_verification",
+    deps = [":parent_py_pb2"],
+)
+
+# Positive case 1: layoutless variant stating `child_forms = {"child": "extracted"}`.
+ledare_variant(
+    name = "parent_extracted",
+    block = ":parent",
+    child_forms = {"child": "extracted"},
+    layout = False,
+    processes = ["gf180mcuD"],
+    simulation_stages = 1,
+)
+
+# Positive case 2: variant of a form-carrying target explicitly clearing forms with `{}`.
+ledare_variant(
+    name = "parent_cleared",
+    block = ":parent_extracted",
+    child_forms = {},
+    layout = False,
+    processes = ["gf180mcuD"],
+    simulation_stages = 1,
+)
+
+# Positive case 3: variant of a form-carrying target re-stating `child_forms`.
+ledare_variant(
+    name = "parent_restated",
+    block = ":parent_extracted",
+    child_forms = {"child": "extracted"},
+    layout = False,
+    processes = ["gf180mcuD"],
+    simulation_stages = 1,
+)
+
+# Positive case 4: non-sweep `ledare_values` of a form-carrying variant is allowed.
+ledare_values(
+    name = "values_of_parent_extracted",
+    block = ":parent_extracted",
+    kind = "parameters",
+    values = {"gf180mcuD": "{}"},
+)
+
+# Positive case 5 (Step 6): 3-level layoutless variant placing a form-carrying
+# child (`:parent_extracted`) stated as `"schematic"`.
+ledare_variant(
+    name = "grandparent_child_schematic",
+    block = ":grandparent",
+    child_forms = {"parent": "schematic"},
+    children = {"parent": ":parent_extracted"},
+    layout = False,
+    processes = ["gf180mcuD"],
+    simulation_stages = 1,
+)
+
+# Positive case 6 (Step 6): variant of a 3-level form-carrying variant keeping
+# its inherited form-carrying child and re-stating `"schematic"`.
+ledare_variant(
+    name = "grandparent_child_schematic_restated",
+    block = ":grandparent_child_schematic",
+    child_forms = {"parent": "schematic"},
+    layout = False,
+    processes = ["gf180mcuD"],
+    simulation_stages = 1,
+)
+
+# Positive case 7 (Step 6): variant of a 3-level form-carrying variant clearing
+# forms with `{}` while overriding the form-carrying child back to a plain child.
+ledare_variant(
+    name = "grandparent_child_schematic_cleared",
+    block = ":grandparent_child_schematic",
+    child_forms = {},
+    children = {"parent": ":parent"},
+    layout = False,
+    processes = ["gf180mcuD"],
+    simulation_stages = 1,
+)
+
+block_info_test(
+    name = "parent_extracted_block_info_test",
+    block = "//ledare/tests/child_forms_test:parent_extracted",
+    carries_forms = True,
+    child_forms = {"child": "extracted"},
+    children = {"child": "//ledare/tests/variant_test:sized"},
+    generator = "ledare/tests/child_forms_test/parent_generator.binpb",
+    parameters_files = {"gf180mcuD": "ledare/tests/child_forms_test/parent_extracted_gf180mcuD_parameters.binpb"},
+    parameters_message = "ledare.tests.child_forms_test.ParentParameters",
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": "ledare/tests/child_forms_test/parent_extracted_gf180mcuD_requirements.binpb"},
+    script = "ledare/tests/child_forms_test/parent.schi.star",
+    simulation_stages = 1,
+    sources = [],
+    spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/child_forms_test/parent_verification_hooks_spec.binpb"),
+    symmetry_stages = 3,
+    target_under_test = ":parent_extracted",
+)
+
+block_info_test(
+    name = "parent_cleared_block_info_test",
+    block = "//ledare/tests/child_forms_test:parent_cleared",
+    carries_forms = False,
+    child_forms = {},
+    children = {"child": "//ledare/tests/variant_test:sized"},
+    generator = "ledare/tests/child_forms_test/parent_generator.binpb",
+    parameters_files = {"gf180mcuD": "ledare/tests/child_forms_test/parent_cleared_gf180mcuD_parameters.binpb"},
+    parameters_message = "ledare.tests.child_forms_test.ParentParameters",
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": "ledare/tests/child_forms_test/parent_cleared_gf180mcuD_requirements.binpb"},
+    script = "ledare/tests/child_forms_test/parent.schi.star",
+    simulation_stages = 1,
+    sources = [],
+    spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/child_forms_test/parent_verification_hooks_spec.binpb"),
+    symmetry_stages = 3,
+    target_under_test = ":parent_cleared",
+)
+
+block_info_test(
+    name = "parent_restated_block_info_test",
+    block = "//ledare/tests/child_forms_test:parent_restated",
+    carries_forms = True,
+    child_forms = {"child": "extracted"},
+    children = {"child": "//ledare/tests/variant_test:sized"},
+    generator = "ledare/tests/child_forms_test/parent_generator.binpb",
+    parameters_files = {"gf180mcuD": "ledare/tests/child_forms_test/parent_restated_gf180mcuD_parameters.binpb"},
+    parameters_message = "ledare.tests.child_forms_test.ParentParameters",
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": "ledare/tests/child_forms_test/parent_restated_gf180mcuD_requirements.binpb"},
+    script = "ledare/tests/child_forms_test/parent.schi.star",
+    simulation_stages = 1,
+    sources = [],
+    spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/child_forms_test/parent_verification_hooks_spec.binpb"),
+    symmetry_stages = 3,
+    target_under_test = ":parent_restated",
+)
+
+block_info_test(
+    name = "grandparent_child_schematic_block_info_test",
+    block = "//ledare/tests/child_forms_test:grandparent_child_schematic",
+    carries_forms = True,
+    child_forms = {"parent": "schematic"},
+    children = {"parent": "//ledare/tests/child_forms_test:parent_extracted"},
+    generator = "ledare/tests/child_forms_test/grandparent_generator.binpb",
+    parameters_files = {"gf180mcuD": "ledare/tests/child_forms_test/grandparent_child_schematic_gf180mcuD_parameters.binpb"},
+    parameters_message = "ledare.tests.child_forms_test.GrandparentParameters",
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": "ledare/tests/child_forms_test/grandparent_child_schematic_gf180mcuD_requirements.binpb"},
+    script = "ledare/tests/child_forms_test/grandparent.schi.star",
+    simulation_stages = 1,
+    sources = [],
+    spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/child_forms_test/grandparent_verification_hooks_spec.binpb"),
+    symmetry_stages = 3,
+    target_under_test = ":grandparent_child_schematic",
+)
+
+block_info_test(
+    name = "grandparent_child_schematic_restated_block_info_test",
+    block = "//ledare/tests/child_forms_test:grandparent_child_schematic_restated",
+    carries_forms = True,
+    child_forms = {"parent": "schematic"},
+    children = {"parent": "//ledare/tests/child_forms_test:parent_extracted"},
+    generator = "ledare/tests/child_forms_test/grandparent_generator.binpb",
+    parameters_files = {"gf180mcuD": "ledare/tests/child_forms_test/grandparent_child_schematic_restated_gf180mcuD_parameters.binpb"},
+    parameters_message = "ledare.tests.child_forms_test.GrandparentParameters",
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": "ledare/tests/child_forms_test/grandparent_child_schematic_restated_gf180mcuD_requirements.binpb"},
+    script = "ledare/tests/child_forms_test/grandparent.schi.star",
+    simulation_stages = 1,
+    sources = [],
+    spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/child_forms_test/grandparent_verification_hooks_spec.binpb"),
+    symmetry_stages = 3,
+    target_under_test = ":grandparent_child_schematic_restated",
+)
+
+block_info_test(
+    name = "grandparent_child_schematic_cleared_block_info_test",
+    block = "//ledare/tests/child_forms_test:grandparent_child_schematic_cleared",
+    carries_forms = False,
+    child_forms = {},
+    children = {"parent": "//ledare/tests/child_forms_test:parent"},
+    generator = "ledare/tests/child_forms_test/grandparent_generator.binpb",
+    parameters_files = {"gf180mcuD": "ledare/tests/child_forms_test/grandparent_child_schematic_cleared_gf180mcuD_parameters.binpb"},
+    parameters_message = "ledare.tests.child_forms_test.GrandparentParameters",
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": "ledare/tests/child_forms_test/grandparent_child_schematic_cleared_gf180mcuD_requirements.binpb"},
+    script = "ledare/tests/child_forms_test/grandparent.schi.star",
+    simulation_stages = 1,
+    sources = [],
+    spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/child_forms_test/grandparent_verification_hooks_spec.binpb"),
+    symmetry_stages = 3,
+    target_under_test = ":grandparent_child_schematic_cleared",
+)
+
+block_under_test_files_test(
+    name = "grandparent_child_schematic_but_files_test",
+    block = "//ledare/tests/child_forms_test:grandparent_child_schematic",
+    carries_forms = True,
+    children = {"parent": "//ledare/tests/child_forms_test:parent_extracted"},
+    has_layout = False,
+    has_spec = True,
+    processes = ["gf180mcuD"],
+    schematic = {"gf180mcuD": "ledare/tests/child_forms_test/grandparent_child_schematic_gf180mcuD_simulations/block_under_test.binpb"},
+    target_under_test = ":grandparent_child_schematic_block_under_test_files",
+)
+
+block_under_test_files_test(
+    name = "parent_extracted_but_files_test",
+    block = "//ledare/tests/child_forms_test:parent_extracted",
+    carries_forms = True,
+    children = {"child": "//ledare/tests/variant_test:sized"},
+    has_layout = False,
+    has_spec = True,
+    processes = ["gf180mcuD"],
+    schematic = {"gf180mcuD": "ledare/tests/child_forms_test/parent_extracted_gf180mcuD_simulations/block_under_test.binpb"},
+    target_under_test = ":parent_extracted_block_under_test_files",
+)
+
+block_under_test_files_test(
+    name = "parent_cleared_but_files_test",
+    block = "//ledare/tests/child_forms_test:parent_cleared",
+    carries_forms = False,
+    children = {"child": "//ledare/tests/variant_test:sized"},
+    has_layout = False,
+    has_spec = True,
+    processes = ["gf180mcuD"],
+    schematic = {"gf180mcuD": "ledare/tests/child_forms_test/parent_cleared_gf180mcuD_simulations/block_under_test.binpb"},
+    target_under_test = ":parent_cleared_block_under_test_files",
+)
+
+# Pool action checks: plain parent has zero LedareSplice actions, whereas
+# `parent_extracted` splices `sized`'s post-layout BlockUnderTest into
+# `block_under_test.binpb`.
+splice_action_test(
+    name = "plain_parent_no_splice_action_test",
+    expect_splice = False,
+    expected_output = "ledare/tests/child_forms_test/parent_gf180mcuD_simulations/block_under_test.binpb",
+    target_under_test = ":parent_gf180mcuD_simulations",
+)
+
+splice_action_test(
+    name = "parent_cleared_no_splice_action_test",
+    expect_splice = False,
+    expected_output = "ledare/tests/child_forms_test/parent_cleared_gf180mcuD_simulations/block_under_test.binpb",
+    target_under_test = ":parent_cleared_gf180mcuD_simulations",
+)
+
+splice_action_test(
+    name = "parent_extracted_splice_action_test",
+    expect_splice = True,
+    expected_args = [
+        "--parent=",
+        "--declarations=",
+        "--child=child|extracted|//ledare/tests/variant_test:sized|",
+        "sized_gf180mcuD_postlayout_simulations/block_under_test.binpb",
+    ],
+    expected_output = "ledare/tests/child_forms_test/parent_extracted_gf180mcuD_simulations/block_under_test.binpb",
+    expected_raw_output = "ledare/tests/child_forms_test/parent_extracted_gf180mcuD_simulations/block_under_test_schematic.binpb",
+    target_under_test = ":parent_extracted_gf180mcuD_simulations",
+)
+
+splice_action_test(
+    name = "grandparent_plain_no_splice_action_test",
+    expect_splice = False,
+    expected_output = "ledare/tests/child_forms_test/grandparent_gf180mcuD_simulations/block_under_test.binpb",
+    target_under_test = ":grandparent_gf180mcuD_simulations",
+)
+
+splice_action_test(
+    name = "grandparent_child_schematic_cleared_no_splice_action_test",
+    expect_splice = False,
+    expected_output = "ledare/tests/child_forms_test/grandparent_child_schematic_cleared_gf180mcuD_simulations/block_under_test.binpb",
+    target_under_test = ":grandparent_child_schematic_cleared_gf180mcuD_simulations",
+)
+
+splice_action_test(
+    name = "grandparent_child_schematic_splice_action_test",
+    expect_splice = True,
+    expected_args = [
+        "--parent=",
+        "--declarations=",
+        "--child=parent|schematic|//ledare/tests/child_forms_test:parent_extracted|",
+        "parent_extracted_gf180mcuD_simulations/block_under_test.binpb",
+    ],
+    expected_output = "ledare/tests/child_forms_test/grandparent_child_schematic_gf180mcuD_simulations/block_under_test.binpb",
+    expected_raw_output = "ledare/tests/child_forms_test/grandparent_child_schematic_gf180mcuD_simulations/block_under_test_schematic.binpb",
+    target_under_test = ":grandparent_child_schematic_gf180mcuD_simulations",
+)
+
+splice_action_test(
+    name = "grandparent_child_schematic_restated_splice_action_test",
+    expect_splice = True,
+    expected_args = [
+        "--parent=",
+        "--declarations=",
+        "--child=parent|schematic|//ledare/tests/child_forms_test:parent_extracted|",
+        "parent_extracted_gf180mcuD_simulations/block_under_test.binpb",
+    ],
+    expected_output = "ledare/tests/child_forms_test/grandparent_child_schematic_restated_gf180mcuD_simulations/block_under_test.binpb",
+    expected_raw_output = "ledare/tests/child_forms_test/grandparent_child_schematic_restated_gf180mcuD_simulations/block_under_test_schematic.binpb",
+    target_under_test = ":grandparent_child_schematic_restated_gf180mcuD_simulations",
+)
+
+# External-repository form-carrying `"schematic"` child label must keep its
+# repository qualification in LedareSplice `--child=` arguments.
+with_external_child_label(
+    name = "grandparent_external_child",
+    block = ":grandparent_child_schematic",
+    child_label = "@@external_repo//cells:parent_ext",
+    field = "parent",
+    files = ":grandparent_child_schematic_block_under_test_files",
+    tags = ["manual"],
+)
+
+spec_pool(
+    name = "grandparent_external_child_gf180mcuD_simulations",
+    base_block_under_test_files = ":grandparent_external_child",
+    block = ":grandparent_external_child",
+    circuit = ":grandparent_child_schematic_gf180mcuD_schematic_circuit",
+    pdk = "gf180mcuD",
+    splice = "//ledare/spec/dut:splice",
+    stages = 1,
+    tags = ["manual"],
+)
+
+splice_action_test(
+    name = "grandparent_external_child_splice_action_test",
+    expect_splice = True,
+    expected_args = [
+        "--child=parent|schematic|@@external_repo//cells:parent_ext|",
+        "parent_extracted_gf180mcuD_simulations/block_under_test.binpb",
+    ],
+    expected_output = "ledare/tests/child_forms_test/grandparent_external_child_gf180mcuD_simulations/block_under_test.binpb",
+    expected_raw_output = "ledare/tests/child_forms_test/grandparent_external_child_gf180mcuD_simulations/block_under_test_schematic.binpb",
+    target_under_test = ":grandparent_external_child_gf180mcuD_simulations",
+)
+
+# External-repository child label must keep its repository qualification in
+# LedareSplice `--child=` arguments (while main-repo labels stay `//pkg:name`).
+with_external_child_label(
+    name = "parent_external_child",
+    block = ":parent_extracted",
+    child_label = "@@external_repo//cells:stage",
+    field = "child",
+    files = ":parent_block_under_test_files",
+    tags = ["manual"],
+)
+
+spec_pool(
+    name = "parent_external_child_gf180mcuD_simulations",
+    base_block_under_test_files = ":parent_external_child",
+    block = ":parent_external_child",
+    circuit = ":parent_extracted_gf180mcuD_schematic_circuit",
+    pdk = "gf180mcuD",
+    splice = "//ledare/spec/dut:splice",
+    stages = 1,
+    tags = ["manual"],
+)
+
+splice_action_test(
+    name = "parent_external_child_splice_action_test",
+    expect_splice = True,
+    expected_args = [
+        "--child=child|extracted|@@external_repo//cells:stage|",
+        "sized_gf180mcuD_postlayout_simulations/block_under_test.binpb",
+    ],
+    expected_output = "ledare/tests/child_forms_test/parent_external_child_gf180mcuD_simulations/block_under_test.binpb",
+    expected_raw_output = "ledare/tests/child_forms_test/parent_external_child_gf180mcuD_simulations/block_under_test_schematic.binpb",
+    target_under_test = ":parent_external_child_gf180mcuD_simulations",
+)
+
+# Dependency-closure checks: plain and cleared spec pools must not depend on
+# `//ledare/spec/dut:splice` at all (not even as an unused exec tool), while a
+# form-carrying pool does depend on it.
+no_target_test(
+    name = "plain_pools_no_splice_dep_test",
+    forbidden = ["//ledare/spec/dut:splice"],
+    programs = [
+        ":grandparent_gf180mcuD_simulations",
+        ":grandparent_child_schematic_cleared_gf180mcuD_simulations",
+        ":parent_gf180mcuD_simulations",
+        ":parent_cleared_gf180mcuD_simulations",
+    ],
+    why = "plain spec pools must not depend on //ledare/spec/dut:splice",
+)
+
+no_target_test(
+    name = "form_pool_has_splice_dep_test",
+    expected = True,
+    forbidden = ["//ledare/spec/dut:splice"],
+    programs = [
+        ":grandparent_child_schematic_gf180mcuD_simulations",
+        ":parent_extracted_gf180mcuD_simulations",
+    ],
+)
+
+# --- Analysis-time refusals (all manual so wildcard builds stay clean) ---
+
+# Refusal 1: variant of a form-carrying target that omits `child_forms` (not inherited).
+rules_for_tests.block(
+    name = "omitted_forms_variant",
+    block = "//ledare/tests/child_forms_test:omitted_forms_variant",
+    exceptions = ":parent_exceptions_extract",
+    layoutless = True,
+    parameters_files = {"gf180mcuD": ":parent_gf180mcuD_parameters"},
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": ":parent_gf180mcuD_requirements"},
+    stages = 1,
+    tags = ["manual"],
+    deps = [":parent_extracted"],
+)
+
+fails_to_build_test(
+    name = "omitted_forms_variant_test",
+    message = "carries child_forms (child=\"extracted\"), which a variant doesn't inherit: state `child_forms` explicitly",
+    target_under_test = ":omitted_forms_variant",
+)
+
+rules_for_tests.block_parameters(
+    name = "omitted_forms_variant_parameters",
+    block = ":parent_extracted",
+    layoutless = True,
+    pdk = "gf180mcuD",
+    source = "//ledare/tests/child_forms_test:omitted_forms_variant on gf180mcuD",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "omitted_forms_variant_parameters_test",
+    message = "carries child_forms (child=\"extracted\"), which a variant doesn't inherit: state `child_forms` explicitly",
+    target_under_test = ":omitted_forms_variant_parameters",
+)
+
+rules_for_tests.variant_requirements(
+    name = "omitted_forms_variant_requirements",
+    block = ":parent_extracted",
+    layoutless = True,
+    pdk = "gf180mcuD",
+    source = "//ledare/tests/child_forms_test:omitted_forms_variant on gf180mcuD",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "omitted_forms_variant_requirements_test",
+    message = "carries child_forms (child=\"extracted\"), which a variant doesn't inherit: state `child_forms` explicitly",
+    target_under_test = ":omitted_forms_variant_requirements",
+)
+
+# Refusal 2: unknown field in `child_forms`.
+rules_for_tests.block(
+    name = "unknown_field_variant",
+    block = "//ledare/tests/child_forms_test:unknown_field_variant",
+    child_forms = {"nonesuch": "extracted"},
+    child_forms_stated = True,
+    exceptions = ":parent_exceptions_extract",
+    layoutless = True,
+    parameters_files = {"gf180mcuD": ":parent_gf180mcuD_parameters"},
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": ":parent_gf180mcuD_requirements"},
+    stages = 1,
+    tags = ["manual"],
+    deps = [":parent"],
+)
+
+fails_to_build_test(
+    name = "unknown_field_variant_test",
+    message = "child_forms names unknown child field `nonesuch`; //ledare/tests/child_forms_test:parent's children are `child`",
+    target_under_test = ":unknown_field_variant",
+)
+
+# Refusal 3: `"schematic"` stated on a child that carries no forms (both `_block` and `manual_variant`).
+rules_for_tests.block(
+    name = "schematic_on_plain_child_variant",
+    block = "//ledare/tests/child_forms_test:schematic_on_plain_child_variant",
+    child_forms = {"child": "schematic"},
+    child_forms_stated = True,
+    exceptions = ":parent_exceptions_extract",
+    layoutless = True,
+    parameters_files = {"gf180mcuD": ":parent_gf180mcuD_parameters"},
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": ":parent_gf180mcuD_requirements"},
+    stages = 1,
+    tags = ["manual"],
+    deps = [":parent"],
+)
+
+fails_to_build_test(
+    name = "schematic_on_plain_child_variant_test",
+    message = "child_forms states \"schematic\" for child `child` (//ledare/tests/variant_test:sized), which carries no child_forms",
+    target_under_test = ":schematic_on_plain_child_variant",
+)
+
+rules_for_tests.manual_variant(
+    name = "schematic_on_plain_child_manual",
+    block = ":parent",
+    child_forms = {"child": "schematic"},
+    layout = False,
+    processes = ["gf180mcuD"],
+    simulation_stages = 1,
+)
+
+fails_to_build_test(
+    name = "schematic_on_plain_child_manual_test",
+    message = "child_forms states \"schematic\" for child `child` (//ledare/tests/variant_test:sized), which carries no child_forms: omit `child` from child_forms",
+    target_under_test = ":schematic_on_plain_child_manual",
+)
+
+fails_to_build_test(
+    name = "schematic_on_plain_child_manual_parameters_test",
+    message = "child_forms states \"schematic\" for child `child` (//ledare/tests/variant_test:sized), which carries no child_forms: omit `child` from child_forms",
+    target_under_test = ":schematic_on_plain_child_manual_gf180mcuD_parameters",
+)
+
+# Refusal 4: `"extracted"` on a child without a layout, naming field, child target, and process.
+rules_for_tests.block(
+    name = "extracted_unlaid_child_variant",
+    block = "//ledare/tests/child_forms_test:extracted_unlaid_child_variant",
+    child_forms = {"child": "extracted"},
+    child_forms_stated = True,
+    exceptions = ":parent_exceptions_extract",
+    layoutless = True,
+    parameters_files = {"gf180mcuD": ":parent_unlaid_child_gf180mcuD_parameters"},
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": ":parent_unlaid_child_gf180mcuD_requirements"},
+    stages = 1,
+    tags = ["manual"],
+    deps = [":parent_unlaid_child"],
+)
+
+fails_to_build_test(
+    name = "extracted_unlaid_child_variant_test",
+    message = "child_forms states \"extracted\" for child `child` (//ledare/tests/variant_test:sized_undrawn) on gf180mcuD, but //ledare/tests/variant_test:sized_undrawn has no layout",
+    target_under_test = ":extracted_unlaid_child_variant",
+)
+
+# Refusal 5: form-carrying child refused when left unstated (omitted or `{}`),
+# stated as `"extracted"`, placed by a `ledare_block`, or placed by a laid-out
+# `ledare_variant` (`layout = True`). Exercised through `manual_variant` on
+# both `_block` and `_block_parameters` as well as low-level rules.
+rules_for_tests.manual_variant(
+    name = "grandparent_form_child_unstated",
+    block = ":grandparent",
+    children = {"parent": ":parent_extracted"},
+    layout = False,
+    processes = ["gf180mcuD"],
+    simulation_stages = 1,
+)
+
+fails_to_build_test(
+    name = "grandparent_form_child_unstated_test",
+    message = "child `parent` (//ledare/tests/child_forms_test:parent_extracted) carries child_forms (child=\"extracted\"), which must be stated explicitly by its parent: state `\"parent\": \"schematic\"` in `child_forms`, or name a plain child target that carries no forms",
+    target_under_test = ":grandparent_form_child_unstated",
+)
+
+fails_to_build_test(
+    name = "grandparent_form_child_unstated_parameters_test",
+    message = "child `parent` (//ledare/tests/child_forms_test:parent_extracted) carries child_forms (child=\"extracted\"), which must be stated explicitly by its parent: state `\"parent\": \"schematic\"` in `child_forms`, or name a plain child target that carries no forms",
+    target_under_test = ":grandparent_form_child_unstated_gf180mcuD_parameters",
+)
+
+rules_for_tests.manual_variant(
+    name = "grandparent_form_child_empty_forms",
+    block = ":grandparent",
+    child_forms = {},
+    children = {"parent": ":parent_extracted"},
+    layout = False,
+    processes = ["gf180mcuD"],
+    simulation_stages = 1,
+)
+
+fails_to_build_test(
+    name = "grandparent_form_child_empty_forms_test",
+    message = "child `parent` (//ledare/tests/child_forms_test:parent_extracted) carries child_forms (child=\"extracted\"), which must be stated explicitly by its parent: state `\"parent\": \"schematic\"` in `child_forms`, or name a plain child target that carries no forms",
+    target_under_test = ":grandparent_form_child_empty_forms",
+)
+
+fails_to_build_test(
+    name = "grandparent_form_child_empty_forms_parameters_test",
+    message = "child `parent` (//ledare/tests/child_forms_test:parent_extracted) carries child_forms (child=\"extracted\"), which must be stated explicitly by its parent: state `\"parent\": \"schematic\"` in `child_forms`, or name a plain child target that carries no forms",
+    target_under_test = ":grandparent_form_child_empty_forms_gf180mcuD_parameters",
+)
+
+# Inheriting a form-carrying child from a base variant and writing `child_forms = {}`
+# is still refused (the effective child still carries forms).
+rules_for_tests.manual_variant(
+    name = "grandparent_inherited_form_child_empty_forms",
+    block = ":grandparent_child_schematic",
+    child_forms = {},
+    layout = False,
+    processes = ["gf180mcuD"],
+    simulation_stages = 1,
+)
+
+fails_to_build_test(
+    name = "grandparent_inherited_form_child_empty_forms_test",
+    message = "child `parent` (//ledare/tests/child_forms_test:parent_extracted) carries child_forms (child=\"extracted\"), which must be stated explicitly by its parent: state `\"parent\": \"schematic\"` in `child_forms`, or name a plain child target that carries no forms",
+    target_under_test = ":grandparent_inherited_form_child_empty_forms",
+)
+
+fails_to_build_test(
+    name = "grandparent_inherited_form_child_empty_forms_parameters_test",
+    message = "child `parent` (//ledare/tests/child_forms_test:parent_extracted) carries child_forms (child=\"extracted\"), which must be stated explicitly by its parent: state `\"parent\": \"schematic\"` in `child_forms`, or name a plain child target that carries no forms",
+    target_under_test = ":grandparent_inherited_form_child_empty_forms_gf180mcuD_parameters",
+)
+
+rules_for_tests.manual_variant(
+    name = "grandparent_form_child_extracted",
+    block = ":grandparent",
+    child_forms = {"parent": "extracted"},
+    children = {"parent": ":parent_extracted"},
+    layout = False,
+    processes = ["gf180mcuD"],
+    simulation_stages = 1,
+)
+
+fails_to_build_test(
+    name = "grandparent_form_child_extracted_test",
+    message = "child_forms states \"extracted\" for child `parent` (//ledare/tests/child_forms_test:parent_extracted) on gf180mcuD, but //ledare/tests/child_forms_test:parent_extracted carries child_forms (child=\"extracted\") and has no layout",
+    target_under_test = ":grandparent_form_child_extracted",
+)
+
+fails_to_build_test(
+    name = "grandparent_form_child_extracted_parameters_test",
+    message = "child_forms states \"extracted\" for child `parent` (//ledare/tests/child_forms_test:parent_extracted) on gf180mcuD, but //ledare/tests/child_forms_test:parent_extracted carries child_forms (child=\"extracted\") and has no layout",
+    target_under_test = ":grandparent_form_child_extracted_gf180mcuD_parameters",
+)
+
+# Laid-out `ledare_variant` (`layout = True`) naming a form-carrying child is refused.
+with_fake_layout(
+    name = "grandparent_with_layout",
+    block = ":grandparent",
+    tags = ["manual"],
+)
+
+alias(
+    name = "grandparent_with_layout_facts",
+    actual = ":grandparent_facts",
+    tags = ["manual"],
+)
+
+alias(
+    name = "grandparent_with_layout_schematic",
+    actual = ":grandparent_schematic",
+    tags = ["manual"],
+)
+
+alias(
+    name = "grandparent_with_layout_measurement_types",
+    actual = ":grandparent_measurement_types",
+    tags = ["manual"],
+)
+
+rules_for_tests.manual_variant(
+    name = "laid_out_grandparent_form_child",
+    block = ":grandparent_with_layout",
+    children = {"parent": ":parent_extracted"},
+    layout = True,
+    processes = ["gf180mcuD"],
+    simulation_stages = 1,
+)
+
+fails_to_build_test(
+    name = "laid_out_grandparent_form_child_test",
+    message = "child `parent` (//ledare/tests/child_forms_test:parent_extracted) carries child_forms (child=\"extracted\"), which a variant with a layout cannot state",
+    target_under_test = ":laid_out_grandparent_form_child",
+)
+
+fails_to_build_test(
+    name = "laid_out_grandparent_form_child_parameters_test",
+    message = "child `parent` (//ledare/tests/child_forms_test:parent_extracted) carries child_forms (child=\"extracted\"), which a variant with a layout cannot state",
+    target_under_test = ":laid_out_grandparent_form_child_gf180mcuD_parameters",
+)
+
+# Refusal 6: `ledare_block` (both layoutless and laid-out) naming a form-carrying
+# child is refused in both `_block_parameters` and `_block`.
+rules_for_tests.block_parameters(
+    name = "grandparent_block_form_child_parameters",
+    children = {"parent": ":parent_extracted"},
+    descriptors = ":grandparent_parameters_descriptors",
+    layoutless = True,
+    message = "ledare.tests.child_forms_test.GrandparentParameters",
+    pdk = "gf180mcuD",
+    source = "//ledare/tests/child_forms_test:grandparent_block_form_child on gf180mcuD",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "grandparent_block_form_child_parameters_test",
+    message = "child `parent` (//ledare/tests/child_forms_test:parent_extracted) carries child_forms (child=\"extracted\"), which a ledare_block cannot state",
+    target_under_test = ":grandparent_block_form_child_parameters",
+)
+
+rules_for_tests.block_parameters(
+    name = "grandparent_laid_out_block_form_child_parameters",
+    children = {"parent": ":parent_extracted"},
+    descriptors = ":grandparent_parameters_descriptors",
+    layoutless = False,
+    message = "ledare.tests.child_forms_test.GrandparentParameters",
+    pdk = "gf180mcuD",
+    source = "//ledare/tests/child_forms_test:grandparent_laid_out_block_form_child on gf180mcuD",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "grandparent_laid_out_block_form_child_parameters_test",
+    message = "child `parent` (//ledare/tests/child_forms_test:parent_extracted) carries child_forms (child=\"extracted\"), which a ledare_block cannot state",
+    target_under_test = ":grandparent_laid_out_block_form_child_parameters",
+)
+
+rules_for_tests.block(
+    name = "grandparent_block_form_child",
+    block = "//ledare/tests/child_forms_test:grandparent_block_form_child",
+    children = {"parent": ":parent_extracted"},
+    children_circuits = [":parent_extracted_schematic_circuits"],
+    children_views = [":parent_extracted_schematic_views"],
+    exceptions = ":grandparent_exceptions_extract",
+    facts = ":grandparent_facts",
+    parameters_files = {"gf180mcuD": ":grandparent_gf180mcuD_parameters"},
+    parameters_message = "ledare.tests.child_forms_test.GrandparentParameters",
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": ":grandparent_gf180mcuD_requirements"},
+    script = "grandparent.schi.star",
+    script_descriptors = ":grandparent_parameters_descriptors",
+    stages = 1,
+    tags = ["manual"],
+    verification = ":grandparent_verification",
+    deps = [":parent_py_pb2"],
+)
+
+fails_to_build_test(
+    name = "grandparent_block_form_child_test",
+    message = "child `parent` (//ledare/tests/child_forms_test:parent_extracted) carries child_forms (child=\"extracted\"), which a ledare_block cannot state",
+    target_under_test = ":grandparent_block_form_child",
+)
+
+# Refusal 6b: missing-process and spec-less child overrides exercised through
+# `ledare_variant`'s real dependency ordering (`_block` -> `_block_parameters`
+# -> `_child_variants` -> `_check_child_forms` -> `_merge_child_arguments`),
+# ensuring the child-form diagnostic names field, child target, and process
+# instead of being masked by generic `check_process` or `_child_variants`.
+rules_for_tests.manual_variant(
+    name = "stage_gf_only",
+    block = "//ledare/tests/chain_fixture:stage",
+    processes = ["gf180mcuD"],
+)
+
+rules_for_tests.manual_variant(
+    name = "missing_pdk_child_variant",
+    block = "//ledare/tests/chain_fixture:chain",
+    child_forms = {"second": "extracted"},
+    children = {"second": ":stage_gf_only"},
+    layout = False,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+)
+
+fails_to_build_test(
+    name = "missing_pdk_child_variant_test",
+    message = "child_forms states \"extracted\" for child `second` (//ledare/tests/child_forms_test:stage_gf_only), which has no parameters on sky130A (only on gf180mcuD)",
+    target_under_test = ":missing_pdk_child_variant",
+)
+
+fails_to_build_test(
+    name = "missing_pdk_child_variant_parameters_test",
+    message = "child_forms states \"extracted\" for child `second` (//ledare/tests/child_forms_test:stage_gf_only), which has no parameters on sky130A (only on gf180mcuD)",
+    target_under_test = ":missing_pdk_child_variant_sky130A_parameters",
+)
+
+without_spec(
+    name = "sized_no_spec",
+    block = "//ledare/tests/variant_test:sized",
+    tags = ["manual"],
+)
+
+alias(
+    name = "sized_no_spec_schematic_circuits",
+    actual = "//ledare/tests/variant_test:sized_schematic_circuits",
+    tags = ["manual"],
+)
+
+alias(
+    name = "sized_no_spec_schematic_views",
+    actual = "//ledare/tests/variant_test:sized_schematic_views",
+    tags = ["manual"],
+)
+
+rules_for_tests.manual_variant(
+    name = "specless_child_variant",
+    block = ":parent",
+    child_forms = {"child": "extracted"},
+    children = {"child": ":sized_no_spec"},
+    layout = False,
+    processes = ["gf180mcuD"],
+    simulation_stages = 1,
+)
+
+fails_to_build_test(
+    name = "specless_child_variant_test",
+    message = "child_forms states \"extracted\" for child `child` (//ledare/tests/variant_test:sized) on gf180mcuD, but //ledare/tests/variant_test:sized has no spec",
+    target_under_test = ":specless_child_variant",
+)
+
+fails_to_build_test(
+    name = "specless_child_variant_parameters_test",
+    message = "child_forms states \"extracted\" for child `child` (//ledare/tests/variant_test:sized) on gf180mcuD, but //ledare/tests/variant_test:sized has no spec",
+    target_under_test = ":specless_child_variant_gf180mcuD_parameters",
+)
+
+# Missing-process and spec-less form-carrying `"schematic"` child overrides,
+# exercised through `ledare_variant`'s real dependency ordering (`_block` and
+# `_block_parameters`), ensuring the child-form diagnostic names field, child,
+# and process before generic `check_process` or spec checks mask it.
+rules_for_tests.manual_variant(
+    name = "chain_extracted_gf_only",
+    block = "//ledare/tests/chain_fixture:chain",
+    child_forms = {"first": "extracted"},
+    layout = False,
+    processes = ["gf180mcuD"],
+)
+
+rules_for_tests.manual_variant(
+    name = "missing_pdk_schematic_child_variant",
+    block = ":chain_parent",
+    child_forms = {"chain": "schematic"},
+    children = {"chain": ":chain_extracted_gf_only"},
+    layout = False,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    simulation_stages = 1,
+)
+
+fails_to_build_test(
+    name = "missing_pdk_schematic_child_variant_test",
+    message = "child_forms states \"schematic\" for child `chain` (//ledare/tests/child_forms_test:chain_extracted_gf_only), which has no parameters on sky130A (only on gf180mcuD)",
+    target_under_test = ":missing_pdk_schematic_child_variant",
+)
+
+fails_to_build_test(
+    name = "missing_pdk_schematic_child_variant_parameters_test",
+    message = "child_forms states \"schematic\" for child `chain` (//ledare/tests/child_forms_test:chain_extracted_gf_only), which has no parameters on sky130A (only on gf180mcuD)",
+    target_under_test = ":missing_pdk_schematic_child_variant_sky130A_parameters",
+)
+
+without_spec(
+    name = "parent_extracted_no_spec",
+    block = ":parent_extracted",
+    tags = ["manual"],
+)
+
+alias(
+    name = "parent_extracted_no_spec_schematic_circuits",
+    actual = ":parent_extracted_schematic_circuits",
+    tags = ["manual"],
+)
+
+alias(
+    name = "parent_extracted_no_spec_schematic_views",
+    actual = ":parent_extracted_schematic_views",
+    tags = ["manual"],
+)
+
+rules_for_tests.manual_variant(
+    name = "specless_schematic_child_variant",
+    block = ":grandparent",
+    child_forms = {"parent": "schematic"},
+    children = {"parent": ":parent_extracted_no_spec"},
+    layout = False,
+    processes = ["gf180mcuD"],
+    simulation_stages = 1,
+)
+
+fails_to_build_test(
+    name = "specless_schematic_child_variant_test",
+    message = "child_forms states \"schematic\" for child `parent` (//ledare/tests/child_forms_test:parent_extracted) on gf180mcuD, but //ledare/tests/child_forms_test:parent_extracted has no spec",
+    target_under_test = ":specless_schematic_child_variant",
+)
+
+fails_to_build_test(
+    name = "specless_schematic_child_variant_parameters_test",
+    message = "child_forms states \"schematic\" for child `parent` (//ledare/tests/child_forms_test:parent_extracted) on gf180mcuD, but //ledare/tests/child_forms_test:parent_extracted has no spec",
+    target_under_test = ":specless_schematic_child_variant_gf180mcuD_parameters",
+)
+
+# Refusal 7: `ledare_sweep` of a target that carries forms is refused (both
+# `"extracted"` and `"schematic"` form-carrying targets).
+rules_for_tests.sweep_pdk_entry(
+    name = "sweep_parent_extracted_pdk_entry",
+    block = ":parent_extracted",
+    layout = False,
+    pdk = "gf180mcuD",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "sweep_parent_extracted_pdk_entry_test",
+    message = "carries child_forms (child=\"extracted\"), and ledare_sweep of a target that carries child_forms isn't supported yet",
+    target_under_test = ":sweep_parent_extracted_pdk_entry",
+)
+
+rules_for_tests.sweep_pdk_entry(
+    name = "sweep_grandparent_child_schematic_pdk_entry",
+    block = ":grandparent_child_schematic",
+    layout = False,
+    pdk = "gf180mcuD",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "sweep_grandparent_child_schematic_pdk_entry_test",
+    message = "carries child_forms (parent=\"schematic\"), and ledare_sweep of a target that carries child_forms isn't supported yet",
+    target_under_test = ":sweep_grandparent_child_schematic_pdk_entry",
+)
+
+rules_for_tests.variant_requirements(
+    name = "sweep_parent_extracted_requirements",
+    block = ":parent_extracted",
+    layoutless = True,
+    pdk = "gf180mcuD",
+    source = "//ledare/tests/child_forms_test:sweep_parent_extracted_base on gf180mcuD",
+    sweep = "@@//ledare/tests/child_forms_test:sweep_parent_extracted",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "sweep_parent_extracted_requirements_test",
+    message = "carries child_forms (child=\"extracted\"), and ledare_sweep of a target that carries child_forms isn't supported yet",
+    target_under_test = ":sweep_parent_extracted_requirements",
+)
+
+license_check(name = "license_query")

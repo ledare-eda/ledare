@@ -70,7 +70,7 @@ comparator period relaxed to 3 ns by the user on November 18, 2026:
 - random input offset at most 15 mV at three sigma and mean magnitude at most 3
   mV, using 50 mismatch samples per corner and temperature;
 - each modeled MOS gradient contributes at most 10% of the 15 mV offset budget,
-  using [process.py](../process.py)'s gradient assumptions.
+  using [process.txtpb](../process.txtpb)'s gradient assumptions.
 
 The deterministic electrical checks cover five MOS corners, three temperatures
 (-40, 27, 125 °C), and three supplies (0.9, 1, 1.1 times 1.8 V). Mismatch covers

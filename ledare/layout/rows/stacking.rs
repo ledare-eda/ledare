@@ -152,33 +152,9 @@ pub struct CellBox {
     pub shapes: Vec<Shape>,
 }
 
-/// Of `rects`, each one's piece, by the index of one rectangle of it: the
-/// rectangles that touch or overlap, at an edge or a corner, join, as do
-/// those that join one of a piece.
-pub(crate) fn pieces(rects: &[Rect]) -> Vec<usize> {
-    fn root(parent: &mut [usize], mut i: usize) -> usize {
-        while parent[i] != i {
-            parent[i] = parent[parent[i]];
-            i = parent[i];
-        }
-        i
-    }
-    let mut parent: Vec<usize> = (0..rects.len()).collect();
-    let mut order: Vec<usize> = (0..rects.len()).collect();
-    order.sort_by_key(|&i| rects[i].x0);
-    for (k, &i) in order.iter().enumerate() {
-        for &j in &order[k + 1..] {
-            if rects[j].x0 > rects[i].x1 {
-                break;
-            }
-            if rects[j].y0 <= rects[i].y1 && rects[i].y0 <= rects[j].y1 {
-                let (a, b) = (root(&mut parent, i), root(&mut parent, j));
-                parent[a] = b;
-            }
-        }
-    }
-    (0..rects.len()).map(|i| root(&mut parent, i)).collect()
-}
+/// Of `rects`, each one's piece, by the index of one rectangle of it
+/// (`placed::cell_rules::pieces`).
+pub(crate) use placed::cell_rules::pieces;
 
 /// Of `shapes`, each one's wide space, 0 where it is of no wide metal, the
 /// space that its object keeps on its layer, of `m1` to `m5` or a cut between
@@ -305,32 +281,9 @@ pub(crate) fn own_net_spaces(tech: &Tech, shapes: &[Shape]) -> Result<Vec<i64>> 
 /// only where a shape overlaps the top plate); other metal of the layer,
 /// which joins no top plate's, isn't, though its cell draws a capacitor.
 pub(crate) fn bottom_plates(tech: &Tech, shapes: &[Shape]) -> Vec<i64> {
-    let mut spaces = vec![0; shapes.len()];
-    for c in &tech.pdk().layout.capacitors {
-        let plates: Vec<Rect> = shapes
-            .iter()
-            .filter(|s| s.layer == c.plate)
-            .map(|s| s.rect)
-            .collect();
-        if plates.is_empty() {
-            continue;
-        }
-        let at: Vec<usize> = (0..shapes.len())
-            .filter(|&i| shapes[i].layer == c.bottom)
-            .collect();
-        let rects: Vec<Rect> = at.iter().map(|&i| shapes[i].rect).collect();
-        let piece = pieces(&rects);
-        let under: BTreeSet<usize> = (0..at.len())
-            .filter(|&k| plates.iter().any(|p| rects[k].overlaps(p)))
-            .map(|k| piece[k])
-            .collect();
-        for (k, &i) in at.iter().enumerate() {
-            if under.contains(&piece[k]) {
-                spaces[i] = spaces[i].max(c.space_nm);
-            }
-        }
-    }
-    spaces
+    let layers: Vec<&str> = shapes.iter().map(|s| s.layer.as_str()).collect();
+    let rects: Vec<Rect> = shapes.iter().map(|s| s.rect).collect();
+    placed::cell_rules::bottom_plates(tech, &layers, &rects)
 }
 
 /// The ordinary space of `layer`, of which a margin from an abutting edge
@@ -2089,11 +2042,11 @@ pub fn array_pass(
         if cut.array_space_nm <= 0 {
             continue;
         }
-        let keep = w(if cut.array_reach_nm > 0 {
-            cut.array_reach_nm + tech.grid()
-        } else {
-            cut.array_space_nm
-        });
+        let keep = w(placed::cell_rules::array_keep(
+            tech,
+            cut.array_reach_nm,
+            cut.array_space_nm,
+        ));
         let on = |shapes: &[Shape]| -> Vec<Rect> {
             shapes
                 .iter()

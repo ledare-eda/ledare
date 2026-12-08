@@ -51,6 +51,7 @@ fn declarations() -> message::Declarations {
             left: vec!["R1".into()],
             right: None,
             name: Value::Str("loads".into()),
+            tap: Value::Str("down".into()),
             flipped: Value::Tuple(vec![Value::Str("R1".into())]),
             flipped_names: vec!["R1".into()],
             turned: Vec::new(),
@@ -326,6 +327,7 @@ fn declarations_refuse_invalid_names_sizes_and_patterns() {
         left: vec!["R1".into()],
         right: None,
         name: Value::Str("loads".into()),
+        tap: Value::Str("down".into()),
         flipped: Value::Str("R1".into()),
         flipped_names: Vec::new(),
         turned: Vec::new(),
@@ -335,7 +337,7 @@ fn declarations_refuse_invalid_names_sizes_and_patterns() {
     assert_eq!(kind, Kind::ROWS);
     // After the row's source, as a row of transistors' refusal.
     assert!(
-        words.starts_with("layout.py:7: resistors('R1', name='loads', flipped='R1'): "),
+        words.starts_with("layout.py:7: resistors('R1', name='loads', tap='down', flipped='R1'): "),
         "{words}"
     );
     let mut rows = inverter_rows();
@@ -614,6 +616,7 @@ fn the_rows_problems_name_their_rows() {
         left: vec!["R1".into(), "R2".into()],
         right: None,
         name: Value::Str("loads".into()),
+        tap: Value::Str("down".into()),
         flipped: Value::Tuple(Vec::new()),
         flipped_names: Vec::new(),
         turned: Vec::new(),
@@ -649,7 +652,7 @@ fn the_rows_problems_name_their_rows() {
             "Rows:",
             "    tap(\"vdd\", name=\"top\"),  # rows[0]",
             "    row(\"M1 | M2\", sd=\"up\", name=\"pair\"),  # rows[1]",
-            "    resistors('R1 R2', name='loads'),  # rows[2]",
+            "    resistors('R1 R2', name='loads', tap='down'),  # rows[2]",
             "    tap(\"vss\", name=\"ground\"),  # rows[3]",
         ]
         .join("\n")
@@ -701,6 +704,64 @@ fn a_frames_problems_are_within_it() {
         paths,
         ["frames[1].rows[0]", "frames[1]", "frames[1].rows[7]"]
     );
+}
+
+#[test]
+fn multi_frame_problems_render_and_number_within_each_frame() {
+    let loads = Native::Resistors(Resistors {
+        left: vec!["R1".into()],
+        right: None,
+        name: Value::Str("loads".into()),
+        tap: Value::Str("down".into()),
+        flipped: Value::Tuple(Vec::new()),
+        flipped_names: Vec::new(),
+        turned: Vec::new(),
+        source: Some("a.py:5".into()),
+    });
+    let declared = message::Declarations {
+        frames: vec![
+            declared_frame("left", &[loads, row_of_pair("pair_l", "a.py:9")]),
+            declared_frame("right", &[row_of_pair("pair_r", "b.py:2")]),
+        ],
+        ..Default::default()
+    };
+    let problems = message::Problems {
+        frames: vec![
+            message::FrameProblems {
+                problems: vec![problem("rows[0]", "left wrong", "left valid")],
+                frame: "left".into(),
+                index: 0,
+                ..Default::default()
+            },
+            message::FrameProblems {
+                problems: vec![problem("rows[0]", "right wrong", "right valid")],
+                frame: "right".into(),
+                index: 1,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    assert_eq!(
+        rendered(&problems, &declared),
+        [
+            "a.py:9: row(\"M1 | M2\", sd=\"up\", name=\"pair_l\"): left wrong; left valid",
+            "b.py:2: row(\"M1 | M2\", sd=\"up\", name=\"pair_r\"): right wrong; right valid",
+            "",
+            "Rows of frame('left', ...):",
+            "    resistors('R1', name='loads', tap='down'),  # frames[0].rows[0]",
+            "    row(\"M1 | M2\", sd=\"up\", name=\"pair_l\"),  # frames[0].rows[1]",
+            "",
+            "Rows of frame('right', ...):",
+            "    row(\"M1 | M2\", sd=\"up\", name=\"pair_r\"),  # frames[1].rows[0]",
+        ]
+        .join("\n")
+    );
+    let paths: Vec<String> = numbered(&problems, &declared)
+        .into_iter()
+        .map(|p| p.path)
+        .collect();
+    assert_eq!(paths, ["frames[0].rows[1]", "frames[1].rows[0]"]);
 }
 
 #[test]
@@ -954,6 +1015,7 @@ mod subcells {
                 instances: strings(instances),
                 ports: strings(ports),
                 axis,
+                left_to_right_devices: if axis { strings(devices) } else { Vec::new() },
                 ..Default::default()
             }),
             cells: MessageField::some(cells),

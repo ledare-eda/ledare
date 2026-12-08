@@ -216,11 +216,14 @@ expansion writes one for two rows' gate straps, or two rows' contacts, on one
 wire that stand too near across for a via each, or a space past it, and that its
 rule takes ([stick_format.md](stick_format.md#wires-and-joins)). Another net's
 escape across the piece it refuses before the lowering does, but of a pair past
-what two vias need, which it keeps on a via each. Of such a pair that it joins,
+what two vias need, which it keeps on a via each. Of each pair that it joins,
 the reaching join's stop on the run is a junction on the wire's metal, which a
 distance of 0 holds at the turn's place across, so that the run holds its stops
-across as with a via each; the lowering chooses the run's height, as any wire's,
-and the wire's and its columns' pins stand where it puts the track.
+across as with a via each; where the reaching join is the wire's first or last
+stop, a tail past it, away from the kept via, ends the run, its piece a grid
+step long at least and as long as the run's least area or its pin's least length
+needs. The lowering chooses the run's height, as any wire's, and the wire's and
+its columns' pins stand where it puts the track.
 
 A bundle is an ordered set of native contacts. A native access chooses a
 vertical escape side and landing layer. A collector gathers a bundle onto a
@@ -1081,25 +1084,25 @@ refuses the same pairs earlier, at the call of a `correspondence` or an `image`
 that pairs two heads unalike, and a stick diagram's front end at the join, where
 the text pairs them.
 
-These checks compare the cut choices within one drawing. Distinct subcells that
-the layout placing them pairs are compared for no cut choice: not a net stated
-whole (`single_cuts`), not a via's `cuts`, and not a head's, whether a diagram's
-subcell states `head_cuts` or a script's parameters name a subcell's head by its
-path (`upper/pair.xn.gate.1`). A procedural layout's parameters' statement of
-one net whole covers that net in every drawing of its script that draws it, the
-block's own and each subcell's. A stick diagram's subcell is drawn from its own
-`layout(...)`, so its statements cover its own drawing alone: a diagram that
-states `single_cuts(["bias"])` in one subcell leaves another subcell's `bias`
-unstated. Either way, a net that the placing layout pairs with it in another
-subcell must be stated alike, as nothing compares the two. A check across
-subcells, from a record of each subcell's cut choices at each of its pins, is a
-follow-up for every kind of statement. A script's run refuses the one case that
-the parameters make in one statement: a subcell's head named by its path on a
-net that the subcell exports any pin of, at the first `export` of the net, a
-terminal at the head, a segment, a part, a cell's pin passed through, whatever
-reaches it, as the placing layout could pair that pin with another subcell's. A
-head on a net that its subcell exports nothing of, which no pin of the subcell
-reaches, is named by its path and draws.
+Paired pins of placed subcells and child blocks—paired by a stick diagram's
+`mirror_x`, `mirror_y`, or `half_turn`, or by a procedural script's
+`correspondence` or `image`—are also checked in the placing layout's drawing
+step, before lowering runs. For each paired pin, the check traces the pin's
+electrical connected component inside its placed cell (including nested subcells
+and child blocks) and compares the **stated** single-cut choices reaching that
+pin across all three statement kinds: whole-net `single_cuts`, named gate heads
+(`head_cuts = "one"` or procedural `single_cuts` `at`), and named routing vias
+(`cuts = "one"` or procedural `single_cuts` `at`), matching named items by
+cut-layer count. Unstated single cuts chosen by the solver and geometry-forced
+`sized_cuts` are not compared here; redundant-cuts sign-off handles them. A
+mismatch is refused naming the pairing, both pins, each side's statements (or
+their absence) in that layout's own syntax, and how to make them agree. Because
+paired pins are checked where the placing layout pairs them, a procedural
+subcell's head on an exported net may be named by its path (`<path>/<pin>`) when
+unpaired, or paired with a matching named head on its mirror partner. If two
+paired subcells' nets differ in via structure so that one has a via the other
+lacks, matching named vias by count may be impossible: drop the single cut or do
+not pair those pins.
 
 Refused besides: by a script's host, after the run, once the rows are placed,
 any via whose name is a head's pin, whatever its `cuts` and wherever the script

@@ -705,8 +705,494 @@ mod rows_of_cells {
         assert!(sky.no_layers.is_empty());
     }
 
+    /// A frame of `rows` named `name`, of no gaps or images stated.
+    fn frame(name: &str, rows: Vec<Native>) -> Option<Frame> {
+        Some(Frame {
+            name: name.to_string(),
+            rows,
+            gaps: Vec::new(),
+            images: Vec::new(),
+        })
+    }
+
+    /// `frames` placed side by side on `pdk`, aligned at their tops, with
+    /// `meets`, of `module`'s instances.
+    fn beside(
+        pdk: &str,
+        module: &str,
+        frames: &[Option<Frame>],
+        meets: &[Meet],
+    ) -> Placing<Placement> {
+        given_in(pdk, module, |given| {
+            place_frames(
+                given,
+                frames,
+                &[],
+                &Value::from("top"),
+                &[],
+                None,
+                None,
+                meets,
+            )
+        })
+    }
+
+    /// Frame `k` of `placed`, frames side by side, as the facing reads it
+    /// where it stands: its rows, its own shapes and its rows of cells'
+    /// cells', as `place_frames` read it beside the frames before it.
+    fn frame_alone(placed: &Placement, k: usize) -> Placement {
+        let frame = &placed.frames[k];
+        Placement {
+            rows: (placed.rows.iter())
+                .filter(|r| r.frame == frame.name)
+                .cloned()
+                .collect(),
+            shapes: frame.shapes.clone(),
+            cell_shapes: (placed.cell_shapes.iter())
+                .filter(|c| frame.rows.contains(&c.row))
+                .cloned()
+                .collect(),
+            ..placed.clone()
+        }
+    }
+
     #[test]
-    fn an_instance_is_placed_once_and_frames_side_by_side_place_none() {
+    fn frames_side_by_side_stand_as_far_apart_as_their_cells_shapes_ask() {
+        for pdk in ["gf180mcuD", "sky130A"] {
+            let found = beside(
+                pdk,
+                "top",
+                &[
+                    frame("left", vec![cells_row(&["X1"])]),
+                    frame("right", vec![tap("ground", "vss"), mos("nmos", "MN", "up")]),
+                ],
+                &[],
+            )
+            .expect("frames side by side place a row of cells");
+            let tech = tech(pdk);
+            // The cells stand in the left frame, which their shapes span,
+            // the instance placed once, as in one frame.
+            let [left, right] = found.frames.as_slice() else {
+                panic!("two frames");
+            };
+            assert_eq!(left.rows, vec!["stages".to_string()], "{pdk}");
+            let placements: Vec<&str> = (found.rows.iter())
+                .flat_map(|r| r.placements.iter().map(|p| p.name.as_str()))
+                .collect();
+            assert_eq!(placements, vec!["X1"], "{pdk}");
+            assert!(!found.cell_shapes.is_empty(), "{pdk}");
+            assert!(found.cell_shapes.iter().all(|c| c.row == "stages"), "{pdk}");
+            let cells =
+                devices::bounding(found.cell_shapes.iter().map(|c| c.shape.rect)).expect("a box");
+            assert!(left.extent.contains(&cells), "{pdk}");
+            // None of the cells' shapes is among the rows' own, which the
+            // drawing step draws, as it places the cell.
+            assert!(left.shapes.is_empty(), "{pdk}");
+            // The right frame stands as near the left as the rules between
+            // its shapes and the cells' allow, on the grid: there, they ask
+            // nothing more, and a grid step nearer, they ask for a move.
+            let here = frame_alone(&found, 0);
+            let views = [facing_frame(&here, &[])];
+            let there = frame_alone(&found, 1);
+            let asked = |dx: i64| {
+                placed::facing::clearance(
+                    &tech,
+                    LeastRows::default(),
+                    &views,
+                    &facing_frame(&shifted(&there, dx, 0), &[]),
+                )
+                .expect("the rules")
+            };
+            assert_eq!(asked(0), 0, "{pdk}");
+            assert!(asked(-tech.grid()) > 0, "{pdk}");
+            assert!(right.envelope.x0 > left.envelope.x1, "{pdk}");
+        }
+    }
+
+    #[test]
+    fn an_instance_is_placed_once_across_frames_side_by_side_too() {
+        let found = beside(
+            "sky130A",
+            "top",
+            &[
+                frame("left", vec![cells_row(&["X1"])]),
+                frame(
+                    "right",
+                    vec![match cells_row(&["X1"]) {
+                        Native::Instances(i) => Native::Instances(Instances {
+                            name: Value::from("again"),
+                            ..i
+                        }),
+                        _ => unreachable!(),
+                    }],
+                ),
+            ],
+            &[],
+        );
+        assert_eq!(
+            found,
+            Err(Failure::Error(Error::Rows(
+                "place_frames places X1 in two rows of cells; an instance is placed once"
+                    .to_string()
+            )))
+        );
+    }
+
+    /// A frame of one row of cells, `row`, as `base`'s, its cells' shapes
+    /// `shapes`, each its layer, its rectangle and its `exclude_fill`
+    /// group, where they stand, and no shape of its own.
+    fn marked(base: &Placement, row: &str, shapes: &[(&str, Rect, Option<usize>)]) -> Placement {
+        let envelope = devices::bounding(shapes.iter().map(|(_, r, _)| *r)).expect("a box");
+        Placement {
+            rows: vec![Row {
+                name: row.to_string(),
+                offset: 0,
+                envelope,
+                ..base.rows[0].clone()
+            }],
+            shapes: Vec::new(),
+            cell_shapes: (shapes.iter())
+                .map(|&(layer, rect, group)| CellShape {
+                    shape: Shape::new(layer, rect, ""),
+                    row: row.to_string(),
+                    group,
+                })
+                .collect(),
+            ..base.clone()
+        }
+    }
+
+    /// Frames side by side on gf180mcuD, bottoms aligned, of cells `X<k>` of
+    /// modules `cell_<k>`, each drawing `cells[k]`, each a layer and a
+    /// rectangle: frame `frame_<f>` holds a row of cells, `row_<k>`, of each
+    /// cell of `frames[f]`, top to bottom, at least 5 um apart, but the cell
+    /// `capacitor`, whose row is a row of a capacitor, `cap`, of C1, in its
+    /// stead; the cells `grouped`, by index, of one `exclude_fill`, the
+    /// capacitor's row among them; `gaps` between the frames, and placed
+    /// again where a lowering's solve put them, each frame's rows' gaps `at`
+    /// and the frames' gaps `apart`: the reviews of step 7's repeats
+    /// (scratch/pr302_round3's `framed_placement`).
+    struct Framed<'a> {
+        cells: &'a [&'a [(&'a str, Rect)]],
+        frames: &'a [&'a [usize]],
+        capacitor: Option<usize>,
+        grouped: &'a [usize],
+        gaps: &'a [StatedGap],
+    }
+
+    impl Framed<'_> {
+        fn placed(&self, at: Option<&[Vec<i64>]>, apart: Option<&[i64]>) -> Placing<Placement> {
+            use crate::declarations::Capacitors;
+            use buffa::MessageField;
+            use cell_rust_proto::ledare as cell;
+            use circuit_rust_proto::ledare as circuit;
+            let tech = tech("gf180mcuD");
+            let instance = |k: usize| format!("X{k}");
+            let module = |k: usize| format!("cell_{k}");
+            let mut libraries = BTreeMap::new();
+            let mut modules = BTreeMap::new();
+            let mut instances = BTreeMap::new();
+            for (k, drawn) in self.cells.iter().enumerate() {
+                if Some(k) == self.capacitor {
+                    continue;
+                }
+                let shapes = (drawn.iter())
+                    .map(|(layer, r)| cell::Shape {
+                        layer: layer.to_string(),
+                        rect: MessageField::some(cell::Rect {
+                            x0: r.x0,
+                            y0: r.y0,
+                            x1: r.x1,
+                            y1: r.y1,
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    })
+                    .collect();
+                libraries.insert(
+                    module(k),
+                    cell::Library {
+                        pdk: tech.name().into(),
+                        top: module(k),
+                        cells: vec![cell::Cell {
+                            name: module(k),
+                            body: Some(cell::cell::Body::Geometry(Box::new(cell::Geometry {
+                                shapes,
+                                ..Default::default()
+                            }))),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                );
+                modules.insert(
+                    module(k),
+                    circuit::Module {
+                        name: module(k),
+                        ..Default::default()
+                    },
+                );
+                instances.insert(
+                    instance(k),
+                    circuit::Instance {
+                        name: instance(k),
+                        module: module(k),
+                        ..Default::default()
+                    },
+                );
+            }
+            let row = |k: usize| {
+                if Some(k) == self.capacitor {
+                    return Native::Capacitors(Capacitors {
+                        names: vec!["C1".to_string()],
+                        name: Value::from("cap"),
+                        contacts: Value::from("left"),
+                        turned: Vec::new(),
+                        source: None,
+                    });
+                }
+                Native::Instances(Instances {
+                    left: vec![instance(k)],
+                    right: None,
+                    name: Value::from(format!("row_{k}").as_str()),
+                    mirrored: Vec::new(),
+                    turned: Vec::new(),
+                    source: None,
+                })
+            };
+            let frames: Vec<Option<Frame>> = (self.frames.iter().enumerate())
+                .map(|(f, held)| {
+                    Some(Frame {
+                        name: format!("frame_{f}"),
+                        rows: held.iter().map(|&k| row(k)).collect(),
+                        gaps: vec![StatedGap::AtLeast(5_000); held.len() - 1],
+                        images: Vec::new(),
+                    })
+                })
+                .collect();
+            let groups = [FillGroup {
+                instances: (self.grouped.iter())
+                    .filter(|&&k| Some(k) != self.capacitor)
+                    .map(|&k| instance(k))
+                    .collect(),
+                rows: (self.grouped.iter())
+                    .filter(|&&k| Some(k) == self.capacitor)
+                    .map(|_| "cap".to_string())
+                    .collect(),
+            }];
+            let given = Given {
+                tech: &tech,
+                least: LeastRows::default(),
+                devices: &Default::default(),
+                grounds: &Default::default(),
+                resistors: &Default::default(),
+                capacitors: &Default::default(),
+                diodes: &Default::default(),
+                children: Children {
+                    instances: &instances,
+                    cells: &libraries,
+                    differing: &Default::default(),
+                    modules: &modules,
+                    subcells: &Default::default(),
+                },
+                matched: &Default::default(),
+                current: &[],
+                single: &[],
+                single_at: &[],
+                untaken: &Default::default(),
+                uncontacted: &Default::default(),
+                script: false,
+                rows: (0x302, PLACED.fetch_add(1, Ordering::Relaxed)),
+                fill_groups: &groups,
+                units: &Default::default(),
+            };
+            let heights;
+            let at = match (at, apart) {
+                (Some(at), _) => Some(at),
+                (None, Some(_)) => {
+                    heights = (self.frames.iter())
+                        .map(|held| vec![5_000; held.len() - 1])
+                        .collect::<Vec<_>>();
+                    Some(heights.as_slice())
+                }
+                (None, None) => None,
+            };
+            place_frames(
+                &given,
+                &frames,
+                self.gaps,
+                &Value::from("bottom"),
+                &[],
+                at,
+                apart,
+                &[],
+            )
+        }
+    }
+
+    /// The gaps between `placed`'s frames, between their envelopes.
+    fn gaps_of(placed: &Placement) -> Vec<i64> {
+        (placed.frames.windows(2))
+            .map(|p| p[1].envelope.x0 - p[0].envelope.x1)
+            .collect()
+    }
+
+    #[test]
+    fn an_exclude_fill_whose_members_stand_in_two_frames_is_refused() {
+        // A statement's members stand in one frame of frames side by side:
+        // its box would join the frames across the gaps that the routing
+        // moves, one box over every member where it names a passive row,
+        // whatever stands between (the review of step 7's third round: a row
+        // of a capacitor and a cell two frames apart, whose box overlapped
+        // the middle frame's cell's exclusion, which `finish` refuses). So
+        // is a statement of cells alone, whose box no rule can join two
+        // frames by, which a statement for each frame draws alike.
+        let r = Rect::new(0, 0, 5_000, 5_000);
+        let cell: &[(&str, Rect)] = &[("ndmy", r), ("pmndmy", r)];
+        let gaps = [StatedGap::AtLeast(30_000), StatedGap::AtLeast(30_000)];
+        for (capacitor, members) in [(Some(0), "'cap'"), (None, "'X0', 'X2'")] {
+            let found = Framed {
+                cells: &[cell, cell, cell],
+                frames: &[&[0], &[1], &[2]],
+                capacitor,
+                grouped: &[0, 2],
+                gaps: &gaps,
+            }
+            .placed(None, None);
+            let members = match capacitor {
+                Some(_) => format!("'X2', {members}"),
+                None => members.to_string(),
+            };
+            assert_eq!(
+                found,
+                Err(Failure::Error(Error::Rows(format!(
+                    "place_frames: an `exclude_fill` of {members} has members in frames \
+                     'frame_0' and 'frame_2', but a statement's members stand in one frame \
+                     of frames side by side: the fill exclusion that it draws over them would \
+                     join the frames across their gaps, which the routing moves; state one \
+                     `exclude_fill` for each frame"
+                ))))
+            );
+        }
+    }
+
+    #[test]
+    fn a_groups_areas_in_two_rows_keep_the_other_frames_fill_exclusions_across() {
+        // On gf180mcuD, whose NDMY shapes keep 20 um apart or merge (DE.4):
+        // frame_0 holds a cell of an `exclude_fill` group in each of two
+        // rows, a 5 um square over a 40 um bar, at least 5 um apart, over
+        // which the group's statement draws one box; frame_1's marker of no
+        // group stands high up. The box grows up as a lowering raises the
+        // square's row, so frame_1's marker keeps the fill exclusion's
+        // space from the band of the group's areas across, whatever their
+        // heights: 20 um from the bar's end, where a box held by one row let
+        // it stand 2.5 um away, and the box that a raised row grew came
+        // 10.3 um from it, which `finish` refused (the review of step 7's
+        // third round). Placed again with the square's row raised 10 um,
+        // the gap holds, and the box that `finish` draws there keeps the
+        // space.
+        let r = Rect::new;
+        let (top, base, high) = (
+            r(0, 0, 5_000, 5_000),
+            r(0, 0, 40_000, 5_000),
+            r(0, 35_000, 5_000, 40_000),
+        );
+        let cells: &[&[(&str, Rect)]] = &[
+            &[("ndmy", top), ("pmndmy", top)],
+            &[("ndmy", base), ("pmndmy", base)],
+            &[("ndmy", high), ("m1", top)],
+        ];
+        let gaps = [StatedGap::AtLeast(2_500)];
+        let framed = Framed {
+            cells,
+            frames: &[&[0, 1], &[2]],
+            capacitor: None,
+            grouped: &[0, 1],
+            gaps: &gaps,
+        };
+        let placed = framed.placed(None, None).expect("placed");
+        assert_eq!(gaps_of(&placed), [20_000]);
+        assert!(placed.frames.iter().all(|f| f.bridges.is_empty()));
+        let raised = [vec![15_000], Vec::new()];
+        let again = framed
+            .placed(Some(&raised), Some(&[20_000]))
+            .expect("placed again with the square's row raised");
+        assert_eq!(gaps_of(&again), [20_000]);
+        // The box that `finish` draws over the areas where they stand, and
+        // frame_1's marker.
+        let tech = tech("gf180mcuD");
+        let areas: Vec<(usize, Rect)> = (again.cell_shapes.iter())
+            .filter(|c| c.shape.layer == "pmndmy")
+            .map(|c| (0, c.shape.rect))
+            .collect();
+        let [(_, drawn)] = placed::cell_rules::bridges(&tech, &areas)[..] else {
+            panic!("one box over {areas:?}");
+        };
+        let marker = (again.cell_shapes.iter())
+            .find(|c| c.row == "row_2" && c.shape.layer == "ndmy")
+            .expect("frame_1's marker")
+            .shape
+            .rect;
+        let square = u128::from(20_000_u64).pow(2);
+        assert!(
+            drawn.squared_distance(&marker).is_some_and(|d| d >= square),
+            "{drawn:?} and {marker:?}"
+        );
+    }
+
+    #[test]
+    fn frames_keep_their_fill_exclusions_from_the_box_that_a_frames_group_draws() {
+        // On gf180mcuD: frame `two`'s row of cells holds two cells of one
+        // `exclude_fill` group, their stated areas 14 um apart, one tall and
+        // one short, over which the group's statement draws one box, which
+        // the frame holds, owned by its row; frame `four`'s marker of no
+        // group high up faces the box beyond the short area but no marker:
+        // it keeps the box's space, where its facing of the markers alone
+        // would stand it nearer.
+        let tech = tech("gf180mcuD");
+        let base = placed("gf180mcuD", &[cells_row(&["X1"])]).expect("placed");
+        let r = Rect::new;
+        let (b, c, d) = (
+            r(0, 0, 5_000, 55_000),
+            r(19_000, 0, 24_000, 5_000),
+            r(0, 50_000, 5_000, 55_000),
+        );
+        let two = marked(
+            &base,
+            "two",
+            &[
+                ("ndmy", b, Some(0)),
+                ("pmndmy", b, Some(0)),
+                ("ndmy", c, Some(0)),
+                ("pmndmy", c, Some(0)),
+            ],
+        );
+        let four = marked(&base, "four", &[("ndmy", d, None)]);
+        assert_eq!(
+            held_bridges(&tech, &two),
+            vec![Bridge {
+                layer: "ndmy".to_string(),
+                rect: r(0, 0, 24_000, 55_000),
+                group: 0,
+                row: "two".to_string(),
+            }]
+        );
+        let moved = [two];
+        let held = given("gf180mcuD", |given| clearance(given, &moved, &four)).expect("rules");
+        assert_eq!(held, c.x1 + 20_000);
+        let views = [facing_frame(&moved[0], &[])];
+        let alone = placed::facing::clearance(
+            &tech,
+            LeastRows::default(),
+            &views,
+            &facing_frame(&four, &[]),
+        )
+        .expect("rules");
+        assert_eq!(alone, b.x1 + 20_000);
+    }
+
+    #[test]
+    fn an_instance_is_placed_once() {
         assert_eq!(
             placed(
                 "sky130A",
@@ -724,36 +1210,6 @@ mod rows_of_cells {
             Err(Failure::Error(Error::Rows(
                 "place_rows places X2 in two rows of cells; an instance is placed once".to_string()
             )))
-        );
-        let frame = |name: &str, rows: Vec<Native>| {
-            Some(Frame {
-                name: name.to_string(),
-                rows,
-                gaps: Vec::new(),
-                images: Vec::new(),
-            })
-        };
-        let found = given("sky130A", |given| {
-            place_frames(
-                given,
-                &[
-                    frame("left", vec![cells_row(&["X1"])]),
-                    frame("right", vec![tap("ground", "vss"), mos("nmos", "MN", "up")]),
-                ],
-                &[],
-                &Value::from("top"),
-                &[],
-                None,
-                None,
-                &[],
-            )
-        });
-        let Err(Failure::Error(Error::Rows(words))) = found else {
-            panic!("frames side by side with a row of cells are refused");
-        };
-        assert!(
-            words.starts_with("place_frames: frame 'left' holds a row of cells"),
-            "{words}"
         );
     }
 
@@ -1128,41 +1584,80 @@ mod rows_of_cells {
                  touch: a meet joins the pins of two neighbouring rows"
             )
         );
-        // Frames side by side, which place no rows of cells, place no meet.
-        let found = given_in("sky130A", "dac", |given| {
-            place_frames(
-                given,
-                &[
-                    Some(Frame {
-                        name: "left".to_string(),
-                        rows: vec![tap("ground", "vss"), mos("nmos", "MN", "up")],
-                        gaps: Vec::new(),
-                        images: Vec::new(),
-                    }),
-                    Some(Frame {
-                        name: "right".to_string(),
-                        rows: vec![tap("tie", "vss"), mos("other", "MN", "up")],
-                        gaps: Vec::new(),
-                        images: Vec::new(),
-                    }),
-                ],
-                &[],
-                &Value::from("top"),
-                &[],
-                None,
-                None,
-                &dac_meets(),
-            )
-        });
-        let Err(Failure::Error(Error::Rows(words))) = found else {
-            panic!("frames side by side with a meet are refused: {found:?}");
-        };
-        assert!(
-            words.starts_with(&format!(
-                "{opening}frames side by side don't place a meet yet"
-            )),
-            "{words}"
+        // Frames side by side: a meet joins two rows of one frame, and one
+        // whose rows stand in two frames is refused, as the frames stand by
+        // the rules between their shapes.
+        let [comparator, arrays] = <[Native; 2]>::try_from(dac_rows()).expect("two rows");
+        let found = beside(
+            "sky130A",
+            "dac",
+            &[
+                frame("upper", vec![comparator]),
+                frame("lower", vec![arrays]),
+            ],
+            &dac_meets(),
         );
+        let Err(Failure::Error(Error::Rows(words))) = found else {
+            panic!("a meet across frames is refused: {found:?}");
+        };
+        assert_eq!(
+            words,
+            format!(
+                "{opening}it joins row 'comparator' of frame 'upper' to row 'arrays' of frame \
+                 'lower', but a meet joins two rows of one frame: frames side by side stand as \
+                 far apart as the rules between their shapes ask, their cells' among them, so \
+                 that no cell abuts another frame's; join the two by the routing, or place both \
+                 rows in one frame"
+            )
+        );
+    }
+
+    #[test]
+    fn a_meet_of_one_frame_s_rows_stands_beside_another_frame() {
+        // The DAC's comparator over its arrays, their meets' pins touching,
+        // as in one frame, in a frame beside one of a tap and a transistor.
+        for pdk in ["gf180mcuD", "sky130A"] {
+            let alone = dac(pdk, &dac_rows(), &[StatedGap::Nm(0)], &dac_meets())
+                .expect("the DAC's rows placed alone");
+            let found = given_in(pdk, "dac", |given| {
+                place_frames(
+                    given,
+                    &[
+                        Some(Frame {
+                            name: "dac".to_string(),
+                            rows: dac_rows(),
+                            gaps: vec![StatedGap::Nm(0)],
+                            images: Vec::new(),
+                        }),
+                        frame(
+                            "beside",
+                            vec![tap("ground", "vss"), mos("nmos", "MN", "up")],
+                        ),
+                    ],
+                    &[],
+                    &Value::from("top"),
+                    &[],
+                    None,
+                    None,
+                    &dac_meets(),
+                )
+            })
+            .expect("a meet of one frame's rows placed beside another frame");
+            // The DAC's frame stands first, where its rows stand alone, its
+            // cells where the meets put them.
+            let at = |placed: &Placement| -> Vec<(String, geometry::Transform)> {
+                (placed.rows.iter())
+                    .flat_map(|r| r.placements.iter())
+                    .map(|p| (p.name.clone(), p.transform))
+                    .collect()
+            };
+            let theirs: Vec<_> = at(&found)
+                .into_iter()
+                .filter(|(name, _)| name != "MN")
+                .collect();
+            assert_eq!(theirs, at(&alone), "{pdk}");
+            assert_eq!(found.frames[0].offset, 0, "{pdk}");
+        }
     }
 
     #[test]
@@ -1195,6 +1690,271 @@ mod rows_of_cells {
                 .any(|p| p.wrong == "vdd is the bulk of no transistor in the rows"),
             "{problems:?}"
         );
+    }
+
+    #[test]
+    fn frames_align_at_subcell_axes_and_linked_spanning_trees_and_refuse_invalid() {
+        let row_turned = |name: &str, instances: &[&str], angle: Option<i64>| {
+            Native::Instances(Instances {
+                left: instances.iter().map(|n| n.to_string()).collect(),
+                right: None,
+                name: Value::from(name),
+                mirrored: Vec::new(),
+                turned: angle
+                    .map(|a| vec![(instances[0].to_string(), a)])
+                    .unwrap_or_default(),
+                source: Some("cells.stk:4".into()),
+            })
+        };
+        let subcell_map = |names: &[&str]| -> BTreeMap<String, crate::instances::Subcell> {
+            let ports: BTreeSet<String> = ["in", "out", "vdd", "vss"]
+                .into_iter()
+                .map(String::from)
+                .collect();
+            names
+                .iter()
+                .map(|n| {
+                    (
+                        (*n).to_string(),
+                        crate::instances::Subcell {
+                            ports: ports.clone(),
+                            axis: false,
+                            paired: false,
+                            member: false,
+                        },
+                    )
+                })
+                .collect()
+        };
+        let with_subcells =
+            |subs: &BTreeMap<String, crate::instances::Subcell>,
+             change: fn(&mut BTreeMap<String, cell_rust_proto::ledare::Library>),
+             run: &dyn Fn(&Given<'_>) -> Placing<Placement>| {
+                given_changed("gf180mcuD", "top", change, |base| {
+                    let mut given = *base;
+                    given.children.subcells = subs;
+                    run(&given)
+                })
+            };
+        let subs = subcell_map(&["X1", "X2"]);
+
+        // 1. Align a single-subcell `cells` row (with off-centre `twice_axis_y = 2800`,
+        //    i.e., local y = 1400 nm) with a tap rail, both upright and turned 180 degrees.
+        for (angle, expected_twice) in [(None, 2800i64), (Some(180), 2000i64)] {
+            let found = with_subcells(
+                &subs,
+                |libs| {
+                    geometry_of(libs, "unit").twice_axis_y = Some(2800);
+                },
+                &|given| {
+                    place_frames(
+                        given,
+                        &[
+                            frame("left", vec![row_turned("stages", &["X1"], angle)]),
+                            frame("right", vec![tap("ground", "vss"), mos("nmos", "MN", "up")]),
+                        ],
+                        &[],
+                        &Value::Tuple(vec![Value::from("stages"), Value::from("ground")]),
+                        &[],
+                        None,
+                        None,
+                        &[],
+                    )
+                },
+            )
+            .expect("subcell axis aligns with rail");
+            let ground = found.rows.iter().find(|r| r.name == "ground").unwrap();
+            let rail = ground.rail.as_ref().unwrap().shape.rect;
+            let stages = found.rows.iter().find(|r| r.name == "stages").unwrap();
+            let placed_twice = expected_twice + 2 * stages.offset;
+            assert_eq!(
+                rail.y0 + rail.y1,
+                placed_twice,
+                "angle={angle:?}: rail middle must match transformed subcell axis"
+            );
+        }
+
+        // 2. Linked alignment across a non-monotone 3-frame spanning tree (0 <-- 2 <-- 1):
+        //    frame 0 (bias, bottom-aligned with frame 2) and frames 1 & 2 (subcells) aligned at axes.
+        let linked = with_subcells(
+            &subs,
+            |libs| {
+                geometry_of(libs, "unit").twice_axis_y = Some(2400);
+            },
+            &|given| {
+                let links = vec![
+                    DeclaredAlignLink {
+                        frame: 2,
+                        anchor: DeclaredAlignAnchor::Bottom,
+                        reference: 0,
+                        ref_anchor: DeclaredAlignAnchor::Bottom,
+                    },
+                    DeclaredAlignLink {
+                        frame: 1,
+                        anchor: DeclaredAlignAnchor::Row("stage_a".into()),
+                        reference: 2,
+                        ref_anchor: DeclaredAlignAnchor::Row("stage_b".into()),
+                    },
+                ];
+                place_frames_linked(
+                    given,
+                    &[
+                        frame("bias", vec![tap("ground", "vss"), mos("nmos", "MN", "up")]),
+                        frame("left", vec![row_turned("stage_a", &["X1"], None)]),
+                        frame("right", vec![row_turned("stage_b", &["X2"], None)]),
+                    ],
+                    &[],
+                    &Value::None,
+                    &links,
+                    &[],
+                    None,
+                    None,
+                    &[],
+                )
+            },
+        )
+        .expect("non-monotone spanning tree aligns cleanly");
+        assert!(matches!(linked.align, Some(placed::Align::Links(ref ls)) if ls.len() == 2));
+        let stage_a = linked.rows.iter().find(|r| r.name == "stage_a").unwrap();
+        let stage_b = linked.rows.iter().find(|r| r.name == "stage_b").unwrap();
+        assert_eq!(stage_a.offset, stage_b.offset);
+
+        let refusal = |res: Placing<Placement>| match res {
+            Err(Failure::Error(Error::Rows(words))) => words,
+            other => panic!("expected rows refusal, got {other:?}"),
+        };
+
+        // 3. Refusal: quarter-turned subcell lays its horizontal axis across.
+        let words = refusal(with_subcells(
+            &subs,
+            |libs| {
+                geometry_of(libs, "unit").twice_axis_y = Some(2400);
+            },
+            &|given| {
+                place_frames(
+                    given,
+                    &[
+                        frame("left", vec![row_turned("stages", &["X1"], Some(90))]),
+                        frame("right", vec![tap("ground", "vss"), mos("nmos", "MN", "up")]),
+                    ],
+                    &[],
+                    &Value::Tuple(vec![Value::from("stages"), Value::from("ground")]),
+                    &[],
+                    None,
+                    None,
+                    &[],
+                )
+            },
+        ));
+        assert!(
+            words.contains("turns subcell") && words.contains("90"),
+            "{words}"
+        );
+
+        // 4. Refusal: multi-subcell row of cells cannot be an axis anchor.
+        let words = refusal(with_subcells(
+            &subs,
+            |libs| {
+                geometry_of(libs, "unit").twice_axis_y = Some(2400);
+            },
+            &|given| {
+                place_frames(
+                    given,
+                    &[
+                        frame("left", vec![row_turned("stages", &["X1", "X2"], None)]),
+                        frame("right", vec![tap("ground", "vss"), mos("nmos", "MN", "up")]),
+                    ],
+                    &[],
+                    &Value::Tuple(vec![Value::from("stages"), Value::from("ground")]),
+                    &[],
+                    None,
+                    None,
+                    &[],
+                )
+            },
+        ));
+        assert!(words.contains("places no subcell alone"), "{words}");
+
+        // 5. Refusal: subcell without recorded `twice_axis_y` forwards `axis_unsettled`.
+        let words = refusal(with_subcells(
+            &subs,
+            |libs| {
+                let g = geometry_of(libs, "unit");
+                g.twice_axis_y = None;
+                g.axis_unsettled = "its sources disagree".to_string();
+            },
+            &|given| {
+                place_frames(
+                    given,
+                    &[
+                        frame("left", vec![row_turned("stages", &["X1"], None)]),
+                        frame("right", vec![tap("ground", "vss"), mos("nmos", "MN", "up")]),
+                    ],
+                    &[],
+                    &Value::Tuple(vec![Value::from("stages"), Value::from("ground")]),
+                    &[],
+                    None,
+                    None,
+                    &[],
+                )
+            },
+        ));
+        assert!(
+            words.contains("records no horizontal axis") && words.contains("its sources disagree"),
+            "{words}"
+        );
+
+        // 6. Refusal: non-rail axis parity mismatch (odd grid step `twice_axis_y = 2405` vs rail).
+        let words = refusal(with_subcells(
+            &subs,
+            |libs| {
+                geometry_of(libs, "unit").twice_axis_y = Some(2405);
+            },
+            &|given| {
+                place_frames(
+                    given,
+                    &[
+                        frame("left", vec![row_turned("stages", &["X1"], None)]),
+                        frame("right", vec![tap("ground", "vss"), mos("nmos", "MN", "up")]),
+                    ],
+                    &[],
+                    &Value::Tuple(vec![Value::from("stages"), Value::from("ground")]),
+                    &[],
+                    None,
+                    None,
+                    &[],
+                )
+            },
+        ));
+        assert!(
+            words.contains("can't stand level on the") && words.contains("grid parity"),
+            "{words}"
+        );
+
+        // 7. Refusal: a hierarchical child block (not a subcell) is not an axis anchor.
+        let empty = BTreeMap::new();
+        let words = refusal(with_subcells(
+            &empty,
+            |libs| {
+                geometry_of(libs, "unit").twice_axis_y = Some(2400);
+            },
+            &|given| {
+                place_frames(
+                    given,
+                    &[
+                        frame("left", vec![row_turned("stages", &["X1"], None)]),
+                        frame("right", vec![tap("ground", "vss"), mos("nmos", "MN", "up")]),
+                    ],
+                    &[],
+                    &Value::Tuple(vec![Value::from("stages"), Value::from("ground")]),
+                    &[],
+                    None,
+                    None,
+                    &[],
+                )
+            },
+        ));
+        assert!(words.contains("places no subcell alone"), "{words}");
     }
 
     /// The geometry of `libraries`' cell `name`, its Library's first.
@@ -3478,6 +4238,7 @@ mod mirrored_cases {
                         left: left.clone(),
                         right: right.clone(),
                         name: Value::from("r"),
+                        tap: Value::from("down"),
                         flipped: Value::Tuple(
                             flipped.iter().map(|n| Value::from(n.as_str())).collect(),
                         ),
@@ -3670,4 +4431,1604 @@ fn an_untaken_nets_metal_is_held_to_the_whole_rows_space_and_area() {
     )
     .expect("refused");
     assert!(small.contains("has m1 of 0.0884 um^2 over it"), "{small}");
+}
+
+mod resistor_row_images {
+    //! Placement of `tap = "up"` resistor rows, `check_mirrored` with `tap = "up"`,
+    //! and `check_images` on pairs of resistor rows (`DeclaredFrame.images`).
+
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    use super::*;
+    use crate::declarations::{Capacitors, Resistors, RowImage};
+    use crate::fixtures::{descriptor, inverter};
+
+    static PLACED: AtomicU64 = AtomicU64::new(0);
+
+    fn resistor(tech: &Tech, a: &str, b: &str, length: i64, multiplier: i64) -> Resistor {
+        let rules = &tech.pdk().layout.resistors[0];
+        let class = tech
+            .pdk()
+            .resistor_classes
+            .iter()
+            .find(|c| c.cell == rules.cell)
+            .expect("resistor class");
+        let width = if class.fixed_width_nm != 0 {
+            class.fixed_width_nm
+        } else {
+            class.min_width_nm
+        };
+        Resistor {
+            a: a.to_string(),
+            b: b.to_string(),
+            body: "vss".to_string(),
+            cell: rules.cell.clone(),
+            width,
+            length: length.max(class.min_length_nm),
+            multiplier,
+        }
+    }
+
+    fn row(
+        name: &str,
+        left: &[&str],
+        right: Option<&[&str]>,
+        tap: &str,
+        flipped: &[&str],
+        turned: &[(&str, i64)],
+        source: &str,
+    ) -> Native {
+        Native::Resistors(Resistors {
+            left: left.iter().map(|s| s.to_string()).collect(),
+            right: right.map(|r| r.iter().map(|s| s.to_string()).collect()),
+            name: Value::from(name),
+            tap: Value::from(tap),
+            flipped: Value::Tuple(flipped.iter().map(|s| Value::from(*s)).collect()),
+            flipped_names: flipped.iter().map(|s| s.to_string()).collect(),
+            turned: turned.iter().map(|(n, a)| (n.to_string(), *a)).collect(),
+            source: Some(source.to_string()),
+        })
+    }
+
+    fn place_with(
+        pdk: &str,
+        resistors: &BTreeMap<String, Resistor>,
+        capacitors: &BTreeMap<String, Capacitor>,
+        rows: &[Native],
+        images: &[RowImage],
+    ) -> Placing<Placement> {
+        let tech = tech(pdk);
+        let devices = inverter(&descriptor(pdk), 1);
+        let given = Given {
+            tech: &tech,
+            least: LeastRows::default(),
+            devices: &devices,
+            grounds: &["vss".to_string()].into(),
+            resistors,
+            capacitors,
+            diodes: &BTreeMap::new(),
+            children: Children {
+                instances: &BTreeMap::new(),
+                cells: &BTreeMap::new(),
+                differing: &BTreeSet::new(),
+                modules: &BTreeMap::new(),
+                subcells: &BTreeMap::new(),
+            },
+            matched: &BTreeSet::new(),
+            current: &[],
+            single: &[],
+            single_at: &[],
+            untaken: &BTreeMap::new(),
+            uncontacted: &crate::uncontacted::Circuit::default(),
+            script: false,
+            rows: (0x5e57, PLACED.fetch_add(1, Ordering::Relaxed)),
+            fill_groups: &[],
+            units: &BTreeMap::new(),
+        };
+        super::place(&given, rows, &[], None, &[], &[], images)
+    }
+
+    #[test]
+    fn tap_up_places_tap_above_and_mirrors_halves_on_both_pdks() {
+        for pdk in ["sky130A", "gf180mcuD"] {
+            let t = tech(pdk);
+            let resistors = BTreeMap::from([
+                ("R1".to_string(), resistor(&t, "vdd", "outp", 4000, 1)),
+                ("R2".to_string(), resistor(&t, "vdd", "outn", 4000, 1)),
+            ]);
+            let rows = [row(
+                "loads",
+                &["R1"],
+                Some(&["R2"]),
+                "up",
+                &[],
+                &[],
+                "r.stk:1",
+            )];
+            let placed = place_with(pdk, &resistors, &BTreeMap::new(), &rows, &[])
+                .expect("tap='up' mirrored resistor row places");
+            let rail = placed.rows[0].rail.as_ref().expect("tap rail").shape.rect;
+            let body = &t.pdk().layout.resistors[0].body;
+            let bodies: Vec<Rect> = placed
+                .shapes
+                .iter()
+                .filter(|s| s.layer == *body)
+                .map(|s| s.rect)
+                .collect();
+            assert_eq!(bodies.len(), 2, "{pdk}");
+            for rect in &bodies {
+                assert!(
+                    rect.y1 < rail.y0,
+                    "{pdk}: body {rect:?} below rail {rail:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn check_images_accepts_opposite_taps_and_refuses_mismatches() {
+        for pdk in ["sky130A", "gf180mcuD"] {
+            let t = tech(pdk);
+            let resistors = BTreeMap::from([
+                ("R1".to_string(), resistor(&t, "vdd", "outp", 4000, 1)),
+                ("R2".to_string(), resistor(&t, "vdd", "outn", 4000, 1)),
+                ("R3".to_string(), resistor(&t, "vdd", "outp", 4000, 1)),
+                ("R4".to_string(), resistor(&t, "vdd", "outn", 4000, 1)),
+                ("Rlong".to_string(), resistor(&t, "vdd", "outn", 8000, 1)),
+                ("Rtwo".to_string(), resistor(&t, "vdd", "outn", 4000, 2)),
+            ]);
+            let cap_rules = &t.pdk().layout.capacitors[0];
+            let capacitors = BTreeMap::from([(
+                "C1".to_string(),
+                Capacitor {
+                    a: "outp".to_string(),
+                    b: "vss".to_string(),
+                    cell: cap_rules.cell.clone(),
+                    width: 5000,
+                    length: 5000,
+                    multiplier: 1,
+                },
+            )]);
+
+            // Upright mirror_y with opposite taps passes.
+            let upright = [
+                row("top", &["R1", "R3"], None, "down", &[], &[], "r.stk:1"),
+                row(
+                    "bot",
+                    &["R2", "R4"],
+                    None,
+                    "up",
+                    &["R2", "R4"],
+                    &[],
+                    "r.stk:2",
+                ),
+            ];
+            place_with(
+                pdk,
+                &resistors,
+                &capacitors,
+                &upright,
+                &[RowImage {
+                    a: 0,
+                    b: 1,
+                    across: false,
+                }],
+            )
+            .expect("upright mirror_y passes");
+
+            // Quarter-turned 90/90 under mirror_y passes.
+            let q_my = [
+                row("top", &["R1"], None, "down", &[], &[("R1", 90)], "r.stk:1"),
+                row("bot", &["R2"], None, "up", &[], &[("R2", 90)], "r.stk:2"),
+            ];
+            place_with(
+                pdk,
+                &resistors,
+                &capacitors,
+                &q_my,
+                &[RowImage {
+                    a: 0,
+                    b: 1,
+                    across: false,
+                }],
+            )
+            .expect("quarter-turned mirror_y passes");
+
+            // Quarter-turned 90/270 under half_turn passes (even width).
+            let q_ht = [
+                row("top", &["R1"], None, "down", &[], &[("R1", 90)], "r.stk:1"),
+                row("bot", &["R2"], None, "up", &[], &[("R2", 270)], "r.stk:2"),
+            ];
+            place_with(
+                pdk,
+                &resistors,
+                &capacitors,
+                &q_ht,
+                &[RowImage {
+                    a: 0,
+                    b: 1,
+                    across: true,
+                }],
+            )
+            .expect("quarter-turned half_turn passes");
+
+            // Refusal: self-image.
+            let self_err = place_with(
+                pdk,
+                &resistors,
+                &capacitors,
+                &[row("top", &["R1"], None, "down", &[], &[], "r.stk:1")],
+                &[RowImage {
+                    a: 0,
+                    b: 0,
+                    across: false,
+                }],
+            )
+            .unwrap_err();
+            assert!(
+                format!("{self_err:?}").contains("can't be its own top-to-bottom image"),
+                "{pdk}: {self_err:?}"
+            );
+
+            // Refusal: same tap side.
+            let same_tap = [
+                row("top", &["R1"], None, "down", &[], &[], "r.stk:1"),
+                row("bot", &["R2"], None, "down", &["R2"], &[], "r.stk:2"),
+            ];
+            let tap_err = place_with(
+                pdk,
+                &resistors,
+                &capacitors,
+                &same_tap,
+                &[RowImage {
+                    a: 0,
+                    b: 1,
+                    across: false,
+                }],
+            )
+            .unwrap_err();
+            assert!(
+                format!("{tap_err:?}").contains(
+                    r#"their taps both stand down: write `tap = \"up\"` on bot (taps inward) or on top (taps outward)"#
+                ),
+                "{pdk}: {tap_err:?}"
+            );
+
+            // Refusal: mismatched length.
+            let diff_len = [
+                row("top", &["R1"], None, "down", &[], &[], "r.stk:1"),
+                row("bot", &["Rlong"], None, "up", &["Rlong"], &[], "r.stk:2"),
+            ];
+            let len_err = place_with(
+                pdk,
+                &resistors,
+                &capacitors,
+                &diff_len,
+                &[RowImage {
+                    a: 0,
+                    b: 1,
+                    across: false,
+                }],
+            )
+            .unwrap_err();
+            assert!(
+                format!("{len_err:?}").contains("differ, so their rows can't be images"),
+                "{pdk}: {len_err:?}"
+            );
+
+            // Refusal: mismatched strip count (multiplier).
+            let diff_m = [
+                row("top", &["R1"], None, "down", &[], &[], "r.stk:1"),
+                row("bot", &["Rtwo"], None, "up", &["Rtwo"], &[], "r.stk:2"),
+            ];
+            let m_err = place_with(
+                pdk,
+                &resistors,
+                &capacitors,
+                &diff_m,
+                &[RowImage {
+                    a: 0,
+                    b: 1,
+                    across: false,
+                }],
+            )
+            .unwrap_err();
+            assert!(
+                format!("{m_err:?}").contains("differ, so their rows can't be images"),
+                "{pdk}: {m_err:?}"
+            );
+
+            // Refusal: resistor row paired with capacitor row.
+            let mixed = [
+                row("top", &["R1"], None, "down", &[], &[], "r.stk:1"),
+                Native::Capacitors(Capacitors {
+                    names: vec!["C1".to_string()],
+                    name: Value::from("cap"),
+                    contacts: Value::from("left"),
+                    turned: Vec::new(),
+                    source: Some("r.stk:2".to_string()),
+                }),
+            ];
+            let mix_err = place_with(
+                pdk,
+                &resistors,
+                &capacitors,
+                &mixed,
+                &[RowImage {
+                    a: 0,
+                    b: 1,
+                    across: false,
+                }],
+            )
+            .unwrap_err();
+            assert!(
+                format!("{mix_err:?}").contains(
+                    "both are rows of a capacitor or of capacitor units, both are rows of \
+                     resistors, or both are rows of transistors"
+                ),
+                "{pdk}: {mix_err:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn half_turn_accepts_odd_width_gf180_resistors_and_keeps_ownership() {
+        let t = tech("gf180mcuD");
+        let cell = t.pdk().layout.resistors[0].cell.clone();
+        let odd = |a: &str, b: &str, length: i64| Resistor {
+            a: a.to_string(),
+            b: b.to_string(),
+            body: "vss".to_string(),
+            cell: cell.clone(),
+            width: 1005,
+            length,
+            multiplier: 1,
+        };
+        let resistors = BTreeMap::from([
+            ("R1".to_string(), odd("vss", "outn1", 5000)),
+            ("R2".to_string(), odd("vss", "outp1", 5000)),
+            ("R3".to_string(), odd("vss", "outn2", 5005)),
+            ("R4".to_string(), odd("vss", "outp2", 5005)),
+        ]);
+        let pair = [RowImage {
+            a: 0,
+            b: 1,
+            across: true,
+        }];
+
+        // Quarter-turned 90/270 at 1,005 nm wide (2 contacts per head, off
+        // midpoint) passes for both inward and outward taps, keeping R2's
+        // terminal names, nets and head contact locations.
+        for (top_tap, bot_tap) in [("down", "up"), ("up", "down")] {
+            let rows = [
+                row("top", &["R1"], None, top_tap, &[], &[("R1", 90)], "r.stk:1"),
+                row(
+                    "bot",
+                    &["R2"],
+                    None,
+                    bot_tap,
+                    &[],
+                    &[("R2", 270)],
+                    "r.stk:2",
+                ),
+            ];
+            let placed = place_with("gf180mcuD", &resistors, &BTreeMap::new(), &rows, &pair)
+                .unwrap_or_else(|err| {
+                    panic!("{top_tap}/{bot_tap} 1005 nm half_turn failed: {err:?}")
+                });
+            let bot = placed
+                .rows
+                .iter()
+                .find(|r| r.name == "bot")
+                .expect("bot row");
+            let a = bot
+                .contacts
+                .iter()
+                .find(|c| c.name == "bot.R2.a")
+                .expect("bot.R2.a");
+            let b = bot
+                .contacts
+                .iter()
+                .find(|c| c.name == "bot.R2.b")
+                .expect("bot.R2.b");
+            assert_eq!(a.shape.net, "vss");
+            assert_eq!(b.shape.net, "outp1");
+            assert!(a.shape.rect.cx() > b.shape.rect.cx(), "270 puts a on right");
+            let a_cuts: Vec<_> = placed
+                .shapes
+                .iter()
+                .filter(|s| {
+                    s.layer == "contact" && s.net == "vss" && a.shape.rect.contains(&s.rect)
+                })
+                .collect();
+            let b_cuts: Vec<_> = placed
+                .shapes
+                .iter()
+                .filter(|s| {
+                    s.layer == "contact" && s.net == "outp1" && b.shape.rect.contains(&s.rect)
+                })
+                .collect();
+            assert_eq!(a_cuts.len(), 2, "{top_tap}/{bot_tap}: 2 contacts in R2.a");
+            assert_eq!(b_cuts.len(), 2, "{top_tap}/{bot_tap}: 2 contacts in R2.b");
+        }
+
+        // Single-contact head (ppolyf_u at 805 nm wide, off midpoint) populates
+        // `Placement.sized` and keeps R2's device/terminal cut ownership.
+        let lone_resistors = BTreeMap::from([
+            (
+                "R1".to_string(),
+                Resistor {
+                    cell: "ppolyf_u".to_string(),
+                    width: 805,
+                    ..odd("vss", "outn1", 5000)
+                },
+            ),
+            (
+                "R2".to_string(),
+                Resistor {
+                    cell: "ppolyf_u".to_string(),
+                    width: 805,
+                    ..odd("vss", "outp1", 5000)
+                },
+            ),
+        ]);
+        let lone_rows = [
+            row("top", &["R1"], None, "down", &[], &[("R1", 90)], "r.stk:1"),
+            row("bot", &["R2"], None, "up", &[], &[("R2", 270)], "r.stk:2"),
+        ];
+        let lone_placed = place_with(
+            "gf180mcuD",
+            &lone_resistors,
+            &BTreeMap::new(),
+            &lone_rows,
+            &pair,
+        )
+        .expect("805 nm lone-cut half_turn passes");
+        let bot = lone_placed
+            .rows
+            .iter()
+            .find(|r| r.name == "bot")
+            .expect("bot row");
+        let a = bot
+            .contacts
+            .iter()
+            .find(|c| c.name == "bot.R2.a")
+            .expect("bot.R2.a");
+        let b = bot
+            .contacts
+            .iter()
+            .find(|c| c.name == "bot.R2.b")
+            .expect("bot.R2.b");
+        let r2_a_sized: Vec<_> = lone_placed
+            .sized
+            .iter()
+            .filter(|s| s.device == "R2" && s.terminal == "a")
+            .collect();
+        let r2_b_sized: Vec<_> = lone_placed
+            .sized
+            .iter()
+            .filter(|s| s.device == "R2" && s.terminal == "b")
+            .collect();
+        assert_eq!(r2_a_sized.len(), 1, "R2.a lone cut in sized");
+        assert_eq!(r2_b_sized.len(), 1, "R2.b lone cut in sized");
+        assert_eq!(r2_a_sized[0].cut.net, "vss");
+        assert_eq!(r2_b_sized[0].cut.net, "outp1");
+        assert!(a.shape.rect.contains(&r2_a_sized[0].cut.rect));
+        assert!(b.shape.rect.contains(&r2_b_sized[0].cut.rect));
+
+        // Upright 0/180 and odd-length 5,005 nm under half_turn also pass.
+        let upright = [
+            row("top", &["R3"], None, "down", &[], &[], "r.stk:1"),
+            row("bot", &["R4"], None, "up", &["R4"], &[], "r.stk:2"),
+        ];
+        place_with("gf180mcuD", &resistors, &BTreeMap::new(), &upright, &pair)
+            .expect("upright 1005x5005 half_turn passes");
+
+        // Multi-device mixed upright + quarter-turned row at 1,005 nm passes.
+        let mixed_resistors = BTreeMap::from([
+            ("R1".to_string(), odd("vss", "outn1", 5000)),
+            ("R2".to_string(), odd("vss", "outn2", 5000)),
+            ("R3".to_string(), odd("vss", "outp2", 5000)),
+            ("R4".to_string(), odd("vss", "outp1", 5000)),
+        ]);
+        let multi = [
+            row(
+                "top",
+                &["R1", "R2"],
+                None,
+                "down",
+                &[],
+                &[("R2", 90)],
+                "r.stk:1",
+            ),
+            row(
+                "bot",
+                &["R3", "R4"],
+                None,
+                "up",
+                &["R4"],
+                &[("R3", 270)],
+                "r.stk:2",
+            ),
+        ];
+        place_with(
+            "gf180mcuD",
+            &mixed_resistors,
+            &BTreeMap::new(),
+            &multi,
+            &pair,
+        )
+        .expect("multi-device mixed 1005 nm half_turn passes");
+
+        // Mismatched orientation (90 vs upright) is still refused.
+        let bad = [
+            row("top", &["R1"], None, "down", &[], &[("R1", 90)], "r.stk:1"),
+            row("bot", &["R2"], None, "up", &["R2"], &[], "r.stk:2"),
+        ];
+        let err = place_with("gf180mcuD", &resistors, &BTreeMap::new(), &bad, &pair).unwrap_err();
+        assert!(
+            format!("{err:?}").contains("both upright or both quarter-turned"),
+            "{err:?}"
+        );
+    }
+}
+
+/// Narrow finger widths are checked up front across all rows of a single
+/// frame and across all frames of a multi-frame layout, reporting every
+/// offending device once per row as structured `Problem`s in deterministic
+/// order (frame order, row order, left-to-right first-appearance order within
+/// each row), with the finger width, the binding PDK minimum, and a hint to
+/// widen the fingers.
+#[test]
+fn narrow_fingers_report_every_offending_device_across_rows_and_frames() {
+    use circuit_rust_proto::ledare::{Mosfet, Polarity};
+
+    use crate::checking::Grounds;
+    use crate::declarations::Transistors;
+
+    let gf = tech("gf180mcuD");
+    let make =
+        |polarity: Polarity, bulk: &str, d: &str, s: &str, width_nm: i64, fingers: i32| Mosfet {
+            d: d.into(),
+            g: "in".into(),
+            s: s.into(),
+            b: bulk.into(),
+            cell: if polarity == Polarity::NMOS {
+                "nfet_03v3".into()
+            } else {
+                "pfet_03v3".into()
+            },
+            device_class: "core".into(),
+            polarity: polarity.into(),
+            finger_width_nm: width_nm,
+            length_nm: 280,
+            fingers,
+            multiplier: 1,
+            ..Default::default()
+        };
+    let devices: Devices = [
+        // Narrow flared widths (220..355 nm) place cleanly on gf180mcuD.
+        (
+            "MP_FLARE".into(),
+            make(Polarity::PMOS, "vdd", "out", "vdd", 300, 2),
+        ),
+        (
+            "MN_FLARE".into(),
+            make(Polarity::NMOS, "vss", "out", "vss", 220, 2),
+        ),
+        // Widths below minimum diffusion width (220 nm on gf180mcuD) are
+        // reported together across all rows and frames.
+        (
+            "MP1".into(),
+            make(Polarity::PMOS, "vdd", "out", "vdd", 215, 2),
+        ),
+        (
+            "MP2".into(),
+            make(Polarity::PMOS, "vdd", "out", "vdd", 360, 2),
+        ),
+        (
+            "MN1".into(),
+            make(Polarity::NMOS, "vss", "out", "vss", 200, 2),
+        ),
+        (
+            "MN2".into(),
+            make(Polarity::NMOS, "vss", "out", "vss", 180, 2),
+        ),
+        (
+            "MN3".into(),
+            make(Polarity::NMOS, "vss", "out", "vss", 210, 1),
+        ),
+        // For impossible ~ join with below-min-diff fingers: M_A has both ends
+        // on a, M_B has ends on b and vss (no shared net).
+        ("M_A".into(), make(Polarity::NMOS, "vss", "a", "a", 200, 1)),
+        (
+            "M_B".into(),
+            make(Polarity::NMOS, "vss", "b", "vss", 200, 1),
+        ),
+    ]
+    .into_iter()
+    .collect();
+    let grounds: Grounds = ["vss".to_string()].into_iter().collect();
+    let empty_res = BTreeMap::new();
+    let empty_cap = BTreeMap::new();
+    let empty_dio = BTreeMap::new();
+    let empty_inst = BTreeMap::new();
+    let empty_cells = BTreeMap::new();
+    let empty_mods = BTreeMap::new();
+    let empty_sub = BTreeMap::new();
+    let empty_units = BTreeMap::new();
+    let empty_set = BTreeSet::new();
+    let empty_untaken = BTreeMap::new();
+    let empty_uncontacted = uncontacted::Circuit::default();
+    let given = Given {
+        tech: &gf,
+        least: LeastRows::default(),
+        devices: &devices,
+        resistors: &empty_res,
+        capacitors: &empty_cap,
+        diodes: &empty_dio,
+        grounds: &grounds,
+        matched: &empty_set,
+        current: &[],
+        single: &[],
+        single_at: &[],
+        untaken: &empty_untaken,
+        uncontacted: &empty_uncontacted,
+        rows: (0, 0),
+        children: Children {
+            instances: &empty_inst,
+            cells: &empty_cells,
+            differing: &empty_set,
+            modules: &empty_mods,
+            subcells: &empty_sub,
+        },
+        fill_groups: &[],
+        units: &empty_units,
+        script: false,
+    };
+
+    let tap = |name: &str, net: &str| {
+        Native::Cell(CellRow::Taps(Taps {
+            name: name.into(),
+            ..Taps::on(net)
+        }))
+    };
+    let mos =
+        |name: &str, left: &[&str], right: Option<&[&str]>, sd: &str, source: Option<&str>| {
+            Native::Cell(CellRow::Transistors(Transistors {
+                name: name.into(),
+                left: left.iter().map(|s| (*s).to_string()).collect(),
+                right: right.map(|r| r.iter().map(|s| (*s).to_string()).collect()),
+                marks: Vec::new(),
+                sd: Value::from(sd),
+                dummies: Value::Int(0),
+                butted: Value::Bool(false),
+                source: source.map(str::to_string),
+            }))
+        };
+    let problem = |path: &str, device: &str, width: i64, least: i64| Problem {
+        path: path.into(),
+        wrong: format!(
+            "{device} has fingers {width} nm wide, narrower than minimum diffusion width on \
+             gf180mcuD (at least {least} nm)"
+        ),
+        valid: format!("widen its fingers to at least {least} nm"),
+    };
+
+    // Flared narrow widths (220 nm, 300 nm) place cleanly on gf180mcuD.
+    let flared_rows = vec![
+        tap("vdd", "vdd"),
+        mos(
+            "pmos",
+            &["MP_FLARE", "MP2"],
+            None,
+            "up",
+            Some("sampler.stk:8"),
+        ),
+        mos(
+            "nmos",
+            &["MN_FLARE"],
+            Some(&["MN_FLARE"]),
+            "down",
+            Some("sampler.stk:9"),
+        ),
+        tap("vss", "vss"),
+    ];
+    place(&given, &flared_rows, &[], None, &[], &[], &[])
+        .expect("220 nm and 300 nm flare cleanly on gf180mcuD");
+
+    // Single frame: two transistor rows, multiple below-min-diff widths
+    // (215, 200, 180, 210 nm), one passing width (360 nm), and MN1 repeated
+    // across the mirror axis (listed once for that row).
+    let single_rows = vec![
+        tap("vdd", "vdd"),
+        mos("pmos", &["MP1", "MP2"], None, "up", Some("sampler.stk:10")),
+        mos(
+            "nmos",
+            &["MN1", "MN2"],
+            Some(&["MN2", "MN1"]),
+            "down",
+            Some("sampler.stk:18"),
+        ),
+        mos("tail", &["MN3"], None, "down", None),
+        tap("vss", "vss"),
+    ];
+    let err = place(&given, &single_rows, &[], None, &[], &[], &[]).unwrap_err();
+    assert_eq!(
+        err,
+        Failure::Problems {
+            problems: vec![
+                problem("rows[1]", "MP1", 215, 220),
+                problem("rows[2]", "MN1", 200, 220),
+                problem("rows[2]", "MN2", 180, 220),
+                problem("rows[3]", "MN3", 210, 220),
+            ],
+            frame: String::new(),
+            index: 0,
+        }
+    );
+
+    // Multi-frame: offending devices in both frames are reported together as
+    // structured per-frame problems, in frame order left to right.
+    let left_frame = Frame {
+        name: "left".into(),
+        rows: vec![
+            tap("vdd_l", "vdd"),
+            mos("pmos_l", &["MP1"], None, "up", Some("amp.stk:12")),
+        ],
+        gaps: Vec::new(),
+        images: Vec::new(),
+    };
+    let right_frame = Frame {
+        name: "right".into(),
+        rows: vec![
+            mos("nmos_r", &["MN2", "MN3"], None, "down", Some("amp.stk:24")),
+            tap("vss_r", "vss"),
+        ],
+        gaps: Vec::new(),
+        images: Vec::new(),
+    };
+    let err = place_frames(
+        &given,
+        &[Some(left_frame.clone()), Some(right_frame)],
+        &[],
+        &Value::from("top"),
+        &[],
+        None,
+        None,
+        &[],
+    )
+    .unwrap_err();
+    assert_eq!(
+        err,
+        Failure::FramesProblems(vec![
+            FrameProblems {
+                problems: vec![problem("rows[1]", "MP1", 215, 220)],
+                frame: "left".into(),
+                index: 0,
+            },
+            FrameProblems {
+                problems: vec![
+                    problem("rows[0]", "MN2", 180, 220),
+                    problem("rows[0]", "MN3", 210, 220),
+                ],
+                frame: "right".into(),
+                index: 1,
+            },
+        ])
+    );
+
+    // Multi-frame ordering: declaration problems in a later frame are
+    // reported before aggregating finger-width problems from an earlier frame.
+    let bad_right = Frame {
+        name: "right".into(),
+        rows: vec![
+            mos(
+                "bad_r",
+                &["NO_SUCH_DEVICE"],
+                None,
+                "down",
+                Some("amp.stk:30"),
+            ),
+            tap("vss_r", "vss"),
+        ],
+        gaps: Vec::new(),
+        images: Vec::new(),
+    };
+    let err = place_frames(
+        &given,
+        &[Some(left_frame), Some(bad_right)],
+        &[],
+        &Value::from("top"),
+        &[],
+        None,
+        None,
+        &[],
+    )
+    .unwrap_err();
+    let Failure::Problems {
+        problems: decl_problems,
+        frame: bad_frame,
+        index: bad_index,
+    } = err
+    else {
+        panic!("expected declaration problem from frame 1, got {err:?}");
+    };
+    assert_eq!((bad_frame.as_str(), bad_index), ("right", 1));
+    assert!(
+        decl_problems
+            .iter()
+            .any(|p| p.wrong.contains("NO_SUCH_DEVICE")),
+        "expected unknown-device problem, got {decl_problems:?}"
+    );
+
+    // Single-frame ordering: planning failures (such as an impossible `~`
+    // diffusion join) are reported before finger-width refusals.
+    let impossible_join = vec![
+        Native::Cell(CellRow::Transistors(Transistors {
+            name: "bad_join".into(),
+            left: vec!["M_A".into(), "M_B".into()],
+            right: None,
+            marks: vec!["~".into()],
+            sd: Value::from("down"),
+            dummies: Value::Int(0),
+            butted: Value::Bool(false),
+            source: Some("join.stk:7".into()),
+        })),
+        tap("vss", "vss"),
+    ];
+    let err = place(&given, &impossible_join, &[], None, &[], &[], &[]).unwrap_err();
+    let Failure::Error(Error::Rows(words)) = err else {
+        panic!("expected planning refusal for impossible join, got {err:?}");
+    };
+    assert!(
+        words.contains("M_A ~ M_B") && words.contains("share diffusion"),
+        "expected impossible-join message, got {words}"
+    );
+
+    // Boundary: a device at exactly the PDK's least contact width (360 nm on
+    // gf180mcuD) passes the finger-width check and places cleanly.
+    let ok_rows = vec![
+        tap("vdd", "vdd"),
+        mos("pmos_ok", &["MP2"], None, "up", Some("ok.stk:5")),
+    ];
+    place(&given, &ok_rows, &[], None, &[], &[], &[]).expect("360 nm fits contacts on gf180mcuD");
+}
+
+/// A butted row flares narrow fingers (220–415 nm on gf180mcuD) to the
+/// butted contact-column height (420 nm) on butted runs while keeping
+/// `/`-separated middle runs at their own ordinary threshold, refuses widths
+/// below `tech.width("diff")` (220 nm) in declaration order, and still
+/// refuses ineligible butted rows before finger-width advice.
+#[test]
+fn narrow_fingers_in_butted_rows_use_planned_runs_and_strictest_limit() {
+    use circuit_rust_proto::ledare::{Mosfet, Polarity};
+
+    use crate::checking::Grounds;
+    use crate::declarations::Transistors;
+
+    let gf = tech("gf180mcuD");
+    let make = |d: &str, s: &str, width_nm: i64, fingers: i32| Mosfet {
+        d: d.into(),
+        g: "in".into(),
+        s: s.into(),
+        b: "vss".into(),
+        cell: "nfet_03v3".into(),
+        device_class: "core".into(),
+        polarity: Polarity::NMOS.into(),
+        finger_width_nm: width_nm,
+        length_nm: 280,
+        fingers,
+        multiplier: 1,
+        ..Default::default()
+    };
+    let devices: Devices = [
+        // Two flared outer runs (400 nm and 350 nm, flaring to 420 nm) around
+        // a straight 360 nm middle run separated by `/`.
+        ("ML".into(), make("a", "vss", 400, 1)),
+        ("MM".into(), make("b", "c", 360, 1)),
+        ("MR".into(), make("d", "vss", 350, 1)),
+        // Mirrored butted row: flared 400 nm outer runs, straight 360 nm inner runs.
+        ("MOL".into(), make("x", "vss", 400, 1)),
+        ("MIL".into(), make("y", "z", 360, 1)),
+        ("MIR".into(), make("y", "z", 360, 1)),
+        ("MOR".into(), make("x", "vss", 400, 1)),
+        // Repeated narrow device at 220 nm flares cleanly in both middle and outer runs.
+        ("MREP220".into(), make("p", "vss", 220, 2)),
+        ("MOK".into(), make("r", "vss", 500, 1)),
+        // Below-min-diff devices (< 220 nm on gf180mcuD) are still refused in
+        // left-to-right declaration order.
+        ("MBAD1".into(), make("q", "vss", 215, 2)),
+        ("MBAD2".into(), make("w", "x", 180, 1)),
+        // Narrow device with neither terminal on bulk, for testing an
+        // ineligible butted row.
+        ("MNOBULK".into(), make("u", "v", 200, 1)),
+    ]
+    .into_iter()
+    .collect();
+    let grounds: Grounds = ["vss".to_string()].into_iter().collect();
+    let empty_res = BTreeMap::new();
+    let empty_cap = BTreeMap::new();
+    let empty_dio = BTreeMap::new();
+    let empty_inst = BTreeMap::new();
+    let empty_cells = BTreeMap::new();
+    let empty_mods = BTreeMap::new();
+    let empty_sub = BTreeMap::new();
+    let empty_units = BTreeMap::new();
+    let empty_set = BTreeSet::new();
+    let empty_untaken = BTreeMap::new();
+    let empty_uncontacted = uncontacted::Circuit::default();
+    let given = Given {
+        tech: &gf,
+        least: LeastRows::default(),
+        devices: &devices,
+        resistors: &empty_res,
+        capacitors: &empty_cap,
+        diodes: &empty_dio,
+        grounds: &grounds,
+        matched: &empty_set,
+        current: &[],
+        single: &[],
+        single_at: &[],
+        untaken: &empty_untaken,
+        uncontacted: &empty_uncontacted,
+        rows: (0, 0),
+        children: Children {
+            instances: &empty_inst,
+            cells: &empty_cells,
+            differing: &empty_set,
+            modules: &empty_mods,
+            subcells: &empty_sub,
+        },
+        fill_groups: &[],
+        units: &empty_units,
+        script: false,
+    };
+
+    let diff_problem = |path: &str, device: &str, width: i64| Problem {
+        path: path.into(),
+        wrong: format!(
+            "{device} has fingers {width} nm wide, narrower than minimum diffusion width on \
+             gf180mcuD (at least 220 nm)"
+        ),
+        valid: "widen its fingers to at least 220 nm".into(),
+    };
+
+    let tap = |name: &str, net: &str| {
+        Native::Cell(CellRow::Taps(Taps {
+            name: name.into(),
+            ..Taps::on(net)
+        }))
+    };
+
+    // Two flared outer runs (ML 400 nm, MR 350 nm) and a straight 360 nm
+    // middle run (MM) separated by `/` now place cleanly.
+    let outer_and_middle = vec![
+        Native::Cell(CellRow::Transistors(Transistors {
+            name: "nmos".into(),
+            left: vec!["ML".into(), "MM".into(), "MR".into()],
+            right: None,
+            marks: vec!["/".into(), "/".into()],
+            sd: Value::from("down"),
+            dummies: Value::Int(0),
+            butted: Value::Bool(true),
+            source: Some("butted.stk:10".into()),
+        })),
+        tap("vss", "vss"),
+    ];
+    place(&given, &outer_and_middle, &[], None, &[], &[], &[])
+        .expect("400 nm and 350 nm butted outer runs flare cleanly");
+
+    // Mirrored butted row: 400 nm outer runs flare cleanly alongside 360 nm inner runs.
+    let mirrored_butted = vec![
+        Native::Cell(CellRow::Transistors(Transistors {
+            name: "mir".into(),
+            left: vec!["MOL".into(), "MIL".into()],
+            right: Some(vec!["MIR".into(), "MOR".into()]),
+            marks: vec!["/".into()],
+            sd: Value::from("down"),
+            dummies: Value::Int(0),
+            butted: Value::Bool(true),
+            source: Some("butted.stk:20".into()),
+        })),
+        tap("vss", "vss"),
+    ];
+    place(&given, &mirrored_butted, &[], None, &[], &[], &[])
+        .expect("mirrored 400 nm butted outer runs flare cleanly");
+
+    // Repeated narrow device at 220 nm flares cleanly in both runs.
+    let rep_220 = vec![
+        Native::Cell(CellRow::Transistors(Transistors {
+            name: "rep220".into(),
+            left: vec!["MOK".into(), "MREP220".into(), "MREP220".into()],
+            right: None,
+            marks: vec!["/".into(), "/".into()],
+            sd: Value::from("down"),
+            dummies: Value::Int(0),
+            butted: Value::Bool(true),
+            source: Some("butted.stk:30".into()),
+        })),
+        tap("vss", "vss"),
+    ];
+    place(&given, &rep_220, &[], None, &[], &[], &[])
+        .expect("220 nm repeated device in butted row flares cleanly");
+
+    // 220 nm flared row with dummies=1, butted=true, and sd="down" places cleanly.
+    let dummied_220 = vec![
+        Native::Cell(CellRow::Transistors(Transistors {
+            name: "dum220".into(),
+            left: vec!["MREP220".into()],
+            right: None,
+            marks: Vec::new(),
+            sd: Value::from("down"),
+            dummies: Value::Int(1),
+            butted: Value::Bool(true),
+            source: Some("butted.stk:35".into()),
+        })),
+        tap("vss", "vss"),
+    ];
+    place(&given, &dummied_220, &[], None, &[], &[], &[])
+        .expect("220 nm dummied butted sd=down row flares cleanly");
+
+    // Repeated below-min-diff device keeps declaration order (MBAD1 listed
+    // once before MBAD2).
+    let order_row = vec![
+        Native::Cell(CellRow::Transistors(Transistors {
+            name: "order".into(),
+            left: vec!["MOK".into(), "MBAD1".into(), "MBAD2".into(), "MBAD1".into()],
+            right: None,
+            marks: vec!["/".into(), "/".into(), "/".into()],
+            sd: Value::from("down"),
+            dummies: Value::Int(0),
+            butted: Value::Bool(true),
+            source: Some("butted.stk:40".into()),
+        })),
+        tap("vss", "vss"),
+    ];
+    let err = place(&given, &order_row, &[], None, &[], &[], &[]).unwrap_err();
+    assert_eq!(
+        err,
+        Failure::Problems {
+            problems: vec![
+                diff_problem("rows[0]", "MBAD1", 215),
+                diff_problem("rows[0]", "MBAD2", 180),
+            ],
+            frame: String::new(),
+            index: 0,
+        }
+    );
+
+    // Ineligible butted row: a below-min-diff (200 nm) device with neither
+    // outer end on bulk must report the outer-end bulk refusal rather than
+    // advising widening to 220 nm.
+    let no_bulk_end = vec![
+        Native::Cell(CellRow::Transistors(Transistors {
+            name: "nobulk".into(),
+            left: vec!["MNOBULK".into()],
+            right: None,
+            marks: Vec::new(),
+            sd: Value::from("down"),
+            dummies: Value::Int(0),
+            butted: Value::Bool(true),
+            source: Some("butted.stk:45".into()),
+        })),
+        tap("vss", "vss"),
+    ];
+    let err = place(&given, &no_bulk_end, &[], None, &[], &[], &[]).unwrap_err();
+    let Failure::Error(Error::Rows(words)) = err else {
+        panic!("expected butted outer-end refusal, got {err:?}");
+    };
+    assert!(
+        words.contains("a butted row's outer ends are")
+            && words.contains("a butted tap butts a source on its body's net, vss"),
+        "unexpected error: {words}"
+    );
+}
+
+/// On sky130A (whose deck forbids an n-well with a hole, `nwell.6`), a frame
+/// with both a forbidden nested guard ring and a narrow transistor refuses
+/// the forbidden ring rather than hiding it behind finger-width advice.
+#[test]
+fn forbidden_nested_guard_ring_precedes_narrow_finger_advice() {
+    use circuit_rust_proto::ledare::{Mosfet, Polarity};
+
+    use crate::checking::Grounds;
+    use crate::declarations::Transistors;
+
+    let sky = tech("sky130A");
+    let make = |polarity: Polarity, bulk: &str, width_nm: i64| Mosfet {
+        d: "out".into(),
+        g: "in".into(),
+        s: bulk.into(),
+        b: bulk.into(),
+        cell: if polarity == Polarity::NMOS {
+            "sky130_fd_pr__nfet_01v8".into()
+        } else {
+            "sky130_fd_pr__pfet_01v8".into()
+        },
+        device_class: "core".into(),
+        polarity: polarity.into(),
+        finger_width_nm: width_nm,
+        length_nm: 150,
+        fingers: 1,
+        multiplier: 1,
+        ..Default::default()
+    };
+    let devices: Devices = [
+        ("MN1".into(), make(Polarity::NMOS, "vss", 200)),
+        ("MP1".into(), make(Polarity::PMOS, "vdd", 420)),
+    ]
+    .into_iter()
+    .collect();
+    let grounds: Grounds = ["vss".to_string()].into_iter().collect();
+    let empty_res = BTreeMap::new();
+    let empty_cap = BTreeMap::new();
+    let empty_dio = BTreeMap::new();
+    let empty_inst = BTreeMap::new();
+    let empty_cells = BTreeMap::new();
+    let empty_mods = BTreeMap::new();
+    let empty_sub = BTreeMap::new();
+    let empty_units = BTreeMap::new();
+    let empty_set = BTreeSet::new();
+    let empty_untaken = BTreeMap::new();
+    let empty_uncontacted = uncontacted::Circuit::default();
+    let given = Given {
+        tech: &sky,
+        least: LeastRows::default(),
+        devices: &devices,
+        resistors: &empty_res,
+        capacitors: &empty_cap,
+        diodes: &empty_dio,
+        grounds: &grounds,
+        matched: &empty_set,
+        current: &[],
+        single: &[],
+        single_at: &[],
+        untaken: &empty_untaken,
+        uncontacted: &empty_uncontacted,
+        rows: (0, 0),
+        children: Children {
+            instances: &empty_inst,
+            cells: &empty_cells,
+            differing: &empty_set,
+            modules: &empty_mods,
+            subcells: &empty_sub,
+        },
+        fill_groups: &[],
+        units: &empty_units,
+        script: false,
+    };
+    let ring_tap = |name: &str, net: &str, ring: &str, around: &str| {
+        Native::Cell(CellRow::Taps(Taps {
+            name: name.into(),
+            ring: ring.into(),
+            around: around.into(),
+            source: Some("ring.stk:5".into()),
+            ..Taps::on(net)
+        }))
+    };
+    let rows = vec![
+        Native::Cell(CellRow::Taps(Taps {
+            name: "ptap".into(),
+            ..Taps::on("vdd")
+        })),
+        Native::Cell(CellRow::Transistors(Transistors {
+            name: "pmos".into(),
+            left: vec!["MP1".into()],
+            right: None,
+            marks: Vec::new(),
+            sd: Value::from("up"),
+            dummies: Value::Int(0),
+            butted: Value::Bool(false),
+            source: Some("ring.stk:3".into()),
+        })),
+        ring_tap("outer_top", "vdd", "outer", "inner"),
+        ring_tap("inner_top", "vss", "inner", ""),
+        Native::Cell(CellRow::Transistors(Transistors {
+            name: "nmos".into(),
+            left: vec!["MN1".into()],
+            right: None,
+            marks: Vec::new(),
+            sd: Value::from("down"),
+            dummies: Value::Int(0),
+            butted: Value::Bool(false),
+            source: Some("ring.stk:8".into()),
+        })),
+        ring_tap("inner_bot", "vss", "inner", ""),
+        ring_tap("outer_bot", "vdd", "outer", "inner"),
+    ];
+    let err = place(&given, &rows, &[], None, &[], &[], &[]).unwrap_err();
+    let Failure::Error(Error::Rows(words)) = err else {
+        panic!("expected nwell.6 nested guard-ring refusal, got {err:?}");
+    };
+    assert!(
+        words.contains("n-well with a hole in it") && words.contains("nwell.6"),
+        "unexpected error: {words}"
+    );
+}
+
+/// Transistor row pairs in `DeclaredFrame.images` (emitted for subcells
+/// claiming top-to-bottom transistor credit under whole-frame `mirror_y`) are
+/// checked against their placed geometry (`check_transistor_images`) on both
+/// PDKs: valid opposite-`sd` mirrored rows pass; differing diffusion sharing
+/// (`L1 . M1 . R1` vs `L2 / M2 / R2`), same `sd`, differing finger counts,
+/// differing transistor kind/polarity, and self-pairing are all refused.
+#[test]
+fn transistor_row_images_verified_on_placed_geometry_both_pdks() {
+    use circuit_rust_proto::ledare::{Mosfet, Polarity};
+
+    use crate::checking::Grounds;
+    use crate::declarations::Transistors;
+
+    let make = |pdk: &str, polarity: Polarity, d: &str, g: &str, fingers: i32| {
+        let bulk = if polarity == Polarity::NMOS {
+            "vss"
+        } else {
+            "vdd"
+        };
+        let (cell, width, length) = match (pdk, polarity) {
+            ("gf180mcuD", Polarity::NMOS) => ("nfet_03v3", 1000, 500),
+            ("gf180mcuD", Polarity::PMOS) => ("pfet_03v3", 1000, 500),
+            ("sky130A", Polarity::NMOS) => ("sky130_fd_pr__nfet_01v8", 1000, 500),
+            ("sky130A", Polarity::PMOS) => ("sky130_fd_pr__pfet_01v8", 1000, 500),
+            _ => unreachable!(),
+        };
+        Mosfet {
+            d: d.into(),
+            g: g.into(),
+            s: bulk.into(),
+            b: bulk.into(),
+            cell: cell.into(),
+            device_class: "core".into(),
+            polarity: polarity.into(),
+            finger_width_nm: width,
+            length_nm: length,
+            fingers,
+            multiplier: 1,
+            ..Default::default()
+        }
+    };
+    let mos_row = |name: &str, left: &[&str], marks: &[&str], sd: &str| {
+        Native::Cell(CellRow::Transistors(Transistors {
+            name: name.into(),
+            left: left.iter().map(|s| (*s).into()).collect(),
+            right: None,
+            marks: marks.iter().map(|s| (*s).into()).collect(),
+            sd: Value::from(sd),
+            dummies: Value::Int(0),
+            butted: Value::Bool(false),
+            source: Some("sub.stk:1".into()),
+        }))
+    };
+
+    for pdk in ["gf180mcuD", "sky130A"] {
+        let t = tech(pdk);
+        let devices: Devices = [
+            ("M1".into(), make(pdk, Polarity::NMOS, "outn", "inp", 2)),
+            ("M2".into(), make(pdk, Polarity::NMOS, "outp", "inn", 2)),
+            ("L1".into(), make(pdk, Polarity::NMOS, "vss", "inp", 2)),
+            ("R1".into(), make(pdk, Polarity::NMOS, "vss", "inp", 2)),
+            ("L2".into(), make(pdk, Polarity::NMOS, "vss", "inn", 2)),
+            ("R2".into(), make(pdk, Polarity::NMOS, "vss", "inn", 2)),
+            ("L2W".into(), make(pdk, Polarity::NMOS, "vss", "inn", 4)),
+            ("MP2".into(), make(pdk, Polarity::PMOS, "outp", "inn", 2)),
+        ]
+        .into_iter()
+        .collect();
+        let grounds: Grounds = ["vss".to_string()].into_iter().collect();
+        let empty_res = BTreeMap::new();
+        let empty_cap = BTreeMap::new();
+        let empty_dio = BTreeMap::new();
+        let empty_inst = BTreeMap::new();
+        let empty_cells = BTreeMap::new();
+        let empty_mods = BTreeMap::new();
+        let empty_sub = BTreeMap::new();
+        let empty_units = BTreeMap::new();
+        let empty_set = BTreeSet::new();
+        let empty_untaken = BTreeMap::new();
+        let empty_uncontacted = uncontacted::Circuit::default();
+        let given = Given {
+            tech: &t,
+            least: LeastRows::default(),
+            devices: &devices,
+            resistors: &empty_res,
+            capacitors: &empty_cap,
+            diodes: &empty_dio,
+            grounds: &grounds,
+            matched: &empty_set,
+            current: &[],
+            single: &[],
+            single_at: &[],
+            untaken: &empty_untaken,
+            uncontacted: &empty_uncontacted,
+            rows: (0, 0),
+            children: Children {
+                instances: &empty_inst,
+                cells: &empty_cells,
+                differing: &empty_set,
+                modules: &empty_mods,
+                subcells: &empty_sub,
+            },
+            fill_groups: &[],
+            units: &empty_units,
+            script: false,
+        };
+        let tie = Native::Cell(CellRow::Taps(Taps {
+            name: "tie".into(),
+            ..Taps::on("vss")
+        }));
+        let pair_img = [RowImage {
+            a: 0,
+            b: 2,
+            across: false,
+        }];
+
+        // 1. Valid opposite-sd mirrored pair (`L1 . M1 . R1` over `L2 . M2 . R2`).
+        let valid = [
+            mos_row("upper", &["L1", "M1", "R1"], &[".", "."], "up"),
+            tie.clone(),
+            mos_row("lower", &["L2", "M2", "R2"], &[".", "."], "down"),
+        ];
+        place(&given, &valid, &[], None, &[], &[], &pair_img)
+            .unwrap_or_else(|e| panic!("{pdk}: valid transistor images refused: {e:?}"));
+
+        // 1b. Equivalent diffusion syntax (`L1 . M1 . R1` over `L2 M2 R2`):
+        // equal-width devices with contacted shared diffusion produce identical
+        // reflected geometry and MUST pass on both PDKs.
+        let equiv_sharing = [
+            mos_row("upper", &["L1", "M1", "R1"], &[".", "."], "up"),
+            tie.clone(),
+            mos_row("lower", &["L2", "M2", "R2"], &["", ""], "down"),
+        ];
+        place(&given, &equiv_sharing, &[], None, &[], &[], &pair_img)
+            .unwrap_or_else(|e| panic!("{pdk}: equivalent diffusion images refused: {e:?}"));
+
+        // 2. Refusal: different diffusion sharing (`L1 . M1 . R1` vs `L2 / M2 / R2`).
+        let diff_sharing = [
+            mos_row("upper", &["L1", "M1", "R1"], &[".", "."], "up"),
+            tie.clone(),
+            mos_row("lower", &["L2", "M2", "R2"], &["/", "/"], "down"),
+        ];
+        let err = place(&given, &diff_sharing, &[], None, &[], &[], &pair_img).unwrap_err();
+        assert!(
+            format!("{err:?}").contains("not as drawn on")
+                && format!("{err:?}").contains("turned top to bottom aren't"),
+            "{pdk}: {err:?}"
+        );
+
+        // 3. Refusal: same `sd` side (`up` and `up`).
+        let same_sd = [
+            mos_row("upper", &["M1"], &[], "up"),
+            tie.clone(),
+            mos_row("lower", &["M2"], &[], "up"),
+        ];
+        let err = place(&given, &same_sd, &[], None, &[], &[], &pair_img).unwrap_err();
+        assert!(
+            format!("{err:?}").contains("where their `sd` sides are opposite"),
+            "{pdk}: {err:?}"
+        );
+
+        // 4. Refusal: differing finger counts under identical diffusion marks (`.`).
+        let diff_fingers = [
+            mos_row("upper", &["L1", "M1"], &["."], "up"),
+            tie.clone(),
+            mos_row("lower", &["L2W", "M2"], &["."], "down"),
+        ];
+        let err = place(&given, &diff_fingers, &[], None, &[], &[], &pair_img).unwrap_err();
+        assert!(
+            format!("{err:?}").contains("not as drawn on")
+                && format!("{err:?}").contains("turned top to bottom aren't"),
+            "{pdk}: {err:?}"
+        );
+
+        // 5. Refusal: differing polarity (`NMOS` vs `PMOS`).
+        let vdd_tap = Native::Cell(CellRow::Taps(Taps {
+            name: "vdd_tap".into(),
+            ..Taps::on("vdd")
+        }));
+        let diff_kind = [
+            mos_row("upper", &["M1"], &[], "up"),
+            tie.clone(),
+            mos_row("lower", &["MP2"], &[], "down"),
+            vdd_tap,
+        ];
+        let err = place(&given, &diff_kind, &[], None, &[], &[], &pair_img).unwrap_err();
+        assert!(
+            format!("{err:?}").contains("so their rows can't be images"),
+            "{pdk}: {err:?}"
+        );
+
+        // 6. Refusal: self-pairing (`a == b`) on a transistor row.
+        let self_pair = [mos_row("upper", &["M1"], &[], "up"), tie];
+        let err = place(
+            &given,
+            &self_pair,
+            &[],
+            None,
+            &[],
+            &[],
+            &[RowImage {
+                a: 0,
+                b: 0,
+                across: false,
+            }],
+        )
+        .unwrap_err();
+        assert!(
+            format!("{err:?}").contains("can't be its own top-to-bottom image"),
+            "{pdk}: {err:?}"
+        );
+    }
+}
+
+/// A narrow `220 nm` flared NMOS row on `gf180mcuD` inside a guard ring near
+/// the `20 um` tap-distance limit (`DF.13`/`DF.14`) uses its flared
+/// `Row.active` height (`360 nm`, not the `220 nm` channel width) conservatively
+/// for both guard-ring geometry and tap-distance checking.
+#[test]
+fn flared_row_in_guard_ring_near_tap_distance_limit_uses_flared_active_height() {
+    use circuit_rust_proto::ledare::{Mosfet, Polarity};
+
+    use crate::checking::Grounds;
+    use crate::declarations::Transistors;
+
+    let gf = tech("gf180mcuD");
+    // 50 fingers (~43 um wide > 2 * 20 um) so the row's horizontal centre is
+    // bounded vertically by the top/bottom ring bars rather than the side bars.
+    let devices: Devices = [(
+        "MN1".into(),
+        Mosfet {
+            d: "out".into(),
+            g: "in".into(),
+            s: "vss".into(),
+            b: "vss".into(),
+            cell: "nfet_03v3".into(),
+            device_class: "core".into(),
+            polarity: Polarity::NMOS.into(),
+            finger_width_nm: 220,
+            length_nm: 280,
+            fingers: 50,
+            multiplier: 1,
+            ..Default::default()
+        },
+    )]
+    .into_iter()
+    .collect();
+    let grounds: Grounds = ["vss".to_string()].into_iter().collect();
+    let empty_res = BTreeMap::new();
+    let empty_cap = BTreeMap::new();
+    let empty_dio = BTreeMap::new();
+    let empty_inst = BTreeMap::new();
+    let empty_cells = BTreeMap::new();
+    let empty_mods = BTreeMap::new();
+    let empty_sub = BTreeMap::new();
+    let empty_units = BTreeMap::new();
+    let empty_set = BTreeSet::new();
+    let empty_untaken = BTreeMap::new();
+    let empty_uncontacted = uncontacted::Circuit::default();
+    let given = Given {
+        tech: &gf,
+        least: LeastRows::default(),
+        devices: &devices,
+        resistors: &empty_res,
+        capacitors: &empty_cap,
+        diodes: &empty_dio,
+        grounds: &grounds,
+        matched: &empty_set,
+        current: &[],
+        single: &[],
+        single_at: &[],
+        untaken: &empty_untaken,
+        uncontacted: &empty_uncontacted,
+        rows: (0, 0),
+        children: Children {
+            instances: &empty_inst,
+            cells: &empty_cells,
+            differing: &empty_set,
+            modules: &empty_mods,
+            subcells: &empty_sub,
+        },
+        fill_groups: &[],
+        units: &empty_units,
+        script: false,
+    };
+    let ring_tap = |name: &str| {
+        Native::Cell(CellRow::Taps(Taps {
+            name: name.into(),
+            ring: "r".into(),
+            around: String::new(),
+            source: Some("ring.stk:1".into()),
+            ..Taps::on("vss")
+        }))
+    };
+    let nmos = Native::Cell(CellRow::Transistors(Transistors {
+        name: "nmos".into(),
+        left: vec!["MN1".into()],
+        right: None,
+        marks: Vec::new(),
+        sd: Value::from("up"),
+        dummies: Value::Int(0),
+        butted: Value::Bool(false),
+        source: Some("ring.stk:2".into()),
+    }));
+
+    // 1. Inside a guard ring just inside the 20 um tap-distance limit: places
+    // cleanly, with flared active height 360 nm and tap-distance furthest point
+    // within 20_000 nm.
+    let ringed = [ring_tap("ring_top"), nmos.clone(), ring_tap("ring_bot")];
+    let placed = place(
+        &given,
+        &ringed,
+        &[StatedGap::Nm(18_000), StatedGap::Nm(18_000)],
+        None,
+        &[],
+        &[],
+        &[],
+    )
+    .expect("flared 220 nm row inside guard ring near tap-distance limit places cleanly");
+    let nmos_row = placed
+        .rows
+        .iter()
+        .find(|r| r.name == "nmos")
+        .expect("nmos row");
+    assert_eq!(nmos_row.active.height(), 360);
+    let td = nmos_row
+        .tap_distance
+        .as_ref()
+        .expect("tap_distance recorded");
+    assert_eq!(td.limit, 20_000);
+    assert!(
+        td.furthest.distance <= td.limit as f64,
+        "expected tap distance <= 20_000 nm, got {}",
+        td.furthest.distance
+    );
+
+    // 2. Single bottom tap whose gap puts `active.y0 + 220` within 20_000 nm
+    // while the flared top `active.y0 + 360` exceeds 20_000 nm: verify the
+    // measured tap distance uses the flared `active.y1` (`+360 nm`) conservatively
+    // and refuses the over-limit placement.
+    let single_tap = [
+        nmos,
+        Native::Cell(CellRow::Taps(Taps {
+            name: "tie".into(),
+            source: Some("ring.stk:3".into()),
+            ..Taps::on("vss")
+        })),
+    ];
+    let baseline = place(
+        &given,
+        &single_tap,
+        &[StatedGap::Nm(1_000)],
+        None,
+        &[],
+        &[],
+        &[],
+    )
+    .expect("baseline placement");
+    let base_nmos = baseline.rows.iter().find(|r| r.name == "nmos").unwrap();
+    let base_tie = baseline.rows.iter().find(|r| r.name == "tie").unwrap();
+    let base_td = base_nmos.tap_distance.as_ref().unwrap();
+    assert_eq!(base_nmos.active.height(), 360);
+    assert_eq!(
+        base_td.furthest.y, base_nmos.active.y1 as f64,
+        "furthest tap-distance point must sit at flared active.y1"
+    );
+    // Shift gap so active.y1 - tie.active.y1 = 20_050 nm (> 20_000 nm), while
+    // active.y0 + 220 - tie.active.y1 = 19_910 nm (< 20_000 nm).
+    let base_span = base_nmos.active.y1 - base_tie.active.y1;
+    let over_limit_gap = 1_000 + (20_050 - base_span);
+    let err = place(
+        &given,
+        &single_tap,
+        &[StatedGap::Nm(over_limit_gap)],
+        None,
+        &[],
+        &[],
+        &[],
+    )
+    .unwrap_err();
+    assert!(
+        format!("{err:?}").contains("20 um") || format!("{err:?}").contains("tap"),
+        "expected conservative tap-distance refusal from flared active.y1: {err:?}"
+    );
 }

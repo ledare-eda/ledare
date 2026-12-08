@@ -15,7 +15,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use estimates::Resting;
 use measurement_rust_proto::ledare::__buffa::oneof::limit::Kind;
-use measurement_rust_proto::ledare::{Condition, Limit, Measurement};
+use measurement_rust_proto::ledare::{
+    CollectionReduction, Condition, Limit, Measurement, ReductionKind,
+};
 use pdk_rust_proto::ledare::voltage_figures;
 use python_format::{format_g, format_general, format_percent, signed, splitlines};
 use spec_report_rust_proto::ledare::spec_report::Netlist;
@@ -97,11 +99,37 @@ pub fn describe_value(measurement: &Measurement) -> String {
     if let Some(every) = measurement.every.as_option() {
         notes.push(format!("the worst of {}, at [{}]", every.count, every.key));
     }
+    if let Some(reduction) = measurement.collection_reduction.as_option() {
+        notes.push(describe_collection_reduction(reduction));
+    }
     let text = joined(format_general(measurement.value, 6), unit);
     if notes.is_empty() {
         text
     } else {
         format!("{text} ({})", notes.join("; "))
+    }
+}
+
+/// Which member or members of a collection set a measurement's value for
+/// `greatest`, `least` or `peak_to_peak`: "the greatest of 8, at [3]",
+/// "the peak-to-peak of 8, [outa] to [outb]", or "the greatest of 8, NaN at [2]".
+fn describe_collection_reduction(reduction: &CollectionReduction) -> String {
+    let kind = match reduction.kind.as_known() {
+        Some(ReductionKind::GREATEST) => "greatest",
+        Some(ReductionKind::LEAST) => "least",
+        Some(ReductionKind::PEAK_TO_PEAK) => "peak-to-peak",
+        _ => "reduction",
+    };
+    let count = reduction.count;
+    if let Some(nan) = reduction.nan.as_deref() {
+        return format!("the {kind} of {count}, NaN at [{nan}]");
+    }
+    match (reduction.least.as_deref(), reduction.greatest.as_deref()) {
+        (Some(least), Some(greatest)) => {
+            format!("the {kind} of {count}, [{least}] to [{greatest}]")
+        }
+        (None, Some(key)) | (Some(key), None) => format!("the {kind} of {count}, at [{key}]"),
+        (None, None) => format!("the {kind} of {count}"),
     }
 }
 
@@ -442,7 +470,10 @@ pub fn describe_chosen(
 /// Each of Ledare's estimates of a finger's stress that `report`'s
 /// extracted fingers take, a sentence each, as the spec test and a sweep's
 /// table say it, with whose call it is, as `describe_chosen` says it;
-/// without `counted`, "its extracted fingers" in place of how many.
+/// without `counted`, "its extracted fingers" in place of how many. Where
+/// `chosen.children` names extracted children of a spliced check, attributes
+/// the fingers and any decline or scale to those children's exceptions files
+/// rather than the parent's.
 pub fn describe_stressed(
     report: &SpecReport,
     reasons: &HashMap<String, String>,
@@ -453,13 +484,6 @@ pub fn describe_stressed(
     for chosen in &report.stressed {
         let basis = format!("({}: {})", chosen.basis, chosen.source);
         let estimate = format!("{} {}", estimated_words(&chosen.estimated), chosen.phrase);
-        let swept_one = swept.contains(&chosen.estimate);
-        let whose = whose(swept_one);
-        let why = if swept_one {
-            ""
-        } else {
-            reasons.get(&chosen.estimate).map_or("", String::as_str)
-        };
         let one = counted && chosen.fingers == 1;
         let fingers = if counted {
             format!(
@@ -471,6 +495,76 @@ pub fn describe_stressed(
             "its extracted fingers".to_owned()
         };
         let take = if one { "takes" } else { "take" };
+        if !chosen.children.is_empty() {
+            let targets = listed(&chosen.children).unwrap_or_default();
+            let many = chosen.children.len() > 1;
+            let place = if many {
+                format!("in extracted children {targets}")
+            } else {
+                format!("in extracted child {targets}")
+            };
+            let own = if many {
+                "the children's own"
+            } else {
+                "the child's own"
+            };
+            let owners = if many {
+                format!("The exceptions files of {targets}")
+            } else {
+                format!("{targets}'s exceptions file")
+            };
+            let owners_within = if many {
+                format!("the exceptions files of {targets}")
+            } else {
+                format!("{targets}'s exceptions file")
+            };
+            let declines = if many { "decline" } else { "declines" };
+            let gives = if many { "give" } else { "gives" };
+            let (lead, call, missed);
+            if chosen.declined {
+                lead = format!(
+                    "{fingers} {} left without {estimate} {basis}",
+                    if one { "is" } else { "are" }
+                );
+                call = format!("{owners} {declines} it");
+                missed = format!("{estimate}, which {owners_within} {declines}");
+            } else if chosen.own_scale != 0.0 {
+                let scale = format_g(chosen.own_scale);
+                lead = format!(
+                    "{fingers} {take} {own} {}, {scale} times the coefficients of {} {basis}",
+                    chosen.phrase,
+                    firmness_words(&chosen.firmness)
+                );
+                call = format!("{owners} {gives} that scale");
+                missed = format!("{estimate}, of which {owners_within} {gives} the scale {scale}");
+            } else {
+                found.push(format!(
+                    "On {}, {place}, {fingers} {take} {} of the {} {basis}, as {}.",
+                    report.pdk,
+                    firmness_words(&chosen.firmness),
+                    chosen.phrase,
+                    chosen.missing
+                ));
+                continue;
+            }
+            let sentence = if chosen.fingers != 0 {
+                format!("On {}, {place}, {lead}.", report.pdk)
+            } else {
+                format!(
+                    "On {}, nothing rests on {missed}: no extracted finger is of its classes.",
+                    report.pdk
+                )
+            };
+            found.push(called(&sentence, &call, ""));
+            continue;
+        }
+        let swept_one = swept.contains(&chosen.estimate);
+        let whose = whose(swept_one);
+        let why = if swept_one {
+            ""
+        } else {
+            reasons.get(&chosen.estimate).map_or("", String::as_str)
+        };
         let (lead, call, missed);
         if chosen.declined {
             lead = format!(
@@ -547,6 +641,16 @@ pub fn estimate_problems(report: &SpecReport) -> Vec<String> {
         } else {
             stressed.own_scale
         };
+        let choice = if stressed.children.is_empty() {
+            "the block's choice".to_owned()
+        } else if stressed.children.len() == 1 {
+            format!("{}'s choice", stressed.children[0])
+        } else {
+            format!(
+                "the extracted children's ({}) choice",
+                listed(&stressed.children).unwrap_or_default()
+            )
+        };
         let other: Vec<f64> = stressed
             .scales
             .iter()
@@ -556,7 +660,7 @@ pub fn estimate_problems(report: &SpecReport) -> Vec<String> {
         if !other.is_empty() {
             found.push(format!(
                 "the check's sessions on {pdk} simulate extracted MOSFETs at {}'s scale {}, \
-                 where the block's choice gives {}",
+                 where {choice} gives {}",
                 stressed.estimate,
                 scales(&other),
                 format_g(given)
@@ -586,7 +690,7 @@ pub fn estimate_problems(report: &SpecReport) -> Vec<String> {
         if !shown.is_empty() {
             found.push(format!(
                 "ngspice simulated the check's extracted fingers on {pdk} at {}'s scale {}, \
-                 where the block's choice gives {}",
+                 where {choice} gives {}",
                 stressed.estimate,
                 scales(&shown),
                 format_g(given)
@@ -613,6 +717,12 @@ pub fn estimate_problems(report: &SpecReport) -> Vec<String> {
         }
     }
     for stressed in &report.stressed {
+        // A spliced check carries its extracted children's own stress choice;
+        // whether that choice has anything to rest on is judged by each
+        // child's own check, not the parent's exceptions file.
+        if !stressed.children.is_empty() {
+            continue;
+        }
         let taken = if stressed.declined {
             format!(
                 "its exceptions file declines {} (estimate_decline)",
@@ -897,6 +1007,11 @@ pub fn print_summary(
         "Spec report for {} on {} ({}), {when}:",
         report.block, report.pdk, report.module
     ));
+    if !report.child_forms.is_empty() {
+        for line in &report.resting {
+            out(format!("  {line}"));
+        }
+    }
     if let Some(capped) = describe_supply_cap(report)? {
         out(format!("  {capped}"));
     }

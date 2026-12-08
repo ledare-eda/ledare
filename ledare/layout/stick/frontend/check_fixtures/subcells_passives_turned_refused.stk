@@ -20,6 +20,7 @@ def chain():
                     loads := resistors(
                         "R1 | R2",
                         body := rail("vss"),
+                        tap = "down",
                         turned = {"R1": 90, "R2": 45},
                     ),
                 ],

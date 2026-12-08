@@ -249,6 +249,29 @@ def dimensions(tech: Tech, length: int) -> Dimensions:
     return _dimensions(found)
 
 
+@dataclass(frozen=True)
+class FlaredDimensions:
+    """Default unbutted flared ("dog-bone") source/drain dimensions."""
+
+    width_nm: int
+    neck_nm: int
+    end_nm: int
+    shared_nm: int
+
+
+def flared_dimensions(tech: Tech, length: int) -> FlaredDimensions:
+    """Default unbutted flared source/drain geometry for gates `length` long."""
+    width_nm, neck_nm, end_nm, shared_nm = _core.flared_dimensions(
+        tech._core, tech.least_rows, MosError, length
+    )
+    return FlaredDimensions(
+        width_nm=width_nm,
+        neck_nm=neck_nm,
+        end_nm=end_nm,
+        shared_nm=shared_nm,
+    )
+
+
 def _shape(layer: str, x0: int, y0: int, x1: int, y1: int, net: str) -> Shape:
     return Shape(layer, Rect(x0, y0, x1, y1), net)
 

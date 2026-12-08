@@ -2417,7 +2417,8 @@ class LibraryTest(unittest.TestCase):
         # fingerprint reads, moved after the other records; the drawing
         # numbered after them; a shape's rectangle another message, alike
         # but for an `x0` that protobuf writes as a zigzag; a source that the
-        # merge doesn't rank.
+        # merge doesn't rank. The moved fields take numbers far past
+        # Geometry's own, which a new field would otherwise collide with.
         def optional_scope(file: Any) -> None:
             (shape,) = [m for m in file.message_type if m.name == "Shape"]
             (scope,) = [f for f in shape.field if f.name == "scope"]
@@ -2428,12 +2429,12 @@ class LibraryTest(unittest.TestCase):
         def moved_dummies(file: Any) -> None:
             (geometry,) = [m for m in file.message_type if m.name == "Geometry"]
             (dummies,) = [f for f in geometry.field if f.name == "dummies"]
-            dummies.number = 30
+            dummies.number = 1000
 
         def drawn_after(file: Any) -> None:
             (geometry,) = [m for m in file.message_type if m.name == "Geometry"]
             (pins,) = [f for f in geometry.field if f.name == "pins"]
-            pins.number = 31
+            pins.number = 1001
 
         def zigzag_rect(file: Any) -> None:
             (rect,) = [m for m in file.message_type if m.name == "Rect"]
@@ -2456,8 +2457,8 @@ class LibraryTest(unittest.TestCase):
                 optional_scope,
                 "Shape.scope has presence, which the encoder never writes",
             ),
-            (moved_dummies, "Geometry.dummies is numbered 30, not 4"),
-            (drawn_after, "Geometry.pins is numbered 31, not 3"),
+            (moved_dummies, "Geometry.dummies is numbered 1000, not 4"),
+            (drawn_after, "Geometry.pins is numbered 1001, not 3"),
             (zigzag_rect, "Shape.rect is a ledare.ZigzagRect, not a ledare.Rect"),
             (
                 grown_source,

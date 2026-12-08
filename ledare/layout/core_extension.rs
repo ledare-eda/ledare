@@ -5206,8 +5206,34 @@ mod _core {
                 _ => placed::Align::Named(Vec::new()),
             }));
         }
-        if align.is_instance_of::<PyTuple>() {
-            return Ok(Some(placed::Align::Named(align.extract()?)));
+        if let Ok(tuple) = align.cast::<PyTuple>() {
+            if let Ok(names) = tuple.extract::<Vec<String>>() {
+                return Ok(Some(placed::Align::Named(names)));
+            }
+            let mut links = Vec::with_capacity(tuple.len());
+            let mut all_links = true;
+            for item in tuple.iter() {
+                if let (Ok(frame), Ok(reference), Ok(row), Ok(ref_row)) = (
+                    item.getattr("frame").and_then(|v| v.extract::<usize>()),
+                    item.getattr("reference").and_then(|v| v.extract::<usize>()),
+                    item.getattr("row").and_then(|v| v.extract::<String>()),
+                    item.getattr("ref_row").and_then(|v| v.extract::<String>()),
+                ) {
+                    links.push(placed::AlignLink {
+                        frame,
+                        reference,
+                        row,
+                        ref_row,
+                    });
+                } else {
+                    all_links = false;
+                    break;
+                }
+            }
+            if all_links && !links.is_empty() {
+                return Ok(Some(placed::Align::Links(links)));
+            }
+            return Ok(Some(placed::Align::Named(tuple.extract()?)));
         }
         Ok(Some(placed::Align::Named(Vec::new())))
     }
@@ -5229,6 +5255,7 @@ mod _core {
                 placed::Unaligned::NoRows(frame) => PyKeyError::new_err(frame),
                 placed::Unaligned::Index => PyIndexError::new_err(failure.to_string()),
                 placed::Unaligned::Unnamed => PyRuntimeError::new_err(failure.to_string()),
+                placed::Unaligned::InvalidLinks(words) => PyValueError::new_err(words),
             }
         })
     }
@@ -5287,11 +5314,14 @@ mod _core {
                     offset: *offset,
                     envelope: *envelope,
                     clearance: *clearance,
+                    // Python's frames place no row of cells.
+                    cells: false,
                 })
                 .collect(),
             shapes: shapes(&frame.shapes),
             owners: frame.owners.iter().map(|o| o.as_deref()).collect(),
             edges: frame.edges.clone(),
+            groups: Vec::new(),
         }
     }
 
@@ -5698,6 +5728,21 @@ mod _core {
         Ok(dimensions_out(found))
     }
 
+    /// Default unbutted flared source/drain geometry for rows of gates
+    /// `length` long (`mos::flared_dimensions`).
+    #[pyfunction]
+    fn flared_dimensions(
+        tech: &Bound<'_, Tech>,
+        least_rows: &Bound<'_, PyAny>,
+        mos_error: &Bound<'_, PyType>,
+        length: i64,
+    ) -> PyResult<(i64, i64, i64, i64)> {
+        let least = least(least_rows)?;
+        let found = devices::mos::flared_dimensions(&tech.get().tech, least, length)
+            .map_err(|e| drawn(tech, Some(mos_error), None, e))?;
+        Ok((found.width_nm, found.neck_nm, found.end_nm, found.shared_nm))
+    }
+
     /// The two items of any iterable, as Python's `a, b = item` unpacks it.
     fn pair<'py>(item: &Bound<'py, PyAny>) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>)> {
         let found = item.try_iter()?.take(3).collect::<PyResult<Vec<_>>>()?;
@@ -5733,6 +5778,7 @@ mod _core {
         devices: &Bound<'_, PyAny>,
         flipped: &Bound<'_, PyAny>,
         matched: &Bound<'_, PyAny>,
+        tap: &str,
     ) -> PyResult<DrawingOut> {
         let py = tech.py();
         let least = least(least_rows)?;
@@ -5761,6 +5807,7 @@ mod _core {
             &flipped,
             &[],
             &matched,
+            tap,
         )
         .map_err(|e| drawn(tech, Some(mos_error), Some(passives_error), e))?;
         Ok(drawing_out(found))
@@ -7429,6 +7476,7 @@ mod _core {
                     left_edges: (none(), none()),
                     right_edges: (none(), none()),
                     plate: "",
+                    across: false,
                 }))
             }
         }

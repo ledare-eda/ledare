@@ -43,6 +43,13 @@ the block's `name`, also where that target is the one that fails to build
 for an unfinished block, or for a block without a spec, and this
 comes from `name_library`. A
 variant's is its own, e.g. "//blocks/buffer:inverter_x3".""",
+        "carries_forms": """Whether this target carries child forms of its own
+(`bool(child_forms)`): True only on a layoutless `ledare_variant` whose
+`child_forms` dict is non-empty; False on every other block and variant.""",
+        "child_forms": """Dict from a field of the block's children to the
+form in which this target simulates it (`"extracted"`, or `"schematic"` for a
+child that carries forms), as stated in `ledare_variant`'s `child_forms`;
+empty dict on every target that carries no forms.""",
         "children": """Dict from a field of the block's parameters to
 the child that fills it in, for a parent (`ledare_block`'s `children`): a
 struct of the child's `info`, its own LedareBlockInfo, whole, from which
@@ -73,10 +80,22 @@ block's code, which types its formulas (`name_parameters_descriptors`);
 `subcell_depth`, 1 where a subcell calls none), whose chains its layout
 targets declare (ledare/layout/layout.bzl, `_stick_actions`); and
 `declarations`, `expand` and `pdk_descriptors`, the Files of Stick's
-programs and pdk.proto's descriptor set, in the configuration of the tools
-that draw it in their process (ledare/ledare.bzl, `_drawer_reference`).
+`exec_program` wrappers (whose backing Rust binaries build in `cfg = "exec"`)
+and pdk.proto's descriptor set, in the configuration of the tools that draw it
+in their process (ledare/ledare.bzl, `_drawer_reference`).
 `block_layout` draws it in its own actions. None for a block whose layout
 is Python's, or that has none; a variant's is its block's.""",
+        "effective_inputs": """Dict from process to the extracted binary
+reason-free `EffectiveInputs` File (`name_exceptions_extract`): every estimate
+that the target declines there, every figure that it overrides (both scalar
+and named multi-figure), its transient figures, and every check key that it
+opts out of (including checks following another via `opt_out_follows`). Every
+target has them on every process, empty files where it states none or has no
+`exceptions` file, at the same paths. For a variant with `inherit_estimates`,
+this is its block's `inheritable_effective_inputs` (never inheriting `unchecked`
+opt-outs), overlaid by a sweep's own declines and overrides (`<sweep>_estimates`)
+for a sweep's variant. None of its files reach the runfiles of what depends on
+the block.""",
         "electromigration_opt_out": """For a target with an `exceptions` file,
 the extracted `CheckExceptions` File holding only whether `electromigration`
 opts out (no items or reason), which the children test reads so edits to
@@ -138,6 +157,17 @@ variant's is its block's.""",
 `GuidelineDeclines` File (`name_exceptions_extract`), for a target with an
 `exceptions` file; empty otherwise. None of its files reach the runfiles
 of what depends on the block.""",
+        "inheritable_effective_inputs": """Dict from process to the extracted
+binary reason-free `EffectiveInputs` File identical to `effective_inputs`
+except `unchecked` is always empty: what a `ledare_variant(inherit_estimates =
+True)` or a sweep inherits from its base block so `unchecked` opt-outs are
+never inherited. Every target has them on every process, empty files where it
+states none or has no `exceptions` file, at the same paths. None of its files
+reach the runfiles of what depends on the block.""",
+        "label": """The repository-qualified Label of this block or variant
+(`Label("@@%s%s" % (ctx.label.repo_name, ctx.attr.block))`), uniquely
+identifying it across repositories: unlike `block`, which omits the repository
+for reports, and unlike `owner`, which variants share with their base block.""",
         "layout": """The block's layout: for a block drawn from its stick
 diagram, the diagram's short path, "blocks/mirror_bank/mirror_bank.stk",
 with `diagram` set; for one drawn from its procedural layout, the
@@ -266,6 +296,46 @@ none; a variant's is its own.""",
     },
 )
 
+LedareBlockUnderTestFilesInfo = provider(
+    doc = """A block's or variant's `BlockUnderTest` files by process, and its
+effective children's, gathered by `name_block_under_test_files` from its spec
+checks' pools (`RunnerPoolInfo.block_under_test`) for parents that simulate a
+child in a stated form (decisions/specs.md, "A block's `BlockUnderTest` files
+reach its parents through `name_block_under_test_files`, ...").
+
+Returned by a `testonly`, `manual` target with the block's visibility, as
+`name_cells` has. Depending on it reads only `RunnerPoolInfo.block_under_test`
+— the file written by each pool's first action (`LedareBlockUnderTest`) — so
+building it or reading a child's file from a parent's pool executes none of the
+child's simulations, compiles or runner plans.""",
+    fields = {
+        "block": """The block's label, as its LedareBlockInfo's `block`, e.g.
+"//blocks/inverter:inverter".""",
+        "carries_forms": """Whether this target states any child forms of its
+own (`info.carries_forms`).""",
+        "children": """Dict from each field of this target's effective children
+(for a variant, its block's with its own `children` in their places, in
+`LedareBlockInfo.children` order) to that child's
+`LedareBlockUnderTestFilesInfo`.""",
+        "extracted": """Dict from each process in `processes` on which this
+target has a post-layout spec check (both a spec and a layout) to the File of
+that check's `BlockUnderTest` (`RunnerPoolInfo.block_under_test` of
+`name_<pdk>_postlayout_simulations`), in `processes` order; empty for a target
+without a layout or without a spec.""",
+        "has_layout": "Whether this target has a layout (`bool(info.layout)`).",
+        "has_spec": "Whether this target has a spec (`bool(info.spec)`).",
+        "label": """The repository-qualified Label of this block or variant, as
+its LedareBlockInfo's `label`.""",
+        "processes": """The target's processes, in the order of its
+`LedareBlockInfo.processes`.""",
+        "schematic": """Dict from each process in `processes` on which this
+target has a pre-layout spec check (a spec) to the File of that check's
+`BlockUnderTest` (`RunnerPoolInfo.block_under_test` of
+`name_<pdk>_simulations`), in `processes` order; empty for a target without a
+spec.""",
+    },
+)
+
 def check_process(info, pdk):
     """Fails unless `pdk` is one of the processes of the block of `info`.
 
@@ -320,3 +390,52 @@ def check_layout(info):
     """
     if not info.layout:
         fail("%s has no layout, a stick diagram or a procedural layout, to draw or check" % info.block)
+
+def format_child_forms(child_forms):
+    """Formats a `child_forms` dict stably for refusal messages."""
+    return ", ".join(["%s=%r" % (field, child_forms[field]) for field in sorted(child_forms)])
+
+def effective_child_block_under_test_files(label, info, base, children):
+    """Resolves and validates `info`'s effective children's `LedareBlockUnderTestFilesInfo`.
+
+    Merges `base`'s children (for a variant) with `children` (the target's own
+    declared children), then checks that the resulting fields and repository-
+    qualified labels match `info.children` exactly.
+
+    Args:
+      label: Label of the rule target calling this helper, for errors.
+      info: The block's or variant's LedareBlockInfo.
+      base: Optional target carrying `LedareBlockUnderTestFilesInfo` (the base
+        block's `<base>_block_under_test_files` for a variant, or None).
+      children: Dict from child field to target carrying
+        `LedareBlockUnderTestFilesInfo` (the target's own declared children).
+
+    Returns:
+      Dict from each field in `info.children` (in `info.children` order) to
+      its `LedareBlockUnderTestFilesInfo`.
+    """
+    found = dict(base[LedareBlockUnderTestFilesInfo].children) if base else {}
+    for field, target in children.items():
+        found[field] = target[LedareBlockUnderTestFilesInfo]
+    for field in found:
+        if field not in info.children:
+            fail("%s: unexpected block_under_test_files for unknown child field `%s` of %s" % (
+                label,
+                field,
+                info.block,
+            ))
+    for field, child in info.children.items():
+        if field not in found:
+            fail("%s: missing block_under_test_files for child `%s` (%s)" % (
+                label,
+                field,
+                child.info.block,
+            ))
+        if found[field].label != child.info.label:
+            fail("%s: child `%s`'s block_under_test_files is %s's, not %s's" % (
+                label,
+                field,
+                found[field].label,
+                child.info.label,
+            ))
+    return {field: found[field] for field in info.children}

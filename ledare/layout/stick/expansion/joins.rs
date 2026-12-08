@@ -355,8 +355,8 @@ impl<'a> Expander<'a> {
                         RailJoin::Gate(g) => (g.of, &g.net, true, g.range),
                         RailJoin::Via(_) => unreachable!("matched above"),
                     };
-                    let below = match (self.lines.at.get(&id), self.lines.at.get(&of.band)) {
-                        (Some(&(_, r)), Some(&(_, b))) => r > b,
+                    let below = match (self.lines.height(id), self.lines.height(of.band)) {
+                        (Some((_, r, rs)), Some((_, b, bs))) => (r, rs) > (b, bs),
                         _ => true,
                     };
                     let found = self.take(None, &of, net, gate, &[], range, (0, 0), "the rail");

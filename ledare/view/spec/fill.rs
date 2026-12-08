@@ -547,6 +547,37 @@ pub unsafe fn view(inputs: Inputs) -> Result<proto::BenchView, Vec<String>> {
     // and its view open.
     if let Some(levels) = &inputs.block_levels {
         view.block_levels = schematic_view::html::shared_levels(&levels.levels());
+        let has_child_forms = [view.schematic.as_option(), view.extracted.as_option()]
+            .into_iter()
+            .flatten()
+            .any(|r| !r.child_forms.is_empty());
+        if has_child_forms {
+            let mut mapped = Vec::new();
+            for (idx, level) in std::iter::once(&levels.root)
+                .chain(&levels.children)
+                .enumerate()
+            {
+                let instances: Vec<proto::InstanceField> = level
+                    .model
+                    .parts
+                    .iter()
+                    .filter(|p| p.kind == "instance" && !p.child_field.is_empty())
+                    .map(|p| proto::InstanceField {
+                        instance: p.name.clone(),
+                        field: p.child_field.clone(),
+                        ..Default::default()
+                    })
+                    .collect();
+                if !instances.is_empty() {
+                    mapped.push(proto::LevelChildFields {
+                        level: u32::try_from(idx).unwrap_or(u32::MAX),
+                        instances,
+                        ..Default::default()
+                    });
+                }
+            }
+            view.block_child_fields = mapped;
+        }
     }
     Ok(view)
 }
@@ -1038,9 +1069,15 @@ impl Filler<'_> {
         let value = if found.each {
             format!("each({inner})")
         } else if found.every {
-            format!("every({inner})")
+            format!("worst({inner})")
         } else if found.sum {
             format!("sum({inner})")
+        } else if found.greatest {
+            format!("greatest({inner})")
+        } else if found.least {
+            format!("least({inner})")
+        } else if found.peak_to_peak {
+            format!("peak_to_peak({inner})")
         } else {
             inner
         };
@@ -2208,6 +2245,22 @@ fn axis_text(found: &Axis) -> String {
                 "sweep({}, {})",
                 spec_format::quote(&sweep.name.name),
                 values.join(", ")
+            )
+        }
+        Some(axis::Kind::Points(points)) => {
+            let rows: Vec<String> = points
+                .rows
+                .iter()
+                .map(|row| {
+                    let values: Vec<String> = row.values.iter().map(written).collect();
+                    format!("[{}]", values.join(", "))
+                })
+                .collect();
+            format!(
+                "points({}, columns = [{}], rows = [{}])",
+                spec_format::quote(&points.name.name),
+                names(&points.columns),
+                rows.join(", ")
             )
         }
         None => String::new(),

@@ -25,6 +25,13 @@ reports {
       guideline: true
       context: "1 MOSFET wired as a capacitor, M1, 100 um^2"
       devices: "M1"
+      parts {
+        local_item: "MOS capacitors"
+        mos_capacitor {
+          devices: "M1"
+          total_area_nm2: "100000000"
+        }
+      }
     }
     checked: "mos_capacitor_area"
   }
@@ -45,6 +52,13 @@ reports {
       guideline: true
       context: "1 MOSFET wired as a capacitor, M1, 121 um^2"
       devices: "M1"
+      parts {
+        local_item: "MOS capacitors"
+        mos_capacitor {
+          devices: "M1"
+          total_area_nm2: "121000000"
+        }
+      }
     }
     checked: "mos_capacitor_area"
   }
@@ -65,6 +79,13 @@ reports {
       guideline: true
       context: "1 MOSFET wired as a capacitor, M1, 81 um^2"
       devices: "M1"
+      parts {
+        local_item: "MOS capacitors"
+        mos_capacitor {
+          devices: "M1"
+          total_area_nm2: "81000000"
+        }
+      }
     }
     checked: "mos_capacitor_area"
   }
@@ -85,6 +106,13 @@ reports {
       guideline: true
       context: "1 MOSFET wired as a capacitor, M1, 108 um^2"
       devices: "M1"
+      parts {
+        local_item: "MOS capacitors"
+        mos_capacitor {
+          devices: "M1"
+          total_area_nm2: "108000000"
+        }
+      }
     }
     checked: "mos_capacitor_area"
   }
@@ -107,6 +135,15 @@ reports {
       devices: "M1"
       devices: "M2"
       devices: "M3"
+      parts {
+        local_item: "MOS capacitors"
+        mos_capacitor {
+          devices: "M1"
+          devices: "M2"
+          devices: "M3"
+          total_area_nm2: "108000000"
+        }
+      }
     }
     checked: "mos_capacitor_area"
   }
@@ -128,6 +165,13 @@ reports {
       context: "1 MOSFET wired as a capacitor, M1, 100 um^2"
       estimate: "estimated_mos_capacitor_area"
       devices: "M1"
+      parts {
+        local_item: "MOS capacitors"
+        mos_capacitor {
+          devices: "M1"
+          total_area_nm2: "100000000"
+        }
+      }
     }
     checked: "mos_capacitor_area"
     estimated {
@@ -160,6 +204,13 @@ reports {
       context: "1 MOSFET wired as a capacitor, M1, 100 um^2"
       estimate: "estimated_mos_capacitor_area"
       devices: "M1"
+      parts {
+        local_item: "MOS capacitors"
+        mos_capacitor {
+          devices: "M1"
+          total_area_nm2: "100000000"
+        }
+      }
     }
     checked: "mos_capacitor_area"
     estimated {
@@ -227,6 +278,13 @@ reports {
       guideline: true
       context: "1 MOSFET wired as a capacitor, M1, 108 um^2"
       devices: "M1"
+      parts {
+        local_item: "MOS capacitors"
+        mos_capacitor {
+          devices: "M1"
+          total_area_nm2: "108000000"
+        }
+      }
     }
     checked: "mos_capacitor_area"
   }
@@ -249,6 +307,14 @@ reports {
       estimate: "estimated_mos_capacitor_area"
       devices: "M1"
       devices: "M2"
+      parts {
+        local_item: "MOS capacitors"
+        mos_capacitor {
+          devices: "M1"
+          devices: "M2"
+          total_area_nm2: "11002377800"
+        }
+      }
     }
     checked: "mos_capacitor_area"
     estimated {

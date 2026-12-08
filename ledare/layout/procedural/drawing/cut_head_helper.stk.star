@@ -3,8 +3,8 @@
 
 """A subcell, `outer`, of M1 beside a nested subcell, `leaf`, of M2, whose
 helper `emit` exports both the nested cell's d2 pin and M1's gate head:
-a head named by its path on g1 is refused at the export of g1, the
-helper's `export` called for g1, not at another export."""
+because no pairing mirrors `g1` with another subcell's pin, naming `outer`'s
+head by its path (`outer/m.g1.gate.0`) draws with one contact."""
 
 def emit(net, pin):
     export(net, pin)
@@ -27,12 +27,20 @@ def outer():
     [child] = contacts("nested", "d2")
     emit("d2", child)
     [g] = gate("m", "g1")
-    emit("g1", g)
+    g_wire = segment("g1_wire", g, boundary("g1_left", layer = "m1", side = "left"), layer = "m1", direction = "left")
+    emit("g1", g_wire)
     [d] = contacts("m", "d1")
     export("d1", d)
     [cg] = contacts("nested", "g2")
     export("g2", cg)
-    export("s", terminal("ground_t", source = "ground.rail"))
+    [s_m] = contacts("m", "s")
+    rp = terminal("ground_t", source = "ground.rail")
+    segment("source", s_m, rp, layer = "m1", direction = "up")
+    [s_nested] = contacts("nested", "s")
+    s_up = land("s_up", s_nested, top = "m3")
+    s_top = via("s_top", bottom = "m1", top = "m3", at = rp)
+    segment("s_join", s_up, s_top, layer = "m3", direction = "up")
+    export("s", rp)
 
 def layout():
     """The outer subcell."""

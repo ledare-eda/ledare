@@ -4,8 +4,7 @@
 # proto-file: ledare/spec/process.proto
 # proto-message: ledare.spec.ProcessGradients
 
-# Fixture gradients beside ledare/tests/verification_test/gradients.py
-# (held equal by :gradients_test).
+# Fixture gradients compiled by `ledare_verification` (`aliased_verification`).
 pdks {
   key: "gf180mcuD"
   value { threshold_gradient { value: 10.0 unit: "V/m" } }

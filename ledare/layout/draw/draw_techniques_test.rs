@@ -311,6 +311,7 @@ fn resistors_row(name: &str, left: &[&str]) -> DeclaredRow {
         row: Some(declared_row::Row::Resistors(Box::new(Resistors {
             left: left.iter().map(|s| (*s).into()).collect(),
             name: str_value(name),
+            tap: str_value("down"),
             ..Default::default()
         }))),
         ..Default::default()

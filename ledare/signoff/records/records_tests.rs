@@ -729,3 +729,62 @@ fn a_block_placed_many_times_reads_its_metal_once() {
     assert!(read() > n as usize);
     assert!(read() <= 100 * (n as usize + 1), "read {}", read());
 }
+
+/// A parent bridge standing beyond the 2 um local end-pad search window still
+/// connects a child cut's landing to its far-station metal (matching the
+/// merged polygon that the DMF.5 deck reads), so sign-off preserves the
+/// parent's recorded blocker rather than dropping it.
+#[test]
+fn remote_bridge_outside_local_window_preserves_end_pad_blocker() {
+    let via = shape("via1", rect(-130, -130, 130, 130), "p");
+    let child = Geometry {
+        shapes: vec![
+            via.clone(),
+            shape("m1", rect(-190, -140, 190, 140), "p"),
+            shape("m1", rect(-270, -2500, 270, -140), "p"),
+            shape("m1", rect(620, -140, 1200, 140), "p"),
+            shape("m1", rect(920, -2500, 1200, -140), "p"),
+        ],
+        ..Default::default()
+    };
+    let top = Geometry {
+        shapes: vec![shape("m1", rect(270, -2500, 920, -2220), "p")],
+        placements: vec![placement(
+            "X1",
+            "child",
+            Transform {
+                x: 0,
+                y: 0,
+                rotation: 0,
+                mirror: false,
+            },
+        )],
+        end_pad_outcomes: vec![outcome(
+            &via,
+            "m1",
+            false,
+            "metal or cut spacing, or abutment",
+            "",
+            "x",
+        )],
+        ..Default::default()
+    };
+    let placed = tree(vec![("top", top), ("child", child)]);
+    let found = records(&placed, &gf180()).unwrap();
+    assert!(
+        found.end_pads.iter().any(|e| e.cell == "top"
+            && e.metal == "m1"
+            && !e.drawn
+            && e.blocker == "metal or cut spacing, or abutment"),
+        "expected top blocker to survive remote bridge: {:?}",
+        found.end_pads
+    );
+    assert!(
+        found
+            .end_pad_landings
+            .iter()
+            .any(|l| l.cell == "top" && l.metal == "m1" && l.along == "x"),
+        "expected top end_pad_landing across remote bridge: {:?}",
+        found.end_pad_landings
+    );
+}

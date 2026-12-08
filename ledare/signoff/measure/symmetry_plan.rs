@@ -61,9 +61,9 @@ use symmetry_readings_rust_proto::ledare::symmetry_readings::{
     Card, Item, Netlist, Terminals as Recorded, item,
 };
 
-use signoff_prepared::upb_maps::{delimited, double, map, varint};
 use signoff_prepared::{Fault, Measurement, Next, Simulation, Start, decoded, value_error};
 use signoff_readings::Class;
+use upb_maps::{delimited, double, map, varint};
 
 use crate::{of_symmetry, raised};
 
@@ -174,7 +174,7 @@ pub fn plan_digest(plan: &CalibrationPlan) -> Vec<u8> {
 
 /// The encoding of `plan` as Python's protobuf writes it deterministically,
 /// so that the pool's state is the Python's bytes: fields in number order
-/// with maps in upb's order (`signoff_prepared::upb_maps`, longer key before
+/// with maps in upb's order (`upb_maps`, longer key before
 /// proper prefix: "body" before "b"), dropping unknown fields. Keep in sync
 /// with `ledare/spec/gate/lib.rs::calibration_plan_bytes` — any change to
 /// either must update the other (verified by

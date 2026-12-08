@@ -21,6 +21,7 @@ visibility(["//ledare/layout/rows/..."])
 # rows/ until it is ported.
 FULL_KINDS = [
     "cc_library",
+    "exec_program",
     "rust_binary",
     "rust_library",
     "rust_shared_library",

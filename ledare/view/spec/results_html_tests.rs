@@ -116,7 +116,7 @@ fn a_tests_nominal_condition_is_the_runners_default_where_it_has_it() {
 
 #[test]
 fn a_cells_evaluations_and_its_every_are_two_keys_of_its_data() {
-    // A cell of `every(...)` (current_dac's `current_budget`), whose
+    // A cell of `worst(...)` (current_dac's `current_budget`), whose
     // sentence the page writes as `ev`, and of several evaluations, which
     // it writes apart, so that neither reads as the other.
     let line = crate::proto::Line {
@@ -300,7 +300,7 @@ mod places {
     }
 
     #[test]
-    fn each_and_every_over_a_placed_collection_carry_limits_and_member_key() {
+    fn each_and_worst_over_a_placed_collection_carry_limits_and_member_key() {
         use buffa::Message;
         use measurement_rust_proto::ledare::{Condition, Every, Limit, Measurement, limit};
         use spec_fixtures::protocol::response::Outcome;
@@ -308,7 +308,7 @@ mod places {
         use spec_report_rust_proto::ledare::{ExpectationSummary, SpecReport};
 
         // Spec on the tests' bench judging ProbeResult.linearity (a repeated
-        // Quantity) with each(...), every(...), and an expression over Monte Carlo.
+        // Quantity) with each(...), worst(...), and an expression over Monte Carlo.
         let spec: &'static str = r#"
 spec(
     dc_states = {
@@ -321,7 +321,7 @@ spec(
             measures = [gain := bench().gain],
             expect = [
                 at_most(each(gain.linearity), q("0.05 1"), label = "code_{}"),
-                at_most(every(gain.linearity), q("0.08 1"), label = "all_codes"),
+                at_most(worst(gain.linearity), q("0.08 1"), label = "all_codes"),
             ],
         ),
         "mismatch": test(
@@ -459,7 +459,7 @@ spec(
         );
         let code1 = slice("code_1");
         assert!(code1.contains("\"mk\":\"1\""), "{code1}");
-        // every(gain.linearity): bf, placed limit fl, and cell-level judged key ek (no line mk).
+        // worst(gain.linearity): bf, placed limit fl, and cell-level judged key ek (no line mk).
         let all = slice("all_codes");
         assert!(all.contains("\"bf\":[\"gain\",\"linearity\"]"), "{all}");
         assert!(!all.contains("\"mk\":"), "{all}");
@@ -478,7 +478,7 @@ spec(
     }
 
     #[test]
-    fn an_empty_collection_key_is_kept_on_each_and_every_lines() {
+    fn an_empty_collection_key_is_kept_on_each_and_worst_lines() {
         let view = crate::proto::BenchView {
             tests: vec![crate::proto::Test {
                 name: "t".into(),
@@ -491,7 +491,7 @@ spec(
                     },
                     crate::proto::Expectation {
                         label: "all".into(),
-                        value: "every(g.m)".into(),
+                        value: "worst(g.m)".into(),
                         measures: vec!["g".into()],
                         ..Default::default()
                     },
@@ -561,7 +561,7 @@ spec(
         use spec_report_rust_proto::ledare::{ExpectationSummary, SpecReport};
 
         // Spec judging a map of messages (`each(gain.outputs.low)`,
-        // `each(gain.outputs.high)`) and a sliced list (`every(gain.linearity[1:])`),
+        // `each(gain.outputs.high)`) and a sliced list (`worst(gain.linearity[1:])`),
         // across two conditions so condition 1 can test dropped_figure_places (`fg.dp`).
         let spec: &'static str = r#"
 spec(
@@ -577,7 +577,7 @@ spec(
             expect = [
                 at_most(each(gain.outputs.low), q("0.6 V"), label = "compliance_{}"),
                 at_least(each(gain.outputs.high), q("2.4 V"), label = "highest_{}"),
-                at_most(every(gain.linearity[1:]), q("0.05 1"), label = "dnl"),
+                at_most(worst(gain.linearity[1:]), q("0.05 1"), label = "dnl"),
             ],
         ),
     },
@@ -1473,7 +1473,7 @@ spec(
             schematic: MessageField::some(proto::Results {
                 netlist: "schematic".into(),
                 lines: vec![
-                    // Statistic every(...) line: emits `em` with exact f64 base64.
+                    // Statistic worst(...) line: emits `em` with exact f64 base64.
                     proto::Line {
                         test: "mc".into(),
                         label: "inl_3sigma".into(),
@@ -1517,7 +1517,7 @@ spec(
                         }],
                         ..Default::default()
                     },
-                    // Plain every(...) line (no estimate): omits `em`.
+                    // Plain worst(...) line (no estimate): omits `em`.
                     proto::Line {
                         test: "mc".into(),
                         label: "dnl_plain".into(),
@@ -1597,7 +1597,7 @@ spec(
             )),
             "{out}"
         );
-        // Plain every(...) line omits `em`.
+        // Plain worst(...) line omits `em`.
         let plain_at = out.find("\"l\":\"dnl_plain\"").expect("plain line");
         let smp_at = out.find("\"smp\":").expect("smp");
         assert!(!out[plain_at..smp_at].contains("\"em\":"), "{out}");
@@ -1988,4 +1988,148 @@ fn a_stated_line_after_layout_takes_the_unit_before_only_where_its_bounds_conver
     // A line that states none is as it was: by whether its figures convert.
     assert_eq!(shown_unit(&stated(None, None), Some(&before)), "dB");
     assert_eq!(shown_unit(&stated(Some(0.0), None), None), "V/V");
+}
+
+#[test]
+fn child_forms_are_omitted_for_plain_targets_and_emitted_recursively_when_present() {
+    use spec_report_rust_proto::ledare::{ChildForm, child_form};
+
+    // Plain target: no `"cf":`, no `"bcf":`, no static children-panel.
+    let plain = made_with(
+        Some(check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0])),
+        None,
+    );
+    let plain_page = html::render(&plain, &html::Options::default(), true, "results");
+    assert!(!plain_page.contains("\"cf\":"), "{plain_page}");
+    assert!(!plain_page.contains("\"bcf\":"), "{plain_page}");
+    let plain_fb = crate::live::fallback(&plain).into_string();
+    assert!(!plain_fb.contains("children-panel"), "{plain_fb}");
+
+    // Spliced target with nested schematic child + extracted child + unplaced child.
+    let mut spliced = check(Netlist::SCHEMATIC, "top_0123456789ab", [34.0, 31.0, 33.0]);
+    spliced.reports[0].child_forms = vec![
+        ChildForm {
+            field: "sub".into(),
+            target: "//pkg:buffer_stages_extracted".into(),
+            form: child_form::Form::SCHEMATIC.into(),
+            module: "buffer_112233445566".into(),
+            resting: vec![
+                "with first as extracted from its layout; the wiring between buffer's children isn't drawn"
+                    .into(),
+            ],
+            children: vec![ChildForm {
+                field: "first".into(),
+                target: "//blocks/inverter:inverter".into(),
+                form: child_form::Form::EXTRACTED.into(),
+                module: "inverter_aaaabbbbcccc_extracted".into(),
+                lvs_cell: "inverter".into(),
+                lvs_gds_sha256: "abcdef0123456789abcdef".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        ChildForm {
+            field: "dac".into(),
+            target: "//blocks/cdac:cdac".into(),
+            form: child_form::Form::EXTRACTED.into(),
+            module: "cdac_ddddeeeeffff_extracted".into(),
+            lvs_cell: "cdac".into(),
+            lvs_gds_sha256: "0123456789abcdef".into(),
+            ..Default::default()
+        },
+        ChildForm {
+            field: "spare".into(),
+            target: "//blocks/spare:spare".into(),
+            form: child_form::Form::EXTRACTED.into(),
+            unplaced: true,
+            ..Default::default()
+        },
+    ];
+    spliced.reports[0].resting = vec![
+        "with dac as extracted from its layout (spare not placed); the wiring between top's children isn't drawn"
+            .into(),
+        "dac: extracted with resistance and capacitance".into(),
+    ];
+    let mut view = made_with(Some(spliced), None);
+    // Simulate block_child_fields as fill::view populates it for drawn blocks.
+    view.block_child_fields = vec![
+        crate::proto::LevelChildFields {
+            level: 0,
+            instances: vec![
+                crate::proto::InstanceField {
+                    instance: "XSUB".into(),
+                    field: "sub".into(),
+                    ..Default::default()
+                },
+                crate::proto::InstanceField {
+                    instance: "XDAC".into(),
+                    field: "dac".into(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+        crate::proto::LevelChildFields {
+            level: 1,
+            instances: vec![crate::proto::InstanceField {
+                instance: "X1".into(),
+                field: "first".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    ];
+
+    let page = html::render(&view, &html::Options::default(), true, "results");
+    assert!(
+        page.contains(
+            "\"bcf\":{\"0\":{\"XSUB\":\"sub\",\"XDAC\":\"dac\"},\"1\":{\"X1\":\"first\"}}"
+        ),
+        "{page}"
+    );
+    assert!(
+        page.contains("\"cf\":{\"tally\":\"1 schematic, 1 extracted, 1 unplaced\",\"unwired\":\"the wiring between top's children isn't drawn\",\"list\":["),
+        "{page}"
+    );
+    assert!(
+        page.contains(
+            "\"uw\":\"the wiring between buffer's children isn't drawn\",\"ch\":[{\"f\":\"first\""
+        ),
+        "{page}"
+    );
+    assert!(page.contains("\"up\":1"), "{page}");
+    assert!(
+        page.contains("dac: extracted with resistance and capacitance"),
+        "{page}"
+    );
+
+    let fb = crate::live::fallback(&view).into_string();
+    assert!(
+        fb.contains("<details class=\"children-panel inspector\">"),
+        "{fb}"
+    );
+    assert!(
+        fb.contains("<span class=\"count\">1 schematic, 1 extracted, 1 unplaced</span>"),
+        "{fb}"
+    );
+    assert!(fb.contains("<ul class=\"clist nested\">"), "{fb}");
+    assert!(
+        fb.contains("LVS passes (cell inverter, GDS abcdef012345)"),
+        "{fb}"
+    );
+    assert!(
+        fb.contains("LVS passes (cell cdac, GDS 0123456789ab)"),
+        "{fb}"
+    );
+    assert!(fb.contains("not placed on test"), "{fb}");
+    assert!(
+        fb.contains("the wiring between buffer&#39;s children isn&#39;t drawn")
+            || fb.contains("the wiring between buffer's children isn't drawn"),
+        "{fb}"
+    );
+    assert!(
+        fb.contains("the wiring between top&#39;s children isn&#39;t drawn")
+            || fb.contains("the wiring between top's children isn't drawn"),
+        "{fb}"
+    );
 }

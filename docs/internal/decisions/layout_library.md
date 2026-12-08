@@ -1370,7 +1370,11 @@ nm at its ends, a via's metal from 10 to 15 nm and from 60 to 70 nm (m1 past
 via1 from 0 nm on its sides stays there), and an end cap from 0.22 to 0.245 µm.
 sky130A leaves both unset. Neither moves a route, pin or child.
 
-On each metal that encloses a cut of the cell's (the cuts the end pads read), a
+On each conductor that encloses a cut of the cell's, or of a placed block or
+subcell where the cell's own unscoped metal overlaps that cut on that conductor
+(distinct from end pads, which judge a foreign cut's end wherever the cell's own
+unscoped metal draws its far station or bridges foreign metal to create an end
+that the foreign geometry alone lacked; routing.md, "G13 finishes metal ..."), a
 cut whose landing falls short of the figure takes a pad, the cut grown by the
 ends' figure on the pair of opposite sides that needs the less growth and by the
 sides' on the other, as wide as the landing within the ends' figure of the cut,
@@ -1868,19 +1872,31 @@ between strips keeps NPC separate, meeting npc.5's maximum enclosure and npc.2's
 space, while RPM and PSDM merge. Each multiplier is a strip, and a device's
 strips are joined at their ends, so it has one shape per terminal. The body
 terminal is the substrate under the resistors, which Magic names `VSUBS` unless
-a tap ties it to a net, so a p-tap below the heads ties it to the resistors'
-body net, with its implant joined to theirs (the gap between them is narrower
-than the implant's space). The body net is then the substrate's, so `finish`
-checks that the substrate, and each n-well, has taps of one net (taps on two
-nets short them, which LVS reports only as netlists that don't match); resistors
-over an n-well, with its net as their body, aren't drawn. *Rejected:* a resistor
-at a time, placed by the block (every block would have to know the spaces at
-which markers merge); a tap ring (more area for nothing LVS or extraction
-needs); taps along the sides (the tap's implant would meet GF180MCU's salicide
-block, which HRES.10 allows to overlap the implant by exactly 0.1 um); refusing
-a body that isn't the block's ground port (rows' taps, and those of blocks
-placed together, short the substrate just the same, so the check is the cell's,
-on its flattened shapes).
+a tap ties it to a net, so a p-tap below (`tap = "down"`) or above
+(`tap = "up"`) the heads ties it to the resistors' body net, with its implant
+joined to theirs (the gap between them is narrower than the implant's space).
+`tap` is required in `passives::resistors` and every row front end (`"down"` or
+`"up"`, no default, as `contacts` on `capacitors` and `legs` on
+`capacitor_units` are); drawing `"up"` inverts `flipped` on upright units before
+building the `"down"` geometry and reflects every shape, terminal (preserving
+its `matched` flag) and sized cut across `y = 0`, so `"up"` is the exact
+top-to-bottom mirror image of `"down"` while keeping `flipped`/`turned` terminal
+orientations in the placed cell (`a` at top unflipped, `b` at top flipped, `a`
+at left turned 90 and at right turned 270). The body net is then the
+substrate's, so `finish` checks that the substrate, and each n-well, has taps of
+one net (taps on two nets short them, which LVS reports only as netlists that
+don't match); resistors over an n-well, with its net as their body, aren't
+drawn. *Rejected:* a resistor at a time, placed by the block (every block would
+have to know the spaces at which markers merge); a tap ring (more area for
+nothing LVS or extraction needs); taps along the sides (the tap's implant would
+meet GF180MCU's salicide block, which HRES.10 allows to overlap the implant by
+exactly 0.1 um); defaulting `tap` to `"down"` (leaves tap orientation implicit,
+unlike `sd`, `contacts` and `legs`); swapping terminals `a` and `b` on upright
+units under `tap = "up"` instead of inverting `flipped` before reflecting (would
+make `turned` mean opposite physical orientations on `"down"` and `"up"` rows);
+refusing a body that isn't the block's ground port (rows' taps, and those of
+blocks placed together, short the substrate just the same, so the check is the
+cell's, on its flattened shapes).
 
 **A cell records each MIM capacitor and resistor that it turns a quarter; LVS's
 reference swaps a turned MIM capacitor's width and length, as Magic reads them,
@@ -2213,33 +2229,36 @@ placed block or flattened subcell states which the statement doesn't name,
 naming both and composing each shape's recorded `Shape.scope` with its placement
 path (`fill_exclusion::overlapping`); it reads the areas as drawn, so it holds
 regardless of row order, a row of placed blocks between two passive rows, or
-frames side by side. Where another statement's passive row stands between a
-statement's first and last named passive rows in one frame's stack, the host
-(and Stick's front end) refuses it early at the statement before drawing; mixed
-placed-block and passive spans (whose box may clear an intervening row
-horizontally) and statements of placed blocks alone (which draw bridges that may
-leave an intervening row untouched) are left to `finish` to judge from the drawn
-areas. `finish` also checks the exclusion's space on every shape of it that the
-cell and the blocks that it places draw, its placed blocks', the statements'
-boxes and its own devices', so that no break of DE.4 among them is drawn without
-a refusal, before the block's DRC, its backstop, would find it: merged and
-netless as the decks read the layer, they keep the space, measured as the deck
-measures it, Euclidean, notches within one piece included: two shapes facing
-across a gap under the space that the layer doesn't cover (`Rect::facing_gap`)
-and corners under it (the crate `cornered`), `finish`'s own notch checks of a
-net, read on the layer (`fill_exclusion::crowded`), naming the statement whose
-box is one of the two or the instance whose marker it is. It doesn't read a
-block drawn elsewhere, an external GDS, whose shapes `Cell.flat` doesn't give:
-its markers are left to the block's DRC at sign-off, which runs DE.4 on the
-written GDS, the external cell's geometry in it. Such a block states no area, so
-no statement draws a box over it, and the rows' placement refuses one, so it
-waives no space beside it. The placement waives the space only where it shows
-that the layer keeps it, else keeping the whole space (routing.md, "At a seam
-between two cells, ..."). A statement whose box would stand near an unstated MIM
-capacitor's exclusion names that row too, as layout/fill's fixture of a MIM
-capacitor 1.2 um over a resistor (testdata/capacitor_over.txtpb; stated in
-fill_exclusion_test.py's `test_passive_rows`) states both rows. The descriptor
-names the layers: `fill_exclusion`, NDMY, the dummy COMP's exclusion, and
+frames side by side, whose rows' placement refuses a statement whose members
+stand in two frames before it draws ("Frames side by side keep each
+`exclude_fill`'s members in one frame, ..."). Where another statement's passive
+row stands between a statement's first and last named passive rows in one
+frame's stack, the host (and Stick's front end) refuses it early at the
+statement before drawing; mixed placed-block and passive spans (whose box may
+clear an intervening row horizontally) and statements of placed blocks alone
+(which draw bridges that may leave an intervening row untouched) are left to
+`finish` to judge from the drawn areas. `finish` also checks the exclusion's
+space on every shape of it that the cell and the blocks that it places draw, its
+placed blocks', the statements' boxes and its own devices', so that no break of
+DE.4 among them is drawn without a refusal, before the block's DRC, its
+backstop, would find it: merged and netless as the decks read the layer, they
+keep the space, measured as the deck measures it, Euclidean, notches within one
+piece included: two shapes facing across a gap under the space that the layer
+doesn't cover (`Rect::facing_gap`) and corners under it (the crate `cornered`),
+`finish`'s own notch checks of a net, read on the layer
+(`fill_exclusion::crowded`), naming the statement whose box is one of the two or
+the instance whose marker it is. It doesn't read a block drawn elsewhere, an
+external GDS, whose shapes `Cell.flat` doesn't give: its markers are left to the
+block's DRC at sign-off, which runs DE.4 on the written GDS, the external cell's
+geometry in it. Such a block states no area, so no statement draws a box over
+it, and the rows' placement refuses one, so it waives no space beside it. The
+placement waives the space only where it shows that the layer keeps it, else
+keeping the whole space (routing.md, "At a seam between two cells, ..."). A
+statement whose box would stand near an unstated MIM capacitor's exclusion names
+that row too, as layout/fill's fixture of a MIM capacitor 1.2 um over a resistor
+(testdata/capacitor_over.txtpb; stated in fill_exclusion_test.py's
+`test_passive_rows`) states both rows. The descriptor names the layers:
+`fill_exclusion`, NDMY, the dummy COMP's exclusion, and
 `stated_fill_exclusions`, the others that cover the stated areas alone: on
 GF180MCU PMNDMY, 152/5, "Dummy Poly & Metal Exclude Mark"
 (06_Drawn_layer10.csv), which drm_13.rst's items c and e use for dummy poly2 and
@@ -2296,6 +2315,84 @@ is 19.995 um, and a box near the cell's own MIM's NDMY, Sol's re-check of commit
 NDMY read from its GDS in `finish` (gdstk reads a file, so a temporary one in
 every generator's `finish`, and its polygons need cutting into rectangles, for
 blocks that none of today's places; DRC at sign-off reads it already).
+
+**Frames side by side keep each `exclude_fill`'s members in one frame, and the
+other frames' fill exclusions their space from the boxes that its statement
+draws there: a box over one row's cells moves with that row, and a group's areas
+in two rows or more are a band across, which they keep their space from whatever
+the rows' heights.** Cells side by side in a row, and rows of one frame stacked,
+waive the space between two markers of one group where the box that the
+statement then draws keeps its space from every other marker ("A block states
+where the foundry's fill is kept out, ..."; routing.md, "At a seam between two
+cells, ..."). Across frames, what box a statement draws turns on the gaps
+between the frames and the heights of their rows, which a lowering moves: a gap
+that its routing widens parts a box that the placement drew, a row that it moves
+up beside another's forms or grows one that the placement never saw, and a
+statement that names a passive row draws one box over all its members, whatever
+stands between (draw/finishing_checks.rs, `excluded_areas`). The placement, its
+replay where the lowering put the frames, and the lowering's solve each read the
+frames' pairs (rows/facing.rs, `facing`), and `finish` draws the box; rules that
+hold whatever the gaps and heights keep the four agreed:
+
+- **A statement's members stand in one frame.** The rows' placement refuses one
+  whose rows of cells' instances or passive rows stand in two frames or more
+  (rows/native.rs, `one_frame_each`), for a script and a diagram alike, before
+  it places a row: no box joins two frames, and one statement for each frame
+  draws what one over both would where they don't join.
+- **A box over one row's cells moves with that row.** A row's cells stand at one
+  place among each other wherever the row moves, so the box that a group's
+  statement draws over its areas in one row is a shape of the frame, owned by
+  the row (`held_bridges`; placed.proto's `Frame.bridges`), which the other
+  frames' fill exclusions keep their space from as from any of its shapes.
+- **A group's areas in two rows or more are a band.** The box over them grows up
+  and down as the lowering moves their rows apart, and its clusters may part,
+  but a frame's rows stand at one place across, so the other frames' fill
+  exclusions keep the fill exclusion's space across from the span of every area
+  of the group in the frame, whatever their heights (`facing_bands`, pairs kept
+  apart across alone, `Facing::across`), which every box drawn there lies
+  within.
+
+This is the decision taken once and carried: no group bridges across frames, as
+frames already keep passive rows' fill exclusions apart whatever `exclude_fill`
+names them, and the stacking waives no group across a row of cells, whose gaps a
+lowering moves (routing.md, "A passive row keeps what it keeps from a neighbour
+from every row below and above it ..."). On gf180mcuD a band keeps another
+frame's NDMY 20 µm from its span across, at any height (DE.4); sky130A has no
+fill exclusion. One test fixture held statements' members in two frames:
+capacitor_units_test's fill_exclusion_rows_test, two statements each of a
+passive row of each frame, whose boxes crossed the gap, which `finish` refused
+for their overlap and the rows' placement now refuses at the script's
+`place_rows`, before it places a row. No layout or other fixture holds one, or
+one group's cells in two rows of a frame beside another frame: frames side by
+side placed no row of cells before step 7 of proposals/frame_fill.md, and its
+fixtures state no `exclude_fill`. What it doesn't hold: the box over a
+statement's passive rows in one frame, which frames side by side didn't hold
+before step 7 either, `finish` measures. *Rejected:* the cells' waiver across
+frames with its check of the box, run where the placement stands a frame (step 7
+as first built: the review of #302 found a frame's grouped markers 14 µm from
+another's whose box came 1 µm from a third frame's marker, which `finish`
+refuses), and with a fall back to the whole space (its re-review: placed again
+where it stood, a pinned gap read the waiver and asked 14 µm, and the lowering
+held the box that a narrower gap drew, which a widened one had parted, while
+nothing held one that a moved row formed); the waiver decided by the placement
+and carried, a group decided to bridge kept within the bridging distance and its
+box clear of the others (a bridged group would cap the gap that the routing
+widens, and its box, whose edges move with every frame of its areas, has no form
+among the lowering's pairs, each of one frame's shape and another's); the areas
+that a box spans carried, its members and bounds derived from the solve's
+offsets in one model for the lowering and the replay (a disjunction over every
+member and side of every box in the solve, for a case that no layout has); a
+group's statement in two frames of cells alone, its areas kept apart across the
+frames (a group's shapes held the fill exclusion's space across frames, but a
+statement that names a passive row draws one box over them all, which the third
+review found covering a middle frame's exclusion, and a statement for each frame
+draws the same); a box over two rows held by the row of its area furthest right
+(it grows as the lowering raises another of its rows, which the third review
+found 10.3 µm from another frame's marker once the lowering raised a row 10 µm);
+a box over two rows whose top and bottom follow its lowest and highest areas'
+rows (its clusters part as the rows move apart, so the replay, which reads them
+again where the rows stand, holds less than the lowering held, which a pinned
+gap refuses).
 
 **A diode is drawn as the PDK's own generators draw it, with what each LVS takes
 it by: its diffusion under the class's marker, and a tap of the other implant
@@ -2371,43 +2468,43 @@ leave out a passive row: dummies, shared diffusion, butting, latch-up marks and
 rings, and the rows that the intervening rows' check names
 (draw/finishing_techniques.rs's `row_of`). The subcell's own drawing checks its
 rows. G13's finishing widens and pads the cell's own metal, by the geometry
-assembled with the subcell, and pads the cut of a subcell or a block that it
-places where the cell's own metal lands on it, as it pads a placed block's, by
-none of its statements at a subcell's cut, which the subcell's own answer for. A
-subcell's own drawing (`draw --part`) is of the block's whole circuit, masked by
-its part, and its cell is named `<block>/<def>`. Its ports are the part's, the
-nets that cross its cut; it draws and places what the part owns alone, and
-refuses a device or an instance that it doesn't. It reads none of the block's
-edges (its drawing is given none: no pins checked at an edge, no abutment's
-exceptions or G13's at one, and no edges in its lowering's request, whose
-module's ports are the part's, its netlist and intents whole for the pairs'
-checks), places no pins (`pins_at`) and reads none of the block's stated pins,
-nor do the stick diagram's steps (`place`, `draw`). Of a port's net in pieces,
-it finds no open where each piece overlaps a pin of that net on its own layer
-(`connectivity.check`'s `exports`), as its placer joins them; shorts and
-floating pieces stay checked. No layout's file holds a subcell's own drawing or
-its cell, which is marked a subcell as its drawing makes it (`Cell.subcell`,
-`Geometry.subcell` in its Library): the drawing program refuses to write either
-(draw/finishing_files.rs), `gds.write` a subcell's cell, alone or placed, and a
-golden drawing a cell that places one, which no finished cell does, as `finish`
-flattens it last (next entry). The build writes them as intermediate files
-alone, a subcell's drawing step its cells' Library and its Drawing
-(draw/finishing_files.rs, into its level's `cells` and `drawings` directories;
-routing.md, "A diagram's subcells are drawn by chains of their own, ..."), of
-which its placer's steps read the cells and the `_stick` group shows both: never
-a GDS, a netlist or a circuit. **A subcell is never exported as a block:** no
-target gives its cells to another block or outside its placer's layout target
-(no `name_<pdk>_gds`, no LedareCellsInfo), and nothing checks or golden-tests it
-apart, as its placer's flattened cell is what its checks, golden and parents
-read; a part of a block that others are to place is a block of its own, a child.
-*Rejected:* a subcell skipped by the fill's checks (the blocks that it places
-would hide from the checks that their own fill needs); its native rows checked
-again by the placer (its own drawing checked them, and the placer's rows don't
-hold its devices); a subcell's drawing held to the block's edges and its opens
-(its pins stand at no edge, and its placer joins its pieces); the block's ports
-as a subcell's lowering's exports (a net inside the block that crosses the cut
-is one that the subcell pins); the root's opens relaxed alike (nothing joins
-them after it).
+assembled with the subcell, and pads an end of a subcell's or placed block's cut
+only where the cell's own unscoped metal draws that end (routing.md, "G13
+finishes metal ..."), by none of its statements at a subcell's cut, which the
+subcell's own answer for. A subcell's own drawing (`draw --part`) is of the
+block's whole circuit, masked by its part, and its cell is named
+`<block>/<def>`. Its ports are the part's, the nets that cross its cut; it draws
+and places what the part owns alone, and refuses a device or an instance that it
+doesn't. It reads none of the block's edges (its drawing is given none: no pins
+checked at an edge, no abutment's exceptions or G13's at one, and no edges in
+its lowering's request, whose module's ports are the part's, its netlist and
+intents whole for the pairs' checks), places no pins (`pins_at`) and reads none
+of the block's stated pins, nor do the stick diagram's steps (`place`, `draw`).
+Of a port's net in pieces, it finds no open where each piece overlaps a pin of
+that net on its own layer (`connectivity.check`'s `exports`), as its placer
+joins them; shorts and floating pieces stay checked. No layout's file holds a
+subcell's own drawing or its cell, which is marked a subcell as its drawing
+makes it (`Cell.subcell`, `Geometry.subcell` in its Library): the drawing
+program refuses to write either (draw/finishing_files.rs), `gds.write` a
+subcell's cell, alone or placed, and a golden drawing a cell that places one,
+which no finished cell does, as `finish` flattens it last (next entry). The
+build writes them as intermediate files alone, a subcell's drawing step its
+cells' Library and its Drawing (draw/finishing_files.rs, into its level's
+`cells` and `drawings` directories; routing.md, "A diagram's subcells are drawn
+by chains of their own, ..."), of which its placer's steps read the cells and
+the `_stick` group shows both: never a GDS, a netlist or a circuit. **A subcell
+is never exported as a block:** no target gives its cells to another block or
+outside its placer's layout target (no `name_<pdk>_gds`, no LedareCellsInfo),
+and nothing checks or golden-tests it apart, as its placer's flattened cell is
+what its checks, golden and parents read; a part of a block that others are to
+place is a block of its own, a child. *Rejected:* a subcell skipped by the
+fill's checks (the blocks that it places would hide from the checks that their
+own fill needs); its native rows checked again by the placer (its own drawing
+checked them, and the placer's rows don't hold its devices); a subcell's drawing
+held to the block's edges and its opens (its pins stand at no edge, and its
+placer joins its pieces); the block's ports as a subcell's lowering's exports (a
+net inside the block that crosses the cut is one that the subcell pins); the
+root's opens relaxed alike (nothing joins them after it).
 
 **A layout flattens each subcell of its stick diagram as `finish`'s last step,
 after its checks and before `freeze`, so that its block is one cell; each record
@@ -2466,60 +2563,60 @@ hold every connection to two cuts ..."); and the scopes that it holds compose
 with it, so that each level flattens the one below. A statement covers what its
 own drawing drew alone: the cell's covers the cell's shapes of the scope "", a
 subcell's its own, so that a via's name means nothing across scopes and no name
-is made up. The cell's finishing, which pads a subcell's cut where its metal
-lands on it, covers none of the subcell's cuts by its statements, in its end
-pads, its fills and its findings alike (`relaxed_pads::covers`), by the scope
-that each shape of a subcell carries through it as its flatten will mark it,
-explains at a block's cut only the landing that its own metal draws (routing.md,
-"G13 finishes metal ..."), and says apart, member by member, a subcell's pad
-that its mirror image or its fill's partner, the cell's own, keeps out; its
-check of spaces leaves the pairs within a subcell to the subcell's drawing,
-which judged them by its own statements, as it leaves a block's. A cut is one
-drawing's: `finish` refuses one that two drawings draw at one place on one
-layer, the cell's and a subcell's or two subcells', before G13's finishing reads
-the cuts. The checks read each scope as a cell of its own: the guard rings and
-the well bias its rings, named `<path>/<ring>`; the source taps its rows drawn
-again in its frame from its own shapes, as the cell's from the cell's own, a
-finger's run of diffusion its own drawing's in its cell (`fingers`), and the
-taps of its scope, the nearest tap the whole cell's; the redundant cuts and the
-end pads each cut by its scope's statements and named cuts, the sign-off report
-giving each stated cut, each end at it among the assembled metal and each end's
-outcome its drawing and direction, a padless one only where the assembled metal
-still reads its end, drawn by no drawing outside the one that judged it, a block
-that a subcell placed within the subcell's, as its scope records
-(`SubcellScope.instances`), so that a DMF.5 marker is explained only with
-evidence of each end at its cut (signoff.md, "G13's check reads the finished
-cell ..."); the stated tables its statements by its path, and a least-width line
-by the statements of each drawing that drew it, stated only where each states
-it, the report giving each drawing's unstated line too, a placed block's in its
-parent's frame as well, so that a DFM.2 marker is waived only where each drawing
-whose line meets it states one there; and matching its allowance, reported with
-its path, as covering what it drew alone. The cell's lowering reads the cell's
-own statements alone, and keeps its routing off a subcell's matched gates
-whatever the subcell allows. A subcell turned a quarter is flattened as any
-other: its shapes, its records' places and directions, and its scope's frame
-turn with it, so each check reads it where its placement puts it, as it reads a
-turned child block (`cut_turned`). Its MIM capacitors and resistors do too: a
-subcell's own drawing records each that it draws, whatever its turn, once for
-each turn and mirror that its units stand at, with the top plates of a
-capacitor's units at each (`Cell.turned`), and the flatten composes each record
-with the subcell's placement, its plates where it stood them, keeping every one
-in a placer that is a subcell itself, whose own placer composes it again, and in
-the block's cell those that stand turned a quarter, which LVS's reference and
-the extraction read ("A cell records each MIM capacitor and resistor that it
-turns a quarter, ..."; `cut_turned_passives`, a capacitor turned 90 in a subcell
-turned 270 standing upright); and it unites the plates of the records of one
-device, turn and mirror, the placer's own and each subcell's, as a capacitor
-drawn in part stands in several drawings (routing.md, "A subcell's part is a cut
-of its block's circuit, ...", its bullet "A capacitor drawn in part"). So an
-upright unit of a subcell placed a quarter turned stands a quarter turned in the
-block's record, two quarters make a half, and of a square capacitor in four
-tiles at the four turns the block records the plates at a quarter and three
-quarters, each turn's once. What the subcells drew of each device is the cell's
-(the drawing's `drawn`, draw/draw_state.rs), which the golden tests hash with
-the cells: a device whole, all of it, and a MIM capacitor that a subcell draws
-in part, the units that its part counts, which `finish` held the subcell's
-record of its plates to.
+is made up. The cell's finishing, which pads an end of a subcell's or placed
+block's cut only where the cell's own unscoped metal draws that end (routing.md,
+"G13 finishes metal ..."), covers none of the subcell's cuts by its statements,
+in its end pads, its fills and its findings alike (`relaxed_pads::covers`), by
+the scope that each shape of a subcell carries through it as its flatten will
+mark it, explains at a block's cut only the landing that its own metal draws
+alone, and says apart, member by member, a subcell's pad that its mirror image
+or its fill's partner, the cell's own, keeps out; its check of spaces leaves the
+pairs within a subcell to the subcell's drawing, which judged them by its own
+statements, as it leaves a block's. A cut is one drawing's: `finish` refuses one
+that two drawings draw at one place on one layer, the cell's and a subcell's or
+two subcells', before G13's finishing reads the cuts. The checks read each scope
+as a cell of its own: the guard rings and the well bias its rings, named
+`<path>/<ring>`; the source taps its rows drawn again in its frame from its own
+shapes, as the cell's from the cell's own, a finger's run of diffusion its own
+drawing's in its cell (`fingers`), and the taps of its scope, the nearest tap
+the whole cell's; the redundant cuts and the end pads each cut by its scope's
+statements and named cuts, the sign-off report giving each stated cut, each end
+at it among the assembled metal and each end's outcome its drawing and
+direction, a padless one only where the assembled metal still reads its end,
+drawn by no drawing outside the one that judged it, a block that a subcell
+placed within the subcell's, as its scope records (`SubcellScope.instances`), so
+that a DMF.5 marker is explained only with evidence of each end at its cut
+(signoff.md, "G13's check reads the finished cell ..."); the stated tables its
+statements by its path, and a least-width line by the statements of each drawing
+that drew it, stated only where each states it, the report giving each drawing's
+unstated line too, a placed block's in its parent's frame as well, so that a
+DFM.2 marker is waived only where each drawing whose line meets it states one
+there; and matching its allowance, reported with its path, as covering what it
+drew alone. The cell's lowering reads the cell's own statements alone, and keeps
+its routing off a subcell's matched gates whatever the subcell allows. A subcell
+turned a quarter is flattened as any other: its shapes, its records' places and
+directions, and its scope's frame turn with it, so each check reads it where its
+placement puts it, as it reads a turned child block (`cut_turned`). Its MIM
+capacitors and resistors do too: a subcell's own drawing records each that it
+draws, whatever its turn, once for each turn and mirror that its units stand at,
+with the top plates of a capacitor's units at each (`Cell.turned`), and the
+flatten composes each record with the subcell's placement, its plates where it
+stood them, keeping every one in a placer that is a subcell itself, whose own
+placer composes it again, and in the block's cell those that stand turned a
+quarter, which LVS's reference and the extraction read ("A cell records each MIM
+capacitor and resistor that it turns a quarter, ..."; `cut_turned_passives`, a
+capacitor turned 90 in a subcell turned 270 standing upright); and it unites the
+plates of the records of one device, turn and mirror, the placer's own and each
+subcell's, as a capacitor drawn in part stands in several drawings (routing.md,
+"A subcell's part is a cut of its block's circuit, ...", its bullet "A capacitor
+drawn in part"). So an upright unit of a subcell placed a quarter turned stands
+a quarter turned in the block's record, two quarters make a half, and of a
+square capacitor in four tiles at the four turns the block records the plates at
+a quarter and three quarters, each turn's once. What the subcells drew of each
+device is the cell's (the drawing's `drawn`, draw/draw_state.rs), which the
+golden tests hash with the cells: a device whole, all of it, and a MIM capacitor
+that a subcell draws in part, the units that its part counts, which `finish`
+held the subcell's record of its plates to.
 
 `finish` counts a MIM capacitor's units by the top plates among each drawing's
 own shapes, never by its rows' patterns or its plan (draw/finishing_units.rs): a
@@ -3687,53 +3784,106 @@ boundary at the top or bottom edge aside, as the lowering sets aside only a
 boundary's coordinate across its side (graph_rows.rs's `across`), so that a
 boundary at the left or right edge, held about the centre in height as any node
 is, gives it (frame_fill_test's edge_axis.stk.star); each of its own pairs of
-rows of a capacitor, the midpoint of their netted shapes (`Rows.owners`), as the
-placement holds such a pair mirror images as drawn; and each rail that it makes
-its own image, its window's centre. Each height is held twice over, as
-`FillStrip.twice_axis_y` is. The sources must give one height exactly, and every
-such statement of a frame the same one: each source's coordinates stand on the
-grid, so a difference is at least half a grid step, which would mirror the fill
-about a line off the wiring's; the drawing refuses the frame at the statement's
-place, naming each source and its height, a statement with no source, saying
-what to draw, and two statements about two heights, naming both (the user's
-decision 6). Where the statement pairs nodes, the lowering holds its
-correspondence's reflection, the tie's own pins among its pairs, and the gaps
-that it keeps images equal, so sources that would disagree, rows of two heights
-about a tie, are refused there first, as contradictory geometry
-(ledare/tests/frame_fill_test's sources_disagree.stk); and every whole frame's
-`mirror_y` of one frame has the same lines and so the same rails and images, its
-correspondences held about one centre. The drawing's refusals of disagreeing
-sources and of two heights are kept for what the lowering lets through, a frame
-whose statement pairs no node and whose gaps nothing holds equal, which a
-`c1, tie, c2` frame would be if its terminals were joined from beyond it alone,
-which no fixture could route on both PDKs; draw/strips_tests.rs holds them. A
-frame with no source is refused as drawn (frame_fill_test's no_source.stk). A
-layout of one frame writes none and keeps `Cell.top_to_bottom`, to the byte; nor
-does a subcell's own drawing, whose cell its block flattens. The PDK's
-`Fill.mirrored` and the module's mirror images still gate the fill
-(toolbox/fill/fill.rs), as the record says what a layout states, not what a PDK
-fills. *Rejected:* strips of the envelopes alone (end columns and tracks past
-the rows would lose their mirror); each seam at its gap's middle alone (a
-mirrored frame's strip is lopsided where its other edge stands farther out, and
-the part beyond its band is filled unmirrored: the Miller OTA's `core` on
-gf180mcuD, its box edge 12315 nm left of its axis and its gap's middle 11770 nm
-right, moved C(inn,vss) and C(inp,vss) from 0.45 to 0.66 of their limit apart);
-seams iterated to a fixed point, or solved over every gap at once (one pass that
-looks a gap ahead meets every need that the gaps allow but that of a free seam
-before two frames mirrored in a row, which no layout has); the middle of a
-frame's rows as its axis height where nothing establishes one (usually right,
-but unchecked, and a wrong axis fails the symmetry test with no hint why); a
-tolerance of a grid step between sources (a capacitor pair 2.5 nm off its tie
-would mirror its fill about neither); every frame of a module with pairs
-mirrored about its own axis (a frame with no pair and no statement, as a bias
-frame, would only lose squares); a frame's left-right mirror from the module's
-pairs alone, as a layout of one frame's (a pair in another frame would mirror
-every frame); the expansion reading the axis heights (it knows neither where the
-lowering places the rows again nor where a free centre lands); the strips cut
-from the box that `finish` reads, after it draws (the axes and the envelopes are
-the placed rows' and the lowering's, which the drawing holds before it, and only
-the box's edges move, so the files' writing stands the same strips again in the
-finished box).
+rows of a capacitor, of capacitor units or of resistors, the midpoint of their
+netted shapes (`Rows.owners`), as the placement holds such a pair mirror images
+as drawn; each rail that it makes its own image, its window's centre; and each
+row of cells that it names as relying on its subcell's own axis (a `mirror_y`'s
+`axis`, a script frame's `axis`; `AxisHeight.cells`), the height that the
+subcell's cell records, moved by its placement in the drawing ("A subcell whose
+layout is its own image top to bottom records the height about which, ...").
+Each height is held twice over, as `FillStrip.twice_axis_y` is. The sources must
+give one height exactly, and every such statement of a frame the same one: each
+source's coordinates stand on the grid, so a difference is at least half a grid
+step, which would mirror the fill about a line off the wiring's; the drawing
+refuses the frame at the statement's place, naming each source and its height, a
+statement with no source, saying what to draw, and two statements about two
+heights, naming both (the user's decision 6). Where the statement pairs nodes,
+the lowering holds its correspondence's reflection, the tie's own pins among its
+pairs, and the gaps that it keeps images equal, so sources that would disagree,
+rows of two heights about a tie, are refused there first, as contradictory
+geometry (ledare/tests/frame_fill_test's sources_disagree.stk); and every whole
+frame's `mirror_y` of one frame has the same lines and so the same rails and
+images, its correspondences held about one centre. The drawing's refusals of
+disagreeing sources and of two heights are kept for what the lowering lets
+through, a frame whose statement pairs no node and whose gaps nothing holds
+equal, which a `c1, tie, c2` frame would be if its terminals were joined from
+beyond it alone, which no fixture could route on both PDKs; draw/strips_tests.rs
+holds them. A frame with no source is refused as drawn (frame_fill_test's
+no_source.stk). A layout of one frame writes none and keeps
+`Cell.top_to_bottom`, to the byte; nor does a subcell's own drawing, whose cell
+its block flattens. The PDK's `Fill.mirrored` and the module's mirror images
+still gate the fill (toolbox/fill/fill.rs), as the record says what a layout
+states, not what a PDK fills. *Rejected:* strips of the envelopes alone (end
+columns and tracks past the rows would lose their mirror); each seam at its
+gap's middle alone (a mirrored frame's strip is lopsided where its other edge
+stands farther out, and the part beyond its band is filled unmirrored: the
+Miller OTA's `core` on gf180mcuD, its box edge 12315 nm left of its axis and its
+gap's middle 11770 nm right, moved C(inn,vss) and C(inp,vss) from 0.45 to 0.66
+of their limit apart); seams iterated to a fixed point, or solved over every gap
+at once (one pass that looks a gap ahead meets every need that the gaps allow
+but that of a free seam before two frames mirrored in a row, which no layout
+has); the middle of a frame's rows as its axis height where nothing establishes
+one (usually right, but unchecked, and a wrong axis fails the symmetry test with
+no hint why); a tolerance of a grid step between sources (a capacitor pair 2.5
+nm off its tie would mirror its fill about neither); every frame of a module
+with pairs mirrored about its own axis (a frame with no pair and no statement,
+as a bias frame, would only lose squares); a frame's left-right mirror from the
+module's pairs alone, as a layout of one frame's (a pair in another frame would
+mirror every frame); the expansion reading the axis heights (it knows neither
+where the lowering places the rows again nor where a free centre lands); the
+strips cut from the box that `finish` reads, after it draws (the axes and the
+envelopes are the placed rows' and the lowering's, which the drawing holds
+before it, and only the box's edges move, so the files' writing stands the same
+strips again in the finished box).
+
+**A subcell whose layout is its own image top to bottom records the height about
+which, which a frame of its placer may rely on as a fourth source of its axis
+height, naming the row of cells that places it; the height is established in the
+subcell and moved by its placement, never guessed.** A subcell's layout of one
+frame whose `mirror_y` without `within` gives one height by the sources that a
+frame among several reads (its correspondence's centre, its rows of a
+capacitor's or resistors' images, a rail on its axis, a subcell that it relies
+on in turn), or a script of one frame whose `top_to_bottom(axis = ...)` names
+one or whose `top_to_bottom()` pairs passive rows with single-frame `mirror_y`
+`images` (`procedural/recorder.rs::top_to_bottom_axes`, which includes only
+`!across` `images` — never `half_turn` — alongside any explicit `axis` so both
+are checked; proposals/frame_fill.md, step 9), has the expansion or the host
+write the statement and its sources (`Expanded.top_to_bottom_axes`, of a layout
+of one frame alone, which the expansion's text leaves out, as nothing of a
+block's own drawing reads them), and its own drawing writes the height, twice
+over, in its own coordinates (`Geometry.twice_axis_y`), refuses at the
+statement's place before writing a height where its sources actively disagree on
+distinct heights (`Unsettled.disagree`), or, where they give no source, records
+the words of the refusal that a frame among several would get
+(`axis_unsettled`), which a frame relying on it quotes (draw/strips.rs's
+`own_axis`). A block's cell records neither. A parent frame's statement that
+relies on it says so, naming the row of cells (a diagram's
+`mirror_y(..., axis = row)`, a script's `frame(..., axis = row)`), in keeping
+with the user's decision 6, and the drawing reads the subcell's cell where its
+row places it (draw_rows/row_cells.rs's `OwnAxis`): the height moved by the
+placement, turned 180 or mirrored about x the other way up, a source beside the
+frame's others, which must agree with them, as they agree with each other.
+Refused, at the statement: a quarter turn, which lays the subcell's axis across,
+where no height can stand on it (by the front end and the script's host where
+they see the turn, and by the drawing where it places the cell); a subcell whose
+own layout declares no top-to-bottom axis (a wrapper without its own whole-frame
+`mirror_y` or `top_to_bottom(axis = ...)`, refused at Stick's front end in
+`frontend/checks.rs::axis_cells` and at the procedural host in
+`procedural/frames.rs::check` before drawing); a subcell whose cell records no
+height, quoting why; a row that places no subcell alone; and, by the front end,
+`axis` on a statement with `within`, which asks nothing of the fill, in a
+block's own layout of one frame, whose fill reads no source, on a row of another
+frame, and on a row that the statement's lines don't make their own image, the
+middle band of an odd number, as the subcell's axis then stands off the frame's
+(frontend/checks.rs's `axis_cells`). *Rejected,* of the four options drawn for
+the user (the user's decision 15): the parent pairing the subcell's pins (a
+subcell's pins say nothing of its insides, which its fill covers); cutting the
+subcell in two about a rail (a cut the circuit doesn't ask for, to carry a
+height); and leaving the strip unmirrored (the case that the proposal fixes).
+Also rejected: the parent taking a subcell's recorded height unasked, as it
+takes a rail on its axis (which subcell holds the frame's axis is the author's
+to say, as a script names its rail); the subcell's box's middle, as its own
+fill's mirror stands (a guess, which an asymmetric box moves off its wiring).
 
 ## GDS and rendering
 

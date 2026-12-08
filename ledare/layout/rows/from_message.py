@@ -67,6 +67,7 @@ class Declared:
     meets: tuple[declarations_pb2.Meet, ...] = ()
     fill_groups: tuple[declarations_pb2.FillGroup, ...] = ()
     images: tuple[declarations_pb2.RowImage, ...] = ()
+    align_links: tuple[declarations_pb2.AlignLink, ...] = ()
 
 
 def declared(message: declarations_pb2.Declarations) -> Declared:
@@ -88,7 +89,7 @@ def declared(message: declarations_pb2.Declarations) -> Declared:
     frames = list(message.frames)
     gaps = tuple(_gap(g, "the frames' gaps") for g in message.gaps)
     if len(frames) == 1 and not frames[0].name and not frames[0].other:
-        if message.HasField("align") or message.gaps:
+        if message.HasField("align") or message.align_links or message.gaps:
             raise RowsError(
                 "the rows of one frame of no name, place_rows's, have no gaps "
                 "between frames and no alignment"
@@ -109,7 +110,20 @@ def declared(message: declarations_pb2.Declarations) -> Declared:
         placed.append(
             Frame(frame.name, _rows(frame), _frame_gaps(frame), _images(frame))
         )
+    if message.align_links:
+        if message.HasField("align"):
+            raise RowsError("the frames' align and align_links cannot both be set")
+        links = tuple(_align_link(link) for link in message.align_links)
+        return Declared(None, tuple(placed), gaps, None, meets, groups, (), links)
     return Declared(None, tuple(placed), gaps, _align(message), meets, groups)
+
+
+def _align_link(
+    link: declarations_pb2.AlignLink,
+) -> declarations_pb2.AlignLink:
+    found = declarations_pb2.AlignLink()
+    found.CopyFrom(link)
+    return found
 
 
 def _copied(meet: declarations_pb2.Meet) -> declarations_pb2.Meet:
@@ -178,6 +192,7 @@ def _row(row: declarations_pb2.DeclaredRow, frame: str, index: int) -> Native:
             tuple(resistors.left),
             tuple(resistors.right.names) if resistors.HasField("right") else None,
             _str(resistors.name, f"{where}'s name"),
+            _tap(resistors.tap, where),
             _names(resistors.flipped, f"{where}'s flipped"),
             tuple((t.instance, t.degrees) for t in resistors.turned),
             source=resistors.source or None,
@@ -295,6 +310,15 @@ def _side(value: declarations_pb2.Value, where: str) -> Literal["left", "right"]
     if found == "right":
         return "right"
     raise RowsError(f"{where}'s contacts is {found!r}, not 'left' or 'right'")
+
+
+def _tap(value: declarations_pb2.Value, where: str) -> Literal["down", "up"]:
+    found = _value(value)
+    if found == "down":
+        return "down"
+    if found == "up":
+        return "up"
+    raise RowsError(f"{where}'s tap is {found!r}, not 'down' or 'up'")
 
 
 def _legs(value: declarations_pb2.Value, where: str) -> Literal["down", "up"]:

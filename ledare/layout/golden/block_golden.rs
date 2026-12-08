@@ -45,11 +45,11 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use buffa::{DecodeError, Message};
+use cell_box::BboxError;
 use cell_rust_proto::ledare::{Cell, Library, cell};
 use cell_tree::Tree;
 use circuit_rust_proto::ledare::Package;
 use drawn_entries_rust_proto::ledare::{DrawnEntries, drawn_entry};
-use geometry::Rect;
 use golden::{Args, Entry, Place, Raised, Shard};
 use golden_rust_proto::ledare::Drawing;
 use lexopt::Arg;
@@ -570,64 +570,6 @@ fn canonical(mut cell: Cell) -> Cell {
     cell
 }
 
-/// The box of the cell made at `at` of `tree`, as `Cell.bbox` gives it: its
-/// shapes', its pins' and the cells' that it places, where they stand, each
-/// cell's box found once; the CellError of a cell of none, and the
-/// OverflowError of a box past 64 bits. A walk of a stack.
-fn cell_box(tree: &Tree, at: usize) -> Result<Rect, Raised> {
-    struct Frame {
-        at: usize,
-        next: usize,
-        rects: Vec<Rect>,
-    }
-    let pins = |at: usize| match &tree.message(at).body {
-        Some(cell::Body::Geometry(geometry)) => geometry.pins.as_slice(),
-        Some(cell::Body::ExternalGds(external)) => external.pins.as_slice(),
-        None => &[],
-    };
-    let begun = |at: usize| {
-        let mut rects = tree.cells()[at].rects.clone();
-        rects.extend(
-            pins(at)
-                .iter()
-                .map(|pin| cell_tree::rect(pin.rect.as_option())),
-        );
-        Frame { at, next: 0, rects }
-    };
-    let overflow = || Raised {
-        class: "OverflowError",
-        words: cell_tree::Overflow.to_string(),
-    };
-    let mut found: std::collections::HashMap<usize, Rect> = Default::default();
-    let mut stack = vec![begun(at)];
-    while let Some(frame) = stack.last_mut() {
-        if let Some(instance) = tree.cells()[frame.at].instances.get(frame.next) {
-            match found.get(&instance.cell) {
-                Some(inner) => {
-                    let moved = instance
-                        .transform
-                        .checked_rect(inner)
-                        .ok_or_else(overflow)?;
-                    frame.rects.push(moved);
-                    frame.next += 1;
-                }
-                None => {
-                    let child = begun(instance.cell);
-                    stack.push(child);
-                }
-            }
-            continue;
-        }
-        let Some(ended) = stack.pop() else { break };
-        let bounds = Rect::bounding(ended.rects).ok_or_else(|| Raised {
-            class: "CellError",
-            words: format!("{} is empty", tree.name(ended.at)),
-        })?;
-        found.insert(ended.at, bounds);
-    }
-    found.get(&at).copied().ok_or_else(overflow)
-}
-
 /// The entry of what a layout action wrote on a process, `drawn`
 /// (block_golden.py's `_read`): its Drawing, read rather than drawn, the
 /// three files held to be of one action, and the fingers of its cells that
@@ -658,7 +600,10 @@ fn read_entry(drawn: &Drawn, unrecognised: &mut Vec<String>) -> Result<Entry, Ra
     cells.sort_by(|a, b| a.name.cmp(&b.name));
     let cells: Vec<Cell> = cells.into_iter().map(canonical).collect();
     let alike = drawing.cells == cells && {
-        let b = cell_box(&tree, 0)?;
+        let b = cell_box::bbox(&tree).map_err(|error| match error {
+            BboxError::Empty(_) => python("CellError", error.to_string()),
+            BboxError::Overflow => python("OverflowError", error.to_string()),
+        })?;
         let held = drawing.bbox.as_option().cloned().unwrap_or_default();
         (held.x0, held.y0, held.x1, held.y1) == (b.x0, b.y0, b.x1, b.y1)
     };

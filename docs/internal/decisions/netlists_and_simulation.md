@@ -183,19 +183,19 @@ writes a typed result (signoff.md, "The extraction writes a typed result, ..."),
 and no text beside it since step 6 of proposals/done/pdk_packages.md; its
 readers read it:
 
-- The block under test (ledare/spec/dut/dut.py, `--extraction`) is made of the
-  message (ledare/layout/extracted.py, `of_extraction`): it holds the message's
-  GDS hash to the LVS report and refuses its names check's words (signoff.md,
-  "Post-layout results need a layout that passes LVS"), and its module is the
-  message's cards (`cards_of`, as ledare/circuit/cards.rs's `of_extraction`
-  gives them), of the schematic's ports in their order, named
+- The block under test (`//ledare/spec/dut:block_under_test`, `--extraction`) is
+  made of the message (`ledare/spec/dut/extracted.rs`, `of_extraction`): it
+  holds the message's GDS hash to the LVS report and refuses its names check's
+  words (signoff.md, "Post-layout results need a layout that passes LVS"), and
+  its module is the message's cards (`of_extraction`, from
+  `ledare/circuit/cards.rs`), of the schematic's ports in their order, named
   `<schematic>_extracted`. It reads its fingers' places and units, the fingers
   that Ledare's estimate of a finger's stress shifts, its wiring's coupling and
-  what its netlist rests on of the message (`extracted.Extracted`;
-  ledare/spec/dut/block.py and dut.py): of its cards, and of its fields, the
-  devices' points, the passives' sizes, the estimated squares and the own fill.
-  A diagnostic copy (`extracted.diagnostic`) is a module of cards that a
-  transform makes of the block's, named apart from it.
+  what its netlist rests on of the message (`ledare/spec/dut/block.rs` and
+  `block_under_test.rs`): of its cards, and of its fields, the devices' points,
+  the passives' sizes, the estimated squares and the own fill. A diagnostic copy
+  (`extracted.diagnostic` in `ledare/layout/extracted.py`) is a module of cards
+  that a transform makes of the block's, named apart from it.
 - The deck compiler writes a module of cards (ledare/toolbox/ngspice/compile/
   body.rs), holding it to the grammar's vocabulary (previous entry): the
   netlister, the stress, a gradient's shift, a sample's units, the probes, the
@@ -221,13 +221,12 @@ readers read it:
   a parameter's number, rounded half to even, a fixed-width resistor's width its
   class's, and writes none where they aren't at least 1 nm
   (ledare/toolbox/extraction/sizes.rs). The block under test's places pool an
-  extracted passive by them (ledare/layout/places.py, `units`, of
-  `extracted.Extracted.sizes`), and the symmetry check's drops attribute a
-  parallel passive's current by them (signoff.md, "The symmetry test's drops
-  attribute each extracted card ..."), so that neither reads the netlists' unit
-  of length of the simulator's configuration. A passive that a reader needs the
-  size of and that has none is refused, as #170 refused one whose parameters
-  gave none.
+  extracted passive by them (`ledare/spec/dut/places/places.rs`, `units`, of
+  `ExtractedBlock.sizes`), and the symmetry check's drops attribute a parallel
+  passive's current by them (signoff.md, "The symmetry test's drops attribute
+  each extracted card ..."), so that neither reads the netlists' unit of length
+  of the simulator's configuration. A passive that a reader needs the size of
+  and that has none is refused, as #170 refused one whose parameters gave none.
 
 The module's name is its body's content: every testbench's name is its circuit's
 content hash (ledare/spec/runner/testbench.rs, the compiler's `driven` and
@@ -250,6 +249,54 @@ turned into cards by a reader of its own in Python (a second grammar, which
 agrees with the extraction's only by a test); a field of the message's per
 reader in the circuit (the circuit would carry the extraction's format, which
 only the readers that read it need).
+
+**Under Monte Carlo, a module of cards placed more than once is cloned once per
+instance path, carrying its units and places by origin and moving its stress
+scale to its copies.** Each placement of a `Body::Cards` module placed at more
+than one path in a Monte Carlo deck gets a subcircuit of its own named
+`ledare_cards__<module>__<path>` via the same post-order DFS `per_instance` pass
+used for `Body::Netlist` modules
+(`ledare/toolbox/ngspice/compile/netlister.rs`), while single-placed modules of
+cards keep their original name and multi-placed `Body::Netlist` modules keep
+`<module>__<path>`, so every deck written from valid input annotations without
+multi-placed cards under Monte Carlo stays byte-for-byte identical (pre-existing
+orphan stress keys that happen to spell a generated clone name are now refused
+rather than silently consumed, and generated clone names colliding
+case-insensitively with a PDK subcircuit in the descriptor/mismatch vocabulary
+are refused before deck emission). Reserving the `ledare_cards__` subcircuit
+prefix — enforced case-insensitively on every `.subckt` in a PDK's model files
+by `ledare/toolbox/ngspice/models/models.py` — prevents generated `Cards` clones
+from shadowing or duplicating any subcircuit loaded from the PDK's model files
+(including cells outside the extracted-card allowlist, such as SKY130's
+`sky130_fd_pr__nfet_01v8_lvt`), without requiring `LedareCompile` to read the
+model libraries. Because a module of cards carries its annotations keyed by
+original module name, the deck compiler resolves `units` and `places`
+(`fingers`) for each clone through its `origins` map so every placement receives
+independent per-instance mismatch draws under its own path prefix (still
+refusing a varying module of cards without `units`, and composing with gradients
+when `places` are present), and moves `stress_scales` from replaced `Cards`
+modules onto their clones, removing the original key only when the original
+module no longer remains in the rewritten package while still capturing and
+refusing any pre-existing orphan scale key (including one spelling a generated
+clone name). Downstream deck readers (`bindings.rs`, `deck.rs`,
+`convert/readback.rs`, `bench_view::op`) walk instance paths, so probes,
+operating-point joins, and `gf180mcuD` stress read-back hold across every copy
+without changing the testbench or `SessionRequest` formats (verified on
+`sky130A` and `gf180mcuD` in
+`ledare/toolbox/ngspice/compile/cards_monte_carlo_e2e_test.rs`;
+[ngspice decisions](../../../ledare/toolbox/ngspice/docs/decisions.md#the-simulator),
+"Mismatch is dealt by device: ..."). *Why:* an extracted block driven by copies
+of itself (`driver(dut())`) or placed more than once in a parent schematic
+(`driver(dut(), child = "X1")` or spliced extracted children) needs independent
+per-instance mismatch draws written directly on each copy's device cards, and
+retaining the replaced module's original `stress_scale` key beside the copies'
+would trip the orphan-scale guard. *Rejected:* continuing to refuse multi-placed
+modules of cards under Monte Carlo (blocks post-layout benches using
+`driver(dut())` and spliced parents with repeated extracted children); passing
+every dealt parameter through `.subckt` ports instead of cloning the subcircuit
+(changes `.subckt` interfaces and single-placed decks, and grows port lists with
+every finger); copying `stress_scales` onto clones while relaxing the
+orphan-scale check (would hide misspelled or stale scale keys).
 
 ## The simulator
 
@@ -1124,9 +1171,10 @@ own files (`PdkInfo.simulator.compile_files`: the ngspice simulator's
 configuration, its cells' devices, the facts and its estimates); the block under
 test (`LedareBlockUnderTest`) is written by one shared Rust program,
 `//ledare/spec/dut:block_under_test` (specs.md, "A shared Rust program builds a
-spec check's block under test, ..."), with no per-check `py_binary` (only tests
-declaring a custom `dut_module` keep a per-check `py_binary` until step 3 of
-`docs/proposals/block_under_test_in_rust.md`). It carries no scipy: the
+spec check's block under test, ..."), with no per-check `py_binary` (the three
+test-only custom `dut_module` checks wrap `//ledare/spec/dut:block_under_test`
+via subprocess from runfiles; step 3 of
+`docs/proposals/done/block_under_test_in_rust.md`). It carries no scipy: the
 expectation core holds the quantiles that bound a Monte Carlo statistic,
 scipy's, compiled in (specs.md, "The quantiles that bound a statistic are
 scipy's, ..."), so that no action of a spec check loads scipy or holds it

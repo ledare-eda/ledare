@@ -33,7 +33,7 @@ from ledare.layout import cell_pb2
 from ledare.pdk import manifest_pb2, pdk_pb2
 from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
-from ledare.signoff import hazard_fixtures
+from ledare.signoff import hazard_fixtures, report_pb2
 
 PDKS = ("gf180mcuD", "sky130A")
 
@@ -362,7 +362,8 @@ class ProgramTest(unittest.TestCase):
         )
         everything = (
             f"usage: signoff report [-h] --cells=<path> {report} "
-            "[--fill_removed=<path>] [--fill_mirrored=<path>]\n"
+            "[--fill_removed=<path>] [--fill_mirrored=<path>] "
+            "[--declarations=<path>] [--tested=<tested>]\n"
             f"       signoff circuit [-h] {report}\n"
             "       signoff cells [-h] --cells=<path> --circuit=<path>\n"
         )
@@ -387,7 +388,8 @@ class ProgramTest(unittest.TestCase):
             "usage: signoff report [-h] --cells=<path> --circuit=<path> "
             "(--pdk-manifest=<path> | --descriptor=<path>) --config=<path> "
             "--report=<path> [--bins=<path>] [--fill_removed=<path>] "
-            "[--fill_mirrored=<path>]\n"
+            "[--fill_mirrored=<path>] [--declarations=<path>] "
+            "[--tested=<tested>]\n"
         )
         main = "usage: signoff [-h] {report,circuit,cells} ...\n"
         for argv, words in (
@@ -478,7 +480,13 @@ class ProgramTest(unittest.TestCase):
         drew (`unnamed`), again when those got their drawing and their net
         there, and again when those and the vias got their cells and the
         findings their edits (`edits`), which alone moved in them (17
-        files)."""
+        files); and every report that holds a finding of well bias, matched
+        cuts, tap contacts, contact coverage, routing over resistors, MOS
+        capacitor area or speed-critical fan-out, or a stated single or
+        matched cut, when those got their holder provenance parts (`parts` on
+        findings and stated single cuts, and holder fields on stated matched
+        cuts), which alone moved in them (22 files, all but gf180mcuD's
+        routing over resistors' report)."""
         for pdk in PDKS:
             where = TESTDATA / pdk
             cases = sorted(
@@ -521,8 +529,9 @@ class ProgramTest(unittest.TestCase):
     def test_a_circuit_s_report_alone_is_base_s(self) -> None:
         """Four fixtures' circuits' reports alone on both PDKs, the same
         bytes as main.py's `measure_circuit` gave of them, but their
-        findings' devices and nets (`devices`, `nets`), which the program
-        has since added and from whose output they were rewritten."""
+        findings' devices and nets (`devices`, `nets`) and their findings'
+        holder provenance parts (`parts`), which the program has since added
+        and from whose output they were rewritten (8 files)."""
         for pdk in PDKS:
             where = TESTDATA / pdk
             cases = sorted(
@@ -764,6 +773,66 @@ class ProgramTest(unittest.TestCase):
                         "ASCII one"
                     )
                 self.assertEqual(self._given(line(), report), expected)
+
+    def test_ambiguous_butted_rows_record_error_and_skip_when_unchecked(self) -> None:
+        """Ambiguous overlapping recorded rows in one scope: on gf180mcuD
+        (where butted_taps runs), the ambiguity is recorded as a SignoffError
+        on butted_taps while unrelated checks still complete; on sky130A
+        (where butted_taps is unchecked), rows are not measured and the report
+        succeeds with no butted_taps error."""
+        for pdk_name in PDKS:
+            with self.subTest(pdk_name):
+                pdk = pdk_testing.load(pdk_name)
+                fixture = hazard_fixtures.FIXTURES["tap_distance"](pdk)
+                library = fixture.cell.library(pdk_name)
+                top = next(c for c in library.cells if c.name == library.top)
+                box = top.geometry
+                xs = [coord for s in box.shapes for coord in (s.rect.x0, s.rect.x1)]
+                ys = [coord for s in box.shapes for coord in (s.rect.y0, s.rect.y1)]
+                x0, x1 = min(xs), max(xs)
+                y0, y1 = min(ys), max(ys)
+                del box.transistor_rows[:]
+                for pad in (0, 100):
+                    box.transistor_rows.append(
+                        cell_pb2.TransistorRow(
+                            active=cell_pb2.Rect(
+                                x0=x0 - pad,
+                                y0=y0 - pad,
+                                x1=x1 + pad,
+                                y1=y1 + pad,
+                            )
+                        )
+                    )
+                found = self._given(
+                    self._argv(
+                        cells=library.SerializeToString(),
+                        circuit=fixture.circuit.SerializeToString(),
+                        config=CONFIGS[pdk_name].read_bytes(),
+                        pdk_manifest=pdk_testing.manifest_path(pdk_name),
+                    )
+                )
+                self.assertIsInstance(
+                    found,
+                    bytes,
+                    f"{pdk_name} aborted instead of writing report: {found!r}",
+                )
+                assert isinstance(found, bytes)
+                report = report_pb2.SignoffReport.FromString(found)
+                errors = {e.hazard: e.reason for e in report.errors}
+                unchecked = {u.hazard for u in report.unchecked}
+                self.assertIn("tap_distance", report.checked)
+                self.assertIn("tap_contacts", report.checked)
+                if pdk_name == "gf180mcuD":
+                    self.assertIn("butted_taps", errors)
+                    self.assertIn(
+                        "matches 2 recorded transistor rows",
+                        errors["butted_taps"],
+                    )
+                    self.assertNotIn("butted_taps", report.checked)
+                else:
+                    self.assertNotIn("butted_taps", errors)
+                    self.assertNotIn("butted_taps", report.checked)
+                    self.assertIn("butted_taps", unchecked)
 
 
 if __name__ == "__main__":

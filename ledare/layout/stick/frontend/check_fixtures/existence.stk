@@ -15,7 +15,7 @@ layout(
             ],
             rows = [
                 top := rail("vss", vss, extra),
-                chain := resistors("R1 R2", body := rail("vss", when = doubled)),
+                chain := resistors("R1 R2", body := rail("vss", when = doubled), tap = "down"),
                 spare := rail("vdd", when = doubled),
             ],
         ),

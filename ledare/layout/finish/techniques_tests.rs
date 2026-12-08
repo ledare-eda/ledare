@@ -425,6 +425,326 @@ fn bands_are_joined_where_they_touch_and_given_from_the_top() {
     );
 }
 
+/// `undummied` passes on a flared narrow row with dummies because the
+/// continuous `base` rectangle touches both the inner dummy channel and the
+/// live end channel; removing the base bridge makes `undummied` report it.
+#[test]
+fn undummied_accepts_flared_narrow_row_with_continuous_base() {
+    // 220 nm flared row with 1 dummy each side around 2-finger M1 (s=vss, d=d, g=g, b=vss).
+    let drawn: Vec<Drawn> = vec![
+        // Left outer end (base + flared pad).
+        ("diff", (0, 0, 470, 220), "vss"),
+        ("diff", (0, 0, 360, 360), "vss"),
+        // Left dummy channel + gate on bulk (vss).
+        ("diff", (470, 0, 750, 220), ""),
+        ("poly", (470, -220, 750, 440), "vss"),
+        // Shared dummy-to-live flared region (continuous base + flared pad).
+        ("diff", (750, 0, 1330, 220), "vss"),
+        ("diff", (860, 0, 1220, 360), "vss"),
+        // Live finger 1 + gate on g.
+        ("diff", (1330, 0, 1610, 220), ""),
+        ("poly", (1330, -220, 1610, 440), "g"),
+        // Internal flared drain region.
+        ("diff", (1610, 0, 2190, 220), "d"),
+        ("diff", (1720, 0, 2080, 360), "d"),
+        // Live finger 2 + gate on g.
+        ("diff", (2190, 0, 2470, 220), ""),
+        ("poly", (2190, -220, 2470, 440), "g"),
+        // Shared live-to-dummy flared region (continuous base + flared pad).
+        ("diff", (2470, 0, 3050, 220), "vss"),
+        ("diff", (2580, 0, 2940, 360), "vss"),
+        // Right dummy channel + gate on bulk (vss).
+        ("diff", (3050, 0, 3330, 220), ""),
+        ("poly", (3050, -220, 3330, 440), "vss"),
+        // Right outer end (base + flared pad).
+        ("diff", (3330, 0, 3800, 220), "vss"),
+        ("diff", (3440, 0, 3800, 360), "vss"),
+    ];
+    let cell = [transistors(vec!["M1"], 1, vec![])];
+    let devs = devices(&[("M1", "d", "g", "vss", "vss", 2, 1)]);
+    let box_ = Rect::new(-100, -300, 4000, 600);
+    assert_eq!(
+        undummied::<Infallible>(
+            &shapes(&drawn),
+            &box_,
+            &cell,
+            &devs,
+            Naming::default(),
+            &mut unasked
+        ),
+        Ok(vec![])
+    );
+
+    // Dropping the continuous base between the left dummy and live finger
+    // leaves only the recessed flared pad (860..1220), which touches neither
+    // channel -> `undummied` flags the missing dummy sharing.
+    let mut broken = drawn;
+    broken.remove(4);
+    let mut words = |_: usize| Ok::<_, Infallible>("row(\"M1\", dummies=1)".to_owned());
+    let problems = undummied(
+        &shapes(&broken),
+        &box_,
+        &cell,
+        &devs,
+        Naming::default(),
+        &mut words,
+    )
+    .unwrap();
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.contains("shares no diffusion with the end finger")),
+        "expected undummied refusal when base bridge is removed: {problems:?}"
+    );
+}
+
+/// `unbutted` identifies outer-end diffusion shapes by outermost band edges
+/// (`left_x0`, `right_x1`) so overlapping flared `[base, pad]` outer ends pass
+/// when butted by outer taps, fail when outer taps are missing, and still
+/// refuse taps touching inner edges of `base`/`pad` or interior regions.
+#[test]
+fn unbutted_uses_outermost_band_edges_for_flared_outer_ends() {
+    // 220 nm flared butted 2-finger M1 (s=vss, d=d, g=g, b=vss):
+    // left outer end base (0..580, 0..220) + pad (0..470, 0..420),
+    // right outer end base (2000..2580, 0..220) + pad (2110..2580, 0..420).
+    let base_shapes: Vec<Drawn> = vec![
+        // Left outer tap at x = -400..0.
+        ("tap", (-400, 0, 0, 420), "vss"),
+        // Left outer end: base + pad sharing left_x0 = 0.
+        ("diff", (0, 0, 580, 220), "vss"),
+        ("diff", (0, 0, 470, 420), "vss"),
+        // Finger 1.
+        ("diff", (580, 0, 860, 220), ""),
+        ("poly", (580, -220, 860, 440), "g"),
+        // Internal flared drain.
+        ("diff", (860, 0, 1500, 220), "d"),
+        ("diff", (970, 0, 1390, 420), "d"),
+        // Finger 2.
+        ("diff", (1500, 0, 1780, 220), ""),
+        ("poly", (1500, -220, 1780, 440), "g"),
+        // Right outer end: base + pad sharing right_x1 = 2360.
+        ("diff", (1780, 0, 2360, 220), "vss"),
+        ("diff", (1890, 0, 2360, 420), "vss"),
+        // Right outer tap at x = 2360..2760.
+        ("tap", (2360, 0, 2760, 420), "vss"),
+    ];
+    let cell = [Row {
+        transistors: Some(Transistors {
+            left: vec!["M1"],
+            right: None,
+            dummies: 0,
+            marks: vec![],
+            butted: true,
+        }),
+    }];
+    let devs = devices(&[("M1", "d", "g", "vss", "vss", 2, 1)]);
+    let box_ = Rect::new(-500, -300, 3000, 600);
+    let mut words = |_: usize| Ok::<_, Infallible>("row(\"M1\", butted=True)".to_owned());
+
+    // 1. Clean flared butted row passes.
+    assert_eq!(
+        unbutted::<Infallible>(
+            &shapes(&base_shapes),
+            &box_,
+            &cell,
+            &devs,
+            Naming::default(),
+            &mut unasked
+        ),
+        Ok(vec![])
+    );
+
+    // 2. Missing right outer tap is reported.
+    let mut missing_right = base_shapes.clone();
+    missing_right.pop();
+    let problems = unbutted(
+        &shapes(&missing_right),
+        &box_,
+        &cell,
+        &devs,
+        Naming::default(),
+        &mut words,
+    )
+    .unwrap();
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(
+        problems[0].contains("at its right end, no tap butts its source on vss"),
+        "{problems:?}"
+    );
+
+    // 3. Tap touching the inner right edge of the left outer pad (x = 470) is refused.
+    let mut inner_pad_tap = base_shapes.clone();
+    inner_pad_tap.push(("tap", (470, 220, 570, 420), "vss"));
+    let problems = unbutted(
+        &shapes(&inner_pad_tap),
+        &box_,
+        &cell,
+        &devs,
+        Naming::default(),
+        &mut words,
+    )
+    .unwrap();
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.contains("at its right edge, x = 0.47 um")),
+        "expected refusal of inner-edge tap on outer pad: {problems:?}"
+    );
+
+    // 4. Tap touching an interior region on bulk is refused.
+    let mut interior_bulk: Vec<Drawn> = vec![
+        ("tap", (-400, 0, 0, 420), "vss"),
+        ("diff", (0, 0, 580, 220), "vss"),
+        ("diff", (0, 0, 470, 420), "vss"),
+        ("diff", (580, 0, 860, 220), ""),
+        ("diff", (860, 0, 1500, 220), "d"),
+        ("diff", (1500, 0, 1780, 220), ""),
+        // Interior vss region with a bogus tap on its right edge.
+        ("diff", (1780, 0, 2420, 220), "vss"),
+        ("diff", (1890, 0, 2310, 420), "vss"),
+        ("tap", (2310, 220, 2410, 420), "vss"),
+        ("diff", (2420, 0, 2700, 220), ""),
+        ("diff", (2700, 0, 3280, 220), "vss"),
+        ("diff", (2810, 0, 3280, 420), "vss"),
+        ("tap", (3280, 0, 3680, 420), "vss"),
+    ];
+    let problems = unbutted(
+        &shapes(&interior_bulk),
+        &Rect::new(-500, -300, 4000, 600),
+        &cell,
+        &devs,
+        Naming::default(),
+        &mut words,
+    )
+    .unwrap();
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.contains("where the rows butt none, only outside its outer ends")),
+        "expected refusal of interior flared pad tap: {problems:?}"
+    );
+    interior_bulk.clear();
+}
+
+/// `unmarked_sharing` passes on Case A (`220 ~ 700 nm`, `220 ~ 830 nm`) and
+/// Case B (`220 ~ 300 nm`, `300 ~ 220 nm`, both `~` and `.`, across default /
+/// `least_spaces(layers="poly")` / `least_spaces(layers="diff")` / both), and
+/// reports unmarked stepping when the mark is omitted.
+#[test]
+fn unmarked_sharing_handles_flared_case_a_and_case_b_steps() {
+    let devs = devices(&[
+        ("ML", "x", "g", "vss", "vss", 1, 1),
+        ("MR", "d", "g", "x", "vss", 1, 1),
+    ]);
+    let box_ = Rect::new(-100, -300, 3000, 1000);
+    let mut words = |_: usize| Ok::<_, ()>("row(\"ML ~ MR\")".to_owned());
+
+    // 1. Case A: `220 ~ 700 nm` ordinary (step_room = 595, end = 485, neck = 110)
+    // and `220 ~ 830 nm` butted (step_room = 630, end = 520, neck = 110).
+    for (wide_h, step_len, wide_reach) in [(700, 595, 485), (830, 630, 520)] {
+        let ch1_x1 = 750;
+        let ch2_x0 = ch1_x1 + step_len;
+        let drawn: Vec<Drawn> = vec![
+            ("diff", (0, 0, 470, 220), "vss"),
+            ("diff", (470, 0, ch1_x1, 220), ""),
+            ("diff", (ch1_x1, 0, ch2_x0 - wide_reach, 220), "x"),
+            ("diff", (ch2_x0 - wide_reach, 0, ch2_x0, wide_h), "x"),
+            ("diff", (ch2_x0, 0, ch2_x0 + 280, wide_h), ""),
+            ("diff", (ch2_x0 + 280, 0, ch2_x0 + 720, wide_h), "d"),
+        ];
+        let marked = [transistors(vec!["ML", "MR"], 0, vec!["~"])];
+        assert_eq!(
+            unmarked_sharing(
+                &shapes(&drawn),
+                &box_,
+                &marked,
+                &devs,
+                Naming::default(),
+                || Ok::<_, ()>(FIGURES),
+                &mut unasked
+            ),
+            Ok(vec![]),
+            "Case A 220~{wide_h} marked ~"
+        );
+        let unmarked = [transistors(vec!["ML", "MR"], 0, vec![""])];
+        let problems = unmarked_sharing(
+            &shapes(&drawn),
+            &box_,
+            &unmarked,
+            &devs,
+            Naming::default(),
+            || Ok::<_, ()>(FIGURES),
+            &mut words,
+        )
+        .unwrap();
+        assert_eq!(problems.len(), 1, "Case A 220~{wide_h} unmarked");
+        assert!(problems[0].contains("steps between their widths"));
+    }
+
+    // 2. Case B: `220 ~ 300 nm` and `300 ~ 220 nm` with both `~` and `.` across
+    // all `least_spaces` lengths (actual drawn 600/110, 590/100, 580/110,
+    // 560/100 and bare step_len boundaries 550/110, 540/100).
+    for (step_len, neck) in [
+        (600, 110),
+        (590, 100),
+        (580, 110),
+        (560, 100),
+        (550, 110),
+        (540, 100),
+    ] {
+        for (wl, wr) in [(220, 300), (300, 220)] {
+            let ch1_x1 = 750;
+            let ch2_x0 = ch1_x1 + step_len;
+            let wide_step = if wl > wr {
+                (ch1_x1, 0, ch2_x0 - neck, 300)
+            } else {
+                (ch1_x1 + neck, 0, ch2_x0, 300)
+            };
+            let drawn: Vec<Drawn> = vec![
+                ("diff", (0, 0, 470, wl), "vss"),
+                ("diff", (0, 0, 360, 360), "vss"),
+                ("diff", (470, 0, ch1_x1, wl), ""),
+                // Case B `[base, wide_step, pad]`.
+                ("diff", (ch1_x1, 0, ch2_x0, 220), "x"),
+                ("diff", wide_step, "x"),
+                ("diff", (ch1_x1 + neck, 0, ch2_x0 - neck, 360), "x"),
+                ("diff", (ch2_x0, 0, ch2_x0 + 280, wr), ""),
+                ("diff", (ch2_x0 + 280, 0, ch2_x0 + 750, wr), "d"),
+                ("diff", (ch2_x0 + 280 + neck, 0, ch2_x0 + 750, 360), "d"),
+            ];
+            for mark in ["~", "."] {
+                let marked = [transistors(vec!["ML", "MR"], 0, vec![mark])];
+                assert_eq!(
+                    unmarked_sharing(
+                        &shapes(&drawn),
+                        &box_,
+                        &marked,
+                        &devs,
+                        Naming::default(),
+                        || Ok::<_, ()>(FIGURES),
+                        &mut unasked
+                    ),
+                    Ok(vec![]),
+                    "Case B {wl} {mark} {wr} (len={step_len}, neck={neck})"
+                );
+            }
+            let unmarked = [transistors(vec!["ML", "MR"], 0, vec![""])];
+            let problems = unmarked_sharing(
+                &shapes(&drawn),
+                &box_,
+                &unmarked,
+                &devs,
+                Naming::default(),
+                || Ok::<_, ()>(FIGURES),
+                &mut words,
+            )
+            .unwrap();
+            assert_eq!(problems.len(), 1);
+            assert!(problems[0].contains("steps between their widths"));
+        }
+    }
+}
+
 pub(super) const FIGURES: (i64, i64) = (440, 100);
 
 pub(super) fn cases() -> Vec<Case> {

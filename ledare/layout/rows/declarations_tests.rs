@@ -299,17 +299,33 @@ fn a_ring_around_rows_or_a_ring() {
 
 #[test]
 fn resistors_and_capacitors() {
+    let down = Value::from("down");
+    let up = Value::from("up");
     assert_eq!(
-        resistors("R1 R2 | R3 R4", None),
+        resistors("R1 R2 | R3 R4", None, &down),
         Ok((strs(&["R1", "R2"]), Some(strs(&["R3", "R4"]))))
     );
     assert_eq!(
-        resistors("R1", Some("R1")).unwrap_err().0,
+        resistors("R1 R2", None, &up),
+        Ok((strs(&["R1", "R2"]), None))
+    );
+    assert_eq!(
+        resistors("R1", Some("R1"), &down).unwrap_err().0,
         "flipped is 'R1'; it names resistors, as flipped=('R1',)"
     );
     assert_eq!(
-        resistors("R1|R2 | R3 | R4", None).unwrap_err().0,
+        resistors("R1|R2 | R3 | R4", None, &down).unwrap_err().0,
         "\"|\", the axis, stands apart from the names"
+    );
+    assert_eq!(
+        resistors("R1", None, &Value::from("left")).unwrap_err().0,
+        "tap is 'left'; its substrate tap stands \"down\" (below the resistors) or \"up\" (above \
+         them)"
+    );
+    assert_eq!(
+        resistors("R1", None, &Value::None).unwrap_err().0,
+        "tap is None; its substrate tap stands \"down\" (below the resistors) or \"up\" (above \
+         them)"
     );
     assert_eq!(
         resistor_sides(&strs(&["R2", "R1", "R2", "R1"]), None)
@@ -366,6 +382,7 @@ fn resistors_and_capacitors() {
         left: strs(&["R1", "R2"]),
         right: Some(strs(&["R3", "R4"])),
         name: Value::from("loads"),
+        tap: Value::from("down"),
         flipped: Value::List(vec![Value::from("R1")]),
         flipped_names: strs(&["R1"]),
         turned: Vec::new(),
@@ -373,7 +390,17 @@ fn resistors_and_capacitors() {
     };
     assert_eq!(
         resistors_repr(&row),
-        "resistors('R1 R2 | R3 R4', name='loads', flipped=['R1'])"
+        "resistors('R1 R2 | R3 R4', name='loads', tap='down', flipped=['R1'])"
+    );
+    assert_eq!(
+        check_resistors(&Resistors {
+            tap: Value::from("left"),
+            ..row.clone()
+        })
+        .unwrap_err()
+        .0,
+        "tap is 'left'; its substrate tap stands \"down\" (below the resistors) or \"up\" (above \
+         them)"
     );
     // From the axis out, each pair's left one first.
     assert_eq!(

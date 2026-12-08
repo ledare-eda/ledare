@@ -1230,8 +1230,12 @@ fn widths_of_orders_unique_widths_ascending() {
             images: vec![500, 2000],
         }
     );
-    // Two widths both too narrow for contacts: regardless of group order,
-    // building checks sorted unique widths and refuses the narrowest first.
+    // Low-level guard: when `build_mos` is called directly with two widths
+    // both below the PDK's minimum diffusion width (220 nm on gf180mcuD),
+    // regardless of group order, building checks sorted unique widths and
+    // refuses the narrowest first.
+    // (Placement checks every row's finger widths up front and lists all
+    // offending devices; see `native_tests`.)
     let ab = mos_row(vec![sized("A", 200), sized("B", 100)], None, &[]);
     let ba = mos_row(vec![sized("B", 100), sized("A", 200)], None, &[]);
     let err_ab = build(&tech, &ab).unwrap_err();
@@ -1240,9 +1244,14 @@ fn widths_of_orders_unique_widths_ascending() {
     assert_eq!(
         err_ab,
         Error::Devices(devices::Error::Mos(
-            "fingers 100 nm wide are too narrow for contacts on gf180mcuD (at least 360 nm)".into()
+            "fingers 100 nm wide are narrower than minimum diffusion width on gf180mcuD (at least 220 nm)"
+                .into()
         ))
     );
+    // Boundary: 220 nm is accepted and flares cleanly to 360 nm pads.
+    let flared = mos_row(vec![sized("A", 220)], None, &[]);
+    let built = build(&tech, &flared).expect("220 nm flares cleanly on gf180mcuD");
+    assert_eq!(built.active.y1, 360);
 }
 
 /// A mirrored row's untaken pads are mirror images, where the drawn space
@@ -1517,4 +1526,601 @@ fn a_recorded_row_without_contacts_is_redrawn_as_drawn() {
             }
         }
     }
+}
+
+/// Helper creating an NMOS group on `tech` with explicit width, fingers, and
+/// `matched` flag.
+fn nfet_sized(
+    tech: &Tech,
+    device: &str,
+    (s, d, g): (&str, &str, &str),
+    width: i64,
+    fingers: i64,
+    matched: bool,
+) -> Group {
+    let mut grp = nfet(tech, device, (s, d, g), fingers, 0);
+    grp.width = width;
+    grp.matched = matched;
+    grp
+}
+
+/// Flared narrow rows build cleanly across `axis="gap"` (including asymmetric
+/// half heights taking `left.active.y1.max(right.active.y1)`) and `sd="down"`
+/// (`up = false`, turned and redrawn).
+#[test]
+fn flared_rows_with_axis_gap_and_sd_down_draw_and_turn_cleanly() {
+    let gf = tech("gf180mcuD");
+
+    // 1. Symmetric `axis="gap"` (halves end on different nets d1/d2 at 220 nm).
+    let gap_sym = mos_row(
+        vec![nfet_sized(&gf, "L0", ("s1", "d1", "g1"), 220, 2, false)],
+        Some(vec![nfet_sized(
+            &gf,
+            "R0",
+            ("s2", "d2", "g2"),
+            220,
+            2,
+            false,
+        )]),
+        &[],
+    );
+    let drawn_gap = built(&gf, &gap_sym);
+    assert_eq!((drawn_gap.active.y0, drawn_gap.active.y1), (0, 360));
+    assert_eq!(drawn_gap.active.x0, -drawn_gap.active.x1);
+    assert!(closer(&drawn_gap.shapes, 0).is_empty());
+    assert!(poly_closer(&gf, &drawn_gap).is_empty());
+
+    // 2. Asymmetric heights across `axis="gap"`: left 220 nm (flared 360 nm) vs
+    // right 500 nm (straight 500 nm) -> `row.active.y1 == 500`.
+    let gap_asym = mos_row(
+        vec![nfet_sized(&gf, "L0", ("s1", "d1", "g1"), 220, 1, false)],
+        Some(vec![nfet_sized(
+            &gf,
+            "R0",
+            ("s2", "d2", "g2"),
+            500,
+            1,
+            false,
+        )]),
+        &[],
+    );
+    let drawn_asym = built(&gf, &gap_asym);
+    assert_eq!((drawn_asym.active.y0, drawn_asym.active.y1), (0, 500));
+    assert!(closer(&drawn_asym.shapes, 0).is_empty());
+
+    // 3. Flipped `sd="down"` (`up = false`) single and mirrored `axis="shared"`
+    // flared rows redraw identically to `shifted(&turned(&drawn))`.
+    let shared_220 = mos_row(
+        vec![nfet_sized(&gf, "L0", ("s1", "tail", "g"), 220, 1, false)],
+        Some(vec![nfet_sized(
+            &gf,
+            "R0",
+            ("s2", "tail", "g"),
+            220,
+            1,
+            false,
+        )]),
+        &[],
+    );
+    for base in [gap_sym, shared_220] {
+        let down = MosRow { up: false, ..base };
+        let drawn = build(&gf, &down).unwrap();
+        let turned_row = turned(&drawn).unwrap();
+        assert_eq!((turned_row.active.y0, turned_row.active.y1), (-360, 0));
+        let expected = shifted(
+            &turned_row,
+            500 - turned_row.active.x0,
+            -1000 - turned_row.active.y0,
+        );
+        let found = redrawn(&gf, least(), &down, &[], (500, -1000)).unwrap();
+        assert_eq!(found, expected);
+        assert!(closer(&turned_row.shapes, 0).is_empty());
+        assert!(poly_closer(&gf, &turned_row).is_empty());
+    }
+}
+
+/// Equal-height mixed-run 3-group `385 nm` `axis="shared"` `butted=true` row
+/// with joined gate head: left has an unmarked asymmetric net boundary leaving
+/// an isolated ordinary `385 nm` middle group (`L1`) and an ordinary `L2`,
+/// while right shares all three groups into one butted run; both halves have
+/// bulk-facing outer ends. `axis_butted` propagates across the axis-touching
+/// run so the central `"tail"` diffusion/contact and joined `"g2"` gate head
+/// deduplicate cleanly.
+#[test]
+fn equal_height_mixed_run_385nm_axis_shared_butted_row_joins_gate_head() {
+    let gf = tech("gf180mcuD");
+    let mut row = mos_row(
+        vec![
+            nfet_sized(&gf, "L0", ("vss", "la", "gl0"), 385, 1, false),
+            nfet_sized(&gf, "L1", ("lb", "lc", "gl1"), 385, 1, false),
+            nfet_sized(&gf, "L2", ("ld", "tail", "g2"), 385, 1, false),
+        ],
+        Some(vec![
+            nfet_sized(&gf, "R0", ("vss", "r1", "gr0"), 385, 1, false),
+            nfet_sized(&gf, "R1", ("r1", "r2", "gr1"), 385, 1, false),
+            nfet_sized(&gf, "R2", ("r2", "tail", "g2"), 385, 1, false),
+        ]),
+        &["", ""],
+    );
+    row.butted = true;
+    assert!(newly_admitted(&gf, &row).unwrap());
+
+    let drawn = built(&gf, &row);
+    // Single deduplicated central "tail" contact centered at x = 0, y = 100..320.
+    let tail_cuts: Vec<Rect> = drawn
+        .shapes
+        .iter()
+        .filter(|s| s.layer == "contact" && s.net == "tail")
+        .map(|s| s.rect)
+        .collect();
+    assert_eq!(
+        tail_cuts.len(),
+        1,
+        "expected 1 central tail cut: {tail_cuts:?}"
+    );
+    assert_eq!(tail_cuts[0].x0, -tail_cuts[0].x1);
+    assert_eq!((tail_cuts[0].y0, tail_cuts[0].y1), (100, 320));
+    // Central "tail" diffusion has [base (385), pad (420)], symmetric about x = 0.
+    let tail_diffs: Vec<Rect> = drawn
+        .shapes
+        .iter()
+        .filter(|s| s.layer == "diff" && s.net == "tail")
+        .map(|s| s.rect)
+        .collect();
+    assert_eq!(tail_diffs.len(), 2, "central base + pad: {tail_diffs:?}");
+    assert!(tail_diffs.iter().all(|r| r.x0 == -r.x1));
+    assert!(tail_diffs.iter().any(|r| r.height() == 385));
+    assert!(tail_diffs.iter().any(|r| r.height() == 420));
+    // Isolated ordinary middle group L1 ("lb"/"lc") stays straight at 385 nm.
+    for net in ["lb", "lc"] {
+        let r = region_of(&drawn, net);
+        assert_eq!(r.height(), 385, "{net} must stay straight at 385 nm");
+    }
+    // Single deduplicated joined "g2" gate head across x = 0.
+    let joined_heads = across(&drawn.shapes, "poly");
+    let [head] = joined_heads.as_slice() else {
+        panic!("expected 1 joined poly head across axis, got {joined_heads:?}");
+    };
+    assert_eq!(head.net, "g2");
+    assert_eq!(head.rect.x0, -head.rect.x1);
+    assert!(closer(&drawn.shapes, 0).is_empty());
+    assert!(poly_closer(&gf, &drawn).is_empty());
+}
+
+/// Unequal-height `head_contact_top` unification and joined-head mismatch
+/// fallback:
+/// - `left = [385 (matched), 385, 385]` vs `right = [385 (unmatched), 385, 385]`
+///   with `butted = true`, bulk-facing outer ends, and joined unmatched `385 nm`
+///   axis head: `newly_admitted == true`, `left_head_contact_top < right_head_contact_top`
+///   before unification, and the built row has a single deduplicated joined head
+///   whose cuts sit at `left_head_contact_top`.
+/// - When a multi-group axis head run disagrees on `head.matched` or horizontal
+///   span between halves, `build_halves` falls back to `join = false` and draws
+///   two clean separate heads.
+#[test]
+fn unequal_height_head_contact_top_unification_and_mismatch_fallback() {
+    let gf = tech("gf180mcuD");
+
+    // 1. Unequal-height `head_contact_top` unification (`butted = true` with
+    // bulk-facing outer ends on both halves so `newly_admitted == true`).
+    let mut row = mos_row(
+        vec![
+            nfet_sized(&gf, "L0", ("vss", "l1", "gl0"), 385, 1, true),
+            nfet_sized(&gf, "L1", ("l1", "l2", "gl1"), 385, 1, false),
+            nfet_sized(&gf, "L2", ("l2", "tail", "g_axis"), 385, 1, false),
+        ],
+        Some(vec![
+            nfet_sized(&gf, "R0", ("vss", "r1", "gr0"), 385, 1, false),
+            nfet_sized(&gf, "R1", ("r1", "r2", "gr1"), 385, 1, false),
+            nfet_sized(&gf, "R2", ("r2", "tail", "g_axis"), 385, 1, false),
+        ]),
+        &["", ""],
+    );
+    row.butted = true;
+    assert!(newly_admitted(&gf, &row).unwrap());
+
+    let probe_opts = |widths: Vec<i64>| mos::RowOptions {
+        axis: Some("shared".into()),
+        join: true,
+        butted: true,
+        axis_butted: true,
+        marks: row.marks.clone(),
+        widths,
+        ..mos::RowOptions::default()
+    };
+    let left_top =
+        mos::row_head_contact_top(&gf, least(), &row.groups, &probe_opts(vec![385])).unwrap();
+    let right_top =
+        mos::row_head_contact_top(&gf, least(), &row.images, &probe_opts(vec![385])).unwrap();
+    assert!(
+        left_top < right_top,
+        "expected matched left_top ({left_top}) < unmatched right_top ({right_top})"
+    );
+
+    let drawn = built(&gf, &row);
+    let joined_heads = across(&drawn.shapes, "poly");
+    let [head] = joined_heads.as_slice() else {
+        panic!("expected single deduplicated joined head, got {joined_heads:?}");
+    };
+    assert_eq!(head.net, "g_axis");
+    assert_eq!(head.rect.x0, -head.rect.x1);
+    let axis_gate_cuts: Vec<Rect> = drawn
+        .shapes
+        .iter()
+        .filter(|s| s.layer == "contact" && s.net == "g_axis")
+        .map(|s| s.rect)
+        .collect();
+    assert_eq!(
+        axis_gate_cuts.len(),
+        2,
+        "one deduplicated 2-cut joined head: {axis_gate_cuts:?}"
+    );
+    assert!(
+        axis_gate_cuts.iter().all(|c| c.y1 == left_top),
+        "joined head cuts must sit at unified min(left_top={left_top}, right_top={right_top}): {axis_gate_cuts:?}"
+    );
+    assert!(closer(&drawn.shapes, 0).is_empty());
+    assert!(poly_closer(&gf, &drawn).is_empty());
+
+    // 2. Mismatch fallback: multi-group axis head run where L1 is matched and
+    // R1 is unmatched -> `joined_head_spec` disagrees on `head.matched`, so
+    // `join` falls back to `false` and draws two separate heads cleanly.
+    let mut mismatched = mos_row(
+        vec![
+            nfet_sized(&gf, "L0", ("vss", "l1", "gl0"), 385, 1, false),
+            nfet_sized(&gf, "L1", ("l1", "l2", "g_axis"), 385, 1, true),
+            nfet_sized(&gf, "L2", ("l2", "tail", "g_axis"), 385, 1, false),
+        ],
+        Some(vec![
+            nfet_sized(&gf, "R0", ("vss", "r1", "gr0"), 385, 1, false),
+            nfet_sized(&gf, "R1", ("r1", "r2", "g_axis"), 385, 1, false),
+            nfet_sized(&gf, "R2", ("r2", "tail", "g_axis"), 385, 1, false),
+        ]),
+        &["", ""],
+    );
+    mismatched.butted = true;
+    assert!(newly_admitted(&gf, &mismatched).unwrap());
+    let split = built(&gf, &mismatched);
+    assert!(
+        across(&split.shapes, "poly").is_empty(),
+        "mismatched joined head must split (`join = false`)"
+    );
+    assert!(closer(&split.shapes, 0).is_empty());
+    assert!(poly_closer(&gf, &split).is_empty());
+
+    // 3. Mismatch fallback on horizontal `span_to_axis`: both halves have
+    // unmatched 2-group `g_axis` runs ending on 385 nm `tail`, but left has a
+    // 500 nm partner (Case A `500 ~ 385`, 630 nm) while right has a 385 nm
+    // partner (flared `385 ~ 385`, 640 nm). `joined_head_spec` catches the
+    // span mismatch and falls back to `join = false`.
+    let mut span_mismatched = mos_row(
+        vec![
+            nfet_sized(&gf, "L0", ("vss", "la", "gl0"), 385, 1, false),
+            nfet_sized(&gf, "L1", ("la", "lb", "g_axis"), 500, 1, false),
+            nfet_sized(&gf, "L2", ("lb", "tail", "g_axis"), 385, 1, false),
+        ],
+        Some(vec![
+            nfet_sized(&gf, "R0", ("vss", "ra", "gr0"), 385, 1, false),
+            nfet_sized(&gf, "R1", ("ra", "rb", "g_axis"), 385, 1, false),
+            nfet_sized(&gf, "R2", ("rb", "tail", "g_axis"), 385, 1, false),
+        ]),
+        &["~", "~"],
+    );
+    span_mismatched.butted = true;
+    assert!(newly_admitted(&gf, &span_mismatched).unwrap());
+    let split_span = built(&gf, &span_mismatched);
+    assert!(
+        across(&split_span.shapes, "poly").is_empty(),
+        "span-mismatched joined head must split (`join = false`)"
+    );
+    // Left half has top 720 nm (500 + 220) while right half has top 605 nm
+    // (385 + 220): S/D terminals normalize to unified `row.top` so the shared
+    // central `tail` terminal deduplicates to exactly one terminal reaching
+    // `split_span.top`.
+    assert_eq!(split_span.top, 720);
+    let tail_terms: Vec<&mos::Terminal> = split_span
+        .terminals
+        .iter()
+        .filter(|t| t.side == "sd" && t.net == "tail")
+        .collect();
+    assert_eq!(
+        tail_terms.len(),
+        1,
+        "expected exactly one deduplicated central tail terminal: {tail_terms:?}"
+    );
+    assert_eq!(tail_terms[0].strap.x0, -tail_terms[0].strap.x1);
+    assert_eq!(tail_terms[0].strap.y1, split_span.top);
+    assert!(
+        split_span
+            .terminals
+            .iter()
+            .filter(|t| t.side == "sd")
+            .all(|t| t.strap.y1 == split_span.top),
+        "every S/D terminal on a newly admitted row reaches row.top"
+    );
+    assert!(closer(&split_span.shapes, 0).is_empty());
+    assert!(poly_closer(&gf, &split_span).is_empty());
+}
+
+/// Mixed-run newly admitted rows with a straight `830 nm` shared axis:
+/// both `385 385 ~ 830 nm` (flared off-axis) and Case A-only
+/// `500 500 ~ 385 ~ 830 nm` (zero flared pads emitted anywhere in the row)
+/// with bulk-facing outer ends and an unmarked first boundary sharing on only
+/// one half deduplicate the central `830 nm` shared-axis cut cleanly to a
+/// single centered cut at `y = 305..525 nm`.
+#[test]
+fn mixed_run_newly_admitted_straight_shared_axis_deduplicates_830nm_cut() {
+    let gf = tech("gf180mcuD");
+
+    // Case 1: `385 385 ~ 830 nm`.
+    let mut flared_off_axis = mos_row(
+        vec![
+            nfet_sized(&gf, "L0", ("vss", "s1", "gl0"), 385, 1, false),
+            nfet_sized(&gf, "L1", ("s1", "s2", "gl1"), 385, 1, false),
+            nfet_sized(&gf, "L2", ("s2", "tail", "g2"), 830, 1, false),
+        ],
+        Some(vec![
+            nfet_sized(&gf, "R0", ("vss", "ra", "gr0"), 385, 1, false),
+            nfet_sized(&gf, "R1", ("rb", "rc", "gr1"), 385, 1, false),
+            nfet_sized(&gf, "R2", ("rc", "tail", "g2"), 830, 1, false),
+        ]),
+        &["", "~"],
+    );
+    flared_off_axis.butted = true;
+
+    // Case 2: Case A-only `500 500 ~ 385 ~ 830 nm` (zero flared pads emitted).
+    let mut case_a_only = mos_row(
+        vec![
+            nfet_sized(&gf, "L0", ("vss", "a", "gl0"), 500, 1, false),
+            nfet_sized(&gf, "L1", ("a", "b", "gl1"), 500, 1, false),
+            nfet_sized(&gf, "L2", ("b", "c", "gl2"), 385, 1, false),
+            nfet_sized(&gf, "L3", ("c", "tail", "g3"), 830, 1, false),
+        ],
+        Some(vec![
+            nfet_sized(&gf, "R0", ("vss", "ra", "gr0"), 500, 1, false),
+            nfet_sized(&gf, "R1", ("rb", "rc", "gr1"), 500, 1, false),
+            nfet_sized(&gf, "R2", ("rc", "rd", "gr2"), 385, 1, false),
+            nfet_sized(&gf, "R3", ("rd", "tail", "g3"), 830, 1, false),
+        ]),
+        &["", "~", "~"],
+    );
+    case_a_only.butted = true;
+
+    for (label, row, expect_zero_flared) in [
+        ("385 385 ~ 830", &flared_off_axis, false),
+        ("500 500 ~ 385 ~ 830", &case_a_only, true),
+    ] {
+        assert!(newly_admitted(&gf, row).unwrap(), "{label}");
+        let drawn = built(&gf, row);
+        let tail_cuts: Vec<Rect> = drawn
+            .shapes
+            .iter()
+            .filter(|s| s.layer == "contact" && s.net == "tail")
+            .map(|s| s.rect)
+            .collect();
+        assert_eq!(
+            tail_cuts.len(),
+            1,
+            "{label}: expected 1 deduplicated central cut, got {tail_cuts:?}"
+        );
+        assert_eq!(tail_cuts[0].x0, -tail_cuts[0].x1, "{label}");
+        assert_eq!((tail_cuts[0].y0, tail_cuts[0].y1), (305, 525), "{label}");
+        if expect_zero_flared {
+            assert!(
+                drawn
+                    .shapes
+                    .iter()
+                    .filter(|s| s.layer == "diff")
+                    .all(|s| matches!(s.rect.height(), 385 | 500 | 830)),
+                "{label}: expected zero flared pads"
+            );
+            // Prove `axis_butted` propagated across the entire axis-touching
+            // run on the ordinary right half (not just the central `tail`
+            // region): its off-axis `rd` column (385 ~ 830 nm) must also use
+            // the single centered butted cut at y = 305..525 nm instead of the
+            // ordinary 2-cut column at 70..290 and 540..760 nm.
+            let rd_cuts: Vec<(i64, i64)> = drawn
+                .shapes
+                .iter()
+                .filter(|s| s.layer == "contact" && s.net == "rd")
+                .map(|s| (s.rect.y0, s.rect.y1))
+                .collect();
+            assert_eq!(
+                rd_cuts,
+                vec![(305, 525)],
+                "{label}: off-axis rd column must receive propagated axis_butted enclosure"
+            );
+        }
+        assert!(closer(&drawn.shapes, 0).is_empty(), "{label}");
+        assert!(poly_closer(&gf, &drawn).is_empty(), "{label}");
+    }
+}
+
+/// Asymmetric `axis_matched` (`last.matched != image_last.matched`) on a newly
+/// admitted mirrored row: both halves agree on `axis_matched = true` so the
+/// shared central S/D contact, matched `120 nm`-enclosed M1 pad, and terminal
+/// deduplicate cleanly.
+#[test]
+fn asymmetric_axis_matched_deduplicates_central_sd_stack_with_matched_enclosure() {
+    let gf = tech("gf180mcuD");
+    for (label, width, butted, expected_cut_y) in [
+        ("220 ordinary", 220, false, (70, 290)),
+        ("385 butted", 385, true, (100, 320)),
+    ] {
+        let (s_l, s_r) = if butted { ("vss", "vss") } else { ("s1", "s2") };
+        let mut row = mos_row(
+            vec![nfet_sized(&gf, "L0", (s_l, "tail", "gl"), width, 1, true)],
+            Some(vec![nfet_sized(
+                &gf,
+                "R0",
+                (s_r, "tail", "gr"),
+                width,
+                1,
+                false,
+            )]),
+            &[],
+        );
+        row.butted = butted;
+        assert!(newly_admitted(&gf, &row).unwrap(), "{label}");
+        let drawn = built(&gf, &row);
+
+        let tail_cuts: Vec<Rect> = drawn
+            .shapes
+            .iter()
+            .filter(|s| s.layer == "contact" && s.net == "tail")
+            .map(|s| s.rect)
+            .collect();
+        assert_eq!(tail_cuts.len(), 1, "{label}: {tail_cuts:?}");
+        let cut = tail_cuts[0];
+        assert_eq!(cut.x0, -cut.x1, "{label}");
+        assert_eq!((cut.y0, cut.y1), expected_cut_y, "{label}");
+
+        let tail_m1: Vec<Rect> = drawn
+            .shapes
+            .iter()
+            .filter(|s| s.layer == "m1" && s.net == "tail")
+            .map(|s| s.rect)
+            .collect();
+        assert_eq!(
+            tail_m1.len(),
+            1,
+            "{label}: expected 1 deduplicated matched m1 pad, got {tail_m1:?}"
+        );
+        let pad = tail_m1[0];
+        assert_eq!(
+            (
+                cut.x0 - pad.x0,
+                pad.x1 - cut.x1,
+                cut.y0 - pad.y0,
+                pad.y1 - cut.y1
+            ),
+            (120, 120, 120, 120),
+            "{label}: central tail M1 pad must have 120 nm matched enclosure"
+        );
+
+        let tail_terms: Vec<&mos::Terminal> = drawn
+            .terminals
+            .iter()
+            .filter(|t| t.side == "sd" && t.net == "tail")
+            .collect();
+        assert_eq!(tail_terms.len(), 1, "{label}: {tail_terms:?}");
+        assert!(tail_terms[0].matched, "{label}");
+        assert_eq!(tail_terms[0].strap.y1, drawn.top, "{label}");
+        assert!(closer(&drawn.shapes, 0).is_empty(), "{label}");
+        assert!(poly_closer(&gf, &drawn).is_empty(), "{label}");
+    }
+}
+
+/// Straight mirrored `830 830 ~ 500 nm` mixed-run regression: bulk-facing
+/// outer ends with an unmarked first boundary sharing diffusion on only one
+/// half keeps `newly_admitted == false` and preserves the ordinary half's
+/// middle `830 nm` group's 2-contact column unchanged.
+#[test]
+fn straight_mirrored_830_830_500_mixed_run_preserves_ordinary_half_two_contact_column() {
+    let gf = tech("gf180mcuD");
+    let mut row = mos_row(
+        vec![
+            nfet_sized(&gf, "L0", ("vss", "a", "gl0"), 830, 1, false),
+            nfet_sized(&gf, "L1", ("a", "b", "gl1"), 830, 1, false),
+            nfet_sized(&gf, "L2", ("b", "tail", "g2"), 500, 1, false),
+        ],
+        Some(vec![
+            nfet_sized(&gf, "R0", ("vss", "ra", "gr0"), 830, 1, false),
+            nfet_sized(&gf, "R1", ("rb", "rc", "gr1"), 830, 1, false),
+            nfet_sized(&gf, "R2", ("rc", "tail", "g2"), 500, 1, false),
+        ]),
+        &["", "~"],
+    );
+    row.butted = true;
+    assert!(!newly_admitted(&gf, &row).unwrap());
+
+    let drawn = built(&gf, &row);
+    // The ordinary right half's middle 830 nm group R1 keeps its 2-contact
+    // column on `rb` (y = 70..290 and 540..760).
+    let mut rb_cuts: Vec<(i64, i64)> = drawn
+        .shapes
+        .iter()
+        .filter(|s| s.layer == "contact" && s.net == "rb")
+        .map(|s| (s.rect.y0, s.rect.y1))
+        .collect();
+    rb_cuts.sort();
+    assert_eq!(rb_cuts, vec![(70, 290), (540, 760)]);
+}
+
+/// Direct `sky130A` mirrored butted regressions where `limits.tap_contacts`
+/// (`410 nm`) exceeds `limits.run` (`290 nm`):
+/// - `500 ~ 350 nm`: `newly_admitted == false`, zero flaring.
+/// - Single-group `350 nm` with bulk-facing outer ends: `newly_admitted == true`,
+///   tap-butting outer ends and taps flare to `410 nm`, while internal and
+///   shared-axis regions stay straight at `350 nm`.
+#[test]
+fn sky130a_mirrored_butted_regressions_where_tap_contacts_exceeds_run() {
+    let sky = tech("sky130A");
+
+    // 1. `500 ~ 350 nm` mirrored butted.
+    let mut straight = mos_row(
+        vec![
+            nfet_sized(&sky, "L0", ("vss", "lx", "gl0"), 500, 1, false),
+            nfet_sized(&sky, "L1", ("lx", "tail", "g1"), 350, 1, false),
+        ],
+        Some(vec![
+            nfet_sized(&sky, "R0", ("vss", "rx", "gr0"), 500, 1, false),
+            nfet_sized(&sky, "R1", ("rx", "tail", "g1"), 350, 1, false),
+        ]),
+        &["~"],
+    );
+    straight.butted = true;
+    assert!(!newly_admitted(&sky, &straight).unwrap());
+    let drawn_straight = built(&sky, &straight);
+    assert_eq!(drawn_straight.butts.len(), 2);
+    assert!(
+        drawn_straight
+            .butts
+            .iter()
+            .all(|b| b.y0 == 0 && b.y1 == 500)
+    );
+    assert!(
+        drawn_straight
+            .shapes
+            .iter()
+            .filter(|s| s.layer == "diff")
+            .all(|s| s.rect.height() == 350 || s.rect.height() == 500)
+    );
+
+    // 2. Single-group `350 nm` mirrored butted (3 fingers each: outer `vss`
+    // butts tap, internal `d`/`vss` and shared-axis `tail` stay straight 350).
+    let mut single = mos_row(
+        vec![nfet_sized(&sky, "L0", ("vss", "tail", "g"), 350, 3, false)],
+        Some(vec![nfet_sized(
+            &sky,
+            "R0",
+            ("vss", "tail", "g"),
+            350,
+            3,
+            false,
+        )]),
+        &[],
+    );
+    single.butted = true;
+    assert!(newly_admitted(&sky, &single).unwrap());
+    let drawn_single = built(&sky, &single);
+    assert_eq!(drawn_single.butts.len(), 2);
+    assert!(drawn_single.butts.iter().all(|b| b.y0 == 0 && b.y1 == 410));
+    assert!(
+        drawn_single
+            .shapes
+            .iter()
+            .filter(|s| s.layer == "diff" && s.net == "tail")
+            .all(|s| s.rect.height() == 350),
+        "internal and shared-axis tail regions must stay straight at 350 nm"
+    );
+    assert!(
+        drawn_single
+            .shapes
+            .iter()
+            .any(|s| s.layer == "diff" && s.net == "vss" && s.rect.height() == 410),
+        "tap-butting outer vss ends must flare to 410 nm"
+    );
+    assert!(closer(&drawn_single.shapes, 0).is_empty());
+    assert!(poly_closer(&sky, &drawn_single).is_empty());
 }

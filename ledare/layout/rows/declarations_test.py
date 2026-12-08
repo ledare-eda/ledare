@@ -379,7 +379,7 @@ class ErrorTest(unittest.TestCase):
         path as it is; then the rows."""
         top = Taps("vdd", name="top", source="a.py:1")
         pair = Transistors(("M1",), ("M2",), sd="up", name="pair", source="a.py:2")
-        loads = Resistors(("R1", "R2"), None, "loads", source="a.py:3")
+        loads = Resistors(("R1", "R2"), None, "loads", "down", source="a.py:3")
         ground = Taps("vss", name="ground", source="a.py:4")
         rows = [top, pair, loads, ground]
         problems = [
@@ -401,7 +401,7 @@ class ErrorTest(unittest.TestCase):
                     "Rows:",
                     '    tap("vdd", name="top"),  # rows[0]',
                     '    row("M1 | M2", sd="up", name="pair"),  # rows[1]',
-                    "    resistors('R1 R2', name='loads'),  # rows[2]",
+                    "    resistors('R1 R2', name='loads', tap='down'),  # rows[2]",
                     '    tap("vss", name="ground"),  # rows[3]',
                 ]
             ),

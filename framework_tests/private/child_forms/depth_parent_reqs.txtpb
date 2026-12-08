@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: framework_tests/private/child_forms/depth_parent.proto
+# proto-message: framework_tests.private.child_forms.DepthParentRequirements
+
+max_low_fraction { value: 0.05 unit: "1" }
+min_high_fraction { value: 0.95 unit: "1" }
+max_delay { value: 2e-9 unit: "s" }

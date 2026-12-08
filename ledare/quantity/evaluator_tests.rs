@@ -974,3 +974,78 @@ fn to_states_a_value_in_a_unit_of_its_dimension() {
     );
     assert!(failed(&to(q(-1.0, "V/V"), "dB"), &[]).contains("has no finite level"));
 }
+
+#[test]
+fn evaluate_allowing_nonfinite_propagates_nan_and_infinities_and_refuses_domain_errors() {
+    let eval_nf = |expr: &E, bound: &[(&str, f64, &str)]| -> Result<Value, Error<At>> {
+        let (units, values) = scopes(bound);
+        let checked = check(expr, &units).expect("expression checks");
+        evaluate_allowing_nonfinite(&checked, &values)
+    };
+    let to = |expr: E, unit: &str| Expr::to(HERE, expr, unit);
+    assert!(
+        eval_nf(&x("a"), &[("a", f64::NAN, "V")])
+            .unwrap()
+            .value
+            .is_nan()
+    );
+    assert_eq!(
+        eval_nf(&x("a"), &[("a", f64::INFINITY, "V")])
+            .unwrap()
+            .value,
+        f64::INFINITY
+    );
+    assert_eq!(
+        eval_nf(&call("abs", vec![x("a")]), &[("a", f64::NEG_INFINITY, "V")])
+            .unwrap()
+            .value,
+        f64::INFINITY
+    );
+    assert!(
+        eval_nf(
+            &call("min", vec![x("a"), q(1.0, "V")]),
+            &[("a", f64::NAN, "V")]
+        )
+        .unwrap()
+        .value
+        .is_nan()
+    );
+    assert!(
+        eval_nf(
+            &call("max", vec![x("a"), q(1.0, "V")]),
+            &[("a", f64::NAN, "V")]
+        )
+        .unwrap()
+        .value
+        .is_nan()
+    );
+    assert!(
+        eval_nf(&pow(x("a"), n(0.5)), &[("a", f64::NAN, "1")])
+            .unwrap()
+            .value
+            .is_nan()
+    );
+    assert_eq!(
+        eval_nf(&to(q(0.0, "V/V"), "dB"), &[]).unwrap().value,
+        f64::NEG_INFINITY
+    );
+    // Domain errors stay refused.
+    assert!(
+        eval_nf(&div(x("a"), n(0.0)), &[("a", 1.0, "V")])
+            .unwrap_err()
+            .message
+            .contains("can't divide by")
+    );
+    assert!(
+        eval_nf(&to(q(-1.0, "V/V"), "dB"), &[])
+            .unwrap_err()
+            .message
+            .contains("has no finite level")
+    );
+    assert!(
+        eval_nf(&pow(q(-1.0, "1"), n(0.5)), &[])
+            .unwrap_err()
+            .message
+            .contains("has no power")
+    );
+}

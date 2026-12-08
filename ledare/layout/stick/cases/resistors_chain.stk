@@ -15,6 +15,7 @@ layout(
                 chain := resistors(
                     "R0 R1 R2 R3",
                     body := rail("vss", vss_col, pin = True),
+                    tap = "down",
                     turned = ["R1", "R3"],
                 ),
             ],

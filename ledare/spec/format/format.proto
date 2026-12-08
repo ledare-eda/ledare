@@ -533,6 +533,10 @@ message Axis {
     // An axis of the block's own, `sweep("iin", q("5e-6 A"), q("20e-6
     // A"))`, which an expression reads as `condition()["iin"]`.
     Sweep sweep = 7;
+    // An axis of the block's own whose points set several values at once,
+    // `points("transition", columns = ["before", "after"], rows = [[q("0 1"),
+    // q("7 1")], ...])`: each column read as `condition()["before"]`.
+    Points points = 8;
   }
 }
 
@@ -544,6 +548,25 @@ message Axis {
 message Sweep {
   Reference name = 1;
   repeated Expression values = 2;
+}
+
+// An axis of the block's own whose points assign several values at once: its
+// name, which names the axis; its columns, each a name that a condition
+// records its value by and an expression reads it by,
+// `condition()["before"]`; and its rows, each a point with one value per
+// column, each a quantity written in place, `q("0 1")`, all values of one
+// column of one dimension and one kind, each kept as its file writes it, in
+// its unit, which a report records it in.
+message Points {
+  Reference name = 1;
+  repeated Reference columns = 2;
+  repeated PointRow rows = 3;
+}
+
+// One point of a `Points` axis: its values, in its columns' order.
+message PointRow {
+  repeated Expression values = 1;
+  Place place = 2;
 }
 
 message Names {
@@ -592,7 +615,7 @@ message Expectation {
     Tolerance within_relative = 8;
     // The value's condition held true, a bool of a measure's result, or
     // every one of a path across a collection,
-    // `is_true(every(cycles.cycles.decided), label = ...)`, as the Python's
+    // `is_true(worst(cycles.cycles.decided), label = ...)`, as the Python's
     // `expect_true` holds them; always true where set.
     bool is_true = 14;
   }
@@ -610,16 +633,32 @@ message Expectation {
   bool each = 11;
   // Whether the value is several figures, every one held to the limit, as
   // one measurement of the one nearest failing, which records its key
-  // (`ledare.Every`): `every(curve.current_budget)`, a path of a measure's
+  // (`ledare.Every`): `worst(curve.current_budget)`, a path of a measure's
   // result across a collection's elements. `each` isn't set beside it.
   bool every = 13;
   // Whether the value is the sum of several figures, one measurement:
   // `sum(abs(layout().coupling["ibias"]))`, an expression of one path
   // across a collection's elements, read at each element and added in the
   // collection's order, a map's keys sorted by their code points, as a
-  // Python spec adds a comprehension's. Neither `each` nor `every` is set
-  // beside it.
+  // Python spec adds a comprehension's. None of `each`, `every`, `greatest`,
+  // `least` or `peak_to_peak` is set beside it.
   bool sum = 15;
+  // Whether the value is the greatest of several figures, one measurement:
+  // `greatest(abs(cycles.cycles[1:].kickback))`, of `sum`'s operands; its
+  // report records the member that set it (`CollectionReduction`), the first
+  // in the collection's order on a tie or a NaN member.
+  bool greatest = 16;
+  // Whether the value is the least of several figures, one measurement:
+  // `least(cycles.cycles[1:].kickback)`, of `sum`'s operands; its report
+  // records the member that set it (`CollectionReduction`), the first in the
+  // collection's order on a tie or a NaN member.
+  bool least = 17;
+  // Whether the value is the greatest less the least of several figures, one
+  // measurement: `peak_to_peak(cycles.cycles[1:].kickback)`, of `sum`'s
+  // operands, in the unit of its operand's differences (`difference_unit`:
+  // `K` of `degC`, `dB` of a level); its report records the two members that
+  // set it (`CollectionReduction`), or the first NaN member.
+  bool peak_to_peak = 18;
   // The figures of `each` written as a dict in the file,
   // `each({"low": low.dc_gain, "high": high.dc_gain})`, each key a name and
   // its value an expression as an expectation's value is, by their keys in
