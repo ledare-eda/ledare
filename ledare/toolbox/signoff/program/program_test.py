@@ -363,7 +363,7 @@ class ProgramTest(unittest.TestCase):
         everything = (
             f"usage: signoff report [-h] --cells=<path> {report} "
             "[--fill_removed=<path>] [--fill_mirrored=<path>] "
-            "[--declarations=<path>] [--child=<child>] [--tested=<tested>]\n"
+            "[--declarations=<path>] [--tested=<tested>]\n"
             f"       signoff circuit [-h] {report}\n"
             "       signoff cells [-h] --cells=<path> --circuit=<path>\n"
         )
@@ -389,7 +389,7 @@ class ProgramTest(unittest.TestCase):
             "(--pdk-manifest=<path> | --descriptor=<path>) --config=<path> "
             "--report=<path> [--bins=<path>] [--fill_removed=<path>] "
             "[--fill_mirrored=<path>] [--declarations=<path>] "
-            "[--child=<child>] [--tested=<tested>]\n"
+            "[--tested=<tested>]\n"
         )
         main = "usage: signoff [-h] {report,circuit,cells} ...\n"
         for argv, words in (

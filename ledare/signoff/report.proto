@@ -351,9 +351,13 @@ message StatedSingleCuts {
 
 // One holder-and-drawing group of stated single cuts (`StatedSingleCuts.parts`).
 message StatedCutPart {
-  // The direct (level-1) instance that holds every cut in `cuts` and every
-  // conductor shape directly overlapping them on both ends; "" where the
-  // parent holds them.
+  // The direct (level-1) instance that holds every cut in `cuts` and an
+  // overlapping conductor shape belonging to the exact low and high pieces
+  // selected by `cut_connections` at both ends of each connection (so a parent
+  // wire, via pad, or pass-through pin merged onto the same piece preserves
+  // child ownership, while a parent-drawn cut, an unlanded child cut, or a
+  // separate overlapping parent/sibling piece belongs to the parent); "" where
+  // the parent holds them.
   string instance = 1;
   // The declared child field and target of `instance` when verified against
   // `--tested` (`SignoffReport.tested_children`); empty otherwise.
@@ -587,13 +591,24 @@ message ContactCoveragePart {
   // Whether this run is measured in squares (conductors) rather than nm
   // (diffusion).
   bool by_squares = 3;
-  // For diffusion (`!by_squares`): measured span in nm (`run.length`) and
-  // limit in nm (`diffusion_without_contact_nm`).
-  double span_nm = 4;
-  int64 limit_nm = 5;
+  // For diffusion (`!by_squares`): exact doubled span and limit in
+  // half-nanometres (`2 * nm`) so half-nm midpoints compare exactly with
+  // zero tolerance.
+  int64 span_half_nm = 4;
+  int64 limit_half_nm = 5;
   // For conductors (`by_squares`): measured squares and limit in squares.
   double squares = 6;
   double limit_squares = 7;
+  // The disconnected run's own uncontacted sub-rectangles clipped by cuts
+  // along each shape's axis, in the holder's frame, sorted by
+  // `(y0, x0, y1, x1)`.
+  repeated Rect segments = 8;
+  // Cut rectangles whose merged span bounds an endpoint of this run, in the
+  // holder's frame, sorted by `(y0, x0, y1, x1)`.
+  repeated Rect cuts = 9;
+  // For diffusion (`!by_squares`): channel rectangles beside this run's
+  // participating shapes, in the holder's frame, sorted by `(y0, x0, y1, x1)`.
+  repeated Rect channels = 10;
 }
 
 // A shape on a named layer in the holder's frame

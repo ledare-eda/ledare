@@ -118,6 +118,11 @@ impl TopInstances {
             rem -= 1;
             cell = inst.cell;
         }
+        // Match `cell_tree::Shapes::path_of` (cell_tree.rs): drop trailing
+        // unnamed placement segments so standalone holder-frame paths agree.
+        while segments.last().is_some_and(|s| s.is_empty()) {
+            segments.pop();
+        }
         segments
     }
 

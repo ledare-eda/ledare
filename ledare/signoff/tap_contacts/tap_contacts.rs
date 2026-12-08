@@ -37,7 +37,7 @@
 //! unchecked the report lists without a finding. Sizes are held as Python's
 //! ints were, and written as its floats were.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use geometry::{Rect, Transform};
 use num_bigint::BigUint;
@@ -93,6 +93,10 @@ pub struct Provenance {
     pub wells: HashMap<usize, Option<usize>>,
     /// Direct instances indexed by `inst_idx`.
     pub instances: Vec<HolderInstance>,
+    /// Each direct instance's own n-well rectangles (in top-cell frame), used
+    /// to preserve standalone region numbering (`"(2 of 2)"`) when a sibling
+    /// n-well of the same child was merged with parent or other-child geometry.
+    pub child_wells: HashMap<usize, Vec<Rect>>,
 }
 
 /// What a region holds: its taps' contacts and its channels, in nm^2, its
@@ -239,11 +243,6 @@ pub fn findings_with_provenance(
     let names = names(&held);
     // Resolve effective holder (falling back to parent if inverse transform
     // overflows 64 bits) and holder-frame contact/channel geometry per region.
-    struct ResolvedRegion {
-        inst: Option<usize>,
-        contacts: Vec<Rect>,
-        local_extent: Option<Rect>,
-    }
     let mut resolved: HashMap<Option<usize>, ResolvedRegion> = HashMap::new();
     for &(key, region) in &held {
         let candidate = region
@@ -289,7 +288,8 @@ pub fn findings_with_provenance(
     }
     // Compute holder-frame item names per holder instance using holder-frame
     // device names and extents so disambiguation ("(1 of 2)") matches the
-    // child's standalone report even under rotation or mirroring.
+    // child's standalone report even under rotation, mirroring, or when a
+    // sibling n-well of the same child was merged with parent/other-child wells.
     type RegionEntry<'a> = (Option<usize>, &'a BTreeSet<String>, Option<Rect>);
     let mut local_names: HashMap<Option<usize>, String> = HashMap::new();
     let mut by_inst: HashMap<usize, Vec<RegionEntry<'_>>> = HashMap::new();
@@ -308,9 +308,41 @@ pub fn findings_with_provenance(
             }
         }
     }
-    for entries in by_inst.values() {
-        for (key, item) in names_of(entries) {
-            local_names.insert(key, item);
+    let mut needs_standalone: HashSet<usize> = HashSet::new();
+    for (finger, prov) in fingers.iter().zip(&provenance.fingers) {
+        if let Some((inst_idx, _)) = prov
+            && finger.region.is_some()
+            && resolved
+                .get(&finger.region)
+                .is_none_or(|r| r.inst != Some(*inst_idx))
+        {
+            needs_standalone.insert(*inst_idx);
+        }
+    }
+    for (&inst_idx, entries) in &by_inst {
+        if needs_standalone.contains(&inst_idx)
+            && let Some(wells) = provenance.child_wells.get(&inst_idx)
+            && let Some(inv) = provenance.instances[inst_idx].inverse
+        {
+            let standalone = standalone_well_names(
+                wells,
+                inst_idx,
+                inv,
+                fingers,
+                &provenance.fingers,
+                &resolved,
+            );
+            for &(key, _, _) in entries {
+                if let Some(item) = standalone.get(&key) {
+                    local_names.insert(key, item.clone());
+                } else {
+                    local_names.insert(key, names[&key].clone());
+                }
+            }
+        } else {
+            for (key, item) in names_of(entries) {
+                local_names.insert(key, item);
+            }
         }
     }
     let figure = limits.at_least_fraction;
@@ -375,6 +407,82 @@ pub fn findings_with_provenance(
     } else {
         falling
     }
+}
+
+struct ResolvedRegion {
+    inst: Option<usize>,
+    contacts: Vec<Rect>,
+    local_extent: Option<Rect>,
+}
+
+/// Reconstructs standalone n-well region item names (`"n-well of M1 (2 of 2)"`)
+/// for direct instance `inst_idx` using only `inst_idx`'s own n-wells and
+/// fingers, then maps each wholly-held parent region key of `inst_idx` to its
+/// standalone item name.
+fn standalone_well_names(
+    wells: &[Rect],
+    inst_idx: usize,
+    inv: Transform,
+    fingers: &[Finger],
+    finger_prov: &[Option<(usize, String)>],
+    resolved: &HashMap<Option<usize>, ResolvedRegion>,
+) -> HashMap<Option<usize>, String> {
+    let groups = geometry::regions(wells);
+    let mut well_group: Vec<usize> = vec![0; wells.len()];
+    for group in &groups {
+        for &w in group {
+            well_group[w] = group[0];
+        }
+    }
+    let mut devices_by_sr: HashMap<usize, BTreeSet<String>> = HashMap::new();
+    let mut extent_by_sr: HashMap<usize, Rect> = HashMap::new();
+    let mut parent_to_sr: HashMap<Option<usize>, usize> = HashMap::new();
+    for (finger, prov) in fingers.iter().zip(finger_prov) {
+        let Some((f_inst, local_dev)) = prov else {
+            continue;
+        };
+        if *f_inst != inst_idx {
+            continue;
+        }
+        let Some(w_idx) = wells.iter().position(|w| w.holds_middle(&finger.channel)) else {
+            continue;
+        };
+        let sr = well_group[w_idx];
+        let Some(local_ch) = inv.checked_rect(&finger.channel) else {
+            continue;
+        };
+        devices_by_sr
+            .entry(sr)
+            .or_default()
+            .insert(local_dev.clone());
+        extent_by_sr
+            .entry(sr)
+            .and_modify(|e| {
+                *e = Rect {
+                    x0: e.x0.min(local_ch.x0),
+                    y0: e.y0.min(local_ch.y0),
+                    x1: e.x1.max(local_ch.x1),
+                    y1: e.y1.max(local_ch.y1),
+                };
+            })
+            .or_insert(local_ch);
+        if finger.region.is_some()
+            && resolved
+                .get(&finger.region)
+                .is_some_and(|r| r.inst == Some(inst_idx))
+        {
+            parent_to_sr.insert(finger.region, sr);
+        }
+    }
+    let entries: Vec<(Option<usize>, &BTreeSet<String>, Option<Rect>)> = devices_by_sr
+        .iter()
+        .map(|(&sr, devs)| (Some(sr), devs, extent_by_sr.get(&sr).copied()))
+        .collect();
+    let sr_names = names_of(&entries);
+    parent_to_sr
+        .into_iter()
+        .filter_map(|(parent_key, sr)| Some((parent_key, sr_names.get(&Some(sr))?.clone())))
+        .collect()
 }
 
 /// Each region's item: the substrate's, and each n-well's by the first of

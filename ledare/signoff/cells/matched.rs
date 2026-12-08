@@ -994,6 +994,18 @@ impl Cells {
         device_holders: &HashMap<String, (Option<usize>, String)>,
     ) -> FindingPart {
         let candidate = enc_holder.and_then(|inst_idx| {
+            let owners: &[String] = if cut.owners.is_empty() {
+                std::slice::from_ref(&cut.device)
+            } else {
+                &cut.owners
+            };
+            if !owners.iter().all(|owner| {
+                device_holders
+                    .get(owner)
+                    .is_some_and(|(h, _)| *h == Some(inst_idx))
+            }) {
+                return None;
+            }
             let (dev_holder, local_dev) = device_holders.get(device)?;
             if *dev_holder != Some(inst_idx) {
                 return None;

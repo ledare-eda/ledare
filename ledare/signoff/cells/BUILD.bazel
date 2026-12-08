@@ -78,6 +78,7 @@ rust_library(
         "//ledare/layout/devices:fingers_rust",
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:meeting_rust",
         "//ledare/layout/model:tech_rust",
         "//ledare/layout/rows:rows_rust",
         "//ledare/layout/rows/taps:taps_rust",

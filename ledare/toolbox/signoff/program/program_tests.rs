@@ -644,19 +644,53 @@ fn tested_children_resolves_exact_field_without_borrowing_and_ignores_nested_sub
     }
     .encode_to_vec();
 
+    let make_package = |x1_mod: &str, x2_mod: Option<&str>| -> Package {
+        use circuit_rust_proto::ledare::{Instance, Module, Netlist, module};
+        let mut instances = vec![Instance {
+            name: "X1".to_owned(),
+            module: x1_mod.to_owned(),
+            ..Default::default()
+        }];
+        if let Some(m2) = x2_mod {
+            instances.push(Instance {
+                name: "X2".to_owned(),
+                module: m2.to_owned(),
+                ..Default::default()
+            });
+        }
+        Package {
+            top: "top".to_owned(),
+            modules: vec![Module {
+                name: "top".to_owned(),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    instances,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+    };
+    let matching_pkg = make_package("leaf_cell", Some("leaf_cell"));
+
     // Case 1: Both fields verified -> exact per-field targets sorted by instance, UNIT ignored.
     let both = ChildInputs {
         declarations: Some(decl_bytes.clone()),
-        children: vec![
-            ("first".to_owned(), "//pkg:block".to_owned()),
-            ("second".to_owned(), "//pkg:variant".to_owned()),
-        ],
         tested: vec![
-            ("first".to_owned(), tested_child_bytes.clone()),
-            ("second".to_owned(), tested_child_bytes.clone()),
+            TestedChildInput {
+                field: "first".to_owned(),
+                target: "//pkg:block".to_owned(),
+                cells: tested_child_bytes.clone(),
+            },
+            TestedChildInput {
+                field: "second".to_owned(),
+                target: "//pkg:variant".to_owned(),
+                cells: tested_child_bytes.clone(),
+            },
         ],
     };
-    let resolved = resolve_tested_children(&parent_tree, "gf180mcuD", &both).expect("resolves");
+    let resolved =
+        resolve_tested_children(&parent_tree, &matching_pkg, "gf180mcuD", &both).expect("resolves");
     let summary: Vec<(&str, &str, &str)> = resolved
         .iter()
         .map(|t| (t.instance.as_str(), t.field.as_str(), t.target.as_str()))
@@ -760,14 +794,15 @@ fn tested_children_resolves_exact_field_without_borrowing_and_ignores_nested_sub
     // Case 2: `second` omits `--tested` -> X2 NEVER borrows `first`'s identical cell!
     let missing_second = ChildInputs {
         declarations: Some(decl_bytes.clone()),
-        children: vec![
-            ("first".to_owned(), "//pkg:block".to_owned()),
-            ("second".to_owned(), "//pkg:variant".to_owned()),
-        ],
-        tested: vec![("first".to_owned(), tested_child_bytes.clone())],
+        tested: vec![TestedChildInput {
+            field: "first".to_owned(),
+            target: "//pkg:block".to_owned(),
+            cells: tested_child_bytes.clone(),
+        }],
     };
     let resolved_missing =
-        resolve_tested_children(&parent_tree, "gf180mcuD", &missing_second).expect("resolves");
+        resolve_tested_children(&parent_tree, &matching_pkg, "gf180mcuD", &missing_second)
+            .expect("resolves");
     assert_eq!(resolved_missing.len(), 1);
     assert_eq!(
         (
@@ -781,27 +816,80 @@ fn tested_children_resolves_exact_field_without_borrowing_and_ignores_nested_sub
     // Case 3: `second`'s `--tested` cell differs (fingerprint mismatch) -> X2 unverified!
     let mismatched_second = ChildInputs {
         declarations: Some(decl_bytes.clone()),
-        children: vec![
-            ("first".to_owned(), "//pkg:block".to_owned()),
-            ("second".to_owned(), "//pkg:variant".to_owned()),
-        ],
         tested: vec![
-            ("first".to_owned(), tested_child_bytes.clone()),
-            ("second".to_owned(), altered_child_bytes),
+            TestedChildInput {
+                field: "first".to_owned(),
+                target: "//pkg:block".to_owned(),
+                cells: tested_child_bytes.clone(),
+            },
+            TestedChildInput {
+                field: "second".to_owned(),
+                target: "//pkg:variant".to_owned(),
+                cells: altered_child_bytes,
+            },
         ],
     };
     let resolved_mismatch =
-        resolve_tested_children(&parent_tree, "gf180mcuD", &mismatched_second).expect("resolves");
+        resolve_tested_children(&parent_tree, &matching_pkg, "gf180mcuD", &mismatched_second)
+            .expect("resolves");
     assert_eq!(resolved_mismatch.len(), 1);
     assert_eq!(resolved_mismatch[0].instance, "X1");
 
-    // Case 4: Wrong PDK on `--tested` is refused.
+    // Case 4: Equal layout geometry and fingerprint, but circuit instance X2
+    // instantiates a different module (or is missing from circuit) -> X2 is NOT certified!
+    let wrong_module_pkg = make_package("leaf_cell", Some("other_module"));
+    let resolved_wrong_mod =
+        resolve_tested_children(&parent_tree, &wrong_module_pkg, "gf180mcuD", &both)
+            .expect("resolves");
+    assert_eq!(resolved_wrong_mod.len(), 1);
+    assert_eq!(resolved_wrong_mod[0].instance, "X1");
+
+    let missing_circuit_inst_pkg = make_package("leaf_cell", None);
+    let resolved_missing_inst =
+        resolve_tested_children(&parent_tree, &missing_circuit_inst_pkg, "gf180mcuD", &both)
+            .expect("resolves");
+    assert_eq!(resolved_missing_inst.len(), 1);
+    assert_eq!(resolved_missing_inst[0].instance, "X1");
+
+    // Case 5: Identical cell geometry/fingerprint under a DIFFERENT top cell name -> NOT certified!
+    let renamed_tested_bytes = Library {
+        top: "renamed_leaf".to_owned(),
+        pdk: "gf180mcuD".to_owned(),
+        cells: vec![CellMessage {
+            name: "renamed_leaf".to_owned(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes: vec![make_shape("m1", 500)],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+    .encode_to_vec();
+    let renamed_inputs = ChildInputs {
+        declarations: Some(decl_bytes.clone()),
+        tested: vec![TestedChildInput {
+            field: "first".to_owned(),
+            target: "//pkg:block".to_owned(),
+            cells: renamed_tested_bytes,
+        }],
+    };
+    assert!(
+        resolve_tested_children(&parent_tree, &matching_pkg, "gf180mcuD", &renamed_inputs)
+            .expect("resolves")
+            .is_empty()
+    );
+
+    // Case 6: Wrong PDK on `--tested` is refused.
     let bad_pdk = ChildInputs {
         declarations: Some(decl_bytes),
-        children: vec![("first".to_owned(), "//pkg:block".to_owned())],
-        tested: vec![("first".to_owned(), wrong_pdk_bytes)],
+        tested: vec![TestedChildInput {
+            field: "first".to_owned(),
+            target: "//pkg:block".to_owned(),
+            cells: wrong_pdk_bytes,
+        }],
     };
-    let err = resolve_tested_children(&parent_tree, "gf180mcuD", &bad_pdk)
+    let err = resolve_tested_children(&parent_tree, &matching_pkg, "gf180mcuD", &bad_pdk)
         .expect_err("wrong PDK refused");
     assert_eq!(err.class, "ValueError");
     assert!(err.words.contains("sky130A"), "{}", err.words);

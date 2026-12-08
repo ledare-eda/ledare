@@ -21,7 +21,7 @@ by its tool's filler, under the same output names (proposals/done/pdk_packages.m
 
 load("//ledare/layout:layout.bzl", "LedareCircuitInfo", "LedareLayoutInfo", "drc_actions")
 load("//ledare/spec:simulation.bzl", "declared_sets", "drawn_or_circuit", "result_directories")
-load(":block_info.bzl", "LedareBlockInfo", "check_process", "child_arguments")
+load(":block_info.bzl", "LedareBlockInfo", "check_process")
 load(":internal.bzl", "INTERNAL")
 load(":single_cpu.bzl", "single_cpu_action")
 
@@ -184,24 +184,26 @@ def _signoff_run(ctx, tool, info, drawn, pdk, stem, circuit_only):
     fill_mirrored = getattr(drawn, "fill_mirrored", None)
     mirrored = [fill_mirrored] if fill_mirrored else []
 
-    # Direct declared children: schematic declarations, `--child` targets, and
-    # each child field's own tested layout cells on `pdk` so the report can
-    # record verified direct tested children (`SignoffReport.tested_children`).
+    # Direct declared children: only when schematic declarations exist and at
+    # least one declared child field has a tested layout cell on `pdk`, pass
+    # `--declarations` and `--tested=<field>|<target>|<cells_binpb>` so
+    # `signoff_program` can certify verified direct tested children without
+    # unused generator/parameter inputs.
     child_args = []
     child_files = []
-    if info.children:
-        if ctx.attr.schematic_circuit:
-            decl = ctx.attr.schematic_circuit[LedareCircuitInfo].declarations
-            if decl:
-                child_args.append("--declarations=" + decl.path)
-                child_files.append(decl)
-        given_children = child_arguments(info.children, pdk, lambda f: f.path, generators = False)
-        child_args.extend(given_children.args)
-        child_files.extend(given_children.files)
+    decl = ctx.attr.schematic_circuit[LedareCircuitInfo].declarations if ctx.attr.schematic_circuit else None
+    if decl and info.children:
+        tested = []
         for field in sorted(info.children):
-            tested_cells = info.children[field].cells.get(pdk)
+            child = info.children[field]
+            tested_cells = child.cells.get(pdk)
             if tested_cells:
-                child_args.append("--tested=%s|%s" % (field, tested_cells.path))
+                tested.append((field, child.info.block, tested_cells))
+        if tested:
+            child_args.append("--declarations=" + decl.path)
+            child_files.append(decl)
+            for field, target, tested_cells in tested:
+                child_args.append("--tested=%s|%s|%s" % (field, target, tested_cells.path))
                 child_files.append(tested_cells)
 
     single_cpu_action(

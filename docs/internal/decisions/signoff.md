@@ -7663,13 +7663,17 @@ holder provenance in the holder's own coordinate frame.** For the checks in
 zero-tolerance, child-frame matching without re-reading the layout
 (`docs/proposals/inherited_shortfalls.md`, step 1b):
 
-- `SignoffReport.tested_children` lists each direct (level-1) placed instance
-  whose cell fingerprint (`cell_fingerprint`, shared with `matching_check`)
-  matches the expected cell fingerprint of that instance's exact declared child
-  field (`--declarations`, `--child`, and per-field `--tested`), sorted by
-  instance name. Instances inside parent-owned subcells (`UNIT/X1`) have no
-  direct declared child field and are not listed. Circuit-only reports leave
-  `tested_children`, `field`, and `child` empty.
+- `SignoffReport.tested_children` lists each unique direct (level-1) placed
+  instance whose cell name and fingerprint (`cell_fingerprint`, shared with
+  `matching_check`) match the expected top cell of that instance's exact
+  declared child field (`--declarations` and per-field
+  `--tested=<field>|<target>|<cells_binpb>`, gated on declarations and tested
+  children so no unused generator or parameter inputs are passed), AND whose
+  direct circuit instance of the same name in the top module instantiates that
+  same tested top cell's module, sorted by instance name. Instances inside
+  parent-owned subcells (`UNIT/X1`) have no direct declared child field and are
+  not listed. Circuit-only reports leave `tested_children`, `field`, and `child`
+  empty.
 - `SignoffFinding.parts` (`FindingPart`) records each part's direct `instance`
   (`""` when held by the parent or mixed across holders), verified `field` and
   `child` target, holder-frame `local_item`, placement `transform`, and typed,
@@ -7678,20 +7682,31 @@ zero-tolerance, child-frame matching without re-reading the layout
   `ResistorRoutingPart`, `MosCapacitorPart`, `SpeedCriticalFanoutPart`). Where
   an item has multiple failing runs or cuts (`contact_coverage`,
   `matched_cuts`), every failing part is emitted so a worse child failure never
-  hides a parent failure on the same item.
+  hides a parent failure on the same item. `ContactCoveragePart` carries each
+  disconnected run's axis-clipped `segments`, delimiting `cuts`, beside
+  `channels`, and exact doubled-nanometre diffusion span (`span_half_nm`,
+  `limit_half_nm`). `MatchedCutPart` requires every participating matched device
+  served by the cut to belong to that single direct holder. `TapContactsPart`
+  reconstructs a child's standalone n-well region numbering (`"(2 of 2)"`) even
+  when a sibling well of the same child is merged with parent or other-child
+  geometry.
 - `StatedSingleCuts.parts` (`StatedCutPart`) records each stated cut group's
   holder, verified `field`/`child`, holder-frame `local_item`, sorted
   holder-frame `cuts`, and drawing provenance (`block`, `subcell`, `cell`,
   `via`, `sized_device`, `sized_terminal`). A child retains ownership of a
-  single-cut connection only when that direct child draws both the cut and an
-  overlapping conductor at both ends of the connection (so parent wires, via
-  pads, or `pass_through` pin shapes landing on an already-complete child
-  connection leave it the child's, while parent-drawn cuts or parent metal
-  landing on an unlanded child cut belong to the parent). `StatedMatchedCuts`
-  records `instance`, `field`, `child`, `local_path`, and `local_devices`.
+  single-cut connection only when that direct child draws the cut, the accepting
+  statement originates from the exact same placement serial (guarding against
+  flattened-path collisions), and the child holds an overlapping conductor shape
+  in the exact low and high pieces selected by `cut_connections` (so parent
+  wires, via pads, or `pass_through` pin shapes merged onto the same piece
+  preserve child ownership, while parent-drawn cuts, unlanded child cuts, or
+  separate overlapping parent/sibling pieces belong to the parent).
+  `StatedMatchedCuts` records `instance`, `field`, `child`, `local_path`, and
+  `local_devices`.
 - Layout checks resolve level-1 holders and relative path segments via the tree
-  walk's `Flat.serial` subtree ranges (`signoff/cells/holders.rs`), never by
-  splitting flat paths on `'/'`.
+  walk's `Flat.serial` subtree ranges (`signoff/cells/holders.rs`), dropping
+  trailing unnamed segments to match `cell_tree`'s standalone flat-path naming
+  and never splitting flat paths on `'/'`.
 - The four own-shapes-only checks (`butted_taps`, `source_tap_distance`,
   `u_shaped_diffusion`, `guard_rings`), the two unfinished-rule checks
   (`tap_distance`, `device_sizes`), and unstated `redundant_cuts` findings are

@@ -965,6 +965,204 @@ fn matched_cuts_provenance_all_orientations_and_mixed_child_parent_failure() {
     assert_eq!(cm.cut.as_option(), Some(&proto_rect(&c0)));
 }
 
+/// A failing `matched_cuts` cut inside child `X1` whose metal is shared with a
+/// parent matched device (`R_top`) serves BOTH `X1:R1` (displayed first) and
+/// `R_top`: even though the cut and its immediate `m1`/`m2` pads lie inside
+/// `X1`, holder attribution must require ALL participating owners to belong to
+/// `X1` and therefore assign the shared cut's part to the parent (`instance = ""`).
+#[test]
+fn matched_cuts_shared_cut_with_parent_owner_clears_child_holder() {
+    use buffa::{Message, MessageField};
+    use cell_rust_proto::ledare::{Cell as CellMessage, Geometry, Library, Placement, cell};
+    use circuit_rust_proto::ledare::{Connection, Instance, Netlist};
+
+    let pdk = gf180();
+    let pdk_bytes = pdk.encode_to_vec();
+    let hazard = MatchedCuts {
+        answer: Some(pdk_rust_proto::ledare::matched_cuts::Answer::Limits(
+            Box::new(pdk_rust_proto::ledare::MatchedCutRules {
+                enclosures: vec![
+                    pdk_rust_proto::ledare::CutEnclosure {
+                        cut: "contact".to_string(),
+                        layer: "m1".to_string(),
+                        enclosure_nm: 120,
+                        ..Default::default()
+                    },
+                    pdk_rust_proto::ledare::CutEnclosure {
+                        cut: "via1".to_string(),
+                        layer: "m1".to_string(),
+                        enclosure_nm: 120,
+                        ..Default::default()
+                    },
+                    pdk_rust_proto::ledare::CutEnclosure {
+                        cut: "via1".to_string(),
+                        layer: "m2".to_string(),
+                        enclosure_nm: 120,
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }),
+        )),
+        source: "shared cut test".to_string(),
+        guideline: true,
+        ..Default::default()
+    };
+
+    // Child X1 has matched R1 (with passing 140 nm contacts) plus a failing via1
+    // (40 nm m2 enclosure) sitting on R1's own `a`-head m1 pad inside X1.
+    let (mut child_shapes, [c0, _]) = draw_strip(0, 1000, 5000, "a", "b", 140, &["res_mk"], true);
+    let shared_via1 = Rect {
+        x0: c0.x0 - 20,
+        y0: c0.y0 - 20,
+        x1: c0.x1 + 20,
+        y1: c0.y1 + 20,
+    };
+    child_shapes.push(shape_msg("via1", shared_via1, "a"));
+    child_shapes.push(shape_msg(
+        "m2",
+        Rect {
+            x0: shared_via1.x0 - 40,
+            y0: shared_via1.y0 - 40,
+            x1: shared_via1.x1 + 40,
+            y1: shared_via1.y1 + 40,
+        },
+        "a",
+    ));
+
+    // Parent has matched R_top on net `net_a` (with passing 140 nm contacts) and
+    // an m1 strap joining R_top's `net_a` head to X1's `a`-head m1 pad — WITHOUT
+    // touching `shared_via1` or its 40 nm `m2` enclosure directly!
+    let (mut parent_shapes, [p0, _]) =
+        draw_strip(4000, 1000, 5000, "net_a", "net_c", 140, &["res_mk"], true);
+    // Bridge m1 between X1's m1 pad (right edge c0.x1 + 140) and R_top's m1 pad
+    // (left edge p0.x0 - 140), keeping clear of `shared_via1` itself.
+    parent_shapes.push(shape_msg(
+        "m1",
+        Rect {
+            x0: c0.x1 + 130,
+            y0: c0.y0,
+            x1: p0.x0 - 130,
+            y1: c0.y1,
+        },
+        "net_a",
+    ));
+
+    let child_mod = Module {
+        name: "child".to_string(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            devices: vec![resistor_device(
+                "R1",
+                "ppolyf_u_1k",
+                "a",
+                "b",
+                1000,
+                5000,
+                1,
+            )],
+            intents: vec![match_intent(&["R1"])],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let lib = Library {
+        top: "top".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![
+            CellMessage {
+                name: "top".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: parent_shapes,
+                    // Waive `R_top` so `held_by` displays `X1:R1` first while
+                    // `cut.owners` still includes both `R_top` and `X1:R1`.
+                    no_matched_enclosures: vec![
+                        parameters_rust_proto::ledare::NoMatchedEnclosures {
+                            devices: vec!["R_top".to_string()],
+                            why: Some("waive parent resistor".to_string()),
+                            ..Default::default()
+                        },
+                    ],
+                    placements: vec![Placement {
+                        name: "X1".to_string(),
+                        cell: "child".to_string(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            CellMessage {
+                name: "child".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: child_shapes,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let pkg = Package {
+        top: "top".to_string(),
+        modules: vec![
+            Module {
+                name: "top".to_string(),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    devices: vec![resistor_device(
+                        "R_top",
+                        "ppolyf_u_1k",
+                        "net_a",
+                        "net_c",
+                        1000,
+                        5000,
+                        1,
+                    )],
+                    intents: vec![match_intent(&["R_top"])],
+                    instances: vec![Instance {
+                        name: "X1".to_string(),
+                        module: "child".to_string(),
+                        connections: vec![
+                            Connection {
+                                port: "a".to_string(),
+                                net: "net_a".to_string(),
+                                ..Default::default()
+                            },
+                            Connection {
+                                port: "b".to_string(),
+                                net: "net_b".to_string(),
+                                ..Default::default()
+                            },
+                        ],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            child_mod,
+        ],
+        ..Default::default()
+    };
+    let cells = Cells::read(lib.encode_to_vec(), pkg.encode_to_vec(), &pdk_bytes)
+        .expect("reads shared cut cells");
+    let found = cells.matched_findings(&hazard).unwrap();
+    let via1_finding = found
+        .iter()
+        .find(|f| f.item.ends_with(": via1"))
+        .expect("failing via1 finding");
+    // Child device `X1:R1` is displayed first (the cut lies on X1:R1's metal),
+    // yet because `R_top` also shares that cut, holder attribution MUST clear to "".
+    assert_eq!(via1_finding.item, "X1:R1: via1");
+    assert!(!via1_finding.parts.is_empty());
+    for part in &via1_finding.parts {
+        assert_eq!(
+            part.instance, "",
+            "shared cut serving both X1:R1 and R_top must belong to parent"
+        );
+        assert_eq!(part.transform, MessageField::none());
+    }
+}
+
 /// Routing over resistors across all 8 placement orientations produces holder-frame
 /// `ResistorRoutingPart` identical to standalone; and parent metal crossing a child's
 /// resistor clears that resistor's child holder while an untouched sibling child keeps its

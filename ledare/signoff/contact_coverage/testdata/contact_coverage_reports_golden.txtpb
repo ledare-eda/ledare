@@ -36,8 +36,172 @@ reports {
             x1: -140
             y1: 5940
           }
-          span_nm: 250.0
-          limit_nm: 305
+          span_half_nm: 370
+          limit_half_nm: 610
+          segments {
+            x0: -580
+            y0: 3940
+            x1: -140
+            y1: 4125
+          }
+          cuts {
+            x0: -510
+            y0: 4125
+            x1: -290
+            y1: 4345
+          }
+          channels {
+            x0: -140
+            y0: 3940
+            x1: 140
+            y1: 5940
+          }
+        }
+      }
+      parts {
+        local_item: "vdd: diff"
+        contact_coverage {
+          layer: "diff"
+          shapes {
+            x0: -580
+            y0: 3940
+            x1: -140
+            y1: 5940
+          }
+          span_half_nm: 500
+          limit_half_nm: 610
+          segments {
+            x0: -580
+            y0: 4345
+            x1: -140
+            y1: 4595
+          }
+          cuts {
+            x0: -510
+            y0: 4125
+            x1: -290
+            y1: 4345
+          }
+          cuts {
+            x0: -510
+            y0: 4595
+            x1: -290
+            y1: 4815
+          }
+          channels {
+            x0: -140
+            y0: 3940
+            x1: 140
+            y1: 5940
+          }
+        }
+      }
+      parts {
+        local_item: "vdd: diff"
+        contact_coverage {
+          layer: "diff"
+          shapes {
+            x0: -580
+            y0: 3940
+            x1: -140
+            y1: 5940
+          }
+          span_half_nm: 500
+          limit_half_nm: 610
+          segments {
+            x0: -580
+            y0: 4815
+            x1: -140
+            y1: 5065
+          }
+          cuts {
+            x0: -510
+            y0: 4595
+            x1: -290
+            y1: 4815
+          }
+          cuts {
+            x0: -510
+            y0: 5065
+            x1: -290
+            y1: 5285
+          }
+          channels {
+            x0: -140
+            y0: 3940
+            x1: 140
+            y1: 5940
+          }
+        }
+      }
+      parts {
+        local_item: "vdd: diff"
+        contact_coverage {
+          layer: "diff"
+          shapes {
+            x0: -580
+            y0: 3940
+            x1: -140
+            y1: 5940
+          }
+          span_half_nm: 500
+          limit_half_nm: 610
+          segments {
+            x0: -580
+            y0: 5285
+            x1: -140
+            y1: 5535
+          }
+          cuts {
+            x0: -510
+            y0: 5065
+            x1: -290
+            y1: 5285
+          }
+          cuts {
+            x0: -510
+            y0: 5535
+            x1: -290
+            y1: 5755
+          }
+          channels {
+            x0: -140
+            y0: 3940
+            x1: 140
+            y1: 5940
+          }
+        }
+      }
+      parts {
+        local_item: "vdd: diff"
+        contact_coverage {
+          layer: "diff"
+          shapes {
+            x0: -580
+            y0: 3940
+            x1: -140
+            y1: 5940
+          }
+          span_half_nm: 370
+          limit_half_nm: 610
+          segments {
+            x0: -580
+            y0: 5755
+            x1: -140
+            y1: 5940
+          }
+          cuts {
+            x0: -510
+            y0: 5535
+            x1: -290
+            y1: 5755
+          }
+          channels {
+            x0: -140
+            y0: 3940
+            x1: 140
+            y1: 5940
+          }
         }
       }
     }
@@ -63,8 +227,96 @@ reports {
             x1: -140
             y1: 1820
           }
-          span_nm: 250.0
-          limit_nm: 305
+          span_half_nm: 310
+          limit_half_nm: 610
+          segments {
+            x0: -580
+            y0: 820
+            x1: -140
+            y1: 975
+          }
+          cuts {
+            x0: -510
+            y0: 975
+            x1: -290
+            y1: 1195
+          }
+          channels {
+            x0: -140
+            y0: 820
+            x1: 140
+            y1: 1820
+          }
+        }
+      }
+      parts {
+        local_item: "vss: diff"
+        contact_coverage {
+          layer: "diff"
+          shapes {
+            x0: -580
+            y0: 820
+            x1: -140
+            y1: 1820
+          }
+          span_half_nm: 500
+          limit_half_nm: 610
+          segments {
+            x0: -580
+            y0: 1195
+            x1: -140
+            y1: 1445
+          }
+          cuts {
+            x0: -510
+            y0: 975
+            x1: -290
+            y1: 1195
+          }
+          cuts {
+            x0: -510
+            y0: 1445
+            x1: -290
+            y1: 1665
+          }
+          channels {
+            x0: -140
+            y0: 820
+            x1: 140
+            y1: 1820
+          }
+        }
+      }
+      parts {
+        local_item: "vss: diff"
+        contact_coverage {
+          layer: "diff"
+          shapes {
+            x0: -580
+            y0: 820
+            x1: -140
+            y1: 1820
+          }
+          span_half_nm: 310
+          limit_half_nm: 610
+          segments {
+            x0: -580
+            y0: 1665
+            x1: -140
+            y1: 1820
+          }
+          cuts {
+            x0: -510
+            y0: 1445
+            x1: -290
+            y1: 1665
+          }
+          channels {
+            x0: -140
+            y0: 820
+            x1: 140
+            y1: 1820
+          }
         }
       }
     }
@@ -90,8 +342,96 @@ reports {
             x1: 580
             y1: 1820
           }
-          span_nm: 250.0
-          limit_nm: 305
+          span_half_nm: 310
+          limit_half_nm: 610
+          segments {
+            x0: 140
+            y0: 820
+            x1: 580
+            y1: 975
+          }
+          cuts {
+            x0: 290
+            y0: 975
+            x1: 510
+            y1: 1195
+          }
+          channels {
+            x0: -140
+            y0: 820
+            x1: 140
+            y1: 1820
+          }
+        }
+      }
+      parts {
+        local_item: "y: diff"
+        contact_coverage {
+          layer: "diff"
+          shapes {
+            x0: 140
+            y0: 820
+            x1: 580
+            y1: 1820
+          }
+          span_half_nm: 500
+          limit_half_nm: 610
+          segments {
+            x0: 140
+            y0: 1195
+            x1: 580
+            y1: 1445
+          }
+          cuts {
+            x0: 290
+            y0: 975
+            x1: 510
+            y1: 1195
+          }
+          cuts {
+            x0: 290
+            y0: 1445
+            x1: 510
+            y1: 1665
+          }
+          channels {
+            x0: -140
+            y0: 820
+            x1: 140
+            y1: 1820
+          }
+        }
+      }
+      parts {
+        local_item: "y: diff"
+        contact_coverage {
+          layer: "diff"
+          shapes {
+            x0: 140
+            y0: 820
+            x1: 580
+            y1: 1820
+          }
+          span_half_nm: 310
+          limit_half_nm: 610
+          segments {
+            x0: 140
+            y0: 1665
+            x1: 580
+            y1: 1820
+          }
+          cuts {
+            x0: 290
+            y0: 1445
+            x1: 510
+            y1: 1665
+          }
+          channels {
+            x0: -140
+            y0: 820
+            x1: 140
+            y1: 1820
+          }
         }
       }
       parts {
@@ -104,8 +444,172 @@ reports {
             x1: 580
             y1: 5940
           }
-          span_nm: 250.0
-          limit_nm: 305
+          span_half_nm: 370
+          limit_half_nm: 610
+          segments {
+            x0: 140
+            y0: 3940
+            x1: 580
+            y1: 4125
+          }
+          cuts {
+            x0: 290
+            y0: 4125
+            x1: 510
+            y1: 4345
+          }
+          channels {
+            x0: -140
+            y0: 3940
+            x1: 140
+            y1: 5940
+          }
+        }
+      }
+      parts {
+        local_item: "y: diff"
+        contact_coverage {
+          layer: "diff"
+          shapes {
+            x0: 140
+            y0: 3940
+            x1: 580
+            y1: 5940
+          }
+          span_half_nm: 500
+          limit_half_nm: 610
+          segments {
+            x0: 140
+            y0: 4345
+            x1: 580
+            y1: 4595
+          }
+          cuts {
+            x0: 290
+            y0: 4125
+            x1: 510
+            y1: 4345
+          }
+          cuts {
+            x0: 290
+            y0: 4595
+            x1: 510
+            y1: 4815
+          }
+          channels {
+            x0: -140
+            y0: 3940
+            x1: 140
+            y1: 5940
+          }
+        }
+      }
+      parts {
+        local_item: "y: diff"
+        contact_coverage {
+          layer: "diff"
+          shapes {
+            x0: 140
+            y0: 3940
+            x1: 580
+            y1: 5940
+          }
+          span_half_nm: 500
+          limit_half_nm: 610
+          segments {
+            x0: 140
+            y0: 4815
+            x1: 580
+            y1: 5065
+          }
+          cuts {
+            x0: 290
+            y0: 4595
+            x1: 510
+            y1: 4815
+          }
+          cuts {
+            x0: 290
+            y0: 5065
+            x1: 510
+            y1: 5285
+          }
+          channels {
+            x0: -140
+            y0: 3940
+            x1: 140
+            y1: 5940
+          }
+        }
+      }
+      parts {
+        local_item: "y: diff"
+        contact_coverage {
+          layer: "diff"
+          shapes {
+            x0: 140
+            y0: 3940
+            x1: 580
+            y1: 5940
+          }
+          span_half_nm: 500
+          limit_half_nm: 610
+          segments {
+            x0: 140
+            y0: 5285
+            x1: 580
+            y1: 5535
+          }
+          cuts {
+            x0: 290
+            y0: 5065
+            x1: 510
+            y1: 5285
+          }
+          cuts {
+            x0: 290
+            y0: 5535
+            x1: 510
+            y1: 5755
+          }
+          channels {
+            x0: -140
+            y0: 3940
+            x1: 140
+            y1: 5940
+          }
+        }
+      }
+      parts {
+        local_item: "y: diff"
+        contact_coverage {
+          layer: "diff"
+          shapes {
+            x0: 140
+            y0: 3940
+            x1: 580
+            y1: 5940
+          }
+          span_half_nm: 370
+          limit_half_nm: 610
+          segments {
+            x0: 140
+            y0: 5755
+            x1: 580
+            y1: 5940
+          }
+          cuts {
+            x0: 290
+            y0: 5535
+            x1: 510
+            y1: 5755
+          }
+          channels {
+            x0: -140
+            y0: 3940
+            x1: 140
+            y1: 5940
+          }
         }
       }
     }
@@ -149,8 +653,32 @@ reports {
             x1: -75
             y1: 5400
           }
-          span_nm: 170.0
-          limit_nm: 5700
+          span_half_nm: 340
+          limit_half_nm: 11400
+          segments {
+            x0: -340
+            y0: 3635
+            x1: -75
+            y1: 3805
+          }
+          cuts {
+            x0: -300
+            y0: 3465
+            x1: -130
+            y1: 3635
+          }
+          cuts {
+            x0: -300
+            y0: 3805
+            x1: -130
+            y1: 3975
+          }
+          channels {
+            x0: -75
+            y0: 3400
+            x1: 75
+            y1: 5400
+          }
         }
       }
     }
@@ -179,6 +707,24 @@ reports {
           by_squares: true
           squares: 1.0
           limit_squares: 10.0
+          segments {
+            x0: -300
+            y0: 4315
+            x1: -130
+            y1: 4485
+          }
+          cuts {
+            x0: -300
+            y0: 4145
+            x1: -130
+            y1: 4315
+          }
+          cuts {
+            x0: -300
+            y0: 4485
+            x1: -130
+            y1: 4655
+          }
         }
       }
     }

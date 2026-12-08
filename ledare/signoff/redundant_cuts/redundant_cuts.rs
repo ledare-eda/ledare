@@ -124,6 +124,17 @@ pub struct Layer {
 /// drew, by the same key, each with its via and its drawing (`Via`); and
 /// by its name, each cell's source layout, what the advice reads of it
 /// (`Source`).
+/// Placement-serial provenance parallel to legacy path-keyed `Statements` so
+/// per-part child attribution never confuses two visits sharing a flattened
+/// path string (such as direct `"a/b"` vs nested `"a"` -> `"b"`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct StatementOrigins {
+    pub tracked: bool,
+    pub stated_serial: HashMap<(String, String), HashMap<String, u64>>,
+    pub named_serial: HashMap<(String, String, String, Rect), u64>,
+    pub sized_serial: HashMap<(String, String, String, Rect), u64>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Statements {
     pub stated: HashMap<(String, String), HashMap<String, String>>,
@@ -131,6 +142,7 @@ pub struct Statements {
     pub sized: HashMap<(String, String, String, Rect), Sized>,
     pub vias: HashMap<(String, String, String, Rect), Via>,
     pub sources: BTreeMap<String, Source>,
+    pub origins: StatementOrigins,
 }
 
 /// A routing via that drew a cut: its name in the drawing that drew it, as
@@ -256,23 +268,29 @@ pub struct Stated {
     pub singles: Vec<Rect>,
 }
 
-type LowLayer<'a> = (&'a [(Rect, String)], &'a [Option<usize>]);
+type LowLayer<'a> = (&'a [(Rect, String)], &'a [Option<usize>], &'a [usize]);
 
 /// Lazily built spatial indices over a layer's conductors to check whether a
-/// cut's direct holder already holds an overlapping conductor at both ends of
-/// the connection (so the single-cut connection already exists inside that
-/// direct child alone, even when the parent lands a wire, via pad, or
-/// pass-through pin shape on one of the child's conductors).
+/// cut's direct holder holds an overlapping conductor shape belonging to the
+/// exact low and high pieces selected by `cut_connections` (so a parent wire,
+/// via pad, or pass-through pin merged onto the same piece preserves child
+/// ownership, while a separate overlapping parent/sibling piece or an unlanded
+/// child cut belongs to the parent).
 struct ConductorHolders<'a> {
     lows: HashMap<&'a str, LowLayer<'a>>,
     high_shapes: &'a [(Rect, String)],
     high_holders: &'a [Option<usize>],
+    high_pieces: &'a [usize],
     low_indices: HashMap<&'a str, cut_connections::Index>,
     high_index: Option<cut_connections::Index>,
 }
 
 impl<'a> ConductorHolders<'a> {
-    fn new(layer: &'a Layer) -> ConductorHolders<'a> {
+    fn new(
+        layer: &'a Layer,
+        low_pieces: &'a [(&'a str, Vec<usize>)],
+        high_pieces: &'a [usize],
+    ) -> ConductorHolders<'a> {
         let mut low_shapes: HashMap<&'a str, &'a [(Rect, String)]> = HashMap::new();
         for (name, shapes) in &layer.lows {
             low_shapes.insert(name.as_str(), shapes.as_slice());
@@ -281,30 +299,40 @@ impl<'a> ConductorHolders<'a> {
         for (name, holders) in &layer.low_holders {
             low_holders.insert(name.as_str(), holders.as_slice());
         }
+        let low_piece_map: HashMap<&'a str, &'a [usize]> = low_pieces
+            .iter()
+            .map(|(name, p)| (*name, p.as_slice()))
+            .collect();
         let lows = low_shapes
             .into_iter()
             .map(|(name, shapes)| {
                 let holders = low_holders.get(name).copied().unwrap_or(&[]);
-                (name, (shapes, holders))
+                let pieces = low_piece_map.get(name).copied().unwrap_or(&[]);
+                (name, (shapes, holders, pieces))
             })
             .collect();
         ConductorHolders {
             lows,
             high_shapes: &layer.highs,
             high_holders: &layer.high_holders,
+            high_pieces,
             low_indices: HashMap::new(),
             high_index: None,
         }
     }
 
-    fn has_overlapping_from_holder(
+    fn has_overlapping_from_holder_in_piece(
         index: &cut_connections::Index,
         holders: &[Option<usize>],
+        pieces: &[usize],
+        selected_piece: usize,
         cut: &Rect,
         expected: usize,
     ) -> bool {
         for i in index.near(cut) {
-            if index.rects()[i].overlaps(cut) && holders.get(i).copied().flatten() == Some(expected)
+            if pieces.get(i).copied() == Some(selected_piece)
+                && index.rects()[i].overlaps(cut)
+                && holders.get(i).copied().flatten() == Some(expected)
             {
                 return true;
             }
@@ -312,24 +340,45 @@ impl<'a> ConductorHolders<'a> {
         false
     }
 
-    fn verify(&mut self, low_layer: &'a str, cut: &Rect, expected: Option<usize>) -> Option<usize> {
+    fn verify(
+        &mut self,
+        low_layer: &'a str,
+        low_piece: usize,
+        high_piece: usize,
+        cut: &Rect,
+        expected: Option<usize>,
+    ) -> Option<usize> {
         let inst = expected?;
-        let &(shapes, holders) = self.lows.get(low_layer)?;
-        if holders.len() != shapes.len() || self.high_holders.len() != self.high_shapes.len() {
+        let &(shapes, holders, pieces) = self.lows.get(low_layer)?;
+        if holders.len() != shapes.len()
+            || pieces.len() != shapes.len()
+            || self.high_holders.len() != self.high_shapes.len()
+            || self.high_pieces.len() != self.high_shapes.len()
+        {
             return None;
         }
         let low_index = self.low_indices.entry(low_layer).or_insert_with(|| {
             let rects: Vec<Rect> = shapes.iter().map(|(r, _)| *r).collect();
             cut_connections::Index::new(&rects)
         });
-        if !Self::has_overlapping_from_holder(low_index, holders, cut, inst) {
+        if !Self::has_overlapping_from_holder_in_piece(
+            low_index, holders, pieces, low_piece, cut, inst,
+        ) {
             return None;
         }
         let high_index = self.high_index.get_or_insert_with(|| {
             let rects: Vec<Rect> = self.high_shapes.iter().map(|(r, _)| *r).collect();
             cut_connections::Index::new(&rects)
         });
-        Self::has_overlapping_from_holder(high_index, self.high_holders, cut, inst).then_some(inst)
+        Self::has_overlapping_from_holder_in_piece(
+            high_index,
+            self.high_holders,
+            self.high_pieces,
+            high_piece,
+            cut,
+            inst,
+        )
+        .then_some(inst)
     }
 }
 
@@ -364,29 +413,45 @@ pub fn singles(layers: &[Layer], statements: &Statements) -> Vec<Single> {
             .iter()
             .map(|(r, net)| (*r, net.as_str()))
             .collect();
-        let mut conductor_holders = ConductorHolders::new(layer);
-        for (low_layer, members) in cut_connections::connections(&rects, &lows, &highs) {
-            if members.len() != 1 {
+        let conns = cut_connections::connections_with_pieces(&rects, &lows, &highs);
+        let mut conductor_holders =
+            ConductorHolders::new(layer, &conns.low_pieces, &conns.high_pieces);
+        for conn in conns.connections {
+            if conn.members.len() != 1 {
                 continue;
             }
-            let cut = &layer.cuts[members[0]];
+            let cut = &layer.cuts[conn.members[0]];
             let key = (
                 cut.path.clone(),
                 cut.scope.clone(),
                 layer.name.clone(),
                 cut.rect,
             );
-            let (via, mut why) = match statements.named.get(&key) {
-                Some((via, why)) => (via.clone(), why.clone()),
-                None => (
-                    String::new(),
-                    statements
+            let (via, mut why, mut origin_serial) = match statements.named.get(&key) {
+                Some((via, why)) => (
+                    via.clone(),
+                    why.clone(),
+                    statements.origins.named_serial.get(&key).copied(),
+                ),
+                None => {
+                    let path_key = (cut.path.clone(), cut.scope.clone());
+                    let why = statements
                         .stated
-                        .get(&(cut.path.clone(), cut.scope.clone()))
+                        .get(&path_key)
                         .and_then(|nets| nets.get(&cut.net))
                         .cloned()
-                        .unwrap_or_default(),
-                ),
+                        .unwrap_or_default();
+                    let serial = if why.is_empty() {
+                        None
+                    } else {
+                        statements
+                            .origins
+                            .stated_serial
+                            .get(&path_key)
+                            .and_then(|nets| nets.get(&cut.net).copied())
+                    };
+                    (String::new(), why, serial)
+                }
             };
             let mut sized_info = None;
             if why.is_empty()
@@ -394,13 +459,29 @@ pub fn singles(layers: &[Layer], statements: &Statements) -> Vec<Single> {
             {
                 why = sized.reason(&layer.name);
                 sized_info = Some((sized.local_device.clone(), sized.terminal.clone()));
+                origin_serial = statements.origins.sized_serial.get(&key).copied();
             }
             let drawn = if why.is_empty() {
                 statements.vias.get(&key).cloned()
             } else {
                 None
             };
-            let holder = conductor_holders.verify(low_layer, &cut.rect, cut.holder);
+            // When statement origin serials are tracked, require the accepting
+            // statement to belong to the exact same placement visit as the cut
+            // (guarding against flattened-path collisions like `"a/b"` vs `"a" -> "b"`).
+            let origin_ok =
+                why.is_empty() || !statements.origins.tracked || origin_serial == Some(cut.serial);
+            let holder = if origin_ok {
+                conductor_holders.verify(
+                    conn.low_layer,
+                    conn.low_piece,
+                    conn.high_piece,
+                    &cut.rect,
+                    cut.holder,
+                )
+            } else {
+                None
+            };
             found.push(Single {
                 cut: cut.rect,
                 layer: layer.name.clone(),

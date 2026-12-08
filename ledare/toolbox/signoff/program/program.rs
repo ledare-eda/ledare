@@ -18,7 +18,7 @@ use std::collections::HashMap;
 
 use buffa::Message;
 use cell_tree::{Refusal, Tree};
-use circuit_rust_proto::ledare::{Device, Package};
+use circuit_rust_proto::ledare::{Device, Package, module};
 use declarations_rust_proto::ledare::procedural::{Declarations, part as decl_part};
 use fill_mirrored_rust_proto::ledare::fill::FillMirrored;
 use fill_removed_rust_proto::ledare::fill::{FillRemoved, PathStep};
@@ -363,53 +363,49 @@ fn begun<'f>(cell: &str, pdk: &str, filled: &'f Configured) -> Writing<'f> {
     }
 }
 
+/// One declared child field's tested layout cells (`--tested=<field>|<target>|<cells_binpb>`).
+#[derive(Clone, Debug, Default)]
+pub struct TestedChildInput {
+    pub field: String,
+    pub target: String,
+    pub cells: Vec<u8>,
+}
+
 /// Optional declared-child metadata passed to `report` so direct placements
-/// whose cells match their own declared field's tested layout can be recorded
-/// on `SignoffReport.tested_children` and attached onto finding/stated parts.
+/// whose cells and circuit instances match their own declared field's tested
+/// layout can be recorded on `SignoffReport.tested_children` and attached onto
+/// finding/stated parts.
 #[derive(Clone, Debug, Default)]
 pub struct ChildInputs {
     /// Serialized `ledare.procedural.Declarations` bytes (`--declarations`).
     pub declarations: Option<Vec<u8>>,
-    /// Direct declared children as `(field, target)` (`--child`).
-    pub children: Vec<(String, String)>,
-    /// Each field's own tested layout cells as `(field, library_bytes)` (`--tested`).
-    pub tested: Vec<(String, Vec<u8>)>,
+    /// Each field's own tested layout cells and target label (`--tested`).
+    pub tested: Vec<TestedChildInput>,
 }
 
-/// Resolves verified direct (level-1) tested children of `tree` on `pdk_name`
-/// (Proposal Rules 1 & 2): maps each direct instance in `tree.cells()[0]` to
-/// its exact declared field via `--declarations`, looks up that field's exact
-/// target in `--child` and tested library in `--tested`, and verifies that the
-/// placed cell's fingerprint matches that field's tested cell's fingerprint.
+/// Resolves verified direct (level-1) tested children of `tree` and `package`
+/// on `pdk_name` (Proposal Rules 1 & 2): maps each unique direct layout
+/// instance in `tree.cells()[0]` to its exact declared field via
+/// `--declarations`, looks up that field's exact target and tested library in
+/// `--tested`, verifies that both the placed cell's name and fingerprint match
+/// that field's tested top cell, and verifies that `package`'s top module has a
+/// matching unique direct circuit instance whose module equals that tested top
+/// cell name.
 pub fn resolve_tested_children(
     tree: &Tree,
+    package: &Package,
     pdk_name: &str,
     inputs: &ChildInputs,
 ) -> Result<Vec<TestedChild>, Raised> {
-    if inputs.declarations.is_none() && inputs.children.is_empty() && inputs.tested.is_empty() {
+    if inputs.declarations.is_none() && inputs.tested.is_empty() {
         return Ok(Vec::new());
     }
-    let mut target_by_field: HashMap<&str, &str> = HashMap::new();
-    for (field, target) in &inputs.children {
-        if target_by_field
-            .insert(field.as_str(), target.as_str())
-            .is_some()
-        {
+    let mut seen_fields: HashMap<&str, ()> = HashMap::new();
+    for entry in &inputs.tested {
+        if seen_fields.insert(entry.field.as_str(), ()).is_some() {
             return Err(Raised::new(
                 "ValueError",
-                format!("--child gives field {field:?} twice"),
-            ));
-        }
-    }
-    let mut tested_by_field: HashMap<&str, &[u8]> = HashMap::new();
-    for (field, bytes) in &inputs.tested {
-        if tested_by_field
-            .insert(field.as_str(), bytes.as_slice())
-            .is_some()
-        {
-            return Err(Raised::new(
-                "ValueError",
-                format!("--tested gives field {field:?} twice"),
+                format!("--tested gives field {:?} twice", entry.field),
             ));
         }
     }
@@ -417,39 +413,62 @@ pub fn resolve_tested_children(
         return Ok(Vec::new());
     };
     let declarations: Declarations = decoded(decl_bytes, "ledare.procedural.Declarations")?;
-    let mut field_by_instance: HashMap<&str, &str> = HashMap::new();
+    let mut field_by_instance: HashMap<&str, Option<&str>> = HashMap::new();
     for part in &declarations.parts {
         if let Some(decl_part::Part::Instance(inst)) = &part.part
             && !part.name.is_empty()
             && !inst.child.is_empty()
         {
-            field_by_instance.insert(part.name.as_str(), inst.child.as_str());
+            field_by_instance
+                .entry(part.name.as_str())
+                .and_modify(|slot| *slot = None)
+                .or_insert(Some(inst.child.as_str()));
         }
     }
     // Validate every `--tested` library's PDK and decode cleanly even if a
     // field has no placed instance, matching matching_report's PDK check.
-    let mut expected_print_by_field: HashMap<&str, String> = HashMap::new();
-    for (field, bytes) in &inputs.tested {
-        let library = Tree::decoded(bytes).map_err(refused)?;
+    let mut expected_by_field: HashMap<&str, (&str, String, String)> = HashMap::new();
+    for entry in &inputs.tested {
+        let library = Tree::decoded(&entry.cells).map_err(refused)?;
         if library.pdk != pdk_name {
             return Err(Raised::new(
                 "ValueError",
                 format!(
-                    "--tested for field {field} has the cells of {} on {}, not on {pdk_name}",
-                    library.top, library.pdk
+                    "--tested for field {} has the cells of {} on {}, not on {pdk_name}",
+                    entry.field, library.top, library.pdk
                 ),
             ));
         }
-        let child_tree = Tree::of(library, bytes.clone()).map_err(refused)?;
+        let tested_top = library.top.clone();
+        let child_tree = Tree::of(library, entry.cells.clone()).map_err(refused)?;
         let prints = cell_fingerprint::fingerprints(&child_tree)
             .map_err(|e| Raised::new("ValueError", e.to_string()))?;
         if let Some(top_print) = prints.into_iter().next() {
-            expected_print_by_field.insert(field.as_str(), top_print);
+            expected_by_field.insert(
+                entry.field.as_str(),
+                (entry.target.as_str(), tested_top, top_print),
+            );
         }
     }
     let top_instances = &tree.cells()[0].instances;
-    if top_instances.is_empty() || expected_print_by_field.is_empty() {
+    if top_instances.is_empty() || expected_by_field.is_empty() {
         return Ok(Vec::new());
+    }
+    // Index unique direct circuit instances in `package`'s top module so layout
+    // certification also proves the circuit instance instantiates the tested
+    // child's module.
+    let mut circuit_module_by_instance: HashMap<&str, Option<&str>> = HashMap::new();
+    if let Some(top_module) = package.modules.iter().find(|m| m.name == package.top)
+        && let Some(module::Body::Netlist(netlist)) = &top_module.body
+    {
+        for inst in &netlist.instances {
+            if !inst.name.is_empty() {
+                circuit_module_by_instance
+                    .entry(inst.name.as_str())
+                    .and_modify(|slot| *slot = None)
+                    .or_insert(Some(inst.module.as_str()));
+            }
+        }
     }
     // Count direct instance name occurrences so any ambiguous duplicate name is
     // left unverified rather than attributed arbitrarily.
@@ -466,23 +485,30 @@ pub fn resolve_tested_children(
         if inst.name.is_empty() || name_counts.get(inst.name.as_str()).copied() != Some(1) {
             continue;
         }
-        let Some(&field) = field_by_instance.get(inst.name.as_str()) else {
+        let Some(Some(field)) = field_by_instance.get(inst.name.as_str()).copied() else {
             continue;
         };
-        let Some(&target) = target_by_field.get(field) else {
+        let Some(&(target, ref tested_top, ref expected_print)) = expected_by_field.get(field)
+        else {
             continue;
         };
-        let Some(expected) = expected_print_by_field.get(field) else {
+        if tree.name(inst.cell) != tested_top.as_str() {
             continue;
-        };
-        if parent_prints.get(inst.cell).map(String::as_str) == Some(expected.as_str()) {
-            verified.push(TestedChild {
-                instance: inst.name.clone(),
-                field: field.to_owned(),
-                target: target.to_owned(),
-                ..Default::default()
-            });
         }
+        if parent_prints.get(inst.cell).map(String::as_str) != Some(expected_print.as_str()) {
+            continue;
+        }
+        if circuit_module_by_instance.get(inst.name.as_str()).copied()
+            != Some(Some(tested_top.as_str()))
+        {
+            continue;
+        }
+        verified.push(TestedChild {
+            instance: inst.name.clone(),
+            field: field.to_owned(),
+            target: target.to_owned(),
+            ..Default::default()
+        });
     }
     verified.sort_by(|a, b| a.instance.cmp(&b.instance));
     Ok(verified)
@@ -565,7 +591,7 @@ pub fn measure_with_children(
     }
     let top = read.top.clone();
     let tree = Tree::of(read, library).map_err(refused)?;
-    let tested_children = resolve_tested_children(&tree, &pdk.name, children)?;
+    let tested_children = resolve_tested_children(&tree, &package, &pdk.name, children)?;
     let mut w = begun(&top, &pdk.name, &filled);
     let tech = Tech::new(pdk.clone()).map_err(|e| Raised::from(python::tech_error(&e)))?;
     let records = signoff_records::records(&tree, &tech).map_err(records_error)?;

@@ -154,12 +154,10 @@ pub struct Cells {
     /// The taps' contacts, in the drawing's order, and the drawing's
     /// distances.
     contacts: Vec<Rect>,
-    /// Direct (level-1) holder of each tap contact in `contacts` (and its
-    /// underlying tap/implant), or `None` if parent-owned or mixed.
-    contact_holders: Vec<Option<usize>>,
-    /// For each n-well region key `members[0]`, the direct holder owning every
-    /// n-well polygon in that region, or `None` if parent-owned or mixed.
-    well_region_holders: HashMap<usize, Option<usize>>,
+    /// Lazy per-contact, per-well-region, and per-child-well holder provenance
+    /// computed only when `tap_contacts` runs, using spatial sweeps rather than
+    /// unconditional O(N^2) scans in `Cells::of`.
+    tap_provenance: OnceLock<Result<TapProvenance, Failure>>,
     /// Walk serial of each MOSFET channel shape keyed by `(flat_path, rect)`,
     /// or `None` if two placements with colliding paths drew channels at the
     /// same rectangle with different level-1 holders.
@@ -172,6 +170,14 @@ pub struct Cells {
     /// to themselves, which the passives' units ask of them
     /// (`rules_read`).
     rules_read: bool,
+}
+
+/// Lazily computed tap-contact and n-well holder provenance for `tap_contacts`.
+#[derive(Clone, Debug, Default)]
+struct TapProvenance {
+    contact_holders: Vec<Option<usize>>,
+    well_region_holders: HashMap<usize, Option<usize>>,
+    child_wells: HashMap<usize, Vec<Rect>>,
 }
 
 /// The number of the descriptor's field of its layout rules (pdk.proto's
@@ -300,26 +306,20 @@ impl Cells {
         let has_instances = !tree.cells()[0].instances.is_empty();
         let mut flat = Vec::new();
         let mut drawn: Vec<(taps::Layer, Rect)> = Vec::new();
-        let mut drawn_holders: Vec<Option<usize>> = Vec::new();
         let mut channel_serials: HashMap<Arc<str>, HashMap<Rect, Option<u64>>> = HashMap::new();
         let mut paths = Paths::default();
         for (index, shape) in tree.flat(0).enumerate() {
             let shape = shape?;
             let message = shape.message(&tree);
-            let holder = if has_instances {
-                holders.holder_of(&tree, shape.serial)
-            } else {
-                None
-            };
             if let Some(layer) = taps::Layer::of(&message.layer) {
                 drawn.push((layer, shape.rect));
-                drawn_holders.push(holder);
             }
             let Some(layer) = read_layer(&message.layer) else {
                 continue;
             };
             let path = paths.of(&shape.path);
             if has_instances && message.layer == "diff" && message.net.is_empty() {
+                let holder = holders.holder_of(&tree, shape.serial);
                 let by_rect = channel_serials.entry(path.clone()).or_default();
                 by_rect
                     .entry(shape.rect)
@@ -342,50 +342,6 @@ impl Cells {
             contacts: picked(&read.contacts),
             ncomp: picked(&read.ncomp),
         };
-        let contact_holders: Vec<Option<usize>> = if has_instances {
-            let taps: Vec<usize> = (0..drawn.len())
-                .filter(|&i| drawn[i].0 == taps::Layer::Tap)
-                .collect();
-            let implants: Vec<usize> = (0..drawn.len())
-                .filter(|&i| matches!(drawn[i].0, taps::Layer::Nplus | taps::Layer::Pplus))
-                .collect();
-            read.contacts
-                .iter()
-                .map(|&c_idx| {
-                    let inst = drawn_holders[c_idx]?;
-                    let c_rect = &drawn[c_idx].1;
-                    for &t_idx in &taps {
-                        if !c_rect.overlaps(&drawn[t_idx].1) {
-                            continue;
-                        }
-                        if drawn_holders[t_idx] != Some(inst) {
-                            return None;
-                        }
-                        let t_rect = &drawn[t_idx].1;
-                        for &imp_idx in &implants {
-                            if t_rect.overlaps(&drawn[imp_idx].1)
-                                && drawn_holders[imp_idx] != Some(inst)
-                            {
-                                return None;
-                            }
-                        }
-                    }
-                    Some(inst)
-                })
-                .collect()
-        } else {
-            vec![None; read.contacts.len()]
-        };
-        let mut well_region_holders: HashMap<usize, Option<usize>> = HashMap::new();
-        if has_instances && !drawing.wells.is_empty() {
-            for group in geometry::regions(&drawing.wells) {
-                let mut merged: Option<Option<usize>> = None;
-                for &w in &group {
-                    holders::merge_holder(&mut merged, drawn_holders[read.wells[w]]);
-                }
-                well_region_holders.insert(group[0], merged.flatten());
-            }
-        }
         let contacts = drawing.contacts.clone();
         Ok(Cells {
             tree,
@@ -395,8 +351,7 @@ impl Cells {
             tech,
             flat: Mutex::new(Some(flat)),
             contacts,
-            contact_holders,
-            well_region_holders,
+            tap_provenance: OnceLock::new(),
             channel_serials,
             distances: Distances::new(drawing),
             fingers: OnceLock::new(),
@@ -581,11 +536,13 @@ impl Cells {
                     transform: self.holders.proto_transform(&self.tree, inst_idx),
                 })
                 .collect();
+        let tap_prov = self.tap_provenance()?;
         let provenance = tap_contacts::Provenance {
             fingers: finger_prov,
-            contacts: self.contact_holders.clone(),
-            wells: self.well_region_holders.clone(),
+            contacts: tap_prov.contact_holders.clone(),
+            wells: tap_prov.well_region_holders.clone(),
             instances,
+            child_wells: tap_prov.child_wells.clone(),
         };
         Ok(tap_contacts::findings_with_provenance(
             &fingers,
@@ -594,6 +551,147 @@ impl Cells {
             hazard,
             every,
         ))
+    }
+
+    /// Lazily computes per-contact, per-n-well-region, and per-child-well
+    /// holder provenance via spatial sweeps when `tap_contacts` actually runs.
+    fn tap_provenance(&self) -> Result<&TapProvenance, Failure> {
+        self.tap_provenance
+            .get_or_init(|| {
+                if self.tree.cells()[0].instances.is_empty() {
+                    return Ok(TapProvenance {
+                        contact_holders: vec![None; self.contacts.len()],
+                        well_region_holders: HashMap::new(),
+                        child_wells: HashMap::new(),
+                    });
+                }
+                let mut wells: Vec<Rect> = Vec::new();
+                let mut well_holders: Vec<Option<usize>> = Vec::new();
+                let mut taps: Vec<Rect> = Vec::new();
+                let mut tap_holders: Vec<Option<usize>> = Vec::new();
+                let mut nplus: Vec<Rect> = Vec::new();
+                let mut nplus_holders: Vec<Option<usize>> = Vec::new();
+                let mut pplus: Vec<Rect> = Vec::new();
+                let mut pplus_holders: Vec<Option<usize>> = Vec::new();
+                let mut all_contacts: Vec<Rect> = Vec::new();
+                let mut all_contact_holders: Vec<Option<usize>> = Vec::new();
+                for shape in self.tree.flat(0) {
+                    let shape = shape?;
+                    let msg = shape.message(&self.tree);
+                    let Some(layer) = taps::Layer::of(&msg.layer) else {
+                        continue;
+                    };
+                    let holder = self.holders.holder_of(&self.tree, shape.serial);
+                    match layer {
+                        taps::Layer::Nwell => {
+                            wells.push(shape.rect);
+                            well_holders.push(holder);
+                        }
+                        taps::Layer::Tap => {
+                            taps.push(shape.rect);
+                            tap_holders.push(holder);
+                        }
+                        taps::Layer::Nplus => {
+                            nplus.push(shape.rect);
+                            nplus_holders.push(holder);
+                        }
+                        taps::Layer::Pplus => {
+                            pplus.push(shape.rect);
+                            pplus_holders.push(holder);
+                        }
+                        taps::Layer::Contact => {
+                            all_contacts.push(shape.rect);
+                            all_contact_holders.push(holder);
+                        }
+                        taps::Layer::Diff => {}
+                    }
+                }
+                let mut under_nplus = vec![false; taps.len()];
+                let mut under_pplus = vec![false; taps.len()];
+                let mut under_well = vec![false; taps.len()];
+                let mut tap_crossed = vec![false; taps.len()];
+                meeting::each(&taps, &nplus, 0, |t, i| {
+                    if taps[t].overlaps(&nplus[i]) {
+                        under_nplus[t] = true;
+                        if tap_holders[t].is_some() && nplus_holders[i] != tap_holders[t] {
+                            tap_crossed[t] = true;
+                        }
+                    }
+                });
+                meeting::each(&taps, &pplus, 0, |t, i| {
+                    if taps[t].overlaps(&pplus[i]) {
+                        under_pplus[t] = true;
+                        if tap_holders[t].is_some() && pplus_holders[i] != tap_holders[t] {
+                            tap_crossed[t] = true;
+                        }
+                    }
+                });
+                meeting::each(&taps, &wells, 0, |t, w| {
+                    if taps[t].overlaps(&wells[w]) {
+                        under_well[t] = true;
+                        if tap_holders[t].is_some() && well_holders[w] != tap_holders[t] {
+                            tap_crossed[t] = true;
+                        }
+                    }
+                });
+                let mut valid_taps: Vec<Rect> = Vec::new();
+                for t in 0..taps.len() {
+                    if (under_pplus[t] && !under_well[t]) || (under_nplus[t] && under_well[t]) {
+                        valid_taps.push(taps[t]);
+                    }
+                }
+                let mut is_tap_contact = vec![false; all_contacts.len()];
+                meeting::each(&all_contacts, &valid_taps, 0, |c, vt| {
+                    if all_contacts[c].overlaps(&valid_taps[vt]) {
+                        is_tap_contact[c] = true;
+                    }
+                });
+                let mut rec_contacts: Vec<Rect> = Vec::new();
+                let mut rec_holders: Vec<Option<usize>> = Vec::new();
+                for (c, &kept) in is_tap_contact.iter().enumerate() {
+                    if kept {
+                        rec_contacts.push(all_contacts[c]);
+                        rec_holders.push(all_contact_holders[c]);
+                    }
+                }
+                let mut contact_crossed = vec![false; rec_contacts.len()];
+                meeting::each(&rec_contacts, &taps, 0, |c, t| {
+                    if rec_contacts[c].overlaps(&taps[t])
+                        && let Some(inst) = rec_holders[c]
+                        && (tap_holders[t] != Some(inst) || tap_crossed[t])
+                    {
+                        contact_crossed[c] = true;
+                    }
+                });
+                let contact_holders: Vec<Option<usize>> = rec_holders
+                    .into_iter()
+                    .zip(contact_crossed)
+                    .map(|(h, crossed)| if crossed { None } else { h })
+                    .collect();
+                let mut well_region_holders: HashMap<usize, Option<usize>> = HashMap::new();
+                if !wells.is_empty() {
+                    for group in geometry::regions(&wells) {
+                        let mut merged: Option<Option<usize>> = None;
+                        for &w in &group {
+                            holders::merge_holder(&mut merged, well_holders[w]);
+                        }
+                        well_region_holders.insert(group[0], merged.flatten());
+                    }
+                }
+                let mut child_wells: HashMap<usize, Vec<Rect>> = HashMap::new();
+                for (w_rect, &h) in wells.iter().zip(&well_holders) {
+                    if let Some(inst_idx) = h {
+                        child_wells.entry(inst_idx).or_default().push(*w_rect);
+                    }
+                }
+                Ok(TapProvenance {
+                    contact_holders,
+                    well_region_holders,
+                    child_wells,
+                })
+            })
+            .as_ref()
+            .map_err(Clone::clone)
     }
 
     /// Resolves `(inst_idx, local_device_in_holder_frame)` for a recognised
@@ -920,9 +1018,10 @@ struct CoverageShapeMeta {
     local_net: String,
 }
 
-/// Builds `ContactCoveragePart`s for one item's selected runs, collapsing
-/// multiple runs that share the exact same `(instance, local_item, shapes)` to
-/// the single worst run so every part key is unique and deterministic.
+/// Builds `ContactCoveragePart`s for one item's selected runs, carrying each
+/// disconnected run's own segment sub-rectangles, bounding cut rectangles,
+/// beside channel rectangles, and exact doubled diffusion span in the holder's
+/// coordinate frame.
 #[allow(clippy::too_many_arguments)]
 fn coverage_parts(
     tree: &Tree,
@@ -937,10 +1036,15 @@ fn coverage_parts(
     meta: &[CoverageShapeMeta],
     runs: &[&contact_coverage::DetailedRun],
 ) -> Vec<FindingPart> {
-    type PartKey = (String, String, Vec<(i64, i64, i64, i64)>);
+    type RectKeys = Vec<(i64, i64, i64, i64)>;
+    type PartKey = (String, String, RectKeys, RectKeys, RectKeys, RectKeys);
     struct BestPart {
         inst: Option<usize>,
         shapes: Vec<Rect>,
+        segments: Vec<Rect>,
+        cuts: Vec<Rect>,
+        channels: Vec<Rect>,
+        span_half_nm: i64,
         run: contact_coverage::Run,
         key: f64,
     }
@@ -963,36 +1067,66 @@ fn coverage_parts(
                 local_rects.push(inv.checked_rect(&rects[s_idx])?);
             }
             let local_net = local_net?;
-            Some((inst_idx, format!("{local_net}: {layer_name}"), local_rects))
-        });
-        let (inst, instance, local_item, mut part_rects) = match candidate {
-            Some((inst_idx, local_item, local_rects)) => (
-                Some(inst_idx),
-                holders.instance_name(tree, inst_idx).to_owned(),
-                local_item,
+            let local_segments: Option<Vec<Rect>> =
+                dr.segments.iter().map(|r| inv.checked_rect(r)).collect();
+            let local_cuts: Option<Vec<Rect>> =
+                dr.cuts.iter().map(|r| inv.checked_rect(r)).collect();
+            let local_channels: Option<Vec<Rect>> =
+                dr.channels.iter().map(|r| inv.checked_rect(r)).collect();
+            Some((
+                inst_idx,
+                format!("{local_net}: {layer_name}"),
                 local_rects,
-            ),
-            None => (
-                None,
-                String::new(),
-                item.to_owned(),
-                dr.shapes.iter().map(|&s| rects[s]).collect(),
-            ),
-        };
-        part_rects.sort_by_key(holders::rect_key);
-        part_rects.dedup();
-        let rect_keys: Vec<(i64, i64, i64, i64)> =
-            part_rects.iter().map(holders::rect_key).collect();
+                local_segments?,
+                local_cuts?,
+                local_channels?,
+            ))
+        });
+        let (inst, instance, local_item, mut part_rects, mut part_segs, mut part_cuts, mut part_ch) =
+            match candidate {
+                Some((inst_idx, local_item, local_rects, local_segs, local_cuts, local_ch)) => (
+                    Some(inst_idx),
+                    holders.instance_name(tree, inst_idx).to_owned(),
+                    local_item,
+                    local_rects,
+                    local_segs,
+                    local_cuts,
+                    local_ch,
+                ),
+                None => (
+                    None,
+                    String::new(),
+                    item.to_owned(),
+                    dr.shapes.iter().map(|&s| rects[s]).collect(),
+                    dr.segments.clone(),
+                    dr.cuts.clone(),
+                    dr.channels.clone(),
+                ),
+            };
+        for list in [
+            &mut part_rects,
+            &mut part_segs,
+            &mut part_cuts,
+            &mut part_ch,
+        ] {
+            list.sort_by_key(holders::rect_key);
+            list.dedup();
+        }
+        let rect_keys: RectKeys = part_rects.iter().map(holders::rect_key).collect();
+        let seg_keys: RectKeys = part_segs.iter().map(holders::rect_key).collect();
+        let cut_keys: RectKeys = part_cuts.iter().map(holders::rect_key).collect();
+        let ch_keys: RectKeys = part_ch.iter().map(holders::rect_key).collect();
         let metric = if by_squares {
             dr.run.squares
         } else {
             dr.run.length
         };
-        let key = (instance, local_item, rect_keys);
+        let key = (instance, local_item, seg_keys, cut_keys, ch_keys, rect_keys);
         match best_by_key.get_mut(&key) {
             Some(existing) if existing.key >= metric => {}
             Some(existing) => {
                 existing.run = dr.run;
+                existing.span_half_nm = dr.span_half_nm;
                 existing.key = metric;
             }
             None => {
@@ -1001,6 +1135,10 @@ fn coverage_parts(
                     BestPart {
                         inst,
                         shapes: part_rects,
+                        segments: part_segs,
+                        cuts: part_cuts,
+                        channels: part_ch,
+                        span_half_nm: dr.span_half_nm,
                         run: dr.run,
                         key: metric,
                     },
@@ -1008,9 +1146,10 @@ fn coverage_parts(
             }
         }
     }
+    let limit_half_nm = limit_nm.saturating_mul(2);
     best_by_key
         .into_iter()
-        .map(|((instance, local_item, _), best)| FindingPart {
+        .map(|((instance, local_item, ..), best)| FindingPart {
             instance,
             local_item,
             transform: best
@@ -1022,10 +1161,13 @@ fn coverage_parts(
                     layer: layer_name.to_owned(),
                     shapes: best.shapes.iter().map(proto_rect).collect(),
                     by_squares,
-                    span_nm: if by_squares { 0.0 } else { best.run.length },
-                    limit_nm: if by_squares { 0 } else { limit_nm },
+                    span_half_nm: if by_squares { 0 } else { best.span_half_nm },
+                    limit_half_nm: if by_squares { 0 } else { limit_half_nm },
                     squares: if by_squares { best.run.squares } else { 0.0 },
                     limit_squares: if by_squares { limit_squares } else { 0.0 },
+                    segments: best.segments.iter().map(proto_rect).collect(),
+                    cuts: best.cuts.iter().map(proto_rect).collect(),
+                    channels: best.channels.iter().map(proto_rect).collect(),
                     ..Default::default()
                 },
             ))),
@@ -1222,6 +1364,7 @@ struct Visit {
     next: usize,
     empty: bool,
     shared: bool,
+    serial: u64,
 }
 
 /// The paths of shapes flat, each held once for the shapes that share its
@@ -1664,6 +1807,8 @@ impl Cells {
     /// chain that states nothing makes none.
     fn statements(&self) -> Result<Said, Failure> {
         let mut said = Said::default();
+        said.origins.tracked = true;
+        let mut next_serial = 0u64;
         let mut frames = vec![Visit {
             cell: 0,
             name: None,
@@ -1671,6 +1816,7 @@ impl Cells {
             next: 0,
             empty: true,
             shared: false,
+            serial: 0,
         }];
         // The paths of what visits that may share a path stated, each of
         // which a later visit of that path may clear.
@@ -1689,6 +1835,7 @@ impl Cells {
             // be another visit's where a name on it holds a "/", or it is
             // empty below the top, as "" is the top's.
             let empty = empty && name.is_empty();
+            next_serial += 1;
             frames.push(Visit {
                 cell: instance.cell,
                 name: Some((parent, at)),
@@ -1696,6 +1843,7 @@ impl Cells {
                 next: 0,
                 empty,
                 shared: sharing || name.contains('/') || empty,
+                serial: next_serial,
             });
             self.say(&mut said, &frames, &mut shared)?;
         }
@@ -1835,11 +1983,18 @@ impl Cells {
                 if visit.shared {
                     shared.insert(key.0.clone());
                 }
+                let serials: HashMap<String, u64> = whole
+                    .keys()
+                    .map(|net| (net.clone(), visit.serial))
+                    .collect();
+                said.origins.stated_serial.insert(key.clone(), serials);
                 said.stated.insert(key, whole);
             } else if visit.shared || !shared.is_empty() {
                 let at = path_of(self);
                 if visit.shared || shared.contains(&at) {
-                    said.stated.remove(&(at, scope.to_string()));
+                    let key = (at, scope.to_string());
+                    said.origins.stated_serial.remove(&key);
+                    said.stated.remove(&key);
                 }
             }
             let mut why: HashMap<&str, &str> = HashMap::new();
@@ -1883,9 +2038,10 @@ impl Cells {
                     said.vias.entry(key).or_insert(via);
                     continue;
                 };
-                said.named
-                    .entry(key)
-                    .or_insert((shown, (*reason).to_string()));
+                said.named.entry(key.clone()).or_insert_with(|| {
+                    said.origins.named_serial.insert(key, visit.serial);
+                    (shown, (*reason).to_string())
+                });
             }
             for record in sized {
                 let (layer, at) = placed(&frame, record.cut.as_option())?;
@@ -1895,13 +2051,15 @@ impl Cells {
                 } else {
                     format!("{path}:{}", record.device)
                 };
-                said.sized
-                    .entry((path, scope.to_string(), layer, at))
-                    .or_insert(redundant_cuts::Sized {
+                let key = (path, scope.to_string(), layer, at);
+                said.sized.entry(key.clone()).or_insert_with(|| {
+                    said.origins.sized_serial.insert(key, visit.serial);
+                    redundant_cuts::Sized {
                         device,
                         local_device: record.device.clone(),
                         terminal: record.terminal.clone(),
-                    });
+                    }
+                });
             }
         }
         Ok(())

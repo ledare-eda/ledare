@@ -2442,6 +2442,270 @@ fn holders_resolves_slash_in_instance_name_without_collision() {
     assert!(saw_top && saw_slash && saw_nested);
 }
 
+/// Trailing unnamed placement segments under `X1 -> Y -> ""` normalize to
+/// `["Y"]` (matching `cell_tree::Shapes::path_of`), so holder-frame device
+/// names become `"Y:M1"` rather than `"Y/:M1"`.
+#[test]
+fn holders_normalizes_trailing_empty_relative_segments() {
+    use cell_rust_proto::ledare::Placement;
+
+    let leaf = CellMessage {
+        name: "leaf".to_string(),
+        body: Some(cell::Body::Geometry(Box::new(Geometry {
+            shapes: vec![shape("diff", rect(500, 0, 700, 1000), "")],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let y_cell = CellMessage {
+        name: "y_cell".to_string(),
+        body: Some(cell::Body::Geometry(Box::new(Geometry {
+            placements: vec![Placement {
+                name: String::new(),
+                cell: "leaf".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let x1_cell = CellMessage {
+        name: "x1_cell".to_string(),
+        body: Some(cell::Body::Geometry(Box::new(Geometry {
+            placements: vec![Placement {
+                name: "Y".to_string(),
+                cell: "y_cell".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let top = CellMessage {
+        name: "top".to_string(),
+        body: Some(cell::Body::Geometry(Box::new(Geometry {
+            placements: vec![Placement {
+                name: "X1".to_string(),
+                cell: "x1_cell".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let lib = Library {
+        top: "top".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![top, x1_cell, y_cell, leaf],
+        ..Default::default()
+    };
+    let pkg = Package {
+        top: "top".to_string(),
+        modules: vec![Module {
+            name: "top".to_string(),
+            body: Some(module::Body::Netlist(Box::default())),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let read = Cells::read(
+        lib.encode_to_vec(),
+        pkg.encode_to_vec(),
+        &gf180().encode_to_vec(),
+    )
+    .expect("reads");
+    let flat = read
+        .tree
+        .flat(0)
+        .map(Result::unwrap)
+        .find(|f| f.message(&read.tree).layer == "diff")
+        .expect("channel shape");
+    assert_eq!(&*flat.path, "X1/Y");
+    let idx = read
+        .holders
+        .holder_of(&read.tree, flat.serial)
+        .expect("holder X1");
+    assert_eq!(
+        read.holders.relative_segments(&read.tree, idx, flat.serial),
+        ["Y"]
+    );
+    assert_eq!(
+        read.holders.relative_path(&read.tree, idx, flat.serial),
+        "Y"
+    );
+    assert_eq!(
+        read.channel_holder("X1/Y", &rect(500, 0, 700, 1000), "M1"),
+        Some((idx, "Y:M1".to_string()))
+    );
+}
+
+/// When a direct instance `"a/b"` and a nested placement `"a" -> "b"` collide
+/// on the flattened path string `"a/b"`, legacy path-keyed `StatedSingleCuts`
+/// output is preserved, while per-part statement-origin serial tracking keeps
+/// `"a/b"`'s own cut attributed to `"a/b"` and clears child attribution on
+/// `"a" -> "b"`'s cut accepted via `"a/b"`'s colliding statement.
+#[test]
+fn redundant_cuts_statement_collision_clears_borrowed_child_attribution() {
+    use cell_rust_proto::ledare::Placement;
+    use circuit_rust_proto::ledare::{Connection, Instance};
+
+    let pdk = gf180();
+    let pdk_bytes = pdk.encode_to_vec();
+    let hazard = redundant_hazard(&["via1"]);
+
+    // Nested `a -> b`: has a single via1 on `vdd` and states NOTHING (placed FIRST).
+    let leaf_nested = CellMessage {
+        name: "leaf_nested".to_string(),
+        body: Some(cell::Body::Geometry(Box::new(Geometry {
+            shapes: vec![
+                shape("m1", rect(0, 0, 500, 500), "vdd"),
+                shape("via1", rect(120, 120, 380, 380), "vdd"),
+                shape("m2", rect(0, 0, 500, 500), "vdd"),
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let mid_a = CellMessage {
+        name: "mid_a".to_string(),
+        body: Some(cell::Body::Geometry(Box::new(Geometry {
+            placements: vec![Placement {
+                name: "b".to_string(),
+                cell: "leaf_nested".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    // Direct instance `"a/b"` (placed SECOND, so its statement survives legacy walk):
+    // has its OWN single via1 on `vdd` and states single cuts on `vdd`.
+    let leaf_slash = CellMessage {
+        name: "leaf_slash".to_string(),
+        body: Some(cell::Body::Geometry(Box::new(Geometry {
+            shapes: vec![
+                shape("m1", rect(0, 0, 500, 500), "vdd"),
+                shape("via1", rect(120, 120, 380, 380), "vdd"),
+                shape("m2", rect(0, 0, 500, 500), "vdd"),
+            ],
+            single_cuts: vec![single_cuts(&["vdd"], "slash states vdd", &[])],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let top = CellMessage {
+        name: "top".to_string(),
+        body: Some(cell::Body::Geometry(Box::new(Geometry {
+            placements: vec![
+                Placement {
+                    name: "a".to_string(),
+                    cell: "mid_a".to_string(),
+                    x: 0,
+                    y: 0,
+                    ..Default::default()
+                },
+                Placement {
+                    name: "a/b".to_string(),
+                    cell: "leaf_slash".to_string(),
+                    x: 5000,
+                    y: 0,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let lib = Library {
+        top: "top".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![top, mid_a, leaf_nested, leaf_slash],
+        ..Default::default()
+    };
+    let pkg = Package {
+        top: "top".to_string(),
+        modules: vec![
+            Module {
+                name: "top".to_string(),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    instances: vec![
+                        Instance {
+                            name: "a".to_string(),
+                            module: "mid_a".to_string(),
+                            connections: vec![Connection {
+                                port: "vdd".to_string(),
+                                net: "vdd".to_string(),
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        },
+                        Instance {
+                            name: "a/b".to_string(),
+                            module: "leaf_slash".to_string(),
+                            connections: vec![Connection {
+                                port: "vdd".to_string(),
+                                net: "vdd".to_string(),
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            Module {
+                name: "mid_a".to_string(),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    instances: vec![Instance {
+                        name: "b".to_string(),
+                        module: "leaf_nested".to_string(),
+                        connections: vec![Connection {
+                            port: "vdd".to_string(),
+                            net: "vdd".to_string(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            Module {
+                name: "leaf_nested".to_string(),
+                body: Some(module::Body::Netlist(Box::default())),
+                ..Default::default()
+            },
+            Module {
+                name: "leaf_slash".to_string(),
+                body: Some(module::Body::Netlist(Box::default())),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let read = Cells::read(lib.encode_to_vec(), pkg.encode_to_vec(), &pdk_bytes).expect("reads");
+    let (_, stated) = read.redundant_cuts(&hazard).unwrap();
+    // Legacy StatedSingleCuts still accepts both cuts under "slash states vdd".
+    assert_eq!(stated.len(), 1);
+    assert_eq!(stated[0].cuts, 2);
+    assert_eq!(stated[0].parts.len(), 2);
+    // `a -> b`'s cut borrowed `"a/b"`'s colliding statement -> holder cleared to parent (`""`)!
+    let borrowed = stated[0]
+        .parts
+        .iter()
+        .find(|p| p.instance.is_empty())
+        .expect("borrowed cut cleared to parent");
+    assert_eq!(borrowed.cuts, [proto_rect(&rect(120, 120, 380, 380))]);
+    // `"a/b"`'s own cut matches its own statement serial -> keeps holder `"a/b"` in child frame!
+    let own = stated[0]
+        .parts
+        .iter()
+        .find(|p| p.instance == "a/b")
+        .expect("own cut keeps holder a/b");
+    assert_eq!(own.cuts, [proto_rect(&rect(120, 120, 380, 380))]);
+}
+
 /// Stated single cuts across all 8 placement orientations produce holder-frame
 /// cut rects and local items identical to the child's standalone report; shared
 /// port nets and renamed nets map accurately; a parent metal pad over a child's
@@ -2755,6 +3019,88 @@ fn redundant_cuts_provenance_orientations_ports_and_conductors() {
     assert_eq!(unlanded.parts[0].instance, "");
     assert_eq!(unlanded.parts[0].local_item, "unlanded: via2");
     assert_eq!(unlanded.parts[0].block, "X2");
+
+    // Separate parent piece (different net) overlapping X1's `a: via2` BEFORE X1's
+    // own `m3` shape: `cut_connections` selects the parent's `m3` piece, so X1 has
+    // no shape in that selected piece and ownership clears to parent (`instance = ""`)!
+    let separate_piece_lib = Library {
+        top: "top".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![
+            CellMessage {
+                name: "top".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: vec![
+                        // Different-net m3 in parent overlapping X1's `a: via2` at (1120, 320, 1380, 580).
+                        shape("m3", rect(1000, 200, 1500, 700), "other_net"),
+                    ],
+                    placements: vec![Placement {
+                        name: "X1".to_string(),
+                        cell: "child".to_string(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            CellMessage {
+                name: "child".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: vec![
+                        shape("m2", rect(1000, 200, 1500, 700), "a"),
+                        shape("via2", rect(1120, 320, 1380, 580), "a"),
+                        shape("m3", rect(1000, 200, 1500, 700), "a"),
+                    ],
+                    single_cuts: vec![single_cuts(&["a"], "child states a", &[])],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let separate_piece_pkg = Package {
+        top: "top".to_string(),
+        modules: vec![
+            Module {
+                name: "top".to_string(),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    instances: vec![Instance {
+                        name: "X1".to_string(),
+                        module: "child".to_string(),
+                        connections: vec![Connection {
+                            port: "a".to_string(),
+                            net: "in_a".to_string(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            Module {
+                name: "child".to_string(),
+                body: Some(module::Body::Netlist(Box::default())),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let sep = Cells::read(
+        separate_piece_lib.encode_to_vec(),
+        separate_piece_pkg.encode_to_vec(),
+        &pdk_bytes,
+    )
+    .expect("separate piece reads");
+    let (_, sep_stated) = sep.redundant_cuts(&hazard).unwrap();
+    assert_eq!(sep_stated.len(), 1);
+    assert_eq!(sep_stated[0].parts.len(), 1);
+    assert_eq!(
+        sep_stated[0].parts[0].instance, "",
+        "separate parent m3 piece selected by cut_connections must belong to parent"
+    );
+    assert_eq!(sep_stated[0].parts[0].block, "X1");
 }
 
 /// Tap contacts across all 8 placement orientations match standalone holder-frame
@@ -3014,6 +3360,194 @@ fn tap_contacts_provenance_orientations_and_merged_vs_isolated_nwell() {
     assert_eq!(normalized_f2, standalone_part);
 }
 
+/// When a child places two fingers of the same PMOS `MP` in two separate
+/// n-wells (standalone `"n-well of MP (1 of 2)"` and `"n-well of MP (2 of 2)"`)
+/// and the parent merges well #1 with a parent n-well while leaving well #2
+/// untouched (even under 180° rotation + mirror), well #1 clears holder to the
+/// parent (`instance = ""`) while untouched well #2 keeps `instance = "X1"` and
+/// preserves its exact standalone `local_item` `"n-well of MP (2 of 2)"` and atoms.
+#[test]
+fn tap_contacts_preserves_standalone_region_numbering_when_sibling_well_merges() {
+    use cell_rust_proto::ledare::Placement;
+    use circuit_rust_proto::ledare::{Connection, Instance};
+
+    let pdk = gf180();
+    let pdk_bytes = pdk.encode_to_vec();
+    let hazard = contacts_hazard(0.5);
+
+    // Child with a 2-finger PMOS `MP` split across two disjoint n-wells:
+    // well 1 at y = -500..4000 (standalone "(1 of 2)")
+    // well 2 at y = 7500..12000 (standalone "(2 of 2)")
+    let child_geom = Geometry {
+        shapes: vec![
+            // Well 1 (bottom)
+            shape("nwell", rect(-500, -500, 1700, 4000), "vdd"),
+            shape("diff", rect(0, 0, 500, 2000), "s"),
+            shape("diff", rect(500, 0, 700, 2000), ""),
+            shape("diff", rect(700, 0, 1200, 2000), "d"),
+            shape("poly", rect(500, -300, 700, 2300), "g"),
+            shape("pplus", rect(-100, -100, 1300, 2100), ""),
+            shape("tap", rect(0, 3000, 500, 3500), "vdd"),
+            shape("nplus", rect(-100, 2900, 600, 3600), ""),
+            shape("contact", rect(140, 3140, 360, 3360), "vdd"),
+            // Well 2 (top)
+            shape("nwell", rect(-500, 7500, 1700, 12000), "vdd"),
+            shape("diff", rect(0, 8000, 500, 10000), "s"),
+            shape("diff", rect(500, 8000, 700, 10000), ""),
+            shape("diff", rect(700, 8000, 1200, 10000), "d"),
+            shape("poly", rect(500, 7700, 700, 10300), "g"),
+            shape("pplus", rect(-100, 7900, 1300, 10100), ""),
+            shape("tap", rect(0, 11000, 500, 11500), "vdd"),
+            shape("nplus", rect(-100, 10900, 600, 11600), ""),
+            shape("contact", rect(140, 11140, 360, 11360), "vdd"),
+        ],
+        ..Default::default()
+    };
+    let pmos = Device {
+        name: "MP".to_string(),
+        kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+            d: "d".to_string(),
+            g: "g".to_string(),
+            s: "s".to_string(),
+            b: "vdd".to_string(),
+            device_class: "pfet_03v3".to_string(),
+            finger_width_nm: 2000,
+            length_nm: 200,
+            fingers: 2,
+            multiplier: 1,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let child_mod = Module {
+        name: "child".to_string(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            devices: vec![pmos],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let standalone_lib = Library {
+        top: "child".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![CellMessage {
+            name: "child".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(child_geom.clone()))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let standalone_pkg = Package {
+        top: "child".to_string(),
+        modules: vec![child_mod.clone()],
+        ..Default::default()
+    };
+    let standalone = Cells::read(
+        standalone_lib.encode_to_vec(),
+        standalone_pkg.encode_to_vec(),
+        &pdk_bytes,
+    )
+    .expect("standalone reads");
+    let standalone_findings = standalone.tap_contacts(&hazard, false).unwrap();
+    assert_eq!(standalone_findings.len(), 2);
+    let mut standalone_well2 = standalone_findings
+        .iter()
+        .find(|f| f.item == "n-well of MP (2 of 2)")
+        .expect("standalone (2 of 2)")
+        .parts[0]
+        .clone();
+    standalone_well2.instance.clear();
+    standalone_well2.transform = MessageField::none();
+
+    // Place X1 rotated 180° + mirrored at (0, 20000), and place a parent n-well
+    // overlapping well 1's exact transformed rectangle while leaving well 2 untouched!
+    let placement_t = geometry::Transform::checked(0, 20000, 180, true).expect("transform");
+    let well1_top = placement_t
+        .checked_rect(&rect(-500, -500, 1700, 4000))
+        .expect("well 1 transformed");
+    let parent_overlap = rect(
+        well1_top.x1 - 200,
+        well1_top.y0 + 500,
+        well1_top.x1 + 800,
+        well1_top.y0 + 1500,
+    );
+    let parent_lib = Library {
+        top: "top".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![
+            CellMessage {
+                name: "top".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: vec![shape("nwell", parent_overlap, "vdd")],
+                    placements: vec![Placement {
+                        name: "X1".to_string(),
+                        cell: "child".to_string(),
+                        x: 0,
+                        y: 20000,
+                        rotation: 180,
+                        mirror: true,
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            CellMessage {
+                name: "child".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(child_geom))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let parent_pkg = Package {
+        top: "top".to_string(),
+        modules: vec![
+            Module {
+                name: "top".to_string(),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    instances: vec![Instance {
+                        name: "X1".to_string(),
+                        module: "child".to_string(),
+                        connections: vec![Connection {
+                            port: "vdd".to_string(),
+                            net: "vdd".to_string(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            child_mod,
+        ],
+        ..Default::default()
+    };
+    let parent = Cells::read(
+        parent_lib.encode_to_vec(),
+        parent_pkg.encode_to_vec(),
+        &pdk_bytes,
+    )
+    .expect("parent reads");
+    let found = parent.tap_contacts(&hazard, false).unwrap();
+    assert_eq!(found.len(), 2);
+    let merged = found
+        .iter()
+        .find(|f| f.parts[0].instance.is_empty())
+        .expect("merged well 1 attributed to parent");
+    let untouched = found
+        .iter()
+        .find(|f| f.parts[0].instance == "X1")
+        .expect("untouched well 2 stays X1");
+    assert_ne!(merged.item, untouched.item);
+    assert_eq!(untouched.parts[0].local_item, "n-well of MP (2 of 2)");
+    let mut normalized = untouched.parts[0].clone();
+    normalized.instance.clear();
+    normalized.transform = MessageField::none();
+    assert_eq!(normalized, standalone_well2);
+}
+
 /// Contact coverage across all 8 placement orientations matches standalone
 /// holder-frame `ContactCoveragePart` identically; and when an item has BOTH a
 /// worse failing run inside a child AND a failing run drawn by the parent,
@@ -3248,5 +3782,100 @@ fn contact_coverage_provenance_orientations_and_child_plus_parent_failures() {
     };
     assert_eq!(pc.layer, "diff");
     assert_eq!(pc.shapes, [proto_rect(&rect(10000, 0, 10500, 1600))]);
-    assert!(pc.span_nm > pc.limit_nm as f64);
+    assert_eq!(pc.segments, [proto_rect(&rect(10000, 360, 10500, 1600))]);
+    assert_eq!(pc.cuts, [proto_rect(&rect(10140, 140, 10360, 360))]);
+    assert_eq!(pc.channels, [proto_rect(&rect(10500, 0, 10700, 1600))]);
+    assert_eq!((pc.span_half_nm, pc.limit_half_nm), (2480, 2000));
+}
+
+/// An interior cut splitting a single 3,000 nm diffusion bar into two failing
+/// runs (1,200 nm and 1,600 nm against a 1,000 nm limit) emits BOTH disconnected
+/// runs with distinct segment atoms and exact doubled-nm spans (2,400 and 3,200);
+/// moving that cut produces different segment and cut atoms.
+#[test]
+fn contact_coverage_interior_cut_splits_single_shape_into_distinct_parts() {
+    use signoff_rust_proto::ledare::{
+        ContactCoverage, ContactCoverageRules, contact_coverage as cc_answer,
+    };
+
+    let pdk = gf180();
+    let pdk_bytes = pdk.encode_to_vec();
+    let hazard = ContactCoverage {
+        answer: Some(cc_answer::Answer::Limits(Box::new(ContactCoverageRules {
+            diffusion_without_contact_nm: 1000,
+            ..Default::default()
+        }))),
+        source: "cc split test".to_string(),
+        guideline: true,
+        ..Default::default()
+    };
+
+    let measure_with_cut = |cut_y0: i64, cut_y1: i64| {
+        let lib = Library {
+            top: "top".to_string(),
+            pdk: "gf180mcuD".to_string(),
+            cells: vec![CellMessage {
+                name: "top".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: vec![
+                        shape("diff", rect(0, 0, 500, 3000), "a"),
+                        shape("diff", rect(500, 0, 700, 3000), ""),
+                        shape("poly", rect(500, -300, 700, 3300), "g"),
+                        shape("contact", rect(140, cut_y0, 360, cut_y1), "a"),
+                    ],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let pkg = Package {
+            top: "top".to_string(),
+            modules: vec![Module {
+                name: "top".to_string(),
+                body: Some(module::Body::Netlist(Box::default())),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let read =
+            Cells::read(lib.encode_to_vec(), pkg.encode_to_vec(), &pdk_bytes).expect("reads");
+        read.contact_coverage(&hazard, false, false).unwrap()
+    };
+
+    // Cut at y = 1200..1400 splits the 3,000 nm bar into 1,200 nm and 1,600 nm failing runs.
+    let found = measure_with_cut(1200, 1400);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].parts.len(), 2);
+    let details: Vec<&report_rust_proto::ledare::ContactCoveragePart> = found[0]
+        .parts
+        .iter()
+        .map(|p| match &p.detail {
+            Some(report_rust_proto::ledare::finding_part::Detail::ContactCoverage(cc)) => {
+                cc.as_ref()
+            }
+            other => panic!("expected ContactCoverage detail, got {other:?}"),
+        })
+        .collect();
+    // Sorted by (y0, x0, y1, x1) of segments: lower 1,200 nm run first, upper 1,600 nm run second.
+    assert_eq!(details[0].segments, [proto_rect(&rect(0, 0, 500, 1200))]);
+    assert_eq!(details[0].cuts, [proto_rect(&rect(140, 1200, 360, 1400))]);
+    assert_eq!(details[0].channels, [proto_rect(&rect(500, 0, 700, 3000))]);
+    assert_eq!(
+        (details[0].span_half_nm, details[0].limit_half_nm),
+        (2400, 2000)
+    );
+
+    assert_eq!(details[1].segments, [proto_rect(&rect(0, 1400, 500, 3000))]);
+    assert_eq!(details[1].cuts, [proto_rect(&rect(140, 1200, 360, 1400))]);
+    assert_eq!(details[1].channels, [proto_rect(&rect(500, 0, 700, 3000))]);
+    assert_eq!(
+        (details[1].span_half_nm, details[1].limit_half_nm),
+        (3200, 2000)
+    );
+
+    // Moving the cut by 10 nm produces distinct segment and cut atoms.
+    let shifted = measure_with_cut(1210, 1410);
+    assert_eq!(shifted[0].parts.len(), 2);
+    assert_ne!(shifted[0].parts, found[0].parts);
 }
