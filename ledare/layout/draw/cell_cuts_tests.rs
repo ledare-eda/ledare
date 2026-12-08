@@ -1379,3 +1379,239 @@ fn nested_subcell_depth_two_quotes_full_path_from_parameters_root() {
         "expected full depth-2+ path in removal advice, got: {msg}"
     );
 }
+
+#[test]
+fn sized_cuts_excluded_from_coverage_while_preserving_connectivity() {
+    // Regression: two subcells expose mirrored `vss` pins and both state
+    // `single_cuts(["vss"])` in their own drawings; one also ties a nested
+    // substrate tap whose contact stack is fixed by geometry (`sized_cuts`).
+    // Sized cuts must stay in connectivity, be excluded from coverage
+    // classification, and leave a sized-only scope counting as cut-free.
+    let make_side = |with_top_statement: bool, with_tap: bool, tap_extra_cut: bool| {
+        let mut shapes = vec![
+            shape("m1", "vss", (0, 0, 1400, 200), ""),
+            shape("mcon", "vss", (100, 15, 270, 185), ""),
+            shape("li", "vss", (0, 0, 1400, 200), ""),
+        ];
+        let mut subcells = Vec::new();
+        if with_tap {
+            // Nested flattened tap at x=+1000: `li -> sized contact -> poly`.
+            // Local cut rect `(100, 15, 270, 185)` sits at `(1100, 15, 1270, 185)`
+            // in the flattened outer geometry.
+            shapes.push(shape("li", "vss", (1000, 0, 1400, 200), "tap"));
+            shapes.push(shape("contact", "vss", (1100, 15, 1270, 185), "tap"));
+            shapes.push(shape("poly", "vss", (1000, 0, 1800, 200), "tap"));
+            if tap_extra_cut {
+                // Reachable ONLY through the sized `contact` (poly -> contact -> li -> mcon -> m1),
+                // proving sized cuts remain in the connectivity graph even though
+                // they are excluded from coverage classification.
+                shapes.push(shape("contact", "vss", (1500, 15, 1670, 185), "tap"));
+                shapes.push(shape("li", "vss", (1450, 0, 1750, 200), "tap"));
+            }
+            subcells.push(SubcellScope {
+                path: "tap".into(),
+                x: 1000,
+                y: 0,
+                rotation: 0,
+                mirror: false,
+                r#box: proto_rect(0, 0, 800, 200),
+                sized_cuts: vec![SizedCut {
+                    device: "ground".into(),
+                    terminal: "tap".into(),
+                    cut: MessageField::some(shape("contact", "vss", (100, 15, 270, 185), "")),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            });
+        }
+        Geometry {
+            procedural: false,
+            pins: vec![proto_pin("m1", "vss", (0, 0, 200, 200), "")],
+            shapes,
+            single_cuts: if with_top_statement {
+                vec![single_cuts(&["vss"], &[])]
+            } else {
+                vec![]
+            },
+            subcells,
+            ..Default::default()
+        }
+    };
+
+    // 1. Exact probe (flattened `SubcellScope.sized_cuts`): both sides state
+    // `single_cuts(["vss"])`, left also ties a nested tap whose only cut is
+    // geometry-forced -> both classify as `All` and pass.
+    let left_stated_tap = make_side(true, true, false);
+    let right_stated_plain = make_side(true, false, false);
+    run_pair_check(
+        left_stated_tap,
+        right_stated_plain.clone(),
+        "vss",
+        "vss",
+        "mirror_x",
+        true,
+    )
+    .expect("nested tap with only sized cuts must not downgrade All to Partial");
+
+    // 2. Exact probe via a nested placed child block (`Geometry.sized_cuts`,
+    // with port `"sub"` tied to outer `"vss"`): must also classify as `All`
+    // and pass.
+    let tech = sky130_tech();
+    let tap_block_geo = Geometry {
+        procedural: false,
+        pins: vec![proto_pin("li", "sub", (0, 0, 200, 200), "")],
+        shapes: vec![
+            shape("li", "sub", (0, 0, 400, 200), ""),
+            shape("contact", "sub", (100, 15, 270, 185), ""),
+            shape("poly", "sub", (0, 0, 400, 200), ""),
+        ],
+        sized_cuts: vec![SizedCut {
+            device: "ground".into(),
+            terminal: "tap".into(),
+            cut: MessageField::some(shape("contact", "sub", (100, 15, 270, 185), "")),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut outer_a_block_tap = make_side(true, false, false);
+    outer_a_block_tap.placements.push(ProtoPlacement {
+        name: "X_tap".into(),
+        cell: "tap_blk".into(),
+        x: 1000,
+        y: 0,
+        rotation: 0,
+        mirror: false,
+        ..Default::default()
+    });
+    let tree_a = tree_of(vec![
+        cell_of("half_a", outer_a_block_tap),
+        cell_of("tap_blk", tap_block_geo),
+    ]);
+    let has_a = tree_has_single_cuts(&tree_a);
+    let mut cells = BTreeMap::new();
+    cells.insert(
+        CellKey::Subcell("half_a".into()),
+        LoadedCell {
+            held: HeldTree::Owned(tree_a),
+            block_module: None,
+            has_single_cuts: has_a,
+        },
+    );
+    cells.insert(
+        CellKey::Subcell("half_b".into()),
+        loaded_subcell("half_b", right_stated_plain.clone()),
+    );
+    let mut pins = BTreeMap::new();
+    pins.insert(
+        "left.half_a.vss".into(),
+        subcell_pin("left", "half_a", "vss", 0),
+    );
+    pins.insert(
+        "right.half_b.vss".into(),
+        subcell_pin("right", "half_b", "vss", 0),
+    );
+    let top = Module {
+        name: "top".into(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            instances: vec![Instance {
+                name: "X_tap".into(),
+                module: "tap_blk".into(),
+                connections: vec![Connection {
+                    port: "sub".into(),
+                    net: "vss".into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let tap_mod = Module {
+        name: "tap_blk".into(),
+        ..Default::default()
+    };
+    let package = Package {
+        top: "top".into(),
+        modules: vec![top.clone(), tap_mod],
+        ..Default::default()
+    };
+    let pairings = pairing("mirror_x", &[("left.half_a.vss", "right.half_b.vss")]);
+    check_loaded("top", "", &pairings, &cells, &pins, &tech, &package, &top)
+        .expect("nested child-block tap with only Geometry.sized_cuts must pass");
+
+    // 3. Variant where the side with the tap does NOT state `single_cuts(["vss"])`
+    // while the other side DOES: left is `None` (its top drawing has no
+    // statement) and right is `All` (its top drawing explicitly states
+    // `single_cuts(["vss"])`), so this MUST still be refused—both when the tap
+    // has only sized cuts and when it has an extra unstated cut.
+    let left_unstated_tap = make_side(false, true, false);
+    assert!(
+        run_pair_check(
+            left_unstated_tap,
+            right_stated_plain.clone(),
+            "vss",
+            "vss",
+            "mirror_x",
+            true,
+        )
+        .is_err(),
+        "unstated side with sized-only tap vs stated partner must be refused"
+    );
+    let left_unstated_tap_extra = make_side(false, true, true);
+    assert!(
+        run_pair_check(
+            left_unstated_tap_extra,
+            right_stated_plain.clone(),
+            "vss",
+            "vss",
+            "mirror_x",
+            true,
+        )
+        .is_err(),
+        "unstated side with tap having extra unstated cut vs stated partner must be refused"
+    );
+
+    // 4. Both sides state `single_cuts(["vss"])` in their own drawings, AND
+    // left's tap has an extra unstated non-sized `contact` reachable ONLY
+    // through the sized `contact`: because sized cuts stay in connectivity,
+    // that unstated cut is reached and makes left `Partial` vs right `All` ->
+    // MUST be refused.
+    let left_stated_tap_extra = make_side(true, true, true);
+    let Failure::Refused(msg) = run_pair_check(
+        left_stated_tap_extra,
+        right_stated_plain,
+        "vss",
+        "vss",
+        "mirror_x",
+        true,
+    )
+    .expect_err("unstated non-sized cut reached through a sized cut must be refused") else {
+        panic!("expected Refused");
+    };
+    assert!(
+        msg.contains("on mcon"),
+        "expected covered layer in Partial vs All refusal, got: {msg}"
+    );
+
+    // 5. Neither top drawing states `single_cuts(["vss"])`, and left's nested
+    // tap scope (whose only cut on the component is in `sized_cuts`) carries
+    // `single_cuts(["vss"])` while right has no tap and no statement: because a
+    // sized-only nested scope counts as cut-free for classification (like a
+    // metal-only nested scope), both classify as `None` and it is correct that
+    // it passes.
+    let mut left_tap_only_stated = make_side(false, true, false);
+    left_tap_only_stated.subcells[0]
+        .single_cuts
+        .push(single_cuts(&["vss"], &[]));
+    let right_unstated_plain = make_side(false, false, false);
+    run_pair_check(
+        left_tap_only_stated,
+        right_unstated_plain,
+        "vss",
+        "vss",
+        "mirror_x",
+        true,
+    )
+    .expect("sized-only nested scope carrying whole-net counts as cut-free and must pass");
+}

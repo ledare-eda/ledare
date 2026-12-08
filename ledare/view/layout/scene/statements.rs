@@ -637,10 +637,7 @@ pub(super) fn build(
             title: format!("Unpaired pin: {}", up.pin),
             source: format_loc(up.start),
             why: String::new(),
-            detail: format!(
-                "{} has no mirror image under `{}` as placed.",
-                up.pin, up.statement
-            ),
+            detail: unpaired_detail(up),
             nets: Vec::new(),
             devices: Vec::new(),
             entities: Vec::new(),
@@ -1771,6 +1768,22 @@ fn format_gap(g: Option<&placed_rust_proto::ledare::rows::Gap>) -> String {
     }
 }
 
+fn unpaired_detail(up: &expansion_rust_proto::ledare::stick::UnpairedPin) -> String {
+    let reason = up.reason.trim();
+    if reason.is_empty() {
+        format!(
+            "{} has no mirror image under `{}` as placed.",
+            up.pin, up.statement
+        )
+    } else {
+        let trimmed = reason.trim_end_matches('.');
+        format!(
+            "{} is unpaired under `{}` as placed: {trimmed}.",
+            up.pin, up.statement
+        )
+    }
+}
+
 pub(super) fn compute_line_starts(text: &str) -> Vec<usize> {
     let mut starts = vec![0usize];
     for (idx, byte) in text.bytes().enumerate() {
@@ -1790,9 +1803,10 @@ pub(super) fn byte_to_line(starts: &[usize], offset: usize) -> usize {
 
 #[cfg(test)]
 mod tests {
+    use expansion_rust_proto::ledare::stick::UnpairedPin;
     use placed_rust_proto::ledare::rows::{Gap, gap};
 
-    use super::{byte_to_line, compute_line_starts, dedup_preserve, format_gap};
+    use super::{byte_to_line, compute_line_starts, dedup_preserve, format_gap, unpaired_detail};
 
     #[test]
     fn maps_byte_offsets_to_one_based_lines() {
@@ -1821,5 +1835,45 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(format_gap(Some(&g)), "at least 0.250 µm");
+    }
+
+    #[test]
+    fn unpaired_detail_uses_reason_when_present() {
+        let plain = UnpairedPin {
+            pin: "pair.out.sd.1".to_owned(),
+            statement: "mirror_x".to_owned(),
+            ..Default::default()
+        };
+        assert_eq!(
+            unpaired_detail(&plain),
+            "pair.out.sd.1 has no mirror image under `mirror_x` as placed."
+        );
+
+        let stacked = UnpairedPin {
+            pin: "a's pin g, of \"g\", in `upper`".to_owned(),
+            statement: "mirror_y".to_owned(),
+            reason: "multiple pins share its layer and x interval, and a mirror_y's vertical \
+                     centre is unknown at expansion"
+                .to_owned(),
+            ..Default::default()
+        };
+        assert_eq!(
+            unpaired_detail(&stacked),
+            "a's pin g, of \"g\", in `upper` is unpaired under `mirror_y` as placed: multiple \
+             pins share its layer and x interval, and a mirror_y's vertical centre is unknown at \
+             expansion."
+        );
+
+        let with_period = UnpairedPin {
+            pin: "p".to_owned(),
+            statement: "half_turn".to_owned(),
+            reason: "multiple pins share its layer and exact reflected window.".to_owned(),
+            ..Default::default()
+        };
+        assert_eq!(
+            unpaired_detail(&with_period),
+            "p is unpaired under `half_turn` as placed: multiple pins share its layer and exact \
+             reflected window."
+        );
     }
 }

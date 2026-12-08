@@ -1225,19 +1225,22 @@ nested child-block `Placement`s, following port connections—and compares the
 **stated** single-cut choices reaching that component across all three statement
 kinds, keyed by `(scope_path, local_net)` so tied ports of one child block keep
 their individual choices: whole-net statements (`single_cuts` with empty `at`,
-dropping nested drawings that draw no cuts on the component before classifying
-coverage while keeping the top scope, and comparing the top-scope flag and the
-cut-layer multisets of covered and uncovered cut-bearing drawings whenever
-coverage is partial), named gate heads (`single_cuts.at` matching
-`NamedCut.head == true`, compared by cut-layer multiset), and named routing vias
-(`single_cuts.at` matching `NamedCut.head == false`, compared by cut-layer
-multiset). Two fast paths avoid unnecessary work: two instances of the same cell
-at the same port and pin index (such as `dac_comparator`'s `XP | XN`), and cells
-with no `single_cuts` anywhere in their tree. Refusals name the pairing, both
-pins by their exact placed contact names (preserving pin ordinals such as
-`.0`/`.1`), and each side's choices in that layout's own authoring syntax—stick
-diagrams' `single_cuts([...])`, `cuts = "one"`, and `head_cuts = "one"`, and
-procedural layouts' `single_cuts { nets: [...], why: "..." }` and
+keeping geometry-forced `sized_cuts` in connectivity while excluding them from
+coverage classification so scopes whose only cuts on the component are sized
+count as cut-free, dropping nested drawings that draw no non-sized cuts on the
+component before classifying coverage while keeping the top scope, and comparing
+the top-scope flag and the cut-layer multisets of covered and uncovered
+cut-bearing drawings whenever coverage is partial), named gate heads
+(`single_cuts.at` matching `NamedCut.head == true`, compared by cut-layer
+multiset), and named routing vias (`single_cuts.at` matching
+`NamedCut.head == false`, compared by cut-layer multiset). Two fast paths avoid
+unnecessary work: two instances of the same cell at the same port and pin index
+(such as `dac_comparator`'s `XP | XN`), and cells with no `single_cuts` anywhere
+in their tree. Refusals name the pairing, both pins by their exact placed
+contact names (preserving pin ordinals such as `.0`/`.1`), and each side's
+choices in that layout's own authoring syntax—stick diagrams'
+`single_cuts([...])`, `cuts = "one"`, and `head_cuts = "one"`, and procedural
+layouts' `single_cuts { nets: [...], why: "..." }` and
 `single_cuts { nets: [...], at: ["<path>/<item>"], why: "..." }` with the full
 path from the parameters' root at any nesting depth—with copy-pasteable advice
 computed from the multiset difference of cut-layer sets (naming only excess

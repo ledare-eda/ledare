@@ -21,7 +21,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use buffa::Message;
-use cell_rust_proto::ledare::{Geometry, NamedCut, Shape as ProtoShape};
+use cell_rust_proto::ledare::{Geometry, NamedCut, Shape as ProtoShape, SizedCut};
 use cell_tree::Tree;
 use circuit_rust_proto::ledare::{Instance, Module, Package, module};
 use connectivity::components;
@@ -106,6 +106,7 @@ struct ScopeInfo<'a> {
     transform: Transform,
     single_cuts: &'a [SingleCuts],
     named_cuts: &'a [NamedCut],
+    sized_cuts: &'a [SizedCut],
     procedural: bool,
     /// Non-empty when this scope belongs to a placed child block rather than a
     /// subcell of the placing layout.
@@ -503,6 +504,7 @@ impl<'a> NetWalker<'a> {
             transform,
             single_cuts: &geo.single_cuts,
             named_cuts: &geo.named_cuts,
+            sized_cuts: &geo.sized_cuts,
             procedural: geo.procedural,
             block_name: block_name.clone(),
         });
@@ -519,6 +521,7 @@ impl<'a> NetWalker<'a> {
                 transform: composed,
                 single_cuts: &sub.single_cuts,
                 named_cuts: &sub.named_cuts,
+                sized_cuts: &sub.sized_cuts,
                 procedural: geo.procedural,
                 block_name: block_name.clone(),
             });
@@ -690,6 +693,26 @@ fn analyze_net(
     for (idx, s) in cond_shapes.into_iter().chain(cut_shapes).enumerate() {
         root_shapes.entry(comps.root(idx)).or_default().push(s);
     }
+    // Geometry-forced cuts (`sized_cuts`) stay in `cuts` so connectivity across
+    // them is preserved, but are excluded from coverage classification so a
+    // scope whose only cuts on the component are sized counts as cut-free.
+    let mut sized_cut_set: BTreeSet<(ScopeKey, String, Rect)> = BTreeSet::new();
+    for sc in &scopes {
+        let key = sc.key();
+        for sized in sc.sized_cuts {
+            let Some(cut) = sized.cut.as_option() else {
+                continue;
+            };
+            if !cut.net.is_empty() && cut.net != sc.local_net {
+                continue;
+            }
+            let moved = sc
+                .transform
+                .checked_rect(&cell_tree::rect(cut.rect.as_option()))
+                .ok_or_else(|| Failure::Unread("sized cut coordinate overflow".to_string()))?;
+            sized_cut_set.insert((key.clone(), cut.layer.clone(), moved));
+        }
+    }
     let mut by_pin: HashMap<usize, PinProfile> = HashMap::new();
     for (pin_idx, pin) in root_geo.pins.iter().enumerate() {
         if pin.net != port {
@@ -705,11 +728,15 @@ fn analyze_net(
             for s in root_shapes.get(&root).into_iter().flatten() {
                 touched_scopes.insert(s.scope.clone());
                 if s.is_cut {
+                    let cut_key = (s.scope.clone(), s.layer.clone(), s.rect);
+                    if sized_cut_set.contains(&cut_key) {
+                        continue;
+                    }
                     cut_layers_by_scope
                         .entry(s.scope.clone())
                         .or_default()
                         .insert(s.layer.clone());
-                    comp_cuts.insert((s.scope.clone(), s.layer.clone(), s.rect));
+                    comp_cuts.insert(cut_key);
                 }
             }
         }
@@ -741,9 +768,10 @@ fn build_profile(
         if !touched_scopes.contains(&key) {
             continue;
         }
-        // Drop nested scopes that draw no cuts on this component before
-        // classifying whole-net coverage; keep the top scope (`path.is_empty()`)
-        // so an explicit top-level whole-net statement still registers.
+        // Drop nested scopes that draw no non-sized cuts on this component
+        // before classifying whole-net coverage; keep the top scope
+        // (`path.is_empty()`) so an explicit top-level whole-net statement
+        // still registers.
         if !sc.path.is_empty() && !cut_layers_by_scope.contains_key(&key) {
             continue;
         }
