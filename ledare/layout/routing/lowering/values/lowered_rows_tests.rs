@@ -48,6 +48,7 @@ fn frame(name: &str, rows: &[&str]) -> Frame {
         cells: Vec::new(),
         fill_markers: Vec::new(),
         bridges: Vec::new(),
+        device_class: String::new(),
     }
 }
 
@@ -70,6 +71,7 @@ fn rows(
         stepped: Vec::new(),
         least: Vec::new(),
         beyond: Vec::new(),
+        marker_bounds: Vec::new(),
         stated,
         frame_gaps,
         align,

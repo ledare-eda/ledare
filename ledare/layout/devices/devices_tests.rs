@@ -1779,6 +1779,7 @@ mod mirrored_cases {
             top: 1,
             active,
             kind: kind.to_string(),
+            device_class: String::new(),
             net: String::new(),
             rail: None,
             contact_rows: 1,

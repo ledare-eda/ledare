@@ -905,6 +905,46 @@ pub fn plan(rows: &[CellRow], given: &Given<'_>) -> Result<Vec<Row>> {
             return Err(Error::Rows(format!("{wrong}; {valid}")));
         }
     }
+    let mut frame_class: Option<(&str, &str)> = None;
+    for row in rows {
+        let CellRow::Transistors(row) = row else {
+            continue;
+        };
+        let mut row_class: Option<(&str, &str)> = None;
+        for name in row.names() {
+            let cls = devices[name].device_class.as_str();
+            match row_class {
+                None => row_class = Some((name.as_str(), cls)),
+                Some((first_dev, first_cls)) if cls != first_cls => {
+                    return Err(Error::Rows(located(
+                        &row.source,
+                        &format!(
+                            "{first_dev} is a {first_cls} device and {name} is a {cls} device; a \
+                             row's transistors are all of one class; each class takes a frame of \
+                             its own"
+                        ),
+                    )));
+                }
+                Some(_) => {}
+            }
+        }
+        if let Some((dev, cls)) = row_class {
+            match frame_class {
+                None => frame_class = Some((dev, cls)),
+                Some((first_dev, first_cls)) if cls != first_cls => {
+                    return Err(Error::Rows(located(
+                        &row.source,
+                        &format!(
+                            "{first_dev} is a {first_cls} device and {dev} is a {cls} device; a \
+                             frame's transistors are all of one class; each class takes a frame \
+                             of its own"
+                        ),
+                    )));
+                }
+                Some(_) => {}
+            }
+        }
+    }
     let of = Images {
         devices,
         fingers: &fingers,

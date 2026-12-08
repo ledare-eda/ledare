@@ -410,6 +410,7 @@ rust_library(
         "//ledare/layout/finish:fill_exclusion_rust",
         "//ledare/layout/finish:joined_rust",
         "//ledare/layout/finish:latchup_rust",
+        "//ledare/layout/finish:mos_markers_rust",
         "//ledare/layout/finish:pinning_rust",
         "//ledare/layout/finish:relaxed_caps_rust",
         "//ledare/layout/finish:relaxed_fill_rust",
@@ -1858,6 +1859,58 @@ rust_test(
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout/rows:placement_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# End-to-end Step 3 acceptance tests for MOSFET classes, marker bands,
+# class-aware frame spacing, bounds, G13 end caps under bands, finished-cell
+# marker geometry checks, multi-marker classes, and abutting marked cells
+# (docs/proposals/mosfet_classes.md, Step 3).
+rust_test(
+    name = "draw_mosfet_classes_test",
+    size = "small",
+    srcs = ["draw_mosfet_classes_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        "//ledare/layout:inverter_graph_binpb",
+        "//ledare/layout/routing/lowering/program:lower",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "GF180MCUD": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
+        "INVERTER_GRAPH": "$(rlocationpath //ledare/layout:inverter_graph_binpb)",
+    },
+    deps = [
+        ":draw_finishing_rust",
+        ":draw_inputs_rust",
+        ":draw_lowering_rust",
+        ":draw_rows_rust",
+        "//ledare:parameters_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/devices:devices_rust",
+        "//ledare/layout/finish:mos_markers_rust",
+        "//ledare/layout/finish:relaxed_caps_rust",
+        "//ledare/layout/finish:relaxed_room_rust",
+        "//ledare/layout/model:child_cells_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:spacing_rust",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/rows:placed_rust",
+        "//ledare/layout/rows:placed_rust_proto",
+        "//ledare/layout/rows:placement_rust_proto",
+        "//ledare/layout/rows:rows_placing_rust",
+        "//ledare/layout/rows:rows_rust",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
         "@rules_rust//rust/runfiles",

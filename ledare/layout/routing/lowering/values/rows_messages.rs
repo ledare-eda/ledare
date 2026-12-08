@@ -90,6 +90,7 @@ pub fn rows_of_message(message: &view::Rows) -> Result<Rows, String> {
             cells: f.cells.clone(),
             fill_markers,
             bridges,
+            device_class: f.device_class.clone(),
         });
     }
     let pins = unique(
@@ -236,6 +237,16 @@ pub fn rows_of_message(message: &view::Rows) -> Result<Rows, String> {
         least: message.least.clone(),
         beyond: message
             .beyond
+            .iter()
+            .map(|a| Apart {
+                lower: a.lower.clone(),
+                upper: a.upper.clone(),
+                least: a.least,
+                reason: a.reason.clone(),
+            })
+            .collect(),
+        marker_bounds: message
+            .marker_bounds
             .iter()
             .map(|a| Apart {
                 lower: a.lower.clone(),

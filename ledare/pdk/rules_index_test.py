@@ -345,13 +345,14 @@ class IndexTest(unittest.TestCase):
         self.assertNotIn(thick.nmos.cell, bare)
         self.assertNotIn(thick.pmos.cell, bare)
 
-        # Adding a marked mos_classes entry still does not make it drawable in step 1.
+        # Adding a marked mos_classes entry makes it drawable.
         entry = descriptor.layout.mos_classes.add()
         entry.device_class = "thick_oxide"
         entry.markers.append("dualgate")
         with_marked = rules_index.drawable_classes(descriptor, "")
-        self.assertNotIn("thick_oxide", with_marked)
-        self.assertNotIn(thick.nmos.cell, with_marked)
+        self.assertIn("thick_oxide", with_marked)
+        self.assertIn(thick.nmos.cell, with_marked)
+        self.assertIn(thick.pmos.cell, with_marked)
 
         # Renaming the unmarked class away from "core" draws that class, not "core".
         descriptor.layout.mos_classes.clear()

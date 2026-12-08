@@ -5396,6 +5396,7 @@ mod _core {
             owners: frame.owners.iter().map(|o| o.as_deref()).collect(),
             edges: frame.edges.clone(),
             groups: Vec::new(),
+            device_class: None,
         }
     }
 

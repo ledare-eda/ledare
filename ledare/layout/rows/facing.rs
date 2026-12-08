@@ -66,6 +66,43 @@ pub struct Frame<'a> {
     pub owners: Vec<Option<&'a str>>,
     pub edges: Vec<Option<Edges>>,
     pub groups: Vec<Option<usize>>,
+    /// The frame's stored MOSFET device class, if any (`None` or `Some("")`
+    /// resolves to base rules, which are also the marker-free class's rules).
+    pub device_class: Option<&'a str>,
+}
+
+/// The layout rules view for a frame with stored `device_class`:
+/// `tech.of_class(cls)` when a non-empty class is given, else `tech` itself.
+pub fn frame_view(tech: &Tech, device_class: Option<&str>) -> Result<Tech, tech::Error> {
+    match device_class {
+        Some(cls) if !cls.is_empty() => tech.of_class(cls),
+        _ => Ok(tech.clone()),
+    }
+}
+
+/// The single shared spacing lookup between a shape on `a` of one frame
+/// (`left_view`) and a shape on `b` of another (`right_view`), on base `tech`:
+///
+/// - between a MOSFET marker and any other layer (or another marker),
+///   `tech.marker_space`;
+/// - between two non-marker layers, the larger of the two views' `layer_space`.
+///
+/// Called by `facing`, `clearance`, `checked_apart`, lowering's `frames_apart`,
+/// and lowering's `within_reach`.
+pub fn frame_layer_space(
+    tech: &Tech,
+    left_view: &Tech,
+    right_view: &Tech,
+    a: &str,
+    b: &str,
+) -> Result<i64, tech::Error> {
+    if tech.is_mos_marker(a) {
+        return tech.marker_space(a, b);
+    }
+    if tech.is_mos_marker(b) {
+        return tech.marker_space(b, a);
+    }
+    Ok(layer_space(left_view, a, b)?.max(layer_space(right_view, a, b)?))
 }
 
 /// Two shapes of frames side by side that placement keeps apart: `left`,
@@ -165,9 +202,11 @@ pub fn facing(
     nearer: i64,
 ) -> Result<Vec<Facing>, Error> {
     let mut found = Vec::new();
-    let right_sides = sides(tech, least, right, left.len())?;
+    let right_view = frame_view(tech, right.device_class)?;
+    let right_sides = sides(tech, &right_view, least, right, left.len())?;
     for (k, frame) in left.iter().enumerate() {
-        let left_sides = sides(tech, least, frame, k)?;
+        let left_view = frame_view(tech, frame.device_class)?;
+        let left_sides = sides(tech, &left_view, least, frame, k)?;
         // The layers that either frame draws, which bound those that any
         // two of their rows draw: the seam's table reads no more of them to
         // find how far a shape reaches.
@@ -182,7 +221,16 @@ pub fn facing(
             left: &left_sides.units,
             right: &right_sides.units,
         };
-        facing_sides(tech, &seams, &left_sides, &right_sides, nearer, &mut found)?;
+        facing_sides(
+            tech,
+            &left_view,
+            &right_view,
+            &seams,
+            &left_sides,
+            &right_sides,
+            nearer,
+            &mut found,
+        )?;
         facing_passives(tech, frame, k, right, left.len(), nearer, &mut found)?;
         facing_boxes(frame, k, right, left.len(), nearer, &mut found)?;
         facing_bands(tech, frame, k, right, left.len(), nearer, &mut found)?;
@@ -253,6 +301,7 @@ fn offset_of(rows: &[Row<'_>], name: &str) -> Option<i64> {
 
 fn sides<'a>(
     tech: &'a Tech,
+    view: &'a Tech,
     least: LeastRows,
     native: &Frame<'a>,
     index: usize,
@@ -272,7 +321,9 @@ fn sides<'a>(
         cell_rules::bottom_plates(tech, &layers, &rects)
     };
     // Each shape's unit, by its owner, the shapes that no row owns one unit,
-    // and the layers that each unit draws.
+    // and the layers that each unit draws. A row under a frame-wide marker
+    // band counts the band's marker layer among those it draws, though no
+    // single row owns the band.
     let mut owners: Vec<Option<&str>> = Vec::new();
     let mut units: Vec<BTreeSet<&'a str>> = Vec::new();
     let mut unit_of = Vec::with_capacity(native.shapes.len());
@@ -288,8 +339,20 @@ fn sides<'a>(
         units[unit].insert(s.layer);
         unit_of.push(unit);
     }
+    let band_markers: Vec<&'a str> = native
+        .shapes
+        .iter()
+        .zip(&native.owners)
+        .filter(|(s, owner)| owner.is_none() && tech.is_mos_marker(s.layer))
+        .map(|(s, _)| s.layer)
+        .collect();
+    if !band_markers.is_empty() {
+        for unit in &mut units {
+            unit.extend(band_markers.iter().copied());
+        }
+    }
     let mut obstacles = Vec::new();
-    for o in obstacles_of(tech, &native.shapes, least)? {
+    for o in obstacles_of(view, &native.shapes, least)? {
         let shape = if o.plate {
             projected(tech, native, &o)
         } else {
@@ -449,8 +512,11 @@ impl Seams<'_, '_> {
 /// The pairs of [`facing`] that the rules between their layers keep
 /// apart, and the implants': facing.py's `_facing_sides`, and where one of
 /// the two is a row of cells' cell's, what `seams` adds.
+#[allow(clippy::too_many_arguments)]
 fn facing_sides(
     tech: &Tech,
+    left_view: &Tech,
+    right_view: &Tech,
     seams: &Seams<'_, '_>,
     left: &Side<'_>,
     right: &Side<'_>,
@@ -507,7 +573,7 @@ fn facing_sides(
         for (((layer, items), widest), &(any_cell, cell_plate)) in
             by_layer.iter().zip(&widest).zip(&celled)
         {
-            let between = layer_space(tech, o.layer, layer)?;
+            let between = frame_layer_space(tech, left_view, right_view, o.layer, layer)?;
             let same = *layer == o.layer;
             // The most that a cell's shape keeps beyond the rules, of any
             // two units, where one may stand among the two: how far the

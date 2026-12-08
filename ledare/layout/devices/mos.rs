@@ -213,6 +213,7 @@ pub struct Row {
     pub top: i64,
     pub active: Rect,
     pub kind: String,
+    pub device_class: String,
     pub net: String,
     pub rail: Option<Rect>,
     pub contact_rows: i64,
@@ -1062,6 +1063,14 @@ fn butted_tap(
     region: &[Shape],
 ) -> Result<Rect> {
     let limits = butted_width_limits(tech)?;
+    let min_tap = tech.width("tap")?;
+    if width < min_tap || butt.tap < min_tap {
+        let short = width.min(butt.tap);
+        return Err(Error::Mos(format!(
+            "a butted tap on {} would be {short} nm wide, below the tap minimum width of {min_tap} nm",
+            tech.name()
+        )));
+    }
     if width < limits.edge {
         return Err(Error::Mos(format!(
             "fingers {width} nm wide are too narrow to butt a tap on {} (a butting edge is at least {} nm)",
@@ -1323,7 +1332,7 @@ pub fn uncontacted_joins(
     marks: &[String],
     joins: &[usize],
 ) -> Result<Vec<usize>> {
-    if joins.is_empty() || tech.pdk().source_drain.uncontacted_nm <= 0 {
+    if joins.is_empty() || tech.uncontacted_nm() <= 0 {
         return Ok(Vec::new());
     }
     let mut found: Vec<usize> = Vec::new();
@@ -1385,6 +1394,14 @@ fn drawn(
                 b.first()?
             )));
         }
+    }
+    let device_class = groups[0].device_class.clone();
+    if let Some(other) = groups.iter().find(|g| g.device_class != device_class) {
+        return Err(Error::Mos(format!(
+            "a row's transistors must all be of one class: {} is {} and {} is {}; each class \
+             takes a frame of its own",
+            groups[0].device, device_class, other.device, other.device_class
+        )));
     }
     let mut groups: Vec<Group> = groups.to_vec();
     let holds_matched = tech.holds_matched_cuts()?;
@@ -2445,6 +2462,7 @@ fn drawn(
         top,
         active: active_box,
         kind: if polarity == NMOS { "nmos" } else { "pmos" }.to_string(),
+        device_class,
         net: String::new(),
         rail: None,
         contact_rows: 1,
@@ -2502,7 +2520,7 @@ fn sketched(
     options: &RowOptions,
     joins: &[usize],
 ) -> Result<Sketch> {
-    let figure = tech.snap_up(tech.pdk().source_drain.uncontacted_nm)?;
+    let figure = tech.snap_up(tech.uncontacted_nm())?;
     let provisional = Placed {
         lengths: joins.iter().map(|&j| (j, figure)).collect(),
         offsets: Vec::new(),
@@ -2520,7 +2538,7 @@ fn sketch_of(
     if joins.is_empty() {
         return drawn(tech, least, groups, options, &[], None);
     }
-    let figure = tech.snap_up(tech.pdk().source_drain.uncontacted_nm)?;
+    let figure = tech.snap_up(tech.uncontacted_nm())?;
     let provisional = Placed {
         lengths: joins.iter().map(|&j| (j, figure)).collect(),
         offsets: Vec::new(),
@@ -2726,7 +2744,7 @@ fn placed_sketches(
     sketches: &[&Sketch],
     joins: &[usize],
 ) -> Result<Vec<Placed>> {
-    let figure = tech.pdk().source_drain.uncontacted_nm;
+    let figure = tech.uncontacted_nm();
     let grid = tech.grid();
     let Some(first) = sketches.first() else {
         return Ok(Vec::new());
@@ -3662,6 +3680,7 @@ pub fn tap_row(
         top,
         active: tap,
         kind: kind.to_string(),
+        device_class: String::new(),
         net: net.to_string(),
         rail: Some(rail),
         contact_rows,

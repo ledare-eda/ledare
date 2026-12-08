@@ -1048,10 +1048,9 @@ pub fn validate_mos_markers_and_classes(pdk: &Pdk) -> Result<()> {
 /// (`Tech::draws_mos_class`) and the rules ledger
 /// (`ledare/pdk/rules_index.py`'s `drawable_classes`).
 ///
-/// Step 1 of `docs/proposals/mosfet_classes.md`: only entries that name no
-/// marker are drawn until step 3 adds marker bands.
-pub fn draws_mos_class_entry(entry: &MosClassLayout) -> bool {
-    entry.markers.is_empty()
+/// Every class with a `LayoutRules.mos_classes` entry is drawn.
+pub fn draws_mos_class_entry(_entry: &MosClassLayout) -> bool {
+    true
 }
 
 type RuleIndex = HashMap<String, HashMap<String, usize>>;
@@ -1422,6 +1421,77 @@ impl Tech {
             .filter(|entry| self.draws_mos_class(&entry.device_class))
             .map(|entry| entry.device_class.as_str())
             .collect()
+    }
+
+    /// The descriptor's one MOSFET class whose layout entry names no marker,
+    /// if any. Stored rows and frames omit this class name and resolve it from
+    /// this entry where a MOSFET class is needed.
+    pub fn base_mos_class(&self) -> Option<&str> {
+        self.layout()
+            .mos_classes
+            .iter()
+            .find(|entry| entry.markers.is_empty())
+            .map(|entry| entry.device_class.as_str())
+    }
+
+    /// All MOSFET markers declared in `LayoutRules.mos_markers`.
+    pub fn mos_markers(&self) -> &[MosMarker] {
+        &self.layout().mos_markers
+    }
+
+    /// The base rules of this PDK, with no markers active.
+    pub fn base(&self) -> Tech {
+        Tech {
+            base: Arc::clone(&self.base),
+            markers: Vec::new(),
+            layers_view: None,
+            rules_view: None,
+            uncontacted_nm: self.pdk().source_drain.uncontacted_nm,
+        }
+    }
+
+    /// The MOSFET class whose `LayoutRules.mos_classes` entry has exactly
+    /// `markers`, if any (the empty set matches the marker-free class entry).
+    pub fn mos_class_for_markers(&self, markers: &BTreeSet<&str>) -> Option<&str> {
+        self.layout()
+            .mos_classes
+            .iter()
+            .find(|entry| {
+                entry.markers.len() == markers.len()
+                    && entry.markers.iter().all(|m| markers.contains(m.as_str()))
+            })
+            .map(|entry| entry.device_class.as_str())
+    }
+
+    /// Whether two MOSFET marker layers may stand over the same run: either
+    /// they are the same layer, or some `LayoutRules.mos_classes` entry names
+    /// both.
+    pub fn markers_compatible(&self, a: &str, b: &str) -> bool {
+        a == b
+            || self.layout().mos_classes.iter().any(|entry| {
+                entry.markers.iter().any(|m| m == a) && entry.markers.iter().any(|m| m == b)
+            })
+    }
+
+    /// Whether MOSFET marker `marker` either gives an outside space to `layer`
+    /// or changes a figure touching `layer` (matching GDS aliases).
+    pub fn marker_affects_layer(&self, marker: &str, layer: &str) -> Result<bool> {
+        if self.marker_space(marker, layer)? > 0 {
+            return Ok(true);
+        }
+        let marker_i = self.base.mos_markers[marker];
+        let layout = self.layout();
+        let def = &layout.mos_markers[marker_i];
+        if def.layers.iter().any(|ml| {
+            (ml.min_width_nm > 0 || ml.min_space_nm > 0)
+                && same_gds_or_name(layout, &self.base.layers, &ml.name, layer)
+        }) {
+            return Ok(true);
+        }
+        Ok(def.rules.iter().any(|r| {
+            same_gds_or_name(layout, &self.base.layers, &r.layer, layer)
+                || same_gds_or_name(layout, &self.base.layers, &r.other, layer)
+        }))
     }
 
     /// The descriptor that the rules read.

@@ -647,3 +647,149 @@ fn the_search_across_asks_what_reading_every_pair_asks_at_the_edges() {
         }
     }
 }
+
+#[test]
+fn the_seam_keeps_gf180_6v_audited_figures_when_dualgate_is_present() {
+    use pdk_rust_proto::ledare::{
+        GdsLayer, Layer, MarkerLayer, MarkerSpace, MosClassLayout, MosMarker, Rule,
+    };
+    let tech = crate::fixtures::varied("gf180mcuD", |pdk| {
+        let layout = pdk.layout.get_or_insert_default();
+        layout.layers.push(Layer {
+            name: "dualgate".to_string(),
+            gds: Some(GdsLayer {
+                layer: 55,
+                datatype: 0,
+                ..Default::default()
+            })
+            .into(),
+            min_width_nm: 700,
+            min_space_nm: 440,
+            ..Default::default()
+        });
+        layout.mos_markers.push(MosMarker {
+            layer: "dualgate".to_string(),
+            diffusion_enclosure_nm: 240,
+            poly_enclosure_nm: 400,
+            outside: ["diff", "tap", "poly", "nwell"]
+                .into_iter()
+                .map(|l| MarkerSpace {
+                    layer: l.to_string(),
+                    space_nm: 240,
+                    ..Default::default()
+                })
+                .collect(),
+            layers: vec![
+                MarkerLayer {
+                    name: "diff".to_string(),
+                    min_width_nm: 300,
+                    min_space_nm: 360,
+                    ..Default::default()
+                },
+                MarkerLayer {
+                    name: "tap".to_string(),
+                    min_width_nm: 300,
+                    min_space_nm: 360,
+                    ..Default::default()
+                },
+                MarkerLayer {
+                    name: "nwell".to_string(),
+                    min_space_nm: 1700,
+                    ..Default::default()
+                },
+            ],
+            rules: vec![
+                Rule {
+                    layer: "poly".to_string(),
+                    other: "diff".to_string(),
+                    space_nm: Some(300),
+                    ..Default::default()
+                },
+                Rule {
+                    layer: "poly".to_string(),
+                    other: "tap".to_string(),
+                    space_nm: Some(300),
+                    ..Default::default()
+                },
+                Rule {
+                    layer: "diff".to_string(),
+                    other: "tap".to_string(),
+                    space_nm: Some(360),
+                    ..Default::default()
+                },
+                Rule {
+                    layer: "nwell".to_string(),
+                    other: "diff".to_string(),
+                    enclosure_nm: Some(600),
+                    space_nm: Some(600),
+                    ..Default::default()
+                },
+                Rule {
+                    layer: "nwell".to_string(),
+                    other: "tap".to_string(),
+                    enclosure_nm: Some(160),
+                    space_nm: Some(160),
+                    ..Default::default()
+                },
+            ],
+            uncontacted_nm: 400,
+            own_wells: true,
+            ..Default::default()
+        });
+        layout.mos_classes.push(MosClassLayout {
+            device_class: "thick_oxide".to_string(),
+            markers: vec!["dualgate".to_string()],
+            ..Default::default()
+        });
+    });
+
+    // Audited 6 V rules on gf180mcuD with `dualgate` present (COMP aliases diff & tap,
+    // so nwell-to-tap takes 600 nm at a seam where facing distinguishes 160 from 600).
+    let with_dg: BTreeSet<&str> = ["dualgate"].into();
+    let without: BTreeSet<&str> = BTreeSet::new();
+    let cases_with_dg: &[(&str, &str, &str, i64)] = &[
+        ("NW.2b_MV", "nwell", "nwell", 1700),
+        ("DF.3a_MV", "diff", "diff", 360),
+        ("DF.3a_MV", "tap", "tap", 360),
+        ("DF.3a_MV", "diff", "tap", 360),
+        ("DF.16_MV", "nwell", "diff", 600),
+        ("DF.16_MV (COMP alias)", "nwell", "tap", 600),
+        ("PL.5a_MV", "poly", "diff", 300),
+        ("PL.5a_MV", "poly", "tap", 300),
+        ("DV.2", "dualgate", "dualgate", 440),
+        ("DV.3", "dualgate", "diff", 240),
+        ("DV.3", "dualgate", "tap", 240),
+        ("outside poly", "dualgate", "poly", 240),
+        ("outside nwell", "dualgate", "nwell", 240),
+        ("no metal space", "dualgate", "m1", 0),
+    ];
+    for &(rule, a, b, expected) in cases_with_dg {
+        assert_eq!(
+            space(&tech, LeastRows::default(), a, b, &with_dg),
+            Ok(expected),
+            "{rule}: ({a}, {b}) with dualgate"
+        );
+        assert_eq!(
+            space(&tech, LeastRows::default(), b, a, &with_dg),
+            Ok(expected),
+            "{rule}: ({b}, {a}) with dualgate"
+        );
+    }
+    // Without dualgate present, base 3.3 V figures hold.
+    assert_eq!(
+        space(&tech, LeastRows::default(), "nwell", "nwell", &without),
+        Ok(1400)
+    );
+    assert_eq!(
+        space(&tech, LeastRows::default(), "diff", "diff", &without),
+        Ok(280)
+    );
+    assert_eq!(
+        space(&tech, LeastRows::default(), "nwell", "diff", &without),
+        Ok(430)
+    );
+    assert_eq!(
+        space(&tech, LeastRows::default(), "poly", "diff", &without),
+        Ok(100)
+    );
+}

@@ -88,6 +88,8 @@ fn facing_frame<'a>(
         owners,
         edges,
         groups: Vec::new(),
+        device_class: (!placed_frame.device_class.is_empty())
+            .then_some(placed_frame.device_class.as_str()),
     }
 }
 

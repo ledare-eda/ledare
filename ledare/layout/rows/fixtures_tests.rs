@@ -203,6 +203,7 @@ pub fn row(kind: &str, active: Rect, shapes: Vec<Shape>) -> mos::Row {
         top,
         active,
         kind: kind.to_string(),
+        device_class: String::new(),
         net: String::new(),
         rail: None,
         contact_rows: 1,

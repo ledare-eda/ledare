@@ -1175,9 +1175,8 @@ class DescriptorTest(unittest.TestCase):
         self.assertEqual(tech.marker_space("dualgate", "resistor"), 240)
         self.assertEqual(tech.marker_space("dualgate", "dualgate"), 440)
         self.assertEqual(tech.marker_space("dualgate", "m1"), 0)
-        # Step 1: marked classes are not drawable yet.
-        self.assertEqual(tech.drawable_mos_classes, ("core",))
-        self.assertFalse(tech.draws_mos_class("thick_oxide"))
+        self.assertEqual(tech.drawable_mos_classes, ("core", "thick_oxide"))
+        self.assertTrue(tech.draws_mos_class("thick_oxide"))
 
 
 if __name__ == "__main__":

@@ -854,12 +854,161 @@ pub fn argument(value: i128) -> Result<i64, Failure> {
     i64::try_from(value).map_err(|_| Failure::TooLarge)
 }
 
+/// The MOSFET markers of `tech` whose shapes in `near` wholly cover `rect`,
+/// in the rules' order; empty where the PDK declares no MOSFET markers.
+pub fn markers_covering<'t>(
+    tech: &'t Tech,
+    rect: &Rect,
+    near: &Near,
+) -> Result<Vec<&'t str>, Failure> {
+    if tech.mos_markers().is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut found = Vec::new();
+    for m in tech.mos_markers() {
+        let covering: Vec<Rect> = near
+            .near(&[m.layer.as_str()], rect, 0)
+            .into_iter()
+            .filter(|s| s.rect.overlaps(rect))
+            .map(|s| s.rect)
+            .collect();
+        if !covering.is_empty()
+            && geometry::covered(rect, covering.iter().map(|r| Ok::<Rect, Failure>(*r)))?
+        {
+            found.push(m.layer.as_str());
+        }
+    }
+    Ok(found)
+}
+
+/// The view of `tech` under the MOSFET markers in `near` covering `rect`;
+/// None where no marker covers `rect` (or the PDK declares none), in which
+/// case `tech` itself holds the view.
+pub fn view_under(tech: &Tech, rect: &Rect, near: &Near) -> Result<Option<Tech>, Failure> {
+    let markers = markers_covering(tech, rect, near)?;
+    if markers.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(tech.under(markers)?))
+}
+
+/// Whether `rect` on `layer` stays wholly inside every marker in `markers`
+/// in `near` with at least each marker's enclosure for `layer`.
+pub fn inside_markers(
+    tech: &Tech,
+    markers: &[&str],
+    layer: &str,
+    rect: &Rect,
+    near: &Near,
+) -> Result<bool, Failure> {
+    for &marker in markers {
+        let Some(m) = tech.mos_markers().iter().find(|m| m.layer == marker) else {
+            continue;
+        };
+        let enc = match layer {
+            "poly" => m.poly_enclosure_nm,
+            "diff" | "tap" => m.diffusion_enclosure_nm,
+            _ => 0,
+        };
+        let required = if enc > 0 { grown(rect, enc)? } else { *rect };
+        let covering: Vec<Rect> = near
+            .near(&[marker], &required, 0)
+            .into_iter()
+            .filter(|s| s.rect.overlaps(&required))
+            .map(|s| s.rect)
+            .collect();
+        if covering.is_empty()
+            || !geometry::covered(&required, covering.iter().map(|r| Ok::<Rect, Failure>(*r)))?
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// Whether any MOSFET marker band in `near` blocks `enlarged` beside `line`:
+/// inside a band, `enlarged` must keep the marker's enclosure for `line.layer`;
+/// outside a band, `enlarged` must stay outside it and keep `marker_space`.
+fn marker_blocked(
+    tech: &Tech,
+    line: Metal<'_>,
+    enlarged: &Rect,
+    near: &Near,
+) -> Result<Option<String>, Failure> {
+    if tech.mos_markers().is_empty() {
+        return Ok(None);
+    }
+    for m in tech.mos_markers() {
+        let enc = match line.layer {
+            "poly" => m.poly_enclosure_nm,
+            "diff" | "tap" => m.diffusion_enclosure_nm,
+            _ => 0,
+        };
+        let outside_space = tech.marker_space(&m.layer, line.layer)?;
+        if enc == 0 && outside_space == 0 {
+            continue;
+        }
+        let search = enc.max(outside_space);
+        let m_rects: Vec<Rect> = near
+            .near(&[m.layer.as_str()], enlarged, search)
+            .into_iter()
+            .map(|s| s.rect)
+            .collect();
+        if m_rects.is_empty() {
+            continue;
+        }
+        if m_rects.iter().any(|r| r.overlaps(&line.rect)) {
+            let line_inside = geometry::covered(
+                &line.rect,
+                m_rects
+                    .iter()
+                    .filter(|r| r.overlaps(&line.rect))
+                    .map(|r| Ok::<Rect, Failure>(*r)),
+            )?;
+            if !line_inside {
+                return Ok(Some(format!("{}'s enclosure", m.layer)));
+            }
+            let required = if enc > 0 {
+                grown(enlarged, enc)?
+            } else {
+                *enlarged
+            };
+            let still_inside = geometry::covered(
+                &required,
+                m_rects
+                    .iter()
+                    .filter(|r| r.overlaps(&required))
+                    .map(|r| Ok::<Rect, Failure>(*r)),
+            )?;
+            if !still_inside {
+                return Ok(Some(format!("{}'s enclosure", m.layer)));
+            }
+        } else {
+            let too_close = m_rects.iter().any(|r| {
+                (outside_space > 0 && closer(enlarged, r, outside_space))
+                    || (enc > 0 && enlarged.overlaps(r))
+            });
+            if too_close {
+                return Ok(Some(format!("{}'s spacing", m.layer)));
+            }
+        }
+    }
+    Ok(None)
+}
+
 /// How far from an addition on `layer` a shape can stop it
 /// (the old relaxed_rules.py's `_reach`), of a `clearance` that may pass 64 bits,
 /// as a space and an addition's sum may, Python's ints holding it whole.
 pub fn reach(tech: &Tech, room: &Room, layer: &str, clearance: i128) -> Result<i128, Failure> {
-    let space = tech.space(layer, None)?;
-    let relaxed = tech.relaxed_space(layer, None, room.least)?.unwrap_or(0);
+    let mut space = tech.space(layer, None)?;
+    let mut relaxed = tech.relaxed_space(layer, None, room.least)?.unwrap_or(0);
+    if !tech.mos_markers().is_empty() {
+        for m in tech.mos_markers() {
+            let view = tech.under([m.layer.as_str()])?;
+            space = space.max(view.space(layer, None)?);
+            relaxed = relaxed.max(view.relaxed_space(layer, None, room.least)?.unwrap_or(0));
+        }
+    }
     let wide = tech.layer(layer)?.wide_space_nm;
     let separation = room
         .separations
@@ -998,9 +1147,11 @@ pub fn blocker(
     if !room.bbox.contains(&enlarged) {
         return Ok("the cell's box".into());
     }
+    let line_view = view_under(tech, &line.rect, near)?;
+    let line_tech = line_view.as_ref().unwrap_or(tech);
     if !room.abutting.is_empty()
         && crowded(
-            tech,
+            line_tech,
             room,
             Metal {
                 layer: line.layer,
@@ -1036,6 +1187,7 @@ pub fn blocker(
     for other in near.near(&layers, &enlarged, distance) {
         if let Some((check, why)) = stops(
             tech,
+            line_tech,
             room,
             line,
             strips,
@@ -1043,6 +1195,7 @@ pub fn blocker(
             required,
             other.metal(),
             same_net,
+            near,
         )? {
             let candidate = (other.net.clone(), other.layer.clone(), check, why);
             if found.as_ref().is_none_or(|f| candidate < *f) {
@@ -1051,6 +1204,9 @@ pub fn blocker(
         }
     }
     if let Some((_, _, _, why)) = found {
+        return Ok(why);
+    }
+    if let Some(why) = marker_blocked(tech, line, &enlarged, near)? {
         return Ok(why);
     }
     if near_plate(tech, room, line.layer, strips, near)? {
@@ -1066,6 +1222,7 @@ pub fn blocker(
 #[allow(clippy::too_many_arguments)]
 fn stops(
     tech: &Tech,
+    line_tech: &Tech,
     room: &Room,
     line: Metal<'_>,
     strips: &[Rect],
@@ -1073,6 +1230,7 @@ fn stops(
     required: i128,
     other: Metal<'_>,
     same_net: bool,
+    near: &Near,
 ) -> Result<Option<(u8, String)>, Failure> {
     if other.layer != line.layer {
         if other.net != line.net && strips.iter().any(|s| s.overlaps(&other.rect)) {
@@ -1093,8 +1251,11 @@ fn stops(
         // Two pieces of one net that stand apart still keep the layer's
         // space, a notch where they join elsewhere, until the gap between
         // them is filled.
-        let same_space = tech
+        let other_view = view_under(tech, &other.rect, near)?;
+        let other_tech = other_view.as_ref().unwrap_or(tech);
+        let same_space = line_tech
             .space(line.layer, None)?
+            .max(other_tech.space(other.layer, None)?)
             .max(room.base(line.layer, &line.rect))
             .max(room.base(other.layer, &other.rect));
         if apart_at_all(&line.rect, &other.rect) && closer(enlarged, &other.rect, same_space) {
@@ -1102,7 +1263,15 @@ fn stops(
         }
         return Ok(None);
     }
-    let drawn = drawn_space(tech, room, line.layer, line.net, other.net)?;
+    let other_view = view_under(tech, &other.rect, near)?;
+    let other_tech = other_view.as_ref().unwrap_or(tech);
+    let drawn = drawn_space(line_tech, room, line.layer, line.net, other.net)?.max(drawn_space(
+        other_tech,
+        room,
+        other.layer,
+        line.net,
+        other.net,
+    )?);
     let (width, height) = other.rect.spans();
     let wide = tech.wide_space(other.layer, argument(width.min(height))?)?;
     let needed = required

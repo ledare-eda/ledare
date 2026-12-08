@@ -455,6 +455,16 @@ fn gap_rows<S: Solver + Clone>(
             "",
         )?;
     }
+    for apart in &placed.marker_bounds {
+        constraints.add(
+            &format!("$row.{}", apart.lower),
+            &format!("$row.{}", apart.upper),
+            i128::from(apart.least),
+            &apart.reason,
+            &[],
+            "",
+        )?;
+    }
     Ok(held_alike(constraints, placed, names, alike)?)
 }
 
@@ -908,6 +918,7 @@ fn facing_frame<'a>(placed: &'a Rows, frame: &'a lowered_rows::Frame) -> rows_fa
             .chain(bridges.map(|_| None))
             .collect(),
         groups,
+        device_class: (!frame.device_class.is_empty()).then_some(frame.device_class.as_str()),
     }
 }
 
@@ -1215,8 +1226,16 @@ fn within_reach(
     ) else {
         return Ok(());
     };
+    let left_view = rows_facing::frame_view(
+        tech,
+        (!left.device_class.is_empty()).then_some(left.device_class.as_str()),
+    )?;
+    let right_view = rows_facing::frame_view(
+        tech,
+        (!right.device_class.is_empty()).then_some(right.device_class.as_str()),
+    )?;
     let mut spaces: Vec<i64> = Vec::new();
-    for frame in [&left_shapes, &right_shapes] {
+    for (view, frame) in [(&left_view, &left_shapes), (&right_view, &right_shapes)] {
         let shapes: Vec<spacing::Shape<'_>> = frame
             .iter()
             .map(|s| spacing::Shape {
@@ -1225,7 +1244,7 @@ fn within_reach(
                 net: &s.net,
             })
             .collect();
-        for o in spacing::obstacles_of(tech, &shapes, LeastRows::default())? {
+        for o in spacing::obstacles_of(view, &shapes, LeastRows::default())? {
             spaces.push(o.space);
         }
     }
@@ -1244,7 +1263,13 @@ fn within_reach(
         .collect();
     for a in &layers(&left_shapes) {
         for b in &right_layers {
-            spaces.push(spacing::layer_space(tech, a, b)?);
+            spaces.push(rows_facing::frame_layer_space(
+                tech,
+                &left_view,
+                &right_view,
+                a,
+                b,
+            )?);
             if cells {
                 spaces.push(placed::cell_rules::space(
                     tech,

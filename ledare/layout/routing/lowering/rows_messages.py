@@ -87,6 +87,7 @@ def message_of(rows: Rows) -> placed_pb2.Rows:
                 envelope=f.envelope.proto(),
                 extent=f.extent.proto(),
                 shapes=[shape_message(s) for s in f.shapes],
+                device_class=f.device_class,
             )
             for f in rows.frames
         ],
@@ -133,6 +134,12 @@ def message_of(rows: Rows) -> placed_pb2.Rows:
                 lower=a.lower, upper=a.upper, least=a.least, reason=a.reason
             )
             for a in rows.beyond
+        ],
+        marker_bounds=[
+            placed_pb2.Apart(
+                lower=a.lower, upper=a.upper, least=a.least, reason=a.reason
+            )
+            for a in rows.marker_bounds
         ],
         stated=[gap_message(g) for g in rows.stated],
         frame_gaps=[gap_message(g) for g in rows.frame_gaps],
@@ -204,6 +211,7 @@ def rows_of_message(message: placed_pb2.Rows) -> Rows:
                     shape_of_message(s, f"frames[{i}].shapes[{j}]")
                     for j, s in enumerate(f.shapes)
                 ),
+                f.device_class,
             )
             for i, f in enumerate(message.frames)
         ),
@@ -250,6 +258,9 @@ def rows_of_message(message: placed_pb2.Rows) -> Rows:
         least=tuple(message.least),
         beyond=tuple(
             Apart(a.lower, a.upper, a.least, a.reason) for a in message.beyond
+        ),
+        marker_bounds=tuple(
+            Apart(a.lower, a.upper, a.least, a.reason) for a in message.marker_bounds
         ),
         stated=tuple(gap_of_message(g) for g in message.stated),
         frame_gaps=tuple(gap_of_message(g) for g in message.frame_gaps),

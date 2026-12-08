@@ -314,22 +314,37 @@ pub(crate) fn asking_more(
     present: &BTreeSet<&str>,
 ) -> Result<Vec<bool>> {
     let spaces = own_spaces(tech, least_rows, shapes)?;
-    let mut by_layer: BTreeMap<&str, (i64, i64)> = BTreeMap::new();
+    let present_markers: Vec<&str> = present
+        .iter()
+        .copied()
+        .filter(|l| tech.is_mos_marker(l))
+        .collect();
+    let mut by_layer: BTreeMap<&str, (i64, i64, bool)> = BTreeMap::new();
     let mut found = Vec::with_capacity(shapes.len());
     for (s, space) in shapes.iter().zip(spaces) {
         let layer = s.layer.as_str();
-        let (least, held) = match by_layer.get(layer) {
+        let (least, held, marked) = match by_layer.get(layer) {
             Some(&known) => known,
             None => {
+                let mut marker_concerns = tech.is_mos_marker(layer);
+                if !marker_concerns {
+                    for &m in &present_markers {
+                        if tech.marker_affects_layer(m, layer)? {
+                            marker_concerns = true;
+                            break;
+                        }
+                    }
+                }
                 let known = (
                     ordinary(tech, least_rows, layer)?,
                     seams::beyond_pieces(tech, least_rows, layer, present)?,
+                    marker_concerns,
                 );
                 by_layer.insert(layer, known);
                 known
             }
         };
-        found.push(space > least || held > least);
+        found.push(marked || space > least || held > least);
     }
     Ok(found)
 }

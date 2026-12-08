@@ -90,6 +90,12 @@ message Rows {
   // `least_apart`). None where no such bound raises a row as the rows stand
   // with no gap stated.
   repeated Apart beyond = 17;
+  // The bounds that keep every contributor of a MOSFET marker band inside the
+  // band's outer-row edges at any row offsets a lowering may solve: each row
+  // `upper`'s offset at least `least` nm above row `lower`'s. Held apart from
+  // `beyond` so they add constraints without passive-row gap floors or
+  // objective levels. Empty where no frame draws a MOSFET marker band.
+  repeated Apart marker_bounds = 18;
 }
 
 // A placed block's matched group (`Rows.matched_groups`).
@@ -293,6 +299,10 @@ message Frame {
   // boxes of this frame's cells' stated areas within one row, each moving with
   // its row: the other frames' fill exclusions keep their space from them.
   repeated FillBridge bridges = 9;
+  // The frame's MOSFET device class where it is not the descriptor's one
+  // marker-free class (`LayoutRules.mos_classes` entry with no markers);
+  // omitted ("") for passive-only, cell-only, and marker-free frames.
+  string device_class = 10;
 }
 
 // A fill exclusion that an `exclude_fill` group's statement draws over the box

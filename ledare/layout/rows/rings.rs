@@ -440,6 +440,7 @@ fn mirrored_row(row: &mos::Row) -> Result<mos::Row> {
         top: row.top,
         active: flip(&row.active)?,
         kind: row.kind.clone(),
+        device_class: row.device_class.clone(),
         net: String::new(),
         rail: None,
         contact_rows: 1,

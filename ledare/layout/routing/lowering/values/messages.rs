@@ -1930,6 +1930,10 @@ fn rows_of(message: &view::Rows, field: &str) -> Result<Rows, String> {
         named.push((format!("beyond[{i}]"), &a.lower));
         named.push((format!("beyond[{i}]"), &a.upper));
     }
+    for (i, a) in message.marker_bounds.iter().enumerate() {
+        named.push((format!("marker_bounds[{i}]"), &a.lower));
+        named.push((format!("marker_bounds[{i}]"), &a.upper));
+    }
     if !frames.is_empty() {
         match &rows.align {
             Some(Align::Named(aligned)) => {

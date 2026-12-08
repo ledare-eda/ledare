@@ -169,9 +169,11 @@ INVENTORY: dict[str, InventoryEntry] = {
         view="view under markers covering the gate shape (G13 end caps)",
         reads=frozenset(
             {
+                ("dynamic_pair_space", "poly"),
                 ("dynamic_space",),
                 ("extension", "poly", "diff"),
                 ("layer_space", "poly"),
+                ("pair_space", "diff", "poly"),
             }
         ),
     ),
@@ -190,7 +192,7 @@ INVENTORY: dict[str, InventoryEntry] = {
         reads=frozenset({("dynamic_space",)}),
     ),
     "ledare/layout/finish/relaxed_room.rs": InventoryEntry(
-        view="base view (metal room only)",
+        view="view under markers covering the shape (non-metal) / base for metals",
         reads=frozenset({("dynamic_space",)}),
     ),
     "ledare/layout/finish/relaxed_widths.rs": InventoryEntry(
@@ -320,8 +322,14 @@ INVENTORY: dict[str, InventoryEntry] = {
         reads=frozenset({("dynamic_layer_dim",), ("dynamic_space",)}),
     ),
     "ledare/layout/rows/native.rs": InventoryEntry(
-        view="frame's class view / seam lookup",
-        reads=frozenset({("dynamic_space",)}),
+        view="frame's class view / seam lookup / marker band cap growth & min_width_nm",
+        reads=frozenset(
+            {
+                ("dynamic_layer_dim",),
+                ("dynamic_space",),
+                ("extension", "poly", "diff"),
+            }
+        ),
     ),
     "ledare/layout/rows/rings.rs": InventoryEntry(
         view="frame's class view",

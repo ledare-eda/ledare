@@ -2015,6 +2015,7 @@ fn banded_frames(f1: i64, rows: [i64; 3]) -> Rows {
         stepped: Vec::new(),
         least: Vec::new(),
         beyond: Vec::new(),
+        marker_bounds: Vec::new(),
         stated: Vec::new(),
         frame_gaps: vec![Gap::AtLeast(0)],
         align: Some(placed::Align::Bottom),
@@ -2059,6 +2060,7 @@ fn banded_frames(f1: i64, rows: [i64; 3]) -> Rows {
                 cells: vec![name.to_string()],
                 fill_markers: markers.collect(),
                 bridges: Vec::new(),
+                device_class: String::new(),
             }),
         }
     }
@@ -2104,4 +2106,574 @@ fn the_solve_keeps_a_band_of_a_groups_areas_in_two_rows_whatever_their_heights()
     assert!(near.contains("frames f0 and f1"), "{near}");
     let low = takes(&placed, &at(42_500, 10_000)).expect_err("refused");
     assert!(low.contains("frames f0 and f1"), "{low}");
+}
+
+/// gf180mcuD descriptor extended with `dualgate` (`thick_oxide`) and `core`
+/// entries plus multi-marker classes (`class_a`, `class_ab`, `class_c`).
+fn gf180_mos_classes_tech() -> Tech {
+    use pdk_rust_proto::ledare::{
+        GdsLayer, Layer, MarkerLayer, MarkerSpace, MosClassLayout, MosMarker, Rule,
+    };
+    let mut pdk = request_testing::descriptor("gf180mcuD");
+    let template = pdk
+        .device_classes
+        .iter()
+        .find(|d| d.name == "thick_oxide")
+        .expect("thick_oxide class")
+        .clone();
+    for extra in ["class_a", "class_ab", "class_c"] {
+        let mut dev = template.clone();
+        dev.name = extra.to_string();
+        pdk.device_classes.push(dev);
+    }
+    let layout = pdk.layout.get_or_insert_default();
+    let add_layer = |layers: &mut Vec<Layer>, name: &str, gds: i32, space: i64| {
+        layers.push(Layer {
+            name: name.to_string(),
+            gds: buffa::MessageField::some(GdsLayer {
+                layer: gds,
+                datatype: 0,
+                ..Default::default()
+            }),
+            min_width_nm: 440,
+            min_space_nm: space,
+            ..Default::default()
+        });
+    };
+    add_layer(&mut layout.layers, "dualgate", 55, 440);
+    add_layer(&mut layout.layers, "mark_a", 201, 400);
+    add_layer(&mut layout.layers, "mark_b", 202, 500);
+    add_layer(&mut layout.layers, "mark_c", 203, 600);
+    layout.mos_markers.push(MosMarker {
+        layer: "dualgate".to_string(),
+        diffusion_enclosure_nm: 320,
+        poly_enclosure_nm: 220,
+        own_wells: true,
+        layers: vec![
+            MarkerLayer {
+                name: "nwell".to_string(),
+                min_space_nm: 1700,
+                ..Default::default()
+            },
+            MarkerLayer {
+                name: "diff".to_string(),
+                min_width_nm: 300,
+                min_space_nm: 360,
+                ..Default::default()
+            },
+        ],
+        rules: vec![
+            Rule {
+                layer: "poly".to_string(),
+                other: "diff".to_string(),
+                space_nm: Some(300),
+                ..Default::default()
+            },
+            Rule {
+                layer: "nwell".to_string(),
+                other: "diff".to_string(),
+                space_nm: Some(600),
+                ..Default::default()
+            },
+            Rule {
+                layer: "nwell".to_string(),
+                other: "tap".to_string(),
+                space_nm: Some(160),
+                ..Default::default()
+            },
+        ],
+        outside: vec![
+            MarkerSpace {
+                layer: "diff".to_string(),
+                space_nm: 240,
+                ..Default::default()
+            },
+            MarkerSpace {
+                layer: "poly".to_string(),
+                space_nm: 240,
+                ..Default::default()
+            },
+            MarkerSpace {
+                layer: "nwell".to_string(),
+                space_nm: 240,
+                ..Default::default()
+            },
+        ],
+        uncontacted_nm: 400,
+        ..Default::default()
+    });
+    layout.mos_markers.push(MosMarker {
+        layer: "mark_a".to_string(),
+        diffusion_enclosure_nm: 350,
+        poly_enclosure_nm: 150,
+        own_wells: true,
+        outside: vec![
+            MarkerSpace {
+                layer: "diff".to_string(),
+                space_nm: 250,
+                ..Default::default()
+            },
+            MarkerSpace {
+                layer: "poly".to_string(),
+                space_nm: 250,
+                ..Default::default()
+            },
+            MarkerSpace {
+                layer: "nwell".to_string(),
+                space_nm: 250,
+                ..Default::default()
+            },
+            // Explicit outside space between mark_a and mark_c (above max(400, 600)).
+            MarkerSpace {
+                layer: "mark_c".to_string(),
+                space_nm: 800,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    });
+    layout.mos_markers.push(MosMarker {
+        layer: "mark_b".to_string(),
+        diffusion_enclosure_nm: 200,
+        poly_enclosure_nm: 300,
+        own_wells: false,
+        outside: vec![
+            MarkerSpace {
+                layer: "diff".to_string(),
+                space_nm: 220,
+                ..Default::default()
+            },
+            MarkerSpace {
+                layer: "poly".to_string(),
+                space_nm: 220,
+                ..Default::default()
+            },
+            MarkerSpace {
+                layer: "nwell".to_string(),
+                space_nm: 220,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    });
+    layout.mos_markers.push(MosMarker {
+        layer: "mark_c".to_string(),
+        diffusion_enclosure_nm: 260,
+        poly_enclosure_nm: 200,
+        own_wells: true,
+        outside: vec![
+            MarkerSpace {
+                layer: "diff".to_string(),
+                space_nm: 200,
+                ..Default::default()
+            },
+            MarkerSpace {
+                layer: "poly".to_string(),
+                space_nm: 200,
+                ..Default::default()
+            },
+            MarkerSpace {
+                layer: "nwell".to_string(),
+                space_nm: 200,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    });
+    layout.mos_classes = vec![
+        MosClassLayout {
+            device_class: "core".to_string(),
+            markers: vec![],
+            ..Default::default()
+        },
+        MosClassLayout {
+            device_class: "thick_oxide".to_string(),
+            markers: vec!["dualgate".to_string()],
+            ..Default::default()
+        },
+        MosClassLayout {
+            device_class: "class_a".to_string(),
+            markers: vec!["mark_a".to_string()],
+            ..Default::default()
+        },
+        MosClassLayout {
+            device_class: "class_ab".to_string(),
+            markers: vec!["mark_a".to_string(), "mark_b".to_string()],
+            ..Default::default()
+        },
+        MosClassLayout {
+            device_class: "class_c".to_string(),
+            markers: vec!["mark_c".to_string()],
+            ..Default::default()
+        },
+    ];
+    Tech::new(pdk).expect("valid gf180 mos_classes fixture")
+}
+
+/// Two placed frames side by side, each with one row and one facing shape on
+/// `(left_layer, right_layer)`, with stored frame device classes.
+fn two_shape_frames(
+    left_class: &str,
+    left_layer: &str,
+    right_class: &str,
+    right_layer: &str,
+    gap: i64,
+) -> Rows {
+    let left_rect = Rect::new(0, 0, 1000, 1000);
+    let right_rect = Rect::new(1000 + gap, 0, 2000 + gap, 1000);
+    let left_shape = Shape::new(left_layer, left_rect, "");
+    let right_shape = Shape::new(right_layer, right_rect, "");
+    type ShapeEdges = Ordered<Shape, ((String, i64), (String, i64))>;
+    let mut owners = Ordered::new();
+    let mut edges: ShapeEdges = Ordered::new();
+    // Marker bands and wells have edges (unowned); diff/tap/poly have row owners.
+    let assign =
+        |shape: &Shape, row: &str, owners: &mut Ordered<Shape, String>, edges: &mut ShapeEdges| {
+            if matches!(
+                shape.layer.as_str(),
+                "dualgate" | "mark_a" | "mark_b" | "mark_c" | "nwell"
+            ) {
+                edges.insert(
+                    shape.clone(),
+                    ((row.to_string(), 0), (row.to_string(), 1000)),
+                );
+            } else {
+                owners.insert(shape.clone(), row.to_string());
+            }
+        };
+    assign(&left_shape, "r0", &mut owners, &mut edges);
+    assign(&right_shape, "r1", &mut owners, &mut edges);
+    Rows {
+        rows: vec![
+            lowered_rows::Row {
+                name: "r0".into(),
+                offset: 0,
+                envelope: left_rect,
+                frame: "f0".into(),
+                rail: None,
+                contacts: Vec::new(),
+                clearance: 0,
+            },
+            lowered_rows::Row {
+                name: "r1".into(),
+                offset: 0,
+                envelope: right_rect,
+                frame: "f1".into(),
+                rail: None,
+                contacts: Vec::new(),
+                clearance: 0,
+            },
+        ],
+        frames: vec![
+            lowered_rows::Frame {
+                name: "f0".into(),
+                rows: vec!["r0".into()],
+                offset: 0,
+                envelope: left_rect,
+                extent: left_rect,
+                shapes: vec![left_shape.clone()],
+                cells: Vec::new(),
+                fill_markers: Vec::new(),
+                bridges: Vec::new(),
+                device_class: left_class.into(),
+            },
+            lowered_rows::Frame {
+                name: "f1".into(),
+                rows: vec!["r1".into()],
+                offset: 1000 + gap,
+                envelope: right_rect,
+                extent: right_rect,
+                shapes: vec![right_shape.clone()],
+                cells: Vec::new(),
+                fill_markers: Vec::new(),
+                bridges: Vec::new(),
+                device_class: right_class.into(),
+            },
+        ],
+        pins: Ordered::new(),
+        objects: Ordered::new(),
+        anchors: Ordered::new(),
+        owners,
+        edges,
+        reaches: Vec::new(),
+        stepped: Vec::new(),
+        least: Vec::new(),
+        beyond: Vec::new(),
+        marker_bounds: Vec::new(),
+        stated: Vec::new(),
+        frame_gaps: vec![Gap::AtLeast(0)],
+        align: Some(placed::Align::Bottom),
+        shapes: vec![left_shape, right_shape],
+        matched_groups: Vec::new(),
+        placed_channels: Vec::new(),
+    }
+}
+
+/// Every least space of `docs/proposals/mosfet_classes.md`'s "Between frames"
+/// table (plus multi-marker `mark_a`/`mark_b`/`mark_c` lookups), checked
+/// directly through `facing`, lowering's `within_reach`, and a solve: exact at
+/// `expected`, refused 1 grid step short.
+#[test]
+fn each_between_frames_lookup_holds_through_facing_within_reach_and_solve() {
+    let tech = gf180_mos_classes_tech();
+    let cases = [
+        // (label, left_class, left_layer, right_class, right_layer, expected_space)
+        (
+            "two_bands",
+            "thick_oxide",
+            "dualgate",
+            "thick_oxide",
+            "dualgate",
+            440,
+        ),
+        ("band_to_diff", "thick_oxide", "dualgate", "", "diff", 240),
+        ("band_to_tap", "thick_oxide", "dualgate", "", "tap", 240),
+        ("band_to_poly", "thick_oxide", "dualgate", "", "poly", 240),
+        ("band_to_nwell", "thick_oxide", "dualgate", "", "nwell", 240),
+        (
+            "nwell_to_nwell_marked_base",
+            "thick_oxide",
+            "nwell",
+            "",
+            "nwell",
+            1700,
+        ),
+        (
+            "nwell_to_nwell_marked_marked",
+            "thick_oxide",
+            "nwell",
+            "thick_oxide",
+            "nwell",
+            1700,
+        ),
+        (
+            "nwell_to_diff_marked_base",
+            "thick_oxide",
+            "nwell",
+            "",
+            "diff",
+            600,
+        ),
+        (
+            "nwell_to_tap_marked_base",
+            "thick_oxide",
+            "nwell",
+            "",
+            "tap",
+            160,
+        ),
+        ("base_nwell_to_nwell", "", "nwell", "", "nwell", 1400),
+        (
+            "mark_a_to_mark_c_explicit",
+            "class_a",
+            "mark_a",
+            "class_c",
+            "mark_c",
+            800,
+        ),
+        (
+            "mark_b_to_mark_c_max_min",
+            "class_ab",
+            "mark_b",
+            "class_c",
+            "mark_c",
+            600,
+        ),
+    ];
+    for (label, left_class, left_layer, right_class, right_layer, expected) in cases {
+        // Place initially wide apart (3000 nm) so the frame solve frees $frame.f1.
+        let placed = two_shape_frames(left_class, left_layer, right_class, right_layer, 3000);
+
+        // 1. Direct `facing` lookup.
+        let f0 = facing_frame(&placed, &placed.frames[0]);
+        let f1 = facing_frame(&placed, &placed.frames[1]);
+        let pairs = rows_facing::facing(&tech, LeastRows::default(), &[f0], &f1, -10_000)
+            .unwrap_or_else(|e| panic!("{label}: facing failed: {e:?}"));
+        assert_eq!(
+            pairs.len(),
+            1,
+            "{label}: expected 1 facing pair, got {pairs:?}"
+        );
+        assert_eq!(pairs[0].space, expected, "{label}: facing space");
+
+        // 2. Lowering's `within_reach` guard: passes when the two shapes stand
+        // within reach and refuses past `expected` when moved far apart.
+        let near_placed =
+            two_shape_frames(left_class, left_layer, right_class, right_layer, expected);
+        assert_eq!(
+            within_reach(
+                &tech,
+                &near_placed,
+                &near_placed.frames[0],
+                &near_placed.frames[1],
+                0,
+                "test"
+            ),
+            Ok(()),
+            "{label}: within_reach at exact {expected} nm must pass"
+        );
+
+        // 3. Lowering's `frames_apart` + solve: accepts `expected`, refuses `expected - 5`.
+        let (names, _) = free_rows(Some(&placed), true).expect("free rows");
+        let check_at = |gap: i64| -> Result<(), String> {
+            let at = [
+                ("$frame.f0", 0),
+                ("$frame.f1", 1000 + gap),
+                ("$row.r0", 0),
+                ("$row.r1", 0),
+            ];
+            let mut c = Constraints::new(tech.grid(), &at, metric::Native);
+            later(&mut c, &tech, Some(&placed), &names, 1_000_000, false)
+                .map_err(|e| format!("{e:?}"))?;
+            c.solve().map(|_| ()).map_err(|e| format!("{e:?}"))
+        };
+        assert_eq!(
+            check_at(expected),
+            Ok(()),
+            "{label}: exact {expected} nm must pass"
+        );
+        assert!(
+            check_at(expected - 5).is_err(),
+            "{label}: {} nm (1 grid step short) must be refused",
+            expected - 5
+        );
+    }
+}
+
+/// Hand-built lowering request where a free gap's ordinary floor (`least`) is
+/// below `marker_bounds`'s bound and placed distance is at or above it:
+/// - with `marker_bounds`, solving for the narrowest gap stops at the bound;
+/// - with `marker_bounds` omitted, the same solve narrows past it to `least`.
+///
+/// Tested for both a single stack and frames side by side.
+#[test]
+fn lowering_holds_marker_bounds_in_single_stack_and_frames_side_by_side() {
+    let tech = gf180_mos_classes_tech();
+    let make_rows = |framed: bool, with_bound: bool| -> Rows {
+        let r_top = Rect::new(0, 1800, 1000, 2200);
+        let r_bot = Rect::new(0, 0, 1000, 400);
+        let frame_name = if framed { "f0" } else { "" };
+        let mut rows = vec![
+            lowered_rows::Row {
+                name: "top".into(),
+                offset: 1800,
+                envelope: r_top,
+                frame: frame_name.into(),
+                rail: None,
+                contacts: Vec::new(),
+                clearance: 0,
+            },
+            lowered_rows::Row {
+                name: "bot".into(),
+                offset: 0,
+                envelope: r_bot,
+                frame: frame_name.into(),
+                rail: None,
+                contacts: Vec::new(),
+                clearance: 0,
+            },
+        ];
+        let mut frames = Vec::new();
+        let mut frame_gaps = Vec::new();
+        let mut align = None;
+        if framed {
+            let r_side = Rect::new(4000, 0, 5000, 400);
+            rows.push(lowered_rows::Row {
+                name: "side".into(),
+                offset: 0,
+                envelope: r_side,
+                frame: "f1".into(),
+                rail: None,
+                contacts: Vec::new(),
+                clearance: 0,
+            });
+            frames.push(lowered_rows::Frame {
+                name: "f0".into(),
+                rows: vec!["top".into(), "bot".into()],
+                offset: 0,
+                envelope: Rect::new(0, 0, 1000, 2200),
+                extent: Rect::new(0, 0, 1000, 2200),
+                shapes: Vec::new(),
+                cells: Vec::new(),
+                fill_markers: Vec::new(),
+                bridges: Vec::new(),
+                device_class: "thick_oxide".into(),
+            });
+            frames.push(lowered_rows::Frame {
+                name: "f1".into(),
+                rows: vec!["side".into()],
+                offset: 4000,
+                envelope: r_side,
+                extent: r_side,
+                shapes: Vec::new(),
+                cells: Vec::new(),
+                fill_markers: Vec::new(),
+                bridges: Vec::new(),
+                device_class: String::new(),
+            });
+            frame_gaps.push(Gap::AtLeast(0));
+            align = Some(placed::Align::Bottom);
+        }
+        let marker_bounds = if with_bound {
+            vec![placed::Apart {
+                lower: "bot".into(),
+                upper: "top".into(),
+                least: 1600,
+                reason: "keep top's poly inside marker band's bottom edge".into(),
+            }]
+        } else {
+            Vec::new()
+        };
+        Rows {
+            rows,
+            frames,
+            pins: Ordered::new(),
+            objects: Ordered::new(),
+            anchors: Ordered::new(),
+            owners: Ordered::new(),
+            edges: Ordered::new(),
+            reaches: Vec::new(),
+            stepped: Vec::new(),
+            // Ordinary floor is 1000 nm, below marker_bounds's 1600 nm.
+            least: vec![1000],
+            beyond: Vec::new(),
+            marker_bounds,
+            stated: vec![Gap::AtLeast(0)],
+            frame_gaps,
+            align,
+            shapes: Vec::new(),
+            matched_groups: Vec::new(),
+            placed_channels: Vec::new(),
+        }
+    };
+
+    for framed in [false, true] {
+        let solve_min_distance = |with_bound: bool| -> i64 {
+            let placed = make_rows(framed, with_bound);
+            let (names, free) = free_rows(Some(&placed), framed).expect("free rows");
+            let mut fixed: Vec<(&str, i64)> = vec![("$row.bot", 0)];
+            if framed {
+                fixed.push(("$frame.f0", 0));
+                fixed.push(("$row.side", 0));
+            }
+            let mut c = Constraints::new(tech.grid(), &fixed, metric::Native);
+            gap_rows(&mut c, &placed, &names, &[]).expect("gap_rows");
+            let _ = free;
+            // Ask the solver for the tightest feasible offset of $row.top above $row.bot.
+            c.objective.insert("$row.top".to_string(), 1);
+            let solved: std::collections::HashMap<String, i128> =
+                c.solve().expect("solve").into_iter().collect();
+            (solved["$row.top"] - solved.get("$row.bot").copied().unwrap_or(0)) as i64
+        };
+        assert_eq!(
+            solve_min_distance(true),
+            1600,
+            "framed={framed}: solve must stop at marker_bounds (1600 nm)"
+        );
+        assert_eq!(
+            solve_min_distance(false),
+            1000,
+            "framed={framed}: without marker_bounds, solve narrows past it to ordinary floor (1000 nm)"
+        );
+    }
 }

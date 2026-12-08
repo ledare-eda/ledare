@@ -334,6 +334,11 @@ impl Finishing<'_, '_> {
                 spacing::wide_stub_problems(&self.inputs.tech, &shapes)
                     .map_err(|e| self.rules_failed(e))
             }
+            "mos_markers" => {
+                let flat = self.flat()?;
+                let shapes = spacing_shapes(&flat);
+                mos_markers::problems(&self.inputs.tech, &shapes).map_err(|e| self.rules_failed(e))
+            }
             "unreached" => {
                 let pins = self.pins_of_cell();
                 let pins: Vec<(&str, Rect)> = pins.iter().map(|(n, r)| (n.as_str(), *r)).collect();
