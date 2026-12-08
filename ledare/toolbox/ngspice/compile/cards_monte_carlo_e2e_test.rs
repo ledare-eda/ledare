@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! End-to-end tests for Step 2 of `docs/proposals/child_forms.md`: a module of
+//! End-to-end tests for Step 2 of `docs/proposals/done/child_forms.md`: a module of
 //! cards placed more than once under Monte Carlo, run through the ngspice
 //! simulator's two programs (`ngspice_compile` and `kernel`, on pinned
 //! `//third_party/ngspice` and both `sky130A` and `gf180mcuD` mismatch models),

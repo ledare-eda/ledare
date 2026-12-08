@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Splices stated children's `BlockUnderTest` circuits into a layoutless
-//! variant's schematic `BlockUnderTest` (`proposals/child_forms.md`, "The
+//! variant's schematic `BlockUnderTest` (`proposals/done/child_forms.md`, "The
 //! splice").
 //!
 //! Reads the parent schematic's `BlockUnderTest` (`--parent`), the parent's
@@ -471,7 +471,7 @@ fn stress_choice_words(chosen: &ChosenStress) -> String {
 }
 
 /// Builds the lead `resting` line describing the spliced children's forms and
-/// the undrawn parent wiring (`proposals/child_forms.md`, "What the report
+/// the undrawn parent wiring (`proposals/done/child_forms.md`, "What the report
 /// records").
 fn child_forms_resting_lead(base: &str, forms: &[ChildForm]) -> String {
     let extracted: Vec<&str> = forms
