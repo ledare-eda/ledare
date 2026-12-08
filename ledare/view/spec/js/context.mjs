@@ -67,6 +67,14 @@ export const limitOfLine = (key) =>
   (limits &&
     Array.from(limits.content.children).find((c) => c.dataset.limit === key)) ||
   null;
+// A row's account of its limit, as the server names it (live.rs,
+// `limit_names`): by its row's key, its own, or by its expectation's key,
+// which every row of it, of a collection's keys too, has.
+export const limitOfRow = (row) =>
+  (row &&
+    (limitOfLine(row.key) ||
+      (row.ekey ? limitOfLine(row.test + "/" + row.ekey) : null))) ||
+  null;
 // The fixtures' views, of which the schematic view's script places
 // copies (schematic_view.js, `place`).
 const fixtureViews = root && root.querySelector(":scope > .schematic-views");

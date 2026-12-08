@@ -155,7 +155,9 @@ pub fn resolve(view: &BenchView, selector: &str) -> Result<String, String> {
                     .into_iter()
                     .flatten()
                     .flat_map(|r| r.lines.iter())
-                    .find(|l| format!("{}/{}", l.test, l.label) == line)
+                    // By its row's name, its id where a label is several
+                    // rows', as the page names it (`row_name`).
+                    .find(|l| format!("{}/{}", l.test, crate::results_html::row_name(l)) == line)
                     .and_then(|l| usize::try_from(l.worst).ok())
             } else {
                 condition_index(view, test, named)

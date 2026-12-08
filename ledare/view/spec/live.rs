@@ -208,7 +208,7 @@ fn line_row() -> Markup {
             x-bind:data-line="item.key" x-bind:aria-expanded="String(item.key === sel)" {
             td.chev {
                 button.disc type="button" x-bind:aria-expanded="String(item.key === sel)"
-                    x-bind:aria-label="item.key" x-bind:tabindex="rowTabIndex(item.key)" {
+                    x-bind:aria-label="rowName(item)" x-bind:tabindex="rowTabIndex(item.key)" {
                 // A chevron of two smooth strokes, centred in its 7 px
                 // square, so that a quarter turn keeps it in place.
                 svg width="7" height="7" viewBox="0 0 7 7" aria-hidden="true" {
@@ -772,21 +772,58 @@ pub fn limits(view: &BenchView) -> Markup {
     html! {
         template.limits {
             @for test in &view.tests {
-                @for e in &test.expectations {
+                @for (k, e) in test.expectations.iter().enumerate() {
                     @if !e.limits.is_empty() || !e.holds.is_empty() {
-                        @let labels: Vec<&str> = if e.members.is_empty() {
-                            vec![e.label.as_str()]
-                        } else {
-                            e.members.iter().map(|m| m.label.as_str()).collect()
-                        };
-                        @for label in labels {
-                            dl.kv data-limit={ (test.name) "/" (label) } { (limit_account(e)) }
+                        @for name in limit_names(view, test, k) {
+                            dl.kv data-limit={ (test.name) "/" (name) } { (limit_account(e)) }
                         }
                     }
                 }
             }
         }
     }
+}
+
+/// The names under which `test`'s expectation at `index` gives its limit's
+/// account, by which the page finds a row's (`js/context.mjs`,
+/// `limitOfRow`): of an expectation, its key (`results::expectation_key`),
+/// which a row of it, its members' of a collection that only the run knows
+/// too, names it by; of `each({...})`, each member's row's name, its label,
+/// or of a label that several rows have its id, the lines' (`Line.row`) or
+/// of a view without results its row's (`results_html::bench_rows`).
+fn limit_names(view: &BenchView, test: &proto::Test, index: usize) -> Vec<String> {
+    let e = &test.expectations[index];
+    if e.members.is_empty() {
+        return vec![crate::results::expectation_key(test, index)];
+    }
+    let key = crate::results::expectation_key(test, index);
+    let lines: Vec<&proto::Line> = [view.extracted.as_option(), view.schematic.as_option()]
+        .into_iter()
+        .flatten()
+        .flat_map(|r| r.lines.iter())
+        .filter(|l| l.test == test.name && l.expectation == key)
+        .collect();
+    let bench = crate::results_html::bench_rows(test);
+    let mut names: Vec<String> = Vec::new();
+    for member in &e.members {
+        let name = lines
+            .iter()
+            .find(|l| l.key.as_deref() == Some(member.key.as_str()))
+            .map(|l| crate::results_html::row_name(l).to_owned())
+            .or_else(|| {
+                bench
+                    .iter()
+                    .find(|row| {
+                        row.expectation == index && row.member.as_deref() == Some(&member.key)
+                    })
+                    .map(|row| row.name.clone())
+            })
+            .unwrap_or_else(|| member.label.clone());
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names
 }
 
 /// An expectation's bounds and guideline, as `limits` shows them.

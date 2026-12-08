@@ -7,9 +7,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  BENCH,
   FIGURES,
   button,
   cells,
+  chosen,
   click,
   expectation,
   figureTab,
@@ -20,6 +22,7 @@ import {
   specView,
   texts,
   unitView,
+  view,
   viewOf,
 } from "./testing.mjs";
 
@@ -288,7 +291,7 @@ test("two rows of one label are two rows, each by its own id, never merged", asy
   for (const k of ["s", "x"]) {
     const lines = data.results[k].lines;
     const gain = lines.find((l) => l.l === "gain");
-    for (const r of ["#0:3:clk", "#1:3:clk"])
+    for (const r of ["#0.3.clk", "#1.3.clk"])
       lines.push({
         ...gain,
         l: "coupling_clk",
@@ -309,15 +312,91 @@ test("two rows of one label are two rows, each by its own id, never merged", asy
         rd: ["of the whole test (1 group)"],
       });
   }
-  const dom = await load(specView("a", "response/#1:3:clk@0", false, data));
+  const dom = await load(specView("a", "response/#1.3.clk@0", false, data));
   const root = viewOf(dom.window.document, "a");
-  for (const id of ["#0:3:clk", "#1:3:clk"]) {
+  for (const id of ["#0.3.clk", "#1.3.clk"]) {
     const found = row(root, "response/" + id);
     assert.ok(found, id);
     const shown = cells(found).map((c) => c.textContent);
     assert.ok(shown.includes("coupling_clk"), shown.join(" | "));
     assert.ok(shown.includes("✕ error"), shown.join(" | "));
   }
+});
+
+test("a view without results lists the server's rows, by their names, in its order", async () => {
+  const data = JSON.parse(JSON.stringify(BENCH));
+  const e = data.tests.response.e;
+  // Two spans, keyed by their positions, and a label "1", which an object
+  // orders first: the server lists the rows (results_html.rs, `br`).
+  const span = expectation(["gain"], "at_least", "gain.gain at least 1 dB");
+  e["#2"] = { ...span, lb: "span" };
+  e["#3"] = { ...span, lb: "span", claim: "gain.gain at least 2 dB" };
+  e["1"] = expectation(["gain"], "at_least", "gain.gain at least 3 dB");
+  data.tests.response.br = [
+    ...Object.keys(BENCH.tests.response.e).map((k) => [k, k, -1]),
+    ["#2", "#2", -1],
+    ["#3", "#3", -1],
+    ["1", "1", -1],
+  ];
+  const dom = await load(view("a", "", false, data));
+  const root = viewOf(dom.window.document, "a");
+  const lines = [...pane(root).querySelectorAll("tr.row")]
+    .map((r) => r.dataset.line)
+    .filter((key) => key.startsWith("response/"));
+  assert.deepEqual(lines.slice(-3), [
+    "response/#2",
+    "response/#3",
+    "response/1",
+  ]);
+  for (const key of ["response/#2", "response/#3"])
+    assert.ok(
+      cells(row(root, key)).some((c) => c.textContent === "span"),
+      key,
+    );
+});
+
+test("a row's limit account is its own, by its row or its expectation's key", async () => {
+  const data = JSON.parse(JSON.stringify(FIGURES));
+  for (const k of ["s", "x"]) {
+    const lines = data.results[k].lines;
+    const gain = lines.find((l) => l.l === "gain");
+    // A shared label's row, by its id, of gain's expectation; and a
+    // member of a collection that only the run knows, of gain_{}.
+    lines.push({ ...gain, l: "coupling_clk", r: "#1", rk: lines.length });
+    lines.push({ ...gain, l: "gain_out", e: "gain_{}", rk: lines.length });
+  }
+  const limits =
+    '<template class="limits">' +
+    '<dl class="kv" data-limit="response/gain"><dt>limit</dt><dd><code>own</code></dd></dl>' +
+    '<dl class="kv" data-limit="response/gain_{}"><dt>limit</dt><dd><code>runtime</code></dd></dl>' +
+    "</template>";
+  const dom = await load(view("a", "response/#1", false, data, limits));
+  const root = viewOf(dom.window.document, "a");
+  const whence = () => pane(root).querySelector(".rdetail .dmore .whence");
+  assert.equal(chosen(root), "response/#1");
+  assert.notEqual(whence().style.display, "none");
+  assert.deepEqual(texts(whence(), "code"), ["own"]);
+  await click(dom, cells(row(root, "response/gain_out"))[0]);
+  assert.notEqual(whence().style.display, "none");
+  assert.deepEqual(texts(whence(), "code"), ["runtime"]);
+});
+
+test("a shared label's row and its worst open by its id, as the command line resolves them", async () => {
+  const data = JSON.parse(JSON.stringify(FIGURES));
+  for (const k of ["s", "x"]) {
+    const lines = data.results[k].lines;
+    const gain = lines.find((l) => l.l === "gain");
+    gain.r = "#0";
+    lines.push({ ...gain, r: "#1", rk: lines.length, w: 1 });
+  }
+  const dom = await load(
+    specView("a", "result:response/#1@worst", false, data),
+  );
+  const root = viewOf(dom.window.document, "a");
+  assert.equal(chosen(root), "response/#1");
+  // The disclosure says its test and label, never its id.
+  const named = row(root, "response/#1").querySelector("button.disc");
+  assert.equal(named.getAttribute("aria-label"), "response/gain");
 });
 
 // The report's order of nearest failing, as the page's data carries it
@@ -557,15 +636,11 @@ test("a group's error is of its own expectation's line alone", async () => {
   }
 });
 
-test("a view without results names rows of a shared label by their ids", async () => {
-  const { idPrefix, rowKey } = await import("./js/model.mjs");
-  // No label begins with as many #s as an id does, whatever the labels.
-  assert.equal(idPrefix(["span", "#0", "##x"]), "###");
-  assert.equal(idPrefix(["span"]), "#");
-  // A line's row: its id where it has one, else its label.
+test("a line's row key is its id where it has one, else its label", async () => {
+  const { rowKey } = await import("./js/model.mjs");
   assert.equal(
-    rowKey({ t: "c", l: "coupling_clk", r: "#0:3:clk" }),
-    "c/#0:3:clk",
+    rowKey({ t: "c", l: "coupling_clk", r: "#0.3.clk" }),
+    "c/#0.3.clk",
   );
   assert.equal(rowKey({ t: "c", l: "gain" }), "c/gain");
 });

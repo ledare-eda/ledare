@@ -6026,7 +6026,7 @@ mod groups {
             [
                 (
                     "coupling_clk".into(),
-                    "#0:3:clk".into(),
+                    "#0.3.clk".into(),
                     "clk".into(),
                     false,
                     1
@@ -6052,7 +6052,7 @@ mod groups {
         );
         let mut data = String::new();
         crate::results_html::json(&found, &mut data, false);
-        assert!(data.contains("\"r\":\"#0:3:clk\""), "row ids in the data");
+        assert!(data.contains("\"r\":\"#0.3.clk\""), "row ids in the data");
         assert!(data.contains("\"r\":\"#1\""), "row ids in the data");
     }
 
@@ -6102,10 +6102,10 @@ mod groups {
         assert_eq!(
             rows,
             [
-                ("coupling_clk".into(), "#0:3:clk".into(), "clk".into()),
-                ("coupling_out".into(), "#0:3:out".into(), "out".into()),
-                ("coupling_clk".into(), "#1:3:clk".into(), "clk".into()),
-                ("coupling_out".into(), "#1:3:out".into(), "out".into()),
+                ("coupling_clk".into(), "#0.3.clk".into(), "clk".into()),
+                ("coupling_out".into(), "#0.3.out".into(), "out".into()),
+                ("coupling_clk".into(), "#1.3.clk".into(), "clk".into()),
+                ("coupling_out".into(), "#1.3.out".into(), "out".into()),
             ]
         );
         let words = crate::summary::render(&found);
@@ -6116,7 +6116,7 @@ mod groups {
         );
         let keys = crate::results_html::keys(&found);
         assert!(
-            keys.contains(&"result:coupled/#1:3:clk".to_string()),
+            keys.contains(&"result:coupled/#1.3.clk".to_string()),
             "{keys:?}"
         );
     }
@@ -6143,5 +6143,116 @@ mod groups {
         assert_eq!(names, ["gain", "#1", "#2"]);
         let keys = crate::results_html::keys(&found);
         assert!(keys.contains(&"result:response/#2".to_string()), "{keys:?}");
+    }
+
+    #[test]
+    fn a_view_without_results_lists_its_rows_and_their_names_in_the_spec_order() {
+        // Two spans and a label "1", which a script's object would order
+        // first: the server lists the rows, the spans by their ids, "1" last
+        // as the spec has it, and the selection names them alike.
+        let spec = spec(
+            "",
+            "                at_least(gain.gain, q(\"1 dB\"), label = \"span\"),\n                at_least(gain.gain, q(\"2 dB\"), label = \"span\"),\n                at_least(gain.gain, q(\"3 dB\"), label = \"1\"),\n",
+        );
+        let found = made_of(spec, None, None).expect("a view");
+        let mut data = String::new();
+        crate::results_html::json(&found, &mut data, false);
+        assert!(
+            data.contains("\"br\":[[\"#0\",\"#0\",-1],[\"#1\",\"#1\",-1],[\"1\",\"1\",-1]]"),
+            "{}",
+            &data[data.find("\"br\"").unwrap_or(0)..][..200.min(data.len())]
+        );
+        let keys = crate::results_html::keys(&found);
+        let rows: Vec<&String> = keys
+            .iter()
+            .filter(|k| k.starts_with("result:response/") && !k.contains('@'))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                "result:response/#0",
+                "result:response/#1",
+                "result:response/1"
+            ]
+        );
+        // Only a test whose names or order need it lists its rows.
+        assert_eq!(data.matches("\"br\":").count(), 1);
+        // A measure's readers link each expectation's row by its name.
+        let readers: Vec<(&[String], &[String])> = found
+            .measurements
+            .iter()
+            .flat_map(|m| m.readers.iter())
+            .filter(|r| r.test == "response")
+            .map(|r| (r.expectations.as_slice(), r.rows.as_slice()))
+            .collect();
+        assert_eq!(
+            readers,
+            [(
+                &["span".to_string(), "span".to_string(), "1".to_string()][..],
+                &["#0".to_string(), "#1".to_string(), "1".to_string()][..]
+            )]
+        );
+        // Of a test of no shared label, none, as before.
+        assert!(
+            found
+                .measurements
+                .iter()
+                .flat_map(|m| m.readers.iter())
+                .filter(|r| r.test != "response")
+                .all(|r| r.rows.is_empty())
+        );
+    }
+
+    #[test]
+    fn the_command_line_resolves_a_shared_labels_row_and_its_worst_as_the_page_does() {
+        // coupling_clk's measured line, #1, beside the grouped error's rows:
+        // @worst is its own worst, and its limit's account is its own
+        // expectation's, by its key.
+        let at = |vdd: f64, value: f64| {
+            let mut m = crate::testing::measured("coupled", "coupling_clk", "tt", 27.0, value, 0.0);
+            m.unit = "fF".into();
+            m.condition.as_option_mut().expect("a condition").vdd = MessageField::some(q(vdd, "V"));
+            m.limit = MessageField::some(Limit {
+                kind: Some(limit::Kind::AtMost(2.0)),
+                ..Default::default()
+            });
+            m.margin = 2.0 - value;
+            m
+        };
+        let found = coupled(
+            "                at_most(each(layout().coupling[\"inp\"]), bound, label = \"coupling_{}\"),\n                at_most(q(\"1 fF\") * condition().supply_scale, q(\"2 fF\"), label = \"coupling_clk\"),\n",
+            &["clk", "out"],
+            vec![at(1.8, 1.0), at(1.8 * 1.1, 1.1)],
+            vec![coupled_error("coupling_{}", 0)],
+        );
+        let measured = found
+            .extracted
+            .as_option()
+            .expect("results")
+            .lines
+            .iter()
+            .find(|l| l.test == "coupled" && l.row == "#1")
+            .expect("the measured line");
+        let worst = measured.worst;
+        assert!(worst >= 0);
+        assert_eq!(
+            crate::select::resolve(&found, "result:coupled/#1@worst"),
+            Ok(format!("result:coupled/#1@{worst}"))
+        );
+        assert_eq!(
+            crate::select::resolve(&found, "coupled/#0.3.clk"),
+            Ok("result:coupled/#0.3.clk".to_string())
+        );
+        // Each row's account by its own name or its expectation's key.
+        let limits = crate::live::limits(&found).into_string();
+        assert!(
+            limits.contains("data-limit=\"coupled/coupling_clk\""),
+            "{limits}"
+        );
+        assert!(
+            limits.contains("data-limit=\"coupled/coupling_{}\""),
+            "{limits}"
+        );
+        assert_eq!(measured.expectation, "coupling_clk");
     }
 }

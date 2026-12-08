@@ -12,7 +12,7 @@ import {
   inEmbedded,
   judged,
   layoutView,
-  limitOfLine,
+  limitOfRow,
   results,
   root,
   setResults,
@@ -185,11 +185,11 @@ export function component() {
     },
     chosen: () => chosenRow(),
     hasLimit() {
-      return !!limitOfLine(this.sel);
+      return !!limitOfRow(chosenRow());
     },
     // The chosen line's account of its limit, the server's, copied.
     limitAccount(target) {
-      const account = limitOfLine(this.sel);
+      const account = limitOfRow(chosenRow());
       fillIn(target, ...(account ? [account.cloneNode(true)] : []));
     },
     chosenTest: () => (chosenRow() || {}).test || "",
@@ -269,6 +269,11 @@ export function component() {
       event.stopPropagation();
       if (tr.dataset.line) this.focus = tr.dataset.line;
       focusRow(tr);
+    },
+    // A row's disclosure's name: its test and its label, as a reader
+    // reads them, never its row's id.
+    rowName(item) {
+      return item.row ? item.row.test + "/" + item.row.label : item.key;
     },
     rowTabIndex(key) {
       const first = (ordered(rows())[0] || {}).key || null;

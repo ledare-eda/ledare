@@ -101,6 +101,10 @@ pub(crate) struct BenchRow<'t> {
     pub label: &'t str,
     pub measures: &'t [String],
     pub name: String,
+    /// The expectation's position among its test's, and of `each({...})`
+    /// the member's key.
+    pub expectation: usize,
+    pub member: Option<String>,
 }
 
 /// `test`'s rows of a view without results, in the spec's order, each
@@ -116,6 +120,8 @@ pub(crate) fn bench_rows(test: &proto::Test) -> Vec<BenchRow<'_>> {
                 label: &e.label,
                 measures: &e.measures,
                 name: String::new(),
+                expectation: k,
+                member: None,
             };
             rows.push((row, k.to_string()));
         } else {
@@ -124,6 +130,8 @@ pub(crate) fn bench_rows(test: &proto::Test) -> Vec<BenchRow<'_>> {
                     label: &member.label,
                     measures: &member.measures,
                     name: String::new(),
+                    expectation: k,
+                    member: Some(member.key.clone()),
                 };
                 rows.push((row, format!("{k}.{m}")));
             }
@@ -148,6 +156,14 @@ pub(crate) fn bench_rows(test: &proto::Test) -> Vec<BenchRow<'_>> {
         .zip(names)
         .map(|((row, _), name)| BenchRow { name, ..row })
         .collect()
+}
+
+/// Whether `key` is one that a script's object orders before its others,
+/// as an array's index: `0`, or digits not begun with `0`, below 2^32 - 1.
+fn index_like(key: &str) -> bool {
+    (key == "0"
+        || (!key.starts_with('0') && !key.is_empty() && key.bytes().all(|b| b.is_ascii_digit())))
+        && key.parse::<u64>().is_ok_and(|n| n < u64::from(u32::MAX))
 }
 
 /// The name of `line`'s row, by which the page's lines and its selection
@@ -301,6 +317,38 @@ pub fn json(view: &BenchView, out: &mut String, saved_curves: bool) {
                 members.join(",")
             );
         }
+        // The rows of a view without results, in the spec's order, each its
+        // name, the expectation's key and of `each({...})` the member's
+        // index, the page's alone (`benchRows`), where its expectations' keys
+        // in a map's order would say other names or another order: of a
+        // label that several rows have, or a key that a script's object
+        // orders first, as an index; none of any other, whose page keeps
+        // its bytes.
+        let rows = bench_rows(test);
+        let keys: Vec<String> = (0..test.expectations.len())
+            .map(|k| crate::results::expectation_key(test, k))
+            .collect();
+        let mut listed_rows = String::new();
+        if rows.iter().any(|row| row.name != row.label) || keys.iter().any(|k| index_like(k)) {
+            let listed: Vec<String> = rows
+                .iter()
+                .map(|row| {
+                    let member = row.member.as_ref().and_then(|key| {
+                        test.expectations[row.expectation]
+                            .members
+                            .iter()
+                            .position(|m| m.key == *key)
+                    });
+                    format!(
+                        "[{},{},{}]",
+                        js(&row.name),
+                        js(&keys[row.expectation]),
+                        member.map_or("-1".to_owned(), |m| m.to_string())
+                    )
+                })
+                .collect();
+            listed_rows = format!(",\"br\":[{}]", listed.join(","));
+        }
         let measures: Vec<String> = test
             .measures
             .iter()
@@ -336,7 +384,7 @@ pub fn json(view: &BenchView, out: &mut String, saved_curves: bool) {
         let written = test.conditions.as_option();
         let _ = write!(
             out,
-            "}},\"m\":{{{}}},\"d\":{},\"cw\":{},\"cs\":{},\"ms\":[{}]}}",
+            "}}{listed_rows},\"m\":{{{}}},\"d\":{},\"cw\":{},\"cs\":{},\"ms\":[{}]}}",
             measures.join(","),
             js(&test.doc),
             js(written.map_or("", |c| c.written.as_str())),

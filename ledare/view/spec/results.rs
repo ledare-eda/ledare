@@ -420,6 +420,60 @@ pub(crate) fn expectation_key(test: &proto::Test, index: usize) -> String {
     }
 }
 
+/// Each reader's row names of `view`, of a test whose expectations share a
+/// label (`Reader.rows`): of each expectation that reads its measure, its
+/// first row's name, a line's (`Line.row`) or of a view without results
+/// its row's (`results_html::bench_rows`), so that a link to it selects its
+/// row, as a label names none of several.
+pub(crate) fn reader_rows(view: &mut proto::BenchView) {
+    let lines: Vec<proto::Line> = [view.extracted.as_option(), view.schematic.as_option()]
+        .into_iter()
+        .flatten()
+        .flat_map(|r| r.lines.iter().cloned())
+        .collect();
+    let tests = view.tests.clone();
+    for measurement in &mut view.measurements {
+        for reader in &mut measurement.readers {
+            let Some(test) = tests.iter().find(|t| t.name == reader.test) else {
+                continue;
+            };
+            let shared = test.expectations.iter().any(|e| {
+                test.expectations
+                    .iter()
+                    .filter(|o| o.label == e.label)
+                    .count()
+                    > 1
+            });
+            if !shared {
+                continue;
+            }
+            let bench = crate::results_html::bench_rows(test);
+            reader.rows = test
+                .expectations
+                .iter()
+                .enumerate()
+                .filter(|(_, e)| e.measures.contains(&reader.measure))
+                .map(|(k, e)| {
+                    lines
+                        .iter()
+                        .find(|l| {
+                            l.test == test.name
+                                && expectation_index(test, &l.expectation) == Some(k)
+                        })
+                        .map(|l| crate::results_html::row_name(l).to_owned())
+                        .or_else(|| {
+                            bench
+                                .iter()
+                                .find(|row| row.expectation == k)
+                                .map(|row| row.name.clone())
+                        })
+                        .unwrap_or_else(|| e.label.clone())
+                })
+                .collect();
+        }
+    }
+}
+
 /// Whether `a` and `b`, lines of the two checks, are one row: of one test,
 /// one label and one row id (`Line.row`), which tells apart the rows of a
 /// label that several rows of a test have (`assign_rows`).
@@ -2271,13 +2325,14 @@ impl Filler<'_> {
                     // The id of the expectations that it is of, which
                     // `assign_rows` begins and keeps of a label that several
                     // rows have: each's position and of `each(...)` its key,
-                    // its length first, so that two sets read apart.
+                    // its length first, so that two sets read apart, of no
+                    // `:`, which a selector's prefix ends at.
                     row: match row_owners.as_slice() {
                         [] => "?".to_owned(),
                         owners => owners
                             .iter()
                             .map(|(at, key)| match key {
-                                Some(key) => format!("{at}:{}:{key}", key.len()),
+                                Some(key) => format!("{at}.{}.{key}", key.len()),
                                 None => at.to_string(),
                             })
                             .collect::<Vec<_>>()

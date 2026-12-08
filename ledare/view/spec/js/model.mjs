@@ -341,6 +341,7 @@ export function model() {
       key,
       test: line.t,
       label: line.l,
+      ekey: line.e || null,
       spec,
       conditions: test.c || [],
       grid: test.g || null,
@@ -357,37 +358,32 @@ export function model() {
 
 // The rows of a view without results: each expectation's line in the
 // spec's order, a member of `each({...})` its own, of nothing measured,
-// each named by its label, or of a label that several rows have by the id
-// of its expectation's position and of a member its index, begun with `#`s
-// that no label of the test begins with, as results_html.rs's `bench_rows`
-// names them: a label is no row's identity.
+// each by its name, its label, or of a label that several rows have its
+// id: as the server lists them (`br`, results_html.rs `bench_rows`) where it
+// does, as no script's object orders its keys as the spec does, else of the
+// expectations' map, by its labels.
 function benchRows() {
   const rows = [];
   for (const [name, test] of Object.entries(data.tests)) {
-    // Each expectation by its key, which is its label but of a label that
-    // another expectation of the test has too (results.rs,
-    // `expectation_key`), whose label it gives apart (`lb`).
-    const listed = [];
-    const labels = [];
-    Object.entries(test.e || {}).forEach(([key, spec], k) => {
-      const label = spec.lb || key;
-      labels.push(label);
-      const members = spec.mb && spec.mb.length ? spec.mb : null;
-      if (members)
-        members.forEach(([l, v, m, claim], i) => {
-          labels.push(l);
-          listed.push([l, { ...spec, m, v, claim }, k + "." + i]);
-        });
-      else listed.push([label, spec, String(k)]);
-    });
-    const prefix = idPrefix(labels);
-    for (const [l, own, id] of listed) {
-      const shared = listed.filter(([other]) => other === l).length > 1;
+    const listed = test.br
+      ? test.br.map(([row, ekey, member]) => [row, ekey, member])
+      : Object.entries(test.e || {}).flatMap(([ekey, spec]) =>
+          spec.mb && spec.mb.length
+            ? spec.mb.map(([l], i) => [l, ekey, i])
+            : [[spec.lb || ekey, ekey, -1]],
+        );
+    for (const [row, ekey, member] of listed) {
+      const whole = (test.e || {})[ekey] || {};
+      const mb = member >= 0 ? whole.mb[member] : null;
+      const [label, spec] = mb
+        ? [mb[0], { ...whole, m: mb[2], v: mb[1], claim: mb[3] }]
+        : [whole.lb || ekey, whole];
       rows.push({
-        key: name + "/" + (shared ? prefix + id : l),
+        key: name + "/" + row,
         test: name,
-        label: l,
-        spec: own,
+        label,
+        ekey,
+        spec,
         conditions: test.c || [],
         grid: test.g || null,
         nominal: test.nom,
@@ -401,18 +397,6 @@ function benchRows() {
     }
   }
   return rows;
-}
-
-// A prefix of `#`s longer than any that one of `labels` begins with, so
-// that an id that it begins is none of them (results.rs, `id_prefix`).
-export function idPrefix(labels) {
-  let longest = 0;
-  for (const label of labels) {
-    let n = 0;
-    while (label[n] === "#") n += 1;
-    longest = Math.max(longest, n);
-  }
-  return "#".repeat(longest + 1);
 }
 
 // A line's row's key, its test's and its row's name: its row id where a

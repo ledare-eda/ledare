@@ -886,4 +886,9 @@ message Reader {
   string population = 3;
   // The labels of the test's expectations that read the measure.
   repeated string expectations = 4;
+  // Of a test whose expectations share a label, each one's row's name, by
+  // which a link selects its row (results_html.rs, `row_name`,
+  // `bench_rows`), as its label names no one row; empty of any other test,
+  // whose rows its labels name.
+  repeated string rows = 5;
 }

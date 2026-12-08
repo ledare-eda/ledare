@@ -700,7 +700,10 @@ fn measurement_card(m: &proto::Measurement) -> Markup {
                         ": "
                         @for (j, label) in r.expectations.iter().enumerate() {
                             @if j > 0 { ", " }
-                            (go(&format!("result:{}/{}", r.test, label), label))
+                            // Its row, by its name where a label names
+                            // several (`Reader.rows`), else by its label.
+                            @let row = r.rows.get(j).unwrap_or(label);
+                            (go(&format!("result:{}/{}", r.test, row), label))
                         }
                     }
                 }
