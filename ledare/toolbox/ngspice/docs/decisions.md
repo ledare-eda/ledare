@@ -1035,63 +1035,67 @@ first order (moving only by what the extracted wiring between them does). A
 schematic device is one instance, whose value is its units' sum over the square
 root of their number, which moves it as its units move its fingers, to first
 order, so that the same sample before and after layout differs by what the
-layout does. A module placed at several paths is written once per path; a dummy,
-no unit, takes the models' nominal values. Monte Carlo samples simulate in
-solver actions of their own, which depend on the copy, so that the others don't.
-Their members name the models, the set that their sessions simulate with
-(`Member.set`), not their requests: the solve program reads requests, and only
-the compile program and readers need the set. So a result is named by its
-session's name and its set, and a request that sessions simulate with both is
-simulated with each. Values are written to 12 significant digits, so that a
-machine's last bit of libm doesn't change a request. A sample's values are held
-to this definition, not to CPython's bits: the inverse normal is written from AS
-241's published method and the sum from Shewchuk's, neither a translation of
-CPython's, which would carry its notice (../decisions.md, "Code that translates
-another project's code keeps its notice"), and a sample whose dealt values a
-change moves simulates again rather than a quirk being kept (the lead's words:
-"accept resimulation rather than keeping weirdness";
-proposals/done/measurement_api.md, Decided 4). None moved: Rust's values matched
-Python's across all 12,642 spec-pool Monte Carlo simulations, with zero changed
-requests, when `LedareMeasurementCompile` switched to `:compile_rust`, and
-across every draw of the symmetry calibration. A deck spells a float in Ledare's
-format, the spelling of Python's `repr`, as another spelling would simulate
-every pool again (layout_library.md, "Ledare writes floats and names as literals
-of its own, ..."). Each PDK's conformance test checks that a sample doesn't
-depend on ngspice's seed for any class's cell, that the copy spreads NMOS and
-PMOS pairs, a resistor of each class and a capacitor as the PDK's models do (a
-capacitor whose mismatch it adds by its coefficient, a resistor whose mismatch
-Ledare estimates by the estimate's, and one whose mismatch it puts back by the
-PDK's own; the next two entries), and that a device of several fingers moves
-with its fingers written one at a time. *Rejected:* sorting the extracted
-netlist into a canonical order (a finger gained or lost moves every later
-device's draws); `alter` of each instance's `delvto` and `mulu0` with the switch
-off (SKY130's mismatch is in its model cards' vth0, toxe and voff, which no
-instance parameter reaches, and it names the PDKs' inner instances); a mismatch
-model of Ledare's from Pelgrom coefficients, at the gate and in `m`, for cells
-that the models vary (it would replace the PDKs' models, which sign off the
-spread; for one that they don't, see the next entry); copies of the models by
-hand (they drift from the pinned PDK, which the generated copy follows or fails
-on); one value for all of a device's fingers (each finger would vary as the
-whole device, not as its own area); the schematic's devices written a finger at
-a time in every sample, to share each finger's values exactly (the netlist would
-no longer be the schematic's, for a residual of 4 to 6 % of the spread, rms: the
-second order of SKY130's voff in each finger's own mismatch, and GF180MCU's
-models, which widen each instance by 0.1 µm, giving a device of several fingers
-a few percent more mismatch than its fingers apart); ranking a resistor's or
-capacitor's units by place (the extraction would need their points, and every
-extracted netlist would change); dealing extracted passives by cell and
-unordered nets alone (wrong for two sizes on one pair of nets, and for two
-capacitors back to back); the copy for every request (every simulation would run
-again); a line of a Monte Carlo sample's deck that marks its models (what only
-planning reads, in what the solver reads, in a format that one function knows);
-a field of `SessionRequest` for them (a change to session.proto reruns every
-simulation: "A solver action runs the kernel alone, ..."); a translation of
-CPython's `NormalDist.inv_cdf` (a quirk kept, under its licence's notice, to
-spare a re-simulation); the port held to the Python's `alterparam` text,
-translated only where it differs (the same quirk, kept by a test). The
-conformance tests' own copy of the dealing (`_dealt`, ledare/pdk's
-conformance_test.py) is an oracle that they hold the deck compiler to, not a
-second implementation.
+layout does. A module placed at several paths — whether a netlist or a module of
+cards (`per_instance`, looking up its `units` and `places` by origin and moving
+its `stress_scale` to its copies;
+[netlists_and_simulation.md](../../../../docs/internal/decisions/netlists_and_simulation.md#netlists),
+"Under Monte Carlo, a module of cards placed more than once is cloned once per
+instance path, ...") — is written once per path; a dummy, no unit, takes the
+models' nominal values. Monte Carlo samples simulate in solver actions of their
+own, which depend on the copy, so that the others don't. Their members name the
+models, the set that their sessions simulate with (`Member.set`), not their
+requests: the solve program reads requests, and only the compile program and
+readers need the set. So a result is named by its session's name and its set,
+and a request that sessions simulate with both is simulated with each. Values
+are written to 12 significant digits, so that a machine's last bit of libm
+doesn't change a request. A sample's values are held to this definition, not to
+CPython's bits: the inverse normal is written from AS 241's published method and
+the sum from Shewchuk's, neither a translation of CPython's, which would carry
+its notice (../decisions.md, "Code that translates another project's code keeps
+its notice"), and a sample whose dealt values a change moves simulates again
+rather than a quirk being kept (the lead's words: "accept resimulation rather
+than keeping weirdness"; proposals/done/measurement_api.md, Decided 4). None
+moved: Rust's values matched Python's across all 12,642 spec-pool Monte Carlo
+simulations, with zero changed requests, when `LedareMeasurementCompile`
+switched to `:compile_rust`, and across every draw of the symmetry calibration.
+A deck spells a float in Ledare's format, the spelling of Python's `repr`, as
+another spelling would simulate every pool again (layout_library.md, "Ledare
+writes floats and names as literals of its own, ..."). Each PDK's conformance
+test checks that a sample doesn't depend on ngspice's seed for any class's cell,
+that the copy spreads NMOS and PMOS pairs, a resistor of each class and a
+capacitor as the PDK's models do (a capacitor whose mismatch it adds by its
+coefficient, a resistor whose mismatch Ledare estimates by the estimate's, and
+one whose mismatch it puts back by the PDK's own; the next two entries), and
+that a device of several fingers moves with its fingers written one at a time.
+*Rejected:* sorting the extracted netlist into a canonical order (a finger
+gained or lost moves every later device's draws); `alter` of each instance's
+`delvto` and `mulu0` with the switch off (SKY130's mismatch is in its model
+cards' vth0, toxe and voff, which no instance parameter reaches, and it names
+the PDKs' inner instances); a mismatch model of Ledare's from Pelgrom
+coefficients, at the gate and in `m`, for cells that the models vary (it would
+replace the PDKs' models, which sign off the spread; for one that they don't,
+see the next entry); copies of the models by hand (they drift from the pinned
+PDK, which the generated copy follows or fails on); one value for all of a
+device's fingers (each finger would vary as the whole device, not as its own
+area); the schematic's devices written a finger at a time in every sample, to
+share each finger's values exactly (the netlist would no longer be the
+schematic's, for a residual of 4 to 6 % of the spread, rms: the second order of
+SKY130's voff in each finger's own mismatch, and GF180MCU's models, which widen
+each instance by 0.1 µm, giving a device of several fingers a few percent more
+mismatch than its fingers apart); ranking a resistor's or capacitor's units by
+place (the extraction would need their points, and every extracted netlist would
+change); dealing extracted passives by cell and unordered nets alone (wrong for
+two sizes on one pair of nets, and for two capacitors back to back); the copy
+for every request (every simulation would run again); a line of a Monte Carlo
+sample's deck that marks its models (what only planning reads, in what the
+solver reads, in a format that one function knows); a field of `SessionRequest`
+for them (a change to session.proto reruns every simulation: "A solver action
+runs the kernel alone, ..."); a translation of CPython's `NormalDist.inv_cdf` (a
+quirk kept, under its licence's notice, to spare a re-simulation); the port held
+to the Python's `alterparam` text, translated only where it differs (the same
+quirk, kept by a test). The conformance tests' own copy of the dealing
+(`_dealt`, ledare/pdk's conformance_test.py) is an oracle that they hold the
+deck compiler to, not a second implementation.
 
 **A cell whose models draw no mismatch gets one from the PDK's documented
 matching, or, where it documents none, from Ledare's estimate, whose coefficient

@@ -8,8 +8,10 @@ SPDX-License-Identifier: Apache-2.0
 Status: proposed on 2026-12-07, from two downstream reports and a discussion
 with the user that day ([The user's direction](#the-users-direction)), and
 revised the same day after five reviews of #288, which read the simulator's side
-([Where the code stands](#where-the-code-stands)). Nothing is built; whether and
-when to build it is open ([Open](#open), 1). It does not wait on
+([Where the code stands](#where-the-code-stands)). On 2026-12-08, Step 1's
+repository experiments ran on real blocks (downstream SAR ADC timing remains
+pending) and Step 2 was implemented in `ledare/toolbox/ngspice/compile`; Steps 3
+to 7 remain unbuilt ([Steps](#steps); [Open](#open), 1). It does not wait on
 [done/block_under_test_in_rust.md](done/block_under_test_in_rust.md), written
 the same day ([The splice](#the-splice)). The figures of this repository are of
 main `8d3e1dd98`; those of the downstream repository were read there on
@@ -157,21 +159,22 @@ drawn ([Left for later](#left-for-later)).
 - **A card is joined to its schematic device by its places, then its units**
   (ledare/toolbox/ngspice/compile/bindings.rs). Units cover only the cells that
   vary, so a card with neither has no device in the operating point's table.
-- **A Monte Carlo sample refuses a module of cards placed more than once.** It
-  gives each placement of a module that varies a module of its own, and of a
-  module of cards it says that it "is placed N times, but a Monte Carlo sample
-  deals each instance's random values on its devices' lines"
-  (ledare/toolbox/ngspice/compile/netlister.rs, `per_instance`). Its copying of
-  a module carries the module's scale of the stress to each copy but keeps the
-  original's entry, and it refuses a scale that is left without a module; a
-  module of cards is refused before that, so lifting that refusal alone would
-  end there for a module that has a scale. A fixture's driver places its gate's
-  module again, the block under test's top or, of `child`, the module that the
-  top places as that instance (ledare/spec/runner/testbench.rs, `gate_module`):
-  the inverter's bench drives with the inverter, `driver(dut())`, the buffer's
-  with its first stage, `driver(dut(), child = "X1")`. No spec check here meets
-  the refusal, as neither spec has a Monte Carlo test; a test of the compile
-  program asserts it (netlister_tests.rs).
+- **A Monte Carlo sample clones a module of cards placed more than once** (done
+  in Step 2; previously refused by
+  `ledare/toolbox/ngspice/compile/netlister.rs`, `per_instance`). Each placement
+  gets a module of its own (`ledare_cards__<module>__<path>`, whose
+  `ledare_cards__` prefix is rejected on PDK model `.subckt` definitions by
+  `ledare/toolbox/ngspice/models/models.py` so it cannot collide with
+  subcircuits loaded from PDK model files), looking up its `units` and `places`
+  by its original module name and moving its `stress_scale` to its copies while
+  removing the original key once replaced (so orphan scales stay refused). A
+  fixture's driver places its gate's module again, the block under test's top
+  or, of `child`, the module that the top places as that instance
+  (`ledare/spec/runner/testbench.rs`, `gate_module`): the inverter's bench
+  drives with the inverter, `driver(dut())`, the buffer's with its first stage,
+  `driver(dut(), child = "X1")`. Both shapes now compile, deal independent draws
+  per copy, join operating points, and pass `gf180mcuD` stress read-back
+  (`cards_monte_carlo_e2e_test.rs`).
 - **The read-back of the stress holds one scale a session.** A netlist that
   carries two is a problem, "which the read-back can't tell apart"
   (ledare/toolbox/ngspice/convert/readback.rs). The runner fills the report's
@@ -206,8 +209,9 @@ drawn ([Left for later](#left-for-later)).
   "Variants").
 - **Downstream did the swap by hand** and notes that "the ports are the same".
 
-All of this is read from the source, the simulator's side by the review of #288,
-and none of it run ([Not measured](#not-measured)).
+The simulator's side above was verified on real repository blocks in Step 1, and
+multi-placed modules of cards under Monte Carlo are now supported in Step 2;
+downstream timing remains unmeasured ([Not measured](#not-measured)).
 
 ## The design
 
@@ -353,15 +357,17 @@ The splice is a function of built messages, so it is the same whether Python or
 Rust writes them: it doesn't wait on done/block_under_test_in_rust.md, and adds
 no Python.
 
-What the spliced top keeps of its intents is for step 1 to find. Its symmetric
-pairs name instances that are one module before and after. But hashing it
-resolves its mirrored parasitics through its children's symmetry, and an
-instance on its axis maps its ports by its module's own symmetry, neither of
-which a module of cards states. The source schematic was validated with its
-intents, and an extracted block's are already read from its schematic. So the
-candidate is a spliced top without intents, named by the hash of the rest, and
-held to what a testbench's block needs: its names, and each swapped instance's
-ports. Step 1 tries that and the top as it stands.
+Step 1 settled what the spliced top keeps of its intents: clearing them is
+**required**. Its symmetric pairs name instances that are one module before and
+after, but hashing resolves mirrored parasitics through children's symmetry, and
+keeping intents fails `validate` on `//blocks/dac_comparator` (axis-mounted
+`XC = strongarm_ext`) and on mixed-form pairs, because a module of cards states
+no symmetry. The source schematic was validated with its intents, `floating.py`
+masks floating gates behind a module of cards (joining all its ports) so
+floating-gate checks stay on the source schematic, and an extracted block's
+intents are already read from its schematic. So the spliced top clears its
+intents, is named by the hash of the rest, and is held to what a testbench's
+block needs: its names, and each swapped instance's ports.
 
 ### Grandchildren
 
@@ -417,33 +423,35 @@ comparator's children and among the converter's. The report says so of each.
 - **The stress.** An extracted child's fingers carry their diffusion's lengths,
   and the child's scale of Ledare's estimate comes with its module, as the
   child's own exceptions chose it. A session's netlist may carry one scale, so
-  every extracted module that a check's fixtures place, a driver's gate among
-  them, must carry the same one; the splice refuses a check whose children
-  differ, naming them ([Open](#open), 6). The parent's report starts with no
-  record of the stress, as a schematic's does, and the runner would then skip
-  the read-back, so the splice writes one for each estimate that the children's
-  fingers take. It holds three things. The children's one choice, as they made
-  it, declined or their own scale: the spec test holds the scales read back to
-  the record's choice, and two children at 0.5 must not be held to 1. The
-  fingers of the extracted modules, each as often as the block under test places
-  it. And the children's targets, whose choice it is, a field that the record
-  gains: the spec test then words a decline or a scale as the child's exceptions
-  file's, not the parent's, and leaves whether the choice has anything to rest
-  on to the child's own check, which judged it. The parent's own devices are a
-  schematic's, without the stress, and the report says so as today.
+  every MOSFET-bearing extracted module (`!child.report.stressed.is_empty()`, as
+  confirmed in Step 1 where passive-only `cdac_ext` at a different scale passed
+  cleanly beside a MOSFET child) that a check's fixtures place, a driver's gate
+  among them, must carry the same one; the splice refuses a check whose
+  MOSFET-bearing children differ, naming them ([Open](#open), 6). The parent's
+  report starts with no record of the stress, as a schematic's does, and the
+  runner would then skip the read-back, so the splice writes one for each
+  estimate that the children's fingers take. It holds three things. The
+  children's one choice, as they made it, declined or their own scale: the spec
+  test holds the scales read back to the record's choice, and two children at
+  0.5 must not be held to 1. The fingers of the extracted modules, each as often
+  as the block under test places it. And the children's targets, whose choice it
+  is, a field that the record gains: the spec test then words a decline or a
+  scale as the child's exceptions file's, not the parent's, and leaves whether
+  the choice has anything to rest on to the child's own check, which judged it.
+  The parent's own devices are a schematic's, without the stress, and the report
+  says so as today.
 - **Monte Carlo.** The estimates of a mismatch that a sample deals are the
   check's, so the parent's, as they are for a child's devices in a schematic
   today. An extracted child's devices are dealt by its units, which come with
-  its module; the parent's own by device, as before layout. A sample refuses a
-  module of cards that is placed more than once, and an extracted child is
-  placed more than once wherever the parent's schematic places its field twice,
-  a schematic child that is placed twice holds it, or a fixture's driver chains
-  it. Step 2 gives each placement of a module of cards a module of its own, as a
-  netlist's module has, and moves to it what the module carries: its units and
-  its places, found by the module that it was made of, and its scale of the
-  stress. It comes before the attribute: a variant runs its block's whole suite,
-  Monte Carlo tests among them, so without it a variant as declared fails
-  wherever a child is placed twice or a bench drives with one.
+  its module; the parent's own by device, as before layout. Previously a sample
+  refused a module of cards placed more than once, which an extracted child hits
+  wherever the parent's schematic places its field twice, a schematic child that
+  is placed twice holds it, or a fixture's driver chains it. Step 2 (done) gives
+  each placement of a module of cards a module of its own, as a netlist's module
+  has, and moves to it what the module carries: its units and its places, found
+  by the module that it was made of, and its scale of the stress. It came before
+  the attribute so a variant running its block's whole suite works wherever a
+  child is placed twice or a bench drives with one.
 - **Gradients.** A gradient places fingers in the parent's cell, which doesn't
   exist. The pool's rule already leaves the gradients' cases to a check that
   reads cells, by whether the target gives it any, so they stay Unchecked though
@@ -528,46 +536,65 @@ network, good for gain and power and approximate for 12-bit settling.
 
 ## Steps
 
-1. **The experiments,** with prototypes, not production code: `dut_module`
-   programs in framework tests. One splices the inverter's two extracted blocks
-   into the buffer's message; the other splices the buffer's extracted block
-   into the message of a fixture that places it, as the inverter's four nets are
-   all its ports and the buffer's `mid` is a net of its own. They find:
+1. **The experiments** *(repository experiments done on 2026-12-08; downstream
+   timing pending)*, with prototypes, not production code, measured on real
+   blocks (`//blocks/buffer`, `//blocks/inverter`, `//blocks/dac_comparator`,
+   `//blocks/cdac`, `//blocks/strongarm`):
 
-   - whether the top hashes and validates with its intents, and without;
-   - that the deck compiles and simulates, and a probe of `mid` inside the
-     extracted buffer resolves by its schematic's name;
-   - that a Monte Carlo sample deals a child's units where each is placed once,
-     and what it says of the buffer's driver, which places the first stage
-     again, by a Monte Carlo test of the prototype's own, as the buffer's spec
-     has none;
-   - that the read-back of the stress holds on a PDK whose stress is Ledare's
-     estimate, with the children at one scale, and what it says of two;
-   - what the operating point's table lists, of a card with a unit and of one
-     with a place alone.
+   - **Intents and validation:** clearing the spliced top's `intents` is
+     **required**. Keeping them fails `validate` on `//blocks/dac_comparator`
+     with axis-mounted `XC = strongarm_ext` and on mixed-form pairs;
+     `floating.py` masks floating gates behind a `Cards` module (joining all its
+     ports), so floating-gate checks stay on the source schematic.
+   - **Probes and nominal decks:** probing internal net `mid` inside extracted
+     `buffer` (`DUT.XBUF.mid`) resolves and simulates cleanly in `Op` and `Tran`
+     on both PDKs (`sky130A` and `gf180mcuD`), and extracted subcircuits match
+     their own post-layout decks line for line.
+   - **Monte Carlo:** deals a child's units cleanly for single placement; before
+     Step 2, multi-placement (`driver(dut(), child = "X1")`, 5 placements) hit
+     the old refusal (lifted in Step 2 below).
+   - **Stress read-back (`gf180mcuD`):** passes for 1 scale — including mixed
+     schematic + extracted MOSFETs and passive-only `cdac_ext` alongside a
+     MOSFET child at a different scale (so Step 4's same-scale check filters to
+     MOSFET-bearing children with `!child.report.stressed.is_empty()`). Fails
+     for 2 MOSFET scales with
+     `"its netlist carries the estimate's scales 0.5 and 1, which the read-back can't tell apart: one a session"`.
+   - **Operating point table (`op::Snapshot`):** joins cards with `Place+Unit`,
+     `Place` alone, or `Unit` alone into `devices`, and puts unannotated cards
+     (neither) into `unjoined`.
+   - **Downstream SAR ADC timing** on `/Users/per/prog/ledare-adc-test` (the
+     capacitor array spliced into the converter, timing the sine test against
+     the schematic to decide [Open](#open), 7): pending (not yet run here).
 
-   Downstream, the same splice of the capacitor array into the converter times
-   one simulation of one test, the sine test's, against the same simulation of
-   the schematic. That ratio, times what the tests that the array's layout moves
-   take on schematics, is the estimate that [Open](#open), 7, holds to its rule;
-   where the estimate is near the line, those tests are timed themselves, at two
-   jobs.
-
-2. **A module of cards placed more than once, under Monte Carlo.** The compile
-   program gives each placement of a module of cards a module of its own, and
-   moves to it what the module carries: its units and its places, found by the
-   module that it was made of, and its scale of the stress. The program's
-   copying of a module keeps the original's entry beside the copies', which,
-   where the module has a scale, it would then refuse as a scale without a
-   module; so for a module of cards the entry moves. This is the one step that
-   changes the simulation pipeline (`ledare/toolbox/ngspice/compile`), and it
-   stands without the rest: the refusal meets a check after layout whose bench
-   drives the block with copies of itself, `driver(dut())`, as the inverter's
-   does, once its spec has a Monte Carlo test, which it hasn't. A fixture of
-   that shape holds it on both PDKs: each copy's draws its own, and on the PDK
-   whose stress is Ledare's estimate, the stress read back. The compile
-   program's test that asserts the refusal changes on purpose, and every netlist
-   that the program writes today is held as it is.
+2. **A module of cards placed more than once, under Monte Carlo** *(done on
+   2026-12-08)*. `ledare/toolbox/ngspice/compile/netlister.rs` now gives each
+   placement of a multi-placed `Body::Cards` module a module of its own
+   (`ledare_cards__<module>__<path>`, via `per_instance`, with the
+   `ledare_cards__` prefix enforced on PDK model `.subckt` definitions by
+   `ledare/toolbox/ngspice/models/models.py` so generated `Cards` clones cannot
+   collide with subcircuits loaded from PDK model files), looks up its `units`
+   and `places` (`fingers`) by its original module name (`origins`), and moves
+   its `stress_scale` from the replaced `Cards` module to its copies (removing
+   the original key only when replaced, while still refusing any pre-existing
+   orphan scale key including one spelling a generated clone name). This is the
+   one step that changes the simulation pipeline
+   (`ledare/toolbox/ngspice/compile`), and it stands without the rest: the old
+   refusal met a check after layout whose bench drives the block with copies of
+   itself, `driver(dut())`, as the inverter's does, once its spec has a Monte
+   Carlo test. Unit tests (`netlister_tests.rs`) replace the old refusal
+   assertion and cover multi-placed `Cards` under MC, `stress_scale` movement
+   and orphan checks, gradient + MC + stress, missing-units refusal, and
+   single-placed preservation. Dual-PDK end-to-end fixture tests
+   (`cards_monte_carlo_e2e_test.rs`, on both `sky130A` and `gf180mcuD`) hold
+   `driver(dut())`, parallel identical copies, and
+   `driver(dut(), child = "X1")`: independent per-copy draws, operating-point
+   join, internal-node probing inside a cloned `Cards` scope, and `gf180mcuD`
+   stress read-back. Every existing netlist written from valid input annotations
+   when no `Cards` module is placed more than once under Monte Carlo remains
+   byte-for-byte identical. Durable decision recorded in
+   [netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md#netlists)
+   and
+   [ledare/toolbox/ngspice/docs/decisions.md](../../ledare/toolbox/ngspice/docs/decisions.md#the-simulator).
 
 3. **A block's files reach its parents.** The target of files by process, and
    its provider. No check changes.
@@ -742,12 +769,11 @@ On 2026-12-07, in discussion. None of it is a decision to build.
   capacitors and about 7,200 parasitics. The only recorded figure points the
   other way: one conversion of the extracted array, driver and sampler together
   in 7 s, against 42 to 60 s for the whole converter as schematics. The two
-  aren't like for like. Step 1 measures it.
-- **The simulator's side.** What [Where the code stands](#where-the-code-stands)
-  says of the deck writer, the probes, the operating point's join, a Monte Carlo
-  sample and the read-back was read from the source, by the review of #288 and
-  then by this proposal's author, and not run. Step 1 runs it.
-- **The spliced top's hash and validation**, with its intents and without.
+  aren't like for like. The downstream SAR ADC timing measurement on
+  `/Users/per/prog/ledare-adc-test` remains pending ([Steps](#steps), 1).
+- **The simulator's side and spliced top validation** *(now measured in
+  [Steps](#steps), 1, and multi-placed cards under Monte Carlo built and tested
+  in Step 2)*. Only the downstream SAR ADC timing remains unmeasured.
 - **The downstream facts.** The reports' figures are their authors'. The copies
   by hand, the timings and the pin were read from the downstream repository by a
   subagent on 2026-12-07.
